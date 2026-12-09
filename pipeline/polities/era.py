@@ -10,8 +10,11 @@ Outputs, under the build's data folder:
 - `polities/era_<start>_<end>.labels.json`: one label point per row per era (GeoJSON).
 - `polities/index.json`: the eras and their files, for the app.
 - `polities.changes.json`: the border-change years for the timeline (design 3.5, "Border-change years").
+
+Every row carries its polity's colour slot `c` (`colour.py`) in tiles and label points.
 """
 
+import dataclasses
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +29,7 @@ from pipeline import canonical
 from pipeline.fetch.sources import CLIOPATRIA_FILE, CLIOPATRIA_VERSION, find_file, read_geojson
 from pipeline.schema import geo_key, is_geo_id, is_id, local_id, normalize_text, wd_id
 
+from . import colour
 from .years import astronomical, validity
 
 DATASET = "cliopatria"
@@ -47,7 +51,7 @@ TILE_OPTIONS = {"MAX_SIZE": "5000000", "SIMPLIFICATION": "4", "SIMPLIFICATION_MA
 LABEL_DIGITS = 4
 # Label points sit at the centre of the largest inscribed circle of the row's largest part, found to 0.01°.
 LABEL_TOLERANCE = 0.01
-TILE_FIELDS = ("id", "e", "n", "f", "t", "agg", "status", "ds", "v", "rk")
+TILE_FIELDS = ("id", "e", "n", "f", "t", "agg", "status", "ds", "v", "rk", "c")
 # The `modified` note for Cliopatria in sources.json (design 3.4: every change to CC BY data).
 MODIFIED = (
     "DIORAMA: years converted from Cliopatria's signed years (1 BCE = -1) to astronomical years (1 BCE = 0); "
@@ -74,6 +78,7 @@ class Row:
     row_key: str     # Name|FromYear|ToYear as in the source
     area: int        # Cliopatria's Area column, km², rounded
     geometry: object  # shapely MultiPolygon
+    colour: int = 0   # the polity's slot, set by `publish` from `colour.assign`
 
 
 def eras() -> list[tuple[int, int]]:
@@ -167,9 +172,9 @@ def write_tiles(path: Path, copies: list[tuple[Row, int, int]]) -> None:
         "id": [r.id for r, _, _ in copies], "e": [r.entity for r, _, _ in copies], "n": [r.name for r, _, _ in copies],
         "f": [f for _, f, _ in copies], "t": [t for _, _, t in copies], "agg": [r.agg for r, _, _ in copies],
         "status": [STATUS] * len(copies), "ds": [DATASET] * len(copies), "v": [CLIOPATRIA_VERSION] * len(copies),
-        "rk": [r.row_key for r, _, _ in copies],
+        "rk": [r.row_key for r, _, _ in copies], "c": [r.colour for r, _, _ in copies],
     }
-    fields = [np.array(columns[k], dtype=np.int32 if k in ("f", "t", "agg") else object) for k in TILE_FIELDS]
+    fields = [np.array(columns[k], dtype=np.int32 if k in ("f", "t", "agg", "c") else object) for k in TILE_FIELDS]
     path.parent.mkdir(parents=True, exist_ok=True)
     write(str(path), geometries, fields, list(TILE_FIELDS), layer=LAYER, driver="PMTiles",
           geometry_type="MultiPolygon", crs="EPSG:4326", encoding="UTF-8",
@@ -188,7 +193,8 @@ def check_tiles(path: Path) -> None:
 
 
 def label_feature(row: Row, point, f: int, t: int, italian: dict[str, str]) -> dict:
-    props = {"id": row.id, "e": row.entity, "n": row.name, "a": row.area, "f": f, "t": t, "agg": row.agg}
+    props = {"id": row.id, "e": row.entity, "n": row.name, "a": row.area, "f": f, "t": t, "agg": row.agg,
+             "c": row.colour}
     if row.qid in italian:
         props["n_it"] = italian[row.qid]
     coords = canonical.round_coordinates([shapely.get_x(point), shapely.get_y(point)], LABEL_DIGITS)
@@ -203,6 +209,9 @@ def change_years(rows: list[Row]) -> list[int]:
 def publish(raw: Path, lock: dict, out: Path) -> dict:
     """Writes the era archives, label points, index and change years into `out`. Returns the report."""
     rows = read_rows(find_file(raw, CLIOPATRIA_FILE))
+    colouring = colour.assign(rows)
+    colour.check(colouring, rows)
+    rows = [dataclasses.replace(r, colour=colouring.slots[r.entity]) for r in rows]
     italian = italian_labels(raw, lock)
     points = label_points(rows)
     per_era: list[list[tuple[Row, object, int, int]]] = [[] for _ in eras()]
@@ -234,6 +243,7 @@ def publish(raw: Path, lock: dict, out: Path) -> dict:
         "rows": len(rows), "eras": report, "changeYears": len(change_years(rows)),
         "entities": len(entities), "entitiesWithItalian": sum(q in italian for q in entities.values()),
         "rowsWithItalian": sum(r.qid in italian for r in rows),
+        "colour": {"slots": colouring.used, "edges": colouring.edges, "conflicts": len(colouring.conflicts)},
     }
 
 
@@ -245,4 +255,7 @@ def report_lines(report: dict) -> list[str]:
     share = report["entitiesWithItalian"] / report["entities"] if report["entities"] else 0
     lines.append(f"  Italian names: {report['entitiesWithItalian']} of {report['entities']} polities ({share:.1%}), "
                  f"{report['rowsWithItalian']} of {report['rows']} rows")
+    c = report["colour"]
+    lines.append(f"  colours: {c['slots']} of {colour.SLOTS} slots, {c['edges']} neighbouring polity pairs, "
+                 f"{c['conflicts']} conflicts")
     return lines

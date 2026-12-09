@@ -229,3 +229,45 @@ def test_a_tile_near_the_size_cap_fails_the_build(tmp_path, monkeypatch):
     with pytest.raises(era.PolityError, match="cap at which GDAL drops features"):
         era.write_tiles(tmp_path / "x.pmtiles", [(r, r.f, r.t) for r in rows])
 
+
+
+# --- Colours (design 3.6, INV-6; the colouring itself is tested in test_colour.py) ---
+
+def test_every_copy_of_a_polity_carries_its_one_slot_in_tiles_and_labels(out, index, labels):
+    slots = defaultdict(set)
+    for features in labels.values():
+        for f in features:
+            slots[f["properties"]["e"]].add(f["properties"]["c"])
+    assert all(len(s) == 1 for s in slots.values()), {e: s for e, s in slots.items() if len(s) > 1}
+    slot = {e: next(iter(s)) for e, s in slots.items()}
+    assert set(slot.values()) <= set(range(12)) and len(set(slot.values())) > 1
+    for e in index["eras"]:
+        if "tiles" in e:
+            for t in decoded(out / e["tiles"]).values():
+                for f in t[era.LAYER]:
+                    p = json.loads(f)["p"]
+                    assert p["c"] == slot[p["e"]], p["id"]
+
+
+def test_tile_rows_validate_as_temporal_geometry_records(out, index):
+    """Tiles carry every `TemporalGeometry` field but `resolution` and `license`: the record takes the
+    source's licence, and `resolution` 0 because the tiles keep the source geometry (design 3.3)."""
+    sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]
+    licence = next(r["license"] for r in sources if r["id"] == era.SOURCE_ID)
+    checked = 0
+    for e in index["eras"]:
+        if "tiles" in e:
+            # One document per era: a row split at an era boundary keeps its ID in both archives.
+            records = {}
+            for t in decoded(out / e["tiles"]).values():
+                for f in t[era.LAYER]:
+                    p = json.loads(f)["p"]
+                    records[p["id"]] = {
+                        "id": p["id"], "entityId": p["e"], "validity": {"start": p["f"], "end": p["t"]},
+                        "status": p["status"], "resolution": 0, "license": licence, "colour": p["c"],
+                        "provenance": {"dataset": p["ds"], "version": p["v"], "rowKey": p["rk"]},
+                    }
+            doc = {"schemaVersion": 1, "kind": "TemporalGeometry", "records": [records[k] for k in sorted(records)]}
+            assert validate_document(doc) == [], e["tiles"]
+            checked += len(records)
+    assert checked > 1000
