@@ -53,15 +53,16 @@ describe('wantedAt: the archive at the date, and its neighbour near a boundary (
  * leaves the source not loaded until the test says it is, and layers keep their order.
  */
 function fakeMap() {
-  const sources = new Map<string, { loaded: boolean; spec: unknown }>();
+  const sources = new Map<string, { loaded: boolean; spec: unknown; setUrl(url: string): void }>();
+  const setUrls: string[] = [];
   const layers: (LayerSpecification & { paint: Record<string, unknown> })[] = [];
-  const listeners: Record<string, ((e?: unknown) => void)[]> = { render: [], idle: [], error: [] };
+  const listeners: Record<string, ((e?: unknown) => void)[]> = { render: [], idle: [], error: [], sourcedata: [] };
   const log: string[] = [];
   const layer = (id: string) => layers.find((l) => l.id === id)!;
   const map: CrossingMap = {
     addSource: (id, spec) => {
       if (sources.has(id)) throw new Error(`duplicate source ${id}`);
-      sources.set(id, { loaded: false, spec });
+      sources.set(id, { loaded: false, spec, setUrl: (url) => void setUrls.push(`${id} ${url}`) });
     },
     removeSource: (id) => void sources.delete(id),
     getSource: (id) => sources.get(id),
@@ -104,6 +105,7 @@ function fakeMap() {
     map,
     log,
     layers,
+    setUrls,
     /**
      * Fails the tiles of `eraStart` as MapLibre does: the source counts as loaded and the map fires
      * `error` with its ID (`VectorTileSource.load`, `TileManager.loaded`).
@@ -118,7 +120,14 @@ function fakeMap() {
       const ids = polityIds(eraStart);
       for (const id of [ids.source, ids.labels]) sources.get(id)!.loaded = loaded;
     },
-    fire(type: 'render' | 'idle' | 'error', e?: unknown) {
+    /** A tile of `eraStart`'s archive fails (`ErrorEvent(err, {tile})`) or loads (`sourcedata` with the tile). */
+    tileFails(eraStart: number, z: number, x: number, y: number) {
+      for (const f of [...listeners.error]) f({ sourceId: polityIds(eraStart).source, tile: { tileID: { canonical: { z, x, y } } }, error: new Error('tile failed') });
+    },
+    tileLoads(eraStart: number, z: number, x: number, y: number) {
+      for (const f of [...listeners.sourcedata]) f({ sourceId: polityIds(eraStart).source, dataType: 'source', tile: { tileID: { canonical: { z, x, y } } } });
+    },
+    fire(type: 'render' | 'idle' | 'error' | 'sourcedata', e?: unknown) {
       for (const f of [...listeners[type]]) f(e);
     },
     /** Eras whose archive is on the map, and the one shown (fill opacity 1). */
@@ -144,7 +153,7 @@ function fakeMap() {
 
 function setup() {
   const f = fakeMap();
-  const hooks = { onVisibleChange: vi.fn(), onFilter: vi.fn(), onSwap: vi.fn(), onRetry: vi.fn() };
+  const hooks = { onVisibleChange: vi.fn(), onFilter: vi.fn(), onSwap: vi.fn(), onRetry: vi.fn(), onLoad: vi.fn() };
   let clock = 0;
   const crossing = new EraCrossing(f.map, 'polities', 'http://localhost', 'en', hooks, () => clock);
   const at = (t: number, span = 200) => crossing.apply(wantedAt(INDEX, YEARS, t, span));
@@ -392,5 +401,156 @@ describe('EraCrossing (design 3.6 "Rendering", AC-22, INV-9)', () => {
     f.load(1000);
     f.fire('render');
     expect(f.shown()).toBe(1000);
+  });
+});
+
+describe('EraCrossing load state: failed borders are reported, never shown as data (#12, AC-9, INV-3)', () => {
+  const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+  const URL_1000 = 'pmtiles://http://localhost/data/polities/era_1000_1500.pmtiles';
+
+  it('a failed tile of the shown archive is reported for the hatch; it clears when the tile loads', () => {
+    const { f, crossing, settle } = setup();
+    quiet();
+    settle(1450);
+    f.tileFails(1000, 3, 4, 2);
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 4, y: 2 }] });
+    f.tileFails(1000, 3, 4, 2); // the same tile again: one mark
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 4, y: 2 }] });
+    f.tileLoads(1000, 3, 4, 2);
+    expect(crossing.loadState()).toEqual({ kind: 'ok' });
+  });
+
+  it('reports each change once through onLoad', () => {
+    const { f, hooks, settle } = setup();
+    quiet();
+    settle(1450);
+    hooks.onLoad.mockClear();
+    f.tileFails(1000, 3, 4, 2);
+    f.tileFails(1000, 3, 4, 2);
+    f.fire('render');
+    expect(hooks.onLoad).toHaveBeenCalledTimes(1);
+    expect(hooks.onLoad).toHaveBeenLastCalledWith({ kind: 'tiles', tiles: [{ z: 3, x: 4, y: 2 }] });
+  });
+
+  it('a failed tile of a hidden archive is not reported until that archive is shown', () => {
+    const { f, crossing, at, settle } = setup();
+    quiet();
+    settle(1490); // 1500 prefetched, hidden
+    f.tileFails(1500, 3, 4, 2);
+    expect(crossing.loadState()).toEqual({ kind: 'ok' });
+    f.load(1500);
+    at(1500);
+    f.fire('render');
+    expect(f.shown()).toBe(1500);
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 4, y: 2 }] });
+  });
+
+  it('an archive that is removed takes its marks with it', () => {
+    const { f, crossing, at, settle } = setup();
+    quiet();
+    settle(1450);
+    f.tileFails(1000, 3, 4, 2);
+    at(-500); // an era without rows: nothing is drawn, so nothing is hatched
+    expect(crossing.loadState()).toEqual({ kind: 'ok' });
+  });
+
+  it('a failed target with old borders drawn is "stale" and names their year; nothing drawn is "none"', () => {
+    const { f, crossing, at, settle } = setup();
+    quiet();
+    settle(1450);
+    at(1550);
+    expect(crossing.loadState()).toEqual({ kind: 'ok' }); // still loading: the usual crossing wait
+    f.fail(1500);
+    expect(crossing.loadState()).toEqual({ kind: 'stale', shownYear: 1450, tiles: [] });
+
+    const fresh = setup();
+    fresh.at(1550);
+    fresh.f.fail(1500);
+    expect(fresh.crossing.loadState()).toEqual({ kind: 'none' });
+  });
+
+  it('Retry reloads a failed target through the protocol and a fresh source, and the notice stays until it is shown', () => {
+    const { f, hooks, crossing, at, settle } = setup();
+    quiet();
+    settle(1450);
+    at(1550);
+    f.fail(1500);
+    const before = f.layers.find((l) => l.id === 'polity-fill@1500');
+    crossing.retry();
+    expect(hooks.onRetry).toHaveBeenCalledWith('http://localhost/data/polities/era_1500_1800.pmtiles');
+    expect(f.layers.find((l) => l.id === 'polity-fill@1500')).not.toBe(before);
+    expect(crossing.loadState()).toEqual({ kind: 'stale', shownYear: 1450, tiles: [] }); // no flicker while it loads
+    at(1560); // a date change while retrying keeps the notice too
+    expect(crossing.loadState().kind).toBe('stale');
+    f.load(1500);
+    f.fire('render');
+    expect(f.shown()).toBe(1500);
+    expect(crossing.loadState()).toEqual({ kind: 'ok' });
+  });
+
+  it('Retry with nothing failed does nothing', () => {
+    const { f, hooks, crossing, settle } = setup();
+    settle(1450);
+    crossing.retry();
+    expect(hooks.onRetry).not.toHaveBeenCalled();
+    expect(f.setUrls).toEqual([]);
+  });
+
+  it('Retry asks the shown archive for its tiles again in place; tiles that load clear, others stay or go at idle', () => {
+    const { f, hooks, crossing, settle } = setup();
+    quiet();
+    settle(1450);
+    f.tileFails(1000, 3, 4, 2);
+    f.tileFails(1000, 3, 5, 2);
+    f.tileFails(1000, 2, 0, 0); // out of view by now
+    const shownFill = f.layers.find((l) => l.id === 'polity-fill@1000');
+    crossing.retry();
+    // The protocol's cached archive is replaced, and the same source reloads: its layers stay drawn.
+    expect(hooks.onRetry).toHaveBeenCalledWith('http://localhost/data/polities/era_1000_1500.pmtiles');
+    expect(f.setUrls).toEqual([`polities@1000 ${URL_1000}`]);
+    expect(f.layers.find((l) => l.id === 'polity-fill@1000')).toBe(shownFill);
+    expect(f.shown()).toBe(1000);
+    // Until a tile answers it stays hatched: a hole never shows the stipple.
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 4, y: 2 }, { z: 3, x: 5, y: 2 }, { z: 2, x: 0, y: 0 }] });
+    f.tileLoads(1000, 3, 4, 2);
+    f.tileFails(1000, 3, 5, 2);
+    f.fire('idle');
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 5, y: 2 }] });
+    f.tileLoads(1000, 3, 5, 2);
+    expect(crossing.loadState()).toEqual({ kind: 'ok' });
+  });
+
+  it('a Retry whose TileJSON fails keeps every mark (offline)', () => {
+    const { f, crossing, settle } = setup();
+    quiet();
+    settle(1450);
+    f.tileFails(1000, 3, 4, 2);
+    crossing.retry();
+    f.fail(1000); // the header request fails: MapLibre reloads no tile
+    f.fire('idle');
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 4, y: 2 }] });
+    crossing.retry(); // and Retry works again
+    expect(f.setUrls).toHaveLength(2);
+  });
+
+  it('a failed tile of a failed target never counts: only the drawn archive is hatched', () => {
+    const { f, crossing, at, settle } = setup();
+    quiet();
+    settle(1450);
+    f.tileFails(1000, 3, 4, 2);
+    at(1550);
+    f.tileFails(1500, 3, 4, 2);
+    f.fail(1500);
+    expect(crossing.loadState()).toEqual({ kind: 'stale', shownYear: 1450, tiles: [{ z: 3, x: 4, y: 2 }] });
+  });
+
+  it('dispose stops listening for tile events', () => {
+    const { f, hooks, crossing, settle } = setup();
+    settle(1450);
+    crossing.dispose();
+    hooks.onLoad.mockClear();
+    quiet();
+    f.tileLoads(1000, 3, 4, 2);
+    expect(hooks.onLoad).not.toHaveBeenCalled();
   });
 });

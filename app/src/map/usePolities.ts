@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Lang } from '../state/lang';
 import { changeYearsOnce } from '../timeline/changes';
 import { EraCrossing, wantedAt, wantedKey, type CrossingMap } from './crossing';
 import { loadEraIndex, type EraIndex } from './eras';
 import { fadeControl } from './fades';
+import { FailureOverlay, hatchBoxes, LOADED, type BorderLoad, type OverlayMap } from './failures';
 import { throttleLatest, type Throttled } from './timing';
 import { reloadArchive } from './useMapInstance';
 
@@ -30,21 +31,26 @@ declare global {
 }
 Object.defineProperty(window, '__mapPerf', { value: { filterSamples, crossSamples, swapIdleSamples }, configurable: true, writable: false });
 
-function useEraIndex(): EraIndex | null {
-  const [index, setIndex] = useState<EraIndex | null>(null);
+/** The era index, or 'failed'. `attempt` loads it again after a failure. */
+function useEraIndex(attempt: number): EraIndex | 'failed' | null {
+  const [index, setIndex] = useState<EraIndex | 'failed' | null>(null);
   useEffect(() => {
     let live = true;
     loadEraIndex().then(
       (i) => live && setIndex(i),
-      // Failed-data UX belongs to #12; until then the map shows the basemap only.
-      (error: unknown) => console.warn('DIORAMA: polity era index unavailable; no polities are drawn.', error),
+      (error: unknown) => {
+        console.error('DIORAMA: the polity era index could not load; no borders are drawn.', error);
+        if (live) setIndex((i) => (i === null || i === 'failed' ? 'failed' : i));
+      },
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt]);
   return index;
 }
+
+const NOTHING_LOADED: BorderLoad = { kind: 'none' };
 
 function useChangeYears(): readonly number[] {
   const [years, setYears] = useState<readonly number[]>([]);
@@ -67,9 +73,15 @@ function useChangeYears(): readonly number[] {
  *   always applies. Era changes go through the same throttle.
  * - Labels follow `lang` without reloading anything.
  * - Label fades are off while the date moves and come back when it rests (`fades.ts`).
+ * - Borders that failed to load are hatched, and the returned state says what the reader must be
+ *   told; `retry` asks for the failed pieces again (`failures.ts`, #12).
  */
-export function usePolities(map: MapLibreMap | null, t: number, span: number, lang: Lang): void {
-  const index = useEraIndex();
+export function usePolities(map: MapLibreMap | null, t: number, span: number, lang: Lang): { load: BorderLoad; retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
+  const loaded = useEraIndex(attempt);
+  const index = loaded === 'failed' ? null : loaded;
+  const [crossingLoad, setCrossingLoad] = useState<BorderLoad>(LOADED);
+  const load = loaded === 'failed' ? NOTHING_LOADED : crossingLoad;
   const years = useChangeYears();
   const wanted = index ? wantedAt(index, years, t, span) : null;
   const key = wanted ? wantedKey(wanted) : null;
@@ -82,6 +94,22 @@ export function usePolities(map: MapLibreMap | null, t: number, span: number, la
   const crossing = useRef<EraCrossing | null>(null);
   const throttled = useRef<Throttled<void> | null>(null);
 
+  // The hatch layer lives as long as the map; it shows whatever `load` says failed. The second effect
+  // runs after the first in the same commit, so a new overlay gets the current state at once.
+  const overlay = useRef<FailureOverlay | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    const o = new FailureOverlay(map as unknown as OverlayMap);
+    overlay.current = o;
+    return () => {
+      o.dispose();
+      overlay.current = null;
+    };
+  }, [map]);
+  useEffect(() => {
+    overlay.current?.show(hatchBoxes(load));
+  }, [map, load]);
+
   useEffect(() => {
     if (!map || !index) return;
     const fc = fadeControl(map);
@@ -93,6 +121,7 @@ export function usePolities(map: MapLibreMap | null, t: number, span: number, la
         map.once('idle', () => record(filterSamples, performance.now() - filteredAt));
       },
       onRetry: reloadArchive,
+      onLoad: setCrossingLoad,
       onSwap: (_era, waitMs) => {
         record(crossSamples, waitMs);
         const swappedAt = performance.now();
@@ -112,6 +141,7 @@ export function usePolities(map: MapLibreMap | null, t: number, span: number, la
       fc.dispose();
       crossing.current = null;
       throttled.current = null;
+      setCrossingLoad(LOADED);
     };
   }, [map, index]);
 
@@ -124,4 +154,11 @@ export function usePolities(map: MapLibreMap | null, t: number, span: number, la
   useEffect(() => {
     crossing.current?.setLang(lang);
   }, [lang]);
+
+  const retry = useCallback(() => {
+    if (loaded === 'failed') setAttempt((n) => n + 1);
+    else crossing.current?.retry();
+  }, [loaded]);
+
+  return { load, retry };
 }

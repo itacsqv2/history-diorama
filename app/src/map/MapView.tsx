@@ -1,6 +1,9 @@
 import { useRef } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { useI18n } from '../i18n/I18n';
+import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
+import { borderNotice } from './failures';
 import { useCanvasTitle, useMapInstance } from './useMapInstance';
 import { usePolities } from './usePolities';
 
@@ -17,13 +20,27 @@ export interface MapViewProps {
 /**
  * The MapLibre map, loaded in its own chunk by `MapArea` (design 3.9, "Initial JS"). Each map feature
  * is one hook on the loaded map. `usePolities` draws the polities and crosses era boundaries (#11,
- * `crossing.ts`); failed tiles (#12), selection (#13) and the URL view state (#15) each add one line below.
+ * `crossing.ts`) and reports borders that failed to load, which the notice tells the reader about with
+ * Retry (#12, `failures.ts`); selection (#13) and the URL view state (#15) each add one line below.
  */
 export default function MapView({ t, span, lang, title }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useMapInstance(container, title);
   useCanvasTitle(map, title);
-  usePolities(map, t, span, lang);
+  const borders = usePolities(map, t, span, lang);
+  const tr = useI18n().t;
+  const notice = borderNotice(borders.load, t, lang, tr);
 
-  return <div ref={container} className="map-canvas" data-testid="map-canvas" />;
+  return (
+    <>
+      <div ref={container} className="map-canvas" data-testid="map-canvas" />
+      <Notice
+        text={notice?.text ?? null}
+        hatchLabel={notice?.hatched ? tr('map.partial.hatch') : undefined}
+        retryLabel={tr('map.retry')}
+        onRetry={borders.retry}
+        testId="border-notice"
+      />
+    </>
+  );
 }
