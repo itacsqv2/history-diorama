@@ -1,6 +1,6 @@
 # DIORAMA: spatiotemporal map, product design
 
-> **Status:** Proposed for review (revision 3.3: revision 3.2 was approved by independent architecture review on the fifth round; 3.3 adds Italian and English and the measured numbers, and approved by independent review after one round of corrections)
+> **Status:** Approved by the owner on 2026-12-09, with the M0 gate recommendations D1–D8 (`m0-gate.md`). (Revision 3.3: revision 3.2 was approved by independent architecture review on the fifth round; 3.3 adds Italian and English and the measured numbers, and approved by independent review after one round of corrections)
 
 Requirements are defined in [`PRODUCT.md`](../../PRODUCT.md) (`PRD-*` IDs). Evidence for the numbers below comes from the M0 feasibility spike in [`spike/`](../../spike/) and the M0 research notes in [`docs/research/`](../research/). Section 6 lists what changed in each revision.
 
@@ -459,7 +459,7 @@ Screenshots of every journey step go to `test-results/shots/` and are attached t
 3. **Seshat variables licence** (mixed CC BY 1.0, MIT, possibly NC-SA). Recommended: use only Cliopatria in M1 to M3 and clarify with Seshat before M4. Not blocking.
 4. **Smithsonian GVP terms.** Recommended: verify before M4. Not blocking.
 5. **Hosting.** Recommended: Cloudflare Pages plus R2 on the free tier; decide at M6 with your approval. Snapshots as GitHub release assets need no approval because the repository is already public. Not blocking.
-6. **Language rollout** (PRD-I18N, added at the owner's request). Recommended: Italian and English from M1. The string catalogue, the `lang` state and labels per language in the pipeline cost little when built first and a lot when retrofitted into every component and data file. Alternative: English first, Italian in M2. Decision for the owner at the M0 gate.
+6. **Language rollout** (PRD-I18N). Decided at the M0 gate: Italian and English from M1. The string catalogue, the `lang` state and labels per language in the pipeline cost little when built first and a lot when retrofitted into every component and data file. Alternative: English first, Italian in M2. Decision for the owner at the M0 gate.
 7. **Real phone check.** Headless mobile numbers are software-rendered. Recommended: before M1 closes, the owner opens the local build on one real mid-range phone over the LAN and reports whether scrubbing feels smooth. Not blocking for planning; it gates closing M1.
 8. **Source for "no data" versus "no polity"** (`PRD-GEO-04`, second state). Recommended: evaluate OpenHistoricalMap and Seshat coverage metadata in M4. Until then the single "not recorded" state is documented in the legend. Not blocking.
 

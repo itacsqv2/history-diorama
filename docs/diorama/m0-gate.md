@@ -1,6 +1,14 @@
 # DIORAMA: gate di approvazione M0
 
-> **Stato:** in attesa della tua approvazione. Finché non approvi non lancio `/plan`, non creo issue e non scrivo codice di prodotto.
+> **Stato:** approvato dal proprietario il 2026-12-09 ("approvato"). Le decisioni aperte D1–D8 seguono le raccomandazioni:
+> - D1: stati dei confini solo da fonti che li dichiarano;
+> - D2: italiano e inglese da M1;
+> - D3: codice con licenza MIT;
+> - D4: Cloudflare Pages + R2 solo in M6, con approvazione esplicita;
+> - D5: estratto OSM come riferimento moderno;
+> - D6: chiedere i termini di Aligned Cliopatria;
+> - D7: verificare i termini GVP prima di M4;
+> - D8: prova su un telefono reale prima di chiudere M1.
 
 Questo documento riassume cosa devi decidere. Il dettaglio tecnico sta in [`design.md`](design.md) (revisione 3.3), i requisiti in [`PRODUCT.md`](../../PRODUCT.md) e le prove nello [`spike/`](../../spike/).
 
