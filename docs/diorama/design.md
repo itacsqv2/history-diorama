@@ -1,8 +1,8 @@
 # DIORAMA: spatiotemporal map, product design
 
-> **Status:** Proposed for review
+> **Status:** Proposed for review (revision 3.2, approved by independent architecture review on the fifth round)
 
-Requirements are defined in [`PRODUCT.md`](../../PRODUCT.md) (`PRD-*` IDs). Evidence for every number below comes from the M0 spike on branch `spike/m0-feasibility` (`spike/`) and the M0 research notes in [`docs/research/`](../research/).
+Requirements are defined in [`PRODUCT.md`](../../PRODUCT.md) (`PRD-*` IDs). Evidence for the numbers below comes from the M0 feasibility spike in [`spike/`](../../spike/) and the M0 research notes in [`docs/research/`](../research/). Section 6 lists what changed in each revision.
 
 ## 1. Requirements: what and why
 
@@ -15,46 +15,76 @@ DIORAMA must deliver:
 - Borders and events from real, licensed data, with sources, date precision and uncertainty always reachable (`PRD-GEO-*`, `PRD-TRU-*`).
 - "What is happening here" and "Meanwhile, around the world" at every date, balanced across regions and domains (`PRD-MWA-*`).
 - One timeline from the Big Bang to today, with a renderer that fits each era (`PRD-DTM-*`).
-- A static site, cheap to run, no runtime backend, LLM or paid API (`PRD-PLT-*`).
+- A static site, cheap to run, with no runtime backend, LLM or paid API, and a reproducible build (`PRD-PLT-*`).
 
-Out of scope is listed in `PRODUCT.md`. In particular: no interpolated border shapes, no user accounts, no runtime AI.
+Out of scope is listed in `PRODUCT.md`. In particular: no interpolated or animated border shapes, no user accounts, no runtime AI.
 
 ## 2. User experience
 
-**Opening.** The reader lands on a globe at 1500 CE with a 200-year timeline window. Polities of 1500 are coloured in muted print tones with soft reconstructed edges. Land with no polity in the source is stippled paper, labelled in the legend as "no polity recorded in the sources", never as empty land. A handful of the world's most relevant events of 1490 to 1510 appear as dots with italic labels. The right-hand panel lists "What is happening here" and "Meanwhile, around the world". On a phone the panel is a bottom sheet with three heights and the timeline stays visible.
+**Opening.** The reader lands on a globe at 1500 CE with a 200-year timeline window.
+
+- Polities of 1500 are coloured in muted print tones with soft reconstructed edges.
+- Land where the sources record no polity is stippled paper. The legend says "no polity recorded in the sources" and never presents it as empty land.
+- In M1 to M3 the borders source (Cliopatria) cannot tell "no data" from "no polity", so both show as this one state. `PRD-GEO-04` is partly met until a source that marks surveyed-but-unclaimed land is added (section 5).
+- About a dozen of the world's most relevant events of the focus window appear as dots with italic labels.
+- The right-hand panel lists "What is happening here" and "Meanwhile, around the world".
+- On a phone the panel is a bottom sheet with a labelled handle ("Here & meanwhile"), and the timeline stays visible.
 
 **Timeline.** The bottom bar has three parts:
 
 1. The current date in large serif type. Clicking it accepts typed dates: `1500`, `44 BCE`, `66 Ma`, `4.5 Ga`.
 2. An overview strip covering 13.8 billion years on a log scale, with era bands (Cosmos, Precambrian, Paleozoic and Mesozoic, Cenozoic, Prehistory, History). A bracket marks the visible window. Clicking a band jumps there.
-3. A linear detail axis centred on a fixed needle. Dragging moves time. The wheel, pinch, or `+`/`-` changes the window from billions of years down to two days. The window width sets the temporal resolution label ("viewing decades"). A shaded band around the needle shows the focus window, the slice of time whose events are on the map (1/20 of the window). Under the axis, a density strip shows where events are, and small red ticks show years in which a border changes in the data.
+3. A linear detail axis centred on a fixed needle.
+   - Dragging moves time.
+   - The wheel, pinch, or `+`/`-` changes the window from billions of years down to two days.
+   - The window width sets the temporal resolution label, for example "viewing decades".
+   - A shaded band around the needle shows the focus window: the slice of time whose events are on the map, 1/20 of the window.
+   - Under the axis, a density strip shows where events are, and small red ticks mark years in which a border changes in the data.
 
 Play advances the needle at 1/12 of the window per second. Arrow keys step, space plays, and the axis is a focusable slider with a readable value.
 
-**Independence (INV-1).** Panning or zooming the map never changes the date, the window or the resolution. Moving or zooming the timeline never moves the map. The only actions that move the map are ones whose purpose is to go somewhere: picking a "Meanwhile" event, a search result or a compared area. They keep the date. A search result for an event or place moves the map to it and sets the date to the item's date, because the reader asked for that item.
+**Independence (INV-1).** Panning or zooming the map never changes the date, the window or the resolution. Moving or zooming the timeline never moves the map.
 
-**Zooming in.** As the map zooms from world to continent to region to city, more events appear, chosen by relevance, with at most one marker per screen cell (about 128 px). A marker hiding others shows a halo sized by the hidden count. Polity labels go from large states to small ones. Zooming the timeline in shows finer events. Items dated only to a century show only on windows of 200 years or more, so a "15th century" item does not pretend to be a 1495 event.
+Only actions whose purpose is to go somewhere move the map: picking a "Meanwhile" event, a search result or a compared area. A "Meanwhile" pick or a compared area keeps the date. A search result for a dated item also sets the date to that item, because the reader asked for that item.
 
-**Selecting.** Clicking an event or place opens its detail at the top of the panel:
+**Borders through time.** When the needle crosses a year in which a border changes in the data, polygons switch to the new state at once. No shape is ever interpolated (INV-4). While the reader drags, the map follows at least every 120 ms and always settles on the final year.
+
+**Zooming in.** As the map zooms from world to continent to region to city, more events appear, chosen by relevance. At most one event marker is drawn per screen cell (about 128 px). A marker hiding others shows a halo sized by the hidden count. Polity labels go from large states to small ones.
+
+Zooming the timeline in shows finer events. An item is shown only when its date precision is at most half the window. A "15th century" item therefore appears on windows of 200 years or more, and never pretends to be a 1495 event.
+
+**Selecting.** Clicking an event opens its detail at the top of the panel:
 
 - title, short description, domain and region;
-- "When", written at the source's precision with a note such as "dated only to the decade", and a Julian calendar note for early day-level dates;
+- "When", written at the source's precision, with a note such as "dated only to the decade", and the original calendar when it was converted;
 - "Where";
 - "Sources", each with a link;
-- "At this place", listing other dated items at the same location, such as The Last Supper under Santa Maria delle Grazie.
+- a verification mark: "unreviewed", "cross-checked" or "reviewed".
 
-Clicking a polity outlines it, and the panel shows its name, the years this shape is valid, its source with licence, and its Wikidata link.
+Clicking a place, such as Santa Maria delle Grazie, opens the place view: its history as a list of dated items through time (built, The Last Supper painted, and so on), each selectable, plus sources. Place markers are drawn from zoom 11. At lower zoom a place is reached through the panel or search.
 
-**Meanwhile and compare.** The "Meanwhile" list covers the same focus window outside the visible area. It picks events round-robin across world regions by rank, so no region fills it. Clicking an item flies there and keeps the date. Compare mode (M3) splits the screen into two or more synchronised maps that share one timeline.
+Clicking a polity outlines it. The panel shows its name, the years this shape is valid, its source with licence, and its Wikidata link.
 
-**Deep time.** Before 4.54 billion years ago there is no map at all: a dark cosmological view states the age of the universe, says that Earth has not formed yet, and cites its sources. In geological time, modern geography is hidden. The reader sees reconstructed coastlines for the nearest available time slice, with the slice age and model named on screen; where no reconstruction exists, a note says so. From 3 million years ago to 3400 BCE, modern coastlines are shown for orientation with a note that no political borders exist in the sources.
+**Meanwhile.** "Meanwhile" lists events in the same focus window outside the area of interest:
+
+- Below zoom 3, in either projection, the area of interest is the macro-region (3.7) under the map centre. If the centre is over the sea, it is the nearest region. "Here" lists that region and "Meanwhile" lists the others.
+- From zoom 3, the area of interest is the screen.
+- No region fills more than half of the list. The list may be shorter rather than break that rule.
+- Clicking an item flies there and keeps the date.
+- Compare mode (M3) splits the screen into two or more synchronised maps that share one timeline.
+
+**Deep time.**
+
+- Before 4.54 billion years ago there is no map at all. A dark cosmological view states the age of the universe, says that Earth has not formed yet, and cites its sources.
+- In geological time modern geography is hidden. The reader sees reconstructed coastlines for the nearest available time slice, with the slice age and model named on screen. Where no reconstruction exists, a note says so.
+- From 3 million years ago to 3400 BCE, modern coastlines are shown for orientation, with a note that no political borders exist in the sources.
 
 **Empty, failed and limited states.**
 
-- Empty: an empty panel says "No recorded events in this window. That is a gap in the data, not proof that nothing happened."
-- Data load failure: if a data chunk fails to load, the map keeps the last good data. A small notice "Some data could not be loaded. Retry" offers a retry. Nothing is drawn from stale chunks of another period.
-- No WebGL2: a static page explains the requirement and lists the datasets.
-- Shared URLs: a URL restores date, window, centre, zoom, projection, layers and selection. Invalid values fall back to defaults field by field.
+- **Empty.** When every piece of data needed for the focus window loaded and nothing matches, the panel says "No recorded events in this window. That is a gap in the data, not proof that nothing happened."
+- **Load failure.** If an event chunk or a polity tile needed for the current view fails to load, the panel shows "Some data could not be loaded. Retry" instead of the empty text, and the "Meanwhile" list is marked "partial". Polity tiles that failed are drawn with a distinct grey "not loaded" hatch, never with the "no polity recorded" stipple. Retry reloads only the failed pieces (mechanism in 3.6).
+- **No WebGL2.** A static page explains the requirement and lists the datasets.
+- **Shared URLs.** A URL restores date, window, centre, zoom, projection, layers and selection. A selection loads its own detail record, even when the item is outside the loaded data. Invalid values fall back to defaults field by field. An ID that no longer exists, for example a merged Wikidata item, follows the redirect map. If the ID cannot be resolved, the selection is dropped with a notice.
 
 ## 3. Technical design and choices
 
@@ -62,78 +92,146 @@ Clicking a polity outlines it, and the panel shows its name, the years this shap
 
 | Choice | Version | Reason | Main cost |
 |---|---|---|---|
-| React + TypeScript + Vite | React 19.3, TS 7.0, Vite 8.4 | Standard, fast build, typed contracts shared by app and engine | TS 7 is new; some lint plugins still need the TS 5 API, so lint uses oxlint |
-| MapLibre GL JS | 6.21 | Open source; globe and flat projections; vector tiles; no API key | Requires WebGL2. ESM build needs `setWorkerUrl` (spike issue) |
-| PMTiles (protomaps) | 4.5 | One static file per layer, HTTP range reads, any static host | Host must not recompress or ignore range requests |
+| React + TypeScript + Vite | React 19.3, TS 7.0, Vite 8.4 | Standard, fast build, typed contracts shared by app and engine | TS 7 is new; lint uses oxlint, which does not need the TS 5 API |
+| MapLibre GL JS | 6.21 | Open source; globe and flat projections; vector tiles; no API key | Requires WebGL2. The ESM build needs `setWorkerUrl` to a same-origin worker file (spike) |
+| PMTiles (protomaps) | 4.5 | One static file per layer, HTTP range reads, any static host | The host must honour range requests and must not recompress |
 | Flatbush | 4.9 | Static spatial index, tiny, fast | Rebuilt per data chunk |
 | d3-scale, d3-zoom (not all of d3) | 4.0, 3.0 | Timeline scales and gestures | None significant |
-| Vitest, Playwright | 5.1, 1.65 | Engine tests; real-browser journey and screenshots | Headless WebGL uses SwiftShader; perf gates use the GPU project |
-| Python 3.14 + pyogrio (bundled GDAL 3.12) + shapely | pinned in `pipeline/requirements.txt` | Reads every source format and writes PMTiles on Windows without tippecanoe, WSL or Docker (spike-verified) | GDAL's MVT writer simplifies less finely than tippecanoe |
-| Node | 24 LTS pinned in `.nvmrc`; Node 25 tolerated locally | Vitest supports up to 24 | |
+| Vitest, Playwright | 5.1, 1.65 | Unit and engine tests; real-browser journey, screenshots, budgets | Headless WebGL uses SwiftShader; budgets run on the GPU project |
+| Python 3.14 + pyogrio (bundled GDAL 3.12) + shapely | pinned in `pipeline/requirements.txt` | Reads every source format and writes PMTiles on Windows without tippecanoe, WSL or Docker (spike-verified) | GDAL's vector-tile writer simplifies less finely than tippecanoe |
+| Node | 24 LTS, pinned in `.nvmrc`; 25 tolerated locally | Vitest supports up to 24 | None |
 
 There is no backend and no database at runtime. PostGIS is not used: the largest source (Cliopatria, 13,246 rows, 177 MB) processes in minutes with pyogrio. Planetiler is the fallback if GDAL tiling quality proves insufficient.
 
 ### 3.2 Time model (INV-2)
 
-Every instant is one float64 **astronomical decimal year**: 1 CE = 1, 1 BCE = 0, 100 BCE = -99. Deep time uses the same number anchored on `PRESENT = 2000`, so 66 Ma is `2000 - 66e6`. This keeps under one day of resolution at historic magnitudes and about one year at the Big Bang. JavaScript `Date` is not used anywhere in the engine or data.
+**One number.** Every instant is one float64 **astronomical decimal year**: 1 CE = 1, 1 BCE = 0, 100 BCE = -99. Deep time uses the same axis, with "present" fixed at 2000.0, so 66 Ma is `2000 - 66e6`. This keeps sub-day resolution at historic magnitudes and about one year at the Big Bang. JavaScript `Date` is not used in the engine or the data.
 
-Every dated item stores `interval [start, end)` plus `precision` (`day|month|year|decade|century|millennium|ka|Ma|Ga`) and optional `uncertainty [earliest, latest]`. Coarse precisions cover their whole bucket. Wikidata writes the 15th century as either 1401 or 1500; both map to `[1401, 1501)` (spike: `normalize_events.py`).
+**Fractions.** A calendar date converts to a fraction by day of year:
 
-Calendars: Wikidata gives a calendar model per date. Day- and month-precision dates before 1582 that are marked Julian are converted to proleptic Gregorian at build time, and the original is kept for display. Cross-source matching tolerates ±10 days before 1582. The spike measured a 4 to 9 day offset between Wikidata and NOAA dates.
+```
+year + (dayOfYear - 1) / daysInYear
+```
 
-Code: `spike/app/src/engine/time.ts` becomes `packages/engine/src/time.ts`.
+`daysInYear` is 366 in proleptic Gregorian leap years, else 365. Display inverts the same rule. One module, `packages/time`, owns both directions. The pipeline (Python) is tested against shared fixture files of the TypeScript module's outputs, so the two cannot drift.
 
-### 3.3 Data model
+**Precision** is stored as `precisionYears`, a span in years. A label is derived from it. The mapping from Wikidata `timePrecision` is:
+
+| Wikidata | 14 | 13 | 12 | 11 | 10 | 9 | 8 | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Span | second | minute | hour | day | month | 1 | 10 | 100 | 1e3 | 1e4 | 1e5 | 1e6 | 1e7 | 1e8 | 1e9 |
+
+Days, hours, minutes and seconds all store as one day.
+
+**Buckets.** A coarse value covers its whole bucket, with ordinal buckets for centuries and millennia. The Nth century CE is `[100(N-1)+1, 100N+1)`. In astronomical years the Nth century BCE is `[-100N+1, -100(N-1)+1)`. So 100 BCE (-99) falls in the 1st century BCE, `[-99, 1)`. Wikidata writes the 15th century as either 1401 or 1500; both map to `[1401, 1501)`. Decades are `[10k, 10k+10)`.
+
+**Epoch per source.** Each source records whether its "years ago" values count from 1950 (radiocarbon BP) or from 2000. The pipeline converts to astronomical years with that source's epoch.
+
+**Calendars.** The conversion rule is set per source and fetch path, never by a cut-off year:
+
+- Wikidata query service results: the spike evidence suggests `timeValue` is already proleptic Gregorian (Meiō earthquake 1498: Wikidata 29 Sep, NOAA 20 Sep, a 9-day gap). This is verified by fixtures before the converter is written. If confirmed, no conversion is applied, and the calendar-model flag is fetched only for display ("Julian in the source").
+- The Wikidata JSON dump keeps raw values in their own calendar and writes 100 BCE as `-0100`. If the dump is used, it gets its own conversion, Julian to Gregorian by the calendar-model flag, and its own BCE rule.
+- NOAA: the calendar is checked against three documented events before use.
+- Cross-source matching tolerates the Julian–Gregorian gap for that year (10 days in 1582, 11 from 1700, 12 from 1800, 13 from 1900), plus 1 day.
+
+Fixtures: the Meiō earthquake, a British date between 1700 and 1752, and 100 BCE through every fetch path.
+
+### 3.3 Data model and identifiers
 
 These entities are TypeScript types and JSON Schemas in `packages/schema`. The pipeline validates every record against them, and the app imports the same types.
 
-- `HistoricalEvent`: `id` (stable, source-prefixed: `wd:Q128910`, `noaa-eq:644`), `title`, `description`, `interval`, `precision`, `uncertainty?`, `calendar?`, `geometry` (point or area ref), `placeId?`, `entityIds[]`, `personIds[]`, `domain`, `subdomain?`, `region`, `relevance {global, regional, local}`, `minZoom`, `relatedIds[]`, `sources[]`, `mediaIds[]`, `verification` (`unreviewed|machine-checked|reviewed|disputed`).
-- `HistoricalEntity`: polity or culture. `id` (Wikidata QID when present, else `cliopatria:<row>`), names, `interval`, `type`, `parentIds`, `memberIds`, `sources`.
-- `TemporalGeometry`: `id`, `entityId`, `validity [start, end)`, `status` (`administered|claimed|contested|approximate|unknown`), `resolution` (source scale), `provenance` (dataset, version, row), `license`.
-- `HistoricalPlace`: `id`, names, point, `interval` of existence, `placeType`.
-- `HistoricalPerson`: `id`, names, birth and death (dated items with precision), places.
+- `HistoricalEvent`: `id`, `title`, `description`, `interval`, `precisionYears`, `uncertainty?`, `calendarNote?`, `geometry` (point, or an area reference), `placeId?`, `entityIds[]`, `personIds[]`, `domain`, `subdomain?`, `region`, `relevance {score, signals}`, `minZoom`, `relatedIds[]`, `sources[]`, `mediaIds[]`, `verification`.
+- `HistoricalEntity` (polity or culture): `id`, names, `interval`, `type`, `parentIds`, `memberIds`, `sources`.
+- `TemporalGeometry`: `id`, `entityId`, `validity [start, end)`, `status` (`administered|claimed|contested|approximate|unknown`), `resolution`, `provenance` (dataset, version, source row key), `license`, `colour`.
+- `HistoricalPlace`: `id`, names, point, `interval` of existence, `placeType`, `eventIds[]`.
+- `HistoricalPerson`: `id`, names, birth and death as dated values, places.
 - `KnowledgeDomain`: the fixed list of domains and subdomains used for balance.
-- `Source`: `id`, title, URL, licence (SPDX), attribution text, retrieved date, dataset version.
+- `Source`: `id`, title, URL (https only), licence (SPDX), attribution text, `modified` note, retrieved date, dataset version or snapshot ID.
 - `MediaAsset`: file, thumbnail path, licence, author, attribution, source page.
 - `HistoricalRelationship`: `fromId`, `toId`, `type` (`located-at`, `created-by`, `participant`, `successor-of`, `part-of`), `interval?`.
 
-**Border status.** Cliopatria has no certainty field. Its geometries ship with status `approximate` and are drawn with soft edges. This status is true of every reconstruction. `administered`, `claimed` and `contested` are set only when a source states them, for example OpenHistoricalMap `disputed` or `indefinite` tags (M4), or a curated override file with a cited source. `unknown` areas are never drawn as empty land (INV-3).
+**Identifiers (INV-7).** Every record has exactly one ID that is stable across rebuilds of the same source version:
+
+- **Entities, places, people:** `wd:<QID>` when a Wikidata item exists.
+- **Events derived from an item's property:** `wd:<QID>#<property>`, for example `wd:Q244952#P571`, "Santa Maria delle Grazie built". The place itself stays `wd:Q244952`.
+- **Other sources:** prefixed with the source's own key, for example `noaa-eq:644`.
+- **Geometries:** `geo:` plus a hash of dataset, Name, FromYear and ToYear. The pipeline fails if two rows produce the same key. A file row number is never an ID.
+- **Wikidata redirects:** the pipeline keeps a redirect map from merged QIDs to their targets. The app resolves old IDs through it.
+- **A selected polity in a URL** is stored as its entity ID plus a year, so it survives geometry changes.
+
+**Border status.** Cliopatria has no certainty field. Its geometries ship with status `approximate`, drawn with soft edges, which is true of every reconstruction. `administered`, `claimed` and `contested` are set only when a source states them, for example OpenHistoricalMap `disputed` or `indefinite` tags (M4), or a curated override file with a cited source. Unknown areas are never drawn as empty land (INV-3).
+
+**Verification.** Every item shows its status:
+
+- `unreviewed`: the default, shown with a small open-circle mark.
+- `cross-checked`: the pipeline matched its date and place in a second independent source.
+- `reviewed`: a person checked it, recorded in a versioned review file.
+- `disputed`: sources disagree; the item is shown with both values.
+
+Nothing is hidden by default. A "reviewed only" filter exists in the layer menu.
 
 ### 3.4 Sources and licences
 
 | Use | Source | Licence | Decision |
 |---|---|---|---|
 | Polities 3400 BCE to 2024 | Cliopatria (Seshat) v0.2.2 | CC BY 4.0 | Primary. Aggregate rows such as "(Holy Roman Empire)" are drawn as dashed outlines only |
-| Polity geometry alternative | Aligned Cliopatria v1.2 | CC BY 4.0 per README, hosting terms unconfirmed | Not used until its terms are confirmed; it drops the parent and union hierarchy |
+| Polity geometry alternative | Aligned Cliopatria v1.2 | CC BY 4.0 per README, hosting terms unconfirmed | Not used until terms are confirmed; it drops the parent and union hierarchy |
 | Modern-era check | CShapes 2.0 | CC BY-NC-SA 4.0 | Validation only, never shipped |
-| Prehistoric culture ranges | historical-basemaps | GPL-3.0, author suggests CC BY-NC | Excluded |
+| Prehistoric culture ranges | historical-basemaps | GPL-3.0; author suggests CC BY-NC | Excluded |
 | Later enrichment, certainty tags | OpenHistoricalMap | CC0 (mostly) | M4 spike; Cloudflare blocked automated access from this machine |
-| Events, places, people, IDs | Wikidata | CC0 | Backbone. Build time only, chunked SPARQL with retries, or the dump |
-| Earthquakes | NOAA NCEI | public domain / CC0 | Yes |
+| Events, places, people, IDs, sitelinks, P1343 "described by" | Wikidata | CC0 | Backbone, fetched with SPARQL in M1 to M3 |
+| Earthquakes | NOAA NCEI | public domain | Yes |
 | Eruptions | Smithsonian GVP | terms unverified | Blocked until terms are checked |
-| Paleogeography | GPlates models Müller 2019 (0–250 Ma), Merdith 2021 (250–1000 Ma) | CC BY 4.0 | Precomputed offline with pyGPlates; no runtime call to the web service |
+| World Heritage inscription (curated signal) | UNESCO WHC list via Wikidata P757/P1435 | CC0 (via Wikidata) | Yes, as a curated-inclusion signal |
+| Ancient places (curated signal) | Pleiades | CC BY 3.0 | M4, as a curated-inclusion signal and gazetteer |
+| Population (impact signal, balance weights) | HYDE 3.x | CC BY 4.0 | M4 |
+| Region assignment | UN M49 sub-regions grouped into DIORAMA's 10 macro-regions (3.7), assigned with Natural Earth admin-0 polygons | Public domain | Assignment only, never drawn |
+| Paleogeography | GPlates models Müller 2019 (0–250 Ma), Merdith 2021 (250–1000 Ma) | CC BY 4.0 | Precomputed offline with pyGPlates; no runtime call |
 | Species | Paleobiology Database | CC0 | M5 |
-| Geologic time scale | Macrostrat intervals | CC BY 4.0 | Yes; cite the ICS chart (itself all rights reserved) |
-| Basemap | Natural Earth | Public domain | Land, lakes, rivers only, no modern borders |
+| Geologic time scale | Macrostrat intervals | CC BY 4.0 | Yes; cite the ICS chart, which is all rights reserved |
+| Basemap | Natural Earth | Public domain | Land, lakes and rivers only, no modern borders |
+| City-scale reference (from zoom 10) | OpenStreetMap via a Protomaps extract | ODbL 1.0 | M2, pending section 5 question 1. An ODbL notice and a link to the source extract ship with the derived file |
+| Map glyphs | Noto Sans via protomaps basemaps-assets | OFL 1.1 | Yes |
+| UI fonts | Cormorant Garamond, Inter (fontsource) | OFL 1.1 | Yes |
 | Media | Wikimedia Commons | per file | Self-hosted thumbnails with per-file licence and author; no hotlinking |
 | Text | Wikipedia | CC BY-SA | Link only, never copied |
 
-Each source has an entry in `data/sources.lock.json` with URL, version, checksum, licence and retrieval date. The attributions view is generated from it (`PRD-TRU-03`).
+Every CC BY source that DIORAMA alters (repaired geometry, simplification, clipping, reprojection) carries a `modified` note in its `Source` record, and the attributions view shows it.
 
-### 3.5 Data pipeline
+### 3.5 Data pipeline and reproducibility
 
-`pipeline/` is Python, run by `npm run data` (it calls `python -I pipeline/run.py`). Stages:
+`pipeline/` is Python. Fetching and building are separate commands so that builds are reproducible (INV-8).
 
-1. **Fetch** into `data/raw/` (git-ignored), with checksums verified against the lock file.
-2. **Normalize** to the schema.
-3. **Validate**: schema, coordinates in range, intervals ordered, licence present.
-4. **Deduplicate** by stable ID, then cross-source by title similarity within 5 km and ±10 days (±1 year when the precision is year).
-5. **Classify**: domain by deterministic rules on Wikidata classes. Unknown classes are reported, not guessed. An LLM may propose rules offline; a person accepts them, and the rule file is versioned.
-6. **Score and balance** (3.7).
-7. **Publish** to `public/data/`: PMTiles, label points, event chunks, search index, and attributions.
-8. **Report**: counts by region, domain and precision; dropped records with reasons; balance checks.
+- **`npm run data:refresh`** fetches every source into a new **snapshot**: a dated, checksummed archive of raw responses (SPARQL result files, downloads). Snapshots live outside git, as GitHub release assets on this repository. `data/sources.lock.json` names the snapshot ID, checksum, source URLs, versions and licences.
+- **`npm run data`** downloads the locked snapshot, verifies its checksum, and builds every artifact from it, offline. Two runs on the same lock produce the same outputs, compared as defined under Determinism below.
+- **`npm run verify`** (the local gate) needs neither command and no network. It runs on **committed fixtures**: raw source files cut from a snapshot and committed under `fixtures/raw/`. Verify first runs the pipeline over them offline, then runs every test on the output, so pipeline changes always reach the browser tests. A Wikidata edit never breaks a PR.
+- **Fixture contents:**
+  - world polities valid in 1400 to 1600, which span the 1000–1500 and 1500–1800 era archives;
+  - a world sample of about 3,000 events for 1400 to 1600 covering all ten regions, including every item named in the acceptance criteria;
+  - the calendar items of AC-26;
+  - the 200 Ma coastline sample.
+  - Polity fixtures are simplified to 0.01 degrees. Event fixtures are stored as raw rows grouped per item (one row per QID with its classes as a list), not as repeated SPARQL rows. All fixtures together stay under 5 MB, so verify stays fast and the repository small; if the cap is exceeded, the event sample shrinks, never the AC-named items. A separate unit fixture of real repeated SPARQL rows tests the step that merges rows and classes per item.
+- **Fixture versus full-build budgets.** Engine and initial JS budgets are enforced on fixtures. Scrub step and drag also run on fixtures, but only as regression checks, because simplified geometry is lighter than production. A fixture run fails if its p50 exceeds the baseline recorded in `fixtures/baseline.json` by more than 25%; the baseline is updated only in a PR that explains why. All border budgets (scrub step, drag, the 1800–2025 archive, the era crossing), first map and critical data are enforced on the full build at milestone close. AC-14 is proven by that run.
 
-Generated artifacts are not committed; they are reproducible from the lock file. Small fixtures for tests are committed.
+Build stages:
+
+1. **Normalize** to the schema, with the time rules of 3.2.
+2. **Validate**: schema, coordinates in range, intervals ordered, licence present, URLs `https:` only. Text is stored raw, with Unicode normalized and control and bidirectional override characters removed. It is never HTML-escaped at build time.
+3. **Deduplicate** by ID, then across sources: titles similar, places within 5 km, dates within the calendar tolerance of 3.2, or within one precision bucket.
+4. **Classify** domain by deterministic rules on Wikidata classes. Unknown classes are reported, not guessed. An LLM may propose rules offline; a person accepts them, and the rule file is versioned.
+5. **Score and balance** (3.7).
+6. **Colour** polities (3.6).
+7. **Publish** to `public/data/`:
+   - polity PMTiles per era, plus label points per era;
+   - event chunks and the long-items chunk;
+   - the density histogram;
+   - detail shards;
+   - the search index, the redirect map and attributions.
+8. **Report**: counts by region, domain and precision; dropped records with reasons; score distribution by region; balance checks.
+
+**Determinism.** Two builds from the same input are compared as follows: JSON outputs must be byte-identical (sorted keys and arrays); PMTiles are compared as decoded tile contents (feature properties and geometries per tile, sorted), not bytes, because GDAL may order features differently between runs. The first pipeline task confirms this comparison is stable.
+
+**Detail shards.** Every entity, place, person and event has a detail record holding its full fields, relationships, and the IDs and chunk keys of its related events. Records are grouped into shards keyed by the first two hex characters of a hash of the ID: 256 files, each loaded on demand. Selection and URL restore load one shard, so a place's history across all eras is available without loading all chunks.
 
 ### 3.6 Polity rendering and time
 
@@ -147,75 +245,131 @@ Spike measurements, one documented border change to the next idle frame, 30 step
 | `setFilter`, era partition 1400 to 1600 (1,800 rows), fades off | **72 ms** | **192 ms** |
 | feature-state visibility, whole archive | 4,624 ms | 5,296 ms |
 
-The first row is not lost work. About 500 ms of it is MapLibre's symbol fade and the fill transition, which do not block input. Labels cost little. Rows per tile is what matters. Feature-state is much slower, because every state change re-uploads paint buffers for every affected tile. In software rendering (SwiftShader, our pessimistic floor) the era partition gives p50 431 ms on desktop and 332 ms on the Pixel 7 profile.
+About 500 ms of the first row is MapLibre's symbol fade and fill transition, which do not block input. Labels cost little; rows per tile is what matters. Feature-state is far slower, because each state change re-uploads paint buffers for every affected tile. In software rendering (our pessimistic floor) the era partition gave p50 431 ms on desktop and 332 ms on the Pixel 7 profile.
 
-Decision: **`setFilter` on era-partitioned archives.**
+Decision: **`setFilter` on era archives, one archive rendered at a time.**
 
-- Filters change only when the needle crosses one of the 509 documented change years. While the reader drags, filter updates are throttled to one per 120 ms. The final position always applies.
-- Archives are split by era, default 3400 BCE to 0, 0 to 1000, 1000 to 1500, 1500 to 1800 and 1800 to 2024. A row spanning a boundary is written to both archives, and its stable ID prevents double drawing. The client loads the archives that intersect the timeline window and prefetches the neighbours.
-- Label points: one per polity row, on its largest part, built by the pipeline. Large polities get bigger labels and are placed first.
-- Colours: neighbouring polities must not share a colour (INV-6). The pipeline assigns colours by graph colouring on adjacency within each change epoch, and keeps a polity's colour stable across epochs when possible. The spike used a hash, and neighbours collided (visible in the 1450 North Italy screenshot).
-- Transitions: a 250 ms opacity crossfade between the old and new state. Shapes never morph (INV-4).
+- **Era archives.** Default boundaries are 3400 BCE, 0, 1000, 1500, 1800 and 2025. A row spanning a boundary is written to each archive it overlaps, with its `f`/`t` clipped to that archive's range. Exactly one copy therefore matches any year (INV-9).
+- **Rendering.** One archive is rendered at a time: the one containing the needle year. When the needle is within 10% of the window of an era boundary, the app adds the neighbour archive as a source with all its layers (fill, outline, aggregate outline and labels) at visibility `visible` and opacity 0, so MapLibre requests and parses its visible tiles. (The `pmtiles` library does not cache tile bytes, and Chrome on Windows fetches with `no-store`, so prefetch cannot rely on any cache.) When the needle crosses the boundary, the app applies the new filter to the neighbour's layers. It keeps drawing the old archive, frozen at its last documented year, until `map.isSourceLoaded` reports the neighbour's visible tiles loaded, then swaps the opacities of all those layers in one frame. The reader may see the old state for a moment, never an empty or invented one (INV-4). The cost of the zero-opacity layers is measured in the M1 polity task with the boundary crossing.
+- **Unmeasured so far.** The densest archive (1800–2025) and a boundary crossing have not been measured. The M1 polity task measures them before closing; if the densest archive misses the budget, it is split further.
+- **Filtering.** Filters change only when the needle crosses one of the 509 documented change years. During a drag, filter updates are throttled to one per 120 ms, and the final position always applies.
+- **No crossfade.** Polygons swap instantly, and labels use MapLibre's default symbol fade. `PRD-GEO-02` is updated to match. A two-layer crossfade would double the rows drawn, and it was not measured.
+- **Label points.** One per geometry row per era, on its largest part, built by the pipeline. Large polities get bigger labels and are placed first.
+- **Colours (INV-6).** Each geometry row gets one of 12 colour slots. The pipeline builds a graph whose edges join rows that touch and whose validity intervals overlap, and colours it greedily in order of first appearance. A row's colour never changes over its life, so a polity keeps its colour through the years. If the graph needs more than 12 slots, the build fails and the report lists the conflicting rows; the fix is a larger palette, never a silent collision. The spike used a hash, and neighbours collided (visible in the 1450 North Italy screenshot).
+- **Selection.** A selected polity is outlined by a filter on its entity ID plus the current year.
+- **Failed tiles.** MapLibre emits an `error` event with the source ID and tile coordinates when a tile fails. The app adds that tile's bounding box to a small GeoJSON layer drawn with the "not loaded" hatch, and records the failure in the load state. Retry removes and re-adds the polity source and its layers, which makes MapLibre request the visible tiles again, then clears the hatch for tiles that load.
 
-**Places versus events.** In Milan the spike drew one marker for The Last Supper, with Santa Maria delle Grazie behind it in the same density cell, because they share coordinates. The reader reached the church through "At this place". In the product, a `HistoricalPlace` gets its own place marker: a square, distinct from event dots. It survives the density limit at zoom 11 and above, and selecting it opens the place view, which lists its events through time. This makes step 6 of the journey direct.
+**Places versus events.** In Milan the spike drew one marker for The Last Supper, with Santa Maria delle Grazie behind it in the same density cell, because they share coordinates. In the product a `HistoricalPlace` has its own square marker. From zoom 11 it is exempt from the event density limit, and selecting it opens the place view built from its detail shard.
 
-**City scale.** Natural Earth has no detail at city zoom, so Milan at zoom 13 is an empty plain. A muted modern reference layer, labelled "modern reference", appears from zoom 10. Its source is an open question (section 5).
+**City scale.** Natural Earth has no detail at city zoom, so Milan at zoom 13 is an empty plain. A muted modern reference layer, labelled "modern reference", appears from zoom 10 (source: section 5, question 1).
 
 ### 3.7 Spatiotemporal engine
 
-`packages/engine` holds no DOM and no MapLibre code. It runs in a Web Worker. Input: instant, window, bbox, map zoom, layers and domains, and minimum verification. Output: markers with cluster counts, "here", and "meanwhile". The spike implementation and its 21 tests are the starting point (`spike/app/src/engine`).
+`packages/engine` holds no DOM and no MapLibre code. It runs in a Web Worker.
 
-**Event chunks.** Events are published as time-bucketed chunks: decades from 1800, quarter-centuries from 1000, centuries before that, and coarser in deep time. Each chunk is under 300 KB gzip, holds events sorted by start, and gets its own Flatbush index on load. The engine loads the chunks that intersect the window and prefetches the neighbours. An LRU cache keeps at most 40 MB of chunks.
+- **Input:** instant, window, bbox, map zoom, centre, projection, layers and domains.
+- **Output:** markers with cluster counts, "here", "meanwhile", and the load state of the data it used.
+- **Latest reply only.** Each query carries a sequence number. The worker drops a queued query when a newer one arrives, and the app ignores replies older than the last one it applied.
 
-**Query rules:**
+The spike implementation and its 21 tests are the starting point (`spike/app/src/engine`).
 
-- time intersection with half-open intervals;
-- precision at most half the window;
-- spatial bbox with antimeridian split;
-- `minZoom` from relevance;
-- grid density limit;
-- deduplication by ID;
-- memoized query cache.
+**Event chunks.**
 
-**Relevance**, computed at build time, not by popularity (INV-5):
+- Events are published in time chunks. The pipeline chooses boundaries so that each chunk holds at most 1,500 events and at most 300 KB gzipped: dense recent periods get short chunks, sparse ones get long chunks. A chunk index file lists each chunk's interval, event count and size.
+- An event is written to **every chunk its interval overlaps**. The engine deduplicates by ID.
+- Items whose interval is longer than 200 years, or whose precision is 100 years or more, go to separate **long-items** chunks per era, under the same 1,500-event cap. They are loaded whenever the window's era is loaded.
+- The engine loads the chunks that overlap the **focus window**, plus one neighbour on each side. It never loads chunks for the whole window, so a 5,000-year window still loads only the chunks around the needle.
+- The timeline density strip reads a **precomputed histogram** (one file, counts per year bucket per relevance band), never the loaded events.
 
-| Signal | Weight |
-|---|---|
-| Language breadth of sitelinks, English down-weighted | 20% |
-| Inclusion in independent curated chronologies or datasets, counting distinct curators | 25% |
-| Physical impact, log-scaled within its domain (deaths, magnitude, VEI, polity area or population) | 30% |
-| Cross-region links | 15% |
-| Evidence quality (precision, number of sources) | 10% |
+**Cache.** Each loaded chunk keeps its decoded events and its Flatbush index. Its decoded size is estimated as 2 KB per event. The LRU cache holds up to 48 MB decoded on desktop and 16 MB on devices with `navigator.deviceMemory` of 4 or less, or when the value is unknown on a touch device. The **required set** is the focus-window chunks plus the era's long-items chunks: at most about 9 MB at the caps. When the cache is full:
 
-Page views are not used.
+1. the least recently used chunk outside the required set is evicted;
+2. if the required set plus neighbours still does not fit, neighbour prefetch is skipped;
+3. if the required set alone does not fit, the lowest relevance band is dropped from the focus chunks and the panel is marked "partial".
 
-**Balance.** For each focus window, the "Meanwhile" panel takes events round-robin across the nine macro-regions and keeps at least 5 domains when the data has them. The pipeline report fails the build when the global top-200 for any century has one region above 35% or one domain above 30% and the data offers alternatives. When the data does not, it lists the gaps. The spike measured the raw Wikidata extract for 1400–1600 at 82% Europe and 48% town foundings, so balance needs both display rules and wider sourcing.
+**Query rules.**
+
+- Time intersection uses half-open intervals.
+- Precision is at most half the window.
+- The bbox is split at the antimeridian. Below zoom 3, "here" is the centre's macro-region, not the bbox (section 2).
+- `minZoom` comes from relevance, and the best-ranked events fill at least 12 markers.
+- The grid density limit applies, then deduplication by ID, then the memoized query cache.
+
+**Relevance (INV-5)** is computed at build time and never uses page views. Each signal is normalised to 0..1 within its domain and century. The score is the weighted mean over the signals present for that item, with the weights renormalised over those signals. The record lists which signals were used.
+
+| Signal | Weight | Build-time source |
+|---|---|---|
+| Language breadth: number of Wikipedia language editions with an article, with English counted like any other | 20% | Wikidata sitelinks (CC0) |
+| Curated inclusion: number of distinct independent curators listing the item | 25% | Wikidata P1343 "described by source" (distinct works), P1435 heritage designation, NOAA significant-event status, Pleiades (M4) |
+| Physical impact, log-scaled within its domain | 30% | NOAA deaths and magnitude; Wikidata P1120 deaths, P1082 population, P2046 area; HYDE population (M4) |
+| Cross-region reach: number of distinct macro-regions among the item's linked participants, places and successors | 15% | Wikidata P710, P276, P17, P1366 |
+| Evidence quality: precision and number of sources | 10% | Pipeline |
+
+Because sparse Wikidata coverage of non-Western items lowers their raw signals, the report prints the score distribution per macro-region for every century. Balance is enforced at display time, below, not by the score.
+
+**Balance.**
+
+- **Macro-regions.** There are ten, each a fixed group of UN M49 sub-regions:
+
+  | Region | UN M49 sub-regions |
+  |---|---|
+  | Europe | Northern, Western, Southern, Eastern Europe |
+  | West Asia and North Africa | Western Asia, Northern Africa |
+  | Sub-Saharan Africa | Eastern, Middle, Southern, Western Africa |
+  | Central Asia | Central Asia |
+  | South Asia | Southern Asia |
+  | East Asia | Eastern Asia |
+  | Southeast Asia | South-eastern Asia |
+  | Northern America | Northern America |
+  | Latin America and the Caribbean | Caribbean, Central America, South America |
+  | Oceania | Australia and New Zealand, Melanesia, Micronesia, Polynesia |
+
+  A point takes the region of the Natural Earth admin-0 country containing it. A point at sea takes the region of the nearest country within 500 km, otherwise the region nearest by distance. Modern countries are used only as a lookup key; they are never shown.
+- The "Meanwhile" list takes events round-robin across the ten macro-regions by rank. No region may hold more than half the list (rounded up), so the list may be shorter.
+- It keeps at least `min(5, available)` domains when the candidates allow: a lower-ranked item from a missing domain replaces the lowest-ranked duplicate-domain item.
+- The default world view (below zoom 3) caps its markers too: no region holds more than 40% of the markers and no domain more than 30%, when other regions or domains have candidates.
+- The pipeline report checks the **displayed** selection for a fixed set of probe views (world at every 25th year from 1000 to 2000, plus the journey views). It **warns** and lists gaps when a region with candidates above the median score was skipped. It **fails** the build only if a probe view's list breaks the half-list cap, which would be a code bug.
 
 ### 3.8 App structure
 
-`app/` (React) contains `map/` (MapLibre, style, layers), `timeline/`, `panels/`, `search/`, `deep/` (cosmic and paleo renderers chosen by `eraOf(t)`), and `state/`. View state is one object `{t, span, center, zoom, projection, layers, selected, compare}`, mirrored in the URL hash with `replaceState`, debounced at 150 ms. Search uses a prebuilt static index of titles and alternate names, split by first letter, loaded on focus.
+`app/` (React) contains `map/` (MapLibre, style, layers), `timeline/`, `panels/`, `search/`, `deep/` (cosmic and paleo renderers chosen by `eraOf(t)`), `data/` (chunk, archive and shard loading with per-piece load state), and `state/`.
+
+View state is one object `{t, span, center, zoom, projection, layers, selected, compare}`. It is mirrored in the URL hash with `replaceState`, debounced at 150 ms. Search uses a prebuilt static index of titles and alternate names, split by first letter, loaded on focus.
 
 ### 3.9 Performance budgets
 
-These are enforced by Playwright on the `desktop-gpu` project, with mobile measured on the Pixel 7 profile:
+**Reference machine:** the owner's development PC. Its CPU, GPU and browser version are recorded in `TESTING.md`, and results are compared only on that machine.
 
-- First map paint is under 2.5 s on a cold load from local preview.
-- Initial JS is under 450 KB gzip, with MapLibre in its own chunk.
-- One border change, with fades off, reaches the idle frame in under 100 ms p50 and 250 ms p95 over 30 steps. Spike: 72 / 192 ms.
-- One engine query is under 8 ms for 50k events in view.
-- Data loaded for the 1500 world view is under 3 MB.
+- **Border change (scrub step).** Time from the filter change to the next idle frame, fades off, 30 steps: under 100 ms p50 and under 250 ms p95. Spike: 72 / 192 ms.
+- **Continuous drag.** A 3-second drag across 120 years: from the last input to the idle frame, under 400 ms.
+- **First map** (full build). Under 3.0 s from navigation start to the first `idle` with the polity source loaded, under Playwright network throttling of 10 Mbit/s and 40 ms RTT, with an empty cache.
+- **Critical data** (full build) for the 1500 world view: under 1.5 MB. This is the sum of `transferSize` from the Resource Timing API for requests made before that first `idle`, with the preview server gzipping text responses. Prefetch starts after the first `idle` and is excluded.
+- **Initial JS:** under 450 KB gzipped, with MapLibre in its own chunk.
+- **Engine.** One query on a fixed seeded fixture of 50,000 events, all in view, takes under 8 ms in a Vitest benchmark. This includes the "meanwhile" scan.
+- **Mobile.** The Pixel 7 profile renders in software, so its numbers are recorded in the PR but not enforced. The spike measured a 332 ms p50 scrub step there. The real-phone check (section 5, question 7) gates M1.
 
 ### 3.10 Security and operations
 
-- **Static only.** No accounts, cookies or personal data, and no analytics until approved.
-- **Content is untrusted at build time.** Text from sources is escaped. React renders text only, never HTML from data. External links use `rel="noopener noreferrer"`.
-- **CSP.** `default-src 'self'`, with workers allowed via `blob:` and `self`.
-- **Hosting.** Any static host that serves byte ranges and does not recompress `.pmtiles`. The candidate is Cloudflare Pages plus R2 on the free tier. Not deployed, and nothing paid activated, without approval (M6).
-- **Repository.** The repository is public. No secrets exist, and none are needed.
+- **Static only.** No accounts, cookies, personal data, or analytics until approved.
+- **Untrusted text.** All source text is rendered as React text nodes or MapLibre `text-field`, never as HTML. Links render only `https:` URLs, already validated by the pipeline. External links use `rel="noopener noreferrer"`.
+- **Headers** are delivered by the host's headers file (`_headers` on Cloudflare Pages):
+  - CSP: `default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' <data origin>; font-src 'self'`. MapLibre styles some elements inline, which is why `style-src` allows it.
+  - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` with everything off.
+- **Data on another origin.** If data is served from a separate origin (R2), that origin sends CORS headers allowing `Range` and exposing `Content-Range`, `Content-Length` and `ETag`.
+- **Hosting.** Any static host that serves byte ranges and does not recompress `.pmtiles`. The candidate is Cloudflare Pages plus R2 on the free tier. Nothing is deployed, and nothing paid is activated, without approval (M6).
+- **Repository.** The repository is public. No secrets exist or are needed. Snapshots are public release assets of open data.
 
 ### 3.11 Quality protocol
 
-There is no hosted CI. `npm run verify` runs oxlint, `tsc -b`, Vitest (engine and pipeline contract tests), Playwright on the desktop, mobile and desktop-gpu projects (the journey, the perf budget, deep time), and the production build. Screenshots of every journey step go to `test-results/shots/` and are attached to PRs that change visuals. `TESTING.md` documents it.
+There is no hosted CI. `npm run verify` runs:
+
+1. oxlint;
+2. `tsc -b`;
+3. Vitest (unit, engine, time fixtures, pipeline contract tests on fixtures), with `e2e/` excluded;
+4. Playwright on the `desktop`, `mobile` and `desktop-gpu` projects (journey, budgets, deep time, failure states, keyboard and axe);
+5. the production build.
+
+Screenshots of every journey step go to `test-results/shots/` and are attached to PRs that change visuals. `TESTING.md` documents it.
 
 ## 4. Acceptance and proof
 
@@ -223,30 +377,87 @@ There is no hosted CI. `npm run verify` runs oxlint, `tsc -b`, Vitest (engine an
 |---|---|---|
 | AC-1 | Panning and zooming the map leaves date, window and resolution unchanged (INV-1) | Vitest `double semantic zoom independence`; Playwright journey step 2 asserts the year label after map moves |
 | AC-2 | Changing date or window leaves centre and zoom unchanged to 1e-6 (INV-1) | Playwright journey step 6: 1450, 1500, 1525, 1550 with fixed map |
-| AC-3 | At 1500 the world view shows real Cliopatria polities; Italy shows Duchy of Milan and Republic of Venice | Playwright journey steps 1 and 3 (`queryRenderedFeatures`) |
-| AC-4 | The North Italy polity set differs between 1450 and 1550 and matches Cliopatria rows valid in each year | Journey step 6, plus a pipeline test comparing rendered IDs with the source rows |
-| AC-5 | Zooming the map from world to city increases the marker count, and city-level items such as Santa Maria delle Grazie (`wd:Q244952`) appear only at city zoom | Vitest progressive disclosure; journey step 4 |
-| AC-6 | Selecting Santa Maria delle Grazie shows "15th century", a Wikidata source link, and "The Last Supper" under "At this place" | Journey step 5 |
-| AC-7 | "Meanwhile" is never empty when other regions have data, and no single region exceeds half of its items when two or more regions have data | Vitest `meanwhile balance`; journey step 7 |
-| AC-8 | Every item's date is shown no more precisely than its source (INV-2) | Vitest time model and precision tests; detail panel check |
-| AC-9 | No-data land is drawn with the stipple pattern, distinct from polity fills and sea (INV-3) | Screenshot review in the PR; style unit test that the `land-nodata` layer exists below the polity fills |
-| AC-10 | Border transitions never draw geometry absent from the source (INV-4) | Style test: no geometry interpolation; only opacity transitions |
-| AC-11 | Relevance has no page-view input (INV-5), and the balance report runs on every data build | Pipeline test on the score function inputs; `npm run data` produces `report.json` with balance checks |
-| AC-12 | A shared URL restores date, window, centre, zoom, projection and selection | Playwright: open URL, assert state; Vitest `fromHash` / `toHash` round trip |
+| AC-3 | At 1500 the world view shows real Cliopatria polities; Italy shows Duchy of Milan and Republic of Venice | Playwright journey steps 1 and 3 (`queryRenderedFeatures`) on fixtures |
+| AC-4 | The rendered North Italy polity set at 1450 and at 1550 equals the source rows valid in each year, and they differ | Journey step 6, plus a pipeline test comparing rendered geometry IDs with fixture rows |
+| AC-5 | Zooming the map from world to city increases the event marker count, and city-level items appear only at city zoom | Vitest progressive disclosure; journey step 4 |
+| AC-6 | Selecting Santa Maria delle Grazie (`wd:Q244952`) opens its place view with "15th century" for its construction (`wd:Q244952#P571`), a Wikidata source link, and The Last Supper (`wd:Q128910`) in its history | Journey step 5 |
+| AC-7 | "Meanwhile" is non-empty when other regions have candidates, and no region holds more than half the list (rounded up) | Vitest `meanwhile balance` with a 10-Europe and 1-Africa fixture; journey step 7 |
+| AC-8 | Every date is shown no more precisely than its source, and calendar dates round-trip exactly (INV-2) | Vitest time fixtures: 1 Jan, 1 Mar, 15 Aug, 31 Dec in leap and common years; century values 1400, 1401, 1500, -99, 0; Wikidata precisions 0 to 11 |
+| AC-9 | Land without a recorded polity uses the stipple; tiles that failed to load use the "not loaded" hatch; the two never share a pattern (INV-3) | Style unit test; Playwright with one polity tile request blocked |
+| AC-10 | Border changes never draw geometry absent from the source (INV-4) | Style test: no geometry interpolation and no polygon opacity transition |
+| AC-11 | Relevance has no page-view input and records the signals used (INV-5); the balance report runs on every data build | Pipeline tests on the score function; `report.json` exists with probe views |
+| AC-12 | A shared URL restores date, window, centre, zoom, projection and selection, including a selection outside the loaded chunks | Playwright: open a URL with `sel=` at another era; Vitest `fromHash`/`toHash` round trip |
 | AC-13 | Before 4.54 Ga there is no map canvas; at 200 Ma modern land is hidden and a named reconstruction is shown | Playwright deep-time test |
-| AC-14 | Budgets in 3.9 hold | Playwright perf test on `desktop-gpu`, results pasted into the PR |
-| AC-15 | Every shipped dataset and media asset appears in the attributions view with its licence | Pipeline test: each `public/data` artifact maps to a `sources.lock.json` entry |
+| AC-14 | Every budget in 3.9 holds on the reference machine | Full-build run at milestone close (3.5): Playwright and Vitest benchmarks, with results, commit SHA and machine recorded in the milestone-close PR |
+| AC-15 | Every shipped dataset, font and media asset appears in the attributions view with its licence and, where altered, a "modified" note | Pipeline test: each `public/data` artifact and font maps to a `sources.lock.json` entry |
 | AC-16 | Keyboard: the timeline is a focusable slider; arrows, `+`/`-` and space work; panels are reachable by Tab | Playwright keyboard test; axe scan with no serious violations |
-| AC-17 | Neighbouring polities never share a fill colour in any change epoch (INV-6) | Pipeline test over all epochs: adjacent polygon pairs have different colour slots |
-| AC-18 | Santa Maria delle Grazie has its own place marker at zoom 11 or more in Milan, and selecting it lists The Last Supper | Playwright journey steps 4 and 5 (revised) |
-| AC-19 | On the globe at low zoom, "What is happening here" lists only events on the facing hemisphere | Vitest `globe horizon` |
+| AC-17 | Geometry rows that touch and overlap in time never share a colour slot (INV-6) | Pipeline test over the full colour graph |
+| AC-18 | Santa Maria delle Grazie has its own place marker at zoom 11 or more in Milan | Journey step 4 |
+| AC-19 | Below zoom 3, in both projections, "here" lists only events in the centre's macro-region and "meanwhile" only events outside it; a centre at sea uses the nearest region | Vitest region-rule tests, including a mid-Atlantic centre |
+| AC-20 | Two builds on the same input give byte-identical JSON and identical decoded PMTiles tile contents, and `npm run verify` needs no network (INV-8) | Pipeline determinism test as defined in 3.5; verify run with the network disabled |
+| AC-21 | No two records share an ID; a merged QID resolves through the redirect map (INV-7) | Pipeline uniqueness test; Vitest redirect fixture |
+| AC-22 | At any year exactly one era archive copy of a geometry row matches; crossing an era boundary shows no doubled polygons and no frame without polities (INV-9) | Pipeline test on clipped `f`/`t`; Playwright crossing 1500 with tile requests delayed 500 ms, asserting unique rendered geometry IDs and a non-zero rendered polity count on every animation frame |
+| AC-23 | An event spanning 1494 to 1559 appears at needle 1550 with a 20-year window, and a 5,000-year window loads only chunks near the needle | Vitest chunk-selection tests; Playwright request log |
+| AC-24 | With an event chunk request blocked, the panel shows "Some data could not be loaded", not the empty-data text, and Retry recovers | Playwright route blocking |
+| AC-25 | Stored text is raw (an apostrophe shows as `'` on the map and in the panel) and non-https source URLs are rejected | Pipeline test; Playwright label check on a fixture name containing `'` |
+| AC-26 | The Meiō earthquake matches across Wikidata and NOAA, a 1700–1752 British date converts correctly, and 100 BCE parses the same through every fetch path | Pipeline fixture tests |
+| AC-27 | World view markers below zoom 3: no region above 40% and no domain above 30% of markers when others have candidates | Vitest on the world fixture |
+| AC-28 | When the cache cannot hold the required set, the panel is marked "partial" and nothing crashes | Vitest cache test with a 1 MB limit |
+| AC-29 | The colour build fails, listing the rows, when more than 12 slots are needed | Pipeline test on a synthetic 13-clique |
 
 ## 5. Open questions
 
-1. **City-scale reference basemap.** Recommended: a Protomaps PMTiles extract built from OpenStreetMap (ODbL, attribution required), styled very light, from zoom 10, labelled "modern reference". The alternative is OpenHistoricalMap tiles, which are historical but sparse. Blocks only the M2 city-scale task.
+1. **City-scale reference basemap.** Recommended: a Protomaps extract from OpenStreetMap (ODbL), styled very light, from zoom 10, labelled "modern reference", shipped with an ODbL notice and a source link. Alternative: OpenHistoricalMap tiles, which are historical but sparse. Blocks only the M2 city-scale task.
 2. **Aligned Cliopatria hosting terms.** Recommended: stay on Seshat Cliopatria and ask the UC Merced team. Not blocking.
-3. **Seshat variables licence** (mixed CC BY 1.0, MIT and possibly NC-SA). Recommended: use only Cliopatria in M1 to M3 and clarify with Seshat before M4. Not blocking.
-4. **Smithsonian GVP terms.** Recommended: verify before M4 ingestion. Not blocking.
-5. **Hosting.** Recommended: Cloudflare Pages plus R2 on the free tier; decide at M6 with your approval. Not blocking.
+3. **Seshat variables licence** (mixed CC BY 1.0, MIT, possibly NC-SA). Recommended: use only Cliopatria in M1 to M3 and clarify with Seshat before M4. Not blocking.
+4. **Smithsonian GVP terms.** Recommended: verify before M4. Not blocking.
+5. **Hosting.** Recommended: Cloudflare Pages plus R2 on the free tier; decide at M6 with your approval. Snapshots as GitHub release assets need no approval because the repository is already public. Not blocking.
 6. **Language.** Recommended: English UI first, with an i18n-ready string table. Italian follows in M4 using Wikidata labels. Not blocking.
-7. **Real phone check.** Headless mobile numbers are software-rendered. Recommended: before M1 closes, the owner opens the local build on one real mid-range phone over LAN and reports whether scrubbing feels smooth. Not blocking for planning.
+7. **Real phone check.** Headless mobile numbers are software-rendered. Recommended: before M1 closes, the owner opens the local build on one real mid-range phone over the LAN and reports whether scrubbing feels smooth. Not blocking for planning; it gates closing M1.
+8. **Source for "no data" versus "no polity"** (`PRD-GEO-04`, second state). Recommended: evaluate OpenHistoricalMap and Seshat coverage metadata in M4. Until then the single "not recorded" state is documented in the legend. Not blocking.
+
+## 6. Revision history
+
+### Revision 2
+
+The independent architecture review returned "Request changes" (1 blocker, 16 important findings). All are addressed above:
+
+- Reproducible snapshot builds, with verify running on fixtures (blocker; 3.5, AC-20).
+- Clipped era archives, with one rendered at a time (3.6, AC-22).
+- Chunk assignment by overlap, a long-items chunk, focus-window loading and a precomputed histogram (3.7, AC-23).
+- Calendar rules per source and fetch path (3.2, AC-26).
+- Day-of-year fractions and one date module (3.2, AC-8).
+- Precision as a span in years, with the full Wikidata mapping and an epoch per source (3.2).
+- No crossfade; row-level colouring; a drag budget (3.6, 3.9).
+- Detail shards for places, people and selections (3.5, AC-12).
+- Derived-event IDs, geometry key hashes and the redirect map (3.3, AC-21).
+- Failure states distinct from empty data (2, AC-9, AC-24).
+- Meanwhile at world view, a half-list cap, and a balance report that warns rather than fails (3.7, AC-7).
+- Named sources for every relevance signal, with renormalisation (3.7).
+- Raw text storage, https-only URLs, and a concrete CSP and headers (3.10, AC-25).
+- Measurable budgets on a named reference machine (3.9).
+- A decoded-size cache with a mobile limit (3.7).
+- "No data" and "no polity" stated as merged for now (2, question 8).
+- Licence entries for fonts, "modified" notes and the ODbL obligation (3.4).
+
+### Revision 3
+
+The second review closed every original question and 11 findings, and raised 7 new important findings (N1 to N7). All are addressed:
+
+- Fixture contents, committed raw and rebuilt offline in verify; fixture versus full-build budgets (N1; 3.5).
+- Prefetch through `pmtiles` `getZxy` instead of hidden sources (N2; 3.6, AC-22).
+- An event-count cap on chunks and long-items chunks, larger cache limits, and eviction order (N3; 3.7, AC-28).
+- Mobile budgets recorded, not enforced; first map measured on critical data only (N4; 3.9).
+- Ten named macro-regions from M49 sub-regions, with a rule for points at sea (N5; 3.7).
+- One "here" rule at world view for both projections; place squares removed from the opening (N6; 2, AC-19).
+- A defined determinism comparison (N7; 3.5, AC-20).
+- Partly closed items: a 12-slot palette that fails loudly (AC-29), a mechanism for failed tiles and Retry (3.6), and a region quota on world-view markers (AC-27).
+
+### Revision 3.1
+
+The third review closed N1 and N3 to N7. It found that `getZxy` prefetch does not cache tile bytes (R1). The era switch now keeps the old archive drawn until the neighbour's tiles are loaded (3.6). It also adds a domain quota to world-view markers (AC-27), caps fixture size, and removes a leftover "byte-identical" claim.
+
+### Revision 3.2
+
+The fourth review closed R1 and finding 11 and found that border budgets measured on simplified fixtures prove nothing about production (F1). Border budgets are now enforced on the full build at milestone close, with fixture runs as regression checks (3.5). All neighbour-archive layers, not only fills, start at opacity 0 (3.6). Event fixtures are stored one row per item to fit the size cap.
+

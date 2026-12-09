@@ -38,4 +38,5 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 ## Notes on the environment
 
 - Headless Chromium renders WebGL through SwiftShader (software), so frame-time numbers from the `desktop` and `mobile` projects are a pessimistic floor. The `desktop-gpu` project uses ANGLE/D3D11 with the real GPU and is the one budgets are enforced on.
-- Data artifacts are built by `npm run data` before browser tests. If they are missing, `verify` fails with a message naming the command; it does not skip tests.
+- `verify` runs on committed fixtures: a small real subset of the locked data snapshot covering the primary journey. It needs no network and no `npm run data` (design 3.5). A full `npm run data` build on the current snapshot runs before each milestone closes.
+- Budgets are compared only on the reference machine. Record it here when the first budget test lands: CPU, GPU, OS, browser version.

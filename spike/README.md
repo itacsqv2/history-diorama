@@ -54,3 +54,4 @@ Query switches for the benchmark: `?bench=1` (no fades), `?nolabels=1`, `?tiles=
 - Region assignment uses coarse longitude and latitude boxes.
 - The polity colour is a hash, so neighbours can share a colour.
 - There is no city-scale basemap.
+- Known date bugs, fixed by design 3.2 in the product: day fractions use month/12 + day/365.25, so some days display one off; the engine buckets centuries as [1400, 1500) while the pipeline uses [1401, 1501); deep-time Wikidata precisions map to spans that are too fine.

@@ -41,9 +41,9 @@ It is not an encyclopedia, a dashboard, or a set of article cards.
 ### Historical geography (GEO)
 
 - **PRD-GEO-01** As a reader, I see polities (states, empires, civilizations) for the selected date as polygons from real datasets.
-- **PRD-GEO-02** As a reader, I see borders update when the date changes, with a short visual transition. The transition never draws intermediate shapes that no source documents.
+- **PRD-GEO-02** As a reader, I see borders update as soon as the date crosses a documented change. Borders switch from one documented state to the next; no intermediate or animated shape is ever drawn.
 - **PRD-GEO-03** As a reader, I can tell administered, claimed, contested, approximate, and unknown territory apart.
-- **PRD-GEO-04** As a reader, I can tell "no data" from "no polity". An area without data is never drawn as uninhabited.
+- **PRD-GEO-04** As a reader, I can tell "no data" from "no polity". An area without data is never drawn as uninhabited. (Until a source distinguishes the two, both appear as one "not recorded in the sources" state; see design section 5.)
 - **PRD-GEO-05** As a reader, I can select a polity and see its name, validity dates, source, and related events and places.
 - **PRD-GEO-06** As a reader, I can turn layers on and off: borders, cities and settlements, events, and, as data arrives, cultural regions, trade routes, migrations, explorations, infrastructure, natural phenomena, species distribution, and paleogeography.
 - **PRD-GEO-07** As a reader, I see more geometry and label detail as I zoom in (continent, polity, region, city, single place).
@@ -134,7 +134,7 @@ See `TESTING.md`. The spatiotemporal engine has its own test suite with fixed fi
 - Runtime AI features, chat, or generated narration.
 - Native mobile apps.
 - Commercial licensing of the data.
-- Interpolated (animated) border shapes between documented states.
+- Interpolated or animated border shapes between documented states.
 
 ## Further notes
 
@@ -149,3 +149,4 @@ Tracked in `docs/diorama/design.md`, section 5.
 ## Changelog
 
 - 2026-12-09: Initial spec from the project brief.
+- 2026-12-09: PRD-GEO-02 drops the border crossfade (measured cost, see design 3.6); PRD-GEO-04 notes the single "not recorded" state until a source distinguishes the two.
