@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { FilterSpecification, GeoJSONSource, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -228,7 +228,10 @@ export function MapView(props: Props) {
   /** Run now if the style has loaded once, otherwise right after the first load. */
   const run = (fn: () => void) => (ready.current ? fn() : pending.current.push(fn));
   const cb = useRef(props);
-  cb.current = props;
+  // Keep the latest props for map event handlers; written after render, not during it.
+  useLayoutEffect(() => {
+    cb.current = props;
+  });
 
   useEffect(() => {
     if (!protocolAdded) {

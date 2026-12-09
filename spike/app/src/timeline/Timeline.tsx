@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BIG_BANG, EARTH_FORMS, PRESENT, type Resolution, formatYear, resolutionForSpan } from '../engine/time';
 import { clampSpan, clampTime } from '../state';
 
@@ -58,7 +58,10 @@ export function Timeline({ t, span, changeYears, eventStarts, onTime, onSpan }: 
   const [editing, setEditing] = useState(false);
   const drag = useRef<{ x: number; t: number; moved: boolean } | null>(null);
   const live = useRef({ t, span });
-  live.current = { t, span };
+  // Keep the latest values for gesture handlers; written after render, not during it.
+  useLayoutEffect(() => {
+    live.current = { t, span };
+  });
 
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));

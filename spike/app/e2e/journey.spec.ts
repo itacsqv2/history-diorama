@@ -84,6 +84,7 @@ test('primary journey: 1500, Europe, Italy, Milan, Santa Maria delle Grazie, 145
   await jump(page, [12, 48], 4);
   expect(await yearText(page)).toBe('1500');
   const europeMarkers = await markerIds(page);
+  expect(europeMarkers.length).toBeGreaterThan(5);
   await page.screenshot({ path: shots('2-europe') });
 
   // 3. Italy: regional states appear.
