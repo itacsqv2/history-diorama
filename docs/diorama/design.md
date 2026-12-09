@@ -1,6 +1,6 @@
 # DIORAMA: spatiotemporal map, product design
 
-> **Status:** Proposed for review (revision 3.3: revision 3.2 was approved by independent architecture review on the fifth round; 3.3 adds Italian and English and the measured numbers, and has not been re-reviewed)
+> **Status:** Proposed for review (revision 3.3: revision 3.2 was approved by independent architecture review on the fifth round; 3.3 adds Italian and English and the measured numbers, and approved by independent review after one round of corrections)
 
 Requirements are defined in [`PRODUCT.md`](../../PRODUCT.md) (`PRD-*` IDs). Evidence for the numbers below comes from the M0 feasibility spike in [`spike/`](../../spike/) and the M0 research notes in [`docs/research/`](../research/). Section 6 lists what changed in each revision.
 
@@ -140,7 +140,7 @@ Fixtures: the Meiō earthquake, a British date between 1700 and 1752, and 100 BC
 
 These entities are TypeScript types and JSON Schemas in `packages/schema`. The pipeline validates every record against them, and the app imports the same types.
 
-- `HistoricalEvent`: `id`, `title`, `description`, `interval`, `precisionYears`, `uncertainty?`, `calendarNote?`, `geometry` (point, or an area reference), `placeId?`, `entityIds[]`, `personIds[]`, `domain`, `subdomain?`, `region`, `relevance {score, signals}`, `minZoom`, `relatedIds[]`, `sources[]`, `mediaIds[]`, `verification`.
+- `HistoricalEvent`: `id`, `title` and `description` (maps from language code to text, 3.10), `interval`, `precisionYears`, `uncertainty?`, `calendarNote?`, `geometry` (point, or an area reference), `placeId?`, `entityIds[]`, `personIds[]`, `domain`, `subdomain?`, `region`, `relevance {score, signals}`, `minZoom`, `relatedIds[]`, `sources[]`, `mediaIds[]`, `verification`.
 - `HistoricalEntity` (polity or culture): `id`, names, `interval`, `type`, `parentIds`, `memberIds`, `sources`.
 - `TemporalGeometry`: `id`, `entityId`, `validity [start, end)`, `status` (`administered|claimed|contested|approximate|unknown`), `resolution`, `provenance` (dataset, version, source row key), `license`, `colour`.
 - `HistoricalPlace`: `id`, names, point, `interval` of existence, `placeType`, `eventIds[]`.
@@ -351,7 +351,7 @@ View state is one object `{t, span, center, zoom, projection, layers, selected, 
 
 **Reference machine:** the owner's development PC. Its CPU, GPU and browser version are recorded in `TESTING.md`, and results are compared only on that machine.
 
-- **Border change (scrub step).** Time from the filter change to the next idle frame, fades off, 30 steps: under 100 ms p50 and under 250 ms p95. Spike: 72 / 192 ms.
+- **Border change (scrub step).** Time from the filter change to the next idle frame, fades off, 30 steps: under 100 ms p50 and under 250 ms p95. Spike: 62 / 200 ms (verify run on `d128ca7`; an earlier run gave 72 / 192 ms).
 - **Continuous drag.** A 3-second drag across 120 years: from the last input to the idle frame, under 400 ms.
 - **First map** (full build). Under 3.0 s from navigation start to the first `idle` with the polity source loaded, under Playwright network throttling of 10 Mbit/s and 40 ms RTT, with an empty cache.
 - **Critical data** (full build) for the 1500 world view: under 1.5 MB. This is the sum of `transferSize` from the Resource Timing API for requests made before that first `idle`, with the preview server gzipping text responses. Prefetch starts after the first `idle` and is excluded.
@@ -361,9 +361,9 @@ View state is one object `{t, span, center, zoom, projection, layers, selected, 
 
 ### 3.10 Languages (PRD-I18N)
 
-**UI strings.** Every visible string comes from a message catalogue keyed by ID (`app/src/i18n/en.json`, `it.json`), with ICU plural rules through `Intl.PluralRules`. No component contains literal UI text; an oxlint rule (`react/jsx-no-literals`) enforces this. A Vitest test fails when a key exists in one catalogue but not the other. The bundle loads only the active catalogue.
+**UI strings.** Every visible string comes from a message catalogue keyed by ID (`app/src/i18n/en.json`, `it.json`), with ICU plural rules through `Intl.PluralRules`. No component contains literal UI text. oxlint enforces this with `react/jsx-no-literals` configured with `noStrings: true` and `restrictedAttributes: ["aria-label", "placeholder", "title", "alt"]`. Text built outside JSX (time formatting, era notes, notices, `document.title`) also comes from the catalogue. A Vitest test fails when a key exists in one catalogue but not the other. The bundle loads only the active catalogue.
 
-**Language choice.** The view state gains `lang` (`it` or `en`), stored in the URL hash. If the URL has no `lang`, the app uses `navigator.language` (`it*` gives Italian, anything else English). A switch in the top bar changes it without reloading the map or the timeline.
+**Language choice.** The view state gains `lang` (`it` or `en`), stored in the URL hash. If the URL has no `lang`, the app uses `navigator.language` (`it*` gives Italian, anything else English). A switch in the top bar changes it without reloading the map or the timeline. `<html lang>` follows the active language (WCAG 3.1.1). Any text shown in another language carries `lang="<code>"` on its element (WCAG 3.1.2).
 
 **Formatting.** Numbers use `Intl.NumberFormat`. Calendar dates use the time module's own formatter with month names from `Intl.DateTimeFormat` (`{month: 'long'}` on a fixed reference date), never a JS `Date` built from the event. Eras and deep time have their own rules per language, in the time module:
 
@@ -372,16 +372,20 @@ View state is one object `{t, span, center, zoom, projection, layers, selected, 
 | Year before 1 CE | 44 BCE | 44 a.C. |
 | Early CE year | 79 CE | 79 d.C. |
 | Century | 15th century | XV secolo |
-| Deep time | 66 million years ago, 4.5 Ga | 66 milioni di anni fa, 4,5 miliardi di anni fa |
+| Deep time | 66 million years ago, 4.5 billion years ago | 66 milioni di anni fa, 4,5 miliardi di anni fa |
 | Precision note | dated only to the decade | datato solo al decennio |
 
-The date parser accepts both languages' forms (`44 a.C.`, `66 Ma`).
+The date parser reads numbers with the active language's separators (`1.500` is 1500 in Italian; `1,500` is 1500 in English; `4,5 Ga` is 4.5 billion years in Italian). It accepts era words and units from both languages (`44 BCE`, `44 a.C.`, `66 Ma`).
 
-**Data labels.** The pipeline stores labels per language for events, places, people and polities: `title: {en, it}` and `description: {en, it}`, from Wikidata labels and descriptions (CC0), fetched with the same snapshot. A missing language stays missing; the pipeline never machine-translates. The app shows the reader's language, else English with a small "EN" marker. Polity label points carry `n_en` and `n_it`. The Italian name comes from the Wikidata label of the polity's QID; when there is none, the map uses Cliopatria's name. Polity text-field is `coalesce(n_<lang>, n)`. The search index holds both languages' names.
+**Data labels.** The pipeline stores `title`, `description` and place and person `names` as maps from language code to text, from Wikidata labels and descriptions (CC0), fetched with the same snapshot. It always keeps `it` and `en` when present, plus the first available label from a fixed chain: `fr, es, de, pt, ru, zh, ja, ar`, then the label of the earliest-created language edition among the item's sitelinks. A missing language stays missing; the pipeline never machine-translates, and never drops an item for lacking an Italian or English label.
+
+The app shows the reader's language, else English, else the first label in the chain. A fallback shows a small marker with the language actually used ("EN", "ZH") and carries `lang` on its element.
+
+Polity label points carry `n` (Cliopatria's name, used for English) and `n_it` (the Wikidata Italian label of the polity's QID, when one exists). In Italian the text-field is `coalesce(n_it, n)`; in English it is `n`. The search index holds every shipped name.
 
 **Data cost.** Two languages add about 25% to event chunks and label points (most Italian labels are short or absent). The 1,500-event and 300 KB chunk caps still apply, so chunks get slightly shorter.
 
-**Fonts.** Cormorant Garamond, Inter and Noto Sans glyph ranges 0–255 and 256–511 cover Italian accents (à è é ì ò ù) and the Latin Extended-A characters in source names. A Playwright check renders a fixture label with `àèéìòù` and asserts no missing-glyph warning from MapLibre.
+**Fonts.** A pipeline test collects every code point in shipped label and title fields and checks it against the code points covered by the shipped glyph files (map) and the UI font subsets (panels). It fails and lists any missing characters. Italian accents are in Latin-1 and covered by all three fonts; source names such as "Đại Việt" need Latin Extended Additional, and fallback titles may need CJK or Arabic. The M2 labels task decides the glyph set from that list, and whether to ship MapLibre's right-to-left text plugin. Until then, a title whose characters are not covered is shown in the panel (system fonts) but not as a map label.
 
 **Coverage report.** The pipeline report prints the share of shipped items with an Italian title, per region and century, so missing Italian labels are visible, not hidden.
 
@@ -441,11 +445,12 @@ Screenshots of every journey step go to `test-results/shots/` and are attached t
 | AC-27 | World view markers below zoom 3: no region above 40% and no domain above 30% of markers when others have candidates | Vitest on the world fixture |
 | AC-28 | When the cache cannot hold the required set, the panel is marked "partial" and nothing crashes | Vitest cache test with a 1 MB limit |
 | AC-29 | The colour build fails, listing the rows, when more than 12 slots are needed | Pipeline test on a synthetic 13-clique |
-| AC-30 | The whole primary journey runs in Italian: with `lang=it` every UI string is Italian, dates read "XV secolo" and "1500", and Santa Maria delle Grazie shows its Italian Wikidata title | Playwright journey run a second time with `lang=it`, asserting Italian text at each step; screenshots in both languages |
+| AC-30 | The whole primary journey runs in Italian: with `lang=it`, no English catalogue value appears in the page text, dates read "XV secolo" and "1500", Santa Maria delle Grazie shows its Italian Wikidata title, and `<html lang>` is `it` | Playwright journey run a second time with `lang=it`, comparing page text with English catalogue values that differ from their Italian counterparts at each step; axe page-language check; screenshots in both languages |
 | AC-31 | The English and Italian catalogues have the same keys, and no component renders literal UI text | Vitest catalogue test; oxlint `react/jsx-no-literals` in verify |
-| AC-32 | A missing Italian label falls back to English with a visible "EN" marker; no text is machine-translated | Vitest on a fixture item with only an English label; pipeline test that every Italian string comes from a source label |
+| AC-32 | A missing Italian label falls back through the chain with a marker naming the language used and a matching `lang` attribute; an item with no Italian or English label is still shipped; no text is machine-translated | Vitest on fixture items with only English and only Chinese labels; pipeline test that every string comes from a source label |
 | AC-33 | Language follows the URL, else `navigator.language`; switching language keeps date, window, centre and zoom (INV-1) | Playwright with locale `it-IT` and `en-US`, and a switch mid-journey |
-| AC-34 | Eras, centuries and deep-time units format correctly in both languages, and the parser accepts both forms | Vitest time-format fixtures (44 BCE / 44 a.C., 15th century / XV secolo, 66 Ma) |
+| AC-34 | Eras, centuries and deep-time units format correctly in both languages, and the parser reads numbers with the active language's separators | Vitest fixtures: 44 BCE / 44 a.C., 15th century / XV secolo, 4.5 billion years ago / 4,5 miliardi di anni fa; parsing `1.500` (it), `1,500` (en), `4,5 Ga` (it) |
+| AC-35 | Every character in shipped labels is covered by a shipped glyph file or is excluded from map labels | Pipeline glyph-coverage test |
 
 ## 5. Open questions
 
@@ -508,4 +513,5 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 - At the owner's request: Italian and English (PRD-I18N-01 to 04; 3.10; AC-30 to AC-34). Former sections 3.10 and 3.11 are now 3.11 and 3.12. Open question 6 is now the rollout choice.
 - Section 3.6 shows the spike timings from `npm run verify` on commit `d128ca7` for all three Playwright projects, and states which configuration meets the budget.
 - Section 3.7 lists the spike event set's limits.
+- Review of 3.3 (Request changes, I1 to I5) applied: a stricter lint configuration and catalogue text outside JSX; a label fallback chain beyond English with a marker naming the language, and English polity names kept from Cliopatria; `lang` attributes for WCAG 3.1.1 and 3.1.2; parsing numbers with the active language's separators; a glyph-coverage test instead of a missing-glyph warning (AC-35).
 

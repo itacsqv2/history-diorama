@@ -96,8 +96,8 @@ It is not an encyclopedia, a dashboard, or a set of article cards.
 ### Languages (I18N)
 
 - **PRD-I18N-01** As a reader, I can use the whole interface in Italian or English. I switch language from the interface. The choice is part of the shared URL. On first visit the language follows the browser (`navigator.language`): Italian for `it*`, English otherwise.
-- **PRD-I18N-02** As a reader, event, place, person and polity titles and descriptions appear in my language when the source has a label in that language. Otherwise they appear in English, with a visible "EN" marker, so I know the text is a fallback, not a translation.
-- **PRD-I18N-03** As a reader, polity names on the map use my language when the source has a label in that language, and otherwise use the source name.
+- **PRD-I18N-02** As a reader, event, place, person and polity titles and descriptions appear in my language when the source has a label in that language. Otherwise they appear in English, or else in another language the source has, with a visible marker naming that language, so I know the text is a fallback, not a translation. Items are never hidden for lacking an Italian or English label.
+- **PRD-I18N-03** As a reader, polity names on the map use my language when the source has a label in that language, and otherwise use the source name. English polity names are the source names.
 - **PRD-I18N-04** As a reader, dates, numbers, eras (BCE/CE, a.C./d.C.) and deep-time units (Ma, Ga, "milioni di anni fa") follow my language's conventions.
 
 ## Primary journey (acceptance reference)
