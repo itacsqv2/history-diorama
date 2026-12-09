@@ -11,7 +11,7 @@ interface Props {
 /**
  * Typed date entry. Numbers use the active language's separators; era words and units are
  * read in both languages (`44 BCE`, `44 a.C.`, `66 Ma`), by `parse` from `@diorama/time`.
- * Enter accepts, Escape or leaving the field cancels. Text that is not a date keeps the
+ * Enter accepts, Escape, leaving the field or Enter on unchanged text cancels. Text that is not a date keeps the
  * field open and says so.
  */
 export function DateField({ initial, onDone }: Props) {
@@ -40,6 +40,8 @@ export function DateField({ initial, onDone }: Props) {
         onKeyDown={(e) => {
           if (e.key === 'Escape') onDone(null);
           if (e.key !== 'Enter') return;
+          // Unchanged text means the reader did not pick a new date: keep the exact one on screen.
+          if (text === initial) return onDone(null);
           const value = parse(text, lang);
           if (value === null) setInvalid(true);
           else onDone(value);

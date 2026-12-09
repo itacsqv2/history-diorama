@@ -29,7 +29,11 @@ function hashView(page: Page): URLSearchParams {
 }
 
 async function expectNoSeriousA11yViolations(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).include('[data-testid="timeline-area"]').analyze();
+  // axe-core ships `target-size` (WCAG 2.2 SC 2.5.8) disabled; the era bands must pass it.
+  const { violations } = await new AxeBuilder({ page })
+    .include('[data-testid="timeline-area"]')
+    .options({ rules: { 'target-size': { enabled: true } } })
+    .analyze();
   const serious = violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
@@ -89,6 +93,16 @@ test('keyboard: arrows step, + and - zoom, space plays (AC-16), and only t and s
   await expect(axis).toHaveAttribute('aria-valuetext', '1496');
   await page.keyboard.press('PageUp');
   await expect(axis).toHaveAttribute('aria-valuetext', '1536');
+  await page.keyboard.press('PageDown');
+  await expect(axis).toHaveAttribute('aria-valuetext', '1496');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowDown');
+  await expect(axis).toHaveAttribute('aria-valuetext', '1500');
+  await page.keyboard.press('PageUp');
+  await expect(axis).toHaveAttribute('aria-valuetext', '1540');
+  await page.keyboard.press('ArrowLeft');
+  await expect(axis).toHaveAttribute('aria-valuetext', '1536');
 
   // Zoom out to centuries and back in to years; the date stays.
   for (let i = 0; i < 2; i++) await page.keyboard.press('-');
@@ -114,6 +128,30 @@ test('keyboard: arrows step, + and - zoom, space plays (AC-16), and only t and s
   const paused = await valueNow(page);
   await page.waitForTimeout(300);
   expect(await valueNow(page)).toBe(paused);
+
+  // Home and End go to the ends of the axis. At the Big Bang the window widens to its narrowest
+  // allowed there (1 billion years), so the readout and ticks stay meaningful (review I1).
+  await page.keyboard.press('Home');
+  await expect(axis).toHaveAttribute('aria-valuenow', (await axis.getAttribute('aria-valuemin'))!);
+  await expect(axis).toHaveAttribute('aria-valuetext', /billion years ago$/);
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.eons']);
+  await page.keyboard.press('End');
+  await expect(axis).toHaveAttribute('aria-valuenow', (await axis.getAttribute('aria-valuemax'))!);
+  expect(new URL(page.url()).hash).toMatch(/^#lang=en&c=9\.19,45\.46&z=3\.5&p=globe&/);
+});
+
+test('in deep time a narrow window widens, and dragging changes the readout (review I1)', async ({ page }) => {
+  await page.goto('/#lang=en&t=-65998000&s=200');
+  const axis = slider(page);
+  await expect(page.getByTestId('timeline-date')).toHaveText('66 million years ago');
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.millennia']);
+  const labels = await page.locator('.tl-tick-label').allTextContents();
+  expect(labels.length).toBeGreaterThan(1);
+  expect(new Set(labels).size).toBe(labels.length);
+  await axis.focus();
+  await page.keyboard.press('+');
+  await page.keyboard.press('PageUp');
+  await expect(axis).not.toHaveAttribute('aria-valuetext', '66 million years ago');
 });
 
 test('play moves 1/12 of the window per second', async ({ page }) => {
@@ -142,7 +180,7 @@ test('dragging the axis moves the date; the wheel changes only the window', asyn
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 4, y, { steps: 8 });
   await page.mouse.up();
-  expect(await valueNow(page)).toBeCloseTo(1550, 0);
+  await expect.poll(() => valueNow(page)).toBeCloseTo(1550, 0);
   await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.decades']);
 
   // Wheel up zooms in around the fixed needle: the date stays.
@@ -171,7 +209,7 @@ test('on a phone, touch drag moves the date and pinch changes the window', async
   await touch('touchStart', [{ x: cx, y }]);
   for (let i = 1; i <= 8; i++) await touch('touchMove', [{ x: cx + (box.width / 4) * (i / 8), y }]);
   await touch('touchEnd', []);
-  expect(await valueNow(page)).toBeCloseTo(1450, 0);
+  await expect.poll(() => valueNow(page)).toBeCloseTo(1450, 0);
 
   // Pinch in: fingers move apart, the window narrows, the date stays.
   const before = await valueNow(page);
@@ -223,6 +261,21 @@ test.describe('typed dates in both languages', () => {
     await input.press('Escape');
     await expect(page.getByTestId('timeline-date')).toHaveText('1500');
   });
+});
+
+test('the date button is named by the date and described by the typing hint (review M6)', async ({ page }) => {
+  await page.goto('/#lang=it');
+  const date = page.getByRole('button', { name: '1500', exact: true });
+  await expect(date).toHaveAccessibleDescription(it['timeline.dateHint']);
+});
+
+test('Enter on unchanged text keeps the exact date (review M1)', async ({ page }) => {
+  await page.goto('/#lang=en&t=1500.3&s=200');
+  await expect(slider(page)).toHaveAttribute('aria-valuenow', '1500.3');
+  await page.getByTestId('timeline-date').click();
+  await page.getByTestId('timeline-date-input').press('Enter');
+  await expect(page.getByTestId('timeline-date')).toBeFocused();
+  await expect(slider(page)).toHaveAttribute('aria-valuenow', '1500.3');
 });
 
 test('the overview jumps to an era by click and by keyboard', async ({ page }) => {

@@ -16,11 +16,14 @@ import {
  * from `@diorama/time` (INV-2); nothing here builds a JS Date.
  */
 
-/** The axis runs from the Big Bang to 1 January 2027, the end of the current calendar year. */
+/**
+ * The axis runs from the Big Bang to 1 January of the year after the build: `__AXIS_END_YEAR__`
+ * is set by `app/vite.config.ts` at build time (and fixed by `vitest.config.ts` in tests).
+ */
 export const TIMELINE_START: Year = BIG_BANG;
-export const TIMELINE_END: Year = 2027;
+export const TIMELINE_END: Year = __AXIS_END_YEAR__;
 
-/** Narrowest window: two days. Widest: the whole axis. */
+/** Narrowest window anywhere: two days. Widest: the whole axis. */
 export const MIN_SPAN = 2 * PRECISION.day;
 export const MAX_SPAN = TIMELINE_END - TIMELINE_START;
 
@@ -38,6 +41,35 @@ export function clampTime(t: Year): Year {
 
 export function clampSpan(span: number): number {
   return Math.min(MAX_SPAN, Math.max(MIN_SPAN, span));
+}
+
+/**
+ * The finest step a "years ago" label can show at a given age. `format` writes at most one
+ * decimal of thousands or millions and two of billions, so two ticks closer than this read the same.
+ */
+export function labelStepAt(age: number): number {
+  if (age >= 1e9) return 1e7;
+  if (age >= 1e6) return 1e5;
+  if (age >= 1e4) return 100;
+  return 0;
+}
+
+/**
+ * The narrowest window at a date. Two days in history; in deep time a tenth of the age's order
+ * of magnitude, and at least ten label steps, so the ticks and the date readout stay distinct
+ * and dragging always changes what the reader sees: 1 billion years at the Big Bang,
+ * 100 million at 1 Ga, 1 million at 66 Ma, 1,000 years at 10 ka.
+ */
+export function minSpanAt(t: Year): number {
+  const age = PRESENT - t;
+  const magnitude = age >= 1e4 ? 10 ** Math.floor(Math.log10(age)) / 10 : 0;
+  return Math.max(MIN_SPAN, magnitude, 10 * labelStepAt(age));
+}
+
+/** A valid view: the date on the axis, the window between the narrowest at that date and the whole axis. */
+export function clampView(t: Year, span: number): { t: Year; span: number } {
+  const ct = clampTime(t);
+  return { t: ct, span: Math.min(MAX_SPAN, Math.max(minSpanAt(ct), span)) };
 }
 
 /** The visible window, centred on the needle. */
@@ -102,34 +134,67 @@ export const ERA_BANDS: Readonly<Record<Era, Interval>> = {
   history: { start: 1 - 3400, end: TIMELINE_END },
 };
 
+/** Every era band is at least this wide, the WCAG 2.2 minimum target size (SC 2.5.8). */
+export const MIN_BAND_PX = 24;
+
+/** Overview position of a date on an undistorted log scale of age, from 0 (Big Bang) to 1 (end). */
+const logScale = scaleLog()
+  .domain([TIMELINE_END + 1 - TIMELINE_START, 1])
+  .range([0, 1])
+  .clamp(true);
+const logX = (t: Year) => logScale(TIMELINE_END + 1 - clampTime(t));
+const logT = (x: number) => clampTime(TIMELINE_END + 1 - logScale.invert(x));
+
 /**
- * The overview strip is a log scale of age, counted from one year after the end of the axis,
- * so 13.8 Ga, 66 Ma and 1500 CE all get room. 0 is the Big Bang, `width` is the end.
+ * Pixel extent of each band on an overview `width` px wide. Bands follow a log scale of age, so
+ * 13.8 Ga, 66 Ma and 1500 CE all get room. A band narrower than MIN_BAND_PX is widened to it,
+ * and the other bands shrink in proportion.
  */
-function overviewScale(width: number) {
-  return scaleLog()
-    .domain([TIMELINE_END + 1 - TIMELINE_START, 1])
-    .range([0, width])
-    .clamp(true);
+export function overviewBands(width: number): Readonly<Record<Era, { left: number; right: number }>> {
+  const natural = ERAS.map((era) => logX(ERA_BANDS[era].end) - logX(ERA_BANDS[era].start));
+  const small = natural.map((n) => n * width < MIN_BAND_PX);
+  const fixed = small.filter(Boolean).length * MIN_BAND_PX;
+  const rest = natural.reduce((sum, n, i) => (small[i] ? sum : sum + n), 0);
+  const scale = Math.max(0, width - fixed) / rest;
+  const out = {} as Record<Era, { left: number; right: number }>;
+  let left = 0;
+  ERAS.forEach((era, i) => {
+    const w = small[i] ? Math.min(MIN_BAND_PX, width / ERAS.length) : natural[i] * scale;
+    out[era] = { left, right: left + w };
+    left += w;
+  });
+  return out;
 }
 
+/** Overview position of a date: log scale of age within its band. */
 export function overviewX(t: Year, width: number): number {
-  return overviewScale(width)(TIMELINE_END + 1 - clampTime(t));
+  const ct = clampTime(t);
+  const bands = overviewBands(width);
+  const era = ERAS.find((e) => ct < ERA_BANDS[e].end) ?? 'history';
+  const { start, end } = ERA_BANDS[era];
+  const f = (logX(ct) - logX(start)) / (logX(end) - logX(start));
+  return bands[era].left + f * (bands[era].right - bands[era].left);
 }
 
+/** The date at an overview position; the inverse of `overviewX`. */
 export function overviewT(x: number, width: number): Year {
-  return clampTime(TIMELINE_END + 1 - overviewScale(width).invert(x));
+  const bands = overviewBands(width);
+  const era = ERAS.find((e) => x < bands[e].right) ?? 'history';
+  const { left, right } = bands[era];
+  const f = Math.min(1, Math.max(0, (x - left) / (right - left)));
+  const { start, end } = ERA_BANDS[era];
+  return logT(logX(start) + f * (logX(end) - logX(start)));
 }
 
 /** The window opened by a jump from the overview: 40% of the age of the target. */
 export function overviewSpan(t: Year): number {
-  return clampSpan((TIMELINE_END - t) * 0.4);
+  return clampView(t, (TIMELINE_END - t) * 0.4).span;
 }
 
-/** The point of a band a keyboard jump lands on: its middle on the overview. */
+/** The point of a band a keyboard jump lands on: the middle of its log-age range. */
 export function eraTarget(era: Era): Year {
   const { start, end } = ERA_BANDS[era];
-  return overviewT((overviewX(start, 1) + overviewX(end, 1)) / 2, 1);
+  return logT((logX(start) + logX(end)) / 2);
 }
 
 /** Scale of the detail axis: the window maps to [0, width], the needle sits at width / 2. */
@@ -153,16 +218,21 @@ export interface Tick {
 export function detailTicks(t: Year, span: number, count: number): Tick[] {
   const { start, end } = windowOf(t, span);
   const n = Math.max(2, Math.round(count));
-  if (span / n >= 1) return yearTicks(start, end, n);
-  if (span / n >= 1 / 12) return monthTicks(start, end, n);
-  return dayTicks(start, end, n);
+  let ticks: Tick[];
+  if (span / n >= 1) ticks = yearTicks(start, end, n, labelStepAt(PRESENT - start));
+  else if (span / n >= 1 / 12) ticks = monthTicks(start, end, n);
+  else ticks = dayTicks(start, end, n);
+  return ticks.filter((tick) => tick.value >= TIMELINE_START && tick.value <= TIMELINE_END);
 }
 
 function stepOf(ticks: number[], fallback: number): number {
   return ticks.length > 1 ? ticks[1] - ticks[0] : fallback;
 }
 
-function yearTicks(start: Year, end: Year, n: number): Tick[] {
+/** Year ticks no closer than `minStep`, the finest step the oldest label in the window can show. */
+function yearTicks(start: Year, end: Year, count: number, minStep: number): Tick[] {
+  let n = count;
+  while (n > 1 && stepOf(scaleLinear().domain([start, end]).ticks(n), end - start) < minStep) n--;
   const step = stepOf(scaleLinear().domain([start, end]).ticks(n), end - start);
   if (step >= 1e4) {
     // Round ages: tick at PRESENT - age.
