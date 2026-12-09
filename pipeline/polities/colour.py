@@ -73,8 +73,9 @@ def touching_rows(rows, tolerance: float = TOUCH_DEGREES) -> list[tuple[int, int
     return sorted(zip(fill[a[touch]].tolist(), fill[b[touch]].tolist()))
 
 
-def assign(rows, pairs: list[tuple[int, int]] | None = None, slots: int = SLOTS) -> Colouring:
+def assign(rows, pairs: list[tuple[int, int]] | None = None) -> Colouring:
     """Greedy colouring of the polity graph in order of first appearance. Never raises; see `check`."""
+    slots = SLOTS
     if pairs is None:
         pairs = touching_rows(rows)
     order = list(dict.fromkeys(r.entity for r in rows))

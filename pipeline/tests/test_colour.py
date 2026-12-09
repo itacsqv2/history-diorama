@@ -7,6 +7,7 @@ The build-level checks (every tile and label copy carries its polity's slot, and
 import pytest
 import shapely
 
+from pipeline import build
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES
 from pipeline.polities import colour, era
 
@@ -118,6 +119,16 @@ def test_a_13_clique_fails_and_lists_the_conflicting_rows():
         colour.check(c, rows)
     assert "P00|1400|1499 and P12|1400|1499 share slot 0" in str(e.value)
     assert isinstance(e.value, ValueError)  # so `pipeline.build` reports it and exits 1
+
+
+def test_the_fixture_build_fails_and_names_rows_when_the_palette_is_too_small(tmp_path, monkeypatch, capsys):
+    """AC-29 end to end: `pipeline.build` exits 1 before writing anything. A 2-slot palette forces it."""
+    monkeypatch.setattr(colour, "SLOTS", 2)
+    out = tmp_path / "data"
+    assert build.main(["--fixtures", "--out", str(out)]) == 1
+    err = capsys.readouterr().err
+    assert "data:fixtures FAILED:" in err and "need more than 2 colour slots" in err and " share slot " in err
+    assert not out.exists()
 
 
 # --- Determinism (INV-8): the same rows give the same slots ---
