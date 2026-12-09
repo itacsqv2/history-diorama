@@ -1,6 +1,6 @@
 # DIORAMA: spatiotemporal map, product design
 
-> **Status:** Proposed for review (revision 3.2, approved by independent architecture review on the fifth round)
+> **Status:** Proposed for review (revision 3.3: revision 3.2 was approved by independent architecture review on the fifth round; 3.3 adds Italian and English and the measured numbers, and has not been re-reviewed)
 
 Requirements are defined in [`PRODUCT.md`](../../PRODUCT.md) (`PRD-*` IDs). Evidence for the numbers below comes from the M0 feasibility spike in [`spike/`](../../spike/) and the M0 research notes in [`docs/research/`](../research/). Section 6 lists what changed in each revision.
 
@@ -235,17 +235,19 @@ Build stages:
 
 ### 3.6 Polity rendering and time
 
-Spike measurements, one documented border change to the next idle frame, 30 steps over 120 years around Europe at zoom 3.2 (`spike/app/e2e/journey.spec.ts`, real GPU through ANGLE/D3D11):
+Spike measurements: one documented border change to the next idle frame, 30 steps over 120 years around Europe at zoom 3.2 (`spike/app/e2e/journey.spec.ts`). Measured by `npm run verify` in `spike/app` on commit `d128ca7`, on the owner's Windows PC. `desktop-gpu` uses the real GPU through ANGLE/D3D11; `desktop` and `mobile` (Pixel 7 profile) render in software with SwiftShader.
 
-| Variant | p50 | p95 |
-|---|---|---|
-| `setFilter`, whole archive (13,246 rows), with fades | 619 ms | 728 ms |
-| `setFilter`, whole archive, fades off | 129 ms | 247 ms |
-| same, polity labels off | 112 ms | 233 ms |
-| `setFilter`, era partition 1400 to 1600 (1,800 rows), fades off | **72 ms** | **192 ms** |
-| feature-state visibility, whole archive | 4,624 ms | 5,296 ms |
+| Variant | desktop-gpu p50 / p95 | desktop (software) p50 / p95 | mobile (software) p50 / p95 | Meets 100 / 250 ms budget? |
+|---|---|---|---|---|
+| `setFilter`, whole archive (13,246 rows), with fades | 726 / 779 ms | 758 / 880 ms | 821 / 1,169 ms | No |
+| `setFilter`, whole archive, fades off | 141 / 264 ms | 508 / 882 ms | 492 / 1,199 ms | No |
+| same, polity labels off | 127 / 259 ms | 520 / 562 ms | 553 / 1,059 ms | No |
+| `setFilter`, era partition 1400 to 1600 (1,800 rows), fades off | **62 / 200 ms** | 344 / 430 ms | 358 / 800 ms | **Yes, on GPU only** |
+| feature-state visibility, whole archive (earlier run, code removed) | 4,624 / 5,296 ms | not run | not run | No |
 
-About 500 ms of the first row is MapLibre's symbol fade and fill transition, which do not block input. Labels cost little; rows per tile is what matters. Feature-state is far slower, because each state change re-uploads paint buffers for every affected tile. In software rendering (our pessimistic floor) the era partition gave p50 431 ms on desktop and 332 ms on the Pixel 7 profile.
+Only the era partition with fades off meets the budget, and only with a real GPU. Software rendering meets no budget in any configuration; it is a pessimistic floor, not a target. Era partitioning is therefore a required decision, not an optimisation.
+
+Most of the with-fades cost is MapLibre's symbol fade and fill transition, which do not block input. Labels cost little; rows per tile is what matters. Feature-state is far slower, because each state change re-uploads paint buffers for every affected tile. Runs vary: an earlier run on the same machine gave 72 / 192 ms for the era partition on the GPU.
 
 Decision: **`setFilter` on era archives, one archive rendered at a time.**
 
@@ -272,6 +274,15 @@ Decision: **`setFilter` on era archives, one archive rendered at a time.**
 - **Latest reply only.** Each query carries a sequence number. The worker drops a queued query when a newer one arrives, and the app ignores replies older than the last one it applied.
 
 The spike implementation and its 21 tests are the starting point (`spike/app/src/engine`).
+
+The spike's event set is evidence that the engine works, not an editorial selection. Its limits are:
+
+- relevance is Wikipedia language breadth only (log of sitelinks), with town foundings down-weighted;
+- 2,449 items were dropped because the keyword classifier did not recognise their Wikidata classes;
+- regions are coarse longitude and latitude boxes (Cairo falls in West Asia);
+- the 1400–1600 set is 82% Europe, because Wikidata is.
+
+The product replaces all four with the rules below.
 
 **Event chunks.**
 
@@ -334,7 +345,7 @@ Because sparse Wikidata coverage of non-Western items lowers their raw signals, 
 
 `app/` (React) contains `map/` (MapLibre, style, layers), `timeline/`, `panels/`, `search/`, `deep/` (cosmic and paleo renderers chosen by `eraOf(t)`), `data/` (chunk, archive and shard loading with per-piece load state), and `state/`.
 
-View state is one object `{t, span, center, zoom, projection, layers, selected, compare}`. It is mirrored in the URL hash with `replaceState`, debounced at 150 ms. Search uses a prebuilt static index of titles and alternate names, split by first letter, loaded on focus.
+View state is one object `{t, span, center, zoom, projection, layers, selected, compare, lang}`. It is mirrored in the URL hash with `replaceState`, debounced at 150 ms. Search uses a prebuilt static index of titles and alternate names, split by first letter, loaded on focus.
 
 ### 3.9 Performance budgets
 
@@ -346,9 +357,35 @@ View state is one object `{t, span, center, zoom, projection, layers, selected, 
 - **Critical data** (full build) for the 1500 world view: under 1.5 MB. This is the sum of `transferSize` from the Resource Timing API for requests made before that first `idle`, with the preview server gzipping text responses. Prefetch starts after the first `idle` and is excluded.
 - **Initial JS:** under 450 KB gzipped, with MapLibre in its own chunk.
 - **Engine.** One query on a fixed seeded fixture of 50,000 events, all in view, takes under 8 ms in a Vitest benchmark. This includes the "meanwhile" scan.
-- **Mobile.** The Pixel 7 profile renders in software, so its numbers are recorded in the PR but not enforced. The spike measured a 332 ms p50 scrub step there. The real-phone check (section 5, question 7) gates M1.
+- **Mobile.** The Pixel 7 profile renders in software, so its numbers are recorded in the PR but not enforced. The spike measured a 358 ms p50 scrub step there (3.6). The real-phone check (section 5, question 7) gates M1.
 
-### 3.10 Security and operations
+### 3.10 Languages (PRD-I18N)
+
+**UI strings.** Every visible string comes from a message catalogue keyed by ID (`app/src/i18n/en.json`, `it.json`), with ICU plural rules through `Intl.PluralRules`. No component contains literal UI text; an oxlint rule (`react/jsx-no-literals`) enforces this. A Vitest test fails when a key exists in one catalogue but not the other. The bundle loads only the active catalogue.
+
+**Language choice.** The view state gains `lang` (`it` or `en`), stored in the URL hash. If the URL has no `lang`, the app uses `navigator.language` (`it*` gives Italian, anything else English). A switch in the top bar changes it without reloading the map or the timeline.
+
+**Formatting.** Numbers use `Intl.NumberFormat`. Calendar dates use the time module's own formatter with month names from `Intl.DateTimeFormat` (`{month: 'long'}` on a fixed reference date), never a JS `Date` built from the event. Eras and deep time have their own rules per language, in the time module:
+
+| | English | Italian |
+|---|---|---|
+| Year before 1 CE | 44 BCE | 44 a.C. |
+| Early CE year | 79 CE | 79 d.C. |
+| Century | 15th century | XV secolo |
+| Deep time | 66 million years ago, 4.5 Ga | 66 milioni di anni fa, 4,5 miliardi di anni fa |
+| Precision note | dated only to the decade | datato solo al decennio |
+
+The date parser accepts both languages' forms (`44 a.C.`, `66 Ma`).
+
+**Data labels.** The pipeline stores labels per language for events, places, people and polities: `title: {en, it}` and `description: {en, it}`, from Wikidata labels and descriptions (CC0), fetched with the same snapshot. A missing language stays missing; the pipeline never machine-translates. The app shows the reader's language, else English with a small "EN" marker. Polity label points carry `n_en` and `n_it`. The Italian name comes from the Wikidata label of the polity's QID; when there is none, the map uses Cliopatria's name. Polity text-field is `coalesce(n_<lang>, n)`. The search index holds both languages' names.
+
+**Data cost.** Two languages add about 25% to event chunks and label points (most Italian labels are short or absent). The 1,500-event and 300 KB chunk caps still apply, so chunks get slightly shorter.
+
+**Fonts.** Cormorant Garamond, Inter and Noto Sans glyph ranges 0–255 and 256–511 cover Italian accents (à è é ì ò ù) and the Latin Extended-A characters in source names. A Playwright check renders a fixture label with `àèéìòù` and asserts no missing-glyph warning from MapLibre.
+
+**Coverage report.** The pipeline report prints the share of shipped items with an Italian title, per region and century, so missing Italian labels are visible, not hidden.
+
+### 3.11 Security and operations
 
 - **Static only.** No accounts, cookies, personal data, or analytics until approved.
 - **Untrusted text.** All source text is rendered as React text nodes or MapLibre `text-field`, never as HTML. Links render only `https:` URLs, already validated by the pipeline. External links use `rel="noopener noreferrer"`.
@@ -359,7 +396,7 @@ View state is one object `{t, span, center, zoom, projection, layers, selected, 
 - **Hosting.** Any static host that serves byte ranges and does not recompress `.pmtiles`. The candidate is Cloudflare Pages plus R2 on the free tier. Nothing is deployed, and nothing paid is activated, without approval (M6).
 - **Repository.** The repository is public. No secrets exist or are needed. Snapshots are public release assets of open data.
 
-### 3.11 Quality protocol
+### 3.12 Quality protocol
 
 There is no hosted CI. `npm run verify` runs:
 
@@ -404,6 +441,11 @@ Screenshots of every journey step go to `test-results/shots/` and are attached t
 | AC-27 | World view markers below zoom 3: no region above 40% and no domain above 30% of markers when others have candidates | Vitest on the world fixture |
 | AC-28 | When the cache cannot hold the required set, the panel is marked "partial" and nothing crashes | Vitest cache test with a 1 MB limit |
 | AC-29 | The colour build fails, listing the rows, when more than 12 slots are needed | Pipeline test on a synthetic 13-clique |
+| AC-30 | The whole primary journey runs in Italian: with `lang=it` every UI string is Italian, dates read "XV secolo" and "1500", and Santa Maria delle Grazie shows its Italian Wikidata title | Playwright journey run a second time with `lang=it`, asserting Italian text at each step; screenshots in both languages |
+| AC-31 | The English and Italian catalogues have the same keys, and no component renders literal UI text | Vitest catalogue test; oxlint `react/jsx-no-literals` in verify |
+| AC-32 | A missing Italian label falls back to English with a visible "EN" marker; no text is machine-translated | Vitest on a fixture item with only an English label; pipeline test that every Italian string comes from a source label |
+| AC-33 | Language follows the URL, else `navigator.language`; switching language keeps date, window, centre and zoom (INV-1) | Playwright with locale `it-IT` and `en-US`, and a switch mid-journey |
+| AC-34 | Eras, centuries and deep-time units format correctly in both languages, and the parser accepts both forms | Vitest time-format fixtures (44 BCE / 44 a.C., 15th century / XV secolo, 66 Ma) |
 
 ## 5. Open questions
 
@@ -412,7 +454,7 @@ Screenshots of every journey step go to `test-results/shots/` and are attached t
 3. **Seshat variables licence** (mixed CC BY 1.0, MIT, possibly NC-SA). Recommended: use only Cliopatria in M1 to M3 and clarify with Seshat before M4. Not blocking.
 4. **Smithsonian GVP terms.** Recommended: verify before M4. Not blocking.
 5. **Hosting.** Recommended: Cloudflare Pages plus R2 on the free tier; decide at M6 with your approval. Snapshots as GitHub release assets need no approval because the repository is already public. Not blocking.
-6. **Language.** Recommended: English UI first, with an i18n-ready string table. Italian follows in M4 using Wikidata labels. Not blocking.
+6. **Language rollout** (PRD-I18N, added at the owner's request). Recommended: Italian and English from M1. The string catalogue, the `lang` state and labels per language in the pipeline cost little when built first and a lot when retrofitted into every component and data file. Alternative: English first, Italian in M2. Decision for the owner at the M0 gate.
 7. **Real phone check.** Headless mobile numbers are software-rendered. Recommended: before M1 closes, the owner opens the local build on one real mid-range phone over the LAN and reports whether scrubbing feels smooth. Not blocking for planning; it gates closing M1.
 8. **Source for "no data" versus "no polity"** (`PRD-GEO-04`, second state). Recommended: evaluate OpenHistoricalMap and Seshat coverage metadata in M4. Until then the single "not recorded" state is documented in the legend. Not blocking.
 
@@ -434,7 +476,7 @@ The independent architecture review returned "Request changes" (1 blocker, 16 im
 - Failure states distinct from empty data (2, AC-9, AC-24).
 - Meanwhile at world view, a half-list cap, and a balance report that warns rather than fails (3.7, AC-7).
 - Named sources for every relevance signal, with renormalisation (3.7).
-- Raw text storage, https-only URLs, and a concrete CSP and headers (3.10, AC-25).
+- Raw text storage, https-only URLs, and a concrete CSP and headers (3.11, AC-25).
 - Measurable budgets on a named reference machine (3.9).
 - A decoded-size cache with a mobile limit (3.7).
 - "No data" and "no polity" stated as merged for now (2, question 8).
@@ -460,4 +502,10 @@ The third review closed N1 and N3 to N7. It found that `getZxy` prefetch does no
 ### Revision 3.2
 
 The fourth review closed R1 and finding 11 and found that border budgets measured on simplified fixtures prove nothing about production (F1). Border budgets are now enforced on the full build at milestone close, with fixture runs as regression checks (3.5). All neighbour-archive layers, not only fills, start at opacity 0 (3.6). Event fixtures are stored one row per item to fit the size cap.
+
+### Revision 3.3
+
+- At the owner's request: Italian and English (PRD-I18N-01 to 04; 3.10; AC-30 to AC-34). Former sections 3.10 and 3.11 are now 3.11 and 3.12. Open question 6 is now the rollout choice.
+- Section 3.6 shows the spike timings from `npm run verify` on commit `d128ca7` for all three Playwright projects, and states which configuration meets the budget.
+- Section 3.7 lists the spike event set's limits.
 
