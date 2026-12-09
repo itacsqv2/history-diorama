@@ -58,10 +58,11 @@ export const BASE_IDS: PolityIds = { source: POLITY_SOURCE, labels: LABEL_SOURCE
 /**
  * The IDs of the archive of the era that starts at `eraStart`, such as `polity-fill@1500`. During an
  * era crossing two or three archives are on the map at once (design 3.6, "Rendering"), so each ID
- * names its era.
+ * names its era. A fresh copy that Retry loads beside the shown one (#12) adds its generation:
+ * `polity-fill@1500~1`. The era is always the integer right after `@`.
  */
-export function polityIds(eraStart: number): PolityIds {
-  const at = `@${eraStart}`;
+export function polityIds(eraStart: number, generation = 0): PolityIds {
+  const at = `@${eraStart}${generation ? `~${generation}` : ''}`;
   return {
     source: POLITY_SOURCE + at,
     labels: LABEL_SOURCE + at,

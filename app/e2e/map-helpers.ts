@@ -39,15 +39,24 @@ export async function shownEra(page: Page): Promise<number | null> {
     const map = window.__map as unknown as MapHandle;
     const fills = map.getStyle().layers.filter((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
     if (fills.length > 1) throw new Error(`two archives shown: ${fills.map((l) => l.id).join(', ')}`);
-    return fills.length ? Number(fills[0].id.split('@')[1]) : null;
+    return fills.length ? fills[0].id.slice(fills[0].id.indexOf('@')) : null;
+  }).then((at) => (at === null ? null : parseInt(at.slice(1), 10)));
+}
+
+/** The `@...` suffix of the shown archive's IDs: its era, and the generation of a copy Retry loaded (`crossing.ts`). */
+async function shownSuffix(page: Page): Promise<string> {
+  const at = await page.evaluate(() => {
+    const map = window.__map as unknown as MapHandle;
+    const fill = map.getStyle().layers.find((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+    return fill ? fill.id.slice(fill.id.indexOf('@')) : null;
   });
+  if (at === null) throw new Error('no polity archive is shown');
+  return at;
 }
 
 /** The ID of base layer `base` in the shown archive, such as `polity-label@1500`. */
 export async function shownLayer(page: Page, base: string): Promise<string> {
-  const era = await shownEra(page);
-  if (era === null) throw new Error('no polity archive is shown');
-  return `${base}@${era}`;
+  return `${base}${await shownSuffix(page)}`;
 }
 
 /** Waits until the map exists, has loaded every tile it needs, and has drawn an idle frame. */
@@ -114,9 +123,9 @@ export async function camera(page: Page): Promise<{ lng: number; lat: number; zo
 
 /** Distinct `properties[key]` of the features drawn on the shown archive's `layers` (base IDs), optionally inside a lng/lat box. */
 export async function rendered(page: Page, bases: string[], key: string, box?: Box): Promise<string[]> {
-  const era = await shownEra(page);
-  if (era === null) return [];
-  const layers = bases.map((b) => `${b}@${era}`);
+  if ((await shownEra(page)) === null) return [];
+  const at = await shownSuffix(page);
+  const layers = bases.map((b) => `${b}${at}`);
   return page.evaluate(
     ([ls, k, b]) => {
       const map = window.__map as unknown as MapHandle;
