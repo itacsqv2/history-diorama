@@ -13,6 +13,7 @@ Outputs, under the build's data folder:
 """
 
 import json
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,11 +40,14 @@ CHANGES_FILE = "polities.changes.json"
 LAYER = "polities"
 MINZOOM, MAXZOOM = 0, 7
 # GDAL's PMTiles writer drops features from a tile larger than MAX_SIZE (default 500 kB), which lost
-# 8% of the 1800-2025 rows at zoom 0, and warns only once per process. So the cap is set high and
-# `check_tiles` fails the build when a tile comes within half of it. Below MAXZOOM the writer
-# simplifies instead, by 4 of a tile's 4096 units: half a pixel on a 512-pixel tile. Polygons
-# smaller than that vanish at low zoom, as they would on screen.
+# 8% of the 1800-2025 rows at zoom 0. It warns only once per process, and not at all once MAX_SIZE is
+# set, and its first reduction step already starts near 0.57 of the cap. So the cap stays at 5 MB and
+# `check_tiles` keeps a wide margin below it: any compressed tile over TILE_LIMIT (1 MB, a fifth of the
+# cap) fails the build, as does any tile-size warning GDAL does raise. Below MAXZOOM the writer
+# simplifies instead, by 4 of a tile's 4096 units: half a pixel on a 512-pixel tile. Polygons smaller
+# than that vanish at low zoom, as they would on screen; their label points stay (design 3.6).
 TILE_OPTIONS = {"MAX_SIZE": "5000000", "SIMPLIFICATION": "4", "SIMPLIFICATION_MAX_ZOOM": "0"}
+TILE_LIMIT = 1_000_000
 LABEL_DIGITS = 4
 # Label points sit at the centre of the largest inscribed circle of the row's largest part, found to 0.01°.
 LABEL_TOLERANCE = 0.01
@@ -107,17 +111,17 @@ def read_rows(path: Path) -> list[Row]:
         where = f"{name} {p['FromYear']}..{p['ToYear']}"
         try:
             f, t = validity(p["FromYear"], p["ToYear"])
-        except (TypeError, ValueError) as e:
-            problems.append(f"{where}: {e}")
+            qid = p.get("Wikidata") or None
+            entity = wd_id(qid) if qid else local_id(DATASET, name)
+            key = geo_key(DATASET, name, p["FromYear"], p["ToYear"])
+            geometry = polygonal(shape(feature["geometry"]))
+        except Exception as e:  # any failure is reported with the row it belongs to
+            problems.append(f"{where}: {type(e).__name__}: {e}")
             continue
-        qid = p.get("Wikidata") or None
-        entity = wd_id(qid) if qid else local_id(DATASET, name)
-        key = geo_key(DATASET, name, p["FromYear"], p["ToYear"])
         if key in keys:
             problems.append(f"{where}: geo key {key} also belongs to {keys[key]}")
             continue
         keys[key] = where
-        geometry = polygonal(shape(feature["geometry"]))
         area = p.get("Area")
         if geometry is None:
             problems.append(f"{where}: no polygon left after make_valid")
@@ -171,20 +175,26 @@ def write_tiles(path: Path, copies: list[tuple[Row, int, int]]) -> None:
     }
     fields = [np.array(columns[k], dtype=np.int32 if k in ("f", "t", "agg") else object) for k in TILE_FIELDS]
     path.parent.mkdir(parents=True, exist_ok=True)
-    write(str(path), geometries, fields, list(TILE_FIELDS), layer=LAYER, driver="PMTiles",
-          geometry_type="MultiPolygon", crs="EPSG:4326", encoding="UTF-8",
-          dataset_options={"MINZOOM": str(MINZOOM), "MAXZOOM": str(MAXZOOM), "NAME": LAYER, **TILE_OPTIONS})
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        write(str(path), geometries, fields, list(TILE_FIELDS), layer=LAYER, driver="PMTiles",
+              geometry_type="MultiPolygon", crs="EPSG:4326", encoding="UTF-8",
+              dataset_options={"MINZOOM": str(MINZOOM), "MAXZOOM": str(MAXZOOM), "NAME": LAYER, **TILE_OPTIONS})
+    too_big = [str(w.message) for w in caught if "tile size" in str(w.message)]
+    if too_big:
+        raise PolityError(f"{path.name}: GDAL reduced or dropped features in an oversize tile: {too_big[0]}")
+    for w in caught:
+        warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     check_tiles(path)
 
 
 def check_tiles(path: Path) -> None:
-    """Fails when a tile comes within half of the size cap, where GDAL starts dropping features."""
-    limit = int(TILE_OPTIONS["MAX_SIZE"]) // 2
+    """Fails when any compressed tile exceeds TILE_LIMIT, a margin far below the cap where GDAL drops features."""
     with open(path, "rb") as fh:
         for (z, x, y), data in all_tiles(MmapSource(fh)):
-            if len(data) > limit:
-                raise PolityError(f"{path.name}: tile {z}/{x}/{y} has {len(data):,} bytes, over half the "
-                                  f"{TILE_OPTIONS['MAX_SIZE']}-byte cap at which GDAL drops features")
+            if len(data) > TILE_LIMIT:
+                raise PolityError(f"{path.name}: tile {z}/{x}/{y} has {len(data):,} bytes, over the {TILE_LIMIT:,}-byte "
+                                  f"margin below the {int(TILE_OPTIONS['MAX_SIZE']):,}-byte cap at which GDAL drops features")
 
 
 def label_feature(row: Row, point, f: int, t: int, italian: dict[str, str]) -> dict:

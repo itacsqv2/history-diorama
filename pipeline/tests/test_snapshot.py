@@ -170,7 +170,7 @@ def test_a_truncated_archive_fails_extraction(tmp_path):
         archive.extract(tmp_path / "x.tar.zst", files, tmp_path / "out")
 
 
-def test_npm_run_data_builds_from_a_served_snapshot(tmp_path):
+def test_npm_run_data_builds_from_a_served_snapshot(tmp_path, stub_tiles):
     # The `npm run data` path end to end, with the committed fixtures packed as the snapshot.
     fixtures = read_fixtures_lock()
     members = [f["path"] for e in fixtures["sources"] for f in e["files"]] + [NOTICE_FILE]

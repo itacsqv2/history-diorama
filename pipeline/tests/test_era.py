@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import build, canonical
-from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_fixtures_lock, read_geojson
+from pipeline import canonical
+from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
 from pipeline.polities import era
 from pipeline.polities.years import astronomical, validity
 from pipeline.schema import geo_key, is_geo_id, is_id, normalize_text, validate_document
@@ -15,10 +15,8 @@ from pipeline.tests.test_determinism import decoded
 
 
 @pytest.fixture(scope="module")
-def out(tmp_path_factory) -> Path:
-    out = tmp_path_factory.mktemp("era") / "data"
-    build.build(read_fixtures_lock(), FIXTURES, out)
-    return out
+def out(fixture_build) -> Path:
+    return fixture_build[0]
 
 
 @pytest.fixture(scope="module")
@@ -223,9 +221,14 @@ def test_make_valid_repairs_a_bow_tie_and_keeps_only_polygons():
     assert era.polygonal(Polygon([(0, 0), (1, 1), (2, 2), (0, 0)])) is None
 
 
-def test_a_tile_near_the_size_cap_fails_the_build(tmp_path, monkeypatch):
+def test_a_tile_over_the_margin_below_the_size_cap_fails_the_build(tmp_path, monkeypatch):
     rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)[:200]
-    monkeypatch.setitem(era.TILE_OPTIONS, "MAX_SIZE", "1000")
-    with pytest.raises(era.PolityError, match="cap at which GDAL drops features"):
+    monkeypatch.setattr(era, "TILE_LIMIT", 1000)
+    with pytest.raises(era.PolityError, match="margin below the 5,000,000-byte cap"):
         era.write_tiles(tmp_path / "x.pmtiles", [(r, r.f, r.t) for r in rows])
 
+
+def test_a_row_that_fails_to_convert_is_named(tmp_path):
+    rows = [{"Name": "Duchy of Test", "FromYear": 1400, "ToYear": 1450, "Wikidata": "not-a-qid"}]
+    with pytest.raises(era.PolityError, match=r"Duchy of Test 1400\.\.1450: ValueError: not a QID"):
+        era.read_rows(write_rows(tmp_path / "c.geojson", rows))
