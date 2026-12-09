@@ -64,13 +64,11 @@ for (const lang of ['en', 'it'] as const) {
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       await expect(link).toHaveAttribute('target', '_blank');
     }
-    // The fixture build notes its changes (design 3.4). Cliopatria's citation arrives with #29/#30, so
-    // this holds before and after: no citation, or exactly the checked one. No other source has one.
+    // The fixture build notes its changes (design 3.4). Only Cliopatria has a citation (#29).
     await expect(dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-modified')).toContainText('simplified');
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-citation')).toHaveCount(0);
     await expect(dialog.getByTestId('credit-src:wikidata').getByTestId('credit-citation')).toHaveCount(0);
-    const clioCitation = dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-citation');
-    if ((await clioCitation.count()) > 0) await expect(clioCitation).toHaveText(CITATION);
+    await expect(dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-citation')).toHaveText(CITATION);
     // Source text is never translated and is marked as English (WCAG 3.1.2).
     await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toHaveAttribute('lang', 'en');
 
