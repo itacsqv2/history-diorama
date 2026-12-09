@@ -1,0 +1,23 @@
+{
+  "expect": [
+    "licence-missing",
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Source",
+    "records": [
+      {
+        "id": "source:cliopatria",
+        "title": "Cliopatria (Seshat)",
+        "url": "https://github.com/Seshat-Global-History-Databank/cliopatria",
+        "license": "  ",
+        "attribution": "Seshat Global History Databank, Cliopatria",
+        "modified": "Simplified to 0.01 degrees",
+        "retrieved": "2026-12-09",
+        "version": "0.2.2",
+        "yearsAgoEpoch": 2000
+      }
+    ]
+  }
+}

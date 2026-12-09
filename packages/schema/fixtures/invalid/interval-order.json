@@ -1,0 +1,55 @@
+{
+  "expect": [
+    "interval-order"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "HistoricalEvent",
+    "records": [
+      {
+        "id": "wd:Q244952#P571",
+        "title": {
+          "en": "Santa Maria delle Grazie built",
+          "it": "Costruzione di Santa Maria delle Grazie"
+        },
+        "interval": {
+          "start": 1464,
+          "end": 1463
+        },
+        "precisionYears": 1,
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            9.1709,
+            45.4659
+          ]
+        },
+        "placeId": "wd:Q244952",
+        "entityIds": [],
+        "personIds": [],
+        "domain": "art",
+        "subdomain": "architecture",
+        "region": "europe",
+        "relevance": {
+          "score": 0.42,
+          "signals": {
+            "language-breadth": 0.5,
+            "curated-inclusion": 0.3
+          }
+        },
+        "minZoom": 6,
+        "relatedIds": [
+          "wd:Q128910#P571"
+        ],
+        "sources": [
+          {
+            "sourceId": "source:wikidata",
+            "locator": "P571"
+          }
+        ],
+        "mediaIds": [],
+        "verification": "unreviewed"
+      }
+    ]
+  }
+}

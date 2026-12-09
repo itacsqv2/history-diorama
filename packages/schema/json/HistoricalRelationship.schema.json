@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/HistoricalRelationship.schema.json",
+  "title": "HistoricalRelationship",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "fromId",
+    "toId",
+    "type"
+  ],
+  "properties": {
+    "fromId": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:[A-Za-z0-9._~%-]+)$"
+    },
+    "toId": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:[A-Za-z0-9._~%-]+)$"
+    },
+    "type": {
+      "enum": [
+        "located-at",
+        "created-by",
+        "participant",
+        "successor-of",
+        "part-of"
+      ]
+    },
+    "interval": {
+      "type": "object",
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "number"
+        },
+        "end": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

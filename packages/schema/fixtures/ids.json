@@ -1,0 +1,102 @@
+{
+  "geo": [
+    {
+      "dataset": "cliopatria",
+      "name": "Venice",
+      "fromYear": 1400,
+      "toYear": 1500,
+      "key": "geo:ca101f82ef5e7bbd"
+    },
+    {
+      "dataset": "cliopatria",
+      "name": "Venice",
+      "fromYear": 1500,
+      "toYear": 1797,
+      "key": "geo:fb13bcb80399115a"
+    },
+    {
+      "dataset": "openhistoricalmap",
+      "name": "Kashmir",
+      "fromYear": 1947,
+      "toYear": 2025,
+      "key": "geo:8ad2822ccea3716f"
+    },
+    {
+      "dataset": "cliopatria",
+      "name": "Đại Việt",
+      "fromYear": 1428,
+      "toYear": 1527,
+      "key": "geo:c39a6147c45d30ba"
+    },
+    {
+      "dataset": "cliopatria",
+      "name": "Vénice",
+      "fromYear": 1400,
+      "toYear": 1500,
+      "key": "geo:8b39edbd3c966458"
+    },
+    {
+      "dataset": "cliopatria",
+      "name": "(Holy Roman Empire)",
+      "fromYear": 1356,
+      "toYear": 1500,
+      "key": "geo:b058e8a78d3c34e8"
+    },
+    {
+      "dataset": "cliopatria",
+      "name": "Akkad",
+      "fromYear": -2334,
+      "toYear": -2154,
+      "key": "geo:3975fb89466c5493"
+    }
+  ],
+  "wd": [
+    {
+      "qid": "Q244952",
+      "id": "wd:Q244952"
+    },
+    {
+      "qid": "Q244952",
+      "property": "P571",
+      "id": "wd:Q244952#P571"
+    }
+  ],
+  "wdInvalid": [
+    {
+      "qid": "Q0"
+    },
+    {
+      "qid": "244952"
+    },
+    {
+      "qid": "Q244952",
+      "property": "571"
+    },
+    {
+      "qid": "q1"
+    }
+  ],
+  "validIds": [
+    "wd:Q1",
+    "wd:Q244952#P571",
+    "geo:ca101f82ef5e7bbd",
+    "noaa-eq:644",
+    "source:wikidata",
+    "commons:The_Last_Supper_%28fresco%29.jpg"
+  ],
+  "invalidIds": [
+    "Q1",
+    "wd:Q0",
+    "wd:Q1#571",
+    "wd:P31",
+    "wd:Q1\n",
+    "geo:ca101f82ef5e7bb",
+    "geo:CA101F82EF5E7BBD",
+    "geo:anything",
+    "Noaa:1",
+    "noaa-eq:",
+    "noaa-eq:6 44",
+    "noaa-eq:<x>",
+    ""
+  ]
+}

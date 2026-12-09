@@ -1,0 +1,31 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 2,
+    "kind": "Source",
+    "records": [
+      {
+        "id": "source:wikidata",
+        "title": "Wikidata",
+        "url": "https://www.wikidata.org/",
+        "license": "CC0-1.0",
+        "attribution": "Wikidata contributors",
+        "retrieved": "2026-12-09",
+        "version": "snapshot-2026-12-09"
+      },
+      {
+        "id": "source:cliopatria",
+        "title": "Cliopatria (Seshat)",
+        "url": "https://github.com/Seshat-Global-History-Databank/cliopatria",
+        "license": "CC-BY-4.0",
+        "attribution": "Seshat Global History Databank, Cliopatria",
+        "modified": "Simplified to 0.01 degrees",
+        "retrieved": "2026-12-09",
+        "version": "0.2.2",
+        "yearsAgoEpoch": 2000
+      }
+    ]
+  }
+}

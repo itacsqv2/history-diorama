@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "kind": "TemporalGeometry",
+  "records": [
+    {
+      "id": "geo:ca101f82ef5e7bbd",
+      "entityId": "wd:Q4948",
+      "validity": {
+        "start": 1400,
+        "end": 1500
+      },
+      "status": "approximate",
+      "resolution": 0.01,
+      "provenance": {
+        "dataset": "cliopatria",
+        "version": "0.2.2",
+        "rowKey": "Venice|1400|1500"
+      },
+      "license": "CC-BY-4.0",
+      "colour": 3
+    },
+    {
+      "id": "geo:8ad2822ccea3716f",
+      "entityId": "ohm:r2851012",
+      "validity": {
+        "start": 1947,
+        "end": 2025
+      },
+      "status": "contested",
+      "statusSource": {
+        "sourceId": "source:openhistoricalmap",
+        "locator": "disputed=yes"
+      },
+      "resolution": 0.01,
+      "provenance": {
+        "dataset": "openhistoricalmap",
+        "version": "fixture",
+        "rowKey": "Kashmir|1947|2025"
+      },
+      "license": "CC0-1.0",
+      "colour": 11
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "expect": [
+    "duplicate-id"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "HistoricalPlace",
+    "records": [
+      {
+        "id": "wd:Q244952",
+        "names": {
+          "en": "Santa Maria delle Grazie",
+          "it": "Santa Maria delle Grazie"
+        },
+        "point": {
+          "type": "Point",
+          "coordinates": [
+            9.1709,
+            45.4659
+          ]
+        },
+        "interval": {
+          "start": 1463,
+          "end": 2025
+        },
+        "placeType": "church",
+        "eventIds": [
+          "wd:Q244952#P571",
+          "wd:Q128910#P571"
+        ]
+      },
+      {
+        "id": "wd:Q1",
+        "names": {
+          "en": "Antimeridian and pole (fixture)"
+        },
+        "point": {
+          "type": "Point",
+          "coordinates": [
+            -180,
+            90
+          ]
+        },
+        "interval": {
+          "start": -13800000000.0,
+          "end": 2025
+        },
+        "placeType": "test",
+        "eventIds": []
+      },
+      {
+        "id": "wd:Q1",
+        "names": {
+          "en": "Again"
+        },
+        "point": {
+          "type": "Point",
+          "coordinates": [
+            -180,
+            90
+          ]
+        },
+        "interval": {
+          "start": -13800000000.0,
+          "end": 2025
+        },
+        "placeType": "test",
+        "eventIds": []
+      }
+    ]
+  }
+}
