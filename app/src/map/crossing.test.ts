@@ -341,6 +341,20 @@ describe('EraCrossing (design 3.6 "Rendering", AC-22, INV-9)', () => {
     expect(f.shown()).toBe(1500);
   });
 
+  it('a single failed tile does not hold the old borders: the archive swaps in, and #12 marks the tile', () => {
+    const { f, hooks, at, settle } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    settle(1450);
+    at(1550);
+    // MapLibre: ErrorEvent(err, {tile}); an errored tile counts as loaded.
+    f.fire('error', { sourceId: polityIds(1500).source, tile: { state: 'errored' }, error: new Error('tile failed') });
+    f.load(1500);
+    f.fire('render');
+    expect(f.shown()).toBe(1500);
+    at(1560);
+    expect(hooks.onRetry).not.toHaveBeenCalled();
+  });
+
   it('a target that becomes null stops the crossing clock', () => {
     const { f, hooks, at, tick, settle } = setup();
     settle(200); // era 0-1000
