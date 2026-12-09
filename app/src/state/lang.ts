@@ -30,8 +30,9 @@ export function langFromHash(hash: string): Lang | null {
 }
 
 /**
- * Returns the hash with `lang` set. Every other key keeps its exact text and position;
- * the rest of the view state belongs to the URL state task (#15).
+ * Returns the hash with `lang` set. Every other non-empty segment keeps its exact text and
+ * position; empty segments (`&&`, a leading or trailing `&`) are dropped. The rest of the
+ * view state belongs to the URL state task (#15).
  */
 export function hashWithLang(hash: string, lang: Lang): string {
   const parts = hash.replace(/^#/, '').split('&').filter((p) => p !== '');

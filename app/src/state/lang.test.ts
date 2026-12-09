@@ -48,6 +48,10 @@ describe('hashWithLang keeps other view state untouched', () => {
     expect(hashWithLang('#t=1500&z=3', 'en')).toBe('#t=1500&z=3&lang=en');
   });
 
+  it('drops empty segments and keeps the others', () => {
+    expect(hashWithLang('#&t=1500&&z=3&', 'it')).toBe('#t=1500&z=3&lang=it');
+  });
+
   it('replaces an invalid lang and drops duplicates', () => {
     expect(hashWithLang('#lang=fr&t=1&lang=it', 'en')).toBe('#lang=en&t=1');
     expect(hashWithLang('#lang', 'it')).toBe('#lang=it');

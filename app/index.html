@@ -6,7 +6,14 @@
     <title>DIORAMA</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown by main.tsx when the language catalogue cannot load; it needs no catalogue. React replaces it on success. -->
+      <main id="boot-error" class="boot-error" hidden>
+        <p lang="en">DIORAMA could not load. Check your connection and try again.</p>
+        <p lang="it">Non è stato possibile caricare DIORAMA. Controlla la connessione e riprova.</p>
+        <button type="button" id="boot-retry"><span lang="en">Retry</span> / <span lang="it">Riprova</span></button>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -32,13 +32,24 @@ export function I18nProvider({ initial, children }: Props) {
   const [active, setActive] = useState(initial);
   // Only the latest request may apply, so a slow load cannot undo a later switch.
   const request = useRef(0);
+  // The language on screen, read by callbacks that must put it back into the URL.
+  const shown = useRef(initial.lang);
 
   const setLang = useCallback((lang: Lang) => {
     const id = ++request.current;
-    writeLangToUrl(lang);
-    void loadCatalogue(lang).then((catalogue) => {
-      if (id === request.current) setActive({ lang, catalogue });
-    });
+    loadCatalogue(lang).then(
+      (catalogue) => {
+        if (id !== request.current) return;
+        shown.current = lang;
+        writeLangToUrl(lang);
+        setActive({ lang, catalogue });
+      },
+      (error: unknown) => {
+        // Keep the language on screen, and make the URL say so (a hash edit may have changed it).
+        if (id === request.current) writeLangToUrl(shown.current);
+        console.error(`DIORAMA: could not load the "${lang}" catalogue`, error);
+      },
+    );
   }, []);
 
   const value = useMemo<I18n>(
@@ -48,11 +59,13 @@ export function I18nProvider({ initial, children }: Props) {
 
   useEffect(() => applyToDocument(value.lang, value.t), [value]);
 
-  // A hand-edited or pasted hash also switches the language.
+  // A hand-edited or pasted hash also switches the language. An invalid or removed `lang`
+  // is rewritten with the language on screen, so the URL keeps describing the page.
   useEffect(() => {
     const onHash = () => {
       const lang = langFromHash(window.location.hash);
       if (lang) setLang(lang);
+      else writeLangToUrl(shown.current);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
