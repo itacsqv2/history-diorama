@@ -16,14 +16,14 @@ export interface MapViewProps {
 
 /**
  * The MapLibre map, loaded in its own chunk by `MapArea` (design 3.9, "Initial JS"). Each map feature
- * is one hook on the loaded map: era crossing (#11), failed tiles (#12), selection (#13) and the URL
- * view state (#15) each add one line below.
+ * is one hook on the loaded map. `usePolities` draws the polities and crosses era boundaries (#11,
+ * `crossing.ts`); failed tiles (#12), selection (#13) and the URL view state (#15) each add one line below.
  */
-export default function MapView({ t, lang, title }: MapViewProps) {
+export default function MapView({ t, span, lang, title }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useMapInstance(container, title);
   useCanvasTitle(map, title);
-  usePolities(map, t, lang);
+  usePolities(map, t, span, lang);
 
   return <div ref={container} className="map-canvas" data-testid="map-canvas" />;
 }

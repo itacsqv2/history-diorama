@@ -41,11 +41,13 @@ test('app loads under the CSP with zero violations and the security headers', as
   // under the policy. Labels need glyphs, so a drawn label proves the font files loaded too.
   await page.waitForFunction(
     () => {
-      type M = { loaded(): boolean; areTilesLoaded(): boolean; queryRenderedFeatures(g: undefined, o: object): unknown[] };
+      type M = { loaded(): boolean; areTilesLoaded(): boolean; queryRenderedFeatures(g: undefined, o: object): unknown[]; getStyle(): { layers: { id: string }[] } };
       const map = (window as unknown as { __map?: M }).__map;
+      // Every archive on the map carries its era in its layer IDs, as in polity-fill@1500.
+      const ids = (base: string) => map!.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith(`${base}@`));
       return !!map && map.loaded() && map.areTilesLoaded()
-        && map.queryRenderedFeatures(undefined, { layers: ['polity-fill'] }).length > 0
-        && map.queryRenderedFeatures(undefined, { layers: ['polity-label'] }).length > 0;
+        && map.queryRenderedFeatures(undefined, { layers: ids('polity-fill') }).length > 0
+        && map.queryRenderedFeatures(undefined, { layers: ids('polity-label') }).length > 0;
     },
     null,
     { timeout: 60_000 },
