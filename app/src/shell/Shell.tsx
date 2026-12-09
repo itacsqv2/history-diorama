@@ -1,15 +1,18 @@
 import { useId, useState } from 'react';
 import { useI18n } from '../i18n/I18n';
+import { Timeline } from '../timeline/Timeline';
+import { useTimeView } from '../timeline/useTimeView';
 import { LanguageSwitch } from './LanguageSwitch';
 
 /**
  * The page frame (design 2, 3.8): a full-screen map area, a floating top bar, the side panel
- * (a bottom sheet on phones) and the timeline area. The map, timeline and panel content
- * arrive with later tasks; this component only lays out and labels the regions.
+ * (a bottom sheet on phones) and the timeline. The map and panel content arrive with later
+ * tasks. The date and window live here so that later views can read them.
  */
 export function Shell() {
   const { t } = useI18n();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const time = useTimeView();
   const bodyId = useId();
 
   return (
@@ -44,7 +47,9 @@ export function Shell() {
         </div>
       </aside>
 
-      <section className="timeline" aria-label={t('timeline.label')} data-testid="timeline-area" />
+      <section className="timeline" aria-label={t('timeline.label')} data-testid="timeline-area">
+        <Timeline {...time} />
+      </section>
     </div>
   );
 }

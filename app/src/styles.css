@@ -63,11 +63,65 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase;
 }
 
-/* Timeline area: always visible, full width. The control arrives with the timeline task. */
+/* Timeline area: always visible, full width (design 2, "Timeline"). */
 .timeline {
   position: absolute; left: 0; right: 0; bottom: 0; height: var(--tl-h);
   background: var(--paper); border-top: 1px solid var(--rule);
 }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.tl { height: 100%; display: flex; flex-direction: column; gap: 4px; padding: 4px 16px 6px; }
+.tl-head { display: flex; align-items: center; gap: 12px; height: 40px; min-width: 0; }
+.tl-play {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--rule);
+}
+.tl-play svg { fill: var(--ink); }
+.tl-play:hover { border-color: var(--accent); }
+.tl-date {
+  min-height: 36px; font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1; white-space: nowrap;
+  border-bottom: 1px dotted transparent;
+}
+.tl-date:hover { border-bottom-color: currentColor; }
+.tl-date-field { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.tl-date-input {
+  width: 16ch; min-width: 0; font-family: var(--serif); font-size: 26px; color: inherit; background: transparent;
+  border: 0; border-bottom: 1px solid var(--accent); outline: none;
+}
+.tl-date-input[aria-invalid='true'] { border-bottom-style: dashed; }
+.tl-date-error { font-size: 12px; color: var(--accent); }
+.tl-res { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); white-space: nowrap; }
+
+/* Overview: 13.8 billion years on a log scale, with era bands and a bracket for the window. */
+.tl-overview { position: relative; height: 18px; flex: none; }
+.tl-era {
+  position: absolute; top: 0; height: 100%; overflow: hidden; padding: 0 5px; text-align: left; white-space: nowrap;
+  font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink);
+  border-right: 1px solid var(--paper);
+}
+.tl-era:hover { filter: brightness(0.95); }
+.tl-era-cosmos { background: #2c3140; color: var(--paper); }
+.tl-era-precambrian { background: #d6c6b6; }
+.tl-era-paleoMesozoic { background: #c8d2b8; }
+.tl-era-cenozoic { background: #e4d6ac; }
+.tl-era-prehistory { background: #e6cdb8; }
+.tl-era-history { background: #ecc9bd; }
+.tl-bracket {
+  position: absolute; top: -2px; bottom: -2px; border: 1.5px solid var(--ink); pointer-events: none;
+}
+.tl-overview-needle { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+
+/* Detail axis: linear, centred on the fixed needle. d3-zoom handles drag, wheel and pinch. */
+.tl-axis { position: relative; flex: 1; min-height: 0; cursor: grab; touch-action: none; user-select: none; }
+.tl-axis:active { cursor: grabbing; }
+.tl-axis svg { display: block; overflow: hidden; }
+.tl-axis:focus-visible { outline-offset: -2px; }
+.tl-axis-bg { fill: rgba(43, 38, 33, 0.035); }
+.tl-focus { fill: rgba(180, 71, 47, 0.12); }
+.tl-change { stroke: var(--accent); stroke-width: 1.5; }
+.tl-tick { stroke: rgba(43, 38, 33, 0.35); }
+.tl-tick-label { font-size: 11px; fill: var(--ink-soft); }
+.tl-needle { stroke: var(--accent); stroke-width: 2; }
 
 /* Phones: the panel becomes a bottom sheet above the timeline, opened by a labelled handle. */
 @media (max-width: 760px) {
@@ -86,6 +140,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .panel-handle::before { content: ''; width: 36px; height: 4px; border-radius: 2px; background: var(--ink-soft); }
   .panel:not(.open) .panel-body { display: none; }
   .panel.open .panel-handle { border-bottom: 1px solid var(--rule); }
+  .tl { padding: 2px 8px 4px; gap: 3px; }
+  .tl-head { height: 36px; gap: 8px; }
+  .tl-date { font-size: 24px; }
+  .tl-date-input { font-size: 22px; width: 12ch; }
+  .tl-date-error { font-size: 11px; }
+  .tl-res { font-size: 10px; letter-spacing: 0.06em; overflow: hidden; text-overflow: ellipsis; }
 }
 
 /* Load failure before any catalogue is available (index.html, main.tsx). */
