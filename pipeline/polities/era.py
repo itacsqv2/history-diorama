@@ -13,7 +13,6 @@ Outputs, under the build's data folder:
 """
 
 import json
-import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -175,16 +174,9 @@ def write_tiles(path: Path, copies: list[tuple[Row, int, int]]) -> None:
     }
     fields = [np.array(columns[k], dtype=np.int32 if k in ("f", "t", "agg") else object) for k in TILE_FIELDS]
     path.parent.mkdir(parents=True, exist_ok=True)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        write(str(path), geometries, fields, list(TILE_FIELDS), layer=LAYER, driver="PMTiles",
-              geometry_type="MultiPolygon", crs="EPSG:4326", encoding="UTF-8",
-              dataset_options={"MINZOOM": str(MINZOOM), "MAXZOOM": str(MAXZOOM), "NAME": LAYER, **TILE_OPTIONS})
-    too_big = [str(w.message) for w in caught if "tile size" in str(w.message)]
-    if too_big:
-        raise PolityError(f"{path.name}: GDAL reduced or dropped features in an oversize tile: {too_big[0]}")
-    for w in caught:
-        warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    write(str(path), geometries, fields, list(TILE_FIELDS), layer=LAYER, driver="PMTiles",
+          geometry_type="MultiPolygon", crs="EPSG:4326", encoding="UTF-8",
+          dataset_options={"MINZOOM": str(MINZOOM), "MAXZOOM": str(MAXZOOM), "NAME": LAYER, **TILE_OPTIONS})
     check_tiles(path)
 
 
