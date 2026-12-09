@@ -87,10 +87,10 @@ function Entry({ entry }: { entry: CreditEntry }) {
 /**
  * The credits view (issue #14, AC-15): a modal dialog listing every dataset of `sources.json` and every
  * shipped font, with licence, source link, attribution, "modified" note and, when present, citation.
- * The shell mounts it (a lazy chunk) while it is open. The native `<dialog>` keeps focus inside,
+ * The shell mounts it while it is open, so each opening starts fresh. The native `<dialog>` keeps focus inside,
  * closes on Escape and returns focus to the opener; `onClose` then unmounts it.
  */
-export default function Credits({ onClose }: { onClose: () => void }) {
+export function Credits({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
