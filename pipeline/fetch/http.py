@@ -72,7 +72,7 @@ def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int 
             h, n = hashlib.sha256(), 0
             with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=timeout) as r, open(part, "wb") as fh:
                 expected = content_length(url, r.headers.get("Content-Length"))
-                if max_bytes is not None and expected is not None and int(expected) > max_bytes:
+                if max_bytes is not None and expected is not None and expected > max_bytes:
                     raise TooLarge(f"{url}: Content-Length {expected} is over the locked {max_bytes} bytes")
                 while chunk := r.read(CHUNK):
                     n += len(chunk)
