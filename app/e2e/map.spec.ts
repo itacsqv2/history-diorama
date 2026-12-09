@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
 import { jump, mapIdle, pageErrors, politiesAt, shot } from './map-helpers';
 
 /** Issue #10: the map's loading, failure and limit states, and how the filter follows the date. */
@@ -154,4 +155,55 @@ test('a step inside one change interval does not touch the filter', async ({ pag
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as unknown as { __calls: number }).__calls)).toBe(0);
   expect(await filter()).toBe(before);
+});
+
+test('the legend is opaque, open on wide screens and closed on phones until opened', async ({ page }, info) => {
+  await page.goto('/#lang=it');
+  await mapIdle(page);
+  const legend = page.getByTestId('map-legend');
+  const toggle = page.getByTestId('map-legend-toggle');
+  await expect(toggle).toBeVisible();
+  // Opaque paper: labels never show through it.
+  expect(await legend.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(246, 241, 231)');
+  const phone = info.project.name === 'mobile';
+  await expect(legend).toHaveJSProperty('open', !phone);
+  await expect(page.getByText(it['legend.unrecorded'])).toBeVisible({ visible: !phone });
+  await shot(page, info, `map-legend-${phone ? 'closed' : 'open'}-it`);
+  await toggle.click();
+  await expect(legend).toHaveJSProperty('open', phone);
+  await expect(page.getByText(it['legend.unrecorded'])).toBeVisible({ visible: phone });
+  await shot(page, info, `map-legend-${phone ? 'open' : 'closed'}-it`);
+});
+
+test('a lost WebGL context shows the error notice with Retry, and Retry brings the map back', async ({ page }) => {
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  await page.evaluate(() => {
+    const map = window.__map as unknown as { getCanvas(): HTMLCanvasElement };
+    const gl = map.getCanvas().getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  });
+  const notice = page.getByTestId('map-error');
+  await expect(notice).toBeVisible();
+  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  await notice.getByRole('button', { name: en['map.retry'] }).click();
+  await mapIdle(page);
+  await politiesAt(page, 1500);
+});
+
+test('Retry reloads the page when the map chunk fails a second time', async ({ page }) => {
+  let aborted = 0;
+  await page.route(MAP_CHUNK, (route) => {
+    aborted++;
+    return route.abort('failed');
+  });
+  await page.goto('/#lang=en');
+  await expect(page.getByTestId('map-error')).toBeVisible();
+  const reload = page.waitForEvent('load');
+  await page.getByTestId('map-error').getByRole('button', { name: en['map.retry'] }).click();
+  await reload; // the second failure reloads instead of showing the notice again
+  await page.unrouteAll();
+  // After the reload the chunk loads, so the reload really refetches it.
+  await mapIdle(page);
+  expect(aborted).toBeGreaterThan(1);
 });

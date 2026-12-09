@@ -42,16 +42,26 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .map-notice button:hover { border-color: var(--accent); }
 .map-nowebgl { top: 45%; max-height: calc(100% - 140px); overflow-y: auto; }
 
-/* Legend: bottom left, above the attribution line. */
+/*
+ * Legend: bottom left, above the attribution line. A <details>, open on wide screens and closed on
+ * phones; opaque paper, so map labels never show through it.
+ */
 .map-legend {
-  position: absolute; left: 16px; bottom: 40px; margin: 0; padding: 6px 10px; display: grid; gap: 4px;
-  font-size: 11px; color: var(--ink); background: var(--paper-glass); border: 1px solid var(--rule);
+  position: absolute; left: 16px; bottom: 40px; margin: 0; padding: 4px 10px 6px;
+  font-size: 11px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
 }
+.map-legend summary {
+  cursor: pointer; min-height: 24px; display: flex; align-items: center; gap: 6px;
+  font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
+}
+.map-legend summary:hover { color: var(--accent); }
+.map-legend > div { display: grid; gap: 4px; padding-top: 2px; }
 .map-legend p { margin: 0; display: flex; align-items: center; gap: 8px; }
 .legend-swatch { flex: none; width: 18px; height: 12px; border: 1px solid var(--rule); }
 /* The same paper and dots as the map pattern (map/stipple.ts). */
 .legend-stipple { background: #e6dfcf radial-gradient(#b3a995 0.8px, transparent 1px) 0 0 / 4px 4px; }
-.legend-agg { height: 0; border: 0; border-top: 1.5px dashed #6b5a48; }
+/* The map's aggregate outline (map/style.ts AGG_COLOUR, AGG_OPACITY): faint and dashed. */
+.legend-agg { height: 0; border: 0; border-top: 1px dashed rgba(107, 90, 72, 0.33); }
 
 /* Top bar: floats over the map and takes no layout space. */
 .topbar {
@@ -120,13 +130,30 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .credit a { color: var(--ink); text-decoration-color: var(--accent); }
 .credit a:hover { color: var(--accent); }
 
-/* Context panel: a quiet column on the right. */
+/*
+ * Context panel: a quiet column on the right, collapsed to its handle by default (PRD-NAV-01: the map
+ * keeps at least 75% of the screen). When open on a wide screen, the map area narrows beside it, so the
+ * panel never covers map labels.
+ */
 .panel {
-  position: absolute; top: 72px; right: 16px; bottom: calc(var(--tl-h) + 14px); width: 360px;
+  position: absolute; top: 72px; right: 16px; width: 360px;
   display: flex; flex-direction: column;
   background: var(--paper-glass); backdrop-filter: blur(8px); border: 1px solid var(--rule);
 }
-.panel-handle { display: none; }
+.panel.open { bottom: calc(var(--tl-h) + 14px); }
+.panel-handle {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px;
+  padding: 8px 16px; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
+}
+.panel-handle::after { content: '+'; font-size: 16px; font-weight: 400; letter-spacing: 0; }
+.panel.open .panel-handle::after { content: '\2212'; }
+.panel-handle:hover { color: var(--accent); }
+.panel:not(.open) .panel-body { display: none; }
+.panel.open .panel-handle { border-bottom: 1px solid var(--rule); }
+@media (min-width: 761px) {
+  .panel:not(.open) { width: auto; }
+  .app.panel-open .map { right: calc(360px + 32px); }
+}
 .panel-body { flex: 1; overflow-y: auto; padding: 6px 20px 20px; }
 .panel-section { padding-top: 14px; }
 .panel-section + .panel-section { border-top: 1px solid var(--rule); margin-top: 16px; }
@@ -205,19 +232,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .wordmark p { display: none; }
   .lang-switch button, .topbar-button { padding: 0 10px; font-size: 11px; }
   .map-attribution { left: 8px; max-width: calc(100% - 16px); bottom: calc(var(--tl-h) + 6px + 44px + 6px); }
-  .map-legend { left: 8px; bottom: calc(6px + 44px + 6px + 34px); padding: 4px 8px; font-size: 10px; }
+  .map-legend { left: 8px; bottom: calc(6px + 44px + 6px + 34px); padding: 2px 8px 4px; font-size: 10px; }
+  .map-legend summary { min-height: 36px; }
   .credits { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0 16px 16px; border: 0; }
   .credit dl { grid-template-columns: 1fr; gap: 0; }
   .credit dd { margin-bottom: 6px; }
   .panel { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(var(--tl-h) + 6px); }
-  .panel.open { height: 42vh; }
-  .panel-handle {
-    display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; min-height: 44px;
-    padding: 8px 12px 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
-  }
+  .panel.open { height: 42vh; bottom: calc(var(--tl-h) + 6px); }
+  .panel-handle { flex-direction: column; justify-content: center; gap: 6px; padding: 8px 12px 10px; }
+  .panel-handle::after { content: none; }
   .panel-handle::before { content: ''; width: 36px; height: 4px; border-radius: 2px; background: var(--ink-soft); }
-  .panel:not(.open) .panel-body { display: none; }
-  .panel.open .panel-handle { border-bottom: 1px solid var(--rule); }
   .tl { padding: 2px 8px 4px; gap: 3px; }
   .tl-head { height: 36px; gap: 8px; }
   .tl-overview { height: 44px; }

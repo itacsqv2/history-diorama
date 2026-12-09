@@ -67,7 +67,7 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 - Test behaviour a reader or caller can observe, or a documented contract. Each test cites the `AC-n` or `INV-n` it proves in its name or a comment.
 - Engine tests use small hand-written fixtures with real coordinates. Never use random data without a fixed seed.
 - Browser tests drive the app through its controls and through `window.__map` (read-only queries and camera moves). They never reach into React state. `app/e2e/map-helpers.ts` holds the shared waits (`mapIdle`, `politiesAt`) and reads the raw Cliopatria fixture for AC-4.
-- `app/e2e/journey.spec.ts` also records the design 3.9 map metrics on `desktop-gpu` (scrub step with fades on and off, drag, first map, critical data) as `[perf ...]` lines. They are information only until the perf task (#17) sets the budgets.
+- `app/e2e/journey.spec.ts` also records the design 3.9 map metrics on `desktop-gpu` (scrub step with the app's own fade handling, drag, first map, critical data) as `[perf ...]` lines. They are information only until the perf task (#17) sets the budgets.
 - A bug fix starts with a failing test.
 
 ## Notes on the environment

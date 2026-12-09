@@ -14,13 +14,15 @@ import { LanguageSwitch } from './LanguageSwitch';
  */
 export function Shell() {
   const { t } = useI18n();
-  const [sheetOpen, setSheetOpen] = useState(false);
+  // Collapsed by default, so the map keeps at least 75% of the screen (PRD-NAV-01). It opens from its
+  // handle; the content tasks (M2, M3) open it when it has something to show.
+  const [panelOpen, setPanelOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const time = useTimeView();
   const bodyId = useId();
 
   return (
-    <div className="app">
+    <div className={panelOpen ? 'app panel-open' : 'app'}>
       <main className="map" aria-label={t('map.label')} data-testid="map-area">
         <MapArea view={time.view} />
       </main>
@@ -37,13 +39,14 @@ export function Shell() {
         </button>
       </header>
 
-      <aside className={sheetOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">
+      <aside className={panelOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">
         <button
           type="button"
           className="panel-handle"
-          aria-expanded={sheetOpen}
+          aria-expanded={panelOpen}
           aria-controls={bodyId}
-          onClick={() => setSheetOpen((open) => !open)}
+          data-testid="panel-toggle"
+          onClick={() => setPanelOpen((open) => !open)}
         >
           {t('panel.handle')}
         </button>

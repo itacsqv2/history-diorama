@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { loadSources } from '../credits/entries';
 import { useI18n } from '../i18n/I18n';
 import type { TimeView } from '../timeline/url';
@@ -20,10 +20,19 @@ export function hasWebGL2(): boolean {
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; View: ComponentType<MapViewProps> };
 
-/** Imports the map chunk when `wanted`; `retry` imports it again after a failure. */
+/** What Retry does after the chunk failed this many times: import again once, then reload the page. */
+export function afterChunkFailure(failures: number): 'notice' | 'reload' {
+  return failures >= 2 ? 'reload' : 'notice';
+}
+
+/**
+ * Imports the map chunk when `wanted`; `retry` imports it again after a failure. If that second import
+ * also fails, the page reloads: some browsers cache a failed module import, so only a reload refetches.
+ */
 function useMapChunk(wanted: boolean): [Load, () => void] {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const failures = useRef(0);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -31,7 +40,10 @@ function useMapChunk(wanted: boolean): [Load, () => void] {
       (m) => live && setLoad({ status: 'ready', View: m.default }),
       (error: unknown) => {
         console.error('DIORAMA: the map code could not load', error);
-        if (live) setLoad({ status: 'error' });
+        if (!live) return;
+        failures.current += 1;
+        if (afterChunkFailure(failures.current) === 'reload') window.location.reload();
+        else setLoad({ status: 'error' });
       },
     );
     return () => {
@@ -45,7 +57,11 @@ function useMapChunk(wanted: boolean): [Load, () => void] {
   return [load, retry];
 }
 
-/** Turns an error thrown while the map runs (a lost WebGL context, a MapLibre failure) into the error notice. */
+/**
+ * Turns an error thrown while rendering the map into the error notice: MapLibre's constructor throwing
+ * (for example when no WebGL context can be created), or `MapView` reporting a lost WebGL context.
+ * MapLibre's own `error` events (failed tiles) do not reach it; #12 handles those.
+ */
 class MapBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
@@ -71,19 +87,26 @@ function MapError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/** Phones start with the legend closed, so it covers no labels until the reader opens it. */
+export const LEGEND_OPEN_QUERY = '(min-width: 761px)';
+
 function Legend() {
   const { t } = useI18n();
+  const [open] = useState(() => window.matchMedia(LEGEND_OPEN_QUERY).matches);
   return (
-    <div className="map-legend" role="group" aria-label={t('legend.label')} data-testid="map-legend">
-      <p>
-        <span className="legend-swatch legend-stipple" aria-hidden="true" />
-        {t('legend.unrecorded')}
-      </p>
-      <p>
-        <span className="legend-swatch legend-agg" aria-hidden="true" />
-        {t('legend.aggregate')}
-      </p>
-    </div>
+    <details className="map-legend" open={open} data-testid="map-legend">
+      <summary data-testid="map-legend-toggle">{t('legend.label')}</summary>
+      <div role="group" aria-label={t('legend.label')}>
+        <p>
+          <span className="legend-swatch legend-stipple" aria-hidden="true" />
+          {t('legend.unrecorded')}
+        </p>
+        <p>
+          <span className="legend-swatch legend-agg" aria-hidden="true" />
+          {t('legend.aggregate')}
+        </p>
+      </div>
+    </details>
   );
 }
 

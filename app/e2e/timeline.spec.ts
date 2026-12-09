@@ -365,3 +365,31 @@ for (const lang of ['en', 'it'] as const) {
     if (width >= c['era.paleoMesozoic'].length * 6 + 10) expect(text).not.toBe('');
   });
 }
+
+test('no era name sits under the window bracket or the needle (lead decision on #37)', async ({ page }, info) => {
+  for (const hash of ['#lang=it', '#t=1500&s=200&lang=it', '#t=-3000&s=4000&lang=it']) {
+    await page.goto(`/${hash}`);
+    await expect(page.getByTestId('timeline-overview')).toBeVisible();
+    const crossings = await page.getByTestId('timeline-overview').evaluate((overview) => {
+      const lines: number[] = [];
+      for (const sel of ['.tl-bracket', '.tl-overview-needle']) {
+        const r = overview.querySelector(sel)!.getBoundingClientRect();
+        lines.push(r.left, r.right);
+      }
+      const hits: string[] = [];
+      for (const band of overview.querySelectorAll<HTMLElement>('.tl-era')) {
+        const text = band.firstChild;
+        if (!text || text.nodeType !== Node.TEXT_NODE) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const r = range.getBoundingClientRect();
+        // The bracket's border and the needle are about 2 px wide: a line inside the text box crosses it.
+        if (lines.some((x) => x > r.left + 1 && x < r.right - 1)) hits.push(band.textContent ?? '');
+      }
+      return hits;
+    });
+    expect(crossings, hash).toEqual([]);
+  }
+  await page.goto('/#lang=it');
+  await page.getByTestId('timeline-overview').screenshot({ path: `test-results/shots/timeline-overview-it-${info.project.name}.png` });
+});

@@ -42,6 +42,11 @@ export const POLITY_LAYERS = {
   label: 'polity-label',
 } as const;
 
+/** Aggregate outlines show below this zoom only (design 3.6, D1). The legend swatch uses the same tone. */
+export const AGG_MAX_ZOOM = 5;
+export const AGG_COLOUR = '#6b5a48';
+export const AGG_OPACITY = 0.33;
+
 /** Map font for polity names: the Inter files the UI already ships, drawn by MapLibre (`font-faces`). */
 export const LABEL_FONT = 'Inter SemiBold';
 
@@ -75,9 +80,19 @@ export function labelFilter(year: number): FilterSpecification {
   return ['step', ['zoom'], at(0), ...stops] as FilterSpecification;
 }
 
-/** The name in the active language (design 3.10): Italian falls back to Cliopatria's name. */
+/** The marker after a name shown in another language than the reader's (design 3.10). */
+export const FALLBACK_MARKER = ' EN';
+export const FALLBACK_MARKER_COLOUR = '#8a7d6c';
+
+/**
+ * The name in the active language (design 3.10). English is Cliopatria's name `n`. Italian is the
+ * Wikidata label `n_it`; without one the label shows `n`, never silently: a smaller, lighter "EN"
+ * follows it, naming the language actually shown.
+ */
 export function labelText(lang: Lang): ExpressionSpecification {
-  return lang === 'it' ? ['coalesce', ['get', 'n_it'], ['get', 'n']] : ['get', 'n'];
+  if (lang === 'en') return ['get', 'n'];
+  return ['case', ['has', 'n_it'], ['get', 'n_it'],
+    ['format', ['get', 'n'], {}, FALLBACK_MARKER, { 'font-scale': 0.75, 'text-color': FALLBACK_MARKER_COLOUR }]];
 }
 
 /** Colour slot to palette tone; any other value is the neutral fill. */
@@ -138,12 +153,14 @@ export function polityLayers(archive: PolityArchive, year: number, lang: Lang): 
         },
       },
       {
-        // Aggregates overlap their members by design: outline only (D1).
+        // Aggregates overlap their members by design: a faint dashed outline only (D1), and only at
+        // continental scale. Closer in, their dashes would lie on most member borders.
         id: POLITY_LAYERS.agg,
         type: 'line',
         ...vector,
+        maxzoom: AGG_MAX_ZOOM,
         filter: timeFilter(year, 1),
-        paint: { 'line-color': '#6b5a48', 'line-width': 1.2, 'line-dasharray': [3, 2], 'line-opacity': 0.6 },
+        paint: { 'line-color': AGG_COLOUR, 'line-width': 0.8, 'line-dasharray': [3, 2], 'line-opacity': AGG_OPACITY },
       },
       {
         id: POLITY_LAYERS.label,

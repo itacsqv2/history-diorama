@@ -40,6 +40,8 @@ declare global {
  */
 export function useMapInstance(container: RefObject<HTMLDivElement | null>, title: string): maplibregl.Map | null {
   const [loaded, setLoaded] = useState<maplibregl.Map | null>(null);
+  const [lost, setLost] = useState(false);
+  if (lost) throw new Error('DIORAMA: the WebGL context was lost');
   // Seeds MapLibre's canvas label; `useCanvasTitle` keeps it current.
   const initialTitle = useRef(title);
 
@@ -61,6 +63,8 @@ export function useMapInstance(container: RefObject<HTMLDivElement | null>, titl
       if (id === STIPPLE && !map.hasImage(STIPPLE)) map.addImage(STIPPLE, stipplePixels());
     });
     let live = true;
+    // A lost context leaves a blank canvas: report it, so the map area shows the error notice with Retry.
+    map.on('webglcontextlost', () => live && setLost(true));
     map.once('load', () => {
       if (!live) return;
       Object.defineProperty(window, '__map', { value: map, configurable: true, writable: false });

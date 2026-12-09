@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerSpecification } from 'maplibre-gl';
+import { createPropertyExpression, featureFilter, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { NEUTRAL_FILL, POLITY_PALETTE } from './palette';
 import { stipplePixels, STIPPLE_DOT, STIPPLE_PAPER } from './stipple';
-import { baseStyle, fillColour, labelFilter, labelText, minLabelArea, polityLayers, POLITY_LAYERS, STIPPLE, timeFilter } from './style';
+import { AGG_COLOUR, AGG_OPACITY, baseStyle, FALLBACK_MARKER, fillColour, labelFilter, labelText, minLabelArea, polityLayers, POLITY_LAYERS, STIPPLE, timeFilter } from './style';
 
 const ARCHIVE = { tiles: '/data/polities/era_1000_1500.pmtiles', labels: '/data/polities/era_1000_1500.labels.json', layer: 'polities' };
 
@@ -98,6 +99,12 @@ describe('aggregates are a dashed outline only (D1)', () => {
     const agg = layers.find((l) => l.id === POLITY_LAYERS.agg)!;
     expect(agg.type).toBe('line');
     expect(agg.type === 'line' && agg.paint?.['line-dasharray']).toEqual([3, 2]);
+    // Faint, and only at continental scale (lead decision on #37).
+    expect(agg.maxzoom).toBe(5);
+    expect(agg.type === 'line' && agg.paint?.['line-width']).toBe(0.8);
+    const opacity = agg.type === 'line' ? (agg.paint?.['line-opacity'] as number) : 0;
+    expect(opacity).toBeGreaterThanOrEqual(0.3);
+    expect(opacity).toBeLessThanOrEqual(0.35);
     for (const id of [POLITY_LAYERS.fill, POLITY_LAYERS.line]) {
       const l = layers.find((x) => x.id === id)!;
       expect('filter' in l && evaluate(l.filter, { f: 1400, t: 1500, agg: 1, a: 1e9 }, 3), id).toBe(false);
@@ -106,9 +113,64 @@ describe('aggregates are a dashed outline only (D1)', () => {
   });
 });
 
+/** The text MapLibre draws for a label feature, evaluated by the real style-spec expression engine. */
+function labelString(lang: 'en' | 'it', properties: Record<string, unknown>): { text: string; sections: string[] } {
+  const parsed = createPropertyExpression(labelText(lang), 'layers[0].layout.text-field', latest.layout_symbol['text-field'] as never);
+  if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
+  const value = parsed.value.evaluate({ zoom: 5 }, { type: 'Point', properties } as never) as unknown;
+  const sections = typeof value === 'string' ? [value] : (value as { sections: { text: string }[] }).sections.map((x) => x.text);
+  return { text: sections.join(''), sections };
+}
+
+describe('the whole style is valid MapLibre style (style-spec validator)', () => {
+  it.each(['en', 'it'] as const)('%s', (lang) => {
+    const { below, above } = polityLayers(ARCHIVE, 1450, lang);
+    const style = baseStyle({});
+    style.sources = { ...style.sources, polities: { type: 'vector', url: 'pmtiles://x' }, 'polity-labels': { type: 'geojson', data: '/x.json' } };
+    style.layers = [...style.layers, ...below, ...above];
+    expect(validateStyleMin(style as never)).toEqual([]);
+  });
+
+  it('the hand evaluator above agrees with MapLibre on the label filter', () => {
+    const filter = featureFilter(labelFilter(1450), 'layers[0].filter');
+    for (const [a, z] of [[3_000_000, 1], [20_000, 1], [20_000, 5], [167, 7], [167, 8]] as const) {
+      const props = { f: 1400, t: 1500, agg: 0, a };
+      const real = filter.filter({ zoom: z }, { type: 1, properties: props } as never);
+      expect(real, `a=${a} z=${z}`).toBe(evaluate(labelFilter(1450), props, z));
+    }
+  });
+});
+
+describe('fallback names are marked, never silent (design 3.10, AC-32)', () => {
+  it('Italian shows n_it when there is one', () => {
+    expect(labelString('it', { n: 'Duchy of Milan', n_it: 'Ducato di Milano' })).toEqual({ text: 'Ducato di Milano', sections: ['Ducato di Milano'] });
+  });
+  it('Italian without n_it shows the English name followed by a separate EN marker (Kingdom of Hungary, wd:Q16056854)', () => {
+    expect(labelString('it', { n: 'Kingdom of Hungary', e: 'wd:Q16056854' })).toEqual({
+      text: `Kingdom of Hungary${FALLBACK_MARKER}`,
+      sections: ['Kingdom of Hungary', FALLBACK_MARKER],
+    });
+    expect(FALLBACK_MARKER.trim()).toBe('EN');
+  });
+  it('English never shows a marker', () => {
+    expect(labelString('en', { n: 'Kingdom of Hungary' }).text).toBe('Kingdom of Hungary');
+    expect(labelString('en', { n: 'Duchy of Milan', n_it: 'Ducato di Milano' }).text).toBe('Duchy of Milan');
+  });
+});
+
+describe('the legend swatch matches the aggregate outline', () => {
+  it('uses the same colour and opacity as the map layer', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf-8');
+    const rule = /\.legend-agg\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(AGG_COLOUR.slice(i, i + 2), 16));
+    expect(rule).toContain(`rgba(${r}, ${g}, ${b}, ${AGG_OPACITY})`);
+    expect(rule).toContain('dashed');
+  });
+});
+
 describe('labels', () => {
   it('use the Italian name when there is one, else Cliopatria name; English uses n (design 3.10)', () => {
-    expect(labelText('it')).toEqual(['coalesce', ['get', 'n_it'], ['get', 'n']]);
     expect(labelText('en')).toEqual(['get', 'n']);
     const label = (lang: 'en' | 'it') => allLayers(lang).find((l) => l.id === POLITY_LAYERS.label)!;
     const italian = label('it');

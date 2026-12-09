@@ -5,6 +5,8 @@ import { format, PRECISION } from '@diorama/time';
 import { useI18n } from '../i18n/I18n';
 import { changesInWindow, changeYearsOnce } from './changes';
 import { DateField } from './DateField';
+import { eraNameShown } from './overview';
+import { startPlay } from './play';
 import {
   detailScale,
   detailTicks,
@@ -16,7 +18,6 @@ import {
   overviewSpan,
   overviewT,
   overviewX,
-  PLAY_FRACTION_PER_SECOND,
   resolutionOf,
   TIMELINE_END,
   TIMELINE_START,
@@ -33,7 +34,6 @@ const ZOOM_FACTOR = 1.5;
 const AXIS_H = 52;
 const TICK_PX = 150;
 /** Approximate width of one era-name character (9 px uppercase with letter spacing, rounded down). */
-const ERA_CHAR_PX = 6;
 
 function useChangeYears(): readonly number[] {
   const [years, setYears] = useState<readonly number[]>([]);
@@ -90,22 +90,14 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   // Play: the needle advances 1/12 of the window per second and stops at the end of the axis.
   useEffect(() => {
     if (!playing) return;
-    let frame = 0;
-    let last = performance.now();
-    // Play keeps its own position: when the main thread is busy (the map loading), renders lag behind
-    // frames, and adding each step to the last rendered date would lose time.
-    let at = live.current.view.t;
-    const tick = (now: number) => {
-      const { view: v, setT: move } = live.current;
-      const next = at + v.span * PLAY_FRACTION_PER_SECOND * ((now - last) / 1000);
-      at = next;
-      last = now;
-      move(next);
-      if (next >= TIMELINE_END) setPlaying(false);
-      else frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return startPlay(live.current.view.t, {
+      span: () => live.current.view.span,
+      setT: (t) => live.current.setT(t),
+      onEnd: () => setPlaying(false),
+      now: () => performance.now(),
+      raf: (cb) => requestAnimationFrame(cb),
+      caf: (id) => cancelAnimationFrame(id),
+    });
   }, [playing]);
 
   // Drag, wheel and pinch through d3-zoom. The needle is fixed, so a zoom changes only the
@@ -274,8 +266,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
         {ERAS.map((era) => {
           const { left, right } = bands[era];
           const name = msg(`era.${era}`);
-          // A band too narrow for its name shows none; the name stays its accessible label.
-          const fits = right - left >= name.length * ERA_CHAR_PX + 10;
+          const fits = eraNameShown({ left, right }, name.length, { bracketL, bracketR, needle: needleX });
           return (
             <button
               key={era}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FALLBACK_MARKER, labelText } from '../src/map/style';
 import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, politiesAt, rendered, rowsIn, setDate, shot, type Box } from './map-helpers';
 
 /**
@@ -60,8 +61,28 @@ for (const lang of ['en', 'it'] as const) {
         expect.arrayContaining(lang === 'it' ? ['Ducato di Milano', 'Repubblica di Venezia'] : ['Duchy of Milan', 'Republic of Venice']),
       );
       const field = await page.evaluate(() => (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty('polity-label', 'text-field'));
-      expect(field).toEqual(lang === 'it' ? ['coalesce', ['get', 'n_it'], ['get', 'n']] : ['get', 'n']);
+      expect(field).toEqual(labelText(lang));
       await shot(page, info, `journey-3-italy-1500-${lang}`);
+    });
+
+    test(`step 3b: a name without an Italian label is marked EN in Italian, never shown silently (design 3.10) (${lang})`, async ({ page }, info) => {
+      // The Kingdom of Hungary (wd:Q16056854) has no Italian label in the fixture build at 1500.
+      await page.goto(`/#lang=${lang}`);
+      await mapIdle(page);
+      await jump(page, [19.5, 47], 5);
+      await politiesAt(page, 1500);
+      const hungary = await page.evaluate(() => {
+        const map = window.__map as unknown as { queryRenderedFeatures(o: object): { properties: Record<string, unknown> }[] };
+        return map.queryRenderedFeatures({ layers: ['polity-label'] }).map((f) => f.properties).find((p) => p.e === 'wd:Q16056854');
+      });
+      expect(hungary, 'the Kingdom of Hungary label is drawn').toBeTruthy();
+      expect(hungary?.n).toBe('Kingdom of Hungary');
+      expect(hungary?.n_it).toBeUndefined();
+      // The label field is the expression whose output style.test.ts evaluates: "Kingdom of Hungary" + " EN" in IT.
+      const field = await page.evaluate(() => (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty('polity-label', 'text-field'));
+      expect(field).toEqual(labelText(lang));
+      expect(JSON.stringify(field).includes(FALLBACK_MARKER)).toBe(lang === 'it');
+      await shot(page, info, `journey-3b-hungary-1500-${lang}`);
     });
 
     test(`step 6: North Italy follows the date and the map stays put (AC-2, AC-4) (${lang})`, async ({ page }, info) => {
@@ -104,7 +125,7 @@ test('switching language relabels the map and keeps the date and the camera (AC-
   await expect(page.locator('html')).toHaveAttribute('lang', 'it');
   await page.waitForFunction(() => {
     const field = (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty('polity-label', 'text-field');
-    return Array.isArray(field) && field[0] === 'coalesce';
+    return Array.isArray(field) && field[0] === 'case';
   });
   expect(await camera(page)).toEqual(before);
   await expect(page.getByTestId('timeline-date')).toHaveText('1500');
@@ -132,25 +153,22 @@ test.describe('perf, information only (design 3.9)', () => {
     return { n: s.length, p50: q(0.5), p95: q(0.95), max: q(1) };
   };
 
-  for (const fades of [false, true]) {
-    test(`scrub step: one border change to the next idle frame, 30 steps over 120 years at Europe zoom 3.2, fades ${fades ? 'on' : 'off'}`, async ({ page }) => {
-      await page.goto('/#t=1350&s=200&lang=en');
-      await mapIdle(page);
-      await jump(page, [15, 42], 3.2);
-      // Design 3.9 measures with fades off, as the spike did. The app keeps MapLibre's default label
-      // fade, so the "on" run is the reader's view; `_fadeDuration` is MapLibre's private option field.
-      if (!fades) await page.evaluate(() => ((window.__map as unknown as { _fadeDuration: number })._fadeDuration = 0));
-      const before = await page.evaluate(() => (window as unknown as { __mapPerf: { filterSamples: number[] } }).__mapPerf.filterSamples.length);
-      await page.getByTestId('timeline-axis').focus();
-      for (let i = 0; i < 30; i++) {
-        await page.keyboard.press('ArrowRight');
-        await politiesAt(page, 1350 + 4 * (i + 1));
-      }
-      const samples = await page.evaluate((n) => (window as unknown as { __mapPerf: { filterSamples: number[] } }).__mapPerf.filterSamples.slice(n), before);
-      expect(samples.length).toBeGreaterThan(5);
-      report(`scrub step ms, fades ${fades ? 'on' : 'off'} (filter change -> idle, fixtures)`, quantiles(samples));
-    });
-  }
+  test('scrub step: one border change to the next idle frame, 30 steps over 120 years at Europe zoom 3.2, app defaults', async ({ page }) => {
+    await page.goto('/#t=1350&s=200&lang=en');
+    await mapIdle(page);
+    await jump(page, [15, 42], 3.2);
+    const fade = () => page.evaluate(() => (window.__map as unknown as { _fadeDuration: number })._fadeDuration);
+    expect(await fade()).toBe(300); // MapLibre's default, kept for zoom and pan
+    const before = await page.evaluate(() => (window as unknown as { __mapPerf: { filterSamples: number[] } }).__mapPerf.filterSamples.length);
+    await page.getByTestId('timeline-axis').focus();
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press('ArrowRight');
+      await politiesAt(page, 1350 + 4 * (i + 1));
+    }
+    const samples = await page.evaluate((n) => (window as unknown as { __mapPerf: { filterSamples: number[] } }).__mapPerf.filterSamples.slice(n), before);
+    expect(samples.length).toBeGreaterThan(5);
+    report('scrub step ms, app defaults (filter change -> idle, fixtures)', quantiles(samples));
+  });
 
   test('continuous drag: 3 s across 120 years, last input to idle frame', async ({ page }) => {
     await page.goto('/#t=1360&s=200&lang=en');

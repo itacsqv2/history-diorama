@@ -15,6 +15,7 @@ import {
   politySources,
   timeFilter,
 } from './style';
+import { fadeControl, type FadeControl } from './fades';
 import { filterYear, throttleLatest, type Throttled } from './timing';
 
 /** Filter-change-to-idle times in ms, for the information-only perf test (design 3.9). */
@@ -92,6 +93,7 @@ function setPolityFilters(map: MapLibreMap, year: number): void {
  * - The filter changes only when `t` crosses a change year, at most once per 120 ms; the last date
  *   always applies.
  * - Labels follow `lang` without reloading anything.
+ * - Label fades are off while the date moves and come back when it rests (`fades.ts`).
  */
 export function usePolities(map: MapLibreMap | null, t: number, lang: Lang): void {
   const index = useEraIndex();
@@ -108,22 +110,30 @@ export function usePolities(map: MapLibreMap | null, t: number, lang: Lang): voi
   // The year the drawn layers are filtered to; null when no archive is drawn.
   const drawn = useRef<number | null>(null);
   const throttled = useRef<Throttled<number> | null>(null);
+  const fades = useRef<FadeControl | null>(null);
 
   useEffect(() => {
     if (!map) return;
+    const fc = fadeControl(map);
+    fades.current = fc;
     const th = throttleLatest<number>((y) => {
       if (drawn.current === null || drawn.current === y) return;
+      fc.quiet();
       setPolityFilters(map, y);
       drawn.current = y;
     });
     throttled.current = th;
-    return () => th.cancel();
+    return () => {
+      th.cancel();
+      fc.dispose();
+    };
   }, [map]);
 
   // Era: swap the archive, or draw none.
   useEffect(() => {
     if (!map || !index) return;
     throttled.current?.cancel();
+    fades.current?.quiet();
     removePolities(map);
     drawn.current = null;
     const { year: y, lang: l } = wanted.current;
