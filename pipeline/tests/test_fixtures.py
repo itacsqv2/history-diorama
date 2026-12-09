@@ -47,7 +47,9 @@ def test_calendar_fixtures_match_their_own_lock():
         assert sha256_file(root / rel) == f["sha256"], rel
     for s in lock["sources"]:
         assert s["retrieved"] == "2026-12-09" and s["attribution"] and s["url"].startswith("https://")
-        assert s["license"] or s["licenseNote"], s["id"]
+        assert s["license"] in ("CC0-1.0", "LicenseRef-PublicDomain") and s["licenseUrl"].startswith("https://"), s["id"]
+    noaa = next(s for s in lock["sources"] if s["id"] == "src:noaa-ncei-earthquakes")
+    assert any("public domain" in e["quote"] for e in noaa["licenseEvidence"])
 
 
 def test_a_new_cut_keeps_the_calendar_fixtures(tmp_path):

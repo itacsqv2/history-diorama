@@ -118,8 +118,28 @@
         }
       ],
       "id": "src:noaa-ncei-earthquakes",
-      "license": null,
-      "licenseNote": "No licence statement on the NCEI pages checked. Design 3.4 lists it as public domain; confirm before shipping.",
+      "license": "LicenseRef-PublicDomain",
+      "licenseEvidence": [
+        {
+          "checked": "2026-12-09",
+          "quote": "Environmental data and information produced by NOAA or any Federal agency are available fully and openly to data users unless explicitly exempt from release by Federal law, regulation or policy. These data are in the public domain in the United States.",
+          "url": "https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf",
+          "where": "NCEI-PD-10-2-02, NESDIS/NCEI Open Data Policy, 14 December 2022, section 4.a"
+        },
+        {
+          "checked": "2026-12-09",
+          "quote": "License https://creativecommons.org/publicdomain/zero/1.0/",
+          "url": "https://catalog.data.gov/dataset/ncei-wds-global-significant-earthquake-database-2150-bc-to-present",
+          "where": "data.gov catalogue entry, publisher NOAA National Centers for Environmental Information. The same entry also shows rights \"otherRestrictions\" and access level \"non-public\"."
+        },
+        {
+          "checked": "2026-12-09",
+          "quote": "Access to this dataset is unrestricted.",
+          "url": "https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc.mgg.hazards:G012153/xml",
+          "where": "NCEI ISO metadata G012153, resourceConstraints. Its useConstraints give the citation and a no-warranty disclaimer, not a licence."
+        }
+      ],
+      "licenseUrl": "https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf",
       "metadata": "https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc.mgg.hazards:G012153/xml",
       "retrieved": "2026-12-09",
       "title": "NCEI/WDS Global Significant Earthquake Database",
