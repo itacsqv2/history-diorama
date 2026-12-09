@@ -24,7 +24,7 @@ from .http import FetchError, PoliteClient, download, sha256_file
 from .sources import (
     CLIOPATRIA_FILE, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS, NOTICE_FILE, REPO,
     ROOT, SOURCES, LockError, check_sources, natural_earth_file, notice_text, read_geojson, snapshot_names, write_json,
-    WIKIPEDIA_REVISIONS_ORIGIN,
+    WIKIPEDIA_REVISIONS_ORIGIN, with_citations,
 )
 
 CACHE = ROOT / "data" / "cache"
@@ -66,9 +66,10 @@ def release_command(names: dict, archive_path: Path, notes_path: Path) -> list[s
     ]
 
 
-def release_notes(notice: str, snap: dict) -> str:
+def release_notes(entries: list[dict], snap: dict) -> str:
+    """The notice with every source's citation, then the archive. Not part of the archive hash."""
     return "\n".join([
-        notice.rstrip("\n"),
+        notice_text(with_citations(entries), f"Sources in {snap['id']}").rstrip("\n"),
         "",
         "## Archive",
         "",
@@ -158,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         snap = {**names, "sha256": sha256_file(asset), "bytes": asset.stat().st_size,
                 "files": [file_entry(raw, NOTICE_FILE)]}
         notes = work / "release-notes.md"
-        notes.write_bytes(release_notes(notice, snap).encode("utf-8"))
+        notes.write_bytes(release_notes(entries, snap).encode("utf-8"))
         cmd = release_command(names, asset, notes)
         if args.publish:
             publish(cmd, snap, work / "check")

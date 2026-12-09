@@ -539,4 +539,4 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 ### Revision 3.5
 
-- Snapshot task (#4): the archive, release and lock format; offline builds; the fixture cut and its format, because plain GeoJSON of the 1400 to 1600 polities exceeds the 5 MB cap; the PMTiles comparison confirmed (3.5).
+- Snapshot task (#4): the archive, release and lock format; offline builds; the fixture cut and its format, because plain GeoJSON of the 1400 to 1600 polities exceeds the 5 MB cap; the PMTiles comparison confirmed (3.5); the sentence in 3.10 that defines when the earliest-edition label fallback applies.

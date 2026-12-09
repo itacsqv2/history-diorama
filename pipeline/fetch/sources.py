@@ -38,7 +38,9 @@ def natural_earth_file(layer: str) -> str:
 
 # Record fields per source. Attribution texts are quoted from each source's own repository at the
 # locked version: Cliopatria README.md and LICENSE.md at v0.2.2 (the README links the data paper by
-# DOI and has no formatted citation), and Natural Earth LICENSE.md at v5.1.2.
+# DOI and has no formatted citation), and Natural Earth LICENSE.md at v5.1.2. Cliopatria's `citation`
+# is the author-year form of that DOI, checked on Crossref by the project lead (issue #4); it stays out
+# of `attribution`, which the published 2026-12-09 snapshot fixes.
 SOURCES = {
     "src:cliopatria": {
         "title": "Cliopatria, Seshat Global History Databank",
@@ -49,6 +51,7 @@ SOURCES = {
                         "(https://github.com/Seshat-Global-History-Databank/cliopatria), licensed under a Creative "
                         "Commons Attribution 4.0 International License. Its construction and source material are "
                         "described in https://doi.org/10.1038/s41597-025-04516-9."),
+        "citation": "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9",
         "version": CLIOPATRIA_VERSION,
     },
     "src:naturalearth": {
@@ -200,8 +203,17 @@ def _files_line(files: list[dict]) -> str:
 SNAPSHOT_INTRO = "This snapshot holds raw files from three sources, unchanged. Each keeps its own licence."
 
 
+def with_citations(entries: list[dict]) -> list[dict]:
+    """The entries, each with its source's `citation` when the entry has none.
+
+    Entries written by a refresh already carry it. The 2026-12-09 lock predates the field, and its
+    archived notice must not change, so only the release notes fill it in.
+    """
+    return [{"citation": SOURCES[e["id"]]["citation"], **e} if "citation" in SOURCES[e["id"]] else e for e in entries]
+
+
 def notice_text(entries: list[dict], title: str, intro: str = SNAPSHOT_INTRO) -> str:
-    """`LICENSES/ATTRIBUTION.md` inside the archive and the fixtures, and the body of the release notes."""
+    """`LICENSES/ATTRIBUTION.md` inside the archive and the fixtures. Prints each entry's own `citation`."""
     lines = [f"# {title}", "", intro, ""]
     for e in sorted(entries, key=lambda e: e["id"]):
         lines += [
@@ -215,6 +227,7 @@ def notice_text(entries: list[dict], title: str, intro: str = SNAPSHOT_INTRO) ->
             *([f"- Modified: {e['modified']}"] if e.get("modified") else []),
             *(f"- Also from: {origin}" for origin in e.get("origins", [])),
             f"- Files: {_files_line(e['files'])}",
+            *([f"- Citation: {e['citation']}"] if e.get("citation") else []),
             "",
         ]
     return "\n".join(lines)
