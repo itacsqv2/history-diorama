@@ -179,6 +179,18 @@ describe('EraCrossing (design 3.6 "Rendering", AC-22, INV-9)', () => {
     expect(f.filterYear(1500)).toBe(1500);
   });
 
+  it('an idle before any archive is shown does not start prefetch: it waits for the first map', () => {
+    const { f, at } = setup();
+    at(1490);
+    f.fire('idle'); // basemap idle, polities not loaded yet
+    f.load(1000);
+    f.fire('render');
+    expect(f.shown()).toBe(1000);
+    expect(f.eras()).toEqual([1000]); // no prefetch request before the first map
+    f.fire('idle');
+    expect(f.eras()).toEqual([1000, 1500]);
+  });
+
   it('adds every hidden layer under the shown labels, so hidden names never displace shown ones', () => {
     const { f, settle } = setup();
     settle(1490);
