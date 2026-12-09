@@ -36,6 +36,13 @@ export async function loadChangeYears(url: string = CHANGES_URL, fetchFn: typeof
   }
 }
 
+let shared: Promise<readonly number[]> | null = null;
+
+/** `loadChangeYears` once per page: the timeline and the map share one request. */
+export function changeYearsOnce(): Promise<readonly number[]> {
+  return (shared ??= loadChangeYears());
+}
+
 /** The change years in [start, end], by binary search on the sorted list. */
 export function changesInWindow(years: readonly number[], start: number, end: number): readonly number[] {
   return years.slice(lowerBound(years, start), lowerBound(years, end, true));
