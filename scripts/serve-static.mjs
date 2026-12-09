@@ -31,8 +31,9 @@ const TYPES = {
 
 /**
  * Compiles a `vercel.json` `source` pattern. Only the subset this repository uses is accepted:
- * literal path characters, the `(.*)` wildcard and the escaped dot `\.`. Anything else throws, so
- * the local server can never silently disagree with Vercel's path-to-regexp matcher.
+ * literal path characters, the `(.*)` wildcard and the escaped dot `\.`. Anything else throws.
+ * Like path-to-regexp's defaults on Vercel, matching ignores case and allows one trailing slash.
+ * It is a close imitation, not Vercel's matcher: only a preview proves Vercel's behaviour.
  */
 export function compileSource(source) {
   let re = '^';
@@ -50,7 +51,7 @@ export function compileSource(source) {
       throw new Error(`vercel.json source "${source}": unsupported syntax at "${source.slice(i)}"`);
     }
   }
-  return new RegExp(`${re}$`);
+  return new RegExp(`${re}/?$`, 'i');
 }
 
 /** Headers for a URL path: every matching rule applies in order; a later rule overrides the same key. */
@@ -64,9 +65,23 @@ export function headersFor(rules, path) {
   return out;
 }
 
-/** Parses one `bytes=` range. Returns null for a range this server cannot satisfy (answered with 416). */
+/**
+ * Parses a `bytes=` range header for a file of `size` bytes. Returns:
+ * - `{ start, end }` for one satisfiable range (answered with 206);
+ * - `'full'` for a multi-part range with at least one satisfiable part: this server does not build
+ *   multipart responses, so it ignores `Range` and sends 200 with the whole file, as RFC 9110 allows;
+ * - `null` for a malformed or unsatisfiable range (answered with 416).
+ */
 export function parseRange(header, size) {
-  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  const spec = header.trim();
+  if (!spec.startsWith('bytes=')) return null;
+  const parts = spec.slice(6).split(',').map((p) => parseOne(p.trim(), size));
+  if (parts.length > 1) return parts.some((p) => p !== null) ? 'full' : null;
+  return parts[0];
+}
+
+function parseOne(part, size) {
+  const m = /^(\d*)-(\d*)$/.exec(part);
   if (!m || (m[1] === '' && m[2] === '')) return null;
   let start;
   let end;
@@ -143,8 +158,8 @@ function main() {
     };
     const size = stat.size;
     const rangeHeader = req.headers.range;
-    if (rangeHeader !== undefined) {
-      const range = parseRange(rangeHeader, size);
+    const range = rangeHeader === undefined ? 'full' : parseRange(rangeHeader, size);
+    if (range !== 'full') {
       if (!range) {
         res.writeHead(416, { ...headers, 'content-range': `bytes */${size}` }).end();
         return;

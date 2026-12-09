@@ -1,0 +1,14 @@
+# Files Vercel CLI must not upload (issue #16). Hobby caps one CLI upload at 100 MB in total.
+# The build needs only package.json, package-lock.json, .nvmrc, tsconfig*.json, app/ and packages/.
+# With this file present the CLI may not read .gitignore, so ignored build output and secrets are listed too.
+spike/
+data/raw/
+data/cache/
+test-results/
+playwright-report/
+docs/research/
+.venv/
+fixtures/
+node_modules/
+dist/
+.env

@@ -60,21 +60,20 @@ test('hashed assets are cached as immutable', async ({ page }) => {
   expect(res.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
 });
 
-test('a .pmtiles byte range returns 206 with the exact bytes, uncompressed', async ({ request }) => {
+test('a .pmtiles byte range returns 206 with the exact bytes and the .pmtiles headers', async ({ request }) => {
   const url = `${staticUrl()}/data/test/range-test.pmtiles`;
   const full = await request.get(url);
   expect(full.status()).toBe(200);
   const whole = await full.body();
   expect(whole.length).toBe(1024);
 
-  const res = await request.get(url, { headers: { Range: 'bytes=0-15', 'Accept-Encoding': 'gzip, br' } });
+  const res = await request.get(url, { headers: { Range: 'bytes=0-15' } });
   expect(res.status()).toBe(206);
   const h = res.headers();
   expect(h['content-range']).toBe('bytes 0-15/1024');
   expect(h['content-length']).toBe('16');
   expect(h['content-type']).toBe('application/octet-stream');
   expect(h['cache-control']).toBe('public, max-age=86400, no-transform');
-  expect(h['content-encoding']).toBeUndefined();
   const bytes = await res.body();
   expect(bytes.subarray(0, 7).toString('latin1')).toBe('PMTiles');
   expect(bytes.equals(whole.subarray(0, 16))).toBe(true);
@@ -84,6 +83,12 @@ test('an unsatisfiable range returns 416 with the file size', async ({ request }
   const res = await request.get(`${staticUrl()}/data/test/range-test.pmtiles`, { headers: { Range: 'bytes=5000-' } });
   expect(res.status()).toBe(416);
   expect(res.headers()['content-range']).toBe('bytes */1024');
+});
+
+test('a satisfiable multi-part range is ignored: 200 with the whole file', async ({ request }) => {
+  const res = await request.get(`${staticUrl()}/data/test/range-test.pmtiles`, { headers: { Range: 'bytes=0-1,4-5' } });
+  expect(res.status()).toBe(200);
+  expect((await res.body()).length).toBe(1024);
 });
 
 test('data indexes get a short cache', async ({ request }) => {

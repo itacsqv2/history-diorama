@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import config from '../../vercel.json';
 import { compileSource, headersFor, parseRange } from '../../scripts/serve-static.mjs';
@@ -60,7 +61,31 @@ describe('vercel.json', () => {
   });
 });
 
+describe('.vercelignore', () => {
+  // Hobby caps one CLI upload at 100 MB in total; spike/ alone is about 101 MB.
+  const path = new URL('../../.vercelignore', import.meta.url);
+  const lines = () => readFileSync(path, 'utf8').split(/\r?\n/).map((l) => l.trim());
+
+  it('exists and keeps spike, raw data, test output and research out of the upload', () => {
+    expect(existsSync(path)).toBe(true);
+    for (const entry of ['spike/', 'data/raw/', 'data/cache/', 'test-results/', 'playwright-report/', 'docs/research/', '.venv/', 'fixtures/']) {
+      expect(lines(), entry).toContain(entry);
+    }
+  });
+
+  it('keeps every build input', () => {
+    for (const entry of lines().filter((l) => l && !l.startsWith('#'))) {
+      expect(entry, entry).not.toMatch(/^\/?(app|packages|package(-lock)?\.json|tsconfig|\.nvmrc)/);
+    }
+  });
+});
+
 describe('serve-static helpers', () => {
+  it('matches like path-to-regexp defaults: any case, optional trailing slash', () => {
+    expect(at('/ASSETS/index-abc.js')['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect(at('/data/index.json/')['cache-control']).toBe('public, max-age=300');
+  });
+
   it('rejects source syntax it cannot match the way Vercel does', () => {
     expect(() => compileSource('/data/:path*')).toThrow(/unsupported/);
     expect(() => compileSource('/(.+)')).toThrow(/unsupported/);
@@ -74,8 +99,13 @@ describe('serve-static helpers', () => {
   });
 
   it('refuses ranges it cannot satisfy, which the server answers with 416', () => {
-    for (const bad of ['bytes=1024-', 'bytes=5-2', 'bytes=-0', 'bytes=-', 'bytes=0-1,4-5', 'items=0-1', 'bytes=x-1']) {
+    for (const bad of ['bytes=1024-', 'bytes=5-2', 'bytes=-0', 'bytes=-', 'bytes=2000-,3000-', 'items=0-1', 'bytes=x-1']) {
       expect(parseRange(bad, 1024), bad).toBeNull();
     }
+  });
+
+  it('ignores a satisfiable multi-part range, which the server answers with 200 and the whole file', () => {
+    expect(parseRange('bytes=0-1,4-5', 1024)).toBe('full');
+    expect(parseRange('bytes=0-1,5000-', 1024)).toBe('full');
   });
 });
