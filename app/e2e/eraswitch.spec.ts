@@ -18,17 +18,21 @@ interface Frame {
   shown: number[];
   /** Distinct geometry IDs drawn. */
   count: number;
-  /** Geometry IDs drawn by more than one archive. */
-  doubled: number;
 }
 
-/** Records, on every animation frame, which archives are drawn and what they draw (read-only queries). */
+/**
+ * Records, on every animation frame, which archives are drawn and what they draw (read-only queries).
+ * "Drawn" reads the declared fill opacity. That is what reaches the screen only because no paint
+ * property ever transitions: `app/src/map/style.test.ts` ("turns every paint transition off") locks
+ * every transition at 0 ms. Each archive holds exactly one copy of a row for any year (INV-9, pipeline
+ * test), so one archive drawn per frame is what proves no polygon is drawn twice.
+ */
 async function startFrames(page: Page): Promise<void> {
   await page.evaluate(() => {
     type M = {
       getLayersOrder(): string[];
       getPaintProperty(id: string, p: string): unknown;
-      queryRenderedFeatures(g: undefined, o: object): { properties: { id: string }; layer: { id: string } }[];
+      queryRenderedFeatures(g: undefined, o: object): { properties: { id: string } }[];
     };
     const map = window.__map as unknown as M;
     const w = window as unknown as { __frames: Frame[]; __sampling: boolean };
@@ -37,20 +41,8 @@ async function startFrames(page: Page): Promise<void> {
     const tick = () => {
       if (!w.__sampling) return;
       const fills = map.getLayersOrder().filter((id) => id.startsWith('polity-fill@') && map.getPaintProperty(id, 'fill-opacity') === 1);
-      const layersOf = new Map<string, Set<string>>();
-      if (fills.length) {
-        for (const f of map.queryRenderedFeatures(undefined, { layers: fills })) {
-          const set = layersOf.get(f.properties.id) ?? new Set<string>();
-          set.add(f.layer.id);
-          layersOf.set(f.properties.id, set);
-        }
-      }
-      w.__frames.push({
-        at: performance.now(),
-        shown: fills.map((id) => Number(id.split('@')[1])),
-        count: layersOf.size,
-        doubled: [...layersOf.values()].filter((s) => s.size > 1).length,
-      });
+      const ids = new Set(fills.length ? map.queryRenderedFeatures(undefined, { layers: fills }).map((f) => f.properties.id) : []);
+      w.__frames.push({ at: performance.now(), shown: fills.map((id) => Number(id.split('@')[1])), count: ids.size });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -67,12 +59,11 @@ async function stopFrames(page: Page): Promise<Frame[]> {
 
 const now = (page: Page) => page.evaluate(() => performance.now());
 
-/** Every frame draws exactly one archive, with polities and no doubled geometry (AC-22). */
+/** Every frame draws exactly one archive, and it draws polities (AC-22). */
 function expectWhole(frames: Frame[], { emptyOk = [] as number[] } = {}) {
   expect(frames.length).toBeGreaterThan(5);
   for (const [i, f] of frames.entries()) {
     expect(f.shown, `frame ${i}: one archive drawn`).toHaveLength(1);
-    expect(f.doubled, `frame ${i}: no geometry drawn twice`).toBe(0);
     if (!emptyOk.includes(f.shown[0])) expect(f.count, `frame ${i}: polities drawn`).toBeGreaterThan(0);
   }
 }
@@ -198,14 +189,26 @@ test('a failed prefetch does not break the crossing: the archive loads again whe
   expect(errors).toEqual([]);
 });
 
-test('an archive that never loads does not break the map: the date can move on and back', async ({ page }) => {
+test('an archive that never loads keeps the old borders drawn, and the date can move on and back (INV-3)', async ({ page }) => {
   const errors = pageErrors(page);
-  await page.route(ARCHIVE_1500, (route) => route.abort('failed'));
+  let aborted = 0;
+  await page.route(ARCHIVE_1500, (route) => {
+    aborted++;
+    return route.abort('failed');
+  });
   await page.goto('/#t=1450&s=200&lang=en');
   await mapIdle(page);
   await jump(page, EUROPE, 3.2);
+  await startFrames(page);
   await setDate(page, '1550');
+  await expect.poll(() => aborted).toBeGreaterThan(0);
   await mapIdle(page);
+  await page.waitForTimeout(1000);
+  // MapLibre reports a failed source as loaded. Swapping it in would stipple recorded land; the
+  // crossing only does so once MapLibre's error event names the source, so this also proves it does.
+  const frames = await stopFrames(page);
+  expectWhole(frames);
+  expect(sequence(frames)).toEqual([1000]);
   await setDate(page, '1450');
   await politiesAt(page, 1450);
   expect(await shownEra(page)).toBe(1000);

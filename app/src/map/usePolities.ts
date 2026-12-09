@@ -6,6 +6,7 @@ import { EraCrossing, wantedAt, wantedKey, type CrossingMap } from './crossing';
 import { loadEraIndex, type EraIndex } from './eras';
 import { fadeControl } from './fades';
 import { throttleLatest, type Throttled } from './timing';
+import { reloadArchive } from './useMapInstance';
 
 /** Perf samples in ms for the information-only perf tests (design 3.9). */
 const filterSamples: number[] = []; // shown archive's filter change -> idle
@@ -91,6 +92,7 @@ export function usePolities(map: MapLibreMap | null, t: number, span: number, la
         filteredAt = performance.now();
         map.once('idle', () => record(filterSamples, performance.now() - filteredAt));
       },
+      onRetry: reloadArchive,
       onSwap: (_era, waitMs) => {
         record(crossSamples, waitMs);
         const swappedAt = performance.now();

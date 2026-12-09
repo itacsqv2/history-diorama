@@ -9,6 +9,8 @@ import {
   polityIds,
   polityLayers,
   politySources,
+  polityTileUrl,
+  PMTILES_SCHEME,
   SHOWN_OPACITY,
   timeFilter,
   type PolityIds,
@@ -99,6 +101,11 @@ export interface CrossingHooks {
   onFilter?(): void;
   /** The archives swapped; `waitMs` is the time from the date entering the era to the swap. */
   onSwap?(era: Era, waitMs: number): void;
+  /**
+   * A failed archive is about to load again from `url` (its PMTiles URL, without `pmtiles://`). The
+   * `pmtiles` protocol keeps a failed header for good, keyed by URL, so this must replace that entry.
+   */
+  onRetry?(url: string): void;
 }
 
 interface Slot {
@@ -120,8 +127,6 @@ export class EraCrossing {
   /** When the target archive became wanted while hidden; null when it is shown. */
   private waitingSince: number | null = null;
   private idleSeen = false;
-  /** How many times each era's archive was loaded again after a failure. */
-  private readonly retries = new Map<number, number>();
   private lang: Lang;
   private readonly map: CrossingMap;
   private readonly layer: string;
@@ -158,13 +163,14 @@ export class EraCrossing {
         this.hooks.onVisibleChange?.();
         this.remove(shown);
       }
+      this.waitingSince = null;
     } else {
       let slot = this.slots.get(target.era.start);
-      // A hidden archive whose prefetch failed is loaded again, so the crossing retries it.
+      // A hidden archive that failed is loaded again on each date change, so the crossing retries it.
       if (slot && slot.failed && !slot.shown) {
         this.remove(slot);
         slot = undefined;
-        this.retries.set(target.era.start, (this.retries.get(target.era.start) ?? 0) + 1);
+        this.hooks.onRetry?.(polityTileUrl(target.era.tiles!, this.origin).slice(PMTILES_SCHEME.length));
       }
       if (!slot) {
         slot = this.add(target);
@@ -207,11 +213,12 @@ export class EraCrossing {
     }
   }
 
-  /** Stops listening. Layers stay: the map is being removed, or the next crossing takes them over. */
+  /** Stops listening and removes every archive, so a new crossing can start on the same map. */
   dispose(): void {
     this.map.off('render', this.onRender);
     this.map.off('idle', this.onIdle);
     this.map.off('error', this.onError);
+    for (const s of [...this.slots.values()]) this.remove(s);
   }
 
   private shownSlot(): Slot | undefined {
@@ -222,9 +229,7 @@ export class EraCrossing {
   /** Adds an archive, hidden. */
   private add({ era, year }: EraYear): Slot {
     const ids = polityIds(era.start);
-    // The `pmtiles` protocol keeps a failed header for good, keyed by URL: a retry needs a new URL.
-    const retry = this.retries.get(era.start);
-    const archive = { tiles: retry ? `${era.tiles!}?retry=${retry}` : era.tiles!, labels: era.labels, layer: this.layer };
+    const archive = { tiles: era.tiles!, labels: era.labels, layer: this.layer };
     for (const [id, source] of Object.entries(politySources(archive, this.origin, ids))) this.map.addSource(id, source);
     const { below, above } = polityLayers(archive, year, this.lang, ids, false);
     for (const l of below) this.map.addLayer(l, POLITY_FILL_BEFORE);
@@ -268,6 +273,9 @@ export class EraCrossing {
     if (!target) return;
     const next = this.slots.get(target.era.start);
     if (!next || next.shown || next.year !== target.year) return;
+    // MapLibre reports a source that failed as loaded. Swapping it in would show stipple for recorded
+    // polities (INV-3), so the old borders stay until a date change retries the archive.
+    if (next.failed) return;
     if (!this.map.isSourceLoaded(next.ids.source) || !this.map.isSourceLoaded(next.ids.labels)) return;
     const old = this.shownSlot();
     this.hooks.onVisibleChange?.();
