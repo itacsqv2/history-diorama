@@ -1,0 +1,7 @@
+:root {
+  color: #2b2620;
+  background: #f4efe4;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+body { margin: 0; }
+.shell { min-height: 100vh; display: grid; place-content: center; text-align: center; padding: 2rem; }

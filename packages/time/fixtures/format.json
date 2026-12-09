@@ -1,0 +1,15 @@
+[
+  { "year": -43, "precision": "year", "en": "44 BCE", "it": "44 a.C." },
+  { "year": 79, "precision": "year", "en": "79 CE", "it": "79 d.C." },
+  { "year": 1500, "precision": "year", "en": "1500", "it": "1500" },
+  { "year": 1450, "precision": "century", "en": "15th century", "it": "XV secolo" },
+  { "year": -99, "precision": "century", "en": "1st century BCE", "it": "I secolo a.C." },
+  { "year": 1500, "precision": "millennium", "en": "2nd millennium", "it": "II millennio" },
+  { "year": 1495, "precision": "decade", "en": "1490s", "it": "1490–1499" },
+  { "date": [1498, 3, 1], "precision": "month", "en": "March 1498", "it": "marzo 1498" },
+  { "date": [1498, 9, 20], "precision": "day", "en": "20 September 1498", "it": "20 settembre 1498" },
+  { "year": -65998000, "precision": "millionYears", "en": "66 million years ago", "it": "66 milioni di anni fa" },
+  { "year": -4499998000, "precision": "hundredMillionYears", "en": "4.5 billion years ago", "it": "4,5 miliardi di anni fa" },
+  { "year": -13786998000, "precision": "hundredMillionYears", "en": "13.8 billion years ago", "it": "13,8 miliardi di anni fa" },
+  { "year": -10000, "precision": "millennium", "en": "12 thousand years ago", "it": "12 mila anni fa" }
+]
