@@ -1,0 +1,41 @@
+# Testing protocol
+
+DIORAMA has no hosted CI and no `/test` skill. This file is the protocol both refer to (see `AGENTS.md`, "Local verification instead of CI").
+
+## The gate
+
+```
+npm run verify
+```
+
+It runs, in order, and stops at the first failure:
+
+1. `oxlint` on all TypeScript.
+2. `tsc -b` typecheck.
+3. `vitest run`: engine, time model, state/URL and pipeline contract tests.
+4. `playwright test`: the primary journey, deep time, keyboard and accessibility, and the performance budget, on the `desktop`, `mobile` and `desktop-gpu` projects.
+5. `vite build`, and a check that the initial JS stays under its size budget.
+
+A PR is mergeable only with a green run on its head commit. Paste the summary lines (test counts, perf line, bundle size) and the commit SHA into the PR.
+
+## What each layer proves
+
+| Layer | Proves | Lives in |
+|---|---|---|
+| Engine unit tests | Interval rules, precision, antimeridian, progressive disclosure, density limit, region balance, dedupe, cache, independence of space and time | `packages/engine/**/*.test.ts` |
+| Pipeline contract tests | Every published record matches the schema; licences present; no page-view input to relevance; the balance report exists | `pipeline/tests/` (run through Vitest on fixture output, and `pytest` for Python units) |
+| Journey (Playwright) | `PRODUCT.md` primary journey end to end, with screenshots of every step in `test-results/shots/` | `app/e2e/journey.spec.ts` |
+| Perf (Playwright, `desktop-gpu`) | The budgets in `docs/diorama/design.md` section 3.9 | `app/e2e/perf.spec.ts` |
+| Visual review | Art direction, no-data rendering, legibility | Screenshots attached to the PR, reviewed by `/review` and the human |
+
+## Writing tests
+
+- Test behaviour a reader or caller can observe, or a documented contract. Each test cites the `AC-n` or `INV-n` it proves in its name or a comment.
+- Engine tests use small hand-written fixtures with real coordinates. Never use random data without a fixed seed.
+- Browser tests drive the app through its controls and through `window.__map` (read-only queries and camera moves). They never reach into React state.
+- A bug fix starts with a failing test.
+
+## Notes on the environment
+
+- Headless Chromium renders WebGL through SwiftShader (software), so frame-time numbers from the `desktop` and `mobile` projects are a pessimistic floor. The `desktop-gpu` project uses ANGLE/D3D11 with the real GPU and is the one budgets are enforced on.
+- Data artifacts are built by `npm run data` before browser tests. If they are missing, `verify` fails with a message naming the command; it does not skip tests.
