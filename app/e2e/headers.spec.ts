@@ -84,6 +84,17 @@ test('hashed assets are cached as immutable', async ({ page }) => {
   expect(res.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
 });
 
+test('the third-party licences file is served as plain text under the CSP, not cached as immutable (#38)', async ({ request }) => {
+  const res = await request.get(`${staticUrl()}/third-party-licenses.txt`);
+  expect(res.status()).toBe(200);
+  const h = res.headers();
+  expect(h['content-type']).toBe('text/plain; charset=utf-8');
+  expect(h['content-security-policy']).toContain("default-src 'self'");
+  expect(h['x-content-type-options']).toBe('nosniff');
+  expect(h['cache-control']).toBeUndefined();
+  expect(await res.text()).toContain('maplibre-gl ');
+});
+
 test('a .pmtiles byte range returns 206 with the exact bytes and the .pmtiles headers', async ({ request }) => {
   const url = `${staticUrl()}/data/test/range-test.pmtiles`;
   const full = await request.get(url);

@@ -45,6 +45,7 @@ export interface Licence {
 
 interface Inventory {
   licences: Record<string, Licence>;
+  software: { file: string };
   fonts: readonly {
     id: string;
     status: string;
@@ -56,6 +57,12 @@ interface Inventory {
 }
 
 export const INVENTORY: Inventory = inventoryJson;
+
+/**
+ * The third-party software notices the build writes at the site root (issue #38): every npm package
+ * in the build, with its licence text. `scripts/third-party-licences.mjs` writes it from the bundle.
+ */
+export const SOFTWARE_NOTICES_URL = `/${INVENTORY.software.file}`;
 
 export interface CreditEntry {
   id: string;
