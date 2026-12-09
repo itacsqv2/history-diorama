@@ -220,6 +220,16 @@ def test_rows_outside_the_eras_fail(tmp_path):
         era.read_rows(write_rows(tmp_path / "c.geojson", [{"Name": "X", "FromYear": 2000, "ToYear": 2030}]))
 
 
+def test_a_step_that_does_not_run_is_not_credited(tmp_path, monkeypatch, stub_tiles):
+    # Issue #34, condition 1: when no row lands in any era, no label point is written and no tile is cut,
+    # so `rounded`, `tiled` and `simplified` stay out of the report that sources.json is written from.
+    source = write_rows(tmp_path / "c.geojson", [{"Name": "Duchy of Test", "FromYear": 1400, "ToYear": 1450}])
+    monkeypatch.setattr(era, "find_file", lambda raw, rel: source)
+    monkeypatch.setattr(era, "cut", lambda f, t: [])
+    report = era.publish(tmp_path, {"sources": [{"id": "src:wikidata", "files": []}]}, tmp_path / "out")
+    assert report["changes"] == ["bce_to_astronomical", "make_valid", "label_points", "clipped_to_eras"]
+
+
 def test_make_valid_repairs_a_bow_tie_and_keeps_only_polygons():
     from shapely.geometry import Polygon
     bow_tie = Polygon([(0, 0), (1, 1), (1, 0), (0, 1), (0, 0)])

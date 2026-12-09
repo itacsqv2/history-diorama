@@ -64,6 +64,8 @@ def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkey
     raw, lock = copy_fixtures(tmp_path)
     out = previous_output(tmp_path)
     monkeypatch.setitem(SOURCES["src:cliopatria"], "citation", "Bennett \u202e(fixture)")
+    # The records are validated before the slow polity build starts (issue #34 moved the write after it).
+    monkeypatch.setattr(era, "publish", lambda *a, **k: pytest.fail("publish ran"))
     with pytest.raises(build.BuildError, match="forbidden-character"):
         build.build(lock, raw, out)
     assert_untouched(tmp_path, out)
