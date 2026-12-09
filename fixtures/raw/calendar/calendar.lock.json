@@ -1,0 +1,129 @@
+{
+  "lockVersion": 1,
+  "purpose": "Calendar evidence for issue #5 (design 3.2, AC-26). Raw response bodies, byte for byte, fetched once with the repository User-Agent; not part of any data snapshot.",
+  "retrieved": "2026-12-09",
+  "sources": [
+    {
+      "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.",
+      "files": [
+        {
+          "about": "The SPARQL text sent as the `query` parameter of wikidata/sparql.json (written by DIORAMA, not a response).",
+          "bytes": 446,
+          "params": null,
+          "path": "wikidata/query.rq",
+          "sha256": "99eb35b724ffc7831a9998f1334ae697025163d415dc72a9fbad8417ef93487d",
+          "url": "https://query.wikidata.org/sparql"
+        },
+        {
+          "about": "Query service path: every P585 statement of Q4549898 and Q193515 and every P569 statement of Q1048, with timeValue, timePrecision and timeCalendarModel.",
+          "bytes": 6934,
+          "params": {
+            "format": "json",
+            "query": "<wikidata/query.rq>"
+          },
+          "path": "wikidata/sparql.json",
+          "sha256": "6361cfe283fd6eb8785f3a32ac2b7d0f5da45a5efad9dd5b71c2e735d0342121",
+          "url": "https://query.wikidata.org/sparql"
+        },
+        {
+          "about": "JSON path: 1498 Meiō earthquake, point in time. Equal to the P585 claims of wbgetentities at fetch time.",
+          "bytes": 1021,
+          "params": {
+            "action": "wbgetclaims",
+            "entity": "Q4549898",
+            "format": "json",
+            "formatversion": "2",
+            "maxlag": "5",
+            "property": "P585"
+          },
+          "path": "wikidata/wbgetclaims-Q4549898-P585.json",
+          "sha256": "032a7bda7db99efdff5afba40fbeeda1e3d340764c7acac86bc70a85580c129c",
+          "url": "https://www.wikidata.org/w/api.php"
+        },
+        {
+          "about": "JSON path: Acts of Union 1707, point in time (a Julian and a Gregorian statement). Equal to the P585 claims of wbgetentities at fetch time.",
+          "bytes": 787,
+          "params": {
+            "action": "wbgetclaims",
+            "entity": "Q193515",
+            "format": "json",
+            "formatversion": "2",
+            "maxlag": "5",
+            "property": "P585"
+          },
+          "path": "wikidata/wbgetclaims-Q193515-P585.json",
+          "sha256": "a5eb4c0aa8141e8355aace00ed920bfce0b4757ec5a9eba6b68937eef33dda3f",
+          "url": "https://www.wikidata.org/w/api.php"
+        },
+        {
+          "about": "JSON path: Julius Caesar, date of birth, 100 BCE. Equal to the P569 claims of wbgetentities at fetch time.",
+          "bytes": 11513,
+          "params": {
+            "action": "wbgetclaims",
+            "entity": "Q1048",
+            "format": "json",
+            "formatversion": "2",
+            "maxlag": "5",
+            "property": "P569"
+          },
+          "path": "wikidata/wbgetclaims-Q1048-P569.json",
+          "sha256": "419850430c766bbde5e5fbcf7b9a4cf1ac5f22cb883d691b346234ba08ef97d1",
+          "url": "https://www.wikidata.org/w/api.php"
+        }
+      ],
+      "id": "src:wikidata",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "retrieved": "2026-12-09",
+      "title": "Wikidata",
+      "url": "https://www.wikidata.org/"
+    },
+    {
+      "attribution": "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K [access date]",
+      "calendarStatement": "Earthquake and tsunami events can also be listed twice when the dates are recorded in different sources according to the Julian or the Gregorian calendars.",
+      "citation": "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K (accessed 2026-12-09)",
+      "files": [
+        {
+          "about": "Meiō earthquake, ids 653 and 7383.",
+          "bytes": 1168,
+          "params": {
+            "maxYear": "1498",
+            "minYear": "1498"
+          },
+          "path": "noaa/earthquakes-1498.json",
+          "sha256": "7d6221e40e3ecbfcb74922069d76db4a0039ceb0ed9c9283966f85f8bc06335d",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes"
+        },
+        {
+          "about": "Dover Straits earthquake, id 771.",
+          "bytes": 412,
+          "params": {
+            "maxYear": "1580",
+            "minYear": "1580"
+          },
+          "path": "noaa/earthquakes-1580.json",
+          "sha256": "3e2237caccdc463babf2401549de239622027278226649cca151af87a0167341",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes"
+        },
+        {
+          "about": "Port Royal, Jamaica, id 1126.",
+          "bytes": 963,
+          "params": {
+            "maxYear": "1692",
+            "minYear": "1692"
+          },
+          "path": "noaa/earthquakes-1692.json",
+          "sha256": "7df53826fa3f0e90addf0068c4363b0bd11931275033ab5bb003964f3384fb75",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes"
+        }
+      ],
+      "id": "src:noaa-ncei-earthquakes",
+      "license": null,
+      "licenseNote": "No licence statement on the NCEI pages checked. Design 3.4 lists it as public domain; confirm before shipping.",
+      "metadata": "https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc.mgg.hazards:G012153/xml",
+      "retrieved": "2026-12-09",
+      "title": "NCEI/WDS Global Significant Earthquake Database",
+      "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes"
+    }
+  ]
+}

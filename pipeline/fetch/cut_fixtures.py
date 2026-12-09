@@ -15,6 +15,9 @@ decimals. Plain GeoJSON of the 1400 to 1600 world polities alone measures 7.8 MB
 so the geometry fixtures are zipped like Cliopatria's release file, one feature per line inside.
 Wikidata stays plain JSON, so label changes show in a diff. `fixtures.lock.json`
 records the snapshot, the cut parameters and each file's sha256, and the build checks them.
+
+`fixtures/raw/calendar/` is not cut from the snapshot: it holds the calendar evidence of issue #5
+with its own `calendar.lock.json`. A cut copies it over unchanged.
 """
 
 import argparse
@@ -42,6 +45,8 @@ TO_YEAR_MIN = 1400
 SIMPLIFY_DEGREES = 0.01
 DECIMALS = 4
 MAX_BYTES = 5_000_000
+# Kept across cuts, never rewritten (design 3.2 calendar evidence; its own lock).
+CALENDAR_DIR = "calendar"
 
 MODIFIED = {
     "src:cliopatria": (f"Test fixture: rows with FromYear <= {FROM_YEAR_MAX} and ToYear >= {TO_YEAR_MIN}, all columns; "
@@ -78,6 +83,12 @@ def cut_entity(entity: dict) -> dict:
         return entity
     labels = {k: v for k, v in entity["labels"].items() if k in wikidata.LABEL_LANGUAGES}
     return {**entity, "labels": labels}
+
+
+def keep_calendar(out: Path, tmp: Path) -> None:
+    """Copies `out/calendar/` into the new cut unchanged, so a re-cut never drops the calendar evidence."""
+    if (out / CALENDAR_DIR).is_dir():
+        shutil.copytree(out / CALENDAR_DIR, tmp / CALENDAR_DIR)
 
 
 def cut(lock: dict, raw: Path, out: Path) -> dict:
@@ -139,6 +150,7 @@ def cut(lock: dict, raw: Path, out: Path) -> dict:
         "sources": entries,
     }
     write_json(tmp / "fixtures.lock.json", fixtures_lock)
+    keep_calendar(out, tmp)
     total = sum(p.stat().st_size for p in tmp.rglob("*") if p.is_file())
     if total >= MAX_BYTES:
         shutil.rmtree(tmp, ignore_errors=True)
