@@ -193,10 +193,13 @@ test('a pan away drops the marks of failed tiles out of view: the notice goes, a
   await jump(page, EUROPE, 3.2);
   await expect.poll(() => blocked.count).toBeGreaterThan(0);
   await expect(notice(page)).toBeVisible();
-  // Far from Europe, MapLibre no longer holds the failed tile; it would ask for it afresh on return.
-  await jump(page, [-100, 40], 3.2);
+  // Far from Europe and closer in, MapLibre no longer holds the failed tile; it would ask for it afresh
+  // on return. (At zoom 3.2 a desktop globe still holds it: it is still on the visible hemisphere.)
+  await jump(page, [-100, 40], 5);
   await expect(notice(page)).toBeHidden();
   expect(await hatchedAt(page, [[-100, 40]])).toEqual([false]);
+  await jump(page, EUROPE, 3.2); // back: the tile is asked for again, fails again, and is marked again
+  await expect(notice(page)).toBeVisible();
   expect(errors).toEqual([]);
 });
 
