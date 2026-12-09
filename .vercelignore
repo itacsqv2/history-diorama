@@ -1,0 +1,20 @@
+# Files Vercel CLI must not upload (issue #16). Hobby caps one CLI upload at 100 MB in total.
+# The build needs only package.json, package-lock.json, .nvmrc, tsconfig*.json, app/ and packages/.
+# With this file present the CLI may not read .gitignore, so ignored build output and secrets are listed too.
+
+# Root-only paths: anchored with a leading slash so they never match inside app/ or packages/.
+/spike/
+/data/raw/
+/data/cache/
+/test-results/
+/playwright-report/
+/docs/research/
+/.venv/
+/.env
+
+# Deliberately unanchored: these match at any depth, and no build input lives in such a folder.
+# node_modules/ is reinstalled by `npm ci`; dist/ is rebuilt; fixtures/ holds test data only
+# (packages/time/fixtures, app/e2e/fixtures), which the build never imports.
+node_modules/
+dist/
+fixtures/
