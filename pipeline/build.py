@@ -51,17 +51,19 @@ def basemap_layer(path: Path) -> list[dict]:
     return features
 
 
-def with_modified(record: dict, note: str) -> dict:
-    """The record with `note` appended to its `modified` note (design 3.4: every change to CC BY data)."""
-    return {**record, "modified": f"{record['modified']} {note}" if record.get("modified") else note}
+def with_changes(record: dict, codes: list[str]) -> dict:
+    """The record with `codes` added after its own `changes`, each once (design 3.4, issue #34)."""
+    merged = list(dict.fromkeys([*record.get("changes", []), *codes]))
+    return {**record, "changes": merged} if merged else record
 
 
-def sources_document(entries: list[dict]) -> dict:
+def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str, ...] = era.CHANGES) -> dict:
     """`sources.json`: one `Source` record per lock entry. A source's `citation` comes from `SOURCES` when
     the entry has none, because the 2026-12-09 lock predates the field (issue #29). Cliopatria's record
-    also notes what the polity build changes (`era.MODIFIED`)."""
+    gains `polity_changes`, the codes of the steps the polity build ran (`era.publish`, issue #34). The
+    fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`."""
     records = [source_record(e) for e in with_citations(entries)]
-    records = [with_modified(r, era.MODIFIED) if r["id"] == era.SOURCE_ID else r for r in records]
+    records = [with_changes(r, list(polity_changes)) if r["id"] == era.SOURCE_ID else r for r in records]
     doc = {"schemaVersion": 1, "kind": "Source", "records": sorted(records, key=lambda r: r["id"])}
     errors = validate_document(doc)
     if errors:
@@ -91,9 +93,11 @@ def build(lock: dict, raw: Path, out: Path) -> list[Path]:
             name = BASEMAP_NAMES[layer]
             canonical.write(tmp / "basemap" / f"{name}.geojson",
                             {"type": "FeatureCollection", "features": basemap_layer(find_file(raw, natural_earth_file(layer)))})
-        # sources.json first: it is cheap and validated, so a bad record fails before the slow tile writing.
-        canonical.write(tmp / "sources.json", sources_document(lock["sources"]))
+        # Validate the source records first: it is cheap, so a bad record fails before the slow tile writing.
+        # sources.json is written after the polity build, with the codes of the steps it ran.
+        sources_document(lock["sources"])
         report = era.publish(raw, lock, tmp)
+        canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise

@@ -88,7 +88,7 @@ def test_fixtures_were_cut_from_the_locked_snapshot(flock):
     for fe, se in zip(sorted(flock["sources"], key=lambda e: e["id"]), sorted(lock["sources"], key=lambda e: e["id"])):
         same = ("id", "title", "url", "license", "attribution", "retrieved", "version")
         assert {k: fe[k] for k in same} == {k: se[k] for k in same}
-        assert fe["modified"].startswith("Test fixture:")
+        assert fe["changes"] == ["fixture_cut"] and "modified" not in fe  # issue #34
 
 
 def test_every_polity_row_overlaps_1400_to_1600(flock, rows):

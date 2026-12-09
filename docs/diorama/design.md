@@ -170,7 +170,7 @@ These entities are TypeScript types and JSON Schemas in `packages/schema`. The p
 - `HistoricalPlace`: `id`, names, point, `interval?` of existence (many places have no inception date), `placeType`, `eventIds[]`.
 - `HistoricalPerson`: `id`, names, birth and death as dated values, places.
 - `KnowledgeDomain`: the fixed list of domains and subdomains used for balance.
-- `Source`: `id`, title, URL (https only), licence (SPDX), attribution text, `citation?` (the citation the source asks for, such as a paper), `modified` note, retrieved date, dataset version or snapshot ID.
+- `Source`: `id`, title, URL (https only), licence (SPDX), attribution text, `citation?` (the citation the source asks for, such as a paper), `changes?` (what DIORAMA changed, as codes, 3.4), `modified?` (a legacy English note that builds no longer write), retrieved date, dataset version or snapshot ID.
 - `MediaAsset`: file, thumbnail path, licence, author, attribution, source page.
 - `HistoricalRelationship`: `fromId`, `toId`, `type` (`located-at`, `created-by`, `participant`, `successor-of`, `part-of`), `interval?`.
 
@@ -224,7 +224,20 @@ Nothing is hidden by default. A "reviewed only" filter exists in the layer menu.
 | Media | Wikimedia Commons | per file | Self-hosted thumbnails with per-file licence and author; no hotlinking |
 | Text | Wikipedia | CC BY-SA | Link only, never copied |
 
-Every CC BY source that DIORAMA alters (repaired geometry, simplification, clipping, reprojection) carries a `modified` note in its `Source` record, and the attributions view shows it.
+Every CC BY source that DIORAMA alters (repaired geometry, simplification, clipping, reprojection) says so in its `Source` record, and the attributions view shows it in the interface language. The record lists the changes in `changes`, an array of codes from a closed list (`SOURCE_CHANGES` in `packages/schema`). The app translates each code with the catalogue key `credits.change.<code>` and ignores a code it does not know.
+
+| Code | Step | Where |
+|---|---|---|
+| `bce_to_astronomical` | Years converted from Cliopatria's signed years (1 BCE = -1) to astronomical years (1 BCE = 0) | `pipeline/polities/years.py` |
+| `make_valid` | Invalid geometries repaired with GEOS `make_valid`, polygonal parts only | `era.polygonal` |
+| `label_points` | One label point per row, from its largest part | `era.label_points` |
+| `rounded` | Label point coordinates rounded to 4 decimals | `era.label_feature` |
+| `clipped_to_eras` | Validity cut at the era boundaries (3.6) | `era.cut` |
+| `tiled` | Geometry cut into vector tiles for zoom 0 to 7: clipped to tile edges, snapped to the 4096-unit grid | `era.write_tiles` |
+| `simplified` | Simplified by 4 grid units below zoom 7 | `era.write_tiles` |
+| `fixture_cut` | A test fixture cut from the snapshot (3.5). Only the fixtures lock writes it | `pipeline/fetch/cut_fixtures.py` |
+
+`era.publish` records each code when it runs the step, and the build writes `sources.json` after the polity build with the codes it recorded, so a step that did not run is never credited. A snapshot build therefore credits Cliopatria with the polity steps only; a fixture build adds `fixture_cut` to every source. The free-text `modified` stays valid in the schema for older files. The app shows it, marked `lang="en"`, only when a record has no code it knows.
 
 ### 3.5 Data pipeline and reproducibility
 
@@ -571,3 +584,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.7
 
 - Polity era archives (#6): Cliopatria's years are historical (1 BCE = -1), with the evidence, and the pipeline converts them to astronomical years; the era boundaries in astronomical years; the archive and label file layout; the tile-size cap that made GDAL drop rows (3.5, 3.6).
+
+### Revision 3.8
+
+- Credits text task (#34): `Source` gains an optional `changes` list of codes, which the credits view translates; builds stop writing the English `modified` note, which stays valid as a legacy field; the code table and how the build ties codes to the steps it ran (3.3, 3.4). schemaVersion stays 1 (additive optional field, 3.3).

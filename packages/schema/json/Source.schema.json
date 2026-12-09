@@ -38,6 +38,23 @@
       "type": "string",
       "minLength": 1
     },
+    "changes": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "bce_to_astronomical",
+          "make_valid",
+          "label_points",
+          "rounded",
+          "clipped_to_eras",
+          "tiled",
+          "simplified",
+          "fixture_cut"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
     "modified": {
       "type": "string",
       "minLength": 1

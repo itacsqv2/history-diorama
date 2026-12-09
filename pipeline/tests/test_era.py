@@ -176,14 +176,22 @@ def test_index_lists_every_era_with_its_files(out, index):
     assert sum(e["rows"] > 0 for e in index["eras"]) >= 2
 
 
-def test_sources_note_every_change_to_cliopatria(out):
+def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_report):
+    # Issue #34, condition 1: the codes in sources.json are the ones `publish` recorded as it ran each step.
+    assert fixture_report["changes"] == list(era.CHANGES)
     doc = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(doc) == []
-    clio = next(r for r in doc["records"] if r["id"] == "src:cliopatria")
-    assert clio["modified"].startswith("Test fixture:")
-    for change in ("make_valid", "simplified", "clipped", "astronomical", "cut at the era boundaries"):
-        assert change in clio["modified"], change
-    assert "DIORAMA:" not in next(r for r in doc["records"] if r["id"] == "src:naturalearth")["modified"]
+    changes = {r["id"]: r.get("changes") for r in doc["records"]}
+    assert changes == {"src:cliopatria": ["fixture_cut", *fixture_report["changes"]],
+                       "src:naturalearth": ["fixture_cut"], "src:wikidata": ["fixture_cut"]}
+    assert all("modified" not in r for r in doc["records"])
+
+
+def test_every_polity_change_code_is_in_the_schema():
+    schema = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "json" / "Source.schema.json")
+                        .read_text(encoding="utf-8"))
+    codes = schema["properties"]["changes"]["items"]["enum"]
+    assert [c for c in codes if c != "fixture_cut"] == list(era.CHANGES)
 
 
 # --- Failure paths ---

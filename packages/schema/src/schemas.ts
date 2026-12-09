@@ -110,6 +110,15 @@ export const RELEVANCE_SIGNALS = [
 ] as const;
 export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 'successor-of', 'part-of'] as const;
 /**
+ * What DIORAMA did to a source's data, as codes the credits view translates (design 3.4, issue #34).
+ * The polity build writes the codes of the steps it ran (`pipeline/polities/era.py`, `CHANGES`).
+ * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
+ */
+export const SOURCE_CHANGES = [
+  'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras', 'tiled', 'simplified',
+  'fixture_cut',
+] as const;
+/**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
  * override cites a source in `statusSource` (design 3.3).
  */
@@ -235,7 +244,9 @@ export const SourceSchema = record('Source', {
   attribution: text,
   /** The citation the source asks for, for example a paper. Optional: most sources ask for none (issue #29). */
   citation: text,
-  /** How DIORAMA altered the data (repaired, simplified, clipped, reprojected), design 3.4. */
+  /** What DIORAMA changed in the data, as codes from `SOURCE_CHANGES` (design 3.4, issue #34). Optional. */
+  changes: { type: 'array', items: { enum: SOURCE_CHANGES }, uniqueItems: true, minItems: 1 },
+  /** Legacy free-text note in English, from before `changes` (issue #34). Still valid; builds no longer write it. */
   modified: text,
   retrieved: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
   /** Dataset version or snapshot ID. */

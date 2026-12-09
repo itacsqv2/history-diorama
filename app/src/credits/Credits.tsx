@@ -40,8 +40,9 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
 }
 
 /**
- * One dataset or font. Names, attributions, notes and citations are source text in English and are
- * never translated (issue #14), so they carry `lang="en"` (WCAG 3.1.2). All of it renders as text.
+ * One dataset or font. Names, attributions, legacy `modified` notes and citations are source text in
+ * English and are never translated (issue #14), so they carry `lang="en"` (WCAG 3.1.2). DIORAMA's own
+ * changes are codes, shown in the interface language (issue #34). All of it renders as text.
  */
 function Entry({ entry }: { entry: CreditEntry }) {
   const { t } = useI18n();
@@ -67,6 +68,20 @@ function Entry({ entry }: { entry: CreditEntry }) {
         )}
         <dt>{t('credits.attribution')}</dt>
         <dd lang="en">{entry.attribution}</dd>
+        {entry.changes && (
+          <>
+            <dt>{t('credits.modified')}</dt>
+            <dd data-testid="credit-changes">
+              <ul className="credit-changes">
+                {entry.changes.map((code) => (
+                  <li key={code} data-change={code}>
+                    {t(`credits.change.${code}`)}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        )}
         {entry.modified && (
           <>
             <dt>{t('credits.modified')}</dt>
@@ -86,7 +101,7 @@ function Entry({ entry }: { entry: CreditEntry }) {
 
 /**
  * The credits view (issue #14, AC-15): a modal dialog listing every dataset of `sources.json` and every
- * shipped font, with licence, source link, attribution, "modified" note and, when present, citation.
+ * shipped font, with licence, source link, attribution, what DIORAMA changed and, when present, citation.
  * The shell mounts it while it is open, so each opening starts fresh. The native `<dialog>` keeps focus inside,
  * closes on Escape and returns focus to the opener; `onClose` then unmounts it.
  */
