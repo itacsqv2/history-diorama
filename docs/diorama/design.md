@@ -232,11 +232,14 @@ Build stages:
 6. **Colour** polities (3.6).
 7. **Publish** to `public/data/`:
    - polity PMTiles per era, plus label points per era;
+   - the border-change years, `polities.changes.json`, for the timeline's red ticks (shape below);
    - event chunks and the long-items chunk;
    - the density histogram;
    - detail shards;
    - the search index, the redirect map and attributions.
 8. **Report**: counts by region, domain and precision; dropped records with reasons; score distribution by region; balance checks.
+
+**Border-change years.** `public/data/polities.changes.json` is a JSON array of integer astronomical years in strictly ascending order, for example `[1305, 1314, 1326]`. It lists every year at which the polity layer can differ from the year before: each row's start year and the year after its last year (Cliopatria `FromYear` and `ToYear + 1`), across all eras. This is the spike's shape (`spike/pipeline/build_polities.py`; 509 years from Cliopatria v0.2.2). The spike wrote Cliopatria's signed years unchanged. The polity task (#6) confirms Cliopatria's convention for years before 1 CE and converts them to astronomical years (3.2) before publishing. The app reads the file once. If it is missing, fails to load or has another shape, the timeline draws no ticks and logs a warning.
 
 **Determinism.** Two builds from the same input are compared as follows: JSON outputs must be byte-identical (sorted keys and arrays); PMTiles are compared as decoded tile contents (feature properties and geometries per tile, sorted), not bytes, because GDAL may order features differently between runs. The first pipeline task confirms this comparison is stable.
 
@@ -529,3 +532,6 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 - Review of 3.3 (Request changes, I1 to I5) applied: a stricter lint configuration and catalogue text outside JSX; a label fallback chain beyond English with a marker naming the language, and English polity names kept from Cliopatria; `lang` attributes for WCAG 3.1.1 and 3.1.2; parsing numbers with the active language's separators; a glyph-coverage test instead of a missing-glyph warning (AC-35).
 - Schema task (#3, PR #21 review): open intervals with an optional `end` and an optional place `interval`; the curated Cliopatria override needs `statusSource`; the `test:` key for fixtures; percent-encoded local IDs; non-finite numbers rejected (3.3, 3.5).
 
+### Revision 3.4
+
+- Timeline task (#9): section 3.5 documents the shape of `polities.changes.json`, taken from the spike, and how the app handles a missing file.

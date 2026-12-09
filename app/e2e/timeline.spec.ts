@@ -1,0 +1,276 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+import changeYears from '../src/timeline/fixtures/polities.changes.json' with { type: 'json' };
+
+type Lang = 'en' | 'it';
+const catalogues: Record<Lang, Record<string, string>> = { en, it };
+
+/** Real change years (a subset of the spike's Cliopatria build; see app/src/timeline/fixtures/README.md). */
+const CHANGE_YEARS: number[] = changeYears;
+const CHANGES_URL = '**/data/polities.changes.json';
+
+async function serveChanges(page: Page) {
+  await page.route(CHANGES_URL, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(CHANGE_YEARS) }));
+}
+
+function slider(page: Page): Locator {
+  return page.getByTestId('timeline-axis');
+}
+
+async function valueNow(page: Page): Promise<number> {
+  return Number(await slider(page).getAttribute('aria-valuenow'));
+}
+
+/** The view as written to the URL hash. */
+function hashView(page: Page): URLSearchParams {
+  return new URLSearchParams(new URL(page.url()).hash.slice(1));
+}
+
+async function expectNoSeriousA11yViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="timeline-area"]').analyze();
+  const serious = violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+  expect(serious).toEqual([]);
+}
+
+function shot(page: Page, info: TestInfo, name: string) {
+  return page.screenshot({ path: `test-results/shots/timeline-${name}-${info.project.name}.png` });
+}
+
+/** Collects uncaught page errors, to prove that a failure path does not crash the app. */
+function pageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return errors;
+}
+
+for (const lang of ['en', 'it'] as const) {
+  test(`opens at 1500 with a 200-year window, change ticks and an accessible slider (${lang})`, async ({ page }, info) => {
+    const c = catalogues[lang];
+    await serveChanges(page);
+    await page.goto(`/#lang=${lang}`);
+
+    await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+    await expect(page.getByTestId('timeline-resolution')).toHaveText(c['timeline.res.decades']);
+    const axis = page.getByRole('slider', { name: c['timeline.slider'] });
+    await expect(axis).toHaveAttribute('aria-valuetext', '1500');
+    await expect(axis).toHaveAttribute('aria-valuenow', '1500');
+    await expect(page.getByRole('group', { name: c['timeline.eras'] }).getByRole('button')).toHaveCount(6);
+    await expect(page.getByRole('button', { name: c['era.history'], exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: c['timeline.play'] })).toBeVisible();
+
+    // Red ticks: one per real change year in the window 1400-1600.
+    const expected = CHANGE_YEARS.filter((y) => y >= 1400 && y <= 1600).length;
+    expect(expected).toBe(37);
+    await expect(page.getByTestId('timeline-changes').locator('line')).toHaveCount(expected);
+    await expect(page.getByTestId('timeline-density')).toBeAttached();
+    await expect(page.getByRole('region', { name: c['timeline.label'] })).toBeInViewport();
+
+    // Opening does not touch the URL: only the reader's changes are written back.
+    await expect(page).toHaveURL(new RegExp(`#lang=${lang}$`));
+    await expectNoSeriousA11yViolations(page);
+    await shot(page, info, lang);
+  });
+}
+
+test('keyboard: arrows step, + and - zoom, space plays (AC-16), and only t and s change (INV-1)', async ({ page }) => {
+  await serveChanges(page);
+  await page.goto('/#lang=en&c=9.19,45.46&z=3.5&p=globe');
+  const axis = slider(page);
+  await axis.focus();
+
+  await page.keyboard.press('ArrowRight');
+  await expect(axis).toHaveAttribute('aria-valuetext', '1504');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(axis).toHaveAttribute('aria-valuetext', '1496');
+  await page.keyboard.press('PageUp');
+  await expect(axis).toHaveAttribute('aria-valuetext', '1536');
+
+  // Zoom out to centuries and back in to years; the date stays.
+  for (let i = 0; i < 2; i++) await page.keyboard.press('-');
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.decades']);
+  await page.keyboard.press('-');
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.centuries']);
+  for (let i = 0; i < 9; i++) await page.keyboard.press('+');
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.years']);
+  expect(await valueNow(page)).toBeCloseTo(1536, 6);
+
+  // The hash carries t and s; every other key keeps its text and place.
+  await expect.poll(() => hashView(page).get('t')).toBe('1536');
+  const s = Number(hashView(page).get('s'));
+  expect(s).toBeCloseTo(200 * 1.5 ** 3 / 1.5 ** 9, 3);
+  expect(new URL(page.url()).hash).toMatch(/^#lang=en&c=9\.19,45\.46&z=3\.5&p=globe&t=1536&s=[\d.]+$/);
+
+  // Space plays: the needle moves forward; space again pauses.
+  await page.keyboard.press(' ');
+  await expect(page.getByRole('button', { name: en['timeline.pause'] })).toBeVisible();
+  await expect.poll(() => valueNow(page)).toBeGreaterThan(1536.2);
+  await page.keyboard.press(' ');
+  await expect(page.getByRole('button', { name: en['timeline.play'] })).toBeVisible();
+  const paused = await valueNow(page);
+  await page.waitForTimeout(300);
+  expect(await valueNow(page)).toBe(paused);
+});
+
+test('play moves 1/12 of the window per second', async ({ page }) => {
+  await page.goto('/#lang=en&t=1500&s=120');
+  await page.getByRole('button', { name: en['timeline.play'] }).click();
+  const start = await valueNow(page);
+  const t0 = Date.now();
+  await page.waitForTimeout(1000);
+  const moved = (await valueNow(page)) - start;
+  const seconds = (Date.now() - t0) / 1000;
+  await page.getByRole('button', { name: en['timeline.pause'] }).click();
+  // 10 years per second for a 120-year window; generous bounds for a loaded test machine.
+  expect(moved / seconds).toBeGreaterThan(7);
+  expect(moved / seconds).toBeLessThan(12);
+});
+
+test('dragging the axis moves the date; the wheel changes only the window', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'touch is covered by the mobile test');
+  await serveChanges(page);
+  await page.goto('/#lang=en&z=4');
+  const box = (await slider(page).boundingBox())!;
+  const y = box.y + box.height / 2;
+
+  // Drag 1/4 of the width to the left: the date moves 1/4 of the window forward.
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 4, y, { steps: 8 });
+  await page.mouse.up();
+  expect(await valueNow(page)).toBeCloseTo(1550, 0);
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.decades']);
+
+  // Wheel up zooms in around the fixed needle: the date stays.
+  const before = await valueNow(page);
+  await page.mouse.move(box.x + box.width * 0.8, y);
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -200);
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.years']);
+  expect(await valueNow(page)).toBe(before);
+  await expect.poll(() => Number(hashView(page).get('s'))).toBeLessThan(50);
+  expect(hashView(page).get('z')).toBe('4');
+});
+
+test('on a phone, touch drag moves the date and pinch changes the window', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'touch input');
+  await serveChanges(page);
+  await page.goto('/#lang=it');
+  await expect(page.getByTestId('timeline-area')).toBeInViewport();
+  const box = (await slider(page).boundingBox())!;
+  const y = box.y + box.height / 2;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) });
+
+  // Drag a quarter of the width to the right: the date moves a quarter of the window back.
+  const cx = box.x + box.width / 2;
+  await touch('touchStart', [{ x: cx, y }]);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', [{ x: cx + (box.width / 4) * (i / 8), y }]);
+  await touch('touchEnd', []);
+  expect(await valueNow(page)).toBeCloseTo(1450, 0);
+
+  // Pinch in: fingers move apart, the window narrows, the date stays.
+  const before = await valueNow(page);
+  await touch('touchStart', [{ x: cx - 30, y }, { x: cx + 30, y }]);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', [{ x: cx - 30 - i * 15, y }, { x: cx + 30 + i * 15, y }]);
+  await touch('touchEnd', []);
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(it['timeline.res.years']);
+  expect(await valueNow(page)).toBe(before);
+  await shot(page, info, 'it-pinched');
+});
+
+test.describe('typed dates in both languages', () => {
+  const cases: [Lang, string, string][] = [
+    ['en', '1500', '1500'],
+    ['en', '44 BCE', '44 BCE'],
+    ['en', '44 a.C.', '44 BCE'],
+    ['en', '66 Ma', '66 million years ago'],
+    ['en', '4.5 Ga', '4.5 billion years ago'],
+    ['it', '1500', '1500'],
+    ['it', '44 a.C.', '44 a.C.'],
+    ['it', '44 BCE', '44 a.C.'],
+    ['it', '66 Ma', '66 milioni di anni fa'],
+    ['it', '4,5 Ga', '4,5 miliardi di anni fa'],
+  ];
+  for (const [lang, typed, shown] of cases) {
+    test(`${lang}: "${typed}" goes to ${shown}`, async ({ page }) => {
+      await page.goto(`/#lang=${lang}&t=1200&s=200`);
+      await page.getByTestId('timeline-date').click();
+      const input = page.getByRole('textbox', { name: catalogues[lang]['timeline.dateInput'] });
+      await input.fill(typed);
+      await input.press('Enter');
+      await expect(page.getByTestId('timeline-date')).toHaveText(shown);
+      await expect(slider(page)).toHaveAttribute('aria-valuetext', shown);
+      await expect(page.getByTestId('timeline-date')).toBeFocused();
+    });
+  }
+
+  test('text that is not a date keeps the field open and says so; Escape cancels', async ({ page }, info) => {
+    await page.goto('/#lang=it');
+    await page.getByTestId('timeline-date').click();
+    const input = page.getByTestId('timeline-date-input');
+    await expect(input).toHaveValue('1500');
+    await input.fill('domani');
+    await input.press('Enter');
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('timeline-date-error')).toHaveText(it['timeline.dateInvalid']);
+    await expectNoSeriousA11yViolations(page);
+    await shot(page, info, 'it-invalid-date');
+    await input.press('Escape');
+    await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  });
+});
+
+test('the overview jumps to an era by click and by keyboard', async ({ page }) => {
+  await page.goto('/#lang=en');
+  const cenozoic = page.getByRole('button', { name: en['era.cenozoic'] });
+  await cenozoic.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('timeline-date')).toHaveText(/million years ago$/);
+  // A window of about 1.8 million years: each pixel is about a millennium.
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.millennia']);
+
+  await page.getByTestId('era-history').click({ position: { x: 5, y: 9 } });
+  const t = await valueNow(page);
+  expect(t).toBeGreaterThan(-3400);
+  expect(t).toBeLessThan(1000);
+});
+
+test('a shared link restores the date and window', async ({ page }) => {
+  await page.goto('/#t=-43&s=10&lang=en');
+  // A 10-year window writes the date to the month.
+  await expect(page.getByTestId('timeline-date')).toHaveText('January 44 BCE');
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.years']);
+  // Restoring a hand-edited hash without a reload is the view-state task (#15).
+  await page.goto('/#t=abc&s=1e9&lang=it');
+  await page.reload();
+  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(it['timeline.res.decades']);
+});
+
+test.describe('missing or broken changes.json', () => {
+  const failures: [string, Parameters<Page['route']>[1]][] = [
+    ['network error', (route) => route.abort()],
+    ['404', (route) => route.fulfill({ status: 404, body: 'not found' })],
+    ['HTML fallback', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>x</title>' })],
+    ['wrong shape', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"years":[1500]}' })],
+  ];
+  for (const [name, handler] of failures) {
+    test(`${name}: no ticks, no crash, the timeline still works`, async ({ page }) => {
+      const errors = pageErrors(page);
+      await page.route(CHANGES_URL, handler);
+      const warned = page.waitForEvent('console', (m) => m.type() === 'warning' && m.text().includes('border-change years unavailable'));
+      await page.goto('/#lang=en');
+      await warned;
+      await expect(page.getByTestId('timeline-changes').locator('line')).toHaveCount(0);
+      await slider(page).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(slider(page)).toHaveAttribute('aria-valuetext', '1504');
+      expect(errors).toEqual([]);
+    });
+  }
+});
