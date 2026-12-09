@@ -4,13 +4,14 @@ import { creditEntries, loadSources, type CreditEntry, type SourceRecord } from 
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; records: SourceRecord[] };
 
-/** Loads `sources.json` while `active`, once per success; `retry` starts a new attempt. */
-function useSources(active: boolean): [Load, () => void] {
+/**
+ * Loads `sources.json` when the view mounts. The view mounts on each opening, so reopening it after
+ * an error starts again from `loading`; `retry` starts a new attempt while it is open.
+ */
+function useSources(): [Load, () => void] {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const ready = load.status === 'ready';
   useEffect(() => {
-    if (!active || ready) return;
     let live = true;
     loadSources().then(
       (records) => live && setLoad({ status: 'ready', records }),
@@ -22,7 +23,7 @@ function useSources(active: boolean): [Load, () => void] {
     return () => {
       live = false;
     };
-  }, [active, ready, attempt]);
+  }, [attempt]);
   const retry = useCallback(() => {
     setLoad({ status: 'loading' });
     setAttempt((n) => n + 1);
@@ -83,28 +84,22 @@ function Entry({ entry }: { entry: CreditEntry }) {
   );
 }
 
-interface Props {
-  open: boolean;
-  onClose: () => void;
-}
-
 /**
  * The credits view (issue #14, AC-15): a modal dialog listing every dataset of `sources.json` and every
  * shipped font, with licence, source link, attribution, "modified" note and, when present, citation.
- * The native `<dialog>` keeps focus inside, closes on Escape and returns focus to the opener.
+ * The shell mounts it (a lazy chunk) while it is open. The native `<dialog>` keeps focus inside,
+ * closes on Escape and returns focus to the opener; `onClose` then unmounts it.
  */
-export function Credits({ open, onClose }: Props) {
+export default function Credits({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const [load, retry] = useSources(open);
+  const [load, retry] = useSources();
 
   useEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    else if (!open && dialog.open) dialog.close();
-  }, [open]);
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
 
   const { datasets, fonts } = creditEntries(load.status === 'ready' ? load.records : []);
 
@@ -112,7 +107,7 @@ export function Credits({ open, onClose }: Props) {
     <dialog ref={ref} className="credits" aria-labelledby={titleId} onClose={onClose} data-testid="credits">
       <div className="credits-head">
         <h2 id={titleId}>{t('credits.title')}</h2>
-        <button type="button" className="credits-close" onClick={onClose}>
+        <button type="button" className="credits-close" onClick={() => ref.current?.close()}>
           {t('credits.close')}
         </button>
       </div>

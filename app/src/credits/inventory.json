@@ -47,7 +47,7 @@
     {
       "id": "src:wikidata",
       "status": "shipped",
-      "files": ["polities/**"],
+      "files": ["polities/*.labels.json"],
       "evidence": [
         {
           "fact": "Structured data released under CC0 1.0",
@@ -95,6 +95,11 @@
         {
           "fact": "\"Cite as\" text; Use Constraints give a disclaimer, not a licence",
           "url": "https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.hazards:G012153",
+          "checked": "2026-12-09"
+        },
+        {
+          "fact": "Not yet checked: the NCEI Open Data Policy (PD-10-2-02) is the likely basis for public-domain use. Confirm it in the earthquake task before setting a licence",
+          "url": "https://www.ncei.noaa.gov/",
           "checked": "2026-12-09"
         }
       ]

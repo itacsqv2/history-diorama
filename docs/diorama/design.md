@@ -447,7 +447,7 @@ Screenshots of every journey step go to `test-results/shots/` and are attached t
 | AC-12 | A shared URL restores date, window, centre, zoom, projection and selection, including a selection outside the loaded chunks | Playwright: open a URL with `sel=` at another era; Vitest `fromHash`/`toHash` round trip |
 | AC-13 | Before 4.54 Ga there is no map canvas; at 200 Ma modern land is hidden and a named reconstruction is shown | Playwright deep-time test |
 | AC-14 | Every budget in 3.9 holds on the reference machine | Full-build run at milestone close (3.5): Playwright and Vitest benchmarks, with results, commit SHA and machine recorded in the milestone-close PR |
-| AC-15 | Every shipped dataset, font and media asset appears in the attributions view (minimal view in M1, complete in M3) with its licence and, where altered, a "modified" note | Pipeline test: each `public/data` artifact and font maps to a `sources.lock.json` entry |
+| AC-15 | Every shipped dataset, font and media asset appears in the attributions view (minimal view in M1, complete in M3) with its licence and, where altered, a "modified" note | Pipeline test: each `public/data` artifact maps to a `sources.lock.json` entry; each shipped font maps to an entry in `app/src/credits/inventory.json`, not to `sources.lock.json` |
 | AC-16 | Keyboard: the timeline is a focusable slider; arrows, `+`/`-` and space work; panels are reachable by Tab | Playwright keyboard test; axe scan with no serious violations |
 | AC-17 | Geometry rows that touch and overlap in time never share a colour slot (INV-6) | Pipeline test over the full colour graph |
 | AC-18 | Santa Maria delle Grazie has its own place marker at zoom 11 or more in Milan | Journey step 4 |
