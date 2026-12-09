@@ -393,11 +393,11 @@ Polity label points carry `n` (Cliopatria's name, used for English) and `n_it` (
 
 - **Static only.** No accounts, cookies, personal data, or analytics until approved.
 - **Untrusted text.** All source text is rendered as React text nodes or MapLibre `text-field`, never as HTML. Links render only `https:` URLs, already validated by the pipeline. External links use `rel="noopener noreferrer"`.
-- **Headers** are delivered by the host's headers file (`_headers` on Cloudflare Pages):
+- **Headers** are delivered by `vercel.json` (`headers`):
   - CSP: `default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' <data origin>; font-src 'self'`. MapLibre styles some elements inline, which is why `style-src` allows it.
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` with everything off.
-- **Data on another origin.** If data is served from a separate origin (R2), that origin sends CORS headers allowing `Range` and exposing `Content-Range`, `Content-Length` and `ETag`.
-- **Hosting.** Any static host that serves byte ranges and does not recompress `.pmtiles`. The candidate is Cloudflare Pages plus R2 on the free tier. Nothing is deployed, and nothing paid is activated, without approval (M6).
+- **Data on another origin.** If data is ever served from a separate origin (fallback if Vercel's static limits are exceeded), that origin sends CORS headers allowing `Range` and exposing `Content-Range`, `Content-Length` and `ETag`.
+- **Hosting.** Vercel, by owner decision (`m0-gate.md`, decision log). The host must serve byte ranges and must not recompress `.pmtiles`; `vercel.json` sets `Content-Type: application/octet-stream` for `.pmtiles`, `Cache-Control: public, max-age=31536000, immutable` for hashed assets, and a short cache for data indexes. Range support is checked on a Vercel preview only after the owner approves. The Hobby plan allows non-commercial use only. Nothing is deployed, and nothing paid is activated, without approval.
 - **Repository.** The repository is public. No secrets exist or are needed. Snapshots are public release assets of open data.
 
 ### 3.12 Quality protocol
@@ -430,7 +430,7 @@ Screenshots of every journey step go to `test-results/shots/` and are attached t
 | AC-12 | A shared URL restores date, window, centre, zoom, projection and selection, including a selection outside the loaded chunks | Playwright: open a URL with `sel=` at another era; Vitest `fromHash`/`toHash` round trip |
 | AC-13 | Before 4.54 Ga there is no map canvas; at 200 Ma modern land is hidden and a named reconstruction is shown | Playwright deep-time test |
 | AC-14 | Every budget in 3.9 holds on the reference machine | Full-build run at milestone close (3.5): Playwright and Vitest benchmarks, with results, commit SHA and machine recorded in the milestone-close PR |
-| AC-15 | Every shipped dataset, font and media asset appears in the attributions view with its licence and, where altered, a "modified" note | Pipeline test: each `public/data` artifact and font maps to a `sources.lock.json` entry |
+| AC-15 | Every shipped dataset, font and media asset appears in the attributions view (minimal view in M1, complete in M3) with its licence and, where altered, a "modified" note | Pipeline test: each `public/data` artifact and font maps to a `sources.lock.json` entry |
 | AC-16 | Keyboard: the timeline is a focusable slider; arrows, `+`/`-` and space work; panels are reachable by Tab | Playwright keyboard test; axe scan with no serious violations |
 | AC-17 | Geometry rows that touch and overlap in time never share a colour slot (INV-6) | Pipeline test over the full colour graph |
 | AC-18 | Santa Maria delle Grazie has its own place marker at zoom 11 or more in Milan | Journey step 4 |
@@ -458,7 +458,7 @@ Screenshots of every journey step go to `test-results/shots/` and are attached t
 2. **Aligned Cliopatria hosting terms.** Recommended: stay on Seshat Cliopatria and ask the UC Merced team. Not blocking.
 3. **Seshat variables licence** (mixed CC BY 1.0, MIT, possibly NC-SA). Recommended: use only Cliopatria in M1 to M3 and clarify with Seshat before M4. Not blocking.
 4. **Smithsonian GVP terms.** Recommended: verify before M4. Not blocking.
-5. **Hosting.** Recommended: Cloudflare Pages plus R2 on the free tier; decide at M6 with your approval. Snapshots as GitHub release assets need no approval because the repository is already public. Not blocking.
+5. **Hosting.** Decided: Vercel (owner, M0 gate decision log); deploy only with explicit approval. Snapshots as GitHub release assets need no approval because the repository is already public. Not blocking.
 6. **Language rollout** (PRD-I18N). Decided at the M0 gate: Italian and English from M1. The string catalogue, the `lang` state and labels per language in the pipeline cost little when built first and a lot when retrofitted into every component and data file. Alternative: English first, Italian in M2. Decision for the owner at the M0 gate.
 7. **Real phone check.** Headless mobile numbers are software-rendered. Recommended: before M1 closes, the owner opens the local build on one real mid-range phone over the LAN and reports whether scrubbing feels smooth. Not blocking for planning; it gates closing M1.
 8. **Source for "no data" versus "no polity"** (`PRD-GEO-04`, second state). Recommended: evaluate OpenHistoricalMap and Seshat coverage metadata in M4. Until then the single "not recorded" state is documented in the legend. Not blocking.

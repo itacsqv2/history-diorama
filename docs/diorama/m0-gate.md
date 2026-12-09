@@ -4,7 +4,7 @@
 > - D1: stati dei confini solo da fonti che li dichiarano;
 > - D2: italiano e inglese da M1;
 > - D3: codice con licenza MIT;
-> - D4: Cloudflare Pages + R2 solo in M6, con approvazione esplicita;
+> - D4: **cambiata dal proprietario lo stesso giorno: Vercel** (vedi registro decisioni). Nessun deploy senza approvazione esplicita;
 > - D5: estratto OSM come riferimento moderno;
 > - D6: chiedere i termini di Aligned Cliopatria;
 > - D7: verificare i termini GVP prima di M4;
@@ -41,7 +41,7 @@ Questo documento riassume cosa devi decidere. Il dettaglio tecnico sta in [`desi
 | D1 | Come rendere "amministrato, rivendicato, conteso" con Cliopatria, che non ha questo campo | **a)** Non derivarli: le righe aggregate (es. "(Sacro Romano Impero)") restano un contorno tratteggiato "parte di", e tutto il resto è "approssimato" fino ai tag di OpenHistoricalMap (M4) o a un file di correzioni con fonte citata. **b)** Derivarli dalle righe aggregate e di relazione: aggregato = sovranità nominale, membro = amministrato | **a)** Un'appartenenza nominale non è una rivendicazione né un'amministrazione. Derivarla sarebbe un'interpretazione nostra, contro la regola "non inventare" | Solo il task di stile dei confini in M1 |
 | D2 | Lingue (requisito nuovo PRD-I18N-01..04) | **a)** IT + EN da M1. **b)** EN in M1, IT in M2 | **a)** Catalogo stringhe, stato `lang` ed etichette per lingua nella pipeline costano poco se fatti all'inizio e molto se aggiunti dopo in ogni componente e file di dati. Costo stimato: circa 3 esecuzioni in più in M1, contro circa 5 per aggiungerlo in M2 | Sì, la struttura di M1 dipende da questa scelta |
 | D3 | Licenza del codice | MIT; Apache-2.0; AGPL-3.0 | **MIT.** Progetto divulgativo e repository pubblico. I dati mantengono ognuno la propria licenza, elencata nella vista attribuzioni | Prima della prima PR di codice (M1) |
-| D4 | Host di pubblicazione | Cloudflare Pages + R2 (piano gratuito); GitHub Pages (non serve bene i file PMTiles grandi); Netlify | **Cloudflare Pages + R2**, da attivare solo in M6 con la tua approvazione esplicita. Costo previsto: 0 € entro i limiti gratuiti | No, fino a M6 |
+| D4 | Host di pubblicazione | Cloudflare Pages + R2 (piano gratuito); Vercel; GitHub Pages (non serve bene i file PMTiles grandi); Netlify | Raccomandato inizialmente: Cloudflare Pages + R2. **Decisione del proprietario: Vercel** (registro decisioni) | No: la configurazione si prepara in M1, il deploy richiede approvazione |
 | D5 | Mappa moderna di riferimento a scala città (da zoom 10) | Estratto OSM via Protomaps (ODbL, con avviso e link alla fonte); tile di OpenHistoricalMap (storiche ma rade); nessuna | **Estratto OSM**, molto chiaro, etichettato "riferimento moderno" | Solo il task città in M2 |
 | D6 | Aligned Cliopatria (geometrie più pulite) | Chiedere i termini al team UC Merced; non usarla | **Chiedere.** Nel frattempo resto su Seshat Cliopatria | No |
 | D7 | Smithsonian GVP (eruzioni) | Verificare i termini; escluderla | **Verificare prima di M4.** Senza il permesso, niente eruzioni oltre a quelle già in Wikidata | No |
@@ -58,6 +58,8 @@ Questo documento riassume cosa devi decidere. Il dettaglio tecnico sta in [`desi
 | Il formato del calendario di Wikidata non è verificato | Date sfasate di 9–13 giorni | Fixture (terremoto Meiō, data britannica 1700–1752, 100 a.C.) prima di scrivere il convertitore | Agente (M1) |
 | Licenze non chiarite (Aligned Cliopatria, GVP, variabili Seshat) | Dati che non si possono pubblicare | Esclusi finché non sono chiariti (D6, D7) | Tu (contatti) + agente |
 | La build di GDAL potrebbe non essere deterministica | Build non riproducibile (PRD-PLT-05) | Confronto sul contenuto decodificato delle tile; Planetiler come alternativa | Agente (M1) |
+| Vercel Hobby è riservato a uso non commerciale | Se il progetto diventasse commerciale (donazioni con contropartita, sponsor, pubblicità), servirebbe il piano Pro a pagamento | Restare non commerciale; rivalutare prima di qualunque monetizzazione; nessun servizio a pagamento senza approvazione | Tu |
+| Limiti di Vercel su file statici e banda (dimensione massima dei file, banda mensile del piano gratuito, supporto alle richieste Range su `.pmtiles`) | File PMTiles troppo grandi o richieste Range non servite rompono la mappa | Il task di configurazione Vercel in M1 controlla i limiti documentati; la prova Range si fa su una preview solo dopo la tua approvazione; dati su un'origine separata come ripiego | Agente + tu (approvazione preview) |
 | Un solo PC di riferimento per i budget | Numeri non confrontabili altrove | Macchina registrata in `TESTING.md`; confronti solo lì | Agente |
 
 ## 4. Criteri di accettazione per milestone
@@ -66,9 +68,9 @@ Ogni milestone si chiude con `npm run verify` verde e con la build completa sull
 
 | Milestone | Contenuto | Fatto quando | Requisiti |
 |---|---|---|---|
-| **M1 Fondamenta e confini** | Modulo tempo, schema dati, snapshot e fixture, pipeline dei confini con archivi per epoca e colori, mappa e timeline, URL condivisibile, i18n di base (con D2 = a), gate `verify` | AC-1, 2, 3, 4, 8, 9, 10, 12 (senza selezione di eventi), 16, 17, 20, 21, 22, 26, 29, 31, 33, 34; budget dei confini rispettati sulla build completa, archivio 1800–2025 compreso; prova sul telefono (D8) | NAV-01..08, GEO-01, 02, 04, 07, DTM-04, PLT-02, 03, 05 (riproducibilità), I18N-01, 04 |
+| **M1 Fondamenta e confini** | Modulo tempo, schema dati, snapshot e fixture, pipeline dei confini con archivi per epoca e colori, mappa e timeline, URL condivisibile, i18n di base (con D2 = a), gate `verify`, vista crediti minima, configurazione statica Vercel (senza deploy) | AC-1, 2, 3, 4, 8, 9, 10, 12 (senza selezione di eventi), 15 (dati e font di M1), 16, 17, 20, 21, 22, 26, 29, 31, 33, 34; budget dei confini rispettati sulla build completa, archivio 1800–2025 compreso; prova sul telefono (D8) | NAV-01..08, GEO-01, 02, 04, 07, DTM-04, PLT-02, 03, 05 (riproducibilità), I18N-01, 04 |
 | **M2 Eventi e zoom** | Pipeline eventi, scelta del set di glifi (AC-35), (Wikidata, NOAA), chunk e worker, comparsa progressiva con lo zoom, luoghi e marker luogo, shard di dettaglio, mappa città (D5), stati di errore, etichette IT | AC-5, 6, 12 (completo), 18, 23, 24, 25, 28, 30, 32 | EVT-01..06, GEO-05, 06, PLT-03, I18N-02, 03 |
-| **M3 Nel frattempo, ricerca, fiducia** | Macro-regioni, rilevanza, pannelli "qui" e "nel frattempo", quote, modalità confronto, ricerca statica, fonti, precisione, stato di verifica, vista attribuzioni | AC-7, 11, 15, 19, 27 | MWA-01..06, SRC-01, 02, TRU-01..04 |
+| **M3 Nel frattempo, ricerca, fiducia** | Macro-regioni, rilevanza, pannelli "qui" e "nel frattempo", quote, modalità confronto, ricerca statica, fonti, precisione, stato di verifica, vista attribuzioni completa (media e fonti curate) | AC-7, 11, 15 (completo), 19, 27 | MWA-01..06, SRC-01, 02, TRU-01..04 |
 | **M4 Arricchimento** | OpenHistoricalMap (stati dei confini), Pleiades, HYDE, GVP (se D7), media da Commons, distinzione tra "nessun dato" e "nessuna entità politica" | GEO-03 e GEO-04 completi; ogni media ha licenza e autore; report di bilanciamento con le fonti curate | GEO-03, 04, TRU-03 |
 | **M5 Tempo profondo** | Vista cosmica, scala geologica (Macrostrat), paleogeografia GPlates precalcolata, specie (PBDB) | AC-13; nessuna geografia moderna prima di 3 milioni di anni fa; ogni ricostruzione mostra modello ed età | DTM-01..03 |
 | **M6 Pubblicazione** | WCAG 2.2 AA, SEO, header e CSP, budget sulla build completa, attribuzioni complete, deploy (solo con la tua approvazione, D4) | AC-14, 15, 16 con scansione axe pulita; header verificati sull'host di prova | PLT-01, 04, 05 |
@@ -84,7 +86,7 @@ Un'**esecuzione** è un task portato fino a una PR revisionata e verificata (`ta
 | M3 | 9–11 | 0 (gli indici di ricerca includono già entrambe le lingue) | 0 € |
 | M4 | 7–9 | 0 | 0 € |
 | M5 | 6–8 | 0 | 0 € |
-| M6 | 5–7 | 0 | 0 € fino al deploy; poi hosting gratuito (D4) |
+| M6 | 5–7 | 0 | 0 € fino al deploy; poi Vercel Hobby gratuito, solo uso non commerciale (D4) |
 | **Totale** | **49–61** | **4** | **0 €** senza approvazioni |
 
 Con D2 = b, l'italiano in M2 costa circa 5 esecuzioni invece di 4, perché catalogo e formattazione vanno inseriti in componenti già scritti.
@@ -103,3 +105,12 @@ Con D2 = b, l'italiano in M2 costa circa 5 esecuzioni invece di 4, perché catal
 | Limiti dello spike, dichiarati | `spike/README.md`, design 3.7 | Rilevanza = solo numero di lingue su Wikipedia; regioni = riquadri grezzi; insieme 82% europeo. **Non** è una selezione editoriale bilanciata |
 | Licenze verificate | `docs/research/research-boundaries.md`, `research-events-deeptime.md` | Cliopatria CC BY 4.0 (LICENSE e Zenodo); Wikidata CC0; NOAA di pubblico dominio; esclusioni motivate |
 | Il design ha superato la review indipendente | `architecture-review`, 5 giri | Request changes ×4, poi Approve sulla revisione 3.2. La revisione 3.3 (i18n e numeri aggiornati) è stata rivista: 5 correzioni (I1–I5) applicate |
+
+## Registro decisioni
+
+| Data | Decisione | Da chi | Effetto |
+|---|---|---|---|
+| 2026-12-09 | Gate M0 approvato, D1–D8 come raccomandato | Proprietario ("approvato") | Parte `/plan` per M1 |
+| 2026-12-09 | D4 cambiata: hosting su **Vercel** invece di Cloudflare Pages + R2 | Proprietario, riferito dalla sessione project lead | M1 prepara `vercel.json` (Range e content-type per PMTiles, cache, CSP e header). Nessun deploy: il proprietario esegue `vercel login` e approva esplicitamente dopo M1. Rischio "solo uso non commerciale" registrato |
+| 2026-12-09 | La vista crediti minima passa da M3 a M1 | Proprietario, riferito dalla sessione project lead | AC-15 è verificato in M1 per i dati e i font di M1, e completato in M3 |
+
