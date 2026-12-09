@@ -23,8 +23,35 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 .app { position: fixed; inset: 0; }
 
-/* Map area: fills the screen above the timeline. The map itself arrives with the map tasks. */
+/* Map area: fills the screen above the timeline (map/MapArea.tsx). */
 .map { position: absolute; inset: 0 0 var(--tl-h) 0; background: var(--sea); }
+/* MapLibre makes its container `position: relative`, so the size is set here, not by insets. */
+.map-canvas { width: 100%; height: 100%; }
+.map-loading {
+  position: absolute; left: 50%; top: 45%; transform: translateX(-50%); margin: 0; padding: 6px 12px;
+  font-size: 12px; letter-spacing: 0.08em; color: var(--ink-soft); background: var(--paper-glass); border: 1px solid var(--rule);
+}
+.map-notice {
+  position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px));
+  padding: 18px 20px; background: var(--paper); border: 1px solid var(--rule); line-height: 1.5;
+}
+.map-notice p { margin: 0 0 10px; }
+.map-notice h2 { margin: 0 0 10px; font-family: var(--serif); font-size: 24px; font-weight: 600; }
+.map-notice ul { margin: 0; padding-left: 18px; }
+.map-notice button { min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); background: var(--paper); }
+.map-notice button:hover { border-color: var(--accent); }
+.map-nowebgl { top: 45%; max-height: calc(100% - 140px); overflow-y: auto; }
+
+/* Legend: bottom left, above the attribution line. */
+.map-legend {
+  position: absolute; left: 16px; bottom: 40px; margin: 0; padding: 6px 10px; display: grid; gap: 4px;
+  font-size: 11px; color: var(--ink); background: var(--paper-glass); border: 1px solid var(--rule);
+}
+.map-legend p { margin: 0; display: flex; align-items: center; gap: 8px; }
+.legend-swatch { flex: none; width: 18px; height: 12px; border: 1px solid var(--rule); }
+/* The same paper and dots as the map pattern (map/stipple.ts). */
+.legend-stipple { background: #e6dfcf radial-gradient(#b3a995 0.8px, transparent 1px) 0 0 / 4px 4px; }
+.legend-agg { height: 0; border: 0; border-top: 1.5px dashed #6b5a48; }
 
 /* Top bar: floats over the map and takes no layout space. */
 .topbar {
@@ -178,6 +205,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .wordmark p { display: none; }
   .lang-switch button, .topbar-button { padding: 0 10px; font-size: 11px; }
   .map-attribution { left: 8px; max-width: calc(100% - 16px); bottom: calc(var(--tl-h) + 6px + 44px + 6px); }
+  .map-legend { left: 8px; bottom: calc(6px + 44px + 6px + 34px); padding: 4px 8px; font-size: 10px; }
   .credits { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0 16px 16px; border: 0; }
   .credit dl { grid-template-columns: 1fr; gap: 0; }
   .credit dd { margin-bottom: 6px; }

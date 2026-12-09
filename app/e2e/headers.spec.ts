@@ -28,14 +28,32 @@ async function watchCsp(page: Page): Promise<() => Promise<string[]>> {
 
 test('app loads under the CSP with zero violations and the security headers', async ({ page }, info) => {
   const violations = await watchCsp(page);
-  const response = await page.goto(staticUrl());
+  const workers: string[] = [];
+  page.on('worker', (w) => workers.push(w.url()));
+  const response = await page.goto(`${staticUrl()}/#lang=it`);
   const headers = response!.headers();
   expect(headers['content-security-policy']).toContain("default-src 'self'");
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
   expect(headers['permissions-policy']).toContain('camera=()');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('DIORAMA');
+  // Issue #10: MapLibre, its worker, the PMTiles archive, the basemap and the label fonts all load
+  // under the policy. Labels need glyphs, so a drawn label proves the font files loaded too.
+  await page.waitForFunction(
+    () => {
+      type M = { loaded(): boolean; areTilesLoaded(): boolean; queryRenderedFeatures(g: undefined, o: object): unknown[] };
+      const map = (window as unknown as { __map?: M }).__map;
+      return !!map && map.loaded() && map.areTilesLoaded()
+        && map.queryRenderedFeatures(undefined, { layers: ['polity-fill'] }).length > 0
+        && map.queryRenderedFeatures(undefined, { layers: ['polity-label'] }).length > 0;
+    },
+    null,
+    { timeout: 60_000 },
+  );
   await page.waitForLoadState('networkidle');
+  // No blob: worker: MapLibre starts the same-origin file the build emits (design 3.11).
+  expect(workers.length).toBeGreaterThan(0);
+  for (const url of workers) expect(url).toMatch(new RegExp(`^${staticUrl()}/assets/maplibre-gl-worker-[\\w-]+\\.mjs$`));
   expect(await violations()).toEqual([]);
   await page.screenshot({ path: `test-results/shots/headers-${info.project.name}.png` });
 });
@@ -50,6 +68,19 @@ test('the violation watcher catches a blocked inline script (control for the tes
   });
   await expect.poll(violations).toContainEqual(expect.stringContaining('script-src'));
   expect(await page.evaluate(() => (window as unknown as { __inlineRan?: boolean }).__inlineRan)).toBeUndefined();
+});
+
+test('the policy blocks a blob: worker, so the map passing above uses none (control, issue #10)', async ({ page }) => {
+  const violations = await watchCsp(page);
+  await page.goto(staticUrl());
+  await page.evaluate(() => {
+    try {
+      new Worker(URL.createObjectURL(new Blob(['postMessage(1)'], { type: 'text/javascript' })));
+    } catch {
+      // Chrome may throw instead of only reporting; the violation event fires either way.
+    }
+  });
+  await expect.poll(violations).toContainEqual(expect.stringMatching(/worker-src.*blob/));
 });
 
 test('hashed assets are cached as immutable', async ({ page }) => {

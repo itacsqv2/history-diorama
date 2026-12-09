@@ -3,7 +3,7 @@ import { select } from 'd3-selection';
 import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom';
 import { format, PRECISION } from '@diorama/time';
 import { useI18n } from '../i18n/I18n';
-import { changesInWindow, loadChangeYears } from './changes';
+import { changesInWindow, changeYearsOnce } from './changes';
 import { DateField } from './DateField';
 import {
   detailScale,
@@ -35,14 +35,11 @@ const TICK_PX = 150;
 /** Approximate width of one era-name character (9 px uppercase with letter spacing, rounded down). */
 const ERA_CHAR_PX = 6;
 
-/** Change years load once per page; a failure resolves to no years. */
-let changeYears: Promise<readonly number[]> | null = null;
-
 function useChangeYears(): readonly number[] {
   const [years, setYears] = useState<readonly number[]>([]);
   useEffect(() => {
     let live = true;
-    (changeYears ??= loadChangeYears()).then((y) => live && setYears(y));
+    changeYearsOnce().then((y) => live && setYears(y));
     return () => {
       live = false;
     };
@@ -95,9 +92,13 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
     if (!playing) return;
     let frame = 0;
     let last = performance.now();
+    // Play keeps its own position: when the main thread is busy (the map loading), renders lag behind
+    // frames, and adding each step to the last rendered date would lose time.
+    let at = live.current.view.t;
     const tick = (now: number) => {
       const { view: v, setT: move } = live.current;
-      const next = v.t + v.span * PLAY_FRACTION_PER_SECOND * ((now - last) / 1000);
+      const next = at + v.span * PLAY_FRACTION_PER_SECOND * ((now - last) / 1000);
+      at = next;
       last = now;
       move(next);
       if (next >= TIMELINE_END) setPlaying(false);

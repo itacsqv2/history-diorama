@@ -1,0 +1,154 @@
+import { Component, useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { loadSources } from '../credits/entries';
+import { useI18n } from '../i18n/I18n';
+import type { TimeView } from '../timeline/url';
+import type { MapViewProps } from './MapView';
+
+/** MapLibre and the map code are one lazy chunk, outside the initial JS (design 3.9). */
+const importMapView = () => import('./MapView');
+
+/** True when the browser can create a WebGL2 context, which MapLibre 6 requires (design 3.1). */
+export function hasWebGL2(): boolean {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return gl !== null;
+  } catch {
+    return false;
+  }
+}
+
+type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; View: ComponentType<MapViewProps> };
+
+/** Imports the map chunk when `wanted`; `retry` imports it again after a failure. */
+function useMapChunk(wanted: boolean): [Load, () => void] {
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    importMapView().then(
+      (m) => live && setLoad({ status: 'ready', View: m.default }),
+      (error: unknown) => {
+        console.error('DIORAMA: the map code could not load', error);
+        if (live) setLoad({ status: 'error' });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, attempt]);
+  const retry = useCallback(() => {
+    setLoad({ status: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
+  return [load, retry];
+}
+
+/** Turns an error thrown while the map runs (a lost WebGL context, a MapLibre failure) into the error notice. */
+class MapBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error('DIORAMA: the map stopped', error);
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function MapError({ onRetry }: { onRetry: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="map-notice" role="alert" data-testid="map-error">
+      <p>{t('map.loadError')}</p>
+      <button type="button" onClick={onRetry}>
+        {t('map.retry')}
+      </button>
+    </div>
+  );
+}
+
+function Legend() {
+  const { t } = useI18n();
+  return (
+    <div className="map-legend" role="group" aria-label={t('legend.label')} data-testid="map-legend">
+      <p>
+        <span className="legend-swatch legend-stipple" aria-hidden="true" />
+        {t('legend.unrecorded')}
+      </p>
+      <p>
+        <span className="legend-swatch legend-agg" aria-hidden="true" />
+        {t('legend.aggregate')}
+      </p>
+    </div>
+  );
+}
+
+/** Without WebGL2 there is no map: say why, and name the datasets the map would draw (design 2). */
+function NoWebGL() {
+  const { t } = useI18n();
+  const [titles, setTitles] = useState<string[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadSources().then(
+      (records) => live && setTitles(records.map((r) => r.title)),
+      () => live && setTitles([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div className="map-notice map-nowebgl" data-testid="map-nowebgl">
+      <h2>{t('map.noWebgl.title')}</h2>
+      <p>{t('map.noWebgl.body')}</p>
+      {titles !== null && titles.length > 0 && (
+        <>
+          <p>{t('map.noWebgl.datasets')}</p>
+          <ul data-testid="map-nowebgl-datasets">
+            {titles.map((title) => (
+              <li key={title}>{title}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The map area's content: the lazy map, its legend, and the states around it. The app never blanks:
+ * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
+ * browser without WebGL2 gets a static page.
+ */
+export function MapArea({ view }: { view: TimeView }) {
+  const { lang, t } = useI18n();
+  const [webgl] = useState(hasWebGL2);
+  const [load, retry] = useMapChunk(webgl);
+  const [boundaryKey, setBoundaryKey] = useState(0);
+  const retryAll = useCallback(() => {
+    setBoundaryKey((k) => k + 1);
+    retry();
+  }, [retry]);
+
+  if (!webgl) return <NoWebGL />;
+  return (
+    <>
+      {load.status === 'loading' && (
+        <p className="map-loading" role="status" data-testid="map-loading">
+          {t('map.loading')}
+        </p>
+      )}
+      {load.status === 'error' && <MapError onRetry={retryAll} />}
+      {load.status === 'ready' && (
+        <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />}>
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} />
+        </MapBoundary>
+      )}
+      <Legend />
+    </>
+  );
+}

@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { Protocol } from 'pmtiles';
+import { LABEL_FONT_FACES } from './fonts';
+import { stipplePixels } from './stipple';
+import { baseStyle, STIPPLE } from './style';
+
+let globalsSet = false;
+
+/**
+ * Once per page: the worker is the same-origin file Vite emits, so MapLibre starts it directly and the
+ * CSP needs no `blob:` (design 3.11); `pmtiles://` URLs read byte ranges of the static archives.
+ */
+function setGlobals(): void {
+  if (globalsSet) return;
+  maplibregl.setWorkerUrl(workerUrl);
+  maplibregl.addProtocol('pmtiles', new Protocol().tile);
+  globalsSet = true;
+}
+
+/** World view on the globe: the whole disc fits the shorter side of the map area. */
+export function worldZoom(width: number, height: number): number {
+  const side = Math.max(1, Math.min(width, height));
+  return Math.min(2, Math.max(0, Math.log2((side * 0.9 * Math.PI) / 512)));
+}
+export const WORLD_CENTER: [number, number] = [20, 30];
+
+declare global {
+  interface Window {
+    /** Read-only handle for browser tests (TESTING.md): queries and camera moves only. */
+    readonly __map?: maplibregl.Map;
+  }
+}
+
+/**
+ * Creates the map once in `container` and removes it on unmount. It returns the map only after the
+ * style has loaded, so every hook that receives it can add sources, layers and filters at once. Map
+ * events, sources and layers belong to those hooks (`usePolities`, and later #11, #12, #13, #15).
+ */
+export function useMapInstance(container: RefObject<HTMLDivElement | null>, title: string): maplibregl.Map | null {
+  const [loaded, setLoaded] = useState<maplibregl.Map | null>(null);
+  // Seeds MapLibre's canvas label; `useCanvasTitle` keeps it current.
+  const initialTitle = useRef(title);
+
+  useEffect(() => {
+    const el = container.current;
+    if (!el) return;
+    setGlobals();
+    const map = new maplibregl.Map({
+      container: el,
+      style: baseStyle(LABEL_FONT_FACES),
+      center: WORLD_CENTER,
+      zoom: worldZoom(el.clientWidth, el.clientHeight),
+      attributionControl: false, // The app's own line credits the data (credits/MapAttribution.tsx).
+      maxPitch: 0,
+      renderWorldCopies: false,
+      locale: { 'Map.Title': initialTitle.current },
+    });
+    map.setMissingStyleImageResolver((id) => {
+      if (id === STIPPLE && !map.hasImage(STIPPLE)) map.addImage(STIPPLE, stipplePixels());
+    });
+    let live = true;
+    map.once('load', () => {
+      if (!live) return;
+      Object.defineProperty(window, '__map', { value: map, configurable: true, writable: false });
+      setLoaded(map);
+    });
+    return () => {
+      live = false;
+      if (window.__map === map) Reflect.deleteProperty(window, '__map');
+      map.remove();
+      setLoaded(null);
+    };
+  }, [container]);
+
+  return loaded;
+}
+
+/** Keeps the canvas's accessible name in the active language. */
+export function useCanvasTitle(map: maplibregl.Map | null, title: string): void {
+  useEffect(() => {
+    map?.getCanvas().setAttribute('aria-label', title);
+  }, [map, title]);
+}

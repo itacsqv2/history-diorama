@@ -1,0 +1,234 @@
+import { readFileSync } from 'node:fs';
+import { inflateRawSync } from 'node:zlib';
+import { expect, type Page, type TestInfo } from '@playwright/test';
+
+/**
+ * Browser-test helpers for the map (TESTING.md: tests read the map through `window.__map`, with
+ * read-only queries and camera moves only).
+ */
+
+type Feature = { properties: Record<string, unknown> };
+type MapHandle = {
+  getCenter(): { lng: number; lat: number };
+  getZoom(): number;
+  jumpTo(o: { center: [number, number]; zoom: number }): void;
+  loaded(): boolean;
+  areTilesLoaded(): boolean;
+  isStyleLoaded(): boolean;
+  getLayer(id: string): unknown;
+  getFilter(id: string): unknown;
+  queryRenderedFeatures(geometry?: unknown, o?: { layers: string[] }): Feature[];
+  project(ll: [number, number]): { x: number; y: number };
+  once(ev: string, cb: () => void): void;
+  triggerRepaint(): void;
+};
+
+export const FILL = 'polity-fill';
+export const AGG = 'polity-agg';
+export const LABEL = 'polity-label';
+
+/** Waits until the map exists, has loaded every tile it needs, and has drawn an idle frame. */
+export async function mapIdle(page: Page): Promise<void> {
+  await page.waitForFunction(() => !!window.__map, null, { timeout: 60_000 });
+  await page.waitForFunction(
+    () => {
+      const map = window.__map as unknown as MapHandle;
+      return map.loaded() && map.areTilesLoaded() && map.isStyleLoaded();
+    },
+    null,
+    { timeout: 60_000 },
+  );
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const map = window.__map as unknown as MapHandle;
+        map.once('idle', () => resolve());
+        map.triggerRepaint();
+      }),
+  );
+}
+
+/** Waits until the polity layers are filtered to `year` (the throttled filter has applied) and the map is idle. */
+export async function polityYear(page: Page, year: number): Promise<void> {
+  await page.waitForFunction(
+    (y) => {
+      const f = (window.__map as unknown as MapHandle).getFilter('polity-fill') as unknown[] | undefined;
+      return Array.isArray(f) && JSON.stringify(f[1]) === JSON.stringify(['<=', ['get', 'f'], y]);
+    },
+    year,
+    { timeout: 30_000 },
+  );
+  await mapIdle(page);
+}
+
+/**
+ * Waits until the polities drawn are those of `year`: the filter uses the last change year at or before
+ * it, never before its era's start (`app/src/map/timing.ts`), computed here from the served files.
+ */
+export async function politiesAt(page: Page, year: number): Promise<void> {
+  const years = (await (await page.request.get('/data/polities.changes.json')).json()) as number[];
+  const index = (await (await page.request.get('/data/polities/index.json')).json()) as { eras: { start: number; end: number }[] };
+  const era = index.eras.find((e) => e.start <= year && year < e.end);
+  if (!era) throw new Error(`no era holds ${year}`);
+  const key = years.filter((y) => y <= year).at(-1) ?? year;
+  await polityYear(page, Math.max(key, era.start));
+}
+
+export async function jump(page: Page, center: [number, number], zoom: number): Promise<void> {
+  await page.evaluate(([c, z]) => (window.__map as unknown as MapHandle).jumpTo({ center: c as [number, number], zoom: z as number }), [center, zoom] as const);
+  await mapIdle(page);
+}
+
+export async function camera(page: Page): Promise<{ lng: number; lat: number; zoom: number }> {
+  return page.evaluate(() => {
+    const map = window.__map as unknown as MapHandle;
+    return { ...map.getCenter(), zoom: map.getZoom() };
+  });
+}
+
+/** Distinct `properties[key]` of the features drawn on `layers`, optionally inside a lng/lat box. */
+export async function rendered(page: Page, layers: string[], key: string, box?: Box): Promise<string[]> {
+  return page.evaluate(
+    ([ls, k, b]) => {
+      const map = window.__map as unknown as MapHandle;
+      let geometry: unknown;
+      if (b) {
+        const corners = [
+          [b.w, b.s],
+          [b.w, b.n],
+          [b.e, b.s],
+          [b.e, b.n],
+        ].map((c) => map.project(c as [number, number]));
+        const xs = corners.map((p) => p.x);
+        const ys = corners.map((p) => p.y);
+        geometry = [
+          [Math.min(...xs), Math.min(...ys)],
+          [Math.max(...xs), Math.max(...ys)],
+        ];
+      }
+      const features = geometry ? map.queryRenderedFeatures(geometry, { layers: ls }) : map.queryRenderedFeatures(undefined, { layers: ls });
+      return [...new Set(features.map((f) => String(f.properties[k])))].sort();
+    },
+    [layers, key, box ?? null] as const,
+  );
+}
+
+/** Sets the date through the timeline's date field, as a reader would. */
+export async function setDate(page: Page, text: string): Promise<void> {
+  await page.getByTestId('timeline-date').click();
+  const input = page.getByTestId('timeline-date-input');
+  await input.fill(text);
+  await input.press('Enter');
+  await expect(page.getByTestId('timeline-date')).toHaveText(text);
+}
+
+export function shot(page: Page, info: TestInfo, name: string) {
+  return page.screenshot({ path: `test-results/shots/${name}-${info.project.name}.png` });
+}
+
+export function pageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return errors;
+}
+
+// --- The raw Cliopatria fixture, read independently of the pipeline and the tiles ------------------
+
+export interface Box {
+  w: number;
+  s: number;
+  e: number;
+  n: number;
+}
+
+type Ring = [number, number][];
+interface RawRow {
+  rk: string;
+  agg: boolean;
+  from: number;
+  to: number;
+  polygons: Ring[][];
+}
+
+/** The one member of a zip archive with stored sizes (Python's `zipfile.writestr`, deflate or stored). */
+function unzipOnly(path: string): Buffer {
+  const zip = readFileSync(path);
+  expect(zip.readUInt32LE(0)).toBe(0x04034b50);
+  const method = zip.readUInt16LE(8);
+  const size = zip.readUInt32LE(18);
+  const start = 30 + zip.readUInt16LE(26) + zip.readUInt16LE(28);
+  expect(size).toBeGreaterThan(0);
+  const data = zip.subarray(start, start + size);
+  return method === 8 ? inflateRawSync(data) : Buffer.from(data);
+}
+
+let rawRows: RawRow[] | null = null;
+
+/**
+ * The committed Cliopatria fixture rows (`fixtures/raw/cliopatria/cliopatria.geojson.zip`). The row key is
+ * `Name|FromYear|ToYear` with the name in NFC, as the tiles' `rk` property (design 3.6).
+ */
+export function cliopatriaRows(): RawRow[] {
+  if (rawRows) return rawRows;
+  const doc = JSON.parse(unzipOnly('fixtures/raw/cliopatria/cliopatria.geojson.zip').toString('utf-8')) as {
+    features: { properties: { Name: string; FromYear: number; ToYear: number }; geometry: { type: string; coordinates: unknown } }[];
+  };
+  rawRows = doc.features.map(({ properties: p, geometry: g }) => {
+    const name = p.Name.normalize('NFC');
+    return {
+      rk: `${name}|${p.FromYear}|${p.ToYear}`,
+      agg: name.startsWith('(') && name.endsWith(')'),
+      from: p.FromYear,
+      to: p.ToYear,
+      polygons: (g.type === 'Polygon' ? [g.coordinates] : g.coordinates) as Ring[][],
+    };
+  });
+  return rawRows;
+}
+
+function inRing([x, y]: [number, number], ring: Ring): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function crosses(a: [number, number], b: [number, number], c: [number, number], d: [number, number]): boolean {
+  const o = (p: [number, number], q: [number, number], r: [number, number]) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
+}
+
+/** True when a polygon (outer ring plus holes) and the box share any area or boundary. */
+function intersects(polygon: Ring[], b: Box): boolean {
+  const corners: [number, number][] = [
+    [b.w, b.s],
+    [b.e, b.s],
+    [b.e, b.n],
+    [b.w, b.n],
+  ];
+  const inBox = ([x, y]: [number, number]) => x >= b.w && x <= b.e && y >= b.s && y <= b.n;
+  for (const ring of polygon) {
+    if (ring.some(inBox)) return true;
+    for (let i = 0; i + 1 < ring.length; i++) {
+      for (let k = 0; k < 4; k++) if (crosses(ring[i], ring[i + 1], corners[k], corners[(k + 1) % 4])) return true;
+    }
+  }
+  // The box lies wholly inside the polygon: inside the outer ring and in no hole.
+  const [outer, ...holes] = polygon;
+  return inRing(corners[0], outer) && !holes.some((h) => inRing(corners[0], h));
+}
+
+/** Row keys of fixture rows valid in `year` (Cliopatria years are inclusive) whose geometry meets the box. */
+export function rowsIn(year: number, box: Box): string[] {
+  return cliopatriaRows()
+    .filter((r) => r.from <= year && year <= r.to && r.polygons.some((p) => intersects(p, box)))
+    .map((r) => r.rk)
+    .sort();
+}
+
+export function grow(b: Box, d: number): Box {
+  return { w: b.w - d, s: b.s - d, e: b.e + d, n: b.n + d };
+}

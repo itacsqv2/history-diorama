@@ -10,4 +10,7 @@ const AXIS_END_YEAR = new Date().getUTCFullYear() + 1;
 export default defineConfig({
   plugins: [react()],
   define: { __AXIS_END_YEAR__: JSON.stringify(AXIS_END_YEAR) },
+  // The lazy map chunk (MapLibre) is about 1.1 MB minified by design; the initial JS has its own
+  // gzipped budget, checked by scripts/check-initial-js.mjs (design 3.9).
+  build: { chunkSizeWarningLimit: 1200 },
 });

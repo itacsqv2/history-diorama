@@ -156,6 +156,8 @@ test('in deep time a narrow window widens, and dragging changes the readout (rev
 
 test('play moves 1/12 of the window per second', async ({ page }) => {
   await page.goto('/#lang=en&t=1500&s=120');
+  // The map's first load (software WebGL in this project) would compete for the main thread.
+  await page.waitForFunction(() => (window as unknown as { __map?: { loaded(): boolean } }).__map?.loaded() === true, null, { timeout: 60_000 });
   await page.getByRole('button', { name: en['timeline.play'] }).click();
   const start = await valueNow(page);
   const t0 = Date.now();
@@ -327,3 +329,36 @@ test.describe('missing or broken changes.json', () => {
     });
   }
 });
+
+test('the real fixture build serves changes.json and the axis draws its red ticks for 1400-1600', async ({ page }, info) => {
+  // No route: the file comes from `npm run data:fixtures` through the production build.
+  const response = page.waitForResponse((r) => r.url().endsWith('/data/polities.changes.json'));
+  await page.goto('/#t=1500&s=200&lang=en');
+  expect((await response).status()).toBe(200);
+  const years = (await (await response).json()) as number[];
+  const inWindow = years.filter((y) => y >= 1400 && y <= 1600);
+  expect(inWindow.length).toBeGreaterThan(10);
+  const ticks = page.getByTestId('timeline-changes').locator('line');
+  // One tick per pixel at most, so the count is at most the years in the window.
+  await expect.poll(() => ticks.count()).toBeGreaterThan(10);
+  expect(await ticks.count()).toBeLessThanOrEqual(inWindow.length);
+  await expect(ticks.first()).toHaveCSS('stroke', 'rgb(180, 71, 47)');
+  await page.getByTestId('timeline-area').screenshot({ path: `test-results/shots/timeline-changes-1400-1600-real-build-${info.project.name}.png` });
+});
+
+for (const lang of ['en', 'it'] as const) {
+  test(`every era band has an accessible name, including the narrow Paleozoic and Mesozoic band (${lang})`, async ({ page }) => {
+    const c = catalogues[lang];
+    await page.goto(`/#lang=${lang}`);
+    const overview = page.getByRole('group', { name: c['timeline.eras'] });
+    for (const era of ['cosmos', 'precambrian', 'paleoMesozoic', 'cenozoic', 'prehistory', 'history']) {
+      await expect(overview.getByRole('button', { name: c[`era.${era}`], exact: true })).toBeVisible();
+    }
+    // The visible name stays when the band is wide enough for it, and is never a different text.
+    const band = page.getByTestId('era-paleoMesozoic');
+    const text = (await band.innerText()).trim();
+    expect(['', c['era.paleoMesozoic'].toUpperCase()]).toContain(text.toUpperCase());
+    const width = (await band.boundingBox())!.width;
+    if (width >= c['era.paleoMesozoic'].length * 6 + 10) expect(text).not.toBe('');
+  });
+}

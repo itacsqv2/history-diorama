@@ -4,12 +4,13 @@ import { MapAttribution } from '../credits/MapAttribution';
 import { useI18n } from '../i18n/I18n';
 import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
+import { MapArea } from '../map/MapArea';
 import { LanguageSwitch } from './LanguageSwitch';
 
 /**
  * The page frame (design 2, 3.8): a full-screen map area, a floating top bar, the side panel
- * (a bottom sheet on phones) and the timeline. The map and panel content arrive with later
- * tasks. The date and window live here so that later views can read them.
+ * (a bottom sheet on phones) and the timeline. The panel content arrives with later tasks. The date
+ * and window live here, so the map and later views read them.
  */
 export function Shell() {
   const { t } = useI18n();
@@ -20,7 +21,9 @@ export function Shell() {
 
   return (
     <div className="app">
-      <main className="map" aria-label={t('map.label')} data-testid="map-area" />
+      <main className="map" aria-label={t('map.label')} data-testid="map-area">
+        <MapArea view={time.view} />
+      </main>
       <MapAttribution onOpen={() => setCreditsOpen(true)} />
 
       <header className="topbar">
