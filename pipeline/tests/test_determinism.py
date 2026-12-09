@@ -41,6 +41,8 @@ def test_two_fixture_builds_with_different_hash_seeds_give_identical_outputs(tmp
     assert a.keys() == b.keys()
     tiles = [name for name in a if name.endswith(".pmtiles")]
     assert len(tiles) >= 2 and any(name.endswith(".labels.json") for name in a) and "polities.changes.json" in a
+    # Colour slots (design 3.6) are part of both comparisons: every label and tile row carries `c`.
+    assert b'"c":' in a["polities/era_1000_1500.labels.json"]
     for name in a:
         if name.endswith(".pmtiles"):
             assert decoded(tmp_path / "out-1" / name) == decoded(tmp_path / "out-2" / name), name
@@ -77,3 +79,7 @@ def test_the_decoded_comparison_sees_a_one_property_change(tmp_path):
                *copies[1:]]
     era.write_tiles(tmp_path / "c.pmtiles", changed)
     assert decoded(tmp_path / "c.pmtiles") != a
+    recoloured = [(dataclasses.replace(copies[0][0], colour=copies[0][0].colour + 1), copies[0][1], copies[0][2]),
+                  *copies[1:]]
+    era.write_tiles(tmp_path / "d.pmtiles", recoloured)
+    assert decoded(tmp_path / "d.pmtiles") != a
