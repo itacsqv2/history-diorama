@@ -153,9 +153,11 @@ These entities are TypeScript types and JSON Schemas in `packages/schema`. The p
 - `HistoricalPlace`: `id`, names, point, `interval?` of existence (many places have no inception date), `placeType`, `eventIds[]`.
 - `HistoricalPerson`: `id`, names, birth and death as dated values, places.
 - `KnowledgeDomain`: the fixed list of domains and subdomains used for balance.
-- `Source`: `id`, title, URL (https only), licence (SPDX), attribution text, `modified` note, retrieved date, dataset version or snapshot ID.
+- `Source`: `id`, title, URL (https only), licence (SPDX), attribution text, `citation?` (the citation the source asks for, such as a paper), `modified` note, retrieved date, dataset version or snapshot ID.
 - `MediaAsset`: file, thumbnail path, licence, author, attribution, source page.
 - `HistoricalRelationship`: `fromId`, `toId`, `type` (`located-at`, `created-by`, `participant`, `successor-of`, `part-of`), `interval?`.
+
+**Schema version.** Every published file is an envelope `{ schemaVersion, kind, records }`, and `schemaVersion` is 1. A new optional field is additive and keeps the version. This holds because the schemas are closed (`additionalProperties: false`): an older validator would reject the new field, so the validator and the data always ship together, and the app does not validate at runtime. A removed field, a renamed field, a field that becomes required, a field whose type or meaning changes, or a tightened constraint (a new pattern, a narrower enum, a larger minimum) is breaking, and raises `schemaVersion` by one.
 
 **Open intervals.** Every `interval` and `validity` is half-open `[start, end)`. `start` is required. `end` is optional: a missing `end` means "ongoing as of the snapshot" and counts as +∞ wherever intervals are compared (`intervalsIntersect` in `packages/schema`, `intervals_intersect` in the pipeline, and the validation checks). A missing `end` is never filled with a sentinel year. The `Interval` type of `packages/time` keeps a required `end`; `toTimeInterval` converts with +∞.
 
@@ -540,3 +542,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.5
 
 - Snapshot task (#4): the archive, release and lock format; offline builds; the fixture cut and its format, because plain GeoJSON of the 1400 to 1600 polities exceeds the 5 MB cap; the PMTiles comparison confirmed (3.5); the sentence in 3.10 that defines when the earliest-edition label fallback applies.
+
+### Revision 3.6
+
+- Source citation task (#29): `Source` gains an optional `citation`, filled for Cliopatria; 3.3 states which schema changes raise `schemaVersion`.

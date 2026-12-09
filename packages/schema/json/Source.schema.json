@@ -34,6 +34,10 @@
       "type": "string",
       "minLength": 1
     },
+    "citation": {
+      "type": "string",
+      "minLength": 1
+    },
     "modified": {
       "type": "string",
       "minLength": 1

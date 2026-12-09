@@ -140,6 +140,6 @@ def test_a_new_snapshot_notice_carries_the_citation(lock):
     entries = [source_entry(e["id"], e["retrieved"], e["files"], e.get("version")) for e in lock["sources"]]
     entry = next(e for e in entries if e["id"] == "src:cliopatria")
     assert entry["citation"] == CITATION
-    assert "citation" not in source_record(entry)
+    assert source_record(entry)["citation"] == CITATION  # issue #29: the Source record carries it
     assert f"- Citation: {CITATION}" in notice_text(entries, "Sources")
     assert release_notes(entries, lock["snapshot"]).count("- Citation: ") == 1
