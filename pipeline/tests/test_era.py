@@ -253,8 +253,9 @@ def test_every_copy_of_a_polity_carries_its_one_slot_in_tiles_and_labels(out, in
 
 
 def test_tile_rows_validate_as_temporal_geometry_records(out, index):
-    """Tiles carry every `TemporalGeometry` field but `resolution` and `license`: the record takes the
-    source's licence, and `resolution` 0 because the tiles keep the source geometry (design 3.3)."""
+    """Tile rows are a projection of `TemporalGeometry` (design 3.3) without `resolution` or `license`.
+    The record takes the source's licence and a placeholder `resolution` of 0: tile geometry is snapped
+    to the grid and simplified below zoom 7, so it has no single tolerance. This checks the other fields."""
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]
     licence = next(r["license"] for r in sources if r["id"] == era.SOURCE_ID)
     checked = 0

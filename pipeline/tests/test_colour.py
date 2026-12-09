@@ -80,6 +80,25 @@ def test_rows_that_touch_but_never_coexist_are_not_neighbours():
     assert colour.assign(rows).slots == {"test:a": 0, "test:b": 0}
 
 
+def test_rows_that_share_one_year_are_neighbours():
+    # [1400, 1451) and [1450, 1500) both hold 1450.
+    rows = [row("A", 1400, 1451, square(0)), row("B", 1450, 1500, square(1))]
+    assert colour.touching_rows(rows) == [(0, 1)]
+    assert colour.assign(rows).slots == {"test:a": 0, "test:b": 1}
+
+
+def test_touching_rows_matches_a_brute_force_check_on_real_rows(fixture_rows):
+    """An O(n²) oracle on 200 real rows, so AC-17 does not rest only on the pairs `touching_rows` finds."""
+    rows = [r for r in fixture_rows if 1440 <= r.f < 1520][:200]
+    assert len(rows) == 200
+    expected = sorted(
+        (i, j) for i in range(len(rows)) for j in range(i + 1, len(rows))
+        if not rows[i].agg and not rows[j].agg and rows[i].entity != rows[j].entity
+        and rows[i].f < rows[j].t and rows[j].f < rows[i].t
+        and shapely.distance(rows[i].geometry, rows[j].geometry) <= colour.TOUCH_DEGREES)
+    assert len(expected) > 50
+    assert colour.touching_rows(rows) == expected
+
 def test_rows_far_apart_are_not_neighbours_and_a_hand_drawn_sliver_still_touches():
     far = [row("A", 1400, 1500, square(0)), row("B", 1400, 1500, square(5))]
     assert colour.touching_rows(far) == []
