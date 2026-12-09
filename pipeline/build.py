@@ -22,7 +22,7 @@ from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
 from pipeline.fetch.sources import (
     FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file, natural_earth_file,
-    read_fixtures_lock, read_geojson, read_lock, source_record, verify_files,
+    read_fixtures_lock, read_geojson, read_lock, source_record, verify_files, with_citations,
 )
 from pipeline.schema import validate_document
 
@@ -50,7 +50,10 @@ def basemap_layer(path: Path) -> list[dict]:
 
 
 def sources_document(entries: list[dict]) -> dict:
-    doc = {"schemaVersion": 1, "kind": "Source", "records": sorted((source_record(e) for e in entries), key=lambda r: r["id"])}
+    """`sources.json`: one `Source` record per lock entry. A source's `citation` comes from `SOURCES` when
+    the entry has none, because the 2026-12-09 lock predates the field (issue #29)."""
+    records = sorted((source_record(e) for e in with_citations(entries)), key=lambda r: r["id"])
+    doc = {"schemaVersion": 1, "kind": "Source", "records": records}
     errors = validate_document(doc)
     if errors:
         raise BuildError(f"sources.json is invalid: {errors}")
