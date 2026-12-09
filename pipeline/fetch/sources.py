@@ -80,7 +80,7 @@ LICENSE_NAMES = {
 WIKIPEDIA_REVISIONS_ORIGIN = (
     "wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's "
     "MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)")
-RECORD_FIELDS = ("id", "title", "url", "license", "attribution", "modified", "retrieved", "version")
+RECORD_FIELDS = ("id", "title", "url", "license", "attribution", "citation", "modified", "retrieved", "version")
 
 
 class LockError(Exception):
@@ -207,7 +207,7 @@ def with_citations(entries: list[dict]) -> list[dict]:
     """The entries, each with its source's `citation` when the entry has none.
 
     Entries written by a refresh already carry it. The 2026-12-09 lock predates the field, and its
-    archived notice must not change, so only the release notes fill it in.
+    archived notice must not change, so only the release notes and `sources.json` fill it in.
     """
     return [{"citation": SOURCES[e["id"]]["citation"], **e} if "citation" in SOURCES[e["id"]] else e for e in entries]
 

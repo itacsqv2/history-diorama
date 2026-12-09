@@ -233,6 +233,8 @@ export const SourceSchema = record('Source', {
   url,
   license,
   attribution: text,
+  /** The citation the source asks for, for example a paper. Optional: most sources ask for none (issue #29). */
+  citation: text,
   /** How DIORAMA altered the data (repaired, simplified, clipped, reprojected), design 3.4. */
   modified: text,
   retrieved: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
