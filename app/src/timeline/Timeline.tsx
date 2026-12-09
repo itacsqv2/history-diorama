@@ -1,0 +1,337 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { select } from 'd3-selection';
+import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom';
+import { format, PRECISION } from '@diorama/time';
+import { useI18n } from '../i18n/I18n';
+import { changesInWindow, loadChangeYears } from './changes';
+import { DateField } from './DateField';
+import {
+  detailScale,
+  detailTicks,
+  displayPrecision,
+  eraTarget,
+  ERAS,
+  focusOf,
+  overviewBands,
+  overviewSpan,
+  overviewT,
+  overviewX,
+  PLAY_FRACTION_PER_SECOND,
+  resolutionOf,
+  TIMELINE_END,
+  TIMELINE_START,
+  windowOf,
+  type Era,
+} from './scale';
+import type { TimeControls } from './useTimeView';
+
+/** Keyboard steps: arrows move 1/50 of the window, Page keys 1/5; + and - zoom by 1.5. */
+const ARROW_STEP = 1 / 50;
+const PAGE_STEP = 1 / 5;
+const ZOOM_FACTOR = 1.5;
+/** Detail axis height in px, and the space each tick label needs. */
+const AXIS_H = 52;
+const TICK_PX = 150;
+/** Approximate width of one era-name character (9 px uppercase with letter spacing, rounded down). */
+const ERA_CHAR_PX = 6;
+
+/** Change years load once per page; a failure resolves to no years. */
+let changeYears: Promise<readonly number[]> | null = null;
+
+function useChangeYears(): readonly number[] {
+  const [years, setYears] = useState<readonly number[]>([]);
+  useEffect(() => {
+    let live = true;
+    (changeYears ??= loadChangeYears()).then((y) => live && setYears(y));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return years;
+}
+
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+/**
+ * The always-visible timeline (design 2, "Timeline"): the date, an overview of 13.8 billion
+ * years with era bands, and a detail axis with a fixed needle. It changes only the date and
+ * the window, through `setT` and `setSpan` (INV-1).
+ */
+export function Timeline({ view, setT, setSpan }: TimeControls) {
+  const { lang, t: msg } = useI18n();
+  const { t, span } = view;
+  const [playing, setPlaying] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [axisRef, width] = useWidth<HTMLDivElement>();
+  const [overviewRef, overviewWidth] = useWidth<HTMLDivElement>();
+  const dateButton = useRef<HTMLButtonElement>(null);
+  const keysId = useId();
+  const dateHintId = useId();
+  const years = useChangeYears();
+
+  // Latest values for gesture and animation handlers, written after render.
+  const live = useRef({ view, setT, setSpan });
+  useLayoutEffect(() => {
+    live.current = { view, setT, setSpan };
+  });
+
+  const precision = displayPrecision(span);
+  const dateText = format(t, precision, lang);
+
+  // Play: the needle advances 1/12 of the window per second and stops at the end of the axis.
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const { view: v, setT: move } = live.current;
+      const next = v.t + v.span * PLAY_FRACTION_PER_SECOND * ((now - last) / 1000);
+      last = now;
+      move(next);
+      if (next >= TIMELINE_END) setPlaying(false);
+      else frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+
+  // Drag, wheel and pinch through d3-zoom. The needle is fixed, so a zoom changes only the
+  // window and a drag only the date; d3's own transform is a delta source, reset after each gesture.
+  useEffect(() => {
+    const el = axisRef.current;
+    if (!el) return;
+    let last: ZoomTransform = zoomIdentity;
+    let resetting = false;
+    const behaviour = zoom<HTMLDivElement, unknown>()
+      .on('start', () => {
+        if (!resetting) setPlaying(false);
+      })
+      .on('zoom', (event: { transform: ZoomTransform }) => {
+        if (resetting) return;
+        const next = event.transform;
+        const { view: v, setT: move, setSpan: resize } = live.current;
+        if (next.k !== last.k) resize(v.span * (last.k / next.k));
+        else if (next.x !== last.x) move(v.t - ((next.x - last.x) / Math.max(1, el.clientWidth)) * v.span);
+        last = next;
+      })
+      .on('end', () => {
+        // The reset is itself a zoom gesture with its own start, zoom and end events.
+        if (resetting) return;
+        resetting = true;
+        behaviour.transform(select(el), zoomIdentity);
+        resetting = false;
+        last = zoomIdentity;
+      });
+    const selection = select(el).call(behaviour).on('dblclick.zoom', null);
+    return () => {
+      selection.on('.zoom', null);
+    };
+  }, [axisRef]);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const step = (fraction: number) => setT(t + span * fraction);
+    switch (e.key) {
+      case 'ArrowRight':
+      case 'ArrowUp':
+        step(ARROW_STEP);
+        break;
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        step(-ARROW_STEP);
+        break;
+      case 'PageUp':
+        step(PAGE_STEP);
+        break;
+      case 'PageDown':
+        step(-PAGE_STEP);
+        break;
+      case 'Home':
+        setT(TIMELINE_START);
+        break;
+      case 'End':
+        setT(TIMELINE_END);
+        break;
+      case '+':
+      case '=':
+        setSpan(span / ZOOM_FACTOR);
+        break;
+      case '-':
+      case '_':
+        setSpan(span * ZOOM_FACTOR);
+        break;
+      case ' ':
+        setPlaying((p) => !p);
+        return e.preventDefault();
+      default:
+        return;
+    }
+    e.preventDefault();
+    setPlaying(false);
+  };
+
+  const jumpTo = (target: number) => {
+    setPlaying(false);
+    setT(target);
+    setSpan(overviewSpan(target));
+  };
+
+  const onEraClick = (era: Era) => (e: MouseEvent) => {
+    // A pointer click jumps to the point clicked; a keyboard press (detail 0) to the band's middle.
+    if (e.detail === 0 || !overviewRef.current) return jumpTo(eraTarget(era));
+    const box = overviewRef.current.getBoundingClientRect();
+    jumpTo(overviewT(e.clientX - box.left, box.width));
+  };
+
+  const axis = useMemo(() => {
+    if (width <= 0) return { ticks: [], changes: [], focusX: 0, focusW: 0 };
+    const x = detailScale(t, span, width);
+    const { start, end } = windowOf(t, span);
+    const ticks = detailTicks(t, span, width / TICK_PX).map((tick) => ({
+      value: tick.value,
+      x: x(tick.value),
+      label: format(tick.value, tick.precision, lang),
+    }));
+    // One red tick per pixel at most.
+    const seen = new Set<number>();
+    const changes: number[] = [];
+    for (const year of changesInWindow(years, start, end)) {
+      const px = Math.round(x(year));
+      if (seen.has(px)) continue;
+      seen.add(px);
+      changes.push(px);
+    }
+    const focus = focusOf(t, span);
+    return { ticks, changes, focusX: x(focus.start), focusW: x(focus.end) - x(focus.start) };
+  }, [t, span, width, years, lang]);
+
+  const { start, end } = windowOf(t, span);
+  const bracketL = overviewX(start, overviewWidth);
+  const bracketR = overviewX(end, overviewWidth);
+  const needleX = overviewX(t, overviewWidth);
+  const bands = overviewBands(overviewWidth);
+
+  return (
+    <div className="tl" data-testid="timeline">
+      <div className="tl-head">
+        <button
+          type="button"
+          className="tl-play"
+          aria-label={playing ? msg('timeline.pause') : msg('timeline.play')}
+          data-testid="timeline-play"
+          onClick={() => setPlaying((p) => !p)}
+        >
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+            {playing ? <path d="M2 1h3v10H2zM7 1h3v10H7z" /> : <path d="M2 1l9 5-9 5z" />}
+          </svg>
+        </button>
+        {editing ? (
+          <DateField
+            initial={format(t, Math.max(precision, PRECISION.year), lang)}
+            onDone={(value) => {
+              setEditing(false);
+              if (value !== null) {
+                setPlaying(false);
+                setT(value);
+              }
+              requestAnimationFrame(() => dateButton.current?.focus());
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            ref={dateButton}
+            className="tl-date"
+            title={msg('timeline.dateHint')}
+            aria-describedby={dateHintId}
+            data-testid="timeline-date"
+            onClick={() => setEditing(true)}
+          >
+            {dateText}
+          </button>
+        )}
+        <span id={dateHintId} className="visually-hidden">
+          {msg('timeline.dateHint')}
+        </span>
+        <span className="tl-res" data-testid="timeline-resolution">
+          {msg(`timeline.res.${resolutionOf(span)}`)}
+        </span>
+      </div>
+
+      <div className="tl-overview" ref={overviewRef} role="group" aria-label={msg('timeline.eras')} data-testid="timeline-overview">
+        {ERAS.map((era) => {
+          const { left, right } = bands[era];
+          const name = msg(`era.${era}`);
+          // A band too narrow for its name shows none; the name stays its accessible label.
+          const fits = right - left >= name.length * ERA_CHAR_PX + 10;
+          return (
+            <button
+              key={era}
+              type="button"
+              className={`tl-era tl-era-${era}`}
+              style={{ left, width: Math.max(0, right - left) }}
+              aria-label={name}
+              data-testid={`era-${era}`}
+              onClick={onEraClick(era)}
+            >
+              {fits ? name : null}
+            </button>
+          );
+        })}
+        <div className="tl-bracket" style={{ left: bracketL, width: Math.max(2, bracketR - bracketL) }} aria-hidden="true" />
+        <div className="tl-overview-needle" style={{ left: needleX }} aria-hidden="true" />
+      </div>
+
+      <div
+        ref={axisRef}
+        className="tl-axis"
+        role="slider"
+        tabIndex={0}
+        aria-label={msg('timeline.slider')}
+        aria-describedby={keysId}
+        aria-orientation="horizontal"
+        aria-valuemin={TIMELINE_START}
+        aria-valuemax={TIMELINE_END}
+        aria-valuenow={t}
+        aria-valuetext={dateText}
+        data-testid="timeline-axis"
+        onKeyDown={onKeyDown}
+      >
+        <span id={keysId} className="visually-hidden">
+          {msg('timeline.keys')}
+        </span>
+        <svg width={width} height={AXIS_H} aria-hidden="true">
+          <rect className="tl-axis-bg" x={0} y={0} width={width} height={AXIS_H} />
+          {/* Event density strip: drawn empty until M2 fills it from the histogram. */}
+          <g className="tl-density" data-testid="timeline-density" />
+          <rect className="tl-focus" x={axis.focusX} y={0} width={axis.focusW} height={AXIS_H} data-testid="timeline-focus" />
+          <g data-testid="timeline-changes">
+            {axis.changes.map((px) => (
+              <line key={px} className="tl-change" x1={px} x2={px} y1={24} y2={34} />
+            ))}
+          </g>
+          {axis.ticks.map((tick) => (
+            <g key={tick.value} transform={`translate(${tick.x},0)`}>
+              <line className="tl-tick" y1={36} y2={AXIS_H} />
+              <text className="tl-tick-label" x={4} y={AXIS_H - 6}>
+                {tick.label}
+              </text>
+            </g>
+          ))}
+          <line className="tl-needle" x1={width / 2} x2={width / 2} y1={0} y2={AXIS_H} />
+        </svg>
+      </div>
+    </div>
+  );
+}
