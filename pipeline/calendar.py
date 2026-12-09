@@ -144,6 +144,14 @@ def _cut(year: int, month: int, day: int, precision: int) -> tuple[int | None, i
     return (month if precision >= MONTH_PRECISION else None), (day if precision >= DAY_PRECISION else None)
 
 
+def _check_kept(year: int, month: int | None, day: int | None) -> None:
+    """Rejects an impossible month or day among the parts the precision keeps (month 00 or 13, day 30 Feb)."""
+    if day is not None:
+        _check(year, month, day)
+    elif month is not None:
+        _check(year, month, 1)
+
+
 def _parse_time(time: str) -> tuple[int, int, int]:
     m = _TIME.match(time)
     if not m:
@@ -165,8 +173,7 @@ def from_query_service(time_value: str, precision: int, calendar_model: str) -> 
     note = _note(calendar_model)
     year, month, day = _parse_time(time_value)
     month, day = _cut(year, month, day, precision)
-    if day is not None:
-        _check(year, month, day)
+    _check_kept(year, month, day)
     return SourceDate(year, month, day, precision, note)
 
 
@@ -182,8 +189,8 @@ def from_entity_json(value: dict) -> SourceDate:
     month, day = _cut(year, month, day, precision)
     if calendar_model == JULIAN and day is not None:
         year, month, day = julian_to_gregorian(year, month, day)
-    elif day is not None:
-        _check(year, month, day)
+    else:
+        _check_kept(year, month, day)
     return SourceDate(year, month, day, precision, note)
 
 
@@ -194,10 +201,7 @@ def from_noaa(year: int, month: int | None = None, day: int | None = None) -> So
         raise ValueError(f"NOAA year {year!r} is not a verified CE year")
     if day is not None and month is None:
         raise ValueError(f"NOAA date {year}-?-{day} has a day without a month")
-    if day is not None:
-        _check(year, month, day)
-    elif month is not None:
-        _check(year, month, 1)
+    _check_kept(year, month, day)
     precision = DAY_PRECISION if day is not None else MONTH_PRECISION if month is not None else 9
     uncertainty = year_gap_days(year) / days_in_year(year) if year <= LAST_JULIAN_YEAR else None
     return SourceDate(year, month, day, precision, NOTE_UNSTATED, uncertainty)

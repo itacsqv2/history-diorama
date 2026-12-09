@@ -150,6 +150,12 @@ def cut(lock: dict, raw: Path, out: Path) -> dict:
         "sources": entries,
     }
     write_json(tmp / "fixtures.lock.json", fixtures_lock)
+    swap_in(tmp, out)
+    return fixtures_lock
+
+
+def swap_in(tmp: Path, out: Path) -> None:
+    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/`, within the 5 MB cap."""
     keep_calendar(out, tmp)
     total = sum(p.stat().st_size for p in tmp.rglob("*") if p.is_file())
     if total >= MAX_BYTES:
@@ -157,7 +163,6 @@ def cut(lock: dict, raw: Path, out: Path) -> dict:
         raise FetchError(f"fixtures total {total} bytes, over the {MAX_BYTES} byte cap (design 3.5)")
     shutil.rmtree(out, ignore_errors=True)
     tmp.replace(out)
-    return fixtures_lock
 
 
 def main(argv: list[str] | None = None) -> int:

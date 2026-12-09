@@ -5,8 +5,8 @@ import json
 import pytest
 
 from pipeline.fetch import wikidata
-from pipeline.fetch.cut_fixtures import CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, TO_YEAR_MIN, keep_calendar
-from pipeline.fetch.http import sha256_file
+from pipeline.fetch.cut_fixtures import CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, TO_YEAR_MIN, swap_in
+from pipeline.fetch.http import FetchError, sha256_file
 from pipeline.fetch.refresh import cliopatria_qids
 from pipeline.fetch.sources import (
     CLIOPATRIA_FILE, FIXTURES, LOCK, locked_files, read_fixtures_lock, read_geojson, read_lock, verify_files,
@@ -52,13 +52,33 @@ def test_calendar_fixtures_match_their_own_lock():
     assert any("public domain" in e["quote"] for e in noaa["licenseEvidence"])
 
 
-def test_a_new_cut_keeps_the_calendar_fixtures(tmp_path):
+def make_trees(tmp_path):
+    """An existing fixtures tree with calendar evidence and a stale file, and a new cut beside it."""
     out, tmp = tmp_path / "raw", tmp_path / "raw.part"
     (out / CALENDAR_DIR / "noaa").mkdir(parents=True)
-    (out / CALENDAR_DIR / "noaa" / "x.json").write_bytes(b"{}\n")
-    tmp.mkdir()
-    keep_calendar(out, tmp)
-    assert (tmp / CALENDAR_DIR / "noaa" / "x.json").read_bytes() == b"{}\n"
+    (out / CALENDAR_DIR / "noaa" / "x.json").write_bytes(b"{}\r\n")
+    (out / "stale.json").write_bytes(b"old")
+    (tmp / "wikidata").mkdir(parents=True)
+    (tmp / "wikidata" / "new.json").write_bytes(b"new")
+    return out, tmp
+
+
+def test_a_new_cut_replaces_the_tree_but_keeps_the_calendar_fixtures(tmp_path):
+    """The last step of `cut()`: the new tree replaces the old one, and `calendar/` survives byte for byte."""
+    out, tmp = make_trees(tmp_path)
+    swap_in(tmp, out)
+    assert not tmp.exists()
+    files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
+    assert files == ["calendar/noaa/x.json", "wikidata/new.json"]
+    assert (out / CALENDAR_DIR / "noaa" / "x.json").read_bytes() == b"{}\r\n"
+
+
+def test_a_cut_over_the_cap_counts_the_calendar_fixtures_and_leaves_the_tree(tmp_path, monkeypatch):
+    out, tmp = make_trees(tmp_path)
+    monkeypatch.setattr("pipeline.fetch.cut_fixtures.MAX_BYTES", 4)  # "new" is 3 bytes; calendar adds 4
+    with pytest.raises(FetchError):
+        swap_in(tmp, out)
+    assert (out / "stale.json").exists() and (out / CALENDAR_DIR / "noaa" / "x.json").exists()
 
 
 def test_fixtures_were_cut_from_the_locked_snapshot(flock):

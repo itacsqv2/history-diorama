@@ -139,6 +139,7 @@
           "where": "NCEI ISO metadata G012153, resourceConstraints. Its useConstraints give the citation and a no-warranty disclaimer, not a licence."
         }
       ],
+      "licenseNote": "US federal work, public domain in the US (PD-10-2-02 §4.a, 17 U.S.C. §105). Compiled from historical catalogues; the committed rows hold only factual fields, no source text. NOAA requests the citation above.",
       "licenseUrl": "https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf",
       "metadata": "https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc.mgg.hazards:G012153/xml",
       "retrieved": "2026-12-09",
