@@ -1,0 +1,141 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+
+type Lang = 'en' | 'it';
+type Catalogue = Record<string, string>;
+
+const catalogues: Record<Lang, Catalogue> = { en, it };
+
+/** Built catalogue chunks are `assets/en-<hash>.js` and `assets/it-<hash>.js`. */
+function catalogueRequests(page: Page): Set<Lang> {
+  const seen = new Set<Lang>();
+  page.on('request', (req) => {
+    const m = /\/assets\/(en|it)-[\w-]+\.js$/.exec(new URL(req.url()).pathname);
+    if (m) seen.add(m[1] as Lang);
+  });
+  return seen;
+}
+
+async function expectLanguage(page: Page, lang: Lang) {
+  const c = catalogues[lang];
+  await expect(page.locator('html')).toHaveAttribute('lang', lang);
+  await expect(page).toHaveTitle(c['app.name']);
+  await expect(page.getByRole('group', { name: c['lang.switch'] })).toBeVisible();
+  await expect(page.getByTestId(`lang-${lang}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('main', { name: c['map.label'] })).toBeVisible();
+  await expect(page.getByRole('region', { name: c['timeline.label'] })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: c['panel.handle'] })).toBeAttached();
+  await expect(page.getByRole('heading', { name: c['panel.here'], includeHidden: true })).toBeAttached();
+  await expect(page.getByRole('heading', { name: c['panel.meanwhile'], includeHidden: true })).toBeAttached();
+}
+
+/** PRD-PLT-04: no serious or critical axe violation on the frame. */
+async function expectNoSeriousA11yViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const serious = violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+  expect(serious).toEqual([]);
+}
+
+function shot(page: Page, info: TestInfo, name: string) {
+  return page.screenshot({ path: `test-results/shots/shell-${name}-${info.project.name}.png` });
+}
+
+test.describe('browser in Italian (AC-33)', () => {
+  test.use({ locale: 'it-IT' });
+
+  test('opens in Italian, writes lang to the hash and loads only the Italian catalogue', async ({ page }, info) => {
+    const loaded = catalogueRequests(page);
+    await page.goto('/');
+    await expectLanguage(page, 'it');
+    await expect(page).toHaveURL(/#lang=it$/);
+    expect([...loaded]).toEqual(['it']);
+    await expectNoSeriousA11yViolations(page);
+    await shot(page, info, 'it');
+  });
+
+  test('an unknown lang in the URL falls back to the browser', async ({ page }) => {
+    await page.goto('/#t=1500&lang=fr');
+    await expectLanguage(page, 'it');
+    await expect(page).toHaveURL(/#t=1500&lang=it$/);
+  });
+});
+
+test.describe('browser in English (AC-33)', () => {
+  test.use({ locale: 'en-US' });
+
+  test('opens in English and loads only the English catalogue', async ({ page }, info) => {
+    const loaded = catalogueRequests(page);
+    await page.goto('/');
+    await expectLanguage(page, 'en');
+    await expect(page).toHaveURL(/#lang=en$/);
+    expect([...loaded]).toEqual(['en']);
+    await expectNoSeriousA11yViolations(page);
+    await shot(page, info, 'en');
+  });
+
+  test('lang in the URL wins over the browser', async ({ page }) => {
+    await page.goto('/#lang=it');
+    await expectLanguage(page, 'it');
+  });
+
+  test('the switch changes language without a reload and keeps other hash keys', async ({ page }) => {
+    const loaded = catalogueRequests(page);
+    await page.goto('/#t=1500&lang=en&z=3');
+    await expectLanguage(page, 'en');
+    await page.evaluate(() => Object.assign(window, { __noReload: true }));
+
+    await page.getByTestId('lang-it').click();
+    await expectLanguage(page, 'it');
+    await expect(page).toHaveURL(/#t=1500&lang=it&z=3$/);
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
+    expect([...loaded].sort()).toEqual(['en', 'it']);
+
+    await page.getByTestId('lang-en').click();
+    await expectLanguage(page, 'en');
+    await expect(page).toHaveURL(/#t=1500&lang=en&z=3$/);
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
+  });
+
+  test('editing lang in the hash switches the language', async ({ page }) => {
+    await page.goto('/#lang=en');
+    await expectLanguage(page, 'en');
+    await page.evaluate(() => { window.location.hash = '#lang=it'; });
+    await expectLanguage(page, 'it');
+  });
+});
+
+test.describe('phone bottom sheet (design 2)', () => {
+  for (const lang of ['en', 'it'] as const) {
+    test(`has a labelled handle and keeps the timeline visible (${lang})`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'mobile', 'the bottom sheet is the phone layout');
+      const c = catalogues[lang];
+      await page.goto(`/#lang=${lang}`);
+      const handle = page.getByRole('button', { name: c['panel.handle'] });
+      const timeline = page.getByRole('region', { name: c['timeline.label'] });
+
+      await expect(handle).toBeVisible();
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByRole('heading', { name: c['panel.here'] })).toBeHidden();
+      await expect(timeline).toBeInViewport();
+
+      await handle.click();
+      await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('heading', { name: c['panel.here'] })).toBeVisible();
+      await expect(page.getByRole('heading', { name: c['panel.meanwhile'] })).toBeVisible();
+      await expect(timeline).toBeInViewport();
+      await expectNoSeriousA11yViolations(page);
+      await shot(page, info, `${lang}-sheet-open`);
+    });
+  }
+});
+
+test('on desktop the panel is open beside the map, with no sheet handle', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'desktop layout');
+  await page.goto('/#lang=en');
+  await expect(page.getByRole('heading', { name: catalogues.en['panel.here'] })).toBeVisible();
+  await expect(page.getByRole('button', { name: catalogues.en['panel.handle'] })).toBeHidden();
+});

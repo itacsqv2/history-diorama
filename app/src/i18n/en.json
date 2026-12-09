@@ -1,0 +1,12 @@
+{
+  "app.name": "DIORAMA",
+  "app.tagline": "The world map with a fourth dimension: time",
+  "lang.switch": "Language",
+  "lang.en": "English",
+  "lang.it": "Italiano",
+  "map.label": "Map",
+  "timeline.label": "Timeline",
+  "panel.handle": "Here & meanwhile",
+  "panel.here": "What is happening here",
+  "panel.meanwhile": "Meanwhile, around the world"
+}

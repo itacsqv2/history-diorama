@@ -1,10 +1,24 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource/cormorant-garamond/500.css';
+import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/600.css';
 import { App } from './App';
+import { loadCatalogue } from './i18n/catalogue';
+import { initialLang, writeLangToUrl } from './state/lang';
 import './styles.css';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// The URL wins; else the browser language (design 3.10). The choice is written back to the
+// hash at once, so a link copied from the address bar opens in the same language.
+const lang = initialLang(window.location.hash, navigator.language);
+writeLangToUrl(lang);
+document.documentElement.lang = lang;
+
+void loadCatalogue(lang).then((catalogue) => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App lang={lang} catalogue={catalogue} />
+    </StrictMode>,
+  );
+});

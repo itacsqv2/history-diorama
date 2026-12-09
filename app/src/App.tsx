@@ -1,12 +1,12 @@
-import { format, PRESENT, PRECISION } from '@diorama/time';
-import { t } from './messages';
+import type { Lang } from './state/lang';
+import type { Catalogue } from './i18n/catalogue';
+import { I18nProvider } from './i18n/I18n';
+import { Shell } from './shell/Shell';
 
-export function App() {
+export function App({ lang, catalogue }: { lang: Lang; catalogue: Catalogue }) {
   return (
-    <main className="shell">
-      <h1>{t('app.name')}</h1>
-      <p>{t('app.tagline')}</p>
-      <p data-testid="present">{t('app.today', { year: format(PRESENT, PRECISION.year, 'en') })}</p>
-    </main>
+    <I18nProvider initial={{ lang, catalogue }}>
+      <Shell />
+    </I18nProvider>
   );
 }
