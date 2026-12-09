@@ -211,15 +211,16 @@ Every CC BY source that DIORAMA alters (repaired geometry, simplification, clipp
 
 `pipeline/` is Python. Fetching and building are separate commands so that builds are reproducible (INV-8).
 
-- **`npm run data:refresh`** fetches every source into a new **snapshot**: a dated, checksummed archive of raw responses (SPARQL result files, downloads). Snapshots live outside git, as GitHub release assets on this repository. `data/sources.lock.json` names the snapshot ID, checksum, source URLs, versions and licences.
-- **`npm run data`** downloads the locked snapshot, verifies its checksum, and builds every artifact from it, offline. Two runs on the same lock produce the same outputs, compared as defined under Determinism below.
+- **`npm run data:refresh`** fetches every source into a new **snapshot**: a dated, checksummed archive of raw responses (SPARQL result files, downloads). Snapshots live outside git, as GitHub release assets on this repository. `data/sources.lock.json` names the snapshot ID, checksum, source URLs, versions and licences. The archive is `diorama-raw-<date>.tar.zst`, released under the tag `data-<date>` as a prerelease, and holds `LICENSES/ATTRIBUTION.md` with every source's licence, attribution and retrieval date. The refresh writes the lock last, so a failed fetch leaves the old lock in place; `--publish` uploads the archive and checks the uploaded bytes before writing it.
+- **`npm run data`** downloads the locked snapshot, verifies its checksum, checks every extracted file against the lock, and builds every artifact from it, offline: `pipeline/offline.py` blocks every non-loopback connection once the snapshot step ends. Two runs on the same lock produce the same outputs, compared as defined under Determinism below.
 - **`npm run verify`** (the local gate) needs neither command and no network. It runs on **committed fixtures**: raw source files cut from a snapshot and committed under `fixtures/raw/`. Verify first runs the pipeline over them offline, then runs every test on the output, so pipeline changes always reach the browser tests. A Wikidata edit never breaks a PR.
 - **Fixture contents:**
   - world polities valid in 1400 to 1600, which span the 1000–1500 and 1500–1800 era archives;
   - a world sample of about 3,000 events for 1400 to 1600 covering all ten regions, including every item named in the acceptance criteria;
   - the calendar items of AC-26;
   - the 200 Ma coastline sample.
-  - Polity fixtures are simplified to 0.01 degrees. Event fixtures are stored as raw rows grouped per item (one row per QID with its classes as a list), not as repeated SPARQL rows. All fixtures together stay under 5 MB, so verify stays fast and the repository small; if the cap is exceeded, the event sample shrinks, never the AC-named items. A separate unit fixture of real repeated SPARQL rows tests the step that merges rows and classes per item.
+  - Fixtures are cut by `python -m pipeline.fetch.cut_fixtures`, and `fixtures/raw/fixtures.lock.json` records the snapshot and each file's checksum.
+  - Polity fixtures are simplified to 0.01 degrees. Cliopatria is already coarse at that scale (0.01 degrees keeps 405,000 of 446,000 vertices), so the 1400 to 1600 polities measure 7.8 MB as plain GeoJSON. Geometry fixtures are therefore zipped, one feature per line inside, like Cliopatria's release file; Wikidata fixtures stay plain JSON, one item per line. Event fixtures are stored as raw rows grouped per item (one row per QID with its classes as a list), not as repeated SPARQL rows. All fixtures together stay under 5 MB, so verify stays fast and the repository small; if the cap is exceeded, the event sample shrinks, never the AC-named items. A separate unit fixture of real repeated SPARQL rows tests the step that merges rows and classes per item.
 - **Fixture versus full-build budgets.** Engine and initial JS budgets are enforced on fixtures. Scrub step and drag also run on fixtures, but only as regression checks, because simplified geometry is lighter than production. A fixture run fails if its p50 exceeds the baseline recorded in `fixtures/baseline.json` by more than 25%; the baseline is updated only in a PR that explains why. All border budgets (scrub step, drag, the 1800–2025 archive, the era crossing), first map and critical data are enforced on the full build at milestone close. AC-14 is proven by that run.
 
 Build stages:
@@ -238,7 +239,7 @@ Build stages:
    - the search index, the redirect map and attributions.
 8. **Report**: counts by region, domain and precision; dropped records with reasons; score distribution by region; balance checks.
 
-**Determinism.** Two builds from the same input are compared as follows: JSON outputs must be byte-identical (sorted keys and arrays); PMTiles are compared as decoded tile contents (feature properties and geometries per tile, sorted), not bytes, because GDAL may order features differently between runs. The first pipeline task confirms this comparison is stable.
+**Determinism.** Two builds from the same input are compared as follows: JSON outputs must be byte-identical (sorted keys and arrays); PMTiles are compared as decoded tile contents (feature properties and geometries per tile, sorted), not bytes, because GDAL may order features differently between runs. Issue #4 confirmed this comparison: `pipeline/tests/test_determinism.py` writes the fixture polities twice with GDAL's PMTiles driver and finds every decoded tile equal, and a one-property change unequal.
 
 **Detail shards.** Every entity, place, person and event has a detail record holding its full fields, relationships, and the IDs and chunk keys of its related events. Records are grouped into shards keyed by the first two hex characters of a hash of the ID: 256 files, each loaded on demand. Selection and URL restore load one shard, so a place's history across all eras is available without loading all chunks.
 
@@ -529,3 +530,6 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 - Review of 3.3 (Request changes, I1 to I5) applied: a stricter lint configuration and catalogue text outside JSX; a label fallback chain beyond English with a marker naming the language, and English polity names kept from Cliopatria; `lang` attributes for WCAG 3.1.1 and 3.1.2; parsing numbers with the active language's separators; a glyph-coverage test instead of a missing-glyph warning (AC-35).
 - Schema task (#3, PR #21 review): open intervals with an optional `end` and an optional place `interval`; the curated Cliopatria override needs `statusSource`; the `test:` key for fixtures; percent-encoded local IDs; non-finite numbers rejected (3.3, 3.5).
 
+### Revision 3.4
+
+- Snapshot task (#4): the archive, release and lock format; offline builds; the fixture cut and its format, because plain GeoJSON of the 1400 to 1600 polities exceeds the 5 MB cap; the PMTiles comparison confirmed (3.5).

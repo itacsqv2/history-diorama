@@ -10,9 +10,12 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "build": "npm run build -w app",
-    "verify": "npm run lint && npm run typecheck && npm run test && npm run test:py && npm run e2e && npm run build",
+    "verify": "npm run lint && npm run typecheck && npm run data:fixtures && npm run test && npm run test:py && npm run e2e && npm run build",
     "schema:emit": "node packages/schema/scripts/emit.ts",
-    "test:py": "node scripts/test-py.mjs"
+    "test:py": "node scripts/test-py.mjs",
+    "data": "node scripts/python.mjs data -m pipeline.build --snapshot",
+    "data:fixtures": "node scripts/python.mjs data:fixtures -m pipeline.build --fixtures",
+    "data:refresh": "node scripts/python.mjs data:refresh -m pipeline.fetch.refresh"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

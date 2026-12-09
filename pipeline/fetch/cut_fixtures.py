@@ -1,0 +1,177 @@
+"""Cut the committed fixtures (`fixtures/raw/`) from the locked snapshot (design 3.5).
+
+    python -m pipeline.fetch.cut_fixtures [--archive <local copy of the snapshot archive>]
+
+Every fixture is a real subset of the snapshot; nothing is invented. The cut:
+
+- Cliopatria: rows with `FromYear <= 1600` and `ToYear >= 1400` (valid at some point in 1400 to
+  1600), every column kept;
+- Natural Earth: every feature of the three layers, every column kept;
+- Wikidata: the snapshot's entities for the fixture rows' QIDs, labels cut to the chain languages
+  of design 3.10 unless the item has none of them, sitelinks kept, re-batched 50 to a file.
+
+Geometry is simplified with `shapely.simplify(0.01, preserve_topology=True)` and rounded to 4
+decimals. Plain GeoJSON of the 1400 to 1600 world polities alone measures 7.8 MB, over the 5 MB cap,
+so the geometry fixtures are zipped like Cliopatria's release file, one feature per line inside.
+Wikidata stays plain JSON, so label changes show in a diff. `fixtures.lock.json`
+records the snapshot, the cut parameters and each file's sha256, and the build checks them.
+"""
+
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import shapely
+from shapely.geometry import mapping, shape
+
+from pipeline import canonical
+
+from . import snapshot, wikidata
+from .archive import ArchiveError
+from .http import FetchError, sha256_file
+from .refresh import cliopatria_qids
+from .sources import (
+    CLIOPATRIA_FILE, FIXTURES, LOCK, LOCK_VERSION, NATURAL_EARTH_LAYERS, NOTICE_FILE, LockError, check_sources,
+    natural_earth_file, notice_text, read_geojson, read_lock, write_json,
+)
+
+FROM_YEAR_MAX = 1600
+TO_YEAR_MIN = 1400
+SIMPLIFY_DEGREES = 0.01
+DECIMALS = 4
+MAX_BYTES = 5_000_000
+
+MODIFIED = {
+    "src:cliopatria": (f"Test fixture: rows with FromYear <= {FROM_YEAR_MAX} and ToYear >= {TO_YEAR_MIN}, all columns; "
+                       f"geometry simplified to {SIMPLIFY_DEGREES} degrees (topology preserved) and rounded to "
+                       f"{DECIMALS} decimals; zipped, one feature per line."),
+    "src:naturalearth": (f"Test fixture: all features and columns; geometry simplified to {SIMPLIFY_DEGREES} degrees "
+                         f"(topology preserved) and rounded to {DECIMALS} decimals; zipped, one feature per line."),
+    "src:wikidata": ("Test fixture: the items of the fixture Cliopatria rows; labels cut to "
+                     f"{', '.join(wikidata.LABEL_LANGUAGES)} unless an item has none of them; re-batched 50 per file, one item per line."),
+}
+
+
+def simplify_geometry(geometry: dict | None) -> dict | None:
+    if geometry is None:
+        return None
+    simplified = shapely.simplify(shape(geometry), SIMPLIFY_DEGREES, preserve_topology=True)
+    return canonical.round_geometry(mapping(simplified), DECIMALS)
+
+
+def simplify_features(features: list[dict]) -> list[dict]:
+    return [{**f, "geometry": simplify_geometry(f.get("geometry"))} for f in features]
+
+
+def in_window(properties: dict) -> bool:
+    return properties["FromYear"] <= FROM_YEAR_MAX and properties["ToYear"] >= TO_YEAR_MIN
+
+
+def collection_extra(collection: dict) -> dict:
+    return {k: v for k, v in collection.items() if k not in ("type", "features")}
+
+
+def cut_entity(entity: dict) -> dict:
+    if "missing" in entity or wikidata.needs_fallback(entity):
+        return entity
+    labels = {k: v for k, v in entity["labels"].items() if k in wikidata.LABEL_LANGUAGES}
+    return {**entity, "labels": labels}
+
+
+def cut(lock: dict, raw: Path, out: Path) -> dict:
+    """Writes the fixtures into a fresh `out` and returns the fixtures lock."""
+    tmp = out.with_name(out.name + ".part")
+    shutil.rmtree(tmp, ignore_errors=True)
+    files: dict[str, list[dict]] = {"src:cliopatria": [], "src:naturalearth": [], "src:wikidata": []}
+
+    def record(source_id: str, rel: str) -> None:
+        p = tmp / rel
+        files[source_id].append({"path": rel, "sha256": sha256_file(p), "bytes": p.stat().st_size})
+
+    clio = read_geojson(raw / CLIOPATRIA_FILE)
+    rows = simplify_features([f for f in clio["features"] if in_window(f["properties"])])
+    canonical.write_zip(tmp / CLIOPATRIA_FILE, "cliopatria.geojson", canonical.feature_lines(rows, collection_extra(clio)))
+    record("src:cliopatria", CLIOPATRIA_FILE)
+
+    for layer in NATURAL_EARTH_LAYERS:
+        rel = natural_earth_file(layer)
+        data = read_geojson(raw / rel)
+        lines = canonical.feature_lines(simplify_features(data["features"]), collection_extra(data))
+        canonical.write_zip(tmp / f"{rel}.zip", f"{layer}.geojson", lines)
+        record("src:naturalearth", f"{rel}.zip")
+
+    qids = cliopatria_qids({"features": rows})
+    entities = {}
+    for p in sorted((raw / "wikidata").glob("wbgetentities-*.json")):
+        entities.update(json.loads(p.read_text(encoding="utf-8"))["entities"])
+    absent = [q for q in qids if q not in entities]
+    if absent:
+        raise FetchError(f"the snapshot has no Wikidata response for {', '.join(absent)}")
+    for i, ids in enumerate(wikidata.batches(qids), 1):
+        rel = f"wikidata/wbgetentities-{i:03d}.json"
+        (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp / rel).write_bytes(canonical.entity_lines({q: cut_entity(entities[q]) for q in ids}, {"success": 1}))
+        record("src:wikidata", rel)
+    revisions = json.loads((raw / "wikidata" / "first-revisions.json").read_text(encoding="utf-8"))
+    canonical.write(tmp / "wikidata" / "first-revisions.json", {q: revisions[q] for q in qids if q in revisions})
+    record("src:wikidata", "wikidata/first-revisions.json")
+
+    entries = []
+    for e in lock["sources"]:
+        entries.append({**{k: v for k, v in e.items() if k != "files"}, "modified": MODIFIED[e["id"]],
+                        "files": files[e["id"]]})
+    check_sources(entries, "fixtures")
+    (tmp / NOTICE_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (tmp / NOTICE_FILE).write_bytes(notice_text(
+        entries, f"Test fixtures cut from {lock['snapshot']['id']}",
+        "These test fixtures are subsets of the snapshot's files, changed as each Modified line says. "
+        "Each keeps its source's licence.").encode("utf-8"))
+    fixtures_lock = {
+        "lockVersion": LOCK_VERSION,
+        "snapshot": {"id": lock["snapshot"]["id"], "sha256": lock["snapshot"]["sha256"],
+                     "files": [{"path": NOTICE_FILE, "sha256": sha256_file(tmp / NOTICE_FILE),
+                                "bytes": (tmp / NOTICE_FILE).stat().st_size}]},
+        "cut": {"cliopatria": {"FromYearMax": FROM_YEAR_MAX, "ToYearMin": TO_YEAR_MIN, "rows": len(rows)},
+                "simplifyDegrees": SIMPLIFY_DEGREES, "decimals": DECIMALS,
+                "wikidataLabels": list(wikidata.LABEL_LANGUAGES), "wikidataItems": len(qids)},
+        "sources": entries,
+    }
+    write_json(tmp / "fixtures.lock.json", fixtures_lock)
+    total = sum(p.stat().st_size for p in tmp.rglob("*") if p.is_file())
+    if total >= MAX_BYTES:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise FetchError(f"fixtures total {total} bytes, over the {MAX_BYTES} byte cap (design 3.5)")
+    shutil.rmtree(out, ignore_errors=True)
+    tmp.replace(out)
+    return fixtures_lock
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="pipeline.fetch.cut_fixtures", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--archive", type=Path, help="a local copy of the locked archive (checked against the lock)")
+    parser.add_argument("--lock", type=Path, default=LOCK)
+    parser.add_argument("--out", type=Path, default=FIXTURES)
+    args = parser.parse_args(argv)
+    try:
+        lock = read_lock(args.lock)
+        if args.archive:
+            if sha256_file(args.archive) != lock["snapshot"]["sha256"]:
+                raise FetchError(f"{args.archive} does not match the locked sha256")
+            archive_path = args.archive
+        else:
+            archive_path = snapshot.fetch(lock)
+        raw = snapshot.extract(lock, archive_path)
+        fixtures_lock = cut(lock, raw, args.out)
+    except (ArchiveError, FetchError, LockError, OSError) as e:
+        print(f"cut_fixtures FAILED: {e}", file=sys.stderr)
+        return 1
+    total = sum(p.stat().st_size for p in args.out.rglob("*") if p.is_file())
+    print(f"fixtures: {fixtures_lock['cut']['cliopatria']['rows']} Cliopatria rows, "
+          f"{fixtures_lock['cut']['wikidataItems']} Wikidata items, {total} bytes in {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -4,6 +4,11 @@ import { defineConfig, devices } from '@playwright/test';
 const PORT = Number(process.env.PW_PORT ?? 4173);
 /** Port of the static server that applies the vercel.json headers to the same build (issue #16). */
 const STATIC_PORT = PORT + 10;
+/**
+ * Offline (design 3.5): every host name except localhost fails to resolve, in every project, so a test
+ * can never pass by reaching the network. `app/e2e/offline.spec.ts` proves it.
+ */
+const OFFLINE = '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1';
 
 /**
  * Three projects (TESTING.md):
@@ -20,7 +25,7 @@ export default defineConfig({
   metadata: { staticUrl: `http://localhost:${STATIC_PORT}` },
   use: {
     baseURL: `http://localhost:${PORT}`,
-    launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] },
+    launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', OFFLINE] },
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
@@ -30,7 +35,7 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
-        launchOptions: { args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] },
+        launchOptions: { args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', OFFLINE] },
       },
     },
   ],

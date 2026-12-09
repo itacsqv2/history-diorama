@@ -1,0 +1,70 @@
+"""The committed fixtures (design 3.5): a real, measured subset of the locked snapshot."""
+
+import json
+
+import pytest
+
+from pipeline.fetch import wikidata
+from pipeline.fetch.cut_fixtures import FROM_YEAR_MAX, MAX_BYTES, TO_YEAR_MIN
+from pipeline.fetch.refresh import cliopatria_qids
+from pipeline.fetch.sources import (
+    CLIOPATRIA_FILE, FIXTURES, LOCK, locked_files, read_fixtures_lock, read_geojson, read_lock, verify_files,
+)
+
+
+@pytest.fixture(scope="module")
+def flock():
+    return read_fixtures_lock()
+
+
+@pytest.fixture(scope="module")
+def rows():
+    return read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"]
+
+
+def test_all_fixtures_together_stay_under_5_mb():
+    total = sum(p.stat().st_size for p in FIXTURES.rglob("*") if p.is_file())
+    assert total < MAX_BYTES, f"fixtures measure {total} bytes"
+
+
+def test_fixture_checksums_match_the_fixtures_lock(flock):
+    verify_files(FIXTURES, flock["sources"])
+    on_disk = sorted(p.relative_to(FIXTURES).as_posix() for p in FIXTURES.rglob("*") if p.is_file())
+    assert on_disk == sorted([*locked_files(flock), "fixtures.lock.json"])
+
+
+def test_fixtures_were_cut_from_the_locked_snapshot(flock):
+    lock = read_lock(LOCK)
+    assert flock["snapshot"]["id"] == lock["snapshot"]["id"]
+    assert flock["snapshot"]["sha256"] == lock["snapshot"]["sha256"]
+    for fe, se in zip(sorted(flock["sources"], key=lambda e: e["id"]), sorted(lock["sources"], key=lambda e: e["id"])):
+        same = ("id", "title", "url", "license", "attribution", "retrieved", "version")
+        assert {k: fe[k] for k in same} == {k: se[k] for k in same}
+        assert fe["modified"].startswith("Test fixture:")
+
+
+def test_every_polity_row_overlaps_1400_to_1600(flock, rows):
+    assert len(rows) == flock["cut"]["cliopatria"]["rows"] > 1000
+    for f in rows:
+        p = f["properties"]
+        assert p["FromYear"] <= FROM_YEAR_MAX and p["ToYear"] >= TO_YEAR_MIN, p["Name"]
+    # The cut spans the 1500 era boundary (design 3.6), so both archives have rows.
+    assert any(f["properties"]["FromYear"] < 1500 for f in rows)
+    assert any(f["properties"]["ToYear"] >= 1500 for f in rows)
+
+
+def test_polity_rows_keep_every_cliopatria_column(rows):
+    expected = {"Name", "FromYear", "ToYear", "Area", "Type", "Wikipedia", "Wikidata", "SeshatID", "Components", "MemberOf"}
+    assert all(set(f["properties"]) == expected for f in rows)
+
+
+def test_every_fixture_qid_has_its_wikidata_entity(rows):
+    entities = {}
+    for p in sorted((FIXTURES / "wikidata").glob("wbgetentities-*.json")):
+        entities.update(json.loads(p.read_text(encoding="utf-8"))["entities"])
+    qids = cliopatria_qids({"features": rows})
+    assert sorted(entities, key=wikidata.qid_key) == qids
+    for e in entities.values():
+        if "missing" in e or wikidata.needs_fallback(e):
+            continue
+        assert set(e["labels"]) <= set(wikidata.LABEL_LANGUAGES)

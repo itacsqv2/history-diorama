@@ -1,0 +1,112 @@
+"""The data build: raw source files in, published files out (design 3.5).
+
+    python -m pipeline.build --fixtures   # `npm run data:fixtures`: committed fixtures, run by verify
+    python -m pipeline.build --snapshot   # `npm run data`: the locked snapshot, downloaded first
+
+Both read a lock, check every input file against it, then build with the network blocked
+(`pipeline.offline`). This task publishes the basemap and `sources.json`; era archives, label points,
+events and the rest of design 3.5 step 7 arrive with their own tasks.
+
+The build writes into a temporary directory and swaps it in only on success, so a failed build
+leaves the previous output in place. Every failure exits 1 with its cause.
+"""
+
+import argparse
+import shutil
+import sys
+from pathlib import Path
+
+from pipeline import canonical, offline
+from pipeline.fetch import snapshot
+from pipeline.fetch.archive import ArchiveError
+from pipeline.fetch.http import FetchError
+from pipeline.fetch.sources import (
+    FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file, natural_earth_file,
+    read_fixtures_lock, read_geojson, read_lock, source_record, verify_files,
+)
+from pipeline.schema import validate_document
+
+OUT = ROOT / "app" / "public" / "data"
+COORDINATE_DIGITS = 5
+BASEMAP_NAMES = {"ne_50m_land": "land", "ne_50m_lakes": "lakes", "ne_50m_rivers_lake_centerlines": "rivers"}
+BASEMAP_PROPERTIES = ("min_zoom", "scalerank")
+
+
+class BuildError(Exception):
+    pass
+
+
+def basemap_layer(path: Path) -> list[dict]:
+    """Natural Earth features with geometry and the zoom properties only, sorted by their canonical text."""
+    data = read_geojson(path)
+    features = []
+    for f in data["features"]:
+        props = {k: f["properties"][k] for k in BASEMAP_PROPERTIES if f["properties"].get(k) is not None}
+        geometry = canonical.round_geometry(f["geometry"], COORDINATE_DIGITS)
+        if geometry is not None:
+            features.append({"type": "Feature", "properties": props, "geometry": geometry})
+    features.sort(key=canonical.dumps)
+    return features
+
+
+def sources_document(entries: list[dict]) -> dict:
+    doc = {"schemaVersion": 1, "kind": "Source", "records": sorted((source_record(e) for e in entries), key=lambda r: r["id"])}
+    errors = validate_document(doc)
+    if errors:
+        raise BuildError(f"sources.json is invalid: {errors}")
+    return doc
+
+
+def build(lock: dict, raw: Path, out: Path) -> list[Path]:
+    """Builds from `raw` into `out`. Returns the written files, relative to `out`."""
+    verify_files(raw, lock["sources"])
+    tmp = out.with_name(f".{out.name}.build")
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        for layer in NATURAL_EARTH_LAYERS:
+            name = BASEMAP_NAMES[layer]
+            canonical.write(tmp / "basemap" / f"{name}.geojson",
+                            {"type": "FeatureCollection", "features": basemap_layer(find_file(raw, natural_earth_file(layer)))})
+        canonical.write(tmp / "sources.json", sources_document(lock["sources"]))
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    old = out.with_name(f".{out.name}.old")
+    shutil.rmtree(old, ignore_errors=True)
+    if out.exists():
+        out.replace(old)
+    tmp.replace(out)
+    shutil.rmtree(old, ignore_errors=True)
+    return sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="pipeline.build", description=__doc__.split("\n\n")[0])
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--fixtures", action="store_true", help="build from fixtures/raw (verify)")
+    mode.add_argument("--snapshot", action="store_true", help="download the locked snapshot and build from it")
+    parser.add_argument("--lock", type=Path, help="lock file (default: data/sources.lock.json or the fixtures lock)")
+    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--cache", type=Path, default=snapshot.CACHE)
+    parser.add_argument("--raw", type=Path, default=snapshot.RAW)
+    args = parser.parse_args(argv)
+    label = "data:fixtures" if args.fixtures else "data"
+    try:
+        if args.fixtures:
+            offline.install()
+            lock, raw = read_fixtures_lock(args.lock or FIXTURES_LOCK), FIXTURES if args.lock is None else args.lock.parent
+        else:
+            lock = read_lock(args.lock or LOCK)
+            archive = snapshot.fetch(lock, args.cache)
+            raw = snapshot.extract(lock, archive, args.raw)
+            offline.install()
+        written = build(lock, raw, args.out)
+    except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError) as e:
+        print(f"{label} FAILED: {e}", file=sys.stderr)
+        return 1
+    print(f"{label}: wrote {len(written)} files to {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
