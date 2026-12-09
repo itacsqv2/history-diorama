@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { jump, mapIdle, pageErrors, politiesAt, shot } from './map-helpers';
+import { FILL, jump, mapIdle, pageErrors, politiesAt, rendered, shot, shownLayer } from './map-helpers';
 
 /** Issue #10: the map's loading, failure and limit states, and how the filter follows the date. */
 
@@ -32,7 +32,7 @@ test('a failed map chunk shows an error with Retry, the app stays usable, and Re
   await notice.getByRole('button', { name: en['map.retry'] }).click();
   await expect(notice).toBeHidden();
   await mapIdle(page);
-  await expect.poll(() => page.evaluate(() => (window.__map as unknown as { queryRenderedFeatures(g: undefined, o: object): unknown[] }).queryRenderedFeatures(undefined, { layers: ['polity-fill'] }).length)).toBeGreaterThan(0);
+  await expect.poll(async () => (await rendered(page, [FILL], 'rk')).length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
@@ -79,7 +79,7 @@ for (const [label, hash, name] of [
     const errors = pageErrors(page);
     await page.goto(`/${hash}`);
     await mapIdle(page);
-    expect(await page.evaluate(() => !!(window.__map as unknown as { getLayer(id: string): unknown }).getLayer('polity-fill'))).toBe(false);
+    expect(await page.evaluate(() => (window.__map as unknown as { getStyle(): { layers: { id: string }[] } }).getStyle().layers.some((l) => l.id.startsWith('polity-')))).toBe(false);
     await expect(page.getByTestId('map-legend')).toBeVisible();
     await expect(page.getByTestId('map-error')).toHaveCount(0);
     await shot(page, info, `map-empty-${name}-en`);
@@ -103,7 +103,7 @@ test('while the reader drags, the filter changes at most once per 120 ms and set
     (window as unknown as { __filterCalls: typeof calls }).__filterCalls = calls;
     const original = map.setFilter.bind(map);
     map.setFilter = (id: string, f: unknown) => {
-      if (id === 'polity-fill') calls.push({ at: performance.now(), year: (f as [string, [string, unknown, number]])[1][2] });
+      if (id.startsWith('polity-fill@')) calls.push({ at: performance.now(), year: (f as [string, [string, unknown, number]])[1][2] });
       return original(id, f);
     };
   });
@@ -126,7 +126,7 @@ test('while the reader drags, the filter changes at most once per 120 ms and set
   for (let i = 1; i < calls.length; i++) expect(calls[i].at - calls[i - 1].at).toBeGreaterThanOrEqual(119);
   // Only on change years: never two calls for the same year in a row.
   for (let i = 1; i < calls.length; i++) expect(calls[i].year).not.toBe(calls[i - 1].year);
-  expect(await page.evaluate(() => (window.__map as unknown as { queryRenderedFeatures(g: undefined, o: object): unknown[] }).queryRenderedFeatures(undefined, { layers: ['polity-fill'] }).length)).toBeGreaterThan(0);
+  expect((await rendered(page, [FILL], 'rk')).length).toBeGreaterThan(0);
 });
 
 test('a step inside one change interval does not touch the filter', async ({ page }) => {
@@ -137,7 +137,8 @@ test('a step inside one change interval does not touch the filter', async ({ pag
   await page.goto(`/#t=${start}&s=200&lang=en`);
   await mapIdle(page);
   await politiesAt(page, start!);
-  const filter = () => page.evaluate(() => JSON.stringify((window.__map as unknown as { getFilter(id: string): unknown }).getFilter('polity-fill')));
+  const fill = await shownLayer(page, FILL);
+  const filter = () => page.evaluate((id) => JSON.stringify((window.__map as unknown as { getFilter(id: string): unknown }).getFilter(id)), fill);
   const before = await filter();
   await page.evaluate(() => {
     const w = window as unknown as { __calls: number };
@@ -155,6 +156,25 @@ test('a step inside one change interval does not touch the filter', async ({ pag
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as unknown as { __calls: number }).__calls)).toBe(0);
   expect(await filter()).toBe(before);
+});
+
+test('label fades are off right after a timeline step and back to 300 ms 400 ms later (design 3.6, #37 review)', async ({ page }) => {
+  // MapLibre has no public setter: fades.ts writes the private _fadeDuration. If an upgrade renames it,
+  // this test fails instead of fades silently staying on.
+  const years = (await (await page.request.get('/data/polities.changes.json')).json()) as number[];
+  const start = years.find((y) => y >= 1300 && y < 1460 && years.includes(y + 4)); // one arrow step at s=200 is 4 years
+  expect(start).toBeDefined();
+  await page.goto(`/#t=${start}&s=200&lang=en`);
+  await mapIdle(page);
+  await politiesAt(page, start!);
+  const fade = () => page.evaluate(() => (window.__map as unknown as { _fadeDuration: unknown })._fadeDuration);
+  // The first archive swapping in also turns fades off for 400 ms: wait until they are back.
+  await expect.poll(fade, { timeout: 2000 }).toBe(300);
+  await page.getByTestId('timeline-axis').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(fade, { intervals: [10], timeout: 300 }).toBe(0);
+  await page.waitForTimeout(400 + 100);
+  expect(await fade()).toBe(300);
 });
 
 test('the legend is opaque, open on wide screens and closed on phones until opened', async ({ page }, info) => {

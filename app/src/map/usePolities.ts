@@ -2,32 +2,33 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Lang } from '../state/lang';
 import { changeYearsOnce } from '../timeline/changes';
-import { eraAt, loadEraIndex, type Era, type EraIndex } from './eras';
-import {
-  LABEL_SOURCE,
-  labelFilter,
-  labelText,
-  POLITY_FILL_BEFORE,
-  POLITY_LAYER_IDS,
-  POLITY_LAYERS,
-  POLITY_SOURCE,
-  polityLayers,
-  politySources,
-  timeFilter,
-} from './style';
-import { fadeControl, type FadeControl } from './fades';
-import { filterYear, throttleLatest, type Throttled } from './timing';
+import { EraCrossing, wantedAt, wantedKey, type CrossingMap } from './crossing';
+import { loadEraIndex, type EraIndex } from './eras';
+import { fadeControl } from './fades';
+import { throttleLatest, type Throttled } from './timing';
+import { reloadArchive } from './useMapInstance';
 
-/** Filter-change-to-idle times in ms, for the information-only perf test (design 3.9). */
-const filterSamples: number[] = [];
+/** Perf samples in ms for the information-only perf tests (design 3.9). */
+const filterSamples: number[] = []; // shown archive's filter change -> idle
+const crossSamples: number[] = []; // date enters an era -> the swap frame
+const swapIdleSamples: number[] = []; // swap -> idle
+
+function record(samples: number[], ms: number): void {
+  samples.push(ms);
+  if (samples.length > 500) samples.shift();
+}
 
 declare global {
   interface Window {
     /** Read-only perf samples for browser tests. */
-    readonly __mapPerf?: { readonly filterSamples: readonly number[] };
+    readonly __mapPerf?: {
+      readonly filterSamples: readonly number[];
+      readonly crossSamples: readonly number[];
+      readonly swapIdleSamples: readonly number[];
+    };
   }
 }
-Object.defineProperty(window, '__mapPerf', { value: { filterSamples }, configurable: true, writable: false });
+Object.defineProperty(window, '__mapPerf', { value: { filterSamples, crossSamples, swapIdleSamples }, configurable: true, writable: false });
 
 function useEraIndex(): EraIndex | null {
   const [index, setIndex] = useState<EraIndex | null>(null);
@@ -57,96 +58,70 @@ function useChangeYears(): readonly number[] {
   return years;
 }
 
-function removePolities(map: MapLibreMap): void {
-  for (const id of POLITY_LAYER_IDS) if (map.getLayer(id)) map.removeLayer(id);
-  for (const id of [POLITY_SOURCE, LABEL_SOURCE]) if (map.getSource(id)) map.removeSource(id);
-}
-
-/** Adds the era's archive filtered to `year`. An era without rows has no archive: nothing is drawn (design 3.6). */
-function addPolities(map: MapLibreMap, era: Era, layer: string, year: number, lang: Lang): boolean {
-  if (!era.tiles) return false;
-  const archive = { tiles: era.tiles, labels: era.labels, layer };
-  for (const [id, source] of Object.entries(politySources(archive, window.location.origin))) map.addSource(id, source);
-  const { below, above } = polityLayers(archive, year, lang);
-  for (const l of below) map.addLayer(l, POLITY_FILL_BEFORE);
-  for (const l of above) map.addLayer(l);
-  return true;
-}
-
-function setPolityFilters(map: MapLibreMap, year: number): void {
-  const t0 = performance.now();
-  map.setFilter(POLITY_LAYERS.fill, timeFilter(year, 0));
-  map.setFilter(POLITY_LAYERS.line, timeFilter(year, 0));
-  map.setFilter(POLITY_LAYERS.agg, timeFilter(year, 1));
-  map.setFilter(POLITY_LAYERS.label, labelFilter(year));
-  map.once('idle', () => {
-    filterSamples.push(performance.now() - t0);
-    if (filterSamples.length > 500) filterSamples.shift();
-  });
-}
-
 /**
  * Draws the polities valid at `t` from the one era archive that contains it (design 3.6).
  *
- * - The archive changes when `t` enters another era. This task swaps it at once; #11 replaces the
- *   swap with the prefetching crossing.
+ * - Near an era boundary the neighbour archive loads hidden, and crossing the boundary swaps the two
+ *   in one frame once the new one is loaded (`crossing.ts`, issue #11).
  * - The filter changes only when `t` crosses a change year, at most once per 120 ms; the last date
- *   always applies.
+ *   always applies. Era changes go through the same throttle.
  * - Labels follow `lang` without reloading anything.
  * - Label fades are off while the date moves and come back when it rests (`fades.ts`).
  */
-export function usePolities(map: MapLibreMap | null, t: number, lang: Lang): void {
+export function usePolities(map: MapLibreMap | null, t: number, span: number, lang: Lang): void {
   const index = useEraIndex();
   const years = useChangeYears();
-  // `eraAt` returns the index's own objects, so `era` keeps its identity while `t` stays in it.
-  const era = index ? eraAt(index, t) : null;
-  const year = era ? filterYear(years, t, era.start) : null;
+  const wanted = index ? wantedAt(index, years, t, span) : null;
+  const key = wanted ? wantedKey(wanted) : null;
 
-  // The latest wanted state, for the archive swap and the throttled filter. Written after render.
-  const wanted = useRef({ year, lang });
+  // The latest wanted state, for the throttled apply. Written after render.
+  const latest = useRef({ wanted, lang });
   useLayoutEffect(() => {
-    wanted.current = { year, lang };
+    latest.current = { wanted, lang };
   });
-  // The year the drawn layers are filtered to; null when no archive is drawn.
-  const drawn = useRef<number | null>(null);
-  const throttled = useRef<Throttled<number> | null>(null);
-  const fades = useRef<FadeControl | null>(null);
+  const crossing = useRef<EraCrossing | null>(null);
+  const throttled = useRef<Throttled<void> | null>(null);
 
-  useEffect(() => {
-    if (!map) return;
-    const fc = fadeControl(map);
-    fades.current = fc;
-    const th = throttleLatest<number>((y) => {
-      if (drawn.current === null || drawn.current === y) return;
-      fc.quiet();
-      setPolityFilters(map, y);
-      drawn.current = y;
-    });
-    throttled.current = th;
-    return () => {
-      th.cancel();
-      fc.dispose();
-    };
-  }, [map]);
-
-  // Era: swap the archive, or draw none.
   useEffect(() => {
     if (!map || !index) return;
-    throttled.current?.cancel();
-    fades.current?.quiet();
-    removePolities(map);
-    drawn.current = null;
-    const { year: y, lang: l } = wanted.current;
-    if (era && y !== null && addPolities(map, era, index.layer, y, l)) drawn.current = y;
-  }, [map, index, era]);
+    const fc = fadeControl(map);
+    let filteredAt = 0;
+    const c = new EraCrossing(map as unknown as CrossingMap, index.layer, window.location.origin, latest.current.lang, {
+      onVisibleChange: () => fc.quiet(),
+      onFilter: () => {
+        filteredAt = performance.now();
+        map.once('idle', () => record(filterSamples, performance.now() - filteredAt));
+      },
+      onRetry: reloadArchive,
+      onSwap: (_era, waitMs) => {
+        record(crossSamples, waitMs);
+        const swappedAt = performance.now();
+        map.once('idle', () => record(swapIdleSamples, performance.now() - swappedAt));
+      },
+    });
+    crossing.current = c;
+    const th = throttleLatest<void>(() => {
+      const w = latest.current.wanted;
+      if (w) c.apply(w);
+    });
+    throttled.current = th;
+    th.push();
+    return () => {
+      th.cancel();
+      c.dispose();
+      fc.dispose();
+      crossing.current = null;
+      throttled.current = null;
+    };
+  }, [map, index]);
 
-  // Date: re-filter on a change year only.
+  // Date and window: apply when the archives or the filter year they ask for change.
   useEffect(() => {
-    if (year !== null && year !== drawn.current) throttled.current?.push(year);
-  }, [year]);
+    if (key !== null) throttled.current?.push();
+  }, [key]);
 
   // Language: label text only.
   useEffect(() => {
-    if (map?.getLayer(POLITY_LAYERS.label)) map.setLayoutProperty(POLITY_LAYERS.label, 'text-field', labelText(lang));
-  }, [map, lang]);
+    crossing.current?.setLang(lang);
+  }, [lang]);
 }

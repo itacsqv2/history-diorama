@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FALLBACK_MARKER, labelText } from '../src/map/style';
-import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, politiesAt, rendered, rowsIn, setDate, shot, type Box } from './map-helpers';
+import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, politiesAt, rendered, rowsIn, setDate, shot, shownLayer, type Box } from './map-helpers';
 
 /**
  * PRODUCT.md primary journey, steps 1, 3 and 6, on the fixture build (issue #10). Each step runs in
@@ -60,7 +60,7 @@ for (const lang of ['en', 'it'] as const) {
       expect(labels).toEqual(
         expect.arrayContaining(lang === 'it' ? ['Ducato di Milano', 'Repubblica di Venezia'] : ['Duchy of Milan', 'Republic of Venice']),
       );
-      const field = await page.evaluate(() => (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty('polity-label', 'text-field'));
+      const field = await page.evaluate((id) => (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty(id, 'text-field'), await shownLayer(page, LABEL));
       expect(field).toEqual(labelText(lang));
       await shot(page, info, `journey-3-italy-1500-${lang}`);
     });
@@ -71,15 +71,15 @@ for (const lang of ['en', 'it'] as const) {
       await mapIdle(page);
       await jump(page, [19.5, 47], 5);
       await politiesAt(page, 1500);
-      const hungary = await page.evaluate(() => {
+      const hungary = await page.evaluate((id) => {
         const map = window.__map as unknown as { queryRenderedFeatures(o: object): { properties: Record<string, unknown> }[] };
-        return map.queryRenderedFeatures({ layers: ['polity-label'] }).map((f) => f.properties).find((p) => p.e === 'wd:Q16056854');
-      });
+        return map.queryRenderedFeatures({ layers: [id] }).map((f) => f.properties).find((p) => p.e === 'wd:Q16056854');
+      }, await shownLayer(page, LABEL));
       expect(hungary, 'the Kingdom of Hungary label is drawn').toBeTruthy();
       expect(hungary?.n).toBe('Kingdom of Hungary');
       expect(hungary?.n_it).toBeUndefined();
       // The label field is the expression whose output style.test.ts evaluates: "Kingdom of Hungary" + " EN" in IT.
-      const field = await page.evaluate(() => (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty('polity-label', 'text-field'));
+      const field = await page.evaluate((id) => (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty(id, 'text-field'), await shownLayer(page, LABEL));
       expect(field).toEqual(labelText(lang));
       expect(JSON.stringify(field).includes(FALLBACK_MARKER)).toBe(lang === 'it');
       await shot(page, info, `journey-3b-hungary-1500-${lang}`);
@@ -123,10 +123,11 @@ test('switching language relabels the map and keeps the date and the camera (AC-
   const before = await camera(page);
   await page.getByTestId('lang-it').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'it');
-  await page.waitForFunction(() => {
-    const field = (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty('polity-label', 'text-field');
+  const label = await shownLayer(page, LABEL);
+  await page.waitForFunction((id) => {
+    const field = (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty(id, 'text-field');
     return Array.isArray(field) && field[0] === 'case';
-  });
+  }, label);
   expect(await camera(page)).toEqual(before);
   await expect(page.getByTestId('timeline-date')).toHaveText('1500');
 });
@@ -158,7 +159,7 @@ test.describe('perf, information only (design 3.9)', () => {
     await mapIdle(page);
     await jump(page, [15, 42], 3.2);
     const fade = () => page.evaluate(() => (window.__map as unknown as { _fadeDuration: number })._fadeDuration);
-    expect(await fade()).toBe(300); // MapLibre's default, kept for zoom and pan
+    await expect.poll(fade, { timeout: 2000 }).toBe(300); // MapLibre's default, kept for zoom and pan
     const before = await page.evaluate(() => (window as unknown as { __mapPerf: { filterSamples: number[] } }).__mapPerf.filterSamples.length);
     await page.getByTestId('timeline-axis').focus();
     for (let i = 0; i < 30; i++) {
@@ -203,13 +204,19 @@ test.describe('perf, information only (design 3.9)', () => {
         await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 10e6 / 8, uploadThroughput: 10e6 / 8 });
       }
       await page.addInitScript(() => {
-        const w = window as unknown as { __firstMap?: number; __map?: { getSource(id: string): unknown; isSourceLoaded(id: string): boolean; loaded(): boolean } };
-        const poll = () => {
+        type M = { getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; on(t: string, f: () => void): void };
+        const w = window as unknown as { __firstMap?: number; __map?: M };
+        // The first idle with a polity archive shown (app/src/map/crossing.ts). Prefetch starts in the
+        // same event, after this listener, so it never counts here (design 3.9, "Critical data").
+        const watch = () => {
           const map = w.__map;
-          if (map && map.getSource('polities') && map.isSourceLoaded('polities') && map.loaded()) w.__firstMap = performance.now();
-          else requestAnimationFrame(poll);
+          if (!map) return requestAnimationFrame(watch);
+          map.on('idle', () => {
+            const shown = map.getStyle().layers.some((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+            if (shown && w.__firstMap === undefined) w.__firstMap = performance.now();
+          });
         };
-        requestAnimationFrame(poll);
+        requestAnimationFrame(watch);
       });
       await page.goto('/#lang=en');
       await page.waitForFunction(() => (window as unknown as { __firstMap?: number }).__firstMap !== undefined, null, { timeout: 60_000 });

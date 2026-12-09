@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { Protocol } from 'pmtiles';
+import { PMTiles, Protocol } from 'pmtiles';
 import { LABEL_FONT_FACES } from './fonts';
 import { stipplePixels } from './stipple';
 import { baseStyle, STIPPLE } from './style';
 
 let globalsSet = false;
+const pmtiles = new Protocol();
+
+/**
+ * Loads the archive at `url` (an absolute http URL) afresh. The protocol keeps each archive's header,
+ * a failed one included, for the life of the page: a retry must replace that entry (`crossing.ts`).
+ */
+export function reloadArchive(url: string): void {
+  pmtiles.add(new PMTiles(url));
+}
 
 /**
  * Once per page: the worker is the same-origin file Vite emits, so MapLibre starts it directly and the
@@ -15,7 +24,7 @@ let globalsSet = false;
 function setGlobals(): void {
   if (globalsSet) return;
   maplibregl.setWorkerUrl(workerUrl);
-  maplibregl.addProtocol('pmtiles', new Protocol().tile);
+  maplibregl.addProtocol('pmtiles', pmtiles.tile);
   globalsSet = true;
 }
 

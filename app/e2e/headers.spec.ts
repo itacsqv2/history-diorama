@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FILL, LABEL, mapIdle, rendered } from './map-helpers';
 
 /**
  * Issue #16: the build served with the vercel.json header rules by scripts/serve-static.mjs.
@@ -39,17 +40,9 @@ test('app loads under the CSP with zero violations and the security headers', as
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('DIORAMA');
   // Issue #10: MapLibre, its worker, the PMTiles archive, the basemap and the label fonts all load
   // under the policy. Labels need glyphs, so a drawn label proves the font files loaded too.
-  await page.waitForFunction(
-    () => {
-      type M = { loaded(): boolean; areTilesLoaded(): boolean; queryRenderedFeatures(g: undefined, o: object): unknown[] };
-      const map = (window as unknown as { __map?: M }).__map;
-      return !!map && map.loaded() && map.areTilesLoaded()
-        && map.queryRenderedFeatures(undefined, { layers: ['polity-fill'] }).length > 0
-        && map.queryRenderedFeatures(undefined, { layers: ['polity-label'] }).length > 0;
-    },
-    null,
-    { timeout: 60_000 },
-  );
+  await mapIdle(page);
+  await expect.poll(async () => (await rendered(page, [FILL], 'id')).length, { timeout: 60_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await rendered(page, [LABEL], 'n')).length, { timeout: 60_000 }).toBeGreaterThan(0);
   await page.waitForLoadState('networkidle');
   // No blob: worker: MapLibre starts the same-origin file the build emits (design 3.11).
   expect(workers.length).toBeGreaterThan(0);
