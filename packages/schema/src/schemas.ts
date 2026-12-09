@@ -14,10 +14,11 @@ const BASE = 'https://diorama.local/schema/';
 /**
  * Any record ID (INV-7): `wd:Q…`, `wd:Q…#P…` (an event derived from an item's property),
  * `geo:` plus 16 hex characters (a geometry key), or `<source key>:<local id>`, for example `noaa-eq:644`.
- * A local ID may be percent-encoded, so Commons file names fit.
+ * A local ID is percent-encoded UTF-8 (uppercase hex), so Commons file names fit; `local_id()` in
+ * `pipeline/schema/ids.py` builds it. The `test:` source key is reserved for fixtures (fixtures/README.md).
  */
 export const ID_PATTERN =
-  '^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:[A-Za-z0-9._~%-]+)$';
+  '^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$';
 export const WD_ID_PATTERN = '^wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?$';
 export const GEO_ID_PATTERN = '^geo:[0-9a-f]{16}$';
 
@@ -34,10 +35,14 @@ const langMap = {
   minProperties: 1,
 } as const;
 
-/** Half-open `[start, end)` in astronomical decimal years (design 3.2). `start < end` is checked in code. */
+/**
+ * Half-open `[start, end)` in astronomical decimal years (design 3.2). A missing `end` means "ongoing as
+ * of the snapshot" and counts as +∞; it is never filled with a sentinel year (design 3.3).
+ * `start < end` is checked in code.
+ */
 const interval = {
   type: 'object',
-  required: ['start', 'end'],
+  required: ['start'],
   additionalProperties: false,
   properties: { start: { type: 'number' }, end: { type: 'number' } },
 } as const;
@@ -80,8 +85,10 @@ const sourceRefs = { type: 'array', items: sourceRef, minItems: 1 } as const;
 
 /** SPDX licence expression, for example `CC-BY-4.0` or `CC0-1.0`. Blank values are rejected in code. */
 const license = { type: 'string', pattern: '^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$' } as const;
-/** Must start with `https://`; checked in code so both languages report the same error kind. */
+/** Must be `https://` with a host; checked in code so both languages report the same error kind. */
 const url = { type: 'string', minLength: 1 } as const;
+/** A self-hosted media file, relative to the data root, never containing `..`. */
+const mediaPath = { type: 'string', pattern: '^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$' } as const;
 
 export const VERIFICATION = ['unreviewed', 'cross-checked', 'reviewed', 'disputed'] as const;
 export const BORDER_STATUS = ['administered', 'claimed', 'contested', 'approximate', 'unknown'] as const;
@@ -102,7 +109,10 @@ export const RELEVANCE_SIGNALS = [
   'language-breadth', 'curated-inclusion', 'physical-impact', 'cross-region-reach', 'evidence-quality',
 ] as const;
 export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 'successor-of', 'part-of'] as const;
-/** Cliopatria's dataset key in `provenance.dataset`. Its rows are always `approximate` (D1). */
+/**
+ * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
+ * override cites a source in `statusSource` (design 3.3).
+ */
 export const CLIOPATRIA = 'cliopatria';
 
 const record = <const P extends Record<string, unknown>, const R extends readonly string[]>(name: string, properties: P, required: R) =>
@@ -178,7 +188,10 @@ export const TemporalGeometrySchema = {
   }, ['id', 'entityId', 'validity', 'status', 'resolution', 'provenance', 'license', 'colour']),
   allOf: [
     {
-      if: { properties: { provenance: { type: 'object', properties: { dataset: { const: CLIOPATRIA } } } } },
+      if: {
+        properties: { provenance: { type: 'object', properties: { dataset: { const: CLIOPATRIA } } } },
+        not: { required: ['statusSource'] },
+      },
       then: { properties: { status: { const: 'approximate' } } },
     },
     {
@@ -192,10 +205,11 @@ export const HistoricalPlaceSchema = record('HistoricalPlace', {
   id,
   names: langMap,
   point,
+  /** Optional: many places have no inception date. */
   interval,
   placeType: slug,
   eventIds: ids,
-}, ['id', 'names', 'point', 'interval', 'placeType', 'eventIds']);
+}, ['id', 'names', 'point', 'placeType', 'eventIds']);
 
 export const HistoricalPersonSchema = record('HistoricalPerson', {
   id,
@@ -230,8 +244,8 @@ export const SourceSchema = record('Source', {
 
 export const MediaAssetSchema = record('MediaAsset', {
   id,
-  file: text,
-  thumbnail: text,
+  file: mediaPath,
+  thumbnail: mediaPath,
   license,
   author: text,
   attribution: text,

@@ -7,12 +7,12 @@
     "kind": "MediaAsset",
     "records": [
       {
-        "id": "commons:The_Last_Supper_-_Leonardo_Da_Vinci_-_High_Resolution_32x16.jpg",
-        "file": "media/the-last-supper.jpg",
-        "thumbnail": "media/thumbs/the-last-supper.jpg",
-        "license": "LicenseRef-PublicDomain",
-        "author": "Leonardo da Vinci",
-        "attribution": "Leonardo da Vinci, public domain, via Wikimedia Commons",
+        "id": "test:media-a",
+        "file": "media/fixture/a.jpg",
+        "thumbnail": "media/fixture/thumbs/a.jpg",
+        "license": "CC-BY-SA-4.0",
+        "author": "Author A (fixture)",
+        "attribution": "Author A, CC BY-SA 4.0 (fixture)",
         "sourcePage": "javascript:alert(1)"
       }
     ]

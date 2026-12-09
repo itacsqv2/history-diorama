@@ -1,0 +1,21 @@
+{
+  "expect": [
+    "forbidden-character",
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Source",
+    "records": [
+      {
+        "id": "test:source-a",
+        "title": "Source A (fixture)",
+        "url": "https://example.org/fixture/source-a",
+        "license": "",
+        "attribution": "Source A contributors (fixture)",
+        "retrieved": "2026-12-09",
+        "version": "fixture"
+      }
+    ]
+  }
+}

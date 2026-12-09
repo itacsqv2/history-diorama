@@ -3,23 +3,23 @@
   "kind": "Source",
   "records": [
     {
-      "id": "source:wikidata",
-      "title": "Wikidata",
-      "url": "https://www.wikidata.org/",
+      "id": "test:source-a",
+      "title": "Source A (fixture)",
+      "url": "https://example.org/fixture/source-a",
       "license": "CC0-1.0",
-      "attribution": "Wikidata contributors",
+      "attribution": "Source A contributors (fixture)",
       "retrieved": "2026-12-09",
-      "version": "snapshot-2026-12-09"
+      "version": "fixture"
     },
     {
-      "id": "source:cliopatria",
-      "title": "Cliopatria (Seshat)",
-      "url": "https://github.com/Seshat-Global-History-Databank/cliopatria",
+      "id": "test:source-b",
+      "title": "Source B (fixture)",
+      "url": "https://example.org:8443/fixture?b#top",
       "license": "CC-BY-4.0",
-      "attribution": "Seshat Global History Databank, Cliopatria",
-      "modified": "Simplified to 0.01 degrees",
+      "attribution": "Source B (fixture)",
+      "modified": "Simplified to 0.01 degrees (fixture)",
       "retrieved": "2026-12-09",
-      "version": "0.2.2",
+      "version": "fixture",
       "yearsAgoEpoch": 2000
     }
   ]

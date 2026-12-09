@@ -7,10 +7,10 @@
     "kind": "HistoricalEvent",
     "records": [
       {
-        "id": "wd:Q244952#P571",
+        "id": "test:event-point",
         "title": {
-          "en": "Santa Maria delle Grazie built",
-          "it": "Costruzione di Santa Maria delle Grazie"
+          "en": "Point event (fixture)",
+          "it": "Evento puntuale (fixture)"
         },
         "interval": {
           "start": 1463,
@@ -24,11 +24,11 @@
             45.4659
           ]
         },
-        "placeId": "wd:Q244952",
+        "placeId": "test:place-dated",
         "entityIds": [],
         "personIds": [],
         "domain": "sport",
-        "subdomain": "architecture",
+        "subdomain": "fixture-subdomain",
         "region": "europe",
         "relevance": {
           "score": 0.42,
@@ -39,12 +39,12 @@
         },
         "minZoom": 6,
         "relatedIds": [
-          "wd:Q128910#P571"
+          "test:event-text"
         ],
         "sources": [
           {
-            "sourceId": "source:wikidata",
-            "locator": "P571"
+            "sourceId": "test:source-a",
+            "locator": "row 1"
           }
         ],
         "mediaIds": [],

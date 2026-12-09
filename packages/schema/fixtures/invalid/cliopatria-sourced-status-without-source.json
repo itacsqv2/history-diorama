@@ -1,0 +1,28 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "TemporalGeometry",
+    "records": [
+      {
+        "id": "geo:bb609ae1eeb2fb3c",
+        "entityId": "test:entity-a",
+        "validity": {
+          "start": 1500,
+          "end": 1600
+        },
+        "status": "administered",
+        "resolution": 0.01,
+        "provenance": {
+          "dataset": "cliopatria",
+          "version": "fixture",
+          "rowKey": "Polity B (fixture)|1500|1600"
+        },
+        "license": "CC-BY-4.0",
+        "colour": 0
+      }
+    ]
+  }
+}

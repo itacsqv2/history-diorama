@@ -1,0 +1,20 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "MediaAsset",
+    "records": [
+      {
+        "id": "test:media-a",
+        "file": "media/../secret.jpg",
+        "thumbnail": "media/fixture/thumbs/a.jpg",
+        "license": "CC-BY-SA-4.0",
+        "author": "Author A (fixture)",
+        "attribution": "Author A, CC BY-SA 4.0 (fixture)",
+        "sourcePage": "https://example.org/fixture/media-a"
+      }
+    ]
+  }
+}

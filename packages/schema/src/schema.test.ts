@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { emitSchemas } from './emit';
 import {
-  findDuplicateIds, hasForbiddenChars, isGeoId, isId, KINDS, MAX_REDIRECT_HOPS, normalizeText, RECORD_SCHEMAS,
-  resolveId, wdId, wdPropertyId, type Envelope, type HistoricalEvent, type TemporalGeometry,
+  findDuplicateIds, hasForbiddenChars, intervalEnd, intervalsIntersect, isGeoId, isId, KINDS, MAX_REDIRECT_HOPS,
+  normalizeText, RECORD_SCHEMAS, resolveId, toTimeInterval, wdId, wdPropertyId,
+  type Envelope, type HistoricalEvent, type TemporalGeometry,
 } from './index';
 import { validateDocument } from './validate';
 
@@ -53,6 +54,43 @@ describe('shared fixtures give the same result as the Python validator', () => {
   });
 });
 
+describe('border status (D1, design 3.3)', () => {
+  it('a Cliopatria row leaves approximate only with a cited statusSource', () => {
+    const rows = read<Envelope<'TemporalGeometry'>>('fixtures/valid', 'TemporalGeometry.json').records;
+    const override = rows.find((r) => r.provenance.dataset === 'cliopatria' && r.status !== 'approximate')!;
+    const doc = (r: unknown) => ({ schemaVersion: 1, kind: 'TemporalGeometry', records: [r] });
+    expect(validateDocument(doc(override))).toEqual([]);
+    const { statusSource: _dropped, ...withoutSource } = override;
+    expect(new Set(validateDocument(doc(withoutSource)).map((e) => e.kind))).toEqual(new Set(['schema']));
+  });
+});
+
+describe('open intervals (design 3.3)', () => {
+  it('a missing end is ongoing and counts as +∞', () => {
+    expect(intervalEnd({ start: 1463 })).toBe(Infinity);
+    expect(intervalEnd({ start: 1463, end: 1464 })).toBe(1464);
+    expect(toTimeInterval({ start: 1463 })).toEqual({ start: 1463, end: Infinity });
+    expect(intervalsIntersect({ start: 1463 }, { start: 3000, end: 3001 })).toBe(true);
+    expect(intervalsIntersect({ start: 1463 }, { start: 1000 })).toBe(true);
+    expect(intervalsIntersect({ start: 1463 }, { start: 1000, end: 1463 })).toBe(false);
+    expect(intervalsIntersect({ start: 1401, end: 1501 }, { start: 1500, end: 1501 })).toBe(true);
+    expect(intervalsIntersect({ start: 1401, end: 1501 }, { start: 1501 })).toBe(false);
+  });
+});
+
+describe('non-finite numbers are rejected', () => {
+  // JSON.parse cannot produce them, but validateDocument may get objects built in code.
+  const event = read<Envelope<'HistoricalEvent'>>('fixtures/valid', 'HistoricalEvent.json').records[0]!;
+  const kinds = (changes: Record<string, unknown>) =>
+    new Set(validateDocument({ schemaVersion: 1, kind: 'HistoricalEvent', records: [{ ...event, ...changes }] }).map((e) => e.kind));
+  it.each([NaN, Infinity, -Infinity])('%s is reported with the kind of its field', (bad) => {
+    expect(kinds({ geometry: { type: 'Point', coordinates: [bad, 45] } })).toContain('coordinate-range');
+    expect(kinds({ interval: { start: bad, end: 1464 } })).toContain('interval-order');
+    expect(kinds({ interval: { start: 1463, end: bad } })).toContain('interval-order');
+    expect(kinds({ minZoom: bad })).toContain('schema');
+  });
+});
+
 describe('types come from the schemas', () => {
   it('a typed record compiles only with the schema fields', () => {
     const event: HistoricalEvent = read<Envelope<'HistoricalEvent'>>('fixtures/valid', 'HistoricalEvent.json').records[0]!;
@@ -79,6 +117,7 @@ describe('identifiers (AC-21, INV-7)', () => {
     geo: { key: string }[];
     wd: { qid: string; property?: string; id: string }[];
     wdInvalid: { qid: string; property?: string }[];
+    local: { id: string }[];
     validIds: string[];
     invalidIds: string[];
   }>('fixtures', 'ids.json');
@@ -91,6 +130,10 @@ describe('identifiers (AC-21, INV-7)', () => {
 
   it('accepts the pinned geometry keys by shape only (the pipeline computes them)', () => {
     for (const { key } of ids.geo) expect(isGeoId(key) && isId(key)).toBe(true);
+  });
+
+  it('accepts the percent-encoded local IDs that the pipeline builds', () => {
+    for (const { id } of ids.local) expect(isId(id), id).toBe(true);
   });
 
   it.each(ids.validIds)('%j is an ID', (id) => expect(isId(id)).toBe(true));
@@ -138,19 +181,45 @@ describe('a merged QID resolves through the redirect map (AC-21)', () => {
 });
 
 describe('the app entry stays browser-safe', () => {
-  it('index.ts reaches no validator, no hashing and no Node module', () => {
+  /** Bare specifiers the entry may reach, and only through type-only imports (erased from the bundle). */
+  const TYPE_ONLY_PACKAGES = new Set(['json-schema-to-ts']);
+  const STATIC = /^\s*(import|export)\s+(type\s+)?[^;]*?\bfrom\s*(['"])([^'"]+)\3/gmu;
+  const SIDE_EFFECT = /^\s*import\s*(['"])([^'"]+)\1/gmu;
+  const DYNAMIC = /\bimport\s*\(\s*(['"])([^'"]+)\1\s*\)/gu;
+  const OPAQUE = /\bimport\s*\(\s*[^'"\s)]|\brequire\s*\(/u;
+
+  it('index.ts reaches only local modules and type-only json-schema-to-ts', () => {
     const seen = new Set<string>();
     const visit = (file: string) => {
       if (seen.has(file)) return;
       seen.add(file);
       const source = readFileSync(file, 'utf8');
-      for (const [, spec] of source.matchAll(/(?:from|import)\s+'([^']+)'/g)) {
-        expect(spec, `${file} imports ${spec}`).not.toMatch(/^(ajv|node:|crypto$|fs$|path$)/);
-        if (spec!.startsWith('.')) visit(resolve(dirname(file), spec!.endsWith('.ts') ? spec! : `${spec}.ts`));
+      expect(OPAQUE.test(source), `${file} has a computed import or require`).toBe(false);
+      const specs: { spec: string; typeOnly: boolean }[] = [
+        ...[...source.matchAll(STATIC)].map((m) => ({ spec: m[4]!, typeOnly: Boolean(m[2]) })),
+        ...[...source.matchAll(SIDE_EFFECT)].map((m) => ({ spec: m[2]!, typeOnly: false })),
+        ...[...source.matchAll(DYNAMIC)].map((m) => ({ spec: m[2]!, typeOnly: false })),
+      ];
+      for (const { spec, typeOnly } of specs) {
+        if (spec.startsWith('.')) {
+          visit(resolve(dirname(file), spec.endsWith('.ts') ? spec : `${spec}.ts`));
+        } else {
+          expect(TYPE_ONLY_PACKAGES.has(spec) && typeOnly, `${file} imports ${spec}`).toBe(true);
+        }
       }
     };
     visit(join(here, 'index.ts'));
-    expect([...seen].map((f) => f.slice(here.length + 1)).sort()).toEqual(['ids.ts', 'index.ts', 'schemas.ts', 'text.ts', 'types.ts']);
+    expect([...seen].map((f) => f.slice(here.length + 1)).sort()).toEqual(
+      ['ids.ts', 'index.ts', 'intervals.ts', 'schemas.ts', 'text.ts', 'types.ts'],
+    );
+  });
+
+  it('the scanner catches both quote styles, dynamic imports and value imports of allowed packages', () => {
+    const probe = `import a from "ajv";\nimport 'node:fs';\nconst m = import("node:crypto");\nimport { FromSchema } from 'json-schema-to-ts';\n`;
+    expect([...probe.matchAll(STATIC)].map((m) => [m[4], Boolean(m[2])])).toEqual([['ajv', false], ['json-schema-to-ts', false]]);
+    expect([...probe.matchAll(SIDE_EFFECT)].map((m) => m[2])).toEqual(['node:fs']);
+    expect([...probe.matchAll(DYNAMIC)].map((m) => m[2])).toEqual(['node:crypto']);
+    expect(OPAQUE.test('const x = import(name);')).toBe(true);
   });
 });
 

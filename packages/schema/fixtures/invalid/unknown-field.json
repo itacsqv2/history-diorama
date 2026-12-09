@@ -7,21 +7,10 @@
     "kind": "HistoricalPerson",
     "records": [
       {
-        "id": "wd:Q762",
+        "id": "test:person-a",
         "names": {
-          "en": "Leonardo da Vinci",
-          "it": "Leonardo da Vinci"
+          "en": "Person A (fixture)"
         },
-        "birth": {
-          "value": 1452.2868852459017,
-          "precisionYears": 0.002737907006988508
-        },
-        "death": {
-          "value": 1519.331506849315,
-          "precisionYears": 0.002737907006988508
-        },
-        "birthPlaceId": "wd:Q154950",
-        "deathPlaceId": "wd:Q212000",
         "nickname": "Leo"
       }
     ]

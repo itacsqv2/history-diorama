@@ -7,10 +7,10 @@
     "kind": "HistoricalEntity",
     "records": [
       {
-        "id": "wd:Q4948\n",
+        "id": "test:entity-a\n",
         "names": {
-          "en": "Republic of Venice",
-          "it": "Repubblica di Venezia"
+          "en": "Polity A (fixture)",
+          "it": "Entità A (fixture)"
         },
         "interval": {
           "start": 697,
@@ -18,10 +18,12 @@
         },
         "type": "polity",
         "parentIds": [],
-        "memberIds": [],
+        "memberIds": [
+          "test:entity-b"
+        ],
         "sources": [
           {
-            "sourceId": "source:wikidata"
+            "sourceId": "test:source-b"
           }
         ]
       }

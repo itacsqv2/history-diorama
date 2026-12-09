@@ -3,15 +3,14 @@
   "kind": "KnowledgeDomain",
   "records": [
     {
-      "id": "domain:art",
+      "id": "test:domain-art",
       "domain": "art",
       "names": {
-        "en": "Art",
-        "it": "Arte"
+        "en": "Art (fixture)",
+        "it": "Arte (fixture)"
       },
       "subdomains": [
-        "architecture",
-        "painting"
+        "fixture-subdomain"
       ]
     }
   ]

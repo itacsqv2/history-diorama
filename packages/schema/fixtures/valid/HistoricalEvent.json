@@ -3,10 +3,10 @@
   "kind": "HistoricalEvent",
   "records": [
     {
-      "id": "wd:Q244952#P571",
+      "id": "test:event-point",
       "title": {
-        "en": "Santa Maria delle Grazie built",
-        "it": "Costruzione di Santa Maria delle Grazie"
+        "en": "Point event (fixture)",
+        "it": "Evento puntuale (fixture)"
       },
       "interval": {
         "start": 1463,
@@ -20,11 +20,11 @@
           45.4659
         ]
       },
-      "placeId": "wd:Q244952",
+      "placeId": "test:place-dated",
       "entityIds": [],
       "personIds": [],
       "domain": "art",
-      "subdomain": "architecture",
+      "subdomain": "fixture-subdomain",
       "region": "europe",
       "relevance": {
         "score": 0.42,
@@ -35,53 +35,51 @@
       },
       "minZoom": 6,
       "relatedIds": [
-        "wd:Q128910#P571"
+        "test:event-text"
       ],
       "sources": [
         {
-          "sourceId": "source:wikidata",
-          "locator": "P571"
+          "sourceId": "test:source-a",
+          "locator": "row 1"
         }
       ],
       "mediaIds": [],
       "verification": "unreviewed"
     },
     {
-      "id": "wd:Q128910#P571",
+      "id": "test:event-text",
       "title": {
-        "en": "Leonardo's Last Supper painted",
-        "it": "Leonardo dipinge l'Ultima Cena"
+        "en": "Fixture's apostrophe event (fixture)",
+        "it": "L'evento di prova, città (fixture)"
       },
       "description": {
-        "en": "Mural in the refectory of Santa Maria delle Grazie, Milan",
-        "it": "Dipinto murale nel refettorio di Santa Maria delle Grazie, Milano"
+        "en": "Raw text with <b>markup</b> & quotes \"kept\" (fixture)",
+        "ja": "テスト (fixture)"
       },
       "interval": {
-        "start": 1495,
-        "end": 1499
+        "start": 1490,
+        "end": 1500
       },
-      "precisionYears": 1,
+      "precisionYears": 10,
       "uncertainty": 1,
-      "calendarNote": "julian-in-source",
+      "calendarNote": "fixture note",
       "geometry": {
         "type": "Point",
         "coordinates": [
-          9.1709,
-          45.4659
+          -180,
+          90
         ]
       },
-      "placeId": "wd:Q244952",
       "entityIds": [],
       "personIds": [
-        "wd:Q762"
+        "test:person-a"
       ],
-      "domain": "art",
-      "region": "europe",
+      "domain": "social-history",
+      "region": "oceania",
       "relevance": {
         "score": 0.91,
         "signals": {
           "language-breadth": 0.95,
-          "curated-inclusion": 0.8,
           "evidence-quality": 0.7
         }
       },
@@ -89,31 +87,29 @@
       "relatedIds": [],
       "sources": [
         {
-          "sourceId": "source:wikidata"
+          "sourceId": "test:source-a"
         }
       ],
       "mediaIds": [
-        "commons:The_Last_Supper_-_Leonardo_Da_Vinci_-_High_Resolution_32x16.jpg"
+        "test:media-a"
       ],
       "verification": "cross-checked"
     },
     {
-      "id": "noaa-eq:644",
+      "id": "test:event-area-ongoing",
       "title": {
-        "en": "Earthquake (fixture)",
-        "ja": "地震"
+        "en": "Ongoing area event (fixture)"
       },
       "interval": {
-        "start": -2334,
-        "end": -2154
+        "start": -2334
       },
       "precisionYears": 100,
       "geometry": {
         "type": "Area",
-        "ref": "geo:ca101f82ef5e7bbd"
+        "ref": "geo:2f31886bfc96c11e"
       },
       "entityIds": [
-        "wd:Q4948"
+        "test:entity-a"
       ],
       "personIds": [],
       "domain": "environment",
@@ -128,7 +124,7 @@
       "relatedIds": [],
       "sources": [
         {
-          "sourceId": "source:noaa-ncei"
+          "sourceId": "test:source-b"
         }
       ],
       "mediaIds": [],

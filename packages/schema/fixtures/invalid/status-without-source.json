@@ -7,18 +7,17 @@
     "kind": "TemporalGeometry",
     "records": [
       {
-        "id": "geo:8ad2822ccea3716f",
-        "entityId": "ohm:r2851012",
+        "id": "geo:00d09b5cafb58a67",
+        "entityId": "test:entity-b",
         "validity": {
-          "start": 1947,
-          "end": 2025
+          "start": 1947
         },
         "status": "contested",
         "resolution": 0.01,
         "provenance": {
-          "dataset": "openhistoricalmap",
+          "dataset": "test-dataset",
           "version": "fixture",
-          "rowKey": "Kashmir|1947|2025"
+          "rowKey": "Area C (fixture)|1947|2000"
         },
         "license": "CC0-1.0",
         "colour": 11

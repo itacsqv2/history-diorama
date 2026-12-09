@@ -7,24 +7,21 @@
     "kind": "TemporalGeometry",
     "records": [
       {
-        "id": "geo:ca101f82ef5e7bbd",
-        "entityId": "wd:Q4948",
+        "id": "geo:2f31886bfc96c11e",
+        "entityId": "test:entity-a",
         "validity": {
           "start": 1400,
           "end": 1500
         },
-        "status": "administered",
+        "status": "unknown",
         "resolution": 0.01,
         "provenance": {
           "dataset": "cliopatria",
-          "version": "0.2.2",
-          "rowKey": "Venice|1400|1500"
+          "version": "fixture",
+          "rowKey": "Polity A (fixture)|1400|1500"
         },
         "license": "CC-BY-4.0",
-        "colour": 3,
-        "statusSource": {
-          "sourceId": "source:cliopatria"
-        }
+        "colour": 3
       }
     ]
   }

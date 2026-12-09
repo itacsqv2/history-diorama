@@ -5,4 +5,5 @@
 export * from './schemas';
 export type * from './types';
 export * from './ids';
+export * from './intervals';
 export * from './text';

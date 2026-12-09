@@ -7,10 +7,10 @@
     "kind": "HistoricalPlace",
     "records": [
       {
-        "id": "wd:Q244952",
+        "id": "test:place-dated",
         "names": {
-          "en": "Santa Maria delle Grazie",
-          "it": "Santa Maria delle Grazie"
+          "en": "Dated place (fixture)",
+          "it": "Luogo datato (fixture)"
         },
         "point": {
           "type": "Point",
@@ -20,13 +20,11 @@
           ]
         },
         "interval": {
-          "start": 1463,
-          "end": 2025
+          "start": 1463
         },
-        "placeType": "church",
+        "placeType": "fixture-place",
         "eventIds": [
-          "wd:Q244952#P571",
-          "wd:Q128910#P571"
+          "test:event-point"
         ]
       }
     ]

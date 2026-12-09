@@ -7,13 +7,13 @@
     "kind": "Source",
     "records": [
       {
-        "id": "source:wikidata",
-        "title": "Wikidata",
-        "url": "http://www.wikidata.org/",
+        "id": "test:source-a",
+        "title": "Source A (fixture)",
+        "url": "http://example.org/fixture",
         "license": "CC0-1.0",
-        "attribution": "Wikidata contributors",
+        "attribution": "Source A contributors (fixture)",
         "retrieved": "2026-12-09",
-        "version": "snapshot-2026-12-09"
+        "version": "fixture"
       }
     ]
   }
