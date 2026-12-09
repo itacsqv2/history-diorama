@@ -30,5 +30,21 @@
   "era.paleoMesozoic": "Paleozoic and Mesozoic",
   "era.cenozoic": "Cenozoic",
   "era.prehistory": "Prehistory",
-  "era.history": "History"
+  "era.history": "History",
+  "credits.open": "Credits",
+  "credits.title": "Credits and licences",
+  "credits.intro": "DIORAMA is built from open data and open fonts. Each keeps its own licence. Source names and attributions are shown as their authors wrote them.",
+  "credits.data": "Data",
+  "credits.fonts": "Fonts",
+  "credits.version": "Version",
+  "credits.licence": "Licence",
+  "credits.source": "Source",
+  "credits.attribution": "Attribution",
+  "credits.modified": "Changed by DIORAMA",
+  "credits.citation": "Cite as",
+  "credits.loading": "Loading the data credits…",
+  "credits.error": "The data credits could not load. The fonts are listed below.",
+  "credits.retry": "Retry",
+  "credits.close": "Close",
+  "attribution.compact": "Data: Cliopatria (CC BY 4.0), Natural Earth, Wikidata"
 }

@@ -1,4 +1,6 @@
 import { useId, useState } from 'react';
+import { Credits } from '../credits/Credits';
+import { MapAttribution } from '../credits/MapAttribution';
 import { useI18n } from '../i18n/I18n';
 import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
@@ -12,12 +14,14 @@ import { LanguageSwitch } from './LanguageSwitch';
 export function Shell() {
   const { t } = useI18n();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [creditsOpen, setCreditsOpen] = useState(false);
   const time = useTimeView();
   const bodyId = useId();
 
   return (
     <div className="app">
       <main className="map" aria-label={t('map.label')} data-testid="map-area" />
+      <MapAttribution onOpen={() => setCreditsOpen(true)} />
 
       <header className="topbar">
         <div className="wordmark">
@@ -25,6 +29,9 @@ export function Shell() {
           <p>{t('app.tagline')}</p>
         </div>
         <LanguageSwitch />
+        <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
+          {t('credits.open')}
+        </button>
       </header>
 
       <aside className={sheetOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">
@@ -50,6 +57,8 @@ export function Shell() {
       <section className="timeline" aria-label={t('timeline.label')} data-testid="timeline-area">
         <Timeline {...time} />
       </section>
+
+      <Credits open={creditsOpen} onClose={() => setCreditsOpen(false)} />
     </div>
   );
 }
