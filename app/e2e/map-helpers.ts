@@ -21,11 +21,34 @@ type MapHandle = {
   project(ll: [number, number]): { x: number; y: number };
   once(ev: string, cb: () => void): void;
   triggerRepaint(): void;
+  getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] };
 };
 
+/**
+ * Base IDs of the polity layers. On the map each archive's layers carry its era, as in
+ * `polity-fill@1500`, and only the shown archive has opacity 1 (`app/src/map/crossing.ts`). The
+ * helpers below always read the shown archive.
+ */
 export const FILL = 'polity-fill';
 export const AGG = 'polity-agg';
 export const LABEL = 'polity-label';
+
+/** The era start of the shown archive, or null when none is shown. */
+export async function shownEra(page: Page): Promise<number | null> {
+  return page.evaluate(() => {
+    const map = window.__map as unknown as MapHandle;
+    const fills = map.getStyle().layers.filter((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+    if (fills.length > 1) throw new Error(`two archives shown: ${fills.map((l) => l.id).join(', ')}`);
+    return fills.length ? Number(fills[0].id.split('@')[1]) : null;
+  });
+}
+
+/** The ID of base layer `base` in the shown archive, such as `polity-label@1500`. */
+export async function shownLayer(page: Page, base: string): Promise<string> {
+  const era = await shownEra(page);
+  if (era === null) throw new Error('no polity archive is shown');
+  return `${base}@${era}`;
+}
 
 /** Waits until the map exists, has loaded every tile it needs, and has drawn an idle frame. */
 export async function mapIdle(page: Page): Promise<void> {
@@ -48,11 +71,14 @@ export async function mapIdle(page: Page): Promise<void> {
   );
 }
 
-/** Waits until the polity layers are filtered to `year` (the throttled filter has applied) and the map is idle. */
+/** Waits until the shown polity layers are filtered to `year` (the throttled filter has applied) and the map is idle. */
 export async function polityYear(page: Page, year: number): Promise<void> {
   await page.waitForFunction(
     (y) => {
-      const f = (window.__map as unknown as MapHandle).getFilter('polity-fill') as unknown[] | undefined;
+      const map = window.__map as unknown as MapHandle;
+      const shown = map.getStyle().layers.filter((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+      if (shown.length !== 1) return false;
+      const f = map.getFilter(shown[0].id) as unknown[] | undefined;
       return Array.isArray(f) && JSON.stringify(f[1]) === JSON.stringify(['<=', ['get', 'f'], y]);
     },
     year,
@@ -86,8 +112,11 @@ export async function camera(page: Page): Promise<{ lng: number; lat: number; zo
   });
 }
 
-/** Distinct `properties[key]` of the features drawn on `layers`, optionally inside a lng/lat box. */
-export async function rendered(page: Page, layers: string[], key: string, box?: Box): Promise<string[]> {
+/** Distinct `properties[key]` of the features drawn on the shown archive's `layers` (base IDs), optionally inside a lng/lat box. */
+export async function rendered(page: Page, bases: string[], key: string, box?: Box): Promise<string[]> {
+  const era = await shownEra(page);
+  if (era === null) return [];
+  const layers = bases.map((b) => `${b}@${era}`);
   return page.evaluate(
     ([ls, k, b]) => {
       const map = window.__map as unknown as MapHandle;

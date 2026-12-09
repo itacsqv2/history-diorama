@@ -32,7 +32,7 @@ export const SEA = '#c7d3d4';
 const INK = '#4a3f33';
 const PAPER_HALO = 'rgba(251, 248, 241, 0.85)';
 
-/** Source and layer IDs of the polity archive on screen. */
+/** Base source and layer IDs of a polity archive. On the map each ID names its era (`polityIds`). */
 export const POLITY_SOURCE = 'polities';
 export const LABEL_SOURCE = 'polity-labels';
 export const POLITY_LAYERS = {
@@ -42,10 +42,51 @@ export const POLITY_LAYERS = {
   label: 'polity-label',
 } as const;
 
+/** The source and layer IDs of one archive on the map. */
+export interface PolityIds {
+  source: string;
+  labels: string;
+  fill: string;
+  line: string;
+  agg: string;
+  label: string;
+}
+
+/** The base IDs, for a style with one archive (the style tests). */
+export const BASE_IDS: PolityIds = { source: POLITY_SOURCE, labels: LABEL_SOURCE, ...POLITY_LAYERS };
+
+/**
+ * The IDs of the archive of the era that starts at `eraStart`, such as `polity-fill@1500`. During an
+ * era crossing two or three archives are on the map at once (design 3.6, "Rendering"), so each ID
+ * names its era.
+ */
+export function polityIds(eraStart: number): PolityIds {
+  const at = `@${eraStart}`;
+  return {
+    source: POLITY_SOURCE + at,
+    labels: LABEL_SOURCE + at,
+    fill: POLITY_LAYERS.fill + at,
+    line: POLITY_LAYERS.line + at,
+    agg: POLITY_LAYERS.agg + at,
+    label: POLITY_LAYERS.label + at,
+  };
+}
+
 /** Aggregate outlines show below this zoom only (design 3.6, D1). The legend swatch uses the same tone. */
 export const AGG_MAX_ZOOM = 5;
 export const AGG_COLOUR = '#6b5a48';
 export const AGG_OPACITY = 0.33;
+
+/**
+ * The paint property that hides each polity layer, and its value when shown. A hidden archive keeps
+ * its layers visible at opacity 0, so MapLibre still loads and parses its tiles (design 3.6).
+ */
+export const SHOWN_OPACITY = {
+  fill: ['fill-opacity', 1],
+  line: ['line-opacity', 1],
+  agg: ['line-opacity', AGG_OPACITY],
+  label: ['text-opacity', 1],
+} as const satisfies Record<keyof typeof POLITY_LAYERS, readonly [string, number]>;
 
 /** Map font for polity names: the Inter files the UI already ships, drawn by MapLibre (`font-faces`). */
 export const LABEL_FONT = 'Inter SemiBold';
@@ -113,20 +154,30 @@ export function polityTileUrl(tiles: string, origin: string): string {
   return `pmtiles://${origin}${tiles}`;
 }
 
-export function politySources(archive: PolityArchive, origin: string): Record<string, SourceSpecification> {
+export function politySources(archive: PolityArchive, origin: string, ids: PolityIds = BASE_IDS): Record<string, SourceSpecification> {
   return {
-    [POLITY_SOURCE]: { type: 'vector', url: polityTileUrl(archive.tiles, origin) },
-    [LABEL_SOURCE]: { type: 'geojson', data: archive.labels },
+    [ids.source]: { type: 'vector', url: polityTileUrl(archive.tiles, origin) },
+    [ids.labels]: { type: 'geojson', data: archive.labels },
   };
 }
 
-/** The polity layers for `year` and `lang`, in drawing order. Lakes and rivers go between fill and line. */
-export function polityLayers(archive: PolityArchive, year: number, lang: Lang): { below: LayerSpecification[]; above: LayerSpecification[] } {
-  const vector = { source: POLITY_SOURCE, 'source-layer': archive.layer } as const;
+/**
+ * The polity layers for `year` and `lang`, in drawing order. Lakes and rivers go between fill and line.
+ * A hidden archive (`shown` false) has every layer at opacity 0 (`SHOWN_OPACITY`).
+ */
+export function polityLayers(
+  archive: PolityArchive,
+  year: number,
+  lang: Lang,
+  ids: PolityIds = BASE_IDS,
+  shown = true,
+): { below: LayerSpecification[]; above: LayerSpecification[] } {
+  const vector = { source: ids.source, 'source-layer': archive.layer } as const;
+  const opacity = (k: keyof typeof SHOWN_OPACITY) => (shown ? SHOWN_OPACITY[k][1] : 0);
   return {
     below: [
       {
-        id: POLITY_LAYERS.fill,
+        id: ids.fill,
         type: 'fill',
         ...vector,
         filter: timeFilter(year, 0),
@@ -134,7 +185,7 @@ export function polityLayers(archive: PolityArchive, year: number, lang: Lang): 
           'fill-color': fillColour(),
           // Opaque: the "no polity recorded" stipple must never show through a recorded polity (INV-3).
           // Lakes and rivers draw above the fill, so nothing of the basemap is hidden.
-          'fill-opacity': 1,
+          'fill-opacity': opacity('fill'),
           'fill-antialias': true,
         },
       },
@@ -142,7 +193,7 @@ export function polityLayers(archive: PolityArchive, year: number, lang: Lang): 
     above: [
       {
         // Reconstructed borders: a soft, blurred line, never a hard "certain" edge (design 3.3, "Border status").
-        id: POLITY_LAYERS.line,
+        id: ids.line,
         type: 'line',
         ...vector,
         filter: timeFilter(year, 0),
@@ -150,22 +201,23 @@ export function polityLayers(archive: PolityArchive, year: number, lang: Lang): 
           'line-color': '#fbf8f1',
           'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 7, 1.6],
           'line-blur': 0.6,
+          'line-opacity': opacity('line'),
         },
       },
       {
         // Aggregates overlap their members by design: a faint dashed outline only (D1), and only at
         // continental scale. Closer in, their dashes would lie on most member borders.
-        id: POLITY_LAYERS.agg,
+        id: ids.agg,
         type: 'line',
         ...vector,
         maxzoom: AGG_MAX_ZOOM,
         filter: timeFilter(year, 1),
-        paint: { 'line-color': AGG_COLOUR, 'line-width': 0.8, 'line-dasharray': [3, 2], 'line-opacity': AGG_OPACITY },
+        paint: { 'line-color': AGG_COLOUR, 'line-width': 0.8, 'line-dasharray': [3, 2], 'line-opacity': opacity('agg') },
       },
       {
-        id: POLITY_LAYERS.label,
+        id: ids.label,
         type: 'symbol',
-        source: LABEL_SOURCE,
+        source: ids.labels,
         filter: labelFilter(year),
         layout: {
           'text-field': labelText(lang),
@@ -180,14 +232,13 @@ export function polityLayers(archive: PolityArchive, year: number, lang: Lang): 
           'text-padding': 4,
           'symbol-sort-key': ['-', 0, ['get', 'a']],
         },
-        paint: { 'text-color': INK, 'text-halo-color': PAPER_HALO, 'text-halo-width': 1.2 },
+        paint: { 'text-color': INK, 'text-halo-color': PAPER_HALO, 'text-halo-width': 1.2, 'text-opacity': opacity('label') },
       },
     ],
   };
 }
 
-/** IDs of every polity layer, in the order `polityLayers` returns them. */
-export const POLITY_LAYER_IDS: readonly string[] = [POLITY_LAYERS.fill, POLITY_LAYERS.line, POLITY_LAYERS.agg, POLITY_LAYERS.label];
+
 
 /** The basemap (Natural Earth land, lakes, rivers) with no polity archive. `polityLayers` slot in around the lakes. */
 export function baseStyle(fontFaces: FontFacesSpecification): StyleSpecification {

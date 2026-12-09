@@ -8,7 +8,8 @@
  *
  * MapLibre 6.21 has no public setter for the fade: `fadeDuration` is a constructor option stored in
  * the private field `_fadeDuration`, which the placement reads on every frame. If a MapLibre update
- * renames the field, `quietFades` does nothing (fades stay on) rather than break the map.
+ * renames the field, `quietFades` does nothing (fades stay on) rather than break the map, and the
+ * fade test in `app/e2e/map.spec.ts` fails.
  */
 export const REST_MS = 400;
 
