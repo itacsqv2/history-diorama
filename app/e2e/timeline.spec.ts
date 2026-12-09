@@ -159,9 +159,12 @@ test('play moves 1/12 of the window per second', async ({ page }) => {
   // The map's first load (software WebGL in this project) would compete for the main thread.
   await page.waitForFunction(() => (window as unknown as { __map?: { loaded(): boolean } }).__map?.loaded() === true, null, { timeout: 60_000 });
   await page.getByRole('button', { name: en['timeline.play'] }).click();
+  // Measure from the first moved frame, over 3 s: with software WebGL (mobile project) the map's
+  // re-filter makes single frames long, and the date only advances on frames.
+  await expect.poll(() => valueNow(page)).toBeGreaterThan(1500);
   const start = await valueNow(page);
   const t0 = Date.now();
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(3000);
   const moved = (await valueNow(page)) - start;
   const seconds = (Date.now() - t0) / 1000;
   await page.getByRole('button', { name: en['timeline.pause'] }).click();
