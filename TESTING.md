@@ -16,7 +16,7 @@ Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works local
 4. `npm run test`: `vitest run` on `packages/*/src/**/*.test.ts`, `app/src/**/*.test.ts(x)` and `app/test/**/*.test.ts` (repository config such as `vercel.json`). Shared time fixtures live in `packages/time/fixtures/*.json`; shared schema fixtures live in `packages/schema/fixtures/`. The Python pipeline reads the same files. `app/test/polities-changes.test.ts` reads `app/public/data/polities.changes.json`, so it needs `npm run data:fixtures` first; verify runs that in step 3. A Vitest test fails if `packages/schema/json/` is stale: run `npm run schema:emit` after editing `packages/schema/src/schemas.ts`.
 5. `npm run test:py`: `python -m pytest pipeline/tests` with the repository's `.venv` (see "Python" below). It fails, never skips, when the venv, the pinned Python version or a dependency is missing.
 6. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. Chromium runs with `--host-resolver-rules` that fail every host name except localhost, so no browser test can reach the network (`app/e2e/offline.spec.ts`). Run `npm run data:fixtures` before running `npm run e2e` on its own. It builds the app and serves it with `vite preview` on port 4173, or on `PW_PORT` when set. A second server, `scripts/serve-static.mjs`, serves the same build with the `vercel.json` headers and byte ranges on `PW_PORT + 10` (4183) for `app/e2e/headers.spec.ts`; test fixtures under `app/e2e/fixtures/` are mounted at `/data/test/` and never enter the build.
-7. `npm run build`: the production build of `app/`. The initial JS size check is added with the first map task.
+7. `npm run build`: the production build of `app/`, then `scripts/check-initial-js.mjs`, which fails when the JS that `index.html` loads up front is over 450 KB gzipped (design 3.9) and prints its size. MapLibre is a lazy chunk and does not count.
 
 ## Python
 
@@ -66,7 +66,8 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 
 - Test behaviour a reader or caller can observe, or a documented contract. Each test cites the `AC-n` or `INV-n` it proves in its name or a comment.
 - Engine tests use small hand-written fixtures with real coordinates. Never use random data without a fixed seed.
-- Browser tests drive the app through its controls and through `window.__map` (read-only queries and camera moves). They never reach into React state.
+- Browser tests drive the app through its controls and through `window.__map` (read-only queries and camera moves). They never reach into React state. `app/e2e/map-helpers.ts` holds the shared waits (`mapIdle`, `politiesAt`) and reads the raw Cliopatria fixture for AC-4.
+- `app/e2e/journey.spec.ts` also records the design 3.9 map metrics on `desktop-gpu` (scrub step with the app's own fade handling, drag, first map, critical data) as `[perf ...]` lines. They are information only until the perf task (#17) sets the budgets.
 - A bug fix starts with a failing test.
 
 ## Notes on the environment

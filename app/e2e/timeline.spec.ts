@@ -156,10 +156,15 @@ test('in deep time a narrow window widens, and dragging changes the readout (rev
 
 test('play moves 1/12 of the window per second', async ({ page }) => {
   await page.goto('/#lang=en&t=1500&s=120');
+  // The map's first load (software WebGL in this project) would compete for the main thread.
+  await page.waitForFunction(() => (window as unknown as { __map?: { loaded(): boolean } }).__map?.loaded() === true, null, { timeout: 60_000 });
   await page.getByRole('button', { name: en['timeline.play'] }).click();
+  // Measure from the first moved frame, over 3 s: with software WebGL (mobile project) the map's
+  // re-filter makes single frames long, and the date only advances on frames.
+  await expect.poll(() => valueNow(page)).toBeGreaterThan(1500);
   const start = await valueNow(page);
   const t0 = Date.now();
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(3000);
   const moved = (await valueNow(page)) - start;
   const seconds = (Date.now() - t0) / 1000;
   await page.getByRole('button', { name: en['timeline.pause'] }).click();
@@ -326,4 +331,65 @@ test.describe('missing or broken changes.json', () => {
       expect(errors).toEqual([]);
     });
   }
+});
+
+test('the real fixture build serves changes.json and the axis draws its red ticks for 1400-1600', async ({ page }, info) => {
+  // No route: the file comes from `npm run data:fixtures` through the production build.
+  const response = page.waitForResponse((r) => r.url().endsWith('/data/polities.changes.json'));
+  await page.goto('/#t=1500&s=200&lang=en');
+  expect((await response).status()).toBe(200);
+  const years = (await (await response).json()) as number[];
+  const inWindow = years.filter((y) => y >= 1400 && y <= 1600);
+  expect(inWindow.length).toBeGreaterThan(10);
+  const ticks = page.getByTestId('timeline-changes').locator('line');
+  // One tick per pixel at most, so the count is at most the years in the window.
+  await expect.poll(() => ticks.count()).toBeGreaterThan(10);
+  expect(await ticks.count()).toBeLessThanOrEqual(inWindow.length);
+  await expect(ticks.first()).toHaveCSS('stroke', 'rgb(180, 71, 47)');
+  await page.getByTestId('timeline-area').screenshot({ path: `test-results/shots/timeline-changes-1400-1600-real-build-${info.project.name}.png` });
+});
+
+for (const lang of ['en', 'it'] as const) {
+  test(`every era band has an accessible name, including the narrow Paleozoic and Mesozoic band (${lang})`, async ({ page }) => {
+    const c = catalogues[lang];
+    await page.goto(`/#lang=${lang}`);
+    const overview = page.getByRole('group', { name: c['timeline.eras'] });
+    for (const era of ['cosmos', 'precambrian', 'paleoMesozoic', 'cenozoic', 'prehistory', 'history']) {
+      await expect(overview.getByRole('button', { name: c[`era.${era}`], exact: true })).toBeVisible();
+    }
+    // The visible name stays when the band is wide enough for it, and is never a different text.
+    const band = page.getByTestId('era-paleoMesozoic');
+    const text = (await band.innerText()).trim();
+    expect(['', c['era.paleoMesozoic'].toUpperCase()]).toContain(text.toUpperCase());
+    const width = (await band.boundingBox())!.width;
+    if (width >= c['era.paleoMesozoic'].length * 6 + 10) expect(text).not.toBe('');
+  });
+}
+
+test('no era name sits under the window bracket or the needle (lead decision on #37)', async ({ page }, info) => {
+  for (const hash of ['#lang=it', '#t=1500&s=200&lang=it', '#t=-3000&s=4000&lang=it']) {
+    await page.goto(`/${hash}`);
+    await expect(page.getByTestId('timeline-overview')).toBeVisible();
+    const crossings = await page.getByTestId('timeline-overview').evaluate((overview) => {
+      const lines: number[] = [];
+      for (const sel of ['.tl-bracket', '.tl-overview-needle']) {
+        const r = overview.querySelector(sel)!.getBoundingClientRect();
+        lines.push(r.left, r.right);
+      }
+      const hits: string[] = [];
+      for (const band of overview.querySelectorAll<HTMLElement>('.tl-era')) {
+        const text = band.firstChild;
+        if (!text || text.nodeType !== Node.TEXT_NODE) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const r = range.getBoundingClientRect();
+        // The bracket's border and the needle are about 2 px wide: a line inside the text box crosses it.
+        if (lines.some((x) => x > r.left + 1 && x < r.right - 1)) hits.push(band.textContent ?? '');
+      }
+      return hits;
+    });
+    expect(crossings, hash).toEqual([]);
+  }
+  await page.goto('/#lang=it');
+  await page.getByTestId('timeline-overview').screenshot({ path: `test-results/shots/timeline-overview-it-${info.project.name}.png` });
 });

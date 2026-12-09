@@ -54,5 +54,14 @@
   "credits.error": "The data credits could not load. The fonts are listed below.",
   "credits.retry": "Retry",
   "credits.close": "Close",
-  "attribution.compact": "Data: Cliopatria (CC BY 4.0), Natural Earth, Wikidata"
+  "attribution.compact": "Data: Cliopatria (CC BY 4.0), Natural Earth, Wikidata",
+  "map.loading": "Loading the map…",
+  "map.loadError": "The map could not load. Check your connection and try again.",
+  "map.retry": "Retry",
+  "map.noWebgl.title": "This browser cannot draw the map",
+  "map.noWebgl.body": "DIORAMA draws its map with WebGL 2, which this browser or device does not provide. The timeline still works. Try a recent version of Chrome, Edge, Firefox or Safari.",
+  "map.noWebgl.datasets": "The map is drawn from these datasets:",
+  "legend.label": "Legend",
+  "legend.unrecorded": "No polity recorded in the sources",
+  "legend.aggregate": "Grouping of polities (outline only)"
 }

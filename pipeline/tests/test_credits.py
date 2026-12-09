@@ -25,7 +25,10 @@ APP_PUBLIC = ROOT / "app" / "public"
 NODE_MODULES = ROOT / "node_modules"
 FONT_SUFFIXES = {".woff", ".woff2", ".ttf", ".otf", ".pbf"}
 # `@fontsource/<pkg>`, `@fontsource-variable/<pkg>`, bare (its `index.css`) or with a CSS file.
-FONTSOURCE_IMPORT = re.compile(r"""['"](@fontsource(?:-variable)?/[a-z0-9-]+)(?:/([A-Za-z0-9._-]+\.css))?['"]""")
+# `@fontsource/<pkg>`, `@fontsource-variable/<pkg>`, bare (its `index.css`), with a CSS file, or a font file imported
+# directly from its `files/` folder (`@fontsource/inter/files/inter-latin-600-normal.woff2?url`, issue #10).
+FONTSOURCE_IMPORT = re.compile(
+    r"""['"](@fontsource(?:-variable)?/[a-z0-9-]+)(?:/([A-Za-z0-9._-]+\.css|files/[A-Za-z0-9._-]+\.(?:woff2?|ttf|otf))(?:\?[a-z]+)?)?['"]""")
 CSS_URL = re.compile(r"url\(\s*['\"]?\./files/([^'\")]+)['\"]?\s*\)")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -49,7 +52,7 @@ def uncovered_data_files(files: list[str], inventory: dict) -> list[str]:
 
 
 def imported_font_css(src: Path = APP_SRC) -> dict[str, set[str]]:
-    """`{package: {css file}}` for every `@fontsource/<package>/<file>.css` import under `app/src`."""
+    """`{package: {css file or files/<font file>}}` for every `@fontsource` import under `app/src`."""
     found: dict[str, set[str]] = {}
     for path in src.rglob("*"):
         if path.suffix in {".ts", ".tsx", ".css"} and path.is_file():
@@ -63,6 +66,11 @@ def uncovered_fonts(imports: dict[str, set[str]], font_files: list[str], invento
     shipped = [f for f in inventory["fonts"] if f["status"] == "shipped"]
     packages = {f["package"] for f in shipped}
     missing = [p for p in sorted(imports) if p not in packages]
+    # A font file imported directly must also match its package entry's file patterns.
+    for f in shipped:
+        for imported in sorted(imports.get(f["package"], ())):
+            if imported.startswith("files/") and not any(fnmatchcase(imported[6:], p) for p in f["files"]):
+                missing.append(f"{f['package']}/{imported}")
     patterns = [p for f in shipped for p in f["files"]]
     missing += [f for f in font_files if not any(fnmatchcase(Path(f).name, p) for p in patterns)]
     return missing
@@ -132,6 +140,27 @@ def test_the_scan_finds_bare_and_variable_fontsource_imports(tmp_path):
         "@fontsource-variable/inter", "@fontsource/roboto"]
 
 
+def test_the_scan_finds_font_files_imported_directly(tmp_path):
+    (tmp_path / "fonts.ts").write_text(
+        "import latin from '@fontsource/inter/files/inter-latin-600-normal.woff2?url';\n"
+        "import x from '@fontsource/roboto/files/roboto-latin-400-normal.woff2';\n", encoding="utf-8")
+    imports = imported_font_css(tmp_path)
+    assert imports == {"@fontsource/inter": {"files/inter-latin-600-normal.woff2"},
+                       "@fontsource/roboto": {"files/roboto-latin-400-normal.woff2"}}
+    assert uncovered_fonts(imports, [], load_inventory()) == ["@fontsource/roboto"]
+
+
+def test_a_directly_imported_file_outside_the_entry_patterns_is_reported():
+    imports = {"@fontsource/inter": {"files/other-latin-600-normal.woff2", "files/inter-latin-600-normal.woff2"}}
+    assert uncovered_fonts(imports, [], load_inventory()) == ["@fontsource/inter/files/other-latin-600-normal.woff2"]
+
+
+def test_the_map_label_fonts_are_found_by_the_scan():
+    """`app/src/map/fonts.ts` imports Inter files directly; the scan must see them (review of #37)."""
+    files = imported_font_css().get("@fontsource/inter", set())
+    assert "files/inter-latin-600-normal.woff2" in files
+
+
 def test_an_unlisted_font_is_reported():
     imports = {"@fontsource/inter": {"400.css"}, "@fontsource/roboto": {"400.css"}}
     assert uncovered_fonts(imports, ["app/public/fonts/Noto Sans Regular/0-255.pbf"], load_inventory()) == [
@@ -145,6 +174,11 @@ def test_every_shipped_font_is_imported_and_its_files_match_the_entry():
         package = NODE_MODULES / font["package"]
         assert package.is_dir(), f"{package} is missing: run npm ci"
         for css in imports[font["package"]]:
+            if css.startswith("files/"):
+                # A font file imported directly: it must exist and match the entry's patterns.
+                assert (package / css).is_file(), f"{package / css} is missing"
+                assert any(fnmatchcase(css[6:], p) for p in font["files"]), f"{css} is not in {font['id']} files"
+                continue
             files = CSS_URL.findall((package / css).read_text(encoding="utf-8"))
             assert files, f"{font['package']}/{css} names no font file"
             for name in files:

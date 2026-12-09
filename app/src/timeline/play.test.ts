@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { startPlay, type PlayHost } from './play';
+import { TIMELINE_END } from './scale';
+
+/** A fake animation-frame clock: `frame(ms)` runs the pending callback `ms` after the last frame. */
+function fakeFrames(span: number) {
+  let now = 0;
+  let pending: ((t: number) => void) | null = null;
+  const dates: number[] = [];
+  let ended = 0;
+  const host: PlayHost = {
+    span: () => span,
+    setT: (t) => dates.push(t),
+    onEnd: () => ended++,
+    now: () => now,
+    raf: (cb) => {
+      pending = cb;
+      return 1;
+    },
+    caf: () => {
+      pending = null;
+    },
+  };
+  return {
+    host,
+    dates,
+    ended: () => ended,
+    frame(ms: number) {
+      now += ms;
+      const cb = pending;
+      pending = null;
+      cb?.(now);
+    },
+  };
+}
+
+describe('play (design 2, "Timeline"): 1/12 of the window per second', () => {
+  it('moves 10 years per second on a 120-year window', () => {
+    const f = fakeFrames(120);
+    startPlay(1500, f.host);
+    for (let i = 0; i < 60; i++) f.frame(1000 / 60);
+    expect(f.dates.at(-1)).toBeCloseTo(1510, 6);
+  });
+
+  it('loses no time when frames are long or uneven (the map busy on the main thread)', () => {
+    const f = fakeFrames(120);
+    startPlay(1500, f.host);
+    for (const ms of [16, 500, 16, 300, 168]) f.frame(ms);
+    expect(f.dates.at(-1)).toBeCloseTo(1510, 6);
+  });
+
+  it('integrates from its own position, not from the date the host last rendered', () => {
+    // The host never re-reads the date: a stale render cannot pull play back.
+    const f = fakeFrames(120);
+    startPlay(1500, f.host);
+    f.frame(500);
+    f.frame(500);
+    expect(f.dates).toEqual([1505, 1510]);
+  });
+
+  it('stops at the end of the axis and calls onEnd once', () => {
+    const f = fakeFrames(120);
+    startPlay(TIMELINE_END - 1, f.host);
+    f.frame(1000);
+    f.frame(1000);
+    expect(f.ended()).toBe(1);
+    expect(f.dates).toHaveLength(1);
+  });
+
+  it('stop cancels the next frame', () => {
+    const f = fakeFrames(120);
+    const stop = startPlay(1500, f.host);
+    f.frame(100);
+    stop();
+    f.frame(100);
+    expect(f.dates).toHaveLength(1);
+  });
+});

@@ -54,5 +54,14 @@
   "credits.error": "Non è stato possibile caricare i crediti dei dati. I caratteri sono elencati qui sotto.",
   "credits.retry": "Riprova",
   "credits.close": "Chiudi",
-  "attribution.compact": "Dati: Cliopatria (CC BY 4.0), Natural Earth, Wikidata"
+  "attribution.compact": "Dati: Cliopatria (CC BY 4.0), Natural Earth, Wikidata",
+  "map.loading": "Caricamento della mappa…",
+  "map.loadError": "Non è stato possibile caricare la mappa. Controlla la connessione e riprova.",
+  "map.retry": "Riprova",
+  "map.noWebgl.title": "Questo browser non può disegnare la mappa",
+  "map.noWebgl.body": "DIORAMA disegna la mappa con WebGL 2, che questo browser o dispositivo non offre. La linea del tempo funziona comunque. Prova una versione recente di Chrome, Edge, Firefox o Safari.",
+  "map.noWebgl.datasets": "La mappa è disegnata da questi dati:",
+  "legend.label": "Legenda",
+  "legend.unrecorded": "Nessuna entità politica registrata nelle fonti",
+  "legend.aggregate": "Raggruppamento di entità politiche (solo contorno)"
 }

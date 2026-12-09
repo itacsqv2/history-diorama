@@ -162,11 +162,51 @@ test.describe('phone bottom sheet (design 2)', () => {
   }
 });
 
-test('on desktop the panel is open beside the map, with no sheet handle', async ({ page }, info) => {
-  test.skip(info.project.name === 'mobile', 'desktop layout');
-  await page.goto('/#lang=en');
-  await expect(page.getByRole('heading', { name: catalogues.en['panel.here'] })).toBeVisible();
-  await expect(page.getByRole('button', { name: catalogues.en['panel.handle'] })).toBeHidden();
+test.describe('desktop context panel (PRD-NAV-01, lead decision on #37)', () => {
+  test.beforeEach(({ page: _page }, info) => {
+    test.skip(info.project.name === 'mobile', 'desktop layout');
+  });
+
+  const area = (page: Page, testId: string) =>
+    page.getByTestId(testId).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { w: r.width, h: r.height, right: r.right, share: (r.width * r.height) / (innerWidth * innerHeight) };
+    });
+
+  test('starts collapsed to a visible handle, and the map covers at least 75% of the screen', async ({ page }, info) => {
+    await page.goto('/#lang=en');
+    const handle = page.getByTestId('panel-toggle');
+    await expect(handle).toBeVisible();
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('heading', { name: catalogues.en['panel.here'] })).toBeHidden();
+    await expect(page.getByTestId('map-canvas')).toBeVisible();
+    expect(page.viewportSize()).toEqual({ width: 1440, height: 900 });
+    const map = await area(page, 'map-canvas');
+    expect(map.share, `map share ${map.share.toFixed(3)}`).toBeGreaterThanOrEqual(0.75);
+    await shot(page, info, 'en-panel-closed');
+  });
+
+  test('opened from its handle, the panel sits beside the map, not over it', async ({ page }, info) => {
+    await page.goto('/#lang=en');
+    await expect(page.getByTestId('map-canvas')).toBeVisible();
+    await page.getByTestId('panel-toggle').click();
+    await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('heading', { name: catalogues.en['panel.here'] })).toBeVisible();
+    const panelLeft = await page.locator('.panel').evaluate((el) => el.getBoundingClientRect().left);
+    // The map viewport (and MapLibre's canvas, which follows its container) ends before the panel.
+    await expect.poll(async () => (await area(page, 'map-canvas')).right).toBeLessThanOrEqual(panelLeft);
+    await page.waitForFunction(() => {
+      const map = window.__map as unknown as { getCanvas(): HTMLCanvasElement } | undefined;
+      const c = map?.getCanvas();
+      return !!c && Math.abs(c.getBoundingClientRect().width - c.parentElement!.parentElement!.getBoundingClientRect().width) < 2;
+    });
+    await expectNoSeriousA11yViolations(page);
+    await shot(page, info, 'en-panel-open');
+
+    await page.getByTestId('panel-toggle').click();
+    await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(async () => (await area(page, 'map-canvas')).share).toBeGreaterThanOrEqual(0.75);
+  });
 });
 
 test('when the catalogue cannot load, a two-language notice offers a retry that works', async ({ page }, info) => {

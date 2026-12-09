@@ -1,0 +1,217 @@
+import type {
+  ExpressionSpecification,
+  FilterSpecification,
+  FontFacesSpecification,
+  LayerSpecification,
+  SourceSpecification,
+  StyleSpecification,
+} from 'maplibre-gl';
+import type { Lang } from '../state/lang';
+import { COLOUR_PROPERTY, NEUTRAL_FILL, POLITY_PALETTE } from './palette';
+
+/**
+ * The map style (design 2 "Opening", 3.6). Pure data: no MapLibre runtime, so Vitest checks it.
+ *
+ * Rules the style test enforces (AC-9, AC-10, INV-3, INV-4):
+ * - polygons never fade or morph between dates: every paint transition is 0 ms, and no paint value
+ *   reads the polity years;
+ * - land with no polity in the sources is stippled paper (`STIPPLE`), never plain or empty;
+ * - aggregates such as "(Holy Roman Empire)" are a dashed outline only, never a fill (D1).
+ */
+
+export const BASEMAP = {
+  land: '/data/basemap/land.geojson',
+  lakes: '/data/basemap/lakes.geojson',
+  rivers: '/data/basemap/rivers.geojson',
+} as const;
+
+/** The pattern image for "no polity recorded in the sources" (made in `stipple.ts`). */
+export const STIPPLE = 'stipple';
+
+export const SEA = '#c7d3d4';
+const INK = '#4a3f33';
+const PAPER_HALO = 'rgba(251, 248, 241, 0.85)';
+
+/** Source and layer IDs of the polity archive on screen. */
+export const POLITY_SOURCE = 'polities';
+export const LABEL_SOURCE = 'polity-labels';
+export const POLITY_LAYERS = {
+  fill: 'polity-fill',
+  line: 'polity-line',
+  agg: 'polity-agg',
+  label: 'polity-label',
+} as const;
+
+/** Aggregate outlines show below this zoom only (design 3.6, D1). The legend swatch uses the same tone. */
+export const AGG_MAX_ZOOM = 5;
+export const AGG_COLOUR = '#6b5a48';
+export const AGG_OPACITY = 0.33;
+
+/** Map font for polity names: the Inter files the UI already ships, drawn by MapLibre (`font-faces`). */
+export const LABEL_FONT = 'Inter SemiBold';
+
+/** Rows valid in `year`: f <= year < t (half-open, design 3.3), and aggregate or not. */
+export function timeFilter(year: number, agg: 0 | 1): FilterSpecification {
+  return ['all', ['<=', ['get', 'f'], year], ['>', ['get', 't'], year], ['==', ['get', 'agg'], agg]];
+}
+
+/**
+ * The smallest polity area (km²) that gets a label at integer zoom `z`: a polity must span about
+ * 40 px, so √area ≥ 40 px × (40,075 km / (512 px × 2^z)). That gives 2.4 million km² at zoom 1
+ * and 600 km² at zoom 7. Label points exist even where the polygon vanished from a low-zoom tile
+ * (design 3.6), so this gate also hides names of polities too small to draw.
+ */
+export function minLabelArea(z: number): number {
+  const kmPerPx = 40_075 / (512 * 2 ** z);
+  return (40 * kmPerPx) ** 2;
+}
+
+/** Integer zooms at which the label gate steps; from the last one every label may show. */
+const LABEL_ZOOMS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+
+/**
+ * Labels valid in `year`, not aggregates, and large enough for the zoom. MapLibre only accepts
+ * `zoom` as the input of a top-level `step`, so the time test is repeated in each branch.
+ */
+export function labelFilter(year: number): FilterSpecification {
+  const at = (z: number): ExpressionSpecification =>
+    ['all', ['<=', ['get', 'f'], year], ['>', ['get', 't'], year], ['==', ['get', 'agg'], 0], ['>=', ['get', 'a'], Math.round(minLabelArea(z))]];
+  const stops = LABEL_ZOOMS.flatMap((z) => [z, z === LABEL_ZOOMS.at(-1) ? timeFilter(year, 0) : at(z)]);
+  return ['step', ['zoom'], at(0), ...stops] as FilterSpecification;
+}
+
+/** The marker after a name shown in another language than the reader's (design 3.10). */
+export const FALLBACK_MARKER = ' EN';
+export const FALLBACK_MARKER_COLOUR = '#8a7d6c';
+
+/**
+ * The name in the active language (design 3.10). English is Cliopatria's name `n`. Italian is the
+ * Wikidata label `n_it`; without one the label shows `n`, never silently: a smaller, lighter "EN"
+ * follows it, naming the language actually shown.
+ */
+export function labelText(lang: Lang): ExpressionSpecification {
+  if (lang === 'en') return ['get', 'n'];
+  return ['case', ['has', 'n_it'], ['get', 'n_it'],
+    ['format', ['get', 'n'], {}, FALLBACK_MARKER, { 'font-scale': 0.75, 'text-color': FALLBACK_MARKER_COLOUR }]];
+}
+
+/** Colour slot to palette tone; any other value is the neutral fill. */
+export function fillColour(): ExpressionSpecification {
+  return ['match', ['get', COLOUR_PROPERTY], ...POLITY_PALETTE.flatMap((c, i) => [i, c]), NEUTRAL_FILL] as unknown as ExpressionSpecification;
+}
+
+export interface PolityArchive {
+  /** Absolute path of the PMTiles file. */
+  tiles: string;
+  /** Absolute path of the label points. */
+  labels: string;
+  /** The vector layer inside the archive. */
+  layer: string;
+}
+
+export function polityTileUrl(tiles: string, origin: string): string {
+  return `pmtiles://${origin}${tiles}`;
+}
+
+export function politySources(archive: PolityArchive, origin: string): Record<string, SourceSpecification> {
+  return {
+    [POLITY_SOURCE]: { type: 'vector', url: polityTileUrl(archive.tiles, origin) },
+    [LABEL_SOURCE]: { type: 'geojson', data: archive.labels },
+  };
+}
+
+/** The polity layers for `year` and `lang`, in drawing order. Lakes and rivers go between fill and line. */
+export function polityLayers(archive: PolityArchive, year: number, lang: Lang): { below: LayerSpecification[]; above: LayerSpecification[] } {
+  const vector = { source: POLITY_SOURCE, 'source-layer': archive.layer } as const;
+  return {
+    below: [
+      {
+        id: POLITY_LAYERS.fill,
+        type: 'fill',
+        ...vector,
+        filter: timeFilter(year, 0),
+        paint: {
+          'fill-color': fillColour(),
+          // Opaque: the "no polity recorded" stipple must never show through a recorded polity (INV-3).
+          // Lakes and rivers draw above the fill, so nothing of the basemap is hidden.
+          'fill-opacity': 1,
+          'fill-antialias': true,
+        },
+      },
+    ],
+    above: [
+      {
+        // Reconstructed borders: a soft, blurred line, never a hard "certain" edge (design 3.3, "Border status").
+        id: POLITY_LAYERS.line,
+        type: 'line',
+        ...vector,
+        filter: timeFilter(year, 0),
+        paint: {
+          'line-color': '#fbf8f1',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 7, 1.6],
+          'line-blur': 0.6,
+        },
+      },
+      {
+        // Aggregates overlap their members by design: a faint dashed outline only (D1), and only at
+        // continental scale. Closer in, their dashes would lie on most member borders.
+        id: POLITY_LAYERS.agg,
+        type: 'line',
+        ...vector,
+        maxzoom: AGG_MAX_ZOOM,
+        filter: timeFilter(year, 1),
+        paint: { 'line-color': AGG_COLOUR, 'line-width': 0.8, 'line-dasharray': [3, 2], 'line-opacity': AGG_OPACITY },
+      },
+      {
+        id: POLITY_LAYERS.label,
+        type: 'symbol',
+        source: LABEL_SOURCE,
+        filter: labelFilter(year),
+        layout: {
+          'text-field': labelText(lang),
+          'text-font': [LABEL_FONT],
+          // Bigger polities get bigger names, and are placed first.
+          'text-size': ['interpolate', ['linear'], ['zoom'],
+            1, ['interpolate', ['linear'], ['get', 'a'], 1e5, 9, 5e6, 13],
+            6, ['interpolate', ['linear'], ['get', 'a'], 1e3, 10, 1e5, 15]],
+          'text-transform': 'uppercase',
+          'text-letter-spacing': 0.1,
+          'text-max-width': 8,
+          'text-padding': 4,
+          'symbol-sort-key': ['-', 0, ['get', 'a']],
+        },
+        paint: { 'text-color': INK, 'text-halo-color': PAPER_HALO, 'text-halo-width': 1.2 },
+      },
+    ],
+  };
+}
+
+/** IDs of every polity layer, in the order `polityLayers` returns them. */
+export const POLITY_LAYER_IDS: readonly string[] = [POLITY_LAYERS.fill, POLITY_LAYERS.line, POLITY_LAYERS.agg, POLITY_LAYERS.label];
+
+/** The basemap (Natural Earth land, lakes, rivers) with no polity archive. `polityLayers` slot in around the lakes. */
+export function baseStyle(fontFaces: FontFacesSpecification): StyleSpecification {
+  return {
+    version: 8,
+    projection: { type: 'globe' },
+    // No paint property ever animates: a border change swaps at once (INV-4). Label fades are separate (`fadeDuration`).
+    transition: { duration: 0, delay: 0 },
+    'font-faces': fontFaces,
+    sources: {
+      land: { type: 'geojson', data: BASEMAP.land },
+      lakes: { type: 'geojson', data: BASEMAP.lakes },
+      rivers: { type: 'geojson', data: BASEMAP.rivers },
+    },
+    layers: [
+      { id: 'sea', type: 'background', paint: { 'background-color': SEA } },
+      // Land with no polity in the sources: stippled paper, never empty land (INV-3, AC-9).
+      { id: 'land-unrecorded', type: 'fill', source: 'land', paint: { 'fill-pattern': STIPPLE } },
+      { id: 'land-edge', type: 'line', source: 'land', paint: { 'line-color': '#9aa9a8', 'line-width': 0.6 } },
+      { id: 'lakes', type: 'fill', source: 'lakes', paint: { 'fill-color': SEA } },
+      { id: 'rivers', type: 'line', source: 'rivers', minzoom: 3, paint: { 'line-color': '#a9bcbe', 'line-width': 0.7 } },
+    ],
+  };
+}
+
+/** Polity layers that sit below the lakes go before this layer; the others go on top. */
+export const POLITY_FILL_BEFORE = 'lakes';
