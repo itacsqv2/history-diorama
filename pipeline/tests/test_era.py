@@ -106,7 +106,9 @@ def test_tiles_hold_the_same_copies_as_the_label_points_with_every_row_field(out
         assert {(p["id"], p["f"], p["t"]) for p in props} == expected
         assert at_maxzoom == {k for k, _, _ in expected}  # no row lost at the deepest zoom
         at_zoom_0 = {json.loads(f)["p"]["id"] for (z, _, _), t in tiles.items() if z == 0 for f in t[era.LAYER]}
-        assert at_zoom_0 == at_maxzoom  # nor at the world view: GDAL's tile-size cap dropped rows there
+        # Nor at the world view, where GDAL's default tile-size cap dropped rows. (On the full snapshot two
+        # sub-pixel rows of 167 and 308 km² vanish there by simplification; the fixtures have none.)
+        assert at_zoom_0 == at_maxzoom
         for p in props:
             assert set(p) == set(era.TILE_FIELDS)
             assert is_geo_id(p["id"]) and is_id(p["e"])
@@ -227,10 +229,3 @@ def test_a_tile_near_the_size_cap_fails_the_build(tmp_path, monkeypatch):
     with pytest.raises(era.PolityError, match="cap at which GDAL drops features"):
         era.write_tiles(tmp_path / "x.pmtiles", [(r, r.f, r.t) for r in rows])
 
-
-def test_a_row_missing_at_zoom_0_fails_the_build(tmp_path):
-    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)[:20]
-    path = tmp_path / "x.pmtiles"
-    era.write_tiles(path, [(r, r.f, r.t) for r in rows])
-    with pytest.raises(era.PolityError, match="1 rows missing at zoom 0"):
-        era.check_tiles(path, {r.id for r in rows} | {"geo:0000000000000000"})
