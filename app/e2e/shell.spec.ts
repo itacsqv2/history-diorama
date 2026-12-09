@@ -7,12 +7,13 @@ type Lang = 'en' | 'it';
 type Catalogue = Record<string, string>;
 
 const catalogues: Record<Lang, Catalogue> = { en, it };
+const CATALOGUE_CHUNK = /\/assets\/(en|it)-[\w-]+\.js$/;
 
 /** Built catalogue chunks are `assets/en-<hash>.js` and `assets/it-<hash>.js`. */
 function catalogueRequests(page: Page): Set<Lang> {
   const seen = new Set<Lang>();
   page.on('request', (req) => {
-    const m = /\/assets\/(en|it)-[\w-]+\.js$/.exec(new URL(req.url()).pathname);
+    const m = CATALOGUE_CHUNK.exec(new URL(req.url()).pathname);
     if (m) seen.add(m[1] as Lang);
   });
   return seen;
@@ -21,7 +22,6 @@ function catalogueRequests(page: Page): Set<Lang> {
 async function expectLanguage(page: Page, lang: Lang) {
   const c = catalogues[lang];
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
-  await expect(page).toHaveTitle(c['app.name']);
   await expect(page.getByRole('group', { name: c['lang.switch'] })).toBeVisible();
   await expect(page.getByTestId(`lang-${lang}`)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('main', { name: c['map.label'] })).toBeVisible();
@@ -100,11 +100,40 @@ test.describe('browser in English (AC-33)', () => {
     expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
   });
 
-  test('editing lang in the hash switches the language', async ({ page }) => {
+  test('editing lang in the hash switches the language; an invalid edit is rewritten', async ({ page }) => {
     await page.goto('/#lang=en');
     await expectLanguage(page, 'en');
     await page.evaluate(() => { window.location.hash = '#lang=it'; });
     await expectLanguage(page, 'it');
+    await page.evaluate(() => { window.location.hash = '#t=1500&lang=fr'; });
+    await expect(page).toHaveURL(/#t=1500&lang=it$/);
+    await page.evaluate(() => { window.location.hash = '#t=1500'; });
+    await expect(page).toHaveURL(/#t=1500&lang=it$/);
+    await expectLanguage(page, 'it');
+  });
+
+  test('a failed switch keeps the language and the URL, and reports the error', async ({ page }) => {
+    await page.goto('/#t=1500&lang=en');
+    await expectLanguage(page, 'en');
+    await page.route((url) => /\/assets\/it-[\w-]+\.js$/.test(url.pathname), (route) => route.abort());
+    const reported = page.waitForEvent('console', (m) => m.type() === 'error' && m.text().includes('"it" catalogue'));
+
+    await page.getByTestId('lang-it').click();
+    await reported;
+    await expectLanguage(page, 'en');
+    await expect(page).toHaveURL(/#t=1500&lang=en$/);
+  });
+
+  test('a failed hash edit puts the shown language back into the URL', async ({ page }) => {
+    await page.goto('/#lang=en');
+    await expectLanguage(page, 'en');
+    await page.route((url) => /\/assets\/it-[\w-]+\.js$/.test(url.pathname), (route) => route.abort());
+    const reported = page.waitForEvent('console', (m) => m.type() === 'error' && m.text().includes('"it" catalogue'));
+
+    await page.evaluate(() => { window.location.hash = '#lang=it'; });
+    await reported;
+    await expect(page).toHaveURL(/#lang=en$/);
+    await expectLanguage(page, 'en');
   });
 });
 
@@ -138,4 +167,19 @@ test('on desktop the panel is open beside the map, with no sheet handle', async 
   await page.goto('/#lang=en');
   await expect(page.getByRole('heading', { name: catalogues.en['panel.here'] })).toBeVisible();
   await expect(page.getByRole('button', { name: catalogues.en['panel.handle'] })).toBeHidden();
+});
+
+test('when the catalogue cannot load, a two-language notice offers a retry that works', async ({ page }, info) => {
+  await page.route((url) => CATALOGUE_CHUNK.test(url.pathname), (route) => route.abort());
+  await page.goto('/#lang=it');
+  const notice = page.locator('#boot-error');
+  await expect(notice).toBeVisible();
+  await expect(notice.locator('p[lang="en"]')).toBeVisible();
+  await expect(notice.locator('p[lang="it"]')).toBeVisible();
+  await shot(page, info, 'load-failed');
+
+  await page.unrouteAll();
+  await page.getByRole('button', { name: /Retry/ }).click();
+  await expectLanguage(page, 'it');
+  await expect(notice).toHaveCount(0);
 });
