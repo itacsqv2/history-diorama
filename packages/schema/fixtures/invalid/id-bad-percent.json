@@ -1,0 +1,53 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "HistoricalEntity",
+    "records": [
+      {
+        "id": "test:a%2",
+        "names": {
+          "en": "Polity A (fixture)",
+          "it": "Entità A (fixture)"
+        },
+        "interval": {
+          "start": 697,
+          "end": 1797
+        },
+        "type": "polity",
+        "parentIds": [],
+        "memberIds": [
+          "test:entity-b"
+        ],
+        "sources": [
+          {
+            "sourceId": "test:source-b"
+          }
+        ]
+      },
+      {
+        "id": "test:a%e9",
+        "names": {
+          "en": "Polity A (fixture)",
+          "it": "Entità A (fixture)"
+        },
+        "interval": {
+          "start": 697,
+          "end": 1797
+        },
+        "type": "polity",
+        "parentIds": [],
+        "memberIds": [
+          "test:entity-b"
+        ],
+        "sources": [
+          {
+            "sourceId": "test:source-b"
+          }
+        ]
+      }
+    ]
+  }
+}

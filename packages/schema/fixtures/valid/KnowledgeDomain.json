@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "kind": "KnowledgeDomain",
+  "records": [
+    {
+      "id": "test:domain-art",
+      "domain": "art",
+      "names": {
+        "en": "Art (fixture)",
+        "it": "Arte (fixture)"
+      },
+      "subdomains": [
+        "fixture-subdomain"
+      ]
+    }
+  ]
+}

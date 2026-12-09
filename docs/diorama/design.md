@@ -150,23 +150,25 @@ These entities are TypeScript types and JSON Schemas in `packages/schema`. The p
 - `HistoricalEvent`: `id`, `title` and `description` (maps from language code to text, 3.10), `interval`, `precisionYears`, `uncertainty?`, `calendarNote?`, `geometry` (point, or an area reference), `placeId?`, `entityIds[]`, `personIds[]`, `domain`, `subdomain?`, `region`, `relevance {score, signals}`, `minZoom`, `relatedIds[]`, `sources[]`, `mediaIds[]`, `verification`.
 - `HistoricalEntity` (polity or culture): `id`, names, `interval`, `type`, `parentIds`, `memberIds`, `sources`.
 - `TemporalGeometry`: `id`, `entityId`, `validity [start, end)`, `status` (`administered|claimed|contested|approximate|unknown`), `resolution`, `provenance` (dataset, version, source row key), `license`, `colour`.
-- `HistoricalPlace`: `id`, names, point, `interval` of existence, `placeType`, `eventIds[]`.
+- `HistoricalPlace`: `id`, names, point, `interval?` of existence (many places have no inception date), `placeType`, `eventIds[]`.
 - `HistoricalPerson`: `id`, names, birth and death as dated values, places.
 - `KnowledgeDomain`: the fixed list of domains and subdomains used for balance.
 - `Source`: `id`, title, URL (https only), licence (SPDX), attribution text, `modified` note, retrieved date, dataset version or snapshot ID.
 - `MediaAsset`: file, thumbnail path, licence, author, attribution, source page.
 - `HistoricalRelationship`: `fromId`, `toId`, `type` (`located-at`, `created-by`, `participant`, `successor-of`, `part-of`), `interval?`.
 
+**Open intervals.** Every `interval` and `validity` is half-open `[start, end)`. `start` is required. `end` is optional: a missing `end` means "ongoing as of the snapshot" and counts as +∞ wherever intervals are compared (`intervalsIntersect` in `packages/schema`, `intervals_intersect` in the pipeline, and the validation checks). A missing `end` is never filled with a sentinel year. The `Interval` type of `packages/time` keeps a required `end`; `toTimeInterval` converts with +∞.
+
 **Identifiers (INV-7).** Every record has exactly one ID that is stable across rebuilds of the same source version:
 
 - **Entities, places, people:** `wd:<QID>` when a Wikidata item exists.
 - **Events derived from an item's property:** `wd:<QID>#<property>`, for example `wd:Q244952#P571`, "Santa Maria delle Grazie built". The place itself stays `wd:Q244952`.
-- **Other sources:** prefixed with the source's own key, for example `noaa-eq:644`.
-- **Geometries:** `geo:` plus a hash of dataset, Name, FromYear and ToYear. The pipeline fails if two rows produce the same key. A file row number is never an ID.
+- **Other sources:** prefixed with the source's own key, for example `noaa-eq:644`. The local part is percent-encoded UTF-8 (`local_id` in the pipeline). The `test:` key is reserved for fixtures and is never published.
+- **Geometries:** `geo:` plus a hash of dataset, Name, FromYear and ToYear (the first 16 hex characters of SHA-256 over `dataset|Name|FromYear|ToYear`, with the name normalised as stored text). The pipeline fails if two rows produce the same key. A file row number is never an ID.
 - **Wikidata redirects:** the pipeline keeps a redirect map from merged QIDs to their targets. The app resolves old IDs through it.
 - **A selected polity in a URL** is stored as its entity ID plus a year, so it survives geometry changes.
 
-**Border status.** Cliopatria has no certainty field. Its geometries ship with status `approximate`, drawn with soft edges, which is true of every reconstruction. `administered`, `claimed` and `contested` are set only when a source states them, for example OpenHistoricalMap `disputed` or `indefinite` tags (M4), or a curated override file with a cited source. Unknown areas are never drawn as empty land (INV-3).
+**Border status.** Cliopatria has no certainty field. Its geometries ship with status `approximate`, drawn with soft edges, which is true of every reconstruction. `administered`, `claimed` and `contested` are set only when a source states them, for example OpenHistoricalMap `disputed` or `indefinite` tags (M4), or a curated override file with a cited source. The schema enforces this: a Cliopatria row without `statusSource` must be `approximate`, and `administered`, `claimed` or `contested` always need a `statusSource`. Unknown areas are never drawn as empty land (INV-3).
 
 **Verification.** Every item shows its status:
 
@@ -223,7 +225,7 @@ Every CC BY source that DIORAMA alters (repaired geometry, simplification, clipp
 Build stages:
 
 1. **Normalize** to the schema, with the time rules of 3.2.
-2. **Validate**: schema, coordinates in range, intervals ordered, licence present, URLs `https:` only. Text is stored raw, with Unicode normalized and control and bidirectional override characters removed. It is never HTML-escaped at build time.
+2. **Validate**: schema, coordinates in range, intervals ordered, licence present, URLs `https:` only, finite numbers only (Python's `json` reads `NaN` and `Infinity`; publishing writes JSON with `allow_nan=False`). Text is stored raw, with Unicode normalized and control and bidirectional override characters removed. It is never HTML-escaped at build time.
 3. **Deduplicate** by ID, then across sources: titles similar, places within 5 km, dates within the calendar tolerance of 3.2, or within one precision bucket.
 4. **Classify** domain by deterministic rules on Wikidata classes. Unknown classes are reported, not guessed. An LLM may propose rules offline; a person accepts them, and the rule file is versioned.
 5. **Score and balance** (3.7).
@@ -525,4 +527,5 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 - Section 3.6 shows the spike timings from `npm run verify` on commit `d128ca7` for all three Playwright projects, and states which configuration meets the budget.
 - Section 3.7 lists the spike event set's limits.
 - Review of 3.3 (Request changes, I1 to I5) applied: a stricter lint configuration and catalogue text outside JSX; a label fallback chain beyond English with a marker naming the language, and English polity names kept from Cliopatria; `lang` attributes for WCAG 3.1.1 and 3.1.2; parsing numbers with the active language's separators; a glyph-coverage test instead of a missing-glyph warning (AC-35).
+- Schema task (#3, PR #21 review): open intervals with an optional `end` and an optional place `interval`; the curated Cliopatria override needs `statusSource`; the `test:` key for fixtures; percent-encoded local IDs; non-finite numbers rejected (3.3, 3.5).
 

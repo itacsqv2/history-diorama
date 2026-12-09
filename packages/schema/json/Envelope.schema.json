@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/Envelope.schema.json",
+  "title": "Envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "records"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "HistoricalEvent",
+        "HistoricalEntity",
+        "TemporalGeometry",
+        "HistoricalPlace",
+        "HistoricalPerson",
+        "KnowledgeDomain",
+        "Source",
+        "MediaAsset",
+        "HistoricalRelationship"
+      ]
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}

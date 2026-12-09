@@ -1,0 +1,18 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "HistoricalPerson",
+    "records": [
+      {
+        "id": "test:person-a",
+        "names": {
+          "en": "Person A (fixture)"
+        },
+        "nickname": "Leo"
+      }
+    ]
+  }
+}

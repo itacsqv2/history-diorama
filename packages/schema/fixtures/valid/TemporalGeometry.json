@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "kind": "TemporalGeometry",
+  "records": [
+    {
+      "id": "geo:2f31886bfc96c11e",
+      "entityId": "test:entity-a",
+      "validity": {
+        "start": 1400,
+        "end": 1500
+      },
+      "status": "approximate",
+      "resolution": 0.01,
+      "provenance": {
+        "dataset": "cliopatria",
+        "version": "fixture",
+        "rowKey": "Polity A (fixture)|1400|1500"
+      },
+      "license": "CC-BY-4.0",
+      "colour": 3
+    },
+    {
+      "id": "geo:bb609ae1eeb2fb3c",
+      "entityId": "test:entity-a",
+      "validity": {
+        "start": 1500,
+        "end": 1600
+      },
+      "status": "administered",
+      "statusSource": {
+        "sourceId": "test:source-b",
+        "locator": "curated override (fixture)"
+      },
+      "resolution": 0.01,
+      "provenance": {
+        "dataset": "cliopatria",
+        "version": "fixture",
+        "rowKey": "Polity B (fixture)|1500|1600"
+      },
+      "license": "CC-BY-4.0",
+      "colour": 0
+    },
+    {
+      "id": "geo:00d09b5cafb58a67",
+      "entityId": "test:entity-b",
+      "validity": {
+        "start": 1947
+      },
+      "status": "contested",
+      "statusSource": {
+        "sourceId": "test:source-b",
+        "locator": "disputed tag (fixture)"
+      },
+      "resolution": 0.01,
+      "provenance": {
+        "dataset": "test-dataset",
+        "version": "fixture",
+        "rowKey": "Area C (fixture)|1947|2000"
+      },
+      "license": "CC0-1.0",
+      "colour": 11
+    }
+  ]
+}

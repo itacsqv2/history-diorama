@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/HistoricalPlace.schema.json",
+  "title": "HistoricalPlace",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "names",
+    "point",
+    "placeType",
+    "eventIds"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+    },
+    "names": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minProperties": 1
+    },
+    "point": {
+      "type": "object",
+      "required": [
+        "type",
+        "coordinates"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "Point"
+        },
+        "coordinates": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "interval": {
+      "type": "object",
+      "required": [
+        "start"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "number"
+        },
+        "end": {
+          "type": "number"
+        }
+      }
+    },
+    "placeType": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "eventIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+      },
+      "uniqueItems": true
+    }
+  }
+}

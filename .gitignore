@@ -13,3 +13,8 @@ data/cache/
 public/tiles/*.pmtiles
 playwright-report/
 test-results/
+
+# Python pipeline
+.venv/
+__pycache__/
+.pytest_cache/

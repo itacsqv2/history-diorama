@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/TemporalGeometry.schema.json",
+  "title": "TemporalGeometry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "entityId",
+    "validity",
+    "status",
+    "resolution",
+    "provenance",
+    "license",
+    "colour"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^geo:[0-9a-f]{16}$"
+    },
+    "entityId": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+    },
+    "validity": {
+      "type": "object",
+      "required": [
+        "start"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "number"
+        },
+        "end": {
+          "type": "number"
+        }
+      }
+    },
+    "status": {
+      "enum": [
+        "administered",
+        "claimed",
+        "contested",
+        "approximate",
+        "unknown"
+      ]
+    },
+    "statusSource": {
+      "type": "object",
+      "required": [
+        "sourceId"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sourceId": {
+          "type": "string",
+          "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+        },
+        "locator": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "resolution": {
+      "type": "number",
+      "minimum": 0
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "dataset",
+        "version",
+        "rowKey"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "dataset": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rowKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "license": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$"
+    },
+    "colour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 11
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "dataset": {
+                "const": "cliopatria"
+              }
+            }
+          }
+        },
+        "not": {
+          "required": [
+            "statusSource"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "approximate"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "administered",
+              "claimed",
+              "contested"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "statusSource"
+        ]
+      }
+    }
+  ]
+}

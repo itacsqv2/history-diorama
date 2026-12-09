@@ -1,0 +1,23 @@
+{
+  "expect": [
+    "licence-missing",
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Source",
+    "records": [
+      {
+        "id": "test:source-b",
+        "title": "Source B (fixture)",
+        "url": "https://example.org:8443/fixture?b#top",
+        "license": " \t\n ",
+        "attribution": "Source B (fixture)",
+        "modified": "Simplified to 0.01 degrees (fixture)",
+        "retrieved": "2026-12-09",
+        "version": "fixture",
+        "yearsAgoEpoch": 2000
+      }
+    ]
+  }
+}

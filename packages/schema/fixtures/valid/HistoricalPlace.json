@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "kind": "HistoricalPlace",
+  "records": [
+    {
+      "id": "test:place-dated",
+      "names": {
+        "en": "Dated place (fixture)",
+        "it": "Luogo datato (fixture)"
+      },
+      "point": {
+        "type": "Point",
+        "coordinates": [
+          9.1709,
+          45.4659
+        ]
+      },
+      "interval": {
+        "start": 1463
+      },
+      "placeType": "fixture-place",
+      "eventIds": [
+        "test:event-point"
+      ]
+    },
+    {
+      "id": "test:place-undated",
+      "names": {
+        "en": "Undated place (fixture)"
+      },
+      "point": {
+        "type": "Point",
+        "coordinates": [
+          180,
+          -90
+        ]
+      },
+      "placeType": "fixture-place",
+      "eventIds": []
+    }
+  ]
+}

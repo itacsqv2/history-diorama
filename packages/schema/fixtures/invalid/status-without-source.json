@@ -1,0 +1,27 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "TemporalGeometry",
+    "records": [
+      {
+        "id": "geo:00d09b5cafb58a67",
+        "entityId": "test:entity-b",
+        "validity": {
+          "start": 1947
+        },
+        "status": "contested",
+        "resolution": 0.01,
+        "provenance": {
+          "dataset": "test-dataset",
+          "version": "fixture",
+          "rowKey": "Area C (fixture)|1947|2000"
+        },
+        "license": "CC0-1.0",
+        "colour": 11
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "kind": "HistoricalRelationship",
+  "records": [
+    {
+      "fromId": "test:event-point",
+      "toId": "test:place-dated",
+      "type": "located-at"
+    },
+    {
+      "fromId": "test:event-text",
+      "toId": "test:person-a",
+      "type": "created-by",
+      "interval": {
+        "start": 1490,
+        "end": 1500
+      }
+    },
+    {
+      "fromId": "test:entity-b",
+      "toId": "test:entity-a",
+      "type": "part-of",
+      "interval": {
+        "start": 1500
+      }
+    }
+  ]
+}

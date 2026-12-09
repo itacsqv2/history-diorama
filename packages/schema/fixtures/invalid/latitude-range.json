@@ -1,0 +1,32 @@
+{
+  "expect": [
+    "coordinate-range"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "HistoricalPlace",
+    "records": [
+      {
+        "id": "test:place-dated",
+        "names": {
+          "en": "Dated place (fixture)",
+          "it": "Luogo datato (fixture)"
+        },
+        "point": {
+          "type": "Point",
+          "coordinates": [
+            9.17,
+            95
+          ]
+        },
+        "interval": {
+          "start": 1463
+        },
+        "placeType": "fixture-place",
+        "eventIds": [
+          "test:event-point"
+        ]
+      }
+    ]
+  }
+}

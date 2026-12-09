@@ -1,0 +1,68 @@
+[
+  {
+    "note": "apostrophe stays raw (AC-25)",
+    "input": "Leonardo's Last Supper",
+    "output": "Leonardo's Last Supper",
+    "forbidden": false
+  },
+  {
+    "note": "Italian elision",
+    "input": "l'Ultima Cena",
+    "output": "l'Ultima Cena",
+    "forbidden": false
+  },
+  {
+    "note": "markup is text, never escaped",
+    "input": "<b>Milano</b> & \"Roma\"",
+    "output": "<b>Milano</b> & \"Roma\"",
+    "forbidden": false
+  },
+  {
+    "note": "decomposed accent becomes NFC",
+    "input": "Città",
+    "output": "Città",
+    "forbidden": false
+  },
+  {
+    "note": "Vietnamese stays",
+    "input": "Đại Việt",
+    "output": "Đại Việt",
+    "forbidden": false
+  },
+  {
+    "note": "astral plane stays",
+    "input": "𓀀 Hieroglyph",
+    "output": "𓀀 Hieroglyph",
+    "forbidden": false
+  },
+  {
+    "note": "tab and newline stay",
+    "input": "a\tb\nc",
+    "output": "a\tb\nc",
+    "forbidden": false
+  },
+  {
+    "note": "carriage return is a control character",
+    "input": "a\r\nb",
+    "output": "a\nb",
+    "forbidden": true
+  },
+  {
+    "note": "bidi override and isolates",
+    "input": "a‮b⁦c⁩d‪",
+    "output": "abcd",
+    "forbidden": true
+  },
+  {
+    "note": "C0, DEL and C1 controls",
+    "input": "x\u0000y\u001fz!",
+    "output": "xyz!",
+    "forbidden": true
+  },
+  {
+    "note": "removal comes before NFC",
+    "input": "e\u0007́",
+    "output": "é",
+    "forbidden": true
+  }
+]

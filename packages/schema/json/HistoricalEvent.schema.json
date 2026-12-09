@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/HistoricalEvent.schema.json",
+  "title": "HistoricalEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "interval",
+    "precisionYears",
+    "geometry",
+    "entityIds",
+    "personIds",
+    "domain",
+    "region",
+    "relevance",
+    "minZoom",
+    "relatedIds",
+    "sources",
+    "mediaIds",
+    "verification"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+    },
+    "title": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minProperties": 1
+    },
+    "description": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minProperties": 1
+    },
+    "interval": {
+      "type": "object",
+      "required": [
+        "start"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "number"
+        },
+        "end": {
+          "type": "number"
+        }
+      }
+    },
+    "precisionYears": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "uncertainty": {
+      "type": "number",
+      "minimum": 0
+    },
+    "calendarNote": {
+      "type": "string",
+      "minLength": 1
+    },
+    "geometry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "coordinates"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "Point"
+            },
+            "coordinates": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "ref"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "Area"
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+            }
+          }
+        }
+      ]
+    },
+    "placeId": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+    },
+    "entityIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+      },
+      "uniqueItems": true
+    },
+    "personIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+      },
+      "uniqueItems": true
+    },
+    "domain": {
+      "enum": [
+        "politics",
+        "war",
+        "science",
+        "philosophy",
+        "religion",
+        "art",
+        "economy",
+        "medicine",
+        "technology",
+        "environment",
+        "social-history"
+      ]
+    },
+    "subdomain": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "region": {
+      "enum": [
+        "europe",
+        "west-asia-north-africa",
+        "sub-saharan-africa",
+        "central-asia",
+        "south-asia",
+        "east-asia",
+        "southeast-asia",
+        "northern-america",
+        "latin-america-caribbean",
+        "oceania"
+      ]
+    },
+    "relevance": {
+      "type": "object",
+      "required": [
+        "score",
+        "signals"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "signals": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "language-breadth",
+              "curated-inclusion",
+              "physical-impact",
+              "cross-region-reach",
+              "evidence-quality"
+            ]
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minProperties": 1
+        }
+      }
+    },
+    "minZoom": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 24
+    },
+    "relatedIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+      },
+      "uniqueItems": true
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "sourceId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+          },
+          "locator": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "mediaIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+      },
+      "uniqueItems": true
+    },
+    "verification": {
+      "enum": [
+        "unreviewed",
+        "cross-checked",
+        "reviewed",
+        "disputed"
+      ]
+    }
+  }
+}

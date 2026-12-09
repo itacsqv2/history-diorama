@@ -1,0 +1,20 @@
+{
+  "expect": [
+    "url-not-https"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Source",
+    "records": [
+      {
+        "id": "test:source-a",
+        "title": "Source A (fixture)",
+        "url": "http://example.org/fixture",
+        "license": "CC0-1.0",
+        "attribution": "Source A contributors (fixture)",
+        "retrieved": "2026-12-09",
+        "version": "fixture"
+      }
+    ]
+  }
+}

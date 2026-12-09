@@ -1,0 +1,17 @@
+{
+  "expect": [
+    "forbidden-character"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "HistoricalPerson",
+    "records": [
+      {
+        "id": "test:person-a",
+        "names": {
+          "en": "Person\u0000 A (fixture)"
+        }
+      }
+    ]
+  }
+}

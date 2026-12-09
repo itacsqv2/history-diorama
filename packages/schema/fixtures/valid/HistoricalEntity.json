@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "kind": "HistoricalEntity",
+  "records": [
+    {
+      "id": "test:entity-a",
+      "names": {
+        "en": "Polity A (fixture)",
+        "it": "Entità A (fixture)"
+      },
+      "interval": {
+        "start": 697,
+        "end": 1797
+      },
+      "type": "polity",
+      "parentIds": [],
+      "memberIds": [
+        "test:entity-b"
+      ],
+      "sources": [
+        {
+          "sourceId": "test:source-b"
+        }
+      ]
+    },
+    {
+      "id": "test:entity-b",
+      "names": {
+        "en": "Culture B, ongoing (fixture)"
+      },
+      "interval": {
+        "start": -13800000000.0
+      },
+      "type": "culture",
+      "parentIds": [
+        "test:entity-a"
+      ],
+      "memberIds": [],
+      "sources": [
+        {
+          "sourceId": "test:source-b"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "kind": "HistoricalEvent",
+  "records": [
+    {
+      "id": "test:event-point",
+      "title": {
+        "en": "Point event (fixture)",
+        "it": "Evento puntuale (fixture)"
+      },
+      "interval": {
+        "start": 1463,
+        "end": 1464
+      },
+      "precisionYears": 1,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          9.1709,
+          45.4659
+        ]
+      },
+      "placeId": "test:place-dated",
+      "entityIds": [],
+      "personIds": [],
+      "domain": "art",
+      "subdomain": "fixture-subdomain",
+      "region": "europe",
+      "relevance": {
+        "score": 0.42,
+        "signals": {
+          "language-breadth": 0.5,
+          "curated-inclusion": 0.3
+        }
+      },
+      "minZoom": 6,
+      "relatedIds": [
+        "test:event-text"
+      ],
+      "sources": [
+        {
+          "sourceId": "test:source-a",
+          "locator": "row 1"
+        }
+      ],
+      "mediaIds": [],
+      "verification": "unreviewed"
+    },
+    {
+      "id": "test:event-text",
+      "title": {
+        "en": "Fixture's apostrophe event (fixture)",
+        "it": "L'evento di prova, città (fixture)"
+      },
+      "description": {
+        "en": "Raw text with <b>markup</b> & quotes \"kept\" (fixture)",
+        "ja": "テスト (fixture)"
+      },
+      "interval": {
+        "start": 1490,
+        "end": 1500
+      },
+      "precisionYears": 10,
+      "uncertainty": 1,
+      "calendarNote": "fixture note",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -180,
+          90
+        ]
+      },
+      "entityIds": [],
+      "personIds": [
+        "test:person-a"
+      ],
+      "domain": "social-history",
+      "region": "oceania",
+      "relevance": {
+        "score": 0.91,
+        "signals": {
+          "language-breadth": 0.95,
+          "evidence-quality": 0.7
+        }
+      },
+      "minZoom": 3,
+      "relatedIds": [],
+      "sources": [
+        {
+          "sourceId": "test:source-a"
+        }
+      ],
+      "mediaIds": [
+        "test:media-a"
+      ],
+      "verification": "cross-checked"
+    },
+    {
+      "id": "test:event-area-ongoing",
+      "title": {
+        "en": "Ongoing area event (fixture)"
+      },
+      "interval": {
+        "start": -2334
+      },
+      "precisionYears": 100,
+      "geometry": {
+        "type": "Area",
+        "ref": "geo:2f31886bfc96c11e"
+      },
+      "entityIds": [
+        "test:entity-a"
+      ],
+      "personIds": [],
+      "domain": "environment",
+      "region": "east-asia",
+      "relevance": {
+        "score": 0,
+        "signals": {
+          "physical-impact": 0
+        }
+      },
+      "minZoom": 0,
+      "relatedIds": [],
+      "sources": [
+        {
+          "sourceId": "test:source-b"
+        }
+      ],
+      "mediaIds": [],
+      "verification": "disputed"
+    }
+  ]
+}

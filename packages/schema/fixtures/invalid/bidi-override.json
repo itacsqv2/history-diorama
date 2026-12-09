@@ -1,0 +1,54 @@
+{
+  "expect": [
+    "forbidden-character"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "HistoricalEvent",
+    "records": [
+      {
+        "id": "test:event-point",
+        "title": {
+          "en": "Point ‮event (fixture)"
+        },
+        "interval": {
+          "start": 1463,
+          "end": 1464
+        },
+        "precisionYears": 1,
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            9.1709,
+            45.4659
+          ]
+        },
+        "placeId": "test:place-dated",
+        "entityIds": [],
+        "personIds": [],
+        "domain": "art",
+        "subdomain": "fixture-subdomain",
+        "region": "europe",
+        "relevance": {
+          "score": 0.42,
+          "signals": {
+            "language-breadth": 0.5,
+            "curated-inclusion": 0.3
+          }
+        },
+        "minZoom": 6,
+        "relatedIds": [
+          "test:event-text"
+        ],
+        "sources": [
+          {
+            "sourceId": "test:source-a",
+            "locator": "row 1"
+          }
+        ],
+        "mediaIds": [],
+        "verification": "unreviewed"
+      }
+    ]
+  }
+}
