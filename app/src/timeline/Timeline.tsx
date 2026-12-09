@@ -9,10 +9,10 @@ import {
   detailScale,
   detailTicks,
   displayPrecision,
-  ERA_BANDS,
   eraTarget,
   ERAS,
   focusOf,
+  overviewBands,
   overviewSpan,
   overviewT,
   overviewX,
@@ -78,6 +78,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const [overviewRef, overviewWidth] = useWidth<HTMLDivElement>();
   const dateButton = useRef<HTMLButtonElement>(null);
   const keysId = useId();
+  const dateHintId = useId();
   const years = useChangeYears();
 
   // Latest values for gesture and animation handlers, written after render.
@@ -219,6 +220,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const bracketL = overviewX(start, overviewWidth);
   const bracketR = overviewX(end, overviewWidth);
   const needleX = overviewX(t, overviewWidth);
+  const bands = overviewBands(overviewWidth);
 
   return (
     <div className="tl" data-testid="timeline">
@@ -252,12 +254,16 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
             ref={dateButton}
             className="tl-date"
             title={msg('timeline.dateHint')}
+            aria-describedby={dateHintId}
             data-testid="timeline-date"
             onClick={() => setEditing(true)}
           >
             {dateText}
           </button>
         )}
+        <span id={dateHintId} className="visually-hidden">
+          {msg('timeline.dateHint')}
+        </span>
         <span className="tl-res" data-testid="timeline-resolution">
           {msg(`timeline.res.${resolutionOf(span)}`)}
         </span>
@@ -265,8 +271,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
 
       <div className="tl-overview" ref={overviewRef} role="group" aria-label={msg('timeline.eras')} data-testid="timeline-overview">
         {ERAS.map((era) => {
-          const left = overviewX(ERA_BANDS[era].start, overviewWidth);
-          const right = overviewX(ERA_BANDS[era].end, overviewWidth);
+          const { left, right } = bands[era];
           const name = msg(`era.${era}`);
           // A band too narrow for its name shows none; the name stays its accessible label.
           const fits = right - left >= name.length * ERA_CHAR_PX + 10;

@@ -3,6 +3,7 @@ import { BIG_BANG, EARTH_FORMS, format, PRECISION, PRESENT } from '@diorama/time
 import {
   clampSpan,
   clampTime,
+  clampView,
   detailScale,
   detailTicks,
   displayPrecision,
@@ -11,7 +12,10 @@ import {
   ERAS,
   focusOf,
   MAX_SPAN,
+  MIN_BAND_PX,
   MIN_SPAN,
+  minSpanAt,
+  overviewBands,
   overviewSpan,
   overviewT,
   overviewX,
@@ -20,6 +24,9 @@ import {
   TIMELINE_START,
   windowOf,
 } from './scale';
+
+const labels = (t: number, span: number, count: number, lang: 'en' | 'it' = 'en') =>
+  detailTicks(t, span, count).map((tick) => format(tick.value, tick.precision, lang));
 
 describe('window limits (PRD-NAV-04)', () => {
   it('runs from the Big Bang to the end of the axis, and from two days to the whole axis', () => {
@@ -77,10 +84,29 @@ describe('overview strip (log scale, era bands)', () => {
     expect(overviewX(PRESENT - 66e6, W)).toBeLessThan(overviewX(1500, W));
   });
 
-  it('inverts its own positions', () => {
-    for (const t of [BIG_BANG / 2, PRESENT - 66e6, -3399, 1500, 2000]) {
-      expect(overviewT(overviewX(t, W), W)).toBeCloseTo(t, -Math.log10(Math.abs(t)) + 9);
+  it('inverts its own positions, on a desktop and on a phone', () => {
+    for (const w of [W, 374]) {
+      for (const t of [BIG_BANG / 2, EARTH_FORMS + 1e6, PRESENT - 66e6, -3399, 1500, 2000]) {
+        expect(overviewT(overviewX(t, w), w)).toBeCloseTo(t, -Math.log10(Math.abs(t)) + 9);
+      }
     }
+  });
+
+  it('gives every band at least the 24 px WCAG 2.2 target size, and fills the strip without gaps (I2)', () => {
+    for (const w of [1408, 374, 200]) {
+      const bands = overviewBands(w);
+      expect(bands.cosmos.left).toBe(0);
+      expect(bands.history.right).toBeCloseTo(w, 9);
+      for (let i = 0; i < ERAS.length; i++) {
+        const { left, right } = bands[ERAS[i]];
+        expect(right - left).toBeGreaterThanOrEqual(MIN_BAND_PX - 1e-9);
+        if (i > 0) expect(left).toBeCloseTo(bands[ERAS[i - 1]].right, 9);
+      }
+      // Band edges are where the era boundaries are drawn.
+      expect(overviewX(EARTH_FORMS, w)).toBeCloseTo(bands.precambrian.left, 9);
+    }
+    // On a 374 px phone overview, the Cosmos band would be about 18 px on a pure log scale.
+    expect(overviewBands(374).cosmos.right).toBe(MIN_BAND_PX);
   });
 
   it('has the six bands of design 2, in order and without gaps', () => {
@@ -103,10 +129,46 @@ describe('overview strip (log scale, era bands)', () => {
   });
 });
 
-describe('detail axis ticks', () => {
-  const labels = (t: number, span: number, count: number, lang: 'en' | 'it' = 'en') =>
-    detailTicks(t, span, count).map((tick) => format(tick.value, tick.precision, lang));
+describe('narrowest window in deep time (review I1)', () => {
+  it('is two days in history and a tenth of the order of magnitude of the age in deep time', () => {
+    expect(minSpanAt(1500)).toBe(MIN_SPAN);
+    expect(minSpanAt(PRESENT - 9999)).toBe(MIN_SPAN);
+    expect(minSpanAt(PRESENT - 1e4)).toBe(1e3);
+    expect(minSpanAt(PRESENT - 66e6)).toBe(1e6);
+    expect(minSpanAt(PRESENT - 1e9)).toBe(1e8);
+    expect(minSpanAt(BIG_BANG)).toBe(1e9);
+  });
 
+  it('widens a window that is too narrow for its date, and leaves a valid one alone', () => {
+    expect(clampView(BIG_BANG, MIN_SPAN)).toEqual({ t: BIG_BANG, span: 1e9 });
+    expect(clampView(PRESENT - 66e6, 200)).toEqual({ t: PRESENT - 66e6, span: 1e6 });
+    expect(clampView(1500, 200)).toEqual({ t: 1500, span: 200 });
+    expect(clampView(-1e12, 1e12)).toEqual({ t: BIG_BANG, span: MAX_SPAN });
+  });
+
+  it('keeps tick labels in one window distinct, at any width (BIG_BANG, 1 Ga, 66 Ma, 10 ka)', () => {
+    for (const t of [BIG_BANG, PRESENT - 1e9, PRESENT - 66e6, PRESENT - 1e4]) {
+      const { span } = clampView(t, MIN_SPAN);
+      for (const count of [2, 3, 9, 17, 30]) {
+        for (const lang of ['en', 'it'] as const) {
+          const shown = labels(t, span, count, lang);
+          expect(shown.length, `${t} ${count}`).toBeGreaterThan(0);
+          expect(new Set(shown).size, `${t} ${count} ${shown.join(' | ')}`).toBe(shown.length);
+        }
+      }
+      // The readout changes when the needle moves by a tenth of the window.
+      const p = displayPrecision(span);
+      expect(format(t + span / 10, p, 'en')).not.toBe(format(t, p, 'en'));
+    }
+  });
+
+  it('draws no tick outside the axis', () => {
+    const ticks = detailTicks(BIG_BANG, 1e9, 9);
+    expect(ticks.every((tick) => tick.value >= BIG_BANG)).toBe(true);
+  });
+});
+
+describe('detail axis ticks', () => {
   it('puts round years on a 200-year window', () => {
     expect(labels(1500, 200, 8)).toEqual(['1400', '1420', '1440', '1460', '1480', '1500', '1520', '1540', '1560', '1580', '1600']);
   });

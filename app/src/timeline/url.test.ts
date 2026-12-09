@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BIG_BANG, PRESENT } from '@diorama/time';
-import { DEFAULT_SPAN, DEFAULT_T, MAX_SPAN, MIN_SPAN, TIMELINE_END } from './scale';
+import { DEFAULT_SPAN, DEFAULT_T, MAX_SPAN, MIN_SPAN, minSpanAt, TIMELINE_END } from './scale';
 import { encodeTime, hashWithTime, timeFromHash } from './url';
 
 describe('date and window in the URL hash (design 3.8)', () => {
@@ -37,6 +37,20 @@ describe('date and window in the URL hash (design 3.8)', () => {
       expect(back.t).toBeCloseTo(view.t, 5);
       expect(back.span / view.span).toBeCloseTo(1, 5);
     }
+  });
+
+  it('keeps a shared view inside its own window after rounding (review I1)', () => {
+    const ages = [1e4, 99_999, 1e5 + 0.5, 66e6 + 0.5, 1e9 + 0.4, 13.786e9];
+    for (const age of ages) {
+      const view = { t: PRESENT - age, span: minSpanAt(PRESENT - age) };
+      const back = timeFromHash(hashWithTime('', view));
+      expect(Math.abs(back.t - view.t)).toBeLessThan(view.span / 1000);
+      expect(Math.abs(back.span / view.span - 1)).toBeLessThan(1e-5);
+    }
+  });
+
+  it('widens a shared window that is too narrow for its date', () => {
+    expect(timeFromHash('#t=-65998000&s=200')).toEqual({ t: -65998000, span: 1e6 });
   });
 
   it('sets t and s and keeps every other key in place', () => {

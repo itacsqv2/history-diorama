@@ -1,4 +1,4 @@
-import { clampSpan, clampTime, DEFAULT_SPAN, DEFAULT_T } from './scale';
+import { clampView, DEFAULT_SPAN, DEFAULT_T } from './scale';
 
 /**
  * The timeline's part of the URL hash (design 3.8): `t` (the date) and `s` (the window width),
@@ -25,14 +25,14 @@ function numberAt(hash: string, key: string): number | null {
   return raw !== null && NUMBER.test(raw) ? Number(raw) : null;
 }
 
-/** `t` and `s` from the hash. A missing or invalid field falls back to its default on its own. */
+/**
+ * `t` and `s` from the hash. A missing or invalid field falls back to its default on its own;
+ * the window is then widened, if needed, to the narrowest allowed at that date.
+ */
 export function timeFromHash(hash: string): TimeView {
   const t = numberAt(hash, 't');
   const span = numberAt(hash, 's');
-  return {
-    t: t === null ? DEFAULT_T : clampTime(t),
-    span: span === null || span <= 0 ? DEFAULT_SPAN : clampSpan(span),
-  };
+  return clampView(t ?? DEFAULT_T, span === null || span <= 0 ? DEFAULT_SPAN : span);
 }
 
 /** Plain decimal text, never exponent notation (the hash parser does not read it). */
@@ -40,7 +40,11 @@ function decimal(value: number, maxFractionDigits: number): string {
   return value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: maxFractionDigits });
 }
 
-/** `t` to about a minute below 100,000 years of magnitude, whole years beyond; `s` to 6 significant digits. */
+/**
+ * `t` to about a minute below 100,000 years of magnitude, whole years beyond; `s` to 6 significant
+ * digits. Beyond 100,000 years the narrowest window is 1,000 years, so rounding `t` moves it by
+ * at most 1/2000 of the window, and the rounded `s` stays within 5 parts per million.
+ */
 export function encodeTime({ t, span }: TimeView): { t: string; s: string } {
   return {
     t: decimal(t, Math.abs(t) >= 1e5 ? 0 : 6),
