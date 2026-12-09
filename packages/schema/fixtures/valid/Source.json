@@ -9,7 +9,8 @@
       "license": "CC0-1.0",
       "attribution": "Source A contributors (fixture)",
       "retrieved": "2026-12-09",
-      "version": "fixture"
+      "version": "fixture",
+      "citation": "Author A (2026), Fixture Journal 1, 1, https://example.org/fixture/source-a-paper"
     },
     {
       "id": "test:source-b",
