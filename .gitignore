@@ -1,0 +1,15 @@
+node_modules
+dist
+.env
+*.db
+coverage
+.claude/worktrees
+.claude/settings.local.json
+.agents/skills/*/node_modules
+
+# DIORAMA data build
+data/raw/
+data/cache/
+public/tiles/*.pmtiles
+playwright-report/
+test-results/
