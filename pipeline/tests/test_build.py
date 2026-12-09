@@ -7,7 +7,10 @@ import shutil
 import pytest
 
 from pipeline import build, canonical
-from pipeline.fetch.sources import FIXTURES, SOURCES, LockError, read_fixtures_lock, sha256_file, write_json
+from pipeline.fetch.sources import (
+    FIXTURES, LOCK, SOURCES, LockError, read_fixtures_lock, read_lock, sha256_file, write_json,
+)
+from pipeline.polities import era
 from pipeline.schema import validate_document
 
 
@@ -61,9 +64,38 @@ def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkey
     raw, lock = copy_fixtures(tmp_path)
     out = previous_output(tmp_path)
     monkeypatch.setitem(SOURCES["src:cliopatria"], "citation", "Bennett \u202e(fixture)")
+    # The records are validated before the slow polity build starts (issue #34 moved the write after it).
+    monkeypatch.setattr(era, "publish", lambda *a, **k: pytest.fail("publish ran"))
     with pytest.raises(build.BuildError, match="forbidden-character"):
         build.build(lock, raw, out)
     assert_untouched(tmp_path, out)
+
+
+def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the_fixtures():
+    # Issue #34, conditions 1, 2 and 4: the snapshot lock adds no codes of its own, so Cliopatria carries
+    # exactly the polity steps (label point rounding included), and no fixture wording or code ships.
+    doc = build.sources_document(read_lock(LOCK)["sources"])
+    changes = {r["id"]: r.get("changes") for r in doc["records"]}
+    assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": None, "src:wikidata": None}
+    assert "rounded" in changes["src:cliopatria"]
+    assert all("modified" not in r for r in doc["records"])
+    text = canonical.dumps(doc)
+    assert "fixture" not in text.lower()
+
+
+def test_sources_json_carries_only_the_codes_it_is_given():
+    # A step that did not run is not credited: sources.json takes the recorded codes, not era.CHANGES.
+    doc = build.sources_document(read_lock(LOCK)["sources"], ["make_valid", "tiled"])
+    clio = next(r for r in doc["records"] if r["id"] == "src:cliopatria")
+    assert clio["changes"] == ["make_valid", "tiled"]
+    assert build.with_changes({"id": "x", "changes": ["fixture_cut", "tiled"]}, ["tiled", "rounded"])["changes"] == [
+        "fixture_cut", "tiled", "rounded"]
+    assert "changes" not in build.with_changes({"id": "x"}, [])
+
+
+def test_an_unknown_change_code_stops_the_build_before_sources_json():
+    with pytest.raises(build.BuildError, match="schema"):
+        build.sources_document(read_lock(LOCK)["sources"], ["reprojected"])
 
 
 def copy_fixtures(tmp_path):

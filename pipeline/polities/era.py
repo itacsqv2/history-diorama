@@ -55,14 +55,18 @@ LABEL_DIGITS = 4
 # Label points sit at the centre of the largest inscribed circle of the row's largest part, found to 0.01°.
 LABEL_TOLERANCE = 0.01
 TILE_FIELDS = ("id", "e", "n", "f", "t", "agg", "status", "ds", "v", "rk", "c")
-# The `modified` note for Cliopatria in sources.json (design 3.4: every change to CC BY data).
-MODIFIED = (
-    "DIORAMA: years converted from Cliopatria's signed years (1 BCE = -1) to astronomical years (1 BCE = 0); "
-    "invalid geometries repaired with GEOS make_valid, keeping polygonal parts only; validity cut at the era "
-    f"boundaries {', '.join(str(b) for b in BOUNDARIES)}; geometry cut into vector tiles by GDAL's PMTiles writer "
-    f"for zoom {MINZOOM} to {MAXZOOM}: clipped to tile edges, snapped to the 4096-unit tile grid, and simplified by "
-    f"4 grid units below zoom {MAXZOOM}; one label point per row computed from its largest part."
-)
+# What `publish` does to Cliopatria's data, as `Source.changes` codes (design 3.4, issue #34), in the
+# order it does it. `publish` records each code when it runs the step and returns them in its report,
+# and `sources.json` carries the recorded codes, so a step that did not run is never credited.
+# - bce_to_astronomical: signed years (1 BCE = -1) to astronomical years (1 BCE = 0), `years.validity`.
+# - make_valid: invalid geometries repaired with GEOS make_valid, polygonal parts only, `polygonal`.
+# - label_points: one label point per row, from its largest part, `label_points`.
+# - rounded: label point coordinates rounded to LABEL_DIGITS (4) decimals, `label_feature`.
+# - clipped_to_eras: validity cut at the era BOUNDARIES, `cut`.
+# - tiled: geometry cut into vector tiles for zoom MINZOOM to MAXZOOM, clipped to tile edges and snapped
+#   to the 4096-unit grid, `write_tiles`.
+# - simplified: simplified by 4 grid units below MAXZOOM (TILE_OPTIONS), `write_tiles`.
+CHANGES = ("bce_to_astronomical", "make_valid", "label_points", "rounded", "clipped_to_eras", "tiled", "simplified")
 
 
 class PolityError(Exception):
@@ -210,16 +214,20 @@ def change_years(rows: list[Row]) -> list[int]:
 
 def publish(raw: Path, lock: dict, out: Path) -> dict:
     """Writes the era archives, label points, index and change years into `out`. Returns the report."""
+    changes: list[str] = []
     rows = read_rows(find_file(raw, CLIOPATRIA_FILE))
+    changes += ["bce_to_astronomical", "make_valid"]  # read_rows: `validity` and `polygonal` on every row
     colouring = colour.assign(rows)
     colour.check(colouring, rows)
     rows = [dataclasses.replace(r, colour=colouring.slots[r.entity]) for r in rows]
     italian = italian_labels(raw, lock)
     points = label_points(rows)
+    changes.append("label_points")
     per_era: list[list[tuple[Row, object, int, int]]] = [[] for _ in eras()]
     for row, point in zip(rows, points):
         for i, f, t in cut(row.f, row.t):
             per_era[i].append((row, point, f, t))
+    changes.append("clipped_to_eras")
     index, report = [], []
     for (start, end), copies in zip(eras(), per_era):
         name = era_name(start, end)
@@ -228,8 +236,11 @@ def publish(raw: Path, lock: dict, out: Path) -> dict:
                           key=lambda x: (-x["properties"]["a"], x["properties"]["id"]))
         (out / FOLDER).mkdir(parents=True, exist_ok=True)
         (out / labels).write_bytes(canonical.feature_lines(features))
+        if features and "rounded" not in changes:
+            changes.append("rounded")
         if copies:
             write_tiles(out / tiles, [(r, f, t) for r, _, f, t in copies])
+            changes += [c for c in ("tiled", "simplified") if c not in changes]
         index.append({"start": start, "end": end, "rows": len(copies), "labels": labels,
                       **({"tiles": tiles} if copies else {})})
         report.append({"start": start, "end": end, "rows": len(copies),
@@ -246,6 +257,7 @@ def publish(raw: Path, lock: dict, out: Path) -> dict:
         "entities": len(entities), "entitiesWithItalian": sum(q in italian for q in entities.values()),
         "rowsWithItalian": sum(r.qid in italian for r in rows),
         "colour": {"slots": colouring.used, "edges": colouring.edges, "conflicts": len(colouring.conflicts)},
+        "changes": [c for c in CHANGES if c in changes],
     }
 
 

@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import en from '../i18n/en.json';
+import itCatalogue from '../i18n/it.json';
 import withCitation from './fixtures/sources-with-citation.json';
-import { creditEntries, INVENTORY, loadSources, parseSources, safeUrl } from './entries';
+import { CHANGE_CODES, creditEntries, INVENTORY, loadSources, parseSources, safeUrl } from './entries';
 
 /** Issue #14, AC-15: the credits view model. */
 
@@ -10,7 +14,7 @@ const withoutCitation = {
 };
 
 describe('credits (AC-15)', () => {
-  it('lists every dataset of sources.json with its licence link, attribution and modified note', () => {
+  it('lists every dataset of sources.json with its licence link, attribution and change codes', () => {
     const { datasets } = creditEntries(parseSources(withoutCitation));
     expect(datasets.map((d) => d.id)).toEqual(['src:cliopatria', 'src:naturalearth', 'src:wikidata']);
     const clio = datasets[0];
@@ -18,7 +22,8 @@ describe('credits (AC-15)', () => {
     expect(clio.licence).toEqual({ name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' });
     expect(clio.url).toBe('https://github.com/Seshat-Global-History-Databank/cliopatria/tree/v0.2.2');
     expect(clio.attribution).toContain('Creative Commons Attribution 4.0');
-    expect(clio.modified).toMatch(/simplified/);
+    expect(clio.changes).toEqual(withCitation.records[0].changes);
+    expect(clio.modified).toBeUndefined();
     expect(datasets[1].licence.name).toBe('Public domain');
     expect(datasets[2].licence.name).toBe('CC0 1.0');
   });
@@ -28,6 +33,31 @@ describe('credits (AC-15)', () => {
     expect(cited[0].citation).toBe('Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9');
     expect(cited.slice(1).map((d) => d.citation)).toEqual([undefined, undefined]);
     expect(creditEntries(parseSources(withoutCitation)).datasets.map((d) => d.citation)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('has a credits.change key in both catalogues for every Source.changes code of the schema (#34)', () => {
+    const schema = JSON.parse(readFileSync(join(import.meta.dirname, '../../../packages/schema/json/Source.schema.json'), 'utf8'));
+    const codes: string[] = schema.properties.changes.items.enum;
+    expect(codes.length).toBeGreaterThan(0);
+    expect([...CHANGE_CODES]).toEqual(codes);
+    for (const [lang, catalogue] of [['en', en], ['it', itCatalogue]] as const) {
+      const missing = codes.filter((code) => !(`credits.change.${code}` in catalogue));
+      expect(missing, `${lang}.json`).toEqual([]);
+    }
+  });
+
+  it('drops unknown and repeated codes, and falls back to the legacy modified note only without known codes (#34)', () => {
+    const [record] = withoutCitation.records;
+    const legacy = { ...record, modified: 'Legacy note', changes: undefined };
+    const parse = (r: object) => creditEntries(parseSources({ kind: 'Source', records: [r] })).datasets[0];
+    expect(parse({ ...record, modified: 'Legacy note', changes: ['reprojected', 'tiled', 'tiled', 7] })).toMatchObject({
+      changes: ['tiled'],
+      modified: undefined,
+    });
+    expect(parse(legacy)).toMatchObject({ changes: undefined, modified: 'Legacy note' });
+    expect(parse({ ...legacy, changes: ['reprojected'] })).toMatchObject({ changes: undefined, modified: 'Legacy note' });
+    expect(parse({ ...legacy, changes: 'tiled' })).toMatchObject({ changes: undefined, modified: 'Legacy note' });
+    expect(parse({ ...record, changes: [] })).toMatchObject({ changes: undefined, modified: undefined });
   });
 
   it('lists the shipped fonts and leaves planned entries out', () => {

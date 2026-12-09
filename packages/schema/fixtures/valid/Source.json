@@ -10,6 +10,7 @@
       "attribution": "Source A contributors (fixture)",
       "retrieved": "2026-12-09",
       "version": "fixture",
+      "changes": ["make_valid", "tiled", "fixture_cut"],
       "citation": "Author A (2026), Fixture Journal 1, 1, https://example.org/fixture/source-a-paper"
     },
     {

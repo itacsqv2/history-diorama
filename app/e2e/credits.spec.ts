@@ -15,6 +15,9 @@ const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.or
 const DATASETS = ['Cliopatria, Seshat Global History Databank', 'Natural Earth 1:50m physical vectors (land, lakes, rivers)',
   'Wikidata labels and sitelinks of the Cliopatria items'];
 const FONTS = ['Cormorant Garamond', 'Inter'];
+/** What the fixture build changed in Cliopatria, in order (issue #34; `era.CHANGES` after the fixture cut). */
+const CLIOPATRIA_CHANGES = ['fixture_cut', 'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras',
+  'tiled', 'simplified'];
 
 /** No serious or critical axe violation, with `target-size` (WCAG 2.2 SC 2.5.8) on, as in timeline.spec.ts. */
 async function expectNoSeriousA11yViolations(page: Page, include?: string) {
@@ -64,8 +67,14 @@ for (const lang of ['en', 'it'] as const) {
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       await expect(link).toHaveAttribute('target', '_blank');
     }
-    // The fixture build notes its changes (design 3.4). Only Cliopatria has a citation (#29).
-    await expect(dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-modified')).toContainText('simplified');
+    // The fixture build lists its changes as codes, shown in the interface language (design 3.4, #34).
+    const changes = dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-changes');
+    await expect(changes.getByRole('listitem')).toHaveText(CLIOPATRIA_CHANGES.map((code) => c[`credits.change.${code}`]));
+    await expect(changes).not.toHaveAttribute('lang');
+    await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-changes').getByRole('listitem'))
+      .toHaveText([c['credits.change.fixture_cut']]);
+    await expect(dialog.getByTestId('credit-modified')).toHaveCount(0);
+    // Only Cliopatria has a citation (#29).
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-citation')).toHaveCount(0);
     await expect(dialog.getByTestId('credit-src:wikidata').getByTestId('credit-citation')).toHaveCount(0);
     await expect(dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-citation')).toHaveText(CITATION);
@@ -74,6 +83,8 @@ for (const lang of ['en', 'it'] as const) {
 
     await expectNoSeriousA11yViolations(page, '[data-testid="credits"]');
     await shot(page, info, lang);
+    await changes.scrollIntoViewIfNeeded();
+    await shot(page, info, `${lang}-changes`);
 
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -96,6 +107,18 @@ for (const lang of ['en', 'it'] as const) {
     await expect(dialog).toBeHidden();
   });
 }
+
+test('a record without known change codes falls back to its legacy English note (#34)', async ({ page }) => {
+  const [clio, ...rest] = withCitation.records;
+  const legacy = { ...clio, changes: ['reprojected'], modified: 'Legacy note in English' };
+  await serveSources(page, { ...withCitation, records: [legacy, ...rest] });
+  await page.goto('/#lang=it');
+  await page.getByTestId('credits-open').click();
+  const entry = page.getByRole('dialog', { name: it['credits.title'] }).getByTestId('credit-src:cliopatria');
+  await expect(entry.getByTestId('credit-modified')).toHaveText('Legacy note in English');
+  await expect(entry.getByTestId('credit-modified')).toHaveAttribute('lang', 'en');
+  await expect(entry.getByTestId('credit-changes')).toHaveCount(0);
+});
 
 test('the compact attribution line names Cliopatria and opens the credits', async ({ page }, info) => {
   await page.goto('/#lang=en');

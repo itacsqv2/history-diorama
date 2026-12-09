@@ -10,8 +10,21 @@ import inventoryJson from './inventory.json';
 export const SOURCES_URL = '/data/sources.json';
 
 /**
- * A `Source` record as the view reads it. `citation` is optional and not in the shared schema yet
- * (#29 adds it); the view shows it when present, so it needs no change when #29 lands.
+ * The `Source.changes` codes the view can translate: `SOURCE_CHANGES` in `packages/schema/src/schemas.ts`,
+ * repeated here so the bundle does not carry the schemas. `entries.test.ts` fails when the lists differ,
+ * and each code must have a `credits.change.<code>` key in both catalogues (issue #34).
+ */
+export const CHANGE_CODES = [
+  'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras', 'tiled', 'simplified',
+  'fixture_cut',
+] as const;
+export type ChangeCode = (typeof CHANGE_CODES)[number];
+
+const isChangeCode = (value: unknown): value is ChangeCode => CHANGE_CODES.includes(value as ChangeCode);
+
+/**
+ * A `Source` record as the view reads it. `changes` keeps only the codes this view knows, in order;
+ * `modified` is the legacy English note, shown only when no known code is left (issue #34).
  */
 export interface SourceRecord {
   id: string;
@@ -20,6 +33,7 @@ export interface SourceRecord {
   license: string;
   attribution: string;
   version: string;
+  changes?: ChangeCode[];
   modified?: string;
   citation?: string;
 }
@@ -52,6 +66,9 @@ export interface CreditEntry {
   /** The SPDX ID when the inventory has no name or link for it. */
   licence: { name: string; url?: string };
   attribution: string;
+  /** What DIORAMA changed, as codes the view translates. */
+  changes?: ChangeCode[];
+  /** Legacy English note, only when there are no `changes`. */
   modified?: string;
   citation?: string;
 }
@@ -75,6 +92,12 @@ export function safeUrl(value: unknown): string | undefined {
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 const optionalText = (value: unknown): string | undefined => (text(value) ? value : undefined);
 
+/** The known codes of a `changes` value, each once and in order; undefined when none is left. Unknown codes are dropped. */
+function knownChanges(value: unknown): ChangeCode[] | undefined {
+  const codes = Array.isArray(value) ? [...new Set(value.filter(isChangeCode))] : [];
+  return codes.length > 0 ? codes : undefined;
+}
+
 /**
  * The records of a `sources.json` document. Throws when the document is not a `Source` document
  * or a record lacks a required text field, so the view shows an error instead of partial credits.
@@ -93,6 +116,7 @@ export function parseSources(doc: unknown): SourceRecord[] {
       license: r.license as string,
       attribution: r.attribution as string,
       version: r.version as string,
+      changes: knownChanges(r.changes),
       modified: optionalText(r.modified),
       citation: optionalText(r.citation),
     };
@@ -114,7 +138,8 @@ export function creditEntries(records: readonly SourceRecord[], inventory: Inven
       url: safeUrl(r.url),
       licence: licenceOf(r.license, inventory),
       attribution: r.attribution,
-      modified: r.modified,
+      changes: r.changes,
+      modified: r.changes ? undefined : r.modified,
       citation: r.citation,
     })),
     fonts: inventory.fonts

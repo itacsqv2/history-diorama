@@ -3,20 +3,31 @@
   "records": [
     {
       "attribution": "Cliopatria v0.2.2, Seshat Global History Databank (https://github.com/Seshat-Global-History-Databank/cliopatria), licensed under a Creative Commons Attribution 4.0 International License. Its construction and source material are described in https://doi.org/10.1038/s41597-025-04516-9.",
+      "changes": [
+        "fixture_cut",
+        "bce_to_astronomical",
+        "make_valid",
+        "label_points",
+        "rounded",
+        "clipped_to_eras",
+        "tiled",
+        "simplified"
+      ],
+      "citation": "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9",
       "id": "src:cliopatria",
       "license": "CC-BY-4.0",
-      "modified": "Test fixture: rows with FromYear <= 1600 and ToYear >= 1400, all columns; geometry simplified to 0.01 degrees (topology preserved) and rounded to 4 decimals; zipped, one feature per line.",
       "retrieved": "2026-12-09",
       "title": "Cliopatria, Seshat Global History Databank",
       "url": "https://github.com/Seshat-Global-History-Databank/cliopatria/tree/v0.2.2",
-      "version": "v0.2.2",
-      "citation": "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9"
+      "version": "v0.2.2"
     },
     {
       "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
+      "changes": [
+        "fixture_cut"
+      ],
       "id": "src:naturalearth",
       "license": "LicenseRef-PublicDomain",
-      "modified": "Test fixture: all features and columns; geometry simplified to 0.01 degrees (topology preserved) and rounded to 4 decimals; zipped, one feature per line.",
       "retrieved": "2026-12-09",
       "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers)",
       "url": "https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson",
@@ -24,9 +35,11 @@
     },
     {
       "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.",
+      "changes": [
+        "fixture_cut"
+      ],
       "id": "src:wikidata",
       "license": "CC0-1.0",
-      "modified": "Test fixture: the items of the fixture Cliopatria rows; labels cut to it, en, fr, es, de, pt, ru, zh, ja, ar unless an item has none of them; re-batched 50 per file, one item per line.",
       "retrieved": "2026-12-09",
       "title": "Wikidata labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",

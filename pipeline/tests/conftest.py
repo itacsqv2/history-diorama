@@ -21,13 +21,35 @@ def _offline():
     yield
 
 
+# The polity report of the shared fixture build, which `build.build` prints but does not return.
+_REPORTS: list[dict] = []
+
+
 @pytest.fixture(scope="session")
 def fixture_build(tmp_path_factory) -> tuple[Path, list[str]]:
     """`(out, written files)` of one real fixture build. Read it; never write into it."""
     out = tmp_path_factory.mktemp("fixture-build") / "data"
     offline.install()
-    written = build.build(read_fixtures_lock(), FIXTURES, out)
+    publish = era.publish
+
+    def recording_publish(*args, **kwargs):
+        report = publish(*args, **kwargs)
+        _REPORTS.append(report)
+        return report
+
+    era.publish = recording_publish
+    try:
+        written = build.build(read_fixtures_lock(), FIXTURES, out)
+    finally:
+        era.publish = publish
     return out, [p.as_posix() for p in written]
+
+
+@pytest.fixture(scope="session")
+def fixture_report(fixture_build) -> dict:
+    """The `era.publish` report of the shared fixture build: what the polity build ran."""
+    assert len(_REPORTS) == 1
+    return _REPORTS[0]
 
 
 @pytest.fixture
