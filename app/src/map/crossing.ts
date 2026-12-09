@@ -117,6 +117,11 @@ export interface CrossingHooks {
   onRetry?(url: string): void;
   /** What the reader must be told about the borders changed (`failures.ts`). */
   onLoad?(load: BorderLoad): void;
+  /**
+   * The tiles MapLibre holds for `sourceId` now, or null if it cannot say. A failed tile it no longer
+   * holds is out of view; MapLibre asks for it afresh when it comes back, so its mark can go.
+   */
+  heldTiles?(sourceId: string): TileKey[] | null;
 }
 
 interface Slot {
@@ -203,6 +208,18 @@ export class EraCrossing {
       this.waitingSince = null;
     } else {
       let slot = this.slots.get(target.era.start);
+      const out = this.outgoing?.era.start === target.era.start ? this.outgoing : null;
+      if (!slot && out) {
+        // Back in the era of a Retry whose copy was dropped: the drawn archive is the target again.
+        this.outgoing = null;
+        this.slots.set(out.era.start, out);
+        slot = out;
+      } else if (out && out.year !== target.year) {
+        // The drawn archive of a Retry follows the date like the copy, never frozen at an old year (INV-3).
+        this.hooks.onVisibleChange?.();
+        this.setYear(out, target.year);
+        this.hooks.onFilter?.();
+      }
       // A hidden archive that failed is loaded again on each date change, so the crossing retries it.
       if (slot && slot.failed && !slot.shown) slot = this.reload(target);
       if (!slot) {
@@ -381,8 +398,20 @@ export class EraCrossing {
     this.report();
   };
 
-  /** The first idle with an archive shown is the first map (design 3.9): prefetch may start after it. */
+  /**
+   * The first idle with an archive shown is the first map (design 3.9): prefetch may start after it.
+   * At every idle, marks go for failed tiles MapLibre no longer holds (`heldTiles`).
+   */
   private readonly onIdle = (): void => {
+    let dropped = false;
+    for (const s of this.all()) {
+      if (s.marks.size === 0) continue;
+      const held = this.hooks.heldTiles?.(s.ids.source);
+      if (!held) continue;
+      const keep = new Set(held.map(tileKey));
+      for (const k of s.marks.keys()) if (!keep.has(k)) dropped = s.marks.delete(k) || dropped;
+    }
+    if (dropped) this.report();
     if (this.idleSeen || !this.shownSlot()) return;
     this.idleSeen = true;
     this.prune();

@@ -79,10 +79,15 @@ function hatchedAt(page: Page, points: [number, number][]): Promise<boolean[]> {
 
 const notice = (page: Page) => page.getByTestId('border-notice');
 
-/** The notice is inside a polite live region, and Retry is at least 44 × 44 px (WCAG 2.5.5). */
+/**
+ * The message is in a polite live region, Retry is outside it (it is not read as part of the
+ * message), and Retry is at least 44 × 44 px (WCAG 2.5.5).
+ */
 async function expectAccessibleNotice(page: Page): Promise<void> {
-  const region = page.locator('[role="status"][aria-live="polite"]').filter({ has: notice(page) });
+  const region = notice(page).locator('[role="status"][aria-live="polite"]');
   await expect(region).toHaveCount(1);
+  await expect(region).toContainText(/\S/);
+  await expect(region.getByTestId('border-notice-retry')).toHaveCount(0);
   const box = await page.getByTestId('border-notice-retry').boundingBox();
   expect(box!.width).toBeGreaterThanOrEqual(44);
   expect(box!.height).toBeGreaterThanOrEqual(44);
@@ -94,8 +99,15 @@ async function shotsEnIt(page: Page, info: TestInfo, name: string, it: string | 
   await page.getByTestId('lang-it').click();
   await expect(notice(page)).toContainText(it);
   await expect(page.getByTestId('border-notice-retry')).toHaveText('Riprova');
+  await mapIdle(page); // the labels are placed again in Italian
   await shot(page, info, `${name}-it`);
   await page.getByTestId('lang-en').click();
+  await mapIdle(page);
+}
+
+/** After a Retry that worked, focus is on the map, not dropped to the page. */
+async function expectFocusOnMap(page: Page): Promise<void> {
+  await expect(page.locator('canvas.maplibregl-canvas')).toBeFocused();
 }
 
 /** The year the polity filter uses at `year` (the last change year at or before it, never before the era). */
@@ -132,6 +144,7 @@ test('one blocked tile is hatched "not loaded", never stippled, and Retry loads 
   await page.unroute(ARCHIVE_1000);
   await page.getByTestId('border-notice-retry').click();
   await expect(notice(page)).toBeHidden();
+  await expectFocusOnMap(page);
   await expect.poll(() => hatchedAt(page, inside)).toEqual([false, false, false]);
   await mapIdle(page);
   expect((await rendered(page, [FILL], 'rk', { w: 5, s: 45, e: 20, n: 54 })).length).toBeGreaterThan(0);
@@ -167,6 +180,23 @@ test('a failed archive keeps the old borders, and the notice says they are not t
   await politiesAt(page, 1550);
   expect(await shownEra(page)).toBe(1500);
   await expect(notice(page)).toBeHidden();
+  await expectFocusOnMap(page);
+  expect(errors).toEqual([]);
+});
+
+test('a pan away drops the marks of failed tiles out of view: the notice goes, and nothing loaded is hatched', async ({ page }) => {
+  const errors = pageErrors(page);
+  const file = 'app/public/data/polities/era_1000_1500.pmtiles';
+  const blocked = await blockRanges(page, ARCHIVE_1000, [await tileRange(file, 3, 4, 2), await tileRange(file, 4, 8, 5)]);
+  await page.goto('/#t=1450&s=200&lang=en');
+  await mapIdle(page);
+  await jump(page, EUROPE, 3.2);
+  await expect.poll(() => blocked.count).toBeGreaterThan(0);
+  await expect(notice(page)).toBeVisible();
+  // Far from Europe, MapLibre no longer holds the failed tile; it would ask for it afresh on return.
+  await jump(page, [-100, 40], 3.2);
+  await expect(notice(page)).toBeHidden();
+  expect(await hatchedAt(page, [[-100, 40]])).toEqual([false]);
   expect(errors).toEqual([]);
 });
 
@@ -191,6 +221,7 @@ for (const [name, url] of [
     await politiesAt(page, 1450);
     expect(await shownEra(page)).toBe(1000);
     await expect(notice(page)).toBeHidden();
+    await expectFocusOnMap(page);
     await expect.poll(() => hatchedAt(page, [EUROPE])).toEqual([false]);
     expect(errors).toEqual([]);
   });

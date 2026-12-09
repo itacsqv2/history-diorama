@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
@@ -30,6 +30,7 @@ export default function MapView({ t, span, lang, title }: MapViewProps) {
   const borders = usePolities(map, t, span, lang);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);
+  const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);
 
   return (
     <>
@@ -39,6 +40,7 @@ export default function MapView({ t, span, lang, title }: MapViewProps) {
         hatchLabel={notice?.hatched ? tr('map.partial.hatch') : undefined}
         retryLabel={tr('map.retry')}
         onRetry={borders.retry}
+        focusAfter={focusMap}
         testId="border-notice"
       />
     </>

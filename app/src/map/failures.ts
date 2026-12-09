@@ -15,16 +15,18 @@ import type { Lang } from '../state/lang';
 
 /** The pattern image for "not loaded". It never shares pixels or colours with `STIPPLE` (AC-9). */
 export const HATCH = 'hatch-not-loaded';
-export const HATCH_SIZE = 8;
-export const HATCH_GROUND: readonly [number, number, number] = [0xd4, 0xd4, 0xd2];
-export const HATCH_LINE: readonly [number, number, number] = [0x8c, 0x8c, 0x8a];
+export const HATCH_SIZE = 16;
+export const HATCH_GROUND: readonly [number, number, number] = [0xd6, 0xd6, 0xd3];
+export const HATCH_LINE: readonly [number, number, number] = [0xa5, 0xa5, 0xa2];
+/** Line width in pixels. Wide spacing and low contrast keep the hatch from shimmering on the globe at world zoom. */
+export const HATCH_LINE_WIDTH = 3;
 
 /** RGBA pixels of the hatch tile: one diagonal line per tile, so tiles join into continuous stripes. */
 export function hatchPixels(): { width: number; height: number; data: Uint8Array } {
   const data = new Uint8Array(HATCH_SIZE * HATCH_SIZE * 4);
   for (let y = 0; y < HATCH_SIZE; y++) {
     for (let x = 0; x < HATCH_SIZE; x++) {
-      const line = (x + y) % HATCH_SIZE < 2;
+      const line = (x + y) % HATCH_SIZE < HATCH_LINE_WIDTH;
       data.set([...(line ? HATCH_LINE : HATCH_GROUND), 255], (y * HATCH_SIZE + x) * 4);
     }
   }

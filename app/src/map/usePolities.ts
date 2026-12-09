@@ -5,7 +5,7 @@ import { changeYearsOnce } from '../timeline/changes';
 import { EraCrossing, wantedAt, wantedKey, type CrossingMap } from './crossing';
 import { loadEraIndex, type EraIndex } from './eras';
 import { fadeControl } from './fades';
-import { FailureOverlay, hatchBoxes, LOADED, type BorderLoad, type OverlayMap } from './failures';
+import { FailureOverlay, hatchBoxes, LOADED, type BorderLoad, type OverlayMap, type TileKey } from './failures';
 import { throttleLatest, type Throttled } from './timing';
 import { reloadArchive } from './useMapInstance';
 
@@ -51,6 +51,24 @@ function useEraIndex(attempt: number): EraIndex | 'failed' | null {
 }
 
 const NOTHING_LOADED: BorderLoad = { kind: 'none' };
+
+/**
+ * The canonical tiles MapLibre holds for a source. MapLibre 6.21 has no public API for this, so it reads
+ * `style.tileManagers[id]` (`getIds`, `getTileByID`). If a MapLibre update renames them, this returns
+ * null and failed-tile marks simply stay until their tile loads (`crossing.ts`); the browser test
+ * `app/e2e/failures.spec.ts` ("a pan away drops") then fails.
+ */
+function heldTiles(map: MapLibreMap, sourceId: string): TileKey[] | null {
+  type Manager = { getIds?(): string[]; getTileByID?(id: string): { tileID?: { canonical?: TileKey } } | undefined };
+  const manager = (map as unknown as { style?: { tileManagers?: Record<string, Manager> } }).style?.tileManagers?.[sourceId];
+  if (typeof manager?.getIds !== 'function' || typeof manager.getTileByID !== 'function') return null;
+  const out: TileKey[] = [];
+  for (const id of manager.getIds()) {
+    const c = manager.getTileByID(id)?.tileID?.canonical;
+    if (c) out.push({ z: c.z, x: c.x, y: c.y });
+  }
+  return out;
+}
 
 function useChangeYears(): readonly number[] {
   const [years, setYears] = useState<readonly number[]>([]);
@@ -122,6 +140,7 @@ export function usePolities(map: MapLibreMap | null, t: number, span: number, la
       },
       onRetry: reloadArchive,
       onLoad: setCrossingLoad,
+      heldTiles: (sourceId) => heldTiles(map, sourceId),
       onSwap: (_era, waitMs) => {
         record(crossSamples, waitMs);
         const swappedAt = performance.now();

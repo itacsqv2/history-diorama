@@ -565,6 +565,55 @@ describe('EraCrossing load state: failed borders are reported, never shown as da
     expect(crossing.loadState()).toEqual({ kind: 'ok' });
   });
 
+  it('leaving and coming back during a Retry takes the drawn archive back, with no duplicate source (review of #43)', () => {
+    const { f, crossing, at, settle } = setup();
+    quiet();
+    settle(1450);
+    f.tileFails(1000, 3, 4, 2);
+    crossing.retry();
+    at(1550); // the copy is dropped; 1000 stays drawn while 1500 loads
+    expect(() => at(1450)).not.toThrow();
+    expect(f.sourceIds()).toEqual(['polities@1000', 'polity-labels@1000']); // 1500 is out of reach again
+    expect(f.shown()).toBe(1000);
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 4, y: 2 }] });
+    crossing.retry(); // and Retry works again from here
+    expect(f.sourceIds()).toContain('polities@1000~2');
+  });
+
+  it('during a Retry the drawn archive follows the date within its era, never frozen at the old year (INV-3)', () => {
+    const { f, hooks, crossing, at, settle } = setup();
+    quiet();
+    settle(1450);
+    f.tileFails(1000, 3, 4, 2);
+    crossing.retry();
+    hooks.onFilter.mockClear();
+    at(1405);
+    expect(f.filterYear(1000)).toBe(1402);
+    expect(hooks.onFilter).toHaveBeenCalledTimes(1);
+    const copyFill = f.layers.find((l) => l.id === 'polity-fill@1000~1') as { filter: unknown[] };
+    expect((copyFill.filter[1] as unknown[])[2]).toBe(1402);
+  });
+
+  it('at idle, marks go for failed tiles MapLibre no longer holds (panned out of view)', () => {
+    const f = fakeMap();
+    let held: { z: number; x: number; y: number }[] | null = [{ z: 3, x: 4, y: 2 }, { z: 3, x: 5, y: 2 }];
+    const crossing = new EraCrossing(f.map, 'polities', 'http://localhost', 'en', { heldTiles: () => held });
+    quiet();
+    crossing.apply(wantedAt(INDEX, YEARS, 1450, 200));
+    f.load(1000);
+    f.fire('render');
+    f.tileFails(1000, 3, 4, 2);
+    f.tileFails(1000, 3, 5, 2);
+    f.fire('idle');
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 4, y: 2 }, { z: 3, x: 5, y: 2 }] });
+    held = [{ z: 3, x: 5, y: 2 }];
+    f.fire('idle');
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 5, y: 2 }] });
+    held = null; // MapLibre cannot say: the marks stay
+    f.fire('idle');
+    expect(crossing.loadState()).toEqual({ kind: 'tiles', tiles: [{ z: 3, x: 5, y: 2 }] });
+  });
+
   it('a failed tile of a failed target never counts: only the drawn archive is hatched', () => {
     const { f, crossing, at, settle } = setup();
     quiet();

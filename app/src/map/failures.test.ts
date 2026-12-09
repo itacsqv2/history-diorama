@@ -43,8 +43,8 @@ describe('"not loaded" hatch versus "no polity recorded" stipple (AC-9, INV-3)',
     const { width, data } = hatchPixels();
     const isLine = (x: number, y: number) => data[(y * width + x) * 4] === HATCH_LINE[0];
     expect(isLine(0, 0)).toBe(true);
-    expect(isLine(7, 1)).toBe(true); // wraps onto the next tile's (0, 1)
-    expect(isLine(4, 0)).toBe(false);
+    expect(isLine(15, 1)).toBe(true); // continues on the next tile's (0, 0)
+    expect(isLine(8, 0)).toBe(false);
   });
 
   it('is the only layer with the hatch, and the stipple layer never uses it', () => {
