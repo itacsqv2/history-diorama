@@ -167,6 +167,17 @@ def test_json_values_that_cannot_be_read_fail(bad):
         cal.from_entity_json(bad)
 
 
+@pytest.mark.parametrize("time", ["+1500-00-00T00:00:00Z", "+1500-13-01T00:00:00Z"])
+@pytest.mark.parametrize("flag", [cal.GREGORIAN, cal.JULIAN])
+def test_an_impossible_month_fails_when_month_precision_keeps_it(time, flag):
+    with pytest.raises(ValueError):
+        cal.from_entity_json({"time": time, "precision": cal.MONTH_PRECISION, "calendarmodel": flag})
+    with pytest.raises(ValueError):
+        cal.from_query_service(time.lstrip("+"), cal.MONTH_PRECISION, flag)
+    # At year precision Wikidata writes month 00, and the month is ignored.
+    assert cal.from_entity_json({"time": "+1500-00-00T00:00:00Z", "precision": 9, "calendarmodel": flag}).month is None
+
+
 # NOAA: dates as in the source record, calendar unstated.
 
 NOAA_EVENTS = [
