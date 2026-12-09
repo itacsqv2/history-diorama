@@ -1,0 +1,108 @@
+# DIORAMA
+
+**Esplora il mondo attraverso il tempo.**
+
+DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo con una quarta dimensione: il tempo. Una mappa a tutto schermo è l'interfaccia principale e una timeline è sempre a portata di mano. Sposta la data e confini, città ed eventi sulla mappa cambiano di conseguenza. Fai zoom sulla mappa e cambia il dettaglio di ciò che vedi. Fai zoom sulla timeline e cambia la granularità degli eventi. I due zoom sono indipendenti: muoverne uno non sposta mai l'altro.
+
+> English: [README.md](README.md)
+
+**Non** è un'enciclopedia, una dashboard o una raccolta di schede. È una mappa in cui viaggiare, dal Big Bang a oggi.
+
+## Stato
+
+DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Nulla è online e non si usa alcun servizio a pagamento.
+
+| Milestone | Contenuto | Stato |
+|---|---|---|
+| M0 Discovery | Specifica di prodotto, progetto, ricerca sui dati, verifica delle licenze, prototipo di fattibilità | Completata e approvata |
+| M1 Fondamenta e confini | Modello del tempo, schema dati, snapshot dei dati bloccati, timeline, confini storici su mappa, crediti, URL condivisibile, italiano e inglese | In corso |
+| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | Pianificata |
+| M3 Nel frattempo, nel resto del mondo | Eventi contemporanei altrove, bilanciati per regioni e domini, confronto affiancato, ricerca | Pianificata |
+| M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze | Pianificata |
+| M5 Tempo profondo | Cosmologia, geologia, paleogeografia, evoluzione | Pianificata |
+| M6 Pubblicazione | Accessibilità, sicurezza, prestazioni, SEO, deployment | Pianificata |
+
+Cosa esiste oggi: il guscio dell'applicazione con selettore di lingua (inglese e italiano), la timeline sempre visibile, il modello del tempo condiviso, lo schema dei dati e una build dei dati riproducibile e offline a partire da snapshot bloccati. La mappa con i confini storici è il prossimo passo di M1. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
+
+## L'idea
+
+- **Prima la mappa.** La mappa occupa quasi tutto lo schermo. I pannelli sono discreti e secondari.
+- **Il tempo come dimensione.** Una timeline va da miliardi di anni fa a oggi. Confini, stati ed eventi seguono la data selezionata.
+- **Doppio zoom semantico.** Lo zoom geografico va dal pianeta al continente, alla regione, alla città, al singolo luogo. Lo zoom temporale va da miliardi di anni agli anni, fino ai giorni dove le fonti lo permettono. Nessuno dei due modifica l'altro.
+- **Cosa succede qui, e nel frattempo nel mondo.** Per ogni data, due letture: gli eventi nell'area che stai guardando e ciò che accadeva nello stesso momento altrove, in politica, scienza, filosofia, religione, arte, economia, medicina, tecnologia, ambiente e storia sociale. L'equilibrio tra le regioni del mondo è una regola scritta e misurabile, non un caso.
+- **Storia onesta.** I confini ricostruiti non sono mai disegnati come certi. Le aree senza dati non sono mai disegnate come vuote. Ogni affermazione mostra la fonte, la precisione della data e il grado di certezza.
+- **Tempo profondo con il renderer giusto.** Prima che esista la Terra non c'è una mappa. Ogni epoca ha il renderer adatto: cosmologico, geologico, paleogeografico, poi cartografia politica e culturale.
+- **Condivisibile.** La vista esatta (data, finestra, posizione, zoom, livelli, selezione, lingua) sta nell'URL.
+
+La definizione di prodotto è in [`PRODUCT.md`](PRODUCT.md) e il progetto tecnico in [`docs/diorama/design.md`](docs/diorama/design.md).
+
+## Dati
+
+DIORAMA usa dataset reali e con licenza, e non inventa mai confini, coordinate, eventi o fonti. I modelli linguistici possono aiutare a classificare durante la preparazione dei dati ma non sono mai fonte di verità e a runtime non si dipende da loro.
+
+| Fonte | Uso | Licenza |
+|---|---|---|
+| [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Stati storici e confini, dal 3400 a.C. al 2024 d.C. | CC BY 4.0 |
+| [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Mappa di base moderna | Pubblico dominio |
+| [Wikidata](https://www.wikidata.org/) | Nomi ed etichette in molte lingue, eventi | CC0 |
+
+Cliopatria è descritto in Bennett et al. (2025), *Scientific Data* 12, 247, <https://doi.org/10.1038/s41597-025-04516-9>.
+
+I dati grezzi sono pubblicati come snapshot versionato e con checksum (una release GitHub con tag `data-<data>`). La build lo scarica, verifica il checksum e poi procede **offline**, così gli stessi input danno sempre gli stessi output. Altre fonti (OpenHistoricalMap, GPlates, Historical Basemaps, CShapes, Wikimedia Commons e altre) sono state valutate per licenza, copertura e qualità: i risultati sono in [`docs/research/`](docs/research/). Le fonti i cui termini non permettono la ridistribuzione, o non sono ancora verificati, non vengono distribuite.
+
+## Come è costruito
+
+- Un **sito statico**, senza backend operativo: React, TypeScript, Vite e MapLibre GL JS (globo e mappa piana), PMTiles per i tile vettoriali, scale D3 per la timeline.
+- Un **motore spazio-temporale** indipendente dall'interfaccia e con test propri: intersezione di tempo e area, indice spaziale, ranking, clustering, limiti di densità, dettaglio progressivo, cache.
+- Un **modello del tempo** che non usa `Date` di JavaScript: un anno astronomico come numero in virgola mobile, con precisione dichiarata, valido dal Big Bang a oggi, con formattazione a.C./d.C. e geologica per lingua.
+- Una **pipeline dati ripetibile** in Python: acquisizione, normalizzazione, validazione, deduplicazione, georeferenziazione, pubblicazione.
+- Per l'hosting basta un host statico a basso costo. Per ora non è pubblicato nulla.
+
+### Struttura del repository
+
+| Percorso | Contenuto |
+|---|---|
+| `app/` | L'applicazione web |
+| `packages/time` | Il modello del tempo e la sua formattazione |
+| `packages/schema` | Record dati e identificatori condivisi (validazione in TypeScript e Python) |
+| `packages/engine` | Il motore spazio-temporale (in corso) |
+| `pipeline/` | La pipeline dati (Python) |
+| `data/` | Il file di lock dello snapshot dei dati |
+| `fixtures/` | Piccole fixture di dati reali per i test offline |
+| `docs/` | Progetto, decisioni di gate e ricerca |
+| `spike/` | Il prototipo di M0, conservato come riferimento, non fa parte del prodotto |
+
+## Per iniziare
+
+Requisiti: Node 24 (vedi `.nvmrc`) e Python 3.14 (vedi `.python-version`).
+
+```bash
+npm ci
+
+# Ambiente Python da creare una volta per la pipeline e i suoi test
+python -m venv .venv
+.venv/Scripts/python -m pip install -r pipeline/requirements.txt   # Windows
+.venv/bin/python -m pip install -r pipeline/requirements.txt       # macOS, Linux
+
+npm run verify        # lint, controllo dei tipi, test, test nel browser, build
+npm run dev -w app    # avvia l'applicazione in locale
+```
+
+Altri comandi utili:
+
+| Comando | Cosa fa |
+|---|---|
+| `npm run data` | Scarica lo snapshot dei dati bloccato, ne verifica il checksum e costruisce offline |
+| `npm run data:fixtures` | Costruisce solo dalle fixture committate |
+| `npm run data:refresh` | Scarica fonti aggiornate e prepara un nuovo snapshot (di default non lo pubblica) |
+| `npm run schema:emit` | Rigenera gli schemi JSON usati da Python |
+
+## Qualità
+
+Non c'è una CI ospitata. Il gate è `npm run verify`, gira in locale e deve essere verde prima di unire una modifica. Esegue lint (i warning sono errori), controllo dei tipi, test unitari e di contratto (Vitest, pytest), test nel browser (Playwright su profili desktop, mobile e con GPU reale, inclusi controlli di accessibilità) e la build di produzione. Vedi [`TESTING.md`](TESTING.md).
+
+Ogni modifica è una issue, un branch e una pull request, rivista da un agente indipendente prima del merge. Le regole di processo sono in [`AGENTS.md`](AGENTS.md).
+
+## Licenza
+
+Il codice è rilasciato con [licenza MIT](LICENSE). Ogni dataset mantiene la propria licenza, elencata sopra. Una vista crediti con tutte le fonti e le licenze fa parte di M1 e sarà presente prima di qualsiasi pubblicazione.
