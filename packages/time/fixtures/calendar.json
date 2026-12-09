@@ -1,0 +1,17 @@
+[
+  { "date": [1500, 1, 1], "dayOfYear": 1, "daysInYear": 365 },
+  { "date": [1500, 3, 1], "dayOfYear": 60, "daysInYear": 365 },
+  { "date": [1500, 8, 15], "dayOfYear": 227, "daysInYear": 365 },
+  { "date": [1500, 12, 31], "dayOfYear": 365, "daysInYear": 365 },
+  { "date": [1600, 1, 1], "dayOfYear": 1, "daysInYear": 366 },
+  { "date": [1600, 3, 1], "dayOfYear": 61, "daysInYear": 366 },
+  { "date": [1600, 8, 15], "dayOfYear": 228, "daysInYear": 366 },
+  { "date": [1600, 12, 31], "dayOfYear": 366, "daysInYear": 366 },
+  { "date": [1700, 3, 1], "dayOfYear": 60, "daysInYear": 365 },
+  { "date": [1700, 12, 31], "dayOfYear": 365, "daysInYear": 365 },
+  { "date": [2000, 2, 29], "dayOfYear": 60, "daysInYear": 366 },
+  { "date": [2000, 8, 15], "dayOfYear": 228, "daysInYear": 366 },
+  { "date": [2000, 12, 31], "dayOfYear": 366, "daysInYear": 366 },
+  { "date": [0, 3, 1], "dayOfYear": 61, "daysInYear": 366 },
+  { "date": [-99, 12, 31], "dayOfYear": 365, "daysInYear": 365 }
+]

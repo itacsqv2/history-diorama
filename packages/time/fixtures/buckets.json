@@ -1,0 +1,12 @@
+[
+  { "value": 1400, "precision": "century", "start": 1301, "end": 1401 },
+  { "value": 1401, "precision": "century", "start": 1401, "end": 1501 },
+  { "value": 1500, "precision": "century", "start": 1401, "end": 1501 },
+  { "value": -99, "precision": "century", "start": -99, "end": 1 },
+  { "value": 0, "precision": "century", "start": -99, "end": 1 },
+  { "value": -100, "precision": "century", "start": -199, "end": -99 },
+  { "value": 1500, "precision": "millennium", "start": 1001, "end": 2001 },
+  { "value": 1495, "precision": "decade", "start": 1490, "end": 1500 },
+  { "value": 1500.5, "precision": "year", "start": 1500, "end": 1501 },
+  { "value": -65998000, "precision": "millionYears", "start": -66498000, "end": -65498000 }
+]

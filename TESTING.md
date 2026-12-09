@@ -8,13 +8,15 @@ DIORAMA has no hosted CI and no `/test` skill. This file is the protocol both re
 npm run verify
 ```
 
-It runs, in order, and stops at the first failure:
+Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works locally). It runs, in order, and stops at the first failure:
 
-1. `oxlint` on all TypeScript.
-2. `tsc -b` typecheck.
-3. `vitest run`: engine, time model, state/URL and pipeline contract tests.
-4. `playwright test`: the primary journey, deep time, keyboard and accessibility, and the performance budget, on the `desktop`, `mobile` and `desktop-gpu` projects.
-5. `vite build`, and a check that the initial JS stays under its size budget.
+1. `npm run lint`: `oxlint --deny-warnings` on `app/` and `packages/`. It forbids literal UI text in JSX and JS `Date` in `packages/time` (INV-2).
+2. `npm run typecheck`: `tsc -b` over every workspace.
+3. `npm run test`: `vitest run` on `packages/*/src/**/*.test.ts` and `app/src/**/*.test.ts(x)`. Shared time fixtures live in `packages/time/fixtures/*.json`; the Python pipeline reads the same files.
+4. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. It builds the app and serves it with `vite preview` on port 4173.
+5. `npm run build`: the production build of `app/`. The initial JS size check is added with the first map task.
+
+`spike/` is outside the workspace and outside the gate. Its own `npm run verify` in `spike/app` still works for reference.
 
 A PR is mergeable only with a green run on its head commit. Paste the summary lines (test counts, perf line, bundle size) and the commit SHA into the PR.
 

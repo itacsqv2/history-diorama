@@ -1,0 +1,17 @@
+[
+  { "wikidata": 14, "precision": "day" },
+  { "wikidata": 13, "precision": "day" },
+  { "wikidata": 12, "precision": "day" },
+  { "wikidata": 11, "precision": "day" },
+  { "wikidata": 10, "precision": "month" },
+  { "wikidata": 9, "precision": "year" },
+  { "wikidata": 8, "precision": "decade" },
+  { "wikidata": 7, "precision": "century" },
+  { "wikidata": 6, "precision": "millennium" },
+  { "wikidata": 5, "precision": "tenThousandYears" },
+  { "wikidata": 4, "precision": "hundredThousandYears" },
+  { "wikidata": 3, "precision": "millionYears" },
+  { "wikidata": 2, "precision": "tenMillionYears" },
+  { "wikidata": 1, "precision": "hundredMillionYears" },
+  { "wikidata": 0, "precision": "billionYears" }
+]

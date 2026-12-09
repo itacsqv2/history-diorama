@@ -1,0 +1,22 @@
+{
+  "name": "diorama",
+  "private": true,
+  "type": "module",
+  "workspaces": ["app", "packages/*"],
+  "engines": { "node": ">=24 <26" },
+  "scripts": {
+    "lint": "oxlint --deny-warnings app/src app/e2e packages",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "build": "npm run build -w app",
+    "verify": "npm run lint && npm run typecheck && npm run test && npm run e2e && npm run build"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.6",
+    "oxlint": "^1.94.0",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
