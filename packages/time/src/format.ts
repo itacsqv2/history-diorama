@@ -122,12 +122,27 @@ function magnitude(
   million: readonly string[],
   thousand: readonly string[],
 ): string {
-  const scale = Math.max(years, precisionYears);
-  const [unit, words] = scale >= 1e9 ? [1e9, billion] : scale >= 1e6 ? [1e6, million] : [1e3, thousand];
+  const units: [number, readonly string[]][] = [[1e3, thousand], [1e6, million], [1e9, billion]];
+  // The unit shows how coarse the date is (400,000 at 1 Ma reads 0.4 million), but follows the
+  // precision only up to ten times the age, so a far coarser precision cannot shrink the value to 0.
+  const scale = Math.max(years, Math.min(precisionYears, years * 10));
+  let i = scale >= 1e9 ? 2 : scale >= 1e6 ? 1 : 0;
+  let shown = displayValue(years, step, units[i][0]);
+  // The display rounding can overflow (999,950 years at year precision is 1000.0 thousand): move up.
+  while (shown >= 1000 && i < 2) shown = displayValue(years, step, units[++i][0]);
+  // A precision far coarser than the age can round the value to 0: move down until it is not.
+  while (shown === 0 && i > 0 && years > 0) shown = displayValue(years, step, units[--i][0]);
+  const words = units[i][1];
+  const text = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 }).format(shown);
+  return `${text} ${text === '1' ? words[0] : words[1]}`;
+}
+
+/** Value in the given unit, rounded to the decimals the rounding step allows (capped at 1, or 2 for billions). */
+function displayValue(years: number, step: number, unit: number): number {
   const cap = unit === 1e9 ? 2 : 1;
   const digits = Math.min(cap, Math.max(0, Math.ceil(Math.log10(unit / Math.max(step, 1)) - 1e-9)));
-  const text = new Intl.NumberFormat(lang, { maximumFractionDigits: digits }).format(years / unit);
-  return `${text} ${text === '1' ? words[0] : words[1]}`;
+  const f = 10 ** digits;
+  return Math.round((years / unit) * f) / f;
 }
 
 function roundTo(value: number, step: number): number {

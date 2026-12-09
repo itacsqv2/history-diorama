@@ -162,5 +162,23 @@
     "precision": "year",
     "en": "1.2 million years ago",
     "it": "1,2 milioni di anni fa"
+  },
+  {
+    "year": -997950,
+    "precision": "year",
+    "en": "1 million years ago",
+    "it": "1 milione di anni fa"
+  },
+  {
+    "year": -999997990,
+    "precision": "year",
+    "en": "1 billion years ago",
+    "it": "1 miliardo di anni fa"
+  },
+  {
+    "year": -48000,
+    "precision": "billionYears",
+    "en": "50 thousand years ago",
+    "it": "50 mila anni fa"
   }
 ]
