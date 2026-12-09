@@ -24,6 +24,9 @@ import {
  * date enters another era, the old archive stays shown, frozen at its last year, until the new one
  * reports every visible tile loaded. Then all their layers swap opacity in the same frame. The reader
  * may see the old borders for a moment, never an empty map or the two eras at once (INV-4, INV-9).
+ *
+ * Failures: an archive whose header or label file failed never swaps in, and the next date change
+ * loads it again. An archive with some failed tiles swaps in as usual; #12 marks those tiles.
  */
 
 /** The neighbour archive loads when the date is this fraction of the window from its era. */
@@ -273,8 +276,8 @@ export class EraCrossing {
     if (!target) return;
     const next = this.slots.get(target.era.start);
     if (!next || next.shown || next.year !== target.year) return;
-    // MapLibre reports a source that failed as loaded. Swapping it in would show stipple for recorded
-    // polities (INV-3), so the old borders stay until a date change retries the archive.
+    // MapLibre reports a source whose header or label file failed as loaded. Swapping it in would show
+    // stipple for recorded polities (INV-3), so the old borders stay until a date change retries it.
     if (next.failed) return;
     if (!this.map.isSourceLoaded(next.ids.source) || !this.map.isSourceLoaded(next.ids.labels)) return;
     const old = this.shownSlot();
@@ -295,12 +298,17 @@ export class EraCrossing {
     this.prune();
   };
 
-  /** A failed tile marks its archive. #12 draws the failure; here it must only not break the crossing. */
+  /**
+   * A failed archive is one whose header, TileJSON or label file did not load: MapLibre fires that
+   * error with no `tile`. It reports such a source as loaded with nothing in it, so the crossing must
+   * not swap it in. A single failed tile (`ErrorEvent(err, {tile})`) does not mark the archive: the
+   * rest of it is good, so it swaps in and #12 marks that tile.
+   */
   private readonly onError = (e?: unknown): void => {
-    const { sourceId, error } = (e ?? {}) as { sourceId?: unknown; error?: unknown };
+    const { sourceId, error, tile } = (e ?? {}) as { sourceId?: unknown; error?: unknown; tile?: unknown };
     // A listener replaces MapLibre's own console report, so keep it.
     console.error(error ?? e);
-    if (typeof sourceId !== 'string') return;
+    if (typeof sourceId !== 'string' || tile !== undefined) return;
     for (const s of this.slots.values()) if (s.ids.source === sourceId || s.ids.labels === sourceId) s.failed = true;
   };
 }

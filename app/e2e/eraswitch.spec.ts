@@ -216,6 +216,37 @@ test('an archive that never loads keeps the old borders drawn, and the date can 
   expect(errors).toEqual([]);
 });
 
+test('one failed tile does not hold the old borders: the new archive swaps in (#12 marks the tile)', async ({ page }) => {
+  const errors = pageErrors(page);
+  await page.goto('/#t=1450&s=200&lang=en');
+  await mapIdle(page);
+  await jump(page, EUROPE, 3.2);
+  // Records the map's error events as MapLibre fires them (observation only).
+  await page.evaluate(() => {
+    const w = window as unknown as { __mapErrors: { sourceId?: string; tile: boolean }[] };
+    w.__mapErrors = [];
+    const map = window.__map as unknown as { on(t: string, f: (e: { sourceId?: string; tile?: unknown }) => void): void };
+    map.on('error', (e) => w.__mapErrors.push({ sourceId: e.sourceId, tile: e.tile !== undefined }));
+  });
+  // The header and root directory come from the request at byte 0; fail the first request after it.
+  let failed = 0;
+  await page.route(/\/data\/polities\/era_1500_1800\.pmtiles/, (route) => {
+    const range = route.request().headers()['range'] ?? '';
+    if (failed === 0 && !/^bytes=0-/.test(range)) {
+      failed++;
+      return route.abort('failed');
+    }
+    return route.continue();
+  });
+  await setDate(page, '1550');
+  await politiesAt(page, 1550);
+  expect(failed).toBe(1);
+  expect(await shownEra(page)).toBe(1500);
+  const mapErrors = await page.evaluate(() => (window as unknown as { __mapErrors: { sourceId?: string; tile: boolean }[] }).__mapErrors);
+  expect(mapErrors).toContainEqual({ sourceId: 'polities@1500', tile: true });
+  expect(errors).toEqual([]);
+});
+
 /**
  * Design 3.9 on desktop-gpu, information only until #17 enforces the budgets. The scrub-step budget is
  * under 100 ms p50 and 250 ms p95 from the change to the next idle frame.
