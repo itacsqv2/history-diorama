@@ -1,6 +1,11 @@
-"""Document validation, identical in result kinds to `packages/schema/src/validate.ts` and `checks.ts`."""
+"""Document validation, identical in result kinds to `packages/schema/src/validate.ts` and `checks.ts`.
+
+Python's `json` reads `NaN` and `Infinity`, which standard JSON forbids; the code checks reject any
+non-finite number, and the publish step writes JSON with `allow_nan=False`.
+"""
 
 import json
+import math
 from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
@@ -14,7 +19,11 @@ from .text import has_forbidden_chars
 
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "packages" / "schema" / "json"
 URL_KEYS = {"url", "sourcePage"}
+# `https://` and a host; `\Z` because Python's `$` also matches before a final newline.
+HTTPS_URL = re.compile(r"^https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?([/?#]|\Z)")
 LICENSED_KINDS = {"Source", "MediaAsset", "TemporalGeometry"}
+# Blank means only these characters, as in TypeScript: `str.strip()` and `trim()` disagree on others.
+BLANK = re.compile(r"[ \t\n\r]*")
 
 
 def _pattern(validator, pattern, instance, schema):
@@ -42,6 +51,19 @@ def _is_number(v) -> bool:
     return type(v) in (int, float)
 
 
+def _finite(v) -> bool:
+    return _is_number(v) and math.isfinite(v)
+
+
+def _non_finite_kind(path: str) -> str:
+    """The error kind for a non-finite number at `path`: the kind of the field, else `schema`."""
+    if re.search(r"/(start|end)\Z", path):
+        return "interval-order"
+    if re.search(r"/coordinates/[0-9]+\Z", path):
+        return "coordinate-range"
+    return "schema"
+
+
 def _pointer(prefix: str, path) -> str:
     return prefix + "".join(f"/{p}" for p in path)
 
@@ -59,22 +81,27 @@ def check_records(kind: str, records: list) -> list[dict]:
             if has_forbidden_chars(value):
                 errors.append(_error("forbidden-character", path, "control or bidirectional override character"))
             return
+        if _is_number(value):
+            if not math.isfinite(value):
+                errors.append(_error(_non_finite_kind(path), path, f"{value} is not a finite number"))
+            return
         if isinstance(value, list):
             for i, v in enumerate(value):
                 walk(v, f"{path}/{i}")
             return
         if not isinstance(value, Mapping):
             return
+        # An interval: a missing end is +inf (design 3.3). Non-finite bounds are reported where they sit.
         start, end = value.get("start"), value.get("end")
-        if _is_number(start) and _is_number(end) and not start < end:
+        if _finite(start) and _finite(end) and not start < end:
             errors.append(_error("interval-order", path, f"start {start} is not before end {end}"))
         c = value.get("coordinates")
-        if value.get("type") == "Point" and isinstance(c, list) and len(c) >= 2 and _is_number(c[0]) and _is_number(c[1]):
+        if value.get("type") == "Point" and isinstance(c, list) and len(c) >= 2 and _finite(c[0]) and _finite(c[1]):
             if c[0] < -180 or c[0] > 180 or c[1] < -90 or c[1] > 90:
                 errors.append(_error("coordinate-range", f"{path}/coordinates", f"[{c[0]}, {c[1]}] is outside ±180, ±90"))
         for k, v in value.items():
-            if k in URL_KEYS and isinstance(v, str) and not v.startswith("https://"):
-                errors.append(_error("url-not-https", f"{path}/{k}", "URL must start with https://"))
+            if k in URL_KEYS and isinstance(v, str) and not HTTPS_URL.search(v):
+                errors.append(_error("url-not-https", f"{path}/{k}", "URL must be https:// with a host"))
             walk(v, f"{path}/{k}")
 
     for i, record in enumerate(records):
@@ -82,7 +109,7 @@ def check_records(kind: str, records: list) -> list[dict]:
         walk(record, path)
         if kind in LICENSED_KINDS and isinstance(record, Mapping):
             lic = record.get("license")
-            if not isinstance(lic, str) or lic.strip() == "":
+            if not isinstance(lic, str) or BLANK.fullmatch(lic):
                 errors.append(_error("licence-missing", f"{path}/license", "licence is missing or blank"))
     with_ids = [r if isinstance(r, Mapping) else {} for r in records]
     for d in find_duplicate_ids(with_ids):

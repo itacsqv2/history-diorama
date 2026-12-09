@@ -2,53 +2,62 @@
   "geo": [
     {
       "dataset": "cliopatria",
-      "name": "Venice",
+      "name": "Polity A (fixture)",
       "fromYear": 1400,
       "toYear": 1500,
-      "key": "geo:ca101f82ef5e7bbd"
+      "key": "geo:2f31886bfc96c11e"
     },
     {
       "dataset": "cliopatria",
-      "name": "Venice",
+      "name": "Polity B (fixture)",
       "fromYear": 1500,
-      "toYear": 1797,
-      "key": "geo:fb13bcb80399115a"
+      "toYear": 1600,
+      "key": "geo:bb609ae1eeb2fb3c"
     },
     {
-      "dataset": "openhistoricalmap",
-      "name": "Kashmir",
+      "dataset": "test-dataset",
+      "name": "Area C (fixture)",
       "fromYear": 1947,
-      "toYear": 2025,
-      "key": "geo:8ad2822ccea3716f"
+      "toYear": 2000,
+      "key": "geo:00d09b5cafb58a67"
     },
     {
-      "dataset": "cliopatria",
-      "name": "Đại Việt",
+      "dataset": "test-dataset",
+      "name": "Đại Việt (fixture)",
       "fromYear": 1428,
       "toYear": 1527,
-      "key": "geo:c39a6147c45d30ba"
+      "key": "geo:9996fb458713a00a"
     },
     {
-      "dataset": "cliopatria",
-      "name": "Vénice",
-      "fromYear": 1400,
-      "toYear": 1500,
-      "key": "geo:8b39edbd3c966458"
-    },
-    {
-      "dataset": "cliopatria",
-      "name": "(Holy Roman Empire)",
-      "fromYear": 1356,
-      "toYear": 1500,
-      "key": "geo:b058e8a78d3c34e8"
-    },
-    {
-      "dataset": "cliopatria",
-      "name": "Akkad",
+      "dataset": "test-dataset",
+      "name": "Città (fixture)",
       "fromYear": -2334,
       "toYear": -2154,
-      "key": "geo:3975fb89466c5493"
+      "key": "geo:3d0121577b5c6205"
+    },
+    {
+      "dataset": "test-dataset",
+      "name": "Bidi‮ (fixture)",
+      "fromYear": 1,
+      "toYear": 2,
+      "key": "geo:8428c8816aa999c6"
     }
+  ],
+  "geoSameKey": [
+    [
+      "Città (fixture)",
+      "Città (fixture)"
+    ],
+    [
+      "Bidi (fixture)",
+      "Bidi‮ (fixture)"
+    ]
+  ],
+  "geoInvalidDataset": [
+    "Cliopatria",
+    "",
+    "a|b",
+    "cliopatria "
   ],
   "wd": [
     {
@@ -76,13 +85,76 @@
       "qid": "q1"
     }
   ],
+  "local": [
+    {
+      "source": "noaa-eq",
+      "raw": "644",
+      "id": "noaa-eq:644"
+    },
+    {
+      "source": "test",
+      "raw": "File (fixture) name.jpg",
+      "id": "test:File%20%28fixture%29%20name.jpg"
+    },
+    {
+      "source": "test",
+      "raw": "Città.jpg",
+      "id": "test:Citt%C3%A0.jpg"
+    },
+    {
+      "source": "test",
+      "raw": "Città.jpg",
+      "id": "test:Citt%C3%A0.jpg"
+    },
+    {
+      "source": "test",
+      "raw": "a/b?c#d%e",
+      "id": "test:a%2Fb%3Fc%23d%25e"
+    },
+    {
+      "source": "test",
+      "raw": "keep._~-",
+      "id": "test:keep._~-"
+    },
+    {
+      "source": "test",
+      "raw": "𓀀",
+      "id": "test:%F0%93%80%80"
+    }
+  ],
+  "localInvalid": [
+    {
+      "source": "wd",
+      "raw": "Q1"
+    },
+    {
+      "source": "geo",
+      "raw": "x"
+    },
+    {
+      "source": "Noaa",
+      "raw": "1"
+    },
+    {
+      "source": "1abc",
+      "raw": "1"
+    },
+    {
+      "source": "test",
+      "raw": ""
+    },
+    {
+      "source": "test",
+      "raw": "‮"
+    }
+  ],
   "validIds": [
     "wd:Q1",
     "wd:Q244952#P571",
-    "geo:ca101f82ef5e7bbd",
+    "geo:2f31886bfc96c11e",
     "noaa-eq:644",
-    "source:wikidata",
-    "commons:The_Last_Supper_%28fresco%29.jpg"
+    "test:source-a",
+    "test:File%20%28fixture%29.jpg"
   ],
   "invalidIds": [
     "Q1",
@@ -90,13 +162,16 @@
     "wd:Q1#571",
     "wd:P31",
     "wd:Q1\n",
-    "geo:ca101f82ef5e7bb",
-    "geo:CA101F82EF5E7BBD",
+    "geo:2f31886bfc96c11",
+    "GEO:2F31886BFC96C11E",
     "geo:anything",
     "Noaa:1",
     "noaa-eq:",
     "noaa-eq:6 44",
     "noaa-eq:<x>",
+    "test:a%2",
+    "test:a%e9",
+    "test:a%",
     ""
   ]
 }

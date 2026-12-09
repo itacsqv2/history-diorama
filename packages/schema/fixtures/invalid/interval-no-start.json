@@ -1,0 +1,31 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "HistoricalEntity",
+    "records": [
+      {
+        "id": "test:entity-a",
+        "names": {
+          "en": "Polity A (fixture)",
+          "it": "Entità A (fixture)"
+        },
+        "interval": {
+          "end": 1797
+        },
+        "type": "polity",
+        "parentIds": [],
+        "memberIds": [
+          "test:entity-b"
+        ],
+        "sources": [
+          {
+            "sourceId": "test:source-b"
+          }
+        ]
+      }
+    ]
+  }
+}

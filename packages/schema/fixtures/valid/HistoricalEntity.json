@@ -3,10 +3,10 @@
   "kind": "HistoricalEntity",
   "records": [
     {
-      "id": "wd:Q4948",
+      "id": "test:entity-a",
       "names": {
-        "en": "Republic of Venice",
-        "it": "Repubblica di Venezia"
+        "en": "Polity A (fixture)",
+        "it": "Entità A (fixture)"
       },
       "interval": {
         "start": 697,
@@ -14,10 +14,31 @@
       },
       "type": "polity",
       "parentIds": [],
+      "memberIds": [
+        "test:entity-b"
+      ],
+      "sources": [
+        {
+          "sourceId": "test:source-b"
+        }
+      ]
+    },
+    {
+      "id": "test:entity-b",
+      "names": {
+        "en": "Culture B, ongoing (fixture)"
+      },
+      "interval": {
+        "start": -13800000000.0
+      },
+      "type": "culture",
+      "parentIds": [
+        "test:entity-a"
+      ],
       "memberIds": [],
       "sources": [
         {
-          "sourceId": "source:wikidata"
+          "sourceId": "test:source-b"
         }
       ]
     }

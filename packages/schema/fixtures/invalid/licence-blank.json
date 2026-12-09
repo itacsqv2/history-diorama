@@ -8,14 +8,14 @@
     "kind": "Source",
     "records": [
       {
-        "id": "source:cliopatria",
-        "title": "Cliopatria (Seshat)",
-        "url": "https://github.com/Seshat-Global-History-Databank/cliopatria",
-        "license": "  ",
-        "attribution": "Seshat Global History Databank, Cliopatria",
-        "modified": "Simplified to 0.01 degrees",
+        "id": "test:source-b",
+        "title": "Source B (fixture)",
+        "url": "https://example.org:8443/fixture?b#top",
+        "license": " \t\n ",
+        "attribution": "Source B (fixture)",
+        "modified": "Simplified to 0.01 degrees (fixture)",
         "retrieved": "2026-12-09",
-        "version": "0.2.2",
+        "version": "fixture",
         "yearsAgoEpoch": 2000
       }
     ]

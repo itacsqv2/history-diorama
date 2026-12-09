@@ -3,8 +3,8 @@
   "kind": "TemporalGeometry",
   "records": [
     {
-      "id": "geo:ca101f82ef5e7bbd",
-      "entityId": "wd:Q4948",
+      "id": "geo:2f31886bfc96c11e",
+      "entityId": "test:entity-a",
       "validity": {
         "start": 1400,
         "end": 1500
@@ -13,29 +13,49 @@
       "resolution": 0.01,
       "provenance": {
         "dataset": "cliopatria",
-        "version": "0.2.2",
-        "rowKey": "Venice|1400|1500"
+        "version": "fixture",
+        "rowKey": "Polity A (fixture)|1400|1500"
       },
       "license": "CC-BY-4.0",
       "colour": 3
     },
     {
-      "id": "geo:8ad2822ccea3716f",
-      "entityId": "ohm:r2851012",
+      "id": "geo:bb609ae1eeb2fb3c",
+      "entityId": "test:entity-a",
       "validity": {
-        "start": 1947,
-        "end": 2025
+        "start": 1500,
+        "end": 1600
       },
-      "status": "contested",
+      "status": "administered",
       "statusSource": {
-        "sourceId": "source:openhistoricalmap",
-        "locator": "disputed=yes"
+        "sourceId": "test:source-b",
+        "locator": "curated override (fixture)"
       },
       "resolution": 0.01,
       "provenance": {
-        "dataset": "openhistoricalmap",
+        "dataset": "cliopatria",
         "version": "fixture",
-        "rowKey": "Kashmir|1947|2025"
+        "rowKey": "Polity B (fixture)|1500|1600"
+      },
+      "license": "CC-BY-4.0",
+      "colour": 0
+    },
+    {
+      "id": "geo:00d09b5cafb58a67",
+      "entityId": "test:entity-b",
+      "validity": {
+        "start": 1947
+      },
+      "status": "contested",
+      "statusSource": {
+        "sourceId": "test:source-b",
+        "locator": "disputed tag (fixture)"
+      },
+      "resolution": 0.01,
+      "provenance": {
+        "dataset": "test-dataset",
+        "version": "fixture",
+        "rowKey": "Area C (fixture)|1947|2000"
       },
       "license": "CC0-1.0",
       "colour": 11

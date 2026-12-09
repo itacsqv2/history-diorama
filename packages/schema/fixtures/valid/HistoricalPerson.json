@@ -9,15 +9,21 @@
         "it": "Leonardo da Vinci"
       },
       "birth": {
-        "value": 1452.2868852459017,
+        "value": 1452.311475409836,
         "precisionYears": 0.002737907006988508
       },
       "death": {
-        "value": 1519.331506849315,
+        "value": 1519.358904109589,
         "precisionYears": 0.002737907006988508
       },
-      "birthPlaceId": "wd:Q154950",
-      "deathPlaceId": "wd:Q212000"
+      "birthPlaceId": "wd:Q154184",
+      "deathPlaceId": "wd:Q1122731"
+    },
+    {
+      "id": "test:person-a",
+      "names": {
+        "en": "Person A (fixture)"
+      }
     }
   ]
 }

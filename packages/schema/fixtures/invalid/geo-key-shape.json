@@ -7,8 +7,8 @@
     "kind": "TemporalGeometry",
     "records": [
       {
-        "id": "geo:CA101F82EF5E7BBD",
-        "entityId": "wd:Q4948",
+        "id": "geo:2F31886BFC96C11E",
+        "entityId": "test:entity-a",
         "validity": {
           "start": 1400,
           "end": 1500
@@ -17,8 +17,8 @@
         "resolution": 0.01,
         "provenance": {
           "dataset": "cliopatria",
-          "version": "0.2.2",
-          "rowKey": "Venice|1400|1500"
+          "version": "fixture",
+          "rowKey": "Polity A (fixture)|1400|1500"
         },
         "license": "CC-BY-4.0",
         "colour": 3
