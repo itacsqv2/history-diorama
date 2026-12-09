@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import config from '../../vercel.json';
+import inventory from '../../app/src/credits/inventory.json';
 import { compileSource, headersFor, parseRange } from '../../scripts/serve-static.mjs';
 
 /** Issue #16: vercel.json is the only place the host's behaviour is configured. */
@@ -25,7 +26,7 @@ describe('vercel.json', () => {
   });
 
   it('sends the CSP and security headers on every path', () => {
-    for (const path of ['/', '/index.html', '/assets/index-abc.js', '/data/polities-1500.pmtiles', '/data/x.json']) {
+    for (const path of ['/', '/index.html', '/assets/index-abc.js', '/data/polities-1500.pmtiles', '/data/x.json', `/${inventory.software.file}`]) {
       const h = at(path);
       expect(h['content-security-policy']).toBe(CSP);
       expect(h['x-content-type-options']).toBe('nosniff');
@@ -43,6 +44,8 @@ describe('vercel.json', () => {
     expect(at('/assets/index-abc.js')['cache-control']).toBe('public, max-age=31536000, immutable');
     expect(at('/')['cache-control']).toBeUndefined();
     expect(at('/index.html')['cache-control']).toBeUndefined();
+    // Issue #38: the licence file keeps its name across builds, so it must not be cached as immutable.
+    expect(at(`/${inventory.software.file}`)['cache-control']).toBeUndefined();
   });
 
   it('serves .pmtiles under /data as untransformed octet-stream, nested paths included', () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18n';
-import { creditEntries, loadSources, type CreditEntry, type SourceRecord } from './entries';
+import { creditEntries, loadSources, SOFTWARE_NOTICES_URL, type CreditEntry, type SourceRecord } from './entries';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; records: SourceRecord[] };
 
@@ -102,6 +102,7 @@ function Entry({ entry }: { entry: CreditEntry }) {
 /**
  * The credits view (issue #14, AC-15): a modal dialog listing every dataset of `sources.json` and every
  * shipped font, with licence, source link, attribution, what DIORAMA changed and, when present, citation.
+ * It ends with a link to the licences of the third-party software in the build (issue #38).
  * The shell mounts it while it is open, so each opening starts fresh. The native `<dialog>` keeps focus inside,
  * closes on Escape and returns focus to the opener; `onClose` then unmounts it.
  */
@@ -155,6 +156,16 @@ export function Credits({ onClose }: { onClose: () => void }) {
             <Entry key={entry.id} entry={entry} />
           ))}
         </ul>
+      </section>
+
+      <section aria-labelledby={`${titleId}-software`}>
+        <h3 id={`${titleId}-software`}>{t('credits.software')}</h3>
+        <p className="credits-software">{t('credits.softwareIntro')}</p>
+        <p className="credits-software">
+          <a href={SOFTWARE_NOTICES_URL} target="_blank" rel="noopener noreferrer" data-testid="credits-software-link">
+            {t('credits.softwareLink')}
+          </a>
+        </p>
       </section>
     </dialog>
   );
