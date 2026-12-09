@@ -31,8 +31,12 @@ def test_coordinates_round_and_negative_zero_becomes_zero():
 
 def test_the_fixture_build_writes_the_basemap_and_valid_sources(tmp_path):
     written = build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data")
+    eras = ["era_-3399_0", "era_0_1000", "era_1000_1500", "era_1500_1800", "era_1800_2025"]
+    polities = sorted([f"polities/{e}.labels.json" for e in eras]
+                      + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [p.as_posix() for p in written] == [
-        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "sources.json"]
+        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", *polities,
+        "polities.changes.json", "sources.json"]
     out = tmp_path / "data"
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []

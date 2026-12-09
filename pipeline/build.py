@@ -4,8 +4,9 @@
     python -m pipeline.build --snapshot   # `npm run data`: the locked snapshot, downloaded first
 
 Both read a lock, check every input file against it, then build with the network blocked
-(`pipeline.offline`). This task publishes the basemap and `sources.json`; era archives, label points,
-events and the rest of design 3.5 step 7 arrive with their own tasks.
+(`pipeline.offline`). It publishes the basemap, the polity era archives with their label points and
+border-change years (`pipeline.polities.era`), and `sources.json`. Events and the rest of design 3.5
+step 7 arrive with their own tasks.
 
 The build writes into a temporary directory and swaps it in only on success, so a failed build
 leaves the previous output in place. Every failure exits 1 with its cause.
@@ -24,6 +25,7 @@ from pipeline.fetch.sources import (
     FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file, natural_earth_file,
     read_fixtures_lock, read_geojson, read_lock, source_record, verify_files,
 )
+from pipeline.polities import era
 from pipeline.schema import validate_document
 
 OUT = ROOT / "app" / "public" / "data"
@@ -49,8 +51,15 @@ def basemap_layer(path: Path) -> list[dict]:
     return features
 
 
+def with_modified(record: dict, note: str) -> dict:
+    """The record with `note` appended to its `modified` note (design 3.4: every change to CC BY data)."""
+    return {**record, "modified": f"{record['modified']} {note}" if record.get("modified") else note}
+
+
 def sources_document(entries: list[dict]) -> dict:
-    doc = {"schemaVersion": 1, "kind": "Source", "records": sorted((source_record(e) for e in entries), key=lambda r: r["id"])}
+    records = [source_record(e) for e in entries]
+    records = [with_modified(r, era.MODIFIED) if r["id"] == era.SOURCE_ID else r for r in records]
+    doc = {"schemaVersion": 1, "kind": "Source", "records": sorted(records, key=lambda r: r["id"])}
     errors = validate_document(doc)
     if errors:
         raise BuildError(f"sources.json is invalid: {errors}")
@@ -79,6 +88,7 @@ def build(lock: dict, raw: Path, out: Path) -> list[Path]:
             name = BASEMAP_NAMES[layer]
             canonical.write(tmp / "basemap" / f"{name}.geojson",
                             {"type": "FeatureCollection", "features": basemap_layer(find_file(raw, natural_earth_file(layer)))})
+        report = era.publish(raw, lock, tmp)
         canonical.write(tmp / "sources.json", sources_document(lock["sources"]))
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -89,6 +99,7 @@ def build(lock: dict, raw: Path, out: Path) -> list[Path]:
         out.replace(old)
     tmp.replace(out)
     shutil.rmtree(old, ignore_errors=True)
+    print("\n".join(era.report_lines(report)))
     return sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
 
 
@@ -114,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
             raw = snapshot.extract(lock, archive, args.raw)
             offline.install()
         written = build(lock, raw, args.out)
-    except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError) as e:
+    except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")

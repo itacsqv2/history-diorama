@@ -1,0 +1,230 @@
+"""Era archives, label points and border-change years from Cliopatria (design 3.5, 3.6, 3.10).
+
+Each Cliopatria row becomes one geometry row with validity `[f, t)` in astronomical years
+(`years.validity`). The row is copied into every era archive its validity overlaps, with `f`/`t` cut
+to that era, so exactly one copy matches any year (INV-9, AC-22).
+
+Outputs, under the build's data folder:
+
+- `polities/era_<start>_<end>.pmtiles`: one vector-tile archive per era, layer `polities`.
+- `polities/era_<start>_<end>.labels.json`: one label point per row per era (GeoJSON).
+- `polities/index.json`: the eras and their files, for the app.
+- `polities.changes.json`: the border-change years for the timeline (design 3.5, "Border-change years").
+"""
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import shapely
+from pyogrio.raw import write
+from shapely.geometry import shape
+
+from pipeline import canonical
+from pipeline.fetch.sources import CLIOPATRIA_FILE, CLIOPATRIA_VERSION, find_file, read_geojson
+from pipeline.schema import geo_key, is_geo_id, is_id, local_id, normalize_text, wd_id
+
+from .years import astronomical, validity
+
+DATASET = "cliopatria"
+SOURCE_ID = "src:cliopatria"
+# Cliopatria has no certainty field, so every row is approximate (design 3.3, gate decision D1).
+STATUS = "approximate"
+# Design 3.6: 3400 BCE, 0, 1000, 1500, 1800 and 2025, in astronomical years. 3400 BCE is -3399.
+BOUNDARIES = (astronomical(-3400), 0, 1000, 1500, 1800, 2025)
+FOLDER = "polities"
+CHANGES_FILE = "polities.changes.json"
+LAYER = "polities"
+MINZOOM, MAXZOOM = 0, 7
+LABEL_DIGITS = 4
+# Label points sit at the centre of the largest inscribed circle of the row's largest part, found to 0.01°.
+LABEL_TOLERANCE = 0.01
+TILE_FIELDS = ("id", "e", "n", "f", "t", "agg", "status", "ds", "v", "rk")
+# The `modified` note for Cliopatria in sources.json (design 3.4: every change to CC BY data).
+MODIFIED = (
+    "DIORAMA: years converted from Cliopatria's signed years (1 BCE = -1) to astronomical years (1 BCE = 0); "
+    "invalid geometries repaired with GEOS make_valid, keeping polygonal parts only; validity cut at the era "
+    f"boundaries {', '.join(str(b) for b in BOUNDARIES)}; geometry simplified to the vector-tile grid and clipped "
+    f"to tile edges by GDAL's PMTiles writer, zoom {MINZOOM} to {MAXZOOM}; one label point per row computed "
+    "from the largest part."
+)
+
+
+class PolityError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Row:
+    id: str          # geo key over the source row
+    entity: str      # wd:<QID>, or cliopatria:<Name> for the one row without a QID
+    qid: str | None
+    name: str
+    f: int           # astronomical, inclusive
+    t: int           # astronomical, exclusive
+    agg: int         # 1 for aggregate rows such as "(Holy Roman Empire)": dashed outline only
+    row_key: str     # Name|FromYear|ToYear as in the source
+    area: int        # Cliopatria's Area column, km², rounded
+    geometry: object  # shapely MultiPolygon
+
+
+def eras() -> list[tuple[int, int]]:
+    return list(zip(BOUNDARIES, BOUNDARIES[1:]))
+
+
+def era_name(start: int, end: int) -> str:
+    return f"era_{start}_{end}"
+
+
+def cut(f: int, t: int) -> list[tuple[int, int, int]]:
+    """`(era index, f', t')` for every era `[f, t)` overlaps, with the validity cut to that era."""
+    return [(i, max(f, a), min(t, b)) for i, (a, b) in enumerate(eras()) if f < b and t > a]
+
+
+def polygonal(geom):
+    """`make_valid`, then only the polygonal parts, as one MultiPolygon (None when nothing is left)."""
+    valid = shapely.make_valid(geom)
+    parts = [p for p in shapely.get_parts(valid) if p.geom_type in ("Polygon", "MultiPolygon")]
+    polygons = [q for p in parts for q in shapely.get_parts(p)]
+    polygons = [p for p in polygons if not p.is_empty and p.area > 0]
+    return shapely.MultiPolygon(polygons) if polygons else None
+
+
+def read_rows(path: Path) -> list[Row]:
+    """Every Cliopatria row as a `Row`. Fails, naming the rows, on anything it cannot convert."""
+    rows, problems, keys = [], [], {}
+    for feature in read_geojson(path)["features"]:
+        p = feature["properties"]
+        name = normalize_text(p["Name"])
+        where = f"{name} {p['FromYear']}..{p['ToYear']}"
+        try:
+            f, t = validity(p["FromYear"], p["ToYear"])
+        except (TypeError, ValueError) as e:
+            problems.append(f"{where}: {e}")
+            continue
+        qid = p.get("Wikidata") or None
+        entity = wd_id(qid) if qid else local_id(DATASET, name)
+        key = geo_key(DATASET, name, p["FromYear"], p["ToYear"])
+        if key in keys:
+            problems.append(f"{where}: geo key {key} also belongs to {keys[key]}")
+            continue
+        keys[key] = where
+        geometry = polygonal(shape(feature["geometry"]))
+        area = p.get("Area")
+        if geometry is None:
+            problems.append(f"{where}: no polygon left after make_valid")
+        elif not isinstance(area, (int, float)) or not np.isfinite(area) or area < 0:
+            problems.append(f"{where}: Area is {area!r}")
+        elif not (is_geo_id(key) and is_id(entity)):
+            problems.append(f"{where}: invalid ID {key} or {entity}")
+        else:
+            rows.append(Row(key, entity, qid, name, f, t, int(name.startswith("(") and name.endswith(")")),
+                            f"{name}|{p['FromYear']}|{p['ToYear']}", round(area), geometry))
+    if problems:
+        raise PolityError(f"{len(problems)} Cliopatria rows cannot be published:\n  " + "\n  ".join(problems))
+    lo, hi = min(r.f for r in rows), max(r.t for r in rows)
+    if lo < BOUNDARIES[0] or hi > BOUNDARIES[-1]:
+        raise PolityError(f"rows span [{lo}, {hi}), outside the eras [{BOUNDARIES[0]}, {BOUNDARIES[-1]})")
+    return sorted(rows, key=lambda r: (r.f, r.id))
+
+
+def italian_labels(raw: Path, lock: dict) -> dict[str, str]:
+    """`{QID: Italian label}` from the snapshot's `wbgetentities` files (Wikidata, CC0)."""
+    entry = next(e for e in lock["sources"] if e["id"] == "src:wikidata")
+    labels = {}
+    for f in sorted(entry["files"], key=lambda f: f["path"]):
+        if Path(f["path"]).name.startswith("wbgetentities-"):
+            entities = json.loads((raw / f["path"]).read_text(encoding="utf-8"))["entities"]
+            for qid, entity in entities.items():
+                value = ((entity.get("labels") or {}).get("it") or {}).get("value")
+                if isinstance(value, str) and normalize_text(value).strip():
+                    labels[qid] = normalize_text(value)
+    return labels
+
+
+def label_points(rows: list[Row]) -> np.ndarray:
+    """One point per row: the centre of the largest inscribed circle of its largest part."""
+    largest = []
+    for r in rows:
+        parts = shapely.get_parts(r.geometry)
+        largest.append(parts[int(np.argmax(shapely.area(parts)))])
+    circles = shapely.maximum_inscribed_circle(np.array(largest, dtype=object), LABEL_TOLERANCE)
+    return shapely.get_point(circles, 0)
+
+
+def write_tiles(path: Path, copies: list[tuple[Row, int, int]]) -> None:
+    """One era archive. GDAL names the layer `polities` and orders features its own way (design 3.5)."""
+    geometries = shapely.to_wkb(np.array([r.geometry for r, _, _ in copies], dtype=object))
+    columns = {
+        "id": [r.id for r, _, _ in copies], "e": [r.entity for r, _, _ in copies], "n": [r.name for r, _, _ in copies],
+        "f": [f for _, f, _ in copies], "t": [t for _, _, t in copies], "agg": [r.agg for r, _, _ in copies],
+        "status": [STATUS] * len(copies), "ds": [DATASET] * len(copies), "v": [CLIOPATRIA_VERSION] * len(copies),
+        "rk": [r.row_key for r, _, _ in copies],
+    }
+    fields = [np.array(columns[k], dtype=np.int32 if k in ("f", "t", "agg") else object) for k in TILE_FIELDS]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write(str(path), geometries, fields, list(TILE_FIELDS), layer=LAYER, driver="PMTiles",
+          geometry_type="MultiPolygon", crs="EPSG:4326", encoding="UTF-8",
+          dataset_options={"MINZOOM": str(MINZOOM), "MAXZOOM": str(MAXZOOM), "NAME": LAYER})
+
+
+def label_feature(row: Row, point, f: int, t: int, italian: dict[str, str]) -> dict:
+    props = {"id": row.id, "e": row.entity, "n": row.name, "a": row.area, "f": f, "t": t, "agg": row.agg}
+    if row.qid in italian:
+        props["n_it"] = italian[row.qid]
+    coords = canonical.round_coordinates([shapely.get_x(point), shapely.get_y(point)], LABEL_DIGITS)
+    return {"type": "Feature", "geometry": {"type": "Point", "coordinates": coords}, "properties": props}
+
+
+def change_years(rows: list[Row]) -> list[int]:
+    """Every row's start year and the year after its last year, ascending (design 3.5)."""
+    return sorted({r.f for r in rows} | {r.t for r in rows})
+
+
+def publish(raw: Path, lock: dict, out: Path) -> dict:
+    """Writes the era archives, label points, index and change years into `out`. Returns the report."""
+    rows = read_rows(find_file(raw, CLIOPATRIA_FILE))
+    italian = italian_labels(raw, lock)
+    points = label_points(rows)
+    per_era: list[list[tuple[Row, object, int, int]]] = [[] for _ in eras()]
+    for row, point in zip(rows, points):
+        for i, f, t in cut(row.f, row.t):
+            per_era[i].append((row, point, f, t))
+    index, report = [], []
+    for (start, end), copies in zip(eras(), per_era):
+        name = era_name(start, end)
+        tiles, labels = f"{FOLDER}/{name}.pmtiles", f"{FOLDER}/{name}.labels.json"
+        features = sorted((label_feature(r, p, f, t, italian) for r, p, f, t in copies),
+                          key=lambda x: (-x["properties"]["a"], x["properties"]["id"]))
+        (out / FOLDER).mkdir(parents=True, exist_ok=True)
+        (out / labels).write_bytes(canonical.feature_lines(features))
+        if copies:
+            write_tiles(out / tiles, [(r, f, t) for r, _, f, t in copies])
+        index.append({"start": start, "end": end, "rows": len(copies), "labels": labels,
+                      **({"tiles": tiles} if copies else {})})
+        report.append({"start": start, "end": end, "rows": len(copies),
+                       "tilesBytes": (out / tiles).stat().st_size if copies else 0,
+                       "labelsBytes": (out / labels).stat().st_size})
+    canonical.write(out / FOLDER / "index.json", {
+        "boundaries": list(BOUNDARIES), "eras": index, "layer": LAYER, "maxzoom": MAXZOOM, "minzoom": MINZOOM,
+        "source": SOURCE_ID,
+    })
+    canonical.write(out / CHANGES_FILE, change_years(rows))
+    entities = {r.entity: r.qid for r in rows}
+    return {
+        "rows": len(rows), "eras": report, "changeYears": len(change_years(rows)),
+        "entities": len(entities), "entitiesWithItalian": sum(q in italian for q in entities.values()),
+        "rowsWithItalian": sum(r.qid in italian for r in rows),
+    }
+
+
+def report_lines(report: dict) -> list[str]:
+    lines = [f"polities: {report['rows']} Cliopatria rows, {report['changeYears']} change years"]
+    for e in report["eras"]:
+        lines.append(f"  era [{e['start']}, {e['end']}): {e['rows']} rows, tiles {e['tilesBytes']:,} B, "
+                     f"labels {e['labelsBytes']:,} B")
+    share = report["entitiesWithItalian"] / report["entities"] if report["entities"] else 0
+    lines.append(f"  Italian names: {report['entitiesWithItalian']} of {report['entities']} polities ({share:.1%}), "
+                 f"{report['rowsWithItalian']} of {report['rows']} rows")
+    return lines

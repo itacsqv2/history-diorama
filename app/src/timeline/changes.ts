@@ -3,7 +3,7 @@
  *
  * `changes.json` is a JSON array of integer astronomical years in strictly ascending order:
  * every year at which the polity layer can differ from the year before (design 3.5).
- * The polity pipeline (#6) publishes it; until then the file is absent and the timeline
+ * The polity pipeline (`pipeline/polities/era.py`) publishes it; without it the timeline
  * draws no ticks.
  */
 export const CHANGES_URL = '/data/polities.changes.json';
