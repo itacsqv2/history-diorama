@@ -1,0 +1,170 @@
+import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { emitSchemas } from './emit';
+import {
+  findDuplicateIds, hasForbiddenChars, isGeoId, isId, KINDS, MAX_REDIRECT_HOPS, normalizeText, RECORD_SCHEMAS,
+  resolveId, wdId, wdPropertyId, type Envelope, type HistoricalEvent, type TemporalGeometry,
+} from './index';
+import { validateDocument } from './validate';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const pkg = join(here, '..');
+const read = <T>(...parts: string[]): T => JSON.parse(readFileSync(join(pkg, ...parts), 'utf8')) as T;
+const list = (dir: string) => readdirSync(join(pkg, dir)).filter((f) => f.endsWith('.json')).sort();
+
+describe('the JSON copies match the TypeScript schemas', () => {
+  it('packages/schema/json is what `npm run schema:emit` writes (run it after editing schemas.ts)', () => {
+    const emitted = emitSchemas();
+    expect(list('json')).toEqual(Object.keys(emitted).sort());
+    for (const [name, content] of Object.entries(emitted)) {
+      // git may check the files out with CRLF on Windows.
+      expect(readFileSync(join(pkg, 'json', name), 'utf8').replaceAll('\r\n', '\n'), name).toBe(content);
+    }
+  });
+
+  it('KINDS lists every record schema', () => {
+    expect([...KINDS].sort()).toEqual(Object.keys(RECORD_SCHEMAS).sort());
+  });
+});
+
+describe('shared fixtures give the same result as the Python validator', () => {
+  const valid = list('fixtures/valid');
+  const invalid = list('fixtures/invalid');
+
+  it('every kind has a valid fixture', () => {
+    expect(new Set(valid.map((f) => read<Envelope>('fixtures/valid', f).kind))).toEqual(new Set(KINDS));
+  });
+
+  it.each(valid)('valid/%s passes', (f) => {
+    expect(validateDocument(read('fixtures/valid', f))).toEqual([]);
+  });
+
+  it.each(invalid)('invalid/%s fails with its expected error kinds', (f) => {
+    const { expect: kinds, document } = read<{ expect: string[]; document: unknown }>('fixtures/invalid', f);
+    expect([...new Set(validateDocument(document).map((e) => e.kind))].sort()).toEqual([...kinds].sort());
+  });
+
+  it('a code check points at the field (AC-25: non-https URLs are rejected)', () => {
+    const { document } = read<{ document: unknown }>('fixtures/invalid', 'url-http.json');
+    expect(validateDocument(document).map((e) => [e.kind, e.path])).toEqual([['url-not-https', '/records/0/url']]);
+  });
+});
+
+describe('types come from the schemas', () => {
+  it('a typed record compiles only with the schema fields', () => {
+    const event: HistoricalEvent = read<Envelope<'HistoricalEvent'>>('fixtures/valid', 'HistoricalEvent.json').records[0]!;
+    // @ts-expect-error domain is an enum
+    const badDomain: HistoricalEvent = { ...event, domain: 'sport' };
+    // @ts-expect-error unknown fields are not allowed
+    const extra: HistoricalEvent = { ...event, nickname: 'x' };
+    const geometry: TemporalGeometry['status'] = 'approximate';
+    expect([badDomain.id, extra.id, geometry]).toEqual([event.id, event.id, 'approximate']);
+  });
+});
+
+describe('text is stored raw (AC-25)', () => {
+  const cases = read<{ note: string; input: string; output: string; forbidden: boolean }[]>('fixtures', 'text.json');
+  it.each(cases)('$note', ({ input, output, forbidden }) => {
+    expect(normalizeText(input)).toBe(output);
+    expect(hasForbiddenChars(input)).toBe(forbidden);
+    expect(normalizeText(output)).toBe(output);
+  });
+});
+
+describe('identifiers (AC-21, INV-7)', () => {
+  const ids = read<{
+    geo: { key: string }[];
+    wd: { qid: string; property?: string; id: string }[];
+    wdInvalid: { qid: string; property?: string }[];
+    validIds: string[];
+    invalidIds: string[];
+  }>('fixtures', 'ids.json');
+  const make = (c: { qid: string; property?: string }) => (c.property ? wdPropertyId(c.qid, c.property) : wdId(c.qid));
+
+  it('builds Wikidata IDs and derived event IDs', () => {
+    for (const c of ids.wd) expect(make(c)).toBe(c.id);
+    for (const c of ids.wdInvalid) expect(() => make(c)).toThrow(RangeError);
+  });
+
+  it('accepts the pinned geometry keys by shape only (the pipeline computes them)', () => {
+    for (const { key } of ids.geo) expect(isGeoId(key) && isId(key)).toBe(true);
+  });
+
+  it.each(ids.validIds)('%j is an ID', (id) => expect(isId(id)).toBe(true));
+  it.each(ids.invalidIds)('%j is not an ID', (id) => expect(isId(id)).toBe(false));
+
+  it('reports every colliding pair', () => {
+    const records = [{ id: 'a:1' }, { id: 'a:2' }, { id: 'a:1' }, {}, { id: 'a:1' }, { id: 'a:2' }];
+    expect(findDuplicateIds(records)).toEqual([
+      { id: 'a:1', first: 0, second: 2 },
+      { id: 'a:1', first: 0, second: 4 },
+      { id: 'a:1', first: 2, second: 4 },
+      { id: 'a:2', first: 1, second: 5 },
+    ]);
+    expect(findDuplicateIds([{ id: 'a:1' }, { id: 'a:2' }])).toEqual([]);
+  });
+});
+
+describe('a merged QID resolves through the redirect map (AC-21)', () => {
+  const chain = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`wd:Q${i + 1}`, `wd:Q${i + 2}`]));
+
+  it('follows a chain to its target', () => {
+    expect(resolveId('wd:Q1', { 'wd:Q1': 'wd:Q2', 'wd:Q2': 'wd:Q3' })).toBe('wd:Q3');
+    expect(resolveId('wd:Q2', { 'wd:Q1': 'wd:Q2' })).toBe('wd:Q2');
+  });
+
+  it('returns null on a cycle', () => {
+    expect(resolveId('wd:Q1', { 'wd:Q1': 'wd:Q2', 'wd:Q2': 'wd:Q3', 'wd:Q3': 'wd:Q1' })).toBeNull();
+    expect(resolveId('wd:Q1', { 'wd:Q1': 'wd:Q1' })).toBeNull();
+  });
+
+  it(`stops after ${MAX_REDIRECT_HOPS} hops`, () => {
+    expect(resolveId('wd:Q1', chain(MAX_REDIRECT_HOPS))).toBe(`wd:Q${MAX_REDIRECT_HOPS + 1}`);
+    expect(resolveId('wd:Q1', chain(MAX_REDIRECT_HOPS + 1))).toBeNull();
+  });
+
+  it('returns null when the final ID is not a known record', () => {
+    const known = new Set(['wd:Q3']);
+    expect(resolveId('wd:Q1', { 'wd:Q1': 'wd:Q3' }, (id) => known.has(id))).toBe('wd:Q3');
+    expect(resolveId('wd:Q1', { 'wd:Q1': 'wd:Q2' }, (id) => known.has(id))).toBeNull();
+  });
+
+  it('ignores inherited object keys', () => {
+    expect(resolveId('toString', {})).toBe('toString');
+  });
+});
+
+describe('the app entry stays browser-safe', () => {
+  it('index.ts reaches no validator, no hashing and no Node module', () => {
+    const seen = new Set<string>();
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const source = readFileSync(file, 'utf8');
+      for (const [, spec] of source.matchAll(/(?:from|import)\s+'([^']+)'/g)) {
+        expect(spec, `${file} imports ${spec}`).not.toMatch(/^(ajv|node:|crypto$|fs$|path$)/);
+        if (spec!.startsWith('.')) visit(resolve(dirname(file), spec!.endsWith('.ts') ? spec! : `${spec}.ts`));
+      }
+    };
+    visit(join(here, 'index.ts'));
+    expect([...seen].map((f) => f.slice(here.length + 1)).sort()).toEqual(['ids.ts', 'index.ts', 'schemas.ts', 'text.ts', 'types.ts']);
+  });
+});
+
+describe('verify fails loudly without Python', () => {
+  it('test:py exits non-zero with the setup instructions when the interpreter is missing', () => {
+    const root = resolve(pkg, '../..');
+    const out = spawnSync(process.execPath, [join(root, 'scripts', 'test-py.mjs')], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, DIORAMA_PYTHON: join(root, 'no-such-dir', 'python.exe') },
+    });
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('test:py FAILED');
+    expect(out.stderr).toContain('python -m venv .venv');
+    expect(out.stderr).toContain('pip install -r pipeline/requirements.txt');
+  });
+});

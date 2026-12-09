@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "kind": "HistoricalEvent",
+  "records": [
+    {
+      "id": "wd:Q244952#P571",
+      "title": {
+        "en": "Santa Maria delle Grazie built",
+        "it": "Costruzione di Santa Maria delle Grazie"
+      },
+      "interval": {
+        "start": 1463,
+        "end": 1464
+      },
+      "precisionYears": 1,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          9.1709,
+          45.4659
+        ]
+      },
+      "placeId": "wd:Q244952",
+      "entityIds": [],
+      "personIds": [],
+      "domain": "art",
+      "subdomain": "architecture",
+      "region": "europe",
+      "relevance": {
+        "score": 0.42,
+        "signals": {
+          "language-breadth": 0.5,
+          "curated-inclusion": 0.3
+        }
+      },
+      "minZoom": 6,
+      "relatedIds": [
+        "wd:Q128910#P571"
+      ],
+      "sources": [
+        {
+          "sourceId": "source:wikidata",
+          "locator": "P571"
+        }
+      ],
+      "mediaIds": [],
+      "verification": "unreviewed"
+    },
+    {
+      "id": "wd:Q128910#P571",
+      "title": {
+        "en": "Leonardo's Last Supper painted",
+        "it": "Leonardo dipinge l'Ultima Cena"
+      },
+      "description": {
+        "en": "Mural in the refectory of Santa Maria delle Grazie, Milan",
+        "it": "Dipinto murale nel refettorio di Santa Maria delle Grazie, Milano"
+      },
+      "interval": {
+        "start": 1495,
+        "end": 1499
+      },
+      "precisionYears": 1,
+      "uncertainty": 1,
+      "calendarNote": "julian-in-source",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          9.1709,
+          45.4659
+        ]
+      },
+      "placeId": "wd:Q244952",
+      "entityIds": [],
+      "personIds": [
+        "wd:Q762"
+      ],
+      "domain": "art",
+      "region": "europe",
+      "relevance": {
+        "score": 0.91,
+        "signals": {
+          "language-breadth": 0.95,
+          "curated-inclusion": 0.8,
+          "evidence-quality": 0.7
+        }
+      },
+      "minZoom": 3,
+      "relatedIds": [],
+      "sources": [
+        {
+          "sourceId": "source:wikidata"
+        }
+      ],
+      "mediaIds": [
+        "commons:The_Last_Supper_-_Leonardo_Da_Vinci_-_High_Resolution_32x16.jpg"
+      ],
+      "verification": "cross-checked"
+    },
+    {
+      "id": "noaa-eq:644",
+      "title": {
+        "en": "Earthquake (fixture)",
+        "ja": "地震"
+      },
+      "interval": {
+        "start": -2334,
+        "end": -2154
+      },
+      "precisionYears": 100,
+      "geometry": {
+        "type": "Area",
+        "ref": "geo:ca101f82ef5e7bbd"
+      },
+      "entityIds": [
+        "wd:Q4948"
+      ],
+      "personIds": [],
+      "domain": "environment",
+      "region": "east-asia",
+      "relevance": {
+        "score": 0,
+        "signals": {
+          "physical-impact": 0
+        }
+      },
+      "minZoom": 0,
+      "relatedIds": [],
+      "sources": [
+        {
+          "sourceId": "source:noaa-ncei"
+        }
+      ],
+      "mediaIds": [],
+      "verification": "disputed"
+    }
+  ]
+}

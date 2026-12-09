@@ -1,0 +1,30 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "HistoricalEntity",
+    "records": [
+      {
+        "id": "wd:Q4948\n",
+        "names": {
+          "en": "Republic of Venice",
+          "it": "Repubblica di Venezia"
+        },
+        "interval": {
+          "start": 697,
+          "end": 1797
+        },
+        "type": "polity",
+        "parentIds": [],
+        "memberIds": [],
+        "sources": [
+          {
+            "sourceId": "source:wikidata"
+          }
+        ]
+      }
+    ]
+  }
+}

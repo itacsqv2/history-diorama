@@ -1,0 +1,281 @@
+/**
+ * JSON Schemas (draft 2020-12) for the records of design 3.3. This file is the single source of truth:
+ * TypeScript types come from it (`types.ts`), and `npm run schema:emit` writes the JSON copies the
+ * Python pipeline reads (`packages/schema/json/`). It has no imports, so Node can run it directly.
+ *
+ * Shared definitions are inlined, not `$ref`ed, so each emitted file stands alone in both validators.
+ * Checks a schema cannot express (interval order, coordinate range, https URLs, a non-blank licence,
+ * forbidden characters, duplicate IDs) run in code on both sides: `checks.ts` and `pipeline/schema`.
+ */
+
+const DIALECT = 'https://json-schema.org/draft/2020-12/schema';
+const BASE = 'https://diorama.local/schema/';
+
+/**
+ * Any record ID (INV-7): `wd:Q…`, `wd:Q…#P…` (an event derived from an item's property),
+ * `geo:` plus 16 hex characters (a geometry key), or `<source key>:<local id>`, for example `noaa-eq:644`.
+ * A local ID may be percent-encoded, so Commons file names fit.
+ */
+export const ID_PATTERN =
+  '^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:[A-Za-z0-9._~%-]+)$';
+export const WD_ID_PATTERN = '^wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?$';
+export const GEO_ID_PATTERN = '^geo:[0-9a-f]{16}$';
+
+const id = { type: 'string', pattern: ID_PATTERN } as const;
+const ids = { type: 'array', items: id, uniqueItems: true } as const;
+const slug = { type: 'string', pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' } as const;
+const text = { type: 'string', minLength: 1 } as const;
+
+/** Language code (BCP 47 subset) to text, design 3.10. A missing language stays missing. */
+const langMap = {
+  type: 'object',
+  propertyNames: { pattern: '^[a-z]{2,3}(-[A-Za-z0-9]+)*$' },
+  additionalProperties: text,
+  minProperties: 1,
+} as const;
+
+/** Half-open `[start, end)` in astronomical decimal years (design 3.2). `start < end` is checked in code. */
+const interval = {
+  type: 'object',
+  required: ['start', 'end'],
+  additionalProperties: false,
+  properties: { start: { type: 'number' }, end: { type: 'number' } },
+} as const;
+
+/** One instant with its precision as a span in years (design 3.2). */
+const datedValue = {
+  type: 'object',
+  required: ['value', 'precisionYears'],
+  additionalProperties: false,
+  properties: { value: { type: 'number' }, precisionYears: { type: 'number', exclusiveMinimum: 0 } },
+} as const;
+
+/** GeoJSON point, `[longitude, latitude]`. The range is checked in code. */
+const point = {
+  type: 'object',
+  required: ['type', 'coordinates'],
+  additionalProperties: false,
+  properties: {
+    type: { const: 'Point' },
+    coordinates: { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }], minItems: 2, maxItems: 2 },
+  },
+} as const;
+
+/** An area drawn elsewhere: a `TemporalGeometry` or `HistoricalEntity` ID. */
+const areaRef = {
+  type: 'object',
+  required: ['type', 'ref'],
+  additionalProperties: false,
+  properties: { type: { const: 'Area' }, ref: id },
+} as const;
+
+/** A citation of a `Source` record, with an optional locator (page, row, property). */
+const sourceRef = {
+  type: 'object',
+  required: ['sourceId'],
+  additionalProperties: false,
+  properties: { sourceId: id, locator: text },
+} as const;
+const sourceRefs = { type: 'array', items: sourceRef, minItems: 1 } as const;
+
+/** SPDX licence expression, for example `CC-BY-4.0` or `CC0-1.0`. Blank values are rejected in code. */
+const license = { type: 'string', pattern: '^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$' } as const;
+/** Must start with `https://`; checked in code so both languages report the same error kind. */
+const url = { type: 'string', minLength: 1 } as const;
+
+export const VERIFICATION = ['unreviewed', 'cross-checked', 'reviewed', 'disputed'] as const;
+export const BORDER_STATUS = ['administered', 'claimed', 'contested', 'approximate', 'unknown'] as const;
+/** Statuses a source must state (D1). `approximate` and `unknown` need no `statusSource`. */
+export const SOURCED_BORDER_STATUS = ['administered', 'claimed', 'contested'] as const;
+/** PRD-MWA-03. */
+export const DOMAINS = [
+  'politics', 'war', 'science', 'philosophy', 'religion', 'art', 'economy',
+  'medicine', 'technology', 'environment', 'social-history',
+] as const;
+/** The ten macro-regions of design 3.7. */
+export const REGIONS = [
+  'europe', 'west-asia-north-africa', 'sub-saharan-africa', 'central-asia', 'south-asia',
+  'east-asia', 'southeast-asia', 'northern-america', 'latin-america-caribbean', 'oceania',
+] as const;
+/** Relevance signals of design 3.7. */
+export const RELEVANCE_SIGNALS = [
+  'language-breadth', 'curated-inclusion', 'physical-impact', 'cross-region-reach', 'evidence-quality',
+] as const;
+export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 'successor-of', 'part-of'] as const;
+/** Cliopatria's dataset key in `provenance.dataset`. Its rows are always `approximate` (D1). */
+export const CLIOPATRIA = 'cliopatria';
+
+const record = <const P extends Record<string, unknown>, const R extends readonly string[]>(name: string, properties: P, required: R) =>
+  ({ $schema: DIALECT, $id: `${BASE}${name}.schema.json`, title: name, type: 'object', additionalProperties: false, required, properties }) as const;
+
+export const HistoricalEventSchema = record('HistoricalEvent', {
+  id,
+  title: langMap,
+  description: langMap,
+  interval,
+  precisionYears: { type: 'number', exclusiveMinimum: 0 },
+  uncertainty: { type: 'number', minimum: 0 },
+  calendarNote: text,
+  geometry: { oneOf: [point, areaRef] },
+  placeId: id,
+  entityIds: ids,
+  personIds: ids,
+  domain: { enum: DOMAINS },
+  subdomain: slug,
+  region: { enum: REGIONS },
+  relevance: {
+    type: 'object',
+    required: ['score', 'signals'],
+    additionalProperties: false,
+    properties: {
+      score: { type: 'number', minimum: 0, maximum: 1 },
+      signals: {
+        type: 'object',
+        propertyNames: { enum: RELEVANCE_SIGNALS },
+        additionalProperties: { type: 'number', minimum: 0, maximum: 1 },
+        minProperties: 1,
+      },
+    },
+  },
+  minZoom: { type: 'number', minimum: 0, maximum: 24 },
+  relatedIds: ids,
+  sources: sourceRefs,
+  mediaIds: ids,
+  verification: { enum: VERIFICATION },
+}, [
+  'id', 'title', 'interval', 'precisionYears', 'geometry', 'entityIds', 'personIds', 'domain', 'region',
+  'relevance', 'minZoom', 'relatedIds', 'sources', 'mediaIds', 'verification',
+]);
+
+export const HistoricalEntitySchema = record('HistoricalEntity', {
+  id,
+  names: langMap,
+  interval,
+  type: { enum: ['polity', 'culture'] },
+  parentIds: ids,
+  memberIds: ids,
+  sources: sourceRefs,
+}, ['id', 'names', 'interval', 'type', 'parentIds', 'memberIds', 'sources']);
+
+export const TemporalGeometrySchema = {
+  ...record('TemporalGeometry', {
+    id: { type: 'string', pattern: GEO_ID_PATTERN },
+    entityId: id,
+    validity: interval,
+    status: { enum: BORDER_STATUS },
+    statusSource: sourceRef,
+    /** Simplification tolerance in degrees. */
+    resolution: { type: 'number', minimum: 0 },
+    provenance: {
+      type: 'object',
+      required: ['dataset', 'version', 'rowKey'],
+      additionalProperties: false,
+      properties: { dataset: slug, version: text, rowKey: text },
+    },
+    license,
+    /** One of 12 colour slots (design 3.6, INV-6). */
+    colour: { type: 'integer', minimum: 0, maximum: 11 },
+  }, ['id', 'entityId', 'validity', 'status', 'resolution', 'provenance', 'license', 'colour']),
+  allOf: [
+    {
+      if: { properties: { provenance: { type: 'object', properties: { dataset: { const: CLIOPATRIA } } } } },
+      then: { properties: { status: { const: 'approximate' } } },
+    },
+    {
+      if: { properties: { status: { enum: SOURCED_BORDER_STATUS } } },
+      then: { required: ['statusSource'] },
+    },
+  ],
+} as const;
+
+export const HistoricalPlaceSchema = record('HistoricalPlace', {
+  id,
+  names: langMap,
+  point,
+  interval,
+  placeType: slug,
+  eventIds: ids,
+}, ['id', 'names', 'point', 'interval', 'placeType', 'eventIds']);
+
+export const HistoricalPersonSchema = record('HistoricalPerson', {
+  id,
+  names: langMap,
+  birth: datedValue,
+  death: datedValue,
+  birthPlaceId: id,
+  deathPlaceId: id,
+}, ['id', 'names']);
+
+export const KnowledgeDomainSchema = record('KnowledgeDomain', {
+  id,
+  domain: { enum: DOMAINS },
+  names: langMap,
+  subdomains: { type: 'array', items: slug, uniqueItems: true },
+}, ['id', 'domain', 'names', 'subdomains']);
+
+export const SourceSchema = record('Source', {
+  id,
+  title: text,
+  url,
+  license,
+  attribution: text,
+  /** How DIORAMA altered the data (repaired, simplified, clipped, reprojected), design 3.4. */
+  modified: text,
+  retrieved: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+  /** Dataset version or snapshot ID. */
+  version: text,
+  /** The year "years ago" values count from (design 3.2): 1950 for radiocarbon BP, else 2000. */
+  yearsAgoEpoch: { enum: [1950, 2000] },
+}, ['id', 'title', 'url', 'license', 'attribution', 'retrieved', 'version']);
+
+export const MediaAssetSchema = record('MediaAsset', {
+  id,
+  file: text,
+  thumbnail: text,
+  license,
+  author: text,
+  attribution: text,
+  sourcePage: url,
+}, ['id', 'file', 'thumbnail', 'license', 'author', 'attribution', 'sourcePage']);
+
+export const HistoricalRelationshipSchema = record('HistoricalRelationship', {
+  fromId: id,
+  toId: id,
+  type: { enum: RELATIONSHIP_TYPES },
+  interval,
+}, ['fromId', 'toId', 'type']);
+
+/** Every record schema, keyed by the `kind` of the envelope that carries it. */
+export const RECORD_SCHEMAS = {
+  HistoricalEvent: HistoricalEventSchema,
+  HistoricalEntity: HistoricalEntitySchema,
+  TemporalGeometry: TemporalGeometrySchema,
+  HistoricalPlace: HistoricalPlaceSchema,
+  HistoricalPerson: HistoricalPersonSchema,
+  KnowledgeDomain: KnowledgeDomainSchema,
+  Source: SourceSchema,
+  MediaAsset: MediaAssetSchema,
+  HistoricalRelationship: HistoricalRelationshipSchema,
+} as const;
+export const KINDS = [
+  'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
+  'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
+] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
+export type Kind = (typeof KINDS)[number];
+
+export const SCHEMA_VERSION = 1;
+
+/** Every published file: `{ schemaVersion: 1, kind, records }`. Records are checked by the schema of their kind. */
+export const EnvelopeSchema = {
+  $schema: DIALECT,
+  $id: `${BASE}Envelope.schema.json`,
+  title: 'Envelope',
+  type: 'object',
+  additionalProperties: false,
+  required: ['schemaVersion', 'kind', 'records'],
+  properties: {
+    schemaVersion: { const: SCHEMA_VERSION },
+    kind: { enum: KINDS },
+    records: { type: 'array', items: { type: 'object' } },
+  },
+} as const;

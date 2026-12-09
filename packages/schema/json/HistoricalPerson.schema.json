@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/HistoricalPerson.schema.json",
+  "title": "HistoricalPerson",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "names"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:[A-Za-z0-9._~%-]+)$"
+    },
+    "names": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minProperties": 1
+    },
+    "birth": {
+      "type": "object",
+      "required": [
+        "value",
+        "precisionYears"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "number"
+        },
+        "precisionYears": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "death": {
+      "type": "object",
+      "required": [
+        "value",
+        "precisionYears"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "number"
+        },
+        "precisionYears": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "birthPlaceId": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:[A-Za-z0-9._~%-]+)$"
+    },
+    "deathPlaceId": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:[A-Za-z0-9._~%-]+)$"
+    }
+  }
+}

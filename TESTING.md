@@ -12,9 +12,26 @@ Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works local
 
 1. `npm run lint`: `oxlint --deny-warnings` on `app/` and `packages/`. It forbids literal UI text in JSX and JS `Date` in `packages/time` (INV-2).
 2. `npm run typecheck`: `tsc -b` over every workspace.
-3. `npm run test`: `vitest run` on `packages/*/src/**/*.test.ts` and `app/src/**/*.test.ts(x)`. Shared time fixtures live in `packages/time/fixtures/*.json`; the Python pipeline reads the same files.
-4. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. It builds the app and serves it with `vite preview` on port 4173.
-5. `npm run build`: the production build of `app/`. The initial JS size check is added with the first map task.
+3. `npm run test`: `vitest run` on `packages/*/src/**/*.test.ts` and `app/src/**/*.test.ts(x)`. Shared time fixtures live in `packages/time/fixtures/*.json`; shared schema fixtures live in `packages/schema/fixtures/`. The Python pipeline reads the same files. A Vitest test fails if `packages/schema/json/` is stale: run `npm run schema:emit` after editing `packages/schema/src/schemas.ts`.
+4. `npm run test:py`: `python -m pytest pipeline/tests` with the repository's `.venv` (see "Python" below). It fails, never skips, when the venv, the pinned Python version or a dependency is missing.
+5. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. It builds the app and serves it with `vite preview` on port 4173, or on `PW_PORT` when set.
+6. `npm run build`: the production build of `app/`. The initial JS size check is added with the first map task.
+
+## Python
+
+The pipeline and its tests use Python 3.14, pinned in `.python-version`. Python dependencies are pinned in `pipeline/requirements.txt`.
+
+Set up the virtual environment once, from the repository root:
+
+```
+python -m venv .venv
+.venv/Scripts/python -m pip install -r pipeline/requirements.txt   # Windows
+.venv/bin/python -m pip install -r pipeline/requirements.txt       # macOS, Linux
+```
+
+`npm run test:py` runs `scripts/test-py.mjs`. It uses `.venv`, or the interpreter in `DIORAMA_PYTHON` when set. Before running pytest it checks that the interpreter starts, is version 3.14 and can import `jsonschema` and `pytest`. If any check fails, it prints the setup steps above and exits 1, so `verify` stops. A Vitest test (`packages/schema/src/schema.test.ts`) proves the missing-interpreter case fails.
+
+Rerun the `pip install` line after `pipeline/requirements.txt` changes.
 
 `spike/` is outside the workspace and outside the gate. Its own `npm run verify` in `spike/app` still works for reference.
 
@@ -25,6 +42,7 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 | Layer | Proves | Lives in |
 |---|---|---|
 | Engine unit tests | Interval rules, precision, antimeridian, progressive disclosure, density limit, region balance, dedupe, cache, independence of space and time | `packages/engine/**/*.test.ts` |
+| Schema contract | Records, IDs and text rules agree between TypeScript and Python: both validators give the same error kinds on the shared fixtures | `packages/schema/src/schema.test.ts`, `pipeline/tests/test_schema.py`, `packages/schema/fixtures/` |
 | Pipeline contract tests | Every published record matches the schema; licences present; no page-view input to relevance; the balance report exists | `pipeline/tests/` (run through Vitest on fixture output, and `pytest` for Python units) |
 | Journey (Playwright) | `PRODUCT.md` primary journey end to end, with screenshots of every step in `test-results/shots/` | `app/e2e/journey.spec.ts` |
 | Perf (Playwright, `desktop-gpu`) | The budgets in `docs/diorama/design.md` section 3.9 | `app/e2e/perf.spec.ts` |

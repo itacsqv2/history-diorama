@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "kind": "HistoricalRelationship",
+  "records": [
+    {
+      "fromId": "wd:Q128910",
+      "toId": "wd:Q244952",
+      "type": "located-at"
+    },
+    {
+      "fromId": "wd:Q128910",
+      "toId": "wd:Q762",
+      "type": "created-by",
+      "interval": {
+        "start": 1495,
+        "end": 1499
+      }
+    }
+  ]
+}

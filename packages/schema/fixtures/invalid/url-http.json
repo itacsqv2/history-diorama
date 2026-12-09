@@ -1,0 +1,20 @@
+{
+  "expect": [
+    "url-not-https"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Source",
+    "records": [
+      {
+        "id": "source:wikidata",
+        "title": "Wikidata",
+        "url": "http://www.wikidata.org/",
+        "license": "CC0-1.0",
+        "attribution": "Wikidata contributors",
+        "retrieved": "2026-12-09",
+        "version": "snapshot-2026-12-09"
+      }
+    ]
+  }
+}

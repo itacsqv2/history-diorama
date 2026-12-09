@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "kind": "HistoricalPerson",
+  "records": [
+    {
+      "id": "wd:Q762",
+      "names": {
+        "en": "Leonardo da Vinci",
+        "it": "Leonardo da Vinci"
+      },
+      "birth": {
+        "value": 1452.2868852459017,
+        "precisionYears": 0.002737907006988508
+      },
+      "death": {
+        "value": 1519.331506849315,
+        "precisionYears": 0.002737907006988508
+      },
+      "birthPlaceId": "wd:Q154950",
+      "deathPlaceId": "wd:Q212000"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Polygon",
+    "records": []
+  }
+}
