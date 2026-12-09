@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BUDGET_BYTES, initialScripts, measure } from '../../scripts/check-initial-js.mjs';
+import { BUDGET_BYTES, initialScripts, MAP_MARKERS, mapLeaks, measure } from '../../scripts/check-initial-js.mjs';
 
 /** Design 3.9 "Initial JS": what `scripts/check-initial-js.mjs` counts, run by `npm run build` in verify. */
 describe('initial JS budget check', () => {
@@ -28,5 +28,24 @@ describe('initial JS budget check', () => {
 
   it('the budget is 450 KB', () => {
     expect(BUDGET_BYTES).toBe(450_000);
+  });
+
+  it('finds map code in an initial script, and not in a lazy chunk (issue #13)', () => {
+    const dist = mkdtempSync(join(tmpdir(), 'diorama-initial-leak-'));
+    mkdirSync(join(dist, 'assets'));
+    writeFileSync(join(dist, 'assets', 'index-a.js'), 'const panel = 1;');
+    writeFileSync(join(dist, 'assets', 'MapView-b.js'), 'const id = "polity-fill@1500";');
+    writeFileSync(join(dist, 'index.html'), '<script type="module" src="/assets/index-a.js"></script>');
+    expect(mapLeaks(dist)).toEqual([]);
+    writeFileSync(join(dist, 'assets', 'index-a.js'), 'const c = ["#c9a27e"], id = "polity-fill";');
+    expect(mapLeaks(dist)).toEqual([
+      { url: '/assets/index-a.js', marker: 'polity-fill' },
+      { url: '/assets/index-a.js', marker: '#c9a27e' },
+    ]);
+  });
+
+  it('looks for markers the map code still contains', () => {
+    const source = ['app/src/map/style.ts', 'app/src/map/palette.ts'].map((f) => readFileSync(f, 'utf-8')).join('\n');
+    for (const marker of MAP_MARKERS.filter((m) => m !== 'maplibregl')) expect(source, marker).toContain(marker);
   });
 });
