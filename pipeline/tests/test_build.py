@@ -29,15 +29,14 @@ def test_coordinates_round_and_negative_zero_becomes_zero():
     assert canonical.dumps(canonical.round_geometry(geometry, 5)) == '{"coordinates":[[0.0,45.12346],[9.0,0.0]],"type":"LineString"}'
 
 
-def test_the_fixture_build_writes_the_basemap_and_valid_sources(tmp_path):
-    written = build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data")
+def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
+    out, written = fixture_build
     eras = ["era_-3399_0", "era_0_1000", "era_1000_1500", "era_1500_1800", "era_1800_2025"]
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
-    assert [p.as_posix() for p in written] == [
+    assert written == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", *polities,
         "polities.changes.json", "sources.json"]
-    out = tmp_path / "data"
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
     assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:wikidata"]
@@ -49,12 +48,10 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(tmp_path):
         assert b"\r" not in raw and raw.endswith(b"\n") and b"NaN" not in raw
 
 
-def test_sources_json_cites_cliopatria_from_code_and_no_other_source(tmp_path):
+def test_sources_json_cites_cliopatria_from_code_and_no_other_source(fixture_build):
     # Issue #29: the lock has no `citation`, so the build takes Cliopatria's from SOURCES.
-    lock = read_fixtures_lock()
-    assert all("citation" not in e for e in lock["sources"])
-    build.build(lock, FIXTURES, tmp_path / "data")
-    records = json.loads((tmp_path / "data" / "sources.json").read_text(encoding="utf-8"))["records"]
+    assert all("citation" not in e for e in read_fixtures_lock()["sources"])
+    records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
     assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"]}
 
@@ -111,7 +108,7 @@ def test_a_failure_while_writing_keeps_the_old_output(tmp_path):
     assert_untouched(tmp_path, out)
 
 
-def test_a_build_removes_what_an_interrupted_run_left(tmp_path):
+def test_a_build_removes_what_an_interrupted_run_left(tmp_path, stub_tiles):
     out = tmp_path / "data"
     for leftover in (tmp_path / ".data.build", tmp_path / ".data.old"):
         (leftover / "basemap").mkdir(parents=True)

@@ -17,8 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import build
-from pipeline.fetch.sources import FIXTURES, LOCK, ROOT, read_fixtures_lock
+from pipeline.fetch.sources import FIXTURES, LOCK, ROOT
 
 INVENTORY = ROOT / "app" / "src" / "credits" / "inventory.json"
 APP_SRC = ROOT / "app" / "src"
@@ -76,18 +75,13 @@ def font_files_in_app() -> list[str]:
                   if p.suffix in FONT_SUFFIXES)
 
 
-@pytest.fixture(scope="module")
-def fixture_build(tmp_path_factory) -> list[str]:
-    out = tmp_path_factory.mktemp("credits") / "data"
-    return [p.as_posix() for p in build.build(read_fixtures_lock(), FIXTURES, out)]
-
-
 # --- Datasets ---------------------------------------------------------------------------------------
 
 
 def test_every_published_data_file_belongs_to_a_shipped_source(fixture_build):
-    assert fixture_build, "the fixture build wrote nothing"
-    assert uncovered_data_files(fixture_build, load_inventory()) == []
+    _, written = fixture_build
+    assert written, "the fixture build wrote nothing"
+    assert uncovered_data_files(written, load_inventory()) == []
 
 
 def test_a_data_file_without_a_source_is_reported():

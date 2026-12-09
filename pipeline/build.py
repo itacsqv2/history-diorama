@@ -91,8 +91,9 @@ def build(lock: dict, raw: Path, out: Path) -> list[Path]:
             name = BASEMAP_NAMES[layer]
             canonical.write(tmp / "basemap" / f"{name}.geojson",
                             {"type": "FeatureCollection", "features": basemap_layer(find_file(raw, natural_earth_file(layer)))})
-        report = era.publish(raw, lock, tmp)
+        # sources.json first: it is cheap and validated, so a bad record fails before the slow tile writing.
         canonical.write(tmp / "sources.json", sources_document(lock["sources"]))
+        report = era.publish(raw, lock, tmp)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -102,8 +103,10 @@ def build(lock: dict, raw: Path, out: Path) -> list[Path]:
         out.replace(old)
     tmp.replace(out)
     shutil.rmtree(old, ignore_errors=True)
+    written = sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
     print("\n".join(era.report_lines(report)))
-    return sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
+    print(f"total: {len(written)} files, {sum((out / p).stat().st_size for p in written):,} B in {out}")
+    return written
 
 
 def main(argv: list[str] | None = None) -> int:
