@@ -48,6 +48,9 @@ MAX_BYTES = 5_000_000
 # Kept across cuts, never rewritten (design 3.2 calendar evidence; its own lock).
 CALENDAR_DIR = "calendar"
 
+# The fixtures lock marks every source `changes: ["fixture_cut"]` (issue #34); the Modified lines of the
+# fixtures' own LICENSES/ATTRIBUTION.md say in English what the cut did. Neither reaches a snapshot build.
+FIXTURE_CHANGES = ["fixture_cut"]
 MODIFIED = {
     "src:cliopatria": (f"Test fixture: rows with FromYear <= {FROM_YEAR_MAX} and ToYear >= {TO_YEAR_MIN}, all columns; "
                        f"geometry simplified to {SIMPLIFY_DEGREES} degrees (topology preserved) and rounded to "
@@ -131,12 +134,12 @@ def cut(lock: dict, raw: Path, out: Path) -> dict:
 
     entries = []
     for e in lock["sources"]:
-        entries.append({**{k: v for k, v in e.items() if k != "files"}, "modified": MODIFIED[e["id"]],
+        entries.append({**{k: v for k, v in e.items() if k != "files"}, "changes": FIXTURE_CHANGES,
                         "files": files[e["id"]]})
     check_sources(entries, "fixtures")
     (tmp / NOTICE_FILE).parent.mkdir(parents=True, exist_ok=True)
     (tmp / NOTICE_FILE).write_bytes(notice_text(
-        entries, f"Test fixtures cut from {lock['snapshot']['id']}",
+        [{**e, "modified": MODIFIED[e["id"]]} for e in entries], f"Test fixtures cut from {lock['snapshot']['id']}",
         "These test fixtures are subsets of the snapshot's files, changed as each Modified line says. "
         "Each keeps its source's licence.").encode("utf-8"))
     fixtures_lock = {

@@ -80,7 +80,7 @@ LICENSE_NAMES = {
 WIKIPEDIA_REVISIONS_ORIGIN = (
     "wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's "
     "MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)")
-RECORD_FIELDS = ("id", "title", "url", "license", "attribution", "citation", "modified", "retrieved", "version")
+RECORD_FIELDS = ("id", "title", "url", "license", "attribution", "citation", "changes", "modified", "retrieved", "version")
 
 
 class LockError(Exception):

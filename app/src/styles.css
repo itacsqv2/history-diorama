@@ -127,6 +127,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .credit dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; line-height: 1.45; }
 .credit dt { color: var(--ink-soft); }
 .credit dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.credit-changes { margin: 0; padding-left: 1.1em; }
 .credit a { color: var(--ink); text-decoration-color: var(--accent); }
 .credit a:hover { color: var(--accent); }
 
