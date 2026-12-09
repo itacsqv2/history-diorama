@@ -60,7 +60,7 @@ def test_loopback_detection(host, loopback):
     assert offline.is_loopback(host) is loopback
 
 
-def test_the_fixture_build_passes_under_the_guard(tmp_path):
+def test_the_fixture_build_passes_under_the_guard(tmp_path, stub_tiles):
     # The fixture build is what verify runs; it must not need the network.
     assert build.main(["--fixtures", "--out", str(tmp_path / "data")]) == 0
     assert (tmp_path / "data" / "sources.json").is_file()
