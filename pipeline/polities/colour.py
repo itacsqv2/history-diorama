@@ -74,8 +74,8 @@ def touching_rows(rows, tolerance: float = TOUCH_DEGREES) -> list[tuple[int, int
 
 
 def assign(rows, pairs: list[tuple[int, int]] | None = None) -> Colouring:
-    """Greedy colouring of the polity graph in order of first appearance. Never raises; see `check`."""
-    slots = SLOTS
+    """Greedy colouring of the polity graph in the order `rows` come (`era.read_rows`: by `(f, id)`).
+    Never raises; see `check`."""
     if pairs is None:
         pairs = touching_rows(rows)
     order = list(dict.fromkeys(r.entity for r in rows))
@@ -85,13 +85,13 @@ def assign(rows, pairs: list[tuple[int, int]] | None = None) -> Colouring:
         neighbours[rows[j].entity].add(rows[i].entity)
     slot: dict[str, int] = {}
     for entity in order:
-        taken = [0] * slots
+        taken = [0] * SLOTS
         for other in neighbours[entity]:
             if other in slot:
                 taken[slot[other]] += 1
-        free = [s for s in range(slots) if not taken[s]]
+        free = [s for s in range(SLOTS) if not taken[s]]
         # No free slot: the one neighbours use least, lowest first. Recorded below as conflicts.
-        slot[entity] = free[0] if free else min(range(slots), key=lambda s: (taken[s], s))
+        slot[entity] = free[0] if free else min(range(SLOTS), key=lambda s: (taken[s], s))
     conflicts = sorted({Conflict(*sorted((rows[i].id, rows[j].id)), slot[rows[i].entity])
                         for i, j in pairs if slot[rows[i].entity] == slot[rows[j].entity]},
                        key=lambda c: (c.a, c.b))
