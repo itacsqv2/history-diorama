@@ -7,7 +7,7 @@ import shutil
 import pytest
 
 from pipeline import build, canonical
-from pipeline.fetch.sources import FIXTURES, LockError, read_fixtures_lock, sha256_file, write_json
+from pipeline.fetch.sources import FIXTURES, SOURCES, LockError, read_fixtures_lock, sha256_file, write_json
 from pipeline.schema import validate_document
 
 
@@ -47,6 +47,26 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(tmp_path):
     for p in out.rglob("*.json*"):
         raw = p.read_bytes()
         assert b"\r" not in raw and raw.endswith(b"\n") and b"NaN" not in raw
+
+
+def test_sources_json_cites_cliopatria_from_code_and_no_other_source(tmp_path):
+    # Issue #29: the lock has no `citation`, so the build takes Cliopatria's from SOURCES.
+    lock = read_fixtures_lock()
+    assert all("citation" not in e for e in lock["sources"])
+    build.build(lock, FIXTURES, tmp_path / "data")
+    records = json.loads((tmp_path / "data" / "sources.json").read_text(encoding="utf-8"))["records"]
+    citations = {r["id"]: r["citation"] for r in records if "citation" in r}
+    assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"]}
+
+
+def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkeypatch):
+    # A bidi control in a citation fails validation; the old output stays (design 3.5).
+    raw, lock = copy_fixtures(tmp_path)
+    out = previous_output(tmp_path)
+    monkeypatch.setitem(SOURCES["src:cliopatria"], "citation", "Bennett \u202e(fixture)")
+    with pytest.raises(build.BuildError, match="forbidden-character"):
+        build.build(lock, raw, out)
+    assert_untouched(tmp_path, out)
 
 
 def copy_fixtures(tmp_path):

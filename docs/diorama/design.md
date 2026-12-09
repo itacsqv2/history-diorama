@@ -136,12 +136,29 @@ Days, hours, minutes and seconds all store as one day.
 
 **Calendars.** The conversion rule is set per source and fetch path, never by a cut-off year:
 
-- Wikidata query service results: the spike evidence suggests `timeValue` is already proleptic Gregorian (Meiō earthquake 1498: Wikidata 29 Sep, NOAA 20 Sep, a 9-day gap). This is verified by fixtures before the converter is written. If confirmed, no conversion is applied, and the calendar-model flag is fetched only for display ("Julian in the source").
-- The Wikidata JSON dump keeps raw values in their own calendar and writes 100 BCE as `-0100`. If the dump is used, it gets its own conversion, Julian to Gregorian by the calendar-model flag, and its own BCE rule.
-- NOAA: the calendar is checked against three documented events before use.
-- Cross-source matching tolerates the Julian–Gregorian gap for that year (10 days in 1582, 11 from 1700, 12 from 1800, 13 from 1900), plus 1 day.
+| Source | Fetch path | Calendar-model flag | Rule | `calendarNote` |
+|---|---|---|---|---|
+| Wikidata | Query service (`timeValue`) | Gregorian (Q1985727) | Already proleptic Gregorian, XSD 1.1 years (1 BCE = `0000`, 100 BCE = `-0099`): use as written | none |
+| Wikidata | Query service (`timeValue`) | Julian (Q1985786) | Already converted by the service: use as written. The flag names the calendar of the original entry | `julian` |
+| Wikidata | JSON (`wbgetentities`, `wbgetclaims`, `Special:EntityData`, the dump) | Gregorian | No year 0 (100 BCE = `-0100`): a negative year Y becomes Y + 1 | none |
+| Wikidata | JSON | Julian | As above, then Julian to Gregorian when the precision is a day. A coarser value is kept as written | `julian` |
+| NOAA NCEI significant earthquakes | HazEL API `year`, `month`, `day` | none | Kept as given, never converted. Before 1923, `uncertainty` grows by that year's gap | `unstated` |
 
-Fixtures: the Meiō earthquake, a British date between 1700 and 1752, and 100 BCE through every fetch path.
+`pipeline/calendar.py` implements these rules. `calendarNote` is a stable key that the app translates ("Julian in the source", "calendar not stated in the source"). `uncertainty` is in years.
+
+Evidence (issue #5), fetched on 2026-12-09 and committed raw in `fixtures/raw/calendar/` with `calendar.lock.json` (source URL, request, retrieval date, licence, sha256). `pipeline/tests/test_calendar.py` proves each line on those files:
+
+- **Meiō earthquake, [Q4549898](https://www.wikidata.org/wiki/Q4549898) P585.** JSON: `+1498-09-20`, Julian. Query service: `1498-09-29`, flag still Julian. The service converts, so the spike's 9-day gap with NOAA is the calendar gap.
+- **Acts of Union 1707, [Q193515](https://www.wikidata.org/wiki/Q193515) P585**, the British date. JSON holds two statements: `+1707-05-01` Julian and `+1707-05-12` Gregorian. The query service returns `1707-05-12` for both. The JSON rule gives 12 May 1707 for both.
+- **Julius Caesar's birth, [Q1048](https://www.wikidata.org/wiki/Q1048) P569, 100 BCE.** JSON `-0100-07-13` (Julian, day) reads `-0099-07-11` in the query service, two days earlier. Every statement written `-0100` gives -99; the Julian `-0102` statement gives -101 through both paths.
+- All 7 statements of the three items give the same date, precision and flag through both paths. `wbgetclaims` returned the same claims as `wbgetentities` at fetch time.
+- The [Wikibase RDF format](https://www.mediawiki.org/wiki/Wikibase/Indexing/RDF_Dump_Format) documents this: the simple value is converted to proleptic Gregorian "if the value can be converted", 1 BCE is `+0000` in RDF and `-0001` in JSON, and "the calendar model is the original values calendar model".
+- **Unverified:** whether the query service converts a Julian value coarser than a day. Q1048's month-precision `-0100-07-12` reads `-0099-07-01`, which cannot tell. So the JSON rule keeps coarse Julian values as written.
+- **NOAA.** The [HazEL API](https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=1692&maxYear=1692) gives Meiō (ids 653, 7383) as 1498-09-20, Dover Straits (id 771) as 1580-04-06 and Port Royal, Jamaica (id 1126) as 1692-06-07. All three are the Julian dates of the original records. Port Royal falls after 1582, so NOAA follows no cut-off year. NOAA's [metadata record G012153](https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc.mgg.hazards:G012153/xml) says events "can also be listed twice when the dates are recorded in different sources according to the Julian or the Gregorian calendars". Each NOAA date is in its source's calendar, and NOAA does not say which.
+- **NOAA decision (issue #5).** Keep the date, mark it `unstated`, and widen `uncertainty` by the year's gap before 1923, the year of the last national switch (Greece). That year bounds the uncertainty only; it never selects a conversion. NOAA asks to be cited as "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K [access date]". Licence: public domain. NCEI's [Open Data Policy PD-10-2-02](https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf), section 4.a, says "Environmental data and information produced by NOAA or any Federal agency ... are in the public domain in the United States". The [data.gov entry](https://catalog.data.gov/dataset/ncei-wds-global-significant-earthquake-database-2150-bc-to-present) lists CC0. The same entry also shows rights "otherRestrictions" and access level "non-public", and the ISO record's use constraints hold only the citation and a disclaimer.
+- **Unverified:** NOAA's convention for BCE years. `from_noaa` rejects years before 1 CE until it is checked.
+
+**Matching.** Cross-source matching of two day-precision dates tolerates that year's Julian–Gregorian gap plus 1 day (10 days in 1582, 11 from 1700, 12 from 1800, 13 from 1900). It uses the year's largest gap, which is one day conservative in January and February of century years such as 1700. Meiō matches: 9 days apart, tolerance 10. When a NOAA event matches a Wikidata event, the Wikidata date wins and NOAA stays a supporting source.
 
 ### 3.3 Data model and identifiers
 
@@ -153,9 +170,11 @@ These entities are TypeScript types and JSON Schemas in `packages/schema`. The p
 - `HistoricalPlace`: `id`, names, point, `interval?` of existence (many places have no inception date), `placeType`, `eventIds[]`.
 - `HistoricalPerson`: `id`, names, birth and death as dated values, places.
 - `KnowledgeDomain`: the fixed list of domains and subdomains used for balance.
-- `Source`: `id`, title, URL (https only), licence (SPDX), attribution text, `modified` note, retrieved date, dataset version or snapshot ID.
+- `Source`: `id`, title, URL (https only), licence (SPDX), attribution text, `citation?` (the citation the source asks for, such as a paper), `modified` note, retrieved date, dataset version or snapshot ID.
 - `MediaAsset`: file, thumbnail path, licence, author, attribution, source page.
 - `HistoricalRelationship`: `fromId`, `toId`, `type` (`located-at`, `created-by`, `participant`, `successor-of`, `part-of`), `interval?`.
+
+**Schema version.** Every published file is an envelope `{ schemaVersion, kind, records }`, and `schemaVersion` is 1. A new optional field is additive and keeps the version. This holds because the schemas are closed (`additionalProperties: false`): an older validator would reject the new field, so the validator and the data always ship together, and the app does not validate at runtime. A removed field, a renamed field, a field that becomes required, a field whose type or meaning changes, or a tightened constraint (a new pattern, a narrower enum, a larger minimum) is breaking, and raises `schemaVersion` by one.
 
 **Open intervals.** Every `interval` and `validity` is half-open `[start, end)`. `start` is required. `end` is optional: a missing `end` means "ongoing as of the snapshot" and counts as +∞ wherever intervals are compared (`intervalsIntersect` in `packages/schema`, `intervals_intersect` in the pipeline, and the validation checks). A missing `end` is never filled with a sentinel year. The `Interval` type of `packages/time` keeps a required `end`; `toTimeInterval` converts with +∞.
 
@@ -451,7 +470,7 @@ Screenshots of every journey step go to `test-results/shots/` and are attached t
 | AC-12 | A shared URL restores date, window, centre, zoom, projection and selection, including a selection outside the loaded chunks | Playwright: open a URL with `sel=` at another era; Vitest `fromHash`/`toHash` round trip |
 | AC-13 | Before 4.54 Ga there is no map canvas; at 200 Ma modern land is hidden and a named reconstruction is shown | Playwright deep-time test |
 | AC-14 | Every budget in 3.9 holds on the reference machine | Full-build run at milestone close (3.5): Playwright and Vitest benchmarks, with results, commit SHA and machine recorded in the milestone-close PR |
-| AC-15 | Every shipped dataset, font and media asset appears in the attributions view (minimal view in M1, complete in M3) with its licence and, where altered, a "modified" note | Pipeline test: each `public/data` artifact and font maps to a `sources.lock.json` entry |
+| AC-15 | Every shipped dataset, font and media asset appears in the attributions view (minimal view in M1, complete in M3) with its licence and, where altered, a "modified" note | Pipeline test: each `public/data` artifact maps to a `sources.lock.json` entry; each shipped font maps to an entry in `app/src/credits/inventory.json`, not to `sources.lock.json` |
 | AC-16 | Keyboard: the timeline is a focusable slider; arrows, `+`/`-` and space work; panels are reachable by Tab | Playwright keyboard test; axe scan with no serious violations |
 | AC-17 | Geometry rows that touch and overlap in time never share a colour slot (INV-6) | Pipeline test over the full colour graph |
 | AC-18 | Santa Maria delle Grazie has its own place marker at zoom 11 or more in Milan | Journey step 4 |
@@ -543,8 +562,12 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 ### Revision 3.5
 
-- Snapshot task (#4): the archive, release and lock format; offline builds; the fixture cut and its format, because plain GeoJSON of the 1400 to 1600 polities exceeds the 5 MB cap; the PMTiles comparison confirmed (3.5).
+- Snapshot task (#4): the archive, release and lock format; offline builds; the fixture cut and its format, because plain GeoJSON of the 1400 to 1600 polities exceeds the 5 MB cap; the PMTiles comparison confirmed (3.5); the sentence in 3.10 that defines when the earliest-edition label fallback applies.
 
 ### Revision 3.6
 
-- Polity era archives (#6): Cliopatria's years are historical (1 BCE = -1), with the evidence, and the pipeline converts them to astronomical years; the era boundaries in astronomical years; the archive and label file layout (3.5, 3.6).
+- Source citation task (#29): `Source` gains an optional `citation`, filled for Cliopatria; 3.3 states which schema changes raise `schemaVersion`.
+
+### Revision 3.7
+
+- Polity era archives (#6): Cliopatria's years are historical (1 BCE = -1), with the evidence, and the pipeline converts them to astronomical years; the era boundaries in astronomical years; the archive and label file layout; the tile-size cap that made GDAL drop rows (3.5, 3.6).

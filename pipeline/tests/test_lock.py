@@ -113,9 +113,33 @@ def test_the_release_command_makes_a_prerelease_that_is_never_latest(lock, tmp_p
 
 def test_the_notice_lists_every_source_with_licence_and_retrieval_date(lock):
     from pipeline.fetch.refresh import release_notes
-    from pipeline.fetch.sources import notice_text
-    notes = release_notes(notice_text(lock["sources"], f"Sources in {lock['snapshot']['id']}"), lock["snapshot"])
+    notes = release_notes(lock["sources"], lock["snapshot"])
     for line in ("Licence: CC BY 4.0 (CC-BY-4.0)", "Licence: Public domain (LicenseRef-PublicDomain)",
                  "Licence: CC0 1.0 (CC0-1.0)", f"sha256: {lock['snapshot']['sha256']}"):
         assert line in notes
     assert notes.count(f"Retrieved: {lock['sources'][0]['retrieved']}") == 3
+
+
+CITATION = "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9"
+
+
+def test_the_release_notes_for_the_current_lock_cite_cliopatria(lock):
+    # Issue #27: the lock predates `citation`, so the notes take it from SOURCES. The line sits where the
+    # published data-2026-12-09 notes have it: last in the Cliopatria section.
+    from pipeline.fetch.refresh import release_notes
+    assert SOURCES["src:cliopatria"]["citation"] == CITATION
+    assert all("citation" not in e for e in lock["sources"])
+    notes = release_notes(lock["sources"], lock["snapshot"])
+    assert notes.count("- Citation: ") == 1
+    assert f"- Files: cliopatria/cliopatria.geojson.zip\n- Citation: {CITATION}\n\n## Natural Earth" in notes
+
+
+def test_a_new_snapshot_notice_carries_the_citation(lock):
+    from pipeline.fetch.refresh import release_notes, source_entry
+    from pipeline.fetch.sources import notice_text
+    entries = [source_entry(e["id"], e["retrieved"], e["files"], e.get("version")) for e in lock["sources"]]
+    entry = next(e for e in entries if e["id"] == "src:cliopatria")
+    assert entry["citation"] == CITATION
+    assert source_record(entry)["citation"] == CITATION  # issue #29: the Source record carries it
+    assert f"- Citation: {CITATION}" in notice_text(entries, "Sources")
+    assert release_notes(entries, lock["snapshot"]).count("- Citation: ") == 1

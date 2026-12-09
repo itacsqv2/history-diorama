@@ -1,0 +1,187 @@
+"""The licence inventory matches what the build ships (AC-15, M1 part; issue #14).
+
+`app/src/credits/inventory.json` lists, per source and font, its licence, attribution, bundled files and
+where each fact was checked. The credits view reads it with `sources.json`. These tests fail when:
+
+- a file the data build writes under `app/public/data` matches no shipped dataset of the inventory;
+- the app imports a font package, or holds a font file, that no shipped font entry covers;
+- the inventory and `data/sources.lock.json` (or the fixtures lock) disagree on the dataset sources;
+- a licence in a lock has no name and link in the inventory;
+- a font's attribution is not copied word for word from the installed package's LICENSE.
+"""
+
+import json
+import re
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+import pytest
+
+from pipeline import build
+from pipeline.fetch.sources import FIXTURES, LOCK, ROOT, read_fixtures_lock
+
+INVENTORY = ROOT / "app" / "src" / "credits" / "inventory.json"
+APP_SRC = ROOT / "app" / "src"
+APP_PUBLIC = ROOT / "app" / "public"
+NODE_MODULES = ROOT / "node_modules"
+FONT_SUFFIXES = {".woff", ".woff2", ".ttf", ".otf", ".pbf"}
+# `@fontsource/<pkg>`, `@fontsource-variable/<pkg>`, bare (its `index.css`) or with a CSS file.
+FONTSOURCE_IMPORT = re.compile(r"""['"](@fontsource(?:-variable)?/[a-z0-9-]+)(?:/([A-Za-z0-9._-]+\.css))?['"]""")
+CSS_URL = re.compile(r"url\(\s*['\"]?\./files/([^'\")]+)['\"]?\s*\)")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def load_inventory() -> dict:
+    return json.loads(INVENTORY.read_text(encoding="utf-8"))
+
+
+def matches(path: str, pattern: str) -> bool:
+    """Glob match on `/`-separated paths, where `dir/**` matches everything under `dir/`."""
+    if pattern.endswith("/**"):
+        return path.startswith(pattern[:-2])
+    parts, globs = path.split("/"), pattern.split("/")
+    return len(parts) == len(globs) and all(fnmatchcase(p, g) for p, g in zip(parts, globs))
+
+
+def uncovered_data_files(files: list[str], inventory: dict) -> list[str]:
+    """Data files that are neither the build's own files nor bundled by a shipped dataset."""
+    patterns = [p for d in inventory["datasets"] if d["status"] == "shipped" for p in d["files"]]
+    return [f for f in files if f not in inventory["ownFiles"] and not any(matches(f, p) for p in patterns)]
+
+
+def imported_font_css(src: Path = APP_SRC) -> dict[str, set[str]]:
+    """`{package: {css file}}` for every `@fontsource/<package>/<file>.css` import under `app/src`."""
+    found: dict[str, set[str]] = {}
+    for path in src.rglob("*"):
+        if path.suffix in {".ts", ".tsx", ".css"} and path.is_file():
+            for package, css in FONTSOURCE_IMPORT.findall(path.read_text(encoding="utf-8")):
+                found.setdefault(package, set()).add(css or "index.css")
+    return found
+
+
+def uncovered_fonts(imports: dict[str, set[str]], font_files: list[str], inventory: dict) -> list[str]:
+    """Font packages and loose font files that no shipped font entry covers."""
+    shipped = [f for f in inventory["fonts"] if f["status"] == "shipped"]
+    packages = {f["package"] for f in shipped}
+    missing = [p for p in sorted(imports) if p not in packages]
+    patterns = [p for f in shipped for p in f["files"]]
+    missing += [f for f in font_files if not any(fnmatchcase(Path(f).name, p) for p in patterns)]
+    return missing
+
+
+def font_files_in_app() -> list[str]:
+    """Font or glyph files kept in the app's own sources or public folder (none in M1)."""
+    roots = [APP_SRC, APP_PUBLIC]
+    return sorted(p.relative_to(ROOT).as_posix() for r in roots if r.is_dir() for p in r.rglob("*")
+                  if p.suffix in FONT_SUFFIXES)
+
+
+@pytest.fixture(scope="module")
+def fixture_build(tmp_path_factory) -> list[str]:
+    out = tmp_path_factory.mktemp("credits") / "data"
+    return [p.as_posix() for p in build.build(read_fixtures_lock(), FIXTURES, out)]
+
+
+# --- Datasets ---------------------------------------------------------------------------------------
+
+
+def test_every_published_data_file_belongs_to_a_shipped_source(fixture_build):
+    assert fixture_build, "the fixture build wrote nothing"
+    assert uncovered_data_files(fixture_build, load_inventory()) == []
+
+
+def test_a_data_file_without_a_source_is_reported():
+    files = ["basemap/land.geojson", "sources.json", "mystery/new-layer.json", "basemap/deeper/x.geojson"]
+    assert uncovered_data_files(files, load_inventory()) == ["mystery/new-layer.json", "basemap/deeper/x.geojson"]
+
+
+def test_a_planned_source_does_not_cover_files():
+    inventory = load_inventory()
+    for d in inventory["datasets"]:
+        if d["id"] == "src:naturalearth":
+            d["status"] = "planned"
+    assert uncovered_data_files(["basemap/land.geojson"], inventory) == ["basemap/land.geojson"]
+
+
+@pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
+def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    shipped = sorted(d["id"] for d in load_inventory()["datasets"] if d["status"] == "shipped")
+    assert shipped == sorted(s["id"] for s in lock["sources"])
+
+
+@pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
+def test_every_lock_licence_has_a_name_and_https_link(lock_path):
+    licences = load_inventory()["licences"]
+    for source in json.loads(lock_path.read_text(encoding="utf-8"))["sources"]:
+        entry = licences.get(source["license"])
+        assert entry, f"{source['id']}: licence {source['license']} is not in the inventory"
+        assert entry["name"].strip() and entry["url"].startswith("https://")
+
+
+# --- Fonts ------------------------------------------------------------------------------------------
+
+
+def test_every_imported_font_and_font_file_has_a_shipped_entry():
+    imports = imported_font_css()
+    assert imports, "no @fontsource import found: the scan is broken"
+    assert uncovered_fonts(imports, font_files_in_app(), load_inventory()) == []
+
+
+def test_the_scan_finds_bare_and_variable_fontsource_imports(tmp_path):
+    (tmp_path / "a.ts").write_text("import '@fontsource/roboto';\nimport '@fontsource-variable/inter/wght.css';\n",
+                                   encoding="utf-8")
+    (tmp_path / "b.css").write_text("@import '@fontsource/inter/400.css';\n", encoding="utf-8")
+    assert imported_font_css(tmp_path) == {
+        "@fontsource/roboto": {"index.css"}, "@fontsource-variable/inter": {"wght.css"}, "@fontsource/inter": {"400.css"}}
+    assert uncovered_fonts(imported_font_css(tmp_path), [], load_inventory()) == [
+        "@fontsource-variable/inter", "@fontsource/roboto"]
+
+
+def test_an_unlisted_font_is_reported():
+    imports = {"@fontsource/inter": {"400.css"}, "@fontsource/roboto": {"400.css"}}
+    assert uncovered_fonts(imports, ["app/public/fonts/Noto Sans Regular/0-255.pbf"], load_inventory()) == [
+        "@fontsource/roboto", "app/public/fonts/Noto Sans Regular/0-255.pbf"]
+
+
+def test_every_shipped_font_is_imported_and_its_files_match_the_entry():
+    imports = imported_font_css()
+    for font in (f for f in load_inventory()["fonts"] if f["status"] == "shipped"):
+        assert font["package"] in imports, f"{font['id']} is listed as shipped but never imported"
+        package = NODE_MODULES / font["package"]
+        assert package.is_dir(), f"{package} is missing: run npm ci"
+        for css in imports[font["package"]]:
+            files = CSS_URL.findall((package / css).read_text(encoding="utf-8"))
+            assert files, f"{font['package']}/{css} names no font file"
+            for name in files:
+                assert any(fnmatchcase(name, p) for p in font["files"]), f"{name} is not in {font['id']} files"
+
+
+def test_font_licence_and_attribution_are_copied_from_the_package():
+    for font in (f for f in load_inventory()["fonts"] if f["status"] == "shipped"):
+        package = NODE_MODULES / font["package"]
+        meta = json.loads((package / "package.json").read_text(encoding="utf-8"))
+        assert meta["license"] == font["license"]
+        assert font["attribution"] in (package / "LICENSE").read_text(encoding="utf-8")
+
+
+# --- Inventory --------------------------------------------------------------------------------------
+
+
+def test_every_entry_says_where_its_facts_come_from():
+    inventory = load_inventory()
+    entries = inventory["datasets"] + inventory["fonts"]
+    assert len({e["id"] for e in entries}) == len(entries)
+    for e in entries:
+        assert e["status"] in {"shipped", "planned"}
+        assert e["evidence"], f"{e['id']} has no evidence"
+        for ev in e["evidence"]:
+            assert ev["fact"].strip() and ev["url"].startswith("https://") and DATE.match(ev["checked"]), e["id"]
+        if e["status"] == "planned":
+            assert e["files"] == [], f"{e['id']} is planned but lists bundled files"
+        if "license" not in e:  # a shipped dataset: its licence and attribution come from the lock
+            assert e["status"] == "shipped" and e["id"].startswith("src:"), e["id"]
+        elif e["license"] is not None:
+            assert e["license"] in inventory["licences"] and e["attribution"].strip(), e["id"]
+        else:
+            assert e.get("licenseNote", "").strip(), f"{e['id']} has no licence and no note saying why"

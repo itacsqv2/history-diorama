@@ -1,0 +1,108 @@
+# DIORAMA
+
+**Explore the world through time.**
+
+DIORAMA is a public web application that works like a world atlas with a fourth dimension: time. A full-screen map is the main interface and a timeline is always within reach. Move the date and the borders, cities and events on the map change with it. Zoom the map and the detail of what you see changes. Zoom the timeline and the granularity of events changes. The two zooms are independent: moving one never moves the other.
+
+> Italiano: [README.it.md](README.it.md)
+
+It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a map you can travel through, from the Big Bang to the present day.
+
+## Status
+
+DIORAMA is under active development and **is not yet published**. Nothing is deployed and nothing is published.
+
+| Milestone | Scope | State |
+|---|---|---|
+| M0 Discovery | Product spec, design, data research, licence review, feasibility spike | Done and approved |
+| M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | In progress |
+| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | Planned |
+| M3 Meanwhile, around the world | Contemporary events elsewhere, balanced across regions and domains, side-by-side comparison, search | Planned |
+| M4 Enrichment | More datasets, entity pages, sources and media with licences | Planned |
+| M5 Deep time | Cosmology, geology, paleogeography, evolution | Planned |
+| M6 Public release | Accessibility, security, performance, SEO, deployment | Planned |
+
+What exists today: the application shell with a language switch (English and Italian), the always-visible timeline, the shared time model, the data schema, and a reproducible, offline data build from locked snapshots. The map with historical borders is the next step of M1. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
+
+## The idea
+
+- **A map first.** The map fills most of the screen. Panels are quiet and secondary.
+- **Time as a dimension.** A timeline runs from billions of years ago to today. Borders, polities and events follow the selected date.
+- **Double semantic zoom.** Geographic zoom goes from planet to continent, region, city and single place. Temporal zoom goes from billions of years down to years, and to days where sources allow it. Neither changes the other.
+- **What is happening here, and meanwhile around the world.** For any date, two views: the events in the area you are looking at, and what was happening at the same time elsewhere, across politics, science, philosophy, religion, art, economy, medicine, technology, environment and social history. Balance across world regions is a written, measurable rule, not an accident.
+- **Honest history.** Reconstructed borders are never drawn as certain. Areas without data are never drawn as empty. Every claim shows its source, how precisely it is dated and how certain it is.
+- **Deep time with the right renderer.** Before the Earth exists there is no map. Each era gets the renderer that fits it: cosmological, geological, paleogeographic, then political and cultural cartography.
+- **Shareable.** The exact view (date, window, position, zoom, layers, selection, language) lives in the URL.
+
+The product definition is in [`PRODUCT.md`](PRODUCT.md) and the technical design in [`docs/diorama/design.md`](docs/diorama/design.md).
+
+## Data
+
+DIORAMA uses real, licensed datasets and never invents borders, coordinates, events or sources. Language models may help classify during data preparation but are never a source of truth, and nothing at runtime depends on them.
+
+| Source | Used for | Licence |
+|---|---|---|
+| [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Historical polities and borders, 3400 BCE to 2024 CE | CC BY 4.0 |
+| [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Modern basemap | Public domain |
+| [Wikidata](https://www.wikidata.org/) | Names and labels in many languages (events are planned) | CC0 |
+
+Cliopatria is described in Bennett et al. (2025), *Scientific Data* 12, 247, <https://doi.org/10.1038/s41597-025-04516-9>.
+
+Raw data is published as a versioned, checksummed snapshot (a GitHub release tagged `data-<date>`). The build downloads it, verifies the checksum and then runs **offline**, so the same inputs always give the same outputs. Other sources (OpenHistoricalMap, GPlates, Historical Basemaps, CShapes, Wikimedia Commons and others) were evaluated for licence, coverage and quality; the findings are in [`docs/research/`](docs/research/). Sources whose terms do not allow redistribution, or are not yet verified, are not shipped.
+
+## How it is built
+
+- A **static site**, with no operating backend. Today it uses React, TypeScript, Vite and D3 scales for the timeline. The map is designed around MapLibre GL JS (globe and flat map) and PMTiles vector tiles, which arrive with the map in M1.
+- A **spatiotemporal engine** independent of the UI, with its own tests: time and area intersection, spatial index, ranking, clustering, density limits, progressive disclosure, caching.
+- A **time model** that does not use JavaScript `Date`: one astronomical year as a float, with stated precision, valid from the Big Bang to today, with BCE/CE and geological units formatted per language.
+- A **repeatable data pipeline** in Python: fetch, normalise, validate, deduplicate, georeference, publish.
+- Hosting can be any static host with low cost. Nothing is deployed yet.
+
+### Repository layout
+
+| Path | Contents |
+|---|---|
+| `app/` | The web application |
+| `packages/time` | The time model and its formatting |
+| `packages/schema` | Shared data records and identifiers (TypeScript and Python validation) |
+| `packages/engine` | The spatiotemporal engine (in progress) |
+| `pipeline/` | The data pipeline (Python) |
+| `data/` | The lock file for the data snapshot |
+| `fixtures/` | Small real-data fixtures for offline tests |
+| `docs/` | Design, gate decisions and research |
+| `spike/` | The M0 prototype, kept for reference, not part of the product |
+
+## Getting started
+
+Requirements: Node 24 (see `.nvmrc`) and Python 3.14 (see `.python-version`).
+
+```bash
+npm ci
+
+# One-time Python environment for the pipeline and its tests
+python -m venv .venv
+.venv/Scripts/python -m pip install -r pipeline/requirements.txt   # Windows
+.venv/bin/python -m pip install -r pipeline/requirements.txt       # macOS, Linux
+
+npm run verify        # lint, typecheck, tests, browser tests, build
+npm run dev -w app    # run the application locally
+```
+
+Other useful commands:
+
+| Command | What it does |
+|---|---|
+| `npm run data` | Downloads the locked data snapshot, checks its checksum and builds offline |
+| `npm run data:fixtures` | Builds from the committed fixtures only |
+| `npm run data:refresh` | Fetches fresh sources and prepares a new snapshot (does not publish by default) |
+| `npm run schema:emit` | Regenerates the JSON schemas used by Python |
+
+## Quality
+
+There is no hosted CI. `npm run verify` is the gate, runs locally, and must be green before a change is merged. It runs lint (warnings are errors), typecheck, unit and contract tests (Vitest, pytest), browser tests (Playwright on desktop, mobile and a real-GPU profile, including accessibility checks) and the production build. See [`TESTING.md`](TESTING.md).
+
+Every change is one issue, one branch and one pull request, reviewed by an independent agent before merge. Process rules are in [`AGENTS.md`](AGENTS.md).
+
+## Licence
+
+The code is released under the [MIT licence](LICENSE). Each dataset keeps its own licence, listed above. A credits view with every source and licence is part of M1 and ships before any public release.

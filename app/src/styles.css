@@ -49,6 +49,50 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .lang-switch button:hover { border-color: var(--accent); }
 .lang-switch button[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
+.topbar-button {
+  height: 44px; padding: 0 14px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+  background: var(--paper-glass); backdrop-filter: blur(6px); border: 1px solid var(--rule);
+}
+.topbar-button:hover { border-color: var(--accent); }
+
+/* Compact attribution (issue #14): bottom left of the map, above the timeline. */
+.map-attribution {
+  position: absolute; left: 16px; bottom: calc(var(--tl-h) + 8px); margin: 0; max-width: calc(100% - 32px);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 2px 4px 2px 8px;
+  font-size: 11px; color: var(--ink); background: var(--paper-glass); border: 1px solid var(--rule);
+}
+.map-attribution button { min-height: 24px; padding: 0 4px; text-decoration: underline; }
+.map-attribution button:hover { color: var(--accent); }
+
+/* Credits view (issue #14): a modal dialog; on phones it fills the screen. */
+.credits {
+  width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0 24px 24px; overflow-y: auto;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
+}
+.credits::backdrop { background: rgba(43, 38, 33, 0.45); }
+.credits-head {
+  position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 18px 0 10px; background: var(--paper); border-bottom: 1px solid var(--rule);
+}
+.credits h2 { margin: 0; font-family: var(--serif); font-size: 28px; font-weight: 600; }
+.credits h3 {
+  margin: 22px 0 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase;
+}
+.credits-close, .credits-error button {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); background: var(--paper);
+}
+.credits-close:hover, .credits-error button:hover { border-color: var(--accent); }
+.credits-intro { margin: 12px 0 0; color: var(--ink-soft); line-height: 1.5; }
+.credits-error p { margin: 10px 0; }
+.credits-list { list-style: none; margin: 0; padding: 0; }
+.credit { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.credit h4 { margin: 0 0 8px; font-family: var(--serif); font-size: 20px; font-weight: 600; }
+.credit dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; line-height: 1.45; }
+.credit dt { color: var(--ink-soft); }
+.credit dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.credit a { color: var(--ink); text-decoration-color: var(--accent); }
+.credit a:hover { color: var(--accent); }
+
 /* Context panel: a quiet column on the right. */
 .panel {
   position: absolute; top: 72px; right: 16px; bottom: calc(var(--tl-h) + 14px); width: 360px;
@@ -132,7 +176,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .wordmark { padding: 6px 10px; }
   .wordmark h1 { font-size: 18px; }
   .wordmark p { display: none; }
-  .lang-switch button { padding: 0 10px; font-size: 11px; }
+  .lang-switch button, .topbar-button { padding: 0 10px; font-size: 11px; }
+  .map-attribution { left: 8px; max-width: calc(100% - 16px); bottom: calc(var(--tl-h) + 6px + 44px + 6px); }
+  .credits { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0 16px 16px; border: 0; }
+  .credit dl { grid-template-columns: 1fr; gap: 0; }
+  .credit dd { margin-bottom: 6px; }
   .panel { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(var(--tl-h) + 6px); }
   .panel.open { height: 42vh; }
   .panel-handle {

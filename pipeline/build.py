@@ -23,7 +23,7 @@ from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
 from pipeline.fetch.sources import (
     FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file, natural_earth_file,
-    read_fixtures_lock, read_geojson, read_lock, source_record, verify_files,
+    read_fixtures_lock, read_geojson, read_lock, source_record, verify_files, with_citations,
 )
 from pipeline.polities import era
 from pipeline.schema import validate_document
@@ -57,7 +57,10 @@ def with_modified(record: dict, note: str) -> dict:
 
 
 def sources_document(entries: list[dict]) -> dict:
-    records = [source_record(e) for e in entries]
+    """`sources.json`: one `Source` record per lock entry. A source's `citation` comes from `SOURCES` when
+    the entry has none, because the 2026-12-09 lock predates the field (issue #29). Cliopatria's record
+    also notes what the polity build changes (`era.MODIFIED`)."""
+    records = [source_record(e) for e in with_citations(entries)]
     records = [with_modified(r, era.MODIFIED) if r["id"] == era.SOURCE_ID else r for r in records]
     doc = {"schemaVersion": 1, "kind": "Source", "records": sorted(records, key=lambda r: r["id"])}
     errors = validate_document(doc)

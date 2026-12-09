@@ -1,0 +1,156 @@
+{
+  "about": "Licence inventory (issue #14, design 3.4, AC-15). Dataset titles, licences and attributions come from data/sources.lock.json through sources.json; this file adds licence links, fonts, the files each entry bundles under app/public/data, planned entries, and where each fact was checked. pipeline/tests/test_credits.py keeps it in step with the lock, the build output and the fonts the app imports.",
+  "licences": {
+    "CC-BY-4.0": {
+      "name": "CC BY 4.0",
+      "url": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "CC0-1.0": {
+      "name": "CC0 1.0",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "LicenseRef-PublicDomain": {
+      "name": "Public domain",
+      "url": "https://www.naturalearthdata.com/about/terms-of-use/"
+    },
+    "OFL-1.1": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org/open-font-license-official-text/"
+    }
+  },
+  "ownFiles": ["sources.json"],
+  "datasets": [
+    {
+      "id": "src:cliopatria",
+      "status": "shipped",
+      "files": ["polities/**", "polities.changes.json"],
+      "evidence": [
+        {
+          "fact": "Licence CC BY 4.0; credit, a link to the licence and a note of changes are required",
+          "url": "https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/v0.2.2/LICENSE.md",
+          "checked": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "id": "src:naturalearth",
+      "status": "shipped",
+      "files": ["basemap/*.geojson"],
+      "evidence": [
+        {
+          "fact": "Public domain; credit not required; suggested text \"Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.\"",
+          "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/LICENSE.md",
+          "checked": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "id": "src:wikidata",
+      "status": "shipped",
+      "files": ["polities/*.labels.json"],
+      "evidence": [
+        {
+          "fact": "Structured data released under CC0 1.0",
+          "url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+          "checked": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "id": "src:gplates-muller2019",
+      "status": "planned",
+      "title": "GPlates plate model, Müller et al. 2019",
+      "license": "CC-BY-4.0",
+      "attribution": "Müller, R. D., Zahirovic, S., Williams, S. E., Cannon, J., Seton, M., Bower, D. J., Tetley, M. G., Heine, C., Le Breton, E., Liu, S., Russell, S. H. J., Yang, T., Leonard, J., & Gurnis, M. (2019). A Global Plate Model Including Lithospheric Deformation Along Major Rifts and Orogens Since the Triassic. Tectonics, 38(6), 1884–1907. https://doi.org/10.1029/2018tc005462",
+      "url": "https://www.earthbyte.org/webdav/ftp/Data_Collections/Muller_etal_2019_Tectonics/",
+      "files": [],
+      "evidence": [
+        {
+          "fact": "Licence CC BY 4.0 (License.txt of the data collection)",
+          "url": "https://www.earthbyte.org/webdav/ftp/Data_Collections/Muller_etal_2019_Tectonics/License.txt",
+          "checked": "2026-12-09"
+        },
+        {
+          "fact": "Citation of the model paper (DOI metadata, APA style)",
+          "url": "https://doi.org/10.1029/2018TC005462",
+          "checked": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "id": "src:noaa-ncei-earthquakes",
+      "status": "planned",
+      "title": "NCEI/WDS Global Significant Earthquake Database",
+      "license": null,
+      "licenseNote": "No licence statement on the NCEI pages checked. Not yet checked here: NCEI PD-10-2-02 (Open Data Policy) section 4.a, as quoted in PR #33, says \"These data are in the public domain in the United States\" (https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf). The earthquake task decides the licence.",
+      "attribution": "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K [access date]",
+      "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
+      "files": [],
+      "evidence": [
+        {
+          "fact": "\"Please cite this data/database as doi: 10.7289/V5TD9V7K\"",
+          "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
+          "checked": "2026-12-09"
+        },
+        {
+          "fact": "\"Cite as\" text; Use Constraints give a disclaimer, not a licence",
+          "url": "https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.hazards:G012153",
+          "checked": "2026-12-09"
+        }
+      ]
+    }
+  ],
+  "fonts": [
+    {
+      "id": "font:cormorant-garamond",
+      "status": "shipped",
+      "title": "Cormorant Garamond",
+      "package": "@fontsource/cormorant-garamond",
+      "license": "OFL-1.1",
+      "attribution": "Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)",
+      "url": "https://github.com/CatharsisFonts/Cormorant",
+      "files": ["cormorant-garamond-*.woff2", "cormorant-garamond-*.woff"],
+      "evidence": [
+        {
+          "fact": "Licence OFL-1.1 and copyright line (package.json \"license\" and LICENSE of the installed package)",
+          "url": "https://github.com/fontsource/font-files/blob/main/fonts/google/cormorant-garamond/LICENSE",
+          "checked": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "id": "font:inter",
+      "status": "shipped",
+      "title": "Inter",
+      "package": "@fontsource/inter",
+      "license": "OFL-1.1",
+      "attribution": "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)",
+      "url": "https://github.com/rsms/inter",
+      "files": ["inter-*.woff2", "inter-*.woff"],
+      "evidence": [
+        {
+          "fact": "Licence OFL-1.1 and copyright line (package.json \"license\" and LICENSE of the installed package)",
+          "url": "https://github.com/fontsource/font-files/blob/main/fonts/google/inter/LICENSE",
+          "checked": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "id": "font:noto-sans-glyphs",
+      "status": "planned",
+      "title": "Noto Sans (map glyphs)",
+      "package": null,
+      "license": "OFL-1.1",
+      "attribution": "Copyright 2022 The Noto Project Authors (https://github.com/notofonts)",
+      "url": "https://github.com/protomaps/basemaps-assets/tree/main/fonts",
+      "files": [],
+      "evidence": [
+        {
+          "fact": "Glyphs are under the SIL Open Font License (README) and fonts/OFL.txt opens with the copyright line",
+          "url": "https://raw.githubusercontent.com/protomaps/basemaps-assets/main/fonts/OFL.txt",
+          "checked": "2026-12-09"
+        }
+      ]
+    }
+  ]
+}
