@@ -5,66 +5,73 @@ import { useI18n } from '../i18n/I18n';
 import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
+import { PolityAnnouncer, PolityDetails } from '../panels/polity/PolityPanel';
+import { PolityContext, usePolityState } from '../panels/polity/store';
 import { LanguageSwitch } from './LanguageSwitch';
 
 /**
  * The page frame (design 2, 3.8): a full-screen map area, a floating top bar, the side panel
- * (a bottom sheet on phones) and the timeline. The panel content arrives with later tasks. The date
- * and window live here, so the map and later views read them.
+ * (a bottom sheet on phones) and the timeline. The date, the window and the selected polity (#13)
+ * live here, so the map and the panel share them.
  */
 export function Shell() {
   const { t } = useI18n();
   // Collapsed by default, so the map keeps at least 75% of the screen (PRD-NAV-01). It opens from its
-  // handle; the content tasks (M2, M3) open it when it has something to show.
+  // handle; the content tasks (M2, M3) open it when it has something to show, as selecting a polity does.
   const [panelOpen, setPanelOpen] = useState(false);
+  const polity = usePolityState(() => setPanelOpen(true));
   const [creditsOpen, setCreditsOpen] = useState(false);
   const time = useTimeView();
   const bodyId = useId();
 
   return (
-    <div className={panelOpen ? 'app panel-open' : 'app'}>
-      <main className="map" aria-label={t('map.label')} data-testid="map-area">
-        <MapArea view={time.view} />
-      </main>
-      <MapAttribution onOpen={() => setCreditsOpen(true)} />
+    <PolityContext value={polity}>
+      <div className={panelOpen ? 'app panel-open' : 'app'}>
+        <main className="map" aria-label={t('map.label')} data-testid="map-area">
+          <MapArea view={time.view} />
+        </main>
+        <MapAttribution onOpen={() => setCreditsOpen(true)} />
 
-      <header className="topbar">
-        <div className="wordmark">
-          <h1>{t('app.name')}</h1>
-          <p>{t('app.tagline')}</p>
-        </div>
-        <LanguageSwitch />
-        <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
-          {t('credits.open')}
-        </button>
-      </header>
+        <header className="topbar">
+          <div className="wordmark">
+            <h1>{t('app.name')}</h1>
+            <p>{t('app.tagline')}</p>
+          </div>
+          <LanguageSwitch />
+          <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
+            {t('credits.open')}
+          </button>
+        </header>
 
-      <aside className={panelOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">
-        <button
-          type="button"
-          className="panel-handle"
-          aria-expanded={panelOpen}
-          aria-controls={bodyId}
-          data-testid="panel-toggle"
-          onClick={() => setPanelOpen((open) => !open)}
-        >
-          {t('panel.handle')}
-        </button>
-        <div className="panel-body" id={bodyId}>
-          <section className="panel-section">
-            <h2>{t('panel.here')}</h2>
-          </section>
-          <section className="panel-section">
-            <h2>{t('panel.meanwhile')}</h2>
-          </section>
-        </div>
-      </aside>
+        <aside className={panelOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">
+          <button
+            type="button"
+            className="panel-handle"
+            aria-expanded={panelOpen}
+            aria-controls={bodyId}
+            data-testid="panel-toggle"
+            onClick={() => setPanelOpen((open) => !open)}
+          >
+            {t('panel.handle')}
+          </button>
+          <PolityAnnouncer />
+          <div className="panel-body" id={bodyId}>
+            <PolityDetails />
+            <section className="panel-section">
+              <h2>{t('panel.here')}</h2>
+            </section>
+            <section className="panel-section">
+              <h2>{t('panel.meanwhile')}</h2>
+            </section>
+          </div>
+        </aside>
 
-      <section className="timeline" aria-label={t('timeline.label')} data-testid="timeline-area">
-        <Timeline {...time} />
-      </section>
+        <section className="timeline" aria-label={t('timeline.label')} data-testid="timeline-area">
+          <Timeline {...time} />
+        </section>
 
-      {creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}
-    </div>
+        {creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}
+      </div>
+    </PolityContext>
   );
 }
