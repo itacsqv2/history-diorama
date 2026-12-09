@@ -70,9 +70,9 @@ test('without WebGL2 a static notice explains the requirement and lists the data
   expect(errors).toEqual([]);
 });
 
-for (const [label, hash] of [
-  ['an era without an archive (500 BCE)', '#t=-499&lang=en'],
-  ['a date before every era (5000 BCE)', '#t=-4999&lang=en'],
+for (const [label, hash, name] of [
+  ['an era without an archive (500 BCE)', '#t=-499&lang=en', '500bce'],
+  ['a date before every era (5000 BCE)', '#t=-4999&lang=en', '5000bce'],
 ] as const) {
   test(`${label} draws no polities and does not crash`, async ({ page }, info) => {
     const errors = pageErrors(page);
@@ -81,7 +81,7 @@ for (const [label, hash] of [
     expect(await page.evaluate(() => !!(window.__map as unknown as { getLayer(id: string): unknown }).getLayer('polity-fill'))).toBe(false);
     await expect(page.getByTestId('map-legend')).toBeVisible();
     await expect(page.getByTestId('map-error')).toHaveCount(0);
-    await shot(page, info, `map-empty-${hash.slice(3, 8)}`);
+    await shot(page, info, `map-empty-${name}-en`);
     // Moving back into an era with rows draws polities again.
     await page.getByTestId('timeline-date').click();
     await page.getByTestId('timeline-date-input').fill('1500');
