@@ -1,0 +1,129 @@
+{
+  "cut": {
+    "cliopatria": {
+      "FromYearMax": 1600,
+      "ToYearMin": 1400,
+      "rows": 1842
+    },
+    "decimals": 4,
+    "simplifyDegrees": 0.01,
+    "wikidataItems": 283,
+    "wikidataLabels": [
+      "it",
+      "en",
+      "fr",
+      "es",
+      "de",
+      "pt",
+      "ru",
+      "zh",
+      "ja",
+      "ar"
+    ]
+  },
+  "lockVersion": 1,
+  "snapshot": {
+    "files": [
+      {
+        "bytes": 2249,
+        "path": "LICENSES/ATTRIBUTION.md",
+        "sha256": "e749a0a413cc6e8a1e9beb10a513e86672312797271e7e6427f4094e91ace735"
+      }
+    ],
+    "id": "diorama-raw-2026-12-09",
+    "sha256": "cb5ec600d50b33f85a0e906942e599ff9e78d1ba628abf9ed6b54bbec9993b4d"
+  },
+  "sources": [
+    {
+      "attribution": "Cliopatria v0.2.2, Seshat Global History Databank (https://github.com/Seshat-Global-History-Databank/cliopatria), licensed under a Creative Commons Attribution 4.0 International License. Its construction and source material are described in https://doi.org/10.1038/s41597-025-04516-9.",
+      "files": [
+        {
+          "bytes": 2236028,
+          "path": "cliopatria/cliopatria.geojson.zip",
+          "sha256": "afc5f50cb4d4271cf2937bbc6b7304d7d68fcf551818bab17f81a1b185c12348"
+        }
+      ],
+      "id": "src:cliopatria",
+      "license": "CC-BY-4.0",
+      "modified": "Test fixture: rows with FromYear <= 1600 and ToYear >= 1400, all columns; geometry simplified to 0.01 degrees (topology preserved) and rounded to 4 decimals; zipped, one feature per line.",
+      "retrieved": "2026-12-09",
+      "title": "Cliopatria, Seshat Global History Databank",
+      "url": "https://github.com/Seshat-Global-History-Databank/cliopatria/tree/v0.2.2",
+      "version": "v0.2.2"
+    },
+    {
+      "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
+      "files": [
+        {
+          "bytes": 366578,
+          "path": "naturalearth/ne_50m_land.geojson.zip",
+          "sha256": "09f1e03a0167062ff8328fcedd698ae533d122fd2b8427d510efbe519909b485"
+        },
+        {
+          "bytes": 182237,
+          "path": "naturalearth/ne_50m_lakes.geojson.zip",
+          "sha256": "3df279a6de0519296a22955dbfcf0ab9c942cc217cc8a436e05883f35ceb9bab"
+        },
+        {
+          "bytes": 183145,
+          "path": "naturalearth/ne_50m_rivers_lake_centerlines.geojson.zip",
+          "sha256": "05d63f8111cf917e4546482e03945049add30936ba766e714888bc6384e59bc4"
+        }
+      ],
+      "id": "src:naturalearth",
+      "license": "LicenseRef-PublicDomain",
+      "modified": "Test fixture: all features and columns; geometry simplified to 0.01 degrees (topology preserved) and rounded to 4 decimals; zipped, one feature per line.",
+      "retrieved": "2026-12-09",
+      "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers)",
+      "url": "https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson",
+      "version": "v5.1.2"
+    },
+    {
+      "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.",
+      "files": [
+        {
+          "bytes": 401847,
+          "path": "wikidata/wbgetentities-001.json",
+          "sha256": "b25f2496358adc3bc6799cefe06751d99739cbb988dc62b292421159778371a0"
+        },
+        {
+          "bytes": 270926,
+          "path": "wikidata/wbgetentities-002.json",
+          "sha256": "50eac842bb51b4235336867ff45b2e93924a69e6e9ac4b69b6f6cf6c35563005"
+        },
+        {
+          "bytes": 183667,
+          "path": "wikidata/wbgetentities-003.json",
+          "sha256": "0c3aba0d3185546b6a2b78be9500284620f41b75268a1c9475de145a4047915e"
+        },
+        {
+          "bytes": 144224,
+          "path": "wikidata/wbgetentities-004.json",
+          "sha256": "fdaf27a8ed240914d7b294c76ded1c25cd8b18ff20d08b6158d41f11c54d8e76"
+        },
+        {
+          "bytes": 101641,
+          "path": "wikidata/wbgetentities-005.json",
+          "sha256": "5fd62021e4e09b98ce3bfd9864e3d4f6f29021539338b5ab428115df4fd34ac9"
+        },
+        {
+          "bytes": 53763,
+          "path": "wikidata/wbgetentities-006.json",
+          "sha256": "42c4d36f213a42bf34a3b34260006b856ede8cdd03452aeb2a812e76a0ed96d6"
+        },
+        {
+          "bytes": 3,
+          "path": "wikidata/first-revisions.json",
+          "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        }
+      ],
+      "id": "src:wikidata",
+      "license": "CC0-1.0",
+      "modified": "Test fixture: the items of the fixture Cliopatria rows; labels cut to it, en, fr, es, de, pt, ru, zh, ja, ar unless an item has none of them; re-batched 50 per file, one item per line.",
+      "retrieved": "2026-12-09",
+      "title": "Wikidata labels and sitelinks of the Cliopatria items",
+      "url": "https://www.wikidata.org/",
+      "version": "wbgetentities snapshot diorama-raw-2026-12-09"
+    }
+  ]
+}

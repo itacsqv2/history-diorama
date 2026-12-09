@@ -12,10 +12,11 @@ Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works local
 
 1. `npm run lint`: `oxlint --deny-warnings` on `app/`, `packages/` and `scripts/`. It forbids literal UI text in JSX and JS `Date` in `packages/time` (INV-2).
 2. `npm run typecheck`: `tsc -b` over every workspace.
-3. `npm run test`: `vitest run` on `packages/*/src/**/*.test.ts`, `app/src/**/*.test.ts(x)` and `app/test/**/*.test.ts` (repository config such as `vercel.json`). Shared time fixtures live in `packages/time/fixtures/*.json`; shared schema fixtures live in `packages/schema/fixtures/`. The Python pipeline reads the same files. A Vitest test fails if `packages/schema/json/` is stale: run `npm run schema:emit` after editing `packages/schema/src/schemas.ts`.
-4. `npm run test:py`: `python -m pytest pipeline/tests` with the repository's `.venv` (see "Python" below). It fails, never skips, when the venv, the pinned Python version or a dependency is missing.
-5. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. It builds the app and serves it with `vite preview` on port 4173, or on `PW_PORT` when set. A second server, `scripts/serve-static.mjs`, serves the same build with the `vercel.json` headers and byte ranges on `PW_PORT + 10` (4183) for `app/e2e/headers.spec.ts`; test fixtures under `app/e2e/fixtures/` are mounted at `/data/test/` and never enter the build.
-6. `npm run build`: the production build of `app/`. The initial JS size check is added with the first map task.
+3. `npm run data:fixtures`: the data build (`python -m pipeline.build --fixtures`) on the committed fixtures in `fixtures/raw/`, offline. It checks every fixture against `fixtures/raw/fixtures.lock.json` and writes `app/public/data/` (gitignored), which the later steps test and build.
+4. `npm run test`: `vitest run` on `packages/*/src/**/*.test.ts`, `app/src/**/*.test.ts(x)` and `app/test/**/*.test.ts` (repository config such as `vercel.json`). Shared time fixtures live in `packages/time/fixtures/*.json`; shared schema fixtures live in `packages/schema/fixtures/`. The Python pipeline reads the same files. A Vitest test fails if `packages/schema/json/` is stale: run `npm run schema:emit` after editing `packages/schema/src/schemas.ts`.
+5. `npm run test:py`: `python -m pytest pipeline/tests` with the repository's `.venv` (see "Python" below). It fails, never skips, when the venv, the pinned Python version or a dependency is missing.
+6. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. Chromium runs with `--host-resolver-rules` that fail every host name except localhost, so no browser test can reach the network (`app/e2e/offline.spec.ts`). Run `npm run data:fixtures` before running `npm run e2e` on its own. It builds the app and serves it with `vite preview` on port 4173, or on `PW_PORT` when set. A second server, `scripts/serve-static.mjs`, serves the same build with the `vercel.json` headers and byte ranges on `PW_PORT + 10` (4183) for `app/e2e/headers.spec.ts`; test fixtures under `app/e2e/fixtures/` are mounted at `/data/test/` and never enter the build.
+7. `npm run build`: the production build of `app/`. The initial JS size check is added with the first map task.
 
 ## Python
 
@@ -29,7 +30,20 @@ python -m venv .venv
 .venv/bin/python -m pip install -r pipeline/requirements.txt       # macOS, Linux
 ```
 
-`npm run test:py` runs `scripts/test-py.mjs`. It uses `.venv`, or the interpreter in `DIORAMA_PYTHON` when set. Before running pytest it checks that the interpreter starts, is version 3.14 and can import `jsonschema` and `pytest`. If any check fails, it prints the setup steps above and exits 1, so `verify` stops. A Vitest test (`packages/schema/src/schema.test.ts`) proves the missing-interpreter case fails.
+`npm run test:py` and the `data*` scripts run Python through `scripts/python.mjs`. It uses `.venv`, or the interpreter in `DIORAMA_PYTHON` when set. Before running anything it checks that the interpreter starts, is version 3.14, imports every pinned dependency, finds every installed version equal to its pin in `pipeline/requirements.txt` (`pipeline/pins.py`), and that GDAL (bundled with pyogrio) has a writable PMTiles driver. If any check fails, it prints the setup steps above and exits 1, so `verify` stops. A Vitest test (`packages/schema/src/schema.test.ts`) proves the missing-interpreter case fails.
+
+Every Python test runs offline: `pipeline/tests/conftest.py` installs `pipeline/offline.py`, which makes DNS lookups and connects to any non-loopback host raise. Download and API tests use a server on 127.0.0.1 (`pipeline/tests/loopback.py`).
+
+## Data
+
+| Command | Network | What it does |
+|---|---|---|
+| `npm run data:refresh` | Cliopatria, Natural Earth and Wikidata only | Fetches every source into `data/cache/refresh-<date>/`, packs `diorama-raw-<date>.tar.zst`, writes `data/sources.lock.json` last, and prints the `gh release create` command. `-- --publish` runs it and checks the uploaded bytes. Only a person, or an agent with explicit approval, publishes. |
+| `npm run data` | The locked release asset only | Downloads the snapshot into `data/cache/`, checks its sha256, extracts it into `data/raw/<id>/` checking every member against the lock, then builds offline into `app/public/data/`. |
+| `npm run data:fixtures` | None | Builds from `fixtures/raw/` offline. Part of verify. |
+| `python -m pipeline.fetch.cut_fixtures` | The locked release asset, or none with `--archive <file>` | Cuts `fixtures/raw/` from the locked snapshot and writes `fixtures/raw/fixtures.lock.json`. Fails if the fixtures reach 5 MB. |
+
+Wikidata etiquette: one request at a time, 1 s apart, `maxlag=5`, `Retry-After` honoured on 429, 503 and maxlag, five tries at most. The User-Agent names the public repository, never a person.
 
 Rerun the `pip install` line after `pipeline/requirements.txt` changes.
 

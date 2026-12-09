@@ -1,0 +1,220 @@
+"""The three sources of the snapshot, and the lock that records them (design 3.4, 3.5).
+
+Only Cliopatria, Natural Earth and Wikidata are fetched. Every lock entry is a `Source` record plus
+`files[]`, and the build validates it against the shared schema before using any file.
+"""
+
+import io
+import json
+import zipfile
+from pathlib import Path
+
+from pipeline.schema import validate_document
+
+from .http import sha256_file
+
+ROOT = Path(__file__).resolve().parents[2]
+LOCK = ROOT / "data" / "sources.lock.json"
+FIXTURES = ROOT / "fixtures" / "raw"
+FIXTURES_LOCK = FIXTURES / "fixtures.lock.json"
+REPO = "itacsqv2/history-diorama"
+LOCK_VERSION = 1
+
+CLIOPATRIA_VERSION = "v0.2.2"
+CLIOPATRIA_URL = (f"https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/"
+                  f"{CLIOPATRIA_VERSION}/cliopatria.geojson.zip")
+NATURAL_EARTH_VERSION = "v5.1.2"
+NATURAL_EARTH_LAYERS = ("ne_50m_land", "ne_50m_lakes", "ne_50m_rivers_lake_centerlines")
+NATURAL_EARTH_BASE = f"https://raw.githubusercontent.com/nvkelso/natural-earth-vector/{NATURAL_EARTH_VERSION}/geojson"
+
+# Paths inside the snapshot archive (and under `fixtures/raw/`).
+CLIOPATRIA_FILE = "cliopatria/cliopatria.geojson.zip"
+NOTICE_FILE = "LICENSES/ATTRIBUTION.md"
+
+
+def natural_earth_file(layer: str) -> str:
+    return f"naturalearth/{layer}.geojson"
+
+
+# Record fields per source. Attribution texts are quoted from each source's own repository at the
+# locked version: Cliopatria README.md and LICENSE.md at v0.2.2 (the README links the data paper by
+# DOI and has no formatted citation), and Natural Earth LICENSE.md at v5.1.2.
+SOURCES = {
+    "src:cliopatria": {
+        "title": "Cliopatria, Seshat Global History Databank",
+        "url": "https://github.com/Seshat-Global-History-Databank/cliopatria/tree/v0.2.2",
+        "license": "CC-BY-4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attribution": ("Cliopatria v0.2.2, Seshat Global History Databank "
+                        "(https://github.com/Seshat-Global-History-Databank/cliopatria), licensed under a Creative "
+                        "Commons Attribution 4.0 International License. Its construction and source material are "
+                        "described in https://doi.org/10.1038/s41597-025-04516-9."),
+        "version": CLIOPATRIA_VERSION,
+    },
+    "src:naturalearth": {
+        "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers)",
+        "url": "https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson",
+        "license": "LicenseRef-PublicDomain",
+        "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+        "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
+        "version": NATURAL_EARTH_VERSION,
+    },
+    "src:wikidata": {
+        "title": "Wikidata labels and sitelinks of the Cliopatria items",
+        "url": "https://www.wikidata.org/",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.",
+    },
+}
+LICENSE_NAMES = {
+    "CC-BY-4.0": "CC BY 4.0",
+    "LicenseRef-PublicDomain": "Public domain",
+    "CC0-1.0": "CC0 1.0",
+}
+# Named in the notice only when a snapshot holds first-revision timestamps (`wikidata/first-revisions.json`
+# not empty). The 2026-12-09 snapshot holds none, so its notice has no such line.
+WIKIPEDIA_REVISIONS_ORIGIN = (
+    "wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's "
+    "MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)")
+RECORD_FIELDS = ("id", "title", "url", "license", "attribution", "modified", "retrieved", "version")
+
+
+class LockError(Exception):
+    pass
+
+
+def read_geojson(path: Path) -> dict:
+    """A GeoJSON file, or a zip holding exactly one `.geojson` member (Cliopatria's release form)."""
+    if path.suffix == ".zip":
+        with zipfile.ZipFile(path) as z:
+            names = [n for n in z.namelist() if n.endswith(".geojson")]
+            if len(names) != 1:
+                raise LockError(f"{path}: expected one .geojson member, found {names}")
+            with z.open(names[0]) as fh:
+                return json.load(io.TextIOWrapper(fh, encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def find_file(root: Path, rel: str) -> Path:
+    """`root/rel`, or `root/rel.zip` when the fixtures hold it zipped."""
+    for candidate in (root / rel, root / f"{rel}.zip"):
+        if candidate.is_file():
+            return candidate
+    raise LockError(f"{root / rel} is missing")
+
+
+def snapshot_names(date: str) -> dict:
+    asset = f"diorama-raw-{date}.tar.zst"
+    tag = f"data-{date}"
+    return {
+        "id": f"diorama-raw-{date}", "tag": tag, "asset": asset,
+        "url": f"https://github.com/{REPO}/releases/download/{tag}/{asset}",
+    }
+
+
+def source_record(entry: dict) -> dict:
+    """The `Source` record part of a lock entry: everything except `files`, `origins` and `licenseUrl`."""
+    return {k: entry[k] for k in RECORD_FIELDS if k in entry}
+
+
+def check_sources(entries: list[dict], where: str) -> None:
+    """Validates each entry as a `Source` record and checks its `files[]`."""
+    doc = {"schemaVersion": 1, "kind": "Source", "records": [source_record(e) for e in entries]}
+    errors = validate_document(doc)
+    if errors:
+        raise LockError(f"{where}: invalid Source records: " + "; ".join(f"{e['path']} {e['message']}" for e in errors))
+    ids = sorted(e["id"] for e in entries)
+    if ids != sorted(SOURCES):
+        raise LockError(f"{where}: sources are {ids}, expected {sorted(SOURCES)}")
+    for e in entries:
+        files = e.get("files")
+        if not isinstance(files, list) or not files:
+            raise LockError(f"{where}: {e['id']} lists no files")
+        for f in files:
+            if not (isinstance(f.get("path"), str) and isinstance(f.get("sha256"), str) and len(f["sha256"]) == 64
+                    and type(f.get("bytes")) is int):
+                raise LockError(f"{where}: {e['id']} has a file without path, sha256 and bytes: {f}")
+
+
+def write_json(path: Path, value: dict) -> None:
+    """Writes a lock: sorted keys and a two-space indent, because locks are committed and read in review."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    path.write_bytes(text.encode("utf-8"))
+
+
+def read_lock(path: Path) -> dict:
+    """Reads and checks `data/sources.lock.json`. A missing file names the command that makes it."""
+    if not path.exists():
+        raise LockError(f"{path} is missing: run `npm run data:refresh` to fetch the sources and write it")
+    lock = json.loads(path.read_text(encoding="utf-8"))
+    if lock.get("lockVersion") != LOCK_VERSION:
+        raise LockError(f"{path}: lockVersion {lock.get('lockVersion')!r}, expected {LOCK_VERSION}")
+    snap = lock.get("snapshot") or {}
+    for key in ("id", "tag", "asset", "url", "sha256", "bytes"):
+        if key not in snap:
+            raise LockError(f"{path}: snapshot.{key} is missing")
+    check_sources(lock.get("sources") or [], str(path))
+    return lock
+
+
+def read_fixtures_lock(path: Path = FIXTURES_LOCK) -> dict:
+    if not path.exists():
+        raise LockError(f"{path} is missing: cut the fixtures with `python -m pipeline.fetch.cut_fixtures`")
+    lock = json.loads(path.read_text(encoding="utf-8"))
+    check_sources(lock.get("sources") or [], str(path))
+    return lock
+
+
+def locked_files(lock: dict) -> dict[str, dict]:
+    """Every archive member the lock names: source files plus the snapshot's own files (the notice)."""
+    files = {}
+    for entry in lock["sources"]:
+        for f in entry["files"]:
+            files[f["path"]] = f
+    for f in lock["snapshot"].get("files", []) if isinstance(lock.get("snapshot"), dict) else []:
+        files[f["path"]] = f
+    return files
+
+
+def verify_files(root: Path, entries: list[dict]) -> None:
+    """Checks every file of every entry under `root` against its locked size and sha256."""
+    for e in entries:
+        for f in e["files"]:
+            p = root / f["path"]
+            if not p.is_file():
+                raise LockError(f"{p} is missing ({e['id']})")
+            size = p.stat().st_size
+            if size != f["bytes"] or sha256_file(p) != f["sha256"]:
+                raise LockError(f"{p} does not match its lock entry ({e['id']}): {size} bytes, sha256 {sha256_file(p)}")
+
+
+def _files_line(files: list[dict]) -> str:
+    if len(files) <= 4:
+        return ", ".join(f["path"] for f in files)
+    folders = sorted({f["path"].split("/", 1)[0] for f in files})
+    return f"{len(files)} files under {', '.join(folder + '/' for folder in folders)}"
+
+
+SNAPSHOT_INTRO = "This snapshot holds raw files from three sources, unchanged. Each keeps its own licence."
+
+
+def notice_text(entries: list[dict], title: str, intro: str = SNAPSHOT_INTRO) -> str:
+    """`LICENSES/ATTRIBUTION.md` inside the archive and the fixtures, and the body of the release notes."""
+    lines = [f"# {title}", "", intro, ""]
+    for e in sorted(entries, key=lambda e: e["id"]):
+        lines += [
+            f"## {e['title']}",
+            "",
+            f"- Licence: {LICENSE_NAMES[e['license']]} ({e['license']}), {SOURCES[e['id']]['licenseUrl']}",
+            f"- Version: {e['version']}",
+            f"- Retrieved: {e['retrieved']}",
+            f"- Source: {e['url']}",
+            f"- Attribution: {e['attribution']}",
+            *([f"- Modified: {e['modified']}"] if e.get("modified") else []),
+            *(f"- Also from: {origin}" for origin in e.get("origins", [])),
+            f"- Files: {_files_line(e['files'])}",
+            "",
+        ]
+    return "\n".join(lines)

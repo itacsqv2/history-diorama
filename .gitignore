@@ -18,3 +18,8 @@ test-results/
 .venv/
 __pycache__/
 .pytest_cache/
+
+# Output of `npm run data` and `npm run data:fixtures` (design 3.5)
+app/public/data/
+# Left by an interrupted build; the next build removes them
+app/public/.data.*

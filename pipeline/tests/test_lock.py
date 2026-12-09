@@ -1,0 +1,121 @@
+"""`data/sources.lock.json` (design 3.5; issue #4): fields, and every entry a valid `Source` record."""
+
+import copy
+import json
+import re
+
+import pytest
+
+from pipeline.fetch.sources import LOCK, SOURCES, LockError, read_lock, snapshot_names, source_record, write_json
+from pipeline.schema import validate_document
+
+LICENCES = {"src:cliopatria": "CC-BY-4.0", "src:naturalearth": "LicenseRef-PublicDomain", "src:wikidata": "CC0-1.0"}
+
+
+@pytest.fixture
+def lock():
+    return read_lock(LOCK)
+
+
+def test_the_snapshot_fields_name_a_release_asset_of_this_repository(lock):
+    snap = lock["snapshot"]
+    date = re.fullmatch(r"diorama-raw-(\d{4}-\d{2}-\d{2})", snap["id"]).group(1)
+    assert {k: snap[k] for k in ("id", "tag", "asset", "url")} == snapshot_names(date)
+    assert snap["url"].startswith("https://github.com/itacsqv2/history-diorama/releases/download/")
+    assert re.fullmatch(r"[0-9a-f]{64}", snap["sha256"]) and snap["bytes"] > 0
+    assert [f["path"] for f in snap["files"]] == ["LICENSES/ATTRIBUTION.md"]
+
+
+def test_only_the_three_licensed_sources_are_locked(lock):
+    # Issue #4: Cliopatria, Natural Earth and Wikidata only; nothing from Aligned Cliopatria or GVP.
+    assert {e["id"]: e["license"] for e in lock["sources"]} == LICENCES
+    text = json.dumps(lock).lower()
+    assert "aligned" not in text and "volcano.si.edu" not in text
+
+
+def test_every_entry_is_a_valid_source_record(lock):
+    records = [source_record(e) for e in lock["sources"]]
+    assert validate_document({"schemaVersion": 1, "kind": "Source", "records": records}) == []
+    for e in lock["sources"]:
+        assert e["retrieved"] == lock["snapshot"]["id"].removeprefix("diorama-raw-")
+        assert e["attribution"] == SOURCES[e["id"]]["attribution"]
+
+
+def test_every_file_has_a_path_checksum_and_size(lock):
+    for e in lock["sources"]:
+        for f in e["files"]:
+            assert re.fullmatch(r"[a-z]+/[A-Za-z0-9_.-]+", f["path"])
+            assert re.fullmatch(r"[0-9a-f]{64}", f["sha256"]) and f["bytes"] > 0
+            assert "url" not in f or f["url"].startswith("https://")
+    by_id = {e["id"]: [f["path"] for f in e["files"]] for e in lock["sources"]}
+    assert by_id["src:cliopatria"] == ["cliopatria/cliopatria.geojson.zip"]
+    assert len(by_id["src:naturalearth"]) == 3
+
+
+def test_the_cliopatria_attribution_cites_the_data_paper_by_doi(lock):
+    entry = next(e for e in lock["sources"] if e["id"] == "src:cliopatria")
+    assert "https://doi.org/10.1038/s41597-025-04516-9" in entry["attribution"]
+    assert "Creative Commons Attribution 4.0" in entry["attribution"]
+
+
+@pytest.mark.parametrize("change,message", [
+    (lambda lock: lock["snapshot"].pop("sha256"), "snapshot.sha256 is missing"),
+    (lambda lock: lock["sources"][0].update(url="http://example.org/"), "invalid Source records"),
+    (lambda lock: lock["sources"][0].update(license=" "), "invalid Source records"),
+    (lambda lock: lock["sources"].pop(), "sources are"),
+    (lambda lock: lock["sources"][0].update(files=[]), "lists no files"),
+    (lambda lock: lock["sources"][0]["files"][0].pop("sha256"), "without path, sha256 and bytes"),
+    (lambda lock: lock.update(lockVersion=2), "lockVersion"),
+])
+def test_a_damaged_lock_is_rejected_with_its_cause(tmp_path, lock, change, message):
+    bad = copy.deepcopy(lock)
+    change(bad)
+    write_json(tmp_path / "lock.json", bad)
+    with pytest.raises(LockError, match=message):
+        read_lock(tmp_path / "lock.json")
+
+
+def test_a_missing_lock_names_the_refresh_command(tmp_path):
+    with pytest.raises(LockError, match="npm run data:refresh"):
+        read_lock(tmp_path / "absent.json")
+
+
+def test_the_notice_rebuilt_from_the_lock_is_the_archived_one(lock):
+    # The lock records the sha256 of LICENSES/ATTRIBUTION.md inside the published archive. Code changes to
+    # the notice must not change it for this snapshot, which has no first-revision timestamps.
+    import hashlib
+    from pipeline.fetch.sources import notice_text
+    text = notice_text(lock["sources"], f"Sources in {lock['snapshot']['id']}").encode("utf-8")
+    archived = next(f for f in lock["snapshot"]["files"] if f["path"] == "LICENSES/ATTRIBUTION.md")
+    assert hashlib.sha256(text).hexdigest() == archived["sha256"] and len(text) == archived["bytes"]
+    assert "Wikipedia" not in text.decode("utf-8")
+
+
+def test_the_notice_names_the_wikipedia_api_when_revisions_were_fetched(lock):
+    from pipeline.fetch.sources import WIKIPEDIA_REVISIONS_ORIGIN, notice_text
+    entries = copy.deepcopy(lock["sources"])
+    next(e for e in entries if e["id"] == "src:wikidata")["origins"] = [WIKIPEDIA_REVISIONS_ORIGIN]
+    text = notice_text(entries, "Sources")
+    assert "- Also from: wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, " \
+           "from each Wikipedia's MediaWiki API" in text
+    # `origins` stays out of the Source record.
+    assert validate_document({"schemaVersion": 1, "kind": "Source", "records": [source_record(e) for e in entries]}) == []
+
+
+def test_the_release_command_makes_a_prerelease_that_is_never_latest(lock, tmp_path):
+    from pipeline.fetch.refresh import release_command
+    names = snapshot_names("2026-12-09")
+    cmd = release_command(names, tmp_path / names["asset"], tmp_path / "notes.md")
+    assert cmd[:4] == ["gh", "release", "create", "data-2026-12-09"]
+    assert ["--repo", "itacsqv2/history-diorama"] == cmd[cmd.index("--repo"):cmd.index("--repo") + 2]
+    assert "--prerelease" in cmd and "--latest=false" in cmd and "--notes-file" in cmd
+
+
+def test_the_notice_lists_every_source_with_licence_and_retrieval_date(lock):
+    from pipeline.fetch.refresh import release_notes
+    from pipeline.fetch.sources import notice_text
+    notes = release_notes(notice_text(lock["sources"], f"Sources in {lock['snapshot']['id']}"), lock["snapshot"])
+    for line in ("Licence: CC BY 4.0 (CC-BY-4.0)", "Licence: Public domain (LicenseRef-PublicDomain)",
+                 "Licence: CC0 1.0 (CC0-1.0)", f"sha256: {lock['snapshot']['sha256']}"):
+        assert line in notes
+    assert notes.count(f"Retrieved: {lock['sources'][0]['retrieved']}") == 3
