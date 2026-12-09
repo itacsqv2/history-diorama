@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 /** Port of the preview server. Parallel worktrees set PW_PORT so their verify runs do not collide. */
 const PORT = Number(process.env.PW_PORT ?? 4173);
+/** Port of the static server that applies the vercel.json headers to the same build (issue #16). */
+const STATIC_PORT = PORT + 10;
 
 /**
  * Three projects (TESTING.md):
@@ -15,6 +17,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
+  metadata: { staticUrl: `http://localhost:${STATIC_PORT}` },
   use: {
     baseURL: `http://localhost:${PORT}`,
     launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] },
@@ -31,10 +34,19 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: `npm run build -w app && npm run preview -w app -- --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: false,
-    timeout: 180_000,
-  },
+  webServer: [
+    {
+      command: `npm run build -w app && npm run preview -w app -- --port ${PORT} --strictPort`,
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      // Reads `app/dist` per request, so it serves the build above: tests start only after both servers answer.
+      command: `node scripts/serve-static.mjs --root app/dist --port ${STATIC_PORT} --mount /data/test/=app/e2e/fixtures/`,
+      url: `http://localhost:${STATIC_PORT}/data/test/range-test.pmtiles`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+  ],
 });

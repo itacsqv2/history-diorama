@@ -10,10 +10,10 @@ npm run verify
 
 Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works locally). It runs, in order, and stops at the first failure:
 
-1. `npm run lint`: `oxlint --deny-warnings` on `app/` and `packages/`. It forbids literal UI text in JSX and JS `Date` in `packages/time` (INV-2).
+1. `npm run lint`: `oxlint --deny-warnings` on `app/`, `packages/` and `scripts/`. It forbids literal UI text in JSX and JS `Date` in `packages/time` (INV-2).
 2. `npm run typecheck`: `tsc -b` over every workspace.
-3. `npm run test`: `vitest run` on `packages/*/src/**/*.test.ts` and `app/src/**/*.test.ts(x)`. Shared time fixtures live in `packages/time/fixtures/*.json`; the Python pipeline reads the same files.
-4. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. It builds the app and serves it with `vite preview` on port 4173.
+3. `npm run test`: `vitest run` on `packages/*/src/**/*.test.ts`, `app/src/**/*.test.ts(x)` and `app/test/**/*.test.ts` (repository config such as `vercel.json`). Shared time fixtures live in `packages/time/fixtures/*.json`; the Python pipeline reads the same files.
+4. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. It builds the app and serves it with `vite preview` on port 4173 (`PW_PORT`). A second server, `scripts/serve-static.mjs`, serves the same build with the `vercel.json` headers and byte ranges on `PW_PORT + 10` (4183) for `app/e2e/headers.spec.ts`; test fixtures under `app/e2e/fixtures/` are mounted at `/data/test/` and never enter the build.
 5. `npm run build`: the production build of `app/`. The initial JS size check is added with the first map task.
 
 `spike/` is outside the workspace and outside the gate. Its own `npm run verify` in `spike/app` still works for reference.
