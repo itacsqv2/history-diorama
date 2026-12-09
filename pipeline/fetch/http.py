@@ -9,6 +9,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,6 +44,15 @@ class TooLarge(FetchError):
     pass
 
 
+def content_length(url: str, value: str | None) -> int | None:
+    """The `Content-Length` header as a number. A value that is not a plain decimal raises `FetchError`."""
+    if value is None:
+        return None
+    if not re.fullmatch(r"[0-9]+", value.strip()):
+        raise FetchError(f"{url}: Content-Length {value!r} is not a number")
+    return int(value)
+
+
 def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int | None = None,
              tries: int = DOWNLOAD_TRIES, sleep=time.sleep, timeout: float = 120) -> dict:
     """Downloads `url` to `dest` through `dest.part` and returns `{"sha256", "bytes"}`.
@@ -52,6 +62,7 @@ def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int 
     `NotFound`. A checksum mismatch deletes the file and is never retried: the bytes arrived intact
     and are simply not the locked ones. With `max_bytes` (the locked size), a body that grows past it,
     or a `Content-Length` above it, aborts at once and is not retried, so a wrong asset cannot fill the disk.
+    A `Content-Length` that is not a number also fails at once.
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
@@ -60,7 +71,7 @@ def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int 
         try:
             h, n = hashlib.sha256(), 0
             with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=timeout) as r, open(part, "wb") as fh:
-                expected = r.headers.get("Content-Length")
+                expected = content_length(url, r.headers.get("Content-Length"))
                 if max_bytes is not None and expected is not None and int(expected) > max_bytes:
                     raise TooLarge(f"{url}: Content-Length {expected} is over the locked {max_bytes} bytes")
                 while chunk := r.read(CHUNK):
@@ -69,10 +80,11 @@ def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int 
                         raise TooLarge(f"{url}: more than the locked {max_bytes} bytes; download aborted")
                     h.update(chunk)
                     fh.write(chunk)
-            if expected is not None and n != int(expected):
-                raise http.client.IncompleteRead(b"", int(expected) - n)
+            if expected is not None and n != expected:
+                raise http.client.IncompleteRead(b"", expected - n)
             break
-        except TooLarge:
+        except FetchError:
+            # Too large, or an unreadable Content-Length: neither is retried.
             part.unlink(missing_ok=True)
             raise
         except HTTPError as e:

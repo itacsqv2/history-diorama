@@ -115,6 +115,14 @@ def test_a_body_past_the_locked_size_is_aborted_and_not_retried(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_non_numeric_content_length_fails_at_once_and_leaves_no_part_file(tmp_path):
+    with Loopback({"/odd": [(200, {"Content-Length": "abc"}, b"x" * 8, None)]}) as server:
+        with pytest.raises(FetchError, match="Content-Length 'abc' is not a number"):
+            download(f"{server.url}/odd", tmp_path / "odd", **NO_SLEEP)
+        assert len(server.requests) == 1
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_the_snapshot_download_is_capped_at_the_locked_size(tmp_path):
     with Loopback({"/snap": [(200, {}, b"y" * 64)]}) as server:
         lock = lock_for(f"{server.url}/snap", b"z" * 16, {})
