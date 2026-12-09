@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+/** Port of the preview server. Parallel worktrees set PW_PORT so their verify runs do not collide. */
+const PORT = Number(process.env.PW_PORT ?? 4173);
+
 /**
  * Three projects (TESTING.md):
  * - desktop and mobile render WebGL in software (SwiftShader): correctness, and a pessimistic perf floor;
@@ -13,7 +16,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: `http://localhost:${PORT}`,
     launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] },
   },
   projects: [
@@ -29,8 +32,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run build -w app && npm run preview -w app -- --port 4173 --strictPort',
-    url: 'http://localhost:4173',
+    command: `npm run build -w app && npm run preview -w app -- --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 180_000,
   },
