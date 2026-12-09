@@ -150,8 +150,10 @@ export interface PolityArchive {
   layer: string;
 }
 
+export const PMTILES_SCHEME = 'pmtiles://';
+
 export function polityTileUrl(tiles: string, origin: string): string {
-  return `pmtiles://${origin}${tiles}`;
+  return `${PMTILES_SCHEME}${origin}${tiles}`;
 }
 
 export function politySources(archive: PolityArchive, origin: string, ids: PolityIds = BASE_IDS): Record<string, SourceSpecification> {
@@ -237,8 +239,6 @@ export function polityLayers(
     ],
   };
 }
-
-
 
 /** The basemap (Natural Earth land, lakes, rivers) with no polity archive. `polityLayers` slot in around the lakes. */
 export function baseStyle(fontFaces: FontFacesSpecification): StyleSpecification {

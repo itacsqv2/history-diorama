@@ -104,6 +104,15 @@ function fakeMap() {
     map,
     log,
     layers,
+    /**
+     * Fails the tiles of `eraStart` as MapLibre does: the source counts as loaded and the map fires
+     * `error` with its ID (`VectorTileSource.load`, `TileManager.loaded`).
+     */
+    fail(eraStart: number) {
+      const id = polityIds(eraStart).source;
+      sources.get(id)!.loaded = true;
+      for (const f of [...listeners.error]) f({ sourceId: id, error: new Error('tile failed') });
+    },
     /** Marks the archive of `eraStart` (tiles and labels) loaded or not. */
     load(eraStart: number, loaded = true) {
       const ids = polityIds(eraStart);
@@ -135,7 +144,7 @@ function fakeMap() {
 
 function setup() {
   const f = fakeMap();
-  const hooks = { onVisibleChange: vi.fn(), onFilter: vi.fn(), onSwap: vi.fn() };
+  const hooks = { onVisibleChange: vi.fn(), onFilter: vi.fn(), onSwap: vi.fn(), onRetry: vi.fn() };
   let clock = 0;
   const crossing = new EraCrossing(f.map, 'polities', 'http://localhost', 'en', hooks, () => clock);
   const at = (t: number, span = 200) => crossing.apply(wantedAt(INDEX, YEARS, t, span));
@@ -274,18 +283,19 @@ describe('EraCrossing (design 3.6 "Rendering", AC-22, INV-9)', () => {
   });
 
   it('a failed prefetch does not break the crossing: the archive is loaded again when it is needed', () => {
-    const { f, at, settle } = setup();
+    const { f, hooks, at, settle } = setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     settle(1490);
-    f.fire('error', { sourceId: polityIds(1500).source, error: new Error('tile failed') });
+    f.fail(1500);
     expect(console.error).toHaveBeenCalled(); // MapLibre's own report is kept
     const before = f.layers.find((l) => l.id === 'polity-fill@1500');
     at(1500);
     const after = f.layers.find((l) => l.id === 'polity-fill@1500');
     expect(after).toBeDefined();
     expect(after).not.toBe(before); // removed and added again, so MapLibre requests the tiles again
-    // under a new URL: the pmtiles protocol keeps a failed header for good, keyed by URL.
-    expect(f.url(1500)).toBe('pmtiles://http://localhost/data/polities/era_1500_1800.pmtiles?retry=1');
+    // The pmtiles protocol keeps a failed header for good: the app replaces it, under the same URL.
+    expect(hooks.onRetry).toHaveBeenCalledWith('http://localhost/data/polities/era_1500_1800.pmtiles');
+    expect(f.url(1500)).toBe('pmtiles://http://localhost/data/polities/era_1500_1800.pmtiles');
     f.fire('render');
     expect(f.shown()).toBe(1000);
     f.load(1500);
@@ -314,12 +324,46 @@ describe('EraCrossing (design 3.6 "Rendering", AC-22, INV-9)', () => {
     }
   });
 
-  it('dispose stops listening', () => {
-    const { f, crossing, at, settle } = setup();
+  it('a target that fails to load never swaps in: the old borders stay, and the next date change retries it (INV-3)', () => {
+    const { f, hooks, at, settle } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    settle(1450); // 1500 is out of reach: not prefetched
+    at(1550);
+    f.fail(1500);
+    f.load(1500); // labels loaded too: MapLibre now reports the whole archive loaded
+    f.fire('render');
+    expect(f.shown()).toBe(1000); // never an empty archive in place of recorded polities
+    expect(hooks.onSwap).toHaveBeenCalledTimes(1); // the first show only
+    at(1560);
+    expect(hooks.onRetry).toHaveBeenCalledTimes(1);
+    f.load(1500);
+    f.fire('render');
+    expect(f.shown()).toBe(1500);
+  });
+
+  it('a target that becomes null stops the crossing clock', () => {
+    const { f, hooks, at, tick, settle } = setup();
+    settle(200); // era 0-1000
+    at(1550); // waiting for 1500
+    tick(1000);
+    at(-500); // an era without rows: nothing shown, nothing waited for
+    tick(1000);
+    at(1550);
+    tick(30);
+    f.load(1500);
+    f.fire('render');
+    expect(hooks.onSwap).toHaveBeenLastCalledWith(expect.objectContaining({ start: 1500 }), 30);
+  });
+
+  it('dispose stops listening and removes every archive, so a new crossing can start on the same map', () => {
+    const { f, crossing, settle } = setup();
     settle(1490);
     crossing.dispose();
-    f.load(1500);
-    at(1500);
+    expect(f.eras()).toEqual([]);
+    expect(f.order().some((id) => id.startsWith('polity-'))).toBe(false);
+    const again = new EraCrossing(f.map, 'polities', 'http://localhost', 'en');
+    again.apply(wantedAt(INDEX, YEARS, 1490, 200));
+    f.load(1000);
     f.fire('render');
     expect(f.shown()).toBe(1000);
   });
