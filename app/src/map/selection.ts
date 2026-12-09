@@ -1,8 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ExpressionSpecification, FilterSpecification, Map as MapLibreMap, PointLike } from 'maplibre-gl';
-import { yearLabel, type Lang } from '@diorama/time';
-import type { Translate } from '../i18n/catalogue';
-import { usePolityStore, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
+import { usePolityStore, type PolityDetail, type Via } from '../panels/polity/store';
 import { BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers } from './style';
 
 /**
@@ -59,29 +57,6 @@ export function shapeYears(f: number, t: number, rk: unknown): { start: number; 
     if (start <= f && t <= last + 1) return { start, last };
   }
   return { start: f, last: t - 1 };
-}
-
-/** "1497 – 1501", "14 BCE – 1 BCE", or one year when the shape lasts one year. No JS Date (INV-2). */
-export function formatYears(years: { start: number; last: number }, lang: Lang, t: Translate): string {
-  if (years.start === years.last) return yearLabel(years.start, lang);
-  return t('polity.years.range', { from: yearLabel(years.start, lang), to: yearLabel(years.last, lang) });
-}
-
-// --- Names and links ----------------------------------------------------------------------------------
-
-/**
- * The name in the reader's language (design 3.10). English is Cliopatria's `n`. Italian is the
- * Wikidata label `n_it`; without one the panel shows `n` and marks it as English (`fallback`).
- */
-export function nameIn(name: PolityName, lang: Lang): { text: string; fallback: Lang | null } {
-  if (lang === 'it' && name.nIt) return { text: name.nIt, fallback: null };
-  return { text: name.n, fallback: lang === 'en' ? null : 'en' };
-}
-
-/** The Wikidata page of a `wd:Q…` entity, always `https:`; null for any other entity key. */
-export function wikidataUrl(e: string): string | null {
-  const m = /^wd:(Q[1-9]\d*)$/.exec(e);
-  return m ? `https://www.wikidata.org/wiki/${m[1]}` : null;
 }
 
 // --- Data ---------------------------------------------------------------------------------------------

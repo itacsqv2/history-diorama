@@ -4,7 +4,7 @@ import { creditEntries, loadSources, type CreditEntry, type SourceRecord } from 
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey, Translate } from '../../i18n/catalogue';
 import type { MessageVars } from '../../i18n/format';
-import { formatYears, nameIn, wikidataUrl } from '../../map/selection';
+import { formatYears, nameIn, wikidataUrl } from './format';
 import { usePolityStore, type Announcement, type PolityDetail, type PolityName } from './store';
 
 /**
