@@ -12,12 +12,15 @@ Outputs, under the build's data folder:
 - `polities.changes.json`: the border-change years for the timeline (design 3.5, "Border-change years").
 """
 
+import gzip
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
+import mapbox_vector_tile
 import numpy as np
 import shapely
+from pmtiles.reader import MmapSource, all_tiles
 from pyogrio.raw import write
 from shapely.geometry import shape
 
@@ -37,6 +40,11 @@ FOLDER = "polities"
 CHANGES_FILE = "polities.changes.json"
 LAYER = "polities"
 MINZOOM, MAXZOOM = 0, 7
+# GDAL's PMTiles writer drops features from a tile larger than MAX_SIZE (default 500 kB), which lost
+# 8% of the 1800-2025 rows at zoom 0, and warns only once per process. So the cap is set high and
+# `check_tiles` fails the build when a tile comes within half of it. Below MAXZOOM the writer
+# simplifies instead, by 4 of a tile's 4096 units: half a pixel on a 512-pixel tile.
+TILE_OPTIONS = {"MAX_SIZE": "5000000", "SIMPLIFICATION": "4", "SIMPLIFICATION_MAX_ZOOM": "0"}
 LABEL_DIGITS = 4
 # Label points sit at the centre of the largest inscribed circle of the row's largest part, found to 0.01°.
 LABEL_TOLERANCE = 0.01
@@ -45,9 +53,9 @@ TILE_FIELDS = ("id", "e", "n", "f", "t", "agg", "status", "ds", "v", "rk")
 MODIFIED = (
     "DIORAMA: years converted from Cliopatria's signed years (1 BCE = -1) to astronomical years (1 BCE = 0); "
     "invalid geometries repaired with GEOS make_valid, keeping polygonal parts only; validity cut at the era "
-    f"boundaries {', '.join(str(b) for b in BOUNDARIES)}; geometry simplified to the vector-tile grid and clipped "
-    f"to tile edges by GDAL's PMTiles writer, zoom {MINZOOM} to {MAXZOOM}; one label point per row computed "
-    "from the largest part."
+    f"boundaries {', '.join(str(b) for b in BOUNDARIES)}; geometry cut into vector tiles by GDAL's PMTiles writer "
+    f"for zoom {MINZOOM} to {MAXZOOM}: clipped to tile edges, snapped to the 4096-unit tile grid, and simplified by "
+    f"4 grid units below zoom {MAXZOOM}; one label point per row computed from its largest part."
 )
 
 
@@ -166,7 +174,23 @@ def write_tiles(path: Path, copies: list[tuple[Row, int, int]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     write(str(path), geometries, fields, list(TILE_FIELDS), layer=LAYER, driver="PMTiles",
           geometry_type="MultiPolygon", crs="EPSG:4326", encoding="UTF-8",
-          dataset_options={"MINZOOM": str(MINZOOM), "MAXZOOM": str(MAXZOOM), "NAME": LAYER})
+          dataset_options={"MINZOOM": str(MINZOOM), "MAXZOOM": str(MAXZOOM), "NAME": LAYER, **TILE_OPTIONS})
+    check_tiles(path, {r.id for r, _, _ in copies})
+
+
+def check_tiles(path: Path, ids: set[str]) -> None:
+    """Fails when GDAL may have dropped features: a tile near the size cap, or a row missing at zoom 0."""
+    limit = int(TILE_OPTIONS["MAX_SIZE"]) // 2
+    with open(path, "rb") as fh:
+        for (z, x, y), data in all_tiles(MmapSource(fh)):
+            if len(data) > limit:
+                raise PolityError(f"{path.name}: tile {z}/{x}/{y} has {len(data):,} bytes, over half the "
+                                  f"{TILE_OPTIONS['MAX_SIZE']}-byte cap at which GDAL drops features")
+            if z == 0:
+                raw = gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+                found = {f["properties"]["id"] for f in mapbox_vector_tile.decode(raw)[LAYER]["features"]}
+                if found != ids:
+                    raise PolityError(f"{path.name}: {len(ids - found)} rows missing at zoom 0")
 
 
 def label_feature(row: Row, point, f: int, t: int, italian: dict[str, str]) -> dict:
