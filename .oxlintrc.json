@@ -6,14 +6,15 @@
     "react/rules-of-hooks": "error",
     "react/jsx-no-literals": [
       "error",
-      { "noStrings": true, "ignoreProps": true, "restrictedAttributes": ["aria-label", "placeholder", "title", "alt"] }
+      { "noStrings": true, "ignoreProps": true, "restrictedAttributes": ["aria-label", "aria-description", "aria-valuetext", "placeholder", "title", "alt"] }
     ]
   },
   "overrides": [
     {
       "files": ["packages/time/**"],
       "rules": {
-        "no-restricted-globals": ["error", { "name": "Date", "message": "INV-2: the time model never uses JS Date." }]
+        "no-restricted-globals": ["error", { "name": "Date", "message": "INV-2: the time model never uses JS Date." }],
+        "no-restricted-properties": ["error", { "object": "globalThis", "property": "Date", "message": "INV-2: the time model never uses JS Date." }]
       }
     }
   ]

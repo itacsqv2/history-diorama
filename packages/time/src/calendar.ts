@@ -45,7 +45,7 @@ export function daysInMonth(year: number, month: number): number {
 
 /** Calendar date (month and day are 1-based) to decimal year: year + (dayOfYear - 1) / daysInYear. */
 export function fromCalendar(year: number, month = 1, day = 1): Year {
-  if (!Number.isInteger(year) || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
     throw new RangeError(`Invalid calendar date ${year}-${month}-${day}`);
   }
   let dayOfYear = day;

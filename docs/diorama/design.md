@@ -123,7 +123,14 @@ year + (dayOfYear - 1) / daysInYear
 
 Days, hours, minutes and seconds all store as one day.
 
-**Buckets.** A coarse value covers its whole bucket, with ordinal buckets for centuries and millennia. The Nth century CE is `[100(N-1)+1, 100N+1)`. In astronomical years the Nth century BCE is `[-100N+1, -100(N-1)+1)`. So 100 BCE (-99) falls in the 1st century BCE, `[-99, 1)`. Wikidata writes the 15th century as either 1401 or 1500; both map to `[1401, 1501)`. Decades are `[10k, 10k+10)`.
+**Buckets.** A coarse value covers its whole bucket, with ordinal buckets for centuries and millennia. The Nth century CE is `[100(N-1)+1, 100N+1)`. In astronomical years the Nth century BCE is `[-100N+1, -100(N-1)+1)`. So 100 BCE (-99) falls in the 1st century BCE, `[-99, 1)`. Wikidata writes the 15th century as either 1401 or 1500; both map to `[1401, 1501)`. Decades are `[10k, 10k+10)`. Values with a precision of 10,000 years or coarser cover a bucket centred on the value.
+
+**Display rules** (implemented in `packages/time`, cases in `packages/time/fixtures/`):
+
+- A value is written as "years ago" when, rounded to its precision, it lies 10,000 years or more before present. It is rounded to its precision before the unit is chosen, so 999,950 years at 100,000-year precision reads "1 million years ago". The decimals never go below the precision.
+- A coarse deep-time precision on a recent value is written as its millennium.
+- English decades read `1490s`; Italian decades read `1490–1499`. The decade `[0, 10)` reads "1 BCE–9 CE". BCE decades read oldest first: "11–2 BCE".
+- The precision table (`precisions.json`) and every formatting, parsing and bucket case are shared JSON fixtures, so the pipeline uses the same numbers.
 
 **Epoch per source.** Each source records whether its "years ago" values count from 1950 (radiocarbon BP) or from 2000. The pipeline converts to astronomical years with that source's epoch.
 
@@ -361,7 +368,7 @@ View state is one object `{t, span, center, zoom, projection, layers, selected, 
 
 ### 3.10 Languages (PRD-I18N)
 
-**UI strings.** Every visible string comes from a message catalogue keyed by ID (`app/src/i18n/en.json`, `it.json`), with ICU plural rules through `Intl.PluralRules`. No component contains literal UI text. oxlint enforces this with `react/jsx-no-literals` configured with `noStrings: true` and `restrictedAttributes: ["aria-label", "placeholder", "title", "alt"]`. Text built outside JSX (time formatting, era notes, notices, `document.title`) also comes from the catalogue. A Vitest test fails when a key exists in one catalogue but not the other. The bundle loads only the active catalogue.
+**UI strings.** Every visible string comes from a message catalogue keyed by ID (`app/src/i18n/en.json`, `it.json`), with ICU plural rules through `Intl.PluralRules`. No component contains literal UI text. oxlint enforces this with `react/jsx-no-literals` configured with `noStrings: true`, `ignoreProps: true` (otherwise `className` and `data-testid` are flagged) and `restrictedAttributes: ["aria-label", "aria-description", "aria-valuetext", "placeholder", "title", "alt"]`. The rule does not catch strings inside expressions such as `{cond ? 'yes' : 'no'}` or text props of our own components; the key-parity test, the Italian journey (AC-30) and review cover those. Text built outside JSX (time formatting, era notes, notices, `document.title`) also comes from the catalogue. A Vitest test fails when a key exists in one catalogue but not the other. The bundle loads only the active catalogue.
 
 **Language choice.** The view state gains `lang` (`it` or `en`), stored in the URL hash. If the URL has no `lang`, the app uses `navigator.language` (`it*` gives Italian, anything else English). A switch in the top bar changes it without reloading the map or the timeline. `<html lang>` follows the active language (WCAG 3.1.1). Any text shown in another language carries `lang="<code>"` on its element (WCAG 3.1.2).
 
