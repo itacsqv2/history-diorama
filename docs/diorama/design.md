@@ -127,7 +127,7 @@ Days, hours, minutes and seconds all store as one day.
 
 **Display rules** (implemented in `packages/time`, cases in `packages/time/fixtures/`):
 
-- A value is written as "years ago" when, rounded to its precision, it lies 10,000 years or more before present. It is rounded to its precision before the unit is chosen, so 999,950 years at 100,000-year precision reads "1 million years ago". The decimals never go below the precision.
+- A value is written as "years ago" when it lies 10,000 years or more before present, before or after rounding. It is rounded to its precision, or to its own order of magnitude when the precision is coarser than the age, so it never rounds to zero. The unit follows the larger of the age and the precision: 999,950 years at 100,000-year precision reads "1 million years ago", and 400,000 years at 1-million-year precision reads "0.4 million years ago". Decimals never go below the rounding step and are capped at one (thousand, million) or two (billion).
 - A coarse deep-time precision on a recent value is written as its millennium.
 - English decades read `1490s`; Italian decades read `1490–1499`. The decade `[0, 10)` reads "1 BCE–9 CE". BCE decades read oldest first: "11–2 BCE".
 - The precision table (`precisions.json`) and every formatting, parsing and bucket case are shared JSON fixtures, so the pipeline uses the same numbers.
