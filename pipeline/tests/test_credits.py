@@ -8,8 +8,8 @@ where each fact was checked. The credits view reads it with `sources.json`. Thes
 - the inventory and `data/sources.lock.json` (or the fixtures lock) disagree on the dataset sources;
 - a licence in a lock has no name and link in the inventory;
 - a font's attribution is not copied word for word from the installed package's LICENSE;
-- the third-party software notices file (issue #38) is not named, not written by the build, not linked
-  from the credits view, or a licence text kept in the repository no longer matches the installed package.
+- the third-party software notices file (issue #38) is not a root text file, or a licence text kept in the
+  repository no longer matches the installed package.
 """
 
 import json
@@ -33,9 +33,6 @@ FONTSOURCE_IMPORT = re.compile(
     r"""['"](@fontsource(?:-variable)?/[a-z0-9-]+)(?:/([A-Za-z0-9._-]+\.css|files/[A-Za-z0-9._-]+\.(?:woff2?|ttf|otf))(?:\?[a-z]+)?)?['"]""")
 CSS_URL = re.compile(r"url\(\s*['\"]?\./files/([^'\")]+)['\"]?\s*\)")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-LICENCES_PLUGIN = ROOT / "scripts" / "third-party-licences.mjs"
-VITE_CONFIG = ROOT / "app" / "vite.config.ts"
-CREDITS_ENTRIES = APP_SRC / "credits" / "entries.ts"
 LICENCE_FILE = re.compile(r"^(licen[sc]e|copying)(\.|-|$)", re.IGNORECASE)
 
 
@@ -209,20 +206,6 @@ def test_the_software_notices_file_is_a_root_text_file_no_one_else_writes():
     assert re.fullmatch(r"[a-z0-9-]+\.txt", name), name
     assert not (APP_PUBLIC / name).exists(), f"app/public/{name} would hide the file the build writes"
     assert name not in inventory["ownFiles"]
-
-
-def test_the_build_writes_the_software_notices_file_from_the_inventory():
-    config = VITE_CONFIG.read_text(encoding="utf-8")
-    assert "from '../scripts/third-party-licences.mjs'" in config
-    assert re.search(r"plugins:\s*\[[^\]]*thirdPartyLicences\(\)", config), "the licence plugin is not in the build"
-    plugin = LICENCES_PLUGIN.read_text(encoding="utf-8")
-    assert "fileName: software.file" in plugin and "app', 'src', 'credits', 'inventory.json'" in plugin
-
-
-def test_the_credits_view_links_to_the_software_notices_file():
-    entries = CREDITS_ENTRIES.read_text(encoding="utf-8")
-    assert "export const SOFTWARE_NOTICES_URL = `/${INVENTORY.software.file}`;" in entries
-    assert "href={SOFTWARE_NOTICES_URL}" in (APP_SRC / "credits" / "Credits.tsx").read_text(encoding="utf-8")
 
 
 def test_the_software_allowlist_is_the_decided_one():

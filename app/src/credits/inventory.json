@@ -20,9 +20,10 @@
   },
   "ownFiles": ["sources.json"],
   "software": {
-    "about": "Third-party npm code in the build (issue #38, design 3.4). scripts/third-party-licences.mjs writes `file` at the root of the build from the modules the build bundled. It fails the build on a licence outside `allowed` (OFL-1.1 is allowed only for the shipped font packages below) or on a package with no licence text. `texts` holds the licence of a package that ships no licence file, pinned to the version it was checked for.",
+    "about": "Third-party npm code in the build (issue #38, design 3.4). scripts/third-party-licences.mjs writes `file` at the root of the build from the modules the build bundled. It fails the build on a licence outside `allowed` (OFL-1.1 is allowed only for the shipped font packages below) or on a package with no licence text. `texts` holds the licence of a package that ships no licence file, pinned to the version it was checked for. `cut` keeps a licence text only up to a marker: Vite's LICENSE.md goes on with the licences of its Node dependencies, which never reach the browser.",
     "file": "third-party-licenses.txt",
     "allowed": ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0"],
+    "cut": { "vite": "# Licenses of bundled dependencies" },
     "texts": {
       "murmurhash-js": {
         "version": "1.0.0",
