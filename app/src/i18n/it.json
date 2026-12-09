@@ -30,5 +30,21 @@
   "era.paleoMesozoic": "Paleozoico e Mesozoico",
   "era.cenozoic": "Cenozoico",
   "era.prehistory": "Preistoria",
-  "era.history": "Storia"
+  "era.history": "Storia",
+  "credits.open": "Crediti",
+  "credits.title": "Crediti e licenze",
+  "credits.intro": "DIORAMA è costruito con dati e caratteri aperti. Ognuno mantiene la propria licenza. Nomi delle fonti e attribuzioni sono riportati come li hanno scritti gli autori.",
+  "credits.data": "Dati",
+  "credits.fonts": "Caratteri",
+  "credits.version": "Versione",
+  "credits.licence": "Licenza",
+  "credits.source": "Fonte",
+  "credits.attribution": "Attribuzione",
+  "credits.modified": "Modificato da DIORAMA",
+  "credits.citation": "Come citare",
+  "credits.loading": "Caricamento dei crediti dei dati…",
+  "credits.error": "Non è stato possibile caricare i crediti dei dati. I caratteri sono elencati qui sotto.",
+  "credits.retry": "Riprova",
+  "credits.close": "Chiudi",
+  "attribution.compact": "Dati: Cliopatria (CC BY 4.0), Natural Earth, Wikidata"
 }

@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import withCitation from './fixtures/sources-with-citation.json';
+import { creditEntries, INVENTORY, loadSources, parseSources, safeUrl } from './entries';
+
+/** Issue #14, AC-15: the credits view model. */
+
+const withoutCitation = {
+  ...withCitation,
+  records: withCitation.records.map(({ citation: _drop, ...r }: { citation?: string }) => r),
+};
+
+describe('credits (AC-15)', () => {
+  it('lists every dataset of sources.json with its licence link, attribution and modified note', () => {
+    const { datasets } = creditEntries(parseSources(withoutCitation));
+    expect(datasets.map((d) => d.id)).toEqual(['src:cliopatria', 'src:naturalearth', 'src:wikidata']);
+    const clio = datasets[0];
+    expect(clio.name).toBe('Cliopatria, Seshat Global History Databank');
+    expect(clio.licence).toEqual({ name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' });
+    expect(clio.url).toBe('https://github.com/Seshat-Global-History-Databank/cliopatria/tree/v0.2.2');
+    expect(clio.attribution).toContain('Creative Commons Attribution 4.0');
+    expect(clio.modified).toMatch(/simplified/);
+    expect(datasets[1].licence.name).toBe('Public domain');
+    expect(datasets[2].licence.name).toBe('CC0 1.0');
+  });
+
+  it('shows the citation when sources.json has one (#29) and none when it has not', () => {
+    const cited = creditEntries(parseSources(withCitation)).datasets;
+    expect(cited[0].citation).toBe('Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9');
+    expect(cited.slice(1).map((d) => d.citation)).toEqual([undefined, undefined]);
+    expect(creditEntries(parseSources(withoutCitation)).datasets.map((d) => d.citation)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('lists the shipped fonts and leaves planned entries out', () => {
+    const { fonts } = creditEntries([]);
+    expect(fonts.map((f) => f.name)).toEqual(['Cormorant Garamond', 'Inter']);
+    expect(fonts.every((f) => f.licence.name === 'SIL Open Font License 1.1' && f.licence.url)).toBe(true);
+    expect(fonts.map((f) => f.id)).not.toContain('font:noto-sans-glyphs');
+    expect(INVENTORY.fonts.some((f) => f.status === 'planned')).toBe(true);
+  });
+
+  it('shows an unknown licence by its ID without a link, and drops links that are not https', () => {
+    const [record] = parseSources(withoutCitation);
+    const [entry] = creditEntries([{ ...record, license: 'LicenseRef-Unknown', url: 'javascript:alert(1)' }]).datasets;
+    expect(entry.licence).toEqual({ name: 'LicenseRef-Unknown' });
+    expect(entry.url).toBeUndefined();
+    expect(safeUrl('http://example.org/')).toBeUndefined();
+    expect(safeUrl('https://example.org/x')).toBe('https://example.org/x');
+    expect(safeUrl(42)).toBeUndefined();
+  });
+
+  it('rejects a document that is not a Source document or has a record without a required field', () => {
+    expect(() => parseSources(null)).toThrow();
+    expect(() => parseSources({ kind: 'Media', records: [] })).toThrow(/not a Source document/);
+    const [record] = withoutCitation.records;
+    expect(() => parseSources({ kind: 'Source', records: [{ ...record, attribution: ' ' }] })).toThrow(/attribution/);
+  });
+
+  it('loadSources rejects on an HTTP error and parses a good response', async () => {
+    const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
+    await expect(loadSources('/x', reply(404, {}))).rejects.toThrow(/404/);
+    await expect(loadSources('/x', reply(200, withCitation))).resolves.toHaveLength(3);
+  });
+});

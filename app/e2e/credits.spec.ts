@@ -1,0 +1,136 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+import withCitation from '../src/credits/fixtures/sources-with-citation.json' with { type: 'json' };
+
+/** Issue #14, AC-15: the credits view and the map's compact attribution line. */
+
+type Lang = 'en' | 'it';
+const catalogues: Record<Lang, Record<string, string>> = { en, it };
+const SOURCES_URL = '**/data/sources.json';
+const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9';
+const DATASETS = ['Cliopatria, Seshat Global History Databank', 'Natural Earth 1:50m physical vectors (land, lakes, rivers)',
+  'Wikidata labels and sitelinks of the Cliopatria items'];
+const FONTS = ['Cormorant Garamond', 'Inter'];
+
+/** No serious or critical axe violation, with `target-size` (WCAG 2.2 SC 2.5.8) on, as in timeline.spec.ts. */
+async function expectNoSeriousA11yViolations(page: Page, include?: string) {
+  let builder = new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } });
+  if (include) builder = builder.include(include);
+  const { violations } = await builder.analyze();
+  const serious = violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+  expect(serious).toEqual([]);
+}
+
+function shot(page: Page, info: TestInfo, name: string) {
+  return page.screenshot({ path: `test-results/shots/credits-${name}-${info.project.name}.png` });
+}
+
+function serveSources(page: Page, doc: unknown) {
+  return page.route(SOURCES_URL, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(doc) }));
+}
+
+for (const lang of ['en', 'it'] as const) {
+  test(`opens from the top bar by keyboard and lists every dataset and font with its licence (${lang})`, async ({ page }, info) => {
+    const c = catalogues[lang];
+    await page.goto(`/#lang=${lang}`);
+    await expectNoSeriousA11yViolations(page, '.topbar');
+
+    const opener = page.getByRole('banner').getByRole('button', { name: c['credits.open'] });
+    await opener.focus();
+    await page.keyboard.press('Enter');
+
+    const dialog = page.getByRole('dialog', { name: c['credits.title'] });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: c['credits.data'], level: 3 })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: c['credits.fonts'], level: 3 })).toBeVisible();
+    for (const name of [...DATASETS, ...FONTS]) {
+      await expect(dialog.getByRole('heading', { name, level: 4 })).toBeVisible();
+    }
+    await expect(dialog.getByRole('heading', { level: 4 })).toHaveCount(DATASETS.length + FONTS.length);
+
+    // Every entry links to its licence and its source; every link is https and opens safely.
+    for (const id of ['src:cliopatria', 'src:naturalearth', 'src:wikidata', 'font:cormorant-garamond', 'font:inter']) {
+      await expect(dialog.getByTestId(`credit-${id}`).getByRole('link')).toHaveCount(2);
+    }
+    await expect(dialog.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+    for (const link of await dialog.getByRole('link').all()) {
+      await expect(link).toHaveAttribute('href', /^https:\/\//);
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      await expect(link).toHaveAttribute('target', '_blank');
+    }
+    // The fixture build notes its changes (design 3.4); there is no citation until #29.
+    await expect(dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-modified')).toContainText('simplified');
+    await expect(dialog.getByTestId('credit-citation')).toHaveCount(0);
+    // Source text is never translated and is marked as English (WCAG 3.1.2).
+    await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toHaveAttribute('lang', 'en');
+
+    await expectNoSeriousA11yViolations(page, '[data-testid="credits"]');
+    await shot(page, info, lang);
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
+  test(`shows the citation when sources.json has one (#29) (${lang})`, async ({ page }, info) => {
+    const c = catalogues[lang];
+    await serveSources(page, withCitation);
+    await page.goto(`/#lang=${lang}`);
+    await page.getByTestId('credits-open').click();
+    const dialog = page.getByRole('dialog', { name: c['credits.title'] });
+    const cited = dialog.getByTestId('credit-src:cliopatria');
+    await expect(cited.getByTestId('credit-citation')).toHaveText(CITATION);
+    await expect(cited.getByText(c['credits.citation'], { exact: true })).toBeVisible();
+    await expect(dialog.getByTestId('credit-citation')).toHaveCount(1);
+    await shot(page, info, `${lang}-citation`);
+
+    await dialog.getByRole('button', { name: c['credits.close'] }).click();
+    await expect(dialog).toBeHidden();
+  });
+}
+
+test('the compact attribution line names Cliopatria and opens the credits', async ({ page }, info) => {
+  await page.goto('/#lang=en');
+  const line = page.getByTestId('map-attribution');
+  await expect(line).toBeVisible();
+  await expect(line).toContainText('Cliopatria (CC BY 4.0)');
+  await expectNoSeriousA11yViolations(page, '[data-testid="map-attribution"]');
+  await shot(page, info, 'attribution-en');
+  await line.getByRole('button', { name: en['credits.open'] }).click();
+  await expect(page.getByRole('dialog', { name: en['credits.title'] })).toBeVisible();
+});
+
+test('source text renders as text, never as HTML', async ({ page }) => {
+  const markup = '<img src=x data-injected=1> <b>bold</b>';
+  const doc = { ...withCitation, records: withCitation.records.map((r) => ({ ...r, attribution: markup, citation: markup })) };
+  await serveSources(page, doc);
+  await page.goto('/#lang=en');
+  await page.getByTestId('credits-open').click();
+  const dialog = page.getByRole('dialog', { name: en['credits.title'] });
+  await expect(dialog.getByText(markup, { exact: true }).first()).toBeVisible();
+  await expect(dialog.locator('img, b, [data-injected]')).toHaveCount(0);
+});
+
+test('when sources.json cannot load, the fonts stay listed and Retry loads the data credits', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(SOURCES_URL, (route) => route.abort());
+  await page.goto('/#lang=it');
+  await page.getByTestId('credits-open').click();
+  const dialog = page.getByRole('dialog', { name: it['credits.title'] });
+
+  await expect(dialog.getByRole('alert')).toContainText(it['credits.error']);
+  await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: DATASETS[0], level: 4 })).toHaveCount(0);
+  await shot(page, info, 'it-load-failed');
+
+  await page.unrouteAll();
+  await dialog.getByRole('button', { name: it['credits.retry'] }).click();
+  await expect(dialog.getByRole('heading', { name: DATASETS[0], level: 4 })).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
