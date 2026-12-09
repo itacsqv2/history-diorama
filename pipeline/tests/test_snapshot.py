@@ -72,7 +72,7 @@ def test_archive_bytes_do_not_depend_on_file_times(tmp_path):
 
 
 def test_checksum_mismatch_deletes_the_file_and_is_not_retried(tmp_path):
-    with Loopback({"/snap": [(200, {}, b"not the locked bytes")]}) as server:
+    with Loopback({"/snap": [(200, {}, b"the lockeD bytes")]}) as server:
         lock = lock_for(f"{server.url}/snap", b"the locked bytes", {})
         with pytest.raises(FetchError, match="does not match the locked"):
             snapshot.fetch(lock, tmp_path, **NO_SLEEP)
@@ -102,6 +102,25 @@ def test_a_truncated_download_that_recovers_succeeds(tmp_path):
         got = download(f"{server.url}/snap", tmp_path / "snap", hashlib.sha256(body).hexdigest(), **NO_SLEEP)
         assert len(server.requests) == 2
     assert got["bytes"] == 10 and (tmp_path / "snap").read_bytes() == body
+
+
+def test_a_body_past_the_locked_size_is_aborted_and_not_retried(tmp_path):
+    # No Content-Length: the stream itself is cut off at the cap. With one over the cap: refused at once.
+    with Loopback({"/big": [(200, {}, b"x" * 50, None)], "/declared": [(200, {}, b"x" * 50)]}) as server:
+        with pytest.raises(FetchError, match="more than the locked 10 bytes"):
+            download(f"{server.url}/big", tmp_path / "big", max_bytes=10, **NO_SLEEP)
+        with pytest.raises(FetchError, match="Content-Length 50 is over the locked 10 bytes"):
+            download(f"{server.url}/declared", tmp_path / "declared", max_bytes=10, **NO_SLEEP)
+        assert len(server.requests) == 2
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_snapshot_download_is_capped_at_the_locked_size(tmp_path):
+    with Loopback({"/snap": [(200, {}, b"y" * 64)]}) as server:
+        lock = lock_for(f"{server.url}/snap", b"z" * 16, {})
+        with pytest.raises(FetchError, match="over the locked 16 bytes"):
+            snapshot.fetch(lock, tmp_path, **NO_SLEEP)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_an_unexpected_member_fails_extraction(tmp_path):

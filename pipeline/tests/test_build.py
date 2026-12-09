@@ -87,6 +87,22 @@ def test_a_failure_while_writing_keeps_the_old_output(tmp_path):
     assert_untouched(tmp_path, out)
 
 
+def test_a_build_removes_what_an_interrupted_run_left(tmp_path):
+    out = tmp_path / "data"
+    for leftover in (tmp_path / ".data.build", tmp_path / ".data.old"):
+        (leftover / "basemap").mkdir(parents=True)
+        (leftover / "basemap" / "land.geojson").write_text("stale", encoding="utf-8")
+    raw_root = tmp_path / "raw"
+    (raw_root / "snap.part" / "cliopatria").mkdir(parents=True)
+    (raw_root / "loose.part").write_text("stale", encoding="utf-8")
+    (raw_root / "kept").mkdir()
+    build.clean_leftovers(out, raw_root)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["raw"]
+    assert sorted(p.name for p in raw_root.iterdir()) == ["kept"]
+    assert build.main(["--fixtures", "--out", str(out)]) == 0
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["data", "raw"]
+
+
 def test_main_exits_1_with_the_cause(tmp_path, capsys):
     raw, lock = copy_fixtures(tmp_path)
     lock["sources"][0]["files"][0]["sha256"] = "0" * 64

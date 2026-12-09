@@ -30,7 +30,7 @@ python -m venv .venv
 .venv/bin/python -m pip install -r pipeline/requirements.txt       # macOS, Linux
 ```
 
-`npm run test:py` and the `data*` scripts run Python through `scripts/python.mjs`. It uses `.venv`, or the interpreter in `DIORAMA_PYTHON` when set. Before running anything it checks that the interpreter starts, is version 3.14, imports every pinned dependency, and that GDAL (bundled with pyogrio) has a writable PMTiles driver. If any check fails, it prints the setup steps above and exits 1, so `verify` stops. A Vitest test (`packages/schema/src/schema.test.ts`) proves the missing-interpreter case fails.
+`npm run test:py` and the `data*` scripts run Python through `scripts/python.mjs`. It uses `.venv`, or the interpreter in `DIORAMA_PYTHON` when set. Before running anything it checks that the interpreter starts, is version 3.14, imports every pinned dependency, finds every installed version equal to its pin in `pipeline/requirements.txt` (`pipeline/pins.py`), and that GDAL (bundled with pyogrio) has a writable PMTiles driver. If any check fails, it prints the setup steps above and exits 1, so `verify` stops. A Vitest test (`packages/schema/src/schema.test.ts`) proves the missing-interpreter case fails.
 
 Every Python test runs offline: `pipeline/tests/conftest.py` installs `pipeline/offline.py`, which makes DNS lookups and connects to any non-loopback host raise. Download and API tests use a server on 127.0.0.1 (`pipeline/tests/loopback.py`).
 

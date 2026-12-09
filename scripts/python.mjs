@@ -3,7 +3,8 @@
  * `test:py`, `data`, `data:fixtures` and `data:refresh` share it (TESTING.md, "Python").
  *
  * Before running, it checks that the interpreter starts, is the pinned version, imports every pinned
- * dependency, and that GDAL (through pyogrio) has the PMTiles driver. Any failure prints
+ * dependency at exactly the version in `pipeline/requirements.txt` (`pipeline/pins.py`), and that GDAL
+ * (through pyogrio) has the PMTiles driver. Any failure prints
  * `<label> FAILED`, the setup steps, and exits 1, so verify stops instead of skipping.
  * DIORAMA_PYTHON overrides the interpreter path.
  */
@@ -37,6 +38,8 @@ One-time setup, from the repository root (TESTING.md, "Python"):
   if (version.stdout.trim() !== pinned) return fail(`${python} is Python ${version.stdout.trim()}, the pinned version is ${pinned}`);
   const deps = run(['-c', IMPORTS]);
   if (deps.status !== 0) return fail(`dependencies missing in ${python}: ${deps.stderr.trim().split('\n').at(-1)}`);
+  const pins = run(['-m', 'pipeline.pins']);
+  if (pins.status !== 0) return fail(`installed packages differ from pipeline/requirements.txt:\n  ${pins.stderr.trim().split('\n').join('\n  ')}\nRerun the pip install line below.`);
   if (run(['-c', PMTILES]).status !== 0) return fail(`GDAL in ${python} has no writable PMTiles driver (pyogrio)`);
 
   const result = run(args, { stdio: 'inherit', env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' } });

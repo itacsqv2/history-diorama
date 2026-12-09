@@ -57,6 +57,18 @@ def sources_document(entries: list[dict]) -> dict:
     return doc
 
 
+def clean_leftovers(out: Path, raw_root: Path | None = None) -> None:
+    """Removes what an interrupted run leaves: `.<out>.build`, `.<out>.old`, and `<raw>/*.part`."""
+    for leftover in (out.with_name(f".{out.name}.build"), out.with_name(f".{out.name}.old")):
+        shutil.rmtree(leftover, ignore_errors=True)
+    if raw_root is not None and raw_root.is_dir():
+        for part in raw_root.glob("*.part"):
+            if part.is_dir():
+                shutil.rmtree(part, ignore_errors=True)
+            else:
+                part.unlink(missing_ok=True)
+
+
 def build(lock: dict, raw: Path, out: Path) -> list[Path]:
     """Builds from `raw` into `out`. Returns the written files, relative to `out`."""
     verify_files(raw, lock["sources"])
@@ -92,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     label = "data:fixtures" if args.fixtures else "data"
     try:
+        clean_leftovers(args.out, None if args.fixtures else args.raw)
         if args.fixtures:
             offline.install()
             lock, raw = read_fixtures_lock(args.lock or FIXTURES_LOCK), FIXTURES if args.lock is None else args.lock.parent

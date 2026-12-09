@@ -20,7 +20,7 @@ def fetch(lock: dict, cache: Path = CACHE, **download_options) -> Path:
     if dest.is_file() and dest.stat().st_size == snap["bytes"] and sha256_file(dest) == snap["sha256"]:
         return dest
     try:
-        download(snap["url"], dest, snap["sha256"], **download_options)
+        download(snap["url"], dest, snap["sha256"], max_bytes=snap["bytes"], **download_options)
     except NotFound as e:
         raise FetchError(f"snapshot {snap['id']} is not at {snap['url']} (HTTP 404). Publish it with "
                          f"`npm run data:refresh -- --publish`, or run `npm run data:refresh` for a new lock") from e

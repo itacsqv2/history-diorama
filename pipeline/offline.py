@@ -4,7 +4,16 @@
 loopback. Loopback stays open so tests can run local HTTP servers. The build installs the guard
 after the snapshot step; `pipeline/tests/conftest.py` installs it for every test.
 
-The guard covers Python sockets only. The build gives GDAL (pyogrio) local file paths only.
+Scope. The guard patches the `socket` module: `getaddrinfo`, `gethostbyname`, `gethostbyname_ex`,
+and `socket.connect`, `connect_ex` and `sendto` for IPv4 and IPv6. It does not cover:
+
+- reverse DNS (`gethostbyaddr`, `getnameinfo`), which reveals nothing but a lookup;
+- names bound before `install()` (`from socket import getaddrinfo` in a module imported earlier),
+  and sockets created through `_socket` directly;
+- native code: GDAL (pyogrio) and PROJ open their own connections. The build passes GDAL local
+  file paths only and never a `/vsicurl/` or URL path, and PROJ's network access is off by default.
+
+It is a tripwire for Python code that tries the network by mistake, not a sandbox.
 """
 
 import ipaddress
@@ -49,6 +58,7 @@ def install() -> None:
         "gethostbyname_ex": socket.gethostbyname_ex,
         "connect": socket.socket.connect,
         "connect_ex": socket.socket.connect_ex,
+        "sendto": socket.socket.sendto,
     }
     saved = _saved
 
@@ -79,11 +89,16 @@ def install() -> None:
         check(self, address)
         return saved["connect_ex"](self, address)
 
+    def sendto(self, data, *args):
+        check(self, args[-1])  # sendto(data, address) or sendto(data, flags, address)
+        return saved["sendto"](self, data, *args)
+
     socket.getaddrinfo = getaddrinfo
     socket.gethostbyname = gethostbyname
     socket.gethostbyname_ex = gethostbyname_ex
     socket.socket.connect = connect
     socket.socket.connect_ex = connect_ex
+    socket.socket.sendto = sendto
 
 
 def uninstall() -> None:
@@ -95,6 +110,7 @@ def uninstall() -> None:
     socket.gethostbyname_ex = _saved["gethostbyname_ex"]
     socket.socket.connect = _saved["connect"]
     socket.socket.connect_ex = _saved["connect_ex"]
+    socket.socket.sendto = _saved["sendto"]
     _saved = None
 
 

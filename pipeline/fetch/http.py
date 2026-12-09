@@ -19,6 +19,8 @@ from urllib.request import Request, urlopen
 USER_AGENT = "DIORAMA-data-refresh/1.0 (+https://github.com/itacsqv2/history-diorama)"
 DOWNLOAD_TRIES = 3
 CHUNK = 1 << 20
+# A server asking for a longer wait than this is treated as a failure, not waited out.
+MAX_RETRY_AFTER = 300.0
 
 
 class FetchError(Exception):
@@ -37,14 +39,19 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def download(url: str, dest: Path, sha256: str | None = None, *, tries: int = DOWNLOAD_TRIES,
-             sleep=time.sleep, timeout: float = 120) -> dict:
+class TooLarge(FetchError):
+    pass
+
+
+def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int | None = None,
+             tries: int = DOWNLOAD_TRIES, sleep=time.sleep, timeout: float = 120) -> dict:
     """Downloads `url` to `dest` through `dest.part` and returns `{"sha256", "bytes"}`.
 
     The file is renamed into place only when complete and, if `sha256` is given, matching. A network
     error or a short body is retried up to `tries` times. A 4xx answer fails at once; a 404 raises
     `NotFound`. A checksum mismatch deletes the file and is never retried: the bytes arrived intact
-    and are simply not the locked ones.
+    and are simply not the locked ones. With `max_bytes` (the locked size), a body that grows past it,
+    or a `Content-Length` above it, aborts at once and is not retried, so a wrong asset cannot fill the disk.
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
@@ -54,13 +61,20 @@ def download(url: str, dest: Path, sha256: str | None = None, *, tries: int = DO
             h, n = hashlib.sha256(), 0
             with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=timeout) as r, open(part, "wb") as fh:
                 expected = r.headers.get("Content-Length")
+                if max_bytes is not None and expected is not None and int(expected) > max_bytes:
+                    raise TooLarge(f"{url}: Content-Length {expected} is over the locked {max_bytes} bytes")
                 while chunk := r.read(CHUNK):
+                    n += len(chunk)
+                    if max_bytes is not None and n > max_bytes:
+                        raise TooLarge(f"{url}: more than the locked {max_bytes} bytes; download aborted")
                     h.update(chunk)
                     fh.write(chunk)
-                    n += len(chunk)
             if expected is not None and n != int(expected):
                 raise http.client.IncompleteRead(b"", int(expected) - n)
             break
+        except TooLarge:
+            part.unlink(missing_ok=True)
+            raise
         except HTTPError as e:
             part.unlink(missing_ok=True)
             if e.code == 404:
@@ -100,7 +114,8 @@ class PoliteClient:
     """JSON GETs for the Wikimedia APIs: one request at a time, `interval` seconds apart.
 
     On HTTP 429 or 503, or a `maxlag` error body, it waits for `Retry-After` when the server sends
-    one, else `5 * 2**(attempt-1)` seconds (5 to 80 s), and gives up after `tries` attempts.
+    one, else `5 * 2**(attempt-1)` seconds (5 to 80 s), and gives up after `tries` attempts. A
+    `Retry-After` above `MAX_RETRY_AFTER` (300 s) fails at once instead of stalling the refresh.
     """
 
     def __init__(self, *, interval: float = 1.0, tries: int = 5, timeout: float = 60,
@@ -150,6 +165,9 @@ class PoliteClient:
                 last = f"HTTP {e.code}"
             except (URLError, OSError, http.client.HTTPException, json.JSONDecodeError) as e:
                 last = f"{type(e).__name__}: {e}"
+            if delay > MAX_RETRY_AFTER:
+                raise FetchError(f"{full}: the server asks to retry after {delay:.0f} s, over the "
+                                 f"{MAX_RETRY_AFTER:.0f} s limit ({last}); try again later")
             if attempt == self.tries:
                 break
             self.sleep(delay)

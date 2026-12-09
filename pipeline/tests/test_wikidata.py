@@ -90,6 +90,24 @@ def test_retry_after_is_honoured_on_429_503_and_maxlag(monkeypatch):
     assert clock.waits == [7.0, 11.0, 13.0]
 
 
+def test_a_retry_after_over_300_seconds_fails_instead_of_waiting(monkeypatch):
+    clock = Clock()
+    with Loopback({"/w/api.php": [(429, {"Retry-After": "301"}, b"later"), (200, {}, entities_body(["Q1"]))]}) as server:
+        monkeypatch.setattr(wikidata, "API", f"{server.url}/w/api.php")
+        with pytest.raises(FetchError, match="retry after 301 s, over the 300 s limit"):
+            wikidata.fetch_entities(["Q1"], client(clock, interval=0))
+        assert len(server.requests) == 1
+    assert clock.waits == []
+
+
+def test_a_retry_after_of_exactly_300_seconds_is_waited_out(monkeypatch):
+    clock = Clock()
+    with Loopback({"/w/api.php": [(503, {"Retry-After": "300"}, b"busy"), (200, {}, entities_body(["Q1"]))]}) as server:
+        monkeypatch.setattr(wikidata, "API", f"{server.url}/w/api.php")
+        wikidata.fetch_entities(["Q1"], client(clock, interval=0))
+    assert clock.waits == [300.0]
+
+
 def test_without_retry_after_it_backs_off_and_gives_up_after_five_tries(monkeypatch):
     clock = Clock()
     with Loopback({"/w/api.php": [(503, {}, b"busy")]}) as server:

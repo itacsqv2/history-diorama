@@ -72,6 +72,11 @@ LICENSE_NAMES = {
     "LicenseRef-PublicDomain": "Public domain",
     "CC0-1.0": "CC0 1.0",
 }
+# Named in the notice only when a snapshot holds first-revision timestamps (`wikidata/first-revisions.json`
+# not empty). The 2026-12-09 snapshot holds none, so its notice has no such line.
+WIKIPEDIA_REVISIONS_ORIGIN = (
+    "wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's "
+    "MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)")
 RECORD_FIELDS = ("id", "title", "url", "license", "attribution", "modified", "retrieved", "version")
 
 
@@ -109,7 +114,7 @@ def snapshot_names(date: str) -> dict:
 
 
 def source_record(entry: dict) -> dict:
-    """The `Source` record part of a lock entry: everything except `files` and `licenseUrl`."""
+    """The `Source` record part of a lock entry: everything except `files`, `origins` and `licenseUrl`."""
     return {k: entry[k] for k in RECORD_FIELDS if k in entry}
 
 
@@ -208,6 +213,7 @@ def notice_text(entries: list[dict], title: str, intro: str = SNAPSHOT_INTRO) ->
             f"- Source: {e['url']}",
             f"- Attribution: {e['attribution']}",
             *([f"- Modified: {e['modified']}"] if e.get("modified") else []),
+            *(f"- Also from: {origin}" for origin in e.get("origins", [])),
             f"- Files: {_files_line(e['files'])}",
             "",
         ]

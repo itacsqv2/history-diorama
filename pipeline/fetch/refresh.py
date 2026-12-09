@@ -24,6 +24,7 @@ from .http import FetchError, PoliteClient, download, sha256_file
 from .sources import (
     CLIOPATRIA_FILE, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS, NOTICE_FILE, REPO,
     ROOT, SOURCES, LockError, check_sources, natural_earth_file, notice_text, read_geojson, snapshot_names, write_json,
+    WIKIPEDIA_REVISIONS_ORIGIN,
 )
 
 CACHE = ROOT / "data" / "cache"
@@ -117,17 +118,21 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
     canonical.write(raw / "wikidata" / "first-revisions.json", revisions)
     wd.append(file_entry(raw, "wikidata/first-revisions.json"))
 
+    wikidata_entry = source_entry("src:wikidata", retrieved, wd, version=f"wbgetentities snapshot {snapshot_id}")
+    if revisions:
+        # The timestamps come from each Wikipedia's API, not Wikidata; the notice says so.
+        wikidata_entry["origins"] = [WIKIPEDIA_REVISIONS_ORIGIN]
     return [
         source_entry("src:cliopatria", retrieved, clio),
         source_entry("src:naturalearth", retrieved, ne),
-        source_entry("src:wikidata", retrieved, wd, version=f"wbgetentities snapshot {snapshot_id}"),
+        wikidata_entry,
     ]
 
 
 def publish(cmd: list[str], snap: dict, check_dir: Path) -> None:
     """Creates the release, then downloads the asset back and compares its sha256."""
     subprocess.run(cmd, check=True)
-    download(snap["url"], check_dir / snap["asset"], snap["sha256"])
+    download(snap["url"], check_dir / snap["asset"], snap["sha256"], max_bytes=snap["bytes"])
 
 
 def main(argv: list[str] | None = None) -> int:

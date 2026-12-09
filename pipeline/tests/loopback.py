@@ -8,7 +8,8 @@ class Loopback:
     """`routes` maps a path (without query) to a list of answers, served in order; the last repeats.
 
     An answer is `(status, headers, body)`, or `(status, headers, body, declared_length)` to send a
-    `Content-Length` larger than the body and close early (a truncated download).
+    `Content-Length` larger than the body and close early (a truncated download). A `declared_length`
+    of None sends no `Content-Length` and ends the body by closing the connection.
     """
 
     def __init__(self, routes: dict):
@@ -30,7 +31,8 @@ class Loopback:
                 self.send_response(status)
                 for k, v in headers.items():
                     self.send_header(k, v)
-                self.send_header("Content-Length", str(length))
+                if length is not None:
+                    self.send_header("Content-Length", str(length))
                 self.end_headers()
                 self.wfile.write(body)
                 if length != len(body):

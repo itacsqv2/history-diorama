@@ -80,6 +80,28 @@ def test_a_missing_lock_names_the_refresh_command(tmp_path):
         read_lock(tmp_path / "absent.json")
 
 
+def test_the_notice_rebuilt_from_the_lock_is_the_archived_one(lock):
+    # The lock records the sha256 of LICENSES/ATTRIBUTION.md inside the published archive. Code changes to
+    # the notice must not change it for this snapshot, which has no first-revision timestamps.
+    import hashlib
+    from pipeline.fetch.sources import notice_text
+    text = notice_text(lock["sources"], f"Sources in {lock['snapshot']['id']}").encode("utf-8")
+    archived = next(f for f in lock["snapshot"]["files"] if f["path"] == "LICENSES/ATTRIBUTION.md")
+    assert hashlib.sha256(text).hexdigest() == archived["sha256"] and len(text) == archived["bytes"]
+    assert "Wikipedia" not in text.decode("utf-8")
+
+
+def test_the_notice_names_the_wikipedia_api_when_revisions_were_fetched(lock):
+    from pipeline.fetch.sources import WIKIPEDIA_REVISIONS_ORIGIN, notice_text
+    entries = copy.deepcopy(lock["sources"])
+    next(e for e in entries if e["id"] == "src:wikidata")["origins"] = [WIKIPEDIA_REVISIONS_ORIGIN]
+    text = notice_text(entries, "Sources")
+    assert "- Also from: wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, " \
+           "from each Wikipedia's MediaWiki API" in text
+    # `origins` stays out of the Source record.
+    assert validate_document({"schemaVersion": 1, "kind": "Source", "records": [source_record(e) for e in entries]}) == []
+
+
 def test_the_release_command_makes_a_prerelease_that_is_never_latest(lock, tmp_path):
     from pipeline.fetch.refresh import release_command
     names = snapshot_names("2026-12-09")

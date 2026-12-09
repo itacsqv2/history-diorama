@@ -2,6 +2,7 @@
 
 import socket
 import urllib.request
+from urllib.error import URLError
 
 import pytest
 
@@ -29,8 +30,19 @@ def test_a_raw_connect_to_an_external_address_is_blocked():
 
 
 def test_urllib_cannot_reach_an_external_url():
-    with pytest.raises(OSError):
+    # The guard, not a real network failure, must be the cause.
+    with pytest.raises(URLError) as e:
         urllib.request.urlopen("https://example.org/", timeout=5)
+    assert isinstance(e.value.reason, offline.NetworkBlocked)
+
+
+def test_udp_sendto_an_external_address_is_blocked():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s, pytest.raises(offline.NetworkBlocked):
+        s.sendto(b"x", ("8.8.8.8", 53))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s, pytest.raises(offline.NetworkBlocked):
+        s.sendto(b"x", 0, ("8.8.8.8", 53))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        assert s.sendto(b"x", ("127.0.0.1", 9)) == 1
 
 
 def test_loopback_stays_open():
