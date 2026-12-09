@@ -6,6 +6,7 @@ import type { Lang } from '../state/lang';
 import { borderNotice } from './failures';
 import { useCanvasTitle, useMapInstance } from './useMapInstance';
 import { usePolities } from './usePolities';
+import { usePolitySelection } from './selection';
 
 export interface MapViewProps {
   /** The timeline date (astronomical decimal year). */
@@ -21,13 +22,15 @@ export interface MapViewProps {
  * The MapLibre map, loaded in its own chunk by `MapArea` (design 3.9, "Initial JS"). Each map feature
  * is one hook on the loaded map. `usePolities` draws the polities and crosses era boundaries (#11,
  * `crossing.ts`) and reports borders that failed to load, which the notice tells the reader about with
- * Retry (#12, `failures.ts`); selection (#13) and the URL view state (#15) each add one line below.
+ * Retry (#12, `failures.ts`); `usePolitySelection` selects a polity and outlines it (#13, `selection.ts`).
+ * The URL view state (#15) adds one line below.
  */
 export default function MapView({ t, span, lang, title }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useMapInstance(container, title);
   useCanvasTitle(map, title);
   const borders = usePolities(map, t, span, lang);
+  usePolitySelection(map, t);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);
