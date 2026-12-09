@@ -10,7 +10,7 @@ It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a m
 
 ## Status
 
-DIORAMA is under active development and **is not yet published**. Nothing is deployed and no hosted service is in use.
+DIORAMA is under active development and **is not yet published**. Nothing is deployed and nothing is published.
 
 | Milestone | Scope | State |
 |---|---|---|
@@ -44,7 +44,7 @@ DIORAMA uses real, licensed datasets and never invents borders, coordinates, eve
 |---|---|---|
 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Historical polities and borders, 3400 BCE to 2024 CE | CC BY 4.0 |
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Modern basemap | Public domain |
-| [Wikidata](https://www.wikidata.org/) | Names and labels in many languages, events | CC0 |
+| [Wikidata](https://www.wikidata.org/) | Names and labels in many languages (events are planned) | CC0 |
 
 Cliopatria is described in Bennett et al. (2025), *Scientific Data* 12, 247, <https://doi.org/10.1038/s41597-025-04516-9>.
 
@@ -52,7 +52,7 @@ Raw data is published as a versioned, checksummed snapshot (a GitHub release tag
 
 ## How it is built
 
-- A **static site**, with no operating backend: React, TypeScript, Vite and MapLibre GL JS (globe and flat map), PMTiles for vector tiles, D3 scales for the timeline.
+- A **static site**, with no operating backend. Today it uses React, TypeScript, Vite and D3 scales for the timeline. The map is designed around MapLibre GL JS (globe and flat map) and PMTiles vector tiles, which arrive with the map in M1.
 - A **spatiotemporal engine** independent of the UI, with its own tests: time and area intersection, spatial index, ranking, clustering, density limits, progressive disclosure, caching.
 - A **time model** that does not use JavaScript `Date`: one astronomical year as a float, with stated precision, valid from the Big Bang to today, with BCE/CE and geological units formatted per language.
 - A **repeatable data pipeline** in Python: fetch, normalise, validate, deduplicate, georeference, publish.

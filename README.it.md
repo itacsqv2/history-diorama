@@ -10,7 +10,7 @@ DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo c
 
 ## Stato
 
-DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Nulla è online e non si usa alcun servizio a pagamento.
+DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Nulla è online e nulla è pubblicato.
 
 | Milestone | Contenuto | Stato |
 |---|---|---|
@@ -44,7 +44,7 @@ DIORAMA usa dataset reali e con licenza, e non inventa mai confini, coordinate, 
 |---|---|---|
 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Stati storici e confini, dal 3400 a.C. al 2024 d.C. | CC BY 4.0 |
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Mappa di base moderna | Pubblico dominio |
-| [Wikidata](https://www.wikidata.org/) | Nomi ed etichette in molte lingue, eventi | CC0 |
+| [Wikidata](https://www.wikidata.org/) | Nomi ed etichette in molte lingue (gli eventi sono previsti) | CC0 |
 
 Cliopatria è descritto in Bennett et al. (2025), *Scientific Data* 12, 247, <https://doi.org/10.1038/s41597-025-04516-9>.
 
@@ -52,7 +52,7 @@ I dati grezzi sono pubblicati come snapshot versionato e con checksum (una relea
 
 ## Come è costruito
 
-- Un **sito statico**, senza backend operativo: React, TypeScript, Vite e MapLibre GL JS (globo e mappa piana), PMTiles per i tile vettoriali, scale D3 per la timeline.
+- Un **sito statico**, senza backend operativo. Oggi usa React, TypeScript, Vite e scale D3 per la timeline. La mappa è progettata attorno a MapLibre GL JS (globo e mappa piana) e ai tile vettoriali PMTiles, che arrivano con la mappa in M1.
 - Un **motore spazio-temporale** indipendente dall'interfaccia e con test propri: intersezione di tempo e area, indice spaziale, ranking, clustering, limiti di densità, dettaglio progressivo, cache.
 - Un **modello del tempo** che non usa `Date` di JavaScript: un anno astronomico come numero in virgola mobile, con precisione dichiarata, valido dal Big Bang a oggi, con formattazione a.C./d.C. e geologica per lingua.
 - Una **pipeline dati ripetibile** in Python: acquisizione, normalizzazione, validazione, deduplicazione, georeferenziazione, pubblicazione.
