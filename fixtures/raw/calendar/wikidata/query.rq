@@ -1,0 +1,6 @@
+SELECT ?item ?statement ?rank ?simple ?time ?precision ?calendar WHERE {
+  VALUES (?item ?p ?psv ?ps) { (wd:Q4549898 p:P585 psv:P585 ps:P585) (wd:Q193515 p:P585 psv:P585 ps:P585) (wd:Q1048 p:P569 psv:P569 ps:P569) }
+  ?item ?p ?statement .
+  ?statement wikibase:rank ?rank ; ?ps ?simple ; ?psv ?node .
+  ?node wikibase:timeValue ?time ; wikibase:timePrecision ?precision ; wikibase:timeCalendarModel ?calendar .
+} ORDER BY ?item ?statement

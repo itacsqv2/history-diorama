@@ -136,12 +136,29 @@ Days, hours, minutes and seconds all store as one day.
 
 **Calendars.** The conversion rule is set per source and fetch path, never by a cut-off year:
 
-- Wikidata query service results: the spike evidence suggests `timeValue` is already proleptic Gregorian (Meiō earthquake 1498: Wikidata 29 Sep, NOAA 20 Sep, a 9-day gap). This is verified by fixtures before the converter is written. If confirmed, no conversion is applied, and the calendar-model flag is fetched only for display ("Julian in the source").
-- The Wikidata JSON dump keeps raw values in their own calendar and writes 100 BCE as `-0100`. If the dump is used, it gets its own conversion, Julian to Gregorian by the calendar-model flag, and its own BCE rule.
-- NOAA: the calendar is checked against three documented events before use.
-- Cross-source matching tolerates the Julian–Gregorian gap for that year (10 days in 1582, 11 from 1700, 12 from 1800, 13 from 1900), plus 1 day.
+| Source | Fetch path | Calendar-model flag | Rule | `calendarNote` |
+|---|---|---|---|---|
+| Wikidata | Query service (`timeValue`) | Gregorian (Q1985727) | Already proleptic Gregorian, XSD 1.1 years (1 BCE = `0000`, 100 BCE = `-0099`): use as written | none |
+| Wikidata | Query service (`timeValue`) | Julian (Q1985786) | Already converted by the service: use as written. The flag names the calendar of the original entry | `julian` |
+| Wikidata | JSON (`wbgetentities`, `wbgetclaims`, `Special:EntityData`, the dump) | Gregorian | No year 0 (100 BCE = `-0100`): a negative year Y becomes Y + 1 | none |
+| Wikidata | JSON | Julian | As above, then Julian to Gregorian when the precision is a day. A coarser value is kept as written | `julian` |
+| NOAA NCEI significant earthquakes | HazEL API `year`, `month`, `day` | none | Kept as given, never converted. Before 1923, `uncertainty` grows by that year's gap | `unstated` |
 
-Fixtures: the Meiō earthquake, a British date between 1700 and 1752, and 100 BCE through every fetch path.
+`pipeline/calendar.py` implements these rules. `calendarNote` is a stable key that the app translates ("Julian in the source", "calendar not stated in the source"). `uncertainty` is in years.
+
+Evidence (issue #5), fetched on 2026-12-09 and committed raw in `fixtures/raw/calendar/` with `calendar.lock.json` (source URL, request, retrieval date, licence, sha256). `pipeline/tests/test_calendar.py` proves each line on those files:
+
+- **Meiō earthquake, [Q4549898](https://www.wikidata.org/wiki/Q4549898) P585.** JSON: `+1498-09-20`, Julian. Query service: `1498-09-29`, flag still Julian. The service converts, so the spike's 9-day gap with NOAA is the calendar gap.
+- **Acts of Union 1707, [Q193515](https://www.wikidata.org/wiki/Q193515) P585**, the British date. JSON holds two statements: `+1707-05-01` Julian and `+1707-05-12` Gregorian. The query service returns `1707-05-12` for both. The JSON rule gives 12 May 1707 for both.
+- **Julius Caesar's birth, [Q1048](https://www.wikidata.org/wiki/Q1048) P569, 100 BCE.** JSON `-0100-07-13` (Julian, day) reads `-0099-07-11` in the query service, two days earlier. Year-precision `-0100` reads `-0099` with either flag. Both paths give astronomical year -99 for every statement.
+- All 7 statements of the three items give the same date, precision and flag through both paths. `wbgetclaims` returned the same claims as `wbgetentities` at fetch time.
+- The [Wikibase RDF format](https://www.mediawiki.org/wiki/Wikibase/Indexing/RDF_Dump_Format) documents this: the simple value is converted to proleptic Gregorian "if the value can be converted", 1 BCE is `+0000` in RDF and `-0001` in JSON, and "the calendar model is the original values calendar model".
+- **Unverified:** whether the query service converts a Julian value coarser than a day. Q1048's month-precision `-0100-07-12` reads `-0099-07-01`, which cannot tell. So the JSON rule keeps coarse Julian values as written.
+- **NOAA.** The [HazEL API](https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=1692&maxYear=1692) gives Meiō (ids 653, 7383) as 1498-09-20, Dover Straits (id 771) as 1580-04-06 and Port Royal, Jamaica (id 1126) as 1692-06-07. All three are the Julian dates of the original records. Port Royal falls after 1582, so NOAA follows no cut-off year. NOAA's [metadata record G012153](https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc.mgg.hazards:G012153/xml) says events "can also be listed twice when the dates are recorded in different sources according to the Julian or the Gregorian calendars". Each NOAA date is in its source's calendar, and NOAA does not say which.
+- **NOAA decision (issue #5).** Keep the date, mark it `unstated`, and widen `uncertainty` by the year's gap before 1923, the year of the last national switch (Greece). That year bounds the uncertainty only; it never selects a conversion. NOAA asks to be cited as "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K [access date]". The NCEI pages checked state no licence.
+- **Unverified:** NOAA's convention for BCE years. `from_noaa` rejects years before 1 CE until it is checked.
+
+**Matching.** Cross-source matching of two day-precision dates tolerates that year's Julian–Gregorian gap plus 1 day (10 days in 1582, 11 from 1700, 12 from 1800, 13 from 1900). Meiō matches: 9 days apart, tolerance 10. When a NOAA event matches a Wikidata event, the Wikidata date wins and NOAA stays a supporting source.
 
 ### 3.3 Data model and identifiers
 
