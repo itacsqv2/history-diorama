@@ -4,7 +4,11 @@
  * must stay under 450 KB. That is every `<script src>` and `<link rel="modulepreload">` in the built
  * `index.html`. Chunks loaded later through `import()`, such as MapLibre's, do not count.
  *
- * Usage: node scripts/check-initial-js.mjs [dist]   (default app/dist). Exits 1 over budget.
+ * It also fails when map code reaches those files (issue #13): MapLibre, the style and the palette
+ * belong in the lazy `MapView` chunk. `MAP_MARKERS` are strings only that code contains;
+ * `app/test/initial-js.test.ts` checks that they are still there.
+ *
+ * Usage: node scripts/check-initial-js.mjs [dist]   (default app/dist). Exits 1 over budget or on a leak.
  */
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,6 +16,18 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 export const BUDGET_BYTES = 450_000;
+
+/** Strings found only in map code: a style layer ID, the label font, the first palette tone, MapLibre itself. */
+export const MAP_MARKERS = ['polity-fill', 'Inter SemiBold', '#c9a27e', 'maplibregl'];
+
+/** `[{ url, marker }]` for each map marker in a JS file that `index.html` loads up front. */
+export function mapLeaks(dist) {
+  const html = readFileSync(join(dist, 'index.html'), 'utf-8');
+  return initialScripts(html).flatMap((url) => {
+    const text = readFileSync(join(dist, url.replace(/^\//, '')), 'utf-8');
+    return MAP_MARKERS.filter((m) => text.includes(m)).map((marker) => ({ url, marker }));
+  });
+}
 
 /** Paths, relative to the site root, of the JS files `html` loads up front. */
 export function initialScripts(html) {
@@ -41,6 +57,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { files, total } = measure(dist);
   for (const f of files) console.log(`  ${f.url}: ${(f.gzip / 1000).toFixed(1)} KB gzip`);
   const line = `initial JS: ${(total / 1000).toFixed(1)} KB gzip of ${BUDGET_BYTES / 1000} KB budget (design 3.9)`;
+  const leaks = mapLeaks(dist);
+  for (const l of leaks) console.error(`${l.url} contains map code ("${l.marker}"): it belongs in the lazy MapView chunk`);
+  if (leaks.length > 0) process.exit(1);
   if (total > BUDGET_BYTES) {
     console.error(`${line}: OVER BUDGET`);
     process.exit(1);
