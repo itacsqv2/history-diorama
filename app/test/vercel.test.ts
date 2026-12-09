@@ -64,18 +64,39 @@ describe('vercel.json', () => {
 describe('.vercelignore', () => {
   // Hobby caps one CLI upload at 100 MB in total; spike/ alone is about 101 MB.
   const path = new URL('../../.vercelignore', import.meta.url);
-  const lines = () => readFileSync(path, 'utf8').split(/\r?\n/).map((l) => l.trim());
+  const patterns = () =>
+    readFileSync(path, 'utf8')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
+  /** Unanchored on purpose: they match at any depth, and no build input lives in such a folder. */
+  const ANY_DEPTH = ['node_modules/', 'dist/', 'fixtures/'];
+  /** Build inputs, and the directories the app imports from. */
+  const BUILD_INPUTS = ['package.json', 'package-lock.json', '.nvmrc', 'tsconfig.json', 'app/', 'app/src/', 'app/public/', 'packages/', 'packages/time/src/'];
 
-  it('exists and keeps spike, raw data, test output and research out of the upload', () => {
+  it('exists and keeps spike, raw data, test output and research out of the upload, anchored at the root', () => {
     expect(existsSync(path)).toBe(true);
-    for (const entry of ['spike/', 'data/raw/', 'data/cache/', 'test-results/', 'playwright-report/', 'docs/research/', '.venv/', 'fixtures/']) {
-      expect(lines(), entry).toContain(entry);
+    for (const entry of ['/spike/', '/data/raw/', '/data/cache/', '/test-results/', '/playwright-report/', '/docs/research/', '/.venv/']) {
+      expect(patterns(), entry).toContain(entry);
     }
   });
 
-  it('keeps every build input', () => {
-    for (const entry of lines().filter((l) => l && !l.startsWith('#'))) {
-      expect(entry, entry).not.toMatch(/^\/?(app|packages|package(-lock)?\.json|tsconfig|\.nvmrc)/);
+  it('anchors every pattern except the ones meant for any depth', () => {
+    for (const p of patterns()) {
+      if (!ANY_DEPTH.includes(p)) expect(p, p).toMatch(/^\//);
+    }
+    for (const p of ANY_DEPTH) expect(patterns(), p).toContain(p);
+  });
+
+  it('matches no build input at the root or inside app/ and packages/', () => {
+    for (const p of patterns()) {
+      const name = p.replace(/^\//, '');
+      for (const input of BUILD_INPUTS) {
+        const segments = input.split('/').filter(Boolean).map((s, i, all) => (i < all.length - 1 || input.endsWith('/') ? `${s}/` : s));
+        // An anchored pattern matches only from the root; an unanchored one matches any path segment.
+        const hit = p.startsWith('/') ? input.startsWith(name) : segments.includes(name);
+        expect(hit, `${p} vs ${input}`).toBe(false);
+      }
     }
   });
 });
