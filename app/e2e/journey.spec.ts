@@ -204,15 +204,19 @@ test.describe('perf, information only (design 3.9)', () => {
         await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 10e6 / 8, uploadThroughput: 10e6 / 8 });
       }
       await page.addInitScript(() => {
-        const w = window as unknown as { __firstMap?: number; __map?: { getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; loaded(): boolean } };
-        const poll = () => {
+        type M = { getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; on(t: string, f: () => void): void };
+        const w = window as unknown as { __firstMap?: number; __map?: M };
+        // The first idle with a polity archive shown (app/src/map/crossing.ts). Prefetch starts in the
+        // same event, after this listener, so it never counts here (design 3.9, "Critical data").
+        const watch = () => {
           const map = w.__map;
-          // The first archive shown: it swaps in only once its source has loaded (app/src/map/crossing.ts).
-          const shown = map?.getStyle().layers.some((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
-          if (map && shown && map.loaded()) w.__firstMap = performance.now();
-          else requestAnimationFrame(poll);
+          if (!map) return requestAnimationFrame(watch);
+          map.on('idle', () => {
+            const shown = map.getStyle().layers.some((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+            if (shown && w.__firstMap === undefined) w.__firstMap = performance.now();
+          });
         };
-        requestAnimationFrame(poll);
+        requestAnimationFrame(watch);
       });
       await page.goto('/#lang=en');
       await page.waitForFunction(() => (window as unknown as { __firstMap?: number }).__firstMap !== undefined, null, { timeout: 60_000 });

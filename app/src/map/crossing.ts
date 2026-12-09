@@ -292,8 +292,9 @@ export class EraCrossing {
     this.prune();
   };
 
+  /** The first idle with an archive shown is the first map (design 3.9): prefetch may start after it. */
   private readonly onIdle = (): void => {
-    if (this.idleSeen) return;
+    if (this.idleSeen || !this.shownSlot()) return;
     this.idleSeen = true;
     this.prune();
   };
