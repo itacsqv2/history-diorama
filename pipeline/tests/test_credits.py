@@ -25,7 +25,8 @@ APP_SRC = ROOT / "app" / "src"
 APP_PUBLIC = ROOT / "app" / "public"
 NODE_MODULES = ROOT / "node_modules"
 FONT_SUFFIXES = {".woff", ".woff2", ".ttf", ".otf", ".pbf"}
-FONTSOURCE_IMPORT = re.compile(r"""['"](@fontsource/[a-z0-9-]+)/([A-Za-z0-9._-]+\.css)['"]""")
+# `@fontsource/<pkg>`, `@fontsource-variable/<pkg>`, bare (its `index.css`) or with a CSS file.
+FONTSOURCE_IMPORT = re.compile(r"""['"](@fontsource(?:-variable)?/[a-z0-9-]+)(?:/([A-Za-z0-9._-]+\.css))?['"]""")
 CSS_URL = re.compile(r"url\(\s*['\"]?\./files/([^'\")]+)['\"]?\s*\)")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -54,7 +55,7 @@ def imported_font_css(src: Path = APP_SRC) -> dict[str, set[str]]:
     for path in src.rglob("*"):
         if path.suffix in {".ts", ".tsx", ".css"} and path.is_file():
             for package, css in FONTSOURCE_IMPORT.findall(path.read_text(encoding="utf-8")):
-                found.setdefault(package, set()).add(css)
+                found.setdefault(package, set()).add(css or "index.css")
     return found
 
 
@@ -125,6 +126,16 @@ def test_every_imported_font_and_font_file_has_a_shipped_entry():
     imports = imported_font_css()
     assert imports, "no @fontsource import found: the scan is broken"
     assert uncovered_fonts(imports, font_files_in_app(), load_inventory()) == []
+
+
+def test_the_scan_finds_bare_and_variable_fontsource_imports(tmp_path):
+    (tmp_path / "a.ts").write_text("import '@fontsource/roboto';\nimport '@fontsource-variable/inter/wght.css';\n",
+                                   encoding="utf-8")
+    (tmp_path / "b.css").write_text("@import '@fontsource/inter/400.css';\n", encoding="utf-8")
+    assert imported_font_css(tmp_path) == {
+        "@fontsource/roboto": {"index.css"}, "@fontsource-variable/inter": {"wght.css"}, "@fontsource/inter": {"400.css"}}
+    assert uncovered_fonts(imported_font_css(tmp_path), [], load_inventory()) == [
+        "@fontsource-variable/inter", "@fontsource/roboto"]
 
 
 def test_an_unlisted_font_is_reported():

@@ -1,8 +1,10 @@
+import { readdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import withCitation from '../src/credits/fixtures/sources-with-citation.json' with { type: 'json' };
+import inventory from '../src/credits/inventory.json' with { type: 'json' };
 
 /** Issue #14, AC-15: the credits view and the map's compact attribution line. */
 
@@ -62,9 +64,13 @@ for (const lang of ['en', 'it'] as const) {
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       await expect(link).toHaveAttribute('target', '_blank');
     }
-    // The fixture build notes its changes (design 3.4); there is no citation until #29.
+    // The fixture build notes its changes (design 3.4). Cliopatria's citation arrives with #29/#30, so
+    // this holds before and after: no citation, or exactly the checked one. No other source has one.
     await expect(dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-modified')).toContainText('simplified');
-    await expect(dialog.getByTestId('credit-citation')).toHaveCount(0);
+    await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-citation')).toHaveCount(0);
+    await expect(dialog.getByTestId('credit-src:wikidata').getByTestId('credit-citation')).toHaveCount(0);
+    const clioCitation = dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-citation');
+    if ((await clioCitation.count()) > 0) await expect(clioCitation).toHaveText(CITATION);
     // Source text is never translated and is marked as English (WCAG 3.1.2).
     await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toHaveAttribute('lang', 'en');
 
@@ -133,4 +139,48 @@ test('when sources.json cannot load, the fonts stay listed and Retry loads the d
   await expect(dialog.getByRole('heading', { name: DATASETS[0], level: 4 })).toBeVisible();
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('reopening the credits after a failed load starts again from loading', async ({ page }) => {
+  await page.route(SOURCES_URL, (route) => route.abort());
+  await page.goto('/#lang=en');
+  const opener = page.getByTestId('credits-open');
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: en['credits.title'] });
+  await expect(dialog.getByRole('alert')).toContainText(en['credits.error']);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  // Hold the next request, so the state between reopening and the answer is observable.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.unrouteAll();
+  await page.route(SOURCES_URL, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await opener.click();
+  await expect(dialog.getByRole('status')).toHaveText(en['credits.loading']);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  release();
+  await expect(dialog.getByRole('heading', { name: DATASETS[0], level: 4 })).toBeVisible();
+  await expect(dialog.getByRole('status')).toHaveCount(0);
+});
+
+/** Glob on a file name, `*` matching any run of characters (inventory font patterns). */
+function matchesName(name: string, pattern: string): boolean {
+  const re = new RegExp(`^${pattern.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+  return re.test(name);
+}
+
+test('every font file in the build matches a shipped font of the inventory (AC-15)', async () => {
+  const info = test.info();
+  test.skip(info.project.name !== 'desktop', 'checks the build output once');
+  const patterns = inventory.fonts.filter((f) => f.status === 'shipped').flatMap((f) => f.files);
+  expect(matchesName('inter-latin-400-normal-AbC123.woff2', 'inter-*.woff2')).toBe(true);
+  expect(matchesName('roboto-latin-400-normal-AbC123.woff2', 'inter-*.woff2')).toBe(false);
+  // Playwright's web server built app/dist before the tests started (playwright.config.ts).
+  const fonts = readdirSync('app/dist/assets').filter((f) => /\.(woff2?|ttf|otf)$/.test(f));
+  expect(fonts.length).toBeGreaterThan(0);
+  expect(fonts.filter((f) => !patterns.some((p) => matchesName(f, p)))).toEqual([]);
 });

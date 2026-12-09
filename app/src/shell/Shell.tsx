@@ -1,10 +1,12 @@
-import { useId, useState } from 'react';
-import { Credits } from '../credits/Credits';
+import { lazy, Suspense, useId, useState } from 'react';
 import { MapAttribution } from '../credits/MapAttribution';
 import { useI18n } from '../i18n/I18n';
 import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
 import { LanguageSwitch } from './LanguageSwitch';
+
+/** The credits view and its inventory load only when someone opens it. */
+const Credits = lazy(() => import('../credits/Credits'));
 
 /**
  * The page frame (design 2, 3.8): a full-screen map area, a floating top bar, the side panel
@@ -58,7 +60,7 @@ export function Shell() {
         <Timeline {...time} />
       </section>
 
-      <Credits open={creditsOpen} onClose={() => setCreditsOpen(false)} />
+      <Suspense fallback={null}>{creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}</Suspense>
     </div>
   );
 }
