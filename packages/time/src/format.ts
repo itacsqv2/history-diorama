@@ -41,14 +41,25 @@ const DEEP_THRESHOLD = 1e4;
 
 /** True when a value is shown in "years ago" form rather than as a calendar year. */
 export function isDeepTime(year: Year, precisionYears: number): boolean {
-  return roundTo(PRESENT - year, precisionYears) >= DEEP_THRESHOLD;
+  const age = PRESENT - year;
+  return age >= DEEP_THRESHOLD || roundTo(age, precisionYears) >= DEEP_THRESHOLD;
+}
+
+/**
+ * Age rounded to its precision, but never to zero: when the precision is coarser than the age,
+ * round to the age's own order of magnitude instead (400,000 years at 1 Ma precision stays 400,000).
+ */
+function ageStep(age: number, precisionYears: number): number {
+  return age > 0 ? Math.min(precisionYears, 10 ** Math.floor(Math.log10(age))) : precisionYears;
 }
 
 /** A date written no more precisely than its source (AC-8, AC-34). */
 export function format(year: Year, precisionYears: number, lang: Lang): string {
   const w = WORDS[lang];
   if (isDeepTime(year, precisionYears)) {
-    return magnitude(roundTo(PRESENT - year, precisionYears), precisionYears, lang, w.billion, w.million, w.thousand);
+    const age = PRESENT - year;
+    const step = ageStep(age, precisionYears);
+    return magnitude(roundTo(age, step), step, precisionYears, lang, w.billion, w.million, w.thousand);
   }
   // A coarse deep-time precision on a recent value is written as its millennium.
   if (precisionYears > PRECISION.millennium) precisionYears = PRECISION.millennium;
@@ -85,7 +96,7 @@ export function precisionNote(precisionYears: number, lang: Lang): string | null
   if (precisionYears === PRECISION.decade) return w.only(w.units.decade);
   if (precisionYears === PRECISION.century) return w.only(w.units.century);
   if (precisionYears === PRECISION.millennium) return w.only(w.units.millennium);
-  return w.within(magnitude(precisionYears, precisionYears, lang, w.spanBillion, w.spanMillion, w.spanThousand));
+  return w.within(magnitude(precisionYears, precisionYears, precisionYears, lang, w.spanBillion, w.spanMillion, w.spanThousand));
 }
 
 /** 44 BCE / 44 a.C., 79 CE / 79 d.C., 1500. Never grouped: "1500", not "1.500". */
@@ -97,19 +108,24 @@ export function yearLabel(y: number, lang: Lang): string {
 }
 
 /**
- * `years` must already be rounded to the precision. The unit is chosen from the rounded value,
- * so 999,950 at 100 ka precision reads "1 million", and the decimals never exceed the precision.
+ * `years` must already be rounded to `step`. The unit comes from the larger of the value and its precision,
+ * so 999,950 at 100 ka reads "1 million" and 400,000 at 1 Ma reads "0.4 million": the unit itself
+ * shows how coarse the date is. Decimals never exceed the precision, and are capped at 1 for
+ * thousand and million and 2 for billion so that year-precise deep dates stay readable.
  */
 function magnitude(
   years: number,
+  step: number,
   precisionYears: number,
   lang: Lang,
   billion: readonly string[],
   million: readonly string[],
   thousand: readonly string[],
 ): string {
-  const [unit, words] = years >= 1e9 ? [1e9, billion] : years >= 1e6 ? [1e6, million] : [1e3, thousand];
-  const digits = Math.min(3, Math.max(0, Math.ceil(Math.log10(unit / Math.max(precisionYears, 1)) - 1e-9)));
+  const scale = Math.max(years, precisionYears);
+  const [unit, words] = scale >= 1e9 ? [1e9, billion] : scale >= 1e6 ? [1e6, million] : [1e3, thousand];
+  const cap = unit === 1e9 ? 2 : 1;
+  const digits = Math.min(cap, Math.max(0, Math.ceil(Math.log10(unit / Math.max(step, 1)) - 1e-9)));
   const text = new Intl.NumberFormat(lang, { maximumFractionDigits: digits }).format(years / unit);
   return `${text} ${text === '1' ? words[0] : words[1]}`;
 }
