@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { build, type Rolldown } from 'vite';
+import { build } from 'vite';
 import { describe, expect, it } from 'vitest';
 import thirdPartyLicences, {
   bundledFiles,
@@ -14,6 +14,7 @@ import thirdPartyLicences, {
   readEntries,
   readInventory,
   render,
+  unknownScriptAssets,
   type Entry,
   type Software,
 } from '../../scripts/third-party-licences.mjs';
@@ -69,7 +70,8 @@ describe('third-party licences: what the build ships', () => {
     const dirs = found.map((f) => f.dir);
     expect(dirs).toEqual(expect.arrayContaining([`${NM}/maplibre-gl`, `${NM}/earcut`, `${NM}/vite`]));
     const version = JSON.parse(readFileSync(`${NM}/maplibre-gl/package.json`, 'utf-8')).version;
-    expect(found.find((f) => f.dir === `${NM}/earcut`)?.inside).toEqual(new Set([`maplibre-gl ${version}`]));
+    const range = JSON.parse(readFileSync(`${NM}/maplibre-gl/package.json`, 'utf-8')).dependencies.earcut;
+    expect(found.find((f) => f.dir === `${NM}/earcut`)?.inside).toEqual(new Set([`maplibre-gl ${version} (declares ${range})`]));
   });
 
   it('fails on a virtual module it cannot map to a package', () => {
@@ -123,7 +125,7 @@ describe('third-party licences: checks', () => {
     expect(missingFrom(text, [e])).toEqual([]);
   });
 
-  it('reports a package missing from the written file, or listed without its text or NOTICE', () => {
+  it('the self-check of render reports an entry missing from the text, or listed without its text or NOTICE', () => {
     const a = entry({ name: 'a', text: 'A licence' });
     const b = entry({ name: 'b', text: 'B licence', notices: ['B notice'] });
     expect(missingFrom(render([a, b]), [a, b])).toEqual([]);
@@ -132,6 +134,37 @@ describe('third-party licences: checks', () => {
     expect(missingFrom(render([a, { ...b, text: 'other' }]), [a, b])).toEqual(['b 1.0.0']);
     // The package list at the top is not enough: the entry needs its own section.
     expect(missingFrom(render([a]).replace('Packages: 1', 'Packages: 1\n  b 1.0.0'), [a, b])).toEqual(['b 1.0.0']);
+  });
+
+  it('keeps a software.cut text up to its marker, and fails when the marker is missing', () => {
+    const dir = fakePackage({ 'LICENSE.md': '# Core\nMIT text\n\n# Licenses of bundled dependencies\nOther text' });
+    const cut: Software = { ...software, cut: { fake: '# Licenses of bundled dependencies' } };
+    expect(readEntries([{ dir, inside: new Set() }], cut)[0].text).toBe('# Core\nMIT text');
+    const absent: Software = { ...software, cut: { fake: '# Not there' } };
+    expect(() => readEntries([{ dir, inside: new Set() }], absent)).toThrow('software.cut marker "# Not there" is not in its licence text');
+  });
+
+  it('ignores a licence directory and reads only licence files', () => {
+    const dir = fakePackage({ LICENSE: 'MIT text' });
+    mkdirSync(join(dir, 'licenses'));
+    expect(readEntries([{ dir, inside: new Set() }], software)[0].text).toBe('MIT text');
+  });
+
+  it('names script assets with no source file, which the scan cannot see into', () => {
+    const bundle = {
+      'assets/w.mjs': { type: 'asset' as const, originalFileNames: ['../node_modules/x/w.mjs'] },
+      'assets/worker-abc.js': { type: 'asset' as const, originalFileNames: [] },
+      'assets/blob.mjs': { type: 'asset' as const },
+      'third-party-licenses.txt': { type: 'asset' as const, originalFileNames: [] },
+      'assets/index.js': { type: 'chunk' as const },
+    };
+    expect(unknownScriptAssets(bundle)).toEqual(['assets/worker-abc.js', 'assets/blob.mjs']);
+  });
+
+  it('shows an OR licence without its outer parentheses', () => {
+    const text = render([entry({ licence: '(MIT OR Apache-2.0)' })]);
+    expect(text).toContain('  fake 1.0.0 (MIT OR Apache-2.0)\n');
+    expect(text).toContain('Licence: MIT OR Apache-2.0\n');
   });
 
   it('the plugin fails the build on a refused licence instead of writing the file', () => {
@@ -155,42 +188,48 @@ describe('third-party licences: checks', () => {
 });
 
 describe('third-party licences: the real build', () => {
-  it('writes the file from every package of the module graph, the lazy MapLibre chunk and its worker included', async () => {
+  it('lists exactly the packages the emitted source maps and MapLibre’s prebuilt files name', async () => {
     const outDir = mkdtempSync(join(tmpdir(), 'diorama-licences-build-'));
-    const graph: string[] = [];
-    let worker: string | undefined;
     await build({
       root: join(ROOT, 'app'),
       configFile: join(ROOT, 'app', 'vite.config.ts'),
       logLevel: 'silent',
-      build: { outDir, emptyOutDir: true, copyPublicDir: false },
-      plugins: [{
-        name: 'record-graph',
-        generateBundle(_o: unknown, bundle: Rolldown.OutputBundle) {
-          for (const [file, item] of Object.entries(bundle)) {
-            if (item.type === 'chunk') graph.push(...item.moduleIds);
-            else graph.push(...item.originalFileNames);
-            if (/^assets\/maplibre-gl-worker-.*\.mjs$/.test(file)) worker = file;
-          }
-        },
-      }],
+      build: { outDir, emptyOutDir: true, copyPublicDir: false, sourcemap: true },
     });
-    expect(worker, 'the MapLibre worker is an asset of the build').toBeDefined();
+    const assets = readdirSync(join(outDir, 'assets'));
+    expect(assets.some((f) => /^maplibre-gl-worker-.*\.mjs$/.test(f)), 'the MapLibre worker is an asset of the build').toBe(true);
+
+    // Expected set, independent of the plugin's module scan: the packages the emitted source maps name...
+    const fromPath = (source: string) => {
+      const p = source.slice(source.lastIndexOf('node_modules/') + 13).split('/');
+      return p[0].startsWith('@') ? `${p[0]}/${p[1]}` : p[0];
+    };
+    const expected = new Set(assets.filter((f) => f.endsWith('.map'))
+      .flatMap((f) => JSON.parse(readFileSync(join(outDir, 'assets', f), 'utf-8')).sources as string[])
+      .map((src) => src.replace(/\\/g, '/')).filter((src) => src.includes('node_modules/')).map(fromPath));
+    expect(expected).toContain('maplibre-gl');
+    // ...the packages MapLibre's prebuilt main file and worker carry, read from MapLibre's own maps...
+    for (const file of ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs']) {
+      for (const name of inlinedPackages(`${NM}/maplibre-gl/dist/${file}`)) expected.add(name);
+    }
+    // ...the font packages whose files the build copies, and the Vite and Rolldown helpers, which no source map names.
+    for (const name of fontPackages) {
+      if (assets.some((f) => f.startsWith(`${name.split('/')[1]}-`))) expected.add(name);
+    }
+    expected.add('vite').add('rolldown');
 
     const text = readFileSync(join(outDir, software.file), 'utf-8');
-    const headings = new Set(text.split('\n').filter((_line, i, all) => all[i - 1] === '='.repeat(79)));
+    const headings = text.split('\n').filter((_line, i, all) => all[i - 1] === '='.repeat(79));
     const version = (name: string) => JSON.parse(readFileSync(join(NM, name, 'package.json'), 'utf-8')).version;
-    // Independent of the plugin's own walk: the package named after the last node_modules/ of every path.
-    const bundled = new Set(graph.map((id) => id.replace(/\\/g, '/').split('?')[0]).filter((id) => id.includes('node_modules/'))
-      .map((id) => id.slice(id.lastIndexOf('node_modules/') + 13).split('/')).map((p) => (p[0].startsWith('@') ? `${p[0]}/${p[1]}` : p[0])));
-    expect(bundled.size).toBeGreaterThan(10);
-    for (const name of [...bundled, 'vite', 'rolldown', 'earcut', 'pbf', 'murmurhash-js', '@maplibre/geojson-vt']) {
-      expect(headings, name).toContain(`${name} ${version(name)}`);
-    }
-    for (const name of ['maplibre-gl', 'pmtiles', 'fflate', 'react', 'react-dom', 'scheduler', 'd3-zoom', '@fontsource/inter']) {
-      expect(bundled, `${name} is in the module graph`).toContain(name);
+    expect(headings.sort()).toEqual([...expected].map((name) => `${name} ${version(name)}`).sort());
+    for (const name of ['maplibre-gl', 'pmtiles', 'fflate', 'react', 'react-dom', 'scheduler', 'd3-zoom', 'earcut', '@fontsource/inter']) {
+      expect(expected, name).toContain(name);
     }
     expect(text).toContain('Copyright 2021 Protomaps LLC');
     expect(text).toContain('Copyright (c) 2023, MapLibre contributors');
+    // software.cut: Vite's own licence stays, the licences of its Node dependencies do not.
+    expect(text).toContain('Vite is released under the MIT license');
+    expect(text).not.toContain('# Licenses of bundled dependencies');
+    expect(text).toMatch(/^Inlined in: maplibre-gl \S+ \(declares \^3\.\d+\.\d+\)$/m);
   }, 120_000);
 });

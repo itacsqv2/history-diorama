@@ -13,10 +13,13 @@
  *
  * The build fails when a package's licence is not allowed (`software.allowed` in
  * `app/src/credits/inventory.json`; OFL-1.1 only for a shipped font package), when no licence text is
- * found, or when the written file misses a package. A package that ships no licence file needs an entry
- * in `software.texts`, pinned to its exact version, with the text kept in the repository.
+ * found, when the bundle emits a script asset of unknown origin, or when a `software.cut` marker is
+ * missing. A self-check also fails it when the rendered file lacks an entry. A package that ships no
+ * licence file needs an entry in `software.texts`, pinned to its exact version, with the text kept in
+ * the repository. `software.cut` keeps a licence text only up to a marker: Vite's LICENSE.md goes on
+ * with the licences of its own Node dependencies, which never reach the browser.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -87,8 +90,18 @@ export function bundledFiles(bundle, root) {
 }
 
 /**
+ * Emitted `.js` or `.mjs` assets with no source file, such as a future `?worker` bundle: the plugin
+ * cannot see their modules, so the build must fail until they are handled.
+ */
+export function unknownScriptAssets(bundle) {
+  return Object.entries(bundle)
+    .filter(([file, item]) => item.type === 'asset' && /\.m?js$/.test(file) && (item.originalFileNames ?? []).length === 0)
+    .map(([file]) => file);
+}
+
+/**
  * The packages the `files` come from, as `{ dir, inside }`: each package itself, and the packages
- * inlined in its prebuilt files (`inside` names the prebuilt package). Throws when a virtual module
+ * inlined in its prebuilt files (`inside` names the prebuilt package and the range it declares). Throws when a virtual module
  * is unknown or an inlined package is not installed. `root` is where Vite and Rolldown are installed.
  */
 export function collectPackages(files, root = repoRoot) {
@@ -111,12 +124,13 @@ export function collectPackages(files, root = repoRoot) {
     const dir = packageDirOf(file);
     if (!dir) continue;
     add(dir);
-    const { name, version } = readManifest(dir);
+    const { name, version, dependencies = {} } = readManifest(dir);
     for (const inlined of inlinedPackages(file)) {
       if (inlined === name) continue;
       const found = installedDir(inlined, dir);
       if (!found) throw new Error(`${name} ${version} inlines ${inlined}, which is not installed: its licence cannot be read`);
-      add(found, `${name} ${version}`);
+      const range = dependencies[inlined];
+      add(found, `${name} ${version} (${range ? `declares ${range}` : 'declares no range'})`);
     }
   }
   return [...dirs.values()];
@@ -129,6 +143,9 @@ function readManifest(dir) {
 /** A text file with `\n` line ends and no surrounding blank lines. */
 const readText = (path) => readFileSync(path, 'utf-8').replace(/\r\n?/g, '\n').trim();
 
+/** An SPDX expression without its outer parentheses, for display. */
+const bare = (expression) => expression.replace(/^\((.*)\)$/, '$1');
+
 /** The SPDX licence of a manifest: `license` as a string, or the legacy `license.type`. */
 function licenceOf(manifest) {
   const value = manifest.license;
@@ -139,7 +156,8 @@ function licenceOf(manifest) {
 
 /**
  * The package entries of `found`, sorted by name, with licence text and NOTICE files read from the
- * installed package, or from `software.texts` when the package ships no licence file.
+ * installed package, or from `software.texts` when the package ships no licence file. A text with a
+ * `software.cut` marker is kept up to the marker; throws when the marker is missing.
  */
 export function readEntries(found, software, root = repoRoot) {
   const entries = new Map();
@@ -151,11 +169,17 @@ export function readEntries(found, software, root = repoRoot) {
       for (const i of inside) known.inside.add(i);
       continue;
     }
-    const names = readdirSync(dir).sort();
+    const names = readdirSync(dir).filter((n) => statSync(join(dir, n)).isFile()).sort();
     const licenceFiles = names.filter((n) => LICENCE_FILE.test(n));
     let text = licenceFiles.map((n) => readText(join(dir, n))).join('\n\n');
     const kept = software.texts[manifest.name];
     if (!text && kept && kept.version === manifest.version) text = readText(join(root, kept.file));
+    const marker = software.cut?.[manifest.name];
+    if (marker !== undefined) {
+      const at = text.indexOf(marker);
+      if (at < 0) throw new Error(`${manifest.name} ${manifest.version}: software.cut marker ${JSON.stringify(marker)} is not in its licence text`);
+      text = text.slice(0, at).trim();
+    }
     entries.set(key, {
       name: manifest.name,
       version: manifest.version,
@@ -203,22 +227,28 @@ export function render(entries) {
     'This build of DIORAMA ships code and files from the npm packages below. Each keeps its own licence.',
     'For each package: name, version, licence (SPDX), the licence text, and its NOTICE file when it has one.',
     'The build writes this file from the modules it bundled. Datasets are credited in the app.',
-    '"Inlined in" marks a package that ships inside another package\'s prebuilt file; its version is the one',
-    'installed with that package.',
+    '"Inlined in" marks a package that ships inside another package\'s prebuilt file, with the range that',
+    'package declares. The version shown is the installed copy, which may differ from the one built in.',
     '',
     `Packages: ${entries.length}`,
-    ...entries.map((e) => `  ${heading(e)} (${e.licence})`),
+    ...entries.map((e) => `  ${heading(e)} (${bare(e.licence)})`),
   ];
   for (const e of entries) {
-    lines.push('', RULE, heading(e), `Licence: ${e.licence}`);
-    if (e.inside.size > 0) lines.push(`Inlined in: ${[...e.inside].sort().join(', ')}`);
+    lines.push('', RULE, heading(e), `Licence: ${bare(e.licence)}`);
+    if (e.inside.size > 0) {
+      lines.push(`Inlined in: ${[...e.inside].sort().join(', ')}`, 'Version shown: the installed copy, which may differ from the one built in.');
+    }
     lines.push('', e.text);
     for (const notice of e.notices) lines.push('', 'NOTICE:', '', notice);
   }
   return `${lines.join('\n')}\n`;
 }
 
-/** Entries missing from a written file: no section with their heading, licence text and NOTICE files. */
+/**
+ * Self-check of `render`: entries with no section that carries their heading, licence text and NOTICE
+ * files. It cannot find a package the scan missed; the real-build test in
+ * `app/test/third-party-licences.test.ts` checks that independently.
+ */
 export function missingFrom(text, entries) {
   const sections = text.split(`\n${RULE}\n`).slice(1);
   return entries
@@ -245,13 +275,15 @@ export default function thirdPartyLicences({ inventory = INVENTORY_PATH } = {}) 
     },
     generateBundle(_options, bundle) {
       const { software, fontPackages } = readInventory(inventory);
+      const unknown = unknownScriptAssets(bundle);
+      if (unknown.length > 0) this.error(`third-party licences: script assets with no source file: ${unknown.join(', ')}`);
       const entries = readEntries(collectPackages(bundledFiles(bundle, root)), software);
       if (entries.length === 0) this.error('third-party licences: the build bundled no npm package; the scan is broken');
       const wrong = problems(entries, software, fontPackages);
       if (wrong.length > 0) this.error(`third-party licences:\n  ${wrong.join('\n  ')}`);
       const text = render(entries);
       const missing = missingFrom(text, entries);
-      if (missing.length > 0) this.error(`third-party licences: missing from ${software.file}: ${missing.join(', ')}`);
+      if (missing.length > 0) this.error(`third-party licences: self-check failed, missing from ${software.file}: ${missing.join(', ')}`);
       this.emitFile({ type: 'asset', fileName: software.file, source: text });
     },
   };

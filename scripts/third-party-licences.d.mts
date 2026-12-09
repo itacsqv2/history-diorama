@@ -14,6 +14,7 @@ export interface Entry {
 export interface Software {
   file: string;
   allowed: string[];
+  cut?: Record<string, string>;
   texts: Record<string, { version: string; file: string; url: string; checked: string; fact: string }>;
 }
 
@@ -22,6 +23,7 @@ export const VIRTUAL_PACKAGES: Record<string, string>;
 export function packageDirOf(file: string): string | undefined;
 export function installedDir(name: string, fromDir: string): string | undefined;
 export function inlinedPackages(file: string): string[];
+export function unknownScriptAssets(bundle: Record<string, { type: 'chunk' | 'asset'; originalFileNames?: readonly string[] }>): string[];
 export function bundledFiles(
   bundle: Record<string, { type: 'chunk'; moduleIds: readonly string[] } | { type: 'asset'; originalFileNames?: readonly string[] }>,
   root: string,
