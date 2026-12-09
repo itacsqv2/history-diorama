@@ -19,6 +19,27 @@
     }
   },
   "ownFiles": ["sources.json"],
+  "software": {
+    "about": "Third-party npm code in the build (issue #38, design 3.4). scripts/third-party-licences.mjs writes `file` at the root of the build from the modules the build bundled. It fails the build on a licence outside `allowed` (OFL-1.1 is allowed only for the shipped font packages below) or on a package with no licence text. `texts` holds the licence of a package that ships no licence file, pinned to the version it was checked for.",
+    "file": "third-party-licenses.txt",
+    "allowed": ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0"],
+    "texts": {
+      "murmurhash-js": {
+        "version": "1.0.0",
+        "file": "app/src/credits/licence-texts/murmurhash-js.txt",
+        "fact": "The npm package ships no LICENSE; package.json says MIT. The text is the \"License (MIT)\" section of the installed README.md, identical to the repository README at this commit. MapLibre inlines this package in its prebuilt files.",
+        "url": "https://github.com/mikolalysenko/murmurhash-js/blob/f19136e9f9c17f8cddc216ca3d44ec7c5c502f60/README.md",
+        "checked": "2026-12-09"
+      },
+      "pmtiles": {
+        "version": "4.5.0",
+        "file": "app/src/credits/licence-texts/pmtiles.txt",
+        "fact": "The npm package ships no LICENSE; package.json says BSD-3-Clause. The repository LICENSE, last changed in this commit (2025-01-14), applies BSD-3-Clause to the reference implementations, the JavaScript library included.",
+        "url": "https://raw.githubusercontent.com/protomaps/PMTiles/5897a82a16b233abac7b8f339c019b931c2bbf54/LICENSE",
+        "checked": "2026-12-09"
+      }
+    }
+  },
   "datasets": [
     {
       "id": "src:cliopatria",

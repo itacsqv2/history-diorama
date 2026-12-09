@@ -237,6 +237,15 @@ Every CC BY source that DIORAMA alters (repaired geometry, simplification, clipp
 | `simplified` | Simplified by 4 grid units below zoom 7 | `era.write_tiles` |
 | `fixture_cut` | A test fixture cut from the snapshot (3.5). Only the fixtures lock writes it | `pipeline/fetch/cut_fixtures.py` |
 
+**Third-party software (issue #38).** The build writes `third-party-licenses.txt` at the site root: name, version, SPDX licence, full licence text and any NOTICE file of every npm package whose code or files ship. The credits view links to it under "Software". `scripts/third-party-licences.mjs`, a Vite plugin, builds the list from the bundle itself, never from a hand-kept list:
+
+- every module of every chunk, the lazy MapLibre chunk and the CSS it imports included;
+- every asset that comes from a package: the MapLibre worker, which Vite copies as a `?url` asset, and the font files;
+- Vite's preload helper and Rolldown's runtime, which the bundle carries as virtual modules. Any other virtual module fails the build until it is mapped;
+- the packages inlined in a prebuilt file the build ships, read from the `sources` of its sibling `.map`. MapLibre's main file and worker inline 18 packages (earcut, pbf, kdbush and others) whose licences MapLibre's own `LICENSE.txt` does not carry. The worker needs no separate entry: it comes from `maplibre-gl`, and the packages it inlines are a subset of the main file's. Their version is the one installed with MapLibre; the source map does not record the version MapLibre built with.
+
+The build fails when a licence is outside `software.allowed` in `inventory.json` (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0; an `A OR B` expression passes when one side is allowed; OFL-1.1 only for a shipped font package), when a package has no licence text, or when the written file misses a package. A package that ships no licence file gets its text from `software.texts`, kept in the repository and pinned to the exact version it was checked for: pmtiles 4.5.0 and murmurhash-js 1.0.0. `pipeline/tests/test_credits.py` fails when a pinned version no longer matches the installed one. The plugin writes the file with a fixed name, so it is not cached as immutable. It is linked, never imported, so the initial JS does not grow.
+
 `era.publish` records each code when it runs the step, and the build writes `sources.json` after the polity build with the codes it recorded, so a step that did not run is never credited. A snapshot build therefore credits Cliopatria with the polity steps only; a fixture build adds `fixture_cut` to every source. The free-text `modified` stays valid in the schema for older files. The app shows it, marked `lang="en"`, only when a record has no code it knows.
 
 ### 3.5 Data pipeline and reproducibility
@@ -453,6 +462,7 @@ Polity label points carry `n` (Cliopatria's name, used for English) and `n_it` (
   - Never add `vercel.live` or another Vercel Toolbar origin to the CSP. Vercel injects the Toolbar on previews and the CSP blocks it; turn the Toolbar off for pre-production instead (Project Settings > General > Vercel Toolbar), or send `x-vercel-skip-toolbar` when checking.
   - `scripts/serve-static.mjs` serves the build with these rules for `app/e2e/headers.spec.ts`. It proves our config and the app under these headers, not Vercel's behaviour.
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` with everything off.
+  - `/third-party-licenses.txt` (3.4) is plain text under the same rules; `app/e2e/headers.spec.ts` checks its headers.
 - **Data on another origin.** If data is ever served from a separate origin (fallback if Vercel's static limits are exceeded), that origin sends CORS headers allowing `Range` and exposing `Content-Range`, `Content-Length` and `ETag`.
 - **Hosting.** Vercel, by owner decision (`m0-gate.md`, decision log). The host must serve byte ranges and must not recompress `.pmtiles`; `vercel.json` sets `Content-Type: application/octet-stream` for `.pmtiles`, `Cache-Control: public, max-age=31536000, immutable` for hashed assets, and a short cache for data indexes. Range support is checked on a Vercel preview only after the owner approves. Git deployments are off, so every deploy goes through the CLI; Hobby caps one CLI upload at 100 MB in total, data included, and `.vercelignore` keeps `spike/`, raw data and test output out of it. `vercel build` followed by `vercel deploy --prebuilt` uploads only the build output. The Hobby plan allows non-commercial use only. Nothing is deployed, and nothing paid is activated, without approval.
 - **Repository.** The repository is public. No secrets exist or are needed. Snapshots are public release assets of open data.
@@ -597,3 +607,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.8
 
 - Credits text task (#34): `Source` gains an optional `changes` list of codes, which the credits view translates; builds stop writing the English `modified` note, which stays valid as a legacy field; the code table and how the build ties codes to the steps it ran (3.3, 3.4). schemaVersion stays 1 (additive optional field, 3.3).
+
+### Revision 3.9
+
+- Third-party software licences (#38): the build writes `third-party-licenses.txt` from the bundle, including the packages MapLibre inlines, and fails on a licence outside the allowlist or a missing licence text; the credits view links to it (3.4, 3.11).

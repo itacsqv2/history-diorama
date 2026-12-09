@@ -62,8 +62,13 @@ for (const lang of ['en', 'it'] as const) {
       await expect(dialog.getByTestId(`credit-${id}`).getByRole('link')).toHaveCount(2);
     }
     await expect(dialog.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+    // External links are https; the one same-origin link is the third-party licences file (#38).
+    const software = dialog.getByTestId('credits-software-link');
+    await expect(software).toHaveAttribute('href', `/${inventory.software.file}`);
     for (const link of await dialog.getByRole('link').all()) {
-      await expect(link).toHaveAttribute('href', /^https:\/\//);
+      if ((await link.getAttribute('data-testid')) !== 'credits-software-link') {
+        await expect(link).toHaveAttribute('href', /^https:\/\//);
+      }
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       await expect(link).toHaveAttribute('target', '_blank');
     }
@@ -89,6 +94,31 @@ for (const lang of ['en', 'it'] as const) {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
+  });
+
+  test(`links to the third-party software licences, which open as text (#38) (${lang})`, async ({ page }, info) => {
+    const c = catalogues[lang];
+    await page.goto(`/#lang=${lang}`);
+    await page.getByTestId('credits-open').click();
+    const dialog = page.getByRole('dialog', { name: c['credits.title'] });
+    await expect(dialog.getByRole('heading', { name: c['credits.software'], level: 3 })).toBeVisible();
+    await expect(dialog.getByText(c['credits.softwareIntro'], { exact: true })).toBeVisible();
+    const link = dialog.getByRole('link', { name: c['credits.softwareLink'] });
+    await expect(link).toHaveAttribute('href', `/${inventory.software.file}`);
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport();
+    await expectNoSeriousA11yViolations(page, '[data-testid="credits"]');
+    await shot(page, info, `software-${lang}`);
+
+    const [notices] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+    await notices.waitForLoadState();
+    expect(new URL(notices.url()).pathname).toBe(`/${inventory.software.file}`);
+    const text = await notices.locator('body').innerText();
+    expect(text).toMatch(/^DIORAMA: third-party software/);
+    for (const name of ['maplibre-gl', 'pmtiles', 'react', 'react-dom', 'd3-zoom', 'earcut']) {
+      expect(text, name).toMatch(new RegExp(`^${name} \\d+\\.\\d+\\.\\d+$`, 'm'));
+    }
+    await notices.close();
   });
 
   test(`shows the citation when sources.json has one (#29) (${lang})`, async ({ page }, info) => {
