@@ -12,6 +12,13 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = <T>(name: string): T => JSON.parse(readFileSync(join(here, '..', 'fixtures', name), 'utf8')) as T;
 type PrecisionName = keyof typeof PRECISION;
+type Ymd = [number, number, number];
+
+describe('the shared precision table matches the module', () => {
+  it('fixtures/precisions.json equals PRECISION, so Python reads the same numbers', () => {
+    expect(fixture<Record<string, number>>('precisions.json')).toEqual(PRECISION);
+  });
+});
 
 describe('calendar dates round-trip exactly (AC-8, INV-2)', () => {
   const cases = fixture<{ date: [number, number, number]; dayOfYear: number; daysInYear: number }[]>('calendar.json');
@@ -30,20 +37,25 @@ describe('calendar dates round-trip exactly (AC-8, INV-2)', () => {
   });
 
   it('rejects impossible dates', () => {
-    expect(() => fromCalendar(1500, 2, 29)).toThrow(RangeError);
-    expect(() => fromCalendar(1500, 13, 1)).toThrow(RangeError);
+    for (const bad of [[1500, 2, 29], [1500, 13, 1], [1500, 0, 1], [1500, 1, 0], [1500, 1.5, 1], [1500, 1, 1.5], [1500.5, 1, 1]] as Ymd[]) {
+      expect(() => fromCalendar(...bad)).toThrow(RangeError);
+    }
+  });
+
+  it('a value just below the next year reads as 31 December', () => {
+    expect(toCalendar(1501 - 1e-12)).toEqual({ year: 1500, month: 12, day: 31 });
+    expect(toCalendar(-1e-12)).toEqual({ year: -1, month: 12, day: 31 });
   });
 });
 
 describe('coarse values cover their whole bucket (AC-8)', () => {
-  const cases = fixture<{ value: number; precision: PrecisionName; start: number; end: number }[]>('buckets.json');
-  it.each(cases)('$value at $precision', ({ value, precision, start, end }) => {
-    expect(bucketOf(value, PRECISION[precision])).toEqual({ start, end });
-  });
-
-  it('month and day buckets are calendar months and days', () => {
-    expect(bucketOf(fromCalendar(1500, 2, 10), PRECISION.month)).toEqual({ start: fromCalendar(1500, 2, 1), end: fromCalendar(1500, 3, 1) });
-    expect(bucketOf(fromCalendar(1500, 12, 31), PRECISION.day)).toEqual({ start: fromCalendar(1500, 12, 31), end: 1501 });
+  type Row = { value?: number; date?: Ymd; precision: PrecisionName; start?: number; end?: number; startDate?: Ymd; endDate?: Ymd };
+  const cases = fixture<Row[]>('buckets.json');
+  it.each(cases)('$value$date at $precision', (r) => {
+    const value = r.date ? fromCalendar(...r.date) : r.value!;
+    const start = r.startDate ? fromCalendar(...r.startDate) : r.start;
+    const end = r.endDate ? fromCalendar(...r.endDate) : r.end;
+    expect(bucketOf(value, PRECISION[r.precision])).toEqual({ start, end });
   });
 });
 
@@ -53,12 +65,12 @@ describe('Wikidata precision maps to a span in years', () => {
     expect(precisionFromWikidata(wikidata)).toBe(PRECISION[precision]);
   });
   it('rejects values outside 0..14', () => {
-    expect(() => precisionFromWikidata(15)).toThrow(RangeError);
+    for (const bad of [15, -1, 1.5]) expect(() => precisionFromWikidata(bad)).toThrow(RangeError);
   });
 });
 
 describe('formatting in English and Italian (AC-34)', () => {
-  const cases = fixture<{ year?: number; date?: [number, number, number]; precision: PrecisionName; en: string; it: string }[]>('format.json');
+  const cases = fixture<{ year?: number; date?: Ymd; precision: PrecisionName; en: string; it: string }[]>('format.json');
   it.each(cases)('$en / $it', (c) => {
     const value = c.date ? fromCalendar(...c.date) : c.year!;
     for (const lang of ['en', 'it'] as Lang[]) expect(format(value, PRECISION[c.precision], lang)).toBe(c[lang]);
@@ -95,23 +107,39 @@ describe('deep time shares the same axis', () => {
   });
 });
 
-describe('INV-2: JS Date is forbidden in packages/time', () => {
-  it('oxlint rejects a file that uses Date', () => {
-    const root = resolve(here, '../../..');
-    const probe = join(here, '__lint_probe_date.ts');
-    writeFileSync(probe, 'export const now = Date.now();\n');
-    const bin = join(dirname(createRequire(import.meta.url).resolve('oxlint/package.json')), 'bin', 'oxlint');
-    try {
-      let failed = false;
-      try {
-        execFileSync(process.execPath, [bin, '--deny-warnings', probe], { cwd: root, stdio: 'pipe' });
-      } catch (e) {
-        failed = true;
-        expect(String((e as { stdout: Buffer }).stdout)).toContain('INV-2');
-      }
-      expect(failed).toBe(true);
-    } finally {
-      rmSync(probe, { force: true });
-    }
+/** Runs oxlint with the repository config on one probe file and returns its findings. */
+function lintProbe(path: string, source: string): string {
+  const root = resolve(here, '../../..');
+  const bin = join(dirname(createRequire(import.meta.url).resolve('oxlint/package.json')), 'bin', 'oxlint');
+  writeFileSync(path, source);
+  try {
+    execFileSync(process.execPath, [bin, '--deny-warnings', path], { cwd: root, stdio: 'pipe' });
+    return '';
+  } catch (e) {
+    return String((e as { stdout: Buffer }).stdout);
+  } finally {
+    rmSync(path, { force: true });
+  }
+}
+
+describe('lint rules that protect invariants', () => {
+  it('INV-2: Date and globalThis.Date are rejected in packages/time', () => {
+    const out = lintProbe(join(here, '__lint_probe_date.ts'), 'export const a = Date.now();\nexport const b = globalThis.Date;\n');
+    expect(out.match(/INV-2/g)?.length).toBe(2);
+  });
+
+  it('AC-31: literal UI text in JSX is rejected, class names are not', () => {
+    const out = lintProbe(
+      resolve(here, '../../../app/src/__lint_probe_jsx.tsx'),
+      [
+        'export const A = () => <div className="ok">Hello</div>;',
+        "export const B = () => <div>{'World'}</div>;",
+        'export const C = () => <input placeholder="Type" aria-label="Name" title="T" />;',
+        'export const D = () => <div aria-description="d" aria-valuetext="v" />;',
+      ].join('\n'),
+    );
+    const flagged = out.match(/jsx-no-literals/g)?.length ?? 0;
+    expect(flagged).toBe(7);
+    expect(out).not.toMatch(/__lint_probe_jsx\.tsx:1:\d+:.*\n?.*className/);
   });
 });

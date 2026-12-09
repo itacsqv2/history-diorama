@@ -1,20 +1,142 @@
 [
-  { "text": "1500", "lang": "en", "year": 1500 },
-  { "text": "1.500", "lang": "it", "year": 1500 },
-  { "text": "1,500", "lang": "en", "year": 1500 },
-  { "text": "1,500", "lang": "it", "year": null },
-  { "text": "1.500", "lang": "en", "year": null },
-  { "text": "44 BCE", "lang": "en", "year": -43 },
-  { "text": "44 a.C.", "lang": "it", "year": -43 },
-  { "text": "44 a.C.", "lang": "en", "year": -43 },
-  { "text": "44 BCE", "lang": "it", "year": -43 },
-  { "text": "79 d.C.", "lang": "it", "year": 79 },
-  { "text": "-43", "lang": "en", "year": -43 },
-  { "text": "66 Ma", "lang": "en", "year": -65998000 },
-  { "text": "66 Ma", "lang": "it", "year": -65998000 },
-  { "text": "4,5 Ga", "lang": "it", "year": -4499998000 },
-  { "text": "4.5 Ga", "lang": "en", "year": -4499998000 },
-  { "text": "4,5 miliardi di anni fa", "lang": "it", "year": -4499998000 },
-  { "text": "0 BCE", "lang": "en", "year": null },
-  { "text": "Rinascimento", "lang": "it", "year": null }
+  {
+    "text": "1500",
+    "lang": "en",
+    "year": 1500
+  },
+  {
+    "text": "1.500",
+    "lang": "it",
+    "year": 1500
+  },
+  {
+    "text": "1,500",
+    "lang": "en",
+    "year": 1500
+  },
+  {
+    "text": "1,500",
+    "lang": "it",
+    "year": null
+  },
+  {
+    "text": "1.500",
+    "lang": "en",
+    "year": null
+  },
+  {
+    "text": "44 BCE",
+    "lang": "en",
+    "year": -43
+  },
+  {
+    "text": "44 a.C.",
+    "lang": "it",
+    "year": -43
+  },
+  {
+    "text": "44 a.C.",
+    "lang": "en",
+    "year": -43
+  },
+  {
+    "text": "44 BCE",
+    "lang": "it",
+    "year": -43
+  },
+  {
+    "text": "79 d.C.",
+    "lang": "it",
+    "year": 79
+  },
+  {
+    "text": "-43",
+    "lang": "en",
+    "year": -43
+  },
+  {
+    "text": "66 Ma",
+    "lang": "en",
+    "year": -65998000
+  },
+  {
+    "text": "66 Ma",
+    "lang": "it",
+    "year": -65998000
+  },
+  {
+    "text": "4,5 Ga",
+    "lang": "it",
+    "year": -4499998000
+  },
+  {
+    "text": "4.5 Ga",
+    "lang": "en",
+    "year": -4499998000
+  },
+  {
+    "text": "4,5 miliardi di anni fa",
+    "lang": "it",
+    "year": -4499998000
+  },
+  {
+    "text": "0 BCE",
+    "lang": "en",
+    "year": null
+  },
+  {
+    "text": "Rinascimento",
+    "lang": "it",
+    "year": null
+  },
+  {
+    "text": "44 B.C.",
+    "lang": "en",
+    "year": -43
+  },
+  {
+    "text": "79 A.D.",
+    "lang": "en",
+    "year": 79
+  },
+  {
+    "text": "44 a. C.",
+    "lang": "it",
+    "year": -43
+  },
+  {
+    "text": "1500.",
+    "lang": "en",
+    "year": null
+  },
+  {
+    "text": "-0",
+    "lang": "en",
+    "year": 0
+  },
+  {
+    "text": "",
+    "lang": "en",
+    "year": null
+  },
+  {
+    "text": "-66 Ma",
+    "lang": "en",
+    "year": null
+  },
+  {
+    "text": "1.5 Ma",
+    "lang": "en",
+    "year": -1498000
+  },
+  {
+    "text": "  1500  ",
+    "lang": "it",
+    "year": 1500
+  },
+  {
+    "text": "3000 BP",
+    "lang": "en",
+    "year": null
+  }
 ]
