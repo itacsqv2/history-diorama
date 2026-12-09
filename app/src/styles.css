@@ -130,6 +130,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .credit-changes { margin: 0; padding-left: 1.1em; }
 .credit a { color: var(--ink); text-decoration-color: var(--accent); }
 .credit a:hover { color: var(--accent); }
+.credits-software { margin: 10px 0 0; line-height: 1.5; }
+.credits-software a { color: var(--ink); text-decoration-color: var(--accent); overflow-wrap: anywhere; }
+.credits-software a:hover { color: var(--accent); }
 
 /*
  * Context panel: a quiet column on the right, collapsed to its handle by default (PRD-NAV-01: the map
