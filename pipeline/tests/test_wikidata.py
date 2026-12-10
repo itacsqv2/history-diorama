@@ -437,3 +437,40 @@ def test_the_event_fallback_stops_over_the_lookup_cap(tmp_path):
     store = events.fetch_entities(run, "entities", ["Q1"], events.ENTITY_PROPS, languages=True)
     with pytest.raises(FetchError, match="takes 3 lookups; 2 are left"):
         events.fetch_fallback(run, store, limit=2)
+
+
+def test_a_living_persons_birth_and_death_places_never_enter_the_snapshot(tmp_path, monkeypatch):
+    """B6: P19 and P20 come only from the people query, which never names a living person.
+
+    The item's links and the dead creator's rows are recorded (`data/wdqs-claims.json`). The living
+    participant (Q900001) and the places the fake service would give for them (Q900002, Q900003) are
+    test-only QIDs: Wikidata is never asked about a living person, so no real row of one can be recorded.
+    """
+    recorded = json.loads((DATA / "wdqs-claims.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1495), sparql.month_index(1496))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"inception": sparql.ITEM_KINDS["inception"]})
+    living, birthplace, deathplace = "Q900001", "Q900002", "Q900003"
+    links = recorded["links"] + [claim("Q128910", "P710", living, human=True)]
+    people = {"Q762": recorded["people"],
+              living: [claim(living, "P19", birthplace, var="person"), claim(living, "P20", deathplace, var="person")]}
+    wanted = {sparql.qid(r["value"]) for r in links + recorded["people"] if sparql.qid(r.get("value", ""))}
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in wanted | {"Q128910"}}
+    service = FakeService([item_row("Q128910", "1495-01-01T00:00:00Z", "P571", "90", via="Q244952")],
+                          claims={"Q128910": links}, people=people, entities=ents)
+    run, _ = make_run(tmp_path, service)
+    files, summary = events.fetch_events(run, fallback_left=500)
+    # No request names the living person or their places, apart from the item's own link query result.
+    for r in service.requests:
+        text = json.dumps(r["params"])
+        assert living not in text and birthplace not in text and deathplace not in text, r
+    # No stored body holds their places, and the living person appears only as a link value.
+    stored = {f: (tmp_path / "raw" / f).read_text(encoding="utf-8") for f in files}
+    for f, text in stored.items():
+        assert birthplace not in text and deathplace not in text, f
+        if not f.startswith("wikidata/events/links-"):
+            assert living not in text, f
+    people_rows = list(events.store_rows([tmp_path / "raw" / f for f in files if "/people-" in f], "person"))
+    assert {sparql.qid(r["person"]) for r in people_rows} == {"Q762"}
+    assert {sparql.qid(r["value"]) for r in people_rows if r["prop"].endswith(("/P19", "/P20"))} == {
+        "Q154184", "Q205116", "Q1122731"}
+    assert summary["humansNotFetched"] == 1

@@ -259,6 +259,7 @@ The build fails when a licence is outside `software.allowed` in `inventory.json`
 - **Fixture contents:**
   - world polities valid in 1400 to 1600, which span the 1000–1500 and 1500–1800 era archives;
   - a world sample of about 3,000 events for 1400 to 1600 covering all ten regions, including every item named in the acceptance criteria. The cut takes the acceptance-criteria items, then items dated 1400 to 1600 round-robin across the ten regions, each region's items ranked by sitelinks, with their links, linked people, classes and entities (`pipeline/fetch/event_sample.py`);
+    - **Gap: AC-26's Acts of Union 1707 (`wd:Q193515`) is not in the event sample.** It has no P625 and no P276, so decision B3's coordinate filter keeps it out of the snapshot, and the cut cannot keep it. AC-26 for that item rests on the calendar evidence alone: `fixtures/raw/calendar/calendar.lock.json`, entry `src:wikidata`, files `wikidata/sparql.json` (query-service path, with `wikidata/query.rq`) and `wikidata/wbgetclaims-Q193515-P585.json` (JSON path), checked by `pipeline/tests/test_calendar.py`. That evidence is locked separately from the snapshot and is not refreshed with it. The Meiō earthquake (`wd:Q4549898`), the other AC-26 Wikidata item, is in both;
   - the calendar items of AC-26;
   - the 200 Ma coastline sample.
   - Fixtures are cut by `python -m pipeline.fetch.cut_fixtures`, and `fixtures/raw/fixtures.lock.json` records the snapshot and each file's checksum.

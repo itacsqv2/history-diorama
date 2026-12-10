@@ -1,0 +1,106 @@
+{
+ "about": "Real query-service rows recorded on 2026-12-10 from the issue #49 probes. links: all 8 rows sparql.links_query returned for The Last Supper (Q128910). people: the 4 rows of Leonardo da Vinci (Q762) among the first 11 rows sparql.people_query printed for Q762 and Q1048; the rest of that 15-row response was not kept. Wikidata, CC0.",
+ "links": [
+  {
+   "died": "false",
+   "human": "false",
+   "item": "http://www.wikidata.org/entity/Q128910",
+   "prop": "http://www.wikidata.org/entity/P276",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q244952"
+  },
+  {
+   "died": "false",
+   "human": "false",
+   "item": "http://www.wikidata.org/entity/Q128910",
+   "prop": "http://www.wikidata.org/entity/P1343",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q66362718"
+  },
+  {
+   "died": "false",
+   "human": "false",
+   "item": "http://www.wikidata.org/entity/Q128910",
+   "prop": "http://www.wikidata.org/entity/P1343",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q133276903"
+  },
+  {
+   "died": "false",
+   "human": "false",
+   "item": "http://www.wikidata.org/entity/Q128910",
+   "prop": "http://www.wikidata.org/entity/P17",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q38"
+  },
+  {
+   "died": "true",
+   "human": "true",
+   "item": "http://www.wikidata.org/entity/Q128910",
+   "prop": "http://www.wikidata.org/entity/P170",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q762"
+  },
+  {
+   "died": "false",
+   "human": "false",
+   "item": "http://www.wikidata.org/entity/Q128910",
+   "prop": "http://www.wikidata.org/entity/P31",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q838948"
+  },
+  {
+   "died": "false",
+   "human": "false",
+   "item": "http://www.wikidata.org/entity/Q128910",
+   "prop": "http://www.wikidata.org/entity/P31",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q99516640"
+  },
+  {
+   "died": "false",
+   "human": "false",
+   "item": "http://www.wikidata.org/entity/Q128910",
+   "prop": "http://www.wikidata.org/entity/P31",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q134194"
+  }
+ ],
+ "people": [
+  {
+   "died": "false",
+   "human": "false",
+   "person": "http://www.wikidata.org/entity/Q762",
+   "prop": "http://www.wikidata.org/entity/P19",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q154184"
+  },
+  {
+   "died": "false",
+   "human": "false",
+   "person": "http://www.wikidata.org/entity/Q762",
+   "prop": "http://www.wikidata.org/entity/P20",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "value": "http://www.wikidata.org/entity/Q205116"
+  },
+  {
+   "died": "false",
+   "human": "false",
+   "person": "http://www.wikidata.org/entity/Q762",
+   "prop": "http://www.wikidata.org/entity/P20",
+   "rank": "http://wikiba.se/ontology#PreferredRank",
+   "value": "http://www.wikidata.org/entity/Q1122731"
+  },
+  {
+   "calendar": "http://www.wikidata.org/entity/Q1985727",
+   "died": "false",
+   "human": "false",
+   "person": "http://www.wikidata.org/entity/Q762",
+   "precision": "9",
+   "prop": "http://www.wikidata.org/entity/P570",
+   "rank": "http://wikiba.se/ontology#NormalRank",
+   "time": "1519-01-01T00:00:00Z",
+   "value": "1519-01-01T00:00:00Z"
+  }
+ ]
+}

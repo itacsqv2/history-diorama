@@ -35,6 +35,8 @@ DIR = events.EVENTS_DIR
 # Items an acceptance criterion names (design section 4). Each must be in the snapshot; the cut fails
 # otherwise. The AC-23, AC-25 and AC-32 items were chosen from the snapshot by the properties
 # `check_ac_items` tests, which the cut checks again on every run.
+# AC-26's Acts of Union 1707 (Q193515) is not here: it has no P625 or P276, so decision B3 keeps it out
+# of the snapshot. Its calendar evidence is `fixtures/raw/calendar/` (design 3.5 names the files).
 AC_ITEMS = {
     "Q244952": "AC-6, AC-18: Santa Maria delle Grazie",
     "Q128910": "AC-6: The Last Supper",
