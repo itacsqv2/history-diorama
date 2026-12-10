@@ -38,7 +38,7 @@ Esegui ogni comando in PowerShell dalla radice del repository.
 
 ### 2. Crea, proteggi e collega il progetto
 
-1. Crea un progetto vuoto. Non crea nessun deploy ([vercel project](https://vercel.com/docs/cli/project#create)):
+1. Crea un progetto vuoto. Il comando non crea nessun deploy ([vercel project](https://vercel.com/docs/cli/project#create)):
 
    ```
    vercel project create diorama
@@ -46,7 +46,7 @@ Esegui ogni comando in PowerShell dalla radice del repository.
 
 2. Prima di qualsiasi deploy, apri il progetto nella dashboard e cambia due impostazioni:
    - **Settings > Deployment Protection:** imposta l'ambito su **All Deployments** con **Vercel Authentication** ([Deployment Protection](https://vercel.com/docs/deployment-protection#where-to-find-deployment-protection-settings)). Non attivare Password Protection: non c'è su Hobby e su Pro si paga.
-   - **Settings > General > Vercel Toolbar:** imposta **Pre-Production Deployments** e **Production Deployments** su **Off** ([Managing the toolbar](https://vercel.com/docs/vercel-toolbar/managing-toolbar#enable-or-disable-the-toolbar-project-wide)). La CSP blocca la toolbar, e il design 3.11 vieta di aggiungerle `vercel.live`.
+   - **Settings > General > Vercel Toolbar:** imposta **Pre-Production Deployments** e **Production Deployments** su **Off** ([Managing the toolbar](https://vercel.com/docs/vercel-toolbar/managing-toolbar#enable-or-disable-the-toolbar-project-wide)). La CSP blocca la toolbar, e il design 3.11 vieta di aggiungere `vercel.live` alla CSP.
 3. Collega la cartella del repository al progetto. Il comando scrive `.vercel/project.json`, che `.gitignore` tiene fuori da git. Se fai parte di più team, aggiungi `--scope <team>` ([vercel link](https://vercel.com/docs/cli/link)):
 
    ```
@@ -222,8 +222,8 @@ Documentazione Vercel, letta il 2026-12-10:
 
 La documentazione di Vercel lascia aperti questi punti. Scrivi i risultati nella lista "To confirm on the first preview" alla fine di [DEPLOY-PREVIEW.md](DEPLOY-PREVIEW.md), così restano in un solo posto.
 
-- Se `vercel deploy --prebuilt` rifiuta una build il cui target non coincide con quello del deploy (passo 4, punto 2).
+- Se il primo `vercel deploy --prebuilt` (passo 4, punto 2), che Vercel rende di produzione, ha accettato la build Preview o l'ha rifiutata.
 - Se `vercel build` copia gli header di `vercel.json` in `.vercel/output/config.json`, e in che formato (passo 3, punto 4).
 - Se `vercel build` esegue `npm ci` prima di `npm run build` (passo 3, punto 3).
-- Se `vercel link` propone di collegare il remote git (passo 2, punti 3 e 4).
+- Se `vercel link --yes` (passo 2, punto 3) ha collegato il remote git: cosa mostrava **Settings > Git** al passo 2, punto 4, e se hai eseguito `vercel git disconnect`.
 - La dimensione reale di `.vercel/output`, come la stampa il comando del passo 3, punto 4.
