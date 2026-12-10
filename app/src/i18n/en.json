@@ -64,6 +64,10 @@
   "map.noWebgl.title": "This browser cannot draw the map",
   "map.noWebgl.body": "DIORAMA draws its map with WebGL 2, which this browser or device does not provide. The timeline still works. Try a recent version of Chrome, Edge, Firefox or Safari.",
   "map.noWebgl.datasets": "The map is drawn from these datasets:",
+  "map.partial": "Some data could not be loaded.",
+  "map.partial.stale": "Some data could not be loaded. The borders shown are those of {shown}, not of {date}.",
+  "map.partial.none": "Some data could not be loaded. No borders are shown.",
+  "map.partial.hatch": "Hatched: not loaded",
   "legend.label": "Legend",
   "legend.unrecorded": "No polity recorded in the sources",
   "legend.aggregate": "Grouping of polities (outline only)"

@@ -64,6 +64,10 @@
   "map.noWebgl.title": "Questo browser non può disegnare la mappa",
   "map.noWebgl.body": "DIORAMA disegna la mappa con WebGL 2, che questo browser o dispositivo non offre. La linea del tempo funziona comunque. Prova una versione recente di Chrome, Edge, Firefox o Safari.",
   "map.noWebgl.datasets": "La mappa è disegnata da questi dati:",
+  "map.partial": "Non è stato possibile caricare alcuni dati.",
+  "map.partial.stale": "Non è stato possibile caricare alcuni dati. I confini mostrati sono quelli del {shown}, non del {date}.",
+  "map.partial.none": "Non è stato possibile caricare alcuni dati. La mappa non mostra confini.",
+  "map.partial.hatch": "Tratteggio: non caricato",
   "legend.label": "Legenda",
   "legend.unrecorded": "Nessuna entità politica registrata nelle fonti",
   "legend.aggregate": "Raggruppamento di entità politiche (solo contorno)"
