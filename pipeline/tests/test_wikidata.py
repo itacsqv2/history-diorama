@@ -215,7 +215,9 @@ class FakeService:
                  humans=None, humans_timeout=None):
         self.claim_timeout = claim_timeout or (lambda qids, props: False)
         self.humans_timeout = humans_timeout or (lambda qids, props: False)
-        self.humans = humans or {}  # linked human QID -> a death date is recorded
+        # Linked human QID -> True (one normal-rank P570 date), False (no P570), or the P570 statements
+        # as `(rank, time or None)` pairs, returned as the shape 3 linked-humans query returns them.
+        self.humans = humans or {}
         self.items, self.claims, self.people = list(items), claims or {}, people or {}
         self.supers, self.entities, self.timeouts = supers or {}, entities or {}, set(timeouts)
         self.requests: list[dict] = []
@@ -235,14 +237,13 @@ class FakeService:
             rows = [{"class": E + c, "superclass": E + s} for c in values for s in self.supers.get(c, [])]
         elif "?person" in q:
             rows = [r for p in values for r in self.people.get(p, [])]
-        elif "SELECT DISTINCT ?value ?died" in q:
+        elif "SELECT DISTINCT ?value ?death " in q:
             props = re.findall(r"wd:(P\d+)", q.split("VALUES ?prop")[1].split("}")[0])
             if self.humans_timeout(values, props):
                 raise QueryTimeout("timed out")
             found = {sparql.qid(r["value"]) for i in values for r in self.claims.get(i, [])
                      if r["prop"].removeprefix(E) in props and sparql.qid(r.get("value", ""))}
-            rows = [{"value": E + h, "died": str(self.humans[h]).lower()} for h in sparql.sorted_qids(found)
-                    if h in self.humans]
+            rows = [row for h in sparql.sorted_qids(found) if h in self.humans for row in human_rows(h, self.humans[h])]
         elif "?item ?prop ?rank ?value" in q:
             props = re.findall(r"wd:(P\d+)", q.split("VALUES ?prop")[1].split("}")[0])
             if self.claim_timeout(values, props):
@@ -255,6 +256,30 @@ class FakeService:
             rows = [r for r in self.items if m0 <= r["time"] < m1]
         body = results(rows)
         return body, json.loads(body)
+
+
+NORMAL = "http://wikiba.se/ontology#NormalRank"
+SOMEVALUE = "http://www.wikidata.org/.well-known/genid/0123456789abcdef"
+
+
+def human_rows(q, statements) -> list[dict]:
+    """Rows of the shape 3 linked-humans query for one human: one per P570 statement, or one bare row."""
+    if statements is True:
+        statements = [(NORMAL, "1519-05-02T00:00:00Z")]
+    if not statements:
+        return [{"value": E + q}]
+    rows = []
+    for i, (rank, time) in enumerate(statements):
+        row = {"value": E + q, "death": f"{E}statement/{q}-{i}", "deathRank": rank}
+        if time:
+            row["deathTime"] = time
+        rows.append(row)
+    return rows
+
+
+def death_row(q, time="1519-05-02T00:00:00Z", rank=NORMAL):
+    return {**claim(q, "P570", "x", var="person"), "value": time, "time": time, "rank": rank,
+            "precision": "11", "calendar": E + "Q1985727"}
 
 
 def item_row(q, time="1498-09-29T00:00:00Z", prop="P585", sitelinks="40", via=None):
@@ -317,7 +342,10 @@ def test_link_and_people_queries():
     people = sparql.people_query(["Q762"])
     # B6: a person row exists only for a human with a P570 value.
     assert "?person wdt:P31 wd:Q5 ." in people
-    assert "FILTER EXISTS { ?person p:P570 ?death . ?death psv:P570 ?deathValue . }" in people
+    # Shape 3: only a date value (psv with a time) of a rank other than deprecated counts.
+    assert ("FILTER EXISTS { ?person p:P570 ?death . ?death wikibase:rank ?deathRank ; psv:P570 ?deathNode . "
+            "?deathNode wikibase:timeValue ?deathTime . FILTER(?deathRank != wikibase:DeprecatedRank) }") in people
+    assert "?deathRank" in humans and "wikibase:timeValue ?deathTime" in humans
 
 
 def test_sparql_requests_are_polite_and_a_timeout_is_not_retried(monkeypatch):
@@ -403,7 +431,7 @@ def test_living_people_not_fetched(tmp_path, monkeypatch):
     living, dead, org = "Q900001", "Q762", "Q900003"
     claims = {"Q1": [claim("Q1", "P170", dead), claim("Q1", "P710", living),
                      claim("Q1", "P710", org), claim("Q1", "P31", "Q16970")]}
-    people = {dead: [claim(dead, "P19", "Q154184", var="person")]}
+    people = {dead: [claim(dead, "P19", "Q154184", var="person"), death_row(dead)]}
     ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in ("Q1", dead, org, "Q16970", "Q154184")}
     service = FakeService([item_row("Q1")], claims=claims, people=people, entities=ents, humans={dead: True, living: False})
     run, _ = make_run(tmp_path, service)
@@ -683,34 +711,49 @@ def test_a_statement_without_a_value_comes_back_in_shape_2(tmp_path):
     assert linked["classes"] == {"Q114609228", "Q167170"} and {"Q987", "Q668", "Q6025916"} <= linked["other"]
 
 
-def test_resume_ignores_bodies_and_state_of_query_shape_1(tmp_path, monkeypatch):
+def test_resume_ignores_bodies_and_state_of_older_query_shapes(tmp_path, monkeypatch):
+    """Shape 3: links of shape 2 are reused; linked humans, people and entities of shapes 1 and 2 are
+    never read or archived, and are asked again."""
     monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
     monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
     living = "Q900001"
     ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in ("Q1", "Q38")}
     service = FakeService([item_row("Q1")], claims={"Q1": [claim("Q1", "P17", "Q38"), claim("Q1", "P710", living)]},
-                          entities=ents, humans={living: False})
-    state = {"split": ["item-links:Q1:Q1:1", "items:x"],
+                          entities=ents, humans={living: [(sparql.DEPRECATED, "1900-01-01T00:00:00Z")]})
+    state = {"split": ["item-links:Q1:Q1:1", "linked-humans-v2:Q1:Q1:1", "items:x"],
              "skipped": [{"key": "item-links:Q1:P155", "qid": "Q1", "property": "P155", "stage": "item-links",
+                          "reason": "timed out"},
+                         {"key": "people-v2:Q2:P19", "qid": "Q2", "property": "P19", "stage": "people-v2",
                           "reason": "timed out"}]}
-    old = BodyStore(tmp_path / "raw", events.EVENTS_DIR, "item-links").load()
-    old.add("item-links:Q1:Q1:1", "u", results([{"item": E + "Q1", "prop": E + "P710", "value": E + living,
-                                                  "rank": "r", "human": "false", "died": "false"}]))
+    raw = tmp_path / "raw"
+    BodyStore(raw, events.EVENTS_DIR, "item-links").load().add("item-links:Q1:Q1:1", "u", results([]))
+    # Shape 2 said the living participant had died (any P570 counted); shape 3 must not read it.
+    BodyStore(raw, events.EVENTS_DIR, "linked-humans-v2").load().add(
+        "linked-humans-v2:Q1:Q1:1", "u", results([{"value": E + living, "died": "true"}]))
+    BodyStore(raw, events.EVENTS_DIR, "people-v2").load().add("people-v2:x", "u", results([death_row(living)]))
+    BodyStore(raw, events.EVENTS_DIR, "entities").load().add("entities:x", "u",
+                                                              json.dumps({"entities": {living: {"id": living}}}).encode())
+    # The shape 2 links are kept: the refresh does not ask for them again.
+    links = BodyStore(raw, events.EVENTS_DIR, "item-links-v2").load()
+    links.add("item-links-v2:Q1:Q1:1", "u", results([claim("Q1", "P17", "Q38"), claim("Q1", "P710", living)]))
     logs = []
-    run = events.Run(tmp_path / "raw", service, "2026-12-10", state, lambda s=None: None, log=logs.append)
+    run = events.Run(raw, service, "2026-12-10", state, lambda s=None: None, log=logs.append)
     files, summary = events.fetch_events(run, fallback_left=500)
-    # The shape 1 body is neither read (its row says "not human") nor archived; shape 2 asked again.
-    assert not any("/item-links-0" in f for f in files)
-    assert any(f.startswith(f"wikidata/events/{events.LINKS_STORE}-") for f in files)
-    assert any(f.startswith(f"wikidata/events/{events.HUMANS_STORE}-") for f in files)
-    assert summary["humansNotFetched"] == 1 and summary["skipped"] == []
+    assert not any("?item ?prop ?rank ?value" in r["params"].get("query", "") for r in service.requests)
+    assert any("SELECT DISTINCT ?value ?death " in r["params"].get("query", "") for r in service.requests)
+    for old in ("item-links-0", "linked-humans-v2-", "people-v2-", "entities-0"):
+        assert not any(f"/{old}" in f for f in files), old
+    assert {f.rsplit("/", 1)[1].rsplit("-", 1)[0] for f in files if f.endswith(".jsonl")} >= {
+        "item-links-v2", "linked-humans-v3", "entities-v3"}
+    assert summary["humansNotFetched"] == 1 and summary["people"] == 0 and summary["skipped"] == []
     assert state["split"] == ["items:x"] and state["skipped"] == []
-    assert any("ignoring 1 body files of shape 1 (item-links-0001.jsonl)" in line for line in logs)
+    assert any("ignoring 4 body files of older shapes" in line for line in logs)
     ids = set("|".join(r["params"]["ids"] for r in service.requests if r["kind"] == "api").split("|"))
     assert living not in ids
     manifest = json.loads((run.raw / events.MANIFEST_FILE).read_text(encoding="utf-8"))
-    assert manifest["queryShape"] == 2 and manifest["linksStore"] == "item-links-v2"
-    assert manifest["linkedHumansStore"] == "linked-humans-v2" and manifest["peopleStore"] == "people-v2"
+    assert manifest["queryShape"] == 3 and manifest["linksStore"] == "item-links-v2"
+    assert manifest["linkedHumansStore"] == "linked-humans-v3" and manifest["peopleStore"] == "people-v3"
+    assert manifest["entitiesStore"] == "entities-v3"
 
 
 def test_values_whose_human_check_was_skipped_are_never_fetched(tmp_path, monkeypatch):
@@ -725,36 +768,172 @@ def test_values_whose_human_check_was_skipped_are_never_fetched(tmp_path, monkey
                           humans_timeout=lambda values, props: "Q7" in values and (len(values) > 1 or "P710" in props))
     run, _ = make_run(tmp_path, service)
     files, summary = events.fetch_events(run, fallback_left=500)
-    assert summary["skipped"] == [{"qid": "Q7", "property": "P710", "stage": "linked-humans-v2",
+    assert summary["skipped"] == [{"qid": "Q7", "property": "P710", "stage": "linked-humans-v3",
                                    "reason": summary["skipped"][0]["reason"]}]
     assert summary["unchecked"] == 1 and summary["humansNotFetched"] == 1
     ids = set("|".join(r["params"]["ids"] for r in service.requests if r["kind"] == "api").split("|"))
     assert "Q900007" not in ids and "Q38" in ids
 
 
-def test_the_archive_check_finds_a_person_without_p570(tmp_path):
-    """B6 proof on the archive itself (`check_people`): a recorded dead person passes; a person record
-    without a P570 value, and a living human with an entity record, fail."""
-    from pipeline.fetch import archive, check_people
+# Decision B6, query shape 3: a P570 counts only as a date value whose rank is not deprecated.
+
+P570_CASES = {
+    "normal date": ([(NORMAL, "1519-05-02T00:00:00Z")], True),
+    "deprecated only": ([(sparql.DEPRECATED, "1519-05-02T00:00:00Z")], False),
+    "somevalue": ([(NORMAL, None)], False),  # the statement has a value node but no time
+    "novalue": ([(NORMAL, None)], False),  # the statement has no value at all
+    "deprecated and somevalue": ([(sparql.DEPRECATED, "1519-05-02T00:00:00Z"), (NORMAL, None)], False),
+    "deprecated and a normal date": ([(sparql.DEPRECATED, "1500-01-01T00:00:00Z"), (NORMAL, "1519-05-02T00:00:00Z")], True),
+    "no P570": ([], False),
+}
+
+
+@pytest.mark.parametrize("case", P570_CASES)
+def test_the_p570_rule_for_linked_humans_and_people(tmp_path, case):
+    statements, dead = P570_CASES[case]
+    q = "Q900020"
+    store = BodyStore(tmp_path, events.EVENTS_DIR, events.HUMANS_STORE).load()
+    store.add("k", "u", results(human_rows(q, statements)))
+    assert events.read_humans(store) == {q: dead}
+    person_rows = [claim(q, "P19", "Q90", var="person")]
+    for rank, time in statements:
+        row = {**claim(q, "P570", "x", var="person"), "rank": rank}
+        if time:
+            row.update(value=time, time=time)
+        elif case == "somevalue":
+            row["value"] = SOMEVALUE
+        else:
+            del row["value"]
+        person_rows.append(row)
+    assert events.has_death_date(person_rows) is dead
+
+
+@pytest.mark.parametrize("case", ["deprecated only", "somevalue", "novalue", "normal date"])
+def test_a_linked_human_whose_p570_does_not_count_is_never_queried_or_labelled(tmp_path, monkeypatch, case):
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    statements, dead = P570_CASES[case]
+    person = "Q900021"
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in ("Q1", person, "Q90")}
+    service = FakeService([item_row("Q1")], claims={"Q1": [claim("Q1", "P170", person)]}, entities=ents,
+                          humans={person: statements},
+                          people={person: [claim(person, "P19", "Q90", var="person"), death_row(person)]})
+    run, _ = make_run(tmp_path, service)
+    files, summary = events.fetch_events(run, fallback_left=500)
+    people_q = [r for r in service.requests if "?person" in r["params"].get("query", "")]
+    ids = set("|".join(r["params"]["ids"] for r in service.requests if r["kind"] == "api").split("|"))
+    if dead:
+        assert people_q and summary["people"] == 1 and person in ids
+    else:
+        assert not people_q and summary["people"] == 0 and summary["humansNotFetched"] == 1
+        assert all(person not in json.dumps(r["params"]) for r in service.requests)
+
+
+def test_people_rows_without_a_p570_that_counts_are_dropped(tmp_path, monkeypatch):
+    """The guard in the people query applies the rule; the refresh checks the rows again."""
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    person = "Q900022"
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in ("Q1", person)}
+    service = FakeService([item_row("Q1")], claims={"Q1": [claim("Q1", "P170", person)]}, entities=ents,
+                          humans={person: True},
+                          people={person: [death_row(person, rank=sparql.DEPRECATED)]})
+    run, _ = make_run(tmp_path, service)
+    _, summary = events.fetch_events(run, fallback_left=500)
+    assert summary["people"] == 0 and summary["humansNotFetched"] == 1
+    assert all(person not in r["params"].get("ids", "") for r in service.requests if r["kind"] == "api")
+
+
+def archive_of(tmp_path, name, stores: dict, manifest_skipped=None):
+    """A `.tar.zst` with these stores (`{store: [body bytes]}`) and, when given, a manifest."""
+    from pipeline.fetch import archive
+    raw = tmp_path / name
+    paths = []
+    for store, bs in stores.items():
+        st = BodyStore(raw, events.EVENTS_DIR, store).load()
+        for i, body in enumerate(bs):
+            st.add(f"{store}:{i}", "u", body)
+        paths += st.files()
+    if manifest_skipped is not None:
+        (raw / events.MANIFEST_FILE).write_text(json.dumps({"skipped": manifest_skipped}), encoding="utf-8")
+        paths.append(events.MANIFEST_FILE)
+    dest = tmp_path / f"{name}.tar.zst"
+    archive.create(raw, paths, dest)
+    return dest
+
+
+def entity_body(*qids):
+    return json.dumps({"entities": {q: {"id": q} for q in qids}}).encode()
+
+
+def test_the_archive_check_passes_a_recorded_dead_person(tmp_path):
+    from pipeline.fetch import check_people
     bodies = json.loads((DATA / "wdqs-claims.json").read_text(encoding="utf-8"))["bodies"]
-    raw = tmp_path / "raw"
-    people = BodyStore(raw, events.EVENTS_DIR, events.PEOPLE_STORE).load()
-    people.add("p", "u", json.dumps(bodies["people-Q762"]).encode())
-    humans = BodyStore(raw, events.EVENTS_DIR, events.HUMANS_STORE).load()
-    humans.add("h", "u", json.dumps(bodies["linkedHumans-Q128910"]).encode())
-    ents = BodyStore(raw, events.EVENTS_DIR, "entities").load()
-    ents.add("e", "u", json.dumps({"entities": {"Q762": {"id": "Q762"}}}).encode())
-    good = tmp_path / "good.tar.zst"
-    archive.create(raw, people.files() + humans.files() + ents.files(), good)
+    good = archive_of(tmp_path, "good", {
+        events.PEOPLE_STORE: [json.dumps(bodies["people-Q762"]).encode()],
+        events.HUMANS_STORE: [results(human_rows("Q762", True) + human_rows("Q900030", False))],
+        events.ENTITIES_STORE: [entity_body("Q762")]}, manifest_skipped=[])
     result = check_people.check(good)
-    assert result["failures"] == [] and result["people"] == result["peopleWithP570"] == 1
+    assert result["failures"] == [] and result["people"] == result["peopleWithDeathDate"] == 1
+    assert result["linkedLivingHumans"] == 1
     assert check_people.main([str(good)]) == 0
 
-    people.add("p2", "u", results([claim("Q900010", "P19", "Q90", var="person")]))
-    humans.add("h2", "u", results([{"value": E + "Q900011", "died": "false"}]))
-    ents.add("e2", "u", json.dumps({"entities": {"Q900011": {"id": "Q900011"}}}).encode())
-    bad = tmp_path / "bad.tar.zst"
-    archive.create(raw, people.files() + humans.files() + ents.files(), bad)
-    assert check_people.check(bad)["failures"] == ["Q900010: person record without a P570 value",
-                                                   "Q900011: living person with an entity record"]
+
+@pytest.mark.parametrize("case", ["deprecated only", "somevalue", "novalue", "no P570"])
+def test_the_archive_check_fails_a_person_record_without_a_p570_that_counts(tmp_path, case):
+    from pipeline.fetch import check_people
+    q = "Q900031"
+    statements, _ = P570_CASES[case]
+    rows = [claim(q, "P19", "Q90", var="person")]
+    for rank, time in statements:
+        rows.append({**death_row(q, rank=rank), **({} if time else {"value": SOMEVALUE})})
+        if not time:
+            rows[-1].pop("time")
+            if case == "novalue":
+                rows[-1].pop("value")
+    bad = archive_of(tmp_path, "bad", {events.PEOPLE_STORE: [results(rows)]})
+    assert check_people.check(bad)["failures"] == [f"{q}: person record without a P570 that counts"]
     assert check_people.main([str(bad)]) == 1
+
+
+@pytest.mark.parametrize("case", ["deprecated only", "somevalue", "novalue"])
+def test_the_archive_check_fails_a_linked_human_without_a_p570_that_counts_with_records(tmp_path, case):
+    from pipeline.fetch import check_people
+    q = "Q900032"
+    statements, _ = P570_CASES[case]
+    bad = archive_of(tmp_path, "bad", {
+        events.HUMANS_STORE: [results(human_rows(q, statements))],
+        events.PEOPLE_STORE: [results([death_row(q)])],
+        events.ENTITIES_STORE: [entity_body(q)]})
+    assert check_people.check(bad)["failures"] == [
+        f"{q}: linked human without a P570 that counts, with a person record",
+        f"{q}: linked human without a P570 that counts, with an entity record"]
+
+
+def test_the_archive_check_fails_an_entity_record_of_an_unchecked_link_value(tmp_path):
+    from pipeline.fetch import check_people
+    skipped = [{"qid": "Q1", "property": "P710", "stage": events.HUMANS_STAGE, "reason": "timed out"}]
+    links = results([claim("Q1", "P710", "Q900033"), claim("Q1", "P17", "Q38")])
+    bad = archive_of(tmp_path, "bad", {events.LINKS_STORE: [links],
+                                       events.ENTITIES_STORE: [entity_body("Q1", "Q38", "Q900033")]}, skipped)
+    result = check_people.check(bad)
+    assert result["uncheckedValues"] == 1
+    assert result["failures"] == ["Q900033: link value whose human check was skipped, with an entity record"]
+    ok = archive_of(tmp_path, "ok", {events.LINKS_STORE: [links], events.ENTITIES_STORE: [entity_body("Q1", "Q38")]},
+                    skipped)
+    assert check_people.check(ok)["failures"] == []
+
+
+# `mul` labels (design 3.10, issue #84): Wikidata's multilingual label is in the chain after `it` and `en`.
+
+def test_a_mul_only_item_has_a_label_and_mul_is_requested():
+    """Angola (Q916) as the refresh recorded it on 2026-12-10 (a polity body, all languages): no `it` or
+    `en` label, an English-script `mul` one. It needs no fallback, and the cut keeps the `mul` label."""
+    from pipeline.fetch import event_sample
+    angola = json.loads((DATA / "wbgetentities-Q916.json").read_text(encoding="utf-8"))["entities"]["Q916"]
+    assert not {"it", "en"} & set(angola["labels"]) and angola["labels"]["mul"]["value"] == "Angola"
+    assert wikidata.LABEL_LANGUAGES[:3] == ("it", "en", "mul")
+    assert not wikidata.needs_fallback(angola)
+    assert "mul" in events.entity_params(["Q916"], events.ENTITY_PROPS, languages=True)["languages"].split("|")
+    cut = event_sample.cut_entity(angola, None)
+    assert cut["labels"]["mul"] == angola["labels"]["mul"] and set(cut["labels"]) <= set(wikidata.LABEL_LANGUAGES)

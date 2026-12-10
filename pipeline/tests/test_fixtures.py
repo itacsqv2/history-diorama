@@ -163,10 +163,10 @@ def test_one_item_per_line_zip():
 def test_ac_items_present(flock, sample):
     """Every item an acceptance criterion names is in the sample, with the property it was chosen for."""
     ac = flock["cut"]["events"]["acItems"]
-    assert set(event_sample.AC_ITEMS) | set(event_sample.AC_CHOSEN) == set(ac)
+    assert set(event_sample.AC_ITEMS) == set(ac) and set(event_sample.AC_CHECKS) <= set(ac)
     for q in ac:
         assert q in sample["items"] and q in sample["entities"], q
-    event_sample.check_ac_items(event_sample.AC_CHOSEN, {q: r["rows"] for q, r in sample["items"].items()},
+    event_sample.check_ac_items(event_sample.AC_CHECKS, {q: r["rows"] for q, r in sample["items"].items()},
                                 {q: r["rows"] for q, r in sample["links"].items()}, sample["entities"])
     # AC-6: The Last Supper is located in Santa Maria delle Grazie.
     assert any(r["prop"].endswith("/P276") and r["value"].endswith("/Q244952") for r in sample["links"]["Q128910"]["rows"])
@@ -189,15 +189,10 @@ def test_ten_regions(flock, sample):
 
 
 def test_no_person_without_death(sample):
-    """B6: every linked human in the fixtures has a person record with a recorded death date; no other human has an entity."""
-    people = sample["people"]
-    for q, record in people.items():
-        assert any(r["prop"].endswith("/P570") and "time" in r for r in record["rows"]), q
-    for record in sample["links"].values():
-        for r in record["rows"]:
-            v = sparql.qid(r.get("value", ""))
-            if r.get("human") == "true" and v in sample["entities"]:
-                assert r["died"] == "true" and v in people, v
+    """B6: every person record in the fixtures has a P570 that counts: a date value, not deprecated.
+    `check_people` proves the rest on the archive the fixtures are cut from."""
+    for q, record in sample["people"].items():
+        assert events.has_death_date(record["rows"]), q
 
 
 def test_entity_labels_are_cut_to_the_chain(sample):
@@ -258,6 +253,11 @@ def write_store(raw, name, bodies):
     return store.files()
 
 
+NORMAL = "http://wikiba.se/ontology#NormalRank"
+# The AC items the small snapshot holds; the chosen AC-23, AC-25 and AC-32 items are not in it.
+SMALL_AC_ITEMS = {q: d for q, d in events.AC_ITEMS.items() if q in ("Q244952", "Q128910", "Q4549898")}
+
+
 def small_snapshot(tmp_path):
     """A snapshot with the three AC items, one more 1450 item in Cairo, one 1700 item, a dead creator and a
     living participant. Rows have the query service's shape (see test_wikidata.py)."""
@@ -273,7 +273,9 @@ def small_snapshot(tmp_path):
     # Q901 is a P84 value whose linked-humans query was skipped: it could be a living person.
     links = [claim("Q128910", "P276", "Q244952"), claim("Q128910", "P170", "Q762"), claim("Q128910", "P84", "Q901"),
              claim("Q100", "P710", "Q900"), claim("Q100", "P31", "Q16970")]
-    humans = [{"value": sparql.ENTITY + "Q762", "died": "true"}, {"value": sparql.ENTITY + "Q900", "died": "false"}]
+    humans = [{"value": sparql.ENTITY + "Q762", "death": sparql.ENTITY + "statement/Q762-0", "deathRank": NORMAL,
+               "deathTime": "1519-05-02T00:00:00Z"},
+              {"value": sparql.ENTITY + "Q900"}]
     people = [{**claim("Q762", "P570", "Q1", var="person"), "value": "1519-05-02T00:00:00Z",
                "time": "1519-05-02T00:00:00Z", "precision": "11", "calendar": sparql.ENTITY + "Q1985727"}]
     supers = [{"class": sparql.ENTITY + "Q16970", "superclass": sparql.ENTITY + "Q44539"}]
@@ -284,7 +286,7 @@ def small_snapshot(tmp_path):
     files = (write_store(raw, "items", [results(items)]) + write_store(raw, events.LINKS_STORE, [results(links)])
              + write_store(raw, events.HUMANS_STORE, [results(humans)])
              + write_store(raw, events.PEOPLE_STORE, [results(people)]) + write_store(raw, "classes", [results(supers)])
-             + write_store(raw, "entities", [json.dumps({"entities": entities}).encode()]))
+             + write_store(raw, events.ENTITIES_STORE, [json.dumps({"entities": entities}).encode()]))
     (raw / events.MANIFEST_FILE).write_text(json.dumps(events.manifest(5, [
         {"qid": "Q128910", "property": "P84", "stage": events.HUMANS_STAGE, "reason": "timed out"}])), encoding="utf-8")
     files.append(events.MANIFEST_FILE)
@@ -313,7 +315,8 @@ def results(rows):
 
 
 def test_the_event_cut_keeps_ac_items_and_people_with_a_death_date_only(tmp_path, monkeypatch):
-    monkeypatch.setattr(event_sample, "AC_CHOSEN", {})
+    monkeypatch.setattr(event_sample, "AC_ITEMS", SMALL_AC_ITEMS)
+    monkeypatch.setattr(event_sample, "AC_CHECKS", {})
     lock, raw = small_snapshot(tmp_path)
     recorded = []
     summary = event_sample.cut(lock, raw, tmp_path / "out", 4, lambda source, rel: recorded.append(rel))
@@ -331,8 +334,8 @@ def test_the_event_cut_keeps_ac_items_and_people_with_a_death_date_only(tmp_path
 
 
 def test_the_event_cut_fails_without_an_ac_item(tmp_path, monkeypatch):
-    monkeypatch.setattr(event_sample, "AC_CHOSEN", {})
-    monkeypatch.setitem(event_sample.AC_ITEMS, "Q193515", "AC-26: Acts of Union 1707")
+    monkeypatch.setattr(event_sample, "AC_ITEMS", {**SMALL_AC_ITEMS, "Q193515": "AC-26: Acts of Union 1707"})
+    monkeypatch.setattr(event_sample, "AC_CHECKS", {})
     lock, raw = small_snapshot(tmp_path)
     with pytest.raises(FetchError, match="no item rows for the AC items Q193515"):
         event_sample.cut(lock, raw, tmp_path / "out", 4, lambda *a: None)

@@ -36,20 +36,34 @@ from .http import FetchError, PoliteClient, QueryTimeout, RequestCap
 EVENTS_DIR = "wikidata/events"
 REVISIONS_FILE = f"{EVENTS_DIR}/first-revisions.json"
 MANIFEST_FILE = f"{EVENTS_DIR}/manifest.json"
-# Stores and stages whose bodies depend on the query shape carry it in their name (`sparql.QUERY_SHAPE`),
-# so a resumed refresh never mixes rows of two shapes: bodies of an older shape stay on disk unread and
-# are never archived. `links-*.jsonl` holds an earlier run's links of the unfiltered set.
-LINKS_STORE = LINKS_STAGE = f"item-links-v{sparql.QUERY_SHAPE}"
+# Stores and stages whose bodies depend on the query shape carry the shape that last changed them in
+# their name, so a resumed refresh never mixes rows of two shapes: bodies of an older shape stay on disk
+# unread and are never archived. `links-*.jsonl` holds an earlier run's links of the unfiltered set.
+# Shape 3 (`sparql.QUERY_SHAPE`) changed the P570 rule, so linked humans, people and everything that
+# follows from them (entities with their `mul` labels, the label fallback) are asked again; the links
+# query is unchanged since shape 2.
+LINKS_STORE = LINKS_STAGE = "item-links-v2"
 HUMANS_STORE = HUMANS_STAGE = f"linked-humans-v{sparql.QUERY_SHAPE}"
 PEOPLE_STORE = PEOPLE_STAGE = f"people-v{sparql.QUERY_SHAPE}"
-# Stages of query shape 1. Their split keys and skipped entries in the state no longer apply.
-OLD_SHAPE_STAGES = ("item-links", "people")
+ENTITIES_STORE = f"entities-v{sparql.QUERY_SHAPE}"
+FALLBACK_STORE = f"fallback-v{sparql.QUERY_SHAPE}"
+REVISIONS_STORE = f"revisions-v{sparql.QUERY_SHAPE}"
+# Stages and stores of older shapes. Their split keys and skipped entries in the state no longer apply,
+# and their bodies are never read.
+OLD_SHAPE_STAGES = ("item-links", "people", "linked-humans-v2", "people-v2")
+OLD_SHAPE_STORES = OLD_SHAPE_STAGES + ("entities", "fallback", "revisions")
 # Items an acceptance criterion names (design section 4): kept whatever the threshold. The fixture cut
 # also keeps them (`event_sample`).
+# The AC-23, AC-25 and AC-32 items were chosen from the 2026-12-10 snapshot by their properties, which
+# `event_sample.AC_CHECKS` tests again on every cut.
 AC_ITEMS = {
     "Q244952": "AC-6, AC-18: Santa Maria delle Grazie",
     "Q128910": "AC-6: The Last Supper",
     "Q4549898": "AC-26: 1498 Meiō earthquake",
+    "Q273348": "AC-23: Italian Wars, P580 1494 and P582 1559",
+    "Q12512": "AC-25: St. Peter's Basilica, an apostrophe in the English label",
+    "Q1109101": "AC-32: College of Arms, of the chain languages only an English label",
+    "Q103872": "AC-32: Catanauan, of the chain languages only a Chinese label",
 }
 AC_QIDS = frozenset(AC_ITEMS)
 ENTITY_PROPS = "labels|descriptions|sitelinks"
@@ -334,12 +348,23 @@ def choose_threshold(table, limit: int = sparql.MAX_ITEMS) -> int:
     raise FetchError(f"no threshold in the table keeps at most {limit} items")
 
 
+def is_death_date(rank: str | None, time: str | None) -> bool:
+    """Decision B6, query shape 3: a P570 counts only as a date value (not somevalue or novalue) whose
+    rank is not deprecated. A deprecated P570 is one Wikidata marks as wrong."""
+    return bool(time) and rank != sparql.DEPRECATED
+
+
+def has_death_date(rows) -> bool:
+    """True when a person's claim rows hold a P570 that `is_death_date` accepts."""
+    return any(r["prop"] == f"{sparql.ENTITY}P570" and is_death_date(r.get("rank"), r.get("time")) for r in rows)
+
+
 def read_humans(store_or_paths) -> dict[str, bool]:
-    """The linked humans the `linked-humans` bodies name, each with whether a death date is recorded."""
+    """The linked humans the `linked-humans` bodies name, each with whether a death date counts (`is_death_date`)."""
     humans: dict[str, bool] = {}
     for row in store_rows(store_or_paths, "value"):
         if q := sparql.qid(row["value"]):
-            humans[q] = humans.get(q, False) or row.get("died") == "true"
+            humans[q] = humans.get(q, False) or is_death_date(row.get("deathRank"), row.get("deathTime"))
     return humans
 
 
@@ -374,16 +399,16 @@ def scan_claims(store_or_paths, subject: str, humans: dict[str, bool] | None = N
 
 
 def forget_old_shape(run: Run) -> None:
-    """Drops split keys and skipped entries of query shape 1 from the state, and says what stays unread."""
+    """Drops split keys and skipped entries of older query shapes from the state, and says what stays unread."""
     state = run.state
     split = [k for k in state.get("split", []) if k.split(":")[0] not in OLD_SHAPE_STAGES]
     skipped = [x for x in state.get("skipped", []) if x["stage"] not in OLD_SHAPE_STAGES]
-    old_files = sorted(p.name for name in OLD_SHAPE_STAGES for p in (run.raw / EVENTS_DIR).glob(f"{name}-[0-9]*.jsonl"))
+    old_files = sorted(p.name for name in OLD_SHAPE_STORES for p in (run.raw / EVENTS_DIR).glob(f"{name}-[0-9]*.jsonl"))
     if len(split) == len(state.get("split", [])) and len(skipped) == len(state.get("skipped", [])) and not old_files:
         return
     state["split"], state["skipped"] = split, skipped
     run.save()
-    run.log(f"Wikidata events: query shape {sparql.QUERY_SHAPE}; ignoring {len(old_files)} body files of shape 1 "
+    run.log(f"Wikidata events: query shape {sparql.QUERY_SHAPE}; ignoring {len(old_files)} body files of older shapes "
             f"({', '.join(old_files) or 'none'}) and their split and skipped state")
 
 
@@ -459,14 +484,14 @@ def fetch_fallback(run: Run, entity_store: BodyStore, limit: int) -> tuple[list[
     if not fallback:
         canonical.write(run.raw / REVISIONS_FILE, {})
         return [REVISIONS_FILE], {}
-    store = fetch_entities(run, "fallback", fallback, FALLBACK_PROPS, languages=False)
+    store = fetch_entities(run, FALLBACK_STORE, fallback, FALLBACK_PROPS, languages=False)
     files += store.files()
     targets = wikipedia_targets(iter_entities(store.root / f for f in store.files()))
     if len(targets) > limit:
         raise FetchError(f"{len(fallback)} entities need the earliest-edition fallback, which takes {len(targets)} "
                          f"lookups; {limit} are left of the snapshot's {wikidata.FALLBACK_LIMIT}. Stopped: a design "
                          f"question (issue #49). Rerun with --resume after the decision.")
-    revisions_store = run.store("revisions")
+    revisions_store = run.store(REVISIONS_STORE)
     revisions: dict[str, dict[str, str]] = {}
     run.check_room("api", sum(1 for q, site, _, _ in targets if not revisions_store.done(f"rev:{q}:{site}")), "revisions")
     for q, site, title, api in targets:
@@ -518,7 +543,9 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
                                 lambda q, p: sparql.claims_query("person", [q], (p,), only_dead_humans=True)),
                   skip_limit=max(len(linked["dead"]) // 1000, 0))
     people = scan_claims(people_store, "person")
-    people_dead = {sparql.qid(r["person"]) for r in store_rows(people_store, "person")}
+    # The people query's guard already applies the P570 rule; the rows are checked again here (B6).
+    people_dead = {q for q, rows in sparql.group_rows(store_rows(people_store, "person"), "person").items()
+                   if has_death_date(rows)}
     run.log(f"Wikidata events: {len(linked['classes'])} classes; superclasses")
     classes_store, superclasses = fetch_superclasses(run, linked["classes"])
     # Decision B6: a linked human enters the snapshot only when the people query returned them.
@@ -526,7 +553,7 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     wanted = (items | via | linked["classes"] | linked["other"] | people_dead | people["other"] | people["classes"]
               | superclasses) - humans_not_fetched
     run.log(f"Wikidata events: {len(wanted)} entities; labels")
-    entity_store = fetch_entities(run, "entities", sorted(wanted, key=sparql.qid_key), ENTITY_PROPS, languages=True)
+    entity_store = fetch_entities(run, ENTITIES_STORE, sorted(wanted, key=sparql.qid_key), ENTITY_PROPS, languages=True)
     fallback_files, fallback = fetch_fallback(run, entity_store, fallback_left)
     skipped = skipped_list(run.state)
     write_manifest(run.raw, len(items), skipped, floor_info)
@@ -555,6 +582,8 @@ def manifest(kept_items: int, skipped: list[dict], floor: dict | None = None) ->
         "linksStore": LINKS_STORE,
         "linkedHumansStore": HUMANS_STORE,
         "peopleStore": PEOPLE_STORE,
+        "entitiesStore": ENTITIES_STORE,
+        "deathDateRule": "a P570 counts only as a date value (not somevalue or novalue) whose rank is not deprecated",
         "skipped": skipped,
     }
 

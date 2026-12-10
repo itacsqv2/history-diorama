@@ -35,16 +35,12 @@ DIR = events.EVENTS_DIR
 
 # Items an acceptance criterion names (design section 4). Each must be in the snapshot; the cut fails
 # otherwise. The AC-23, AC-25 and AC-32 items were chosen from the snapshot by the properties
-# `check_ac_items` tests, which the cut checks again on every run.
+# `check_ac_items` tests (`AC_CHECKS`), which the cut checks again on every run.
 # AC-26's Acts of Union 1707 (Q193515) is not here: it has no P625 or P276, so decision B3 keeps it out
 # of the snapshot. Its calendar evidence is `fixtures/raw/calendar/` (design 3.5 names the files).
 AC_ITEMS = events.AC_ITEMS
-AC_CHOSEN: dict[str, tuple[str, str]] = {
-    "Q273348": ("AC-23", "Italian Wars: P580 1494 and P582 1559, the only kept item with both"),
-    "Q12512": ("AC-25", "St. Peter's Basilica: an apostrophe in the English label; P571 1506, 133 sitelinks"),
-    "Q1109101": ("AC-32-en", "College of Arms: of the chain languages only an English label; P571 1484"),
-    "Q103872": ("AC-32-zh", "Catanauan: of the chain languages only a Chinese label; P571 1686"),
-}
+# The property each chosen AC item was picked for (`check_ac_items`), checked again on every cut.
+AC_CHECKS = {"Q273348": "AC-23", "Q12512": "AC-25", "Q1109101": "AC-32-en", "Q103872": "AC-32-zh"}
 
 # Links whose target entities the fixtures keep: places, people and agents, related events.
 ENTITY_LINKS = ("P276", "P17", "P710", "P170", "P50", "P84", "P361", "P155", "P156", "P1366")
@@ -116,7 +112,7 @@ def check_ac_items(chosen: dict, items: dict, links: dict, entities: dict) -> No
     def years(rows, prop, var="time"):
         return {year_of(r[var]) for r in rows if r.get("prop") in (prop, f"{sparql.ENTITY}{prop}") and var in r}
 
-    for q, (ac, _) in chosen.items():
+    for q, ac in chosen.items():
         labels = {k: v["value"] for k, v in (entities.get(q, {}).get("labels") or {}).items()}
         if ac == "AC-23":
             ok = 1494 in years(items.get(q, []), "P580") and 1559 in years(links.get(q, []), "P582")
@@ -149,7 +145,7 @@ def iter_zip_lines(path: Path):
 
 def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     """Writes the event fixtures into `tmp/wikidata/events/` and returns the cut summary for the lock."""
-    ac_qids = sparql.sorted_qids([*AC_ITEMS, *AC_CHOSEN])
+    ac_qids = sparql.sorted_qids(AC_ITEMS)
     item_files = files_of(lock, raw, "items")
     index = regions.RegionIndex(read_geojson(raw / natural_earth_file(regions.ADMIN0_LAYER))["features"])
     kept, _ = events.scan_items(item_files, index)  # threshold, AC items and region floor, read as the refresh does
@@ -195,13 +191,13 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
         frontier = found - set(class_rows)
 
     wanted = keep | targets
-    fallback = {q: e for q, e in events.iter_entities(files_of(lock, raw, "fallback")) if q in wanted}
-    entities = {q: cut_entity(e, fallback.get(q)) for q, e in events.iter_entities(files_of(lock, raw, "entities"))
+    fallback = {q: e for q, e in events.iter_entities(files_of(lock, raw, events.FALLBACK_STORE)) if q in wanted}
+    entities = {q: cut_entity(e, fallback.get(q)) for q, e in events.iter_entities(files_of(lock, raw, events.ENTITIES_STORE))
                 if q in wanted}
     missing = sorted(wanted - set(entities), key=sparql.qid_key)
     if missing:
         raise FetchError(f"the snapshot has no entity for {', '.join(missing[:20])}")
-    check_ac_items(AC_CHOSEN, items, links, entities)
+    check_ac_items(AC_CHECKS, items, links, entities)
 
     revisions_path = raw / events.REVISIONS_FILE
     revisions = json.loads(revisions_path.read_text(encoding="utf-8")) if revisions_path.is_file() else {}
@@ -215,5 +211,5 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     canonical.write(out / "first-revisions.json", {q: revisions[q] for q in sparql.sorted_qids(revisions) if q in wanted})
     record("src:wikidata", events.REVISIONS_FILE)
     return {"years": [FROM_YEAR, TO_YEAR], "events": n_events, "items": len(items), "regions": per_region,
-            "acItems": {q: AC_ITEMS.get(q) or AC_CHOSEN[q][1] for q in ac_qids},
+            "acItems": {q: AC_ITEMS[q] for q in ac_qids},
             "entities": len(entities), "people": len(people), "classes": len(class_rows)}

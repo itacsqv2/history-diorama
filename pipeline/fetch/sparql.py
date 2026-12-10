@@ -62,7 +62,14 @@ HUMAN_LINK_PROPERTIES = tuple(p for p in LINK_PROPERTIES if p != "P31")
 # subquery, and on a statement with no value (somevalue or novalue) `?value` was unbound, so it
 # scanned every human: Q29267 P155 alone took 0.3 s without the flags and timed out with them.
 # Shape 2 asks for the flags in a separate query that joins from the items (issue #49).
-QUERY_SHAPE = 2
+# Shape 3 counts a P570 only when it is a date value (not somevalue or novalue) of a rank other than
+# deprecated, in the people guard and in the linked-humans rows (`DEATH_DATE`, decision B6). The
+# linked-humans query returns each P570 statement's rank and time, and the refresh applies the rule.
+QUERY_SHAPE = 3
+DEPRECATED = "http://wikiba.se/ontology#DeprecatedRank"
+# Decision B6, shape 3: a P570 statement with a date value whose rank is not deprecated.
+DEATH_DATE = ("p:P570 ?death . ?death wikibase:rank ?deathRank ; psv:P570 ?deathNode . "
+              "?deathNode wikibase:timeValue ?deathTime . FILTER(?deathRank != wikibase:DeprecatedRank)")
 
 QID = re.compile(r"Q[1-9][0-9]*")
 
@@ -153,10 +160,10 @@ def items_query(kind: str, m0: int, m1: int, until: str) -> str:
 def claims_query(subject: str, qids: list[str], props: tuple[str, ...], only_dead_humans: bool = False) -> str:
     """Every statement of `props` on the `qids`: rank, value, and the quantity or time node when there is one.
 
-    With `only_dead_humans`, subjects that are not humans with a recorded death date (P570 with a
-    value) return no row at all (decision B6).
+    With `only_dead_humans`, subjects that are not humans with a death date (`DEATH_DATE`) return no
+    row at all (decision B6).
     """
-    guard = (f"  ?{subject} wdt:P31 wd:Q5 .\n  FILTER EXISTS {{ ?{subject} p:P570 ?death . ?death psv:P570 ?deathValue . }}\n"
+    guard = (f"  ?{subject} wdt:P31 wd:Q5 .\n  FILTER EXISTS {{ ?{subject} {DEATH_DATE} }}\n"
              if only_dead_humans else "")
     return f"""SELECT ?{subject} ?prop ?rank ?value ?amount ?unit ?time ?precision ?calendar WHERE {{
   VALUES ?{subject} {{ {entity_values(qids)} }}
@@ -172,20 +179,22 @@ def claims_query(subject: str, qids: list[str], props: tuple[str, ...], only_dea
 
 
 def linked_humans_query(qids: list[str], props: tuple[str, ...] = HUMAN_LINK_PROPERTIES) -> str:
-    """The humans among the `props` values of the items `qids`, and whether each has a recorded death date.
+    """The humans among the `props` values of the items `qids`, with each of their P570 statements.
 
-    The request names only the items, never a linked person (B6). The join starts from the items, so
-    `?value` is always bound when the human test runs.
+    A row per human and P570 statement: `?deathRank`, and `?deathTime` only for a date value (a
+    somevalue or novalue P570 has none). A human without P570 has one row without either. The refresh
+    decides with `events.is_death_date`. The request names only the items, never a linked person (B6).
+    The join starts from the items, so `?value` is always bound when the human test runs.
     """
-    return f"""SELECT DISTINCT ?value ?died WHERE {{
+    return f"""SELECT DISTINCT ?value ?death ?deathRank ?deathTime WHERE {{
   VALUES ?item {{ {entity_values(qids)} }}
   VALUES ?prop {{ {" ".join(f"wd:{p}" for p in props)} }}
   ?prop wikibase:claim ?p ; wikibase:statementProperty ?ps .
   ?item ?p ?st .
   ?st ?ps ?value .
   ?value wdt:P31 wd:Q5 .
-  OPTIONAL {{ ?value p:P570 ?death . ?death psv:P570 ?deathValue . }}
-  BIND(BOUND(?deathValue) AS ?died)
+  OPTIONAL {{ ?value p:P570 ?death . ?death wikibase:rank ?deathRank .
+             OPTIONAL {{ ?death psv:P570 ?deathNode . ?deathNode wikibase:timeValue ?deathTime . }} }}
 }}"""
 
 
