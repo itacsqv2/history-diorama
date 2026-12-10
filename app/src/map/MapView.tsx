@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { useEngine } from '../data/useEngine';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
@@ -29,6 +30,7 @@ export interface MapViewProps {
  * `crossing.ts`) and reports borders that failed to load, which the notice tells the reader about with
  * Retry (#12, `failures.ts`); `usePolitySelection` selects a polity and outlines it (#13, `selection.ts`).
  * `useCameraUrl` keeps the centre and zoom in the URL (#15); the map opens on the link's view.
+ * `useEngine` starts the event engine worker once the map has loaded (#56).
  */
 export default function MapView({ t, span, lang, title, projection, onProjection }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -36,6 +38,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const map = useMapInstance(container, title, initial);
   useCanvasTitle(map, title);
   useCameraUrl(map);
+  useEngine(map !== null);
   useEffect(() => {
     const type = projectionType(projection);
     if (map && map.getProjection()?.type !== type) map.setProjection({ type });

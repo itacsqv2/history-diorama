@@ -90,8 +90,8 @@ export function bundledFiles(bundle, root) {
 }
 
 /**
- * Emitted `.js` or `.mjs` assets with no source file, such as a future `?worker` bundle: the plugin
- * cannot see their modules, so the build must fail until they are handled.
+ * Emitted `.js` or `.mjs` assets with no source file, such as a worker bundle: the client build cannot
+ * see their modules, so the plugin must have recorded them from the worker build (`api.worker`).
  */
 export function unknownScriptAssets(bundle) {
   return Object.entries(bundle)
@@ -264,20 +264,43 @@ export function readInventory(path = INVENTORY_PATH) {
   return { software, fontPackages };
 }
 
-/** The Vite plugin. It runs once per client build, after every chunk and asset is known. */
+/**
+ * The Vite plugin. It runs once per client build, after every chunk and asset is known.
+ *
+ * A worker Vite bundles itself (`new Worker(new URL(...))`, such as the engine worker of #56) reaches the
+ * client bundle as a script asset with no source file. Its own build is a separate Rolldown run that ends
+ * first: the plugin `worker()` returns goes into `worker.plugins` and records the modules of each worker
+ * chunk, and the client build scans them as its own. A script asset that no worker build recorded still
+ * fails the build.
+ */
 export default function thirdPartyLicences({ inventory = INVENTORY_PATH } = {}) {
   let root = process.cwd();
+  /** Worker chunk file name to the modules it bundles. */
+  const workers = new Map();
   return {
     name: 'diorama:third-party-licences',
     apply: 'build',
+    api: {
+      worker() {
+        return {
+          name: 'diorama:third-party-licences-worker',
+          apply: 'build',
+          generateBundle(_options, bundle) {
+            for (const item of Object.values(bundle)) if (item.type === 'chunk') workers.set(item.fileName, item.moduleIds);
+          },
+        };
+      },
+    },
     configResolved(config) {
       root = config.root;
     },
     generateBundle(_options, bundle) {
       const { software, fontPackages } = readInventory(inventory);
       const unknown = unknownScriptAssets(bundle);
-      if (unknown.length > 0) this.error(`third-party licences: script assets with no source file: ${unknown.join(', ')}`);
-      const entries = readEntries(collectPackages(bundledFiles(bundle, root)), software);
+      const fromWorkers = unknown.filter((file) => workers.has(file)).flatMap((file) => workers.get(file));
+      const unseen = unknown.filter((file) => !workers.has(file));
+      if (unseen.length > 0) this.error(`third-party licences: script assets with no source file: ${unseen.join(', ')}`);
+      const entries = readEntries(collectPackages([...bundledFiles(bundle, root), ...fromWorkers]), software);
       if (entries.length === 0) this.error('third-party licences: the build bundled no npm package; the scan is broken');
       const wrong = problems(entries, software, fontPackages);
       if (wrong.length > 0) this.error(`third-party licences:\n  ${wrong.join('\n  ')}`);
