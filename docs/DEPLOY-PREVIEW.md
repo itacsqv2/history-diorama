@@ -222,7 +222,7 @@ Vercel documentation, read on 2026-12-10:
 
 Vercel's docs leave these points open. Run the first preview, tick each box, and write what you saw on its "Result:" line.
 
-- [ ] Whether `vercel deploy --prebuilt` refuses a build whose target does not match the deploy target (step 4, item 2).
+- [ ] Whether the first `vercel deploy --prebuilt` (step 4, item 2), which Vercel makes production, accepted the Preview build or refused it.
 
   Result:
 
@@ -234,7 +234,7 @@ Vercel's docs leave these points open. Run the first preview, tick each box, and
 
   Result:
 
-- [ ] Whether `vercel link` offers to connect the git remote (step 2, items 3 and 4).
+- [ ] Whether `vercel link --yes` (step 2, item 3) connected the git remote: what **Settings > Git** showed in step 2, item 4, and whether you ran `vercel git disconnect`.
 
   Result:
 
