@@ -177,6 +177,7 @@ test('an Enter that comes before the reveal has moved the map waits for it, and 
   await mapIdle(page);
   await jump(page, await labelPoint(page, MILAN.id), 6);
   await politiesAt(page, 1500);
+  await page.locator('.maplibregl-canvas').focus(); // the reader is on the map
   // Keys arrive back to back when the main thread is busy. Here Escape and a second Enter come in the
   // turn the panel first shows the selection, before the reveal's frames. On the phone the sheet then
   // covers the duchy, and the reveal is what brings it back to the clear centre.
