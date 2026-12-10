@@ -206,17 +206,18 @@ test('an aggregate is labelled as a grouping of polities, not an administration 
   const outlineVertex = async (): Promise<[number, number]> => {
     for (const v of row.polygons.flatMap((p) => p[0]).filter((_, i) => i % 7 === 0)) {
       const hit = await page.evaluate(
-        ([ll, id]) => {
+        ([ll, id, reach]) => {
           const map = window.__map as unknown as MapHandle;
           const p = map.project(ll as [number, number]);
           const c = map.getCanvas();
           if (p.x < 40 || p.y < 80 || p.x > c.clientWidth - 40 || p.y > c.clientHeight - 40) return false;
           const r = c.getBoundingClientRect();
           if (document.elementFromPoint(r.left + p.x, r.top + p.y) !== c) return false;
-          // The app picks the first aggregate within 4 px (AGG_HIT_PX in selection.ts); other groupings share outlines.
-          return map.queryRenderedFeatures([[p.x - 4, p.y - 4], [p.x + 4, p.y + 4]], { layers: [id as string] })[0]?.properties.e === 'wd:Q12548';
+          // The app picks the first aggregate within 4 px, 12 px by touch (AGG_HIT_PX in selection.ts); other groupings share outlines.
+          const d = reach as number;
+          return map.queryRenderedFeatures([[p.x - d, p.y - d], [p.x + d, p.y + d]], { layers: [id as string] })[0]?.properties.e === 'wd:Q12548';
         },
-        [v, agg] as const,
+        [v, agg, info.project.name === 'mobile' ? 12 : 4] as const,
       );
       if (hit) return v;
     }
@@ -294,4 +295,108 @@ test('selecting the same polity twice announces it twice', async ({ page }, info
   expect(said.filter((x) => x !== '')).toEqual([words, words]);
   expect(said.indexOf('', said.indexOf(words))).toBeGreaterThan(said.indexOf(words)); // emptied in between
   expect(await page.evaluate(() => (window.__map as unknown as { getZoom(): number }).getZoom())).toBe(zoom);
+});
+
+test('a polity selected low on the map stays in view above the bottom sheet; zoom and date stay (#65)', async ({ page }, info) => {
+  await page.goto('/#lang=en&t=1500');
+  await mapIdle(page);
+  const milan = await labelPoint(page, MILAN.id);
+  // Milan in the lower part of the map, which the phone's sheet covers once it opens.
+  await jump(page, [milan[0], milan[1] + 1.8], 5.6);
+  await politiesAt(page, 1500);
+  const canvas = (await page.getByTestId('map-canvas').boundingBox())!;
+  const before = await pagePoint(page, milan);
+  expect(before.y).toBeGreaterThan(canvas.y + canvas.height * 0.6);
+  const cam = () => page.evaluate(() => {
+    const map = window.__map as unknown as { getCenter(): { lng: number; lat: number }; getZoom(): number; isMoving(): boolean };
+    return { ...map.getCenter(), zoom: map.getZoom(), moving: map.isMoving() };
+  });
+  const start = await cam();
+  const hashT = () => page.evaluate(() => new URLSearchParams(window.location.hash.slice(1)).get('t'));
+
+  await pick(page, info, milan);
+  await expect(page.getByTestId('polity-name')).toHaveText(MILAN.n);
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+
+  if (info.project.name === 'mobile') {
+    const sheet = (await page.getByTestId('panel').boundingBox())!;
+    expect(before.y).toBeGreaterThan(sheet.y); // the sheet would have covered it
+    // The camera eases once the sheet is laid out: wait until Milan is above the sheet and the map rests.
+    await expect.poll(async () => (await pagePoint(page, milan)).y, { timeout: 10_000 }).toBeLessThan(sheet.y);
+    await expect.poll(async () => (await cam()).moving, { timeout: 10_000 }).toBe(false);
+    await mapIdle(page);
+    const end = await cam();
+    const after = await pagePoint(page, milan);
+    expect(after.y).toBeLessThan(sheet.y);
+    expect(after.y).toBeGreaterThan(canvas.y);
+    expect(end.zoom).toBeCloseTo(start.zoom, 6);
+    expect(end.lat).not.toBeCloseTo(start.lat, 3);
+    expect(await hashT()).toBe('1500');
+    await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  } else {
+    // Past the frames in which a reveal would start (two after the commit), then at rest.
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r())))));
+    await mapIdle(page);
+    const end = await cam();
+    const after = await pagePoint(page, milan);
+    expect(end.zoom).toBe(start.zoom);
+    expect(await hashT()).toBe('1500');
+    await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+    // Desktop: the panel opens beside the map and Milan stays in view, so the camera does not move.
+    expect(end.lng).toBe(start.lng);
+    expect(end.lat).toBe(start.lat);
+    expect(after.y).toBeLessThan(canvas.y + canvas.height);
+  }
+  expect(await outlined(page)).toContain(MILAN.e);
+  await shot(page, info, 'polity-milan-in-view-en');
+});
+
+test('the era swap draws no other aggregate above zoom 5 while one is selected: its first frame already outlines the selection (#65)', async ({ page }, info) => {
+  // The Holy Roman Empire's aggregate row, selected by link, seen at zoom 6 where other aggregates are hidden.
+  await page.goto('/#lang=en&t=1500&c=12,49&z=6&sel=wd:Q12548,1500,agg');
+  await mapIdle(page);
+  await politiesAt(page, 1500);
+  await expect(page.getByTestId('polity-name')).toHaveText('(Holy Roman Empire)');
+  expect(await shownLayer(page, 'polity-agg')).toBe('polity-agg@1500');
+  // A link's selection does not move the camera: the link's view stays (AC-12).
+  const view = await page.evaluate(() => {
+    const map = window.__map as unknown as { getCenter(): { lng: number; lat: number }; getZoom(): number };
+    return { ...map.getCenter(), zoom: map.getZoom() };
+  });
+  expect(view.lng).toBeCloseTo(12, 5);
+  expect(view.lat).toBeCloseTo(49, 5);
+  expect(view.zoom).toBeCloseTo(6, 3);
+
+  // After each frame, the crossing's render listener swaps archives; this one, added later, runs next in
+  // the same event. What it reads is what the next frame draws, unless a later task changes it first.
+  // Its first reading with the 1000 archive shown is the paint of the swap's first frame.
+  await page.evaluate(() => {
+    type M = {
+      on(ev: string, cb: () => void): void;
+      off(ev: string, cb: () => void): void;
+      getPaintProperty(id: string, name: string): unknown;
+      getLayer(id: string): { maxzoom?: number } | undefined;
+    };
+    const map = window.__map as unknown as M;
+    const w = window as unknown as { __swapFrame?: { opacity: unknown; maxzoom: number | undefined } };
+    const onRender = () => {
+      if (!map.getLayer('polity-fill@1000') || map.getPaintProperty('polity-fill@1000', 'fill-opacity') !== 1) return;
+      w.__swapFrame = { opacity: map.getPaintProperty('polity-agg@1000', 'line-opacity'), maxzoom: map.getLayer('polity-agg@1000')?.maxzoom };
+      map.off('render', onRender);
+    };
+    map.on('render', onRender);
+  });
+  await setDate(page, '1499');
+  await politiesAt(page, 1499);
+  expect(await shownLayer(page, 'polity-agg')).toBe('polity-agg@1000');
+  await expect(page.getByTestId('polity-name')).toHaveText('(Holy Roman Empire)');
+
+  const frame = await page.evaluate(() => (window as unknown as { __swapFrame?: { opacity: unknown; maxzoom: number | undefined } }).__swapFrame);
+  expect(frame).toBeDefined();
+  // Drawn at every zoom (the layer has no zoom cap), so its opacity must hide every aggregate but the
+  // selected one above zoom 5: the selection's expression, never the archive's plain faint opacity.
+  expect(frame!.maxzoom ?? 24).toBeGreaterThan(6);
+  expect(typeof frame!.opacity).not.toBe('number');
+  expect(JSON.stringify(frame!.opacity)).toContain('wd:Q12548');
+  await shot(page, info, 'polity-hre-swap-1499-zoom6-en');
 });

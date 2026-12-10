@@ -40,8 +40,10 @@ export default function MapView({ t, span, lang, title, projection, onProjection
     const type = projectionType(projection);
     if (map && map.getProjection()?.type !== type) map.setProjection({ type });
   }, [map, projection]);
-  const borders = usePolities(map, t, span, lang);
-  usePolitySelection(map, t, borders.target);
+  // The selection's outline, applied again in the swap's own turn (#65): see `usePolitySelection`.
+  const afterSwapRef = useRef<(() => void) | null>(null);
+  const borders = usePolities(map, t, span, lang, afterSwapRef);
+  usePolitySelection(map, t, borders.target, afterSwapRef);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);

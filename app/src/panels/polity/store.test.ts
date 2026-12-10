@@ -18,12 +18,12 @@ describe('polity selection state', () => {
   it('updates the row of the same selection only, so a late answer for an older one is dropped', () => {
     const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
     const next = { ...milan, rowId: 'geo:a242c2c20518fc6c' };
-    const same = reduce(s, { type: 'update', selected: next });
+    const same = reduce(s, { type: 'update', selected: next, lang: 'en' });
     expect(same.selected).toBe(next);
     expect(same.announce).toBe(s.announce); // same name: nothing new to say
-    expect(reduce(s, { type: 'update', selected: hre })).toBe(s);
-    expect(reduce(s, { type: 'update', selected: { ...milan, agg: true } })).toBe(s);
-    expect(reduce(EMPTY, { type: 'update', selected: milan })).toBe(EMPTY);
+    expect(reduce(s, { type: 'update', selected: hre, lang: 'en' })).toBe(s);
+    expect(reduce(s, { type: 'update', selected: { ...milan, agg: true }, lang: 'en' })).toBe(s);
+    expect(reduce(EMPTY, { type: 'update', selected: milan, lang: 'en' })).toBe(EMPTY);
   });
 
   it('clears when the polity has no shape at the new date, and says which polity and year', () => {
@@ -52,7 +52,29 @@ describe('polity selection state', () => {
     const union = { ...hre, name: { n: '(Personal union of Kingdom of Bohemia with Kingdom of Hungary)' } };
     const s = reduce(EMPTY, { type: 'select', selected: union, via: 'pointer' });
     const renamed = { ...union, rowId: 'geo:x', name: { n: '(Personal union of Kingdom of Hungary with Kingdom of Bohemia)' } };
-    expect(reduce(s, { type: 'update', selected: renamed }).announce).toEqual({ kind: 'renamed', name: renamed.name });
+    expect(reduce(s, { type: 'update', selected: renamed, lang: 'en' }).announce).toEqual({ kind: 'renamed', name: renamed.name });
+  });
+
+  it('announces a rename only when the name shown in the reader\'s language changes (#65)', () => {
+    const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    // A new English name under the same Italian label: heard in English, silent in Italian.
+    const newEnglish = { ...milan, rowId: 'geo:y', name: { n: 'Duchy of Milan (Sforza)', nIt: 'Ducato di Milano' } };
+    expect(reduce(s, { type: 'update', selected: newEnglish, lang: 'en' }).announce).toEqual({ kind: 'renamed', name: newEnglish.name });
+    expect(reduce(s, { type: 'update', selected: newEnglish, lang: 'it' }).announce).toBe(s.announce);
+    // A new Italian label under the same English name: the reverse.
+    const newItalian = { ...milan, rowId: 'geo:z', name: { n: 'Duchy of Milan', nIt: 'Ducato milanese' } };
+    expect(reduce(s, { type: 'update', selected: newItalian, lang: 'it' }).announce).toEqual({ kind: 'renamed', name: newItalian.name });
+    expect(reduce(s, { type: 'update', selected: newItalian, lang: 'en' }).announce).toBe(s.announce);
+    // The Italian label goes: an Italian reader now sees the English fallback, which is a change.
+    const noItalian = { ...milan, rowId: 'geo:w', name: { n: 'Duchy of Milan' } };
+    expect(reduce(s, { type: 'update', selected: noItalian, lang: 'it' }).announce).toEqual({ kind: 'renamed', name: noItalian.name });
+    expect(reduce(s, { type: 'update', selected: noItalian, lang: 'en' }).announce).toBe(s.announce);
+    // Same text, now marked English: the EN marker appears, which is a change too.
+    const same = { ...milan, name: { n: 'Milano', nIt: 'Milano' } };
+    const sameSel = reduce(EMPTY, { type: 'select', selected: same, via: 'pointer' });
+    const marked = { ...same, rowId: 'geo:v', name: { n: 'Milano' } };
+    expect(reduce(sameSel, { type: 'update', selected: marked, lang: 'it' }).announce).toEqual({ kind: 'renamed', name: marked.name });
+    expect(reduce(sameSel, { type: 'update', selected: marked, lang: 'en' }).announce).toBe(sameSel.announce);
   });
 
   it('makes a new announcement object for each selection, so the same polity selected twice is heard twice', () => {
