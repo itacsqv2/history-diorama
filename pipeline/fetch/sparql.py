@@ -64,8 +64,10 @@ HUMAN_LINK_PROPERTIES = tuple(p for p in LINK_PROPERTIES if p != "P31")
 # Shape 2 asks for the flags in a separate query that joins from the items (issue #49).
 # Shape 3 counts a P570 only when it is a date value (not somevalue or novalue) of a rank other than
 # deprecated, in the people guard and in the linked-humans rows (`DEATH_DATE`, decision B6). The
-# linked-humans query returns each P570 statement's rank and time, and the refresh applies the rule.
-QUERY_SHAPE = 3
+# linked-humans query returned each P570 statement's rank and time, so the dates of humans whose P570
+# does not count entered the archive. Shape 4 applies the rule inside the linked-humans query, which
+# returns only the link values the refresh may fetch (`linked_humans_query`).
+QUERY_SHAPE = 4
 DEPRECATED = "http://wikiba.se/ontology#DeprecatedRank"
 # Decision B6, shape 3: a P570 statement with a date value whose rank is not deprecated.
 DEATH_DATE = ("p:P570 ?death . ?death wikibase:rank ?deathRank ; psv:P570 ?deathNode . "
@@ -179,22 +181,25 @@ def claims_query(subject: str, qids: list[str], props: tuple[str, ...], only_dea
 
 
 def linked_humans_query(qids: list[str], props: tuple[str, ...] = HUMAN_LINK_PROPERTIES) -> str:
-    """The humans among the `props` values of the items `qids`, with each of their P570 statements.
+    """The entity values of `props` on the items `qids` that the refresh may fetch (decision B6, shape 4).
 
-    A row per human and P570 statement: `?deathRank`, and `?deathTime` only for a date value (a
-    somevalue or novalue P570 has none). A human without P570 has one row without either. The refresh
-    decides with `events.is_death_date`. The request names only the items, never a linked person (B6).
-    The join starts from the items, so `?value` is always bound when the human test runs.
+    One row per value that is not a human, with `?deadHuman` false, and per human with a P570 that
+    counts (`DEATH_DATE`: a date value whose rank is not deprecated), with `?deadHuman` true. A human
+    whose P570 does not count gets no row: the response holds no QID, rank, date or statement of them,
+    and a value without a row is never fetched. The request names only the items, never a linked
+    person. The join starts from the items, so `?value` is always bound.
     """
-    return f"""SELECT DISTINCT ?value ?death ?deathRank ?deathTime WHERE {{
+    return f"""SELECT DISTINCT ?value ?deadHuman WHERE {{
   VALUES ?item {{ {entity_values(qids)} }}
   VALUES ?prop {{ {" ".join(f"wd:{p}" for p in props)} }}
   ?prop wikibase:claim ?p ; wikibase:statementProperty ?ps .
   ?item ?p ?st .
   ?st ?ps ?value .
-  ?value wdt:P31 wd:Q5 .
-  OPTIONAL {{ ?value p:P570 ?death . ?death wikibase:rank ?deathRank .
-             OPTIONAL {{ ?death psv:P570 ?deathNode . ?deathNode wikibase:timeValue ?deathTime . }} }}
+  FILTER(STRSTARTS(STR(?value), "{ENTITY}Q"))
+  OPTIONAL {{ ?value wdt:P31 wd:Q5 . BIND(true AS ?isHuman) }}
+  OPTIONAL {{ ?value {DEATH_DATE} }}
+  FILTER(!BOUND(?isHuman) || BOUND(?deathTime))
+  BIND(BOUND(?isHuman) AS ?deadHuman)
 }}"""
 
 

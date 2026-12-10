@@ -165,9 +165,8 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     links = grouped(files_of(lock, raw, events.LINKS_STORE), "item", keep.__contains__)
 
     people_all = grouped(files_of(lock, raw, events.PEOPLE_STORE), "person", lambda q: True)
-    humans = events.read_humans(files_of(lock, raw, events.HUMANS_STORE))
-    manifest = json.loads((raw / events.MANIFEST_FILE).read_text(encoding="utf-8"))
-    unchecked = events.unchecked_links(manifest["skipped"])
+    # B6: only link values the linked-humans query allowed; a human among them only with a person record.
+    allowed = events.read_allowed(files_of(lock, raw, events.HUMANS_STORE))
     targets, classes = set(), set()
     for rows in links.values():
         for r in rows:
@@ -177,8 +176,7 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
             prop = r["prop"].removeprefix(sparql.ENTITY)
             if prop == "P31":
                 classes.add(v)
-            elif prop in ENTITY_LINKS and (v in people_all if v in humans
-                                           else (sparql.qid(r["item"]), prop) not in unchecked):
+            elif prop in ENTITY_LINKS and v in allowed and (not allowed[v] or v in people_all):
                 targets.add(v)
     people = {q: rows for q, rows in people_all.items() if q in targets}
 

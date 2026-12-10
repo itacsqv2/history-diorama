@@ -39,18 +39,22 @@ MANIFEST_FILE = f"{EVENTS_DIR}/manifest.json"
 # Stores and stages whose bodies depend on the query shape carry the shape that last changed them in
 # their name, so a resumed refresh never mixes rows of two shapes: bodies of an older shape stay on disk
 # unread and are never archived. `links-*.jsonl` holds an earlier run's links of the unfiltered set.
-# Shape 3 (`sparql.QUERY_SHAPE`) changed the P570 rule, so linked humans, people and everything that
-# follows from them (entities with their `mul` labels, the label fallback) are asked again; the links
-# query is unchanged since shape 2.
+# Shape 3 changed the P570 rule, so people and everything that follows from them (entities with their
+# `mul` labels, the label fallback) were asked again. Shape 4 (`sparql.QUERY_SHAPE`) changed only the
+# linked-humans query, whose answer decides the same people and entities. The links query is unchanged
+# since shape 2.
 LINKS_STORE = LINKS_STAGE = "item-links-v2"
 HUMANS_STORE = HUMANS_STAGE = f"linked-humans-v{sparql.QUERY_SHAPE}"
-PEOPLE_STORE = PEOPLE_STAGE = f"people-v{sparql.QUERY_SHAPE}"
-ENTITIES_STORE = f"entities-v{sparql.QUERY_SHAPE}"
-FALLBACK_STORE = f"fallback-v{sparql.QUERY_SHAPE}"
-REVISIONS_STORE = f"revisions-v{sparql.QUERY_SHAPE}"
+PEOPLE_STORE = PEOPLE_STAGE = "people-v3"
+ENTITIES_STORE = "entities-v3"
+FALLBACK_STORE = "fallback-v3"
+REVISIONS_STORE = "revisions-v3"
+# Decision B6 (design 3.5, 3.10): what the archive may hold of a human whose P570 does not count.
+HUMAN_RULE = ("A human without a P570 that counts may appear in the archive only as a bare QID, as a link value "
+              "in item-links. No attribute, date, label or place of that human is stored.")
 # Stages and stores of older shapes. Their split keys and skipped entries in the state no longer apply,
 # and their bodies are never read.
-OLD_SHAPE_STAGES = ("item-links", "people", "linked-humans-v2", "people-v2")
+OLD_SHAPE_STAGES = ("item-links", "people", "linked-humans-v2", "people-v2", "linked-humans-v3")
 OLD_SHAPE_STORES = OLD_SHAPE_STAGES + ("entities", "fallback", "revisions")
 # Items an acceptance criterion names (design section 4): kept whatever the threshold. The fixture cut
 # also keeps them (`event_sample`).
@@ -360,13 +364,14 @@ def has_death_date(rows) -> bool:
     return any(r["prop"] == f"{sparql.ENTITY}P570" and is_death_date(r.get("rank"), r.get("time")) for r in rows)
 
 
-def read_humans(store_or_paths) -> dict[str, bool]:
-    """The linked humans the `linked-humans` bodies name, each with whether a death date counts (`is_death_date`)."""
-    humans: dict[str, bool] = {}
+def read_allowed(store_or_paths) -> dict[str, bool]:
+    """The link values the refresh may fetch, from the `linked-humans` bodies (shape 4): QID -> is a human
+    with a P570 that counts. A link value missing here is never fetched (B6)."""
+    allowed: dict[str, bool] = {}
     for row in store_rows(store_or_paths, "value"):
         if q := sparql.qid(row["value"]):
-            humans[q] = humans.get(q, False) or is_death_date(row.get("deathRank"), row.get("deathTime"))
-    return humans
+            allowed[q] = allowed.get(q, False) or row.get("deadHuman") == "true"
+    return allowed
 
 
 def unchecked_links(skipped: list[dict]) -> set[tuple[str, str]]:
@@ -374,28 +379,33 @@ def unchecked_links(skipped: list[dict]) -> set[tuple[str, str]]:
     return {(s["qid"], s["property"]) for s in skipped if s["stage"] == HUMANS_STAGE}
 
 
-def scan_claims(store_or_paths, subject: str, humans: dict[str, bool] | None = None,
+def scan_claims(store_or_paths, subject: str, allowed: dict[str, bool] | None = None,
                 unchecked: set[tuple[str, str]] = frozenset()) -> dict[str, set[str]]:
-    """Entity values of stored claim rows, sorted into `classes`, `dead`, `living`, `unchecked` and `other` QIDs.
+    """Entity values of stored claim rows, sorted into `classes`, `dead`, `excluded`, `unchecked` and `other` QIDs.
 
-    `humans` comes from `read_humans`. A value in `unchecked` (no human check ran for its item and
-    property) is never fetched, as it could be a living person (B6).
+    With `allowed` (`read_allowed`, for the links), a value of a human-link property that is not in it is
+    `excluded`: a human whose P570 does not count, or a value whose check was skipped (also listed in
+    `unchecked`). Excluded values are never fetched (B6). Without `allowed` (the people rows, whose values
+    are places) every value is a class or other.
     """
-    humans = humans or {}
-    out = {"classes": set(), "dead": set(), "living": set(), "unchecked": set(), "other": set()}
+    out = {"classes": set(), "dead": set(), "excluded": set(), "unchecked": set(), "other": set()}
     for row in store_rows(store_or_paths, subject):
         v = sparql.qid(row.get("value", ""))
         if v is None:
             continue
-        if v in humans:
-            out["dead" if humans[v] else "living"].add(v)
-        elif row["prop"] == f"{sparql.ENTITY}P31":
+        prop = row["prop"].removeprefix(sparql.ENTITY)
+        if prop == "P31":
             out["classes"].add(v)
-        elif (sparql.qid(row[subject]), row["prop"].removeprefix(sparql.ENTITY)) in unchecked:
-            out["unchecked"].add(v)
-        else:
+        elif allowed is None:
             out["other"].add(v)
-    out["other"] -= out["unchecked"]
+        elif v in allowed:
+            out["dead" if allowed[v] else "other"].add(v)
+        else:
+            out["excluded"].add(v)
+            if (sparql.qid(row[subject]), prop) in unchecked:
+                out["unchecked"].add(v)
+    out["other"] -= out["excluded"]
+    out["classes"] -= out["excluded"]
     return out
 
 
@@ -535,9 +545,9 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     fetch_batches(run, humans_store, HUMANS_STAGE, sorted(items), sparql.linked_humans_query, size=sparql.LINKS_BATCH,
                   per_property=(sparql.HUMAN_LINK_PROPERTIES, lambda q, p: sparql.linked_humans_query([q], (p,))),
                   skip_limit=skip_limit)
-    linked = scan_claims(links_store, "item", read_humans(humans_store), unchecked_links(run.state.get("skipped", [])))
-    run.log(f"Wikidata events: {len(linked['dead'])} linked people with a death date, {len(linked['living'])} "
-            f"linked people without one and {len(linked['unchecked'])} unchecked values (not fetched); people")
+    linked = scan_claims(links_store, "item", read_allowed(humans_store), unchecked_links(run.state.get("skipped", [])))
+    run.log(f"Wikidata events: {len(linked['dead'])} linked people with a death date; {len(linked['excluded'])} "
+            f"link values not fetched (people without one, and {len(linked['unchecked'])} unchecked values); people")
     people_store = run.store(PEOPLE_STORE)
     fetch_batches(run, people_store, PEOPLE_STAGE, sorted(linked["dead"]), sparql.people_query,
                   per_property=(sparql.PERSON_PROPERTIES,
@@ -550,7 +560,7 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     run.log(f"Wikidata events: {len(linked['classes'])} classes; superclasses")
     classes_store, superclasses = fetch_superclasses(run, linked["classes"])
     # Decision B6: a linked human enters the snapshot only when the people query returned them.
-    humans_not_fetched = (linked["living"] | linked["dead"] | linked["unchecked"]) - people_dead
+    humans_not_fetched = (linked["dead"] | linked["excluded"]) - people_dead
     wanted = (items | via | linked["classes"] | linked["other"] | people_dead | people["other"] | people["classes"]
               | superclasses) - humans_not_fetched
     run.log(f"Wikidata events: {len(wanted)} entities; labels")
@@ -585,6 +595,7 @@ def manifest(kept_items: int, skipped: list[dict], floor: dict | None = None) ->
         "peopleStore": PEOPLE_STORE,
         "entitiesStore": ENTITIES_STORE,
         "deathDateRule": "a P570 counts only as a date value (not somevalue or novalue) whose rank is not deprecated",
+        "humanRule": HUMAN_RULE,
         "skipped": skipped,
     }
 

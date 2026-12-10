@@ -253,7 +253,6 @@ def write_store(raw, name, bodies):
     return store.files()
 
 
-NORMAL = "http://wikiba.se/ontology#NormalRank"
 # The AC items the small snapshot holds; the chosen AC-23, AC-25 and AC-32 items are not in it.
 SMALL_AC_ITEMS = {q: d for q, d in events.AC_ITEMS.items() if q in ("Q244952", "Q128910", "Q4549898")}
 
@@ -273,9 +272,10 @@ def small_snapshot(tmp_path):
     # Q901 is a P84 value whose linked-humans query was skipped: it could be a living person.
     links = [claim("Q128910", "P276", "Q244952"), claim("Q128910", "P170", "Q762"), claim("Q128910", "P84", "Q901"),
              claim("Q100", "P710", "Q900"), claim("Q100", "P31", "Q16970")]
-    humans = [{"value": sparql.ENTITY + "Q762", "death": sparql.ENTITY + "statement/Q762-0", "deathRank": NORMAL,
-               "deathTime": "1519-05-02T00:00:00Z"},
-              {"value": sparql.ENTITY + "Q900"}]
+    # The shape 4 linked-humans answer: the values the refresh may fetch. The living participant (Q900)
+    # and the unchecked value (Q901) have no row.
+    humans = [{"value": sparql.ENTITY + "Q244952", "deadHuman": "false"},
+              {"value": sparql.ENTITY + "Q762", "deadHuman": "true"}]
     people = [{**claim("Q762", "P570", "Q1", var="person"), "value": "1519-05-02T00:00:00Z",
                "time": "1519-05-02T00:00:00Z", "precision": "11", "calendar": sparql.ENTITY + "Q1985727"}]
     supers = [{"class": sparql.ENTITY + "Q16970", "superclass": sparql.ENTITY + "Q44539"}]
