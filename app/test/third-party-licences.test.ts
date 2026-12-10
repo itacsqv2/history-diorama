@@ -185,6 +185,31 @@ describe('third-party licences: checks', () => {
     expect(() => plugin.generateBundle.call(context, {}, bundle)).toThrow('fake 1.0.0: licence GPL-3.0 is not allowed');
     expect(emitted).toEqual([]);
   });
+
+  it('scans a worker bundle its worker plugin recorded, and still fails on one it did not (#56)', () => {
+    type Hooks = { configResolved(c: { root: string }): void; generateBundle(this: object, o: object, b: object): void };
+    const dir = fakePackage({ LICENSE: 'GPL text' }, { name: 'fake', version: '1.0.0', license: 'GPL-3.0' });
+    const plugin = thirdPartyLicences();
+    const client = plugin as unknown as Hooks;
+    const worker = plugin.api.worker() as unknown as Hooks;
+    client.configResolved({ root: ROOT });
+    const context = {
+      error: (message: string) => {
+        throw new Error(message);
+      },
+      emitFile: () => {},
+    };
+    // The worker build ends first and bundles a package; the client build sees only a script asset.
+    worker.generateBundle.call(context, {}, { 'assets/engine.worker-abc.js': { type: 'chunk', fileName: 'assets/engine.worker-abc.js', moduleIds: [join(dir, 'src', 'index.js')] } });
+    const bundle = {
+      'assets/index.js': { type: 'chunk', moduleIds: [`${NM}/react/index.js`] },
+      'assets/engine.worker-abc.js': { type: 'asset', originalFileNames: [] },
+    };
+    // The package inside the worker is checked: its refused licence fails the client build.
+    expect(() => client.generateBundle.call(context, {}, bundle)).toThrow('fake 1.0.0: licence GPL-3.0 is not allowed');
+    const unrecorded = { ...bundle, 'assets/other-worker.js': { type: 'asset', originalFileNames: [] } };
+    expect(() => client.generateBundle.call(context, {}, unrecorded)).toThrow('script assets with no source file: assets/other-worker.js');
+  });
 });
 
 describe('third-party licences: the real build', () => {

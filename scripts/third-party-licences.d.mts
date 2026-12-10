@@ -36,4 +36,5 @@ export function heading(entry: Entry): string;
 export function render(entries: readonly Entry[]): string;
 export function missingFrom(text: string, entries: readonly Entry[]): string[];
 export function readInventory(path?: string): { software: Software; fontPackages: string[] };
-export default function thirdPartyLicences(options?: { inventory?: string }): Plugin;
+/** The client-build plugin. `api.worker()` is the plugin for `worker.plugins`, which records each worker chunk's modules. */
+export default function thirdPartyLicences(options?: { inventory?: string }): Plugin & { api: { worker(): Plugin } };

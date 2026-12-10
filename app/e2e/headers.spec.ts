@@ -44,9 +44,12 @@ test('app loads under the CSP with zero violations and the security headers', as
   await expect.poll(async () => (await rendered(page, [FILL], 'id')).length, { timeout: 60_000 }).toBeGreaterThan(0);
   await expect.poll(async () => (await rendered(page, [LABEL], 'n')).length, { timeout: 60_000 }).toBeGreaterThan(0);
   await page.waitForLoadState('networkidle');
-  // No blob: worker: MapLibre starts the same-origin file the build emits (design 3.11).
-  expect(workers.length).toBeGreaterThan(0);
-  for (const url of workers) expect(url).toMatch(new RegExp(`^${staticUrl()}/assets/maplibre-gl-worker-[\\w-]+\\.mjs$`));
+  // No blob: worker: MapLibre and the event engine (#56) start the same-origin files the build emits (design 3.11).
+  const maplibre = new RegExp(`^${staticUrl()}/assets/maplibre-gl-worker-[\\w-]+\\.mjs$`);
+  const engine = new RegExp(`^${staticUrl()}/assets/engine\\.worker-[\\w-]+\\.js$`);
+  await expect.poll(() => workers.filter((url) => engine.test(url)).length).toBe(1);
+  expect(workers.filter((url) => maplibre.test(url)).length).toBeGreaterThan(0);
+  for (const url of workers) expect(maplibre.test(url) || engine.test(url), url).toBe(true);
   expect(await violations()).toEqual([]);
   await page.screenshot({ path: `test-results/shots/headers-${info.project.name}.png` });
 });

@@ -1,0 +1,247 @@
+import { DESKTOP_CACHE_BYTES, type Bbox } from '@diorama/engine';
+import { describe, expect, it } from 'vitest';
+import { EngineHost } from './host';
+import type { EventQuery, FromWorker, MarkerOut, Reply } from './protocol';
+import { STANDINS, standin } from './standins';
+
+/**
+ * The worker's logic (#56) on the stand-in chunks of `app/e2e/fixtures/events/`, re-encoded from the
+ * committed Wikidata fixtures by `python -m pipeline.standins`.
+ */
+
+type Handler = (n: number, signal: AbortSignal) => Promise<unknown>;
+interface Call {
+  path: string;
+  reload: boolean;
+}
+
+const WORLD: Bbox = [-180, -85, 180, 85];
+/** Central Italy at zoom 5, around the Italian Wars' coordinate (14° E, 42° N). */
+const ITALY = { bbox: [12, 40, 16, 44] as Bbox, zoom: 5 };
+const query = (t: number, extra: Partial<EventQuery> = {}): EventQuery => ({ t, span: 200, bbox: WORLD, zoom: 0, cap: null, lang: 'en', ...extra });
+
+/** A host on the stand-ins. `handlers` replace the answer for a path; `n` counts that path's requests from 1. */
+function setup(handlers: Record<string, Handler> = {}) {
+  const calls: Call[] = [];
+  const posts: FromWorker[] = [];
+  const roots: string[] = [];
+  const host = new EngineHost({
+    fetchFor: (root) => {
+      roots.push(root);
+      return async (path, signal, options) => {
+        calls.push({ path, reload: options?.reload === true });
+        const handler = handlers[path];
+        if (handler) return handler(calls.filter((c) => c.path === path).length, signal);
+        return standin(path);
+      };
+    },
+    // The worker posts by structured clone: copying here also proves every reply survives it.
+    post: (m) => posts.push(structuredClone(m)),
+  });
+  host.handle({ type: 'init', dataRoot: '/data/', limitBytes: DESKTOP_CACHE_BYTES });
+  let seq = 0;
+  const send = (q: EventQuery) => host.handle({ type: 'query', seq: ++seq, query: q });
+  const replies = () => posts.filter((p): p is Reply => p.type === 'reply');
+  const last = () => {
+    const r = replies().at(-1);
+    if (!r) throw new Error('no reply yet');
+    return r;
+  };
+  return { host, calls, posts, roots, send, replies, last };
+}
+
+/** Lets fetches, load callbacks and scheduled drains run. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+}
+
+const reject = (why: string): Handler => () => Promise.reject(new Error(why));
+const marker = (r: Reply, id: string): MarkerOut | undefined => r.markers.find((m) => m.id === id);
+
+/** The title map of a stand-in event, read from the files, never typed in. */
+function titleOf(id: string): Record<string, string> {
+  for (const [path, doc] of Object.entries(STANDINS)) {
+    if (path === 'events/index.json') continue;
+    const hit = (doc as { records: { id: string; title: Record<string, string> }[] }).records.find((r) => r.id === id);
+    if (hit) return hit.title;
+  }
+  throw new Error(`no stand-in event ${id}`);
+}
+
+// AC items of the fixture cut (fixtures/raw/fixtures.lock.json, `acItems`).
+const ITALIAN_WARS = 'wd:Q273348'; // P580 1494, P582 1559
+const EN_ONLY = 'wd:Q4187393#P571'; // of the chain languages only an English label; dated 1130
+const MUL_ONLY = 'wd:Q103872#P571'; // no Italian or English label, `mul` and Chinese; dated 1686
+// The stand-in dated at 1500 farthest from the world view centre (20° E, 30° N): the far side of the globe.
+const FAR_SIDE = 'wd:Q837829#P571';
+
+describe('EngineHost (#56): the worker protocol', () => {
+  it('loads the index from the data root it is given', async () => {
+    const { roots, calls } = setup();
+    await settle();
+    expect(roots).toEqual(['/data/']);
+    expect(calls[0]).toEqual({ path: 'events/index.json', reload: false });
+  });
+
+  it('answers only the newest of queries posted in one turn (design 3.7, "Latest reply only")', async () => {
+    const { send, replies } = setup();
+    await settle();
+    send(query(1450));
+    send(query(1500));
+    send(query(1550));
+    await settle();
+    expect(replies().length).toBeGreaterThan(0);
+    expect(new Set(replies().map((r) => r.seq))).toEqual(new Set([3]));
+    expect(replies().every((r) => r.query.t === 1550)).toBe(true);
+  });
+
+  it('answers the same seq again when a load settles, with the markers it brought', async () => {
+    const { send, replies, last } = setup();
+    send(query(1500));
+    await settle();
+    const all = replies();
+    expect(all.length).toBeGreaterThan(1);
+    expect(all.every((r) => r.seq === 1)).toBe(true);
+    expect(all[0].load.ready).toBe(false);
+    expect(all[0].markers).toEqual([]);
+    expect(last().load).toMatchObject({ index: 'loaded', ready: true, failed: false });
+    expect(last().markers.length).toBeGreaterThan(0);
+    expect(last().focus).toEqual({ start: 1495, end: 1505 });
+  });
+
+  it('reports a failed index with no markers, and throws nothing', async () => {
+    const { send, last } = setup({ 'events/index.json': reject('404') });
+    send(query(1500));
+    await settle();
+    expect(last()).toMatchObject({ seq: 1, markers: [], load: { index: 'failed', ready: false, failed: true, chunks: [] } });
+  });
+
+  it('reports a failed chunk and keeps the markers of the others', async () => {
+    const { send, last } = setup({ 'events/1450-1500.json': reject('503') });
+    send(query(1500, ITALY));
+    await settle();
+    expect(last().load.failed).toBe(true);
+    expect(last().load.chunks).toContainEqual({ key: '1450-1500', role: 'focus', state: 'failed', reason: 'fetch' });
+    expect(marker(last(), ITALIAN_WARS)).toBeDefined();
+  });
+
+  it('reloads the index with reload: true after an invalid chunk, then shows its markers', async () => {
+    const { send, last, calls } = setup({
+      'events/1500-1550.json': async (n) => {
+        const doc = standin('events/1500-1550.json') as { records: unknown[] };
+        // The first answer holds one record fewer than the index says: a chunk from another build.
+        if (n === 1) doc.records.pop();
+        return doc;
+      },
+    });
+    send(query(1500, ITALY));
+    await settle();
+    expect(calls).toContainEqual({ path: 'events/index.json', reload: true });
+    expect(calls.filter((c) => c.path === 'events/1500-1550.json')).toEqual([
+      { path: 'events/1500-1550.json', reload: false },
+      { path: 'events/1500-1550.json', reload: true },
+    ]);
+    expect(last().load).toMatchObject({ ready: true, failed: false });
+    expect(last().load.chunks).toContainEqual({ key: '1500-1550', role: 'focus', state: 'loaded', complete: true });
+    expect(marker(last(), ITALIAN_WARS)).toBeDefined();
+  });
+
+  it('does not report a load the new focus window aborted as failed', async () => {
+    let aborted = false;
+    const hang: Handler = (_n, signal) =>
+      new Promise((_resolve, rejectLoad) => {
+        signal.addEventListener('abort', () => {
+          aborted = true;
+          rejectLoad(new DOMException('aborted', 'AbortError'));
+        });
+      });
+    const { send, last } = setup({ 'events/1450-1500.json': hang });
+    send(query(1500));
+    await settle();
+    send(query(1750));
+    await settle();
+    expect(aborted).toBe(true);
+    expect(last().seq).toBe(2);
+    expect(last().load.chunks.some((c) => c.state === 'failed')).toBe(false);
+    expect(last().load.chunks.map((c) => c.key)).not.toContain('1450-1500');
+  });
+
+  it('answers a query the engine rejects with an error, and the next query works', async () => {
+    const { send, posts, last } = setup();
+    await settle();
+    send(query(1500, { zoom: Number.NaN }));
+    await settle();
+    expect(posts).toContainEqual({ type: 'error', seq: 1, message: expect.stringContaining('zoom') });
+    send(query(1500));
+    await settle();
+    expect(last().seq).toBe(2);
+    expect(last().markers.length).toBeGreaterThan(0);
+  });
+
+  it('rejects a bad query before the index has loaded too', async () => {
+    const { send, posts } = setup({ 'events/index.json': () => new Promise(() => {}) });
+    send(query(Number.POSITIVE_INFINITY));
+    await settle();
+    expect(posts).toEqual([{ type: 'error', seq: 1, message: expect.stringContaining('needle') }]);
+  });
+
+  it('passes the globe cap to the engine: the far side of the globe gets no marker', async () => {
+    const { send, last } = setup();
+    send(query(1500));
+    await settle();
+    expect(marker(last(), FAR_SIDE)).toBeDefined();
+    send(query(1500, { cap: { lon: 20, lat: 30, radius: 90 } }));
+    await settle();
+    expect(last().seq).toBe(2);
+    expect(last().markers.length).toBeGreaterThan(0);
+    expect(marker(last(), FAR_SIDE)).toBeUndefined();
+  });
+
+  it('never posts a HistoricalEvent: a marker carries only what the map draws', async () => {
+    const { send, last } = setup();
+    send(query(1500));
+    await settle();
+    for (const m of last().markers) expect(Object.keys(m).sort()).toEqual(['fallback', 'hidden', 'id', 'lat', 'lon', 'title', 'titleLang']);
+    const text = JSON.stringify(last());
+    for (const field of ['relevance', 'interval', 'precisionYears', 'sources', 'minZoom']) expect(text).not.toContain(`"${field}"`);
+  });
+});
+
+describe('EngineHost (#56): titles with pickLabel (design 3.10)', () => {
+  it("shows the reader's own label when there is one", async () => {
+    const { send, last } = setup();
+    send(query(1550, { ...ITALY, lang: 'it' }));
+    await settle();
+    expect(marker(last(), ITALIAN_WARS)).toMatchObject({ title: titleOf(ITALIAN_WARS).it, titleLang: 'it', fallback: false });
+  });
+
+  it('falls back to English for an Italian reader of an item with only an English label', async () => {
+    const { send, last } = setup();
+    send(query(1130.5, { lang: 'it' }));
+    await settle();
+    expect(marker(last(), EN_ONLY)).toEqual(expect.objectContaining({ title: titleOf(EN_ONLY).en, titleLang: 'en', fallback: true }));
+  });
+
+  it('falls back to mul for an item with no Italian or English label, in both languages', async () => {
+    const { send, last } = setup();
+    send(query(1686.5, { lang: 'it' }));
+    await settle();
+    expect(marker(last(), MUL_ONLY)).toMatchObject({ title: titleOf(MUL_ONLY).mul, titleLang: 'mul', fallback: true });
+    send(query(1686.5, { lang: 'en' }));
+    await settle();
+    expect(marker(last(), MUL_ONLY)).toMatchObject({ title: titleOf(MUL_ONLY).mul, titleLang: 'mul', fallback: true });
+  });
+
+  it('gives a null title, never the QID, to an event with no label', async () => {
+    const { send, last } = setup({
+      'events/1600-1800.json': async () => {
+        const doc = standin('events/1600-1800.json') as { records: { id: string; title: Record<string, string> }[] };
+        for (const r of doc.records) if (r.id === MUL_ONLY) r.title = {};
+        return doc;
+      },
+    });
+    send(query(1686.5));
+    await settle();
+    expect(marker(last(), MUL_ONLY)).toMatchObject({ title: null, titleLang: null, fallback: false });
+  });
+});
