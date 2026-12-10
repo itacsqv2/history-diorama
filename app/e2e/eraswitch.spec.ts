@@ -42,7 +42,7 @@ async function startFrames(page: Page): Promise<void> {
       if (!w.__sampling) return;
       const fills = map.getLayersOrder().filter((id) => id.startsWith('polity-fill@') && map.getPaintProperty(id, 'fill-opacity') === 1);
       const ids = new Set(fills.length ? map.queryRenderedFeatures(undefined, { layers: fills }).map((f) => f.properties.id) : []);
-      w.__frames.push({ at: performance.now(), shown: fills.map((id) => Number(id.split('@')[1])), count: ids.size });
+      w.__frames.push({ at: performance.now(), shown: fills.map((id) => parseInt(id.split('@')[1], 10)), count: ids.size });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);

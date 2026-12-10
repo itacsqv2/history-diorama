@@ -1,6 +1,7 @@
 import type { FilterSpecification, LayerSpecification, SourceSpecification } from 'maplibre-gl';
 import type { Lang } from '../state/lang';
 import type { Era, EraIndex } from './eras';
+import { LOADED, tileKey, type BorderLoad, type TileKey } from './failures';
 import { filterYear } from './timing';
 import {
   labelFilter,
@@ -25,8 +26,11 @@ import {
  * reports every visible tile loaded. Then all their layers swap opacity in the same frame. The reader
  * may see the old borders for a moment, never an empty map or the two eras at once (INV-4, INV-9).
  *
- * Failures: an archive whose header or label file failed never swaps in, and the next date change
- * loads it again. An archive with some failed tiles swaps in as usual; #12 marks those tiles.
+ * Failures (#12, `failures.ts`): an archive whose header, TileJSON or label file failed never swaps
+ * in; the next date change or Retry loads it again, and until then the reader is told that the borders
+ * drawn are not those of the date. An archive with some failed tiles swaps in as usual, and those tiles
+ * are reported so the map hatches them. Retry loads a fresh copy of that archive beside it and swaps it
+ * in like a crossing.
  */
 
 /** The neighbour archive loads when the date is this fraction of the window from its era. */
@@ -79,6 +83,8 @@ export function wantedKey(w: Wanted): string {
   return [w.target ? part(w.target) : '-', ...w.prefetch.map(part)].join(' ');
 }
 
+type CrossingEvent = 'render' | 'idle' | 'error' | 'sourcedata';
+
 /** The part of MapLibre's `Map` the crossing uses. */
 export interface CrossingMap {
   addSource(id: string, source: SourceSpecification): unknown;
@@ -92,8 +98,8 @@ export interface CrossingMap {
   setPaintProperty(id: string, name: string, value: unknown): unknown;
   setLayoutProperty(id: string, name: string, value: unknown): unknown;
   isSourceLoaded(id: string): boolean;
-  on(type: 'render' | 'idle' | 'error', listener: (e?: unknown) => void): unknown;
-  off(type: 'render' | 'idle' | 'error', listener: (e?: unknown) => void): unknown;
+  on(type: CrossingEvent, listener: (e?: unknown) => void): unknown;
+  off(type: CrossingEvent, listener: (e?: unknown) => void): unknown;
   triggerRepaint(): void;
 }
 
@@ -109,6 +115,13 @@ export interface CrossingHooks {
    * `pmtiles` protocol keeps a failed header for good, keyed by URL, so this must replace that entry.
    */
   onRetry?(url: string): void;
+  /** What the reader must be told about the borders changed (`failures.ts`). */
+  onLoad?(load: BorderLoad): void;
+  /**
+   * The tiles MapLibre holds for `sourceId` now, or null if it cannot say. A failed tile it no longer
+   * holds is out of view; MapLibre asks for it afresh when it comes back, so its mark can go.
+   */
+  heldTiles?(sourceId: string): TileKey[] | null;
 }
 
 interface Slot {
@@ -117,8 +130,21 @@ interface Slot {
   year: number;
   lang: Lang;
   shown: boolean;
-  /** A tile or the label file of this archive failed to load. */
+  /** The header, TileJSON or label file of this archive failed to load. */
   failed: boolean;
+  /**
+   * This archive replaces one whose failure the reader was told about: until it is shown, the reader
+   * is still told the borders are not those of the date, so the notice does not flicker on each retry.
+   */
+  retried: boolean;
+  /** Tiles that failed, by `tileKey`. */
+  marks: Map<string, TileKey>;
+}
+
+/** A MapLibre tile, as its `error` and `sourcedata` events carry it. */
+function canonical(tile: unknown): TileKey | null {
+  const c = (tile as { tileID?: { canonical?: Partial<TileKey> } } | undefined)?.tileID?.canonical;
+  return c && typeof c.z === 'number' && typeof c.x === 'number' && typeof c.y === 'number' ? { z: c.z, x: c.x, y: c.y } : null;
 }
 
 const LAYER_KEYS = ['fill', 'line', 'agg', 'label'] as const;
@@ -130,6 +156,14 @@ export class EraCrossing {
   /** When the target archive became wanted while hidden; null when it is shown. */
   private waitingSince: number | null = null;
   private idleSeen = false;
+  /**
+   * The shown archive while Retry loads a fresh copy of the same era (#12). It stays drawn, outside
+   * `slots`, until the copy swaps in; then it goes.
+   */
+  private outgoing: Slot | null = null;
+  private generation = 0;
+  private load: BorderLoad = LOADED;
+  private loadKey = JSON.stringify(LOADED);
   private lang: Lang;
   private readonly map: CrossingMap;
   private readonly layer: string;
@@ -147,12 +181,17 @@ export class EraCrossing {
     map.on('render', this.onRender);
     map.on('idle', this.onIdle);
     map.on('error', this.onError);
+    map.on('sourcedata', this.onSourceData);
   }
 
   /** The era whose archive is shown, if any. */
   shownEra(): Era | null {
-    for (const s of this.slots.values()) if (s.shown) return s.era;
-    return null;
+    return this.shownSlot()?.era ?? null;
+  }
+
+  /** Every archive on the map: the slots, and the outgoing copy during a Retry. */
+  private all(): Slot[] {
+    return this.outgoing ? [...this.slots.values(), this.outgoing] : [...this.slots.values()];
   }
 
   /** Makes the map hold what `wanted` asks for. Swaps happen later, on a rendered frame. */
@@ -169,12 +208,20 @@ export class EraCrossing {
       this.waitingSince = null;
     } else {
       let slot = this.slots.get(target.era.start);
-      // A hidden archive that failed is loaded again on each date change, so the crossing retries it.
-      if (slot && slot.failed && !slot.shown) {
-        this.remove(slot);
-        slot = undefined;
-        this.hooks.onRetry?.(polityTileUrl(target.era.tiles!, this.origin).slice(PMTILES_SCHEME.length));
+      const out = this.outgoing?.era.start === target.era.start ? this.outgoing : null;
+      if (!slot && out) {
+        // Back in the era of a Retry whose copy was dropped: the drawn archive is the target again.
+        this.outgoing = null;
+        this.slots.set(out.era.start, out);
+        slot = out;
+      } else if (out && out.year !== target.year) {
+        // The drawn archive of a Retry follows the date like the copy, never frozen at an old year (INV-3).
+        this.hooks.onVisibleChange?.();
+        this.setYear(out, target.year);
+        this.hooks.onFilter?.();
       }
+      // A hidden archive that failed is loaded again on each date change, so the crossing retries it.
+      if (slot && slot.failed && !slot.shown) slot = this.reload(target);
       if (!slot) {
         slot = this.add(target);
       } else if (slot.year !== target.year) {
@@ -190,6 +237,62 @@ export class EraCrossing {
       }
     }
     this.prune();
+    this.report();
+  }
+
+  /**
+   * Retry (design 3.6, "Retry"). A failed target archive is removed and added again. When the shown
+   * archive is the target and has failed tiles, a fresh copy of it loads hidden beside it, under new
+   * IDs, and swaps in like a crossing: the borders never blank, and the hatch stays until the swap.
+   * MapLibre cannot reload a failed tile in place: `setUrl` leaves it waiting for good (6.21).
+   */
+  retry(): void {
+    const { target } = this.wanted;
+    const next = target && this.slots.get(target.era.start);
+    if (target && next && next.failed && !next.shown) this.reload(target);
+    const shown = this.shownSlot();
+    if (target && shown && !this.outgoing && shown.era.start === target.era.start && shown.marks.size > 0) {
+      this.slots.delete(shown.era.start);
+      this.outgoing = shown;
+      this.hooks.onRetry?.(polityTileUrl(shown.era.tiles!, this.origin).slice(PMTILES_SCHEME.length));
+      this.add(target, ++this.generation);
+      this.map.triggerRepaint();
+    }
+    this.report();
+  }
+
+  /** What the reader is currently told about the borders. */
+  loadState(): BorderLoad {
+    return this.load;
+  }
+
+  /** Replaces a failed hidden archive with a fresh one, after replacing its cached header. */
+  private reload(target: EraYear): Slot {
+    const old = this.slots.get(target.era.start);
+    if (old) this.remove(old);
+    this.hooks.onRetry?.(polityTileUrl(target.era.tiles!, this.origin).slice(PMTILES_SCHEME.length));
+    // Beside the outgoing copy of the same era, the new one needs IDs of its own.
+    const slot = this.add(target, this.outgoing?.era.start === target.era.start ? ++this.generation : 0);
+    slot.retried = this.load.kind === 'stale' || this.load.kind === 'none';
+    return slot;
+  }
+
+  /** The load state, from the target and the shown archive. Calls `onLoad` when it changed. */
+  private report(): void {
+    const { target } = this.wanted;
+    const shown = this.shownSlot();
+    const next = target ? this.slots.get(target.era.start) : undefined;
+    const tiles = shown ? [...shown.marks.values()] : [];
+    // A fresh copy of the shown era that failed is no stale state: the borders drawn are of the date.
+    const sameEra = shown !== undefined && next !== undefined && shown.era.start === next.era.start && shown.year === next.year;
+    let load: BorderLoad;
+    if (next && !next.shown && (next.failed || next.retried) && !sameEra) load = shown ? { kind: 'stale', shownYear: shown.year, tiles } : { kind: 'none' };
+    else load = tiles.length > 0 ? { kind: 'tiles', tiles } : LOADED;
+    const key = JSON.stringify(load);
+    if (key === this.loadKey) return;
+    this.load = load;
+    this.loadKey = key;
+    this.hooks.onLoad?.(load);
   }
 
   /**
@@ -209,7 +312,7 @@ export class EraCrossing {
   /** Label text follows the language on every archive, shown or hidden. */
   setLang(lang: Lang): void {
     this.lang = lang;
-    for (const s of this.slots.values()) {
+    for (const s of this.all()) {
       if (s.lang === lang) continue;
       this.map.setLayoutProperty(s.ids.label, 'text-field', labelText(lang));
       s.lang = lang;
@@ -221,17 +324,17 @@ export class EraCrossing {
     this.map.off('render', this.onRender);
     this.map.off('idle', this.onIdle);
     this.map.off('error', this.onError);
-    for (const s of [...this.slots.values()]) this.remove(s);
+    this.map.off('sourcedata', this.onSourceData);
+    for (const s of this.all()) this.remove(s);
   }
 
   private shownSlot(): Slot | undefined {
-    for (const s of this.slots.values()) if (s.shown) return s;
-    return undefined;
+    return this.all().find((s) => s.shown);
   }
 
   /** Adds an archive, hidden. */
-  private add({ era, year }: EraYear): Slot {
-    const ids = polityIds(era.start);
+  private add({ era, year }: EraYear, generation = 0): Slot {
+    const ids = polityIds(era.start, generation);
     const archive = { tiles: era.tiles!, labels: era.labels, layer: this.layer };
     for (const [id, source] of Object.entries(politySources(archive, this.origin, ids))) this.map.addSource(id, source);
     const { below, above } = polityLayers(archive, year, this.lang, ids, false);
@@ -240,7 +343,7 @@ export class EraCrossing {
     // top places first, so hidden names never push shown ones off the map.
     const under = this.shownSlot()?.ids.label;
     for (const l of above) this.map.addLayer(l, under);
-    const slot: Slot = { era, ids, year, lang: this.lang, shown: false, failed: false };
+    const slot: Slot = { era, ids, year, lang: this.lang, shown: false, failed: false, retried: false, marks: new Map() };
     this.slots.set(era.start, slot);
     return slot;
   }
@@ -248,7 +351,8 @@ export class EraCrossing {
   private remove(slot: Slot): void {
     for (const k of LAYER_KEYS) if (this.map.getLayer(slot.ids[k])) this.map.removeLayer(slot.ids[k]);
     for (const id of [slot.ids.source, slot.ids.labels]) if (this.map.getSource(id)) this.map.removeSource(id);
-    this.slots.delete(slot.era.start);
+    if (slot === this.outgoing) this.outgoing = null;
+    else this.slots.delete(slot.era.start);
   }
 
   private setYear(slot: Slot, year: number): void {
@@ -285,15 +389,29 @@ export class EraCrossing {
     // One synchronous turn, so MapLibre draws both opacity changes in the same frame.
     this.setShown(next, true);
     if (old) this.setShown(old, false);
+    if (this.outgoing) this.remove(this.outgoing); // the copy Retry replaced
     for (const s of this.slots.values()) if (s !== next) this.map.moveLayer(s.ids.label, next.ids.label);
     const waited = this.waitingSince === null ? 0 : this.now() - this.waitingSince;
     this.waitingSince = null;
     this.hooks.onSwap?.(next.era, waited);
     this.prune();
+    this.report();
   };
 
-  /** The first idle with an archive shown is the first map (design 3.9): prefetch may start after it. */
+  /**
+   * The first idle with an archive shown is the first map (design 3.9): prefetch may start after it.
+   * At every idle, marks go for failed tiles MapLibre no longer holds (`heldTiles`).
+   */
   private readonly onIdle = (): void => {
+    let dropped = false;
+    for (const s of this.all()) {
+      if (s.marks.size === 0) continue;
+      const held = this.hooks.heldTiles?.(s.ids.source);
+      if (!held) continue;
+      const keep = new Set(held.map(tileKey));
+      for (const k of s.marks.keys()) if (!keep.has(k)) dropped = s.marks.delete(k) || dropped;
+    }
+    if (dropped) this.report();
     if (this.idleSeen || !this.shownSlot()) return;
     this.idleSeen = true;
     this.prune();
@@ -303,13 +421,27 @@ export class EraCrossing {
    * A failed archive is one whose header, TileJSON or label file did not load: MapLibre fires that
    * error with no `tile`. It reports such a source as loaded with nothing in it, so the crossing must
    * not swap it in. A single failed tile (`ErrorEvent(err, {tile})`) does not mark the archive: the
-   * rest of it is good, so it swaps in and #12 marks that tile.
+   * rest of it is good, so it swaps in, and the tile is marked so the map hatches it (#12).
    */
   private readonly onError = (e?: unknown): void => {
     const { sourceId, error, tile } = (e ?? {}) as { sourceId?: unknown; error?: unknown; tile?: unknown };
-    // A listener replaces MapLibre's own console report, so keep it.
+    // A listener replaces MapLibre's own console report, so keep it. This is the app's only report.
     console.error(error ?? e);
-    if (typeof sourceId !== 'string' || tile !== undefined) return;
-    for (const s of this.slots.values()) if (s.ids.source === sourceId || s.ids.labels === sourceId) s.failed = true;
+    if (typeof sourceId !== 'string') return;
+    for (const s of this.all()) {
+      if (s.ids.source !== sourceId && s.ids.labels !== sourceId) continue;
+      const key = s.ids.source === sourceId ? canonical(tile) : null;
+      if (tile === undefined) s.failed = true;
+      else if (key) s.marks.set(tileKey(key), key);
+    }
+    this.report();
+  };
+
+  /** A tile that loads clears its mark (MapLibre fires `sourcedata` with the tile). */
+  private readonly onSourceData = (e?: unknown): void => {
+    const { sourceId, tile } = (e ?? {}) as { sourceId?: unknown; tile?: unknown };
+    const key = canonical(tile);
+    if (typeof sourceId !== 'string' || !key) return;
+    for (const s of this.all()) if (s.ids.source === sourceId && s.marks.delete(tileKey(key))) this.report();
   };
 }
