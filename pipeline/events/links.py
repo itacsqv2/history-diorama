@@ -123,7 +123,7 @@ class LinkContext:
     def person(self, qid: str) -> tuple[dict | None, str | None]:
         """The person record of a `deadHuman: true` value, built once; `(None, reason)` when there is none."""
         if self.humans.get(qid) is not True:
-            raise ValueError(f"{qid} has no deadHuman row: decision B6 forbids reading anything of it")
+            raise ValueError("a link value has no deadHuman row: decision B6 forbids reading anything of it")
         if qid not in self._persons:
             rows = self.people.get(qid)
             self._persons[qid] = (person_record(qid, rows, self.entities.get(qid), self.revisions.get(qid), self.place_qids)

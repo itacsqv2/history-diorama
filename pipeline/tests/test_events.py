@@ -411,16 +411,18 @@ def run_b6(clio=None, **kw) -> tuple[links.Linked, str]:
 
 
 def test_b6_only_a_dead_human_with_a_people_record_is_linked():
-    """Amendment 3: of the three P710 values only Q900000002 (deadHuman true, people record) appears, as a
-    person, a `personIds` entry and a `participant` relationship. The other two are counted, never listed."""
+    """Amendment 3: of the P710 values only Q900000002 (deadHuman true, people record) appears, as a person,
+    a `personIds` entry and a `participant` relationship. The others are counted, never listed: Q900000003
+    has no people record, Q900000020 has people rows whose only P570 is deprecated, and Q900000004 has no
+    linked-humans row."""
     linked, serialized = run_b6()
     event = linked.events["wd:Q900000001"]
     assert event.person_ids == ["wd:Q900000002"]
     assert event.relationships == [{"fromId": "wd:Q900000001", "toId": "wd:Q900000002", "type": "participant"}]
     assert [p["id"] for p in linked.people] == ["wd:Q900000002"]
-    for barred in ("Q900000003", "Q900000004"):
+    for barred in ("Q900000003", "Q900000004", "Q900000020"):
         assert barred not in serialized
-    assert linked.dropped == {"no-linked-humans-row": 1, "dead-human-without-people-record": 1,
+    assert linked.dropped == {"no-linked-humans-row": 1, "dead-human-without-people-record": 2,
                               "person-without-name": 0, "not-an-entity-place-or-event": 2, "deprecated": 1,
                               "entity-outside-event": 0}
 
