@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useI18n } from '../i18n/I18n';
 import type { ExpressionSpecification, FilterSpecification, Map as MapLibreMap, PointLike } from 'maplibre-gl';
-import { usePolityStore, type PolityDetail, type Via } from '../panels/polity/store';
+import { isId, resolveId } from '@diorama/schema';
+import type { ArchiveYear } from './usePolities';
+import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
 
 /**
@@ -114,6 +116,53 @@ export function rowAt(rows: readonly LabelRow[], e: string, agg: boolean, year: 
     if (!best || r.a > best.a) best = r;
   }
   return best;
+}
+
+// --- A link's selection (#15) ---------------------------------------------------------------------------
+
+/**
+ * Merged Wikidata IDs and their targets (design 3.3, AC-21). The pipeline does not publish a redirect
+ * map yet, so this is empty and every entity resolves to itself; when it does, the map loads it here.
+ */
+export const REDIRECTS: Readonly<Record<string, string>> = {};
+
+export type Restored =
+  | { kind: 'found'; e: string; row: LabelRow }
+  /** The entity is in the era's data, with no row at the year. */
+  | { kind: 'absent'; name: PolityName }
+  /** Neither the entity nor its redirect target is in the era's data. */
+  | { kind: 'unresolved' };
+
+/**
+ * Finds a link's selection in the shown era's label rows at `year`, following the redirect map from a
+ * merged ID to its target. The date the map draws wins over the year in the link, as it does for a
+ * live selection, which follows the date.
+ */
+export function restoreSelection(key: PendingSelection, rows: readonly LabelRow[], year: number, redirects: Readonly<Record<string, string>> = REDIRECTS): Restored {
+  if (!isId(key.e)) return { kind: 'unresolved' };
+  const known = (id: string) => rows.some((r) => r.e === id && r.agg === key.agg);
+  const e = resolveId(key.e, redirects, known);
+  if (e === null) return { kind: 'unresolved' };
+  const row = rowAt(rows, e, key.agg, year);
+  if (row) return { kind: 'found', e, row };
+  const any = rows.find((r) => r.e === e && r.agg === key.agg)!;
+  return { kind: 'absent', name: { n: any.n, nIt: any.nIt } };
+}
+
+/** The era start in a shown archive's suffix, `@1500` or `@1500~2` after a Retry (`polityIds`). */
+export function eraStartOf(suffix: string): number | null {
+  const m = /^@(-?\d+)(~\d+)?$/.exec(suffix);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * True when the archive on screen is the one the date asks for: same era, filtered to the same year.
+ * A link's selection is looked up only then. During an era crossing, or before the throttled filter
+ * catches up with a new date, the archive on screen is still the old one, and its label points would
+ * wrongly say the polity is not there (review on #68).
+ */
+export function showsTarget(shown: Shown | null, target: ArchiveYear | null): boolean {
+  return !!shown && !!target && eraStartOf(shown.suffix) === target.start && shown.year === target.year;
 }
 
 /** A tile feature's properties as a detail, or null when a field the panel needs is missing. */
@@ -333,16 +382,19 @@ function isTouch(event: unknown): boolean {
  * Selection on the map: click, tap and keyboard, the outline, and following the date. `t` is the
  * timeline date, named when the selection is cleared because the polity has no shape then.
  */
-export function usePolitySelection(map: MapLibreMap | null, t: number): void {
+export function usePolitySelection(map: MapLibreMap | null, t: number, target: ArchiveYear | null): void {
   const store = usePolityStore();
   const hint = useI18n().t('polity.keys');
-  const latest = useRef({ store, t });
+  const latest = useRef({ store, t, target });
   useLayoutEffect(() => {
-    latest.current = { store, t };
+    latest.current = { store, t, target };
   });
   const sel = store.state.selected;
   const keyE = sel?.e ?? null;
   const keyAgg = sel?.agg ?? false;
+  const pending = store.state.pending;
+  /** Looks up a link's selection in the shown archive; set while the map is live. */
+  const restoreNow = useRef<((pending: PendingSelection) => void) | null>(null);
 
   // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
   useEffect(() => {
@@ -388,9 +440,36 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
       labelRows(map, shown.labels).then(finish, () => finish([]));
     };
 
+    /** The first archive is shown: select a link's polity, or drop it and say why. */
+    const restore = (shown: Shown, pending: PendingSelection) => {
+      const id = ++seq;
+      labelRows(map, shown.labels).then(
+        (rows) => {
+          if (id !== seq) return;
+          const { store: now, t: date, target } = latest.current;
+          if (now.state.pending !== pending) return;
+          // The date moved on while the label points loaded: wait for its archive (`follow`).
+          if (!showsTarget(shownArchive(map), target)) return;
+          const found = restoreSelection(pending, rows, shown.year);
+          if (found.kind === 'unresolved') return now.drop(null);
+          if (found.kind === 'absent') return now.drop({ name: found.name, year: Math.floor(date) });
+          const { row } = found;
+          const detail = tileDetail(map, shown, row.id, row.nIt);
+          now.select({ e: found.e, agg: pending.agg, rowId: row.id, name: { n: row.n, nIt: row.nIt }, detail }, 'pointer');
+        },
+        // Without the label points the link's selection cannot be checked: it waits for the next archive.
+        (error: unknown) => console.error('DIORAMA: the label points could not be read for the selection', error),
+      );
+    };
+
     /** The drawn year changed: follow the entity to its row then, or clear it. */
     const follow = (shown: Shown | null) => {
       const { store: s } = latest.current;
+      const pending = s.state.pending;
+      if (pending) {
+        if (shown && showsTarget(shown, latest.current.target)) restore(shown, pending);
+        return;
+      }
       const current = s.state.selected;
       if (!current) return;
       const id = ++seq;
@@ -447,6 +526,11 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
 
     const focusMap = latest.current.store.focusMap;
     focusMap.current = () => canvas.focus();
+    restoreNow.current = (p) => {
+      const shown = shownArchive(map);
+      // Until the archive the date asks for is on screen, `follow` restores it when that one appears.
+      if (shown && showsTarget(shown, latest.current.target)) restore(shown, p);
+    };
     map.on('click', onClick);
     map.on('render', onRender);
     map.on('idle', onIdle);
@@ -458,8 +542,15 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
       map.off('idle', onIdle);
       canvas.removeEventListener('keydown', onKey);
       focusMap.current = null;
+      restoreNow.current = null;
     };
   }, [map]);
+
+  // A link pasted into the open page names a polity: look it up now if the archive on screen is the
+  // one its date asks for, and again when the date's archive changes.
+  useEffect(() => {
+    if (map && pending) restoreNow.current?.(pending);
+  }, [map, pending, target]);
 
   // The outline, on every border layer, shown or hidden, so a swap shows it at once. The crossing adds
   // and removes layers as the date moves, so it is brought up to date on every style change.

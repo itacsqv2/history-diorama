@@ -114,9 +114,9 @@ test('keyboard: arrows step, + and - zoom, space plays (AC-16), and only t and s
   expect(await valueNow(page)).toBeCloseTo(1536, 6);
 
   // The hash carries t and s; every other key keeps its text and place.
+  // The URL writer is throttled to 150 ms (#15), so t can already read 1536 while s is still queued.
   await expect.poll(() => hashView(page).get('t')).toBe('1536');
-  const s = Number(hashView(page).get('s'));
-  expect(s).toBeCloseTo(200 * 1.5 ** 3 / 1.5 ** 9, 3);
+  await expect.poll(() => Number(hashView(page).get('s'))).toBeCloseTo(200 * 1.5 ** 3 / 1.5 ** 9, 3);
   expect(new URL(page.url()).hash).toMatch(/^#lang=en&c=9\.19,45\.46&z=3\.5&p=globe&t=1536&s=[\d.]+$/);
 
   // Space plays: the needle moves forward; space again pauses.

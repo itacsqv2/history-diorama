@@ -93,5 +93,11 @@
   "polity.source.line": "{source} {version}, {licence}",
   "polity.source.raw": "{source} {version}",
   "polity.announce.renamed": "Ora indicato come {name}",
-  "polity.keys": "Invio seleziona l'entità politica al centro della mappa. Esc annulla la selezione."
+  "polity.keys": "Invio seleziona l'entità politica al centro della mappa. Esc annulla la selezione.",
+  "map.controls": "Vista della mappa",
+  "map.projection.globe": "Globo",
+  "map.projection.flat": "Mappa piana",
+  "map.fullscreen.enter": "Schermo intero",
+  "map.fullscreen.exit": "Esci da schermo intero",
+  "polity.unresolved": "Il link seleziona {id}, che non è nei dati in questa data, quindi la selezione è stata annullata."
 }

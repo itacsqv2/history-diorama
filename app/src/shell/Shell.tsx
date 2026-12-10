@@ -7,28 +7,34 @@ import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
 import { PolityAnnouncer, PolityDetails } from '../panels/polity/PolityPanel';
 import { PolityContext, usePolityState } from '../panels/polity/store';
+import { useProjection, useSelectionUrl } from '../state/useView';
+import { selFromHash } from '../state/view';
 import { LanguageSwitch } from './LanguageSwitch';
 
 /**
  * The page frame (design 2, 3.8): a full-screen map area, a floating top bar, the side panel
- * (a bottom sheet on phones) and the timeline. The date, the window and the selected polity (#13)
- * live here, so the map and the panel share them.
+ * (a bottom sheet on phones) and the timeline. The date, the window, the projection and the selected
+ * polity (#13) live here, so the map and the panel share them. Each is restored from the URL hash on
+ * load and written back to it (#15, design 3.8); the map keeps its own centre and zoom there.
  */
 export function Shell() {
   const { t } = useI18n();
   // Collapsed by default, so the map keeps at least 75% of the screen (PRD-NAV-01). It opens from its
   // handle; the content tasks (M2, M3) open it when it has something to show, as selecting a polity does.
   const [panelOpen, setPanelOpen] = useState(false);
-  const polity = usePolityState(() => setPanelOpen(true));
+  const [linkSel] = useState(() => selFromHash(window.location.hash));
+  const polity = usePolityState(() => setPanelOpen(true), linkSel && { e: linkSel.e, agg: linkSel.agg });
   const [creditsOpen, setCreditsOpen] = useState(false);
   const time = useTimeView();
+  const [projection, setProjection] = useProjection();
+  useSelectionUrl(polity.state.selected, polity.state.pending !== null, time.view.t, polity.link);
   const bodyId = useId();
 
   return (
     <PolityContext value={polity}>
       <div className={panelOpen ? 'app panel-open' : 'app'}>
         <main className="map" aria-label={t('map.label')} data-testid="map-area">
-          <MapArea view={time.view} />
+          <MapArea view={time.view} projection={projection} onProjection={setProjection} />
         </main>
         <MapAttribution onOpen={() => setCreditsOpen(true)} />
 

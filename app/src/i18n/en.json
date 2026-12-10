@@ -93,5 +93,11 @@
   "polity.source.line": "{source} {version}, {licence}",
   "polity.source.raw": "{source} {version}",
   "polity.announce.renamed": "Now shown as {name}",
-  "polity.keys": "Enter selects the polity at the centre of the map. Escape clears the selection."
+  "polity.keys": "Enter selects the polity at the centre of the map. Escape clears the selection.",
+  "map.controls": "Map view",
+  "map.projection.globe": "Globe",
+  "map.projection.flat": "Flat map",
+  "map.fullscreen.enter": "Full screen",
+  "map.fullscreen.exit": "Exit full screen",
+  "polity.unresolved": "The link selects {id}, which is not in the data at this date, so the selection was dropped."
 }

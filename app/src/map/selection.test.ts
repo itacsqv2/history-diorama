@@ -14,6 +14,11 @@ import {
   parseLabelRows,
   parseRowKey,
   pickPolity,
+  eraStartOf,
+  REDIRECTS,
+  restoreSelection,
+  showsTarget,
+  type Shown,
   rowAt,
   SELECTED_COLOUR,
   shapeYears,
@@ -333,5 +338,59 @@ describe('applying the outline to the map', () => {
     applyOutline(m.map, null);
     expect(m.layers.get('polity-agg@1500')!.paint['line-opacity']).toBe(AGG_OPACITY);
     expect(m.layers.get('polity-agg@1500')!.maxzoom).toBe(AGG_MAX_ZOOM);
+  });
+});
+
+describe('a selection from a link (#15, design 3.3: entity plus year; AC-12, AC-21)', () => {
+  const rows = parseLabelRows(LABELS);
+
+  it('selects the entity row valid at the drawn year, an aggregate kept apart', () => {
+    expect(restoreSelection({ e: 'wd:Q153529', agg: false }, rows, 1498)).toMatchObject({ kind: 'found', e: 'wd:Q153529', row: { id: 'geo:11e481d4b5e5f4ae' } });
+    expect(restoreSelection({ e: 'wd:Q12548', agg: true }, rows, 1498)).toMatchObject({ kind: 'found', row: { n: '(Holy Roman Empire)' } });
+  });
+
+  it('follows a merged QID through the redirect map to its target', () => {
+    const redirects = { 'wd:Q1001': 'wd:Q1002', 'wd:Q1002': 'wd:Q153529' };
+    expect(restoreSelection({ e: 'wd:Q1001', agg: false }, rows, 1498, redirects)).toMatchObject({ kind: 'found', e: 'wd:Q153529' });
+  });
+
+  it('drops a selection it cannot resolve: unknown entity, broken or cyclic redirect', () => {
+    expect(restoreSelection({ e: 'wd:Q999', agg: false }, rows, 1498)).toEqual({ kind: 'unresolved' });
+    expect(restoreSelection({ e: 'wd:Q1001', agg: false }, rows, 1498, { 'wd:Q1001': 'wd:Q999' })).toEqual({ kind: 'unresolved' });
+    expect(restoreSelection({ e: 'wd:Q1001', agg: false }, rows, 1498, { 'wd:Q1001': 'wd:Q1002', 'wd:Q1002': 'wd:Q1001' })).toEqual({ kind: 'unresolved' });
+    // An ID of the right shape that the exact rule rejects (`isId`, checked here, not in the initial JS).
+    expect(restoreSelection({ e: 'wd:Q0', agg: false }, rows, 1498)).toEqual({ kind: 'unresolved' });
+    // A member row of the aggregate's entity is not the aggregate.
+    expect(restoreSelection({ e: 'wd:Q153529', agg: true }, rows, 1498)).toEqual({ kind: 'unresolved' });
+  });
+
+  it('names a known entity that has no shape at the drawn year', () => {
+    expect(restoreSelection({ e: 'wd:Q153529', agg: false }, rows, 1500)).toEqual({ kind: 'absent', name: { n: 'Duchy of Milan', nIt: 'Ducato di Milano' } });
+  });
+
+  it('has no redirect map until the pipeline publishes one', () => {
+    expect(REDIRECTS).toEqual({});
+  });
+});
+
+describe("a link's selection waits for the archive its date asks for (review on #68)", () => {
+  const shown = (suffix: string, year: number): Shown => ({ suffix, year, source: '', labels: '', fill: '', line: '', agg: '' });
+
+  it('reads the era start from an archive suffix, with or without a Retry generation', () => {
+    expect(eraStartOf('@1500')).toBe(1500);
+    expect(eraStartOf('@-3399~2')).toBe(-3399);
+    expect(eraStartOf('1500')).toBeNull();
+    expect(eraStartOf('@x')).toBeNull();
+  });
+
+  it('is ready only when the shown archive is the target era at the target year', () => {
+    expect(showsTarget(shown('@1800', 1800), { start: 1800, year: 1800 })).toBe(true);
+    expect(showsTarget(shown('@1800~1', 1800), { start: 1800, year: 1800 })).toBe(true);
+    // Mid-crossing: the old era is still on screen.
+    expect(showsTarget(shown('@1500', 1500), { start: 1800, year: 1800 })).toBe(false);
+    // Same era, the throttled filter not yet at the new date.
+    expect(showsTarget(shown('@1500', 1500), { start: 1500, year: 1526 })).toBe(false);
+    expect(showsTarget(null, { start: 1500, year: 1500 })).toBe(false);
+    expect(showsTarget(shown('@1500', 1500), null)).toBe(false);
   });
 });

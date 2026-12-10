@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, Protocol } from 'pmtiles';
 import { LABEL_FONT_FACES } from './fonts';
 import { stipplePixels } from './stipple';
+import type { MapHashView, Projection } from '../state/view';
 import { baseStyle, STIPPLE } from './style';
 
 let globalsSet = false;
@@ -35,6 +36,11 @@ export function worldZoom(width: number, height: number): number {
 }
 export const WORLD_CENTER: [number, number] = [20, 30];
 
+/** MapLibre's name for each projection the reader can choose. */
+export function projectionType(p: Projection): 'globe' | 'mercator' {
+  return p === 'flat' ? 'mercator' : 'globe';
+}
+
 declare global {
   interface Window {
     /** Read-only handle for browser tests (TESTING.md): queries and camera moves only. */
@@ -43,26 +49,28 @@ declare global {
 }
 
 /**
- * Creates the map once in `container` and removes it on unmount. It returns the map only after the
- * style has loaded, so every hook that receives it can add sources, layers and filters at once. Map
+ * Creates the map once in `container`, on the view a link asks for (`initial`; a missing centre or zoom
+ * gives the world view), and removes it on unmount. It returns the map only after the style has loaded, so every hook that receives it can add sources, layers and filters at once. Map
  * events, sources and layers belong to those hooks (`usePolities`, and later #11, #12, #13, #15).
  */
-export function useMapInstance(container: RefObject<HTMLDivElement | null>, title: string): maplibregl.Map | null {
+export function useMapInstance(container: RefObject<HTMLDivElement | null>, title: string, initial: MapHashView): maplibregl.Map | null {
   const [loaded, setLoaded] = useState<maplibregl.Map | null>(null);
   const [lost, setLost] = useState(false);
   if (lost) throw new Error('DIORAMA: the WebGL context was lost');
   // Seeds MapLibre's canvas label; `useCanvasTitle` keeps it current.
   const initialTitle = useRef(title);
+  const initialView = useRef(initial);
 
   useEffect(() => {
     const el = container.current;
     if (!el) return;
     setGlobals();
+    const view = initialView.current;
     const map = new maplibregl.Map({
       container: el,
-      style: baseStyle(LABEL_FONT_FACES),
-      center: WORLD_CENTER,
-      zoom: worldZoom(el.clientWidth, el.clientHeight),
+      style: { ...baseStyle(LABEL_FONT_FACES), projection: { type: projectionType(view.projection) } },
+      center: view.center ?? WORLD_CENTER,
+      zoom: view.zoom ?? worldZoom(el.clientWidth, el.clientHeight),
       attributionControl: false, // The app's own line credits the data (credits/MapAttribution.tsx).
       maxPitch: 0,
       renderWorldCopies: false,

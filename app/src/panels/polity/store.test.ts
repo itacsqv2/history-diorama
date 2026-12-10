@@ -62,3 +62,49 @@ describe('polity selection state', () => {
     expect(twice.announce).not.toBe(once.announce);
   });
 });
+
+describe('a selection from a link (#15)', () => {
+  const waiting = { ...EMPTY, pending: { e: 'wd:Q153529', agg: false } };
+
+  it('waits as pending, and selecting it clears the pending state', () => {
+    const s = reduce(waiting, { type: 'select', selected: milan, via: 'pointer' });
+    expect(s.pending).toBeNull();
+    expect(s.selected).toBe(milan);
+    expect(s.announce).toEqual({ kind: 'selected', name: milan.name });
+  });
+
+  it('drops an entity the map cannot find, and says so', () => {
+    const s = reduce(waiting, { type: 'drop', gone: null });
+    expect(s).toMatchObject({ pending: null, selected: null, unresolved: 'wd:Q153529', announce: { kind: 'unresolved', e: 'wd:Q153529' } });
+    expect(reduce(s, { type: 'clear' })).toMatchObject({ unresolved: null });
+  });
+
+  it('drops an entity with no shape at the date with the usual note', () => {
+    const s = reduce(waiting, { type: 'drop', gone: { name: milan.name, year: 1510 } });
+    expect(s).toMatchObject({ pending: null, selected: null, gone: { name: milan.name, year: 1510 }, unresolved: null });
+  });
+
+  it('ignores a drop when nothing is pending, and a clear removes a pending selection', () => {
+    expect(reduce(EMPTY, { type: 'drop', gone: null })).toBe(EMPTY);
+    expect(reduce(waiting, { type: 'clear' }).pending).toBeNull();
+  });
+});
+
+describe('a link pasted into the open page (review minor 2)', () => {
+  it('makes its polity the pending selection, replacing the current one and any note', () => {
+    const shown = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const s = reduce(shown, { type: 'link', pending: { e: hre.e, agg: true } });
+    expect(s).toMatchObject({ selected: null, gone: null, unresolved: null, pending: { e: hre.e, agg: true } });
+    const noted = reduce({ ...EMPTY, pending: { e: 'wd:Q1', agg: false } }, { type: 'drop', gone: null });
+    expect(reduce(noted, { type: 'link', pending: { e: milan.e, agg: false } })).toMatchObject({ unresolved: null, pending: { e: milan.e } });
+  });
+
+  it('changes nothing when the link names the polity already selected or pending', () => {
+    const shown = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    expect(reduce(shown, { type: 'link', pending: { e: milan.e, agg: false } })).toBe(shown);
+    const waiting = { ...EMPTY, pending: { e: milan.e, agg: false } };
+    expect(reduce(waiting, { type: 'link', pending: { e: milan.e, agg: false } })).toBe(waiting);
+    // The aggregate of the same entity is another polity.
+    expect(reduce(shown, { type: 'link', pending: { e: milan.e, agg: true } }).pending).toEqual({ e: milan.e, agg: true });
+  });
+});
