@@ -122,20 +122,49 @@ def retry_after_seconds(value: str | None, now: datetime | None = None) -> float
     return max(0.0, (when - (now or datetime.now(UTC))).total_seconds())
 
 
+class RequestCap(FetchError):
+    """The refresh reached a request cap (issue #49). Nothing more is sent."""
+
+
+class QueryTimeout(FetchError):
+    """The query service gave up on a query (HTTP 500 with a TimeoutException, 504, or a read timeout).
+
+    Raised at once, without a retry, so the caller can split the query instead of repeating it."""
+
+
+def is_query_timeout(code: int, body: bytes) -> bool:
+    return code == 504 or (code == 500 and b"TimeoutException" in body)
+
+
 class PoliteClient:
     """JSON GETs for the Wikimedia APIs: one request at a time, `interval` seconds apart.
 
     On HTTP 429 or 503, or a `maxlag` error body, it waits for `Retry-After` when the server sends
     one, else `5 * 2**(attempt-1)` seconds (5 to 80 s), and gives up after `tries` attempts. A
     `Retry-After` above `MAX_RETRY_AFTER` (300 s) fails at once instead of stalling the refresh.
+
+    Every attempt counts as a request of its `kind` (`api` or `sparql`) in `counts`. With
+    `limits[kind]`, an attempt past the limit raises `RequestCap` before anything is sent.
     """
 
     def __init__(self, *, interval: float = 1.0, tries: int = 5, timeout: float = 60,
-                 sleep=time.sleep, clock=time.monotonic):
+                 sleep=time.sleep, clock=time.monotonic, limits: dict[str, int] | None = None,
+                 counts: dict[str, int] | None = None):
         self.interval, self.tries, self.timeout = interval, tries, timeout
         self.sleep, self.clock = sleep, clock
         self._last: float | None = None
-        self.requests = 0
+        self.limits = dict(limits or {})
+        self.counts = {"api": 0, "sparql": 0, **(counts or {})}
+
+    @property
+    def requests(self) -> int:
+        return sum(self.counts.values())
+
+    def _count(self, kind: str, full: str) -> None:
+        limit = self.limits.get(kind)
+        if limit is not None and self.counts[kind] >= limit:
+            raise RequestCap(f"the {kind} request cap of {limit} is reached; not sending {full[:200]}")
+        self.counts[kind] += 1
 
     def _space(self) -> None:
         if self._last is not None:
@@ -148,17 +177,21 @@ class PoliteClient:
     def backoff(attempt: int) -> float:
         return 5.0 * 2 ** (attempt - 1)
 
-    def get_json(self, url: str, params: dict) -> tuple[bytes, dict]:
-        """Returns the raw body and its parsed JSON."""
+    def get_json(self, url: str, params: dict, *, kind: str = "api", accept: str = "application/json",
+                 split_on_timeout: bool = False, timeout: float | None = None) -> tuple[bytes, dict]:
+        """Returns the raw body and its parsed JSON.
+
+        With `split_on_timeout`, a query-service timeout raises `QueryTimeout` at once instead of retrying.
+        """
         full = f"{url}?{urlencode(params)}"
         last = "no attempt"
         for attempt in range(1, self.tries + 1):
             self._space()
-            self.requests += 1
+            self._count(kind, full)
             delay = self.backoff(attempt)
             try:
-                with urlopen(Request(full, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}),
-                             timeout=self.timeout) as r:
+                with urlopen(Request(full, headers={"User-Agent": USER_AGENT, "Accept": accept}),
+                             timeout=timeout or self.timeout) as r:
                     body = r.read()
                     retry_after = r.headers.get("Retry-After")
                 data = json.loads(body)
@@ -170,12 +203,17 @@ class PoliteClient:
                 last = f"maxlag: {error.get('info')}"
                 delay = retry_after_seconds(retry_after) or delay
             except HTTPError as e:
+                if split_on_timeout and e.code in (500, 504) and is_query_timeout(e.code, e.read()):
+                    raise QueryTimeout(f"{url}: HTTP {e.code}, the query timed out") from e
                 if e.code in (429, 503):
                     delay = retry_after_seconds(e.headers.get("Retry-After")) or delay
                 elif e.code < 500:
                     raise FetchError(f"{full}: HTTP {e.code} {e.reason}") from e
                 last = f"HTTP {e.code}"
             except (URLError, OSError, http.client.HTTPException, json.JSONDecodeError) as e:
+                reason = e.reason if isinstance(e, URLError) else e
+                if split_on_timeout and isinstance(reason, TimeoutError):
+                    raise QueryTimeout(f"{url}: no answer within {timeout or self.timeout:.0f} s") from e
                 last = f"{type(e).__name__}: {e}"
             if delay > MAX_RETRY_AFTER:
                 raise FetchError(f"{full}: the server asks to retry after {delay:.0f} s, over the "

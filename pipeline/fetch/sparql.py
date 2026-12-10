@@ -1,0 +1,189 @@
+"""Wikidata Query Service requests for the event snapshot (issue #49, decision B3, design 3.5).
+
+Every query is a GET to `ENDPOINT` through `PoliteClient`: one request at a time, 1 s apart,
+`Retry-After` honoured, five tries at most. A query the service times out on is not retried: the
+caller splits it (a time slice in half, down to one month; a QID batch in half, down to one QID).
+
+Dates and coordinates come only from these rows, never from `wbgetentities` claims (issue #49). The
+rows keep each date's rank, time, precision and calendar model, and each coordinate's rank, as the
+service returns them. Times are the service's values: Julian dates arrive converted to proleptic
+Gregorian, which is the query-service fetch path of design 3.2.
+"""
+
+import re
+
+ENDPOINT = "https://query.wikidata.org/sparql"
+ENTITY = "http://www.wikidata.org/entity/"
+EARTH = "Q2"
+QUERY_TIMEOUT = 90.0
+BATCH = 100
+SUPERCLASS_DEPTH = 4
+
+# Decision B3: 3400 BCE (astronomical year -3399, design 3.2) to the snapshot date.
+FIRST_YEAR = -3399
+# Slice boundaries: centuries before 1000, decades to 1800, then single years.
+CENTURIES_UNTIL, DECADES_UNTIL = 1000, 1800
+
+# Decision B3, with the spike's filters (`spike/pipeline/fetch_wikidata.py`).
+ITEM_KINDS = {
+    "events": {"props": ("P585", "P580"), "min_sitelinks": 2},
+    "inception": {"props": ("P571",), "min_sitelinks": 4},
+}
+# Instances of these classes are never items: humans (decision B6: people come only through
+# `people_query`) and Wikimedia list articles. The spike excluded both.
+EXCLUDED_CLASSES = ("Q5", "Q13406463")
+
+# The link properties #50 needs (issue #49), plus P582 end time, which closes the interval of a
+# P580 start time (AC-23). Entity values also report whether the target is a human (`?human`) and,
+# for humans, whether a death date is recorded (`?died`), so no living person is ever fetched (B6).
+LINK_PROPERTIES = ("P276", "P17", "P710", "P170", "P50", "P84", "P361", "P155", "P156", "P1343", "P1435",
+                   "P1120", "P1082", "P2046", "P31", "P1366", "P582")
+# Decision B6: person records hold birth and death dates and places, for dead people only.
+PERSON_PROPERTIES = ("P569", "P570", "P19", "P20")
+
+QID = re.compile(r"Q[1-9][0-9]*")
+
+
+def qid(uri: str) -> str | None:
+    """The QID of an entity IRI, else None (literals, statements, `somevalue` nodes)."""
+    if uri.startswith(ENTITY):
+        local = uri[len(ENTITY):]
+        if QID.fullmatch(local):
+            return local
+    return None
+
+
+def qid_key(q: str) -> tuple[int, str]:
+    return (int(q[1:]), q)
+
+
+def sorted_qids(qids) -> list[str]:
+    return sorted(set(qids), key=qid_key)
+
+
+def qid_batches(qids, size: int = BATCH) -> list[list[str]]:
+    ordered = sorted_qids(qids)
+    return [ordered[i:i + size] for i in range(0, len(ordered), size)]
+
+
+# Time slices are half-open month ranges `[m0, m1)`, with month index `year * 12 + month - 1` in
+# astronomical years, so a slice can be halved down to one month.
+
+def month_index(year: int, month: int = 1) -> int:
+    return year * 12 + month - 1
+
+
+def iso(m: int) -> str:
+    """The first instant of month `m` as an `xsd:dateTime` literal (XSD 1.1: year 0 is 1 BCE)."""
+    year, month = divmod(m, 12)
+    y = f"-{-year:04d}" if year < 0 else f"{year:04d}"
+    return f"{y}-{month + 1:02d}-01T00:00:00Z"
+
+
+def slices(last_year: int, last_month: int) -> list[tuple[int, int]]:
+    """The fixed slices from `FIRST_YEAR` to the end of the snapshot month."""
+    years = [FIRST_YEAR, *range(-3300, CENTURIES_UNTIL, 100), *range(CENTURIES_UNTIL, DECADES_UNTIL, 10),
+             *range(DECADES_UNTIL, last_year + 1)]
+    bounds = [month_index(y) for y in years] + [month_index(last_year, last_month) + 1]
+    return list(zip(bounds, bounds[1:]))
+
+
+def halves(m0: int, m1: int) -> list[tuple[int, int]]:
+    mid = (m0 + m1) // 2
+    return [(m0, mid), (mid, m1)]
+
+
+def entity_values(qids: list[str]) -> str:
+    return " ".join(f"wd:{q}" for q in qids)
+
+
+def items_query(kind: str, m0: int, m1: int, until: str) -> str:
+    """Items whose `kind` date falls in `[m0, m1)` and before `until`, with an Earth coordinate.
+
+    A coordinate is the item's own P625 (`?via` unbound) or the P625 of a P276 location (`?via`).
+    One row per date statement and coordinate.
+    """
+    spec = ITEM_KINDS[kind]
+    props = " ".join(f'("{p}" psv:{p} p:{p})' for p in spec["props"])
+    excluded = entity_values(list(EXCLUDED_CLASSES))
+    # The plan is fixed to the written order: a range scan of time values first (`rangeSafe`, WDQS
+    # query hints), then the statements that use them. Left to the optimizer, one year timed out.
+    return f"""SELECT ?item ?sitelinks ?prop ?rank ?time ?precision ?calendar ?via ?coordRank ?lat ?lon WHERE {{
+  hint:Query hint:optimizer "None" .
+  ?dv wikibase:timeValue ?time .
+  hint:Prior hint:rangeSafe true .
+  FILTER(?time >= "{iso(m0)}"^^xsd:dateTime && ?time < "{iso(m1)}"^^xsd:dateTime && ?time < "{until}"^^xsd:dateTime)
+  VALUES (?prop ?psv ?p) {{ {props} }}
+  ?st ?psv ?dv .
+  ?item ?p ?st .
+  ?dv wikibase:timePrecision ?precision ; wikibase:timeCalendarModel ?calendar .
+  ?st wikibase:rank ?rank .
+  ?item wikibase:sitelinks ?sitelinks .
+  FILTER(?sitelinks >= {spec["min_sitelinks"]})
+  {{ ?item p:P625 ?cs . }} UNION {{ ?item wdt:P276 ?via . ?via p:P625 ?cs . }}
+  ?cs psv:P625 ?cv ; wikibase:rank ?coordRank .
+  ?cv wikibase:geoGlobe wd:{EARTH} ; wikibase:geoLatitude ?lat ; wikibase:geoLongitude ?lon .
+  FILTER NOT EXISTS {{ ?item wdt:P31 ?excluded . VALUES ?excluded {{ {excluded} }} }}
+}}"""
+
+
+def claims_query(subject: str, qids: list[str], props: tuple[str, ...], only_dead_humans: bool = False) -> str:
+    """Every statement of `props` on the `qids`: rank, value, and the quantity or time node when there is one.
+
+    Entity values carry `?human` and `?died`. With `only_dead_humans`, subjects that are not humans
+    with a recorded death date (P570 with a value) return no row at all (decision B6).
+    """
+    guard = (f"  ?{subject} wdt:P31 wd:Q5 .\n  FILTER EXISTS {{ ?{subject} p:P570 ?death . ?death psv:P570 ?deathValue . }}\n"
+             if only_dead_humans else "")
+    return f"""SELECT ?{subject} ?prop ?rank ?value ?amount ?unit ?time ?precision ?calendar ?human ?died WHERE {{
+  VALUES ?{subject} {{ {entity_values(qids)} }}
+{guard}  VALUES ?prop {{ {" ".join(f"wd:{p}" for p in props)} }}
+  ?prop wikibase:claim ?p ; wikibase:statementProperty ?ps ; wikibase:statementValue ?psv .
+  ?{subject} ?p ?st .
+  ?st wikibase:rank ?rank .
+  OPTIONAL {{ ?st ?ps ?value . }}
+  OPTIONAL {{ ?st ?psv ?node . ?node wikibase:quantityAmount ?amount ; wikibase:quantityUnit ?unit . }}
+  OPTIONAL {{ ?st ?psv ?node . ?node wikibase:timeValue ?time ; wikibase:timePrecision ?precision ;
+                                      wikibase:timeCalendarModel ?calendar . }}
+  BIND(BOUND(?value) && isIRI(?value) && EXISTS {{ ?value wdt:P31 wd:Q5 . }} AS ?human)
+  BIND(?human && EXISTS {{ ?value p:P570 ?valueDeath . ?valueDeath psv:P570 ?valueDeathValue . }} AS ?died)
+}}"""
+
+
+def links_query(qids: list[str]) -> str:
+    return claims_query("item", qids, LINK_PROPERTIES)
+
+
+def people_query(qids: list[str]) -> str:
+    return claims_query("person", qids, PERSON_PROPERTIES, only_dead_humans=True)
+
+
+def superclass_query(qids: list[str]) -> str:
+    return f"""SELECT ?class ?superclass WHERE {{
+  VALUES ?class {{ {entity_values(qids)} }}
+  ?class wdt:P279 ?superclass .
+}}"""
+
+
+def params(query: str) -> dict:
+    return {"query": query, "format": "json"}
+
+
+def rows(data: dict) -> list[dict]:
+    """The result rows as `{variable: value}`, every value the service's own string."""
+    return [{k: v["value"] for k, v in b.items()} for b in data["results"]["bindings"]]
+
+
+def group_rows(rows_iter, subject: str) -> dict[str, list[dict]]:
+    """`{QID: rows}`: each subject's rows once each, sorted, in QID order (design 3.5 event fixtures).
+
+    The query service repeats a row per combination (date by coordinate, statement by value); the
+    same item can also come from two slices or both item kinds. Grouping keeps every distinct row.
+    """
+    grouped: dict[str, set[tuple]] = {}
+    for row in rows_iter:
+        q = qid(row[subject])
+        if q is None:
+            continue
+        grouped.setdefault(q, set()).add(tuple(sorted(row.items())))
+    return {q: [dict(r) for r in sorted(grouped[q])] for q in sorted(grouped, key=qid_key)}

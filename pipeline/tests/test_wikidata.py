@@ -1,16 +1,23 @@
-"""Wikidata fetching (issue #4): batching, request parameters, etiquette, missing entities.
+"""Wikidata fetching: batching, request parameters, etiquette, missing entities (issue #4), and the
+event snapshot from the query service (issue #49, decisions B3 and B6).
 
-The API is played by a loopback server; nothing here reaches Wikidata.
+The API and the query service are played by a loopback server or a fake service; nothing here
+reaches Wikidata.
 """
 
 import json
+import re
+from pathlib import Path
 from urllib.parse import parse_qs
 
 import pytest
 
-from pipeline.fetch import wikidata
-from pipeline.fetch.http import USER_AGENT, FetchError, PoliteClient, retry_after_seconds
+from pipeline.fetch import events, sparql, wikidata
+from pipeline.fetch.bodies import BodyStore
+from pipeline.fetch.http import USER_AGENT, FetchError, PoliteClient, QueryTimeout, RequestCap, retry_after_seconds
 from pipeline.tests.loopback import Loopback
+
+DATA = Path(__file__).parent / "data"
 
 
 class Clock:
@@ -187,3 +194,246 @@ def test_retry_after_reads_seconds_and_http_dates():
     assert retry_after_seconds("120", now) == 120.0
     assert retry_after_seconds("Wed, 09 Dec 2026 12:00:30 GMT", now) == 30.0
     assert retry_after_seconds("soon", now) is None and retry_after_seconds(None, now) is None
+
+
+# Issue #49: the event snapshot (query service, decisions B3 and B6).
+
+E = sparql.ENTITY
+
+
+def results(rows: list[dict]) -> bytes:
+    """A query-service JSON body with these rows; every value a literal, as the tests read only `value`."""
+    variables = sorted({k for r in rows for k in r})
+    bindings = [{k: {"type": "literal", "value": v} for k, v in r.items()} for r in rows]
+    return json.dumps({"head": {"vars": variables}, "results": {"bindings": bindings}}).encode()
+
+
+class FakeService:
+    """Plays the query service and `wbgetentities` from tables; records every request. No network."""
+
+    def __init__(self, items=(), claims=None, people=None, supers=None, entities=None, timeouts=()):
+        self.items, self.claims, self.people = list(items), claims or {}, people or {}
+        self.supers, self.entities, self.timeouts = supers or {}, entities or {}, set(timeouts)
+        self.requests: list[dict] = []
+        self.counts = {"api": 0, "sparql": 0}
+        self.limits: dict = {}
+
+    def get_json(self, url, params, *, kind="api", **kw):
+        self.counts[kind] += 1
+        self.requests.append({"url": url, "params": params, "kind": kind})
+        if params.get("action") == "wbgetentities":
+            ids = params["ids"].split("|")
+            body = json.dumps({"entities": {q: self.entities.get(q, {"id": q, "missing": ""}) for q in ids}}).encode()
+            return body, json.loads(body)
+        q = params["query"]
+        values = re.findall(r"wd:(Q\d+)", q.split("VALUES ?prop")[0]) if "VALUES ?" in q else []
+        if "?superclass" in q:
+            rows = [{"class": E + c, "superclass": E + s} for c in values for s in self.supers.get(c, [])]
+        elif "?person" in q:
+            rows = [r for p in values for r in self.people.get(p, [])]
+        elif "?item ?prop ?rank ?value" in q:
+            rows = [r for i in values for r in self.claims.get(i, [])]
+        else:
+            m0, m1 = re.findall(r'\?time >= "([^"]+)".*?\?time < "([^"]+)"', q)[0]
+            if (m0, m1) in self.timeouts:
+                raise QueryTimeout("timed out")
+            rows = [r for r in self.items if m0 <= r["time"] < m1]
+        body = results(rows)
+        return body, json.loads(body)
+
+
+def item_row(q, time="1498-09-29T00:00:00Z", prop="P585", sitelinks="11", via=None):
+    row = {"item": E + q, "sitelinks": sitelinks, "prop": prop, "rank": "http://wikiba.se/ontology#NormalRank",
+           "time": time, "precision": "11", "calendar": E + "Q1985786",
+           "coordRank": "http://wikiba.se/ontology#NormalRank", "lat": "34.0", "lon": "138.0"}
+    if via:
+        row["via"] = E + via
+    return row
+
+
+def claim(subject, prop, value, human=False, died=False, var="item"):
+    return {var: E + subject, "prop": E + prop, "rank": "http://wikiba.se/ontology#NormalRank", "value": E + value,
+            "human": str(human).lower(), "died": str(died).lower()}
+
+
+def make_run(tmp_path, service, date="2026-12-10"):
+    saved = []
+    return events.Run(tmp_path / "raw", service, date, {}, saved.append, log=lambda *a: None), saved
+
+
+def test_queries_follow_b3():
+    events_q = sparql.items_query("events", sparql.month_index(1490), sparql.month_index(1500), "2026-12-11T00:00:00Z")
+    inception_q = sparql.items_query("inception", sparql.month_index(1490), sparql.month_index(1500), "2026-12-11T00:00:00Z")
+    # Events: point in time or start time, 2 or more sitelinks. Inceptions: 4 or more.
+    assert '("P585" psv:P585 p:P585) ("P580" psv:P580 p:P580)' in events_q and "?sitelinks >= 2" in events_q
+    assert '("P571" psv:P571 p:P571)' in inception_q and "?sitelinks >= 4" in inception_q
+    for q in (events_q, inception_q):
+        assert '?time >= "1490-01-01T00:00:00Z"^^xsd:dateTime && ?time < "1500-01-01T00:00:00Z"' in q
+        assert '?time < "2026-12-11T00:00:00Z"' in q
+        # A coordinate of its own or through a P276 location, on Earth only.
+        assert "{ ?item p:P625 ?cs . } UNION { ?item wdt:P276 ?via . ?via p:P625 ?cs . }" in q
+        assert "wikibase:geoGlobe wd:Q2" in q
+        # Rank, time, precision and calendar are kept; humans are never items (B6).
+        for var in ("?rank", "?time", "?precision", "?calendar", "?coordRank"):
+            assert var in q.split("WHERE")[0]
+        assert "VALUES ?excluded { wd:Q5 wd:Q13406463 }" in q
+    # 3400 BCE (astronomical -3399) to the snapshot date: centuries before 1000, decades to 1800, then years.
+    s = sparql.slices(2026, 12)
+    assert sparql.iso(s[0][0]) == "-3399-01-01T00:00:00Z" and sparql.iso(s[1][0]) == "-3300-01-01T00:00:00Z"
+    assert sparql.iso(s[-1][1]) == "2027-01-01T00:00:00Z"
+    widths = {sparql.iso(a)[:5]: (b - a) // 12 for a, b in s}
+    assert widths["0900-"] == 100 and widths["1790-"] == 10 and widths["1800-"] == 1 and widths["2026-"] == 1
+    assert all(b == c for (_, b), (c, _) in zip(s, s[1:]))
+    assert events.until_literal("2026-12-10") == "2026-12-11T00:00:00Z"
+    assert sparql.iso(sparql.month_index(0)) == "0000-01-01T00:00:00Z"
+
+
+def test_link_and_people_queries():
+    links = sparql.links_query(["Q2", "Q1"])
+    assert "VALUES ?item { wd:Q2 wd:Q1 }" in links
+    for p in ("P276", "P17", "P710", "P170", "P50", "P84", "P361", "P155", "P156", "P1343", "P1435", "P1120",
+              "P1082", "P2046", "P31", "P1366", "P582"):
+        assert f"wd:{p} " in links or f"wd:{p} }}" in links
+    assert "wikibase:quantityUnit ?unit" in links and "wikibase:timeCalendarModel ?calendar" in links
+    people = sparql.people_query(["Q762"])
+    # B6: a person row exists only for a human with a P570 value.
+    assert "?person wdt:P31 wd:Q5 ." in people
+    assert "FILTER EXISTS { ?person p:P570 ?death . ?death psv:P570 ?deathValue . }" in people
+
+
+def test_sparql_requests_are_polite_and_a_timeout_is_not_retried(monkeypatch):
+    clock = Clock()
+    timeout_body = b"java.util.concurrent.TimeoutException\n\tat ..."
+    ok = results([item_row("Q4549898")])
+    with Loopback({"/sparql": [(500, {}, timeout_body), (429, {"Retry-After": "3"}, b"slow"), (200, {}, ok)]}) as server:
+        c = client(clock)
+        with pytest.raises(QueryTimeout):
+            c.get_json(f"{server.url}/sparql", sparql.params("SELECT"), kind="sparql", split_on_timeout=True)
+        c.get_json(f"{server.url}/sparql", sparql.params("SELECT"), kind="sparql", split_on_timeout=True)
+        assert [parse_qs(r["query"])["format"] for r in server.requests] == [["json"]] * 3
+        assert all(r["headers"]["User-Agent"] == USER_AGENT for r in server.requests)
+    # One wait for the 1 s spacing, the 3 s Retry-After, then the spacing; the timeout itself is never retried.
+    assert clock.waits == [1.0, 3.0] and c.counts == {"api": 0, "sparql": 3}
+
+
+def test_timeout_splits_slice(tmp_path, monkeypatch):
+    m0 = sparql.month_index(1498)
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(m0, m0 + 4)])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    rows = [item_row("Q1", "1498-01-10T00:00:00Z"), item_row("Q2", "1498-03-10T00:00:00Z")]
+    service = FakeService(rows, timeouts={(sparql.iso(m0), sparql.iso(m0 + 4)), (sparql.iso(m0), sparql.iso(m0 + 2))})
+    run, _ = make_run(tmp_path, service)
+    store = events.fetch_items(run)
+    # 4 months timed out, then its first half (2 months) timed out too, so 1, 1 and 2 months were asked.
+    asked = [re.findall(r'"([^"]+)"\^\^xsd:dateTime', r["params"]["query"])[:2] for r in service.requests]
+    assert asked == [["1498-01-01T00:00:00Z", "1498-05-01T00:00:00Z"], ["1498-01-01T00:00:00Z", "1498-03-01T00:00:00Z"],
+                     ["1498-01-01T00:00:00Z", "1498-02-01T00:00:00Z"], ["1498-02-01T00:00:00Z", "1498-03-01T00:00:00Z"],
+                     ["1498-03-01T00:00:00Z", "1498-05-01T00:00:00Z"]]
+    assert events.scan_items(store)[0] == {"Q1", "Q2"}
+    assert len(run.state["split"]) == 2
+    # A resumed run goes straight to the stored halves: no request at all.
+    service2 = FakeService(rows)
+    run2 = events.Run(tmp_path / "raw", service2, "2026-12-10", dict(run.state), lambda s: None, log=lambda *a: None)
+    events.fetch_items(run2)
+    assert service2.requests == []
+
+
+def test_a_one_month_slice_that_times_out_fails(tmp_path, monkeypatch):
+    m0 = sparql.month_index(1498)
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(m0, m0 + 1)])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    run, _ = make_run(tmp_path, FakeService(timeouts={(sparql.iso(m0), sparql.iso(m0 + 1))}))
+    with pytest.raises(FetchError, match="one-month slice still times out"):
+        events.fetch_items(run)
+
+
+def test_request_cap_fails(monkeypatch):
+    # Every attempt counts; past the cap nothing is sent.
+    clock = Clock()
+    with Loopback({"/sparql": [(503, {}, b"busy"), (200, {}, results([]))]}) as server:
+        c = client(clock, interval=0, limits={"sparql": 1})
+        with pytest.raises(RequestCap, match="sparql request cap of 1"):
+            c.get_json(f"{server.url}/sparql", sparql.params("SELECT"), kind="sparql")
+        assert len(server.requests) == 1
+    assert c.counts["sparql"] == 1
+
+
+def test_a_stage_that_cannot_fit_under_the_cap_stops_before_sending(tmp_path):
+    service = FakeService()
+    service.limits = {"sparql": 6000}
+    service.counts["sparql"] = 5999
+    run, _ = make_run(tmp_path, service)
+    with pytest.raises(RequestCap, match="links needs at least 2 sparql requests, but only 1"):
+        events.fetch_batches(run, run.store("links"), "links", [f"Q{n}" for n in range(1, 151)], sparql.links_query)
+    assert service.requests == []
+
+
+def test_superclass_depth_4(tmp_path):
+    chain = {f"Q{n}": [f"Q{n + 1}"] for n in range(10, 16)}
+    service = FakeService(supers=chain)
+    run, _ = make_run(tmp_path, service)
+    _, supers = events.fetch_superclasses(run, {"Q10"})
+    assert supers == {"Q11", "Q12", "Q13", "Q14"}
+    assert len(service.requests) == 4
+
+
+def test_living_people_not_fetched(tmp_path, monkeypatch):
+    """B6: a linked human without a recorded death date is never queried or looked up; the link keeps only the QID."""
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    living, dead, org = "Q900001", "Q762", "Q900003"
+    claims = {"Q1": [claim("Q1", "P170", dead, human=True, died=True), claim("Q1", "P710", living, human=True),
+                     claim("Q1", "P710", org), claim("Q1", "P31", "Q16970")]}
+    people = {dead: [claim(dead, "P19", "Q154184", var="person")]}
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in ("Q1", dead, org, "Q16970", "Q154184")}
+    service = FakeService([item_row("Q1")], claims=claims, people=people, entities=ents)
+    run, _ = make_run(tmp_path, service)
+    files, summary = events.fetch_events(run, fallback_left=500)
+    # No request ever names the living person: not the people query, not wbgetentities.
+    assert all(living not in json.dumps(r["params"]) for r in service.requests)
+    people_q = next(r for r in service.requests if "?person" in r["params"].get("query", ""))
+    assert f"wd:{dead}" in people_q["params"]["query"]
+    ids = set("|".join(r["params"]["ids"] for r in service.requests if r["kind"] == "api").split("|"))
+    assert ids == {"Q1", dead, org, "Q16970", "Q154184"}
+    assert summary["humansNotFetched"] == 1 and summary["people"] == 1
+    assert all(f.startswith("wikidata/events/") for f in files)
+
+
+def test_rows_group_per_item():
+    """Real repeated rows (recorded from the query service) become one record per item, each row once."""
+    recorded = json.loads((DATA / "wdqs-rows.json").read_text(encoding="utf-8"))
+    rows = [r for body in recorded["bodies"] for r in sparql.rows(body)]
+    grouped = sparql.group_rows(rows + rows, "item")
+    assert list(grouped) == sparql.sorted_qids(grouped)
+    for q, item_rows in grouped.items():
+        distinct = {tuple(sorted(r.items())) for r in rows if sparql.qid(r["item"]) == q}
+        assert len(item_rows) == len(distinct) and item_rows == sorted(item_rows, key=lambda r: sorted(r.items()))
+    assert recorded["expect"] == {q: len(v) for q, v in grouped.items()}
+
+
+def test_body_store_resumes_after_a_cut_line(tmp_path):
+    store = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    for k in ("a", "b", "c"):
+        store.add(k, f"https://example.org/{k}", json.dumps({"k": k}).encode())
+    last = tmp_path / "wikidata/events/items-0002.jsonl"
+    with open(last, "ab") as fh:
+        fh.write(b'{"body":"{\\"k\\": \\"d')  # a crash in the middle of a line
+    again = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    assert again.keys == {"a", "b", "c"}
+    assert last.read_bytes().endswith(b"\n")
+    again.add("d", "https://example.org/d", b'{"k": "d"}')
+    assert again.files() == ["wikidata/events/items-0001.jsonl", "wikidata/events/items-0002.jsonl"]
+    got = [(k, body) for k, _, body in events.iter_bodies(tmp_path / f for f in again.files())]
+    assert got == [("a", {"k": "a"}), ("b", {"k": "b"}), ("c", {"k": "c"}), ("d", {"k": "d"})]
+    # The body is stored as the exact text the service sent.
+    line = json.loads((tmp_path / "wikidata/events/items-0001.jsonl").read_bytes().splitlines()[0])
+    assert line["body"].encode() == json.dumps({"k": "a"}).encode()
+
+
+def test_the_event_fallback_stops_over_the_lookup_cap(tmp_path):
+    ents = {"Q1": {"id": "Q1", "labels": {}, "sitelinks": {
+        f"l{i}wiki": {"site": f"l{i}wiki", "title": "t", "url": f"https://l{i}.wikipedia.org/wiki/t"} for i in range(3)}}}
+    run, _ = make_run(tmp_path, FakeService(entities=ents))
+    store = events.fetch_entities(run, "entities", ["Q1"], events.ENTITY_PROPS, languages=True)
+    with pytest.raises(FetchError, match="takes 3 lookups; 2 are left"):
+        events.fetch_fallback(run, store, limit=2)

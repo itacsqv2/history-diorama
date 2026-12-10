@@ -38,12 +38,12 @@ Every Python test runs offline: `pipeline/tests/conftest.py` installs `pipeline/
 
 | Command | Network | What it does |
 |---|---|---|
-| `npm run data:refresh` | Cliopatria, Natural Earth and Wikidata only | Fetches every source into `data/cache/refresh-<date>/`, packs `diorama-raw-<date>.tar.zst`, writes `data/sources.lock.json` last, and prints the `gh release create` command. `-- --publish` runs it and checks the uploaded bytes. Only a person, or an agent with explicit approval, publishes. |
+| `npm run data:refresh` | Cliopatria, Natural Earth and Wikidata only | Fetches every source into `data/cache/refresh-<date>/`, Wikidata events, places and people included (design 3.5), packs `diorama-raw-<date>.tar.zst`, writes `data/sources.lock.json` last, and prints the request counts and the `gh release create` command. It stops before the lock at 6,000 query-service requests, 15,000 API requests or a 1.9 GB archive. The full fetch takes hours: run it in the background and continue a stopped run with `-- --resume --date <same date>`. `-- --publish` runs the release command and checks the uploaded bytes. Only a person, or an agent with explicit approval, publishes. |
 | `npm run data` | The locked release asset only | Downloads the snapshot into `data/cache/`, checks its sha256, extracts it into `data/raw/<id>/` checking every member against the lock, then builds offline into `app/public/data/`. |
 | `npm run data:fixtures` | None | Builds from `fixtures/raw/` offline. Part of verify. |
-| `python -m pipeline.fetch.cut_fixtures` | The locked release asset, or none with `--archive <file>` | Cuts `fixtures/raw/` from the locked snapshot and writes `fixtures/raw/fixtures.lock.json`. Fails if the fixtures reach 5 MB. |
+| `python -m pipeline.fetch.cut_fixtures` | The locked release asset, or none with `--archive <file>` | Cuts `fixtures/raw/` from the locked snapshot and writes `fixtures/raw/fixtures.lock.json`. `--events N` sets the event sample (default 3,000, acceptance-criteria items included). Fails if the fixtures reach 8,000,000 bytes (decision B2), lists the largest files and keeps the old fixtures; lower `--events` to fit. |
 
-Wikidata etiquette: one request at a time, 1 s apart, `maxlag=5`, `Retry-After` honoured on 429, 503 and maxlag, five tries at most. The User-Agent names the public repository, never a person.
+Wikidata etiquette: one request at a time, 1 s apart, `maxlag=5` on the API, `Retry-After` honoured on 429, 503 and maxlag, five tries at most. A query the query service times out on is split, never retried as is. The User-Agent names the public repository, never a person.
 
 Rerun the `pip install` line after `pipeline/requirements.txt` changes.
 

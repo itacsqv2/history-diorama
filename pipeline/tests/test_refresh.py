@@ -3,13 +3,17 @@
 No test here reaches a source: `fetch_all` and `publish` are replaced.
 """
 
+import json
 import shutil
+import tarfile
 
 import pytest
 
-from pipeline.fetch import refresh
-from pipeline.fetch.http import FetchError
-from pipeline.fetch.sources import FIXTURES, read_fixtures_lock
+from pipeline.fetch import events, refresh
+from pipeline.fetch.http import FetchError, RequestCap
+from pipeline.fetch.sources import (
+    FIXTURES, NATURAL_EARTH_LAYERS, NATURAL_EARTH_LOOKUP_LAYERS, read_fixtures_lock, read_lock,
+)
 
 
 @pytest.fixture
@@ -63,3 +67,103 @@ def test_without_publish_the_lock_is_written_last(tmp_path, old_lock, monkeypatc
     monkeypatch.setattr(refresh, "publish", lambda *a: pytest.fail("published without --publish"))
     assert run(tmp_path, old_lock) == 0
     assert '"id": "diorama-raw-2026-12-31"' in old_lock.read_text(encoding="utf-8")
+
+
+# Issue #49: the event snapshot in the lock, the caps, and --resume. No source is reached: downloads,
+# the polity labels and the event stages are replaced by local files.
+
+EVENT_FILES = ["wikidata/events/items-0001.jsonl", "wikidata/events/entities-0001.jsonl",
+               "wikidata/events/first-revisions.json"]
+
+
+@pytest.fixture
+def offline_sources(monkeypatch):
+    """Downloads write a small real file; the polity labels and the event stages write their files."""
+    calls = {"events": 0, "clients": [], "found": []}
+
+    def fake_download(url, dest, *a, **k):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.name.endswith(".zip"):
+            shutil.copy(FIXTURES / "cliopatria" / "cliopatria.geojson.zip", dest)
+        else:
+            dest.write_bytes(b'{"type":"FeatureCollection","features":[]}\n')
+
+    def fake_polity(raw, client, log, state, save):
+        (raw / "wikidata").mkdir(parents=True, exist_ok=True)
+        (raw / "wikidata" / "wbgetentities-001.json").write_bytes(b'{"entities":{}}')
+        state["polity"] = {"files": [{"path": "wikidata/wbgetentities-001.json"}], "lookups": 0, "revisions": False}
+        return [refresh.file_entry(raw, "wikidata/wbgetentities-001.json")], 0
+
+    def fake_events(run, fallback_left):
+        calls["events"] += 1
+        calls["clients"].append(dict(run.client.counts))
+        found = run.raw / EVENT_FILES[0]
+        calls["found"].append(found.read_bytes() if found.is_file() else None)
+        assert fallback_left == 500
+        for rel in EVENT_FILES:
+            (run.raw / rel).parent.mkdir(parents=True, exist_ok=True)
+            (run.raw / rel).write_bytes(b"{}\n")
+        run.client.counts["sparql"] += 7
+        run.save()
+        return list(EVENT_FILES), {"items": 1, "fallback": {}}
+
+    monkeypatch.setattr(refresh, "download", fake_download)
+    monkeypatch.setattr(refresh, "fetch_polity_labels", fake_polity)
+    monkeypatch.setattr(events, "fetch_events", fake_events)
+    return calls
+
+
+def test_events_locked_under_src_wikidata(tmp_path, old_lock, offline_sources, capsys):
+    assert run(tmp_path, old_lock) == 0
+    lock = read_lock(old_lock)
+    by_id = {e["id"]: [f["path"] for f in e["files"]] for e in lock["sources"]}
+    assert set(EVENT_FILES) <= set(by_id["src:wikidata"])
+    assert by_id["src:naturalearth"] == [f"naturalearth/{n}.geojson" for n in (*NATURAL_EARTH_LAYERS, *NATURAL_EARTH_LOOKUP_LAYERS)]
+    assert "naturalearth/ne_110m_admin_0_countries.geojson" in by_id["src:naturalearth"]
+    # The archive holds them, and the notice names the new files.
+    asset = tmp_path / "cache" / "refresh-2026-12-31" / "diorama-raw-2026-12-31.tar.zst"
+    with tarfile.open(asset, "r:zst") as tar:
+        names = tar.getnames()
+        notice = tar.extractfile("LICENSES/ATTRIBUTION.md").read().decode()
+    assert set(EVENT_FILES) <= set(names)
+    assert "ne_110m_admin_0_countries" in notice and "Wikidata events, places and people" in notice
+    out = capsys.readouterr().out
+    assert "Requests: 7 query service (cap 6000), 0 API (cap 15000)" in out
+    assert "gh release create data-2026-12-31" in out and "--prerelease --latest=false" in out
+
+
+def test_failure_keeps_old_lock(tmp_path, old_lock, offline_sources, monkeypatch, capsys):
+    before = old_lock.read_bytes()
+
+    def capped(run, fallback_left):
+        raise RequestCap("the sparql request cap of 6000 is reached")
+
+    monkeypatch.setattr(events, "fetch_events", capped)
+    assert run(tmp_path, old_lock) == 1
+    assert old_lock.read_bytes() == before
+    assert "data:refresh FAILED: the sparql request cap of 6000 is reached" in capsys.readouterr().err
+
+
+def test_an_archive_over_the_cap_keeps_the_old_lock(tmp_path, old_lock, offline_sources, monkeypatch, capsys):
+    before = old_lock.read_bytes()
+    monkeypatch.setattr(refresh, "ARCHIVE_CAP", 100)
+    assert run(tmp_path, old_lock) == 1
+    assert old_lock.read_bytes() == before
+    assert "over the 100 byte cap" in capsys.readouterr().err
+
+
+def test_resume_keeps_the_stored_work_and_the_request_counts(tmp_path, old_lock, offline_sources):
+    work = tmp_path / "cache" / "refresh-2026-12-31"
+    (work / "raw" / "wikidata" / "events").mkdir(parents=True)
+    (work / "raw" / "wikidata" / "events" / "items-0001.jsonl").write_bytes(b"kept\n")
+    (work / "state.json").write_text(json.dumps({"counts": {"sparql": 40, "api": 31}}), encoding="utf-8")
+    argv = ["--date", "2026-12-31", "--lock", str(old_lock), "--cache", str(tmp_path / "cache")]
+    assert refresh.main([*argv, "--resume"]) == 0
+    assert offline_sources["clients"] == [{"sparql": 40, "api": 31}]
+    assert offline_sources["found"] == [b"kept\n"]
+    assert json.loads((work / "state.json").read_text(encoding="utf-8"))["counts"] == {"sparql": 47, "api": 31}
+    # Without --resume the work directory starts empty.
+    (work / "raw" / "marker").write_bytes(b"x")
+    assert refresh.main(argv) == 0
+    assert not (work / "raw" / "marker").exists()
+    assert offline_sources["clients"][-1] == {"sparql": 0, "api": 0}
