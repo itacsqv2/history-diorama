@@ -42,6 +42,13 @@ describe('engine budget (design 3.9)', () => {
     expect(r.p50).toBeLessThan(BUDGET_MS);
   });
 
+  it(`answers a globe world view with the horizon cap on ${EVENTS} events in under ${BUDGET_MS} ms (#56)`, () => {
+    // The app's globe query at the opening view: the whole sphere as bbox, the hemisphere facing (20°E, 30°N) as cap.
+    const r = time(engine, { ...BENCH_QUERY, bbox: [-180, -90, 180, 90], cap: { lon: 20, lat: 30, radius: 90 } }, 60);
+    process.stdout.write(`[perf engine] globe z2 with cap, ${EVENTS} events: p50 ${fmt(r.p50)} ms, p95 ${fmt(r.p95)} ms, max ${fmt(r.max)} ms, ${r.markers} markers\n`);
+    expect(r.p50).toBeLessThan(BUDGET_MS);
+  });
+
   it('reports the worst case: every event disclosed and in its own cell', () => {
     const r = time(engine, { ...BENCH_QUERY, zoom: 24 }, 20);
     process.stdout.write(`[perf engine] world z24 (stress, not budgeted), ${EVENTS} events: p50 ${fmt(r.p50)} ms, p95 ${fmt(r.p95)} ms, max ${fmt(r.max)} ms, ${r.markers} markers\n`);
