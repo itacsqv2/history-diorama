@@ -1,8 +1,9 @@
 /**
  * The spatiotemporal query core (design 3.7). Pure: no DOM, no MapLibre, no JS Date (INV-2).
  *
- * Given the needle, the timeline window, the map bbox and the map zoom, it returns the event
- * markers to draw. Each marker carries the number of events the density limit hides behind it.
+ * Given the needle, the timeline window, the map bbox, the map zoom and, on the globe, the
+ * horizon cap, it returns the event markers to draw. Each marker carries the number of events
+ * the density limit hides behind it.
  * Time inputs decide only the time filter and map inputs only the spatial filter (INV-1).
  */
 import Flatbush from 'flatbush';
@@ -28,7 +29,32 @@ export interface ViewQuery {
   bbox: Bbox;
   /** The map zoom. */
   zoom: number;
+  /**
+   * On the globe, the part of the sphere facing the camera. Events outside it are dropped before
+   * the density grid and the fill to 12, so they never take a cell or a filler slot. Omit it on the
+   * flat map: the result is then the bbox-only result.
+   */
+  cap?: Cap;
 }
+
+/** A spherical cap: every point within `radius` degrees of arc of the centre, the boundary included. */
+export interface Cap {
+  /** Centre longitude in degrees. Any finite value; it is used only through its sine and cosine. */
+  lon: number;
+  /** Centre latitude in degrees, -90 to 90. */
+  lat: number;
+  /** Angular radius in degrees, 0 to 180. 90 is the hemisphere facing the camera; 180 is the whole sphere. */
+  radius: number;
+}
+
+/**
+ * Slack on the cap test, as a cosine. A point exactly on the boundary (for example 90° from the
+ * centre) must count as inside whatever the float rounding of the trigonometry. On the Earth,
+ * 1e-12 widens a 90° cap by about 6 µm and a cap of radius near 0 by at most about 9 m.
+ */
+const CAP_EPSILON = 1e-12;
+
+const RAD = Math.PI / 180;
 
 export interface Marker {
   readonly event: HistoricalEvent;
@@ -90,6 +116,10 @@ export class SpatiotemporalEngine {
   private readonly lon: Float64Array;
   private readonly lat: Float64Array;
   private readonly mercY: Float64Array;
+  /** Unit vector of each event on the sphere, for the cap test. */
+  private readonly ux: Float64Array;
+  private readonly uy: Float64Array;
+  private readonly uz: Float64Array;
   private readonly index: Flatbush | null;
   /** `seen[i] === stamp` marks event i as inside the current query's view. */
   private readonly seen: Uint32Array;
@@ -112,6 +142,9 @@ export class SpatiotemporalEngine {
     this.lon = new Float64Array(n);
     this.lat = new Float64Array(n);
     this.mercY = new Float64Array(n);
+    this.ux = new Float64Array(n);
+    this.uy = new Float64Array(n);
+    this.uz = new Float64Array(n);
     this.seen = new Uint32Array(n);
     this.index = n > 0 ? new Flatbush(n) : null;
     for (let i = 0; i < n; i++) {
@@ -125,6 +158,7 @@ export class SpatiotemporalEngine {
       this.lon[i] = lon;
       this.lat[i] = lat;
       this.mercY[i] = mercatorY(lat);
+      [this.ux[i], this.uy[i], this.uz[i]] = unitVector(lon, lat);
       this.index?.add(lon, lat, lon, lat);
     }
     this.index?.finish();
@@ -137,13 +171,14 @@ export class SpatiotemporalEngine {
 
   query(q: ViewQuery): QueryResult {
     checkQuery(q);
-    const key = `${q.t}|${q.span}|${q.bbox.join(',')}|${q.zoom}`;
+    const cap = q.cap ? `${q.cap.lon},${q.cap.lat},${q.cap.radius}` : '-';
+    const key = `${q.t}|${q.span}|${q.bbox.join(',')}|${q.zoom}|${cap}`;
     const hit = this.memo.get(key);
     if (hit) return hit;
 
     const focus = focusWindow(q.t, q.span);
     const view = splitBbox(q.bbox);
-    const markers = this.markers(focus, q.span / 2, view, q.zoom);
+    const markers = this.markers(focus, q.span / 2, view, q.zoom, q.cap);
 
     // A memoized result is shared by every caller that asks the same query, so no part of it can change.
     for (const m of markers) Object.freeze(m);
@@ -157,19 +192,28 @@ export class SpatiotemporalEngine {
     return result;
   }
 
-  private markers(focus: Interval, maxPrecision: number, view: Bbox[], zoom: number): Marker[] {
+  private markers(focus: Interval, maxPrecision: number, view: Bbox[], zoom: number, cap: Cap | undefined): Marker[] {
     const index = this.index;
     if (!index) return [];
-    const { seen, start, end, precision, minZoom, lon, lat, mercY, ranked } = this;
+    const { seen, start, end, precision, minZoom, lon, lat, mercY, ranked, ux, uy, uz } = this;
     const stamp = ++this.stamp;
     // The filter marks each hit and rejects it, so a world view does not build a 50,000-item result array.
-    const mark = (i: number) => {
+    // With a cap, only hits inside it are marked, so `visible` below never sees the far side of the globe.
+    let mark = (i: number) => {
       seen[i] = stamp;
       return false;
     };
+    if (cap) {
+      const [cx, cy, cz] = unitVector(cap.lon, cap.lat);
+      const minDot = Math.cos(cap.radius * RAD) - CAP_EPSILON;
+      mark = (i: number) => {
+        if (ux[i] * cx + uy[i] * cy + uz[i] * cz >= minDot) seen[i] = stamp;
+        return false;
+      };
+    }
     for (const [w, s, e, n] of view) index.search(w, s, e, n, mark);
 
-    /** In view, meets the focus window (half-open), and dated at most to half the window (PRD-EVT-03). */
+    /** In view (bbox and cap), meets the focus window (half-open), and dated at most to half the window (PRD-EVT-03). */
     const visible = (i: number) =>
       seen[i] === stamp && start[i] < focus.end && focus.start < end[i] && precision[i] <= maxPrecision;
 
@@ -211,11 +255,20 @@ export class SpatiotemporalEngine {
   }
 }
 
-function checkQuery({ t, span, bbox, zoom }: ViewQuery): void {
+/** The point on the unit sphere at a longitude and latitude in degrees. */
+function unitVector(lon: number, lat: number): [number, number, number] {
+  const cosLat = Math.cos(lat * RAD);
+  return [cosLat * Math.cos(lon * RAD), cosLat * Math.sin(lon * RAD), Math.sin(lat * RAD)];
+}
+
+function checkQuery({ t, span, bbox, zoom, cap }: ViewQuery): void {
   if (!Number.isFinite(t)) throw new RangeError(`Query needle must be finite: ${t}`);
   if (!Number.isFinite(span) || span <= 0) throw new RangeError(`Query window must be finite and positive: ${span}`);
   if (!Number.isFinite(zoom) || zoom < 0) throw new RangeError(`Query zoom must be finite and not negative: ${zoom}`);
   if (bbox.length !== 4 || !bbox.every(Number.isFinite) || bbox[1] > bbox[3]) {
     throw new RangeError(`Query bbox must be four finite numbers with south <= north: ${bbox.join(',')}`);
+  }
+  if (cap && !(Number.isFinite(cap.lon) && Math.abs(cap.lat) <= 90 && cap.radius >= 0 && cap.radius <= 180)) {
+    throw new RangeError(`Query cap must have a finite centre, latitude -90..90 and radius 0..180: ${cap.lon},${cap.lat},${cap.radius}`);
   }
 }
