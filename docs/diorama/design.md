@@ -397,6 +397,17 @@ The product replaces all four with the rules below.
 2. if the required set plus neighbours still does not fit, neighbour prefetch is skipped;
 3. if the required set alone does not fit, the lowest relevance band is dropped from the focus chunks and the panel is marked "partial".
 
+**Chunk loading (issue #55).** `ChunkLoader` in `packages/engine/src/chunks.ts` applies the rules above; the cache is `packages/engine/src/cache.ts`. It loads every file through a `fetchJson(path, signal)` function the app passes in.
+
+- **Eras.** A focus window takes the long-items chunks of every era it overlaps, half-open, so a window across 1500 takes both eras. A focus window after the last era takes the last era, where #53 files later events (3.5).
+- **Neighbours.** When no regular chunk overlaps the focus window, the neighbours are the nearest chunk on each side.
+- **Planning.** The loader plans with the index `count` at 2 KB per event, before it fetches. A chunk whose record count differs from its `count` is rejected.
+- **Checks.** The app cannot run the ajv validator, because ajv compiles code with `new Function` and the CSP forbids it (3.11). The loader therefore checks in code the envelope, every index entry against the #48 limits (unique keys and paths included), and every event field the engine reads. A chunk that fails is a failed load, reason `invalid`.
+- **Trimming.** In step 3 the focus chunks lose bands from the lowest up until the set fits. If the top band alone still does not fit, they keep their best-ranked events that fit. If the long-items chunks alone do not fit, they keep their best-ranked events and the focus chunks keep none. The cache never holds more than its limit. A trimmed chunk is fetched again in full once its set fits.
+- **Cancellation.** A load the new focus window no longer wants is aborted through its signal and is not reported as failed. A chunk is fetched at most once while it is loading or cached.
+- **Failures.** A failed chunk stays failed, and is not fetched again, until the app calls `retry()`, which reloads only failed chunks (2, AC-24). A failed neighbour is reported but does not make the view failed.
+- **Engine.** The loader builds the `SpatiotemporalEngine` from the loaded focus and long-items chunks, deduplicated by ID, and rebuilds it only when they change. Each view reports every wanted chunk as `loading`, `loaded` or `failed`, with its role, and the flags `ready`, `failed`, `partial` and `neighboursSkipped`.
+
 **Query rules.**
 
 - Time intersection uses half-open intervals.
@@ -685,3 +696,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 - Selection polish (#65): a selected polity stays in view of the phone's bottom sheet, with the rule for the selected point; the outline is re-applied in the swap's turn; a rename is announced only when the name shown in the reader's language, or its EN marker, changes (3.6).
 - Published file contracts (#48): the event chunk index, event chunks, the density histogram, detail shards and their shard key, and the places archive as a point PMTiles archive from zoom 11 (decision B4); `schemaVersion` stays 1 (3.5).
 - Review of #48 (PR #72): the places filter as half-open `[f, t)` with `coalesce`; all 256 shard files always published; the checks #53 must test; #58 loads the chunks a place's `relatedEvents` lists (3.5).
+
+### Revision 3.12
+
+- Event chunk loading (#55): eras of a focus window across a boundary or after the last era; neighbours across a gap; planning from the index count; CSP-safe checks of the index and chunks in place of ajv; trimming beyond the lowest band down to the best-ranked events that fit; cancellation; failures that wait for Retry; the engine fed from focus and long-items chunks only (3.7).
