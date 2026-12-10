@@ -12,6 +12,7 @@ import {
   REVEAL_MARGIN_PX,
   revealOffset,
   revealCamera,
+  REVEAL_HOLD_MS,
   type Frames,
   type RevealMap,
   NO_MAX_ZOOM,
@@ -450,19 +451,31 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
   // Pixel 7 with the sheet open, as above. A map position is a page row: the camera shifts it by `top`.
   const OPEN = { width: 412, height: 689, covered: 358 };
 
-  /** Frames that run only when the test says so. */
-  function manualFrames(): Frames & { flush(): void; pending(): number } {
+  /** Frames and timers that run only when the test says so. */
+  function manualFrames(): Frames & { flush(): void; tick(ms: number): void; pending(): number } {
     let queue = new Map<number, () => void>();
+    const timers = new Map<number, { at: number; run: () => void }>();
     let next = 0;
+    let now = 0;
     return {
       request: (run) => (queue.set(++next, run), next),
       cancel: (id) => void queue.delete(id),
+      after: (ms, run) => (timers.set(++next, { at: now + ms, run }), next),
+      clear: (id) => void timers.delete(id),
       flush() {
-        const now = queue;
+        const due = queue;
         queue = new Map();
-        for (const run of now.values()) run();
+        for (const run of due.values()) run();
       },
-      pending: () => queue.size,
+      tick(ms) {
+        now += ms;
+        for (const [id, t] of [...timers]) {
+          if (t.at > now) continue;
+          timers.delete(id);
+          t.run();
+        }
+      },
+      pending: () => queue.size + timers.size,
     };
   }
 
@@ -485,7 +498,7 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
       once(_type: 'moveend', listener: () => void) {
         ends.push(listener);
       },
-      /** The running ease ends: MapLibre fires `moveend`. */
+      /** The running ease ends, or a drag stops it: MapLibre fires `moveend`. */
       end() {
         moving = false;
         const now = ends;
@@ -499,8 +512,19 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
   function setup(reduced = false) {
     const map = fakeMap();
     const frames = manualFrames();
-    const camera = revealCamera(map, () => OPEN, () => reduced, frames);
-    return { map, frames, camera };
+    const focus = { onMap: true };
+    const camera = revealCamera(map, () => OPEN, () => reduced, { frames, focused: () => focus.onMap });
+    /** The selection is made at `at`, and React commits it. */
+    const select = (at: number) => {
+      camera.hold(at);
+      camera.committed();
+    };
+    /** The reveal's two frames. */
+    const frame2 = () => {
+      frames.flush();
+      frames.flush();
+    };
+    return { map, frames, focus, camera, select, frame2 };
   }
 
   it('applies an Enter at once when no reveal is in progress', () => {
@@ -511,12 +535,12 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
   });
 
   it('holds an Enter from the selection until the ease that brings the point clear of the sheet ends', () => {
-    const { map, frames, camera } = setup();
+    const { map, frames, camera, frame2 } = setup();
     const at = 315; // the clear centre with the sheet collapsed: under the open sheet
-    camera.hold(); // the selection is made
+    camera.hold(at); // the selection is made
     const enter = vi.fn(() => map.project(at).y);
     camera.afterReveal(enter); // before React has even committed it
-    camera.reveal(at);
+    camera.committed();
     frames.flush();
     expect(enter).not.toHaveBeenCalled(); // the panel's first frame
     frames.flush();
@@ -526,83 +550,142 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
     expect(enter).toHaveBeenCalledOnce();
     // Where the Enter then selects, the clear centre, holds the selected point.
     expect(enter.mock.results[0].value).toBe((OPEN.height - OPEN.covered) / 2);
+    frame2();
+    expect(map.eases).toHaveLength(1);
   });
 
   it('keeps the reveal when the selection is cleared, so a fast Escape and Enter select the same polity again', () => {
     // Before #78 an Escape or a second Enter in the two-frame wait dropped the reveal; the Enter then
     // selected at the clear centre of a camera that had not moved, 150 px north of the duchy.
-    const { map, frames, camera } = setup();
-    camera.hold();
-    camera.reveal(315);
+    const { map, camera, select, frame2 } = setup();
+    select(315);
     camera.drop(); // Escape
     const enter = vi.fn();
     camera.afterReveal(enter);
-    frames.flush();
-    frames.flush();
+    frame2();
     expect(map.eases).toHaveLength(1);
     map.end();
+    expect(enter).toHaveBeenCalledOnce();
+  });
+
+  it('applies a waiting Enter when a drag stops the ease', () => {
+    const { map, camera, select, frame2 } = setup();
+    select(315);
+    const enter = vi.fn();
+    camera.afterReveal(enter);
+    frame2();
+    map.end(); // the reader drags: MapLibre ends the ease with its moveend
     expect(enter).toHaveBeenCalledOnce();
   });
 
   it('ends the reveal after its frames when the point is already clear, and at once when the camera jumps', () => {
     const still = setup();
     const enter = vi.fn();
-    still.camera.hold();
-    still.camera.reveal(150);
+    still.select(150);
     still.camera.afterReveal(enter);
-    still.frames.flush();
-    still.frames.flush();
+    still.frame2();
     expect(still.map.eases).toEqual([]);
     expect(enter).toHaveBeenCalledOnce();
 
     const reduced = setup(true);
     const jumped = vi.fn();
-    reduced.camera.hold();
-    reduced.camera.reveal(315);
+    reduced.select(315);
     reduced.camera.afterReveal(jumped);
-    reduced.frames.flush();
-    reduced.frames.flush();
+    reduced.frame2();
     expect(reduced.map.eases).toEqual([{ center: 315, offset: [0, -179], animate: false }]);
     expect(jumped).toHaveBeenCalledOnce();
   });
 
   it('lets only the newest selection release the Enter: the ease it interrupts ends without doing so', () => {
-    const { map, frames, camera } = setup();
-    camera.hold();
-    camera.reveal(315);
-    frames.flush();
-    frames.flush(); // the first ease runs
-    camera.hold(); // a click selects another polity under the sheet
+    const { map, camera, select, frame2 } = setup();
+    select(315);
+    frame2(); // the first ease runs
+    camera.hold(500); // a click selects another polity under the sheet
     const enter = vi.fn();
     camera.afterReveal(enter);
-    camera.reveal(500);
-    frames.flush();
-    frames.flush(); // its ease interrupts the first, whose moveend fires now
+    camera.committed();
+    frame2(); // its ease interrupts the first, whose moveend fires now
     expect(map.eases.map((e) => e.center)).toEqual([315, 500]);
     expect(enter).not.toHaveBeenCalled();
     map.end();
     expect(enter).toHaveBeenCalledOnce();
   });
 
-  it('drops a waiting Enter on Escape or a click, and everything when the map goes', () => {
-    const { map, frames, camera } = setup();
+  it('ends the hold of a selection that never reaches the page, and runs the waiting Enter then', () => {
+    // A click on empty map or a pasted link cleared the selection before React rendered it.
+    const { map, frames, camera, frame2 } = setup();
+    camera.hold(315);
     const enter = vi.fn();
-    camera.hold();
-    camera.reveal(315);
+    camera.afterReveal(enter);
+    frames.tick(REVEAL_HOLD_MS - 1);
+    expect(enter).not.toHaveBeenCalled();
+    frames.tick(1);
+    expect(enter).toHaveBeenCalledOnce();
+    // Its point is not revealed by a later commit, and Enter no longer waits.
+    camera.committed();
+    frame2();
+    expect(map.eases).toEqual([]);
+    const later = vi.fn();
+    camera.afterReveal(later);
+    expect(later).toHaveBeenCalledOnce();
+  });
+
+  it('drops the waiting Enter of a selection that never reaches the page, when the reader pressed Escape', () => {
+    const { frames, camera } = setup();
+    camera.hold(315);
+    const enter = vi.fn();
     camera.afterReveal(enter);
     camera.drop();
-    frames.flush();
-    frames.flush();
+    frames.tick(REVEAL_HOLD_MS);
+    expect(enter).not.toHaveBeenCalled();
+  });
+
+  it("lets a link's camera win: a link cancels the reveal, its point and a waiting Enter (AC-12)", () => {
+    // Held but not committed: a later commit, the link's own selection, must not reveal the old point.
+    const early = setup();
+    const enter = vi.fn();
+    early.camera.hold(315);
+    early.camera.afterReveal(enter);
+    early.camera.cancel();
+    early.camera.committed();
+    early.frame2();
+    early.frames.tick(REVEAL_HOLD_MS);
+    expect(early.map.eases).toEqual([]);
+    expect(enter).not.toHaveBeenCalled();
+    expect(early.frames.pending()).toBe(0);
+
+    // Committed, its frames pending: the camera does not move.
+    const late = setup();
+    late.select(315);
+    late.frames.flush();
+    late.camera.cancel();
+    late.frames.flush();
+    expect(late.map.eases).toEqual([]);
+    const next = vi.fn();
+    late.camera.afterReveal(next);
+    expect(next).toHaveBeenCalledOnce(); // nothing in progress any more
+  });
+
+  it('does not run a waiting Enter once the map has lost the focus', () => {
+    const { map, focus, camera, select, frame2 } = setup();
+    select(315);
+    const enter = vi.fn();
+    camera.afterReveal(enter);
+    focus.onMap = false; // the reader tabbed into the panel
+    frame2();
     map.end();
     expect(enter).not.toHaveBeenCalled();
+  });
 
-    camera.hold();
-    camera.reveal(315);
+  it('drops a waiting Enter on Escape or a click', () => {
+    const { map, camera, select, frame2 } = setup();
+    const enter = vi.fn();
+    select(315);
     camera.afterReveal(enter);
-    camera.dispose();
-    expect(frames.pending()).toBe(0);
-    camera.afterReveal(enter); // nothing in progress any more
-    expect(enter).toHaveBeenCalledOnce();
+    camera.drop();
+    frame2();
+    map.end();
+    expect(enter).not.toHaveBeenCalled();
   });
 });
 
