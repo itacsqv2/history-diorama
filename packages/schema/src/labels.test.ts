@@ -43,13 +43,27 @@ describe('pickLabel (design 3.10)', () => {
     expect(pickLabel({ zh: 'zh', ar: 'ar', ja: 'ja' }, 'it')?.lang).toBe('zh');
   });
 
+  it('puts the chain before it for a reader of another language', () => {
+    expect(pickLabel({ it: 'Italiano', fr: 'Français' }, 'en')).toEqual({ text: 'Français', lang: 'fr', fallback: true });
+    expect(pickLabel({ it: 'Italiano', fr: 'Français' }, 'sw')).toEqual({ text: 'Français', lang: 'fr', fallback: true });
+    expect(pickLabel({ it: 'Italiano', sw: 'Jina' }, 'sw')).toEqual({ text: 'Jina', lang: 'sw', fallback: false });
+    expect(pickLabel({ it: 'Italiano' }, 'en')).toEqual({ text: 'Italiano', lang: 'it', fallback: true });
+  });
+
   it('never returns null, and so never lets a raw QID through, while any label exists', () => {
     for (const lang of LABEL_LANGUAGES) {
       expect(pickLabel({ [lang]: `name in ${lang}` }, 'it')?.text, lang).toBe(`name in ${lang}`);
     }
     // The earliest-edition fallback can be in a language outside the chain (here Swahili).
     expect(pickLabel({ sw: 'Jina' }, 'it')).toEqual({ text: 'Jina', lang: 'sw', fallback: true });
-    expect(pickLabel({ sw: 'Jina', ca: 'Nom' }, 'en')?.lang).toBe('ca');
+  });
+
+  it('picks the same label from several outside the chain, whatever their key order', () => {
+    const a = { sw: 'Jina', ca: 'Nom', ko: 'Ireum' };
+    const b = { ko: 'Ireum', sw: 'Jina', ca: 'Nom' };
+    expect(pickLabel(a, 'en')).toEqual({ text: 'Nom', lang: 'ca', fallback: true });
+    expect(pickLabel(b, 'en')).toEqual(pickLabel(a, 'en'));
+    expect(pickLabel(b, 'it')).toEqual(pickLabel(a, 'it'));
   });
 
   it('returns null only when there is no label at all', () => {
