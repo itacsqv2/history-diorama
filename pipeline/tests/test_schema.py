@@ -12,7 +12,7 @@ import pytest
 
 from pipeline.schema import (
     find_duplicate_ids, geo_key, has_forbidden_chars, interval_end, intervals_intersect, is_geo_id, is_id,
-    local_id, normalize_text, validate_document, wd_id, wd_property_id,
+    local_id, normalize_text, shard_key, validate_document, validate_place_tile_properties, wd_id, wd_property_id,
 )
 from pipeline.schema.validate import SCHEMA_DIR
 
@@ -51,6 +51,42 @@ def test_invalid_fixture_fails_with_the_expected_kinds(path):
 def test_code_check_paths_point_at_the_field():
     case = load(FIXTURES / "invalid" / "url-http.json")
     assert [(e["kind"], e["path"]) for e in validate_document(case["document"])] == [("url-not-https", "/records/0/url")]
+
+
+def test_detail_id_mismatch_points_at_the_record_id():
+    case = load(FIXTURES / "invalid" / "detail-id-mismatch.json")
+    assert [(e["kind"], e["path"]) for e in validate_document(case["document"])] == [("detail-id-mismatch", "/records/0/record/id")]
+
+
+SHARDS = load(FIXTURES / "shards.json")
+
+
+@pytest.mark.parametrize("case", SHARDS["keys"], ids=lambda c: c["id"][:40])
+def test_shard_key_matches_the_shared_fixture(case):
+    # Design 3.5: a percent-encoded ID is hashed as written, encoded.
+    assert shard_key(case["id"]) == case["key"]
+
+
+def test_shard_key_fixture_covers_the_named_ids():
+    assert {"wd:Q244952#P571", "test:Caf%C3%A9"} <= {c["id"] for c in SHARDS["keys"]}
+
+
+@pytest.mark.parametrize("value", SHARDS["invalid"])
+def test_shard_key_rejects_a_non_id(value):
+    with pytest.raises(ValueError):
+        shard_key(value)
+
+
+@pytest.mark.parametrize("case", load(FIXTURES / "tiles" / "places.json"), ids=lambda c: c["note"])
+def test_tile_fixtures_give_the_expected_error_kinds(case):
+    # Decision B4: the place archive's feature properties.
+    assert sorted({e["kind"] for e in validate_place_tile_properties(case["properties"])}) == sorted(case["expect"])
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf], ids=["nan", "inf"])
+def test_non_finite_tile_year_is_an_interval_order_error(bad):
+    props = {"id": "test:place-dated", "n": "Dated place (fixture)", "type": "fixture-place", "f": bad}
+    assert "interval-order" in {e["kind"] for e in validate_place_tile_properties(props)}
 
 
 @pytest.mark.parametrize("case", load(FIXTURES / "text.json"), ids=lambda c: c["note"])

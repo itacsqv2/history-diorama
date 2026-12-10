@@ -1,15 +1,17 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { emitSchemas } from './emit';
 import {
   findDuplicateIds, hasForbiddenChars, intervalEnd, intervalsIntersect, isGeoId, isId, KINDS, MAX_REDIRECT_HOPS,
-  normalizeText, RECORD_SCHEMAS, resolveId, toTimeInterval, wdId, wdPropertyId,
-  type Envelope, type HistoricalEvent, type TemporalGeometry,
+  normalizeText, PLACE_TILE_MIN_ZOOM, RECORD_SCHEMAS, resolveId, sha256, shardKey, toTimeInterval, wdId, wdPropertyId,
+  type DetailRecordOf, type DetailShard, type Envelope, type HistoricalEntity, type HistoricalEvent, type HistoricalPerson,
+  type HistoricalPlace, type TemporalGeometry,
 } from './index';
-import { validateDocument } from './validate';
+import { validateDocument, validatePlaceTileProperties } from './validate';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = join(here, '..');
@@ -51,6 +53,72 @@ describe('shared fixtures give the same result as the Python validator', () => {
   it('a code check points at the field (AC-25: non-https URLs are rejected)', () => {
     const { document } = read<{ document: unknown }>('fixtures/invalid', 'url-http.json');
     expect(validateDocument(document).map((e) => [e.kind, e.path])).toEqual([['url-not-https', '/records/0/url']]);
+  });
+});
+
+describe('M2 file contracts (design 3.5, 3.7, decision B4)', () => {
+  it('a detail record must carry the detail ID, and the error points at it', () => {
+    const { document } = read<{ document: unknown }>('fixtures/invalid', 'detail-id-mismatch.json');
+    expect(validateDocument(document).map((e) => [e.kind, e.path])).toEqual([['detail-id-mismatch', '/records/0/record/id']]);
+  });
+
+  it('an event chunk is an Envelope<HistoricalEvent>', () => {
+    const chunk: Envelope<'HistoricalEvent'> = read<Envelope<'HistoricalEvent'>>('fixtures/valid', 'HistoricalEvent.json');
+    expect(validateDocument(chunk)).toEqual([]);
+  });
+
+  it('the DetailShard type pairs kind with its record', () => {
+    const details = read<Envelope<'DetailShard'>>('fixtures/valid', 'DetailShard.json').records;
+    const event = details.find((d) => d.kind === 'event')!;
+    const person = details.find((d) => d.kind === 'person')!;
+    // @ts-expect-error a place detail cannot hold a person record
+    const wrong: DetailShard = { ...event, kind: 'place', record: person.record };
+    expect(wrong.id).toBe(event.id);
+  });
+
+  it('the DetailShard type follows the schema (compile-time check)', () => {
+    expectTypeOf<DetailRecordOf['event']>().toEqualTypeOf<HistoricalEvent>();
+    expectTypeOf<DetailRecordOf['entity']>().toEqualTypeOf<HistoricalEntity>();
+    expectTypeOf<DetailRecordOf['place']>().toEqualTypeOf<HistoricalPlace>();
+    expectTypeOf<DetailRecordOf['person']>().toEqualTypeOf<HistoricalPerson>();
+    expectTypeOf<DetailShard['kind']>().toEqualTypeOf<'event' | 'entity' | 'place' | 'person'>();
+  });
+
+  const tiles = read<{ note: string; expect: string[]; properties: unknown }[]>('fixtures', 'tiles', 'places.json');
+  it.each(tiles)('tile fixtures give the expected error kinds: $note', ({ expect: kinds, properties }) => {
+    expect([...new Set(validatePlaceTileProperties(properties).map((e) => e.kind))].sort()).toEqual([...kinds].sort());
+  });
+
+  it.each([NaN, Infinity])('a non-finite tile year %s is an interval-order error', (bad) => {
+    const props = { id: 'test:place-dated', n: 'Dated place (fixture)', type: 'fixture-place', f: bad };
+    expect(validatePlaceTileProperties(props).map((e) => e.kind)).toContain('interval-order');
+  });
+
+  it('places draw from zoom 11 (B4)', () => {
+    expect(PLACE_TILE_MIN_ZOOM).toBe(11);
+  });
+});
+
+describe('detail shard keys (design 3.5)', () => {
+  const shards = read<{ keys: { id: string; key: string }[]; invalid: string[] }>('fixtures', 'shards.json');
+
+  it('shardKey matches the shared fixture and node:crypto', () => {
+    for (const { id, key } of shards.keys) {
+      expect(shardKey(id), id).toBe(key);
+      expect(createHash('sha256').update(id, 'utf8').digest('hex').slice(0, 2), id).toBe(key);
+    }
+    expect(shards.keys.map((c) => c.id)).toEqual(expect.arrayContaining(['wd:Q244952#P571', 'test:Caf%C3%A9']));
+  });
+
+  it('sha256 matches node:crypto for every length across three blocks', () => {
+    for (let n = 0; n <= 200; n++) {
+      const bytes = Uint8Array.from({ length: n }, (_, i) => (i * 131 + n) & 0xff);
+      expect(Buffer.from(sha256(bytes)).toString('hex'), `length ${n}`).toBe(createHash('sha256').update(bytes).digest('hex'));
+    }
+  });
+
+  it.each(shards.invalid)('%j is not a record ID and throws', (id) => {
+    expect(() => shardKey(id)).toThrow(RangeError);
   });
 });
 
@@ -210,7 +278,7 @@ describe('the app entry stays browser-safe', () => {
     };
     visit(join(here, 'index.ts'));
     expect([...seen].map((f) => f.slice(here.length + 1)).sort()).toEqual(
-      ['ids.ts', 'index.ts', 'intervals.ts', 'schemas.ts', 'text.ts', 'types.ts'],
+      ['checks.ts', 'ids.ts', 'index.ts', 'intervals.ts', 'schemas.ts', 'shard.ts', 'text.ts', 'types.ts'],
     );
   });
 

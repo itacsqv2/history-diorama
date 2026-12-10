@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "DensityHistogram",
+  "records": [
+    {
+      "start": 1400,
+      "years": 10,
+      "counts": [
+        12,
+        4,
+        1
+      ]
+    },
+    {
+      "start": 1410,
+      "years": 10,
+      "counts": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "start": -3399,
+      "years": 1,
+      "counts": [
+        3,
+        0,
+        2
+      ]
+    }
+  ]
+}

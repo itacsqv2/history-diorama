@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "kind": "EventChunkIndex",
+  "records": [
+    {
+      "key": "e1400-1450",
+      "interval": {
+        "start": 1400,
+        "end": 1450
+      },
+      "long": false,
+      "era": {
+        "start": 1000,
+        "end": 1500
+      },
+      "count": 1500,
+      "gzBytes": 300000,
+      "path": "events/e1400-1450.json"
+    },
+    {
+      "key": "long-1500-1800",
+      "interval": {
+        "start": 1500,
+        "end": 1800
+      },
+      "long": true,
+      "era": {
+        "start": 1500,
+        "end": 1800
+      },
+      "count": 1,
+      "gzBytes": 1,
+      "path": "events/long-1500-1800.json"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
-"""Record identifiers (INV-7, AC-21), matching `packages/schema/src/ids.ts`.
+"""Record identifiers (INV-7, AC-21), matching `packages/schema/src/ids.ts` and `shard.ts`.
 
-Geometry keys are computed here only; the app checks their shape and never hashes.
+Geometry keys are computed here only; the app checks their shape. Shard keys are computed on both sides.
 """
 
 import hashlib
@@ -59,6 +59,17 @@ def geo_key(dataset: str, name: str, from_year: int, to_year: int) -> str:
             raise TypeError(f"year must be an int, got {year!r}")
     text = f"{dataset}|{normalize_text(name)}|{from_year}|{to_year}"
     return "geo:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def shard_key(record_id: str) -> str:
+    """The detail shard that holds `record_id` (design 3.5), as `shardKey` in `packages/schema/src/shard.ts`.
+
+    The first two hex characters of SHA-256 over the ID's UTF-8 bytes, as written: a percent-encoded ID
+    is hashed encoded. Raises `ValueError` when the value is not a record ID, so an ID is always ASCII.
+    """
+    if not isinstance(record_id, str) or not is_id(record_id):
+        raise ValueError(f"not a record ID: {record_id!r}")
+    return hashlib.sha256(record_id.encode("utf-8")).hexdigest()[:2]
 
 
 def local_id(source_key: str, raw: str) -> str:

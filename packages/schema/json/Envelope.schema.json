@@ -23,7 +23,10 @@
         "KnowledgeDomain",
         "Source",
         "MediaAsset",
-        "HistoricalRelationship"
+        "HistoricalRelationship",
+        "EventChunkIndex",
+        "DensityHistogram",
+        "DetailShard"
       ]
     },
     "records": {

@@ -1,0 +1,110 @@
+[
+  {
+    "note": "a dated place with an Italian name",
+    "expect": [],
+    "properties": {
+      "id": "test:place-dated",
+      "n": "Dated place (fixture)",
+      "n_it": "Luogo datato (fixture)",
+      "type": "fixture-place",
+      "f": 1463
+    }
+  },
+  {
+    "note": "a place that ended",
+    "expect": [],
+    "properties": {
+      "id": "test:place-dated",
+      "n": "Dated place (fixture)",
+      "n_it": "Luogo datato (fixture)",
+      "type": "fixture-place",
+      "f": 1463,
+      "t": 1500.5
+    }
+  },
+  {
+    "note": "an undated place has no f and no t and matches every year",
+    "expect": [],
+    "properties": {
+      "id": "test:place-undated",
+      "n": "Undated place (fixture)",
+      "type": "fixture-place"
+    }
+  },
+  {
+    "note": "t without f",
+    "expect": [
+      "schema"
+    ],
+    "properties": {
+      "id": "test:place-undated",
+      "n": "Undated place (fixture)",
+      "type": "fixture-place",
+      "t": 1500
+    }
+  },
+  {
+    "note": "f not below t",
+    "expect": [
+      "interval-order"
+    ],
+    "properties": {
+      "id": "test:place-dated",
+      "n": "Dated place (fixture)",
+      "n_it": "Luogo datato (fixture)",
+      "type": "fixture-place",
+      "f": 1463,
+      "t": 1463
+    }
+  },
+  {
+    "note": "an unknown property",
+    "expect": [
+      "schema"
+    ],
+    "properties": {
+      "id": "test:place-dated",
+      "n": "Dated place (fixture)",
+      "n_it": "Luogo datato (fixture)",
+      "type": "fixture-place",
+      "f": 1463,
+      "name": "x"
+    }
+  },
+  {
+    "note": "a missing name",
+    "expect": [
+      "schema"
+    ],
+    "properties": {
+      "id": "test:place-dated",
+      "type": "fixture-place"
+    }
+  },
+  {
+    "note": "a bad ID",
+    "expect": [
+      "schema"
+    ],
+    "properties": {
+      "id": "Q244952",
+      "n": "Dated place (fixture)",
+      "n_it": "Luogo datato (fixture)",
+      "type": "fixture-place",
+      "f": 1463
+    }
+  },
+  {
+    "note": "a bidirectional override in the name",
+    "expect": [
+      "forbidden-character"
+    ],
+    "properties": {
+      "id": "test:place-dated",
+      "n": "Dated ‮place (fixture)",
+      "n_it": "Luogo datato (fixture)",
+      "type": "fixture-place",
+      "f": 1463
+    }
+  }
+]

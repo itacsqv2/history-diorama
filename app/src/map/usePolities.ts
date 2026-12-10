@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Lang } from '../state/lang';
 import { changeYearsOnce } from '../timeline/changes';
@@ -93,6 +93,8 @@ function useChangeYears(): readonly number[] {
  * - Label fades are off while the date moves and come back when it rests (`fades.ts`).
  * - Borders that failed to load are hatched, and the returned state says what the reader must be
  *   told; `retry` asks for the failed pieces again (`failures.ts`, #12).
+ * - `afterSwapRef` runs in the same turn as an era swap, before MapLibre draws the swapped archives, so
+ *   paint that depends on what is shown (the selection's outline, #65) is right in the swap frame.
  */
 /** The archive the date asks for: its era start, and the year its layers are filtered to. */
 export interface ArchiveYear {
@@ -100,7 +102,13 @@ export interface ArchiveYear {
   year: number;
 }
 
-export function usePolities(map: MapLibreMap | null, t: number, span: number, lang: Lang): { load: BorderLoad; retry: () => void; target: ArchiveYear | null } {
+export function usePolities(
+  map: MapLibreMap | null,
+  t: number,
+  span: number,
+  lang: Lang,
+  afterSwapRef?: RefObject<(() => void) | null>,
+): { load: BorderLoad; retry: () => void; target: ArchiveYear | null } {
   const [attempt, setAttempt] = useState(0);
   const loaded = useEraIndex(attempt);
   const index = loaded === 'failed' ? null : loaded;
@@ -151,6 +159,7 @@ export function usePolities(map: MapLibreMap | null, t: number, span: number, la
         record(crossSamples, waitMs);
         const swappedAt = performance.now();
         map.once('idle', () => record(swapIdleSamples, performance.now() - swappedAt));
+        afterSwapRef?.current?.();
       },
     });
     crossing.current = c;
@@ -168,7 +177,7 @@ export function usePolities(map: MapLibreMap | null, t: number, span: number, la
       throttled.current = null;
       setCrossingLoad(LOADED);
     };
-  }, [map, index]);
+  }, [map, index, afterSwapRef]);
 
   // Date and window: apply when the archives or the filter year they ask for change.
   useEffect(() => {
