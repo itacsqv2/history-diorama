@@ -6,14 +6,16 @@ The refresh runs these stages in order. Each stores its raw response bodies unde
 
 1. `items`: dated, geolocated items (`sparql.items_query`), per kind and time slice. A slice the
    service times out on is split in half, down to one month; the split is remembered in the state.
-2. `links`: the link properties of every item (`sparql.links_query`), 100 items per query.
-3. `people`: dates and places of linked people with a recorded death date (`sparql.people_query`).
+2. `item-links-v2`: the link properties of every kept item (`sparql.links_query`), 200 items per query.
+3. `linked-humans-v2`: which link values are humans, and which of them have a recorded death date
+   (`sparql.linked_humans_query`), 200 items per query. The request names only the items.
+4. `people-v2`: dates and places of linked people with a recorded death date (`sparql.people_query`).
    Linked humans without one are never queried, and no request names them (decision B6).
-4. `classes`: P279 superclasses of every P31 class, to depth 4.
-5. `entities`: labels and descriptions in the label chain of design 3.10, and sitelinks, from
+5. `classes`: P279 superclasses of every P31 class, to depth 4.
+6. `entities`: labels and descriptions in the label chain of design 3.10, and sitelinks, from
    `wbgetentities`, 50 QIDs per request, for every item and every entity a row names, except living
    people.
-6. `fallback`: for entities with no label in the chain, every label and the sitelink URLs, then the
+7. `fallback`: for entities with no label in the chain, every label and the sitelink URLs, then the
    first-revision timestamp of each Wikipedia sitelink, within the snapshot's 500-lookup cap. Over
    the cap the refresh stops and reports (issue #49: a design question).
 
@@ -34,9 +36,14 @@ from .http import FetchError, PoliteClient, QueryTimeout, RequestCap
 EVENTS_DIR = "wikidata/events"
 REVISIONS_FILE = f"{EVENTS_DIR}/first-revisions.json"
 MANIFEST_FILE = f"{EVENTS_DIR}/manifest.json"
-# The links of the items kept by the threshold, 200 QIDs per query. A new store name, so the bodies an
-# earlier run fetched for the unfiltered set (`links-*.jsonl`) are never read or archived.
-LINKS_STORE = LINKS_STAGE = "item-links"
+# Stores and stages whose bodies depend on the query shape carry it in their name (`sparql.QUERY_SHAPE`),
+# so a resumed refresh never mixes rows of two shapes: bodies of an older shape stay on disk unread and
+# are never archived. `links-*.jsonl` holds an earlier run's links of the unfiltered set.
+LINKS_STORE = LINKS_STAGE = f"item-links-v{sparql.QUERY_SHAPE}"
+HUMANS_STORE = HUMANS_STAGE = f"linked-humans-v{sparql.QUERY_SHAPE}"
+PEOPLE_STORE = PEOPLE_STAGE = f"people-v{sparql.QUERY_SHAPE}"
+# Stages of query shape 1. Their split keys and skipped entries in the state no longer apply.
+OLD_SHAPE_STAGES = ("item-links", "people")
 # Items an acceptance criterion names (design section 4): kept whatever the threshold. The fixture cut
 # also keeps them (`event_sample`).
 AC_ITEMS = {
@@ -327,20 +334,57 @@ def choose_threshold(table, limit: int = sparql.MAX_ITEMS) -> int:
     raise FetchError(f"no threshold in the table keeps at most {limit} items")
 
 
-def scan_claims(store_or_paths, subject: str) -> dict[str, set[str]]:
-    """Entity values of stored claim rows, sorted into `classes`, `dead`, `living` and `other` QIDs."""
-    out = {"classes": set(), "dead": set(), "living": set(), "other": set()}
+def read_humans(store_or_paths) -> dict[str, bool]:
+    """The linked humans the `linked-humans` bodies name, each with whether a death date is recorded."""
+    humans: dict[str, bool] = {}
+    for row in store_rows(store_or_paths, "value"):
+        if q := sparql.qid(row["value"]):
+            humans[q] = humans.get(q, False) or row.get("died") == "true"
+    return humans
+
+
+def unchecked_links(skipped: list[dict]) -> set[tuple[str, str]]:
+    """`(item, property)` pairs whose values were never checked for humans: the skipped linked-humans queries."""
+    return {(s["qid"], s["property"]) for s in skipped if s["stage"] == HUMANS_STAGE}
+
+
+def scan_claims(store_or_paths, subject: str, humans: dict[str, bool] | None = None,
+                unchecked: set[tuple[str, str]] = frozenset()) -> dict[str, set[str]]:
+    """Entity values of stored claim rows, sorted into `classes`, `dead`, `living`, `unchecked` and `other` QIDs.
+
+    `humans` comes from `read_humans`. A value in `unchecked` (no human check ran for its item and
+    property) is never fetched, as it could be a living person (B6).
+    """
+    humans = humans or {}
+    out = {"classes": set(), "dead": set(), "living": set(), "unchecked": set(), "other": set()}
     for row in store_rows(store_or_paths, subject):
         v = sparql.qid(row.get("value", ""))
         if v is None:
             continue
-        if row.get("human") == "true":
-            out["dead" if row.get("died") == "true" else "living"].add(v)
+        if v in humans:
+            out["dead" if humans[v] else "living"].add(v)
         elif row["prop"] == f"{sparql.ENTITY}P31":
             out["classes"].add(v)
+        elif (sparql.qid(row[subject]), row["prop"].removeprefix(sparql.ENTITY)) in unchecked:
+            out["unchecked"].add(v)
         else:
             out["other"].add(v)
+    out["other"] -= out["unchecked"]
     return out
+
+
+def forget_old_shape(run: Run) -> None:
+    """Drops split keys and skipped entries of query shape 1 from the state, and says what stays unread."""
+    state = run.state
+    split = [k for k in state.get("split", []) if k.split(":")[0] not in OLD_SHAPE_STAGES]
+    skipped = [x for x in state.get("skipped", []) if x["stage"] not in OLD_SHAPE_STAGES]
+    old_files = sorted(p.name for name in OLD_SHAPE_STAGES for p in (run.raw / EVENTS_DIR).glob(f"{name}-[0-9]*.jsonl"))
+    if len(split) == len(state.get("split", [])) and len(skipped) == len(state.get("skipped", [])) and not old_files:
+        return
+    state["split"], state["skipped"] = split, skipped
+    run.save()
+    run.log(f"Wikidata events: query shape {sparql.QUERY_SHAPE}; ignoring {len(old_files)} body files of shape 1 "
+            f"({', '.join(old_files) or 'none'}) and their split and skipped state")
 
 
 def fetch_superclasses(run: Run, classes: set[str]) -> tuple[BodyStore, set[str]]:
@@ -454,16 +498,22 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     del facts
     run.log(f"Wikidata events: {len(items)} items ({len(threshold_kept)} by the threshold and the AC items, "
             f"{len(items) - len(threshold_kept)} more by the region floor); links")
+    forget_old_shape(run)
     skip_limit = len(items) // 1000
     links_store = run.store(LINKS_STORE)
     fetch_batches(run, links_store, LINKS_STAGE, sorted(items), sparql.links_query, size=sparql.LINKS_BATCH,
                   per_property=(sparql.LINK_PROPERTIES, lambda q, p: sparql.claims_query("item", [q], (p,))),
                   skip_limit=skip_limit)
-    linked = scan_claims(links_store, "item")
+    run.log("Wikidata events: linked humans")
+    humans_store = run.store(HUMANS_STORE)
+    fetch_batches(run, humans_store, HUMANS_STAGE, sorted(items), sparql.linked_humans_query, size=sparql.LINKS_BATCH,
+                  per_property=(sparql.HUMAN_LINK_PROPERTIES, lambda q, p: sparql.linked_humans_query([q], (p,))),
+                  skip_limit=skip_limit)
+    linked = scan_claims(links_store, "item", read_humans(humans_store), unchecked_links(run.state.get("skipped", [])))
     run.log(f"Wikidata events: {len(linked['dead'])} linked people with a death date, {len(linked['living'])} "
-            f"linked people without one (not fetched); people")
-    people_store = run.store("people")
-    fetch_batches(run, people_store, "people", sorted(linked["dead"]), sparql.people_query,
+            f"linked people without one and {len(linked['unchecked'])} unchecked values (not fetched); people")
+    people_store = run.store(PEOPLE_STORE)
+    fetch_batches(run, people_store, PEOPLE_STAGE, sorted(linked["dead"]), sparql.people_query,
                   per_property=(sparql.PERSON_PROPERTIES,
                                 lambda q, p: sparql.claims_query("person", [q], (p,), only_dead_humans=True)),
                   skip_limit=max(len(linked["dead"]) // 1000, 0))
@@ -472,7 +522,7 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     run.log(f"Wikidata events: {len(linked['classes'])} classes; superclasses")
     classes_store, superclasses = fetch_superclasses(run, linked["classes"])
     # Decision B6: a linked human enters the snapshot only when the people query returned them.
-    humans_not_fetched = (linked["living"] | linked["dead"]) - people_dead
+    humans_not_fetched = (linked["living"] | linked["dead"] | linked["unchecked"]) - people_dead
     wanted = (items | via | linked["classes"] | linked["other"] | people_dead | people["other"] | people["classes"]
               | superclasses) - humans_not_fetched
     run.log(f"Wikidata events: {len(wanted)} entities; labels")
@@ -480,10 +530,10 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     fallback_files, fallback = fetch_fallback(run, entity_store, fallback_left)
     skipped = skipped_list(run.state)
     write_manifest(run.raw, len(items), skipped, floor_info)
-    files = (items_store.files() + links_store.files() + people_store.files() + classes_store.files()
+    files = (items_store.files() + links_store.files() + humans_store.files() + people_store.files() + classes_store.files()
              + entity_store.files() + fallback_files + [MANIFEST_FILE])
     summary = {"items": len(items), "floor": (floor_info or {}).get("addedBelowThreshold"), "entities": len(wanted), "people": len(people_dead),
-               "humansNotFetched": len(humans_not_fetched), "classes": len(linked["classes"]),
+               "humansNotFetched": len(humans_not_fetched), "unchecked": len(linked["unchecked"]), "classes": len(linked["classes"]),
                "superclasses": len(superclasses), "fallback": fallback, "skipped": skipped}
     return files, summary
 
@@ -501,7 +551,10 @@ def manifest(kept_items: int, skipped: list[dict], floor: dict | None = None) ->
                       "events": sparql.KEEP_SITELINKS["events"], "inception": sparql.KEEP_SITELINKS["inception"],
                       "acceptanceCriteriaItems": sorted(AC_QIDS, key=sparql.qid_key), "keptItems": kept_items},
         "floor": floor,
+        "queryShape": sparql.QUERY_SHAPE,
         "linksStore": LINKS_STORE,
+        "linkedHumansStore": HUMANS_STORE,
+        "peopleStore": PEOPLE_STORE,
         "skipped": skipped,
     }
 

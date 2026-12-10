@@ -19,6 +19,7 @@ entities are left out.
 
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -55,9 +56,9 @@ def best_coordinate(rows: list[dict]) -> tuple[float, float]:
 
 def files_of(lock: dict, raw: Path, name: str) -> list[Path]:
     entry = next(e for e in lock["sources"] if e["id"] == "src:wikidata")
-    prefix = f"{DIR}/{name}-"
-    return [raw / f["path"] for f in sorted(entry["files"], key=lambda f: f["path"])
-            if f["path"].startswith(prefix) and f["path"].endswith(".jsonl")]
+    # Exactly `<name>-NNNN.jsonl`: `item-links-0001.jsonl` must not match a store named `item-links-v2`.
+    pattern = re.compile(rf"{re.escape(DIR)}/{re.escape(name)}-\d{{4}}\.jsonl")
+    return [raw / f["path"] for f in sorted(entry["files"], key=lambda f: f["path"]) if pattern.fullmatch(f["path"])]
 
 
 def grouped(paths: list[Path], subject: str, keep) -> dict[str, list[dict]]:
@@ -160,7 +161,10 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     items = {q: items[q] for q in chosen}
     links = grouped(files_of(lock, raw, events.LINKS_STORE), "item", keep.__contains__)
 
-    people_all = grouped(files_of(lock, raw, "people"), "person", lambda q: True)
+    people_all = grouped(files_of(lock, raw, events.PEOPLE_STORE), "person", lambda q: True)
+    humans = events.read_humans(files_of(lock, raw, events.HUMANS_STORE))
+    manifest = json.loads((raw / events.MANIFEST_FILE).read_text(encoding="utf-8"))
+    unchecked = events.unchecked_links(manifest["skipped"])
     targets, classes = set(), set()
     for rows in links.values():
         for r in rows:
@@ -170,7 +174,8 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
             prop = r["prop"].removeprefix(sparql.ENTITY)
             if prop == "P31":
                 classes.add(v)
-            elif prop in ENTITY_LINKS and (r.get("human") != "true" or v in people_all):
+            elif prop in ENTITY_LINKS and (v in people_all if v in humans
+                                           else (sparql.qid(r["item"]), prop) not in unchecked):
                 targets.add(v)
     people = {q: rows for q, rows in people_all.items() if q in targets}
 

@@ -270,16 +270,25 @@ def small_snapshot(tmp_path):
              item_row("Q4549898", "1498-09-29T00:00:00Z"),
              item_row("Q100", "1450-01-01T00:00:00Z", sitelinks="40", lon="31.24", lat="30.04"),
              item_row("Q101", "1700-01-01T00:00:00Z", lon="31.24", lat="30.04")]
-    links = [claim("Q128910", "P276", "Q244952"), claim("Q128910", "P170", "Q762", human=True, died=True),
-             claim("Q100", "P710", "Q900", human=True), claim("Q100", "P31", "Q16970")]
+    # Q901 is a P84 value whose linked-humans query was skipped: it could be a living person.
+    links = [claim("Q128910", "P276", "Q244952"), claim("Q128910", "P170", "Q762"), claim("Q128910", "P84", "Q901"),
+             claim("Q100", "P710", "Q900"), claim("Q100", "P31", "Q16970")]
+    humans = [{"value": sparql.ENTITY + "Q762", "died": "true"}, {"value": sparql.ENTITY + "Q900", "died": "false"}]
     people = [{**claim("Q762", "P570", "Q1", var="person"), "value": "1519-05-02T00:00:00Z",
                "time": "1519-05-02T00:00:00Z", "precision": "11", "calendar": sparql.ENTITY + "Q1985727"}]
     supers = [{"class": sparql.ENTITY + "Q16970", "superclass": sparql.ENTITY + "Q44539"}]
     entities = {q: {"id": q, "labels": {"en": {"language": "en", "value": f"{q}'s"}, "ko": {"language": "ko", "value": "x"}},
-                    "descriptions": {}, "sitelinks": {}} for q in ("Q244952", "Q128910", "Q4549898", "Q100", "Q762", "Q101")}
+                    "descriptions": {}, "sitelinks": {}} for q in ("Q244952", "Q128910", "Q4549898", "Q100", "Q762", "Q101", "Q901")}
+    # A store of query shape 1 with a confusable name: the cut must not read it.
+    write_store(raw, "item-links", [results([claim("Q128910", "P710", "Q902")])])
     files = (write_store(raw, "items", [results(items)]) + write_store(raw, events.LINKS_STORE, [results(links)])
-             + write_store(raw, "people", [results(people)]) + write_store(raw, "classes", [results(supers)])
+             + write_store(raw, events.HUMANS_STORE, [results(humans)])
+             + write_store(raw, events.PEOPLE_STORE, [results(people)]) + write_store(raw, "classes", [results(supers)])
              + write_store(raw, "entities", [json.dumps({"entities": entities}).encode()]))
+    (raw / events.MANIFEST_FILE).write_text(json.dumps(events.manifest(5, [
+        {"qid": "Q128910", "property": "P84", "stage": events.HUMANS_STAGE, "reason": "timed out"}])), encoding="utf-8")
+    files.append(events.MANIFEST_FILE)
+    files.append("wikidata/events/item-links-0001.jsonl")  # listed, to prove the exact name match
     lock = {"sources": [{"id": "src:wikidata", "files": [{"path": f} for f in files]}]}
     return lock, raw
 
@@ -293,9 +302,9 @@ def item_row(q, time, prop="P585", sitelinks="11", via=None, lon="138.0", lat="3
     return row
 
 
-def claim(subject, prop, value, human=False, died=False, var="item"):
+def claim(subject, prop, value, var="item"):
     return {var: sparql.ENTITY + subject, "prop": sparql.ENTITY + prop, "rank": "http://wikiba.se/ontology#NormalRank",
-            "value": sparql.ENTITY + value, "human": str(human).lower(), "died": str(died).lower()}
+            "value": sparql.ENTITY + value}
 
 
 def results(rows):
@@ -314,6 +323,8 @@ def test_the_event_cut_keeps_ac_items_and_people_with_a_death_date_only(tmp_path
     assert sorted(got["items"], key=sparql.qid_key) == ["Q100", "Q128910", "Q244952", "Q4549898"]  # not the 1700 item
     assert set(got["people"]) == {"Q762"}
     assert "Q900" not in got["entities"] and "Q762" in got["entities"]  # B6: the living participant has only a QID
+    assert "Q901" not in got["entities"]  # B6: never checked for being a human, so never labelled
+    assert "Q902" not in json.dumps(got)  # the shape 1 store is not read
     assert set(got["classes"]) == {"Q16970"}
     assert set(got["entities"]["Q100"]["labels"]) == {"en"}  # cut to the chain
     assert recorded == [f"wikidata/events/{n}.jsonl.zip" for n in EVENT_FILES] + ["wikidata/events/first-revisions.json"]

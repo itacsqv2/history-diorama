@@ -48,12 +48,21 @@ FLOOR_K = 5
 EXCLUDED_CLASSES = ("Q5", "Q13406463")
 
 # The link properties #50 needs (issue #49), plus P582 end time, which closes the interval of a
-# P580 start time (AC-23). Entity values also report whether the target is a human (`?human`) and,
-# for humans, whether a death date is recorded (`?died`), so no living person is ever fetched (B6).
+# P580 start time (AC-23). Whether an entity value is a human, and whether a death date is recorded,
+# comes from `linked_humans_query`, so no living person is ever fetched (B6).
 LINK_PROPERTIES = ("P276", "P17", "P710", "P170", "P50", "P84", "P361", "P155", "P156", "P1343", "P1435",
                    "P1120", "P1082", "P2046", "P31", "P1366", "P582")
 # Decision B6: person records hold birth and death dates and places, for dead people only.
 PERSON_PROPERTIES = ("P569", "P570", "P19", "P20")
+# Link properties whose values can be people: all but P31, whose values are classes.
+HUMAN_LINK_PROPERTIES = tuple(p for p in LINK_PROPERTIES if p != "P31")
+
+# The shape of the link, linked-humans and people queries, in their store and stage names. Shape 1
+# computed `?human` and `?died` per row with `EXISTS`; the query service ran each `EXISTS` as a
+# subquery, and on a statement with no value (somevalue or novalue) `?value` was unbound, so it
+# scanned every human: Q29267 P155 alone took 0.3 s without the flags and timed out with them.
+# Shape 2 asks for the flags in a separate query that joins from the items (issue #49).
+QUERY_SHAPE = 2
 
 QID = re.compile(r"Q[1-9][0-9]*")
 
@@ -144,12 +153,12 @@ def items_query(kind: str, m0: int, m1: int, until: str) -> str:
 def claims_query(subject: str, qids: list[str], props: tuple[str, ...], only_dead_humans: bool = False) -> str:
     """Every statement of `props` on the `qids`: rank, value, and the quantity or time node when there is one.
 
-    Entity values carry `?human` and `?died`. With `only_dead_humans`, subjects that are not humans
-    with a recorded death date (P570 with a value) return no row at all (decision B6).
+    With `only_dead_humans`, subjects that are not humans with a recorded death date (P570 with a
+    value) return no row at all (decision B6).
     """
     guard = (f"  ?{subject} wdt:P31 wd:Q5 .\n  FILTER EXISTS {{ ?{subject} p:P570 ?death . ?death psv:P570 ?deathValue . }}\n"
              if only_dead_humans else "")
-    return f"""SELECT ?{subject} ?prop ?rank ?value ?amount ?unit ?time ?precision ?calendar ?human ?died WHERE {{
+    return f"""SELECT ?{subject} ?prop ?rank ?value ?amount ?unit ?time ?precision ?calendar WHERE {{
   VALUES ?{subject} {{ {entity_values(qids)} }}
 {guard}  VALUES ?prop {{ {" ".join(f"wd:{p}" for p in props)} }}
   ?prop wikibase:claim ?p ; wikibase:statementProperty ?ps ; wikibase:statementValue ?psv .
@@ -159,8 +168,24 @@ def claims_query(subject: str, qids: list[str], props: tuple[str, ...], only_dea
   OPTIONAL {{ ?st ?psv ?node . ?node wikibase:quantityAmount ?amount ; wikibase:quantityUnit ?unit . }}
   OPTIONAL {{ ?st ?psv ?node . ?node wikibase:timeValue ?time ; wikibase:timePrecision ?precision ;
                                       wikibase:timeCalendarModel ?calendar . }}
-  BIND(BOUND(?value) && isIRI(?value) && EXISTS {{ ?value wdt:P31 wd:Q5 . }} AS ?human)
-  BIND(?human && EXISTS {{ ?value p:P570 ?valueDeath . ?valueDeath psv:P570 ?valueDeathValue . }} AS ?died)
+}}"""
+
+
+def linked_humans_query(qids: list[str], props: tuple[str, ...] = HUMAN_LINK_PROPERTIES) -> str:
+    """The humans among the `props` values of the items `qids`, and whether each has a recorded death date.
+
+    The request names only the items, never a linked person (B6). The join starts from the items, so
+    `?value` is always bound when the human test runs.
+    """
+    return f"""SELECT DISTINCT ?value ?died WHERE {{
+  VALUES ?item {{ {entity_values(qids)} }}
+  VALUES ?prop {{ {" ".join(f"wd:{p}" for p in props)} }}
+  ?prop wikibase:claim ?p ; wikibase:statementProperty ?ps .
+  ?item ?p ?st .
+  ?st ?ps ?value .
+  ?value wdt:P31 wd:Q5 .
+  OPTIONAL {{ ?value p:P570 ?death . ?death psv:P570 ?deathValue . }}
+  BIND(BOUND(?deathValue) AS ?died)
 }}"""
 
 

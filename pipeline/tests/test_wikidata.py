@@ -211,8 +211,11 @@ def results(rows: list[dict]) -> bytes:
 class FakeService:
     """Plays the query service and `wbgetentities` from tables; records every request. No network."""
 
-    def __init__(self, items=(), claims=None, people=None, supers=None, entities=None, timeouts=(), claim_timeout=None):
+    def __init__(self, items=(), claims=None, people=None, supers=None, entities=None, timeouts=(), claim_timeout=None,
+                 humans=None, humans_timeout=None):
         self.claim_timeout = claim_timeout or (lambda qids, props: False)
+        self.humans_timeout = humans_timeout or (lambda qids, props: False)
+        self.humans = humans or {}  # linked human QID -> a death date is recorded
         self.items, self.claims, self.people = list(items), claims or {}, people or {}
         self.supers, self.entities, self.timeouts = supers or {}, entities or {}, set(timeouts)
         self.requests: list[dict] = []
@@ -232,6 +235,14 @@ class FakeService:
             rows = [{"class": E + c, "superclass": E + s} for c in values for s in self.supers.get(c, [])]
         elif "?person" in q:
             rows = [r for p in values for r in self.people.get(p, [])]
+        elif "SELECT DISTINCT ?value ?died" in q:
+            props = re.findall(r"wd:(P\d+)", q.split("VALUES ?prop")[1].split("}")[0])
+            if self.humans_timeout(values, props):
+                raise QueryTimeout("timed out")
+            found = {sparql.qid(r["value"]) for i in values for r in self.claims.get(i, [])
+                     if r["prop"].removeprefix(E) in props and sparql.qid(r.get("value", ""))}
+            rows = [{"value": E + h, "died": str(self.humans[h]).lower()} for h in sparql.sorted_qids(found)
+                    if h in self.humans]
         elif "?item ?prop ?rank ?value" in q:
             props = re.findall(r"wd:(P\d+)", q.split("VALUES ?prop")[1].split("}")[0])
             if self.claim_timeout(values, props):
@@ -255,9 +266,8 @@ def item_row(q, time="1498-09-29T00:00:00Z", prop="P585", sitelinks="40", via=No
     return row
 
 
-def claim(subject, prop, value, human=False, died=False, var="item"):
-    return {var: E + subject, "prop": E + prop, "rank": "http://wikiba.se/ontology#NormalRank", "value": E + value,
-            "human": str(human).lower(), "died": str(died).lower()}
+def claim(subject, prop, value, var="item"):
+    return {var: E + subject, "prop": E + prop, "rank": "http://wikiba.se/ontology#NormalRank", "value": E + value}
 
 
 def make_run(tmp_path, service, date="2026-12-10"):
@@ -299,6 +309,11 @@ def test_link_and_people_queries():
               "P1082", "P2046", "P31", "P1366", "P582"):
         assert f"wd:{p} " in links or f"wd:{p} }}" in links
     assert "wikibase:quantityUnit ?unit" in links and "wikibase:timeCalendarModel ?calendar" in links
+    # Query shape 2: no per-row EXISTS, which scanned every human when a statement had no value.
+    assert "EXISTS" not in links and "?human" not in links and "?died" not in links
+    humans = sparql.linked_humans_query(["Q2", "Q1"])
+    assert "VALUES ?item { wd:Q2 wd:Q1 }" in humans and "?st ?ps ?value .\n  ?value wdt:P31 wd:Q5 ." in humans
+    assert "wd:P31 " not in humans.split("VALUES ?prop")[1].split("}")[0] and "EXISTS" not in humans
     people = sparql.people_query(["Q762"])
     # B6: a person row exists only for a human with a P570 value.
     assert "?person wdt:P31 wd:Q5 ." in people
@@ -386,11 +401,11 @@ def test_living_people_not_fetched(tmp_path, monkeypatch):
     monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
     monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
     living, dead, org = "Q900001", "Q762", "Q900003"
-    claims = {"Q1": [claim("Q1", "P170", dead, human=True, died=True), claim("Q1", "P710", living, human=True),
+    claims = {"Q1": [claim("Q1", "P170", dead), claim("Q1", "P710", living),
                      claim("Q1", "P710", org), claim("Q1", "P31", "Q16970")]}
     people = {dead: [claim(dead, "P19", "Q154184", var="person")]}
     ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in ("Q1", dead, org, "Q16970", "Q154184")}
-    service = FakeService([item_row("Q1")], claims=claims, people=people, entities=ents)
+    service = FakeService([item_row("Q1")], claims=claims, people=people, entities=ents, humans={dead: True, living: False})
     run, _ = make_run(tmp_path, service)
     files, summary = events.fetch_events(run, fallback_left=500)
     # No request ever names the living person: not the people query, not wbgetentities.
@@ -446,7 +461,7 @@ def test_the_event_fallback_stops_over_the_lookup_cap(tmp_path):
 def test_a_living_persons_birth_and_death_places_never_enter_the_snapshot(tmp_path, monkeypatch):
     """B6: P19 and P20 come only from the people query, which never names a living person.
 
-    The item's links and the dead creator's rows are recorded (`data/wdqs-claims.json`). The living
+    The item's links, its linked humans and the dead creator's rows are recorded (`data/wdqs-claims.json`). The living
     participant (Q900001) and the places the fake service would give for them (Q900002, Q900003) are
     test-only QIDs: Wikidata is never asked about a living person, so no real row of one can be recorded.
     """
@@ -454,13 +469,17 @@ def test_a_living_persons_birth_and_death_places_never_enter_the_snapshot(tmp_pa
     monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1495), sparql.month_index(1496))])
     monkeypatch.setattr(sparql, "ITEM_KINDS", {"inception": sparql.ITEM_KINDS["inception"]})
     living, birthplace, deathplace = "Q900001", "Q900002", "Q900003"
-    links = recorded["links"] + [claim("Q128910", "P710", living, human=True)]
-    people = {"Q762": recorded["people"],
+    bodies = recorded["bodies"]
+    links = sparql.rows(bodies["links-Q128910"]) + [claim("Q128910", "P710", living)]
+    humans = {h["value"].removeprefix(E): h["died"] == "true" for h in sparql.rows(bodies["linkedHumans-Q128910"])}
+    assert humans == {"Q762": True}
+    recorded_people = sparql.rows(bodies["people-Q762"])
+    people = {"Q762": recorded_people,
               living: [claim(living, "P19", birthplace, var="person"), claim(living, "P20", deathplace, var="person")]}
-    wanted = {sparql.qid(r["value"]) for r in links + recorded["people"] if sparql.qid(r.get("value", ""))}
+    wanted = {sparql.qid(r["value"]) for r in links + recorded_people if sparql.qid(r.get("value", ""))}
     ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in wanted | {"Q128910"}}
     service = FakeService([item_row("Q128910", "1495-01-01T00:00:00Z", "P571", "90", via="Q244952")],
-                          claims={"Q128910": links}, people=people, entities=ents)
+                          claims={"Q128910": links}, people=people, entities=ents, humans={**humans, living: False})
     run, _ = make_run(tmp_path, service)
     files, summary = events.fetch_events(run, fallback_left=500)
     # No request names the living person or their places, apart from the item's own link query result.
@@ -471,7 +490,7 @@ def test_a_living_persons_birth_and_death_places_never_enter_the_snapshot(tmp_pa
     stored = {f: (tmp_path / "raw" / f).read_text(encoding="utf-8") for f in files}
     for f, text in stored.items():
         assert birthplace not in text and deathplace not in text, f
-        if not f.startswith("wikidata/events/item-links-"):
+        if not f.startswith((f"wikidata/events/{events.LINKS_STORE}-", f"wikidata/events/{events.HUMANS_STORE}-")):
             assert living not in text, f
     people_rows = list(events.store_rows([tmp_path / "raw" / f for f in files if "/people-" in f], "person"))
     assert {sparql.qid(r["person"]) for r in people_rows} == {"Q762"}
@@ -580,13 +599,13 @@ def test_a_skipped_item_appears_in_the_manifest_and_the_release_notes(tmp_path, 
     files, summary = events.fetch_events(run, fallback_left=500)
     assert events.MANIFEST_FILE in files
     manifest = json.loads((run.raw / events.MANIFEST_FILE).read_text(encoding="utf-8"))
-    assert manifest["skipped"] == [{"qid": "Q7", "property": "P17", "stage": "item-links",
+    assert manifest["skipped"] == [{"qid": "Q7", "property": "P17", "stage": "item-links-v2",
                                     "reason": manifest["skipped"][0]["reason"]}]
     assert "timed out" in manifest["skipped"][0]["reason"]
     assert manifest["threshold"]["events"] == 18 and manifest["threshold"]["keptItems"] == 1000
     assert summary["skipped"] == manifest["skipped"]
     notes = refresh.release_notes([], {"asset": "a", "bytes": 1, "sha256": "0" * 64, "id": "x"}, summary["skipped"])
-    assert "## Skipped queries" in notes and "- Q7 P17 (item-links): " in notes and "(1 in all)" in notes
+    assert "## Skipped queries" in notes and "- Q7 P17 (item-links-v2): " in notes and "(1 in all)" in notes
 
 
 # The fixture floor (design 3.5): top k items per region and century, whatever the threshold.
@@ -642,3 +661,71 @@ def test_floor_items_below_n_get_their_links_and_the_manifest_records_them(tmp_p
     assert floor["addedByRegion"] == {"latin-america-caribbean": 5, "oceania": 2}
     assert floor["groups"]["oceania:14"] == ["Q8"]
     assert manifest["threshold"]["keptItems"] == 8 and summary["floor"] == 7
+
+
+# Query shape 2 (issue #49): the links query has no per-row human flags; a separate query from the
+# items gives them; bodies of shape 1 are never mixed in.
+
+def test_a_statement_without_a_value_comes_back_in_shape_2(tmp_path):
+    """Q29267's P155 has no value; with shape 1 that row timed out. The recorded shape 2 bodies hold it."""
+    bodies = json.loads((DATA / "wdqs-claims.json").read_text(encoding="utf-8"))["bodies"]
+    rows = sparql.rows(bodies["links-Q29267"])
+    assert [r for r in rows if r["prop"] == E + "P155"] == [
+        {"item": E + "Q29267", "prop": E + "P155", "rank": "http://wikiba.se/ontology#NormalRank"}]
+    run, _ = make_run(tmp_path, FakeService())
+    links = run.store(events.LINKS_STORE)
+    links.add("k", "u", json.dumps(bodies["links-Q29267"]).encode())
+    humans = run.store(events.HUMANS_STORE)
+    humans.add("k", "u", json.dumps(bodies["linkedHumans-Q29267"]).encode())
+    linked = events.scan_claims(links, "item", events.read_humans(humans))
+    assert linked["dead"] == linked["living"] == linked["unchecked"] == set()
+    assert linked["classes"] == {"Q114609228", "Q167170"} and {"Q987", "Q668", "Q6025916"} <= linked["other"]
+
+
+def test_resume_ignores_bodies_and_state_of_query_shape_1(tmp_path, monkeypatch):
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    living = "Q900001"
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in ("Q1", "Q38")}
+    service = FakeService([item_row("Q1")], claims={"Q1": [claim("Q1", "P17", "Q38"), claim("Q1", "P710", living)]},
+                          entities=ents, humans={living: False})
+    state = {"split": ["item-links:Q1:Q1:1", "items:x"],
+             "skipped": [{"key": "item-links:Q1:P155", "qid": "Q1", "property": "P155", "stage": "item-links",
+                          "reason": "timed out"}]}
+    old = BodyStore(tmp_path / "raw", events.EVENTS_DIR, "item-links").load()
+    old.add("item-links:Q1:Q1:1", "u", results([{"item": E + "Q1", "prop": E + "P710", "value": E + living,
+                                                  "rank": "r", "human": "false", "died": "false"}]))
+    logs = []
+    run = events.Run(tmp_path / "raw", service, "2026-12-10", state, lambda s=None: None, log=logs.append)
+    files, summary = events.fetch_events(run, fallback_left=500)
+    # The shape 1 body is neither read (its row says "not human") nor archived; shape 2 asked again.
+    assert not any("/item-links-0" in f for f in files)
+    assert any(f.startswith(f"wikidata/events/{events.LINKS_STORE}-") for f in files)
+    assert any(f.startswith(f"wikidata/events/{events.HUMANS_STORE}-") for f in files)
+    assert summary["humansNotFetched"] == 1 and summary["skipped"] == []
+    assert state["split"] == ["items:x"] and state["skipped"] == []
+    assert any("ignoring 1 body files of shape 1 (item-links-0001.jsonl)" in line for line in logs)
+    ids = set("|".join(r["params"]["ids"] for r in service.requests if r["kind"] == "api").split("|"))
+    assert living not in ids
+    manifest = json.loads((run.raw / events.MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert manifest["queryShape"] == 2 and manifest["linksStore"] == "item-links-v2"
+    assert manifest["linkedHumansStore"] == "linked-humans-v2" and manifest["peopleStore"] == "people-v2"
+
+
+def test_values_whose_human_check_was_skipped_are_never_fetched(tmp_path, monkeypatch):
+    """B6: when the linked-humans query for one item and property times out, its values could be living people."""
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    qids = [f"Q{n}" for n in range(1, 1001)]  # 0.1% allows one skipped QID
+    claims = {q: [claim(q, "P17", "Q38")] for q in qids}
+    claims["Q7"].append(claim("Q7", "P710", "Q900007"))
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in qids + ["Q38", "Q900007"]}
+    service = FakeService([item_row(q) for q in qids], claims=claims, entities=ents,
+                          humans_timeout=lambda values, props: "Q7" in values and (len(values) > 1 or "P710" in props))
+    run, _ = make_run(tmp_path, service)
+    files, summary = events.fetch_events(run, fallback_left=500)
+    assert summary["skipped"] == [{"qid": "Q7", "property": "P710", "stage": "linked-humans-v2",
+                                   "reason": summary["skipped"][0]["reason"]}]
+    assert summary["unchecked"] == 1 and summary["humansNotFetched"] == 1
+    ids = set("|".join(r["params"]["ids"] for r in service.requests if r["kind"] == "api").split("|"))
+    assert "Q900007" not in ids and "Q38" in ids
