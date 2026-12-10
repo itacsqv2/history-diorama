@@ -611,32 +611,32 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
     expect(enter).toHaveBeenCalledOnce();
   });
 
-  it('ends the hold of a selection that never reaches the page, and runs the waiting Enter then', () => {
+  it('ends the hold of a selection that never reaches the page, dropping the waiting Enter', () => {
     // A click on empty map or a pasted link cleared the selection before React rendered it.
-    const { map, frames, camera, frame2 } = setup();
+    const { map, frames, camera } = setup();
     camera.hold(315);
     const enter = vi.fn();
     camera.afterReveal(enter);
     frames.tick(REVEAL_HOLD_MS - 1);
-    expect(enter).not.toHaveBeenCalled();
     frames.tick(1);
-    expect(enter).toHaveBeenCalledOnce();
-    // Its point is not revealed by a later commit, and Enter no longer waits.
-    camera.committed();
-    frame2();
+    expect(enter).not.toHaveBeenCalled();
     expect(map.eases).toEqual([]);
+    // Enter no longer waits.
     const later = vi.fn();
     camera.afterReveal(later);
     expect(later).toHaveBeenCalledOnce();
   });
 
-  it('drops the waiting Enter of a selection that never reaches the page, when the reader pressed Escape', () => {
-    const { frames, camera } = setup();
+  it('still reveals the point of a selection that commits after the hold ran out, and runs no Enter', () => {
+    const { map, frames, camera, frame2 } = setup();
     camera.hold(315);
     const enter = vi.fn();
     camera.afterReveal(enter);
-    camera.drop();
     frames.tick(REVEAL_HOLD_MS);
+    camera.committed(); // a slow page commits late
+    frame2();
+    expect(map.eases).toEqual([{ center: 315, offset: [0, -179], animate: true }]);
+    map.end();
     expect(enter).not.toHaveBeenCalled();
   });
 
@@ -666,12 +666,12 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
     expect(next).toHaveBeenCalledOnce(); // nothing in progress any more
   });
 
-  it('does not run a waiting Enter once the map has lost the focus', () => {
+  it('drops a waiting Enter once the reader has moved the focus away from the map', () => {
     const { map, focus, camera, select, frame2 } = setup();
     select(315);
     const enter = vi.fn();
     camera.afterReveal(enter);
-    focus.onMap = false; // the reader tabbed into the panel
+    focus.onMap = false; // the reader moved the focus to the timeline
     frame2();
     map.end();
     expect(enter).not.toHaveBeenCalled();

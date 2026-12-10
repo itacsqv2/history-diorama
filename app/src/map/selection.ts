@@ -414,13 +414,14 @@ const animationFrames: Frames = {
 
 /**
  * How long a selection holds Enter without its reveal starting (ms). The reveal starts at the next
- * commit; a selection that never commits, because something cleared it first, must not hold Enter.
+ * commit; a selection that never commits, because something cleared it first, must not hold Enter for
+ * good. The Enter waiting then is dropped, and a commit that still comes later still reveals the point.
  */
 export const REVEAL_HOLD_MS = 1000;
 
 export interface RevealOptions {
   frames?: Frames;
-  /** Whether the map still has the keyboard focus: an Enter that waited runs only then. */
+  /** False when the reader has moved the focus away from the map: an Enter that waited is then dropped. */
   focused?: () => boolean;
 }
 
@@ -432,7 +433,7 @@ export interface RevealOptions {
  * point to the clear centre if it is out of view. The reveal ends when that ease ends (a drag that
  * interrupts it ends it too), or at once when the camera does not move or jumps. An Enter pressed
  * meanwhile (`afterReveal`) is applied when the reveal ends, so it selects at the clear centre the reader
- * then sees, not at one the camera is about to move. It runs only if the map still has the focus.
+ * then sees, not at one the camera is about to move. It is dropped if the reader moved the focus away.
  * Only a newer selection replaces a reveal; clearing the selection does not stop it. However fast the
  * keys come, the map ends in the same place. A link's selection cancels it (`cancel`): the link's camera
  * wins (AC-12).
@@ -490,8 +491,9 @@ export function revealCamera<P>(map: RevealMap<P>, measure: RevealMeasure, reduc
       const id = (current = ++count);
       timer = frames.after(REVEAL_HOLD_MS, () => {
         timer = 0;
-        held = null;
-        end(id);
+        if (id !== current) return;
+        current = 0;
+        waiting = null; // the clear centre it would aim at is not known to be final
       });
     },
     /** React committed: the panel a held selection opened is on the page, so reveal its point. */
@@ -616,8 +618,15 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       map as unknown as RevealMap<LngLat>,
       () => ({ width: canvas.clientWidth, height: canvas.clientHeight, covered: covered() }),
       reducedMotion,
-      // A waiting Enter must not take the focus back from where the reader moved it.
-      { focused: () => document.activeElement === canvas },
+      // A waiting Enter must not take the focus back from where the reader moved it. A keyboard
+      // selection focuses the panel's name, and clearing it leaves the focus on the page: neither counts.
+      {
+        focused: () => {
+          const active = document.activeElement;
+          const panel = latest.current.store.panel.current;
+          return !active || active === document.body || active === canvas || !!panel?.contains(active);
+        },
+      },
     );
 
     const selectAt = (point: [number, number], via: Via, touch: boolean) => {
