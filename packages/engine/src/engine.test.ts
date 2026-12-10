@@ -224,12 +224,13 @@ describe('density limit (PRD-EVT-04)', () => {
     expect(cellOf(0, 0, across)).not.toBe(cellOf(11.3, 0, across));
   });
 
-  it.each([0, 2, 2.37, 5.5, 13.91, 24])('puts -180° and 180° in the same column at zoom %s', (zoom) => {
+  it.each([0, 2, 2.37, 5.404, 5.5, 13.91, 24])('puts -180° and 180° in the same column at zoom %s', (zoom) => {
     const across = cellsAcross(zoom);
     const y = mercatorY(10);
     expect(cellOf(-180, y, across)).toBe(cellOf(180, y, across));
     // Every column index stays inside the grid, so no cell spills into the next row.
-    expect(cellOf(179.9999999, y, across) % across).toBe(across - 1);
+    // 5.404 (169 columns) and the largest double below 180 failed on the unclamped formula.
+    expect(cellOf(179.99999999999997, y, across) % across).toBe(across - 1);
     expect(Math.floor(cellOf(180, y, across) / across)).toBe(Math.floor(cellOf(0, y, across) / across));
   });
 
