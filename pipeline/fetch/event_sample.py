@@ -39,7 +39,12 @@ DIR = events.EVENTS_DIR
 # AC-26's Acts of Union 1707 (Q193515) is not here: it has no P625 or P276, so decision B3 keeps it out
 # of the snapshot. Its calendar evidence is `fixtures/raw/calendar/` (design 3.5 names the files).
 AC_ITEMS = events.AC_ITEMS
-AC_CHOSEN: dict[str, tuple[str, str]] = {}
+AC_CHOSEN: dict[str, tuple[str, str]] = {
+    "Q273348": ("AC-23", "Italian Wars: P580 1494 and P582 1559, the only kept item with both"),
+    "Q12512": ("AC-25", "St. Peter's Basilica: an apostrophe in the English label; P571 1506, 133 sitelinks"),
+    "Q1109101": ("AC-32-en", "College of Arms: of the chain languages only an English label; P571 1484"),
+    "Q103872": ("AC-32-zh", "Catanauan: of the chain languages only a Chinese label; P571 1686"),
+}
 
 # Links whose target entities the fixtures keep: places, people and agents, related events.
 ENTITY_LINKS = ("P276", "P17", "P710", "P170", "P50", "P84", "P361", "P155", "P156", "P1366")

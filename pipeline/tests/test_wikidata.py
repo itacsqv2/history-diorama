@@ -606,6 +606,7 @@ def test_a_skipped_item_appears_in_the_manifest_and_the_release_notes(tmp_path, 
     assert summary["skipped"] == manifest["skipped"]
     notes = refresh.release_notes([], {"asset": "a", "bytes": 1, "sha256": "0" * 64, "id": "x"}, summary["skipped"])
     assert "## Skipped queries" in notes and "- Q7 P17 (item-links-v2): " in notes and "(1 in all)" in notes
+    assert "\nSkipped queries: 1\n" in notes
 
 
 # The fixture floor (design 3.5): top k items per region and century, whatever the threshold.
@@ -729,3 +730,31 @@ def test_values_whose_human_check_was_skipped_are_never_fetched(tmp_path, monkey
     assert summary["unchecked"] == 1 and summary["humansNotFetched"] == 1
     ids = set("|".join(r["params"]["ids"] for r in service.requests if r["kind"] == "api").split("|"))
     assert "Q900007" not in ids and "Q38" in ids
+
+
+def test_the_archive_check_finds_a_person_without_p570(tmp_path):
+    """B6 proof on the archive itself (`check_people`): a recorded dead person passes; a person record
+    without a P570 value, and a living human with an entity record, fail."""
+    from pipeline.fetch import archive, check_people
+    bodies = json.loads((DATA / "wdqs-claims.json").read_text(encoding="utf-8"))["bodies"]
+    raw = tmp_path / "raw"
+    people = BodyStore(raw, events.EVENTS_DIR, events.PEOPLE_STORE).load()
+    people.add("p", "u", json.dumps(bodies["people-Q762"]).encode())
+    humans = BodyStore(raw, events.EVENTS_DIR, events.HUMANS_STORE).load()
+    humans.add("h", "u", json.dumps(bodies["linkedHumans-Q128910"]).encode())
+    ents = BodyStore(raw, events.EVENTS_DIR, "entities").load()
+    ents.add("e", "u", json.dumps({"entities": {"Q762": {"id": "Q762"}}}).encode())
+    good = tmp_path / "good.tar.zst"
+    archive.create(raw, people.files() + humans.files() + ents.files(), good)
+    result = check_people.check(good)
+    assert result["failures"] == [] and result["people"] == result["peopleWithP570"] == 1
+    assert check_people.main([str(good)]) == 0
+
+    people.add("p2", "u", results([claim("Q900010", "P19", "Q90", var="person")]))
+    humans.add("h2", "u", results([{"value": E + "Q900011", "died": "false"}]))
+    ents.add("e2", "u", json.dumps({"entities": {"Q900011": {"id": "Q900011"}}}).encode())
+    bad = tmp_path / "bad.tar.zst"
+    archive.create(raw, people.files() + humans.files() + ents.files(), bad)
+    assert check_people.check(bad)["failures"] == ["Q900010: person record without a P570 value",
+                                                   "Q900011: living person with an entity record"]
+    assert check_people.main([str(bad)]) == 1

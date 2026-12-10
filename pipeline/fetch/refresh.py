@@ -100,6 +100,8 @@ def release_notes(entries: list[dict], snap: dict, skipped: list[dict] | None = 
         "",
         "## Skipped queries",
         "",
+        f"Skipped queries: {len(skipped or [])}",
+        "",
         f"The query service timed out on these properties of these items, even asked alone. The items are kept "
         f"without that property's links. `wikidata/events/manifest.json` in the archive lists them too "
         f"({len(skipped or [])} in all).",

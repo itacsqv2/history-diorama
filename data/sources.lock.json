@@ -1,23 +1,24 @@
 {
   "lockVersion": 1,
   "snapshot": {
-    "asset": "diorama-raw-2026-12-09.tar.zst",
-    "bytes": 49904822,
+    "asset": "diorama-raw-2026-12-10.tar.zst",
+    "bytes": 109572732,
     "files": [
       {
-        "bytes": 1626,
+        "bytes": 2071,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "f9b0a0894868cd3d5a3bf161e83cfba7c5b25c5193e1e75db7aa08269b0b3db8"
+        "sha256": "8f95e8874b164aad9dd6506e75d54e7d79ceb84676b3a236f6bbd8367935c374"
       }
     ],
-    "id": "diorama-raw-2026-12-09",
-    "sha256": "cb5ec600d50b33f85a0e906942e599ff9e78d1ba628abf9ed6b54bbec9993b4d",
-    "tag": "data-2026-12-09",
-    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-09/diorama-raw-2026-12-09.tar.zst"
+    "id": "diorama-raw-2026-12-10",
+    "sha256": "085ffd9c5eef77a26a582be0207d83f353384a5d1975019fdd4dee371ad011e4",
+    "tag": "data-2026-12-10",
+    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-10/diorama-raw-2026-12-10.tar.zst"
   },
   "sources": [
     {
       "attribution": "Cliopatria v0.2.2, Seshat Global History Databank (https://github.com/Seshat-Global-History-Databank/cliopatria), licensed under a Creative Commons Attribution 4.0 International License. Its construction and source material are described in https://doi.org/10.1038/s41597-025-04516-9.",
+      "citation": "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9",
       "files": [
         {
           "bytes": 47151553,
@@ -28,7 +29,7 @@
       ],
       "id": "src:cliopatria",
       "license": "CC-BY-4.0",
-      "retrieved": "2026-12-09",
+      "retrieved": "2026-12-10",
       "title": "Cliopatria, Seshat Global History Databank",
       "url": "https://github.com/Seshat-Global-History-Databank/cliopatria/tree/v0.2.2",
       "version": "v0.2.2"
@@ -53,12 +54,18 @@
           "path": "naturalearth/ne_50m_rivers_lake_centerlines.geojson",
           "sha256": "f286e0ce978fde999ca2d7a78c764be08542e19b63cded52b05c12d5173ccc51",
           "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_rivers_lake_centerlines.geojson"
+        },
+        {
+          "bytes": 838726,
+          "path": "naturalearth/ne_110m_admin_0_countries.geojson",
+          "sha256": "6866c877d39cba9c357620878839b336d569f8c662d3cfab4cb1dbe2d39c977f",
+          "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_admin_0_countries.geojson"
         }
       ],
       "id": "src:naturalearth",
       "license": "LicenseRef-PublicDomain",
-      "retrieved": "2026-12-09",
-      "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers)",
+      "retrieved": "2026-12-10",
+      "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries",
       "url": "https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson",
       "version": "v5.1.2"
     },
@@ -66,9 +73,9 @@
       "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.",
       "files": [
         {
-          "bytes": 2052385,
+          "bytes": 2052429,
           "path": "wikidata/wbgetentities-001.json",
-          "sha256": "6d26e79c4233cb1d61c64c70214f5386d77f31911a0bf18b541a70fbe140918f",
+          "sha256": "1dc0cc0c146b6b661805a7e71a3bb835a7e69a57f0869d7b4f37807ed71153d7",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q16%7CQ17%7CQ20%7CQ28%7CQ29%7CQ30%7CQ31%7CQ32%7CQ33%7CQ34%7CQ35%7CQ36%7CQ37%7CQ38%7CQ39%7CQ43%7CQ45%7CQ55%7CQ77%7CQ79%7CQ96%7CQ114%7CQ115%7CQ117%7CQ145%7CQ148%7CQ155%7CQ159%7CQ183%7CQ184%7CQ189%7CQ191%7CQ211%7CQ212%7CQ213%7CQ214%7CQ215%7CQ217%7CQ218%7CQ219%7CQ221%7CQ222%7CQ223%7CQ224%7CQ225%7CQ227%7CQ228%7CQ229%7CQ230%7CQ232&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
@@ -78,15 +85,15 @@
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q233%7CQ235%7CQ236%7CQ238%7CQ241%7CQ242%7CQ244%7CQ252%7CQ258%7CQ262%7CQ265%7CQ298%7CQ334%7CQ347%7CQ398%7CQ399%7CQ403%7CQ408%7CQ414%7CQ419%7CQ423%7CQ424%7CQ574%7CQ657%7CQ664%7CQ668%7CQ685%7CQ686%7CQ691%7CQ695%7CQ702%7CQ711%7CQ712%7CQ717%7CQ730%7CQ733%7CQ734%7CQ736%7CQ739%7CQ750%7CQ754%7CQ757%7CQ760%7CQ766%7CQ769%7CQ774%7CQ778%7CQ781%7CQ783%7CQ784&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
-          "bytes": 1775788,
+          "bytes": 1775827,
           "path": "wikidata/wbgetentities-003.json",
-          "sha256": "0a07c33fcde3729a37e5fe11b3d2b5460890964669e3944dc612488d690d5d30",
+          "sha256": "7d60a30340973401fa31a20aa387d75845d5e537657b3a05e6004758f76a36db",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q786%7CQ790%7CQ792%7CQ794%7CQ796%7CQ800%7CQ801%7CQ804%7CQ805%7CQ810%7CQ811%7CQ813%7CQ817%7CQ819%7CQ822%7CQ833%7CQ836%7CQ837%7CQ842%7CQ843%7CQ846%7CQ851%7CQ854%7CQ858%7CQ863%7CQ865%7CQ869%7CQ874%7CQ878%7CQ881%7CQ884%7CQ889%7CQ891%7CQ902%7CQ912%7CQ916%7CQ917%7CQ921%7CQ924%7CQ928%7CQ929%7CQ945%7CQ948%7CQ953%7CQ954%7CQ958%7CQ962%7CQ963%7CQ965%7CQ967&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
-          "bytes": 1386497,
+          "bytes": 1386539,
           "path": "wikidata/wbgetentities-004.json",
-          "sha256": "d329cd7675715741d20098f5f03d5cd3e86828d098b5f81e65157d0b692eefe6",
+          "sha256": "e3508ac92a6e556628a1ef78002af2539791f8cd82d3855455079e98c8d47f3c",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q971%7CQ974%7CQ977%7CQ983%7CQ986%7CQ1000%7CQ1005%7CQ1006%7CQ1007%7CQ1008%7CQ1009%7CQ1011%7CQ1013%7CQ1014%7CQ1016%7CQ1019%7CQ1020%7CQ1025%7CQ1026%7CQ1027%7CQ1028%7CQ1029%7CQ1030%7CQ1032%7CQ1033%7CQ1036%7CQ1037%7CQ1039%7CQ1041%7CQ1042%7CQ1044%7CQ1045%7CQ1049%7CQ1050%7CQ1055%7CQ1179%7CQ1246%7CQ2277%7CQ3037%7CQ4712%7CQ4948%7CQ4958%7CQ5066%7CQ5187%7CQ5257%7CQ5324%7CQ5406%7CQ5724%7CQ5790%7CQ7183&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
@@ -102,15 +109,15 @@
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q26996%7CQ27260%7CQ27306%7CQ27842%7CQ28025%7CQ28057%7CQ28084%7CQ28179%7CQ28208%7CQ28233%7CQ28322%7CQ28370%7CQ28405%7CQ28411%7CQ28428%7CQ28456%7CQ28513%7CQ28567%7CQ28573%7CQ29237%7CQ31113%7CQ31454%7CQ31747%7CQ32133%7CQ32500%7CQ32579%7CQ33061%7CQ33235%7CQ33242%7CQ33296%7CQ33698%7CQ33788%7CQ33946%7CQ34266%7CQ34756%7CQ35216%7CQ35355%7CQ37024%7CQ37102%7CQ41137%7CQ41304%7CQ41642%7CQ42193%7CQ42211%7CQ42418%7CQ42534%7CQ42585%7CQ42759%7CQ42834%7CQ43048&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
-          "bytes": 494001,
+          "bytes": 494171,
           "path": "wikidata/wbgetentities-007.json",
-          "sha256": "9aa6e12f49fc71bf4a95b305899939dd01f9f4638920520b41e37c91f9ae2d6f",
+          "sha256": "d85b814dcb5b3297fcfac5828134e1d0999be70c707459174674567abf319e51",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q43100%7CQ43287%7CQ45310%7CQ45670%7CQ45813%7CQ46370%7CQ46395%7CQ46652%7CQ47261%7CQ47690%7CQ48189%7CQ48685%7CQ49322%7CQ49326%7CQ49683%7CQ49697%7CQ55502%7CQ55521%7CQ55522%7CQ55523%7CQ57124%7CQ58296%7CQ58326%7CQ58389%7CQ62389%7CQ62454%7CQ62456%7CQ62567%7CQ62589%7CQ62623%7CQ62651%7CQ62943%7CQ65968%7CQ68518%7CQ69808%7CQ69829%7CQ70802%7CQ70972%7CQ71084%7CQ71092%7CQ71234%7CQ71747%7CQ72785%7CQ75613%7CQ79965%7CQ80702%7CQ81931%7CQ83142%7CQ83164%7CQ83286&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
-          "bytes": 452638,
+          "bytes": 452595,
           "path": "wikidata/wbgetentities-008.json",
-          "sha256": "00ad6acb6bb4c8ec4901b8a6ffcdae8c9334002a35b9af222e685f5c2c2724ab",
+          "sha256": "bb9d141df96bc4bc25e128c037997dcece97b74ba886d7071db0e7635f19d56d",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q83546%7CQ83572%7CQ83618%7CQ83821%7CQ83891%7CQ83958%7CQ87791%7CQ93180%7CQ101935%7CQ103122%7CQ104028%7CQ105092%7CQ105313%7CQ106416%7CQ106577%7CQ107299%7CQ110888%7CQ111471%7CQ121932%7CQ122293%7CQ124943%7CQ126936%7CQ127861%7CQ128904%7CQ128938%7CQ129286%7CQ130221%7CQ130875%7CQ130900%7CQ131621%7CQ131802%7CQ131964%7CQ133032%7CQ134178%7CQ135364%7CQ136884%7CQ138803%7CQ139319%7CQ139377%7CQ139670%7CQ139708%7CQ140446%7CQ146246%7CQ146597%7CQ146713%7CQ146862%7CQ146871%7CQ146885%7CQ147909%7CQ148499&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
@@ -126,9 +133,9 @@
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q161205%7CQ161885%7CQ162192%7CQ163268%7CQ164079%7CQ165040%7CQ165198%7CQ165763%7CQ166919%7CQ167134%7CQ167360%7CQ167639%7CQ168352%7CQ169705%7CQ170072%7CQ170174%7CQ170468%7CQ170588%7CQ170604%7CQ170770%7CQ171150%7CQ171740%7CQ172107%7CQ172579%7CQ172613%7CQ172640%7CQ173065%7CQ173082%7CQ173282%7CQ174193%7CQ174306%7CQ174994%7CQ175211%7CQ175276%7CQ175379%7CQ175881%7CQ177076%7CQ177819%7CQ178038%7CQ178054%7CQ178084%7CQ178665%7CQ178897%7CQ178913%7CQ179023%7CQ179293%7CQ179848%7CQ179876%7CQ180114%7CQ180393&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
-          "bytes": 457112,
+          "bytes": 457164,
           "path": "wikidata/wbgetentities-011.json",
-          "sha256": "1d2ac56fda8cb2c69e40b6a55ed1d9d5a41ba33c7c1de74f4a0f529fc8898a5c",
+          "sha256": "ea26531d79e7f090a1e11ffbae5eb697a00d05629e1d250e308fec4cd887cdf8",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q180568%7CQ180573%7CQ181254%7CQ181264%7CQ183150%7CQ184536%7CQ185047%7CQ185063%7CQ185068%7CQ185488%7CQ185682%7CQ185944%7CQ186096%7CQ186320%7CQ186537%7CQ186851%7CQ187684%7CQ187830%7CQ187897%7CQ187979%7CQ187985%7CQ188161%7CQ188553%7CQ188586%7CQ188712%7CQ188836%7CQ189178%7CQ189326%7CQ189545%7CQ189570%7CQ190025%7CQ190513%7CQ191077%7CQ191324%7CQ191484%7CQ191764%7CQ192319%7CQ193152%7CQ193292%7CQ194355%7CQ195972%7CQ197430%7CQ197598%7CQ197913%7CQ199389%7CQ199442%7CQ199443%7CQ199688%7CQ199821%7CQ199841&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
@@ -138,9 +145,9 @@
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q200229%7CQ200262%7CQ200464%7CQ200686%7CQ201038%7CQ201190%7CQ201705%7CQ201706%7CQ202113%7CQ202266%7CQ202687%7CQ203493%7CQ203751%7CQ203817%7CQ204023%7CQ204920%7CQ204989%7CQ205466%7CQ205662%7CQ205708%7CQ205718%7CQ206411%7CQ206696%7CQ206789%7CQ207017%7CQ207044%7CQ207162%7CQ207272%7CQ207521%7CQ207600%7CQ207991%7CQ208169%7CQ208404%7CQ208742%7CQ209065%7CQ210163%7CQ210443%7CQ210688%7CQ211661%7CQ212056%7CQ213353%7CQ213467%7CQ213510%7CQ213638%7CQ213649%7CQ213651%7CQ213763%7CQ213893%7CQ215443%7CQ215643&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
-          "bytes": 360345,
+          "bytes": 360429,
           "path": "wikidata/wbgetentities-013.json",
-          "sha256": "d4d575cb1ff0181d284ea4f3e620cc1bcf26c9ca7e4ae4f3e95e913c278117aa",
+          "sha256": "1578b3b175e3be9967faf667ae267ea99bc909e82abba0e40043aced6776d008",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q216068%7CQ216165%7CQ216173%7CQ216632%7CQ216786%7CQ216895%7CQ217169%7CQ217177%7CQ217196%7CQ217230%7CQ218023%7CQ218272%7CQ219817%7CQ220594%7CQ223793%7CQ223936%7CQ225890%7CQ227007%7CQ229411%7CQ230385%7CQ230407%7CQ230791%7CQ231392%7CQ232211%7CQ232806%7CQ234009%7CQ234197%7CQ235030%7CQ236036%7CQ237234%7CQ237325%7CQ238445%7CQ239502%7CQ240123%7CQ241748%7CQ241790%7CQ242115%7CQ244796%7CQ245273%7CQ248572%7CQ248989%7CQ249428%7CQ249578%7CQ250515%7CQ252323%7CQ252580%7CQ255931%7CQ260437%7CQ265824%7CQ266923&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
@@ -164,13 +171,13 @@
         {
           "bytes": 244235,
           "path": "wikidata/wbgetentities-017.json",
-          "sha256": "8bbb184b7426e8478016b69edaf81a27a0daba5ff8082b45814dc7de92bec37f",
+          "sha256": "bb2548973d2f40cbbdd282bedc9980ae384b38e820449f3ead0e272aaee254f7",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q635394%7CQ637238%7CQ638064%7CQ639100%7CQ642301%7CQ642314%7CQ644979%7CQ646374%7CQ646390%7CQ651377%7CQ655621%7CQ658054%7CQ659312%7CQ661980%7CQ662410%7CQ668294%7CQ668412%7CQ669317%7CQ671362%7CQ676184%7CQ676811%7CQ680472%7CQ680530%7CQ682001%7CQ684030%7CQ684501%7CQ686312%7CQ688918%7CQ695316%7CQ696241%7CQ696640%7CQ697084%7CQ698089%7CQ698239%7CQ699871%7CQ699964%7CQ700117%7CQ701273%7CQ701969%7CQ703919%7CQ704278%7CQ704288%7CQ704300%7CQ706018%7CQ712564%7CQ713393%7CQ713397%7CQ713750%7CQ715257%7CQ717112&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
           "bytes": 265609,
           "path": "wikidata/wbgetentities-018.json",
-          "sha256": "264ef88058a33e10125733728aaa7459cb902c62161619b741289be354a0b361",
+          "sha256": "ee0dcfc2befb7f608894b5bc53b1d8d8904043217438c402ccc17bb1f6e9eb34",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q717809%7CQ722071%7CQ723118%7CQ726798%7CQ727710%7CQ728479%7CQ729768%7CQ732738%7CQ733668%7CQ733799%7CQ734867%7CQ736839%7CQ736936%7CQ737629%7CQ737695%7CQ738144%7CQ738264%7CQ746443%7CQ746558%7CQ748151%7CQ748170%7CQ748595%7CQ752431%7CQ752662%7CQ756617%7CQ756854%7CQ756895%7CQ762084%7CQ762943%7CQ769782%7CQ770281%7CQ770776%7CQ770833%7CQ771193%7CQ774783%7CQ777981%7CQ778266%7CQ779011%7CQ783489%7CQ784963%7CQ784974%7CQ796583%7CQ815731%7CQ816814%7CQ818666%7CQ824489%7CQ826021%7CQ827040%7CQ827399%7CQ828047&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
@@ -198,15 +205,15 @@
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q1154556%7CQ1155101%7CQ1155700%7CQ1155818%7CQ1158126%7CQ1164281%7CQ1165546%7CQ1177379%7CQ1179260%7CQ1183407%7CQ1188459%7CQ1191125%7CQ1192067%7CQ1192347%7CQ1193822%7CQ1194765%7CQ1194906%7CQ1196201%7CQ1198071%7CQ1198163%7CQ1207428%7CQ1209676%7CQ1209822%7CQ1211290%7CQ1230569%7CQ1232887%7CQ1233672%7CQ1235737%7CQ1240096%7CQ1241847%7CQ1247508%7CQ1252942%7CQ1255614%7CQ1261908%7CQ1264808%7CQ1275225%7CQ1277895%7CQ1280122%7CQ1291919%7CQ1297894%7CQ1301901%7CQ1311219%7CQ1311990%7CQ1315339%7CQ1317579%7CQ1317991%7CQ1319681%7CQ1322662%7CQ1323195%7CQ1324889&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
-          "bytes": 193429,
+          "bytes": 193497,
           "path": "wikidata/wbgetentities-023.json",
-          "sha256": "af4cf9256a077cba6238cc5a91c246d2110210549dce572298a7d04be4530f4c",
+          "sha256": "2a3cb5c96e699cadd009777978e8115fb8f6563c877a5ee654d4f5570c3ea06e",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q1325075%7CQ1326742%7CQ1329439%7CQ1330149%7CQ1330290%7CQ1331184%7CQ1331421%7CQ1332305%7CQ1334322%7CQ1335260%7CQ1337854%7CQ1353951%7CQ1356151%7CQ1358836%7CQ1365493%7CQ1376303%7CQ1378584%7CQ1381504%7CQ1386189%7CQ1395011%7CQ1400572%7CQ1406298%7CQ1407718%7CQ1408641%7CQ1411349%7CQ1411866%7CQ1415128%7CQ1431527%7CQ1433867%7CQ1446192%7CQ1469100%7CQ1469742%7CQ1471995%7CQ1472004%7CQ1474791%7CQ1475713%7CQ1476089%7CQ1479726%7CQ1479952%7CQ1481436%7CQ1483430%7CQ1483495%7CQ1501196%7CQ1501306%7CQ1508143%7CQ1514510%7CQ1515009%7CQ1516409%7CQ1529261%7CQ1530838&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
-          "bytes": 161407,
+          "bytes": 161409,
           "path": "wikidata/wbgetentities-024.json",
-          "sha256": "6a503d90c0615535ffff649f4e4fd98a241078c867c15f4dea687b37f9a2bf61",
+          "sha256": "8d784c10003d0412cefcc2aea89234844d6d19ad48da087b54c6f00d3c9a605e",
           "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q1534482%7CQ1539360%7CQ1541642%7CQ1541699%7CQ1541779%7CQ1541787%7CQ1572529%7CQ1574107%7CQ1574130%7CQ1588434%7CQ1589163%7CQ1617123%7CQ1627675%7CQ1642472%7CQ1649602%7CQ1656908%7CQ1658411%7CQ1660566%7CQ1661685%7CQ1668970%7CQ1679856%7CQ1687929%7CQ1709007%7CQ1709185%7CQ1709337%7CQ1716871%7CQ1730130%7CQ1734616%7CQ1752110%7CQ1760404%7CQ1760473%7CQ1761381%7CQ1794352%7CQ1794655%7CQ1796223%7CQ1841483%7CQ1852345%7CQ1884830%7CQ1923401%7CQ1929987%7CQ1931074%7CQ1936158%7CQ1947408%7CQ1967380%7CQ1968654%7CQ1986139%7CQ1990528%7CQ1991742%7CQ1994569%7CQ2006756&props=labels%7Csitelinks&format=json&formatversion=2&maxlag=5"
         },
         {
@@ -255,14 +262,227 @@
           "bytes": 3,
           "path": "wikidata/first-revisions.json",
           "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        {
+          "bytes": 18608262,
+          "path": "wikidata/events/items-0001.jsonl",
+          "sha256": "85be98ca7121dc329e42af1fe8f2e3ee9a6b153c1866683db68b1c36fb72c567"
+        },
+        {
+          "bytes": 28013975,
+          "path": "wikidata/events/items-0002.jsonl",
+          "sha256": "1b87f4bb3aa7d2848b575a88de1873f90b9535aa8a96fdf3e0961fa6427481c2"
+        },
+        {
+          "bytes": 65767189,
+          "path": "wikidata/events/items-0003.jsonl",
+          "sha256": "23b5db2d4a897d4c2b1a3c403eb69061bb390252bd8fdd83d426b49e16aab302"
+        },
+        {
+          "bytes": 214406379,
+          "path": "wikidata/events/items-0004.jsonl",
+          "sha256": "958a229a59bee08912626d0a75b475fd3f1cb33d4aad09f42a6ab7b981d08313"
+        },
+        {
+          "bytes": 97465325,
+          "path": "wikidata/events/items-0005.jsonl",
+          "sha256": "2f1d0071ccd72670488102a0941809a6aacab9b76086f2bee0835f51d60f300b"
+        },
+        {
+          "bytes": 106063327,
+          "path": "wikidata/events/items-0006.jsonl",
+          "sha256": "229a89ccbf4b739c9b93e6f78b450fba4551ffc146f40a8359eaffafb7bebeb8"
+        },
+        {
+          "bytes": 197689136,
+          "path": "wikidata/events/items-0007.jsonl",
+          "sha256": "d7a6d3eb93aa6085ebd999ac59f77a09889f6959beed1045495c0efaf39c276c"
+        },
+        {
+          "bytes": 492041,
+          "path": "wikidata/events/items-0008.jsonl",
+          "sha256": "af1f96eebb08ef4132bbf74f702dc22604bf3c97625e1a28f967c3173a2208d6"
+        },
+        {
+          "bytes": 195063048,
+          "path": "wikidata/events/item-links-v2-0001.jsonl",
+          "sha256": "ad9d14075eef4a09cadc146d762fcd54c06c60cda67c6ccd556b00f22e6b96bb"
+        },
+        {
+          "bytes": 125250509,
+          "path": "wikidata/events/item-links-v2-0002.jsonl",
+          "sha256": "c0fa95834a25e601158bdd487e9b8f1acd2b931b2d132afac762a4c2a98c389a"
+        },
+        {
+          "bytes": 101253421,
+          "path": "wikidata/events/item-links-v2-0003.jsonl",
+          "sha256": "34336604e2416832e3c09fd9284fce21451c6fbcb00bf181f98f33c4c1b0440b"
+        },
+        {
+          "bytes": 1459924,
+          "path": "wikidata/events/linked-humans-v2-0001.jsonl",
+          "sha256": "fc15de92661c7d0c1d541e37438c24c6b67423656176600ddee9ad602ac5f70a"
+        },
+        {
+          "bytes": 1847073,
+          "path": "wikidata/events/linked-humans-v2-0002.jsonl",
+          "sha256": "ca9d5d773995511b5cb97b7a25c8f05eb2b2525826d09fca188bd1e8524fd810"
+        },
+        {
+          "bytes": 3105855,
+          "path": "wikidata/events/linked-humans-v2-0003.jsonl",
+          "sha256": "38b2a984f7a1179499ecb9ac9dac7bae5afcffbcafab851fe179fa87a6e3679e"
+        },
+        {
+          "bytes": 16370362,
+          "path": "wikidata/events/people-v2-0001.jsonl",
+          "sha256": "955ade46250446b8d3d9be18773141d9ef104d48c4d80f645e852456c3978782"
+        },
+        {
+          "bytes": 4950453,
+          "path": "wikidata/events/classes-0001.jsonl",
+          "sha256": "e6c46cec7dea2c4d303c1c4a6c1dadbe0ec74886fcad44a0f179e1b64d09e832"
+        },
+        {
+          "bytes": 339153,
+          "path": "wikidata/events/classes-0002.jsonl",
+          "sha256": "be136b7d575ad912c3da6ea089012a56b1e326440295d4b3e441cf829c61cb7a"
+        },
+        {
+          "bytes": 46745446,
+          "path": "wikidata/events/entities-0001.jsonl",
+          "sha256": "f48a1eb1a4eba4af422eddb7d825e93c2bd5d749317809d151cd8b341eced4ab"
+        },
+        {
+          "bytes": 30052031,
+          "path": "wikidata/events/entities-0002.jsonl",
+          "sha256": "c102a295c2306b80925d4f1b37e776e9fcbbaec2dd65566c1667e02a090e3450"
+        },
+        {
+          "bytes": 27803945,
+          "path": "wikidata/events/entities-0003.jsonl",
+          "sha256": "b3b6ae94da075b3c49ab70840f8c45a21c06a7047944fa4ee77a03eb072e29cb"
+        },
+        {
+          "bytes": 26224358,
+          "path": "wikidata/events/entities-0004.jsonl",
+          "sha256": "622f600c5214e5ea66aa84279020b62bc47085ff453687acf86753d538b6eecd"
+        },
+        {
+          "bytes": 20449206,
+          "path": "wikidata/events/entities-0005.jsonl",
+          "sha256": "ff7b171c89e8d1e346eaa1ec979e524e696f52aba8ac9ca7bb604ea305146732"
+        },
+        {
+          "bytes": 24395041,
+          "path": "wikidata/events/entities-0006.jsonl",
+          "sha256": "d7514809b0e94594a887f565cfb9ce6d077a116d57c16f10109e62c473c0f99a"
+        },
+        {
+          "bytes": 18995754,
+          "path": "wikidata/events/entities-0007.jsonl",
+          "sha256": "a5e8a9a6fb234b63c4eb0fd82b09165c95bbda74e5cb86e2e72bea2317a3736e"
+        },
+        {
+          "bytes": 19038692,
+          "path": "wikidata/events/entities-0008.jsonl",
+          "sha256": "94dd2c8495ad65d1628bf92e3cb1214145711d4fce584b5ca81859cbb3c752bd"
+        },
+        {
+          "bytes": 19249975,
+          "path": "wikidata/events/entities-0009.jsonl",
+          "sha256": "d5650a8553759acad79f6d8a7bc7a404d3dfd0f963b40d4416e22b5b26c835c2"
+        },
+        {
+          "bytes": 18335146,
+          "path": "wikidata/events/entities-0010.jsonl",
+          "sha256": "421bde58cfa4a161c08012f66abbc0f24c129971e999bc4bab7bcbf297e0ad0a"
+        },
+        {
+          "bytes": 17192687,
+          "path": "wikidata/events/entities-0011.jsonl",
+          "sha256": "09e296eb53802a5407028f10875e58f196204a8e8e521d227df932d2cfdda68e"
+        },
+        {
+          "bytes": 15998135,
+          "path": "wikidata/events/entities-0012.jsonl",
+          "sha256": "ce57db4e3e1f9432fe0771cb14c0807bcd1d74b38721081e637437c2d79c3cdb"
+        },
+        {
+          "bytes": 16603413,
+          "path": "wikidata/events/entities-0013.jsonl",
+          "sha256": "792aab0606db06ec352a541dbf32a65b42399781e31391820daa089b9db28024"
+        },
+        {
+          "bytes": 15787012,
+          "path": "wikidata/events/entities-0014.jsonl",
+          "sha256": "fccd1a494956041b403adcb411708abc30f0780ff623fbec4adbf1e66ac30ea8"
+        },
+        {
+          "bytes": 12661364,
+          "path": "wikidata/events/entities-0015.jsonl",
+          "sha256": "8d213a50f62b37691f9a68a648a5b4a1c551c93c459d833b633b0dc1a7fa5b3a"
+        },
+        {
+          "bytes": 8768978,
+          "path": "wikidata/events/entities-0016.jsonl",
+          "sha256": "b09499f5d290e70e42d6917d6895eb21ce6b1dabf4c9e3f9780be86209236540"
+        },
+        {
+          "bytes": 11325461,
+          "path": "wikidata/events/entities-0017.jsonl",
+          "sha256": "772aa0b898471bd41e4ca250ed04ad2cccea29a6f89123da8d4793d6cd07381d"
+        },
+        {
+          "bytes": 9348593,
+          "path": "wikidata/events/entities-0018.jsonl",
+          "sha256": "70d5f921bd9a577573ab24e0022a3546626cd5db6d5764b3b1c277719f5aaf85"
+        },
+        {
+          "bytes": 7312591,
+          "path": "wikidata/events/entities-0019.jsonl",
+          "sha256": "049b678d44c9bae49747f93f1bbe6817630b90622216a6ca6fb618f779629f2c"
+        },
+        {
+          "bytes": 100960,
+          "path": "wikidata/events/fallback-0001.jsonl",
+          "sha256": "0fa5c474b08fec11fde500beb0997848aba3ff9f5147971dcef0b7a80e2da94f"
+        },
+        {
+          "bytes": 42288,
+          "path": "wikidata/events/revisions-0001.jsonl",
+          "sha256": "f05b9191850e93cc6f07aa988e8f6a028f41321e0c6588723e368f878480b03a"
+        },
+        {
+          "bytes": 44906,
+          "path": "wikidata/events/revisions-0002.jsonl",
+          "sha256": "71a81adde6de963a615058218872d58c0f74ec2f1f1e13263c85c7f3e7519c3d"
+        },
+        {
+          "bytes": 28380,
+          "path": "wikidata/events/revisions-0003.jsonl",
+          "sha256": "a124f993ba6d3a100d699c3232b6f358d8ad9e8c9fa9d1fc7391f18ed007b074"
+        },
+        {
+          "bytes": 10510,
+          "path": "wikidata/events/first-revisions.json",
+          "sha256": "2c445036ac8b4c6dc100eef078f578819fd6cb2c3977b7f1b455c380752670b3"
+        },
+        {
+          "bytes": 22208,
+          "path": "wikidata/events/manifest.json",
+          "sha256": "22f8fc0422989c89f1432d0df2c3970eb704742d5eb9ee6e37fe32df44a9c664"
         }
       ],
       "id": "src:wikidata",
       "license": "CC0-1.0",
-      "retrieved": "2026-12-09",
-      "title": "Wikidata labels and sitelinks of the Cliopatria items",
+      "origins": [
+        "wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)"
+      ],
+      "retrieved": "2026-12-10",
+      "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",
-      "version": "wbgetentities snapshot diorama-raw-2026-12-09"
+      "version": "query service and wbgetentities snapshot diorama-raw-2026-12-10"
     }
   ]
 }

@@ -6,6 +6,38 @@
       "rows": 1842
     },
     "decimals": 4,
+    "events": {
+      "acItems": {
+        "Q103872": "Catanauan: of the chain languages only a Chinese label; P571 1686",
+        "Q1109101": "College of Arms: of the chain languages only an English label; P571 1484",
+        "Q12512": "St. Peter's Basilica: an apostrophe in the English label; P571 1506, 133 sitelinks",
+        "Q128910": "AC-6: The Last Supper",
+        "Q244952": "AC-6, AC-18: Santa Maria delle Grazie",
+        "Q273348": "Italian Wars: P580 1494 and P582 1559, the only kept item with both",
+        "Q4549898": "AC-26: 1498 Meiō earthquake"
+      },
+      "classes": 2209,
+      "entities": 4450,
+      "events": 3000,
+      "items": 2843,
+      "people": 293,
+      "regions": {
+        "central-asia": 11,
+        "east-asia": 59,
+        "europe": 2002,
+        "latin-america-caribbean": 467,
+        "northern-america": 25,
+        "oceania": 2,
+        "south-asia": 55,
+        "southeast-asia": 75,
+        "sub-saharan-africa": 35,
+        "west-asia-north-africa": 112
+      },
+      "years": [
+        1400,
+        1600
+      ]
+    },
     "simplifyDegrees": 0.01,
     "wikidataItems": 283,
     "wikidataLabels": [
@@ -25,13 +57,13 @@
   "snapshot": {
     "files": [
       {
-        "bytes": 2249,
+        "bytes": 2864,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "e749a0a413cc6e8a1e9beb10a513e86672312797271e7e6427f4094e91ace735"
+        "sha256": "17c3baca5fd560968f90cde03de34293abeced5daef4595ac7e901c34efcdb6e"
       }
     ],
-    "id": "diorama-raw-2026-12-09",
-    "sha256": "cb5ec600d50b33f85a0e906942e599ff9e78d1ba628abf9ed6b54bbec9993b4d"
+    "id": "diorama-raw-2026-12-10",
+    "sha256": "085ffd9c5eef77a26a582be0207d83f353384a5d1975019fdd4dee371ad011e4"
   },
   "sources": [
     {
@@ -39,6 +71,7 @@
       "changes": [
         "fixture_cut"
       ],
+      "citation": "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9",
       "files": [
         {
           "bytes": 2236028,
@@ -48,7 +81,7 @@
       ],
       "id": "src:cliopatria",
       "license": "CC-BY-4.0",
-      "retrieved": "2026-12-09",
+      "retrieved": "2026-12-10",
       "title": "Cliopatria, Seshat Global History Databank",
       "url": "https://github.com/Seshat-Global-History-Databank/cliopatria/tree/v0.2.2",
       "version": "v0.2.2"
@@ -73,12 +106,17 @@
           "bytes": 183145,
           "path": "naturalearth/ne_50m_rivers_lake_centerlines.geojson.zip",
           "sha256": "05d63f8111cf917e4546482e03945049add30936ba766e714888bc6384e59bc4"
+        },
+        {
+          "bytes": 188060,
+          "path": "naturalearth/ne_110m_admin_0_countries.geojson.zip",
+          "sha256": "a0c5355288afd2a89890cc2b68fd57533bd4ea73623fb9bf245119786d38f7c9"
         }
       ],
       "id": "src:naturalearth",
       "license": "LicenseRef-PublicDomain",
-      "retrieved": "2026-12-09",
-      "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers)",
+      "retrieved": "2026-12-10",
+      "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries",
       "url": "https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson",
       "version": "v5.1.2"
     },
@@ -104,9 +142,9 @@
           "sha256": "0c3aba0d3185546b6a2b78be9500284620f41b75268a1c9475de145a4047915e"
         },
         {
-          "bytes": 144224,
+          "bytes": 144292,
           "path": "wikidata/wbgetentities-004.json",
-          "sha256": "fdaf27a8ed240914d7b294c76ded1c25cd8b18ff20d08b6158d41f11c54d8e76"
+          "sha256": "87ad12438b5a038df1641577e608296faae7d3f8f0628774b6ab0095b8405e04"
         },
         {
           "bytes": 101641,
@@ -122,14 +160,47 @@
           "bytes": 3,
           "path": "wikidata/first-revisions.json",
           "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        {
+          "bytes": 89511,
+          "path": "wikidata/events/items.jsonl.zip",
+          "sha256": "9f5fd2ebc8263f0d085ecefe719006a903d668675a238840dd25e43d7bf65d00"
+        },
+        {
+          "bytes": 285919,
+          "path": "wikidata/events/links.jsonl.zip",
+          "sha256": "ed7cd58d9007aba53c9a9879a6705bf71f50c95f7790607078c310839b33bad0"
+        },
+        {
+          "bytes": 17387,
+          "path": "wikidata/events/people.jsonl.zip",
+          "sha256": "f3faf7f701f3501e52c21de6662b062b053ea967a714e2bcac404230578df504"
+        },
+        {
+          "bytes": 43263,
+          "path": "wikidata/events/classes.jsonl.zip",
+          "sha256": "eb98ec1778d7ff2484306129771967d3bb196526ab47d989c579fb8ce95fae3b"
+        },
+        {
+          "bytes": 3149961,
+          "path": "wikidata/events/entities.jsonl.zip",
+          "sha256": "6f48f587f57221c0ab72d083bcea8a0586a060d5da9eb9e4979f642ae5080a6a"
+        },
+        {
+          "bytes": 774,
+          "path": "wikidata/events/first-revisions.json",
+          "sha256": "0be3bee2b39f1d09317e106f1c91ed4d4e8a28ef818dc47bab73170d935d1c64"
         }
       ],
       "id": "src:wikidata",
       "license": "CC0-1.0",
-      "retrieved": "2026-12-09",
-      "title": "Wikidata labels and sitelinks of the Cliopatria items",
+      "origins": [
+        "wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)"
+      ],
+      "retrieved": "2026-12-10",
+      "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",
-      "version": "wbgetentities snapshot diorama-raw-2026-12-09"
+      "version": "query service and wbgetentities snapshot diorama-raw-2026-12-10"
     }
   ]
 }

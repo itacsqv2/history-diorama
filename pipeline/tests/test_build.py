@@ -52,8 +52,8 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
 
 
 def test_sources_json_cites_cliopatria_from_code_and_no_other_source(fixture_build):
-    # Issue #29: the lock has no `citation`, so the build takes Cliopatria's from SOURCES.
-    assert all("citation" not in e for e in read_fixtures_lock()["sources"])
+    # Issue #29: the fixtures lock carries Cliopatria's citation, the one in SOURCES, and no other.
+    assert [e.get("citation") for e in read_fixtures_lock()["sources"]] == [SOURCES["src:cliopatria"]["citation"], None, None]
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
     assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"]}
@@ -63,7 +63,7 @@ def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkey
     # A bidi control in a citation fails validation; the old output stays (design 3.5).
     raw, lock = copy_fixtures(tmp_path)
     out = previous_output(tmp_path)
-    monkeypatch.setitem(SOURCES["src:cliopatria"], "citation", "Bennett \u202e(fixture)")
+    next(e for e in lock["sources"] if e["id"] == "src:cliopatria")["citation"] = "Bennett \u202e(fixture)"
     # The records are validated before the slow polity build starts (issue #34 moved the write after it).
     monkeypatch.setattr(era, "publish", lambda *a, **k: pytest.fail("publish ran"))
     with pytest.raises(build.BuildError, match="forbidden-character"):
