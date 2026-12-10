@@ -145,6 +145,8 @@ Update `fixtures/baseline.json` only in a PR that explains why the numbers moved
 
 Headless `mobile` renders in software, so it is only a worst-case floor. Before M1 closes, the owner checks a real mid-range phone. Only the owner can do this step.
 
+Over HTTPS instead of the LAN: run the steps below on a protected Vercel preview, following [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md).
+
 1. Run `npm run data` to build the full data, then `npm run build`.
    Before you serve on the LAN:
    - Use only a trusted private Wi-Fi, such as your home network, with the Windows network profile set to Private. Never use public or guest Wi-Fi.

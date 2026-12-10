@@ -6,6 +6,8 @@ coverage
 .claude/worktrees
 .claude/settings.local.json
 .agents/skills/*/node_modules
+# Vercel CLI link, pulled settings and prebuilt output (docs/DEPLOY-PREVIEW.md)
+.vercel/
 
 # DIORAMA data build
 data/raw/
