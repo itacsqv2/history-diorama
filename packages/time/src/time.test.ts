@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -107,16 +108,24 @@ describe('deep time shares the same axis', () => {
   });
 });
 
-/** Runs oxlint with the repository config on one probe file and returns its findings. */
-function lintProbe(path: string, source: string): string {
+/**
+ * Runs oxlint with the repository config on one probe file and returns its findings.
+ * The probe is written to `dir` as `<stem>.<pid>-<random><ext>`, so overlapping test runs
+ * in one checkout never share or delete each other's probe. It stays in `dir` because the
+ * lint config scopes rules by path.
+ */
+function lintProbe(dir: string, stem: string, ext: string, source: string): string {
   const root = resolve(here, '../../..');
   const bin = join(dirname(createRequire(import.meta.url).resolve('oxlint/package.json')), 'bin', 'oxlint');
-  writeFileSync(path, source);
+  const path = join(dir, `${stem}.${process.pid}-${randomBytes(4).toString('hex')}${ext}`);
   try {
+    writeFileSync(path, source, { flag: 'wx' });
     execFileSync(process.execPath, [bin, '--deny-warnings', path], { cwd: root, stdio: 'pipe' });
     return '';
   } catch (e) {
-    return String((e as { stdout: Buffer }).stdout);
+    const stdout = (e as { stdout?: Buffer }).stdout;
+    if (stdout === undefined) throw e;
+    return String(stdout);
   } finally {
     rmSync(path, { force: true });
   }
@@ -124,13 +133,15 @@ function lintProbe(path: string, source: string): string {
 
 describe('lint rules that protect invariants', () => {
   it('INV-2: Date and globalThis.Date are rejected in packages/time', () => {
-    const out = lintProbe(join(here, '__lint_probe_date.ts'), 'export const a = Date.now();\nexport const b = globalThis.Date;\n');
+    const out = lintProbe(here, '__lint_probe_date', '.ts', 'export const a = Date.now();\nexport const b = globalThis.Date;\n');
     expect(out.match(/INV-2/g)?.length).toBe(2);
   });
 
   it('AC-31: literal UI text in JSX is rejected, class names are not', () => {
     const out = lintProbe(
-      resolve(here, '../../../app/src/__lint_probe_jsx.tsx'),
+      resolve(here, '../../../app/src'),
+      '__lint_probe_jsx',
+      '.tsx',
       [
         'export const A = () => <div className="ok">Hello</div>;',
         "export const B = () => <div>{'World'}</div>;",
@@ -140,6 +151,6 @@ describe('lint rules that protect invariants', () => {
     );
     const flagged = out.match(/jsx-no-literals/g)?.length ?? 0;
     expect(flagged).toBe(7);
-    expect(out).not.toMatch(/__lint_probe_jsx\.tsx:1:\d+:.*\n?.*className/);
+    expect(out).not.toMatch(/__lint_probe_jsx\.\d+-[0-9a-f]+\.tsx:1:\d+:.*\n?.*className/);
   });
 });
