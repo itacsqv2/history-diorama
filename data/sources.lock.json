@@ -2,7 +2,7 @@
   "lockVersion": 1,
   "snapshot": {
     "asset": "diorama-raw-2026-12-10.tar.zst",
-    "bytes": 109870247,
+    "bytes": 109903167,
     "files": [
       {
         "bytes": 2071,
@@ -11,7 +11,7 @@
       }
     ],
     "id": "diorama-raw-2026-12-10",
-    "sha256": "a148758e48efe3aa8703ab20fbcd82d48559076304ecf7e5be955ff2594fd49a",
+    "sha256": "357beba4085a9b99369e86c569d50c4d6986d3f9ea035b6a48c8da073ae9b08e",
     "tag": "data-2026-12-10",
     "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-10/diorama-raw-2026-12-10.tar.zst"
   },
@@ -319,19 +319,19 @@
           "sha256": "34336604e2416832e3c09fd9284fce21451c6fbcb00bf181f98f33c4c1b0440b"
         },
         {
-          "bytes": 2171308,
-          "path": "wikidata/events/linked-humans-v3-0001.jsonl",
-          "sha256": "c011fd9cf323553ae13237355b1b309c13a635f9045324913ab873c304c0b6fd"
+          "bytes": 9671788,
+          "path": "wikidata/events/linked-humans-v4-0001.jsonl",
+          "sha256": "133774b70aab6395811160ad80368b1edfb6f75732bb316963593d7c1d073b19"
         },
         {
-          "bytes": 2508977,
-          "path": "wikidata/events/linked-humans-v3-0002.jsonl",
-          "sha256": "aec051c73d5f40e250493f0fa3512d4d382cda251b6e2897041fbea6a364d589"
+          "bytes": 8514311,
+          "path": "wikidata/events/linked-humans-v4-0002.jsonl",
+          "sha256": "855539030a203608b62849b8beaec9ddf1a0df362e0438ebb95dbb26319f7745"
         },
         {
-          "bytes": 2699635,
-          "path": "wikidata/events/linked-humans-v3-0003.jsonl",
-          "sha256": "f0f6298b1a46d0360699bdce856a2334b47609f57e7ee9d66635810bec5351aa"
+          "bytes": 8273101,
+          "path": "wikidata/events/linked-humans-v4-0003.jsonl",
+          "sha256": "34bf6ff08cc19f49763a30a193708b3dc6d94f536939fe636ff09f413ca2bb23"
         },
         {
           "bytes": 16373961,
@@ -464,9 +464,9 @@
           "sha256": "ef464ccd82f1f3fda5125a8720bf6fd16592267156afaf9cb31b9de7710938c6"
         },
         {
-          "bytes": 22387,
+          "bytes": 22573,
           "path": "wikidata/events/manifest.json",
-          "sha256": "fdc3b42ed5701ae54f88642cc1bfd7fcfc2325ef6577e54db7309129bc0604a6"
+          "sha256": "cc16b4a32cf03c5a934771588696a23b7e3ab1656502e6edcc362694993340a8"
         }
       ],
       "id": "src:wikidata",
