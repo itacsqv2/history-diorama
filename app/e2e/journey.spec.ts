@@ -29,7 +29,13 @@ const ENGLISH_ONLY: string[] = (() => {
 async function noEnglish(page: Page, lang: 'en' | 'it'): Promise<void> {
   if (lang !== 'it') return;
   await expect(page.locator('html')).toHaveAttribute('lang', 'it');
-  const text = await page.locator('body').innerText();
+  // Text the page marks lang="en" (source data such as a dataset title, or a name with no Italian
+  // label) is data, not catalogue text, so it is taken out before the check.
+  const text = await page.evaluate(() => {
+    let all = document.body.innerText;
+    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('[lang="en"]'))) all = all.replace(el.innerText, '');
+    return all;
+  });
   expect(ENGLISH_ONLY.length).toBeGreaterThan(50);
   expect(ENGLISH_ONLY.filter((piece) => text.includes(piece))).toEqual([]);
 }
