@@ -1,2 +1,4 @@
 # Fixtures are checked by sha256 (fixtures/raw/fixtures.lock.json): Git must never rewrite their line ends.
 fixtures/raw/** -text
+# The stand-in event chunks are compared byte for byte with a fresh run (pipeline/tests/test_standins.py).
+app/e2e/fixtures/events/*.json -text

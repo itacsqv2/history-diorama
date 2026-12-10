@@ -48,6 +48,7 @@ Every Python test runs offline: `pipeline/tests/conftest.py` installs `pipeline/
 | `npm run data` | The locked release asset only | Downloads the snapshot into `data/cache/`, checks its sha256, extracts it into `data/raw/<id>/` checking every member against the lock, then builds offline into `app/public/data/`. |
 | `npm run data:fixtures` | None | Builds from `fixtures/raw/` offline. Part of verify. |
 | `python -m pipeline.fetch.cut_fixtures` | The locked release asset, or none with `--archive <file>` | Cuts `fixtures/raw/` from the locked snapshot and writes `fixtures/raw/fixtures.lock.json`. `--events N` sets the event sample (default 3,000, acceptance-criteria items included). Fails if the fixtures reach 8,000,000 bytes (decision B2), lists the largest files and keeps the old fixtures; lower `--events` to fit. |
+| `python -m pipeline.standins [--check]` | None | Writes the stand-in event chunks of `app/e2e/fixtures/events/` from the committed event fixtures, until #53 publishes real chunks. `npm run test:py` checks the committed files byte for byte against a fresh run (`pipeline/tests/test_standins.py`); after a fixture or rule change, run it without `--check` to regenerate them. `--check` exits 1 when they differ. |
 
 Wikidata etiquette: one request at a time, 1 s apart, `maxlag=5` on the API, `Retry-After` honoured on 429, 503 and maxlag, five tries at most. A query the query service times out on is split, never retried as is. The User-Agent names the public repository, never a person.
 
@@ -73,7 +74,7 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 
 - Test behaviour a reader or caller can observe, or a documented contract. Each test cites the `AC-n` or `INV-n` it proves in its name or a comment.
 - Engine tests use small hand-written fixtures with real coordinates. Never use random data without a fixed seed.
-- Browser tests drive the app through its controls and through `window.__map` (read-only queries and camera moves). They never reach into React state. `app/e2e/map-helpers.ts` holds the shared waits (`mapIdle`, `politiesAt`) and reads the raw Cliopatria fixture for AC-4.
+- Browser tests drive the app through its controls and through `window.__map` (read-only queries and camera moves) and `window.__engine` (sends a query to the event engine worker and reads the last reply the page applied, `app/src/data/useEngine.ts`). They never reach into React state. `app/e2e/map-helpers.ts` holds the shared waits (`mapIdle`, `politiesAt`) and reads the raw Cliopatria fixture for AC-4.
 - `app/e2e/journey.spec.ts` and `app/e2e/eraswitch.spec.ts` also print design 3.9 map metrics on `desktop-gpu` as `[perf ...]` lines, for information only. First map and critical data stay information only until M6. `app/e2e/budget.spec.ts` enforces the border budgets.
 - A bug fix starts with a failing test.
 
