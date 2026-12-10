@@ -57,6 +57,7 @@ Raw data is published as a versioned, checksummed snapshot (a GitHub release tag
 - A **time model** that does not use JavaScript `Date`: one astronomical year as a float, with stated precision, valid from the Big Bang to today, with BCE/CE and geological units formatted per language.
 - A **repeatable data pipeline** in Python: fetch, normalise, validate, deduplicate, georeference, publish.
 - Hosting can be any static host with low cost. Nothing is deployed yet.
+- To try a build on a protected Vercel preview from the owner's PC, see [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md). Hosting stays the owner's decision.
 
 ### Repository layout
 
