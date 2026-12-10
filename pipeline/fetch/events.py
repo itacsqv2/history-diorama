@@ -54,8 +54,11 @@ PROGRESS_EVERY = 50
 class Run:
     """One refresh's event stages: the snapshot root, the client, and the resumable state."""
 
-    def __init__(self, raw: Path, client: PoliteClient, snapshot_date: str, state: dict, save, log=print):
+    def __init__(self, raw: Path, client: PoliteClient, snapshot_date: str, state: dict, save, log=print,
+                 region_index=None):
         self.raw, self.client, self.date, self.state, self._save, self.log = raw, client, snapshot_date, state, save, log
+        # The region lookup for the fixture floor (design 3.5). The refresh always passes one.
+        self.region_index = region_index
         self.state.setdefault("split", [])
         self._since_log = 0
 
@@ -202,25 +205,96 @@ def store_rows(store_or_paths, subject: str):
         yield from sparql.rows(data)
 
 
-def scan_items(store_or_paths) -> tuple[set[str], set[str]]:
-    """Item QIDs that pass the threshold (`kept`), and the P276 places their coordinates came through.
+RANKS = {"http://wikiba.se/ontology#PreferredRank": 0, "http://wikiba.se/ontology#NormalRank": 1,
+         "http://wikiba.se/ontology#DeprecatedRank": 2}
 
-    The items stage stores every item B3's query returns; the threshold is applied here, on read, so the
-    stored bodies never change and every later stage sees the same set.
-    """
-    facts: dict[str, list] = {}  # QID -> [sitelinks, kinds, places]
+
+def coordinate_key(row: dict) -> tuple:
+    """Sort key of a row's coordinate: the item's own before one through a P276 place, better rank first."""
+    return (row.get("via") is not None, RANKS.get(row["coordRank"], 3), float(row["lon"]), float(row["lat"]))
+
+
+def year_of(time: str) -> int:
+    """The year of an `xsd:dateTime` value as the service writes it (`-0043-03-13T00:00:00Z` is -43)."""
+    return int(time[:time.index("-", 1)])
+
+
+class Facts:
+    """What the threshold and the floor need of one stored item."""
+
+    __slots__ = ("sitelinks", "kinds", "places", "coordinate", "centuries")
+
+    def __init__(self):
+        self.sitelinks, self.kinds, self.places, self.coordinate, self.centuries = 0, set(), set(), None, set()
+
+
+def item_facts(store_or_paths) -> dict[str, Facts]:
+    facts: dict[str, Facts] = {}
     for row in store_rows(store_or_paths, "item"):
         q = sparql.qid(row["item"])
         if q is None:
             continue
-        f = facts.setdefault(q, [0, set(), set()])
-        f[0] = max(f[0], int(row["sitelinks"]))
-        f[1].add(sparql.KIND_OF_PROP[row["prop"]])
+        f = facts.get(q) or facts.setdefault(q, Facts())
+        f.sitelinks = max(f.sitelinks, int(row["sitelinks"]))
+        f.kinds.add(sparql.KIND_OF_PROP[row["prop"]])
+        f.centuries.add(year_of(row["time"]) // 100)
+        key = coordinate_key(row)
+        if f.coordinate is None or key < f.coordinate:
+            f.coordinate = key
         if "via" in row and (v := sparql.qid(row["via"])):
-            f[2].add(v)
-    items = {q for q, (links, kinds, _) in facts.items() if kept(q, links, kinds)}
-    places = set().union(*(facts[q][2] for q in items)) if items else set()
+            f.places.add(v)
+    return facts
+
+
+def region_floor(facts: dict[str, Facts], index, k: int = sparql.FLOOR_K) -> dict[tuple[str, int], list[str]]:
+    """Design 3.5, the fixture floor: for each region and century, the `k` stored items with the most
+    sitelinks (ties by QID), whatever the threshold. An item belongs to every century one of its dates
+    falls in (`year // 100`, astronomical years), and to the region of its best coordinate (3.7)."""
+    groups: dict[tuple[str, int], list[tuple[int, tuple, str]]] = {}
+    for q, f in facts.items():
+        region = index.region_of(f.coordinate[2], f.coordinate[3])
+        for c in f.centuries:
+            groups.setdefault((region, c), []).append((-f.sitelinks, sparql.qid_key(q), q))
+    return {g: [q for _, _, q in sorted(members)[:k]] for g, members in sorted(groups.items())}
+
+
+def select_items(facts: dict[str, Facts], index=None) -> tuple[set[str], set[str], dict]:
+    """The kept items: the amended B3 threshold, the AC items, and with a region `index` the floor.
+
+    Returns the kept QIDs, the P276 places of their coordinates, and the floor groups.
+    """
+    items = {q for q, f in facts.items() if kept(q, f.sitelinks, f.kinds)}
+    floor = region_floor(facts, index) if index is not None else {}
+    for members in floor.values():
+        items.update(members)
+    places = set().union(*(facts[q].places for q in items)) if items else set()
+    return items, places, floor
+
+
+def scan_items(store_or_paths, index=None) -> tuple[set[str], set[str]]:
+    """Item QIDs kept by `select_items`, and the P276 places their coordinates came through.
+
+    The items stage stores every item B3's query returns; the threshold and the floor are applied here,
+    on read, so the stored bodies never change and every later stage and the fixture cut see the same set.
+    """
+    items, places, _ = select_items(item_facts(store_or_paths), index)
     return items, places
+
+
+def floor_summary(floor: dict, threshold_kept: set[str]) -> dict:
+    """The floor for the manifest: the rule, its groups' items, and how many it adds below the threshold."""
+    members = {q for qs in floor.values() for q in qs}
+    added = members - threshold_kept
+    by_region: dict[str, int] = {}
+    for (region, _), qs in floor.items():
+        for q in qs:
+            if q in added:
+                by_region[region] = by_region.get(region, 0) + 1
+    return {"rule": f"for each region and century, the {sparql.FLOOR_K} stored items with the most sitelinks, "
+                    "whatever the threshold (ties by QID); century = year // 100 of any of the item's dates",
+            "k": sparql.FLOOR_K, "items": len(members), "addedBelowThreshold": len(added),
+            "addedByRegion": dict(sorted(by_region.items())),
+            "groups": {f"{region}:{c}": qs for (region, c), qs in floor.items()}}
 
 
 def kept(q: str, sitelinks: int, kinds) -> bool:
@@ -373,8 +447,13 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     """Runs every stage. Returns the snapshot paths of the stored files and a summary for the log."""
     run.log("Wikidata events: items")
     items_store = fetch_items(run)
-    items, via = scan_items(items_store)
-    run.log(f"Wikidata events: {len(items)} items; links")
+    facts = item_facts(items_store)
+    items, via, floor = select_items(facts, run.region_index)
+    threshold_kept = {q for q, f in facts.items() if kept(q, f.sitelinks, f.kinds)}
+    floor_info = floor_summary(floor, threshold_kept) if run.region_index is not None else None
+    del facts
+    run.log(f"Wikidata events: {len(items)} items ({len(threshold_kept)} by the threshold and the AC items, "
+            f"{len(items) - len(threshold_kept)} more by the region floor); links")
     skip_limit = len(items) // 1000
     links_store = run.store(LINKS_STORE)
     fetch_batches(run, links_store, LINKS_STAGE, sorted(items), sparql.links_query, size=sparql.LINKS_BATCH,
@@ -400,10 +479,10 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     entity_store = fetch_entities(run, "entities", sorted(wanted, key=sparql.qid_key), ENTITY_PROPS, languages=True)
     fallback_files, fallback = fetch_fallback(run, entity_store, fallback_left)
     skipped = skipped_list(run.state)
-    write_manifest(run.raw, len(items), skipped)
+    write_manifest(run.raw, len(items), skipped, floor_info)
     files = (items_store.files() + links_store.files() + people_store.files() + classes_store.files()
              + entity_store.files() + fallback_files + [MANIFEST_FILE])
-    summary = {"items": len(items), "entities": len(wanted), "people": len(people_dead),
+    summary = {"items": len(items), "floor": (floor_info or {}).get("addedBelowThreshold"), "entities": len(wanted), "people": len(people_dead),
                "humansNotFetched": len(humans_not_fetched), "classes": len(linked["classes"]),
                "superclasses": len(superclasses), "fallback": fallback, "skipped": skipped}
     return files, summary
@@ -414,17 +493,18 @@ def skipped_list(state: dict) -> list[dict]:
                   key=lambda s: (s["stage"], sparql.qid_key(s["qid"]), s["property"]))
 
 
-def manifest(kept_items: int, skipped: list[dict]) -> dict:
+def manifest(kept_items: int, skipped: list[dict], floor: dict | None = None) -> dict:
     """What a reader of the raw files must know: the threshold to apply on read, and what is missing."""
     return {
         "threshold": {"rule": "keep an item when it has a P585 or P580 date and at least `events` sitelinks, or a "
                               "P571 date and at least `inception` sitelinks; the acceptanceCriteriaItems always",
                       "events": sparql.KEEP_SITELINKS["events"], "inception": sparql.KEEP_SITELINKS["inception"],
                       "acceptanceCriteriaItems": sorted(AC_QIDS, key=sparql.qid_key), "keptItems": kept_items},
+        "floor": floor,
         "linksStore": LINKS_STORE,
         "skipped": skipped,
     }
 
 
-def write_manifest(raw: Path, kept_items: int, skipped: list[dict]) -> None:
-    canonical.write(raw / MANIFEST_FILE, manifest(kept_items, skipped))
+def write_manifest(raw: Path, kept_items: int, skipped: list[dict], floor: dict | None = None) -> None:
+    canonical.write(raw / MANIFEST_FILE, manifest(kept_items, skipped, floor))

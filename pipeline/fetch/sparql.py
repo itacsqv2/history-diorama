@@ -40,6 +40,8 @@ INCEPTION_EXTRA = 2
 MAX_ITEMS = 60_000
 KEEP_SITELINKS = {"events": THRESHOLD_N, "inception": THRESHOLD_N + INCEPTION_EXTRA}
 LINKS_BATCH = 200
+# The fixture floor (design 3.5): top FLOOR_K items per region and century, whatever the threshold.
+FLOOR_K = 5
 
 # Instances of these classes are never items: humans (decision B6: people come only through
 # `people_query`) and Wikimedia list articles. The spike excluded both.

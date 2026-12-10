@@ -27,7 +27,7 @@ from urllib.parse import urlencode
 
 from pipeline import canonical
 
-from . import archive, events, wikidata
+from . import archive, events, regions, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
 from .sources import (
     CLIOPATRIA_FILE, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
@@ -168,7 +168,8 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
         ne.append(file_entry(raw, natural_earth_file(layer), url))
 
     wd, lookups = fetch_polity_labels(raw, client, log, state, save)
-    run = events.Run(raw, client, snapshot_date or retrieved, state, save, log)
+    index = regions.RegionIndex(read_geojson(raw / natural_earth_file(regions.ADMIN0_LAYER))["features"])
+    run = events.Run(raw, client, snapshot_date or retrieved, state, save, log, region_index=index)
     event_files, summary = events.fetch_events(run, wikidata.FALLBACK_LIMIT - lookups)
     state["summary"] = {**summary, "polityFallbackLookups": lookups}
     save(state)

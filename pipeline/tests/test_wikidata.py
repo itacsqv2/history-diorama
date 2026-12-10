@@ -587,3 +587,58 @@ def test_a_skipped_item_appears_in_the_manifest_and_the_release_notes(tmp_path, 
     assert summary["skipped"] == manifest["skipped"]
     notes = refresh.release_notes([], {"asset": "a", "bytes": 1, "sha256": "0" * 64, "id": "x"}, summary["skipped"])
     assert "## Skipped queries" in notes and "- Q7 P17 (item-links): " in notes and "(1 in all)" in notes
+
+
+# The fixture floor (design 3.5): top k items per region and century, whatever the threshold.
+
+class LonIndex:
+    """A region lookup by longitude only: west of 0 is "latin-america-caribbean", east is "oceania"."""
+
+    def region_of(self, lon, lat):
+        return "latin-america-caribbean" if lon < 0 else "oceania"
+
+
+def floor_rows():
+    rows = []
+    for n, (lon, year, links) in enumerate([(-70, 1450, 30), (-70, 1460, 3), (-70, 1470, 4), (-70, 1480, 5),
+                                            (-70, 1490, 6), (-70, 1495, 7), (-70, 1550, 2),
+                                            (150, 1450, 2), (150, 1650, 3)], start=1):
+        r = item_row(f"Q{n}", f"{year}-01-01T00:00:00Z", sitelinks=str(links))
+        r["lon"] = str(lon)
+        rows.append(r)
+    return rows
+
+
+def test_the_floor_picks_the_top_k_per_region_and_century(tmp_path):
+    store = BodyStore(tmp_path, "wikidata/events", "items").load()
+    store.add("items:0", "https://query.wikidata.org/sparql", results(floor_rows()))
+    facts = events.item_facts(store)
+    floor = events.region_floor(facts, LonIndex(), k=5)
+    # 14th-century Latin America has six items: the five with the most sitelinks win (Q2, 3 sitelinks, loses).
+    assert floor == {("latin-america-caribbean", 14): ["Q1", "Q6", "Q5", "Q4", "Q3"],
+                     ("latin-america-caribbean", 15): ["Q7"], ("oceania", 14): ["Q8"], ("oceania", 16): ["Q9"]}
+    items, _, _ = events.select_items(facts, LonIndex())
+    # Q1 passes the threshold (30 sitelinks); the others are below N = 18 and are kept by the floor only.
+    assert items == {"Q1", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9"}
+    assert events.scan_items(store)[0] == {"Q1"}  # without a region lookup there is no floor
+
+
+def test_floor_items_below_n_get_their_links_and_the_manifest_records_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1400), sparql.month_index(1700))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    rows = floor_rows()
+    qids = [sparql.qid(r["item"]) for r in rows]
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in qids + ["Q38"]}
+    service = FakeService(rows, claims={q: [claim(q, "P17", "Q38")] for q in qids}, entities=ents)
+    run = events.Run(tmp_path / "raw", service, "2026-12-10", {}, lambda s: None, log=lambda *a: None,
+                     region_index=LonIndex())
+    files, summary = events.fetch_events(run, fallback_left=500)
+    links_q = [r["params"]["query"] for r in service.requests if "?item ?prop ?rank ?value" in r["params"].get("query", "")]
+    asked = set(re.findall(r"wd:(Q\d+)", " ".join(q.split("VALUES ?prop")[0] for q in links_q)))
+    assert asked == {"Q1", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9"}  # Q2 is below N and outside the floor
+    manifest = json.loads((run.raw / events.MANIFEST_FILE).read_text(encoding="utf-8"))
+    floor = manifest["floor"]
+    assert floor["k"] == 5 and floor["items"] == 8 and floor["addedBelowThreshold"] == 7
+    assert floor["addedByRegion"] == {"latin-america-caribbean": 5, "oceania": 2}
+    assert floor["groups"]["oceania:14"] == ["Q8"]
+    assert manifest["threshold"]["keptItems"] == 8 and summary["floor"] == 7

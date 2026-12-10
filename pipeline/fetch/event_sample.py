@@ -42,20 +42,14 @@ AC_CHOSEN: dict[str, tuple[str, str]] = {}
 
 # Links whose target entities the fixtures keep: places, people and agents, related events.
 ENTITY_LINKS = ("P276", "P17", "P710", "P170", "P50", "P84", "P361", "P155", "P156", "P1366")
-RANKS = {"http://wikiba.se/ontology#PreferredRank": 0, "http://wikiba.se/ontology#NormalRank": 1,
-         "http://wikiba.se/ontology#DeprecatedRank": 2}
 
 
-def year_of(time: str) -> int:
-    """The year of an `xsd:dateTime` value as the service writes it (`-0043-03-13T00:00:00Z` is -43)."""
-    return int(time[:time.index("-", 1)])
+year_of = events.year_of
 
 
 def best_coordinate(rows: list[dict]) -> tuple[float, float]:
     """`(lon, lat)`: the item's own coordinate before one through a P276 place, better rank first."""
-    coords = sorted({(r.get("via") is not None, RANKS.get(r["coordRank"], 3), float(r["lon"]), float(r["lat"]))
-                     for r in rows})
-    _, _, lon, lat = coords[0]
+    _, _, lon, lat = min(events.coordinate_key(r) for r in rows)
     return lon, lat
 
 
@@ -151,7 +145,8 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     """Writes the event fixtures into `tmp/wikidata/events/` and returns the cut summary for the lock."""
     ac_qids = sparql.sorted_qids([*AC_ITEMS, *AC_CHOSEN])
     item_files = files_of(lock, raw, "items")
-    kept, _ = events.scan_items(item_files)  # the amended B3 threshold, applied on read like the refresh
+    index = regions.RegionIndex(read_geojson(raw / natural_earth_file(regions.ADMIN0_LAYER))["features"])
+    kept, _ = events.scan_items(item_files, index)  # threshold, AC items and region floor, read as the refresh does
     in_window = set(ac_qids)
     for r in events.store_rows(item_files, "item"):
         if FROM_YEAR <= year_of(r["time"]) <= TO_YEAR and (q := sparql.qid(r["item"])) in kept:
@@ -160,7 +155,6 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     absent = [q for q in ac_qids if q not in items]
     if absent:
         raise FetchError(f"the snapshot has no item rows for the AC items {', '.join(absent)}")
-    index = regions.RegionIndex(read_geojson(raw / natural_earth_file(regions.ADMIN0_LAYER))["features"])
     chosen, per_region = select(items, index, max(n_events, len(ac_qids)), ac_qids)
     keep = set(chosen)
     items = {q: items[q] for q in chosen}
