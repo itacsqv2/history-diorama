@@ -173,22 +173,30 @@ test('the URL is written with replaceState, at most once per 150 ms, during a co
   await page.goto('/#lang=en');
   await mapIdle(page);
   const length = await page.evaluate(() => history.length);
-  // The page records each write's time and when the move ended. The rule is the gap between
-  // consecutive writes, so a loaded machine that stretches the move gets more writes, never closer ones
-  // (issue #75: a write count over a fixed wall-clock window failed under load).
-  const { writes, moveEnd } = await page.evaluate(async () => {
+  // The page records each write's time and the time of the first and last camera move. A loaded machine
+  // stretches the move and so may add writes, never closer ones, so every bound below is measured in the
+  // page, not against a fixed wall-clock window (issue #75).
+  const { writes, moveStart, moveEnd } = await page.evaluate(async () => {
     const w = window as unknown as { __writes: number[]; __map: { jumpTo(o: object): void } };
+    // A write queued while the page opened lands first, so it cannot count against the move.
+    await new Promise((r) => setTimeout(r, 400));
     w.__writes = [];
+    let moveStart = 0;
+    let moveEnd = 0;
     for (let i = 0; i < 60; i++) {
+      moveEnd = performance.now();
+      if (i === 0) moveStart = moveEnd;
       w.__map.jumpTo({ center: [10 + i * 0.05, 45], zoom: 4 });
       await new Promise((r) => setTimeout(r, 20));
     }
-    const moveEnd = performance.now();
     await new Promise((r) => setTimeout(r, 400));
-    return { writes: w.__writes, moveEnd };
+    return { writes: w.__writes, moveStart, moveEnd };
   });
   // Never two writes within 150 ms; 1 ms of slack for timer and clock rounding.
   for (let i = 1; i < writes.length; i++) expect(writes[i] - writes[i - 1]).toBeGreaterThanOrEqual(149);
+  // Each move queues its keys at once, and each write's wait starts at a move after the write before, so
+  // n writes need n - 1 waits between the first and last move. 149 ms keeps the same 1 ms of slack.
+  expect(writes.length).toBeLessThanOrEqual(Math.floor((moveEnd - moveStart) / 149) + 1);
   // A throttle, not a debounce: the URL follows the map while it moves, not only after it stops.
   expect(writes.filter((at) => at < moveEnd).length).toBeGreaterThanOrEqual(2);
   expect(key(await hashOf(page), 'c')).toBe('12.95,45');
