@@ -5,7 +5,7 @@ Stage 1 (`read`) and stage 2 (`dates`) on three inputs:
 - the committed fixtures (`fixtures/raw/wikidata/events/`), real snapshot rows of the AC items;
 - `data/wdqs-rows.json`, real repeated query-service rows of three items (#49), read as a snapshot store;
 - `data/events-dates.json`, synthetic rows with unassigned QIDs (Q900000001 and up) for the rules the
-  fixtures do not exercise: deprecated and preferred ranks, ties, and the −3399 drop.
+  fixtures do not exercise: deprecated and preferred ranks, ties, and the −3399 flag.
 
 Everything runs offline.
 """
@@ -39,7 +39,7 @@ def unit() -> dates.Normalized:
 
 
 def alternatives_of(normalized: dates.Normalized, qid: str) -> dict[str, dict]:
-    return {a["property"]: a for a in normalized.alternatives() if a["id"] == f"wd:{qid}"}
+    return {a["property"]: a for a in normalized.alternatives if a["id"] == f"wd:{qid}"}
 
 
 def drops_of(normalized: dates.Normalized, qid: str) -> list[dict]:
@@ -133,14 +133,20 @@ def test_every_kept_fixture_item_has_a_valid_interval(fixture_items):
             assert dates.FIRST_YEAR <= t.start < t.end, (qid, prop)
 
 
-def test_the_fixtures_hold_no_event_before_the_first_year(fixture_items):
-    """Section 6: the fixtures have no such row; the unit rows below prove the drop."""
-    assert not [d for d in fixture_items.dropped if d["reason"] == dates.BEFORE_FIRST_YEAR]
+def test_the_fixtures_hold_no_date_before_the_first_year(fixture_items):
+    """Section 6: the fixtures have no such row; the unit rows below prove the flag."""
+    assert not [q for q, item in fixture_items.items.items() if item.before_first_year]
+
+
+def test_the_finest_precision_decides_on_real_rows(fixture_items):
+    """Amendment 4 on the fixtures: Q5933's year 1540 beats its earlier century value 901."""
+    assert fixture_items.items["Q5933"].dates["P571"].time == "1540-01-01T00:00:00Z"
+    assert [d["time"] for d in alternatives_of(fixture_items, "Q5933")["P571"]["dropped"]] == ["0901-01-01T00:00:00Z"]
 
 
 def test_stage_two_is_deterministic():
     a, b = dates.normalize(read.read_fixtures()), dates.normalize(read.read_fixtures())
-    assert a.alternatives() == b.alternatives() and a.dropped == b.dropped
+    assert a.alternatives == b.alternatives and a.dropped == b.dropped
     assert {q: i.time(i.event_property()) for q, i in a.items.items()} == \
            {q: i.time(i.event_property()) for q, i in b.items.items()}
 
@@ -173,22 +179,66 @@ def test_the_items_own_preferred_coordinate_wins(unit):
                        {"lon": 5.0, "lat": 5.0, "rank": "PreferredRank", "via": "Q900000101"}]
 
 
-def test_a_millennium_before_the_first_year_is_dropped_and_counted(unit):
-    """Section 6: −3000 at millennium precision starts at −3999, below −3399."""
-    assert "Q900000003" not in unit.items
-    assert drops_of(unit, "Q900000003") == [{"id": "wd:Q900000003", "property": "P571", "reason": "before-first-year"}]
+def test_a_millennium_before_the_first_year_is_flagged(unit):
+    """Section 6: −3000 at millennium precision starts at −3999, below −3399. Stage 2 keeps and flags it;
+    PR 3 drops the event once it knows whether the item is a place."""
+    item = unit.items["Q900000003"]
+    assert item.time("P571").start == -3999 and item.before_first_year == {"P571"}
+    assert drops_of(unit, "Q900000003") == []
 
 
-def test_only_the_date_before_the_first_year_is_dropped(unit):
+def test_only_the_date_before_the_first_year_is_flagged(unit):
     item = unit.items["Q900000004"]
-    assert set(item.dates) == {"P585"} and item.time("P585").start == -3300
-    assert drops_of(unit, "Q900000004") == [{"id": "wd:Q900000004", "property": "P580", "reason": "before-first-year"}]
+    assert set(item.dates) == {"P580", "P585"} and item.before_first_year == {"P580"}
+    assert item.time("P585").start == -3300
+
+
+def test_a_flagged_p585_never_falls_back_to_a_valid_p571(unit):
+    """A non-place item's event stays on P585 even when only P585 is before −3399; PR 3 drops that event."""
+    item = unit.items["Q900000012"]
+    assert item.before_first_year == {"P585"} and item.event_property() == "P585"
+    assert item.time("P571").start == 1450
 
 
 def test_an_item_with_only_deprecated_dates_or_coordinates_is_dropped(unit):
     assert drops_of(unit, "Q900000005") == [{"id": "wd:Q900000005", "reason": "no-date"}]
     assert drops_of(unit, "Q900000006") == [{"id": "wd:Q900000006", "reason": "no-coordinate"}]
     assert "Q900000005" not in unit.items and "Q900000006" not in unit.items
+    # Their dropped values are still listed, with no kept value.
+    assert alternatives_of(unit, "Q900000005")["P585"]["kept"] is None
+    assert alternatives_of(unit, "Q900000006")["P625"]["kept"] is None
+
+
+def test_a_property_with_only_deprecated_values_lists_them_with_no_kept_value(unit):
+    item = unit.items["Q900000016"]
+    assert set(item.dates) == {"P571"}
+    alt = alternatives_of(unit, "Q900000016")["P585"]
+    assert alt["kept"] is None and [d["rank"] for d in alt["dropped"]] == ["DeprecatedRank"]
+
+
+def test_a_finer_later_value_beats_an_earlier_coarse_one(unit):
+    """Amendment 4: century 1401 against day 1450-05-02 keeps 1450-05-02."""
+    assert unit.items["Q900000010"].dates["P571"].time == "1450-05-02T00:00:00Z"
+
+
+def test_the_smallest_lon_then_lat_wins_among_own_normal_coordinates(unit):
+    item = unit.items["Q900000011"]
+    assert (item.coordinate.lon, item.coordinate.lat) == (11.5, 46.5)
+
+
+def test_equal_year_values_break_ties_on_their_text(unit):
+    """1500-01-01 and 1500-06-01 at year precision are both 1500; the smaller text wins."""
+    assert unit.items["Q900000015"].dates["P585"].time == "1500-01-01T00:00:00Z"
+
+
+def test_a_start_time_without_an_end_is_its_own_bucket(unit):
+    assert unit.items["Q900000013"].time("P580").fields() == {"interval": {"start": 1500, "end": 1501},
+                                                               "precisionYears": 1}
+
+
+def test_a_julian_end_time_alone_sets_the_note(unit):
+    fields = unit.items["Q900000014"].time("P580").fields()
+    assert fields["interval"] == {"start": 1500, "end": 1511} and fields["calendarNote"] == "julian"
 
 
 def test_equal_values_break_ties_on_the_calendar_iri(unit):
@@ -214,4 +264,5 @@ def test_a_non_place_item_takes_p585_then_p580_then_p571(unit):
 
 
 def test_the_drop_list_is_in_qid_order(unit):
-    assert [d["id"] for d in unit.dropped] == ["wd:Q900000003", "wd:Q900000004", "wd:Q900000005", "wd:Q900000006"]
+    assert unit.dropped == [{"id": "wd:Q900000005", "reason": "no-date"},
+                            {"id": "wd:Q900000006", "reason": "no-coordinate"}]

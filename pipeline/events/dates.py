@@ -18,10 +18,23 @@ The rows come from `read.Stores`. Dates are query-service values, read with
 3. Prefer Preferred rank.
 4. Take the smallest `(lon, lat)`.
 
-This is #49's `events.coordinate_key` order with deprecated rows removed. Every value the rules drop is
-listed in `alternatives`. An item with no date or no coordinate left is dropped (`no-date`,
-`no-coordinate`). A date whose interval starts before −3399, the first Cliopatria year, is dropped as
-`before-first-year`; an item left with no date property is dropped.
+This is #49's `events.coordinate_key` order with deprecated rows removed.
+
+**Alternatives.** Every value the rules drop is listed as `{id, property, kept, dropped[]}`, coordinates
+under `P625`. A property whose values are all deprecated has `kept: null`. Dropped items list theirs too.
+
+**Dropped items.** An item is dropped for the first of these that applies, in this order, so the report
+counts it once:
+
+1. `no-date`: no P585, P580 or P571 value is left after the date rule.
+2. `no-coordinate`: no coordinate is left after the coordinate rule.
+
+**Before −3399.** This stage keeps every selected date and only flags it: `ItemDates.before_first_year`
+holds each property whose interval starts before −3399, the first Cliopatria year (design 3.5). Whether
+an item is a place is decided only in stage 3 (PR 3 of #50), and that decides which events exist. PR 3
+drops the event and counts it as `before-first-year`: for a non-place item, its single event when the
+selected property (P585, then P580, then P571) is flagged, with no fallback to another property; for a
+place or Cliopatria entity, the `#<property>` event of each flagged property.
 """
 
 from dataclasses import dataclass, field
@@ -40,7 +53,7 @@ COORDINATE_PROPERTY = "P625"
 WIKIBASE = "http://wikiba.se/ontology#"
 PREFERRED, DEPRECATED = f"{WIKIBASE}PreferredRank", f"{WIKIBASE}DeprecatedRank"
 
-BEFORE_FIRST_YEAR, NO_DATE, NO_COORDINATE = "before-first-year", "no-date", "no-coordinate"
+NO_DATE, NO_COORDINATE = "no-date", "no-coordinate"
 
 
 def _local(iri: str) -> str:
@@ -157,47 +170,48 @@ class ItemDates:
     qid: str
     dates: dict[str, DateValue]
     end: DateValue | None
-    coordinate: Coordinate
+    coordinate: Coordinate | None
     dropped_dates: dict[str, list[DateValue]] = field(default_factory=dict)
     dropped_coordinates: list[Coordinate] = field(default_factory=list)
+    # Date properties whose interval starts before FIRST_YEAR. PR 3 drops their events (module docstring).
+    before_first_year: frozenset[str] = frozenset()
 
     def time(self, prop: str) -> EventTime:
         """The event time of one date property. A P580 closes with the P582 end when there is one."""
         return event_time(self.dates[prop], self.end if prop == START_PROPERTY else None)
 
     def event_property(self) -> str:
-        """The property a non-place item's single event takes its time from: P585, then P580, then P571."""
+        """The property a non-place item's single event takes its time from: P585, then P580, then P571.
+
+        It never falls back past a property flagged in `before_first_year`; PR 3 drops that event instead.
+        """
         return next(p for p in DATE_PROPERTIES if p in self.dates)
 
     def alternatives(self) -> list[dict]:
-        """`{id, property, kept, dropped[]}` for every date and the coordinate the rules chose among several."""
-        out = []
-        chosen = [*((p, self.dates[p]) for p in DATE_PROPERTIES if p in self.dates)]
-        if self.end is not None and START_PROPERTY in self.dates:
-            chosen.append((END_PROPERTY, self.end))
-        for prop, kept in chosen:
+        """`{id, property, kept, dropped[]}` for every property with a dropped value; `kept` is None when all were."""
+        wid, out = f"wd:{self.qid}", []
+        for prop in (*DATE_PROPERTIES, END_PROPERTY):
             if dropped := self.dropped_dates.get(prop):
-                out.append({"id": f"wd:{self.qid}", "property": prop, "kept": kept.report(),
+                kept = self.end if prop == END_PROPERTY else self.dates.get(prop)
+                out.append({"id": wid, "property": prop, "kept": kept.report() if kept else None,
                             "dropped": [v.report() for v in dropped]})
         if self.dropped_coordinates:
-            out.append({"id": f"wd:{self.qid}", "property": COORDINATE_PROPERTY, "kept": self.coordinate.report(),
+            out.append({"id": wid, "property": COORDINATE_PROPERTY,
+                        "kept": self.coordinate.report() if self.coordinate else None,
                         "dropped": [c.report() for c in self.dropped_coordinates]})
         return out
 
 
 @dataclass
 class Normalized:
-    """Stage 2's output: kept items in QID order, dropped items and dates, and the alternatives."""
+    """Stage 2's output: kept items in QID order, dropped items (`{id, reason}`), and the alternatives."""
     items: dict[str, ItemDates]
     dropped: list[dict]
-
-    def alternatives(self) -> list[dict]:
-        return [a for item in self.items.values() for a in item.alternatives()]
+    alternatives: list[dict]
 
 
-def normalize_item(qid: str, rows: list[dict], link_rows: list[dict]) -> tuple[ItemDates | None, list[dict]]:
-    """One item's dates and coordinate, and the drop entries (`{id, property?, reason}`) it caused."""
-    wid = f"wd:{qid}"
+def normalize_item(qid: str, rows: list[dict], link_rows: list[dict]) -> tuple[ItemDates, str | None]:
+    """One item's dates and coordinate, and the reason it is dropped (`no-date`, `no-coordinate`) or None."""
     dates, dropped_dates = {}, {}
     for prop in DATE_PROPERTIES:
         values = date_values(rows, prop)
@@ -207,34 +221,30 @@ def normalize_item(qid: str, rows: list[dict], link_rows: list[dict]) -> tuple[I
         if kept is not None:
             dates[prop] = kept
         dropped_dates[prop] = dropped
-    if not dates:
-        return None, [{"id": wid, "reason": NO_DATE}]
-    coordinate, dropped_coordinates = select_coordinate(coordinates(rows))
-    if coordinate is None:
-        return None, [{"id": wid, "reason": NO_COORDINATE}]
     end = None
     if START_PROPERTY in dates:
         end, dropped_dates[END_PROPERTY] = select_date(date_values(link_rows, END_PROPERTY))
+    coordinate, dropped_coordinates = select_coordinate(coordinates(rows))
     item = ItemDates(qid, dates, end, coordinate, dropped_dates, dropped_coordinates)
-    drops = []
-    for prop in list(dates):
-        if item.time(prop).start < FIRST_YEAR:
-            del dates[prop]
-            drops.append({"id": wid, "property": prop, "reason": BEFORE_FIRST_YEAR})
     if not dates:
-        return None, drops
-    return item, drops
+        return item, NO_DATE
+    if coordinate is None:
+        return item, NO_COORDINATE
+    item.before_first_year = frozenset(p for p in dates if item.time(p).start < FIRST_YEAR)
+    return item, None
 
 
 def normalize(stores: Stores) -> Normalized:
     """Stage 2 over every item read in stage 1, in QID order."""
-    items, dropped = {}, []
+    items, dropped, alternatives = {}, [], []
     for qid in sparql.sorted_qids(stores.items):
         try:
-            item, drops = normalize_item(qid, stores.items[qid], stores.links.get(qid, []))
+            item, reason = normalize_item(qid, stores.items[qid], stores.links.get(qid, []))
         except ValueError as e:
             raise ValueError(f"wd:{qid}: {e}") from e
-        dropped.extend(drops)
-        if item is not None:
+        alternatives.extend(item.alternatives())
+        if reason is None:
             items[qid] = item
-    return Normalized(items, dropped)
+        else:
+            dropped.append({"id": f"wd:{qid}", "reason": reason})
+    return Normalized(items, dropped, alternatives)
