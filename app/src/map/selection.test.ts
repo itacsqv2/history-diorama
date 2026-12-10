@@ -5,7 +5,10 @@ import {
   borderKind,
   detailFrom,
   emphasise,
-  filterYearOf,
+  applyOutline,
+  AGG_HIT_PX,
+  NO_MAX_ZOOM,
+  type OutlineMap,
   isSelected,
   outline,
   parseLabelRows,
@@ -17,7 +20,7 @@ import {
   shownArchive,
   type ShownMap,
 } from './selection';
-import { labelFilter, polityLayers, timeFilter } from './style';
+import { AGG_MAX_ZOOM, AGG_OPACITY, labelFilter, polityLayers, timeFilter, timeFilterYear } from './style';
 
 /** Issue #13: selecting a polity. Rows are real fixture rows (`app/public/data/polities/*.labels.json`). */
 
@@ -131,21 +134,34 @@ describe('the detail of a clicked shape', () => {
     }
   });
 
-  it('picks the aggregate outline near the click before the fill under it', () => {
-    const agg = { properties: { n: '(Holy Roman Empire)' } };
-    const fill = { properties: { n: 'Duchy of Milan' } };
-    expect(pickPolity([agg], [fill])).toBe(agg.properties);
-    expect(pickPolity([], [fill])).toBe(fill.properties);
-    expect(pickPolity([], [])).toBeNull();
+  it('prefers the fill under the pointer; the aggregate outline wins only with no fill there, or on a second click (D1)', () => {
+    const agg = { properties: { e: 'wd:Q12548', agg: 1, n: '(Holy Roman Empire)' } };
+    const fill = { properties: { e: 'wd:Q153529', agg: 0, n: 'Duchy of Milan' } };
+    expect(pickPolity([agg], [fill], null)).toBe(fill.properties);
+    expect(pickPolity([agg], [], null)).toBe(agg.properties);
+    expect(pickPolity([], [fill], null)).toBe(fill.properties);
+    expect(pickPolity([], [], null)).toBeNull();
+    // Milan is selected: clicking the outline again reaches the grouping.
+    expect(pickPolity([agg], [fill], { e: 'wd:Q153529', agg: false })).toBe(agg.properties);
+    // Another polity is selected, or the aggregate already is: the fill wins.
+    expect(pickPolity([agg], [fill], { e: 'wd:Q1', agg: false })).toBe(fill.properties);
+    expect(pickPolity([agg], [fill], { e: 'wd:Q12548', agg: true })).toBe(fill.properties);
+  });
+
+  it('gives a finger more room than a mouse to reach a dashed outline', () => {
+    expect(AGG_HIT_PX.mouse).toBe(4);
+    expect(AGG_HIT_PX.touch).toBe(12);
   });
 });
 
 describe('the shown archive', () => {
   it("reads the year from the polity layers' own time filter (style.ts)", () => {
-    expect(filterYearOf(timeFilter(1500, 0))).toBe(1500);
-    expect(filterYearOf(timeFilter(-13, 1))).toBe(-13);
-    expect(filterYearOf(labelFilter(1500))).toBeNull();
-    expect(filterYearOf(undefined)).toBeNull();
+    expect(timeFilterYear(timeFilter(1500, 0))).toBe(1500);
+    expect(timeFilterYear(timeFilter(-13, 1))).toBe(-13);
+    expect(timeFilterYear(labelFilter(1500))).toBeNull();
+    expect(timeFilterYear(['all', ['<=', ['get', 't'], 1500]])).toBeNull();
+    expect(timeFilterYear(['all', ['<=', ['get', 'f'], 1500.5]])).toBeNull();
+    expect(timeFilterYear(undefined)).toBeNull();
   });
 
   function fakeMap(opacity: Record<string, number>, years: Record<string, number>): ShownMap {
@@ -207,12 +223,11 @@ describe('the outline (design 3.6, "Selection")', () => {
     const o = outline('line', null);
     expect(o.color).toEqual(line.paint['line-color']);
     expect(o.width).toEqual(line.paint['line-width']);
-    expect(o.sortKey).toBeUndefined();
   });
 
   it('uses no year: the border layers already filter to the date, so the outline follows the entity through time', () => {
     const o = outline('line', { e: 'wd:Q153529', agg: false });
-    expect(JSON.stringify([o.color, o.width, o.sortKey])).not.toMatch(/"get","[ft]"/);
+    expect(JSON.stringify([o.color, o.width])).not.toMatch(/"get","[ft]"/);
     expect(JSON.stringify(o.color)).toContain(SELECTED_COLOUR);
   });
 
@@ -230,5 +245,93 @@ describe('the outline (design 3.6, "Selection")', () => {
     expect(borderKind('polity-fill@1500')).toBeNull();
     expect(borderKind('polity-label@1500')).toBeNull();
     expect(borderKind('polity-line')).toBeNull();
+  });
+
+  it('draws a selected aggregate at full opacity and at every zoom, and hides other aggregates above AGG_MAX_ZOOM as before', () => {
+    const hre = outline('agg', { e: 'wd:Q12548', agg: true });
+    expect(hre.maxzoom).toBe(NO_MAX_ZOOM);
+    const parsed = createPropertyExpression(hre.opacity, 'paint.line-opacity', latest.paint_line['line-opacity'] as never);
+    if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
+    const at = (e: string, zoom: number) => parsed.value.evaluate({ zoom }, props(e, 1)) as number;
+    expect(at('wd:Q12548', 3)).toBe(1);
+    expect(at('wd:Q12548', 8)).toBe(1);
+    expect(at('wd:Q155599', 3)).toBe(AGG_OPACITY);
+    expect(at('wd:Q155599', 8)).toBe(0);
+    // A member selection, or none, keeps the style's aggregate layer.
+    for (const key of [null, { e: 'wd:Q153529', agg: false }]) {
+      const o = outline('agg', key);
+      expect(o.opacity).toBe(AGG_OPACITY);
+      expect(o.maxzoom).toBe(AGG_MAX_ZOOM);
+    }
+  });
+});
+
+/** A map holding style layers with their paint, as the crossing adds them. */
+function fakeOutlineMap(ids: string[]) {
+  const base = polityLayers({ tiles: '', labels: '', layer: '' }, 1500, 'en', undefined, true);
+  const spec = (id: string) => [...base.below, ...base.above].find((l) => id.startsWith(`${l.id}@`)) as { paint?: Record<string, unknown>; maxzoom?: number };
+  const layers = new Map<string, { paint: Record<string, unknown>; maxzoom?: number }>();
+  const add = (id: string, opacity?: number) => {
+    const s = spec(id);
+    const paint = { ...s.paint };
+    if (opacity !== undefined) paint['line-opacity'] = opacity;
+    layers.set(id, { paint, maxzoom: s.maxzoom });
+  };
+  ids.forEach((id) => add(id));
+  let writes = 0;
+  const map: OutlineMap = {
+    getLayersOrder: () => [...layers.keys()],
+    getLayer: (id) => layers.get(id),
+    getPaintProperty: (id, name) => layers.get(id)?.paint[name],
+    setPaintProperty: (id, name, value) => {
+      writes++;
+      layers.get(id)!.paint[name] = value;
+    },
+    setLayerZoomRange: (id, _min, max) => {
+      writes++;
+      layers.get(id)!.maxzoom = max;
+    },
+  };
+  return { map, layers, add, remove: (id: string) => layers.delete(id), writes: () => writes };
+}
+
+describe('applying the outline to the map', () => {
+  const milan = { e: 'wd:Q153529', agg: false };
+
+  it('outlines a layer the crossing removed and added again under the same ID (review on #13)', () => {
+    const m = fakeOutlineMap(['polity-fill@1500', 'polity-line@1500', 'polity-agg@1500']);
+    applyOutline(m.map, milan);
+    expect(JSON.stringify(m.layers.get('polity-line@1500')!.paint['line-color'])).toContain('wd:Q153529');
+    // The date leaves the era: the archive is pruned. It comes back with the style's own paint.
+    m.remove('polity-line@1500');
+    m.add('polity-line@1500');
+    expect(JSON.stringify(m.layers.get('polity-line@1500')!.paint['line-color'])).not.toContain('wd:Q153529');
+    applyOutline(m.map, milan);
+    expect(JSON.stringify(m.layers.get('polity-line@1500')!.paint['line-color'])).toContain('wd:Q153529');
+  });
+
+  it('writes nothing when every layer is already right, so it can run on every style change', () => {
+    const m = fakeOutlineMap(['polity-line@1500', 'polity-agg@1500', 'polity-line@1000~1']);
+    applyOutline(m.map, null);
+    expect(m.writes()).toBe(0);
+    applyOutline(m.map, milan);
+    const after = m.writes();
+    expect(after).toBeGreaterThan(0);
+    applyOutline(m.map, milan);
+    expect(m.writes()).toBe(after);
+  });
+
+  it('leaves a hidden archive hidden: opacity 0 belongs to the crossing', () => {
+    const m = fakeOutlineMap([]);
+    m.add('polity-agg@1000', 0);
+    m.add('polity-agg@1500', AGG_OPACITY);
+    const hre = { e: 'wd:Q12548', agg: true };
+    applyOutline(m.map, hre);
+    expect(m.layers.get('polity-agg@1000')!.paint['line-opacity']).toBe(0);
+    expect(JSON.stringify(m.layers.get('polity-agg@1500')!.paint['line-opacity'])).toContain('wd:Q12548');
+    expect(m.layers.get('polity-agg@1500')!.maxzoom).toBe(NO_MAX_ZOOM);
+    applyOutline(m.map, null);
+    expect(m.layers.get('polity-agg@1500')!.paint['line-opacity']).toBe(AGG_OPACITY);
+    expect(m.layers.get('polity-agg@1500')!.maxzoom).toBe(AGG_MAX_ZOOM);
   });
 });

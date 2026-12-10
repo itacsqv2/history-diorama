@@ -43,6 +43,8 @@ export interface Selected {
 
 export type Announcement =
   | { kind: 'selected'; name: PolityName }
+  /** The selection followed the date to a row with another name. */
+  | { kind: 'renamed'; name: PolityName }
   | { kind: 'cleared' }
   | { kind: 'gone'; name: PolityName; year: number };
 
@@ -79,7 +81,9 @@ export function reduce(state: PolityState, action: Action): PolityState {
       const s = state.selected;
       // Only the selection the map resolved: a later one replaced it otherwise.
       if (!s || s.e !== action.selected.e || s.agg !== action.selected.agg) return state;
-      return { ...state, selected: action.selected };
+      const n = action.selected.name;
+      const renamed = n.n !== s.name.n || n.nIt !== s.name.nIt;
+      return { ...state, selected: action.selected, announce: renamed ? { kind: 'renamed', name: n } : state.announce };
     }
     case 'clear':
       if (!state.selected && !state.gone) return state;

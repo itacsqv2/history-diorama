@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BUDGET_BYTES, initialScripts, MAP_MARKERS, mapLeaks, measure } from '../../scripts/check-initial-js.mjs';
 
@@ -44,8 +45,10 @@ describe('initial JS budget check', () => {
     ]);
   });
 
-  it('looks for markers the map code still contains', () => {
-    const source = ['app/src/map/style.ts', 'app/src/map/palette.ts'].map((f) => readFileSync(f, 'utf-8')).join('\n');
+  it('looks for markers the map code and MapLibre still contain', () => {
+    const at = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf-8');
+    const source = at('../src/map/style.ts') + at('../src/map/palette.ts');
     for (const marker of MAP_MARKERS.filter((m) => m !== 'maplibregl')) expect(source, marker).toContain(marker);
+    expect(at('../../node_modules/maplibre-gl/dist/maplibre-gl.mjs')).toContain('maplibregl');
   });
 });

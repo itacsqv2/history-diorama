@@ -91,5 +91,7 @@
   "polity.announce.cleared": "Selezione annullata.",
   "polity.gone": "{name} non ha una forma registrata nel {year}, quindi la selezione è stata annullata.",
   "polity.source.line": "{source} {version}, {licence}",
-  "polity.source.raw": "{source} {version}"
+  "polity.source.raw": "{source} {version}",
+  "polity.announce.renamed": "Ora indicato come {name}",
+  "polity.keys": "Invio seleziona l'entità politica al centro della mappa. Esc annulla la selezione."
 }
