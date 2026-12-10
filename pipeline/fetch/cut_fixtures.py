@@ -37,7 +37,7 @@ from pathlib import Path
 import shapely
 from shapely.geometry import mapping, shape
 
-from pipeline import canonical
+from pipeline import atomic, canonical
 
 from . import event_sample, snapshot, wikidata
 from .archive import ArchiveError
@@ -182,7 +182,7 @@ def swap_in(tmp: Path, out: Path) -> None:
         raise FetchError(f"fixtures total {total} bytes, at or over the {MAX_BYTES} byte cap (design 3.5); the old "
                          f"fixtures are unchanged. Lower --events to shrink the event sample. Largest files: {largest}")
     shutil.rmtree(out, ignore_errors=True)
-    tmp.replace(out)
+    atomic.replace(tmp, out)
 
 
 def main(argv: list[str] | None = None) -> int:

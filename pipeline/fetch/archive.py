@@ -12,6 +12,8 @@ import tarfile
 from compression.zstd import ZstdError
 from pathlib import Path, PurePosixPath
 
+from pipeline import atomic
+
 ZSTD_LEVEL = 10
 CHUNK = 1 << 20
 
@@ -33,7 +35,7 @@ def create(root: Path, paths: list[str], dest: Path) -> None:
                 info.uid = info.gid = 0
                 info.uname = info.gname = ""
                 tar.addfile(info, fh)
-    tmp.replace(dest)
+    atomic.replace(tmp, dest)
 
 
 def safe_member_path(name: str) -> PurePosixPath:
@@ -87,4 +89,4 @@ def extract(archive: Path, expected: dict[str, dict], dest: Path) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
     shutil.rmtree(dest, ignore_errors=True)
-    tmp.replace(dest)
+    atomic.replace(tmp, dest)

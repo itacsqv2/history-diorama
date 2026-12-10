@@ -8,7 +8,6 @@ import email.utils
 import hashlib
 import http.client
 import json
-import os
 import re
 import time
 from datetime import UTC, datetime
@@ -16,6 +15,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+from pipeline import atomic
 
 USER_AGENT = "DIORAMA-data-refresh/1.0 (+https://github.com/itacsqv2/history-diorama)"
 DOWNLOAD_TRIES = 3
@@ -104,7 +105,7 @@ def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int 
     if sha256 is not None and digest != sha256:
         part.unlink(missing_ok=True)
         raise FetchError(f"{url}: sha256 {digest} does not match the locked {sha256}; the file was deleted")
-    os.replace(part, dest)
+    atomic.replace(part, dest)
     return {"sha256": digest, "bytes": n}
 
 

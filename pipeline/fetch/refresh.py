@@ -17,7 +17,6 @@ one stops the refresh before the lock is written. Request counts survive `--resu
 
 import argparse
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -25,7 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
-from pipeline import canonical
+from pipeline import atomic, canonical
 
 from . import archive, events, regions, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
@@ -221,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
             value["counts"] = dict(client.counts)
             part = state_path.with_name(state_path.name + ".part")
             write_json(part, value)
-            os.replace(part, state_path)
+            atomic.replace(part, state_path)
 
         entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
                             snapshot_date=args.date)
