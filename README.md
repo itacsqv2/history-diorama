@@ -2,7 +2,7 @@
 
 **Explore the world through time.**
 
-DIORAMA is a public web application that works like a world atlas with a fourth dimension: time. A full-screen map is the main interface and a timeline is always within reach. Move the date and the borders, cities and events on the map change with it. Zoom the map and the detail of what you see changes. Zoom the timeline and the granularity of events changes. The two zooms are independent: moving one never moves the other.
+DIORAMA is a public web application that works like a world atlas with a fourth dimension: time. A full-screen map is the main interface and a timeline is always within reach. Move the date and the borders, cities and events on the map change with it. Zoom the map and the detail of what you see changes. Zoom the timeline and the granularity of events changes. The two zooms are independent: moving one never moves the other. This paragraph describes the finished product; the Status section says what exists today.
 
 > Italiano: [README.it.md](README.it.md)
 
@@ -10,21 +10,23 @@ It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a m
 
 ## Status
 
-DIORAMA is under active development and **is not yet published**. Nothing is deployed and nothing is published.
+DIORAMA is under active development and **is not yet published**. The owner checks builds on protected Vercel previews; none is public.
 
 | Milestone | Scope | State |
 |---|---|---|
 | M0 Discovery | Product spec, design, data research, licence review, feasibility spike | Done and approved |
-| M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | In progress |
-| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | Planned |
+| M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | Done |
+| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | In progress |
 | M3 Meanwhile, around the world | Contemporary events elsewhere, balanced across regions and domains, side-by-side comparison, search | Planned |
 | M4 Enrichment | More datasets, entity pages, sources and media with licences | Planned |
 | M5 Deep time | Cosmology, geology, paleogeography, evolution | Planned |
 | M6 Public release | Accessibility, security, performance, SEO, deployment | Planned |
 
-What exists today: the application shell with a language switch (English and Italian), the always-visible timeline, the shared time model, the data schema, and a reproducible, offline data build from locked snapshots. The map with historical borders is the next step of M1. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
+What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a procedure for a protected Vercel preview. Events on the map are the work of M2 and are not there yet. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
 
 ## The idea
+
+This section describes the finished product. The Status section above says what exists today.
 
 - **A map first.** The map fills most of the screen. Panels are quiet and secondary.
 - **Time as a dimension.** A timeline runs from billions of years ago to today. Borders, polities and events follow the selected date.
@@ -52,11 +54,11 @@ Raw data is published as a versioned, checksummed snapshot (a GitHub release tag
 
 ## How it is built
 
-- A **static site**, with no operating backend. Today it uses React, TypeScript, Vite and D3 scales for the timeline. The map is designed around MapLibre GL JS (globe and flat map) and PMTiles vector tiles, which arrive with the map in M1.
+- A **static site**, with no operating backend. It uses React, TypeScript, Vite, D3 scales for the timeline, and MapLibre GL JS (globe and flat map) with PMTiles vector tiles for the map.
 - A **spatiotemporal engine** independent of the UI, with its own tests: time and area intersection, spatial index, ranking, clustering, density limits, progressive disclosure, caching.
 - A **time model** that does not use JavaScript `Date`: one astronomical year as a float, with stated precision, valid from the Big Bang to today, with BCE/CE and geological units formatted per language.
 - A **repeatable data pipeline** in Python: fetch, normalise, validate, deduplicate, georeference, publish.
-- Hosting can be any static host with low cost. Nothing is deployed yet.
+- Hosting can be any static host with low cost. Nothing is public yet.
 - To try a build on a protected Vercel preview from the owner's PC, see [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md). Hosting stays the owner's decision.
 
 ### Repository layout
@@ -106,4 +108,4 @@ Every change is one issue, one branch and one pull request, reviewed by an indep
 
 ## Licence
 
-The code is released under the [MIT licence](LICENSE). Each dataset keeps its own licence, listed above. A credits view with every source and licence is part of M1 and ships before any public release.
+The code is released under the [MIT licence](LICENSE). Each dataset keeps its own licence, listed above. The credits view in the app lists every source and licence.
