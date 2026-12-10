@@ -217,3 +217,27 @@ Vercel documentation, read on 2026-12-10:
 - [vercel login](https://vercel.com/docs/cli/login), [vercel link](https://vercel.com/docs/cli/link), [vercel pull](https://vercel.com/docs/cli/pull), [vercel project](https://vercel.com/docs/cli/project), [vercel git](https://vercel.com/docs/cli/git), [vercel remove](https://vercel.com/docs/cli/remove), [CLI overview](https://vercel.com/docs/cli).
 - [Limits](https://vercel.com/docs/limits): 100 MB per CLI upload on Hobby, 15,000 files.
 - [.vercelignore](https://vercel.com/docs/deployments/vercel-ignore) and [Build features](https://vercel.com/docs/builds/build-features#ignored-files-and-folders): default ignores, `.vercel/output` with `--prebuilt`.
+
+## To confirm on the first preview
+
+Vercel's docs leave these points open. Run the first preview, tick each box, and write what you saw on its "Result:" line.
+
+- [ ] Whether the first `vercel deploy --prebuilt` (step 4, item 2), which Vercel makes production, accepted the Preview build or refused it.
+
+  Result:
+
+- [ ] Whether `vercel build` copies the `vercel.json` headers into `.vercel/output/config.json`, and in what format (step 3, item 4).
+
+  Result:
+
+- [ ] Whether `vercel build` runs `npm ci` before `npm run build` (step 3, item 3).
+
+  Result:
+
+- [ ] Whether `vercel link --yes` (step 2, item 3) connected the git remote: what **Settings > Git** showed in step 2, item 4, and whether you ran `vercel git disconnect`.
+
+  Result:
+
+- [ ] The real size of `.vercel/output`, as the command in step 3, item 4 prints it.
+
+  Result:
