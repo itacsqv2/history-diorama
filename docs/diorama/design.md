@@ -208,7 +208,7 @@ Nothing is hidden by default. A "reviewed only" filter exists in the layer menu.
 | Prehistoric culture ranges | historical-basemaps | GPL-3.0; author suggests CC BY-NC | Excluded |
 | Later enrichment, certainty tags | OpenHistoricalMap | CC0 (mostly) | M4 spike; Cloudflare blocked automated access from this machine |
 | Events, places, people, IDs, sitelinks, P1343 "described by" | Wikidata | CC0 | Backbone, fetched with SPARQL in M1 to M3 |
-| Earthquakes | NOAA NCEI | public domain | Yes |
+| Earthquakes | NOAA NCEI | public domain (US, NCEI Open Data Policy); terms checked in issue #47 | Yes, cited as NCEI asks |
 | Eruptions | Smithsonian GVP | terms unverified | Blocked until terms are checked |
 | World Heritage inscription (curated signal) | UNESCO WHC list via Wikidata P757/P1435 | CC0 (via Wikidata) | Yes, as a curated-inclusion signal |
 | Ancient places (curated signal) | Pleiades | CC BY 3.0 | M4, as a curated-inclusion signal and gazetteer |
@@ -218,11 +218,24 @@ Nothing is hidden by default. A "reviewed only" filter exists in the layer menu.
 | Species | Paleobiology Database | CC0 | M5 |
 | Geologic time scale | Macrostrat intervals | CC BY 4.0 | Yes; cite the ICS chart, which is all rights reserved |
 | Basemap | Natural Earth | Public domain | Land, lakes and rivers only, no modern borders |
-| City-scale reference (from zoom 10) | OpenStreetMap via a Protomaps extract | ODbL 1.0 | M2, pending section 5 question 1. An ODbL notice and a link to the source extract ship with the derived file |
+| City-scale reference (from zoom 10) | OpenStreetMap via a Protomaps extract | ODbL 1.0 (terms checked in issue #47) | M2. An ODbL notice and a link to the source extract ship with the derived file; only OSM-derived layers ship |
 | Map glyphs | Noto Sans via protomaps basemaps-assets | OFL 1.1 | Planned for M2. M1 draws map labels with the shipped Inter files (3.10) |
 | UI fonts | Cormorant Garamond, Inter (fontsource) | OFL 1.1 | Yes |
 | Media | Wikimedia Commons | per file | Self-hosted thumbnails with per-file licence and author; no hotlinking |
 | Text | Wikipedia | CC BY-SA | Link only, never copied |
+
+**Source terms checked for M2 (issue #47).** Quotes come from the publishers' own pages, read on 2026-12-10.
+
+- **NOAA NCEI Global Significant Earthquake Database.** None of the dataset pages states a licence. The [ISO metadata record G012153](https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.hazards:G012153) says "Access to this dataset is unrestricted.", "Fees: Free online", and under use constraints only "NOAA makes no warranty, expressed or implied, nor does the fact of distribution constitute such a warranty." The public-domain status therefore rests on NCEI's Open Data Policy PD-10-2-02, section 4.a, quoted in 3.2 (issue #5). The [product page](https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes) asks: "Please cite this data/database as" doi:10.7289/V5TD9V7K. The citation DIORAMA ships is the one in 3.2. The HazEL API response carries no terms, and neither do NCEI's privacy page nor NOAA's [disclaimer](https://www.noaa.gov/disclaimer), which covers external links only. The data.gov entry checked in issue #5 lists CC0, but it also lists rights "otherRestrictions" and access level "non-public". The policy, not that entry, is the basis. Decision: NOAA stays in M2 (issue #52), shipped as public domain with the NCEI citation and NOAA's no-warranty note in its `Source` record. DIORAMA never uses NOAA's name or logo to suggest endorsement.
+- **Protomaps daily basemap builds.** The [downloads page](https://docs.protomaps.com/basemaps/downloads) says the basemap is "distributed as an Open Database License Produced Work (OpenStreetMap attribution required)". The [basemaps README](https://github.com/protomaps/basemaps) says "Web maps and native apps that use this Produced Work must visibly attribute © OpenStreetMap". The upstream data, per the repository's LICENSE_DATA.md:
+  - OpenStreetMap: ODbL.
+  - osmdata.openstreetmap.de water and earth polygons: ODbL.
+  - Natural Earth: public domain.
+  - Landcover from Daylight / ESA WorldCover: CC BY 4.0. The [layers page](https://docs.protomaps.com/basemaps/layers) puts it at zoom 0 to 7, so it falls outside a zoom 10 to 15 extract.
+  - Overture: LICENSE_DATA.md only refers to Overture's attribution guidelines, which were not checked here.
+  - POI icons from tangrams/icons: MIT.
+  - Code: BSD-3-Clause. Map design: CC0.
+- **What this means for DIORAMA.** The extract that issue #61 ships keeps only layers built from OpenStreetMap and osmdata. If a layer it needs carries Overture data, #61 stops and asks, because those terms are unchecked. The extract is cut from the ODbL Produced Work, and DIORAMA treats the shipped file conservatively as a Derivative Database under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) section 4.4. It ships as its own file under ODbL with a notice and a link to the source build, and it is never merged into another data file. The map shows "© OpenStreetMap" whenever the layer is visible, and the credits view carries the same notice (section 4.3: "if you Publicly Use a Produced Work, You must include a notice associated with the Produced Work").
 
 Every CC BY source that DIORAMA alters (repaired geometry, simplification, clipping, reprojection) says so in its `Source` record, and the attributions view shows it in the interface language. The record lists the changes in `changes`, an array of codes from a closed list (`SOURCE_CHANGES` in `packages/schema`). The app translates each code with the catalogue key `credits.change.<code>` and ignores a code it does not know.
 
@@ -614,3 +627,4 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 - Third-party software licences (#38): the build writes `third-party-licenses.txt` from the bundle, including the packages MapLibre inlines, and fails on a licence outside the allowlist or a missing licence text; the credits view links to it (3.4, 3.11).
 - Failed borders (#12): the "not loaded" hatch layer, its place under the polity layers and what that costs; failed archives and the notice that names the year of the borders still shown; Retry through a fresh copy of the archive and `Protocol.add`, and why not `setUrl` (3.6).
+- Source terms for M2 (#47): NOAA NCEI earthquakes stay public domain on the basis of NCEI's Open Data Policy, since the dataset pages state no licence; the Protomaps extract keeps OpenStreetMap-derived layers only and ships under ODbL with its own notice (3.4).
