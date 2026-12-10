@@ -2,5 +2,12 @@
   "name": "@diorama/engine",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@diorama/schema": "*",
+    "@diorama/time": "*",
+    "flatbush": "~4.9.0"
+  }
 }
