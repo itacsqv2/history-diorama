@@ -2,7 +2,7 @@
 
 **Esplora il mondo attraverso il tempo.**
 
-DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo con una quarta dimensione: il tempo. Una mappa a tutto schermo è l'interfaccia principale e una timeline è sempre a portata di mano. Sposta la data e confini, città ed eventi sulla mappa cambiano di conseguenza. Fai zoom sulla mappa e cambia il dettaglio di ciò che vedi. Fai zoom sulla timeline e cambia la granularità degli eventi. I due zoom sono indipendenti: muoverne uno non sposta mai l'altro.
+DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo con una quarta dimensione: il tempo. Una mappa a tutto schermo è l'interfaccia principale e una timeline è sempre a portata di mano. Sposta la data e confini, città ed eventi sulla mappa cambiano di conseguenza. Fai zoom sulla mappa e cambia il dettaglio di ciò che vedi. Fai zoom sulla timeline e cambia la granularità degli eventi. I due zoom sono indipendenti: muoverne uno non sposta mai l'altro. Questo paragrafo descrive il prodotto finito; la sezione Stato dice cosa esiste oggi.
 
 > English: [README.md](README.md)
 
