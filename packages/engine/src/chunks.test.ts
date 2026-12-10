@@ -62,7 +62,9 @@ class FakeServer {
   manual = false;
   /** Answer aborted requests anyway, as a server or cache that ignores the abort would. */
   ignoreAbort = false;
-  private held: (() => void)[] = [];
+  /** What a stale HTTP cache serves for a path, unless the request asks for `reload`. */
+  readonly stale = new Map<string, unknown>();
+  private held: { path: string; answer: () => void }[] = [];
 
   readonly files: Map<string, unknown>;
 
@@ -80,9 +82,9 @@ class FakeServer {
       });
       const answer = () => {
         if (this.fail.has(path) || !this.files.has(path)) reject(new Error(`404 ${path}`));
-        else resolve(structuredClone(this.files.get(path)));
+        else resolve(structuredClone(!options?.reload && this.stale.has(path) ? this.stale.get(path) : this.files.get(path)));
       };
-      if (this.manual) this.held.push(answer);
+      if (this.manual) this.held.push({ path, answer });
       else queueMicrotask(answer);
     });
   };
@@ -91,7 +93,14 @@ class FakeServer {
   releaseAll(newestFirst = false): void {
     const held = newestFirst ? [...this.held].reverse() : this.held;
     this.held = [];
-    for (const answer of held) answer();
+    for (const { answer } of held) answer();
+  }
+
+  /** Answers the held requests for one path. */
+  release(path: string): void {
+    const mine = this.held.filter((h) => h.path === path);
+    this.held = this.held.filter((h) => h.path !== path);
+    for (const { answer } of mine) answer();
   }
 
   count(path: string): number {
@@ -223,6 +232,12 @@ describe('chunk contract (schema rejection of bad chunks)', () => {
     ['another schema version', (d: Doc) => void (d.schemaVersion = 2)],
     ['fewer events than the index counts', (d: Doc) => void d.records.pop()],
     ['an ID that is not a string', (d: Doc) => void (d.records[0].id = 42)],
+    ['a bad ID', (d: Doc) => void (d.records[0].id = 'Q42')],
+    ['a zero precision', (d: Doc) => void (d.records[0].precisionYears = 0)],
+    ['minZoom above 24', (d: Doc) => void (d.records[0].minZoom = 25)],
+    ['a negative minZoom', (d: Doc) => void (d.records[0].minZoom = -1)],
+    ['a score above 1', (d: Doc) => void (d.records[0].relevance = { score: 2, signals: {} })],
+    ['an area ref that is not a record ID', (d: Doc) => void (d.records[0].geometry = { type: 'Area', ref: 'Q38' })],
     ['the same ID twice (duplicate-id)', (d: Doc) => void (d.records[1].id = d.records[0].id)],
     ['a bidirectional override in a title (forbidden-character)', (d: Doc) => void (d.records[0].title = { en: 'a\u202Eb' })],
     ['an interval ending before it starts', (d: Doc) => void (d.records[0].interval = { start: 1500, end: 1400 })],
@@ -643,5 +658,59 @@ describe('two over-limit sets in a row (design 3.7, step 3)', () => {
     expect(after.engine.size).toBeGreaterThan(300);
     expect(server.count('events/c1550.json')).toBe(2);
     expect(loader.cachedBytes).toBeLessThanOrEqual(limit);
+  });
+});
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe('index reloads (review R2, R3)', () => {
+  it('skips a second index reload for a load that started before the index was reloaded, and refetches only the chunk', async () => {
+    const old = makeData();
+    const fresh = makeData((start) => (start === 1500 || start === 1550 ? 7 : 6));
+    // The loader already knows the new c1550 entry, but a stale HTTP cache still serves the old c1550.
+    const loaderIndex = old.index.map((c) => (c.key === 'c1550' ? (fresh.index.find((f) => f.key === 'c1550') as EventChunkIndex) : c));
+    const server = new FakeServer(fresh.files);
+    server.stale.set('events/c1550.json', old.files.get('events/c1550.json'));
+    server.manual = true;
+    const loader = new ChunkLoader({ index: loaderIndex, fetchJson: server.fetchJson, limitBytes: 48 * 1024 * 1024 });
+    loader.setFocus(1550, 40);
+
+    server.release('events/c1500.json'); // stale index entry: invalid, so the index is reloaded
+    await tick();
+    server.release(CHUNK_INDEX_PATH);
+    await tick();
+    server.release('events/c1550.json'); // started before the reload: invalid, but the index is already fresh
+    await tick();
+    server.releaseAll();
+    await loader.idle();
+    server.releaseAll();
+    await loader.idle();
+
+    expect(server.count(CHUNK_INDEX_PATH)).toBe(1);
+    expect(server.count('events/c1550.json')).toBe(2);
+    expect(server.reloads).toEqual([CHUNK_INDEX_PATH, 'events/c1500.json', 'events/c1550.json']);
+    expect(loader.view()).toMatchObject({ ready: true, failed: false });
+  });
+
+  it('abortAll aborts the index reload, and a reload answer landing afterwards starts no loads', async () => {
+    const old = makeData();
+    const fresh = makeData((start) => (start === 1500 ? 7 : 6));
+    const server = new FakeServer(fresh.files);
+    server.manual = true;
+    server.ignoreAbort = true;
+    const loader = new ChunkLoader({ index: old.index, fetchJson: server.fetchJson, limitBytes: 48 * 1024 * 1024 });
+    loader.setFocus(1525, 200);
+    server.release('events/c1500.json');
+    await tick();
+    expect(server.calls).toContain(CHUNK_INDEX_PATH);
+    loader.abortAll();
+    expect(server.aborted).toContain(CHUNK_INDEX_PATH);
+    const calls = server.calls.length;
+    server.releaseAll();
+    await tick();
+    await loader.idle();
+    expect(server.calls.length).toBe(calls);
+    // The old index stays: c1500 is not refetched against a new entry.
+    expect(server.count('events/c1500.json')).toBe(1);
   });
 });

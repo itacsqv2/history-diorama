@@ -6,7 +6,15 @@
  * No DOM, no network code of its own and no JS Date (INV-2). The app passes a `fetchJson` that wraps
  * `fetch`; tests pass a fake.
  */
-import { EventChunkIndexSchema, SCHEMA_VERSION, checkRecords, type EventChunkIndex, type HistoricalEvent } from '@diorama/schema';
+import {
+  EventChunkIndexSchema,
+  HistoricalEventSchema,
+  ID_PATTERN,
+  SCHEMA_VERSION,
+  checkRecords,
+  type EventChunkIndex,
+  type HistoricalEvent,
+} from '@diorama/schema';
 import type { Interval, Year } from '@diorama/time';
 import { ChunkCache, EVENT_BYTES, fitRequired, type LoadedChunk } from './cache';
 import { SpatiotemporalEngine, focusWindow } from './engine';
@@ -29,9 +37,9 @@ export class ChunkFormatError extends Error {
 
 // ---------------------------------------------------------------------------------------------------
 // Checks. The app cannot use ajv's runtime compile (`new Function`), which its CSP forbids (design 3.11).
-// The index is checked here against the #48 limits. A chunk gets local presence and type checks on the
-// fields the engine reads, then the schema package's code checks (`checkRecords`): forbidden characters,
-// interval order, coordinate range and non-finite numbers. The pipeline validates every field at build time.
+// The index is checked here against the #48 limits. A chunk gets local presence, type and #48 range checks
+// on the fields the engine reads, then the schema package's code checks (`checkRecords`): forbidden
+// characters, interval order, coordinate range, non-finite numbers and duplicate IDs. The pipeline validates every field at build time.
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isFinite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -39,6 +47,11 @@ const props = EventChunkIndexSchema.properties;
 const KEY = new RegExp(props.key.pattern, 'u');
 const PATH = new RegExp(props.path.pattern, 'u');
 const isNumber = (v: unknown): v is number => typeof v === 'number';
+const ID = new RegExp(ID_PATTERN, 'u');
+const ev = HistoricalEventSchema.properties;
+const PRECISION_ABOVE = ev.precisionYears.exclusiveMinimum;
+const ZOOM = ev.minZoom;
+const SCORE = ev.relevance.properties.score;
 
 /** A bounded interval `{start, end}` with finite numbers and `start < end`. */
 const isBounded = (v: unknown): v is { start: number; end: number } =>
@@ -82,19 +95,24 @@ export function checkChunkIndex(doc: unknown): EventChunkIndex[] {
   return records as EventChunkIndex[];
 }
 
-/** Why an event record lacks a field the engine reads, or has it with the wrong type; or `null`. */
+/** Why a field the engine reads is missing, of the wrong type or outside its #48 range; or `null`. */
 function eventProblem(r: unknown): string | null {
   if (!isObject(r)) return 'not an object';
-  if (typeof r.id !== 'string') return 'id is not a string';
+  if (typeof r.id !== 'string' || !ID.test(r.id)) return 'id is not a record ID';
   const iv = r.interval;
   if (!isObject(iv) || !isNumber(iv.start)) return 'interval start is not a number';
   if (iv.end !== undefined && !isNumber(iv.end)) return 'interval end is not a number';
-  if (!isNumber(r.precisionYears)) return 'precisionYears is not a number';
-  if (!isNumber(r.minZoom)) return 'minZoom is not a number';
-  if (!isObject(r.relevance) || !isNumber(r.relevance.score)) return 'relevance score is not a number';
+  if (!isNumber(r.precisionYears) || !(r.precisionYears > PRECISION_ABOVE)) return `precisionYears is not a number above ${PRECISION_ABOVE}`;
+  if (!isNumber(r.minZoom) || !(r.minZoom >= ZOOM.minimum && r.minZoom <= ZOOM.maximum)) {
+    return `minZoom is not a number from ${ZOOM.minimum} to ${ZOOM.maximum}`;
+  }
+  const score = isObject(r.relevance) ? r.relevance.score : undefined;
+  if (!isNumber(score) || !(score >= SCORE.minimum && score <= SCORE.maximum)) {
+    return `relevance score is not a number from ${SCORE.minimum} to ${SCORE.maximum}`;
+  }
   const g = r.geometry;
   if (!isObject(g)) return 'geometry is missing';
-  if (g.type === 'Area') return typeof g.ref === 'string' ? null : 'area geometry has no ref';
+  if (g.type === 'Area') return typeof g.ref === 'string' && ID.test(g.ref) ? null : 'area geometry ref is not a record ID';
   if (g.type !== 'Point' || !Array.isArray(g.coordinates) || g.coordinates.length !== 2 || !g.coordinates.every(isNumber)) {
     return 'geometry is not a point of two numbers or an area';
   }
@@ -263,6 +281,10 @@ export class ChunkLoader {
   private byKey: ReadonlyMap<string, EventChunkIndex>;
   /** The index reload in progress, shared by every chunk that asks for one meanwhile. */
   private indexReload: Promise<void> | null = null;
+  /** Aborts the index reload in progress; `abortAll` uses it. */
+  private indexController: AbortController | null = null;
+  /** How many times a reloaded index replaced the one before. */
+  private indexGeneration = 0;
   private readonly cache: ChunkCache;
   private readonly loads = new Map<string, Load>();
   private readonly failures = new Map<string, 'fetch' | 'invalid'>();
@@ -326,6 +348,7 @@ export class ChunkLoader {
 
   /** Aborts every load. The loader stays usable. */
   abortAll(): void {
+    this.indexController?.abort();
     const loads = [...this.loads.values()];
     this.loads.clear();
     for (const load of loads) load.controller.abort();
@@ -391,6 +414,7 @@ export class ChunkLoader {
   private load(entry: EventChunkIndex): void {
     const controller = new AbortController();
     const { signal } = controller;
+    const generation = this.indexGeneration;
     const fail = (err: unknown) => {
       if (!signal.aborted) this.failures.set(entry.key, err instanceof ChunkFormatError ? 'invalid' : 'fetch');
     };
@@ -408,7 +432,8 @@ export class ChunkLoader {
         if (!(err instanceof ChunkFormatError)) return fail(err);
       }
       // The chunk breaks its contract: the index may be older than the chunk, or the other way round.
-      await this.reloadIndex(entry.key);
+      // If the index was already reloaded since this load started, only the chunk is fetched again.
+      if (generation === this.indexGeneration) await this.reloadIndex(entry.key);
       const fresh = this.byKey.get(entry.key);
       if (signal.aborted || !fresh) return;
       try {
@@ -431,16 +456,20 @@ export class ChunkLoader {
    * Reloads the index, bypassing the HTTP cache, once for every caller that asks while it runs. A new
    * index replaces the old: cached chunks and failures whose entry changed are dropped, loads of changed
    * chunks other than `caller` are aborted, and the current focus window is planned again. A reload that
-   * fails keeps the old index.
+   * fails, or that `abortAll` aborts, keeps the old index and starts nothing.
    */
   private reloadIndex(caller: string): Promise<void> {
     this.indexReload ??= (async () => {
+      const controller = new AbortController();
+      this.indexController = controller;
       let next: EventChunkIndex[];
       try {
-        next = await loadChunkIndex(this.options.fetchJson, new AbortController().signal, { reload: true });
+        next = await loadChunkIndex(this.options.fetchJson, controller.signal, { reload: true });
       } catch {
         return;
       }
+      if (controller.signal.aborted) return;
+      this.indexGeneration++;
       const old = this.byKey;
       this.index = next;
       this.byKey = new Map(next.map((c) => [c.key, c]));
@@ -460,6 +489,7 @@ export class ChunkLoader {
       this.applyPlan(this.makePlan(focus, empty));
     })().finally(() => {
       this.indexReload = null;
+      this.indexController = null;
     });
     return this.indexReload;
   }
