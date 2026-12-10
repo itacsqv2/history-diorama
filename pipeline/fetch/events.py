@@ -54,7 +54,8 @@ OLD_SHAPE_STAGES = ("item-links", "people", "linked-humans-v2", "people-v2")
 OLD_SHAPE_STORES = OLD_SHAPE_STAGES + ("entities", "fallback", "revisions")
 # Items an acceptance criterion names (design section 4): kept whatever the threshold. The fixture cut
 # also keeps them (`event_sample`).
-# The AC-23, AC-25 and AC-32 items were chosen from the 2026-12-10 snapshot by their properties, which
+# The AC-23, AC-25 and AC-32 items were chosen from the 2026-12-10 snapshot (query shape 3, with `mul`
+# labels) by their properties, which
 # `event_sample.AC_CHECKS` tests again on every cut.
 AC_ITEMS = {
     "Q244952": "AC-6, AC-18: Santa Maria delle Grazie",
@@ -62,8 +63,8 @@ AC_ITEMS = {
     "Q4549898": "AC-26: 1498 Meiō earthquake",
     "Q273348": "AC-23: Italian Wars, P580 1494 and P582 1559",
     "Q12512": "AC-25: St. Peter's Basilica, an apostrophe in the English label",
-    "Q1109101": "AC-32: College of Arms, of the chain languages only an English label",
-    "Q103872": "AC-32: Catanauan, of the chain languages only a Chinese label",
+    "Q4187393": "AC-32: Smaradahana, of the chain languages only an English label",
+    "Q103872": "AC-32: Catanauan, no Italian or English label (mul and Chinese only)",
 }
 AC_QIDS = frozenset(AC_ITEMS)
 ENTITY_PROPS = "labels|descriptions|sitelinks"

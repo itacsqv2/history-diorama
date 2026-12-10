@@ -30,6 +30,6 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 - Retrieved: 2026-12-10
 - Source: https://www.wikidata.org/
 - Attribution: Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.
-- Modified: Test fixture: the items of the fixture Cliopatria rows; labels cut to it, en, fr, es, de, pt, ru, zh, ja, ar unless an item has none of them; re-batched 50 per file, one item per line. A sample of events dated 1400 to 1600 across the ten regions with their links, people, classes and entities; query rows grouped per item; zipped, one item per line.
+- Modified: Test fixture: the items of the fixture Cliopatria rows; labels cut to it, en, mul, fr, es, de, pt, ru, zh, ja, ar unless an item has none of them; re-batched 50 per file, one item per line. A sample of events dated 1400 to 1600 across the ten regions with their links, people, classes and entities; query rows grouped per item; zipped, one item per line.
 - Also from: wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)
 - Files: 13 files under wikidata/

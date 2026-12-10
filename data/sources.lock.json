@@ -2,16 +2,16 @@
   "lockVersion": 1,
   "snapshot": {
     "asset": "diorama-raw-2026-12-10.tar.zst",
-    "bytes": 109572732,
+    "bytes": 109870247,
     "files": [
       {
         "bytes": 2071,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "8f95e8874b164aad9dd6506e75d54e7d79ceb84676b3a236f6bbd8367935c374"
+        "sha256": "ad1da1e35bc126cbc9fffd69bee4a6f588fbfed44a34478508ad76450fd1b268"
       }
     ],
     "id": "diorama-raw-2026-12-10",
-    "sha256": "085ffd9c5eef77a26a582be0207d83f353384a5d1975019fdd4dee371ad011e4",
+    "sha256": "a148758e48efe3aa8703ab20fbcd82d48559076304ecf7e5be955ff2594fd49a",
     "tag": "data-2026-12-10",
     "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-10/diorama-raw-2026-12-10.tar.zst"
   },
@@ -319,24 +319,24 @@
           "sha256": "34336604e2416832e3c09fd9284fce21451c6fbcb00bf181f98f33c4c1b0440b"
         },
         {
-          "bytes": 1459924,
-          "path": "wikidata/events/linked-humans-v2-0001.jsonl",
-          "sha256": "fc15de92661c7d0c1d541e37438c24c6b67423656176600ddee9ad602ac5f70a"
+          "bytes": 2171308,
+          "path": "wikidata/events/linked-humans-v3-0001.jsonl",
+          "sha256": "c011fd9cf323553ae13237355b1b309c13a635f9045324913ab873c304c0b6fd"
         },
         {
-          "bytes": 1847073,
-          "path": "wikidata/events/linked-humans-v2-0002.jsonl",
-          "sha256": "ca9d5d773995511b5cb97b7a25c8f05eb2b2525826d09fca188bd1e8524fd810"
+          "bytes": 2508977,
+          "path": "wikidata/events/linked-humans-v3-0002.jsonl",
+          "sha256": "aec051c73d5f40e250493f0fa3512d4d382cda251b6e2897041fbea6a364d589"
         },
         {
-          "bytes": 3105855,
-          "path": "wikidata/events/linked-humans-v2-0003.jsonl",
-          "sha256": "38b2a984f7a1179499ecb9ac9dac7bae5afcffbcafab851fe179fa87a6e3679e"
+          "bytes": 2699635,
+          "path": "wikidata/events/linked-humans-v3-0003.jsonl",
+          "sha256": "f0f6298b1a46d0360699bdce856a2334b47609f57e7ee9d66635810bec5351aa"
         },
         {
-          "bytes": 16370362,
-          "path": "wikidata/events/people-v2-0001.jsonl",
-          "sha256": "955ade46250446b8d3d9be18773141d9ef104d48c4d80f645e852456c3978782"
+          "bytes": 16373961,
+          "path": "wikidata/events/people-v3-0001.jsonl",
+          "sha256": "ac484a6136120ed984a170809106d22f7e0fabbf416089fbabc788204475fba1"
         },
         {
           "bytes": 4950453,
@@ -349,129 +349,124 @@
           "sha256": "be136b7d575ad912c3da6ea089012a56b1e326440295d4b3e441cf829c61cb7a"
         },
         {
-          "bytes": 46745446,
-          "path": "wikidata/events/entities-0001.jsonl",
-          "sha256": "f48a1eb1a4eba4af422eddb7d825e93c2bd5d749317809d151cd8b341eced4ab"
+          "bytes": 46835277,
+          "path": "wikidata/events/entities-v3-0001.jsonl",
+          "sha256": "2099649915b82c9d3324b60b8e040d80fe55a53f0153780afc48bfe2e7eb7f46"
         },
         {
-          "bytes": 30052031,
-          "path": "wikidata/events/entities-0002.jsonl",
-          "sha256": "c102a295c2306b80925d4f1b37e776e9fcbbaec2dd65566c1667e02a090e3450"
+          "bytes": 30131119,
+          "path": "wikidata/events/entities-v3-0002.jsonl",
+          "sha256": "dcff385c3cd52ede08a567203c122ca1baea654197de9b4d3ce3716258f44ed1"
         },
         {
-          "bytes": 27803945,
-          "path": "wikidata/events/entities-0003.jsonl",
-          "sha256": "b3b6ae94da075b3c49ab70840f8c45a21c06a7047944fa4ee77a03eb072e29cb"
+          "bytes": 27869053,
+          "path": "wikidata/events/entities-v3-0003.jsonl",
+          "sha256": "c20f3e717f224e4d59ea0e71954f235cea5addff6a5c736bccde2ea65a7be45e"
         },
         {
-          "bytes": 26224358,
-          "path": "wikidata/events/entities-0004.jsonl",
-          "sha256": "622f600c5214e5ea66aa84279020b62bc47085ff453687acf86753d538b6eecd"
+          "bytes": 26294872,
+          "path": "wikidata/events/entities-v3-0004.jsonl",
+          "sha256": "982c4036a49bc8d95cdd7829dfbcc89e22370b7a54b93f3d872afde09d33e7d6"
         },
         {
-          "bytes": 20449206,
-          "path": "wikidata/events/entities-0005.jsonl",
-          "sha256": "ff7b171c89e8d1e346eaa1ec979e524e696f52aba8ac9ca7bb604ea305146732"
+          "bytes": 20516493,
+          "path": "wikidata/events/entities-v3-0005.jsonl",
+          "sha256": "6c14740ce7f37bcf6ed2184574b56f13ae7b597c4fd98ad130972ff7df608d68"
         },
         {
-          "bytes": 24395041,
-          "path": "wikidata/events/entities-0006.jsonl",
-          "sha256": "d7514809b0e94594a887f565cfb9ce6d077a116d57c16f10109e62c473c0f99a"
+          "bytes": 24437332,
+          "path": "wikidata/events/entities-v3-0006.jsonl",
+          "sha256": "20f0799245084af9a7ebcde70594c8bfc7a11f82fcf7d1d2c7fdaaba6a6297ab"
         },
         {
-          "bytes": 18995754,
-          "path": "wikidata/events/entities-0007.jsonl",
-          "sha256": "a5e8a9a6fb234b63c4eb0fd82b09165c95bbda74e5cb86e2e72bea2317a3736e"
+          "bytes": 19043909,
+          "path": "wikidata/events/entities-v3-0007.jsonl",
+          "sha256": "a205e8e9f129b7a68f7efc3197c369612db53509eb32e74927dadaae8cadd0c2"
         },
         {
-          "bytes": 19038692,
-          "path": "wikidata/events/entities-0008.jsonl",
-          "sha256": "94dd2c8495ad65d1628bf92e3cb1214145711d4fce584b5ca81859cbb3c752bd"
+          "bytes": 19093814,
+          "path": "wikidata/events/entities-v3-0008.jsonl",
+          "sha256": "4d13af5eb977ade162a205cb1fdfb72bd80eac7342e04cdd9432d50b68f60c1b"
         },
         {
-          "bytes": 19249975,
-          "path": "wikidata/events/entities-0009.jsonl",
-          "sha256": "d5650a8553759acad79f6d8a7bc7a404d3dfd0f963b40d4416e22b5b26c835c2"
+          "bytes": 19302398,
+          "path": "wikidata/events/entities-v3-0009.jsonl",
+          "sha256": "c944e7d774369c4bb859abe39b45f064860e7b718c26ff3dcb5a27daafc73e85"
         },
         {
-          "bytes": 18335146,
-          "path": "wikidata/events/entities-0010.jsonl",
-          "sha256": "421bde58cfa4a161c08012f66abbc0f24c129971e999bc4bab7bcbf297e0ad0a"
+          "bytes": 18394133,
+          "path": "wikidata/events/entities-v3-0010.jsonl",
+          "sha256": "946350d385efe92e705b432a324c6cde211cc1c149983af30092b7f77fd65cce"
         },
         {
-          "bytes": 17192687,
-          "path": "wikidata/events/entities-0011.jsonl",
-          "sha256": "09e296eb53802a5407028f10875e58f196204a8e8e521d227df932d2cfdda68e"
+          "bytes": 17228651,
+          "path": "wikidata/events/entities-v3-0011.jsonl",
+          "sha256": "147c4a147431c2a37d321124a1f3d172f17dae0b36129013d1a5eb3dc74c6f07"
         },
         {
-          "bytes": 15998135,
-          "path": "wikidata/events/entities-0012.jsonl",
-          "sha256": "ce57db4e3e1f9432fe0771cb14c0807bcd1d74b38721081e637437c2d79c3cdb"
+          "bytes": 16050576,
+          "path": "wikidata/events/entities-v3-0012.jsonl",
+          "sha256": "c7a45c46584c1771b32da54d5fe67ee7af6bde7f990208b51c607fa9928531fd"
         },
         {
-          "bytes": 16603413,
-          "path": "wikidata/events/entities-0013.jsonl",
-          "sha256": "792aab0606db06ec352a541dbf32a65b42399781e31391820daa089b9db28024"
+          "bytes": 16641270,
+          "path": "wikidata/events/entities-v3-0013.jsonl",
+          "sha256": "377f8aa1cacee9c7c1c7a8ce580d9e83488c691bc564bb00e267c44abc920e33"
         },
         {
-          "bytes": 15787012,
-          "path": "wikidata/events/entities-0014.jsonl",
-          "sha256": "fccd1a494956041b403adcb411708abc30f0780ff623fbec4adbf1e66ac30ea8"
+          "bytes": 15818369,
+          "path": "wikidata/events/entities-v3-0014.jsonl",
+          "sha256": "e4c7782c3e44c770fd41ba8da1372f7fcad1410594b206c01082207481e8755c"
         },
         {
-          "bytes": 12661364,
-          "path": "wikidata/events/entities-0015.jsonl",
-          "sha256": "8d213a50f62b37691f9a68a648a5b4a1c551c93c459d833b633b0dc1a7fa5b3a"
+          "bytes": 12690124,
+          "path": "wikidata/events/entities-v3-0015.jsonl",
+          "sha256": "d4c0337c56103d8f3963efa591d8450a1640c59348166867b543161ad16cd61e"
         },
         {
-          "bytes": 8768978,
-          "path": "wikidata/events/entities-0016.jsonl",
-          "sha256": "b09499f5d290e70e42d6917d6895eb21ce6b1dabf4c9e3f9780be86209236540"
+          "bytes": 8792682,
+          "path": "wikidata/events/entities-v3-0016.jsonl",
+          "sha256": "dbc506c1a60b14fe4bb0603a71041c4b17acc84e71843b71409fd034aa74e9db"
         },
         {
-          "bytes": 11325461,
-          "path": "wikidata/events/entities-0017.jsonl",
-          "sha256": "772aa0b898471bd41e4ca250ed04ad2cccea29a6f89123da8d4793d6cd07381d"
+          "bytes": 11366104,
+          "path": "wikidata/events/entities-v3-0017.jsonl",
+          "sha256": "a594ae3cab3c9cfd1512566bc4a223bd141d79108af3e05c7d13943b863f1d03"
         },
         {
-          "bytes": 9348593,
-          "path": "wikidata/events/entities-0018.jsonl",
-          "sha256": "70d5f921bd9a577573ab24e0022a3546626cd5db6d5764b3b1c277719f5aaf85"
+          "bytes": 9372394,
+          "path": "wikidata/events/entities-v3-0018.jsonl",
+          "sha256": "35f0851c2808c586b62f217350165f576683f4faca449c7a94a049bb404d094e"
         },
         {
-          "bytes": 7312591,
-          "path": "wikidata/events/entities-0019.jsonl",
-          "sha256": "049b678d44c9bae49747f93f1bbe6817630b90622216a6ca6fb618f779629f2c"
+          "bytes": 7330067,
+          "path": "wikidata/events/entities-v3-0019.jsonl",
+          "sha256": "8da737b29d0fe00cfdca7f26789971698529b77da6e297b36de8ec796c4df00b"
         },
         {
-          "bytes": 100960,
-          "path": "wikidata/events/fallback-0001.jsonl",
-          "sha256": "0fa5c474b08fec11fde500beb0997848aba3ff9f5147971dcef0b7a80e2da94f"
+          "bytes": 66669,
+          "path": "wikidata/events/fallback-v3-0001.jsonl",
+          "sha256": "afc9f4f51694388410956d0f752eb9c4f3b0557cb3649271ca65d28983da35d9"
         },
         {
-          "bytes": 42288,
-          "path": "wikidata/events/revisions-0001.jsonl",
-          "sha256": "f05b9191850e93cc6f07aa988e8f6a028f41321e0c6588723e368f878480b03a"
+          "bytes": 44933,
+          "path": "wikidata/events/revisions-v3-0001.jsonl",
+          "sha256": "a3831f0268732654e3d193bd924517fdc0a17b6e15dbc0dd958385c8a7ee504c"
         },
         {
-          "bytes": 44906,
-          "path": "wikidata/events/revisions-0002.jsonl",
-          "sha256": "71a81adde6de963a615058218872d58c0f74ec2f1f1e13263c85c7f3e7519c3d"
+          "bytes": 20371,
+          "path": "wikidata/events/revisions-v3-0002.jsonl",
+          "sha256": "8d808ca118333638cdfe8170a02bff838a94bf4c0f796dce97b2ae3bd03e0c07"
         },
         {
-          "bytes": 28380,
-          "path": "wikidata/events/revisions-0003.jsonl",
-          "sha256": "a124f993ba6d3a100d699c3232b6f358d8ad9e8c9fa9d1fc7391f18ed007b074"
-        },
-        {
-          "bytes": 10510,
+          "bytes": 6417,
           "path": "wikidata/events/first-revisions.json",
-          "sha256": "2c445036ac8b4c6dc100eef078f578819fd6cb2c3977b7f1b455c380752670b3"
+          "sha256": "ef464ccd82f1f3fda5125a8720bf6fd16592267156afaf9cb31b9de7710938c6"
         },
         {
-          "bytes": 22208,
+          "bytes": 22387,
           "path": "wikidata/events/manifest.json",
-          "sha256": "22f8fc0422989c89f1432d0df2c3970eb704742d5eb9ee6e37fe32df44a9c664"
+          "sha256": "fdc3b42ed5701ae54f88642cc1bfd7fcfc2325ef6577e54db7309129bc0604a6"
         }
       ],
       "id": "src:wikidata",

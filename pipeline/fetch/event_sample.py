@@ -40,7 +40,9 @@ DIR = events.EVENTS_DIR
 # of the snapshot. Its calendar evidence is `fixtures/raw/calendar/` (design 3.5 names the files).
 AC_ITEMS = events.AC_ITEMS
 # The property each chosen AC item was picked for (`check_ac_items`), checked again on every cut.
-AC_CHECKS = {"Q273348": "AC-23", "Q12512": "AC-25", "Q1109101": "AC-32-en", "Q103872": "AC-32-zh"}
+# With `mul` in the chain no kept item falls back to Chinese any more, so the second AC-32 item is one
+# with no Italian or English label at all (AC-32: "an item with no Italian or English label is still shipped").
+AC_CHECKS = {"Q273348": "AC-23", "Q12512": "AC-25", "Q4187393": "AC-32-en", "Q103872": "AC-32-no-it-en"}
 
 # Links whose target entities the fixtures keep: places, people and agents, related events.
 ENTITY_LINKS = ("P276", "P17", "P710", "P170", "P50", "P84", "P361", "P155", "P156", "P1366")
@@ -120,8 +122,8 @@ def check_ac_items(chosen: dict, items: dict, links: dict, entities: dict) -> No
             ok = any("'" in labels.get(lang, "") for lang in ("en", "it"))
         elif ac == "AC-32-en":
             ok = set(labels) & set(wikidata.LABEL_LANGUAGES) == {"en"}
-        elif ac == "AC-32-zh":
-            ok = set(labels) & set(wikidata.LABEL_LANGUAGES) == {"zh"}
+        elif ac == "AC-32-no-it-en":
+            ok = bool(set(labels) & set(wikidata.LABEL_LANGUAGES)) and not {"it", "en"} & set(labels)
         else:
             raise FetchError(f"{q}: unknown AC check {ac}")
         if not ok:
