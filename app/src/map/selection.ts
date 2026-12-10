@@ -397,68 +397,108 @@ export interface RevealMap<P> {
 /** The map canvas size and the pixels the panel covers at its bottom, measured when asked. */
 export type RevealMeasure = () => { width: number; height: number; covered: number };
 
-/** Frame scheduling, `requestAnimationFrame` in the page. */
+/** Frame and timer scheduling: `requestAnimationFrame` and `setTimeout` in the page. */
 export interface Frames {
   request(run: () => void): number;
   cancel(id: number): void;
+  after(ms: number, run: () => void): number;
+  clear(id: number): void;
 }
 
 const animationFrames: Frames = {
   request: (run) => requestAnimationFrame(run),
   cancel: (id) => cancelAnimationFrame(id),
+  after: (ms, run) => window.setTimeout(run, ms),
+  clear: (id) => window.clearTimeout(id),
 };
+
+/**
+ * How long a selection holds Enter without its reveal starting (ms). The reveal starts at the next
+ * commit; a selection that never commits, because something cleared it first, must not hold Enter.
+ */
+export const REVEAL_HOLD_MS = 1000;
+
+export interface RevealOptions {
+  frames?: Frames;
+  /** Whether the map still has the keyboard focus: an Enter that waited runs only then. */
+  focused?: () => boolean;
+}
 
 /**
  * The reveal (#65) and the Enter key that waits for it (#78).
  *
- * A selection holds the reveal from the moment it is made (`hold`). Two frames after the panel it opened
- * is laid out (`reveal`), the camera eases the selected point to the clear centre if it is out of view.
- * The reveal ends when that ease ends, or at once when the camera does not move or jumps. An Enter
- * pressed meanwhile (`afterReveal`) is applied when the reveal ends, so it selects at the clear centre the
- * reader then sees, not at one the camera is about to move. Only a newer selection replaces a reveal;
- * clearing the selection does not stop it. However fast the keys come, the map ends in the same place.
+ * A selection holds the reveal from the moment it is made (`hold`). After the next commit (`committed`)
+ * and two more frames, the panel the selection opened is laid out, and the camera eases the selected
+ * point to the clear centre if it is out of view. The reveal ends when that ease ends (a drag that
+ * interrupts it ends it too), or at once when the camera does not move or jumps. An Enter pressed
+ * meanwhile (`afterReveal`) is applied when the reveal ends, so it selects at the clear centre the reader
+ * then sees, not at one the camera is about to move. It runs only if the map still has the focus.
+ * Only a newer selection replaces a reveal; clearing the selection does not stop it. However fast the
+ * keys come, the map ends in the same place. A link's selection cancels it (`cancel`): the link's camera
+ * wins (AC-12).
  */
-export function revealCamera<P>(map: RevealMap<P>, measure: RevealMeasure, reducedMotion: () => boolean, frames: Frames = animationFrames) {
+export function revealCamera<P>(map: RevealMap<P>, measure: RevealMeasure, reducedMotion: () => boolean, options: RevealOptions = {}) {
+  const frames = options.frames ?? animationFrames;
+  const focused = options.focused ?? (() => true);
   let frame = 0;
+  let timer = 0;
   let count = 0;
   /** The reveal in progress, 0 when none. */
   let current = 0;
+  /** The point of a selection made but not yet committed. */
+  let held: P | null = null;
   let waiting: (() => void) | null = null;
+  const stop = () => {
+    frames.cancel(frame);
+    frames.clear(timer);
+    frame = 0;
+    timer = 0;
+  };
   const end = (id: number) => {
     if (id !== current) return;
     current = 0;
     const run = waiting;
     waiting = null;
-    run?.();
+    if (run && focused()) run();
+  };
+  const reveal = (at: P) => {
+    stop();
+    const id = (current = ++count);
+    frame = frames.request(() => {
+      frame = frames.request(() => {
+        frame = 0;
+        const { width, height, covered } = measure();
+        const offset = revealOffset(map.project(at), width, height, covered);
+        if (offset) {
+          // The zoom is given: on the globe, easeTo otherwise rescales it with the latitude.
+          map.easeTo({ center: at, zoom: map.getZoom(), offset, animate: !reducedMotion() });
+          // An ease the reader interrupts ends here too.
+          if (map.isMoving()) {
+            map.once('moveend', () => end(id));
+            return;
+          }
+        }
+        end(id);
+      });
+    });
   };
   return {
-    /** A selection was made: Enter waits until its reveal ends. A reveal not yet done is dropped. */
-    hold(): void {
-      frames.cancel(frame);
-      frame = 0;
-      current = ++count;
-    },
-    /** The panel the selection opened is on the page: bring `at` into the clear map. */
-    reveal(at: P): void {
-      frames.cancel(frame);
+    /** A selection at `at` was made: Enter waits until its reveal ends. A reveal not yet done is dropped. */
+    hold(at: P): void {
+      stop();
+      held = at;
       const id = (current = ++count);
-      frame = frames.request(() => {
-        frame = frames.request(() => {
-          frame = 0;
-          const { width, height, covered } = measure();
-          const offset = revealOffset(map.project(at), width, height, covered);
-          if (offset) {
-            // The zoom is given: on the globe, easeTo otherwise rescales it with the latitude.
-            map.easeTo({ center: at, zoom: map.getZoom(), offset, animate: !reducedMotion() });
-            // An ease the reader interrupts ends here too.
-            if (map.isMoving()) {
-              map.once('moveend', () => end(id));
-              return;
-            }
-          }
-          end(id);
-        });
+      timer = frames.after(REVEAL_HOLD_MS, () => {
+        timer = 0;
+        held = null;
+        end(id);
       });
+    },
+    /** React committed: the panel a held selection opened is on the page, so reveal its point. */
+    committed(): void {
+      const at = held;
+      held = null;
+      if (at !== null) reveal(at);
     },
     /** Runs `run` now, or when the reveal in progress ends. A later call replaces a waiting one. */
     afterReveal(run: () => void): void {
@@ -469,9 +509,10 @@ export function revealCamera<P>(map: RevealMap<P>, measure: RevealMeasure, reduc
     drop(): void {
       waiting = null;
     },
-    dispose(): void {
-      frames.cancel(frame);
-      frame = 0;
+    /** A link's selection: no reveal moves the camera, and a waiting Enter is dropped. */
+    cancel(): void {
+      stop();
+      held = null;
       current = 0;
       waiting = null;
     },
@@ -541,9 +582,8 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
   const pending = store.state.pending;
   /** Looks up a link's selection in the shown archive; set while the map is live. */
   const restoreNow = useRef<((pending: PendingSelection) => void) | null>(null);
-  /** The point of the selection just made, revealed once the panel it opens is on the page. */
-  const toReveal = useRef<LngLat | null>(null);
-  const revealNow = useRef<((at: LngLat) => void) | null>(null);
+  /** Tells the reveal that React committed; set while the map is live. */
+  const committedNow = useRef<(() => void) | null>(null);
 
   // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
   useEffect(() => {
@@ -567,7 +607,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     };
 
     /**
-     * `reveal` is called after React has committed the selection. Two frames later the panel it opened
+     * The reveal starts after React has committed the selection. Two frames later the panel it opened
      * is laid out and the map has resized to it (MapLibre's resize observer runs after the first frame's
      * layout). The camera then brings the point into the clear map if it is not there. Zoom and date
      * stay (INV-1).
@@ -576,6 +616,8 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       map as unknown as RevealMap<LngLat>,
       () => ({ width: canvas.clientWidth, height: canvas.clientHeight, covered: covered() }),
       reducedMotion,
+      // A waiting Enter must not take the focus back from where the reader moved it.
+      { focused: () => document.activeElement === canvas },
     );
 
     const selectAt = (point: [number, number], via: Via, touch: boolean) => {
@@ -602,8 +644,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
         const detail = detailFrom(props, rows.find((row) => row.id === props.id)?.nIt);
         if (!detail) return;
         lastShown = sigOf(shown);
-        camera.hold();
-        toReveal.current = at;
+        camera.hold(at);
         latest.current.store.select({ e: detail.e, agg: detail.agg, rowId: detail.id, name: detail.name, detail }, via);
       };
       // Without the label points the name stays English, marked as such.
@@ -612,6 +653,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
 
     /** The first archive is shown: select a link's polity, or drop it and say why. */
     const restore = (shown: Shown, pending: PendingSelection) => {
+      camera.cancel(); // the link's camera wins (AC-12)
       const id = ++seq;
       labelRows(map, shown.labels).then(
         (rows) => {
@@ -702,8 +744,9 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
 
     const focusMap = latest.current.store.focusMap;
     focusMap.current = () => canvas.focus();
-    revealNow.current = camera.reveal;
+    committedNow.current = camera.committed;
     restoreNow.current = (p) => {
+      camera.cancel(); // a link names the selection now: the link's camera wins (AC-12)
       const shown = shownArchive(map);
       // Until the archive the date asks for is on screen, `follow` restores it when that one appears.
       if (shown && showsTarget(shown, latest.current.target)) restore(shown, p);
@@ -714,24 +757,24 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     canvas.addEventListener('keydown', onKey);
     return () => {
       seq++; // an answer still on its way belongs to this map and is dropped
-      camera.dispose();
+      camera.cancel();
       map.off('click', onClick);
       map.off('render', onRender);
       map.off('idle', onIdle);
       canvas.removeEventListener('keydown', onKey);
       focusMap.current = null;
       restoreNow.current = null;
-      revealNow.current = null;
+      committedNow.current = null;
     };
   }, [map]);
 
-  // A click, tap or Enter selected a polity: keep it in view once the panel has opened (#65). A link's
-  // selection is not revealed: the link's camera wins.
+  // A click, tap or Enter selected a polity: keep it in view once the panel has opened (#65). After
+  // every commit, not only one that changes the selection: a selection cleared before React rendered
+  // it must still let its reveal start and end, or Enter would wait for it (#78). A link's selection
+  // is not revealed: the link's camera wins.
   useEffect(() => {
-    const r = toReveal.current;
-    toReveal.current = null;
-    if (r) revealNow.current?.(r);
-  }, [sel]);
+    committedNow.current?.();
+  });
 
   // A link pasted into the open page names a polity: look it up now if the archive on screen is the
   // one its date asks for, and again when the date's archive changes.
