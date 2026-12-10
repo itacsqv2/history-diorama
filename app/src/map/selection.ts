@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useI18n } from '../i18n/I18n';
-import type { ExpressionSpecification, FilterSpecification, Map as MapLibreMap, PointLike } from 'maplibre-gl';
+import type { ExpressionSpecification, FilterSpecification, LngLat, Map as MapLibreMap, PointLike } from 'maplibre-gl';
 import { isId, resolveId } from '@diorama/schema';
 import type { ArchiveYear } from './usePolities';
 import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
@@ -10,13 +10,16 @@ import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLIT
  * Selecting a polity (issue #13, design 2 "Selecting", 3.6 "Selection").
  *
  * - A click or tap on the shown archive selects the polity under it. With the map focused, Enter
- *   selects the polity at the centre of the map, and Escape clears the selection.
+ *   selects the polity at the centre of the map the panel leaves clear, and Escape clears the selection.
+ * - The selected point (where the reader clicked, or that centre) stays in view: when the panel opens
+ *   over it, as the phone's bottom sheet does, the map eases it clear without changing zoom or date.
  * - The selection is an entity plus its aggregate flag. Every polity border layer outlines the rows of
  *   that pair, and those layers already show only the rows of the date, so the outline follows the
  *   entity to its shape at each year without any filter of its own.
  * - A click on a fill selects that polity. An aggregate (D1) has no fill: a click near its dashed
  *   outline selects it where no fill is under the pointer, or when the polity under it is already
  *   selected (a second click on the outline).
+ * - An era swap re-applies the outline in its own turn, so the swap frame already draws it (#65).
  * - When the drawn year changes, the panel follows the entity to its row at that year, read from the
  *   era's label points, which hold every row of the era wherever the map looks. When the entity has no
  *   row at that year, the selection is cleared and the reader is told.
@@ -339,6 +342,48 @@ export function applyOutline(map: OutlineMap, key: { e: string; agg: boolean } |
   }
 }
 
+// --- Keeping the selection in view (#65) ------------------------------------------------------------------
+
+/** A box in page pixels, as `getBoundingClientRect` gives it. */
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * How many pixels at the bottom of the map canvas the panel covers. On a phone the bottom sheet
+ * spans the map and covers its lower part. On a wide screen the open panel sits beside the map, which
+ * narrows, and the collapsed one is a handle in a corner: neither spans half the map, so neither counts.
+ */
+export function coveredBelow(canvas: Box, panel: Box | null): number {
+  if (!panel) return 0;
+  const across = Math.min(canvas.right, panel.right) - Math.max(canvas.left, panel.left);
+  if (across < (canvas.right - canvas.left) / 2 || panel.top >= canvas.bottom || panel.bottom <= canvas.top) return 0;
+  return canvas.bottom - Math.max(panel.top, canvas.top);
+}
+
+/** How far inside the clear map (px) the selected point must lie to count as in view. */
+export const REVEAL_MARGIN_PX = 24;
+
+/**
+ * Where the camera puts the selected point `p` (canvas pixels) so the reader sees it, as an `easeTo`
+ * offset from the canvas centre; null when `p` is in view already, so the camera does not move. A point
+ * out of view goes to the centre of the part of the map the panel leaves clear: the same place as
+ * MapLibre's `padding.bottom` equal to `covered`, without leaving that padding on the camera.
+ */
+export function revealOffset(p: { x: number; y: number }, width: number, height: number, covered: number): [number, number] | null {
+  const m = REVEAL_MARGIN_PX;
+  if (p.x >= m && p.x <= width - m && p.y >= m && p.y <= height - covered - m) return null;
+  return [0, covered > 0 ? -covered / 2 : 0];
+}
+
+/** The centre of the part of the map the panel leaves clear, in canvas pixels. */
+export function clearCentre(width: number, height: number, covered: number): [number, number] {
+  return [width / 2, Math.max(0, height - covered) / 2];
+}
+
 // --- The hook ---------------------------------------------------------------------------------------------
 
 /**
@@ -378,11 +423,18 @@ function isTouch(event: unknown): boolean {
   return window.matchMedia('(pointer: coarse)').matches;
 }
 
+/** True when the reader asked for less motion: the camera then jumps instead of easing. */
+function reducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /**
  * Selection on the map: click, tap and keyboard, the outline, and following the date. `t` is the
  * timeline date, named when the selection is cleared because the polity has no shape then.
+ * `afterSwapRef` is set to a function that re-applies the outline; the crossing calls it in the turn of
+ * an era swap (`usePolities`).
  */
-export function usePolitySelection(map: MapLibreMap | null, t: number, target: ArchiveYear | null): void {
+export function usePolitySelection(map: MapLibreMap | null, t: number, target: ArchiveYear | null, afterSwapRef?: RefObject<(() => void) | null>): void {
   const store = usePolityStore();
   const hint = useI18n().t('polity.keys');
   const latest = useRef({ store, t, target });
@@ -395,6 +447,9 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
   const pending = store.state.pending;
   /** Looks up a link's selection in the shown archive; set while the map is live. */
   const restoreNow = useRef<((pending: PendingSelection) => void) | null>(null);
+  /** The point of the selection just made, revealed once the panel it opens is on the page. */
+  const toReveal = useRef<{ at: LngLat; id: number } | null>(null);
+  const revealNow = useRef<((at: LngLat, id: number) => void) | null>(null);
 
   // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
   useEffect(() => {
@@ -410,6 +465,31 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     let seq = 0; // the latest request; an older answer is dropped
     let lastShown = '';
     const sigOf = (s: Shown | null) => (s ? `${s.suffix}:${s.year}` : '-');
+
+    /** The canvas pixels the panel covers at the bottom of the map now. */
+    const covered = () => {
+      const panel = latest.current.store.panel.current;
+      return coveredBelow(canvas.getBoundingClientRect(), panel ? panel.getBoundingClientRect() : null);
+    };
+
+    /**
+     * Called after React has committed the selection. Two frames later the panel it opened is laid
+     * out and the map has resized to it (MapLibre's resize observer runs after the first frame's
+     * layout). The camera then brings `at` into the clear map if it is not there. Zoom and date stay
+     * (INV-1).
+     */
+    let frame = 0;
+    const reveal = (at: LngLat, id: number) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (id !== seq) return;
+          const offset = revealOffset(map.project(at), canvas.clientWidth, canvas.clientHeight, covered());
+          // The zoom is given: on the globe, easeTo otherwise rescales it with the latitude.
+          if (offset) map.easeTo({ center: at, zoom: map.getZoom(), offset, animate: !reducedMotion() });
+        });
+      });
+    };
 
     const selectAt = (point: [number, number], via: Via, touch: boolean) => {
       const shown = shownArchive(map);
@@ -429,11 +509,13 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
         return;
       }
       const id = ++seq;
+      const at = map.unproject(point);
       const finish = (rows: LabelRow[]) => {
         if (id !== seq) return;
         const detail = detailFrom(props, rows.find((row) => row.id === props.id)?.nIt);
         if (!detail) return;
         lastShown = sigOf(shown);
+        toReveal.current = { at, id };
         latest.current.store.select({ e: detail.e, agg: detail.agg, rowId: detail.id, name: detail.name, detail }, via);
       };
       // Without the label points the name stays English, marked as such.
@@ -516,7 +598,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
-        selectAt([canvas.clientWidth / 2, canvas.clientHeight / 2], 'keyboard', false);
+        selectAt(clearCentre(canvas.clientWidth, canvas.clientHeight, covered()), 'keyboard', false);
       } else if (e.key === 'Escape' && latest.current.store.state.selected) {
         e.preventDefault();
         seq++;
@@ -526,6 +608,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
 
     const focusMap = latest.current.store.focusMap;
     focusMap.current = () => canvas.focus();
+    revealNow.current = reveal;
     restoreNow.current = (p) => {
       const shown = shownArchive(map);
       // Until the archive the date asks for is on screen, `follow` restores it when that one appears.
@@ -537,14 +620,24 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     canvas.addEventListener('keydown', onKey);
     return () => {
       seq++; // an answer still on its way belongs to this map and is dropped
+      cancelAnimationFrame(frame);
       map.off('click', onClick);
       map.off('render', onRender);
       map.off('idle', onIdle);
       canvas.removeEventListener('keydown', onKey);
       focusMap.current = null;
       restoreNow.current = null;
+      revealNow.current = null;
     };
   }, [map]);
+
+  // A click, tap or Enter selected a polity: keep it in view once the panel has opened (#65). A link's
+  // selection is not revealed: the link's camera wins.
+  useEffect(() => {
+    const r = toReveal.current;
+    toReveal.current = null;
+    if (r) revealNow.current?.(r.at, r.id);
+  }, [sel]);
 
   // A link pasted into the open page names a polity: look it up now if the archive on screen is the
   // one its date asks for, and again when the date's archive changes.
@@ -559,9 +652,14 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     const key = keyE === null ? null : { e: keyE, agg: keyAgg };
     const apply = () => applyOutline(map as unknown as OutlineMap, key);
     apply();
+    // `styledata` fires after MapLibre has computed the frame's paint, so a swap would draw one frame
+    // with the new archive's own aggregate paint, every aggregate at every zoom. The crossing calls
+    // this in the swap's turn instead.
     map.on('styledata', apply);
+    if (afterSwapRef) afterSwapRef.current = apply;
     return () => {
       map.off('styledata', apply);
+      if (afterSwapRef?.current === apply) afterSwapRef.current = null;
     };
-  }, [map, keyE, keyAgg]);
+  }, [map, keyE, keyAgg, afterSwapRef]);
 }

@@ -1,4 +1,7 @@
 import { createContext, use, useCallback, useLayoutEffect, useMemo, useReducer, useRef, type RefObject } from 'react';
+import type { Lang } from '@diorama/time';
+import { useI18n } from '../../i18n/I18n';
+import { nameIn } from './format';
 
 /**
  * The selected polity (issue #13, design 2 "Selecting", 3.6 "Selection").
@@ -44,7 +47,7 @@ export interface Selected {
 
 export type Announcement =
   | { kind: 'selected'; name: PolityName }
-  /** The selection followed the date to a row with another name. */
+  /** The selection followed the date to a row whose name, in the reader's language, differs. */
   | { kind: 'renamed'; name: PolityName }
   | { kind: 'cleared' }
   | { kind: 'gone'; name: PolityName; year: number }
@@ -75,7 +78,8 @@ export type Via = 'pointer' | 'keyboard';
 
 type Action =
   | { type: 'select'; selected: Selected; via: Via }
-  | { type: 'update'; selected: Selected }
+  /** `lang` is the reader's language: only a change of the name shown in it is announced. */
+  | { type: 'update'; selected: Selected; lang: Lang }
   | { type: 'clear' }
   | { type: 'gone'; year: number }
   | { type: 'drop'; gone: { name: PolityName; year: number } | null }
@@ -99,7 +103,10 @@ export function reduce(state: PolityState, action: Action): PolityState {
       // Only the selection the map resolved: a later one replaced it otherwise.
       if (!s || s.e !== action.selected.e || s.agg !== action.selected.agg) return state;
       const n = action.selected.name;
-      const renamed = n.n !== s.name.n || n.nIt !== s.name.nIt;
+      const now = nameIn(n, action.lang);
+      const was = nameIn(s.name, action.lang);
+      // The text, or its EN marker, changed for this reader.
+      const renamed = now.text !== was.text || now.fallback !== was.fallback;
       return { ...state, selected: action.selected, announce: renamed ? { kind: 'renamed', name: n } : state.announce };
     }
     case 'clear':
@@ -145,6 +152,8 @@ export interface PolityStore {
   link(pending: PendingSelection): void;
   /** Focuses the map canvas; the map sets it once it exists. */
   focusMap: RefObject<(() => void) | null>;
+  /** The panel, a bottom sheet on phones; the shell sets it. The map keeps a selection clear of it. */
+  panel: RefObject<HTMLElement | null>;
 }
 
 export const PolityContext = createContext<PolityStore | null>(null);
@@ -162,15 +171,19 @@ export function usePolityStore(): PolityStore {
 export function usePolityState(onSelect: () => void, pending: PendingSelection | null = null): PolityStore {
   const [state, dispatch] = useReducer(reduce, pending, (p) => ({ ...EMPTY, pending: p }));
   const focusMap = useRef<(() => void) | null>(null);
+  const panel = useRef<HTMLElement | null>(null);
   const opened = useRef(onSelect);
+  const { lang } = useI18n();
+  const langNow = useRef(lang);
   useLayoutEffect(() => {
     opened.current = onSelect;
+    langNow.current = lang;
   });
   const select = useCallback((selected: Selected, via: Via) => {
     dispatch({ type: 'select', selected, via });
     opened.current();
   }, []);
-  const update = useCallback((selected: Selected) => dispatch({ type: 'update', selected }), []);
+  const update = useCallback((selected: Selected) => dispatch({ type: 'update', selected, lang: langNow.current }), []);
   const clear = useCallback(() => dispatch({ type: 'clear' }), []);
   const gone = useCallback((year: number) => dispatch({ type: 'gone', year }), []);
   const drop = useCallback((g: { name: PolityName; year: number } | null) => {
@@ -178,5 +191,5 @@ export function usePolityState(onSelect: () => void, pending: PendingSelection |
     opened.current();
   }, []);
   const link = useCallback((pending: PendingSelection) => dispatch({ type: 'link', pending }), []);
-  return useMemo(() => ({ state, select, update, clear, gone, drop, link, focusMap }), [state, select, update, clear, gone, drop, link]);
+  return useMemo(() => ({ state, select, update, clear, gone, drop, link, focusMap, panel }), [state, select, update, clear, gone, drop, link]);
 }

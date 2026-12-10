@@ -49,7 +49,7 @@ export function Shell() {
           </button>
         </header>
 
-        <aside className={panelOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">
+        <aside ref={polity.panel} className={panelOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">
           <button
             type="button"
             className="panel-handle"

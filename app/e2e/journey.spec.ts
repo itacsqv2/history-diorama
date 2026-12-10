@@ -30,11 +30,18 @@ async function noEnglish(page: Page, lang: 'en' | 'it'): Promise<void> {
   if (lang !== 'it') return;
   await expect(page.locator('html')).toHaveAttribute('lang', 'it');
   // Text the page marks lang="en" (source data such as a dataset title, or a name with no Italian
-  // label) is data, not catalogue text, so it is taken out before the check.
+  // label) is data, not catalogue text, so it is taken out before the check. The marked elements are
+  // hidden while the text is read, so their own text goes, not the first copy of the same words.
+  // The exemption trusts the lang="en" markup: catalogue text wrongly marked so would pass unseen.
   const text = await page.evaluate(() => {
-    let all = document.body.innerText;
-    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('[lang="en"]'))) all = all.replace(el.innerText, '');
-    return all;
+    const marked = Array.from(document.body.querySelectorAll<HTMLElement>('[lang="en"]'));
+    const before = marked.map((el) => el.style.display);
+    for (const el of marked) el.style.display = 'none';
+    try {
+      return document.body.innerText;
+    } finally {
+      marked.forEach((el, i) => (el.style.display = before[i]));
+    }
   });
   expect(ENGLISH_ONLY.length).toBeGreaterThan(50);
   expect(ENGLISH_ONLY.filter((piece) => text.includes(piece))).toEqual([]);
@@ -98,9 +105,18 @@ for (const lang of ['en', 'it'] as const) {
       expect(field).toEqual(labelText(lang));
       await noEnglish(page, lang);
       await shot(page, info, `journey-3-italy-1500-${lang}`);
-      // The panel, open, with the Duchy of Milan selected from the keyboard at the centre of the map.
+      // The panel, open, with the Duchy of Milan selected from the keyboard at the centre of the map the
+      // panel leaves clear (#65): on the phone, the middle of the map above the bottom sheet.
       await page.getByTestId('panel-toggle').click();
       await jump(page, [9.1388, 45.0565], ITALY.zoom); // the Duchy of Milan label point
+      if (info.project.name === 'mobile') {
+        const covered = await page.evaluate(() => {
+          const canvas = (window.__map as unknown as { getCanvas(): HTMLCanvasElement }).getCanvas().getBoundingClientRect();
+          return canvas.bottom - document.querySelector('[data-testid="panel"]')!.getBoundingClientRect().top;
+        });
+        await page.evaluate((dy) => (window.__map as unknown as { panBy(o: [number, number], a: { duration: number }): void }).panBy([0, dy], { duration: 0 }), covered / 2);
+        await mapIdle(page);
+      }
       await page.evaluate(() => (window.__map as unknown as { getCanvas(): HTMLCanvasElement }).getCanvas().focus());
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText(lang === 'it' ? 'Ducato di Milano' : 'Duchy of Milan');
