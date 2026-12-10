@@ -10,19 +10,19 @@ DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo c
 
 ## Stato
 
-DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Nulla è online e nulla è pubblicato.
+DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. L'unico deploy è un'anteprima Vercel protetta che il proprietario usa per le verifiche; non è pubblica.
 
 | Milestone | Contenuto | Stato |
 |---|---|---|
 | M0 Discovery | Specifica di prodotto, progetto, ricerca sui dati, verifica delle licenze, prototipo di fattibilità | Completata e approvata |
-| M1 Fondamenta e confini | Modello del tempo, schema dati, snapshot dei dati bloccati, timeline, confini storici su mappa, crediti, URL condivisibile, italiano e inglese | In corso |
-| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | Pianificata |
+| M1 Fondamenta e confini | Modello del tempo, schema dati, snapshot dei dati bloccati, timeline, confini storici su mappa, crediti, URL condivisibile, italiano e inglese | Completata |
+| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | In corso |
 | M3 Nel frattempo, nel resto del mondo | Eventi contemporanei altrove, bilanciati per regioni e domini, confronto affiancato, ricerca | Pianificata |
 | M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze | Pianificata |
 | M5 Tempo profondo | Cosmologia, geologia, paleogeografia, evoluzione | Pianificata |
 | M6 Pubblicazione | Accessibilità, sicurezza, prestazioni, SEO, deployment | Pianificata |
 
-Cosa esiste oggi: il guscio dell'applicazione con selettore di lingua (inglese e italiano), la timeline sempre visibile, il modello del tempo condiviso, lo schema dei dati e una build dei dati riproducibile e offline a partire da snapshot bloccati. La mappa con i confini storici è il prossimo passo di M1. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
+Cosa esiste oggi: la timeline sempre visibile; i confini storici su globo o mappa piana, che cambiano con la data scelta; una vista crediti con tutte le fonti e le licenze; un URL condivisibile che ripristina data e vista; inglese e italiano; il modello del tempo e lo schema dei dati condivisi; una build riproducibile e offline dei dati completi a partire da snapshot bloccati; una procedura per un'anteprima Vercel protetta. Gli eventi sulla mappa sono il lavoro di M2 e non ci sono ancora. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
 
 ## L'idea
 
@@ -52,11 +52,11 @@ I dati grezzi sono pubblicati come snapshot versionato e con checksum (una relea
 
 ## Come è costruito
 
-- Un **sito statico**, senza backend operativo. Oggi usa React, TypeScript, Vite e scale D3 per la timeline. La mappa è progettata attorno a MapLibre GL JS (globo e mappa piana) e ai tile vettoriali PMTiles, che arrivano con la mappa in M1.
+- Un **sito statico**, senza backend operativo. Usa React, TypeScript, Vite, scale D3 per la timeline e, per la mappa, MapLibre GL JS (globo e mappa piana) con tile vettoriali PMTiles.
 - Un **motore spazio-temporale** indipendente dall'interfaccia e con test propri: intersezione di tempo e area, indice spaziale, ranking, clustering, limiti di densità, dettaglio progressivo, cache.
 - Un **modello del tempo** che non usa `Date` di JavaScript: un anno astronomico come numero in virgola mobile, con precisione dichiarata, valido dal Big Bang a oggi, con formattazione a.C./d.C. e geologica per lingua.
 - Una **pipeline dati ripetibile** in Python: acquisizione, normalizzazione, validazione, deduplicazione, georeferenziazione, pubblicazione.
-- Per l'hosting basta un host statico a basso costo. Per ora non è pubblicato nulla.
+- Per l'hosting basta un host statico a basso costo. Per ora non c'è nulla di pubblico.
 - Per provare una build su un'anteprima Vercel protetta dal PC del proprietario, vedi [`docs/DEPLOY-PREVIEW.it.md`](docs/DEPLOY-PREVIEW.it.md) (il riferimento resta la versione inglese, [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md)). L'hosting resta una decisione del proprietario.
 
 ### Struttura del repository
@@ -106,4 +106,4 @@ Ogni modifica è una issue, un branch e una pull request, rivista da un agente i
 
 ## Licenza
 
-Il codice è rilasciato con [licenza MIT](LICENSE). Ogni dataset mantiene la propria licenza, elencata sopra. Una vista crediti con tutte le fonti e le licenze fa parte di M1 e sarà presente prima di qualsiasi pubblicazione.
+Il codice è rilasciato con [licenza MIT](LICENSE). Ogni dataset mantiene la propria licenza, elencata sopra. La vista crediti nell'app elenca tutte le fonti e le licenze.
