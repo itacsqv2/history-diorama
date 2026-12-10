@@ -1,6 +1,7 @@
 import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { loadSources } from '../credits/entries';
 import { useI18n } from '../i18n/I18n';
+import type { Projection } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import type { MapViewProps } from './MapView';
 
@@ -147,7 +148,7 @@ function NoWebGL() {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view }: { view: TimeView }) {
+export function MapArea({ view, projection }: { view: TimeView; projection: Projection }) {
   const { lang, t } = useI18n();
   const [webgl] = useState(hasWebGL2);
   const [load, retry] = useMapChunk(webgl);
@@ -168,7 +169,7 @@ export function MapArea({ view }: { view: TimeView }) {
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} />
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} />
         </MapBoundary>
       )}
       <Legend />

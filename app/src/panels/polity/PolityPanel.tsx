@@ -147,7 +147,7 @@ function Facts({ detail }: { detail: PolityDetail }) {
 export function PolityDetails() {
   const { lang, t } = useI18n();
   const { state, clear, focusMap } = usePolityStore();
-  const { selected, gone, focusRequest } = state;
+  const { selected, gone, unresolved, focusRequest } = state;
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const goneRef = useRef<HTMLParagraphElement>(null);
@@ -162,7 +162,7 @@ export function PolityDetails() {
     if (gone && focusInside.current) goneRef.current?.focus();
   }, [gone]);
 
-  if (!selected && !gone) return null;
+  if (!selected && !gone && unresolved === null) return null;
 
   const clearAndReturn = () => {
     clear();
@@ -201,10 +201,14 @@ export function PolityDetails() {
             {t('polity.clear')}
           </button>
         </>
+      ) : gone ? (
+        <p className="polity-gone" ref={goneRef} tabIndex={-1} data-testid="polity-gone">
+          <WithName k="polity.gone" name={gone.name} vars={{ year: yearLabel(gone.year, lang) }} />
+        </p>
       ) : (
-        gone && (
-          <p className="polity-gone" ref={goneRef} tabIndex={-1} data-testid="polity-gone">
-            <WithName k="polity.gone" name={gone.name} vars={{ year: yearLabel(gone.year, lang) }} />
+        unresolved !== null && (
+          <p className="polity-gone" data-testid="polity-unresolved">
+            {fill(t, 'polity.unresolved', { id: <code>{unresolved}</code> })}
           </p>
         )
       )}
@@ -216,6 +220,7 @@ function announcement(a: Announcement, lang: Lang): { k: MessageKey; name?: Poli
   if (a.kind === 'selected') return { k: 'polity.announce.selected', name: a.name };
   if (a.kind === 'renamed') return { k: 'polity.announce.renamed', name: a.name };
   if (a.kind === 'gone') return { k: 'polity.gone', name: a.name, vars: { year: yearLabel(a.year, lang) } };
+  if (a.kind === 'unresolved') return { k: 'polity.unresolved', vars: { id: a.e } };
   return { k: 'polity.announce.cleared' };
 }
 
@@ -240,7 +245,7 @@ export function PolityAnnouncer() {
   const said = announce && ready === announce ? announcement(announce, lang) : null;
   return (
     <div className="visually-hidden" role="status" aria-live="polite" data-testid="polity-announcer">
-      {said && (said.name ? <WithName k={said.k} name={said.name} vars={said.vars} /> : t(said.k))}
+      {said && (said.name ? <WithName k={said.k} name={said.name} vars={said.vars} /> : t(said.k, said.vars))}
     </div>
   );
 }

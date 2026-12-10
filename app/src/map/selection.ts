@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useI18n } from '../i18n/I18n';
 import type { ExpressionSpecification, FilterSpecification, Map as MapLibreMap, PointLike } from 'maplibre-gl';
-import { usePolityStore, type PolityDetail, type Via } from '../panels/polity/store';
+import { resolveId } from '@diorama/schema';
+import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
 
 /**
@@ -114,6 +115,36 @@ export function rowAt(rows: readonly LabelRow[], e: string, agg: boolean, year: 
     if (!best || r.a > best.a) best = r;
   }
   return best;
+}
+
+// --- A link's selection (#15) ---------------------------------------------------------------------------
+
+/**
+ * Merged Wikidata IDs and their targets (design 3.3, AC-21). The pipeline does not publish a redirect
+ * map yet, so this is empty and every entity resolves to itself; when it does, the map loads it here.
+ */
+export const REDIRECTS: Readonly<Record<string, string>> = {};
+
+export type Restored =
+  | { kind: 'found'; e: string; row: LabelRow }
+  /** The entity is in the era's data, with no row at the year. */
+  | { kind: 'absent'; name: PolityName }
+  /** Neither the entity nor its redirect target is in the era's data. */
+  | { kind: 'unresolved' };
+
+/**
+ * Finds a link's selection in the shown era's label rows at `year`, following the redirect map from a
+ * merged ID to its target. The date the map draws wins over the year in the link, as it does for a
+ * live selection, which follows the date.
+ */
+export function restoreSelection(key: PendingSelection, rows: readonly LabelRow[], year: number, redirects: Readonly<Record<string, string>> = REDIRECTS): Restored {
+  const known = (id: string) => rows.some((r) => r.e === id && r.agg === key.agg);
+  const e = resolveId(key.e, redirects, known);
+  if (e === null) return { kind: 'unresolved' };
+  const row = rowAt(rows, e, key.agg, year);
+  if (row) return { kind: 'found', e, row };
+  const any = rows.find((r) => r.e === e && r.agg === key.agg)!;
+  return { kind: 'absent', name: { n: any.n, nIt: any.nIt } };
 }
 
 /** A tile feature's properties as a detail, or null when a field the panel needs is missing. */
@@ -388,9 +419,34 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
       labelRows(map, shown.labels).then(finish, () => finish([]));
     };
 
+    /** The first archive is shown: select a link's polity, or drop it and say why. */
+    const restore = (shown: Shown, pending: PendingSelection) => {
+      const id = ++seq;
+      labelRows(map, shown.labels).then(
+        (rows) => {
+          if (id !== seq) return;
+          const { store: now, t: date } = latest.current;
+          if (now.state.pending !== pending) return;
+          const found = restoreSelection(pending, rows, shown.year);
+          if (found.kind === 'unresolved') return now.drop(null);
+          if (found.kind === 'absent') return now.drop({ name: found.name, year: Math.floor(date) });
+          const { row } = found;
+          const detail = tileDetail(map, shown, row.id, row.nIt);
+          now.select({ e: found.e, agg: pending.agg, rowId: row.id, name: { n: row.n, nIt: row.nIt }, detail }, 'pointer');
+        },
+        // Without the label points the link's selection cannot be checked: it waits for the next archive.
+        (error: unknown) => console.error('DIORAMA: the label points could not be read for the selection', error),
+      );
+    };
+
     /** The drawn year changed: follow the entity to its row then, or clear it. */
     const follow = (shown: Shown | null) => {
       const { store: s } = latest.current;
+      const pending = s.state.pending;
+      if (pending) {
+        if (shown) restore(shown, pending);
+        return;
+      }
       const current = s.state.selected;
       if (!current) return;
       const id = ++seq;

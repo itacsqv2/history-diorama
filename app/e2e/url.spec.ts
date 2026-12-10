@@ -1,0 +1,276 @@
+import { expect, test, type Page } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+import { camera, jump, mapIdle, pageErrors, politiesAt, setDate, shot } from './map-helpers';
+
+/**
+ * Issue #15: the URL hash holds the whole view (design 3.8), a link restores it field by field (AC-12),
+ * the map and the timeline never move each other (AC-1, AC-2, INV-1), switching language keeps the view
+ * (AC-33), and the globe/flat toggle and full screen work from the keyboard. Desktop and mobile.
+ */
+
+test.beforeEach(({ page: _page }, info) => {
+  test.skip(info.project.name === 'desktop-gpu', 'URL state is proven on desktop and mobile; desktop-gpu runs the budgets');
+});
+
+const ITALY: { center: [number, number]; zoom: number } = { center: [10.25, 45.25], zoom: 5.6 };
+/** Longer than the writer's 150 ms interval, so a write that was due has happened. */
+const SETTLE_MS = 400;
+
+type MapHandle = { getProjection(): { type: string } | undefined };
+
+const hashOf = (page: Page) => page.evaluate(() => window.location.hash);
+const key = (hash: string, k: string) => new URLSearchParams(hash.slice(1)).get(k);
+const projection = (page: Page) => page.evaluate(() => (window.__map as unknown as MapHandle).getProjection()?.type ?? 'globe');
+
+/** Presses Tab until `testId` has focus, as a keyboard reader reaches it. */
+async function tabTo(page: Page, testId: string): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    if (await page.evaluate((id) => document.activeElement?.getAttribute('data-testid') === id, testId)) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`Tab never reached ${testId}`);
+}
+
+test('a link restores date, window, centre, zoom, projection, language and selection (AC-12)', async ({ page }, info) => {
+  const errors = pageErrors(page);
+  await page.goto('/#t=1500&s=50&c=10.25,45.25&z=5.6&p=flat&lang=it&sel=wd:Q153529,1500');
+  await mapIdle(page);
+  await politiesAt(page, 1500);
+  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(it['timeline.res.decades']);
+  const cam = await camera(page);
+  expect(Math.abs(cam.lng - 10.25)).toBeLessThan(1e-6);
+  expect(Math.abs(cam.lat - 45.25)).toBeLessThan(1e-6);
+  expect(Math.abs(cam.zoom - 5.6)).toBeLessThan(1e-6);
+  expect(await projection(page)).toBe('mercator');
+  await expect(page.getByTestId('projection-flat')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'it');
+  await expect(page.getByTestId('polity-name-text')).toHaveText('Ducato di Milano');
+  await page.waitForTimeout(SETTLE_MS);
+  // The restored selection stays in the link.
+  expect(key(await hashOf(page), 'sel')).toBe('wd:Q153529,1500');
+  await shot(page, info, 'url-restore-it');
+  expect(errors).toEqual([]);
+});
+
+test('a link restores an aggregate selection apart from its member row', async ({ page }) => {
+  await page.goto('/#t=1500&c=10.25,47&z=4&lang=en&sel=wd:Q12548,1500,agg');
+  await mapIdle(page);
+  await expect(page.getByTestId('polity-aggregate')).toBeVisible();
+  await expect(page.getByTestId('polity-name-text')).toHaveText('(Holy Roman Empire)');
+});
+
+test('each invalid field falls back to its own default and the valid ones stay (AC-12)', async ({ page }, info) => {
+  await page.goto('/#t=abc&s=50&c=999,0&z=5&p=bogus&sel=nope&lang=en');
+  await mapIdle(page);
+  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.decades']);
+  const cam = await camera(page);
+  expect(Math.abs(cam.lng - 20)).toBeLessThan(1e-6); // WORLD_CENTER
+  expect(Math.abs(cam.lat - 30)).toBeLessThan(1e-6);
+  expect(Math.abs(cam.zoom - 5)).toBeLessThan(1e-6);
+  expect(await projection(page)).toBe('globe');
+  await expect(page.getByTestId('projection-globe')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('polity')).toHaveCount(0);
+  await page.waitForTimeout(SETTLE_MS);
+  // A malformed selection is removed; the other keys keep the reader's text until they change.
+  const hash = await hashOf(page);
+  expect(key(hash, 'sel')).toBeNull();
+  expect(key(hash, 't')).toBe('abc');
+  await shot(page, info, 'url-invalid-en');
+});
+
+for (const lang of ['en', 'it'] as const) {
+  test(`a selection the data cannot resolve is dropped with a notice (${lang})`, async ({ page }, info) => {
+    const c = lang === 'en' ? en : it;
+    await page.goto(`/#t=1500&lang=${lang}&sel=wd:Q999999999,1500`);
+    await mapIdle(page);
+    await politiesAt(page, 1500);
+    const note = page.getByTestId('polity-unresolved');
+    await expect(note).toHaveText(c['polity.unresolved'].replace('{id}', 'wd:Q999999999'));
+    await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await page.waitForTimeout(SETTLE_MS);
+    expect(key(await hashOf(page), 'sel')).toBeNull();
+    await shot(page, info, `url-unresolved-${lang}`);
+  });
+}
+
+test('panning and zooming the map never change the date, window or resolution (AC-1, INV-1)', async ({ page }, info) => {
+  await page.goto('/#t=1500&s=200&lang=en');
+  await mapIdle(page);
+  const before = {
+    date: await page.getByTestId('timeline-date').textContent(),
+    res: await page.getByTestId('timeline-resolution').textContent(),
+    now: await page.getByTestId('timeline-axis').getAttribute('aria-valuenow'),
+  };
+  const box = (await page.getByTestId('map-canvas').boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 3;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(x - 12 * i, y + 6 * i);
+  await page.mouse.up();
+  await jump(page, ITALY.center, ITALY.zoom);
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -300);
+  await mapIdle(page);
+  await page.waitForTimeout(SETTLE_MS);
+
+  expect(await page.getByTestId('timeline-date').textContent()).toBe(before.date);
+  expect(await page.getByTestId('timeline-resolution').textContent()).toBe(before.res);
+  expect(await page.getByTestId('timeline-axis').getAttribute('aria-valuenow')).toBe(before.now);
+  const hash = await hashOf(page);
+  expect([key(hash, 't'), key(hash, 's')]).toEqual(['1500', '200']);
+  // The camera went to the hash.
+  const cam = await camera(page);
+  const [lng, lat] = key(hash, 'c')!.split(',').map(Number);
+  expect(Math.abs(lng - cam.lng)).toBeLessThanOrEqual(5e-6);
+  expect(Math.abs(lat - cam.lat)).toBeLessThanOrEqual(5e-6);
+  expect(Math.abs(Number(key(hash, 'z')) - cam.zoom)).toBeLessThanOrEqual(5e-4);
+  await shot(page, info, 'url-pan-zoom');
+});
+
+test('changing the date or window never moves the map or its URL keys (AC-2, INV-1)', async ({ page }) => {
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  await jump(page, ITALY.center, ITALY.zoom);
+  await page.waitForTimeout(SETTLE_MS);
+  const before = await camera(page);
+  const hashBefore = await hashOf(page);
+  await setDate(page, '1450');
+  await politiesAt(page, 1450);
+  await page.getByTestId('timeline-axis').focus();
+  await page.keyboard.press('-');
+  await page.keyboard.press('ArrowRight');
+  await mapIdle(page);
+  await page.waitForTimeout(SETTLE_MS);
+  const after = await camera(page);
+  expect(Math.abs(after.lng - before.lng)).toBeLessThan(1e-6);
+  expect(Math.abs(after.lat - before.lat)).toBeLessThan(1e-6);
+  expect(Math.abs(after.zoom - before.zoom)).toBeLessThan(1e-6);
+  const hash = await hashOf(page);
+  expect([key(hash, 'c'), key(hash, 'z')]).toEqual([key(hashBefore, 'c'), key(hashBefore, 'z')]);
+  expect(key(hash, 't')).not.toBe(key(hashBefore, 't'));
+});
+
+test('the URL is written with replaceState, at most once per 150 ms, during a continuous move', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __writes: number[] };
+    w.__writes = [];
+    const replace = history.replaceState.bind(history);
+    history.replaceState = (...args: Parameters<History['replaceState']>) => {
+      w.__writes.push(performance.now());
+      replace(...args);
+    };
+  });
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  const length = await page.evaluate(() => history.length);
+  const writes = await page.evaluate(async () => {
+    const w = window as unknown as { __writes: number[]; __map: { jumpTo(o: object): void } };
+    w.__writes = [];
+    for (let i = 0; i < 60; i++) {
+      w.__map.jumpTo({ center: [10 + i * 0.05, 45], zoom: 4 });
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    return w.__writes;
+  });
+  expect(writes.length).toBeGreaterThanOrEqual(4);
+  expect(writes.length).toBeLessThanOrEqual(Math.ceil((60 * 20 + 400) / 150));
+  for (let i = 1; i < writes.length; i++) expect(writes[i] - writes[i - 1]).toBeGreaterThanOrEqual(149);
+  expect(key(await hashOf(page), 'c')).toBe('12.95,45');
+  expect(await page.evaluate(() => history.length)).toBe(length);
+});
+
+test('a URL made by moving around opens on the same view (round trip)', async ({ page, context }) => {
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  await jump(page, ITALY.center, ITALY.zoom);
+  await setDate(page, '1525');
+  await page.getByTestId('projection-flat').click();
+  await politiesAt(page, 1525);
+  await page.waitForTimeout(SETTLE_MS);
+  const url = page.url();
+  const hash = await hashOf(page);
+  expect(key(hash, 'p')).toBe('flat');
+
+  const other = await context.newPage();
+  await other.goto(url);
+  await mapIdle(other);
+  await expect(other.getByTestId('timeline-date')).toHaveText('1525');
+  expect(await projection(other)).toBe('mercator');
+  const a = await camera(page);
+  const b = await camera(other);
+  expect(Math.abs(a.lng - b.lng)).toBeLessThanOrEqual(5e-6);
+  expect(Math.abs(a.lat - b.lat)).toBeLessThanOrEqual(5e-6);
+  expect(Math.abs(a.zoom - b.zoom)).toBeLessThanOrEqual(5e-4);
+});
+
+test('a hand-edited hash moves the map and the timeline without a reload', async ({ page }) => {
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  await page.evaluate(() => (window as unknown as { __marker: boolean }).__marker = true);
+  await page.evaluate(() => (window.location.hash = '#lang=en&t=1450&s=100&c=10.25,45.25&z=5.6&p=flat'));
+  await expect(page.getByTestId('timeline-date')).toHaveText('1450');
+  await expect.poll(() => projection(page)).toBe('mercator');
+  const cam = await camera(page);
+  expect(Math.abs(cam.lng - 10.25)).toBeLessThan(1e-6);
+  expect(Math.abs(cam.zoom - 5.6)).toBeLessThan(1e-6);
+  expect(await page.evaluate(() => (window as unknown as { __marker?: boolean }).__marker)).toBe(true);
+});
+
+test('switching language keeps date, window, centre and zoom, in the page and in the URL (AC-33)', async ({ page }, info) => {
+  await page.goto('/#t=1450&s=100&c=10.25,45.25&z=5.6&lang=en');
+  await mapIdle(page);
+  const before = await camera(page);
+  await tabTo(page, 'lang-it');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'it');
+  await page.waitForTimeout(SETTLE_MS);
+  expect(await camera(page)).toEqual(before);
+  await expect(page.getByTestId('timeline-date')).toHaveText('1450');
+  await expect(page.getByTestId('timeline-resolution')).toHaveText(it['timeline.res.decades']);
+  const hash = await hashOf(page);
+  expect({ t: key(hash, 't'), s: key(hash, 's'), c: key(hash, 'c'), z: key(hash, 'z'), lang: key(hash, 'lang') }).toEqual({ t: '1450', s: '100', c: '10.25,45.25', z: '5.6', lang: 'it' });
+  await shot(page, info, 'url-lang-switch-it');
+});
+
+for (const lang of ['en', 'it'] as const) {
+  test(`the globe/flat toggle and full screen work from the keyboard (${lang})`, async ({ page }, info) => {
+    const c = lang === 'en' ? en : it;
+    await page.goto(`/#lang=${lang}`);
+    await mapIdle(page);
+    await jump(page, ITALY.center, 3);
+    const before = await camera(page);
+
+    await tabTo(page, 'projection-flat');
+    await expect(page.getByTestId('projection-flat')).toHaveText(c['map.projection.flat']);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => projection(page)).toBe('mercator');
+    await expect(page.getByTestId('projection-flat')).toHaveAttribute('aria-pressed', 'true');
+    await mapIdle(page);
+    await page.waitForTimeout(SETTLE_MS);
+    expect(key(await hashOf(page), 'p')).toBe('flat');
+    const flat = await camera(page);
+    expect(Math.abs(flat.lng - before.lng)).toBeLessThan(1e-6);
+    expect(Math.abs(flat.lat - before.lat)).toBeLessThan(1e-6);
+    await shot(page, info, `url-flat-${lang}`);
+
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByTestId('projection-globe')).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect.poll(() => projection(page)).toBe('globe');
+
+    await tabTo(page, 'fullscreen');
+    await expect(page.getByTestId('fullscreen')).toHaveText(c['map.fullscreen.enter']);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
+    await expect(page.getByTestId('fullscreen')).toHaveText(c['map.fullscreen.exit']);
+    await expect(page.getByTestId('timeline-area')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+    await expect(page.getByTestId('fullscreen')).toHaveText(c['map.fullscreen.enter']);
+  });
+}

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { urlWriter } from '../state/writer';
 import { clampView } from './scale';
-import { timeFromHash, writeTimeToUrl, type TimeView } from './url';
-
-/** How long the URL waits after the last change before it is rewritten (design 3.8). */
-export const URL_WRITE_DELAY_MS = 150;
+import { encodeTime, timeFromHash, type TimeView } from './url';
 
 export interface TimeControls {
   view: TimeView;
@@ -14,9 +12,10 @@ export interface TimeControls {
 }
 
 /**
- * The date and window, read from the URL hash on load. After the reader changes either,
- * `t` and `s` are written back to the hash, 150 ms after the last change. An untouched
- * view leaves the URL alone, so a shared link keeps exactly the keys it was opened with.
+ * The date and window, read from the URL hash on load and again when the reader edits the hash.
+ * After either changes, `t` and `s` go back to the hash through the shared writer (at most once per
+ * 150 ms, design 3.8). An untouched view leaves the URL alone, so a shared link keeps exactly the keys
+ * it was opened with.
  */
 export function useTimeView(): TimeControls {
   const [view, setView] = useState(() => timeFromHash(window.location.hash));
@@ -28,10 +27,19 @@ export function useTimeView(): TimeControls {
   const setSpan = useCallback((span: number) => setView((v) => clampView(v.t, span)), []);
 
   useEffect(() => {
-    if (view === initial.current) return;
-    const timer = window.setTimeout(() => writeTimeToUrl(view), URL_WRITE_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    if (view !== initial.current) urlWriter.set(encodeTime(view));
   }, [view]);
+
+  // A hand-edited hash moves the timeline without a reload. Our own writes use `replaceState`, which
+  // fires no `hashchange`.
+  useEffect(() => {
+    const onHash = () => {
+      const next = timeFromHash(window.location.hash);
+      setView((v) => (v.t === next.t && v.span === next.span ? v : next));
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   return { view, setT, setSpan };
 }

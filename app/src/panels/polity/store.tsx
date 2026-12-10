@@ -6,7 +6,8 @@ import { createContext, use, useCallback, useLayoutEffect, useMemo, useReducer, 
  * The map (`app/src/map/selection.ts`) writes the selection; the panel (`PolityPanel.tsx`) reads it.
  * The shell holds the state, so the panel and the map, which loads in its own chunk, share it.
  * A selection is an entity plus whether it is an aggregate row: the outline and the panel follow
- * that pair to the shape valid at the date the map draws. Only the URL `sel` key is left to #15.
+ * that pair to the shape valid at the date the map draws. A link's `sel` (#15, `state/view.ts`) starts
+ * as `pending`, until the map finds the polity in its data and selects it, or drops it with a note.
  */
 
 /** A polity's names as the data carries them: Cliopatria's `n` (English) and Wikidata's Italian `n_it`. */
@@ -46,12 +47,24 @@ export type Announcement =
   /** The selection followed the date to a row with another name. */
   | { kind: 'renamed'; name: PolityName }
   | { kind: 'cleared' }
-  | { kind: 'gone'; name: PolityName; year: number };
+  | { kind: 'gone'; name: PolityName; year: number }
+  /** A link selected entity `e`, which the map cannot find at the date: the selection was dropped. */
+  | { kind: 'unresolved'; e: string };
+
+/** A selection from a link that the map has not looked up yet. */
+export interface PendingSelection {
+  e: string;
+  agg: boolean;
+}
 
 export interface PolityState {
   selected: Selected | null;
   /** Set when the date left the selected polity's years and the selection was cleared. */
   gone: { name: PolityName; year: number } | null;
+  /** Set while a link's selection waits for the map. */
+  pending: PendingSelection | null;
+  /** The entity of a link's selection the map could not find, shown in place of the detail. */
+  unresolved: string | null;
   /** What the live region says. A new object each time, so the same words are announced again. */
   announce: Announcement | null;
   /** Increases when a keyboard selection asks the panel to take focus. */
@@ -64,9 +77,10 @@ type Action =
   | { type: 'select'; selected: Selected; via: Via }
   | { type: 'update'; selected: Selected }
   | { type: 'clear' }
-  | { type: 'gone'; year: number };
+  | { type: 'gone'; year: number }
+  | { type: 'drop'; gone: { name: PolityName; year: number } | null };
 
-export const EMPTY: PolityState = { selected: null, gone: null, announce: null, focusRequest: 0 };
+export const EMPTY: PolityState = { selected: null, gone: null, pending: null, unresolved: null, announce: null, focusRequest: 0 };
 
 export function reduce(state: PolityState, action: Action): PolityState {
   switch (action.type) {
@@ -74,6 +88,8 @@ export function reduce(state: PolityState, action: Action): PolityState {
       return {
         selected: action.selected,
         gone: null,
+        pending: null,
+        unresolved: null,
         announce: { kind: 'selected', name: action.selected.name },
         focusRequest: action.via === 'keyboard' ? state.focusRequest + 1 : state.focusRequest,
       };
@@ -86,12 +102,19 @@ export function reduce(state: PolityState, action: Action): PolityState {
       return { ...state, selected: action.selected, announce: renamed ? { kind: 'renamed', name: n } : state.announce };
     }
     case 'clear':
-      if (!state.selected && !state.gone) return state;
-      return { ...state, selected: null, gone: null, announce: state.selected ? { kind: 'cleared' } : state.announce };
+      if (!state.selected && !state.gone && !state.pending && !state.unresolved) return state;
+      return { ...state, selected: null, gone: null, pending: null, unresolved: null, announce: state.selected ? { kind: 'cleared' } : state.announce };
     case 'gone': {
       const s = state.selected;
       if (!s) return state;
       return { ...state, selected: null, gone: { name: s.name, year: action.year }, announce: { kind: 'gone', name: s.name, year: action.year } };
+    }
+    case 'drop': {
+      const p = state.pending;
+      if (!p) return state;
+      const { gone } = action;
+      if (gone) return { ...state, pending: null, gone, announce: { kind: 'gone', ...gone } };
+      return { ...state, pending: null, unresolved: p.e, announce: { kind: 'unresolved', e: p.e } };
     }
   }
 }
@@ -103,6 +126,11 @@ export interface PolityStore {
   clear(): void;
   /** The selected polity has no row at `year`: clear it and say so. */
   gone(year: number): void;
+  /**
+   * The map could not select the link's polity: say it has no shape in `gone.year`, or, when null,
+   * that the entity is not in the data.
+   */
+  drop(gone: { name: PolityName; year: number } | null): void;
   /** Focuses the map canvas; the map sets it once it exists. */
   focusMap: RefObject<(() => void) | null>;
 }
@@ -115,9 +143,12 @@ export function usePolityStore(): PolityStore {
   return store;
 }
 
-/** The store the shell provides. `onSelect` runs on every selection, so the panel opens. */
-export function usePolityState(onSelect: () => void): PolityStore {
-  const [state, dispatch] = useReducer(reduce, EMPTY);
+/**
+ * The store the shell provides. `onSelect` runs on every selection, and when a link's selection is
+ * dropped, so the panel opens. `pending` is the link's selection, if any.
+ */
+export function usePolityState(onSelect: () => void, pending: PendingSelection | null = null): PolityStore {
+  const [state, dispatch] = useReducer(reduce, pending, (p) => ({ ...EMPTY, pending: p }));
   const focusMap = useRef<(() => void) | null>(null);
   const opened = useRef(onSelect);
   useLayoutEffect(() => {
@@ -130,5 +161,9 @@ export function usePolityState(onSelect: () => void): PolityStore {
   const update = useCallback((selected: Selected) => dispatch({ type: 'update', selected }), []);
   const clear = useCallback(() => dispatch({ type: 'clear' }), []);
   const gone = useCallback((year: number) => dispatch({ type: 'gone', year }), []);
-  return useMemo(() => ({ state, select, update, clear, gone, focusMap }), [state, select, update, clear, gone]);
+  const drop = useCallback((g: { name: PolityName; year: number } | null) => {
+    dispatch({ type: 'drop', gone: g });
+    opened.current();
+  }, []);
+  return useMemo(() => ({ state, select, update, clear, gone, drop, focusMap }), [state, select, update, clear, gone, drop]);
 }

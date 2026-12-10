@@ -407,7 +407,25 @@ Because sparse Wikidata coverage of non-Western items lowers their raw signals, 
 
 `app/` (React) contains `map/` (MapLibre, style, layers), `timeline/`, `panels/`, `search/`, `deep/` (cosmic and paleo renderers chosen by `eraOf(t)`), `data/` (chunk, archive and shard loading with per-piece load state), and `state/`.
 
-View state is one object `{t, span, center, zoom, projection, layers, selected, compare, lang}`. It is mirrored in the URL hash with `replaceState`, debounced at 150 ms. Search uses a prebuilt static index of titles and alternate names, split by first letter, loaded on focus.
+View state is one object `{t, span, center, zoom, projection, layers, selected, compare, lang}`. It is mirrored in the URL hash with `replaceState`, at most once per 150 ms. Search uses a prebuilt static index of titles and alternate names, split by first letter, loaded on focus.
+
+**URL hash.** The hash is `key=value` segments joined by `&`, for example `#t=1500&s=200&c=10.25,45.25&z=5.6&p=flat&lang=it&sel=wd:Q153529,1500`. M1 has these keys:
+
+| Key | Value | Default when missing or invalid |
+|---|---|---|
+| `t` | Date, astronomical decimal year | 1500 |
+| `s` | Window width in years | 200, widened to the narrowest window allowed at `t` |
+| `c` | Map centre, `longitude,latitude` in degrees, 5 decimals | The world view centre |
+| `z` | Map zoom, 0 to 22, 3 decimals | The world view zoom for the screen |
+| `p` | Projection, `globe` or `flat` | `globe` |
+| `lang` | `it` or `en` (3.10) | The browser language |
+| `sel` | Selected polity: `<entity>,<year>`, with `,agg` appended for an aggregate row (3.6) | No selection |
+
+- Each part of the view reads and writes only its own keys (`app/src/state/`, `timeline/url.ts`, `state/lang.ts`), so moving the map cannot write the date and the reverse (INV-1).
+- One writer collects every change and writes the hash at most once per 150 ms, merging into the hash as it is then. A view the reader has not changed leaves its keys as the link had them; a malformed `sel` is removed.
+- A hand-edited hash moves the map and the timeline without a reload. `replaceState` fires no `hashchange`, so the app never reacts to its own writes.
+- `sel`: the entity and the year name the polity without a geometry ID (3.3). The flag keeps an aggregate apart from the member row of the same entity, as the selection does (3.6). The year is the date the reader had when the link was written. On opening, the map selects the entity's row at the date it draws, as a live selection follows the date. When `t` was edited to another year, the date wins.
+- The map resolves `sel` once, in the label points of the first archive it shows: through the redirect map, then the row at the drawn year. If the entity, or its redirect target, is not in that era's data, the selection is dropped and the panel says so. If the entity is there with no row at that year, the panel shows the usual "no recorded shape" note. The pipeline does not publish a redirect map yet, so in M1 every ID resolves to itself (`REDIRECTS` in `app/src/map/selection.ts`).
 
 ### 3.9 Performance budgets
 
@@ -615,3 +633,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 - Third-party software licences (#38): the build writes `third-party-licenses.txt` from the bundle, including the packages MapLibre inlines, and fails on a licence outside the allowlist or a missing licence text; the credits view links to it (3.4, 3.11).
 - Failed borders (#12): the "not loaded" hatch layer, its place under the polity layers and what that costs; failed archives and the notice that names the year of the borders still shown; Retry through a fresh copy of the archive and `Protocol.add`, and why not `setUrl` (3.6).
 - Selecting a polity (#13): the selection key is entity plus aggregate flag; the outline is data-driven paint on every archive's border layers, re-applied on each style change; how aggregates are reached; years from the row key (3.6).
+
+### Revision 3.10
+
+- URL view state (#15): the hash keys and their defaults, `sel` as entity, year and aggregate flag, one writer at most once per 150 ms instead of a debounce, and the redirect map not yet published (3.8).

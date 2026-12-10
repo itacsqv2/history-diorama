@@ -1,11 +1,38 @@
 import { expect, test, type Page } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
 import { FALLBACK_MARKER, labelText } from '../src/map/style';
 import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, politiesAt, rendered, rowsIn, setDate, shot, shownLayer, type Box } from './map-helpers';
 
 /**
  * PRODUCT.md primary journey, steps 1, 3 and 6, on the fixture build (issue #10). Each step runs in
- * English and Italian on desktop and mobile, with screenshots in test-results/shots/.
+ * English and Italian on desktop and mobile, with screenshots in test-results/shots/. In Italian, each
+ * step also checks that no English catalogue text is on the page (AC-30, issue #15).
  */
+
+/**
+ * The English catalogue text a page in Italian must not show: each English value that differs from
+ * its Italian one, cut at its `{variables}`. Pieces shorter than 4 characters, or also found in an
+ * Italian value (a name such as "Wikidata"), cannot tell the languages apart and are left out.
+ */
+const ENGLISH_ONLY: string[] = (() => {
+  const itValues = Object.values(it as Record<string, string>);
+  const pieces = Object.entries(en as Record<string, string>)
+    .filter(([k, v]) => (it as Record<string, string>)[k] !== v)
+    .flatMap(([, v]) => v.split(/\{\w+\}/))
+    .map((piece) => piece.trim())
+    .filter((piece) => piece.length >= 4 && !itValues.some((v) => v.includes(piece)));
+  return [...new Set(pieces)];
+})();
+
+/** AC-30: with `lang=it` the page is in Italian, and no English catalogue text is in it. */
+async function noEnglish(page: Page, lang: 'en' | 'it'): Promise<void> {
+  if (lang !== 'it') return;
+  await expect(page.locator('html')).toHaveAttribute('lang', 'it');
+  const text = await page.locator('body').innerText();
+  expect(ENGLISH_ONLY.length).toBeGreaterThan(50);
+  expect(ENGLISH_ONLY.filter((piece) => text.includes(piece))).toEqual([]);
+}
 
 /** North Italy, well inside the Italy view at zoom 5.6 on both viewports. */
 const NORTH_ITALY: Box = { w: 8.0, s: 44.5, e: 12.5, n: 46.0 };
@@ -42,6 +69,7 @@ for (const lang of ['en', 'it'] as const) {
       // The legend names the stipple, so unrecorded land never reads as empty land.
       const legend = page.getByTestId('map-legend');
       await expect(legend).toContainText(lang === 'en' ? 'No polity recorded in the sources' : 'Nessuna entità politica registrata nelle fonti');
+      await noEnglish(page, lang);
       await shot(page, info, `journey-1-world-1500-${lang}`);
 
       await jump(page, EUROPE.center, EUROPE.zoom);
@@ -62,7 +90,17 @@ for (const lang of ['en', 'it'] as const) {
       );
       const field = await page.evaluate((id) => (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty(id, 'text-field'), await shownLayer(page, LABEL));
       expect(field).toEqual(labelText(lang));
+      await noEnglish(page, lang);
       await shot(page, info, `journey-3-italy-1500-${lang}`);
+      // The panel, open, with the Duchy of Milan selected from the keyboard at the centre of the map.
+      await page.getByTestId('panel-toggle').click();
+      await jump(page, [9.1388, 45.0565], ITALY.zoom); // the Duchy of Milan label point
+      await page.evaluate(() => (window.__map as unknown as { getCanvas(): HTMLCanvasElement }).getCanvas().focus());
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('polity-name-text')).toHaveText(lang === 'it' ? 'Ducato di Milano' : 'Duchy of Milan');
+      await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+      await noEnglish(page, lang);
+      await shot(page, info, `journey-3-milan-panel-1500-${lang}`);
     });
 
     test(`step 3b: a name without an Italian label is marked EN in Italian, never shown silently (design 3.10) (${lang})`, async ({ page }, info) => {
@@ -105,6 +143,7 @@ for (const lang of ['en', 'it'] as const) {
           for (const rk of inner) expect(fills, `${year}: ${rk} is valid and in North Italy but not drawn`).toContain(rk);
           for (const rk of fills) expect(outer, `${year}: ${rk} is drawn but not a valid North Italy row`).toContain(rk);
           sets[year] = fills;
+          await noEnglish(page, lang);
           await shot(page, info, `journey-6-north-italy-${year}-${lang}`);
         }
       }
