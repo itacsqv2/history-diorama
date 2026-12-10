@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashWith } from './hash';
-import { cameraEdit, DEFAULT_PROJECTION, encodeCamera, encodeSel, mapFromHash, MAX_ENTITY_LENGTH, selFromHash, type Camera, type SelKey } from './view';
+import { cameraEdit, DEFAULT_PROJECTION, projectionEdit, encodeCamera, encodeSel, mapFromHash, MAX_ENTITY_LENGTH, selFromHash, type Camera, type SelKey } from './view';
 import { resolutionOf } from '../timeline/scale';
 import { hashWithTime, timeFromHash } from '../timeline/url';
 
@@ -123,5 +123,23 @@ describe('the whole view in one hash (AC-12, INV-1)', () => {
     expect(timeFromHash(hash)).toEqual({ t: 1500, span: 50 });
     expect(mapFromHash(hash)).toEqual({ center: [10, 45], zoom: null, projection: 'flat' });
     expect(selFromHash(hash)).toBeNull();
+  });
+});
+
+describe('p on load and on a hand edit (review round 3)', () => {
+  it('follows a valid p', () => {
+    expect(projectionEdit('', '#p=flat', 'globe')).toEqual({ projection: 'flat', write: false });
+    expect(projectionEdit('#p=flat', '#p=globe', 'flat')).toEqual({ projection: 'globe', write: false });
+  });
+
+  it('turns an invalid p into the default and writes it, on load and on an edit alike', () => {
+    expect(projectionEdit('', '#p=bogus', 'globe')).toEqual({ projection: 'globe', write: true });
+    expect(projectionEdit('#p=flat', '#p=bogus', 'flat')).toEqual({ projection: 'globe', write: true });
+  });
+
+  it('writes a removed p back only when the hash had one', () => {
+    expect(projectionEdit('#t=1500&p=flat', '#t=1500', 'flat')).toEqual({ projection: 'flat', write: true });
+    expect(projectionEdit('#t=1500', '#t=1450', 'globe')).toEqual({ projection: 'globe', write: false });
+    expect(projectionEdit('', '#t=1500', 'globe')).toEqual({ projection: 'globe', write: false });
   });
 });

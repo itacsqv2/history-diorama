@@ -82,6 +82,8 @@ test('each invalid field falls back to its own default and the valid ones stay (
   const hash = await hashOf(page);
   expect(key(hash, 'sel')).toBeNull();
   expect(key(hash, 't')).toBe('abc');
+  // An invalid p is the default, written back so the link says what the page shows.
+  expect(key(hash, 'p')).toBe('globe');
   await shot(page, info, 'url-invalid-en');
 });
 
@@ -267,6 +269,28 @@ test('a pasted link with a date in another era selects its polity once that era 
   await page.waitForTimeout(SETTLE_MS);
   expect(key(await hashOf(page), 'sel')).toBe('wd:Q1660566,1800');
   await shot(page, info, 'url-paste-other-era');
+});
+
+test('a hand edit that removes p keeps the projection and writes it back; a link without p stays without it (review round 3)', async ({ page, context }) => {
+  await page.goto('/#t=1500&lang=en&p=flat');
+  await mapIdle(page);
+  expect(await projection(page)).toBe('mercator');
+  await page.evaluate(() => (window.location.hash = '#t=1450&lang=en'));
+  await expect(page.getByTestId('timeline-date')).toHaveText('1450');
+  await page.waitForTimeout(SETTLE_MS);
+  expect(key(await hashOf(page), 'p')).toBe('flat');
+  expect(await projection(page)).toBe('mercator');
+  await expect(page.getByTestId('projection-flat')).toHaveAttribute('aria-pressed', 'true');
+
+  // A fresh page: a goto that changes only the hash would not reload this one.
+  const other = await context.newPage();
+  await other.goto('/#t=1500&lang=en');
+  await mapIdle(other);
+  await other.evaluate(() => (window.location.hash = '#t=1450&lang=en'));
+  await expect(other.getByTestId('timeline-date')).toHaveText('1450');
+  await other.waitForTimeout(SETTLE_MS);
+  expect(key(await hashOf(other), 'p')).toBeNull();
+  expect(await projection(other)).toBe('globe');
 });
 
 test('switching language keeps date, window, centre and zoom, in the page and in the URL (AC-33)', async ({ page }, info) => {

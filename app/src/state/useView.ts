@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { hashValue } from './hash';
-import { cameraEdit, encodeCamera, encodeSel, mapFromHash, PROJECTIONS, selFromHash, type Projection } from './view';
+import { cameraEdit, DEFAULT_PROJECTION, encodeCamera, encodeSel, projectionEdit, selFromHash, type Projection } from './view';
 import { changesOnly, urlWriter } from './writer';
 
 /**
@@ -11,31 +10,35 @@ import { changesOnly, urlWriter } from './writer';
  * which fires no `hashchange`; a `hashchange` is always the reader editing or pasting the hash.
  */
 
-/** Calls `apply` with the new hash each time the reader edits it. */
-function useHashChange(apply: (hash: string) => void): void {
+/** Calls `apply` with the new hash, and the one before, each time the reader edits it. */
+function useHashChange(apply: (hash: string, oldHash: string) => void): void {
   const latest = useRef(apply);
   useEffect(() => {
     latest.current = apply;
   });
   useEffect(() => {
-    const onHash = () => latest.current(window.location.hash);
+    const onHash = (e: HashChangeEvent) => latest.current(window.location.hash, new URL(e.oldURL).hash);
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 }
 
 /**
- * Globe or flat map: `p` in the hash, written when the reader switches. A hand edit to a valid `p`
- * switches; a removed or invalid one is written back with the projection on screen.
+ * Globe or flat map: `p` in the hash, written when the reader switches. On load and on a hand edit,
+ * `projectionEdit` decides what an invalid or removed `p` means and whether to write it back.
  */
 export function useProjection(): [Projection, (p: Projection) => void] {
-  const [projection, setProjection] = useState(() => mapFromHash(window.location.hash).projection);
-  const [write] = useState(() => changesOnly(projection, (p: Projection) => urlWriter.set({ p })));
+  const [opened] = useState(() => projectionEdit('', window.location.hash, DEFAULT_PROJECTION));
+  const [projection, setProjection] = useState(opened.projection);
+  const [write] = useState(() => changesOnly(opened.projection, (p: Projection) => urlWriter.set({ p })));
+  useEffect(() => {
+    if (opened.write) urlWriter.set({ p: opened.projection });
+  }, [opened]);
   useEffect(() => write(projection), [write, projection]);
-  useHashChange((hash) => {
-    const p = hashValue(hash, 'p');
-    if (p !== null && (PROJECTIONS as readonly string[]).includes(p)) setProjection(p as Projection);
-    else urlWriter.set({ p: projection });
+  useHashChange((hash, oldHash) => {
+    const next = projectionEdit(oldHash, hash, projection);
+    setProjection(next.projection);
+    if (next.write) urlWriter.set({ p: next.projection });
   });
   return [projection, setProjection];
 }

@@ -446,8 +446,10 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       labelRows(map, shown.labels).then(
         (rows) => {
           if (id !== seq) return;
-          const { store: now, t: date } = latest.current;
+          const { store: now, t: date, target } = latest.current;
           if (now.state.pending !== pending) return;
+          // The date moved on while the label points loaded: wait for its archive (`follow`).
+          if (!showsTarget(shownArchive(map), target)) return;
           const found = restoreSelection(pending, rows, shown.year);
           if (found.kind === 'unresolved') return now.drop(null);
           if (found.kind === 'absent') return now.drop({ name: found.name, year: Math.floor(date) });

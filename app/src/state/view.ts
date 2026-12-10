@@ -10,6 +10,21 @@ export type Projection = 'globe' | 'flat';
 export const PROJECTIONS: readonly Projection[] = ['globe', 'flat'];
 export const DEFAULT_PROJECTION: Projection = 'globe';
 
+/**
+ * The projection after the hash changes from `oldHash` to `hash` (on load, `oldHash` is empty and
+ * `current` the default), and whether `p` must be written with it:
+ * - a valid `p` is followed;
+ * - an invalid `p` gives the default, written back so the link says what the page shows;
+ * - a removed `p` keeps the projection on screen, written back only when the old hash had `p`. A hash
+ *   that never had `p` stays without it.
+ */
+export function projectionEdit(oldHash: string, hash: string, current: Projection): { projection: Projection; write: boolean } {
+  const p = hashValue(hash, 'p');
+  if (p !== null && PROJECTIONS.includes(p as Projection)) return { projection: p as Projection, write: false };
+  if (p !== null) return { projection: DEFAULT_PROJECTION, write: true };
+  return { projection: current, write: hashValue(oldHash, 'p') !== null };
+}
+
 /** MapLibre's zoom range (`minZoom` 0, `maxZoom` 22). */
 export const MAX_ZOOM = 22;
 
