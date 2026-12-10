@@ -34,7 +34,7 @@ async function tabTo(page: Page, testId: string): Promise<void> {
 
 test('a link restores date, window, centre, zoom, projection, language and selection (AC-12)', async ({ page }, info) => {
   const errors = pageErrors(page);
-  await page.goto('/#t=1500&s=50&c=10.25,45.25&z=5.6&p=flat&lang=it&sel=wd:Q153529,1500');
+  await page.goto('/#t=1500&s=100&c=10.25,45.25&z=5.6&p=flat&lang=it&sel=wd:Q153529,1500');
   await mapIdle(page);
   await politiesAt(page, 1500);
   await expect(page.getByTestId('timeline-date')).toHaveText('1500');
@@ -46,7 +46,7 @@ test('a link restores date, window, centre, zoom, projection, language and selec
   expect(await projection(page)).toBe('mercator');
   await expect(page.getByTestId('projection-flat')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('html')).toHaveAttribute('lang', 'it');
-  await expect(page.getByTestId('polity-name-text')).toHaveText('Ducato di Milano');
+  await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText('Ducato di Milano');
   await page.waitForTimeout(SETTLE_MS);
   // The restored selection stays in the link.
   expect(key(await hashOf(page), 'sel')).toBe('wd:Q153529,1500');
@@ -58,11 +58,11 @@ test('a link restores an aggregate selection apart from its member row', async (
   await page.goto('/#t=1500&c=10.25,47&z=4&lang=en&sel=wd:Q12548,1500,agg');
   await mapIdle(page);
   await expect(page.getByTestId('polity-aggregate')).toBeVisible();
-  await expect(page.getByTestId('polity-name-text')).toHaveText('(Holy Roman Empire)');
+  await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText('(Holy Roman Empire)');
 });
 
 test('each invalid field falls back to its own default and the valid ones stay (AC-12)', async ({ page }, info) => {
-  await page.goto('/#t=abc&s=50&c=999,0&z=5&p=bogus&sel=nope&lang=en');
+  await page.goto('/#t=abc&s=100&c=999,0&z=5&p=bogus&sel=nope&lang=en');
   await mapIdle(page);
   await expect(page.getByTestId('timeline-date')).toHaveText('1500');
   await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.decades']);

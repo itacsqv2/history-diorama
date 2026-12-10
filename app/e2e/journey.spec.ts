@@ -97,7 +97,7 @@ for (const lang of ['en', 'it'] as const) {
       await jump(page, [9.1388, 45.0565], ITALY.zoom); // the Duchy of Milan label point
       await page.evaluate(() => (window.__map as unknown as { getCanvas(): HTMLCanvasElement }).getCanvas().focus());
       await page.keyboard.press('Enter');
-      await expect(page.getByTestId('polity-name-text')).toHaveText(lang === 'it' ? 'Ducato di Milano' : 'Duchy of Milan');
+      await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText(lang === 'it' ? 'Ducato di Milano' : 'Duchy of Milan');
       await expect(page.getByTestId('timeline-date')).toHaveText('1500');
       await noEnglish(page, lang);
       await shot(page, info, `journey-3-milan-panel-1500-${lang}`);
