@@ -1,24 +1,27 @@
 """The Wikidata event stage, `pipeline/events/` (issue #50; design 3.2, 3.5).
 
-Stage 1 (`read`) and stage 2 (`dates`) on three inputs:
+Stage 1 (`read`), stage 2 (`dates`), stage 4 (`labels`) and stage 5 (`links`) on four inputs:
 
 - the committed fixtures (`fixtures/raw/wikidata/events/`), real snapshot rows of the AC items;
 - `data/wdqs-rows.json`, real repeated query-service rows of three items (#49), read as a snapshot store;
 - `data/events-dates.json`, synthetic rows with unassigned QIDs (Q900000001 and up) for the rules the
-  fixtures do not exercise: deprecated and preferred ranks, ties, and the −3399 flag.
+  fixtures do not exercise: deprecated and preferred ranks, ties, and the −3399 flag;
+- `data/events-b6.json`, synthetic rows with unassigned QIDs for decision B6 (plan section 3).
 
 Everything runs offline.
 """
 
 import dataclasses
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from pipeline.calendar import from_calendar
-from pipeline.events import dates, read
+from pipeline.events import dates, labels, links, read
 from pipeline.fetch import events, sparql
+from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
 from pipeline.fetch.bodies import BodyStore
 from pipeline.time_model import PRECISION
 
@@ -81,6 +84,41 @@ def test_a_snapshot_read_fails_when_the_kept_count_differs_from_the_manifest(tmp
 def test_a_snapshot_without_a_manifest_fails(tmp_path):
     with pytest.raises(read.ReadError, match="no event manifest"):
         read.read_snapshot(tmp_path)
+
+
+def test_a_snapshot_read_takes_only_allowed_values_and_the_fallback_labels(tmp_path):
+    """B6 on the way in: people and entities are read only for link values with a linked-humans row; an
+    entity with no chain label takes the fallback store's labels and sitelink URLs (design 3.10)."""
+    recorded = json.loads((DATA / "wdqs-rows.json").read_text(encoding="utf-8"))
+    write_snapshot(tmp_path, recorded["bodies"], kept=len(recorded["expect"]))
+    q = sparql.sorted_qids(recorded["expect"])[0]  # any kept item will do
+
+    def body(rows):
+        return json.dumps({"head": {"vars": []}, "results": {"bindings": [
+            {k: {"type": "literal", "value": v} for k, v in r.items()} for r in rows]}}).encode()
+
+    def store(name, payload):
+        BodyStore(tmp_path, events.EVENTS_DIR, name).load().add(f"{name}:0", "https://example.invalid", payload)
+
+    e = sparql.ENTITY
+    store(events.LINKS_STORE, body([{"item": e + q, "prop": e + "P710", "rank": dates.PREFERRED, "value": e + v}
+                                    for v in ("Q900000002", "Q900000004")]))
+    store(events.HUMANS_STORE, body([{"value": e + "Q900000002", "deadHuman": "true"}]))
+    store(events.PEOPLE_STORE, body([{"person": e + p, "prop": e + "P570", "rank": dates.PREFERRED,
+                                      "time": "1500-01-01T00:00:00Z"} for p in ("Q900000002", "Q900000003")]))
+    store(events.ENTITIES_STORE, json.dumps({"entities": {
+        q: {"id": q, "labels": {}, "sitelinks": {"kowiki": {"site": "kowiki"}}},
+        "Q900000002": {"id": "Q900000002", "labels": {"en": {"language": "en", "value": "p"}}}}}).encode())
+    store(events.FALLBACK_STORE, json.dumps({"entities": {q: {"id": q, "labels": {"ko": {"language": "ko", "value": "k"}},
+        "sitelinks": {"kowiki": {"site": "kowiki", "url": "https://ko.wikipedia.org/wiki/K"}}}}}).encode())
+    manifest = json.loads((tmp_path / events.MANIFEST_FILE).read_text(encoding="utf-8"))
+    stores = read.read_snapshot(tmp_path)
+    assert manifest["linksStore"] == events.LINKS_STORE
+    assert stores.humans == {"Q900000002": True}
+    assert list(stores.people) == ["Q900000002"]  # Q900000003 has no deadHuman row
+    assert set(stores.entities) == {q, "Q900000002"}
+    assert stores.entities[q]["labels"] == {"ko": {"language": "ko", "value": "k"}}
+    assert stores.entities[q]["sitelinks"]["kowiki"]["url"] == "https://ko.wikipedia.org/wiki/K"
 
 
 def test_the_fixtures_read_one_entry_per_item_in_qid_order():
@@ -266,3 +304,222 @@ def test_a_non_place_item_takes_p585_then_p580_then_p571(unit):
 def test_the_drop_list_is_in_qid_order(unit):
     assert unit.dropped == [{"id": "wd:Q900000005", "reason": "no-date"},
                             {"id": "wd:Q900000006", "reason": "no-coordinate"}]
+
+
+# Stage 4: the label cut (plan section 4, amendment 2).
+
+def entity(labels_: dict, descriptions: dict | None = None, sitelinks: dict | None = None) -> dict:
+    return {"labels": {k: {"language": k, "value": v} for k, v in labels_.items()},
+            "descriptions": {k: {"language": k, "value": v} for k, v in (descriptions or {}).items()},
+            **({"sitelinks": sitelinks} if sitelinks else {})}
+
+
+@pytest.fixture(scope="module")
+def fixture_stores() -> read.Stores:
+    return read.read_fixtures()
+
+
+def test_ac32_smaradahana_keeps_its_only_chain_label(fixture_stores):
+    """AC-32: Smaradahana (`wd:Q4187393`) has of the chain languages only English."""
+    title = labels.cut_labels(fixture_stores.entities["Q4187393"], fixture_stores.revisions.get("Q4187393"))
+    assert set(title.texts) == {"en"} and title.rule == labels.RULE_PRIMARY
+
+
+def test_ac32_catanauan_ships_without_italian_or_english(fixture_stores):
+    """AC-32: Catanauan (`wd:Q103872`) keeps `mul` and the first chain label, Chinese; its description keeps
+    `it`, `en` and the first chain language, French."""
+    e = fixture_stores.entities["Q103872"]
+    assert list(labels.cut_labels(e).texts) == ["mul", "zh"]
+    assert list(labels.cut_descriptions(e).texts) == ["it", "en", "fr"]
+
+
+def test_ac25_the_english_title_keeps_its_raw_apostrophe(fixture_stores):
+    """AC-25: St. Peter's Basilica keeps `'`; nothing is escaped."""
+    assert "'" in labels.cut_labels(fixture_stores.entities["Q12512"]).texts["en"]
+
+
+def test_every_cut_text_is_the_entitys_own_text(fixture_stores):
+    """AC-32: every string of every cut map equals the entity's label or description in that language."""
+    for q, e in fixture_stores.entities.items():
+        for cut, field in ((labels.cut_labels(e, fixture_stores.revisions.get(q)), "labels"),
+                           (labels.cut_descriptions(e), "descriptions")):
+            assert set(cut.texts) <= set(labels.LANGUAGES), q
+            for lang, text in cut.texts.items():
+                assert text == e[field][lang]["value"], (q, lang)
+
+
+def test_the_first_chain_language_present_is_added():
+    cut = labels.cut_texts({"en": "a", "de": "b", "fr": "c", "ko": "d"})
+    assert cut.texts == {"en": "a", "fr": "c"} and cut.rule == labels.RULE_PRIMARY
+    cut = labels.cut_texts({"ja": "x", "ar": "y"})
+    assert cut.texts == {"ja": "x"} and cut.rule == labels.RULE_CHAIN
+
+
+def test_without_a_chain_label_the_earliest_edition_with_a_label_is_kept():
+    """The earliest edition (`zh_yuewiki`) has no `zh-yue` label, so the next earliest, Korean, supplies it."""
+    e = entity({"ko": "k", "vi": "v"}, sitelinks={"zh_yuewiki": {"site": "zh_yuewiki"}, "kowiki": {"site": "kowiki"},
+                                                  "viwiki": {"site": "viwiki"}})
+    revisions = {"viwiki": "2005-01-01T00:00:00Z", "zh_yuewiki": "2003-01-01T00:00:00Z", "kowiki": "2004-01-01T00:00:00Z"}
+    cut = labels.cut_labels(e, revisions)
+    assert cut.texts == {"ko": "k"} and cut.rule == labels.RULE_EDITION
+    assert labels.editions(revisions, e["sitelinks"]) == ["zh-yue", "ko", "vi"]
+
+
+def test_the_edition_code_is_the_host_subdomain_when_the_url_is_known():
+    sitelinks = {"be_x_oldwiki": {"url": "https://be-tarask.wikipedia.org/wiki/X"}}
+    assert labels.edition_code("be_x_oldwiki", sitelinks) == "be-tarask"
+    assert labels.edition_code("zh_min_nanwiki", {}) == "zh-min-nan"
+
+
+def test_descriptions_get_no_earliest_edition_fallback_and_an_empty_map_stays_empty():
+    e = entity({"ko": "k"}, {"ko": "d"}, sitelinks={"kowiki": {"site": "kowiki"}})
+    assert labels.cut_descriptions(e) == labels.Cut({}, None)
+    assert labels.cut_labels(entity({"ko": "k"})) == labels.Cut({}, None)  # no revisions, no edition
+
+
+def test_cut_texts_are_normalised_and_a_text_left_empty_is_absent():
+    """AC-25: a bidi control is removed; an `it` label of only controls counts as missing, so `en` and `fr` stay."""
+    cut = labels.cut_labels(entity({"it": "\u202e\u202c", "en": "Rome\u202e", "fr": "Rome"}))
+    assert cut.texts == {"en": "Rome", "fr": "Rome"}
+
+
+# Stage 5: links, people and decision B6 (plan section 3, amendment 3).
+
+B6_DOC = json.loads((DATA / "events-b6.json").read_text(encoding="utf-8"))
+
+
+def b6_stores() -> read.Stores:
+    return read.Stores(items={e["id"]: e["rows"] for e in B6_DOC["items"]},
+                       links={e["id"]: e["rows"] for e in B6_DOC["links"]},
+                       humans={e["id"]: e["rows"][0]["deadHuman"] == "true" for e in B6_DOC["linkedHumans"]},
+                       people={e["id"]: e["rows"] for e in B6_DOC["people"]},
+                       entities={e["id"]: e for e in B6_DOC["entities"]})
+
+
+def context(stores: read.Stores, clio=None, **kw) -> links.LinkContext:
+    return links.LinkContext(stores.humans, stores.people, stores.entities, stores.revisions, clio or {}, **kw)
+
+
+def run_b6(clio=None, **kw) -> tuple[links.Linked, str]:
+    stores = b6_stores()
+    item = dates.normalize(stores).items["Q900000001"]
+    planned = [("Q900000001", "wd:Q900000001", item.time(item.event_property()).fields()["interval"])]
+    linked = links.link_events(planned, stores.links, context(stores, clio, **kw))
+    serialized = json.dumps({"events": {k: dataclasses.asdict(v) for k, v in linked.events.items()},
+                             "people": linked.people, "report": {"droppedLinks": linked.dropped}})
+    return linked, serialized
+
+
+def test_b6_only_a_dead_human_with_a_people_record_is_linked():
+    """Amendment 3: of the three P710 values only Q900000002 (deadHuman true, people record) appears, as a
+    person, a `personIds` entry and a `participant` relationship. The other two are counted, never listed."""
+    linked, serialized = run_b6()
+    event = linked.events["wd:Q900000001"]
+    assert event.person_ids == ["wd:Q900000002"]
+    assert event.relationships == [{"fromId": "wd:Q900000001", "toId": "wd:Q900000002", "type": "participant"}]
+    assert [p["id"] for p in linked.people] == ["wd:Q900000002"]
+    for barred in ("Q900000003", "Q900000004"):
+        assert barred not in serialized
+    assert linked.dropped == {"no-linked-humans-row": 1, "dead-human-without-people-record": 1,
+                              "person-without-name": 0, "not-an-entity-place-or-event": 2, "deprecated": 1,
+                              "entity-outside-event": 0}
+
+
+def test_a_person_record_holds_names_dates_and_only_known_places():
+    linked, _ = run_b6()
+    assert linked.people == [{"id": "wd:Q900000002", "names": {"en": "Synthetic person"},
+                              "birth": {"value": 1450, "precisionYears": 1},
+                              "death": {"value": from_calendar(1510, 3, 2), "precisionYears": PRECISION["day"]}}]
+    linked, _ = run_b6(place_qids=frozenset({"Q900000009"}))
+    assert linked.people[0]["birthPlaceId"] == "wd:Q900000009" and "deathPlaceId" not in linked.people[0]
+
+
+def test_an_entity_is_kept_only_when_its_validity_meets_the_event():
+    """Open question 6: the P17 entity is kept for an event in 1495 only when one of its rows covers it."""
+    linked, _ = run_b6({"Q900000005": ((1400, 1450), (1490, 1500))})
+    assert linked.events["wd:Q900000001"].entity_ids == ["wd:Q900000005"]
+    assert linked.dropped["not-an-entity-place-or-event"] == 1  # only Q900000006 now
+    linked, _ = run_b6({"Q900000005": ((1400, 1495),)})
+    assert linked.events["wd:Q900000001"].entity_ids == [] and linked.dropped["entity-outside-event"] == 1
+
+
+def test_a_participant_entity_gets_a_relationship_and_a_place_value_is_kept_for_stage_3():
+    stores = b6_stores()
+    ctx = context(stores, {"Q900000005": ((1400, 1600),)}, place_qids=frozenset({"Q900000006"}))
+    rows = [*stores.links["Q900000001"], {"item": sparql.ENTITY + "Q900000001", "prop": sparql.ENTITY + "P710",
+                                          "rank": "http://wikiba.se/ontology#NormalRank", "value": sparql.ENTITY + "Q900000005"}]
+    values = links.sort_values(rows, ctx)
+    assert values.others == [("P1343", "Q900000006")]
+    event = links.event_links("wd:Q900000001", {"start": 1495, "end": 1496}, values, ctx)
+    assert {(r["type"], r["toId"]) for r in event.relationships} == {("participant", "wd:Q900000002"),
+                                                                       ("participant", "wd:Q900000005")}
+
+
+def test_nothing_is_read_of_a_value_without_a_dead_human_row():
+    stores = b6_stores()
+    with pytest.raises(ValueError, match="B6"):
+        context(stores).person("Q900000004")
+
+
+def test_a_person_without_a_name_is_dropped_and_counted():
+    stores = b6_stores()
+    stores.entities.pop("Q900000002")
+    linked = links.link_events([("Q900000001", "wd:Q900000001", {"start": 1495, "end": 1496})], stores.links,
+                               context(stores))
+    assert linked.people == [] and linked.events["wd:Q900000001"].person_ids == []
+    assert linked.dropped["person-without-name"] == 1
+
+
+def test_cliopatria_validity_reads_the_wikidata_field():
+    features = [{"properties": {"Wikidata": "Q29", "FromYear": 1479, "ToYear": 1516}},
+                {"properties": {"Wikidata": "Q29", "FromYear": -100, "ToYear": 1478}},
+                {"properties": {"Wikidata": None, "FromYear": 1400, "ToYear": 1500}}]
+    assert links.cliopatria_validity(features) == {"Q29": ((-99, 1479), (1479, 1517))}
+
+
+@pytest.fixture(scope="module")
+def fixture_links(fixture_stores, fixture_items) -> tuple[links.Linked, str]:
+    """Stage 5 on every fixture item as a single event (`wd:<QID>`); places arrive with PR 3."""
+    clio = links.cliopatria_validity(read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"])
+    planned = [(q, f"wd:{q}", i.time(i.event_property()).fields()["interval"]) for q, i in fixture_items.items.items()]
+    linked = links.link_events(planned, fixture_stores.links, context(fixture_stores, clio))
+    serialized = json.dumps({"events": {k: dataclasses.asdict(v) for k, v in linked.events.items()},
+                             "people": linked.people, "report": {"droppedLinks": linked.dropped}})
+    return linked, serialized
+
+
+def test_b6_on_the_whole_fixture_sample(fixture_stores, fixture_links):
+    """Plan section 3: no human-link value without a linked-humans row appears in any stage output, and every
+    person record has a `deadHuman: true` row and a people record with a P570 that counts."""
+    linked, serialized = fixture_links
+    barred = {v for rows in fixture_stores.links.values() for r in rows
+              if r["prop"].removeprefix(sparql.ENTITY) in sparql.HUMAN_LINK_PROPERTIES
+              and (v := sparql.qid(r.get("value", ""))) and v not in fixture_stores.humans}
+    assert barred and linked.dropped["no-linked-humans-row"] > 0
+    found = set(re.findall(r"Q[1-9][0-9]*", serialized))
+    assert not barred & found
+    assert linked.people
+    for person in linked.people:
+        q = person["id"].removeprefix("wd:")
+        assert fixture_stores.humans[q] is True and events.has_death_date(fixture_stores.people[q]), q
+
+
+def test_fixture_people_and_entities_are_linked(fixture_links):
+    """The Last Supper is created by Leonardo (`wd:Q762`); every person ID has a record and every entity ID
+    is a Cliopatria entity."""
+    linked, _ = fixture_links
+    supper = linked.events["wd:Q128910"]
+    assert "wd:Q762" in supper.person_ids
+    assert {"fromId": "wd:Q128910", "toId": "wd:Q762", "type": "created-by"} in supper.relationships
+    ids = {p["id"] for p in linked.people}
+    assert {i for e in linked.events.values() for i in e.person_ids} == ids
+    assert any(e.entity_ids for e in linked.events.values())
+
+
+def test_stage_five_is_deterministic(fixture_links, fixture_stores, fixture_items):
+    _, first = fixture_links
+    clio = links.cliopatria_validity(read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"])
+    planned = [(q, f"wd:{q}", i.time(i.event_property()).fields()["interval"]) for q, i in fixture_items.items.items()]
+    again = links.link_events(planned, fixture_stores.links, context(fixture_stores, clio))
+    assert json.dumps({"events": {k: dataclasses.asdict(v) for k, v in again.events.items()},
+                       "people": again.people, "report": {"droppedLinks": again.dropped}}) == first

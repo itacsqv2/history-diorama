@@ -1,0 +1,188 @@
+{
+ "about": "Synthetic rows for the B6 link rule of issue #50 (plan section 3, amendment 3). Rows have the shape of the items, item-links, linked-humans and people stages after `sparql.rows`, and entities the shape of `wbgetentities`. Every QID, from Q900000001 up, lies in a range Wikidata has not assigned, so no real person's QID or data is copied or invented. Q900000001 is an event. Through P710 it names Q900000002 (deadHuman true, with a people record), Q900000003 (deadHuman true, no people record) and Q900000004 (no linked-humans row: a human whose P570 does not count would look like this). Q900000005 is a Cliopatria entity in the test, named through P17; Q900000006 is a non-human value that is neither entity, place nor event; Q900000007 has a row but only a deprecated P710 statement.",
+ "items": [
+  {
+   "id": "Q900000001",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1495-06-01T00:00:00Z",
+     "precision": "11",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "10.0",
+     "lat": "45.0"
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "id": "Q900000001",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "prop": "http://www.wikidata.org/entity/P1343",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "value": "http://www.wikidata.org/entity/Q900000006"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "prop": "http://www.wikidata.org/entity/P17",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "value": "http://www.wikidata.org/entity/Q900000005"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "prop": "http://www.wikidata.org/entity/P31",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "value": "http://www.wikidata.org/entity/Q900000008"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "prop": "http://www.wikidata.org/entity/P710",
+     "rank": "http://wikiba.se/ontology#DeprecatedRank",
+     "value": "http://www.wikidata.org/entity/Q900000007"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "prop": "http://www.wikidata.org/entity/P710",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "value": "http://www.wikidata.org/entity/Q900000002"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "prop": "http://www.wikidata.org/entity/P710",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "value": "http://www.wikidata.org/entity/Q900000003"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "prop": "http://www.wikidata.org/entity/P710",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "value": "http://www.wikidata.org/entity/Q900000004"
+    }
+   ]
+  }
+ ],
+ "linkedHumans": [
+  {
+   "id": "Q900000002",
+   "rows": [
+    {
+     "deadHuman": "true",
+     "value": "http://www.wikidata.org/entity/Q900000002"
+    }
+   ]
+  },
+  {
+   "id": "Q900000003",
+   "rows": [
+    {
+     "deadHuman": "true",
+     "value": "http://www.wikidata.org/entity/Q900000003"
+    }
+   ]
+  },
+  {
+   "id": "Q900000005",
+   "rows": [
+    {
+     "deadHuman": "false",
+     "value": "http://www.wikidata.org/entity/Q900000005"
+    }
+   ]
+  },
+  {
+   "id": "Q900000006",
+   "rows": [
+    {
+     "deadHuman": "false",
+     "value": "http://www.wikidata.org/entity/Q900000006"
+    }
+   ]
+  },
+  {
+   "id": "Q900000007",
+   "rows": [
+    {
+     "deadHuman": "false",
+     "value": "http://www.wikidata.org/entity/Q900000007"
+    }
+   ]
+  }
+ ],
+ "people": [
+  {
+   "id": "Q900000002",
+   "rows": [
+    {
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "person": "http://www.wikidata.org/entity/Q900000002",
+     "precision": "9",
+     "prop": "http://www.wikidata.org/entity/P569",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1450-01-01T00:00:00Z",
+     "value": "1450-01-01T00:00:00Z"
+    },
+    {
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "person": "http://www.wikidata.org/entity/Q900000002",
+     "precision": "11",
+     "prop": "http://www.wikidata.org/entity/P570",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1510-03-02T00:00:00Z",
+     "value": "1510-03-02T00:00:00Z"
+    },
+    {
+     "person": "http://www.wikidata.org/entity/Q900000002",
+     "prop": "http://www.wikidata.org/entity/P19",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "value": "http://www.wikidata.org/entity/Q900000009"
+    }
+   ]
+  }
+ ],
+ "entities": [
+  {
+   "id": "Q900000001",
+   "labels": {
+    "en": {
+     "language": "en",
+     "value": "Synthetic event"
+    }
+   },
+   "descriptions": {},
+   "type": "item"
+  },
+  {
+   "id": "Q900000002",
+   "labels": {
+    "en": {
+     "language": "en",
+     "value": "Synthetic person"
+    },
+    "ko": {
+     "language": "ko",
+     "value": "x"
+    }
+   },
+   "descriptions": {},
+   "type": "item"
+  },
+  {
+   "id": "Q900000005",
+   "labels": {
+    "en": {
+     "language": "en",
+     "value": "Synthetic polity"
+    }
+   },
+   "descriptions": {},
+   "type": "item"
+  }
+ ]
+}

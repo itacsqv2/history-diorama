@@ -20,6 +20,7 @@
       "entities": 4453,
       "events": 3000,
       "items": 2844,
+      "linkedHumans": 2113,
       "people": 293,
       "regions": {
         "central-asia": 11,
@@ -60,7 +61,7 @@
       {
         "bytes": 2869,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "4bcf2cd96d096b2437faeb58a32979b7ef7183d78bca642b5de731a023ecf63b"
+        "sha256": "6c8eb2abe367209a812de86ebb50246dd7906537e2e98f7f9783c1055491ea04"
       }
     ],
     "id": "diorama-raw-2026-12-10",
@@ -186,6 +187,11 @@
           "bytes": 3157715,
           "path": "wikidata/events/entities.jsonl.zip",
           "sha256": "da60bd77ebfd7b03ac1814804f9256631333f4f247fa2d16698c8652614fad8a"
+        },
+        {
+          "bytes": 16148,
+          "path": "wikidata/events/linked-humans.jsonl.zip",
+          "sha256": "f0e0b4b04d700e6c553ac2961db70493024d2108c761159e58aa80c1ab701485"
         },
         {
           "bytes": 3,
