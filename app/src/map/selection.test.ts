@@ -7,6 +7,10 @@ import {
   emphasise,
   applyOutline,
   AGG_HIT_PX,
+  clearCentre,
+  coveredBelow,
+  REVEAL_MARGIN_PX,
+  revealOffset,
   NO_MAX_ZOOM,
   type OutlineMap,
   isSelected,
@@ -392,5 +396,76 @@ describe("a link's selection waits for the archive its date asks for (review on 
     expect(showsTarget(shown('@1500', 1500), { start: 1500, year: 1526 })).toBe(false);
     expect(showsTarget(null, { start: 1500, year: 1500 })).toBe(false);
     expect(showsTarget(shown('@1500', 1500), null)).toBe(false);
+  });
+});
+
+describe('the selection stays in view of the panel (#65, design 3.6 "Selection")', () => {
+  // Pixel 7 in the browser tests: the map is 412 x 689 px over the timeline; the open sheet's top is 358 px above its bottom.
+  const canvas = { left: 0, top: 0, right: 412, bottom: 689 };
+  const sheet = { left: 8, top: 331, right: 404, bottom: 683 };
+
+  it('counts the map the bottom sheet covers, and nothing for a panel beside the map', () => {
+    expect(coveredBelow(canvas, sheet)).toBe(358);
+    expect(coveredBelow(canvas, null)).toBe(0);
+    // Desktop: the map narrows to end left of the open panel.
+    expect(coveredBelow({ left: 0, top: 0, right: 888, bottom: 650 }, { left: 904, top: 72, right: 1264, bottom: 636 })).toBe(0);
+    // A collapsed sheet below the map, its handle only.
+    expect(coveredBelow(canvas, { left: 8, top: 689, right: 404, bottom: 733 })).toBe(0);
+  });
+
+  it('does not move the camera for a point already clear of the panel', () => {
+    expect(revealOffset({ x: 200, y: 150 }, 412, 689, 358)).toBeNull();
+    expect(revealOffset({ x: 200, y: 689 - 358 - REVEAL_MARGIN_PX }, 412, 689, 358)).toBeNull();
+    // Desktop: nothing covered, and the point is on the map.
+    expect(revealOffset({ x: 860, y: 600 }, 888, 650, 0)).toBeNull();
+  });
+
+  it('brings a point under the sheet to the centre of the clear map, the same as bottom padding of the sheet height', () => {
+    const offset = revealOffset({ x: 200, y: 500 }, 412, 689, 358)!;
+    expect(offset).toEqual([0, -179]);
+    // easeTo puts the point at the canvas centre plus the offset: the middle of the 331 px left clear.
+    expect(689 / 2 + offset[1]).toBe((689 - 358) / 2);
+    expect(revealOffset({ x: 200, y: 689 - 358 - REVEAL_MARGIN_PX + 1 }, 412, 689, 358)).not.toBeNull();
+  });
+
+  it('brings back a point the narrowed map left off its edge, on desktop', () => {
+    expect(revealOffset({ x: 1000, y: 300 }, 888, 650, 0)).toEqual([0, 0]);
+    expect(revealOffset({ x: 10, y: 300 }, 888, 650, 0)).not.toBeNull();
+  });
+
+  it('selects at the centre of the clear map with the keyboard', () => {
+    expect(clearCentre(412, 689, 358)).toEqual([206, 165.5]);
+    expect(clearCentre(888, 650, 0)).toEqual([444, 325]);
+  });
+});
+
+describe('no frame shows other aggregates when the era swaps with an aggregate selected above zoom 5 (#65)', () => {
+  const hre = { e: 'wd:Q12548', agg: true };
+
+  /** What the crossing's swap does to two aggregate layers (`crossing.ts`, `setShown`). */
+  function swap(m: ReturnType<typeof fakeOutlineMap>, from: string, to: string) {
+    m.map.setPaintProperty(to, 'line-opacity', AGG_OPACITY);
+    m.map.setPaintProperty(from, 'line-opacity', 0);
+  }
+  /** True when the layer draws every aggregate above AGG_MAX_ZOOM: a plain opacity and no zoom cap. */
+  const flashes = (m: ReturnType<typeof fakeOutlineMap>, id: string) => {
+    const l = m.layers.get(id)!;
+    return typeof l.paint['line-opacity'] === 'number' && l.paint['line-opacity'] > 0 && (l.maxzoom ?? NO_MAX_ZOOM) > AGG_MAX_ZOOM;
+  };
+
+  it('would flash if the outline waited for styledata, and does not once applied in the swap turn', () => {
+    const m = fakeOutlineMap([]);
+    m.add('polity-agg@1500', AGG_OPACITY);
+    m.add('polity-agg@1800', 0); // prefetched, hidden
+    applyOutline(m.map, hre);
+    expect(flashes(m, 'polity-agg@1800')).toBe(false); // hidden at 0
+    swap(m, 'polity-agg@1500', 'polity-agg@1800');
+    // The state MapLibre would draw if nothing ran before the next frame: every aggregate, at every zoom.
+    expect(flashes(m, 'polity-agg@1800')).toBe(true);
+    // `afterSwap` runs applyOutline in the same turn (usePolities, onSwap), so the next frame draws this.
+    applyOutline(m.map, hre);
+    expect(flashes(m, 'polity-agg@1800')).toBe(false);
+    expect(JSON.stringify(m.layers.get('polity-agg@1800')!.paint['line-opacity'])).toContain('wd:Q12548');
+    expect(m.layers.get('polity-agg@1500')!.paint['line-opacity']).toBe(0);
   });
 });
