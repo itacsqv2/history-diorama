@@ -69,6 +69,12 @@ describe('polity selection state', () => {
     const noItalian = { ...milan, rowId: 'geo:w', name: { n: 'Duchy of Milan' } };
     expect(reduce(s, { type: 'update', selected: noItalian, lang: 'it' }).announce).toEqual({ kind: 'renamed', name: noItalian.name });
     expect(reduce(s, { type: 'update', selected: noItalian, lang: 'en' }).announce).toBe(s.announce);
+    // Same text, now marked English: the EN marker appears, which is a change too.
+    const same = { ...milan, name: { n: 'Milano', nIt: 'Milano' } };
+    const sameSel = reduce(EMPTY, { type: 'select', selected: same, via: 'pointer' });
+    const marked = { ...same, rowId: 'geo:v', name: { n: 'Milano' } };
+    expect(reduce(sameSel, { type: 'update', selected: marked, lang: 'it' }).announce).toEqual({ kind: 'renamed', name: marked.name });
+    expect(reduce(sameSel, { type: 'update', selected: marked, lang: 'en' }).announce).toBe(sameSel.announce);
   });
 
   it('makes a new announcement object for each selection, so the same polity selected twice is heard twice', () => {

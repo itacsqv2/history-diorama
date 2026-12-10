@@ -316,24 +316,31 @@ test('a polity selected low on the map stays in view above the bottom sheet; zoo
   await pick(page, info, milan);
   await expect(page.getByTestId('polity-name')).toHaveText(MILAN.n);
   await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
-  // The camera eases after the panel opens; wait until it rests.
-  await expect.poll(async () => (await cam()).moving, { timeout: 10_000 }).toBe(false);
-  await page.waitForTimeout(800); // two frames for the panel's layout, then the ease (500 ms)
-  await expect.poll(async () => (await cam()).moving, { timeout: 10_000 }).toBe(false);
-  await mapIdle(page);
 
-  const end = await cam();
-  expect(end.zoom).toBeCloseTo(start.zoom, 6);
-  expect(await hashT()).toBe('1500');
-  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
-  const after = await pagePoint(page, milan);
   if (info.project.name === 'mobile') {
     const sheet = (await page.getByTestId('panel').boundingBox())!;
     expect(before.y).toBeGreaterThan(sheet.y); // the sheet would have covered it
+    // The camera eases once the sheet is laid out: wait until Milan is above the sheet and the map rests.
+    await expect.poll(async () => (await pagePoint(page, milan)).y, { timeout: 10_000 }).toBeLessThan(sheet.y);
+    await expect.poll(async () => (await cam()).moving, { timeout: 10_000 }).toBe(false);
+    await mapIdle(page);
+    const end = await cam();
+    const after = await pagePoint(page, milan);
     expect(after.y).toBeLessThan(sheet.y);
     expect(after.y).toBeGreaterThan(canvas.y);
+    expect(end.zoom).toBeCloseTo(start.zoom, 6);
     expect(end.lat).not.toBeCloseTo(start.lat, 3);
+    expect(await hashT()).toBe('1500');
+    await expect(page.getByTestId('timeline-date')).toHaveText('1500');
   } else {
+    // Past the frames in which a reveal would start (two after the commit), then at rest.
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r())))));
+    await mapIdle(page);
+    const end = await cam();
+    const after = await pagePoint(page, milan);
+    expect(end.zoom).toBe(start.zoom);
+    expect(await hashT()).toBe('1500');
+    await expect(page.getByTestId('timeline-date')).toHaveText('1500');
     // Desktop: the panel opens beside the map and Milan stays in view, so the camera does not move.
     expect(end.lng).toBe(start.lng);
     expect(end.lat).toBe(start.lat);
@@ -350,6 +357,14 @@ test('the era swap draws no other aggregate above zoom 5 while one is selected: 
   await politiesAt(page, 1500);
   await expect(page.getByTestId('polity-name')).toHaveText('(Holy Roman Empire)');
   expect(await shownLayer(page, 'polity-agg')).toBe('polity-agg@1500');
+  // A link's selection does not move the camera: the link's view stays (AC-12).
+  const view = await page.evaluate(() => {
+    const map = window.__map as unknown as { getCenter(): { lng: number; lat: number }; getZoom(): number };
+    return { ...map.getCenter(), zoom: map.getZoom() };
+  });
+  expect(view.lng).toBeCloseTo(12, 5);
+  expect(view.lat).toBeCloseTo(49, 5);
+  expect(view.zoom).toBeCloseTo(6, 3);
 
   // After each frame, the crossing's render listener swaps archives; this one, added later, runs next in
   // the same event. What it reads is what the next frame draws, unless a later task changes it first.

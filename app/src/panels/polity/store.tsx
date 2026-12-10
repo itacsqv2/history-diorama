@@ -103,7 +103,10 @@ export function reduce(state: PolityState, action: Action): PolityState {
       // Only the selection the map resolved: a later one replaced it otherwise.
       if (!s || s.e !== action.selected.e || s.agg !== action.selected.agg) return state;
       const n = action.selected.name;
-      const renamed = nameIn(n, action.lang).text !== nameIn(s.name, action.lang).text;
+      const now = nameIn(n, action.lang);
+      const was = nameIn(s.name, action.lang);
+      // The text, or its EN marker, changed for this reader.
+      const renamed = now.text !== was.text || now.fallback !== was.fallback;
       return { ...state, selected: action.selected, announce: renamed ? { kind: 'renamed', name: n } : state.announce };
     }
     case 'clear':
