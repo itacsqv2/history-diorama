@@ -44,12 +44,12 @@ def test_every_entry_is_a_valid_source_record(lock):
 def test_every_file_has_a_path_checksum_and_size(lock):
     for e in lock["sources"]:
         for f in e["files"]:
-            assert re.fullmatch(r"[a-z]+/[A-Za-z0-9_.-]+", f["path"])
+            assert re.fullmatch(r"[a-z]+(/[a-z0-9-]+)*/[A-Za-z0-9_.-]+", f["path"])
             assert re.fullmatch(r"[0-9a-f]{64}", f["sha256"]) and f["bytes"] > 0
             assert "url" not in f or f["url"].startswith("https://")
     by_id = {e["id"]: [f["path"] for f in e["files"]] for e in lock["sources"]}
     assert by_id["src:cliopatria"] == ["cliopatria/cliopatria.geojson.zip"]
-    assert len(by_id["src:naturalearth"]) == 3
+    assert len(by_id["src:naturalearth"]) == 4  # three drawn layers and the admin-0 lookup layer (issue #49)
 
 
 def test_the_cliopatria_attribution_cites_the_data_paper_by_doi(lock):
@@ -81,14 +81,14 @@ def test_a_missing_lock_names_the_refresh_command(tmp_path):
 
 
 def test_the_notice_rebuilt_from_the_lock_is_the_archived_one(lock):
-    # The lock records the sha256 of LICENSES/ATTRIBUTION.md inside the published archive. Code changes to
-    # the notice must not change it for this snapshot, which has no first-revision timestamps.
+    # The lock records the sha256 of LICENSES/ATTRIBUTION.md inside the archive. Code changes to the notice
+    # must not change it. This snapshot holds first-revision timestamps, so the notice names Wikipedia.
     import hashlib
     from pipeline.fetch.sources import notice_text
     text = notice_text(lock["sources"], f"Sources in {lock['snapshot']['id']}").encode("utf-8")
     archived = next(f for f in lock["snapshot"]["files"] if f["path"] == "LICENSES/ATTRIBUTION.md")
     assert hashlib.sha256(text).hexdigest() == archived["sha256"] and len(text) == archived["bytes"]
-    assert "Wikipedia" not in text.decode("utf-8")
+    assert "first-revision timestamps of Wikipedia sitelinks" in text.decode("utf-8")
 
 
 def test_the_notice_names_the_wikipedia_api_when_revisions_were_fetched(lock):
@@ -124,11 +124,10 @@ CITATION = "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1
 
 
 def test_the_release_notes_for_the_current_lock_cite_cliopatria(lock):
-    # Issue #27: the lock predates `citation`, so the notes take it from SOURCES. The line sits where the
-    # published data-2026-12-09 notes have it: last in the Cliopatria section.
+    # Issue #27: the line sits last in the Cliopatria section. The 2026-12-10 lock records the citation.
     from pipeline.fetch.refresh import release_notes
     assert SOURCES["src:cliopatria"]["citation"] == CITATION
-    assert all("citation" not in e for e in lock["sources"])
+    assert [e.get("citation") for e in lock["sources"]] == [CITATION, None, None]
     notes = release_notes(lock["sources"], lock["snapshot"])
     assert notes.count("- Citation: ") == 1
     assert f"- Files: cliopatria/cliopatria.geojson.zip\n- Citation: {CITATION}\n\n## Natural Earth" in notes

@@ -1,0 +1,2298 @@
+{
+ "about": "Angola (Q916) exactly as wbgetentities returned it on 2026-12-10 in the snapshot's Cliopatria labels request (wbgetentities-003.json, props labels|sitelinks, every language). Wikidata, CC0.",
+ "entities": {
+  "Q916": {
+   "id": "Q916",
+   "labels": {
+    "ab": {
+     "language": "ab",
+     "value": "Ангола"
+    },
+    "aeb-arab": {
+     "language": "aeb-arab",
+     "value": "أنڨولا"
+    },
+    "am": {
+     "language": "am",
+     "value": "አንጎላ"
+    },
+    "ami": {
+     "language": "ami",
+     "value": "Angola"
+    },
+    "anp": {
+     "language": "anp",
+     "value": "अंगोला"
+    },
+    "ar": {
+     "language": "ar",
+     "value": "أنغولا"
+    },
+    "ary": {
+     "language": "ary",
+     "value": "أنڭولا"
+    },
+    "arz": {
+     "language": "arz",
+     "value": "انجولا"
+    },
+    "as": {
+     "language": "as",
+     "value": "আংগলা"
+    },
+    "ay": {
+     "language": "ay",
+     "value": "Angula"
+    },
+    "az": {
+     "language": "az",
+     "value": "Anqola"
+    },
+    "azb": {
+     "language": "azb",
+     "value": "آنقولا"
+    },
+    "ba": {
+     "language": "ba",
+     "value": "Ангола"
+    },
+    "be": {
+     "language": "be",
+     "value": "Ангола"
+    },
+    "be-tarask": {
+     "language": "be-tarask",
+     "value": "Ангола"
+    },
+    "bew": {
+     "language": "bew",
+     "value": "Anggola"
+    },
+    "bg": {
+     "language": "bg",
+     "value": "Ангола"
+    },
+    "bgn": {
+     "language": "bgn",
+     "value": "انگولا"
+    },
+    "bho": {
+     "language": "bho",
+     "value": "अंगोला"
+    },
+    "bn": {
+     "language": "bn",
+     "value": "অ্যাঙ্গোলা"
+    },
+    "bo": {
+     "language": "bo",
+     "value": "ཨང་གོ་ལ།"
+    },
+    "bpy": {
+     "language": "bpy",
+     "value": "এঙ্গোলা"
+    },
+    "bxr": {
+     "language": "bxr",
+     "value": "Ангола"
+    },
+    "ca": {
+     "language": "ca",
+     "value": "Angola"
+    },
+    "cdo": {
+     "language": "cdo",
+     "value": "Angola"
+    },
+    "ce": {
+     "language": "ce",
+     "value": "Ангола"
+    },
+    "chr": {
+     "language": "chr",
+     "value": "ᎠᏂᎪᎳ"
+    },
+    "ckb": {
+     "language": "ckb",
+     "value": "ئەنگۆلا"
+    },
+    "csb": {
+     "language": "csb",
+     "value": "Angòla"
+    },
+    "cv": {
+     "language": "cv",
+     "value": "Ангола"
+    },
+    "din": {
+     "language": "din",
+     "value": "Aŋola"
+    },
+    "dty": {
+     "language": "dty",
+     "value": "एन्गोला"
+    },
+    "dv": {
+     "language": "dv",
+     "value": "އެންގޯލާ"
+    },
+    "dz": {
+     "language": "dz",
+     "value": "ཨཱན་གྷོ་ལ།"
+    },
+    "el": {
+     "language": "el",
+     "value": "Ανγκόλα"
+    },
+    "eo": {
+     "language": "eo",
+     "value": "Angolo"
+    },
+    "fa": {
+     "language": "fa",
+     "value": "آنگولا"
+    },
+    "ff": {
+     "language": "ff",
+     "value": "Anngolaa"
+    },
+    "frr": {
+     "language": "frr",
+     "value": "Angoola"
+    },
+    "fy": {
+     "language": "fy",
+     "value": "Angoala"
+    },
+    "ga": {
+     "language": "ga",
+     "value": "Angóla"
+    },
+    "gd": {
+     "language": "gd",
+     "value": "Angòla"
+    },
+    "glk": {
+     "language": "glk",
+     "value": "آنگؤلا"
+    },
+    "gom": {
+     "language": "gom",
+     "value": "आंगोला"
+    },
+    "gu": {
+     "language": "gu",
+     "value": "અંગોલા"
+    },
+    "gv": {
+     "language": "gv",
+     "value": "Angoley"
+    },
+    "hak": {
+     "language": "hak",
+     "value": "Angola"
+    },
+    "haw": {
+     "language": "haw",
+     "value": "‘Anakola"
+    },
+    "he": {
+     "language": "he",
+     "value": "אנגולה"
+    },
+    "hi": {
+     "language": "hi",
+     "value": "अंगोला"
+    },
+    "hy": {
+     "language": "hy",
+     "value": "Անգոլա"
+    },
+    "hyw": {
+     "language": "hyw",
+     "value": "Անկոլա"
+    },
+    "ik": {
+     "language": "ik",
+     "value": "Aŋkuulaq"
+    },
+    "io": {
+     "language": "io",
+     "value": "Angola"
+    },
+    "is": {
+     "language": "is",
+     "value": "Angóla"
+    },
+    "ja": {
+     "language": "ja",
+     "value": "アンゴラ"
+    },
+    "jam": {
+     "language": "jam",
+     "value": "Angguola"
+    },
+    "jbo": {
+     "language": "jbo",
+     "value": "angol"
+    },
+    "ka": {
+     "language": "ka",
+     "value": "ანგოლა"
+    },
+    "kaj": {
+     "language": "kaj",
+     "value": "Anggola"
+    },
+    "kbp": {
+     "language": "kbp",
+     "value": "Aŋgoola"
+    },
+    "kcg": {
+     "language": "kcg",
+     "value": "Anggola"
+    },
+    "kea": {
+     "language": "kea",
+     "value": "Angóla"
+    },
+    "kg": {
+     "language": "kg",
+     "value": "Ngola"
+    },
+    "khw": {
+     "language": "khw",
+     "value": "انگولا"
+    },
+    "kk": {
+     "language": "kk",
+     "value": "Ангола"
+    },
+    "km": {
+     "language": "km",
+     "value": "អង់កូឡា"
+    },
+    "kn": {
+     "language": "kn",
+     "value": "ಅಂಗೋಲ"
+    },
+    "ko": {
+     "language": "ko",
+     "value": "앙골라"
+    },
+    "krc": {
+     "language": "krc",
+     "value": "Ангола"
+    },
+    "krj": {
+     "language": "krj",
+     "value": "Anggola"
+    },
+    "ks": {
+     "language": "ks",
+     "value": "اَنٛگولا"
+    },
+    "ky": {
+     "language": "ky",
+     "value": "Ангола"
+    },
+    "la": {
+     "language": "la",
+     "value": "Angolia"
+    },
+    "lij": {
+     "language": "lij",
+     "value": "Angòla"
+    },
+    "lmo": {
+     "language": "lmo",
+     "value": "Angola"
+    },
+    "lo": {
+     "language": "lo",
+     "value": "ປະເທດອັງໂກລາ"
+    },
+    "lrc": {
+     "language": "lrc",
+     "value": "آنگولا"
+    },
+    "lzh": {
+     "language": "lzh",
+     "value": "安哥拉"
+    },
+    "mdf": {
+     "language": "mdf",
+     "value": "Ангола"
+    },
+    "mhr": {
+     "language": "mhr",
+     "value": "Ангола"
+    },
+    "mi": {
+     "language": "mi",
+     "value": "Anakora"
+    },
+    "mk": {
+     "language": "mk",
+     "value": "Ангола"
+    },
+    "ml": {
+     "language": "ml",
+     "value": "അംഗോള"
+    },
+    "mn": {
+     "language": "mn",
+     "value": "Ангол"
+    },
+    "mni": {
+     "language": "mni",
+     "value": "ꯑꯦꯟꯒꯣꯂꯥ"
+    },
+    "mr": {
+     "language": "mr",
+     "value": "अँगोला"
+    },
+    "mrj": {
+     "language": "mrj",
+     "value": "Ангола"
+    },
+    "mul": {
+     "language": "mul",
+     "value": "Angola"
+    },
+    "my": {
+     "language": "my",
+     "value": "အင်ဂိုလာနိုင်ငံ"
+    },
+    "mzn": {
+     "language": "mzn",
+     "value": "آنگولا"
+    },
+    "na": {
+     "language": "na",
+     "value": "Angora"
+    },
+    "nan": {
+     "language": "nan",
+     "value": "Angola"
+    },
+    "ne": {
+     "language": "ne",
+     "value": "एङ्गोला"
+    },
+    "new": {
+     "language": "new",
+     "value": "एङ्गोला"
+    },
+    "nqo": {
+     "language": "nqo",
+     "value": "ߊ߲ߜ߭ߏߟߊ߫"
+    },
+    "oc": {
+     "language": "oc",
+     "value": "Angòla"
+    },
+    "om": {
+     "language": "om",
+     "value": "Angoolaa"
+    },
+    "or": {
+     "language": "or",
+     "value": "ଆଙ୍ଗୋଲା"
+    },
+    "os": {
+     "language": "os",
+     "value": "Анголæ"
+    },
+    "pa": {
+     "language": "pa",
+     "value": "ਅੰਗੋਲਾ"
+    },
+    "pi": {
+     "language": "pi",
+     "value": "अंगोला"
+    },
+    "pms": {
+     "language": "pms",
+     "value": "Angòla"
+    },
+    "pnb": {
+     "language": "pnb",
+     "value": "انگولا"
+    },
+    "ps": {
+     "language": "ps",
+     "value": "انګولا"
+    },
+    "qu": {
+     "language": "qu",
+     "value": "Angula"
+    },
+    "ru": {
+     "language": "ru",
+     "value": "Ангола"
+    },
+    "rue": {
+     "language": "rue",
+     "value": "Анґола"
+    },
+    "sa": {
+     "language": "sa",
+     "value": "अङ्गोला"
+    },
+    "sah": {
+     "language": "sah",
+     "value": "Ангола"
+    },
+    "sat": {
+     "language": "sat",
+     "value": "ᱮᱝᱜᱳᱞᱟ"
+    },
+    "sco": {
+     "language": "sco",
+     "value": "Angolae"
+    },
+    "sd": {
+     "language": "sd",
+     "value": "انگولا"
+    },
+    "sg": {
+     "language": "sg",
+     "value": "Angoläa"
+    },
+    "sgs": {
+     "language": "sgs",
+     "value": "Anguola"
+    },
+    "shi": {
+     "language": "shi",
+     "value": "Angula"
+    },
+    "shn": {
+     "language": "shn",
+     "value": "မိူင်းဢႅၼ်ႇၵူဝ်ႇလႃႇ"
+    },
+    "si": {
+     "language": "si",
+     "value": "ඇන්ගෝලා"
+    },
+    "smj": {
+     "language": "smj",
+     "value": "Angåvllå"
+    },
+    "sr": {
+     "language": "sr",
+     "value": "Ангола"
+    },
+    "sr-ec": {
+     "language": "sr-ec",
+     "value": "Ангола"
+    },
+    "sr-el": {
+     "language": "sr-el",
+     "value": "Angola"
+    },
+    "ss": {
+     "language": "ss",
+     "value": "I-Angola"
+    },
+    "szy": {
+     "language": "szy",
+     "value": "Angola"
+    },
+    "ta": {
+     "language": "ta",
+     "value": "அங்கோலா"
+    },
+    "tay": {
+     "language": "tay",
+     "value": "Angola"
+    },
+    "tcy": {
+     "language": "tcy",
+     "value": "ಅಂಗೋಲಾ"
+    },
+    "te": {
+     "language": "te",
+     "value": "అంగోలా"
+    },
+    "tg": {
+     "language": "tg",
+     "value": "Ангола"
+    },
+    "th": {
+     "language": "th",
+     "value": "ประเทศแองโกลา"
+    },
+    "ti": {
+     "language": "ti",
+     "value": "ኣንጎላ"
+    },
+    "tl": {
+     "language": "tl",
+     "value": "Anggola"
+    },
+    "tok": {
+     "language": "tok",
+     "value": "ma Ankola"
+    },
+    "trv": {
+     "language": "trv",
+     "value": "Angola"
+    },
+    "tt": {
+     "language": "tt",
+     "value": "Ангола"
+    },
+    "udm": {
+     "language": "udm",
+     "value": "Ангола"
+    },
+    "ug": {
+     "language": "ug",
+     "value": "ئانگولا"
+    },
+    "uk": {
+     "language": "uk",
+     "value": "Ангола"
+    },
+    "ur": {
+     "language": "ur",
+     "value": "انگولا"
+    },
+    "vec": {
+     "language": "vec",
+     "value": "Angoła"
+    },
+    "vep": {
+     "language": "vep",
+     "value": "Angol"
+    },
+    "vo": {
+     "language": "vo",
+     "value": "Langolän"
+    },
+    "wo": {
+     "language": "wo",
+     "value": "Angolaa"
+    },
+    "wuu": {
+     "language": "wuu",
+     "value": "安哥拉"
+    },
+    "xal": {
+     "language": "xal",
+     "value": "Анһлмудин Орн"
+    },
+    "xh": {
+     "language": "xh",
+     "value": "I-Angola"
+    },
+    "xmf": {
+     "language": "xmf",
+     "value": "ანგოლა"
+    },
+    "yi": {
+     "language": "yi",
+     "value": "אנגאלא"
+    },
+    "yo": {
+     "language": "yo",
+     "value": "Àngólà"
+    },
+    "yue": {
+     "language": "yue",
+     "value": "安哥拉"
+    },
+    "za": {
+     "language": "za",
+     "value": "Angola"
+    },
+    "zea": {
+     "language": "zea",
+     "value": "Anhola"
+    },
+    "zgh": {
+     "language": "zgh",
+     "value": "ⴰⵏⴳⵓⵍⴰ"
+    },
+    "zh": {
+     "language": "zh",
+     "value": "安哥拉"
+    },
+    "zh-cn": {
+     "language": "zh-cn",
+     "value": "安哥拉"
+    },
+    "zh-hans": {
+     "language": "zh-hans",
+     "value": "安哥拉"
+    },
+    "zh-hant": {
+     "language": "zh-hant",
+     "value": "安哥拉"
+    },
+    "zh-hk": {
+     "language": "zh-hk",
+     "value": "安哥拉"
+    },
+    "zh-mo": {
+     "language": "zh-mo",
+     "value": "安哥拉"
+    },
+    "zh-my": {
+     "language": "zh-my",
+     "value": "安哥拉"
+    },
+    "zh-sg": {
+     "language": "zh-sg",
+     "value": "安哥拉"
+    },
+    "zh-tw": {
+     "language": "zh-tw",
+     "value": "安哥拉"
+    },
+    "zu": {
+     "language": "zu",
+     "value": "I-Angola"
+    }
+   },
+   "sitelinks": {
+    "abstractwiki": {
+     "badges": [],
+     "site": "abstractwiki",
+     "title": "Q916"
+    },
+    "abwiki": {
+     "badges": [],
+     "site": "abwiki",
+     "title": "Ангола"
+    },
+    "afwiki": {
+     "badges": [],
+     "site": "afwiki",
+     "title": "Angola"
+    },
+    "alswiki": {
+     "badges": [],
+     "site": "alswiki",
+     "title": "Angola"
+    },
+    "amiwiki": {
+     "badges": [],
+     "site": "amiwiki",
+     "title": "Angola"
+    },
+    "amwiki": {
+     "badges": [],
+     "site": "amwiki",
+     "title": "አንጎላ"
+    },
+    "angwiki": {
+     "badges": [],
+     "site": "angwiki",
+     "title": "Angola"
+    },
+    "annwiki": {
+     "badges": [],
+     "site": "annwiki",
+     "title": "Angola"
+    },
+    "anpwiki": {
+     "badges": [],
+     "site": "anpwiki",
+     "title": "अंगोला"
+    },
+    "anwiki": {
+     "badges": [],
+     "site": "anwiki",
+     "title": "Angola"
+    },
+    "arwiki": {
+     "badges": [],
+     "site": "arwiki",
+     "title": "أنغولا"
+    },
+    "arwikinews": {
+     "badges": [],
+     "site": "arwikinews",
+     "title": "تصنيف:أنغولا"
+    },
+    "arywiki": {
+     "badges": [],
+     "site": "arywiki",
+     "title": "أنݣولا"
+    },
+    "arzwiki": {
+     "badges": [],
+     "site": "arzwiki",
+     "title": "انجولا"
+    },
+    "astwiki": {
+     "badges": [],
+     "site": "astwiki",
+     "title": "Angola"
+    },
+    "avkwiki": {
+     "badges": [],
+     "site": "avkwiki",
+     "title": "Angola"
+    },
+    "aywiki": {
+     "badges": [],
+     "site": "aywiki",
+     "title": "Angula"
+    },
+    "azbwiki": {
+     "badges": [],
+     "site": "azbwiki",
+     "title": "آنقولا"
+    },
+    "azwiki": {
+     "badges": [],
+     "site": "azwiki",
+     "title": "Anqola"
+    },
+    "banwiki": {
+     "badges": [],
+     "site": "banwiki",
+     "title": "Angola"
+    },
+    "barwiki": {
+     "badges": [],
+     "site": "barwiki",
+     "title": "Angola"
+    },
+    "bat_smgwiki": {
+     "badges": [],
+     "site": "bat_smgwiki",
+     "title": "Anguola"
+    },
+    "bawiki": {
+     "badges": [],
+     "site": "bawiki",
+     "title": "Ангола"
+    },
+    "bbcwiki": {
+     "badges": [],
+     "site": "bbcwiki",
+     "title": "Angola"
+    },
+    "bclwiki": {
+     "badges": [],
+     "site": "bclwiki",
+     "title": "Angola"
+    },
+    "be_x_oldwiki": {
+     "badges": [],
+     "site": "be_x_oldwiki",
+     "title": "Ангола"
+    },
+    "bewiki": {
+     "badges": [],
+     "site": "bewiki",
+     "title": "Ангола"
+    },
+    "bewwiki": {
+     "badges": [],
+     "site": "bewwiki",
+     "title": "Anggola"
+    },
+    "bgwiki": {
+     "badges": [],
+     "site": "bgwiki",
+     "title": "Ангола"
+    },
+    "bhwiki": {
+     "badges": [],
+     "site": "bhwiki",
+     "title": "अंगोला"
+    },
+    "biwiki": {
+     "badges": [],
+     "site": "biwiki",
+     "title": "Angola"
+    },
+    "bjnwiki": {
+     "badges": [],
+     "site": "bjnwiki",
+     "title": "Angola"
+    },
+    "bmwiki": {
+     "badges": [],
+     "site": "bmwiki",
+     "title": "Angola"
+    },
+    "bnwiki": {
+     "badges": [],
+     "site": "bnwiki",
+     "title": "অ্যাঙ্গোলা"
+    },
+    "bnwikivoyage": {
+     "badges": [],
+     "site": "bnwikivoyage",
+     "title": "অ্যাঙ্গোলা"
+    },
+    "bolwiki": {
+     "badges": [],
+     "site": "bolwiki",
+     "title": "Angola"
+    },
+    "bowiki": {
+     "badges": [],
+     "site": "bowiki",
+     "title": "ཨང་གོ་ལ།"
+    },
+    "bpywiki": {
+     "badges": [],
+     "site": "bpywiki",
+     "title": "এঙ্গোলা"
+    },
+    "brwiki": {
+     "badges": [],
+     "site": "brwiki",
+     "title": "Angola"
+    },
+    "bswiki": {
+     "badges": [
+      "Q17437796"
+     ],
+     "site": "bswiki",
+     "title": "Angola"
+    },
+    "bxrwiki": {
+     "badges": [],
+     "site": "bxrwiki",
+     "title": "Ангола"
+    },
+    "cawiki": {
+     "badges": [],
+     "site": "cawiki",
+     "title": "Angola"
+    },
+    "cdowiki": {
+     "badges": [],
+     "site": "cdowiki",
+     "title": "Angola"
+    },
+    "cebwiki": {
+     "badges": [],
+     "site": "cebwiki",
+     "title": "Anggola"
+    },
+    "cewiki": {
+     "badges": [],
+     "site": "cewiki",
+     "title": "Ангола"
+    },
+    "chrwiki": {
+     "badges": [],
+     "site": "chrwiki",
+     "title": "ᎠᏂᎪᎳ"
+    },
+    "ckbwiki": {
+     "badges": [],
+     "site": "ckbwiki",
+     "title": "ئەنگۆلا"
+    },
+    "commonswiki": {
+     "badges": [],
+     "site": "commonswiki",
+     "title": "Angola"
+    },
+    "cowiki": {
+     "badges": [],
+     "site": "cowiki",
+     "title": "Angola"
+    },
+    "crhwiki": {
+     "badges": [],
+     "site": "crhwiki",
+     "title": "Angola"
+    },
+    "csbwiki": {
+     "badges": [],
+     "site": "csbwiki",
+     "title": "Angòla"
+    },
+    "cswiki": {
+     "badges": [],
+     "site": "cswiki",
+     "title": "Angola"
+    },
+    "cswikinews": {
+     "badges": [],
+     "site": "cswikinews",
+     "title": "Kategorie:Angola"
+    },
+    "cswikivoyage": {
+     "badges": [],
+     "site": "cswikivoyage",
+     "title": "Angola"
+    },
+    "cvwiki": {
+     "badges": [],
+     "site": "cvwiki",
+     "title": "Ангола"
+    },
+    "cywiki": {
+     "badges": [],
+     "site": "cywiki",
+     "title": "Angola"
+    },
+    "dagwiki": {
+     "badges": [],
+     "site": "dagwiki",
+     "title": "Angola"
+    },
+    "dawiki": {
+     "badges": [],
+     "site": "dawiki",
+     "title": "Angola"
+    },
+    "dewiki": {
+     "badges": [],
+     "site": "dewiki",
+     "title": "Angola"
+    },
+    "dewikinews": {
+     "badges": [],
+     "site": "dewikinews",
+     "title": "Kategorie:Angola"
+    },
+    "dewikivoyage": {
+     "badges": [
+      "Q17559452"
+     ],
+     "site": "dewikivoyage",
+     "title": "Angola"
+    },
+    "dinwiki": {
+     "badges": [],
+     "site": "dinwiki",
+     "title": "Aŋola"
+    },
+    "diqwiki": {
+     "badges": [],
+     "site": "diqwiki",
+     "title": "Angola"
+    },
+    "dsbwiki": {
+     "badges": [],
+     "site": "dsbwiki",
+     "title": "Angola"
+    },
+    "dtywiki": {
+     "badges": [],
+     "site": "dtywiki",
+     "title": "एन्गोला"
+    },
+    "dvwiki": {
+     "badges": [],
+     "site": "dvwiki",
+     "title": "އެންގޯލާ"
+    },
+    "dzwiki": {
+     "badges": [],
+     "site": "dzwiki",
+     "title": "ཨཱན་གྷོ་ལ།"
+    },
+    "eewiki": {
+     "badges": [],
+     "site": "eewiki",
+     "title": "Aŋgola"
+    },
+    "elwiki": {
+     "badges": [],
+     "site": "elwiki",
+     "title": "Ανγκόλα"
+    },
+    "elwikinews": {
+     "badges": [],
+     "site": "elwikinews",
+     "title": "Κατηγορία:Ανγκόλα"
+    },
+    "elwikivoyage": {
+     "badges": [],
+     "site": "elwikivoyage",
+     "title": "Ανγκόλα"
+    },
+    "enwiki": {
+     "badges": [],
+     "site": "enwiki",
+     "title": "Angola"
+    },
+    "enwikinews": {
+     "badges": [],
+     "site": "enwikinews",
+     "title": "Category:Angola"
+    },
+    "enwikiquote": {
+     "badges": [],
+     "site": "enwikiquote",
+     "title": "Angola"
+    },
+    "enwikivoyage": {
+     "badges": [],
+     "site": "enwikivoyage",
+     "title": "Angola"
+    },
+    "eowiki": {
+     "badges": [],
+     "site": "eowiki",
+     "title": "Angolo"
+    },
+    "eowikinews": {
+     "badges": [],
+     "site": "eowikinews",
+     "title": "Kategorio:Angolo"
+    },
+    "eowikivoyage": {
+     "badges": [],
+     "site": "eowikivoyage",
+     "title": "Angolo"
+    },
+    "eswiki": {
+     "badges": [],
+     "site": "eswiki",
+     "title": "Angola"
+    },
+    "eswikinews": {
+     "badges": [],
+     "site": "eswikinews",
+     "title": "Categoría:Angola"
+    },
+    "eswikivoyage": {
+     "badges": [],
+     "site": "eswikivoyage",
+     "title": "Angola"
+    },
+    "etwiki": {
+     "badges": [],
+     "site": "etwiki",
+     "title": "Angola"
+    },
+    "euwiki": {
+     "badges": [],
+     "site": "euwiki",
+     "title": "Angola"
+    },
+    "extwiki": {
+     "badges": [],
+     "site": "extwiki",
+     "title": "Angola"
+    },
+    "fawiki": {
+     "badges": [],
+     "site": "fawiki",
+     "title": "آنگولا"
+    },
+    "fawikinews": {
+     "badges": [],
+     "site": "fawikinews",
+     "title": "رده:آنگولا"
+    },
+    "fawikiquote": {
+     "badges": [],
+     "site": "fawikiquote",
+     "title": "آنگولا"
+    },
+    "fawikivoyage": {
+     "badges": [],
+     "site": "fawikivoyage",
+     "title": "آنگولا"
+    },
+    "ffwiki": {
+     "badges": [],
+     "site": "ffwiki",
+     "title": "Anngolaa"
+    },
+    "fiu_vrowiki": {
+     "badges": [],
+     "site": "fiu_vrowiki",
+     "title": "Angola"
+    },
+    "fiwiki": {
+     "badges": [
+      "Q17559452"
+     ],
+     "site": "fiwiki",
+     "title": "Angola"
+    },
+    "fiwikinews": {
+     "badges": [],
+     "site": "fiwikinews",
+     "title": "Luokka:Angola"
+    },
+    "fiwikivoyage": {
+     "badges": [],
+     "site": "fiwikivoyage",
+     "title": "Angola"
+    },
+    "fowiki": {
+     "badges": [],
+     "site": "fowiki",
+     "title": "Angola"
+    },
+    "frpwiki": {
+     "badges": [],
+     "site": "frpwiki",
+     "title": "Angola"
+    },
+    "frrwiki": {
+     "badges": [],
+     "site": "frrwiki",
+     "title": "Angoola"
+    },
+    "frwiki": {
+     "badges": [],
+     "site": "frwiki",
+     "title": "Angola"
+    },
+    "frwikinews": {
+     "badges": [],
+     "site": "frwikinews",
+     "title": "Catégorie:Angola"
+    },
+    "frwikivoyage": {
+     "badges": [],
+     "site": "frwikivoyage",
+     "title": "Angola"
+    },
+    "fywiki": {
+     "badges": [],
+     "site": "fywiki",
+     "title": "Angoala"
+    },
+    "gagwiki": {
+     "badges": [],
+     "site": "gagwiki",
+     "title": "Angola"
+    },
+    "gawiki": {
+     "badges": [],
+     "site": "gawiki",
+     "title": "Angóla"
+    },
+    "gcrwiki": {
+     "badges": [],
+     "site": "gcrwiki",
+     "title": "Angola"
+    },
+    "gdwiki": {
+     "badges": [],
+     "site": "gdwiki",
+     "title": "Angola"
+    },
+    "glkwiki": {
+     "badges": [],
+     "site": "glkwiki",
+     "title": "آنگؤلا"
+    },
+    "glwiki": {
+     "badges": [],
+     "site": "glwiki",
+     "title": "Angola"
+    },
+    "gnwiki": {
+     "badges": [],
+     "site": "gnwiki",
+     "title": "Angóla"
+    },
+    "gomwiki": {
+     "badges": [],
+     "site": "gomwiki",
+     "title": "आंगोला"
+    },
+    "gpewiki": {
+     "badges": [],
+     "site": "gpewiki",
+     "title": "Angola"
+    },
+    "gurwiki": {
+     "badges": [],
+     "site": "gurwiki",
+     "title": "Angola"
+    },
+    "guwiki": {
+     "badges": [],
+     "site": "guwiki",
+     "title": "એંગોલા"
+    },
+    "guwwiki": {
+     "badges": [],
+     "site": "guwwiki",
+     "title": "Angola"
+    },
+    "gvwiki": {
+     "badges": [],
+     "site": "gvwiki",
+     "title": "Angoley"
+    },
+    "hakwiki": {
+     "badges": [],
+     "site": "hakwiki",
+     "title": "Angola"
+    },
+    "hawiki": {
+     "badges": [],
+     "site": "hawiki",
+     "title": "Angola"
+    },
+    "hawwiki": {
+     "badges": [],
+     "site": "hawwiki",
+     "title": "ʻAnakola (ʻApelika)"
+    },
+    "hewiki": {
+     "badges": [],
+     "site": "hewiki",
+     "title": "אנגולה"
+    },
+    "hewikivoyage": {
+     "badges": [],
+     "site": "hewikivoyage",
+     "title": "אנגולה"
+    },
+    "hifwiki": {
+     "badges": [],
+     "site": "hifwiki",
+     "title": "Angola"
+    },
+    "hiwiki": {
+     "badges": [],
+     "site": "hiwiki",
+     "title": "अंगोला"
+    },
+    "hrwiki": {
+     "badges": [],
+     "site": "hrwiki",
+     "title": "Angola"
+    },
+    "hsbwiki": {
+     "badges": [],
+     "site": "hsbwiki",
+     "title": "Angola"
+    },
+    "htwiki": {
+     "badges": [],
+     "site": "htwiki",
+     "title": "Angola"
+    },
+    "huwiki": {
+     "badges": [],
+     "site": "huwiki",
+     "title": "Angola"
+    },
+    "huwikinews": {
+     "badges": [],
+     "site": "huwikinews",
+     "title": "Kategória:Angola"
+    },
+    "hywiki": {
+     "badges": [],
+     "site": "hywiki",
+     "title": "Անգոլա"
+    },
+    "hywwiki": {
+     "badges": [],
+     "site": "hywwiki",
+     "title": "Անկոլա"
+    },
+    "iawiki": {
+     "badges": [],
+     "site": "iawiki",
+     "title": "Angola"
+    },
+    "idwiki": {
+     "badges": [],
+     "site": "idwiki",
+     "title": "Angola"
+    },
+    "idwikivoyage": {
+     "badges": [],
+     "site": "idwikivoyage",
+     "title": "Angola"
+    },
+    "iewiki": {
+     "badges": [],
+     "site": "iewiki",
+     "title": "Angola"
+    },
+    "igwiki": {
+     "badges": [],
+     "site": "igwiki",
+     "title": "Angola"
+    },
+    "ikwiki": {
+     "badges": [],
+     "site": "ikwiki",
+     "title": "Aŋkuulaq"
+    },
+    "ilowiki": {
+     "badges": [],
+     "site": "ilowiki",
+     "title": "Angola"
+    },
+    "iowiki": {
+     "badges": [],
+     "site": "iowiki",
+     "title": "Angola"
+    },
+    "iswiki": {
+     "badges": [],
+     "site": "iswiki",
+     "title": "Angóla"
+    },
+    "itwiki": {
+     "badges": [],
+     "site": "itwiki",
+     "title": "Angola"
+    },
+    "itwikinews": {
+     "badges": [],
+     "site": "itwikinews",
+     "title": "Categoria:Angola"
+    },
+    "itwikivoyage": {
+     "badges": [],
+     "site": "itwikivoyage",
+     "title": "Angola"
+    },
+    "jamwiki": {
+     "badges": [],
+     "site": "jamwiki",
+     "title": "Angguola"
+    },
+    "jawiki": {
+     "badges": [],
+     "site": "jawiki",
+     "title": "アンゴラ"
+    },
+    "jawikinews": {
+     "badges": [],
+     "site": "jawikinews",
+     "title": "カテゴリ:アンゴラ"
+    },
+    "jawikivoyage": {
+     "badges": [],
+     "site": "jawikivoyage",
+     "title": "アンゴラ"
+    },
+    "jbowiki": {
+     "badges": [],
+     "site": "jbowiki",
+     "title": "angol"
+    },
+    "jvwiki": {
+     "badges": [],
+     "site": "jvwiki",
+     "title": "Angola"
+    },
+    "kaawiki": {
+     "badges": [],
+     "site": "kaawiki",
+     "title": "Angola"
+    },
+    "kabwiki": {
+     "badges": [],
+     "site": "kabwiki",
+     "title": "Angola"
+    },
+    "kaiwiki": {
+     "badges": [],
+     "site": "kaiwiki",
+     "title": "Angola"
+    },
+    "kajwiki": {
+     "badges": [],
+     "site": "kajwiki",
+     "title": "Anggola"
+    },
+    "kawiki": {
+     "badges": [],
+     "site": "kawiki",
+     "title": "ანგოლა"
+    },
+    "kbpwiki": {
+     "badges": [],
+     "site": "kbpwiki",
+     "title": "Aŋgoola"
+    },
+    "kcgwiki": {
+     "badges": [],
+     "site": "kcgwiki",
+     "title": "Anggola"
+    },
+    "kgwiki": {
+     "badges": [],
+     "site": "kgwiki",
+     "title": "Ngola"
+    },
+    "kiwiki": {
+     "badges": [],
+     "site": "kiwiki",
+     "title": "Angola"
+    },
+    "kkwiki": {
+     "badges": [],
+     "site": "kkwiki",
+     "title": "Ангола"
+    },
+    "kmwiki": {
+     "badges": [],
+     "site": "kmwiki",
+     "title": "អង់កូឡា"
+    },
+    "kncwiki": {
+     "badges": [],
+     "site": "kncwiki",
+     "title": "Angola"
+    },
+    "knwiki": {
+     "badges": [],
+     "site": "knwiki",
+     "title": "ಅಂಗೋಲ"
+    },
+    "kowiki": {
+     "badges": [],
+     "site": "kowiki",
+     "title": "앙골라"
+    },
+    "kowikinews": {
+     "badges": [],
+     "site": "kowikinews",
+     "title": "분류:앙골라"
+    },
+    "krcwiki": {
+     "badges": [],
+     "site": "krcwiki",
+     "title": "Ангола"
+    },
+    "kshwiki": {
+     "badges": [],
+     "site": "kshwiki",
+     "title": "Angola"
+    },
+    "kswiki": {
+     "badges": [],
+     "site": "kswiki",
+     "title": "اَنٛگولا"
+    },
+    "kuwiki": {
+     "badges": [],
+     "site": "kuwiki",
+     "title": "Angola"
+    },
+    "kwwiki": {
+     "badges": [],
+     "site": "kwwiki",
+     "title": "Angola"
+    },
+    "kywiki": {
+     "badges": [],
+     "site": "kywiki",
+     "title": "Ангола"
+    },
+    "ladwiki": {
+     "badges": [],
+     "site": "ladwiki",
+     "title": "Angola"
+    },
+    "lawiki": {
+     "badges": [],
+     "site": "lawiki",
+     "title": "Angolia"
+    },
+    "lbwiki": {
+     "badges": [],
+     "site": "lbwiki",
+     "title": "Angola"
+    },
+    "lfnwiki": {
+     "badges": [],
+     "site": "lfnwiki",
+     "title": "Angola"
+    },
+    "lgwiki": {
+     "badges": [],
+     "site": "lgwiki",
+     "title": "Angola"
+    },
+    "lijwiki": {
+     "badges": [],
+     "site": "lijwiki",
+     "title": "Angòla"
+    },
+    "liwiki": {
+     "badges": [],
+     "site": "liwiki",
+     "title": "Angola"
+    },
+    "lldwiki": {
+     "badges": [],
+     "site": "lldwiki",
+     "title": "Angola"
+    },
+    "lmowiki": {
+     "badges": [],
+     "site": "lmowiki",
+     "title": "Angola"
+    },
+    "lnwiki": {
+     "badges": [],
+     "site": "lnwiki",
+     "title": "Angola"
+    },
+    "lowiki": {
+     "badges": [],
+     "site": "lowiki",
+     "title": "ປະເທດອັງໂກລາ"
+    },
+    "ltgwiki": {
+     "badges": [],
+     "site": "ltgwiki",
+     "title": "Angola"
+    },
+    "ltwiki": {
+     "badges": [],
+     "site": "ltwiki",
+     "title": "Angola"
+    },
+    "lvwiki": {
+     "badges": [],
+     "site": "lvwiki",
+     "title": "Angola"
+    },
+    "map_bmswiki": {
+     "badges": [],
+     "site": "map_bmswiki",
+     "title": "Angola"
+    },
+    "mdfwiki": {
+     "badges": [],
+     "site": "mdfwiki",
+     "title": "Ангола"
+    },
+    "mgwiki": {
+     "badges": [],
+     "site": "mgwiki",
+     "title": "Angôla"
+    },
+    "minwiki": {
+     "badges": [],
+     "site": "minwiki",
+     "title": "Angola"
+    },
+    "miwiki": {
+     "badges": [],
+     "site": "miwiki",
+     "title": "Anakora"
+    },
+    "mkwiki": {
+     "badges": [],
+     "site": "mkwiki",
+     "title": "Ангола"
+    },
+    "mlwiki": {
+     "badges": [],
+     "site": "mlwiki",
+     "title": "അംഗോള"
+    },
+    "mniwiki": {
+     "badges": [],
+     "site": "mniwiki",
+     "title": "ꯑꯦꯟꯒꯣꯂꯥ"
+    },
+    "mnwiki": {
+     "badges": [],
+     "site": "mnwiki",
+     "title": "Ангол"
+    },
+    "mrjwiki": {
+     "badges": [],
+     "site": "mrjwiki",
+     "title": "Ангола"
+    },
+    "mrwiki": {
+     "badges": [],
+     "site": "mrwiki",
+     "title": "अँगोला"
+    },
+    "mswiki": {
+     "badges": [],
+     "site": "mswiki",
+     "title": "Angola"
+    },
+    "mtwiki": {
+     "badges": [],
+     "site": "mtwiki",
+     "title": "Angola"
+    },
+    "mwlwiki": {
+     "badges": [],
+     "site": "mwlwiki",
+     "title": "Angola"
+    },
+    "mywiki": {
+     "badges": [],
+     "site": "mywiki",
+     "title": "အင်ဂိုလာနိုင်ငံ"
+    },
+    "mznwiki": {
+     "badges": [],
+     "site": "mznwiki",
+     "title": "آنگولا"
+    },
+    "nds_nlwiki": {
+     "badges": [],
+     "site": "nds_nlwiki",
+     "title": "Angola"
+    },
+    "ndswiki": {
+     "badges": [],
+     "site": "ndswiki",
+     "title": "Angola"
+    },
+    "newiki": {
+     "badges": [],
+     "site": "newiki",
+     "title": "अङ्गोला"
+    },
+    "newwiki": {
+     "badges": [],
+     "site": "newwiki",
+     "title": "एङ्गोला"
+    },
+    "nlwiki": {
+     "badges": [],
+     "site": "nlwiki",
+     "title": "Angola"
+    },
+    "nlwikinews": {
+     "badges": [],
+     "site": "nlwikinews",
+     "title": "Categorie:Angola"
+    },
+    "nlwikivoyage": {
+     "badges": [],
+     "site": "nlwikivoyage",
+     "title": "Angola"
+    },
+    "nnwiki": {
+     "badges": [],
+     "site": "nnwiki",
+     "title": "Angola"
+    },
+    "novwiki": {
+     "badges": [],
+     "site": "novwiki",
+     "title": "Angola"
+    },
+    "nowiki": {
+     "badges": [],
+     "site": "nowiki",
+     "title": "Angola"
+    },
+    "nrwiki": {
+     "badges": [],
+     "site": "nrwiki",
+     "title": "Angola"
+    },
+    "nsowiki": {
+     "badges": [],
+     "site": "nsowiki",
+     "title": "Angola"
+    },
+    "nupwiki": {
+     "badges": [],
+     "site": "nupwiki",
+     "title": "Angola"
+    },
+    "nywiki": {
+     "badges": [],
+     "site": "nywiki",
+     "title": "Angola"
+    },
+    "ocwiki": {
+     "badges": [],
+     "site": "ocwiki",
+     "title": "Angòla"
+    },
+    "olowiki": {
+     "badges": [],
+     "site": "olowiki",
+     "title": "Angola"
+    },
+    "omwiki": {
+     "badges": [],
+     "site": "omwiki",
+     "title": "Angoolaa"
+    },
+    "orwiki": {
+     "badges": [],
+     "site": "orwiki",
+     "title": "ଆଙ୍ଗୋଲା"
+    },
+    "oswiki": {
+     "badges": [],
+     "site": "oswiki",
+     "title": "Анголæ"
+    },
+    "pamwiki": {
+     "badges": [],
+     "site": "pamwiki",
+     "title": "Anggola"
+    },
+    "papwiki": {
+     "badges": [],
+     "site": "papwiki",
+     "title": "Angola"
+    },
+    "pawiki": {
+     "badges": [],
+     "site": "pawiki",
+     "title": "ਅੰਗੋਲਾ"
+    },
+    "pcmwiki": {
+     "badges": [],
+     "site": "pcmwiki",
+     "title": "Angola"
+    },
+    "pdcwiki": {
+     "badges": [],
+     "site": "pdcwiki",
+     "title": "Angola"
+    },
+    "plwiki": {
+     "badges": [],
+     "site": "plwiki",
+     "title": "Angola"
+    },
+    "plwikinews": {
+     "badges": [],
+     "site": "plwikinews",
+     "title": "Kategoria:Angola"
+    },
+    "plwikivoyage": {
+     "badges": [],
+     "site": "plwikivoyage",
+     "title": "Angola"
+    },
+    "pmswiki": {
+     "badges": [],
+     "site": "pmswiki",
+     "title": "Angòla"
+    },
+    "pnbwiki": {
+     "badges": [],
+     "site": "pnbwiki",
+     "title": "انگولا"
+    },
+    "pswiki": {
+     "badges": [],
+     "site": "pswiki",
+     "title": "انګولا"
+    },
+    "ptwiki": {
+     "badges": [],
+     "site": "ptwiki",
+     "title": "Angola"
+    },
+    "ptwikinews": {
+     "badges": [],
+     "site": "ptwikinews",
+     "title": "Categoria:Angola"
+    },
+    "ptwikivoyage": {
+     "badges": [],
+     "site": "ptwikivoyage",
+     "title": "Angola"
+    },
+    "quwiki": {
+     "badges": [],
+     "site": "quwiki",
+     "title": "Anqula"
+    },
+    "rmwiki": {
+     "badges": [],
+     "site": "rmwiki",
+     "title": "Angola"
+    },
+    "roa_rupwiki": {
+     "badges": [],
+     "site": "roa_rupwiki",
+     "title": "Angola"
+    },
+    "rowiki": {
+     "badges": [],
+     "site": "rowiki",
+     "title": "Angola"
+    },
+    "rowikinews": {
+     "badges": [],
+     "site": "rowikinews",
+     "title": "Categorie:Angola"
+    },
+    "rowikivoyage": {
+     "badges": [],
+     "site": "rowikivoyage",
+     "title": "Angola"
+    },
+    "ruewiki": {
+     "badges": [],
+     "site": "ruewiki",
+     "title": "Анґола"
+    },
+    "ruwiki": {
+     "badges": [],
+     "site": "ruwiki",
+     "title": "Ангола"
+    },
+    "ruwikinews": {
+     "badges": [],
+     "site": "ruwikinews",
+     "title": "Категория:Ангола"
+    },
+    "ruwikivoyage": {
+     "badges": [],
+     "site": "ruwikivoyage",
+     "title": "Ангола"
+    },
+    "rwwiki": {
+     "badges": [],
+     "site": "rwwiki",
+     "title": "Angola"
+    },
+    "sahwiki": {
+     "badges": [],
+     "site": "sahwiki",
+     "title": "Ангола"
+    },
+    "satwiki": {
+     "badges": [],
+     "site": "satwiki",
+     "title": "ᱮᱝᱜᱳᱞᱟ"
+    },
+    "sawiki": {
+     "badges": [],
+     "site": "sawiki",
+     "title": "अङ्गोला"
+    },
+    "scnwiki": {
+     "badges": [],
+     "site": "scnwiki",
+     "title": "Angola"
+    },
+    "scowiki": {
+     "badges": [],
+     "site": "scowiki",
+     "title": "Angola"
+    },
+    "scwiki": {
+     "badges": [],
+     "site": "scwiki",
+     "title": "Angola"
+    },
+    "sdwiki": {
+     "badges": [],
+     "site": "sdwiki",
+     "title": "انگولا"
+    },
+    "sewiki": {
+     "badges": [],
+     "site": "sewiki",
+     "title": "Angola"
+    },
+    "sgwiki": {
+     "badges": [],
+     "site": "sgwiki",
+     "title": "Angoläa"
+    },
+    "shiwiki": {
+     "badges": [],
+     "site": "shiwiki",
+     "title": "Angula"
+    },
+    "shnwiki": {
+     "badges": [],
+     "site": "shnwiki",
+     "title": "မိူင်းဢႅၼ်ႇၵူဝ်ႇလႃႇ"
+    },
+    "shnwikinews": {
+     "badges": [],
+     "site": "shnwikinews",
+     "title": "ပိူင်ထၢၼ်ႈ:ဢႅၼ်ႇၵူဝ်ႇလႃႇ"
+    },
+    "shwiki": {
+     "badges": [],
+     "site": "shwiki",
+     "title": "Angola"
+    },
+    "simplewiki": {
+     "badges": [],
+     "site": "simplewiki",
+     "title": "Angola"
+    },
+    "siwiki": {
+     "badges": [],
+     "site": "siwiki",
+     "title": "ඇන්ගෝලාව"
+    },
+    "skwiki": {
+     "badges": [],
+     "site": "skwiki",
+     "title": "Angola"
+    },
+    "slwiki": {
+     "badges": [],
+     "site": "slwiki",
+     "title": "Angola"
+    },
+    "smnwiki": {
+     "badges": [],
+     "site": "smnwiki",
+     "title": "Angola"
+    },
+    "smwiki": {
+     "badges": [],
+     "site": "smwiki",
+     "title": "Angola"
+    },
+    "snwiki": {
+     "badges": [],
+     "site": "snwiki",
+     "title": "Angola"
+    },
+    "sowiki": {
+     "badges": [],
+     "site": "sowiki",
+     "title": "Angola"
+    },
+    "sqwiki": {
+     "badges": [],
+     "site": "sqwiki",
+     "title": "Angola"
+    },
+    "sqwikinews": {
+     "badges": [],
+     "site": "sqwikinews",
+     "title": "Kategoria:Angolë"
+    },
+    "srwiki": {
+     "badges": [],
+     "site": "srwiki",
+     "title": "Ангола"
+    },
+    "srwikinews": {
+     "badges": [],
+     "site": "srwikinews",
+     "title": "Категорија:Ангола"
+    },
+    "sswiki": {
+     "badges": [],
+     "site": "sswiki",
+     "title": "Angola"
+    },
+    "stqwiki": {
+     "badges": [],
+     "site": "stqwiki",
+     "title": "Angola"
+    },
+    "stwiki": {
+     "badges": [],
+     "site": "stwiki",
+     "title": "Angola"
+    },
+    "suwiki": {
+     "badges": [],
+     "site": "suwiki",
+     "title": "Angola"
+    },
+    "svwiki": {
+     "badges": [],
+     "site": "svwiki",
+     "title": "Angola"
+    },
+    "svwikinews": {
+     "badges": [],
+     "site": "svwikinews",
+     "title": "Kategori:Angola"
+    },
+    "svwikivoyage": {
+     "badges": [],
+     "site": "svwikivoyage",
+     "title": "Angola"
+    },
+    "swwiki": {
+     "badges": [],
+     "site": "swwiki",
+     "title": "Angola"
+    },
+    "szlwiki": {
+     "badges": [],
+     "site": "szlwiki",
+     "title": "Angola"
+    },
+    "szywiki": {
+     "badges": [],
+     "site": "szywiki",
+     "title": "Angola"
+    },
+    "tawiki": {
+     "badges": [],
+     "site": "tawiki",
+     "title": "அங்கோலா"
+    },
+    "tawikinews": {
+     "badges": [],
+     "site": "tawikinews",
+     "title": "பகுப்பு:அங்கோலா"
+    },
+    "taywiki": {
+     "badges": [],
+     "site": "taywiki",
+     "title": "Angola"
+    },
+    "tcywiki": {
+     "badges": [],
+     "site": "tcywiki",
+     "title": "ಅಂಗೋಲಾ"
+    },
+    "tetwiki": {
+     "badges": [],
+     "site": "tetwiki",
+     "title": "Angola"
+    },
+    "tewiki": {
+     "badges": [],
+     "site": "tewiki",
+     "title": "అంగోలా"
+    },
+    "tgwiki": {
+     "badges": [],
+     "site": "tgwiki",
+     "title": "Ангола"
+    },
+    "thwiki": {
+     "badges": [],
+     "site": "thwiki",
+     "title": "ประเทศแองโกลา"
+    },
+    "tiwiki": {
+     "badges": [],
+     "site": "tiwiki",
+     "title": "ኣንጎላ"
+    },
+    "tkwiki": {
+     "badges": [],
+     "site": "tkwiki",
+     "title": "Angola"
+    },
+    "tlwiki": {
+     "badges": [],
+     "site": "tlwiki",
+     "title": "Angola"
+    },
+    "tlywiki": {
+     "badges": [],
+     "site": "tlywiki",
+     "title": "Angolə"
+    },
+    "tnwiki": {
+     "badges": [],
+     "site": "tnwiki",
+     "title": "Angola"
+    },
+    "tokwiki": {
+     "badges": [],
+     "site": "tokwiki",
+     "title": "ma Ankola"
+    },
+    "trvwiki": {
+     "badges": [],
+     "site": "trvwiki",
+     "title": "Angola"
+    },
+    "trwiki": {
+     "badges": [],
+     "site": "trwiki",
+     "title": "Angola"
+    },
+    "trwikinews": {
+     "badges": [],
+     "site": "trwikinews",
+     "title": "Kategori:Angola"
+    },
+    "tswiki": {
+     "badges": [],
+     "site": "tswiki",
+     "title": "Angola"
+    },
+    "ttwiki": {
+     "badges": [],
+     "site": "ttwiki",
+     "title": "Ангола"
+    },
+    "tumwiki": {
+     "badges": [
+      "Q17437798"
+     ],
+     "site": "tumwiki",
+     "title": "Angola"
+    },
+    "twwiki": {
+     "badges": [],
+     "site": "twwiki",
+     "title": "Angola"
+    },
+    "udmwiki": {
+     "badges": [],
+     "site": "udmwiki",
+     "title": "Ангола"
+    },
+    "ugwiki": {
+     "badges": [],
+     "site": "ugwiki",
+     "title": "ئانگولا"
+    },
+    "ukwiki": {
+     "badges": [],
+     "site": "ukwiki",
+     "title": "Ангола"
+    },
+    "ukwikivoyage": {
+     "badges": [],
+     "site": "ukwikivoyage",
+     "title": "Ангола"
+    },
+    "urwiki": {
+     "badges": [],
+     "site": "urwiki",
+     "title": "انگولا"
+    },
+    "uzwiki": {
+     "badges": [],
+     "site": "uzwiki",
+     "title": "Angola"
+    },
+    "vecwiki": {
+     "badges": [],
+     "site": "vecwiki",
+     "title": "Angoła"
+    },
+    "vepwiki": {
+     "badges": [],
+     "site": "vepwiki",
+     "title": "Angol"
+    },
+    "viwiki": {
+     "badges": [],
+     "site": "viwiki",
+     "title": "Angola"
+    },
+    "viwikivoyage": {
+     "badges": [],
+     "site": "viwikivoyage",
+     "title": "Angola"
+    },
+    "vlswiki": {
+     "badges": [],
+     "site": "vlswiki",
+     "title": "Angola"
+    },
+    "vowiki": {
+     "badges": [],
+     "site": "vowiki",
+     "title": "Langolän"
+    },
+    "warwiki": {
+     "badges": [],
+     "site": "warwiki",
+     "title": "Angola"
+    },
+    "wowiki": {
+     "badges": [],
+     "site": "wowiki",
+     "title": "Angolaa"
+    },
+    "wuuwiki": {
+     "badges": [],
+     "site": "wuuwiki",
+     "title": "安哥拉"
+    },
+    "xhwiki": {
+     "badges": [],
+     "site": "xhwiki",
+     "title": "I-Angola"
+    },
+    "xmfwiki": {
+     "badges": [],
+     "site": "xmfwiki",
+     "title": "ანგოლა"
+    },
+    "yiwiki": {
+     "badges": [],
+     "site": "yiwiki",
+     "title": "אנגאלא"
+    },
+    "yowiki": {
+     "badges": [],
+     "site": "yowiki",
+     "title": "Angola"
+    },
+    "zawiki": {
+     "badges": [],
+     "site": "zawiki",
+     "title": "Angola"
+    },
+    "zeawiki": {
+     "badges": [],
+     "site": "zeawiki",
+     "title": "Anhola"
+    },
+    "zghwiki": {
+     "badges": [],
+     "site": "zghwiki",
+     "title": "ⴰⵏⴳⵓⵍⴰ"
+    },
+    "zh_classicalwiki": {
+     "badges": [],
+     "site": "zh_classicalwiki",
+     "title": "安哥拉"
+    },
+    "zh_min_nanwiki": {
+     "badges": [],
+     "site": "zh_min_nanwiki",
+     "title": "Angola"
+    },
+    "zh_yuewiki": {
+     "badges": [],
+     "site": "zh_yuewiki",
+     "title": "安哥拉"
+    },
+    "zhwiki": {
+     "badges": [],
+     "site": "zhwiki",
+     "title": "安哥拉"
+    },
+    "zhwikiquote": {
+     "badges": [],
+     "site": "zhwikiquote",
+     "title": "安哥拉"
+    },
+    "zhwikivoyage": {
+     "badges": [],
+     "site": "zhwikivoyage",
+     "title": "安哥拉"
+    },
+    "zuwiki": {
+     "badges": [],
+     "site": "zuwiki",
+     "title": "I-Angola"
+    }
+   },
+   "type": "item"
+  }
+ }
+}

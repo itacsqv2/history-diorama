@@ -1,20 +1,28 @@
 """Cut the committed fixtures (`fixtures/raw/`) from the locked snapshot (design 3.5).
 
-    python -m pipeline.fetch.cut_fixtures [--archive <local copy of the snapshot archive>]
+    python -m pipeline.fetch.cut_fixtures [--archive <local copy of the snapshot archive>] [--events 3000]
 
 Every fixture is a real subset of the snapshot; nothing is invented. The cut:
 
 - Cliopatria: rows with `FromYear <= 1600` and `ToYear >= 1400` (valid at some point in 1400 to
   1600), every column kept;
-- Natural Earth: every feature of the three layers, every column kept;
+- Natural Earth: every feature of the three basemap layers and of the admin-0 countries used for
+  region lookup, every column kept;
 - Wikidata: the snapshot's entities for the fixture rows' QIDs, labels cut to the chain languages
-  of design 3.10 unless the item has none of them, sitelinks kept, re-batched 50 to a file.
+  of design 3.10 unless the item has none of them, sitelinks kept, re-batched 50 to a file;
+- Wikidata events: about `--events` items dated 1400 to 1600 across the ten regions, plus every
+  acceptance-criteria item, with their links, people, classes and entities (`event_sample`).
 
 Geometry is simplified with `shapely.simplify(0.01, preserve_topology=True)` and rounded to 4
 decimals. Plain GeoJSON of the 1400 to 1600 world polities alone measures 7.8 MB, over the 5 MB cap,
 so the geometry fixtures are zipped like Cliopatria's release file, one feature per line inside.
-Wikidata stays plain JSON, so label changes show in a diff. `fixtures.lock.json`
-records the snapshot, the cut parameters and each file's sha256, and the build checks them.
+The polity Wikidata files stay plain JSON, so label changes show in a diff; the event files are
+zipped, one item per line (decision B2). `fixtures.lock.json` records the snapshot, the cut
+parameters and each file's sha256, and the build checks them.
+
+All fixtures together stay under `MAX_BYTES` (8,000,000 bytes, decision B2). A cut at or over it
+fails, lists the largest files and leaves the old fixtures in place; lower `--events` to shrink the
+sample. The acceptance-criteria items always stay.
 
 `fixtures/raw/calendar/` is not cut from the snapshot: it holds the calendar evidence of issue #5
 with its own `calendar.lock.json`. A cut copies it over unchanged.
@@ -29,14 +37,15 @@ from pathlib import Path
 import shapely
 from shapely.geometry import mapping, shape
 
-from pipeline import canonical
+from pipeline import atomic, canonical
 
-from . import snapshot, wikidata
+from . import event_sample, snapshot, wikidata
 from .archive import ArchiveError
 from .http import FetchError, sha256_file
 from .refresh import cliopatria_qids
 from .sources import (
-    CLIOPATRIA_FILE, FIXTURES, LOCK, LOCK_VERSION, NATURAL_EARTH_LAYERS, NOTICE_FILE, LockError, check_sources,
+    CLIOPATRIA_FILE, FIXTURES, LOCK, LOCK_VERSION, NATURAL_EARTH_LAYERS, NATURAL_EARTH_LOOKUP_LAYERS, NOTICE_FILE,
+    LockError, check_sources,
     natural_earth_file, notice_text, read_geojson, read_lock, write_json,
 )
 
@@ -44,7 +53,8 @@ FROM_YEAR_MAX = 1600
 TO_YEAR_MIN = 1400
 SIMPLIFY_DEGREES = 0.01
 DECIMALS = 4
-MAX_BYTES = 5_000_000
+MAX_BYTES = 8_000_000
+LARGEST_LISTED = 8
 # Kept across cuts, never rewritten (design 3.2 calendar evidence; its own lock).
 CALENDAR_DIR = "calendar"
 
@@ -58,7 +68,9 @@ MODIFIED = {
     "src:naturalearth": (f"Test fixture: all features and columns; geometry simplified to {SIMPLIFY_DEGREES} degrees "
                          f"(topology preserved) and rounded to {DECIMALS} decimals; zipped, one feature per line."),
     "src:wikidata": ("Test fixture: the items of the fixture Cliopatria rows; labels cut to "
-                     f"{', '.join(wikidata.LABEL_LANGUAGES)} unless an item has none of them; re-batched 50 per file, one item per line."),
+                     f"{', '.join(wikidata.LABEL_LANGUAGES)} unless an item has none of them; re-batched 50 per file, one item per line. "
+                     f"A sample of events dated {event_sample.FROM_YEAR} to {event_sample.TO_YEAR} across the ten regions with "
+                     "their links, people, classes and entities; query rows grouped per item; zipped, one item per line."),
 }
 
 
@@ -94,7 +106,7 @@ def keep_calendar(out: Path, tmp: Path) -> None:
         shutil.copytree(out / CALENDAR_DIR, tmp / CALENDAR_DIR)
 
 
-def cut(lock: dict, raw: Path, out: Path) -> dict:
+def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_EVENTS) -> dict:
     """Writes the fixtures into a fresh `out` and returns the fixtures lock."""
     tmp = out.with_name(out.name + ".part")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -109,7 +121,7 @@ def cut(lock: dict, raw: Path, out: Path) -> dict:
     canonical.write_zip(tmp / CLIOPATRIA_FILE, "cliopatria.geojson", canonical.feature_lines(rows, collection_extra(clio)))
     record("src:cliopatria", CLIOPATRIA_FILE)
 
-    for layer in NATURAL_EARTH_LAYERS:
+    for layer in (*NATURAL_EARTH_LAYERS, *NATURAL_EARTH_LOOKUP_LAYERS):
         rel = natural_earth_file(layer)
         data = read_geojson(raw / rel)
         lines = canonical.feature_lines(simplify_features(data["features"]), collection_extra(data))
@@ -131,6 +143,7 @@ def cut(lock: dict, raw: Path, out: Path) -> dict:
     revisions = json.loads((raw / "wikidata" / "first-revisions.json").read_text(encoding="utf-8"))
     canonical.write(tmp / "wikidata" / "first-revisions.json", {q: revisions[q] for q in qids if q in revisions})
     record("src:wikidata", "wikidata/first-revisions.json")
+    events_cut = event_sample.cut(lock, raw, tmp, n_events, record)
 
     entries = []
     for e in lock["sources"]:
@@ -149,7 +162,8 @@ def cut(lock: dict, raw: Path, out: Path) -> dict:
                                 "bytes": (tmp / NOTICE_FILE).stat().st_size}]},
         "cut": {"cliopatria": {"FromYearMax": FROM_YEAR_MAX, "ToYearMin": TO_YEAR_MIN, "rows": len(rows)},
                 "simplifyDegrees": SIMPLIFY_DEGREES, "decimals": DECIMALS,
-                "wikidataLabels": list(wikidata.LABEL_LANGUAGES), "wikidataItems": len(qids)},
+                "wikidataLabels": list(wikidata.LABEL_LANGUAGES), "wikidataItems": len(qids),
+                "events": events_cut},
         "sources": entries,
     }
     write_json(tmp / "fixtures.lock.json", fixtures_lock)
@@ -158,14 +172,17 @@ def cut(lock: dict, raw: Path, out: Path) -> dict:
 
 
 def swap_in(tmp: Path, out: Path) -> None:
-    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/`, within the 5 MB cap."""
+    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/`, under the 8 MB cap (decision B2)."""
     keep_calendar(out, tmp)
-    total = sum(p.stat().st_size for p in tmp.rglob("*") if p.is_file())
+    sizes = sorted(((p.stat().st_size, p.relative_to(tmp).as_posix()) for p in tmp.rglob("*") if p.is_file()), reverse=True)
+    total = sum(size for size, _ in sizes)
     if total >= MAX_BYTES:
         shutil.rmtree(tmp, ignore_errors=True)
-        raise FetchError(f"fixtures total {total} bytes, over the {MAX_BYTES} byte cap (design 3.5)")
+        largest = ", ".join(f"{rel} {size}" for size, rel in sizes[:LARGEST_LISTED])
+        raise FetchError(f"fixtures total {total} bytes, at or over the {MAX_BYTES} byte cap (design 3.5); the old "
+                         f"fixtures are unchanged. Lower --events to shrink the event sample. Largest files: {largest}")
     shutil.rmtree(out, ignore_errors=True)
-    tmp.replace(out)
+    atomic.replace(tmp, out)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -173,6 +190,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--archive", type=Path, help="a local copy of the locked archive (checked against the lock)")
     parser.add_argument("--lock", type=Path, default=LOCK)
     parser.add_argument("--out", type=Path, default=FIXTURES)
+    parser.add_argument("--events", type=int, default=event_sample.DEFAULT_EVENTS,
+                        help="events in the sample, acceptance-criteria items included (lower it when over the cap)")
     args = parser.parse_args(argv)
     try:
         lock = read_lock(args.lock)
@@ -183,13 +202,16 @@ def main(argv: list[str] | None = None) -> int:
         else:
             archive_path = snapshot.fetch(lock)
         raw = snapshot.extract(lock, archive_path)
-        fixtures_lock = cut(lock, raw, args.out)
+        fixtures_lock = cut(lock, raw, args.out, args.events)
     except (ArchiveError, FetchError, LockError, OSError) as e:
         print(f"cut_fixtures FAILED: {e}", file=sys.stderr)
         return 1
     total = sum(p.stat().st_size for p in args.out.rglob("*") if p.is_file())
+    ev = fixtures_lock["cut"]["events"]
     print(f"fixtures: {fixtures_lock['cut']['cliopatria']['rows']} Cliopatria rows, "
-          f"{fixtures_lock['cut']['wikidataItems']} Wikidata items, {total} bytes in {args.out}")
+          f"{fixtures_lock['cut']['wikidataItems']} Wikidata items, {ev['items']} events "
+          f"({', '.join(f'{r} {n}' for r, n in ev['regions'].items())}), {ev['entities']} entities, "
+          f"{total} bytes in {args.out} (cap {MAX_BYTES})")
     return 0
 
 

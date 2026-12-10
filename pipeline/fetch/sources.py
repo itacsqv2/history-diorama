@@ -25,6 +25,8 @@ CLIOPATRIA_URL = (f"https://raw.githubusercontent.com/Seshat-Global-History-Data
                   f"{CLIOPATRIA_VERSION}/cliopatria.geojson.zip")
 NATURAL_EARTH_VERSION = "v5.1.2"
 NATURAL_EARTH_LAYERS = ("ne_50m_land", "ne_50m_lakes", "ne_50m_rivers_lake_centerlines")
+# Admin-0 countries, for region lookup only (design 3.7, decision B2); never drawn.
+NATURAL_EARTH_LOOKUP_LAYERS = ("ne_110m_admin_0_countries",)
 NATURAL_EARTH_BASE = f"https://raw.githubusercontent.com/nvkelso/natural-earth-vector/{NATURAL_EARTH_VERSION}/geojson"
 
 # Paths inside the snapshot archive (and under `fixtures/raw/`).
@@ -55,7 +57,7 @@ SOURCES = {
         "version": CLIOPATRIA_VERSION,
     },
     "src:naturalearth": {
-        "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers)",
+        "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries",
         "url": "https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson",
         "license": "LicenseRef-PublicDomain",
         "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
@@ -63,7 +65,7 @@ SOURCES = {
         "version": NATURAL_EARTH_VERSION,
     },
     "src:wikidata": {
-        "title": "Wikidata labels and sitelinks of the Cliopatria items",
+        "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
         "url": "https://www.wikidata.org/",
         "license": "CC0-1.0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",

@@ -12,8 +12,9 @@ type Lang = 'en' | 'it';
 const catalogues: Record<Lang, Record<string, string>> = { en, it };
 const SOURCES_URL = '**/data/sources.json';
 const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9';
-const DATASETS = ['Cliopatria, Seshat Global History Databank', 'Natural Earth 1:50m physical vectors (land, lakes, rivers)',
-  'Wikidata labels and sitelinks of the Cliopatria items'];
+const DATASETS = ['Cliopatria, Seshat Global History Databank',
+  'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
+  'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items'];
 const FONTS = ['Cormorant Garamond', 'Inter'];
 /** What the fixture build changed in Cliopatria, in order (issue #34; `era.CHANGES` after the fixture cut). */
 const CLIOPATRIA_CHANGES = ['fixture_cut', 'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras',

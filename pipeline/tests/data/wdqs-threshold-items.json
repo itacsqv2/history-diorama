@@ -1,0 +1,556 @@
+{
+ "about": "Real query-service rows of five items, copied unchanged from the items stage of the 2026-12-10 refresh (wikidata/events/items-*.jsonl; Wikidata, CC0): an event with 17 and one with 18 sitelinks, an inception with 19 and one with 20, and the AC-26 item Q4549898 (11 sitelinks). Each body keeps only their bindings.",
+ "bodies": [
+  {
+   "key": "items:events:17880:18000",
+   "results": {
+    "bindings": [
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985786"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q4549898"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "34.0"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "138.0"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P585"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1498-09-29T00:00:00Z"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "items:events:19200:19320",
+   "results": {
+    "bindings": [
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1392"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "51.155833333333"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "2.7383333333333"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P585"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "18"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1600-07-02T00:00:00Z"
+      }
+     },
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1392"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "51.129444444444"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "2.7513888888889"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P585"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "18"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1600-07-02T00:00:00Z"
+      },
+      "via": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q623310"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "items:events:24180:24192",
+   "results": {
+    "bindings": [
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q4401"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "50.0875"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "14.421388888889"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "10"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P585"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "17"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "2015-05-01T00:00:00Z"
+      },
+      "via": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1085"
+      }
+     },
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q4401"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "49.835555555556"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "18.2925"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "10"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P585"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "17"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "2015-05-01T00:00:00Z"
+      },
+      "via": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q8385"
+      }
+     },
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q4401"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "50.0875"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "14.421388888889"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P580"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "17"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "2015-05-01T00:00:00Z"
+      },
+      "via": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1085"
+      }
+     },
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q4401"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "49.835555555556"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "18.2925"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P580"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "17"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "2015-05-01T00:00:00Z"
+      },
+      "via": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q8385"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "items:inception:21480:21600",
+   "results": {
+    "bindings": [
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q422"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "43.5929"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "1.4511"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "9"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P571"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "20"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1796-01-01T00:00:00Z"
+      },
+      "via": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q3162572"
+      }
+     },
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q422"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "43.593055555556"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "1.4491666666667"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "9"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P571"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "20"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1796-01-01T00:00:00Z"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "items:inception:23796:23808",
+   "results": {
+    "bindings": [
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "coordRank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q2008"
+      },
+      "lat": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "45.760555555556"
+      },
+      "lon": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#double",
+       "type": "literal",
+       "value": "4.8594444444444"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "prop": {
+       "type": "literal",
+       "value": "P571"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "sitelinks": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "19"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1983-06-13T00:00:00Z"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "items": {
+  "Q1392": [
+   "ev",
+   18
+  ],
+  "Q2008": [
+   "inc",
+   19
+  ],
+  "Q422": [
+   "inc",
+   20
+  ],
+  "Q4401": [
+   "ev",
+   17
+  ],
+  "Q4549898": [
+   "ac",
+   11
+  ]
+ }
+}

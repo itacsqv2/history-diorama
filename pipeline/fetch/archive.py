@@ -6,13 +6,16 @@ must be a regular file the lock names, at a safe relative path, with the locked 
 """
 
 import hashlib
-import io
+import os
 import shutil
 import tarfile
 from compression.zstd import ZstdError
 from pathlib import Path, PurePosixPath
 
+from pipeline import atomic
+
 ZSTD_LEVEL = 10
+CHUNK = 1 << 20
 
 
 class ArchiveError(Exception):
@@ -25,13 +28,14 @@ def create(root: Path, paths: list[str], dest: Path) -> None:
     tmp = dest.with_name(dest.name + ".part")
     with tarfile.open(tmp, "w:zst", level=ZSTD_LEVEL, format=tarfile.PAX_FORMAT) as tar:
         for rel in sorted(paths):
-            data = (root / rel).read_bytes()
-            info = tarfile.TarInfo(rel)
-            info.size, info.mtime, info.mode = len(data), 0, 0o644
-            info.uid = info.gid = 0
-            info.uname = info.gname = ""
-            tar.addfile(info, io.BytesIO(data))
-    tmp.replace(dest)
+            # Streamed from disk: a snapshot member can be larger than free memory.
+            with open(root / rel, "rb") as fh:
+                info = tarfile.TarInfo(rel)
+                info.size, info.mtime, info.mode = os.fstat(fh.fileno()).st_size, 0, 0o644
+                info.uid = info.gid = 0
+                info.uname = info.gname = ""
+                tar.addfile(info, fh)
+    atomic.replace(tmp, dest)
 
 
 def safe_member_path(name: str) -> PurePosixPath:
@@ -65,13 +69,16 @@ def extract(archive: Path, expected: dict[str, dict], dest: Path) -> None:
                 want = expected[member.name]
                 if member.size != want["bytes"]:
                     raise ArchiveError(f"{member.name}: {member.size} bytes, the lock says {want['bytes']}")
-                data = tar.extractfile(member).read()
-                digest = hashlib.sha256(data).hexdigest()
-                if digest != want["sha256"]:
-                    raise ArchiveError(f"{member.name}: sha256 {digest} does not match the lock")
                 out = tmp.joinpath(*rel.parts)
                 out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_bytes(data)
+                h = hashlib.sha256()
+                with tar.extractfile(member) as src, open(out, "wb") as dst:
+                    while chunk := src.read(CHUNK):
+                        h.update(chunk)
+                        dst.write(chunk)
+                digest = h.hexdigest()
+                if digest != want["sha256"]:
+                    raise ArchiveError(f"{member.name}: sha256 {digest} does not match the lock")
         missing = sorted(set(expected) - seen)
         if missing:
             raise ArchiveError(f"archive lacks {', '.join(missing)}")
@@ -82,4 +89,4 @@ def extract(archive: Path, expected: dict[str, dict], dest: Path) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
     shutil.rmtree(dest, ignore_errors=True)
-    tmp.replace(dest)
+    atomic.replace(tmp, dest)
