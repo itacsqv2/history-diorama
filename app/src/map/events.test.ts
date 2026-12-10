@@ -212,7 +212,7 @@ function fakeMap(
 function harness(projection: 'globe' | 'mercator' = 'mercator') {
   const fake = fakeMap({ projection });
   const queries: EventQuery[] = [];
-  const client = { query: (q: EventQuery) => queries.push(q) };
+  const client = { query: (q: EventQuery) => queries.push(q), workerFailed: false };
   let inputs = { t: 1500, span: 200, lang: 'en' as 'en' | 'it' };
   let pendingThrottle: (() => void) | null = null;
   let pendingFrame: (() => void) | null = null;
@@ -275,6 +275,13 @@ describe('EventLayer (#56): the source, the layers and the queries', () => {
     expect(h.queries).toHaveLength(2);
   });
 
+  it('sends a query when the projection switches, though the camera does not move', () => {
+    const h = harness();
+    h.fire('projectiontransition');
+    h.flushFrame();
+    expect(h.queries).toHaveLength(2);
+  });
+
   it('sends date and window changes through the throttle, with the latest values', () => {
     const h = harness();
     h.layer.timeChanged();
@@ -312,8 +319,10 @@ describe('EventLayer (#56): the source, the layers and the queries', () => {
     expect(h.layers).toEqual(['sea', 'polity-fill@1500']);
     expect(h.draws()).toEqual([]);
     expect([...h.listeners.values()].every((s) => s.size === 0)).toBe(true);
+    const last = h.layer.last;
     h.layer.apply(reply(9, [marker(SPAIN)]));
     expect(h.draws()).toEqual([]);
+    expect(h.layer.last).toBe(last);
   });
 });
 

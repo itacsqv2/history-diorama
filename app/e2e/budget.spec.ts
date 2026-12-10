@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { jump, mapIdle, politiesAt, setDate } from './map-helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { jump, mapIdle, politiesAt, serveStandins, setDate } from './map-helpers';
 
 /**
  * Border budgets (design 3.9, AC-14 border part, issue #17).
@@ -132,18 +131,6 @@ async function markersDrawn(page: Page): Promise<void> {
   expect(n, 'full mode: the map must draw event markers during a budget run').toBeGreaterThan(0);
 }
 
-/** Serves the stand-in event chunks of `app/e2e/fixtures/events/` at `/data/events/` (fixtures only, until #53). */
-async function serveStandins(context: BrowserContext): Promise<void> {
-  const dir = join(import.meta.dirname, 'fixtures', 'events');
-  await context.route('**/data/events/**', async (route) => {
-    const name = new URL(route.request().url()).pathname.replace(/^\/data\/events\//, '');
-    try {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: readFileSync(join(dir, name), 'utf8') });
-    } catch {
-      await route.fulfill({ status: 404, body: 'not found' });
-    }
-  });
-}
 
 async function open(page: Page, hash: string): Promise<void> {
   await page.goto('about:blank'); // a hash change alone does not reload the app

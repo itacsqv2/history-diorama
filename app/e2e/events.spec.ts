@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { selectChunks } from '@diorama/engine';
-import { FILL, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, setDate, shot, shownEra } from './map-helpers';
+import { FILL, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, serveStandins, setDate, shot, shownEra, STANDIN_ROUTE, standinFile } from './map-helpers';
 
 /**
  * Issue #56, slice 2: the engine runs in a same-origin module worker that answers numbered queries
@@ -14,8 +12,7 @@ import { FILL, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, setDate, 
  * the rendered event layers.
  */
 
-const STANDINS = join(import.meta.dirname, 'fixtures', 'events');
-const EVENTS = '**/data/events/**';
+const EVENTS = STANDIN_ROUTE;
 const WORLD = [-180, -85, 180, 85] as const;
 type Query = { t: number; span: number; bbox: readonly number[]; zoom: number; cap: { lon: number; lat: number; radius: number } | null; lang: 'en' | 'it' };
 type Load = { index: string; ready: boolean; failed: boolean; chunks: { key: string; state: string }[] };
@@ -23,33 +20,8 @@ type Reply = { seq: number; query: Query; markers: { id: string; title: string |
 type EngineHandle = { query(q: Query): number; readonly sent: number; readonly reply: Reply | null };
 
 const query = (t: number, extra: Partial<Query> = {}): Query => ({ t, span: 200, bbox: WORLD, zoom: 0, cap: null, lang: 'en', ...extra });
-const file = (name: string): string => readFileSync(join(STANDINS, name), 'utf8');
+const file = standinFile;
 
-interface Served {
-  /** Paths under `/data/`, in request order. */
-  requests: { path: string }[];
-}
-
-/**
- * Serves the stand-ins at `/data/events/`. `override` may answer a path itself; `n` counts that path's
- * requests from 1.
- */
-async function serveStandins(context: BrowserContext, override?: (path: string, n: number, route: Route) => Promise<boolean>): Promise<Served> {
-  const served: Served = { requests: [] };
-  await context.route(EVENTS, async (route) => {
-    const path = new URL(route.request().url()).pathname.replace(/^\/data\//, '');
-    served.requests.push({ path });
-    const n = served.requests.filter((r) => r.path === path).length;
-    if (override && (await override(path, n, route))) return;
-    const name = path.replace(/^events\//, '');
-    try {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: file(name) });
-    } catch {
-      await route.fulfill({ status: 404, body: 'not found' });
-    }
-  });
-  return served;
-}
 
 /** Opens the app and waits for the map and the engine handle. Returns the URLs of the workers started. */
 async function open(page: Page): Promise<string[]> {
@@ -207,13 +179,14 @@ async function openAt(page: Page, hash: string): Promise<EventsState> {
  * Waits until the newest query has a settled reply, for the date or zoom in `want` when given, then for
  * an idle frame that draws it.
  */
-async function settled(page: Page, want: { t?: number; zoom?: number } = {}): Promise<EventsState> {
+async function settled(page: Page, want: { t?: number; zoom?: number; cap?: boolean } = {}): Promise<EventsState> {
   await page.waitForFunction(
     (w) => {
       const e = window.__events as unknown as EventsState | undefined;
       if (!e || !e.load || !e.query || e.seq !== e.sent || e.load.index === 'loading') return false;
       if (e.load.index === 'loaded' && !e.load.ready && !e.load.failed) return false;
-      return (w.t === undefined || e.query.t === w.t) && (w.zoom === undefined || e.query.zoom === w.zoom);
+      return (w.t === undefined || e.query.t === w.t) && (w.zoom === undefined || e.query.zoom === w.zoom)
+        && (w.cap === undefined || (e.query.cap !== null) === w.cap);
     },
     want,
     { timeout: 30_000 },
@@ -242,6 +215,13 @@ function drawn(page: Page, layer: string, box?: { w: number; s: number; e: numbe
 }
 
 const ids = (ps: Props[]) => ps.map((p) => p.id).sort();
+
+/** The great-circle distance from a cap's centre to a marker, in degrees of arc. */
+function arc(c: { lon: number; lat: number }, m: { lon: number; lat: number }): number {
+  const r = Math.PI / 180;
+  const cos = Math.sin(c.lat * r) * Math.sin(m.lat * r) + Math.cos(c.lat * r) * Math.cos(m.lat * r) * Math.cos((m.lon - c.lon) * r);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) / r;
+}
 
 /**
  * The markers with no dark dot pixel at their projected point in a screenshot. The dot is ink (#2b2621)
@@ -386,11 +366,13 @@ test.describe('event markers (#56 PR 2)', () => {
     // globe `queryRenderedFeatures` misses circles, so the screenshot pixels are the proof.
     const missing = await undrawnDots(page, globe.markers);
     expect(missing).toEqual([]);
-    // Every title drawn belongs to a marker of the reply: nothing past the limb.
-    const titles = await drawn(page, LAYERS.label);
-    expect(titles.length).toBeGreaterThan(0);
-    for (const t of titles) expect(globe.markers.map((m) => m.id)).toContain(t.id);
     await shot(page, info, 'events-7-globe');
+    // The cap does the work: the map's own reply holds no marker past the cap, and the same query with no
+    // cap, sent through the worker handle, holds at least one.
+    expect(globe.markers.filter((m) => arc(cap, m) > cap.radius).map((m) => m.id)).toEqual([]);
+    const seq = await send(page, { ...globe.query!, cap: null });
+    const uncapped = await replyTo(page, seq);
+    expect(uncapped.markers.filter((m) => arc(cap, m as Marker) > cap.radius).length).toBeGreaterThan(0);
 
     await page.goto('about:blank');
     // The same event is drawn where the camera faces it: on the flat map over Australia. (At the flat
@@ -400,6 +382,25 @@ test.describe('event markers (#56 PR 2)', () => {
     expect(flat.markers.map((m) => m.id)).toContain(FAR_SIDE);
     expect(await undrawnDots(page, flat.markers)).toEqual([]);
     await shot(page, info, 'events-7-flat');
+  });
+
+  test('switching between flat and globe sends a query: a cap on the globe, none on the flat map (#56 horizon)', async ({ page }, info) => {
+    const flat = await openAt(page, 't=1500&s=200&p=flat&lang=en');
+    expect(flat.query?.cap).toBeNull();
+    // The camera does not move; only the projection changes.
+    await page.getByRole('button', { name: 'Globe', exact: true }).click();
+    const globe = await settled(page, { cap: true });
+    expect(globe.seq).toBeGreaterThan(flat.seq);
+    const cap = globe.query!.cap!;
+    expect(cap.radius).toBeLessThanOrEqual(90);
+    expect(globe.markers.length).toBeGreaterThan(0);
+    expect(globe.markers.filter((m) => arc(cap, m) > cap.radius).map((m) => m.id)).toEqual([]);
+    await shot(page, info, 'events-projection-globe');
+    await page.getByRole('button', { name: 'Flat map', exact: true }).click();
+    const back = await settled(page, { cap: false });
+    expect(back.seq).toBeGreaterThan(globe.seq);
+    expect(back.query?.cap).toBeNull();
+    await shot(page, info, 'events-projection-flat');
   });
 
   test('after an era crossing at 1500 the event layers are still the last layers', async ({ page }, info) => {
@@ -433,7 +434,8 @@ test.describe('event labels and polity names at world zoom (#56 review condition
       await shot(page, info, `events-world-${year}-with`);
       console.log(`[events ${info.project.name}] ${year}: ${state.markers.length} markers, ${(await drawn(page, LAYERS.label)).length} event labels; polity names ${without.length} without, ${withEvents.length} with`);
       // The same polity names with event titles on as without them (at 1500, the 11 of the fixture
-      // world view on desktop). The fixtures hold no polities or events at 1800, so that check is empty
+      // world view on desktop). At 1800 the fixtures hold no events and only 4 small polities (Palembang,
+      // Banjar, Ragusa, Andorra), all below the label size at world zoom, so that check compares nothing
       // until the real data (#56 PR 3, or the full build).
       expect(withEvents).toEqual(without);
       if (year === 1500) {
