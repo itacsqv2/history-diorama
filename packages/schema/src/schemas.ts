@@ -320,11 +320,14 @@ export const DensityHistogramSchema = record('DensityHistogram', {
 
 /** The record kinds a detail shard holds, and the schema each `record` must match. */
 export const DETAIL_KINDS = ['event', 'entity', 'place', 'person'] as const;
-const detailRecord = { event: HistoricalEventSchema, entity: HistoricalEntitySchema, place: HistoricalPlaceSchema, person: HistoricalPersonSchema } as const;
+export const DETAIL_RECORD_SCHEMAS = {
+  event: HistoricalEventSchema, entity: HistoricalEntitySchema, place: HistoricalPlaceSchema, person: HistoricalPersonSchema,
+} as const satisfies Record<(typeof DETAIL_KINDS)[number], unknown>;
 /** A record schema without its document keywords, so it can sit inside another schema. */
 const inline = <const S extends { $schema: string; $id: string; title: string }>({ $schema: _s, $id: _i, title: _t, ...rest }: S) => rest;
 
-const detailShardFields = record('DetailShard', {
+/** A detail's fields, before `kind` is paired with `record`. `types.ts` derives `DetailShard` from it. */
+export const DetailShardFieldsSchema = record('DetailShard', {
   id,
   kind: { enum: DETAIL_KINDS },
   /** The full record, checked against the schema of `kind` below. Its `id` equals `id` (checked in code). */
@@ -346,10 +349,10 @@ const detailShardFields = record('DetailShard', {
  * each related event with the keys of the chunks that hold it.
  */
 export const DetailShardSchema = {
-  ...detailShardFields,
+  ...DetailShardFieldsSchema,
   allOf: DETAIL_KINDS.map((k) => ({
     if: { properties: { kind: { const: k } }, required: ['kind'] },
-    then: { properties: { record: inline(detailRecord[k]) } },
+    then: { properties: { record: inline(DETAIL_RECORD_SCHEMAS[k]) } },
   })),
 } as const;
 

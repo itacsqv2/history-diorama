@@ -299,8 +299,17 @@ Build stages:
 
 - **Shard key.** `shardKey(id)` in TypeScript and `shard_key` in Python return the first two hex characters of SHA-256 over the ID's UTF-8 bytes, as written: a percent-encoded ID is hashed encoded. Both reject a value that is not a record ID, so every hashed ID is ASCII. TypeScript uses its own synchronous SHA-256 (`packages/schema/src/shard.ts`), because `crypto.subtle` is async and missing on the plain-http LAN origin of the real phone check (section 5, question 7).
 - **Detail ID.** A detail's `record.id` must equal its `id`. The validators report `detail-id-mismatch` otherwise.
-- **What the schemas cannot check.** That chunks of one kind do not overlap, that histogram buckets are contiguous, and that `key` matches `path` and an existing era. The tests of the chunking task (#53) check them. That task also puts events after 2025, which fall outside every era, in the last era, and never uses `index` or `density` as a chunk key, which the schema does not reserve.
-- **Places archive (decision B4).** Places ship as one point PMTiles archive, `places.pmtiles`, drawn from zoom 11 (`PLACE_TILE_MIN_ZOOM`) and filtered by date like the polities. It loads only the visible area at city zoom, and places stay outside the event density limit (3.6). Each feature carries `id`, `n` (the English name, or another label when there is none), `n_it?` (the Italian name), `type` (the place type, a slug), and `f?`/`t?` (the place's interval). `t` needs `f`, and `f` must be below `t` (`interval-order`). A place with no interval has neither and matches every year. `PlaceTileProperties` is a tile schema, validated with `validatePlaceTileProperties`, not an envelope kind. Telling which language `n` is in waits for the place view task (#57); it may add an optional `n_lang`.
+- **What the schemas cannot check.** The tests of the chunking task (#53) check each of these:
+  - chunks of one kind do not overlap, and histogram buckets are contiguous;
+  - `key` matches `path`, and `era` matches an era in `polities/index.json`;
+  - no two entries of `events/index.json` share a `key` or a `path`, and no key is `index` or `density`, which the schema does not reserve;
+  - each detail sits in the shard file named by `shardKey(id)`;
+  - one detail's `relatedEvents` never repeats an `id`;
+  - all 256 shard files exist, `00` to `ff`, an empty one with `records: []`. A missing shard is therefore an error, never "no detail": the detail loader (#57) reports a 404 as a failed load.
+
+  #53 also puts events after 2025, which fall outside every era, in the last era.
+- **A place's history.** `relatedEvents` lists each related event with the keys of the chunks that hold it. The place view (#58) loads exactly those chunks to show a place's history across eras, never every chunk.
+- **Places archive (decision B4).** Places ship as one point PMTiles archive, `places.pmtiles`, drawn from zoom 11 (`PLACE_TILE_MIN_ZOOM`) and filtered by date like the polities. It loads only the visible area at city zoom, and places stay outside the event density limit (3.6). Each feature carries `id`, `n` (the English name, or another label when there is none), `n_it?` (the Italian name), `type` (the place type, a slug), and `f?`/`t?` (the place's interval). `t` needs `f`, and `f` must be below `t` (`interval-order`). A place matches year `y` when `y` is in the half-open `[f, t)`, where a missing `f` means −∞ and a missing `t` means +∞, so a place with no interval matches every year. The places filter (#58) must read the missing bounds with `coalesce`, for example `['all', ['<=', ['coalesce', ['get', 'f'], -1e9], y], ['>', ['coalesce', ['get', 't'], 1e9], y]]`, where ±1e9 stand for ±∞. **Do not copy the polity filter as it is:** for a feature with no `t`, `['>', ['get', 't'], y]` compares null with a number and is false, so it drops every ongoing place, such as Santa Maria delle Grazie (`f` 1463, no `t`). `PlaceTileProperties` is a tile schema, validated with `validatePlaceTileProperties`, not an envelope kind. Telling which language `n` is in waits for the place view task (#57); it may add an optional `n_lang`.
 
 ### 3.6 Polity rendering and time
 
@@ -660,3 +669,4 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.11
 
 - Published file contracts (#48): the event chunk index, event chunks, the density histogram, detail shards and their shard key, and the places archive as a point PMTiles archive from zoom 11 (decision B4); `schemaVersion` stays 1 (3.5).
+- Review of #48 (PR #72): the places filter as half-open `[f, t)` with `coalesce`; all 256 shard files always published; the checks #53 must test; #58 loads the chunks a place's `relatedEvents` lists (3.5).

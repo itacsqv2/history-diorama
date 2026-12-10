@@ -17,16 +17,15 @@ export type PlaceTileProperties = FromSchema<typeof S.PlaceTilePropertiesSchema>
 
 export type DetailKind = (typeof S.DETAIL_KINDS)[number];
 /** The record a detail of each kind holds. */
-export type DetailRecordOf = { event: HistoricalEvent; entity: HistoricalEntity; place: HistoricalPlace; person: HistoricalPerson };
-/** One detail record. The schema's `if`/`then` pairs `kind` with `record`; this union says the same to TypeScript. */
+export type DetailRecordOf = { [K in DetailKind]: FromSchema<(typeof S.DETAIL_RECORD_SCHEMAS)[K]> };
+type DetailFields = FromSchema<typeof S.DetailShardFieldsSchema>;
+/**
+ * One detail record. The schema's `if`/`then` pairs `kind` with `record`, which `FromSchema` cannot narrow,
+ * so this union adds the pairing. Every other field comes from the schema, and `kind` from `DETAIL_KINDS`,
+ * which the schema also uses, so the type cannot drift from it.
+ */
 export type DetailShard = {
-  [K in DetailKind]: {
-    id: string;
-    kind: K;
-    record: DetailRecordOf[K];
-    relationships: HistoricalRelationship[];
-    relatedEvents: { id: string; chunks: string[] }[];
-  };
+  [K in DetailKind]: Omit<DetailFields, 'kind' | 'record'> & { kind: K; record: DetailRecordOf[K] };
 }[DetailKind];
 
 export type RecordOf = {

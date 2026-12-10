@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { emitSchemas } from './emit';
 import {
   findDuplicateIds, hasForbiddenChars, intervalEnd, intervalsIntersect, isGeoId, isId, KINDS, MAX_REDIRECT_HOPS,
   normalizeText, PLACE_TILE_MIN_ZOOM, RECORD_SCHEMAS, resolveId, sha256, shardKey, toTimeInterval, wdId, wdPropertyId,
-  type DetailShard, type Envelope, type HistoricalEvent, type TemporalGeometry,
+  type DetailRecordOf, type DetailShard, type Envelope, type HistoricalEntity, type HistoricalEvent, type HistoricalPerson,
+  type HistoricalPlace, type TemporalGeometry,
 } from './index';
 import { validateDocument, validatePlaceTileProperties } from './validate';
 
@@ -73,6 +74,14 @@ describe('M2 file contracts (design 3.5, 3.7, decision B4)', () => {
     // @ts-expect-error a place detail cannot hold a person record
     const wrong: DetailShard = { ...event, kind: 'place', record: person.record };
     expect(wrong.id).toBe(event.id);
+  });
+
+  it('the DetailShard type follows the schema (compile-time check)', () => {
+    expectTypeOf<DetailRecordOf['event']>().toEqualTypeOf<HistoricalEvent>();
+    expectTypeOf<DetailRecordOf['entity']>().toEqualTypeOf<HistoricalEntity>();
+    expectTypeOf<DetailRecordOf['place']>().toEqualTypeOf<HistoricalPlace>();
+    expectTypeOf<DetailRecordOf['person']>().toEqualTypeOf<HistoricalPerson>();
+    expectTypeOf<DetailShard['kind']>().toEqualTypeOf<'event' | 'entity' | 'place' | 'person'>();
   });
 
   const tiles = read<{ note: string; expect: string[]; properties: unknown }[]>('fixtures', 'tiles', 'places.json');
