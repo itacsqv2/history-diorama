@@ -194,8 +194,8 @@ test('switching language relabels the map and keeps the date and the camera (AC-
 });
 
 /**
- * Design 3.9 metrics on the fixture build, recorded for information only: #17 sets and enforces the
- * budgets. They run on `desktop-gpu`, the project budgets are measured on (TESTING.md).
+ * Design 3.9 metrics on the fixture build, recorded for information only. `budget.spec.ts` enforces the
+ * border budgets (#17); first map and critical data stay information only until M6. They run on `desktop-gpu`, the project budgets are measured on (TESTING.md).
  */
 test.describe('perf, information only (design 3.9)', () => {
   // Playwright needs a destructured fixture argument; every test here uses `page` anyway.

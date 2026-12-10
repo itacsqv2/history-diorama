@@ -1,0 +1,10 @@
+{
+  "about": "Fixture p50 in ms for app/e2e/budget.spec.ts on desktop-gpu. verify fails when a p50 is above max(p50 x 1.25, p50 + floorMs). floorMs is two 60 Hz frames (33.4 ms) or the spread of the five baseline runs, whichever is wider. p50 is the median of the five runs. Measured on the reference machine in TESTING.md. Only a PR that explains the change may update it.",
+  "renderer": "ANGLE (AMD, AMD Radeon(TM) 780M (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "measured": { "data": "npm run data:fixtures", "project": "desktop-gpu", "date": "2026-12-10", "runs": 5 },
+  "scenarios": {
+    "scrub 1400-1600": { "p50": 80, "floorMs": 33.4, "runs": [81, 80, 80, 79, 81] },
+    "across 1500": { "p50": 41, "floorMs": 33.4, "runs": [48, 41, 41, 42, 40] },
+    "drag 1440": { "p50": 22, "floorMs": 33.4, "runs": [22, 21, 21, 23, 22] }
+  }
+}

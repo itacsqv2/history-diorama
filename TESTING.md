@@ -59,7 +59,7 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 | Schema contract | Records, IDs and text rules agree between TypeScript and Python: both validators give the same error kinds on the shared fixtures | `packages/schema/src/schema.test.ts`, `pipeline/tests/test_schema.py`, `packages/schema/fixtures/` |
 | Pipeline contract tests | Every published record matches the schema; licences present; no page-view input to relevance; the balance report exists | `pipeline/tests/` (run through Vitest on fixture output, and `pytest` for Python units) |
 | Journey (Playwright) | `PRODUCT.md` primary journey end to end, with screenshots of every step in `test-results/shots/` | `app/e2e/journey.spec.ts` |
-| Perf (Playwright, `desktop-gpu`) | The budgets in `docs/diorama/design.md` section 3.9 | `app/e2e/perf.spec.ts` |
+| Perf (Playwright, `desktop-gpu`) | The border budgets in `docs/diorama/design.md` section 3.9 on full data, and a regression guard on fixtures (see "Performance budgets") | `app/e2e/budget.spec.ts`, `fixtures/baseline.json` |
 | Visual review | Art direction, no-data rendering, legibility | Screenshots attached to the PR, reviewed by `/review` and the human |
 
 ## Writing tests
@@ -67,11 +67,110 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 - Test behaviour a reader or caller can observe, or a documented contract. Each test cites the `AC-n` or `INV-n` it proves in its name or a comment.
 - Engine tests use small hand-written fixtures with real coordinates. Never use random data without a fixed seed.
 - Browser tests drive the app through its controls and through `window.__map` (read-only queries and camera moves). They never reach into React state. `app/e2e/map-helpers.ts` holds the shared waits (`mapIdle`, `politiesAt`) and reads the raw Cliopatria fixture for AC-4.
-- `app/e2e/journey.spec.ts` also records the design 3.9 map metrics on `desktop-gpu` (scrub step with the app's own fade handling, drag, first map, critical data) as `[perf ...]` lines. They are information only until the perf task (#17) sets the budgets.
+- `app/e2e/journey.spec.ts` and `app/e2e/eraswitch.spec.ts` also print design 3.9 map metrics on `desktop-gpu` as `[perf ...]` lines, for information only. First map and critical data stay information only until M6. `app/e2e/budget.spec.ts` enforces the border budgets.
 - A bug fix starts with a failing test.
 
 ## Notes on the environment
 
 - Headless Chromium renders WebGL through SwiftShader (software), so frame-time numbers from the `desktop` and `mobile` projects are a pessimistic floor. The `desktop-gpu` project uses ANGLE/D3D11 with the real GPU and is the one budgets are enforced on.
 - `verify` runs on committed fixtures: a small real subset of the locked data snapshot covering the primary journey. It needs no network and no `npm run data` (design 3.5). A full `npm run data` build on the current snapshot runs before each milestone closes.
-- Budgets are compared only on the reference machine. Record it here when the first budget test lands: CPU, GPU, OS, browser version.
+- Budgets are compared only on the reference machine (see "Performance budgets").
+
+## Performance budgets
+
+`app/e2e/budget.spec.ts` checks the border budgets of design 3.9. It runs in two modes, set by `DIORAMA_DATA`. Each test first reads `/data/sources.json` and fails if the build serves the other kind of data, so fixture numbers can never pass as full-data numbers. On `desktop-gpu` each test also fails when the browser draws in software (a WebGL renderer matching `SwiftShader`, `WARP`, `Basic Render` or `llvmpipe`).
+
+| Mode | When | What it checks |
+|---|---|---|
+| Fixtures (`DIORAMA_DATA` unset) | Every `npm run verify`, `desktop-gpu` only | Each fixture p50 stays at or under max(baseline × 1.25, baseline + floor) from `fixtures/baseline.json`: scrub step 1400–1600, scrub step across 1500, drag 1440–1560. The budgets themselves are not checked on fixtures (design 3.5). |
+| Full (`DIORAMA_DATA=full`) | Before a milestone closes, after `npm run data` | The budgets on `desktop-gpu`: scrub step under 100 ms p50 and 250 ms p95 in 1400–1600, in 1800–2025 and across 1500, and a 3-second drag across 120 years settling in under 400 ms. On `mobile` the same scrub and crossing numbers are printed, not enforced. |
+
+Run the full check from the repository root. In Git Bash:
+
+```
+npm run data
+DIORAMA_DATA=full PW_PORT=4197 npx playwright test --project=desktop-gpu app/e2e/budget.spec.ts
+DIORAMA_DATA=full PW_PORT=4197 npx playwright test --project=mobile app/e2e/budget.spec.ts
+npm run data:fixtures
+```
+
+In PowerShell:
+
+```
+npm run data
+$env:DIORAMA_DATA='full'; $env:PW_PORT='4197'; npx playwright test --project=desktop-gpu app/e2e/budget.spec.ts
+npx playwright test --project=mobile app/e2e/budget.spec.ts
+Remove-Item Env:DIORAMA_DATA; npm run data:fixtures
+```
+
+Remove `DIORAMA_DATA` before verify in the same PowerShell window, or every budget test fails on the fixture data.
+
+Run `npm run data:fixtures` afterwards, because verify expects fixtures in `app/public/data/`. Playwright builds the app with whatever `app/public/data/` holds, so the full run is a production build of the full data.
+
+How the spec measures:
+
+- **Scrub step.** The timeline steps one year at a time (arrow key, 50-year window) at Europe, zoom 3.2. Each step that passes a documented change year changes the shown archive's filter, and the app times that change to the next `idle` (`__mapPerf.filterSamples` in `app/src/map/usePolities.ts`). Label fades are off while the date moves (`app/src/map/fades.ts`), which is the budget's "fades off". A step onto an era boundary is a crossing and is timed separately.
+- **Across a boundary.** 30 steps back and forth across 1500 with the neighbour archive prefetched. Each sample is the date change to the swap frame plus the swap to the next `idle`.
+- **Drag.** The mouse drags the axis 120 years forward over 3 seconds (180 moves, 16 ms apart). The time runs from the `mouseup` to the first `idle` frame that draws the borders of the final date, both read in the page.
+- **Repeats.** Each budget measurement runs 3 times, each on a fresh page load. There is no warm-up step, so every run starts cold: its first steps include shader compilation and first tile parses. The result is the median of the p50s and the worst p95; for the drag, the median of 3 drags. Mobile runs once.
+
+### Regression guard
+
+On fixtures a p50 fails when it is above max(baseline × 1.25, baseline + floor). The floor is two 60 Hz frames (33.4 ms), or the spread of the five baseline runs when that is wider. On fixtures the p50s are small: a drag settles in about 22 ms, so 25% alone is 5 ms, under one frame, and a noisy run would fail verify. The baseline is the median of five fixture runs on `desktop-gpu` (each run itself the median of 3), measured on 2026-12-10:
+
+| Scenario | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 | Baseline (median) | Spread | Floor | Fails above |
+|---|---|---|---|---|---|---|---|---|---|
+| Scrub 1400–1600 | 81 | 80 | 80 | 79 | 81 | 80 ms | 2 ms | 33.4 ms | 113.4 ms |
+| Across 1500 | 48 | 41 | 41 | 42 | 40 | 41 ms | 8 ms | 33.4 ms | 74.4 ms |
+| Drag 1440–1560 | 22 | 21 | 21 | 23 | 22 | 22 ms | 2 ms | 33.4 ms | 55.4 ms |
+
+No spread is wider than two frames, so every floor is 33.4 ms. The fixture scrub limit (113.4 ms) is above the 100 ms full-data budget, so only the full-data run catches a breach of the budget. `fixtures/baseline.json` also stores the WebGL renderer the baseline was measured on. The spec prints a mismatch next to each regression result; it does not fail on it.
+
+Update `fixtures/baseline.json` only in a PR that explains why the numbers moved. Measure it with five fixture runs on the reference machine. A budget never changes without the owner's approval.
+
+### Reference machine
+
+| | |
+|---|---|
+| CPU | AMD Ryzen 9 PRO 7940HS |
+| GPU | NVIDIA RTX 2000 Ada Generation Laptop GPU (driver 32.0.15.9658), plus AMD Radeon 780M integrated (driver 32.0.22024.17002) |
+| OS | Windows 11 Pro, build 10.0.26300 |
+| Browser | Chrome for Testing 159.0.8154.6, pinned by `@playwright/test` 1.65.2 |
+| Power | AC power, Windows "Balanced" power plan |
+| Node | 25.8.1 |
+
+`desktop-gpu` runs Chromium with `--use-angle=d3d11`, and Windows picks the GPU. On this machine headless Chromium draws with the integrated Radeon 780M, not the NVIDIA GPU: the full run prints `ANGLE (AMD, AMD Radeon(TM) 780M (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)` as its `WebGL renderer` line. The budgets are therefore proven on the weaker integrated GPU. Compare results only on this machine, and check that line first.
+
+### Real-phone check (D8)
+
+Headless `mobile` renders in software, so it is only a worst-case floor. Before M1 closes, the owner checks a real mid-range phone. Only the owner can do this step.
+
+Over HTTPS instead of the LAN: run the steps below on a protected Vercel preview, following [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md).
+
+1. Run `npm run data` to build the full data, then `npm run build`.
+   Before you serve on the LAN:
+   - Use only a trusted private Wi-Fi, such as your home network, with the Windows network profile set to Private. Never use public or guest Wi-Fi.
+   - `--host 0.0.0.0` serves the app on every network interface of the PC, not only the Wi-Fi.
+   - If Windows asks to allow Node through the firewall, allow it on private networks only.
+   - Stop the server as soon as the check ends, and remove any firewall rule Windows added for Node. In an administrator PowerShell, list the rules first:
+
+     ```
+     Get-NetFirewallApplicationFilter | Where-Object Program -like '*node.exe' | Get-NetFirewallRule | Format-Table DisplayName, Direction, Action, Profile
+     ```
+
+     Check that the list holds only rules added for this check, then remove them:
+
+     ```
+     Get-NetFirewallApplicationFilter | Where-Object Program -like '*node.exe' | Get-NetFirewallRule | Remove-NetFirewallRule
+     ```
+
+     The Windows Defender Firewall setting "Allow an app through firewall" does the same by hand.
+2. Run `npm run preview -w app -- --host 0.0.0.0 --port 4300` and leave it running.
+3. Find the PC's address with `ipconfig` (the IPv4 address of the Wi-Fi adapter, for example `192.168.1.20`).
+4. Connect the phone to the same Wi-Fi and open `http://<PC address>:4300/#t=1450&s=200`.
+5. Drag the timeline with a finger from 1450 to 1550 and back, slowly and then fast.
+6. Open `http://<PC address>:4300/#t=1800&s=200` and drag from 1800 to 2025.
+7. Tap a polity to select it, then scrub again with the panel open.
+8. Report the phone model and browser, and one answer: smooth, acceptable, or not smooth. Note any frozen frame, blank map or tab reload.
+9. Stop the server with Ctrl+C, remove any firewall rule it added, then run `npm run data:fixtures`.
+
