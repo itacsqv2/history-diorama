@@ -14,8 +14,11 @@ import {
   parseLabelRows,
   parseRowKey,
   pickPolity,
+  eraStartOf,
   REDIRECTS,
   restoreSelection,
+  showsTarget,
+  type Shown,
   rowAt,
   SELECTED_COLOUR,
   shapeYears,
@@ -367,5 +370,27 @@ describe('a selection from a link (#15, design 3.3: entity plus year; AC-12, AC-
 
   it('has no redirect map until the pipeline publishes one', () => {
     expect(REDIRECTS).toEqual({});
+  });
+});
+
+describe("a link's selection waits for the archive its date asks for (review on #68)", () => {
+  const shown = (suffix: string, year: number): Shown => ({ suffix, year, source: '', labels: '', fill: '', line: '', agg: '' });
+
+  it('reads the era start from an archive suffix, with or without a Retry generation', () => {
+    expect(eraStartOf('@1500')).toBe(1500);
+    expect(eraStartOf('@-3399~2')).toBe(-3399);
+    expect(eraStartOf('1500')).toBeNull();
+    expect(eraStartOf('@x')).toBeNull();
+  });
+
+  it('is ready only when the shown archive is the target era at the target year', () => {
+    expect(showsTarget(shown('@1800', 1800), { start: 1800, year: 1800 })).toBe(true);
+    expect(showsTarget(shown('@1800~1', 1800), { start: 1800, year: 1800 })).toBe(true);
+    // Mid-crossing: the old era is still on screen.
+    expect(showsTarget(shown('@1500', 1500), { start: 1800, year: 1800 })).toBe(false);
+    // Same era, the throttled filter not yet at the new date.
+    expect(showsTarget(shown('@1500', 1500), { start: 1500, year: 1526 })).toBe(false);
+    expect(showsTarget(null, { start: 1500, year: 1500 })).toBe(false);
+    expect(showsTarget(shown('@1500', 1500), null)).toBe(false);
   });
 });

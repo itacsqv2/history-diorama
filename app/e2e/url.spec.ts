@@ -234,7 +234,11 @@ test('a link with another selection pasted into the open page selects it (review
   await expect(name).toHaveText('Republic of Venice');
   await page.waitForTimeout(SETTLE_MS);
   expect(key(await hashOf(page), 'sel')).toBe('wd:Q4948,1500');
-  // An edit of the date alone leaves the camera exactly where it was (review minor 3, AC-2).
+  // An edit of the date alone leaves the camera exactly where it was (review minor 3, AC-2). The camera
+  // first goes where the hash rounds it (to 5 and 3 decimals), so a jump to the hash would move it.
+  await jump(page, [10.250004, 45.249996], 5.60004);
+  await page.waitForTimeout(SETTLE_MS);
+  expect([key(await hashOf(page), 'c'), key(await hashOf(page), 'z')]).toEqual(['10.25,45.25', '5.6']);
   const before = await camera(page);
   await page.evaluate(() => (window.location.hash = window.location.hash.replace('t=1500', 't=1501')));
   await expect(page.getByTestId('timeline-date')).toHaveText('1501');
@@ -242,6 +246,27 @@ test('a link with another selection pasted into the open page selects it (review
   expect(Math.abs(after.lng - before.lng)).toBeLessThan(1e-6);
   expect(Math.abs(after.lat - before.lat)).toBeLessThan(1e-6);
   expect(Math.abs(after.zoom - before.zoom)).toBeLessThan(1e-6);
+});
+
+test('a pasted link with a date in another era selects its polity once that era is drawn (review on #68)', async ({ page }, info) => {
+  // The Sultanate of Banjar (wd:Q1660566) has rows from 1526, so the 1500 archive on screen when the
+  // link is pasted knows it but not at 1500: looking there would drop it as "no recorded shape".
+  await page.route(/\/data\/polities\/era_1800_2025\./, async (route) => {
+    await new Promise((r) => setTimeout(r, 1000));
+    await route.continue();
+  });
+  await page.goto('/#t=1500&lang=en');
+  await mapIdle(page);
+  await politiesAt(page, 1500);
+  await page.evaluate(() => (window.location.hash = '#t=1800&lang=en&sel=wd:Q1660566,1800'));
+  await expect(page.getByTestId('timeline-date')).toHaveText('1800');
+  await politiesAt(page, 1800);
+  await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText('Sultanate of Banjar');
+  await expect(page.getByTestId('polity-gone')).toHaveCount(0);
+  await expect(page.getByTestId('polity-unresolved')).toHaveCount(0);
+  await page.waitForTimeout(SETTLE_MS);
+  expect(key(await hashOf(page), 'sel')).toBe('wd:Q1660566,1800');
+  await shot(page, info, 'url-paste-other-era');
 });
 
 test('switching language keeps date, window, centre and zoom, in the page and in the URL (AC-33)', async ({ page }, info) => {

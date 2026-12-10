@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useI18n } from '../i18n/I18n';
 import type { ExpressionSpecification, FilterSpecification, Map as MapLibreMap, PointLike } from 'maplibre-gl';
 import { isId, resolveId } from '@diorama/schema';
+import type { ArchiveYear } from './usePolities';
 import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
 
@@ -146,6 +147,22 @@ export function restoreSelection(key: PendingSelection, rows: readonly LabelRow[
   if (row) return { kind: 'found', e, row };
   const any = rows.find((r) => r.e === e && r.agg === key.agg)!;
   return { kind: 'absent', name: { n: any.n, nIt: any.nIt } };
+}
+
+/** The era start in a shown archive's suffix, `@1500` or `@1500~2` after a Retry (`polityIds`). */
+export function eraStartOf(suffix: string): number | null {
+  const m = /^@(-?\d+)(~\d+)?$/.exec(suffix);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * True when the archive on screen is the one the date asks for: same era, filtered to the same year.
+ * A link's selection is looked up only then. During an era crossing, or before the throttled filter
+ * catches up with a new date, the archive on screen is still the old one, and its label points would
+ * wrongly say the polity is not there (review on #68).
+ */
+export function showsTarget(shown: Shown | null, target: ArchiveYear | null): boolean {
+  return !!shown && !!target && eraStartOf(shown.suffix) === target.start && shown.year === target.year;
 }
 
 /** A tile feature's properties as a detail, or null when a field the panel needs is missing. */
@@ -365,12 +382,12 @@ function isTouch(event: unknown): boolean {
  * Selection on the map: click, tap and keyboard, the outline, and following the date. `t` is the
  * timeline date, named when the selection is cleared because the polity has no shape then.
  */
-export function usePolitySelection(map: MapLibreMap | null, t: number): void {
+export function usePolitySelection(map: MapLibreMap | null, t: number, target: ArchiveYear | null): void {
   const store = usePolityStore();
   const hint = useI18n().t('polity.keys');
-  const latest = useRef({ store, t });
+  const latest = useRef({ store, t, target });
   useLayoutEffect(() => {
-    latest.current = { store, t };
+    latest.current = { store, t, target };
   });
   const sel = store.state.selected;
   const keyE = sel?.e ?? null;
@@ -448,7 +465,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
       const { store: s } = latest.current;
       const pending = s.state.pending;
       if (pending) {
-        if (shown) restore(shown, pending);
+        if (shown && showsTarget(shown, latest.current.target)) restore(shown, pending);
         return;
       }
       const current = s.state.selected;
@@ -509,8 +526,8 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
     focusMap.current = () => canvas.focus();
     restoreNow.current = (p) => {
       const shown = shownArchive(map);
-      // With no archive shown yet, the first one to appear restores it (`follow`).
-      if (shown) restore(shown, p);
+      // Until the archive the date asks for is on screen, `follow` restores it when that one appears.
+      if (shown && showsTarget(shown, latest.current.target)) restore(shown, p);
     };
     map.on('click', onClick);
     map.on('render', onRender);
@@ -527,10 +544,11 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
     };
   }, [map]);
 
-  // A link pasted into the open page names a polity: look it up in the archive on screen now.
+  // A link pasted into the open page names a polity: look it up now if the archive on screen is the
+  // one its date asks for, and again when the date's archive changes.
   useEffect(() => {
     if (map && pending) restoreNow.current?.(pending);
-  }, [map, pending]);
+  }, [map, pending, target]);
 
   // The outline, on every border layer, shown or hidden, so a swap shows it at once. The crossing adds
   // and removes layers as the date moves, so it is brought up to date on every style change.

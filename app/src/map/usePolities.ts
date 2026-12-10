@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Lang } from '../state/lang';
 import { changeYearsOnce } from '../timeline/changes';
@@ -94,7 +94,13 @@ function useChangeYears(): readonly number[] {
  * - Borders that failed to load are hatched, and the returned state says what the reader must be
  *   told; `retry` asks for the failed pieces again (`failures.ts`, #12).
  */
-export function usePolities(map: MapLibreMap | null, t: number, span: number, lang: Lang): { load: BorderLoad; retry: () => void } {
+/** The archive the date asks for: its era start, and the year its layers are filtered to. */
+export interface ArchiveYear {
+  start: number;
+  year: number;
+}
+
+export function usePolities(map: MapLibreMap | null, t: number, span: number, lang: Lang): { load: BorderLoad; retry: () => void; target: ArchiveYear | null } {
   const [attempt, setAttempt] = useState(0);
   const loaded = useEraIndex(attempt);
   const index = loaded === 'failed' ? null : loaded;
@@ -179,5 +185,8 @@ export function usePolities(map: MapLibreMap | null, t: number, span: number, la
     else crossing.current?.retry();
   }, [loaded]);
 
-  return { load, retry };
+  const targetStart = wanted?.target?.era.start ?? null;
+  const targetYear = wanted?.target?.year ?? null;
+  const target = useMemo(() => (targetStart === null || targetYear === null ? null : { start: targetStart, year: targetYear }), [targetStart, targetYear]);
+  return { load, retry, target };
 }

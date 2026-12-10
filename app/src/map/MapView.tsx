@@ -41,7 +41,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
     if (map && map.getProjection()?.type !== type) map.setProjection({ type });
   }, [map, projection]);
   const borders = usePolities(map, t, span, lang);
-  usePolitySelection(map, t);
+  usePolitySelection(map, t, borders.target);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { cameraEdit, encodeCamera, encodeSel, mapFromHash, selFromHash, type Projection } from './view';
+import { hashValue } from './hash';
+import { cameraEdit, encodeCamera, encodeSel, mapFromHash, PROJECTIONS, selFromHash, type Projection } from './view';
 import { changesOnly, urlWriter } from './writer';
 
 /**
@@ -23,12 +24,19 @@ function useHashChange(apply: (hash: string) => void): void {
   }, []);
 }
 
-/** Globe or flat map: `p` in the hash, written when the reader switches. */
+/**
+ * Globe or flat map: `p` in the hash, written when the reader switches. A hand edit to a valid `p`
+ * switches; a removed or invalid one is written back with the projection on screen.
+ */
 export function useProjection(): [Projection, (p: Projection) => void] {
   const [projection, setProjection] = useState(() => mapFromHash(window.location.hash).projection);
   const [write] = useState(() => changesOnly(projection, (p: Projection) => urlWriter.set({ p })));
   useEffect(() => write(projection), [write, projection]);
-  useHashChange((hash) => setProjection(mapFromHash(hash).projection));
+  useHashChange((hash) => {
+    const p = hashValue(hash, 'p');
+    if (p !== null && (PROJECTIONS as readonly string[]).includes(p)) setProjection(p as Projection);
+    else urlWriter.set({ p: projection });
+  });
   return [projection, setProjection];
 }
 
