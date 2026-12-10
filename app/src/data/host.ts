@@ -39,12 +39,10 @@ export class EngineHost {
   private readonly schedule: (fn: () => void) => void;
   private index: IndexState = 'loading';
   private loader: ChunkLoader | null = null;
-  private readonly indexController = new AbortController();
   /** The newest query. It stays after its reply, so a settled load can answer it again. */
   private latest: { seq: number; query: EventQuery } | null = null;
   private focus: Interval | null = null;
   private drainScheduled = false;
-  private disposed = false;
 
   constructor(options: HostOptions) {
     this.options = options;
@@ -52,7 +50,6 @@ export class EngineHost {
   }
 
   handle(message: ToWorker): void {
-    if (this.disposed) return;
     if (message.type === 'init') this.init(message.dataRoot, message.limitBytes);
     else {
       this.latest = { seq: message.seq, query: message.query };
@@ -60,24 +57,16 @@ export class EngineHost {
     }
   }
 
-  /** Aborts every load. The host answers nothing afterwards. */
-  dispose(): void {
-    this.disposed = true;
-    this.indexController.abort();
-    this.loader?.abortAll();
-  }
-
   private init(dataRoot: string, limitBytes: number): void {
     const fetchJson = this.options.fetchFor(dataRoot);
-    loadChunkIndex(fetchJson, this.indexController.signal).then(
+    // The page ends the worker with `terminate()`, which stops every load, so nothing here aborts the index.
+    loadChunkIndex(fetchJson, new AbortController().signal).then(
       (index) => {
-        if (this.disposed) return;
         this.loader = new ChunkLoader({ index, fetchJson, limitBytes, onChange: () => this.scheduleDrain() });
         this.index = 'loaded';
         this.scheduleDrain();
       },
       (error: unknown) => {
-        if (this.disposed) return;
         // Until #53 publishes `events/`, every build lands here: the map simply shows no events.
         console.warn('DIORAMA: the event chunk index could not load; no events are shown.', error);
         this.index = 'failed';
@@ -91,7 +80,7 @@ export class EngineHost {
     this.drainScheduled = true;
     this.schedule(() => {
       this.drainScheduled = false;
-      if (!this.disposed) this.drain();
+      this.drain();
     });
   }
 

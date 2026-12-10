@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pipeline import calendar as cal
 from pipeline import standins
+from pipeline.schema.text import normalize_text
 
 ROOT = Path(__file__).resolve().parents[2]
 TIME_FIXTURES = ROOT / "packages" / "time" / "fixtures"
@@ -36,15 +37,27 @@ def test_bucket_matches_the_time_package_fixtures():
 def test_every_title_date_and_coordinate_comes_from_the_fixture_rows():
     files = standins.build()
     records = {r["id"]: r for name, data in files.items() if name != "index.json" for r in json.loads(data)["records"]}
-    items = {o["id"]: o["rows"] for o in standins.event_sample.iter_zip_lines(standins.EVENTS / "items.jsonl.zip")}
+    zipped = lambda name: standins.event_sample.iter_zip_lines(standins.EVENTS / name)  # noqa: E731
+    items = {o["id"]: o["rows"] for o in zipped("items.jsonl.zip")}
+    links = {o["id"]: o["rows"] for o in zipped("links.jsonl.zip")}
+    entities = {o["id"]: o for o in zipped("entities.jsonl.zip") if o.get("id") in items}
     for rid, r in records.items():
         qid = rid.removeprefix("wd:").split("#")[0]
         rows = items[qid]
+        # The title is the item's labels as the cut kept them, normalized as the build normalizes text.
+        labels = {lang: normalize_text(v["value"]) for lang, v in entities[qid]["labels"].items() if v.get("value")}
+        assert r["title"] == labels, rid
         lon, lat = r["geometry"]["coordinates"]
         assert any(float(row["lon"]) == lon and float(row["lat"]) == lat for row in rows), rid
+        # The start lies in the precision bucket of a date row: that row's year is at most one bucket after it
+        # (a day bucket starts inside its year, a century bucket such as [1401, 1501) holds the year 1500).
+        start, end, precision = r["interval"]["start"], r["interval"]["end"], r["precisionYears"]
         years = {standins.events.year_of(row["time"]) for row in rows}
-        # The bucket of the row it came from holds the row's year (a day bucket starts inside its year).
-        assert any(int(r["interval"]["start"] // 1) <= y < r["interval"]["end"] for y in years), rid
+        assert any(int(start // 1) <= y < start + max(precision, 1) for y in years), rid
+        # An end past the start's bucket comes from a P582 row: the end of that row's bucket.
+        if end > start + max(precision, 1):
+            stops = {standins.row_date(x)[2][1] for x in links.get(qid, []) if x.get("prop", "").endswith("/P582") and "time" in x}
+            assert end in stops, rid
     # The AC items the worker tests need are all there.
     for rid in ("wd:Q273348", "wd:Q12512#P571", "wd:Q103872#P571", "wd:Q4187393#P571", "wd:Q244952#P571"):
         assert rid in records
