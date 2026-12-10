@@ -353,13 +353,14 @@ export interface Box {
 }
 
 /**
- * How many pixels at the bottom of the map canvas the panel covers. On a phone the open bottom sheet
- * covers the lower map. On a wide screen the map narrows beside the panel, so nothing is covered.
+ * How many pixels at the bottom of the map canvas the panel covers. On a phone the bottom sheet
+ * spans the map and covers its lower part. On a wide screen the open panel sits beside the map, which
+ * narrows, and the collapsed one is a handle in a corner: neither spans half the map, so neither counts.
  */
 export function coveredBelow(canvas: Box, panel: Box | null): number {
   if (!panel) return 0;
   const across = Math.min(canvas.right, panel.right) - Math.max(canvas.left, panel.left);
-  if (across <= 0 || panel.top >= canvas.bottom || panel.bottom <= canvas.top) return 0;
+  if (across < (canvas.right - canvas.left) / 2 || panel.top >= canvas.bottom || panel.bottom <= canvas.top) return 0;
   return canvas.bottom - Math.max(panel.top, canvas.top);
 }
 
@@ -484,7 +485,8 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
         frame = requestAnimationFrame(() => {
           if (id !== seq) return;
           const offset = revealOffset(map.project(at), canvas.clientWidth, canvas.clientHeight, covered());
-          if (offset) map.easeTo({ center: at, offset, animate: !reducedMotion() });
+          // The zoom is given: on the globe, easeTo otherwise rescales it with the latitude.
+          if (offset) map.easeTo({ center: at, zoom: map.getZoom(), offset, animate: !reducedMotion() });
         });
       });
     };

@@ -409,6 +409,8 @@ describe('the selection stays in view of the panel (#65, design 3.6 "Selection")
     expect(coveredBelow(canvas, null)).toBe(0);
     // Desktop: the map narrows to end left of the open panel.
     expect(coveredBelow({ left: 0, top: 0, right: 888, bottom: 650 }, { left: 904, top: 72, right: 1264, bottom: 636 })).toBe(0);
+    // Desktop: the collapsed panel is a handle over the map's top right corner.
+    expect(coveredBelow({ left: 0, top: 0, right: 1440, bottom: 720 }, { left: 1290, top: 72, right: 1424, bottom: 116 })).toBe(0);
     // A collapsed sheet below the map, its handle only.
     expect(coveredBelow(canvas, { left: 8, top: 689, right: 404, bottom: 733 })).toBe(0);
   });

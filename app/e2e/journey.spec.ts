@@ -105,9 +105,19 @@ for (const lang of ['en', 'it'] as const) {
       expect(field).toEqual(labelText(lang));
       await noEnglish(page, lang);
       await shot(page, info, `journey-3-italy-1500-${lang}`);
-      // The panel, open, with the Duchy of Milan selected from the keyboard at the centre of the map.
+      // The panel, open, with the Duchy of Milan selected from the keyboard at the centre of the map the
+      // panel leaves clear (#65): on the phone, the middle of the map above the bottom sheet.
       await page.getByTestId('panel-toggle').click();
       await jump(page, [9.1388, 45.0565], ITALY.zoom); // the Duchy of Milan label point
+      const covered = await page.evaluate(() => {
+        const canvas = (window.__map as unknown as { getCanvas(): HTMLCanvasElement }).getCanvas().getBoundingClientRect();
+        const panel = document.querySelector('[data-testid="panel"]')!.getBoundingClientRect();
+        return panel.width >= canvas.width / 2 ? Math.max(0, canvas.bottom - panel.top) : 0;
+      });
+      if (covered > 0) {
+        await page.evaluate((dy) => (window.__map as unknown as { panBy(o: [number, number], a: { duration: number }): void }).panBy([0, dy], { duration: 0 }), covered / 2);
+        await mapIdle(page);
+      }
       await page.evaluate(() => (window.__map as unknown as { getCanvas(): HTMLCanvasElement }).getCanvas().focus());
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText(lang === 'it' ? 'Ducato di Milano' : 'Duchy of Milan');

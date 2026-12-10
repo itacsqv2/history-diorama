@@ -206,17 +206,18 @@ test('an aggregate is labelled as a grouping of polities, not an administration 
   const outlineVertex = async (): Promise<[number, number]> => {
     for (const v of row.polygons.flatMap((p) => p[0]).filter((_, i) => i % 7 === 0)) {
       const hit = await page.evaluate(
-        ([ll, id]) => {
+        ([ll, id, reach]) => {
           const map = window.__map as unknown as MapHandle;
           const p = map.project(ll as [number, number]);
           const c = map.getCanvas();
           if (p.x < 40 || p.y < 80 || p.x > c.clientWidth - 40 || p.y > c.clientHeight - 40) return false;
           const r = c.getBoundingClientRect();
           if (document.elementFromPoint(r.left + p.x, r.top + p.y) !== c) return false;
-          // The app picks the first aggregate within 4 px (AGG_HIT_PX in selection.ts); other groupings share outlines.
-          return map.queryRenderedFeatures([[p.x - 4, p.y - 4], [p.x + 4, p.y + 4]], { layers: [id as string] })[0]?.properties.e === 'wd:Q12548';
+          // The app picks the first aggregate within 4 px, 12 px by touch (AGG_HIT_PX in selection.ts); other groupings share outlines.
+          const d = reach as number;
+          return map.queryRenderedFeatures([[p.x - d, p.y - d], [p.x + d, p.y + d]], { layers: [id as string] })[0]?.properties.e === 'wd:Q12548';
         },
-        [v, agg] as const,
+        [v, agg, info.project.name === 'mobile' ? 12 : 4] as const,
       );
       if (hit) return v;
     }
