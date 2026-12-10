@@ -124,7 +124,7 @@ On fixtures a p50 fails when it is above max(baseline × 1.25, baseline + floor)
 | Across 1500 | 48 | 41 | 41 | 42 | 40 | 41 ms | 8 ms | 33.4 ms | 74.4 ms |
 | Drag 1440–1560 | 22 | 21 | 21 | 23 | 22 | 22 ms | 2 ms | 33.4 ms | 55.4 ms |
 
-No spread is wider than two frames, so every floor is 33.4 ms. `fixtures/baseline.json` also stores the WebGL renderer the baseline was measured on. The spec prints a mismatch next to each regression result; it does not fail on it.
+No spread is wider than two frames, so every floor is 33.4 ms. The fixture scrub limit (113.4 ms) is above the 100 ms full-data budget, so only the full-data run catches a breach of the budget. `fixtures/baseline.json` also stores the WebGL renderer the baseline was measured on. The spec prints a mismatch next to each regression result; it does not fail on it.
 
 Update `fixtures/baseline.json` only in a PR that explains why the numbers moved. Measure it with five fixture runs on the reference machine. A budget never changes without the owner's approval.
 
@@ -150,7 +150,19 @@ Headless `mobile` renders in software, so it is only a worst-case floor. Before 
    - Use only a trusted private Wi-Fi, such as your home network, with the Windows network profile set to Private. Never use public or guest Wi-Fi.
    - `--host 0.0.0.0` serves the app on every network interface of the PC, not only the Wi-Fi.
    - If Windows asks to allow Node through the firewall, allow it on private networks only.
-   - Stop the server as soon as the check ends, and remove any firewall rule Windows added for Node (Windows Defender Firewall, "Allow an app through firewall", or `Get-NetFirewallApplicationFilter -Program *node.exe | Get-NetFirewallRule` in an administrator PowerShell).
+   - Stop the server as soon as the check ends, and remove any firewall rule Windows added for Node. In an administrator PowerShell, list the rules first:
+
+     ```
+     Get-NetFirewallApplicationFilter | Where-Object Program -like '*node.exe' | Get-NetFirewallRule | Format-Table DisplayName, Direction, Action, Profile
+     ```
+
+     Check that the list holds only rules added for this check, then remove them:
+
+     ```
+     Get-NetFirewallApplicationFilter | Where-Object Program -like '*node.exe' | Get-NetFirewallRule | Remove-NetFirewallRule
+     ```
+
+     The Windows Defender Firewall setting "Allow an app through firewall" does the same by hand.
 2. Run `npm run preview -w app -- --host 0.0.0.0 --port 4300` and leave it running.
 3. Find the PC's address with `ipconfig` (the IPv4 address of the Wi-Fi adapter, for example `192.168.1.20`).
 4. Connect the phone to the same Wi-Fi and open `http://<PC address>:4300/#t=1450&s=200`.
