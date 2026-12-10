@@ -31,12 +31,20 @@ export interface ViewQuery {
 }
 
 export interface Marker {
-  event: HistoricalEvent;
-  lon: number;
-  lat: number;
+  readonly event: HistoricalEvent;
+  readonly lon: number;
+  readonly lat: number;
   /** Events in the same density cell that this marker hides (PRD-EVT-04). */
-  hidden: number;
+  readonly hidden: number;
 }
+
+/** A marker while the query still counts what it hides. */
+type DraftMarker = { -readonly [K in keyof Marker]: Marker[K] };
+
+/** An event placed by its own coordinates. */
+type PointEvent = HistoricalEvent & { geometry: Extract<HistoricalEvent['geometry'], { type: 'Point' }> };
+
+const isPoint = (e: HistoricalEvent): e is PointEvent => e.geometry.type === 'Point';
 
 export interface QueryResult {
   /** The slice of time whose events are on the map. Depends only on `t` and `span`. */
@@ -74,7 +82,7 @@ export function dedupe(events: Iterable<HistoricalEvent>): HistoricalEvent[] {
 
 export class SpatiotemporalEngine {
   /** Point events, deduplicated, best rank first. Every typed array below is indexed the same way. */
-  private readonly ranked: HistoricalEvent[];
+  private readonly ranked: PointEvent[];
   private readonly start: Float64Array;
   private readonly end: Float64Array;
   private readonly precision: Float64Array;
@@ -94,7 +102,7 @@ export class SpatiotemporalEngine {
    */
   constructor(events: Iterable<HistoricalEvent>) {
     this.ranked = dedupe(events)
-      .filter((e) => e.geometry.type === 'Point')
+      .filter(isPoint)
       .sort(byRank);
     const n = this.ranked.length;
     this.start = new Float64Array(n);
@@ -108,7 +116,6 @@ export class SpatiotemporalEngine {
     this.index = n > 0 ? new Flatbush(n) : null;
     for (let i = 0; i < n; i++) {
       const e = this.ranked[i];
-      if (e.geometry.type !== 'Point') continue;
       // The schema fixes a point to two numbers; json-schema-to-ts cannot type `prefixItems`.
       const [lon, lat] = e.geometry.coordinates as [number, number];
       this.start[i] = e.interval.start;
@@ -138,7 +145,13 @@ export class SpatiotemporalEngine {
     const view = splitBbox(q.bbox);
     const markers = this.markers(focus, q.span / 2, view, q.zoom);
 
-    const result: QueryResult = Object.freeze({ focus: Object.freeze(focus), view: Object.freeze(view), markers: Object.freeze(markers) });
+    // A memoized result is shared by every caller that asks the same query, so no part of it can change.
+    for (const m of markers) Object.freeze(m);
+    const result: QueryResult = Object.freeze({
+      focus: Object.freeze(focus),
+      view: Object.freeze(view.map((b) => Object.freeze(b))),
+      markers: Object.freeze(markers),
+    });
     if (this.memo.size >= MEMO_SIZE) this.memo.delete(this.memo.keys().next().value as string);
     this.memo.set(key, result);
     return result;
@@ -161,8 +174,8 @@ export class SpatiotemporalEngine {
       seen[i] === stamp && start[i] < focus.end && focus.start < end[i] && precision[i] <= maxPrecision;
 
     const across = cellsAcross(zoom);
-    const cells = new Map<number, Marker>();
-    const markers: Marker[] = [];
+    const cells = new Map<number, DraftMarker>();
+    const markers: DraftMarker[] = [];
     let held = false;
 
     // `ranked` is in rank order, so the first event placed in a cell is the best one there.

@@ -50,12 +50,12 @@ export function cellsAcross(zoom: number): number {
 
 /**
  * The density cell of a point, as one number. The grid is fixed to the world, not the screen,
- * so panning never moves an event into another cell. `lon` is in -180..180 (schema range);
- * -180° and 180° share a column.
+ * so panning never moves an event into another cell. `lon` is in -180..180 (schema range).
+ * 180° is the same meridian as -180°, so it goes to column 0 whatever float rounding gives.
  */
 export function cellOf(lon: number, mercY: number, across: number): number {
   const size = 360 / across;
-  const cx = Math.floor((lon + 180) / size) % across;
+  const cx = lon >= 180 ? 0 : Math.min(across - 1, Math.floor((lon + 180) / size));
   const cy = Math.min(across - 1, Math.max(0, Math.floor((180 - mercY) / size)));
   return cy * across + cx;
 }

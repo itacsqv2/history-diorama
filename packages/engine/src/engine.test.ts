@@ -224,9 +224,13 @@ describe('density limit (PRD-EVT-04)', () => {
     expect(cellOf(0, 0, across)).not.toBe(cellOf(11.3, 0, across));
   });
 
-  it('puts -180° and 180° in the same column', () => {
-    const across = cellsAcross(2);
-    expect(cellOf(-180, mercatorY(10), across)).toBe(cellOf(180, mercatorY(10), across));
+  it.each([0, 2, 2.37, 5.5, 13.91, 24])('puts -180° and 180° in the same column at zoom %s', (zoom) => {
+    const across = cellsAcross(zoom);
+    const y = mercatorY(10);
+    expect(cellOf(-180, y, across)).toBe(cellOf(180, y, across));
+    // Every column index stays inside the grid, so no cell spills into the next row.
+    expect(cellOf(179.9999999, y, across) % across).toBe(across - 1);
+    expect(Math.floor(cellOf(180, y, across) / across)).toBe(Math.floor(cellOf(0, y, across) / across));
   });
 
   it('never draws more markers than there are cells', () => {
@@ -314,6 +318,27 @@ describe('memoized query', () => {
     expect(engine.query({ ...q, bbox: [...WORLD] })).toBe(r);
     expect(Object.isFrozen(r)).toBe(true);
     expect(Object.isFrozen(r.markers)).toBe(true);
+  });
+
+  it('cannot be changed by a caller, so the next caller gets the same answer', () => {
+    const r = engine.query({ ...q, bbox: [170, -10, -170, 10] });
+    const again = engine.query({ ...q, bbox: [170, -10, -170, 10] });
+    expect(again).toBe(r);
+    const marker = engine.query(q).markers[0] as { hidden: number; lon: number };
+    expect(() => {
+      marker.hidden = 99;
+    }).toThrow(TypeError);
+    expect(() => {
+      marker.lon = 0;
+    }).toThrow(TypeError);
+    expect(() => {
+      (r.view[0] as unknown as number[])[0] = 0;
+    }).toThrow(TypeError);
+    expect(() => {
+      (r.focus as { start: number }).start = 0;
+    }).toThrow(TypeError);
+    expect(engine.query(q).markers[0]).toEqual(expect.objectContaining({ hidden: 0, lon: MILAN.lon }));
+    expect(engine.query({ ...q, bbox: [170, -10, -170, 10] }).view[0]).toEqual([170, -10, 180, 10]);
   });
 
   it('computes again when any input changes', () => {
