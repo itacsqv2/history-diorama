@@ -1,0 +1,9 @@
+{
+  "about": "Fixture p50 in ms for app/e2e/budget.spec.ts on desktop-gpu. verify fails when a p50 is more than 25% above its value. Measured on the reference machine in TESTING.md. Only a PR that explains the change may update it.",
+  "measured": { "commit": "d4acfd6", "data": "npm run data:fixtures", "project": "desktop-gpu", "date": "2026-12-10" },
+  "p50": {
+    "scrub 1400-1600": 81,
+    "across 1500": 40,
+    "drag 1440": 25
+  }
+}

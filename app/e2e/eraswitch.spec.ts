@@ -248,7 +248,7 @@ test('one failed tile does not hold the old borders: the new archive swaps in (#
 });
 
 /**
- * Design 3.9 on desktop-gpu, information only until #17 enforces the budgets. The scrub-step budget is
+ * Design 3.9 on desktop-gpu, information only: `budget.spec.ts` enforces the budgets (#17). The scrub-step budget is
  * under 100 ms p50 and 250 ms p95 from the change to the next idle frame.
  */
 test.describe('perf (information only)', () => {
