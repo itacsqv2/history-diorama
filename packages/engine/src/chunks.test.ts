@@ -48,6 +48,7 @@ function makeData(perChunk: (start: number) => number = () => 6): Data {
   for (const era of ERAS) {
     add(`long-${era.start}`, era, true, era, [point({ id: `long-${era.start}`, ...MILAN, start: era.start, end: era.end, precisionYears: 100, score: 0.8 })]);
   }
+  files.set(CHUNK_INDEX_PATH, { schemaVersion: 1, kind: 'EventChunkIndex', records: index });
   return { index, files };
 }
 
@@ -56,8 +57,12 @@ class FakeServer {
   readonly calls: string[] = [];
   readonly aborted: string[] = [];
   readonly fail = new Set<string>();
+  /** Paths requested with `reload` (bypassing the HTTP cache). */
+  readonly reloads: string[] = [];
   manual = false;
-  private readonly held = new Map<string, () => void>();
+  /** Answer aborted requests anyway, as a server or cache that ignores the abort would. */
+  ignoreAbort = false;
+  private held: (() => void)[] = [];
 
   readonly files: Map<string, unknown>;
 
@@ -65,26 +70,28 @@ class FakeServer {
     this.files = files;
   }
 
-  fetchJson: FetchJson = (path, signal) => {
+  fetchJson: FetchJson = (path, signal, options) => {
     this.calls.push(path);
+    if (options?.reload) this.reloads.push(path);
     return new Promise((resolve, reject) => {
       signal.addEventListener('abort', () => {
         this.aborted.push(path);
-        reject(new DOMException('aborted', 'AbortError'));
+        if (!this.ignoreAbort) reject(new DOMException('aborted', 'AbortError'));
       });
       const answer = () => {
         if (this.fail.has(path) || !this.files.has(path)) reject(new Error(`404 ${path}`));
         else resolve(structuredClone(this.files.get(path)));
       };
-      if (this.manual) this.held.set(path, answer);
+      if (this.manual) this.held.push(answer);
       else queueMicrotask(answer);
     });
   };
 
-  /** Answers every held request, even aborted ones, as a server that ignores the abort would. */
-  releaseAll(): void {
-    for (const answer of this.held.values()) answer();
-    this.held.clear();
+  /** Answers every held request in request order, or newest first. An answer to a rejected request does nothing. */
+  releaseAll(newestFirst = false): void {
+    const held = newestFirst ? [...this.held].reverse() : this.held;
+    this.held = [];
+    for (const answer of held) answer();
   }
 
   count(path: string): number {
@@ -215,12 +222,15 @@ describe('chunk contract (schema rejection of bad chunks)', () => {
     ['another kind', (d: Doc) => void (d.kind = 'HistoricalPlace')],
     ['another schema version', (d: Doc) => void (d.schemaVersion = 2)],
     ['fewer events than the index counts', (d: Doc) => void d.records.pop()],
-    ['a bad ID', (d: Doc) => void (d.records[0].id = 'Q42')],
+    ['an ID that is not a string', (d: Doc) => void (d.records[0].id = 42)],
+    ['the same ID twice (duplicate-id)', (d: Doc) => void (d.records[1].id = d.records[0].id)],
+    ['a bidirectional override in a title (forbidden-character)', (d: Doc) => void (d.records[0].title = { en: 'a\u202Eb' })],
     ['an interval ending before it starts', (d: Doc) => void (d.records[0].interval = { start: 1500, end: 1400 })],
     ['a non-finite start', (d: Doc) => void (d.records[0].interval = { start: Number.NaN, end: 1400 })],
-    ['a zero precision', (d: Doc) => void (d.records[0].precisionYears = 0)],
-    ['minZoom above 24', (d: Doc) => void (d.records[0].minZoom = 25)],
-    ['a score above 1', (d: Doc) => void (d.records[0].relevance = { score: 2, signals: {} })],
+    ['a precision that is not a number', (d: Doc) => void (d.records[0].precisionYears = '1')],
+    ['a missing minZoom', (d: Doc) => void delete d.records[0].minZoom],
+    ['a score that is not a number', (d: Doc) => void (d.records[0].relevance = { score: '0.5', signals: {} })],
+    ['an ongoing event with a string end', (d: Doc) => void (d.records[0].interval = { start: 1500, end: '1600' })],
     ['a longitude of 200', (d: Doc) => void (d.records[0].geometry = { type: 'Point', coordinates: [200, 45] })],
     ['a point with three numbers', (d: Doc) => void (d.records[0].geometry = { type: 'Point', coordinates: [9, 45, 0] })],
     ['a line geometry', (d: Doc) => void (d.records[0].geometry = { type: 'LineString', coordinates: [[9, 45], [10, 46]] })],
@@ -501,5 +511,137 @@ describe('input checks', () => {
     const { loader } = setup();
     expect(() => loader.setFocus(Number.NaN, 20)).toThrow(RangeError);
     expect(() => loader.setFocus(1500, 0)).toThrow(RangeError);
+  });
+});
+
+describe('a chunk newer or older than the index (design 3.7, max-age=300)', () => {
+  /** The loader's index is the old build; the server already has a new c1500 with one more event, and the new index. */
+  function staleIndex() {
+    const old = makeData();
+    const fresh = makeData((start) => (start === 1500 ? 7 : 6));
+    const server = new FakeServer(fresh.files);
+    let changes = 0;
+    const loader = new ChunkLoader({ index: old.index, fetchJson: server.fetchJson, limitBytes: 48 * 1024 * 1024, onChange: () => changes++ });
+    return { server, loader, fresh, changes: () => changes };
+  }
+
+  it('reloads the index once, bypassing the HTTP cache, then loads the chunk against the fresh entry', async () => {
+    const { server, loader } = staleIndex();
+    loader.setFocus(1525, 200);
+    await loader.idle();
+    const view = loader.view();
+    expect(view.chunks.find((c) => c.key === 'c1500')).toMatchObject({ state: 'loaded', complete: true });
+    expect(view).toMatchObject({ failed: false, ready: true });
+    expect(server.count(CHUNK_INDEX_PATH)).toBe(1);
+    expect(server.reloads).toEqual([CHUNK_INDEX_PATH, 'events/c1500.json']);
+    expect(server.count('events/c1500.json')).toBe(2);
+    // 7 + 1 spanning event in c1500, and the long item.
+    expect(view.engine.size).toBe(9);
+  });
+
+  it('marks the chunk failed and invalid when it still breaks the fresh index', async () => {
+    const { server, loader, fresh } = staleIndex();
+    const bad = structuredClone(fresh.files.get('events/c1500.json')) as { records: { geometry: unknown }[] };
+    bad.records[0].geometry = { type: 'Point', coordinates: [200, 45] };
+    fresh.files.set('events/c1500.json', bad);
+    loader.setFocus(1525, 200);
+    await loader.idle();
+    expect(loader.view().chunks.find((c) => c.key === 'c1500')).toMatchObject({ state: 'failed', reason: 'invalid' });
+    expect(server.count(CHUNK_INDEX_PATH)).toBe(1);
+    expect(server.count('events/c1500.json')).toBe(2);
+  });
+
+  it('keeps the old index when its reload fails, fetches the chunk once more past the HTTP cache, then marks it failed', async () => {
+    const { server, loader } = staleIndex();
+    server.fail.add(CHUNK_INDEX_PATH);
+    loader.setFocus(1525, 200);
+    await loader.idle();
+    expect(loader.view().chunks.find((c) => c.key === 'c1500')).toMatchObject({ state: 'failed', reason: 'invalid' });
+    expect(loader.view().chunks.find((c) => c.key === 'long-1500')).toMatchObject({ state: 'loaded' });
+    expect(server.reloads).toEqual([CHUNK_INDEX_PATH, 'events/c1500.json']);
+  });
+
+  it('shares one index reload among chunks that fail together', async () => {
+    const old = makeData();
+    const fresh = makeData((start) => (start === 1450 || start === 1500 ? 7 : 6));
+    const server = new FakeServer(fresh.files);
+    const loader = new ChunkLoader({ index: old.index, fetchJson: server.fetchJson, limitBytes: 48 * 1024 * 1024 });
+    loader.setFocus(1500, 400);
+    await loader.idle();
+    expect(server.count(CHUNK_INDEX_PATH)).toBe(1);
+    expect(loader.view()).toMatchObject({ failed: false, ready: true });
+  });
+});
+
+describe('onChange and late answers', () => {
+  it('does not fire for an aborted load', async () => {
+    const { loader, server, changes } = setup();
+    server.manual = true;
+    loader.setFocus(1610, 20);
+    loader.setFocus(1910, 20);
+    server.releaseAll();
+    await loader.idle();
+    // Four loads for the 1910 view; none for the four aborted ones.
+    expect(changes()).toBe(4);
+  });
+
+  it('ignores a late answer to an aborted request that arrives after the new load', async () => {
+    const { loader, server, changes } = setup();
+    server.manual = true;
+    server.ignoreAbort = true;
+    loader.setFocus(1610, 20);
+    loader.setFocus(1910, 20);
+    loader.setFocus(1610, 20);
+    // The new loads answer first, then the old ones, which the server did not stop.
+    server.releaseAll(true);
+    await loader.idle();
+    const engine = loader.view().engine;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(loader.view().engine).toBe(engine);
+    expect(loader.view()).toMatchObject({ ready: true, failed: false });
+    expect(server.count('events/c1600.json')).toBe(2);
+    // One change for each load of the last view; none for the 8 aborted loads of the first two.
+    expect(changes()).toBe(4);
+  });
+});
+
+describe('empty views (N1)', () => {
+  it('is ready with an empty engine before any focus and where no chunk exists', async () => {
+    const { loader } = setup();
+    expect(loader.view()).toMatchObject({ ready: true, failed: false, partial: false });
+    expect(loader.view().engine.size).toBe(0);
+    loader.setFocus(-500, 200);
+    await loader.idle();
+    const view = loader.view();
+    expect(view).toMatchObject({ ready: true, failed: false });
+    expect(view.engine.size).toBe(0);
+    expect(keys(view.chunks)).toEqual(['c1000']);
+  });
+});
+
+describe('two over-limit sets in a row (design 3.7, step 3)', () => {
+  it('reloads a chunk trimmed for one required set when the next set needs it, and trims it as a fresh loader would', async () => {
+    const limit = 1024 * 1024;
+    const sizes = (s: number) => (s === 1500 || s === 1550 ? 400 : s === 1600 ? 200 : 6);
+    const { loader, server } = setup(limit, makeData(sizes));
+    // c1500 + c1550 + long: only the top band fits.
+    loader.setFocus(1550, 40);
+    await loader.idle();
+    expect(loader.view().partial).toBe(true);
+    // c1550 + c1600 + long: dropping the lowest band is enough.
+    loader.setFocus(1600, 40);
+    await loader.idle();
+    const after = loader.view();
+
+    const fresh = setup(limit, makeData(sizes)).loader;
+    fresh.setFocus(1600, 40);
+    await fresh.idle();
+    const ids = (v: typeof after) => v.engine.query({ t: 1600, span: 40, bbox: WORLD, zoom: 24 }).markers.length;
+    expect(after.partial).toBe(true);
+    expect(after.engine.size).toBe(fresh.view().engine.size);
+    expect(ids(after)).toBe(ids(fresh.view()));
+    expect(after.engine.size).toBeGreaterThan(300);
+    expect(server.count('events/c1550.json')).toBe(2);
+    expect(loader.cachedBytes).toBeLessThanOrEqual(limit);
   });
 });

@@ -278,7 +278,7 @@ describe('the app entry stays browser-safe', () => {
     };
     visit(join(here, 'index.ts'));
     expect([...seen].map((f) => f.slice(here.length + 1)).sort()).toEqual(
-      ['ids.ts', 'index.ts', 'intervals.ts', 'schemas.ts', 'shard.ts', 'text.ts', 'types.ts'],
+      ['checks.ts', 'ids.ts', 'index.ts', 'intervals.ts', 'schemas.ts', 'shard.ts', 'text.ts', 'types.ts'],
     );
   });
 
