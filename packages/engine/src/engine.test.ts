@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoricalEvent } from '@diorama/schema';
 import { validateDocument } from '@diorama/schema/validate';
-import { SpatiotemporalEngine, MIN_MARKERS, byRank, dedupe, focusWindow, type ViewQuery } from './engine';
+import { SpatiotemporalEngine, MIN_MARKERS, byRank, dedupe, focusWindow, type Cap, type ViewQuery } from './engine';
 import { BENCH_QUERY, point, seeded, seededEvents } from './fixtures';
 import { cellOf, cellsAcross, mercatorY, splitBbox, type Bbox } from './view';
 
@@ -362,5 +362,143 @@ describe('invalid queries', () => {
     ['a NaN in the bbox', { ...q, bbox: [0, 0, Number.NaN, 10] as Bbox }],
   ])('rejects %s', (_, bad) => {
     expect(() => engine.query(bad)).toThrow(RangeError);
+  });
+});
+
+describe('globe horizon cap (#56)', () => {
+  /** The whole sphere, poles included: only the cap decides. */
+  const GLOBE: Bbox = [-180, -90, 180, 90];
+  const at = (engine: SpatiotemporalEngine, cap: Cap | undefined, zoom = 2) =>
+    engine.query({ t: 1500.5, span: 100, bbox: GLOBE, zoom, cap });
+  const hemisphere = (lon: number, lat: number): Cap => ({ lon, lat, radius: 90 });
+
+  it('keeps a point exactly on the horizon, and drops one just beyond it', () => {
+    const engine = new SpatiotemporalEngine([
+      point({ id: 'east-limb', lon: 90, lat: 0, start: 1500 }),
+      point({ id: 'west-limb', lon: -90, lat: 0, start: 1500 }),
+      point({ id: 'just-inside', lon: 89.999, lat: 10, start: 1500 }),
+      point({ id: 'just-outside', lon: 90.001, lat: -10, start: 1500 }),
+    ]);
+    expect(ids(at(engine, hemisphere(0, 0))).sort()).toEqual(['test:east-limb', 'test:just-inside', 'test:west-limb']);
+  });
+
+  it('drops the antipode, and keeps it only when the cap is the whole sphere', () => {
+    const engine = new SpatiotemporalEngine([
+      point({ id: 'centre', lon: 10, lat: 20, start: 1500 }),
+      point({ id: 'antipode', lon: -170, lat: -20, start: 1500 }),
+    ]);
+    expect(ids(at(engine, hemisphere(10, 20)))).toEqual(['test:centre']);
+    expect(ids(at(engine, { lon: 10, lat: 20, radius: 179.9 }))).toEqual(['test:centre']);
+    expect(ids(at(engine, { lon: 10, lat: 20, radius: 180 })).sort()).toEqual(['test:antipode', 'test:centre']);
+    // Facing the antipode, only the antipode is in view.
+    expect(ids(at(engine, hemisphere(-170, -20)))).toEqual(['test:antipode']);
+  });
+
+  it('handles a cap near the pole, including points above the Mercator limit of 85.05°', () => {
+    const engine = new SpatiotemporalEngine([
+      point({ id: 'north-pole', lon: 0, lat: 90, start: 1500 }),
+      point({ id: 'svalbard', lon: 15.6, lat: 78.2, start: 1500 }),
+      point({ id: 'over-the-pole', lon: 180, lat: 87, start: 1500 }),
+      point({ id: 'equator-limb', lon: 90, lat: 0, start: 1500 }),
+      point({ id: 'behind-limb', lon: 180, lat: -0.5, start: 1500 }),
+      point({ id: 'south-pole', lon: 0, lat: -90, start: 1500 }),
+    ]);
+    // Centred at 89°N on the prime meridian: (90°E, 0°) is exactly 90° away; (180°, 0.5°S) is 90.5° away.
+    expect(ids(at(engine, hemisphere(0, 89), 6)).sort()).toEqual([
+      'test:equator-limb', 'test:north-pole', 'test:over-the-pole', 'test:svalbard',
+    ]);
+    // A cap on the pole itself: every longitude at 87°N is 3° away.
+    expect(ids(at(engine, { lon: 123, lat: 90, radius: 5 }, 6)).sort()).toEqual(['test:north-pole', 'test:over-the-pole']);
+  });
+
+  it('works across the antimeridian', () => {
+    const engine = new SpatiotemporalEngine([
+      point({ id: 'fiji', lon: 178.44, lat: -18.14, start: 1500 }),
+      point({ id: 'samoa', lon: -171.76, lat: -13.83, start: 1500 }),
+      point({ id: 'greenwich', lon: 0, lat: -15, start: 1500 }),
+    ]);
+    // Centre on the antimeridian, written as 180 and as -180, and a cap on one side reaching over it.
+    for (const cap of [hemisphere(180, 0), hemisphere(-180, 0), { lon: 175, lat: -15, radius: 20 }]) {
+      expect(ids(at(engine, cap)).sort()).toEqual(['test:fiji', 'test:samoa']);
+    }
+    // With a bbox split at the antimeridian, the cap applies to both halves.
+    const r = engine.query({ t: 1500.5, span: 20, bbox: [170, -25, -165, -5], zoom: 4, cap: { lon: -172, lat: -14, radius: 3 } });
+    expect(r.view).toHaveLength(2);
+    expect(ids(r)).toEqual(['test:samoa']);
+  });
+
+  it('drops hidden events before the density grid, so they take no cell and add no hidden count', () => {
+    // Same 128 px cell at zoom 0 (cells are 90° wide); the better-ranked one is 31° from the centre.
+    const far = point({ id: 'far', lon: 50, lat: 40, start: 1500, score: 0.9 });
+    const near = point({ id: 'near', lon: 11, lat: 44, start: 1500, score: 0.1 });
+    const engine = new SpatiotemporalEngine([far, near]);
+    expect(at(engine, undefined, 0).markers).toEqual([expect.objectContaining({ event: far, hidden: 1 })]);
+    expect(at(engine, { lon: 10, lat: 45, radius: 20 }, 0).markers).toEqual([expect.objectContaining({ event: near, hidden: 0 })]);
+  });
+
+  it('drops hidden events before the fill to 12, so only visible events fill', () => {
+    // Facing (0°, 0°): 14 far-side events, each in its own cell, outrank every near-side one.
+    const farLons = [100, 125, 150, 175, -100, -125, -150];
+    const farSide = Array.from({ length: 14 }, (_, i) =>
+      point({ id: `far-${i}`, lon: farLons[i % 7], lat: i < 7 ? -30 : 30, start: 1500, score: 0.9 - i * 0.01, minZoom: 9 }),
+    );
+    const nearSide = Array.from({ length: 5 }, (_, i) =>
+      point({ id: `near-${i}`, lon: -60 + i * 30, lat: 10 * i - 20, start: 1500, score: 0.5 - i * 0.01, minZoom: 9 }),
+    );
+    const disclosed = point({ id: 'disclosed', lon: 12.48, lat: 41.89, start: 1500, score: 0.2, minZoom: 0 });
+    const engine = new SpatiotemporalEngine([...farSide, ...nearSide, disclosed]);
+    // Without the cap the far side fills the map.
+    expect(ids(at(engine, undefined)).filter((id) => id.startsWith('test:far'))).toHaveLength(11);
+    // With it, every visible event shows and no far-side event takes a filler slot.
+    const r = at(engine, hemisphere(0, 0));
+    expect(ids(r)).toEqual([...nearSide.map((e) => e.id), 'test:disclosed']);
+    expect(r.markers.every((m) => m.hidden === 0)).toBe(true);
+  });
+
+  it('gives the bbox-only result when there is no cap (recorded on main at 2b65865)', () => {
+    const engine = new SpatiotemporalEngine(seededEvents(2000));
+    const rand = seeded(56);
+    const queries: ViewQuery[] = Array.from({ length: 60 }, () => {
+      const w = rand() * 400 - 200;
+      const s = rand() * 140 - 70;
+      return { t: 1400 + rand() * 200, span: 1 + rand() * 2000, bbox: [w, s, w + rand() * 360, Math.min(85, s + rand() * 60)], zoom: rand() * 12 };
+    });
+    const fingerprint = (cap: (q: ViewQuery) => Cap | undefined) => {
+      const text = queries
+        .map((q) => engine.query({ ...q, cap: cap(q) }).markers.map((m) => `${m.event.id}:${m.hidden}`).join(','))
+        .join('|');
+      let h = 0x811c9dc5; // FNV-1a, 32 bits
+      for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+      return { hash: h.toString(16), length: text.length };
+    };
+    // The same 60 queries over the seeded fixture gave this on main, before the cap existed.
+    const before = { hash: '439c30c2', length: 30834 };
+    expect(fingerprint(() => undefined)).toEqual(before);
+    // A cap over the whole sphere runs the filter and changes nothing either.
+    expect(fingerprint((q) => ({ lon: q.bbox[0], lat: 0, radius: 180 }))).toEqual(before);
+  });
+
+  it('memoizes per cap', () => {
+    const engine = new SpatiotemporalEngine([point({ id: 'milan', ...MILAN, start: 1500 })]);
+    const flat = at(engine, undefined);
+    const front = at(engine, hemisphere(0, 30));
+    const back = at(engine, hemisphere(180, -30));
+    expect(at(engine, hemisphere(0, 30))).toBe(front);
+    expect(ids(flat)).toEqual(['test:milan']);
+    expect(ids(front)).toEqual(['test:milan']);
+    expect(ids(back)).toEqual([]);
+    expect(at(engine, undefined)).toBe(flat);
+  });
+
+  it.each([
+    ['a NaN centre longitude', { lon: Number.NaN, lat: 0, radius: 90 }],
+    ['an infinite centre longitude', { lon: Infinity, lat: 0, radius: 90 }],
+    ['a latitude above 90', { lon: 0, lat: 90.5, radius: 90 }],
+    ['a NaN latitude', { lon: 0, lat: Number.NaN, radius: 90 }],
+    ['a negative radius', { lon: 0, lat: 0, radius: -1 }],
+    ['a radius above 180', { lon: 0, lat: 0, radius: 180.5 }],
+    ['a NaN radius', { lon: 0, lat: 0, radius: Number.NaN }],
+  ])('rejects a cap with %s', (_, cap) => {
+    expect(() => new SpatiotemporalEngine([]).query({ t: 1500, span: 100, bbox: GLOBE, zoom: 2, cap })).toThrow(RangeError);
   });
 });
