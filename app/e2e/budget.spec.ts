@@ -10,21 +10,28 @@ import { jump, mapIdle, politiesAt, setDate } from './map-helpers';
  *   enforced on `desktop-gpu`; `mobile` (software rendering) records its numbers without enforcing them.
  *   Run it with `DIORAMA_DATA=full npx playwright test --project=desktop-gpu app/e2e/budget.spec.ts`.
  * - unset (`npm run verify`): the build serves the fixtures. On `desktop-gpu` each measurement's p50 must
- *   stay within 25% of `fixtures/baseline.json`, a regression guard. The budgets themselves are not
- *   checked on fixtures: simplified data proves nothing about production (design 3.5).
+ *   stay under max(baseline × 1.25, baseline + floor), where the floor is two frames or the measured
+ *   spread of the baseline runs, whichever is wider (`fixtures/baseline.json`). The budgets themselves are
+ *   not checked on fixtures: simplified data proves nothing about production (design 3.5).
+ *
+ * In both modes on `desktop-gpu` a test fails when the browser draws in software (SwiftShader, WARP,
+ * Microsoft Basic Render, llvmpipe), because such numbers say nothing about the GPU budgets.
  *
  * Every test checks which data the build serves and fails on a mismatch, so fixture numbers can never
  * be reported as full-data numbers. Label fades are off while the date moves (`app/src/map/fades.ts`),
  * which is the "fades off" condition of the budget, so the app runs with its defaults.
  *
- * Each budget measurement runs `RUNS` times on a fresh page. The result is the median of the runs'
- * p50s and the worst of their p95s, so one noisy run on a laptop decides nothing.
+ * Each budget measurement runs 3 times, each on a fresh page load with no warm-up step, so every run
+ * starts cold. The result is the median of the runs' p50s and the worst of their p95s, so one noisy run
+ * on a laptop decides nothing.
  */
 
 const FULL = process.env.DIORAMA_DATA === 'full';
 const BASELINE_FILE = 'fixtures/baseline.json';
-/** A fixture p50 more than this factor above its baseline fails verify. */
+/** A fixture p50 above max(baseline × REGRESSION, baseline + floor) fails verify. */
 const REGRESSION = 1.25;
+/** Renderers that draw in software: no budget or regression number counts on them. */
+const SOFTWARE = /SwiftShader|WARP|Basic Render|llvmpipe/i;
 const STEP_BUDGET = { p50: 100, p95: 250 };
 const DRAG_BUDGET_MS = 400;
 /** The view of the spike measurements (design 3.6): Europe at zoom 3.2. */
@@ -41,8 +48,10 @@ interface Quantiles {
 }
 
 interface Baseline {
-  /** Fixture p50 in ms for each measurement, keyed by its name below. */
-  p50: Record<string, number>;
+  /** The WebGL renderer the baseline was measured on. */
+  renderer: string;
+  /** Per measurement, keyed by its name below: the baseline p50 and the floor of the allowed slowdown, in ms. */
+  scenarios: Record<string, { p50: number; floorMs: number }>;
 }
 
 const quantiles = (xs: number[]): Quantiles => {
@@ -84,7 +93,21 @@ test.beforeEach(async ({ page }, info) => {
   expect(await servesFullData(page), FULL ? 'DIORAMA_DATA=full but the build serves fixtures: run `npm run data` first' : 'the build serves full data: run `npm run data:fixtures`, or set DIORAMA_DATA=full').toBe(FULL);
   // Mobile renders in software and is recorded once; budget and regression runs repeat.
   test.setTimeout(mode === 'record' ? 900_000 : 600_000);
+  if (mode !== 'record') {
+    renderer ??= await webglRenderer(page);
+    expect(renderer, 'desktop-gpu must draw on a GPU, not in software').not.toMatch(SOFTWARE);
+  }
 });
+
+let renderer: string | undefined;
+/** The renderer string of a fresh WebGL2 context (`WEBGL_debug_renderer_info`). */
+async function webglRenderer(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    return gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+  });
+}
 
 const runs = () => (mode === 'record' ? 1 : 3);
 
@@ -108,7 +131,9 @@ async function changes(page: Page): Promise<number[]> {
  * One scrub run: arrow steps of one year (2% of a 50-year window) from `from` to `to`. A step that
  * passes a documented change year changes the shown archive's filter; the app times that change to
  * the next idle frame (`__mapPerf.filterSamples`). Steps across an era boundary are crossings, timed
- * apart (`crossSamples`), so these samples are border changes inside one archive.
+ * apart (`crossSamples`). The app reports a filter change only for the shown archive, and the archive
+ * a crossing swaps in is already filtered to the new year, so a crossing adds no sample here: these
+ * samples are border changes inside one archive.
  */
 async function scrubRun(page: Page, from: number, to: number): Promise<number[]> {
   const years = await changes(page);
@@ -232,11 +257,15 @@ function readBaseline(): Baseline {
 }
 
 /** On fixtures, fails when `p50` is more than 25% above its baseline. */
+/** On fixtures, fails when `p50` is above max(baseline × 1.25, baseline + floor). */
 function checkRegression(key: string, p50: number) {
-  const base = readBaseline().p50[key];
-  expect(base, `${BASELINE_FILE} has no p50 for "${key}"`).toBeGreaterThan(0);
-  report(`${key} vs baseline`, { p50, baseline: base, limit: Math.round(base * REGRESSION * 10) / 10 });
-  expect(p50, `${key}: p50 ${p50} ms is more than 25% above the baseline ${base} ms`).toBeLessThanOrEqual(base * REGRESSION);
+  const baseline = readBaseline();
+  const s = baseline.scenarios[key];
+  expect(s?.p50, `${BASELINE_FILE} has no p50 for "${key}"`).toBeGreaterThan(0);
+  const limit = Math.round(Math.max(s.p50 * REGRESSION, s.p50 + s.floorMs) * 10) / 10;
+  const sameRenderer = renderer === baseline.renderer;
+  report(`${key} vs baseline`, { p50, baseline: s.p50, limit, renderer: sameRenderer ? 'as baseline' : `MISMATCH: ${renderer} (baseline ${baseline.renderer})` });
+  expect(p50, `${key}: p50 ${p50} ms is above the limit ${limit} ms (baseline ${s.p50} ms)`).toBeLessThanOrEqual(limit);
 }
 
 function checkStep(name: string, r: { p50: number; p95: number }) {
@@ -247,14 +276,14 @@ function checkStep(name: string, r: { p50: number; p95: number }) {
 
 test.describe('border budgets (design 3.9)', () => {
   test('scrub step inside the 1000-1500 and 1500-1800 archives, 1400 to 1600', async ({ page }) => {
-    // On full data 1400-1600 holds 36 change years; one is the boundary itself, a crossing.
+    // Full data and fixtures both hold 37 change years in 1401-1600, and 1500 is not one of them: the
+    // step onto 1500 is a crossing (prefetched archive already at its first year), so it adds no filter
+    // sample, and every sample is a change inside the shown archive.
     const r = await repeated('scrub step ms, 1400-1600 (filter change -> idle)', () => scrubRun(page, 1400, 1600), FULL ? 30 : 5);
-    // The GPU the browser drew with, for the reference-machine record (TESTING.md).
-    report('WebGL renderer', await page.evaluate(() => {
-      const gl = document.createElement('canvas').getContext('webgl2');
-      const ext = gl?.getExtension('WEBGL_debug_renderer_info');
-      return gl && ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown';
-    }));
+    // The GPU the browser drew with, and the data versions, for the record (TESTING.md).
+    report('WebGL renderer', renderer);
+    const sources = (await (await page.request.get('/data/sources.json')).json()) as { records: { id: string; version?: string; retrieved?: string }[] };
+    report('data sources', sources.records.map((x) => `${x.id} ${x.version ?? ''} retrieved ${x.retrieved ?? '?'}`));
     checkStep('scrub 1400-1600', r);
     if (mode === 'regression') checkRegression('scrub 1400-1600', r.p50);
   });
