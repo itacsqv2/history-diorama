@@ -278,6 +278,7 @@ Build stages:
    - event chunks and the long-items chunk;
    - the density histogram;
    - detail shards;
+   - the places archive;
    - the search index, the redirect map and attributions.
 8. **Report**: counts by region, domain and precision; dropped records with reasons; score distribution by region; balance checks.
 
@@ -286,6 +287,20 @@ Build stages:
 **Determinism.** Two builds from the same input are compared as follows: JSON outputs must be byte-identical (sorted keys and arrays); PMTiles are compared as decoded tile contents (feature properties and geometries per tile, sorted), not bytes, because GDAL may order features differently between runs. Issue #4 confirmed this comparison: `pipeline/tests/test_determinism.py` writes the fixture polities twice with GDAL's PMTiles driver and finds every decoded tile equal, and a one-property change unequal.
 
 **Detail shards.** Every entity, place, person and event has a detail record holding its full fields, relationships, and the IDs and chunk keys of its related events. Records are grouped into shards keyed by the first two hex characters of a hash of the ID: 256 files, each loaded on demand. Selection and URL restore load one shard, so a place's history across all eras is available without loading all chunks.
+
+**Published file contracts (issue #48).** `packages/schema` defines the files M2 publishes, and both validators check them against the shared fixtures. Each JSON file is an envelope (3.3) whose records are one entry each. Adding these kinds kept `schemaVersion` at 1: the change only adds kinds and schemas and widens the `kind` enum, so every existing file stays valid (3.3).
+
+| File | Envelope kind | One record |
+|---|---|---|
+| `events/index.json` | `EventChunkIndex` | `key` (slug), `interval` with a required `end`, `long` (long-items chunk), `era` (`{start, end}` of an era in `polities/index.json`), `count` (1 to 1,500), `gzBytes` (1 to 300,000), `path` (`events/<slug>.json`, so never `..`) |
+| `events/<key>.json` | `HistoricalEvent` | One event. An event chunk is an `Envelope<'HistoricalEvent'>` |
+| `events/density.json` | `DensityHistogram` | One bucket: `start` (integer year), `years` (≥ 1), `counts`, three integers for relevance scores below 0.33, below 0.66, and from 0.66 |
+| `details/<shard key>.json` | `DetailShard` | `id`, `kind` (`event`, `entity`, `place` or `person`), `record` (checked against that kind's schema), `relationships`, `relatedEvents: [{id, chunks: [key, ...]}]` |
+
+- **Shard key.** `shardKey(id)` in TypeScript and `shard_key` in Python return the first two hex characters of SHA-256 over the ID's UTF-8 bytes, as written: a percent-encoded ID is hashed encoded. Both reject a value that is not a record ID, so every hashed ID is ASCII. TypeScript uses its own synchronous SHA-256 (`packages/schema/src/shard.ts`), because `crypto.subtle` is async and missing on the plain-http LAN origin of the real phone check (section 5, question 7).
+- **Detail ID.** A detail's `record.id` must equal its `id`. The validators report `detail-id-mismatch` otherwise.
+- **What the schemas cannot check.** That chunks of one kind do not overlap, that histogram buckets are contiguous, and that `key` matches `path` and an existing era. The tests of the chunking task (#53) check them. That task also puts events after 2025, which fall outside every era, in the last era, and never uses `index` or `density` as a chunk key, which the schema does not reserve.
+- **Places archive (decision B4).** Places ship as one point PMTiles archive, `places.pmtiles`, drawn from zoom 11 (`PLACE_TILE_MIN_ZOOM`) and filtered by date like the polities. It loads only the visible area at city zoom, and places stay outside the event density limit (3.6). Each feature carries `id`, `n` (the English name, or another label when there is none), `n_it?` (the Italian name), `type` (the place type, a slug), and `f?`/`t?` (the place's interval). `t` needs `f`, and `f` must be below `t` (`interval-order`). A place with no interval has neither and matches every year. `PlaceTileProperties` is a tile schema, validated with `validatePlaceTileProperties`, not an envelope kind. Telling which language `n` is in waits for the place view task (#57); it may add an optional `n_lang`.
 
 ### 3.6 Polity rendering and time
 
@@ -641,3 +656,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.10
 
 - URL view state (#15): the hash keys and their defaults, `sel` as entity, year and aggregate flag, one writer at most once per 150 ms instead of a debounce, and the redirect map not yet published (3.8).
+
+### Revision 3.11
+
+- Published file contracts (#48): the event chunk index, event chunks, the density histogram, detail shards and their shard key, and the places archive as a point PMTiles archive from zoom 11 (decision B4); `schemaVersion` stays 1 (3.5).

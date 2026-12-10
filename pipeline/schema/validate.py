@@ -111,6 +111,11 @@ def check_records(kind: str, records: list) -> list[dict]:
             lic = record.get("license")
             if not isinstance(lic, str) or BLANK.fullmatch(lic):
                 errors.append(_error("licence-missing", f"{path}/license", "licence is missing or blank"))
+        # A detail is found by its ID, so the record it holds must carry the same one (design 3.5).
+        if kind == "DetailShard" and isinstance(record, Mapping) and isinstance(record.get("record"), Mapping):
+            rid, inner = record.get("id"), record["record"].get("id")
+            if isinstance(rid, str) and isinstance(inner, str) and inner != rid:
+                errors.append(_error("detail-id-mismatch", f"{path}/record/id", f"{inner} is not the detail ID {rid}"))
     with_ids = [r if isinstance(r, Mapping) else {} for r in records]
     for d in find_duplicate_ids(with_ids):
         errors.append(_error("duplicate-id", f"/records/{d['second']}/id", f"{d['id']} also at /records/{d['first']}"))
@@ -130,3 +135,25 @@ def validate_document(doc) -> list[dict]:
         for e in record_validator.iter_errors(record)
     ]
     return errors + check_records(kind, records)
+
+
+def check_place_tile_properties(props) -> list[dict]:
+    """Checks on one place tile's properties that the schema cannot express (decision B4), as in TypeScript."""
+    if not isinstance(props, Mapping):
+        return []
+    errors: list[dict] = []
+    for k, v in props.items():
+        if isinstance(v, str) and has_forbidden_chars(v):
+            errors.append(_error("forbidden-character", f"/{k}", "control or bidirectional override character"))
+        if k in ("f", "t") and _is_number(v) and not math.isfinite(v):
+            errors.append(_error("interval-order", f"/{k}", f"{v} is not a finite number"))
+    f, t = props.get("f"), props.get("t")
+    if _finite(f) and _finite(t) and not f < t:
+        errors.append(_error("interval-order", "", f"f {f} is not before t {t}"))
+    return errors
+
+
+def validate_place_tile_properties(props) -> list[dict]:
+    """Validates the properties of one feature of the places archive: the schema, then the code checks."""
+    errors = [_error("schema", _pointer("", e.absolute_path), e.message) for e in _validator("PlaceTileProperties").iter_errors(props)]
+    return errors + check_place_tile_properties(props)

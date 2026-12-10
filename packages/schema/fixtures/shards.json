@@ -1,0 +1,59 @@
+{
+  "keys": [
+    {
+      "id": "wd:Q244952#P571",
+      "key": "d6"
+    },
+    {
+      "id": "wd:Q244952",
+      "key": "a4"
+    },
+    {
+      "id": "wd:Q762",
+      "key": "06"
+    },
+    {
+      "id": "wd:Q1",
+      "key": "31"
+    },
+    {
+      "id": "geo:2f31886bfc96c11e",
+      "key": "63"
+    },
+    {
+      "id": "noaa-eq:644",
+      "key": "ed"
+    },
+    {
+      "id": "test:Caf%C3%A9",
+      "key": "9e"
+    },
+    {
+      "id": "test:File%3AUltima_cena.jpg",
+      "key": "5c"
+    },
+    {
+      "id": "test:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "key": "43"
+    },
+    {
+      "id": "test:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "key": "99"
+    },
+    {
+      "id": "test:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "key": "5d"
+    },
+    {
+      "id": "test:%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9",
+      "key": "0c"
+    }
+  ],
+  "invalid": [
+    "",
+    "Q244952",
+    "wd:Q244952 ",
+    "test:Café",
+    "wd:Q1\n"
+  ]
+}

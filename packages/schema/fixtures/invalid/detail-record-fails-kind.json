@@ -1,0 +1,36 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "DetailShard",
+    "records": [
+      {
+        "id": "test:person-a",
+        "kind": "place",
+        "record": {
+          "id": "test:person-a",
+          "names": {
+            "en": "Person A (fixture)"
+          }
+        },
+        "relationships": [
+          {
+            "fromId": "test:event-point",
+            "toId": "test:place-dated",
+            "type": "located-at"
+          }
+        ],
+        "relatedEvents": [
+          {
+            "id": "test:event-point",
+            "chunks": [
+              "e1400-1450"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

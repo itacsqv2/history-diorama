@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/PlaceTileProperties.schema.json",
+  "title": "PlaceTileProperties",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "n",
+    "type"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+    },
+    "n": {
+      "type": "string",
+      "minLength": 1
+    },
+    "n_it": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "f": {
+      "type": "number"
+    },
+    "t": {
+      "type": "number"
+    }
+  },
+  "dependentRequired": {
+    "t": [
+      "f"
+    ]
+  }
+}

@@ -4,8 +4,8 @@
  * `strictRequired` is off because `TemporalGeometry` requires `statusSource` inside an `if`/`then`.
  */
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { checkRecords, type ValidationError } from './checks';
-import { EnvelopeSchema, RECORD_SCHEMAS, type Kind } from './schemas';
+import { checkPlaceTileProperties, checkRecords, type ValidationError } from './checks';
+import { EnvelopeSchema, PlaceTilePropertiesSchema, RECORD_SCHEMAS, type Kind } from './schemas';
 
 export type { ErrorKind, ValidationError } from './checks';
 
@@ -14,6 +14,7 @@ const envelope = ajv.compile(EnvelopeSchema);
 const byKind = Object.fromEntries(
   Object.entries(RECORD_SCHEMAS).map(([k, s]) => [k, ajv.compile(s)]),
 ) as Record<Kind, ReturnType<typeof ajv.compile>>;
+const placeTile = ajv.compile(PlaceTilePropertiesSchema);
 
 /** Validates one published file: the envelope, every record against its kind's schema, then the code checks. */
 export function validateDocument(doc: unknown): ValidationError[] {
@@ -29,4 +30,12 @@ export function validateDocument(doc: unknown): ValidationError[] {
     }
   });
   return [...errors, ...checkRecords(kind, records)];
+}
+
+/** Validates the properties of one feature of the places archive (decision B4): the schema, then the code checks. */
+export function validatePlaceTileProperties(props: unknown): ValidationError[] {
+  const errors: ValidationError[] = placeTile(props)
+    ? []
+    : (placeTile.errors ?? []).map((e) => ({ kind: 'schema', path: e.instancePath, message: e.message ?? '' }));
+  return [...errors, ...checkPlaceTileProperties(props)];
 }

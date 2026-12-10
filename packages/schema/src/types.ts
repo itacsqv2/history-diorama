@@ -11,6 +11,23 @@ export type KnowledgeDomain = FromSchema<typeof S.KnowledgeDomainSchema>;
 export type Source = FromSchema<typeof S.SourceSchema>;
 export type MediaAsset = FromSchema<typeof S.MediaAssetSchema>;
 export type HistoricalRelationship = FromSchema<typeof S.HistoricalRelationshipSchema>;
+export type EventChunkIndex = FromSchema<typeof S.EventChunkIndexSchema>;
+export type DensityHistogram = FromSchema<typeof S.DensityHistogramSchema>;
+export type PlaceTileProperties = FromSchema<typeof S.PlaceTilePropertiesSchema>;
+
+export type DetailKind = (typeof S.DETAIL_KINDS)[number];
+/** The record a detail of each kind holds. */
+export type DetailRecordOf = { event: HistoricalEvent; entity: HistoricalEntity; place: HistoricalPlace; person: HistoricalPerson };
+/** One detail record. The schema's `if`/`then` pairs `kind` with `record`; this union says the same to TypeScript. */
+export type DetailShard = {
+  [K in DetailKind]: {
+    id: string;
+    kind: K;
+    record: DetailRecordOf[K];
+    relationships: HistoricalRelationship[];
+    relatedEvents: { id: string; chunks: string[] }[];
+  };
+}[DetailKind];
 
 export type RecordOf = {
   HistoricalEvent: HistoricalEvent;
@@ -22,6 +39,9 @@ export type RecordOf = {
   Source: Source;
   MediaAsset: MediaAsset;
   HistoricalRelationship: HistoricalRelationship;
+  EventChunkIndex: EventChunkIndex;
+  DensityHistogram: DensityHistogram;
+  DetailShard: DetailShard;
 };
 
 /** A published file: `{ schemaVersion: 1, kind, records }`. */

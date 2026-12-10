@@ -1,0 +1,75 @@
+{
+  "expect": [
+    "detail-id-mismatch"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "DetailShard",
+    "records": [
+      {
+        "id": "test:event-point",
+        "kind": "event",
+        "record": {
+          "id": "test:event-text",
+          "title": {
+            "en": "Point event (fixture)",
+            "it": "Evento puntuale (fixture)"
+          },
+          "interval": {
+            "start": 1463,
+            "end": 1464
+          },
+          "precisionYears": 1,
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              9.1709,
+              45.4659
+            ]
+          },
+          "placeId": "test:place-dated",
+          "entityIds": [],
+          "personIds": [],
+          "domain": "art",
+          "subdomain": "fixture-subdomain",
+          "region": "europe",
+          "relevance": {
+            "score": 0.42,
+            "signals": {
+              "language-breadth": 0.5,
+              "curated-inclusion": 0.3
+            }
+          },
+          "minZoom": 6,
+          "relatedIds": [
+            "test:event-text"
+          ],
+          "sources": [
+            {
+              "sourceId": "test:source-a",
+              "locator": "row 1"
+            }
+          ],
+          "mediaIds": [],
+          "verification": "unreviewed"
+        },
+        "relationships": [
+          {
+            "fromId": "test:event-point",
+            "toId": "test:place-dated",
+            "type": "located-at"
+          }
+        ],
+        "relatedEvents": [
+          {
+            "id": "test:event-text",
+            "chunks": [
+              "e1400-1450",
+              "e1450-1500"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
