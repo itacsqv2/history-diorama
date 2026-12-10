@@ -116,7 +116,7 @@ Update `fixtures/baseline.json` only in a PR that explains why the numbers moved
 | Power | AC power, Windows "Balanced" power plan |
 | Node | 25.8.1 |
 
-`desktop-gpu` runs Chromium with `--use-angle=d3d11`. Windows decides which GPU the headless browser gets; ANGLE reports it as `WEBGL_debug_renderer_info` in the page. Results are compared only on this machine.
+`desktop-gpu` runs Chromium with `--use-angle=d3d11`, and Windows picks the GPU. On this machine headless Chromium draws with the integrated Radeon 780M, not the NVIDIA GPU: the full run prints `ANGLE (AMD, AMD Radeon(TM) 780M (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)` as its `WebGL renderer` line. The budgets are therefore proven on the integrated GPU. Compare results only on this machine, and check that line first.
 
 ### Real-phone check (D8)
 
