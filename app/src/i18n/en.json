@@ -91,5 +91,7 @@
   "polity.announce.cleared": "Selection cleared.",
   "polity.gone": "{name} has no recorded shape in {year}, so the selection was cleared.",
   "polity.source.line": "{source} {version}, {licence}",
-  "polity.source.raw": "{source} {version}"
+  "polity.source.raw": "{source} {version}",
+  "polity.announce.renamed": "Now shown as {name}",
+  "polity.keys": "Enter selects the polity at the centre of the map. Escape clears the selection."
 }

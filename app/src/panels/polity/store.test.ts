@@ -18,7 +18,9 @@ describe('polity selection state', () => {
   it('updates the row of the same selection only, so a late answer for an older one is dropped', () => {
     const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
     const next = { ...milan, rowId: 'geo:a242c2c20518fc6c' };
-    expect(reduce(s, { type: 'update', selected: next }).selected).toBe(next);
+    const same = reduce(s, { type: 'update', selected: next });
+    expect(same.selected).toBe(next);
+    expect(same.announce).toBe(s.announce); // same name: nothing new to say
     expect(reduce(s, { type: 'update', selected: hre })).toBe(s);
     expect(reduce(s, { type: 'update', selected: { ...milan, agg: true } })).toBe(s);
     expect(reduce(EMPTY, { type: 'update', selected: milan })).toBe(EMPTY);
@@ -44,5 +46,19 @@ describe('polity selection state', () => {
     // Clearing the "no longer exists" note keeps its announcement, not a second one.
     const gone = reduce(s, { type: 'gone', year: 1510 });
     expect(reduce(gone, { type: 'clear' }).announce).toBe(gone.announce);
+  });
+
+  it('announces an update to a row with another name', () => {
+    const union = { ...hre, name: { n: '(Personal union of Kingdom of Bohemia with Kingdom of Hungary)' } };
+    const s = reduce(EMPTY, { type: 'select', selected: union, via: 'pointer' });
+    const renamed = { ...union, rowId: 'geo:x', name: { n: '(Personal union of Kingdom of Hungary with Kingdom of Bohemia)' } };
+    expect(reduce(s, { type: 'update', selected: renamed }).announce).toEqual({ kind: 'renamed', name: renamed.name });
+  });
+
+  it('makes a new announcement object for each selection, so the same polity selected twice is heard twice', () => {
+    const once = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const twice = reduce(once, { type: 'select', selected: milan, via: 'pointer' });
+    expect(twice.announce).toEqual(once.announce);
+    expect(twice.announce).not.toBe(once.announce);
   });
 });

@@ -97,6 +97,17 @@ export function timeFilter(year: number, agg: 0 | 1): FilterSpecification {
   return ['all', ['<=', ['get', 'f'], year], ['>', ['get', 't'], year], ['==', ['get', 'agg'], agg]];
 }
 
+/** The year a `timeFilter` selects, or null for any other filter. Selection reads the drawn year with it (#13). */
+export function timeFilterYear(filter: unknown): number | null {
+  if (!Array.isArray(filter) || filter[0] !== 'all') return null;
+  const first: unknown = filter[1];
+  if (!Array.isArray(first) || first[0] !== '<=') return null;
+  const get: unknown = first[1];
+  if (!Array.isArray(get) || get[0] !== 'get' || get[1] !== 'f') return null;
+  const year: unknown = first[2];
+  return typeof year === 'number' && Number.isInteger(year) ? year : null;
+}
+
 /**
  * The smallest polity area (km²) that gets a label at integer zoom `z`: a polity must span about
  * 40 px, so √area ≥ 40 px × (40,075 km / (512 px × 2^z)). That gives 2.4 million km² at zoom 1

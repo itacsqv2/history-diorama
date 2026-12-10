@@ -15,6 +15,7 @@ const catalogues: Record<Lang, Record<string, string>> = { en, it };
 const ITALY: { center: [number, number]; zoom: number } = { center: [10.25, 45.25], zoom: 5.6 };
 const MILAN = { id: 'geo:11e481d4b5e5f4ae', e: 'wd:Q153529', n: 'Duchy of Milan', nIt: 'Ducato di Milano' };
 const HUNGARY = { id: 'geo:d4e1ee7bdb08f620', e: 'wd:Q16056854', n: 'Kingdom of Hungary' };
+const VENICE = { id: 'geo:940ff06f6ed4de62', e: 'wd:Q4948', n: 'Republic of Venice' };
 const HRE_RK = '(Holy Roman Empire)|1497|1501';
 
 test.beforeEach(({ page: _page }, info) => {
@@ -136,6 +137,8 @@ test('the keyboard selects the polity at the centre, focus moves to it, and Esca
   await jump(page, ll, 6);
   await politiesAt(page, 1500);
   const canvas = page.locator('.maplibregl-canvas');
+  await expect(canvas).toHaveAttribute('aria-keyshortcuts', 'Enter Escape');
+  await expect(canvas).toHaveAttribute('aria-description', en['polity.keys']);
   await canvas.focus();
 
   await page.keyboard.press('Enter');
@@ -174,8 +177,15 @@ test('in Italian a polity without an Italian label shows its English name, marke
   await pick(page, info, ll);
   const name = page.getByTestId('polity-name-text');
   await expect(name).toHaveAttribute('lang', 'en');
-  await expect(name).toContainText(HUNGARY.n);
+  await expect(name).toHaveText(HUNGARY.n); // only the name is marked English (WCAG 3.1.2)
   await expect(page.getByTestId('polity-name-marker')).toHaveText('EN');
+  const note = page.getByTestId('polity').getByTestId('polity-name-fallback');
+  await expect(note).toHaveText(it['polity.fallback']);
+  expect(await note.evaluate((el) => el.closest('[lang="en"]') === null)).toBe(true);
+  // The live region says the same, with the same language marks.
+  const said = page.getByTestId('polity-announcer');
+  await expect(said.getByTestId('polity-name-text')).toHaveAttribute('lang', 'en');
+  expect(await said.getByTestId('polity-name-fallback').evaluate((el) => el.closest('[lang="en"]') === null)).toBe(true);
   await expect(page.getByTestId('polity-wikidata').getByRole('link')).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q16056854');
   await shot(page, info, 'polity-hungary-fallback-it');
 });
@@ -208,11 +218,66 @@ test('an aggregate is labelled as a grouping of polities, not an administration 
     }
   }
   expect(target, 'a vertex of the aggregate outline on screen').not.toBeNull();
+  // The member fill under the outline is picked first; the same click again reaches the grouping.
   await pick(page, info, target!);
+  await expect(page.getByTestId('polity-name')).toBeVisible();
+  if ((await page.getByTestId('polity-name').textContent()) !== '(Holy Roman Empire)') {
+    await expect(page.getByTestId('polity-aggregate')).toHaveCount(0);
+    await pick(page, info, target!);
+  }
   await expect(page.getByTestId('polity-name')).toHaveText('(Holy Roman Empire)');
   await expect(page.getByTestId('polity-aggregate')).toHaveText(en['polity.aggregate']);
   await expect(page.getByTestId('polity-years')).toHaveText('1497 – 1501');
-  const colour = await page.evaluate((id) => JSON.stringify((window.__map as unknown as MapHandle).getPaintProperty(id, 'line-color')), agg);
-  expect(colour).toContain('wd:Q12548');
+  const paint = (name: string) => page.evaluate(([id, n]) => JSON.stringify((window.__map as unknown as MapHandle).getPaintProperty(id, n)), [agg, name] as const);
+  expect(await paint('line-color')).toContain('wd:Q12548');
+  expect(await paint('line-opacity')).toContain('wd:Q12548'); // full opacity for the selection
   await shot(page, info, 'polity-aggregate-hre-en');
+  // A selected aggregate stays drawn closer in, where aggregates are otherwise hidden (D1).
+  await jump(page, [12, 49], 6);
+  expect(await page.evaluate((id) => (window.__map as unknown as { getLayer(id: string): { maxzoom?: number } }).getLayer(id).maxzoom, agg)).toBeGreaterThan(6);
+  await shot(page, info, 'polity-aggregate-hre-zoom6-en');
+});
+
+test('the outline survives an archive that the crossing removes and adds again (review on #13)', async ({ page }, info) => {
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  const venice = await labelPoint(page, VENICE.id);
+  await jump(page, venice, 5.6);
+  await politiesAt(page, 1500);
+  await pick(page, info, venice);
+  await expect(page.getByTestId('polity-name')).toHaveText(VENICE.n);
+  expect(await outlined(page)).toContain(VENICE.e);
+
+  // 1450 is 50 years from the 1500 era, beyond the prefetch reach of a 200-year window: it is removed.
+  await setDate(page, '1450');
+  await politiesAt(page, 1450);
+  await page.waitForFunction(() => !(window.__map as unknown as { getLayer(id: string): unknown }).getLayer('polity-line@1500'));
+  await expect(page.getByTestId('polity-name')).toHaveText(VENICE.n);
+  expect(await outlined(page)).toContain(VENICE.e);
+
+  // Back to 1500: the archive returns under the same IDs, with the style's own paint, and is outlined again.
+  await setDate(page, '1500');
+  await politiesAt(page, 1500);
+  expect(await shownLayer(page, 'polity-line')).toBe('polity-line@1500');
+  await expect.poll(() => outlined(page)).toContain(VENICE.e);
+  await shot(page, info, 'polity-venice-back-1500-en');
+});
+
+test('selecting the same polity twice announces it twice', async ({ page }, info) => {
+  await italyAt1500(page, 'en');
+  await page.evaluate(() => {
+    const region = document.querySelector('[data-testid="polity-announcer"]')!;
+    const said: string[] = [];
+    (window as unknown as { __said: string[] }).__said = said;
+    new MutationObserver(() => said.push(region.textContent ?? '')).observe(region, { childList: true, subtree: true, characterData: true });
+  });
+  const ll = await labelPoint(page, MILAN.id);
+  const words = fill(en['polity.announce.selected'], { name: MILAN.n });
+  await pick(page, info, ll);
+  await expect(page.getByTestId('polity-announcer')).toHaveText(words);
+  await pick(page, info, await labelPoint(page, MILAN.id));
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter((x) => x !== '').length)).toBe(2);
+  const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+  expect(said.filter((x) => x !== '')).toEqual([words, words]);
+  expect(said.indexOf('', said.indexOf(words))).toBeGreaterThan(said.indexOf(words)); // emptied in between
 });

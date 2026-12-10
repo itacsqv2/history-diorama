@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useI18n } from '../i18n/I18n';
 import type { ExpressionSpecification, FilterSpecification, Map as MapLibreMap, PointLike } from 'maplibre-gl';
 import { usePolityStore, type PolityDetail, type Via } from '../panels/polity/store';
-import { BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers } from './style';
+import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
 
 /**
  * Selecting a polity (issue #13, design 2 "Selecting", 3.6 "Selection").
@@ -11,6 +12,9 @@ import { BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers } fr
  * - The selection is an entity plus its aggregate flag. Every polity border layer outlines the rows of
  *   that pair, and those layers already show only the rows of the date, so the outline follows the
  *   entity to its shape at each year without any filter of its own.
+ * - A click on a fill selects that polity. An aggregate (D1) has no fill: a click near its dashed
+ *   outline selects it where no fill is under the pointer, or when the polity under it is already
+ *   selected (a second click on the outline).
  * - When the drawn year changes, the panel follows the entity to its row at that year, read from the
  *   era's label points, which hold every row of the era wherever the map looks. When the entity has no
  *   row at that year, the selection is cleared and the reader is told.
@@ -140,14 +144,6 @@ export interface Shown {
   agg: string;
 }
 
-/** The year in a `timeFilter` (`style.ts`): `['all', ['<=', ['get', 'f'], year], …]`. */
-export function filterYearOf(filter: unknown): number | null {
-  if (!Array.isArray(filter) || filter[0] !== 'all') return null;
-  const first = filter[1] as unknown;
-  if (!Array.isArray(first) || first[0] !== '<=' || JSON.stringify(first[1]) !== '["get","f"]') return null;
-  return isInt(first[2]) ? first[2] : null;
-}
-
 /**
  * The archive the reader sees. Hidden archives have opacity 0 (`crossing.ts`) and still answer
  * queries, so a click must only read the one whose fill is at opacity 1.
@@ -156,7 +152,7 @@ export function shownArchive(map: ShownMap): Shown | null {
   const prefix = `${POLITY_LAYERS.fill}@`;
   for (const id of map.getLayersOrder()) {
     if (!id.startsWith(prefix) || map.getPaintProperty(id, 'fill-opacity') !== 1) continue;
-    const year = filterYearOf(map.getFilter(id));
+    const year = timeFilterYear(map.getFilter(id));
     if (year === null) return null;
     const suffix = id.slice(POLITY_LAYERS.fill.length);
     return {
@@ -172,13 +168,22 @@ export function shownArchive(map: ShownMap): Shown | null {
   return null;
 }
 
-/** The properties of the polity a click hit: an aggregate outline near the point first, else the fill under it. */
-export function pickPolity(aggHits: readonly { properties: Record<string, unknown> }[], fillHits: readonly { properties: Record<string, unknown> }[]): Record<string, unknown> | null {
-  return aggHits[0]?.properties ?? fillHits[0]?.properties ?? null;
+type Hit = { properties: Record<string, unknown> };
+
+/**
+ * The properties of the polity a click hit. The fill under the pointer wins, so members stay easy to
+ * pick. An aggregate outline near the pointer wins only where no fill is under it, or when the fill's
+ * polity is already selected: clicking the outline again selects the grouping.
+ */
+export function pickPolity(aggHits: readonly Hit[], fillHits: readonly Hit[], current: { e: string; agg: boolean } | null): Record<string, unknown> | null {
+  const fill = fillHits[0]?.properties ?? null;
+  const agg = aggHits[0]?.properties ?? null;
+  if (fill && agg && current && !current.agg && fill.e === current.e) return agg;
+  return fill ?? agg;
 }
 
-/** How near (px) a click must be to an aggregate's dashed outline to select it. */
-export const AGG_HIT_PX = 4;
+/** How near (px) a click must be to an aggregate's dashed outline to reach it: a finger needs more room. */
+export const AGG_HIT_PX = { mouse: 4, touch: 12 } as const;
 
 // --- The outline ----------------------------------------------------------------------------------------
 
@@ -204,7 +209,7 @@ export function emphasise(base: PaintValue, selected: ExpressionSpecification, p
   return ['case', selected, pick(base), base] as unknown as ExpressionSpecification;
 }
 
-type BorderKind = 'line' | 'agg';
+export type BorderKind = 'line' | 'agg';
 
 /** The style's own border paint, which the outline restores when nothing is selected. */
 function basePaint(kind: BorderKind): { colour: PaintValue; width: PaintValue } {
@@ -217,17 +222,32 @@ const BASE = { line: basePaint('line'), agg: basePaint('agg') } as const;
 /** The selected width: thick enough to read over any fill. */
 const widen = (v: PaintValue): PaintValue => (typeof v === 'number' ? v * 2 + 1.5 : v);
 
-/** The paint and layout that outline `key` on one border layer, or restore it when `key` is null. */
-export function outline(kind: BorderKind, key: { e: string; agg: boolean } | null): { color: PaintValue; width: PaintValue; sortKey: ExpressionSpecification | undefined } {
+/** A layer's zoom range has no upper bound when it is this (MapLibre's default). */
+export const NO_MAX_ZOOM = 24;
+
+/** What a border layer draws for a selection; `opacity` and `maxzoom` only on the aggregate layer. */
+export interface Outline {
+  color: PaintValue;
+  width: PaintValue;
+  /** The opacity of the shown aggregate layer. The crossing hides a layer at 0, which stays as it is. */
+  opacity?: PaintValue;
+  maxzoom?: number;
+}
+
+/**
+ * The paint that outlines `key` on one border layer, or restores the style when `key` is null.
+ * A selected aggregate is drawn at full opacity and at every zoom; other aggregates keep their faint
+ * outline below `AGG_MAX_ZOOM` and are hidden above it, as without a selection.
+ */
+export function outline(kind: BorderKind, key: { e: string; agg: boolean } | null): Outline {
   const base = BASE[kind];
-  if (!key) return { color: base.colour, width: base.width, sortKey: undefined };
-  const sel = isSelected(key.e, key.agg);
-  return {
-    color: emphasise(base.colour, sel, () => SELECTED_COLOUR),
-    width: emphasise(base.width, sel, widen),
-    // Drawn last, so a neighbour's pale border never covers half of the outline.
-    sortKey: ['case', sel, 1, 0],
-  };
+  const sel = key ? isSelected(key.e, key.agg) : null;
+  const color = sel ? emphasise(base.colour, sel, () => SELECTED_COLOUR) : base.colour;
+  const width = sel ? emphasise(base.width, sel, widen) : base.width;
+  if (kind === 'line') return { color, width };
+  if (!sel || !key?.agg) return { color, width, opacity: AGG_OPACITY, maxzoom: AGG_MAX_ZOOM };
+  const opacity = ['step', ['zoom'], ['case', sel, 1, AGG_OPACITY], AGG_MAX_ZOOM, ['case', sel, 1, 0]] as unknown as ExpressionSpecification;
+  return { color, width, opacity, maxzoom: NO_MAX_ZOOM };
 }
 
 /** The border layer kind of a layer ID on the map, or null. */
@@ -237,18 +257,54 @@ export function borderKind(id: string): BorderKind | null {
   return null;
 }
 
+/** The part of MapLibre's `Map` the outline writes to. */
+export interface OutlineMap {
+  getLayersOrder(): string[];
+  getLayer(id: string): unknown;
+  getPaintProperty(layer: string, name: string): unknown;
+  setPaintProperty(layer: string, name: string, value: unknown): unknown;
+  setLayerZoomRange(layer: string, minzoom: number, maxzoom: number): unknown;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Brings every border layer on the map to the outline of `key`. It compares each layer's current
+ * paint, not a list of layers done: the crossing removes an archive and later adds it again under the
+ * same IDs, and the new layers start with the style's paint. A layer already right is left alone, so
+ * this costs nothing when called on every style change.
+ */
+export function applyOutline(map: OutlineMap, key: { e: string; agg: boolean } | null): void {
+  for (const id of map.getLayersOrder()) {
+    const kind = borderKind(id);
+    if (!kind) continue;
+    const o = outline(kind, key);
+    if (!same(map.getPaintProperty(id, 'line-color'), o.color)) map.setPaintProperty(id, 'line-color', o.color);
+    if (!same(map.getPaintProperty(id, 'line-width'), o.width)) map.setPaintProperty(id, 'line-width', o.width);
+    if (o.opacity === undefined || o.maxzoom === undefined) continue;
+    // The crossing shows and hides archives through opacity: 0 is hidden and stays so.
+    const opacity = map.getPaintProperty(id, 'line-opacity');
+    if (opacity !== 0 && !same(opacity, o.opacity)) map.setPaintProperty(id, 'line-opacity', o.opacity);
+    const layer = map.getLayer(id) as { minzoom?: number; maxzoom?: number } | undefined;
+    if (layer && (layer.maxzoom ?? NO_MAX_ZOOM) !== o.maxzoom) map.setLayerZoomRange(id, layer.minzoom ?? 0, o.maxzoom);
+  }
+}
+
 // --- The hook ---------------------------------------------------------------------------------------------
 
-/** The label rows of the archive whose labels source is `sourceId`, read from the map's own copy. */
-const labelCache = new Map<string, Promise<LabelRow[]>>();
+/**
+ * The label rows of a label points source, read from the map's own copy. Keyed by the source object,
+ * so a source the crossing adds again (a Retry, or an era coming back) is read afresh.
+ */
+const labelCache = new WeakMap<object, Promise<LabelRow[]>>();
 function labelRows(map: MapLibreMap, sourceId: string): Promise<LabelRow[]> {
-  let rows = labelCache.get(sourceId);
+  const source = map.getSource(sourceId) as { getData?(): Promise<unknown> } | undefined;
+  if (!source || typeof source.getData !== 'function') return Promise.reject(new Error(`${sourceId}: no label points`));
+  let rows = labelCache.get(source);
   if (!rows) {
-    const source = map.getSource(sourceId) as { getData?(): Promise<unknown> } | undefined;
-    if (typeof source?.getData !== 'function') return Promise.reject(new Error(`${sourceId}: no label points`));
     rows = source.getData().then(parseLabelRows);
-    labelCache.set(sourceId, rows);
-    rows.catch(() => labelCache.delete(sourceId));
+    labelCache.set(source, rows);
+    rows.catch(() => labelCache.delete(source));
   }
   return rows;
 }
@@ -265,12 +321,21 @@ function tileDetail(map: MapLibreMap, shown: Shown, id: string, nIt: string | un
   return null;
 }
 
+/** True when a click came from a finger, or the device's main pointer is coarse. */
+function isTouch(event: unknown): boolean {
+  const type = (event as { pointerType?: unknown } | undefined)?.pointerType;
+  if (type === 'touch' || type === 'pen') return true;
+  if (type === 'mouse') return false;
+  return window.matchMedia('(pointer: coarse)').matches;
+}
+
 /**
  * Selection on the map: click, tap and keyboard, the outline, and following the date. `t` is the
  * timeline date, named when the selection is cleared because the polity has no shape then.
  */
 export function usePolitySelection(map: MapLibreMap | null, t: number): void {
   const store = usePolityStore();
+  const hint = useI18n().t('polity.keys');
   const latest = useRef({ store, t });
   useLayoutEffect(() => {
     latest.current = { store, t };
@@ -279,6 +344,14 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
   const keyE = sel?.e ?? null;
   const keyAgg = sel?.agg ?? false;
 
+  // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
+  useEffect(() => {
+    if (!map) return;
+    const canvas = map.getCanvas();
+    canvas.setAttribute('aria-keyshortcuts', 'Enter Escape');
+    canvas.setAttribute('aria-description', hint);
+  }, [map, hint]);
+
   useEffect(() => {
     if (!map) return;
     const canvas = map.getCanvas();
@@ -286,13 +359,18 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
     let lastShown = '';
     const sigOf = (s: Shown | null) => (s ? `${s.suffix}:${s.year}` : '-');
 
-    const selectAt = (point: PointLike, via: Via) => {
+    const selectAt = (point: [number, number], via: Via, touch: boolean) => {
       const shown = shownArchive(map);
       if (!shown) return;
-      const [x, y] = Array.isArray(point) ? point : [point.x, point.y];
-      const box: [PointLike, PointLike] = [[x - AGG_HIT_PX, y - AGG_HIT_PX], [x + AGG_HIT_PX, y + AGG_HIT_PX]];
-      const props = pickPolity(map.queryRenderedFeatures(box, { layers: [shown.agg] }), map.queryRenderedFeatures([x, y], { layers: [shown.fill] }));
+      const [x, y] = point;
+      const r = touch ? AGG_HIT_PX.touch : AGG_HIT_PX.mouse;
+      const box: [PointLike, PointLike] = [[x - r, y - r], [x + r, y + r]];
       const { store: s } = latest.current;
+      const current = s.state.selected;
+      let aggHits = map.queryRenderedFeatures(box, { layers: [shown.agg] });
+      // Above AGG_MAX_ZOOM only a selected aggregate is drawn; the others are there at opacity 0.
+      if (map.getZoom() >= AGG_MAX_ZOOM) aggHits = aggHits.filter((f) => current?.agg && f.properties.e === current.e);
+      const props = pickPolity(aggHits, map.queryRenderedFeatures(point, { layers: [shown.fill] }), current);
       if (!props) {
         seq++;
         s.clear();
@@ -301,7 +379,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
       const id = ++seq;
       const finish = (rows: LabelRow[]) => {
         if (id !== seq) return;
-        const detail = detailFrom(props, rows.find((r) => r.id === props.id)?.nIt);
+        const detail = detailFrom(props, rows.find((row) => row.id === props.id)?.nIt);
         if (!detail) return;
         lastShown = sigOf(shown);
         latest.current.store.select({ e: detail.e, agg: detail.agg, rowId: detail.id, name: detail.name, detail }, via);
@@ -355,11 +433,11 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
       if (detail) latest.current.store.update({ ...current, detail });
     };
 
-    const onClick = (e: { point: { x: number; y: number } }) => selectAt([e.point.x, e.point.y], 'pointer');
+    const onClick = (e: { point: { x: number; y: number }; originalEvent?: unknown }) => selectAt([e.point.x, e.point.y], 'pointer', isTouch(e.originalEvent));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
-        selectAt([canvas.clientWidth / 2, canvas.clientHeight / 2], 'keyboard');
+        selectAt([canvas.clientWidth / 2, canvas.clientHeight / 2], 'keyboard', false);
       } else if (e.key === 'Escape' && latest.current.store.state.selected) {
         e.preventDefault();
         seq++;
@@ -374,32 +452,21 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
     map.on('idle', onIdle);
     canvas.addEventListener('keydown', onKey);
     return () => {
+      seq++; // an answer still on its way belongs to this map and is dropped
       map.off('click', onClick);
       map.off('render', onRender);
       map.off('idle', onIdle);
       canvas.removeEventListener('keydown', onKey);
       focusMap.current = null;
-      labelCache.clear();
     };
   }, [map]);
 
-  // The outline: every border layer, shown or hidden, so a swap shows it at once. Layers the crossing
-  // adds later get it when they appear.
+  // The outline, on every border layer, shown or hidden, so a swap shows it at once. The crossing adds
+  // and removes layers as the date moves, so it is brought up to date on every style change.
   useEffect(() => {
     if (!map) return;
     const key = keyE === null ? null : { e: keyE, agg: keyAgg };
-    const done = new Set<string>();
-    const apply = () => {
-      for (const id of map.getLayersOrder()) {
-        const kind = borderKind(id);
-        if (!kind || done.has(id)) continue;
-        done.add(id);
-        const o = outline(kind, key);
-        map.setPaintProperty(id, 'line-color', o.color as ExpressionSpecification);
-        map.setPaintProperty(id, 'line-width', o.width as ExpressionSpecification);
-        map.setLayoutProperty(id, 'line-sort-key', o.sortKey);
-      }
-    };
+    const apply = () => applyOutline(map as unknown as OutlineMap, key);
     apply();
     map.on('styledata', apply);
     return () => {

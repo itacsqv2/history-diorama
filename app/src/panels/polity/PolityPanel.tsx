@@ -43,19 +43,26 @@ function useSource(ds: string | null): CreditEntry | null {
   return creditEntries(records).datasets.find((d) => d.id === `src:${ds}`) ?? null;
 }
 
-/** A name in the reader's language, or in English with a marker and `lang="en"` (AC-32). */
+/**
+ * A name in the reader's language, or in English with a marker (AC-32). Only the name carries
+ * `lang="en"` (WCAG 3.1.2): the marker and the hidden note are in the reader's language.
+ */
 function Name({ name }: { name: PolityName }) {
   const { lang, t } = useI18n();
   const shown = nameIn(name, lang);
   if (!shown.fallback) return <span data-testid="polity-name-text">{shown.text}</span>;
   return (
-    <span lang={shown.fallback} data-testid="polity-name-text">
-      {shown.text}
+    <>
+      <span lang={shown.fallback} data-testid="polity-name-text">
+        {shown.text}
+      </span>
       <span className="lang-marker" aria-hidden="true" data-testid="polity-name-marker">
         {shown.fallback.toUpperCase()}
       </span>
-      <span className="visually-hidden">{t('polity.fallback')}</span>
-    </span>
+      <span className="visually-hidden" data-testid="polity-name-fallback">
+        {t('polity.fallback')}
+      </span>
+    </>
   );
 }
 
@@ -207,9 +214,13 @@ export function PolityDetails() {
 
 function announcement(a: Announcement, lang: Lang): { k: MessageKey; name?: PolityName; vars?: MessageVars } {
   if (a.kind === 'selected') return { k: 'polity.announce.selected', name: a.name };
+  if (a.kind === 'renamed') return { k: 'polity.announce.renamed', name: a.name };
   if (a.kind === 'gone') return { k: 'polity.gone', name: a.name, vars: { year: yearLabel(a.year, lang) } };
   return { k: 'polity.announce.cleared' };
 }
+
+/** How long the live region stays empty before new words, so the same words are announced again. */
+export const ANNOUNCE_GAP_MS = 100;
 
 /**
  * The live region for selection changes. It sits outside the panel body, which is hidden while the
@@ -218,7 +229,15 @@ function announcement(a: Announcement, lang: Lang): { k: MessageKey; name?: Poli
 export function PolityAnnouncer() {
   const { lang, t } = useI18n();
   const { announce } = usePolityStore().state;
-  const said = announce ? announcement(announce, lang) : null;
+  // Each announcement is a new object. The region empties, then takes the words on a later tick, so
+  // selecting the same polity twice is heard twice.
+  const [ready, setReady] = useState<Announcement | null>(null);
+  useEffect(() => {
+    if (!announce) return;
+    const timer = setTimeout(() => setReady(announce), ANNOUNCE_GAP_MS);
+    return () => clearTimeout(timer);
+  }, [announce]);
+  const said = announce && ready === announce ? announcement(announce, lang) : null;
   return (
     <div className="visually-hidden" role="status" aria-live="polite" data-testid="polity-announcer">
       {said && (said.name ? <WithName k={said.k} name={said.name} vars={said.vars} /> : t(said.k))}
