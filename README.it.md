@@ -57,7 +57,7 @@ I dati grezzi sono pubblicati come snapshot versionato e con checksum (una relea
 - Un **modello del tempo** che non usa `Date` di JavaScript: un anno astronomico come numero in virgola mobile, con precisione dichiarata, valido dal Big Bang a oggi, con formattazione a.C./d.C. e geologica per lingua.
 - Una **pipeline dati ripetibile** in Python: acquisizione, normalizzazione, validazione, deduplicazione, georeferenziazione, pubblicazione.
 - Per l'hosting basta un host statico a basso costo. Per ora non è pubblicato nulla.
-- Per provare una build su un'anteprima Vercel protetta dal PC del proprietario, vedi [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md) (in inglese). L'hosting resta una decisione del proprietario.
+- Per provare una build su un'anteprima Vercel protetta dal PC del proprietario, vedi [`docs/DEPLOY-PREVIEW.it.md`](docs/DEPLOY-PREVIEW.it.md) (il riferimento resta la versione inglese, [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md)). L'hosting resta una decisione del proprietario.
 
 ### Struttura del repository
 
