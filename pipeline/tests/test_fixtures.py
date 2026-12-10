@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from pipeline.fetch import event_sample, regions, sparql, wikidata
+from pipeline.fetch import event_sample, events, regions, sparql, wikidata
 from pipeline.fetch.bodies import BodyStore
 from pipeline.fetch.cut_fixtures import CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, TO_YEAR_MIN, swap_in
 from pipeline.fetch.http import FetchError, sha256_file
@@ -268,7 +268,7 @@ def small_snapshot(tmp_path):
     items = [item_row("Q244952", "1497-01-01T00:00:00Z", "P571", "40", lon="9.17", lat="45.47"),
              item_row("Q128910", "1495-01-01T00:00:00Z", "P571", "90", via="Q244952", lon="9.17", lat="45.47"),
              item_row("Q4549898", "1498-09-29T00:00:00Z"),
-             item_row("Q100", "1450-01-01T00:00:00Z", lon="31.24", lat="30.04"),
+             item_row("Q100", "1450-01-01T00:00:00Z", sitelinks="40", lon="31.24", lat="30.04"),
              item_row("Q101", "1700-01-01T00:00:00Z", lon="31.24", lat="30.04")]
     links = [claim("Q128910", "P276", "Q244952"), claim("Q128910", "P170", "Q762", human=True, died=True),
              claim("Q100", "P710", "Q900", human=True), claim("Q100", "P31", "Q16970")]
@@ -277,7 +277,7 @@ def small_snapshot(tmp_path):
     supers = [{"class": sparql.ENTITY + "Q16970", "superclass": sparql.ENTITY + "Q44539"}]
     entities = {q: {"id": q, "labels": {"en": {"language": "en", "value": f"{q}'s"}, "ko": {"language": "ko", "value": "x"}},
                     "descriptions": {}, "sitelinks": {}} for q in ("Q244952", "Q128910", "Q4549898", "Q100", "Q762", "Q101")}
-    files = (write_store(raw, "items", [results(items)]) + write_store(raw, "links", [results(links)])
+    files = (write_store(raw, "items", [results(items)]) + write_store(raw, events.LINKS_STORE, [results(links)])
              + write_store(raw, "people", [results(people)]) + write_store(raw, "classes", [results(supers)])
              + write_store(raw, "entities", [json.dumps({"entities": entities}).encode()]))
     lock = {"sources": [{"id": "src:wikidata", "files": [{"path": f} for f in files]}]}
