@@ -53,7 +53,13 @@ Run every command in PowerShell from the repository root.
    vercel link --yes --project diorama
    ```
 
-4. Download the preview project settings that `vercel build` reads ([vercel pull](https://vercel.com/docs/cli/pull), [Deploying from local build](https://vercel.com/docs/cli/deploying-from-cli#deploying-from-local-build-prebuilt)):
+4. Check that **Settings > Git** in the dashboard shows no connected repository. If one is connected, disconnect it; the command asks for confirmation ([vercel git](https://vercel.com/docs/cli/git)):
+
+   ```
+   vercel git disconnect
+   ```
+
+5. Download the preview project settings that `vercel build` reads ([vercel pull](https://vercel.com/docs/cli/pull), [Deploying from local build](https://vercel.com/docs/cli/deploying-from-cli#deploying-from-local-build-prebuilt)):
 
    ```
    vercel pull --yes --environment=preview
@@ -73,14 +79,14 @@ Run every command in PowerShell from the repository root.
    npm run build
    ```
 
-3. Produce the Build Output API folder. It runs the `vercel.json` build again and writes `.vercel/output` ([vercel build](https://vercel.com/docs/cli/build)). Without `--prod` it uses the Preview settings:
+3. Produce the Build Output API folder. It writes `.vercel/output` and, without `--prod`, uses the Preview settings ([vercel build](https://vercel.com/docs/cli/build)). It should run the `installCommand` and `buildCommand` from `vercel.json` again (`npm ci`, then `npm run build`). The docs do not state this, so it is unverified: watch the log for both commands. `npm ci` leaves `app/public/data` alone, so the full data stays in place.
 
    ```
    vercel build
    ```
 
 4. Check the upload before it leaves the PC:
-   - The headers are in the output: `Select-String -Path .vercel\output\config.json -Pattern 'Content-Security-Policy','nosniff','application/octet-stream'` prints a line for each. If one is missing, stop. Vercel's docs do not say in words that `vercel build` copies `vercel.json` headers into `config.json`, so this check is the proof.
+   - The headers are in the output: `Select-String -Path .vercel\output\config.json -Pattern 'Content-Security-Policy','nosniff','application/octet-stream','text/plain; charset=utf-8'` must find all four values. If one is missing, stop. Vercel's docs do not say in words that `vercel build` copies `vercel.json` headers into `config.json`. This is only an early warning; step 5 proves what Vercel sends.
    - The data is there: `Get-ChildItem .vercel\output\static\data -Recurse -Filter *.pmtiles` lists the era archives.
    - The size fits. On Hobby, Vercel caps the files one CLI deploy uploads at 100 MB, and at 15,000 files ([Limits, "Static file uploads"](https://vercel.com/docs/limits#static-file-uploads) and ["Files"](https://vercel.com/docs/limits#files)). The page speaks of "source files" and does not say whether a prebuilt upload counts the same way, so treat 100 MB as the cap for `.vercel/output`. Print the total in MB:
 
@@ -92,26 +98,43 @@ Run every command in PowerShell from the repository root.
 
 ### 4. Deploy a preview
 
-1. If the project has never had a deployment, the next deploy becomes production whatever you pass. Make that first deploy now; step 2 protected it:
+1. Reload **Settings > Deployment Protection** in the dashboard and confirm that it shows **All Deployments** with **Vercel Authentication**. The CLI shows the same settings ([vercel project, "protection"](https://vercel.com/docs/cli/project#protection)):
+
+   ```
+   vercel project protection diorama
+   ```
+
+   If either check shows anything else, stop. The next deploy may be production and must not be public.
+2. If the project has no deployments (including after step 6 removed them), the next deploy becomes production whatever you pass ([Environments, "What counts as the first deployment"](https://vercel.com/docs/deployments/environments#what-counts-as-the-first-deployment)). Make that first deploy now; the protection you just checked covers it:
 
    ```
    vercel deploy --prebuilt
    ```
 
-   Write down the URL it prints. You remove it in step 6. The docs do not say whether the CLI accepts a Preview build for this forced production deploy. If it refuses, run `vercel build --prod` and repeat this deploy, then run `vercel build` again before the next one.
-2. Deploy again. This one is the preview. `stdout` is the deployment URL ([vercel deploy](https://vercel.com/docs/cli/deploy)):
+   Write down the URL it prints. You remove it in step 6.
+
+   If the CLI refuses because the build targets Preview, rebuild for production and deploy with `--prod`, for this one forced deploy only. Then rebuild for Preview before the next deploy:
+
+   ```
+   vercel build --prod
+   vercel deploy --prebuilt --prod
+   vercel build
+   ```
+
+   That the build and deploy targets must match is an inference: the docs always pair `vercel build --prod` with `vercel deploy --prebuilt --prod` ([Deploying from CLI](https://vercel.com/docs/cli/deploying-from-cli#deploying-from-a-ci/cd-pipeline)), but no page states the rule.
+3. Deploy again. This one is the preview. `stdout` is the deployment URL ([vercel deploy](https://vercel.com/docs/cli/deploy)):
 
    ```
    vercel deploy --prebuilt
    ```
 
-3. Store the preview URL for the checks below, for example:
+4. Store the preview URL for the checks below, for example:
 
    ```
    $u = "https://diorama-abc123-yourteam.vercel.app"
    ```
 
-Never pass `--prod`. A plain `vercel deploy` without `--prod` creates a preview once the project has a deployment ([Environments](https://vercel.com/docs/deployments/environments#preview-environment-pre-production)).
+Never pass `--prod` except in the fallback of item 2. A plain `vercel deploy` without `--prod` creates a preview once the project has a deployment ([Environments](https://vercel.com/docs/deployments/environments#preview-environment-pre-production)).
 
 `--prebuilt` uploads `.vercel/output`, which the CLI never ignores in this mode ([Build features, "Ignored files and folders"](https://vercel.com/docs/builds/build-features#ignored-files-and-folders)). `.vercelignore` limits what a source deploy uploads ([.vercelignore](https://vercel.com/docs/deployments/vercel-ignore)). Its rules are anchored at the root or name folders (`dist/`, `fixtures/`, `node_modules/`) that `.vercel/output/static` does not contain, so it removes nothing from this upload. The docs do not state whether `.vercelignore` applies to static files in a prebuilt upload at all; the `.pmtiles` checks in step 5 prove the data arrived.
 
@@ -153,16 +176,24 @@ Never pass `--prod`. A plain `vercel deploy` without `--prod` creates a preview 
 
 ### 6. Remove the deployments
 
-1. Remove the preview and the first production deployment by URL ([vercel remove](https://vercel.com/docs/cli/remove)):
+1. Remove the deployments in one of two ways:
+   - **Keep the project, remove the deployments** by URL: the preview and the first production deployment ([vercel remove](https://vercel.com/docs/cli/remove)):
+
+     ```
+     vercel remove <preview-url> <first-deployment-url> --yes
+     ```
+
+     Then revoke what step 5 opened: delete the Protection Bypass for Automation secret in **Settings > Deployment Protection** ([Deployment Protection, "All Deployments"](https://vercel.com/docs/deployment-protection#which-requests-all-deployments-still-allows)), and switch any Shareable Link back to **Only people with access**. With no deployments left, the next deploy is production again (step 4, item 2).
+   - **Delete the whole project** with every deployment in it. This cannot be undone ([vercel project](https://vercel.com/docs/cli/project#delete)):
+
+     ```
+     vercel project delete diorama
+     ```
+
+2. If you deleted the project, delete the whole `.vercel` folder, because `.vercel\.env.preview.local` from `vercel pull` may hold a token. If you kept the project, delete at least `.vercel\output`:
 
    ```
-   vercel remove <preview-url> <first-deployment-url> --yes
-   ```
-
-2. Or delete the whole project and every deployment in it. This cannot be undone ([vercel project](https://vercel.com/docs/cli/project#delete)):
-
-   ```
-   vercel project delete diorama
+   Remove-Item -Recurse -Force .vercel
    ```
 
 3. Restore the test data, so the next `npm run verify` uses the fixtures:
@@ -170,9 +201,6 @@ Never pass `--prod`. A plain `vercel deploy` without `--prod` creates a preview 
    ```
    npm run data:fixtures
    ```
-
-4. If you kept the project, revoke what step 5 opened: delete the Protection Bypass for Automation secret in **Settings > Deployment Protection** ([Deployment Protection, "All Deployments"](https://vercel.com/docs/deployment-protection#which-requests-all-deployments-still-allows)), and switch any Shareable Link back to **Only people with access**. Deleting the project removes both.
-5. Delete `.vercel\output` if you no longer need it.
 
 ## Sources
 
@@ -186,6 +214,6 @@ Vercel documentation, read on 2026-12-10:
 - [vercel curl](https://vercel.com/docs/cli/curl): bypass token, curl flag pass-through.
 - [Sharable Links](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/sharable-links).
 - [Managing the Vercel Toolbar](https://vercel.com/docs/vercel-toolbar/managing-toolbar).
-- [vercel login](https://vercel.com/docs/cli/login), [vercel link](https://vercel.com/docs/cli/link), [vercel pull](https://vercel.com/docs/cli/pull), [vercel project](https://vercel.com/docs/cli/project), [vercel remove](https://vercel.com/docs/cli/remove), [CLI overview](https://vercel.com/docs/cli).
+- [vercel login](https://vercel.com/docs/cli/login), [vercel link](https://vercel.com/docs/cli/link), [vercel pull](https://vercel.com/docs/cli/pull), [vercel project](https://vercel.com/docs/cli/project), [vercel git](https://vercel.com/docs/cli/git), [vercel remove](https://vercel.com/docs/cli/remove), [CLI overview](https://vercel.com/docs/cli).
 - [Limits](https://vercel.com/docs/limits): 100 MB per CLI upload on Hobby, 15,000 files.
 - [.vercelignore](https://vercel.com/docs/deployments/vercel-ignore) and [Build features](https://vercel.com/docs/builds/build-features#ignored-files-and-folders): default ignores, `.vercel/output` with `--prebuilt`.
