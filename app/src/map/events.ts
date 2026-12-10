@@ -156,8 +156,9 @@ const clampLat = (lat: number) => Math.max(-90, Math.min(90, lat));
  * The engine query for a camera, a date and a language.
  * - Flat: the bounds, and no cap.
  * - Globe: the visible disc as the cap (`horizon`, else the hemisphere facing the camera), so the far
- *   side never takes a cell or a filler slot, and no title is drawn past the limb. A pole on screen widens the bbox to every longitude and to ±90°, so events above 85.05°, which
- *   the engine indexes in plain longitude and latitude, are found.
+ *   side never takes a cell or a filler slot, and no title is drawn past the limb. A pole on screen
+ *   widens the bbox to every longitude and to ±90°, so events above 85.05°, which the engine indexes in
+ *   plain longitude and latitude, are found.
  */
 export function cameraQuery(view: CameraView, t: number, span: number, lang: Lang): EventQuery {
   let [w, s, e, n] = view.bounds;
@@ -265,7 +266,7 @@ declare global {
 }
 
 /** The part of `EngineClient` the event layer uses. */
-export type QueryClient = Pick<EngineClient, 'query'>;
+export type QueryClient = Pick<EngineClient, 'query' | 'workerFailed'>;
 
 export interface EventInputs {
   t: number;
@@ -313,6 +314,8 @@ export class EventLayer {
     for (const layer of eventLayers()) map.addLayer(layer);
     this.keepOnTop();
     map.on('move', this.onMove);
+    // A switch between globe and flat moves no camera, but changes the query (cap or none).
+    map.on('projectiontransition', this.onMove);
     map.on('styledata', this.keepOnTop);
     this.throttled = throttle(() => this.send());
     this.send();
@@ -327,7 +330,8 @@ export class EventLayer {
   send(): number {
     const { t, span, lang } = this.inputs();
     const seq = this.client.query(cameraQuery(readCamera(this.map), t, span, lang));
-    this.sentAt.set(seq, performance.now());
+    // A failed worker never replies, so its queries would never leave the map.
+    if (!this.client.workerFailed) this.sentAt.set(seq, performance.now());
     return seq;
   }
 
@@ -338,10 +342,10 @@ export class EventLayer {
     for (const seq of this.sentAt.keys()) if (seq < reply.seq) this.sentAt.delete(seq);
     const key = drawnKey(reply.markers);
     if (key === this.key) return;
-    this.key = key;
     const source = this.map.getSource(EVENT_SOURCE) as { setData(data: unknown): unknown } | undefined;
     if (!source) return;
     source.setData(markerFeatures(reply.markers));
+    this.key = key;
     this.draws += 1;
     const now = performance.now();
     // The first draw of a query only: a load that settles later draws again under the same seq.
@@ -356,6 +360,7 @@ export class EventLayer {
     this.throttled.cancel();
     this.cancelFrame?.();
     this.map.off('move', this.onMove);
+    this.map.off('projectiontransition', this.onMove);
     this.map.off('styledata', this.keepOnTop);
     for (const id of [...EVENT_LAYER_ORDER].reverse()) if (this.map.getLayer(id)) this.map.removeLayer(id);
     if (this.map.getSource(EVENT_SOURCE)) this.map.removeSource(EVENT_SOURCE);
