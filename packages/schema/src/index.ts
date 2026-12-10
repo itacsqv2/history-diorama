@@ -9,5 +9,6 @@ export type * from './types';
 export * from './ids';
 export * from './intervals';
 export * from './text';
+export * from './labels';
 export * from './shard';
 export * from './checks';
