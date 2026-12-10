@@ -10,7 +10,7 @@ It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a m
 
 ## Status
 
-DIORAMA is under active development and **is not yet published**. The only deployment is a protected Vercel preview that the owner uses for checks; it is not public.
+DIORAMA is under active development and **is not yet published**. The owner checks builds on protected Vercel previews; none is public.
 
 | Milestone | Scope | State |
 |---|---|---|
@@ -25,6 +25,8 @@ DIORAMA is under active development and **is not yet published**. The only deplo
 What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a procedure for a protected Vercel preview. Events on the map are the work of M2 and are not there yet. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
 
 ## The idea
+
+This section describes the finished product. The Status section above says what exists today.
 
 - **A map first.** The map fills most of the screen. Panels are quiet and secondary.
 - **Time as a dimension.** A timeline runs from billions of years ago to today. Borders, polities and events follow the selected date.

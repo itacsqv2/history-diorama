@@ -10,7 +10,7 @@ DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo c
 
 ## Stato
 
-DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. L'unico deploy è un'anteprima Vercel protetta che il proprietario usa per le verifiche; non è pubblica.
+DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Il proprietario verifica le build su anteprime Vercel protette; nessuna è pubblica.
 
 | Milestone | Contenuto | Stato |
 |---|---|---|
@@ -25,6 +25,8 @@ DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. L'unico deploy è 
 Cosa esiste oggi: la timeline sempre visibile; i confini storici su globo o mappa piana, che cambiano con la data scelta; una vista crediti con tutte le fonti e le licenze; un URL condivisibile che ripristina data e vista; inglese e italiano; il modello del tempo e lo schema dei dati condivisi; una build riproducibile e offline dei dati completi a partire da snapshot bloccati; una procedura per un'anteprima Vercel protetta. Gli eventi sulla mappa sono il lavoro di M2 e non ci sono ancora. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
 
 ## L'idea
+
+Questa sezione descrive il prodotto finito. La sezione Stato qui sopra dice cosa esiste oggi.
 
 - **Prima la mappa.** La mappa occupa quasi tutto lo schermo. I pannelli sono discreti e secondari.
 - **Il tempo come dimensione.** Una timeline va da miliardi di anni fa a oggi. Confini, stati ed eventi seguono la data selezionata.
