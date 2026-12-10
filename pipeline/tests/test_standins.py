@@ -31,7 +31,7 @@ def test_bucket_matches_the_time_package_fixtures():
             want = (case["start"], case["end"])
         assert standins.bucket(y, m, d, p) == want, case
         checked += 1
-    assert checked == 13
+    assert checked == 19  # 13 cases, plus the 6 BCE cases of issue #50
 
 
 def test_every_title_date_and_coordinate_comes_from_the_fixture_rows():

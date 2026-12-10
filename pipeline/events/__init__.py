@@ -6,6 +6,8 @@ the previous stage's output:
 
 1. `read`: the item and link rows, grouped per item.
 2. `dates`: one date per property and one coordinate per item, with the alternatives they replaced.
+4. `labels`: the label cut of design 3.10 on every title, description and name map.
+5. `links`: decision B6 on the link values; `personIds`, `entityIds`, person records and relationships.
 
-Labels, links, classification, records, validation and the report arrive with the next PRs of #50.
+Classification (stage 3), records, validation and the report arrive with PR 3 of #50.
 """
