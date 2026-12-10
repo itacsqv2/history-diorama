@@ -57,7 +57,7 @@ describe('vercel.json', () => {
     expect(at('/other/x.pmtiles')['content-type']).toBeUndefined();
   });
 
-  it('serves the licence file as UTF-8 text, and sets a Content-Type nowhere else but .pmtiles', () => {
+  it('serves the licence file as UTF-8 text; only that rule and the .pmtiles rule set a Content-Type', () => {
     // Issue #45: the file holds non-ASCII text, so the charset must not be left to the host's default.
     expect(inventory.software.file).toBe('third-party-licenses.txt');
     expect(at(`/${inventory.software.file}`)['content-type']).toBe('text/plain; charset=utf-8');
