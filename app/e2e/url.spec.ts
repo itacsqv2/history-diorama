@@ -173,19 +173,24 @@ test('the URL is written with replaceState, at most once per 150 ms, during a co
   await page.goto('/#lang=en');
   await mapIdle(page);
   const length = await page.evaluate(() => history.length);
-  const writes = await page.evaluate(async () => {
+  // The page records each write's time and when the move ended. The rule is the gap between
+  // consecutive writes, so a loaded machine that stretches the move gets more writes, never closer ones
+  // (issue #75: a write count over a fixed wall-clock window failed under load).
+  const { writes, moveEnd } = await page.evaluate(async () => {
     const w = window as unknown as { __writes: number[]; __map: { jumpTo(o: object): void } };
     w.__writes = [];
     for (let i = 0; i < 60; i++) {
       w.__map.jumpTo({ center: [10 + i * 0.05, 45], zoom: 4 });
       await new Promise((r) => setTimeout(r, 20));
     }
+    const moveEnd = performance.now();
     await new Promise((r) => setTimeout(r, 400));
-    return w.__writes;
+    return { writes: w.__writes, moveEnd };
   });
-  expect(writes.length).toBeGreaterThanOrEqual(4);
-  expect(writes.length).toBeLessThanOrEqual(Math.ceil((60 * 20 + 400) / 150));
+  // Never two writes within 150 ms; 1 ms of slack for timer and clock rounding.
   for (let i = 1; i < writes.length; i++) expect(writes[i] - writes[i - 1]).toBeGreaterThanOrEqual(149);
+  // A throttle, not a debounce: the URL follows the map while it moves, not only after it stops.
+  expect(writes.filter((at) => at < moveEnd).length).toBeGreaterThanOrEqual(2);
   expect(key(await hashOf(page), 'c')).toBe('12.95,45');
   expect(await page.evaluate(() => history.length)).toBe(length);
 });
