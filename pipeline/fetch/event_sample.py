@@ -37,11 +37,7 @@ DIR = events.EVENTS_DIR
 # `check_ac_items` tests, which the cut checks again on every run.
 # AC-26's Acts of Union 1707 (Q193515) is not here: it has no P625 or P276, so decision B3 keeps it out
 # of the snapshot. Its calendar evidence is `fixtures/raw/calendar/` (design 3.5 names the files).
-AC_ITEMS = {
-    "Q244952": "AC-6, AC-18: Santa Maria delle Grazie",
-    "Q128910": "AC-6: The Last Supper",
-    "Q4549898": "AC-26: 1498 Meiō earthquake",
-}
+AC_ITEMS = events.AC_ITEMS
 AC_CHOSEN: dict[str, tuple[str, str]] = {}
 
 # Links whose target entities the fixtures keep: places, people and agents, related events.
@@ -155,10 +151,11 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     """Writes the event fixtures into `tmp/wikidata/events/` and returns the cut summary for the lock."""
     ac_qids = sparql.sorted_qids([*AC_ITEMS, *AC_CHOSEN])
     item_files = files_of(lock, raw, "items")
+    kept, _ = events.scan_items(item_files)  # the amended B3 threshold, applied on read like the refresh
     in_window = set(ac_qids)
     for r in events.store_rows(item_files, "item"):
-        if FROM_YEAR <= year_of(r["time"]) <= TO_YEAR:
-            in_window.add(sparql.qid(r["item"]))
+        if FROM_YEAR <= year_of(r["time"]) <= TO_YEAR and (q := sparql.qid(r["item"])) in kept:
+            in_window.add(q)
     items = grouped(item_files, "item", in_window.__contains__)
     absent = [q for q in ac_qids if q not in items]
     if absent:
@@ -167,7 +164,7 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     chosen, per_region = select(items, index, max(n_events, len(ac_qids)), ac_qids)
     keep = set(chosen)
     items = {q: items[q] for q in chosen}
-    links = grouped(files_of(lock, raw, "links"), "item", keep.__contains__)
+    links = grouped(files_of(lock, raw, events.LINKS_STORE), "item", keep.__contains__)
 
     people_all = grouped(files_of(lock, raw, "people"), "person", lambda q: True)
     targets, classes = set(), set()

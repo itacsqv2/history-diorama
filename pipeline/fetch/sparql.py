@@ -29,6 +29,18 @@ ITEM_KINDS = {
     "events": {"props": ("P585", "P580"), "min_sitelinks": 2},
     "inception": {"props": ("P571",), "min_sitelinks": 4},
 }
+KIND_OF_PROP = {p: kind for kind, spec in ITEM_KINDS.items() for p in spec["props"]}
+
+# Amendment to B3 (design 3.5, issue #49): the query keeps 2 and 4 sitelinks, and the items read back
+# from the snapshot keep only those with at least N sitelinks for events and N + 2 for inceptions. N is
+# the smallest threshold that keeps at most `MAX_ITEMS` items of the 2026-12-10 items stage
+# (`events.threshold_table`, `events.choose_threshold`).
+THRESHOLD_N = 18
+INCEPTION_EXTRA = 2
+MAX_ITEMS = 60_000
+KEEP_SITELINKS = {"events": THRESHOLD_N, "inception": THRESHOLD_N + INCEPTION_EXTRA}
+LINKS_BATCH = 200
+
 # Instances of these classes are never items: humans (decision B6: people come only through
 # `people_query`) and Wikimedia list articles. The spike excluded both.
 EXCLUDED_CLASSES = ("Q5", "Q13406463")

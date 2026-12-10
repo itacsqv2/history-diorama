@@ -211,7 +211,8 @@ def results(rows: list[dict]) -> bytes:
 class FakeService:
     """Plays the query service and `wbgetentities` from tables; records every request. No network."""
 
-    def __init__(self, items=(), claims=None, people=None, supers=None, entities=None, timeouts=()):
+    def __init__(self, items=(), claims=None, people=None, supers=None, entities=None, timeouts=(), claim_timeout=None):
+        self.claim_timeout = claim_timeout or (lambda qids, props: False)
         self.items, self.claims, self.people = list(items), claims or {}, people or {}
         self.supers, self.entities, self.timeouts = supers or {}, entities or {}, set(timeouts)
         self.requests: list[dict] = []
@@ -232,7 +233,10 @@ class FakeService:
         elif "?person" in q:
             rows = [r for p in values for r in self.people.get(p, [])]
         elif "?item ?prop ?rank ?value" in q:
-            rows = [r for i in values for r in self.claims.get(i, [])]
+            props = re.findall(r"wd:(P\d+)", q.split("VALUES ?prop")[1].split("}")[0])
+            if self.claim_timeout(values, props):
+                raise QueryTimeout("timed out")
+            rows = [r for i in values for r in self.claims.get(i, []) if r["prop"].removeprefix(E) in props]
         else:
             m0, m1 = re.findall(r'\?time >= "([^"]+)".*?\?time < "([^"]+)"', q)[0]
             if (m0, m1) in self.timeouts:
@@ -242,7 +246,7 @@ class FakeService:
         return body, json.loads(body)
 
 
-def item_row(q, time="1498-09-29T00:00:00Z", prop="P585", sitelinks="11", via=None):
+def item_row(q, time="1498-09-29T00:00:00Z", prop="P585", sitelinks="40", via=None):
     row = {"item": E + q, "sitelinks": sitelinks, "prop": prop, "rank": "http://wikiba.se/ontology#NormalRank",
            "time": time, "precision": "11", "calendar": E + "Q1985786",
            "coordRank": "http://wikiba.se/ontology#NormalRank", "lat": "34.0", "lon": "138.0"}
@@ -467,10 +471,119 @@ def test_a_living_persons_birth_and_death_places_never_enter_the_snapshot(tmp_pa
     stored = {f: (tmp_path / "raw" / f).read_text(encoding="utf-8") for f in files}
     for f, text in stored.items():
         assert birthplace not in text and deathplace not in text, f
-        if not f.startswith("wikidata/events/links-"):
+        if not f.startswith("wikidata/events/item-links-"):
             assert living not in text, f
     people_rows = list(events.store_rows([tmp_path / "raw" / f for f in files if "/people-" in f], "person"))
     assert {sparql.qid(r["person"]) for r in people_rows} == {"Q762"}
     assert {sparql.qid(r["value"]) for r in people_rows if r["prop"].endswith(("/P19", "/P20"))} == {
         "Q154184", "Q205116", "Q1122731"}
     assert summary["humansNotFetched"] == 1
+
+
+
+# Issue #49, amended B3: the sitelink threshold applied on read, 200-QID link batches, and the
+# per-property fallback with its `skipped` list.
+
+def threshold_store(tmp_path):
+    recorded = json.loads((DATA / "wdqs-threshold-items.json").read_text(encoding="utf-8"))
+    store = BodyStore(tmp_path, "wikidata/events", "items").load()
+    for body in recorded["bodies"]:
+        store.add(body["key"], "https://query.wikidata.org/sparql", json.dumps({"results": body["results"]}).encode())
+    return store, recorded["items"]
+
+
+def test_threshold_choice():
+    """N is the smallest threshold that keeps at most 60,000 items of the 2026-12-10 items stage."""
+    table = json.loads((DATA / "threshold-table-2026-12-10.json").read_text(encoding="utf-8"))["table"]
+    assert events.choose_threshold(table) == sparql.THRESHOLD_N == 18
+    row = {n: total for n, _, _, total in table}
+    assert row[18] == 57_990 <= sparql.MAX_ITEMS < row[17] == 61_475
+    assert sparql.KEEP_SITELINKS == {"events": 18, "inception": 20}
+    with pytest.raises(FetchError):
+        events.choose_threshold(table, limit=10)
+
+
+def test_threshold_table_counts_each_kind_at_n_and_n_plus_2(tmp_path):
+    store, items = threshold_store(tmp_path)
+    table = {n: (e, i, t) for n, e, i, t in events.threshold_table(store, range(17, 20))}
+    # Recorded: events with 17 and 18 sitelinks, inceptions with 19 and 20, and Q4549898 (an event, 11).
+    assert table[17] == (2, 2, 4) and table[18] == (1, 1, 2) and table[19] == (0, 0, 0)
+
+
+def test_filter_on_read_keeps_the_ac_items(tmp_path):
+    store, items = threshold_store(tmp_path)
+    kept, _ = events.scan_items(store)
+    expected = {q for q, (kind, links) in items.items() if (kind == "ev" and links >= 18) or (kind == "inc" and links >= 20)}
+    assert kept == expected | {"Q4549898"}
+    assert items["Q4549898"] == ["ac", 11]  # below the threshold, kept because AC-26 names it
+    # The stored bodies are unchanged: the filter is applied on read only.
+    assert sum(1 for _ in events.store_rows(store, "item")) == sum(len(b["results"]["bindings"])
+                                                                   for b in json.loads((DATA / "wdqs-threshold-items.json").read_text(encoding="utf-8"))["bodies"])
+
+
+def test_links_are_asked_200_at_a_time_and_a_timeout_halves_the_batch(tmp_path):
+    qids = [f"Q{n}" for n in range(1, 251)]
+    # The first 200 time out together; each half of 100 answers.
+    service = FakeService(claims={q: [claim(q, "P17", "Q38")] for q in qids},
+                          claim_timeout=lambda values, props: len(values) == 200)
+    run, _ = make_run(tmp_path, service)
+    store = run.store(events.LINKS_STORE)
+    events.fetch_batches(run, store, events.LINKS_STAGE, qids, sparql.links_query, size=sparql.LINKS_BATCH,
+                         per_property=(sparql.LINK_PROPERTIES, lambda q, p: sparql.claims_query("item", [q], (p,))))
+    sizes = [len(re.findall(r"wd:Q\d+", r["params"]["query"].split("VALUES ?prop")[0])) for r in service.requests]
+    assert sizes == [200, 100, 100, 50]
+    assert sum(1 for _ in events.store_rows(store, "item")) == 250
+    assert all(r["kind"] == "sparql" for r in service.requests)
+
+
+def test_a_single_qid_that_times_out_is_asked_per_property_and_a_lost_property_is_skipped(tmp_path):
+    q = "Q29267"
+    links = [claim(q, "P17", "Q30"), claim(q, "P31", "Q178561"), claim(q, "P710", "Q142")]
+    service = FakeService(claims={q: links}, claim_timeout=lambda values, props: len(props) > 1 or props == ["P710"])
+    run, _ = make_run(tmp_path, service)
+    store = run.store(events.LINKS_STORE)
+    make = (sparql.LINK_PROPERTIES, lambda qid, p: sparql.claims_query("item", [qid], (p,)))
+    events.fetch_batches(run, store, events.LINKS_STAGE, [q], sparql.links_query, per_property=make, skip_limit=1)
+    # One request for all properties, then one per property; P710 alone still timed out.
+    assert len(service.requests) == 1 + len(sparql.LINK_PROPERTIES)
+    got = {r["prop"].removeprefix(E) for r in events.store_rows(store, "item")}
+    assert got == {"P17", "P31"}
+    assert [(s["qid"], s["property"]) for s in run.state["skipped"]] == [(q, "P710")]
+    # A resumed run asks nothing again: the stored properties are done and the skipped one stays skipped.
+    service2 = FakeService(claims={q: links}, claim_timeout=lambda values, props: True)
+    run2 = events.Run(run.raw, service2, run.date, run.state, lambda s: None, log=lambda *a: None)
+    events.fetch_batches(run2, run2.store(events.LINKS_STORE), events.LINKS_STAGE, [q], sparql.links_query,
+                         per_property=make, skip_limit=1)
+    assert service2.requests == []
+
+
+def test_more_skipped_items_than_the_limit_stop_the_fetch(tmp_path):
+    service = FakeService(claim_timeout=lambda values, props: props == ["P710"] or len(props) > 1)
+    run, _ = make_run(tmp_path, service)
+    with pytest.raises(FetchError, match="1 QIDs have skipped properties, over the limit of 0"):
+        events.fetch_batches(run, run.store(events.LINKS_STORE), events.LINKS_STAGE, ["Q29267"], sparql.links_query,
+                             per_property=(sparql.LINK_PROPERTIES, lambda q, p: sparql.claims_query("item", [q], (p,))),
+                             skip_limit=0)
+
+
+def test_a_skipped_item_appears_in_the_manifest_and_the_release_notes(tmp_path, monkeypatch):
+    from pipeline.fetch import refresh
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    qids = [f"Q{n}" for n in range(1, 1001)]  # 1,000 kept items: 0.1% allows one skipped QID
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in qids + ["Q38"]}
+    service = FakeService([item_row(q) for q in qids], claims={q: [claim(q, "P17", "Q38")] for q in qids},
+                          entities=ents,
+                          claim_timeout=lambda values, props: "Q7" in values and (len(values) > 1 or len(props) > 1
+                                                                                   or props == ["P17"]))
+    run, _ = make_run(tmp_path, service)
+    files, summary = events.fetch_events(run, fallback_left=500)
+    assert events.MANIFEST_FILE in files
+    manifest = json.loads((run.raw / events.MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert manifest["skipped"] == [{"qid": "Q7", "property": "P17", "stage": "item-links",
+                                    "reason": manifest["skipped"][0]["reason"]}]
+    assert "timed out" in manifest["skipped"][0]["reason"]
+    assert manifest["threshold"]["events"] == 18 and manifest["threshold"]["keptItems"] == 1000
+    assert summary["skipped"] == manifest["skipped"]
+    notes = refresh.release_notes([], {"asset": "a", "bytes": 1, "sha256": "0" * 64, "id": "x"}, summary["skipped"])
+    assert "## Skipped queries" in notes and "- Q7 P17 (item-links): " in notes and "(1 in all)" in notes

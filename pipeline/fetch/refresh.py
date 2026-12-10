@@ -17,6 +17,7 @@ one stops the refresh before the lock is written. Request counts survive `--resu
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -78,8 +79,13 @@ def release_command(names: dict, archive_path: Path, notes_path: Path) -> list[s
     ]
 
 
-def release_notes(entries: list[dict], snap: dict) -> str:
-    """The notice with every source's citation, then the archive. Not part of the archive hash."""
+def skipped_lines(skipped: list[dict]) -> list[str]:
+    """The query-service requests the refresh gave up on, one line each (issue #49)."""
+    return [f"- {s['qid']} {s['property']} ({s['stage']}): {s['reason']}" for s in skipped] or ["- None."]
+
+
+def release_notes(entries: list[dict], snap: dict, skipped: list[dict] | None = None) -> str:
+    """The notice with every source's citation, then the archive and the skipped queries. Not part of the archive hash."""
     return "\n".join([
         notice_text(with_citations(entries), f"Sources in {snap['id']}").rstrip("\n"),
         "",
@@ -91,6 +97,14 @@ def release_notes(entries: list[dict], snap: dict) -> str:
         "",
         "Fetched by `npm run data:refresh`; `data/sources.lock.json` on `main` names this asset. "
         "`npm run data` downloads it, checks the sha256 and builds offline.",
+        "",
+        "## Skipped queries",
+        "",
+        f"The query service timed out on these properties of these items, even asked alone. The items are kept "
+        f"without that property's links. `wikidata/events/manifest.json` in the archive lists them too "
+        f"({len(skipped or [])} in all).",
+        "",
+        *skipped_lines(skipped or []),
         "",
     ])
 
@@ -200,8 +214,11 @@ def main(argv: list[str] | None = None) -> int:
         client = PoliteClient(limits={"sparql": SPARQL_CAP, "api": API_CAP}, counts=state.get("counts"))
 
         def save(value: dict) -> None:
+            # Written aside and renamed, so a run stopped mid-write (Ctrl-C between chunks) keeps a whole state.
             value["counts"] = dict(client.counts)
-            write_json(state_path, value)
+            part = state_path.with_name(state_path.name + ".part")
+            write_json(part, value)
+            os.replace(part, state_path)
 
         entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
                             snapshot_date=args.date)
@@ -217,7 +234,8 @@ def main(argv: list[str] | None = None) -> int:
             raise FetchError(f"the archive measures {size} bytes, over the {ARCHIVE_CAP} byte cap (issue #49)")
         snap = {**names, "sha256": sha256_file(asset), "bytes": size, "files": [file_entry(raw, NOTICE_FILE)]}
         notes = work / "release-notes.md"
-        notes.write_bytes(release_notes(entries, snap).encode("utf-8"))
+        skipped = state.get("summary", {}).get("skipped", [])
+        notes.write_bytes(release_notes(entries, snap, skipped).encode("utf-8"))
         cmd = release_command(names, asset, notes)
         if args.publish:
             publish(cmd, snap, work / "check")
@@ -228,6 +246,7 @@ def main(argv: list[str] | None = None) -> int:
         if client is not None:
             print(f"requests: {client.counts['sparql']} query service, {client.counts['api']} API", file=sys.stderr)
         return 1
+    print(f"\nSkipped queries ({len(skipped)}):\n" + "\n".join(skipped_lines(skipped)))
     print(f"\nRequests: {client.counts['sparql']} query service (cap {SPARQL_CAP}), "
           f"{client.counts['api']} API (cap {API_CAP})")
     print(f"\nSnapshot {names['id']}: {asset} ({snap['bytes']} bytes, sha256 {snap['sha256']})")

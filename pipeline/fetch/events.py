@@ -33,6 +33,18 @@ from .http import FetchError, PoliteClient, QueryTimeout, RequestCap
 
 EVENTS_DIR = "wikidata/events"
 REVISIONS_FILE = f"{EVENTS_DIR}/first-revisions.json"
+MANIFEST_FILE = f"{EVENTS_DIR}/manifest.json"
+# The links of the items kept by the threshold, 200 QIDs per query. A new store name, so the bodies an
+# earlier run fetched for the unfiltered set (`links-*.jsonl`) are never read or archived.
+LINKS_STORE = LINKS_STAGE = "item-links"
+# Items an acceptance criterion names (design section 4): kept whatever the threshold. The fixture cut
+# also keeps them (`event_sample`).
+AC_ITEMS = {
+    "Q244952": "AC-6, AC-18: Santa Maria delle Grazie",
+    "Q128910": "AC-6: The Last Supper",
+    "Q4549898": "AC-26: 1498 Meiō earthquake",
+}
+AC_QIDS = frozenset(AC_ITEMS)
 ENTITY_PROPS = "labels|descriptions|sitelinks"
 FALLBACK_PROPS = "labels|sitelinks/urls"
 ENTITY_BATCH = wikidata.BATCH
@@ -119,9 +131,16 @@ def fetch_items(run: Run) -> BodyStore:
     return store
 
 
-def fetch_batches(run: Run, store: BodyStore, stage: str, qids: list[str], make_query) -> None:
-    """One query per 100 QIDs, in numeric order. A batch that times out is halved, down to one QID."""
-    batches = sparql.qid_batches(qids)
+def fetch_batches(run: Run, store: BodyStore, stage: str, qids: list[str], make_query, *, size: int = sparql.BATCH,
+                  per_property=None, skip_limit: int = 0) -> None:
+    """One query per `size` QIDs, in numeric order. A batch that times out is halved, down to one QID.
+
+    A single QID that still times out is asked once per property with `per_property(qid, prop)`, when
+    given (`(properties, make_query)`). A property that still times out goes into `state["skipped"]`
+    with its QID and the reason, the item keeps its other properties, and the stage goes on. More than
+    `skip_limit` skipped QIDs stops the refresh. Without `per_property` the single QID stops it.
+    """
+    batches = sparql.qid_batches(qids, size)
 
     def key(batch: list[str]) -> str:
         return f"{stage}:{batch[0]}:{batch[-1]}:{len(batch)}"
@@ -131,6 +150,9 @@ def fetch_batches(run: Run, store: BodyStore, stage: str, qids: list[str], make_
 
     def one(batch: list[str]) -> None:
         k = key(batch)
+        if k in split and len(batch) == 1:
+            by_property(batch[0])
+            return
         if k in split:
             mid = len(batch) // 2
             one(batch[:mid])
@@ -141,13 +163,32 @@ def fetch_batches(run: Run, store: BodyStore, stage: str, qids: list[str], make_
         try:
             run.sparql(store, k, make_query(batch))
         except QueryTimeout:
-            if len(batch) == 1:
+            if len(batch) == 1 and per_property is None:
                 raise FetchError(f"{k}: a query for one QID still times out")
             split.add(k)
             run.state["split"] = sorted(split)
             run.save()
             one(batch)
         run.progress(stage, len(store.keys), f"{len(batches)}+ batches")
+
+    def by_property(q: str) -> None:
+        props, make = per_property
+        skipped = run.state.setdefault("skipped", [])
+        for prop in props:
+            k = f"{stage}:{q}:{prop}"
+            if store.done(k) or any(s["key"] == k for s in skipped):
+                continue
+            try:
+                run.sparql(store, k, make(q, prop))
+            except QueryTimeout as e:
+                skipped.append({"key": k, "qid": q, "property": prop, "stage": stage,
+                                "reason": f"the query service timed out on this one property ({e})"})
+                run.log(f"  SKIPPED {q} {prop} in {stage}: the query timed out")
+                run.save()
+                qids_skipped = {s["qid"] for s in skipped if s["stage"] == stage}
+                if len(qids_skipped) > skip_limit:
+                    raise FetchError(f"{stage}: {len(qids_skipped)} QIDs have skipped properties, over the limit of "
+                                     f"{skip_limit} (0.1% of the set): {sorted(qids_skipped, key=sparql.qid_key)[:20]}")
 
     for batch in batches:
         one(batch)
@@ -161,16 +202,55 @@ def store_rows(store_or_paths, subject: str):
         yield from sparql.rows(data)
 
 
-def scan_items(store: BodyStore) -> tuple[set[str], set[str]]:
-    """Item QIDs and the QIDs of the P276 places their coordinates came through."""
-    items, places = set(), set()
-    for row in store_rows(store, "item"):
+def scan_items(store_or_paths) -> tuple[set[str], set[str]]:
+    """Item QIDs that pass the threshold (`kept`), and the P276 places their coordinates came through.
+
+    The items stage stores every item B3's query returns; the threshold is applied here, on read, so the
+    stored bodies never change and every later stage sees the same set.
+    """
+    facts: dict[str, list] = {}  # QID -> [sitelinks, kinds, places]
+    for row in store_rows(store_or_paths, "item"):
         q = sparql.qid(row["item"])
-        if q:
-            items.add(q)
+        if q is None:
+            continue
+        f = facts.setdefault(q, [0, set(), set()])
+        f[0] = max(f[0], int(row["sitelinks"]))
+        f[1].add(sparql.KIND_OF_PROP[row["prop"]])
         if "via" in row and (v := sparql.qid(row["via"])):
-            places.add(v)
+            f[2].add(v)
+    items = {q for q, (links, kinds, _) in facts.items() if kept(q, links, kinds)}
+    places = set().union(*(facts[q][2] for q in items)) if items else set()
     return items, places
+
+
+def kept(q: str, sitelinks: int, kinds) -> bool:
+    """The amended B3 threshold (design 3.5): AC items always; otherwise any kind's minimum is met."""
+    return q in AC_QIDS or any(sitelinks >= sparql.KEEP_SITELINKS[k] for k in kinds)
+
+
+def threshold_table(store_or_paths, thresholds=range(2, 41)) -> list[tuple[int, int, int, int]]:
+    """`(N, events >= N, inceptions >= N + 2, items kept)` for each N: how the threshold was chosen."""
+    facts: dict[str, list] = {}
+    for row in store_rows(store_or_paths, "item"):
+        f = facts.setdefault(sparql.qid(row["item"]), [0, set()])
+        f[0] = max(f[0], int(row["sitelinks"]))
+        f[1].add(sparql.KIND_OF_PROP[row["prop"]])
+    table = []
+    for n in thresholds:
+        events = sum(1 for s, k in facts.values() if "events" in k and s >= n)
+        inceptions = sum(1 for s, k in facts.values() if "inception" in k and s >= n + sparql.INCEPTION_EXTRA)
+        both = sum(1 for s, k in facts.values()
+                   if ("events" in k and s >= n) or ("inception" in k and s >= n + sparql.INCEPTION_EXTRA))
+        table.append((n, events, inceptions, both))
+    return table
+
+
+def choose_threshold(table, limit: int = sparql.MAX_ITEMS) -> int:
+    """The smallest N whose kept items number at most `limit`."""
+    for n, _, _, total in table:
+        if total <= limit:
+            return n
+    raise FetchError(f"no threshold in the table keeps at most {limit} items")
 
 
 def scan_claims(store_or_paths, subject: str) -> dict[str, set[str]]:
@@ -295,13 +375,19 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     items_store = fetch_items(run)
     items, via = scan_items(items_store)
     run.log(f"Wikidata events: {len(items)} items; links")
-    links_store = run.store("links")
-    fetch_batches(run, links_store, "links", sorted(items), sparql.links_query)
+    skip_limit = len(items) // 1000
+    links_store = run.store(LINKS_STORE)
+    fetch_batches(run, links_store, LINKS_STAGE, sorted(items), sparql.links_query, size=sparql.LINKS_BATCH,
+                  per_property=(sparql.LINK_PROPERTIES, lambda q, p: sparql.claims_query("item", [q], (p,))),
+                  skip_limit=skip_limit)
     linked = scan_claims(links_store, "item")
     run.log(f"Wikidata events: {len(linked['dead'])} linked people with a death date, {len(linked['living'])} "
             f"linked people without one (not fetched); people")
     people_store = run.store("people")
-    fetch_batches(run, people_store, "people", sorted(linked["dead"]), sparql.people_query)
+    fetch_batches(run, people_store, "people", sorted(linked["dead"]), sparql.people_query,
+                  per_property=(sparql.PERSON_PROPERTIES,
+                                lambda q, p: sparql.claims_query("person", [q], (p,), only_dead_humans=True)),
+                  skip_limit=max(len(linked["dead"]) // 1000, 0))
     people = scan_claims(people_store, "person")
     people_dead = {sparql.qid(r["person"]) for r in store_rows(people_store, "person")}
     run.log(f"Wikidata events: {len(linked['classes'])} classes; superclasses")
@@ -313,9 +399,32 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     run.log(f"Wikidata events: {len(wanted)} entities; labels")
     entity_store = fetch_entities(run, "entities", sorted(wanted, key=sparql.qid_key), ENTITY_PROPS, languages=True)
     fallback_files, fallback = fetch_fallback(run, entity_store, fallback_left)
+    skipped = skipped_list(run.state)
+    write_manifest(run.raw, len(items), skipped)
     files = (items_store.files() + links_store.files() + people_store.files() + classes_store.files()
-             + entity_store.files() + fallback_files)
+             + entity_store.files() + fallback_files + [MANIFEST_FILE])
     summary = {"items": len(items), "entities": len(wanted), "people": len(people_dead),
                "humansNotFetched": len(humans_not_fetched), "classes": len(linked["classes"]),
-               "superclasses": len(superclasses), "fallback": fallback}
+               "superclasses": len(superclasses), "fallback": fallback, "skipped": skipped}
     return files, summary
+
+
+def skipped_list(state: dict) -> list[dict]:
+    return sorted(({k: s[k] for k in ("qid", "property", "stage", "reason")} for s in state.get("skipped", [])),
+                  key=lambda s: (s["stage"], sparql.qid_key(s["qid"]), s["property"]))
+
+
+def manifest(kept_items: int, skipped: list[dict]) -> dict:
+    """What a reader of the raw files must know: the threshold to apply on read, and what is missing."""
+    return {
+        "threshold": {"rule": "keep an item when it has a P585 or P580 date and at least `events` sitelinks, or a "
+                              "P571 date and at least `inception` sitelinks; the acceptanceCriteriaItems always",
+                      "events": sparql.KEEP_SITELINKS["events"], "inception": sparql.KEEP_SITELINKS["inception"],
+                      "acceptanceCriteriaItems": sorted(AC_QIDS, key=sparql.qid_key), "keptItems": kept_items},
+        "linksStore": LINKS_STORE,
+        "skipped": skipped,
+    }
+
+
+def write_manifest(raw: Path, kept_items: int, skipped: list[dict]) -> None:
+    canonical.write(raw / MANIFEST_FILE, manifest(kept_items, skipped))
