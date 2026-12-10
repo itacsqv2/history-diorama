@@ -1,0 +1,19 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "DensityHistogram",
+    "records": [
+      {
+        "start": 1400,
+        "years": 10,
+        "counts": [
+          12,
+          4
+        ]
+      }
+    ]
+  }
+}

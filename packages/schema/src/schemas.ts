@@ -272,6 +272,111 @@ export const HistoricalRelationshipSchema = record('HistoricalRelationship', {
   interval,
 }, ['fromId', 'toId', 'type']);
 
+/** Event chunk caps (design 3.7): at most 1,500 events and 300 KB gzipped per chunk. */
+export const CHUNK_MAX_EVENTS = 1500;
+export const CHUNK_MAX_GZ_BYTES = 300_000;
+
+/** A closed interval-like pair with both bounds, for chunk and era bounds. `start < end` is checked in code. */
+const boundedInterval = {
+  type: 'object',
+  required: ['start', 'end'],
+  additionalProperties: false,
+  properties: { start: { type: 'number' }, end: { type: 'number' } },
+} as const;
+
+/**
+ * One event chunk in `events/index.json` (design 3.5, 3.7). The chunk itself is an
+ * `Envelope<'HistoricalEvent'>` at `path`, relative to the data root. `era` repeats the bounds of an
+ * era in `polities/index.json`; `long` marks a long-items chunk of that era. `key` is the chunk key that
+ * detail shards cite.
+ */
+export const EventChunkIndexSchema = record('EventChunkIndex', {
+  key: slug,
+  interval: boundedInterval,
+  long: { type: 'boolean' },
+  era: boundedInterval,
+  count: { type: 'integer', minimum: 1, maximum: CHUNK_MAX_EVENTS },
+  gzBytes: { type: 'integer', minimum: 1, maximum: CHUNK_MAX_GZ_BYTES },
+  path: { type: 'string', pattern: '^events/[a-z0-9-]+\\.json$' },
+}, ['key', 'interval', 'long', 'era', 'count', 'gzBytes', 'path']);
+
+/** Relevance bands of the density histogram: scores below 0.33, below 0.66, and from 0.66 (design 3.7). */
+export const RELEVANCE_BAND_LIMITS = [0.33, 0.66] as const;
+
+/**
+ * One bucket of the density histogram (design 3.7): `[start, start + years)` in astronomical years, and
+ * the event count in each relevance band, low to high.
+ */
+export const DensityHistogramSchema = record('DensityHistogram', {
+  start: { type: 'integer' },
+  years: { type: 'integer', minimum: 1 },
+  counts: {
+    type: 'array',
+    prefixItems: [{ type: 'integer', minimum: 0 }, { type: 'integer', minimum: 0 }, { type: 'integer', minimum: 0 }],
+    minItems: 3,
+    maxItems: 3,
+  },
+}, ['start', 'years', 'counts']);
+
+/** The record kinds a detail shard holds, and the schema each `record` must match. */
+export const DETAIL_KINDS = ['event', 'entity', 'place', 'person'] as const;
+export const DETAIL_RECORD_SCHEMAS = {
+  event: HistoricalEventSchema, entity: HistoricalEntitySchema, place: HistoricalPlaceSchema, person: HistoricalPersonSchema,
+} as const satisfies Record<(typeof DETAIL_KINDS)[number], unknown>;
+/** A record schema without its document keywords, so it can sit inside another schema. */
+const inline = <const S extends { $schema: string; $id: string; title: string }>({ $schema: _s, $id: _i, title: _t, ...rest }: S) => rest;
+
+/** A detail's fields, before `kind` is paired with `record`. `types.ts` derives `DetailShard` from it. */
+export const DetailShardFieldsSchema = record('DetailShard', {
+  id,
+  kind: { enum: DETAIL_KINDS },
+  /** The full record, checked against the schema of `kind` below. Its `id` equals `id` (checked in code). */
+  record: { type: 'object' },
+  relationships: { type: 'array', items: inline(HistoricalRelationshipSchema) },
+  relatedEvents: {
+    type: 'array',
+    items: {
+      type: 'object',
+      required: ['id', 'chunks'],
+      additionalProperties: false,
+      properties: { id, chunks: { type: 'array', items: slug, minItems: 1, uniqueItems: true } },
+    },
+  },
+}, ['id', 'kind', 'record', 'relationships', 'relatedEvents']);
+
+/**
+ * One detail record in `details/<shardKey>.json` (design 3.5): the full record, its relationships, and
+ * each related event with the keys of the chunks that hold it.
+ */
+export const DetailShardSchema = {
+  ...DetailShardFieldsSchema,
+  allOf: DETAIL_KINDS.map((k) => ({
+    if: { properties: { kind: { const: k } }, required: ['kind'] },
+    then: { properties: { record: inline(DETAIL_RECORD_SCHEMAS[k]) } },
+  })),
+} as const;
+
+/** Places archive (decision B4, design 3.5): a point PMTiles archive drawn from this zoom. */
+export const PLACE_TILE_MIN_ZOOM = 11;
+
+/**
+ * Feature properties of the places archive, `places.pmtiles` (decision B4). Not an envelope kind: tiles
+ * carry these properties. `n` is the English name or, without one, another label; `n_it` the Italian one.
+ * `f`/`t` are the place's interval, as in the polity tiles; a place with no interval has neither and
+ * matches every year. `t` needs `f`; `f < t` is checked in code.
+ */
+export const PlaceTilePropertiesSchema = {
+  ...record('PlaceTileProperties', {
+    id,
+    n: text,
+    n_it: text,
+    type: slug,
+    f: { type: 'number' },
+    t: { type: 'number' },
+  }, ['id', 'n', 'type']),
+  dependentRequired: { t: ['f'] },
+} as const;
+
 /** Every record schema, keyed by the `kind` of the envelope that carries it. */
 export const RECORD_SCHEMAS = {
   HistoricalEvent: HistoricalEventSchema,
@@ -283,10 +388,14 @@ export const RECORD_SCHEMAS = {
   Source: SourceSchema,
   MediaAsset: MediaAssetSchema,
   HistoricalRelationship: HistoricalRelationshipSchema,
+  EventChunkIndex: EventChunkIndexSchema,
+  DensityHistogram: DensityHistogramSchema,
+  DetailShard: DetailShardSchema,
 } as const;
 export const KINDS = [
   'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
   'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
+  'EventChunkIndex', 'DensityHistogram', 'DetailShard',
 ] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
 export type Kind = (typeof KINDS)[number];
 

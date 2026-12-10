@@ -1,0 +1,26 @@
+{
+  "expect": [
+    "interval-order"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "EventChunkIndex",
+    "records": [
+      {
+        "key": "e1400-1450",
+        "interval": {
+          "start": 1400,
+          "end": 1450
+        },
+        "long": false,
+        "era": {
+          "start": 1500,
+          "end": 1000
+        },
+        "count": 1500,
+        "gzBytes": 300000,
+        "path": "events/e1400-1450.json"
+      }
+    ]
+  }
+}

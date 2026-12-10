@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/DensityHistogram.schema.json",
+  "title": "DensityHistogram",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "start",
+    "years",
+    "counts"
+  ],
+  "properties": {
+    "start": {
+      "type": "integer"
+    },
+    "years": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "counts": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "integer",
+          "minimum": 0
+        }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    }
+  }
+}

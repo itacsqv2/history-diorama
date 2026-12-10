@@ -7,7 +7,7 @@ import { hasForbiddenChars } from './text';
  */
 export type ErrorKind =
   | 'schema' | 'interval-order' | 'coordinate-range' | 'url-not-https'
-  | 'licence-missing' | 'forbidden-character' | 'duplicate-id';
+  | 'licence-missing' | 'forbidden-character' | 'duplicate-id' | 'detail-id-mismatch';
 export type ValidationError = { kind: ErrorKind; path: string; message: string };
 
 /** Fields that hold a link a reader may follow (design 3.11). */
@@ -66,8 +66,35 @@ export function checkRecords(kind: string, records: readonly unknown[]): Validat
     if (LICENSED_KINDS.has(kind) && isObject(r) && (typeof r.license !== 'string' || BLANK.test(r.license))) {
       add('licence-missing', `${path}/license`, 'licence is missing or blank');
     }
+    // A detail is found by its ID, so the record it holds must carry the same one (design 3.5).
+    if (kind === 'DetailShard' && isObject(r) && isObject(r.record) && typeof r.id === 'string'
+      && typeof r.record.id === 'string' && r.record.id !== r.id) {
+      add('detail-id-mismatch', `${path}/record/id`, `${r.record.id} is not the detail ID ${r.id}`);
+    }
   });
   const withIds = records.map((r) => (isObject(r) ? r : {}));
   for (const d of findDuplicateIds(withIds)) add('duplicate-id', `/records/${d.second}/id`, `${d.id} also at /records/${d.first}`);
+  return errors;
+}
+
+/**
+ * Checks on one place tile's properties that the schema cannot express (decision B4): forbidden
+ * characters in text, and `f < t`. A non-finite `f` or `t` is an `interval-order` error, as in records.
+ */
+export function checkPlaceTileProperties(props: unknown): ValidationError[] {
+  if (!isObject(props)) return [];
+  const errors: ValidationError[] = [];
+  for (const [k, v] of Object.entries(props)) {
+    if (typeof v === 'string' && hasForbiddenChars(v)) {
+      errors.push({ kind: 'forbidden-character', path: `/${k}`, message: 'control or bidirectional override character' });
+    }
+    if ((k === 'f' || k === 't') && isNumber(v) && !Number.isFinite(v)) {
+      errors.push({ kind: 'interval-order', path: `/${k}`, message: `${v} is not a finite number` });
+    }
+  }
+  const { f, t } = props;
+  if (isNumber(f) && Number.isFinite(f) && isNumber(t) && Number.isFinite(t) && !(f < t)) {
+    errors.push({ kind: 'interval-order', path: '', message: `f ${f} is not before t ${t}` });
+  }
   return errors;
 }
