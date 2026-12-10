@@ -271,7 +271,10 @@ test.describe('event markers (#56 PR 2)', () => {
   test('about a dozen markers at 1500, more for Italy and again for Milan; city items only at city zoom (AC-5)', async ({ page }, info) => {
     const errors = pageErrors(page);
     const world = await openAt(page, 't=1500&s=200&p=flat&lang=en');
-    expect(world.markers.length).toBeGreaterThanOrEqual(10);
+    // About a dozen on a wide screen. A phone's world view holds far fewer 128 px density cells (on the
+    // Pixel 7 profile, 5 markers), so there it only has some, and never more than a dozen and a bit.
+    const wide = page.viewportSize()!.width >= 1024;
+    expect(world.markers.length).toBeGreaterThanOrEqual(wide ? 10 : 1);
     expect(world.markers.length).toBeLessThanOrEqual(14);
     expect(ids(await drawn(page, LAYERS.dot))).toEqual(world.markers.map((m) => m.id).sort());
     expect((await drawn(page, LAYERS.label)).length).toBeGreaterThan(0);
@@ -326,7 +329,8 @@ test.describe('event markers (#56 PR 2)', () => {
   });
 
   test('a marker that hides others has a halo wider than its dot (PRD-EVT-04)', async ({ page }, info) => {
-    const state = await openAt(page, 't=1500&s=200&c=9.18,45.468&z=14&p=flat&lang=en');
+    // Centred on The Last Supper, so the phone's narrow map shows it too.
+    const state = await openAt(page, 't=1500&s=200&c=9.1708,45.4667&z=14&p=flat&lang=en');
     const hiding = state.markers.find((m) => m.id === LAST_SUPPER);
     expect(hiding?.hidden).toBeGreaterThan(0);
     expect(ids(await drawn(page, LAYERS.halo))).toContain(LAST_SUPPER);
@@ -342,12 +346,14 @@ test.describe('event markers (#56 PR 2)', () => {
   });
 
   test('in Italian, an English-only title shows the EN marker and a mul-only title shows MUL (design 3.10)', async ({ page }, info) => {
-    await openAt(page, 't=1130&s=200&p=flat&lang=it');
+    // Each camera faces its event, so the phone's narrow map shows it too.
+    await openAt(page, 't=1130&s=200&c=-77,38.9&z=3&p=flat&lang=it');
     const en = (await drawn(page, LAYERS.label)).find((p) => p.id === EN_ONLY);
     expect(en).toMatchObject({ title: titleOf(EN_ONLY).en, marker: ' EN' });
     await shot(page, info, 'events-6-en-marker');
     await setDate(page, '1686');
-    await settled(page, { t: 1686 });
+    await jump(page, [122.3, 13.6], 3);
+    await settled(page, { t: 1686, zoom: 3 });
     const mul = (await drawn(page, LAYERS.label)).find((p) => p.id === MUL_ONLY);
     expect(mul).toMatchObject({ title: titleOf(MUL_ONLY).mul, marker: ' MUL' });
     for (const p of await drawn(page, LAYERS.label)) expect(p.title).not.toMatch(/^wd:Q/);
