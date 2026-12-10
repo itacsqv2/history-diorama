@@ -95,6 +95,7 @@ test.beforeEach(async ({ page }, info) => {
   test.setTimeout(mode === 'record' ? 900_000 : 600_000);
   if (mode !== 'record') {
     renderer ??= await webglRenderer(page);
+    expect(renderer, 'the WebGL renderer must be readable').not.toBe('unknown');
     expect(renderer, 'desktop-gpu must draw on a GPU, not in software').not.toMatch(SOFTWARE);
   }
 });
@@ -256,7 +257,6 @@ function readBaseline(): Baseline {
   return JSON.parse(readFileSync(BASELINE_FILE, 'utf8')) as Baseline;
 }
 
-/** On fixtures, fails when `p50` is more than 25% above its baseline. */
 /** On fixtures, fails when `p50` is above max(baseline × 1.25, baseline + floor). */
 function checkRegression(key: string, p50: number) {
   const baseline = readBaseline();
