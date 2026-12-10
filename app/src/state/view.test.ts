@@ -53,7 +53,7 @@ describe('the selected polity in the URL hash (design 3.3, 3.8)', () => {
   });
 
   it('rejects a malformed selection as a whole', () => {
-    for (const bad of ['', 'wd:Q1', 'wd:Q1,', 'wd:Q1,15.5', 'wd:Q1,1500,group', 'wd:Q1,1500,agg,x', 'Q1,1500', 'geo:zz,1500', 'wd:Q0,1500']) {
+    for (const bad of ['', 'wd:Q1', 'wd:Q1,', 'wd:Q1,15.5', 'wd:Q1,1500,group', 'wd:Q1,1500,agg,x', 'Q1,1500', 'Wd:Q1,1500', 'wd:,1500', 'wd:Q 1,1500']) {
       expect(selFromHash(`#sel=${bad}`), bad).toBeNull();
     }
   });

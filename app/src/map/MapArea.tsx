@@ -148,7 +148,7 @@ function NoWebGL() {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection }: { view: TimeView; projection: Projection }) {
+export function MapArea({ view, projection, onProjection }: { view: TimeView; projection: Projection; onProjection(p: Projection): void }) {
   const { lang, t } = useI18n();
   const [webgl] = useState(hasWebGL2);
   const [load, retry] = useMapChunk(webgl);
@@ -169,7 +169,7 @@ export function MapArea({ view, projection }: { view: TimeView; projection: Proj
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} />
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} />
         </MapBoundary>
       )}
       <Legend />

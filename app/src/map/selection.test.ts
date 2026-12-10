@@ -355,6 +355,8 @@ describe('a selection from a link (#15, design 3.3: entity plus year; AC-12, AC-
     expect(restoreSelection({ e: 'wd:Q999', agg: false }, rows, 1498)).toEqual({ kind: 'unresolved' });
     expect(restoreSelection({ e: 'wd:Q1001', agg: false }, rows, 1498, { 'wd:Q1001': 'wd:Q999' })).toEqual({ kind: 'unresolved' });
     expect(restoreSelection({ e: 'wd:Q1001', agg: false }, rows, 1498, { 'wd:Q1001': 'wd:Q1002', 'wd:Q1002': 'wd:Q1001' })).toEqual({ kind: 'unresolved' });
+    // An ID of the right shape that the exact rule rejects (`isId`, checked here, not in the initial JS).
+    expect(restoreSelection({ e: 'wd:Q0', agg: false }, rows, 1498)).toEqual({ kind: 'unresolved' });
     // A member row of the aggregate's entity is not the aggregate.
     expect(restoreSelection({ e: 'wd:Q153529', agg: true }, rows, 1498)).toEqual({ kind: 'unresolved' });
   });

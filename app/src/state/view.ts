@@ -1,4 +1,3 @@
-import { isId } from '@diorama/schema';
 import { hashValue, numberValue } from './hash';
 
 /**
@@ -72,6 +71,12 @@ export interface SelKey {
 }
 
 const YEAR = /^-?\d+$/;
+/**
+ * The shape of a record ID: a source key, `:`, and a local part. The exact rule (`isId` in
+ * `@diorama/schema`) runs in the map chunk when the selection is resolved: that package would add
+ * about 2 KB to the initial JS (design 3.9).
+ */
+const ENTITY = /^[a-z][a-z0-9-]*:[A-Za-z0-9._~%#-]+$/;
 
 /**
  * `sel=<entity>,<year>` for a polity, and `sel=<entity>,<year>,agg` for an aggregate. Entity IDs
@@ -82,7 +87,7 @@ export function selFromHash(hash: string): SelKey | null {
   const parts = hashValue(hash, 'sel')?.split(',');
   if (!parts || parts.length < 2 || parts.length > 3) return null;
   const [e, year, flag] = parts;
-  if (!isId(e) || !YEAR.test(year) || (flag !== undefined && flag !== 'agg')) return null;
+  if (!ENTITY.test(e) || !YEAR.test(year) || (flag !== undefined && flag !== 'agg')) return null;
   return { e, agg: flag === 'agg', year: Number(year) };
 }
 

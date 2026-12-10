@@ -301,7 +301,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .boot-error button:hover { border-color: var(--accent); }
 
-/* Globe or flat map, and full screen (shell/MapControls.tsx): bottom right of the map area. */
+/* Globe or flat map, and full screen (map/MapControls.tsx): bottom right of the map area. */
 .map-controls { position: absolute; right: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .map-controls button {
   min-height: 44px; padding: 0 14px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;

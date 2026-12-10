@@ -6,6 +6,7 @@ import type { Lang } from '../state/lang';
 import { useCameraUrl } from '../state/useView';
 import { mapFromHash, type Projection } from '../state/view';
 import { borderNotice } from './failures';
+import { MapControls } from './MapControls';
 import { projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { usePolities } from './usePolities';
 import { usePolitySelection } from './selection';
@@ -19,6 +20,7 @@ export interface MapViewProps {
   /** The map's accessible name in the active language. */
   title: string;
   projection: Projection;
+  onProjection(p: Projection): void;
 }
 
 /**
@@ -28,7 +30,7 @@ export interface MapViewProps {
  * Retry (#12, `failures.ts`); `usePolitySelection` selects a polity and outlines it (#13, `selection.ts`).
  * `useCameraUrl` keeps the centre and zoom in the URL (#15); the map opens on the link's view.
  */
-export default function MapView({ t, span, lang, title, projection }: MapViewProps) {
+export default function MapView({ t, span, lang, title, projection, onProjection }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
   const map = useMapInstance(container, title, initial);
@@ -47,6 +49,7 @@ export default function MapView({ t, span, lang, title, projection }: MapViewPro
   return (
     <>
       <div ref={container} className="map-canvas" data-testid="map-canvas" />
+      <MapControls projection={projection} onProjection={onProjection} />
       <Notice
         text={notice?.text ?? null}
         hatchLabel={notice?.hatched ? tr('map.partial.hatch') : undefined}

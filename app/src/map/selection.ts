@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useI18n } from '../i18n/I18n';
 import type { ExpressionSpecification, FilterSpecification, Map as MapLibreMap, PointLike } from 'maplibre-gl';
-import { resolveId } from '@diorama/schema';
+import { isId, resolveId } from '@diorama/schema';
 import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
 
@@ -138,6 +138,7 @@ export type Restored =
  * live selection, which follows the date.
  */
 export function restoreSelection(key: PendingSelection, rows: readonly LabelRow[], year: number, redirects: Readonly<Record<string, string>> = REDIRECTS): Restored {
+  if (!isId(key.e)) return { kind: 'unresolved' };
   const known = (id: string) => rows.some((r) => r.e === id && r.agg === key.agg);
   const e = resolveId(key.e, redirects, known);
   if (e === null) return { kind: 'unresolved' };

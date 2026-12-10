@@ -421,6 +421,7 @@ View state is one object `{t, span, center, zoom, projection, layers, selected, 
 | `lang` | `it` or `en` (3.10) | The browser language |
 | `sel` | Selected polity: `<entity>,<year>`, with `,agg` appended for an aggregate row (3.6) | No selection |
 
+- The globe/flat toggle and the full-screen button ship in the map chunk, with the map. The initial JS checks only the shape of the `sel` entity; the map chunk applies the exact ID rule of `@diorama/schema`, which would add about 2 KB to the initial JS.
 - Each part of the view reads and writes only its own keys (`app/src/state/`, `timeline/url.ts`, `state/lang.ts`), so moving the map cannot write the date and the reverse (INV-1).
 - One writer collects every change and writes the hash at most once per 150 ms, merging into the hash as it is then. A view the reader has not changed leaves its keys as the link had them; a malformed `sel` is removed.
 - A hand-edited hash moves the map and the timeline without a reload. `replaceState` fires no `hashchange`, so the app never reacts to its own writes.

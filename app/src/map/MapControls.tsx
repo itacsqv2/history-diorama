@@ -14,7 +14,8 @@ function useFullscreen(): boolean {
 }
 
 /**
- * Globe or flat map, and full screen (issue #15, PRD-NAV-07, PRD-NAV-08). Plain buttons, so Tab
+ * Globe or flat map, and full screen (issue #15, PRD-NAV-07, PRD-NAV-08). They ship in the map chunk,
+ * so they appear with the map and cost no initial JS (design 3.9). Plain buttons, so Tab
  * reaches them and Enter or Space presses them. Full screen takes the whole page, so the timeline and
  * the panel stay. A browser without the Fullscreen API (iPhone Safari) gets no button.
  */

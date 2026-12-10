@@ -10,7 +10,6 @@ import { PolityContext, usePolityState } from '../panels/polity/store';
 import { useProjection, useSelectionUrl } from '../state/useView';
 import { selFromHash } from '../state/view';
 import { LanguageSwitch } from './LanguageSwitch';
-import { MapControls } from './MapControls';
 
 /**
  * The page frame (design 2, 3.8): a full-screen map area, a floating top bar, the side panel
@@ -35,8 +34,7 @@ export function Shell() {
     <PolityContext value={polity}>
       <div className={panelOpen ? 'app panel-open' : 'app'}>
         <main className="map" aria-label={t('map.label')} data-testid="map-area">
-          <MapArea view={time.view} projection={projection} />
-          <MapControls projection={projection} onProjection={setProjection} />
+          <MapArea view={time.view} projection={projection} onProjection={setProjection} />
         </main>
         <MapAttribution onOpen={() => setCreditsOpen(true)} />
 
