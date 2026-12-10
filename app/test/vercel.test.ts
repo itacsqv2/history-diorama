@@ -57,6 +57,19 @@ describe('vercel.json', () => {
     expect(at('/other/x.pmtiles')['content-type']).toBeUndefined();
   });
 
+  it('serves the licence file as UTF-8 text; only that rule and the .pmtiles rule set a Content-Type', () => {
+    // Issue #45: the file holds non-ASCII text, so the charset must not be left to the host's default.
+    expect(inventory.software.file).toBe('third-party-licenses.txt');
+    expect(at(`/${inventory.software.file}`)['content-type']).toBe('text/plain; charset=utf-8');
+    expect(at('/other.txt')['content-type']).toBeUndefined();
+    expect(at('/')['content-type']).toBeUndefined();
+    // The catch-all rule sets no Content-Type (lead condition on #45).
+    const catchAll = config.headers.find((r) => r.source === '/(.*)');
+    expect(catchAll?.headers.map((h) => h.key.toLowerCase())).not.toContain('content-type');
+    const typed = config.headers.filter((r) => r.headers.some((h) => h.key.toLowerCase() === 'content-type')).map((r) => r.source);
+    expect(typed.sort()).toEqual(['/data/(.*)\\.pmtiles', '/third-party-licenses\\.txt']);
+  });
+
   it('gives data indexes under /data a short cache', () => {
     expect(at('/data/index.json')['cache-control']).toBe('public, max-age=300');
     expect(at('/data/era/index.json')['cache-control']).toBe('public, max-age=300');
