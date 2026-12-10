@@ -2,7 +2,7 @@
 
 **Explore the world through time.**
 
-DIORAMA is a public web application that works like a world atlas with a fourth dimension: time. A full-screen map is the main interface and a timeline is always within reach. Move the date and the borders, cities and events on the map change with it. Zoom the map and the detail of what you see changes. Zoom the timeline and the granularity of events changes. The two zooms are independent: moving one never moves the other.
+DIORAMA is a public web application that works like a world atlas with a fourth dimension: time. A full-screen map is the main interface and a timeline is always within reach. Move the date and the borders, cities and events on the map change with it. Zoom the map and the detail of what you see changes. Zoom the timeline and the granularity of events changes. The two zooms are independent: moving one never moves the other. This paragraph describes the finished product; the Status section says what exists today.
 
 > Italiano: [README.it.md](README.it.md)
 
