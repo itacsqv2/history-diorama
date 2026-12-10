@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from pipeline import canonical, offline
+from pipeline import atomic, canonical, offline
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -104,8 +104,8 @@ def build(lock: dict, raw: Path, out: Path) -> list[Path]:
     old = out.with_name(f".{out.name}.old")
     shutil.rmtree(old, ignore_errors=True)
     if out.exists():
-        out.replace(old)
-    tmp.replace(out)
+        atomic.replace(out, old)
+    atomic.replace(tmp, out)
     shutil.rmtree(old, ignore_errors=True)
     written = sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
     print("\n".join(era.report_lines(report)))

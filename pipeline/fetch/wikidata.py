@@ -15,8 +15,9 @@ from .http import FetchError, PoliteClient
 
 API = "https://www.wikidata.org/w/api.php"
 BATCH = 50
-# Design 3.10: `it` and `en` always, then the fixed chain.
-LABEL_LANGUAGES = ("it", "en", "fr", "es", "de", "pt", "ru", "zh", "ja", "ar")
+# Design 3.10: `it` and `en` always, then `mul` (Wikidata's multilingual label, which some items now
+# carry instead of an `en` one), then the fixed chain.
+LABEL_LANGUAGES = ("it", "en", "mul", "fr", "es", "de", "pt", "ru", "zh", "ja", "ar")
 FALLBACK_LIMIT = 500
 QID = re.compile(r"Q[1-9][0-9]*")
 

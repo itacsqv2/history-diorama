@@ -1,0 +1,743 @@
+{
+ "about": "Real query-service responses recorded on 2026-12-10 with query shape 2 (issue #49): sparql.links_query and sparql.linked_humans_query for The Last Supper (Q128910) and for Q29267, whose P155 statement has no value and timed out with shape 1; sparql.people_query for Leonardo da Vinci (Q762). Each body is complete. Wikidata, CC0.",
+ "bodies": {
+  "linkedHumans-Q128910": {
+   "head": {
+    "vars": [
+     "value",
+     "died"
+    ]
+   },
+   "results": {
+    "bindings": [
+     {
+      "died": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+       "type": "literal",
+       "value": "true"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q762"
+      }
+     }
+    ]
+   }
+  },
+  "linkedHumans-Q29267": {
+   "head": {
+    "vars": [
+     "value",
+     "died"
+    ]
+   },
+   "results": {
+    "bindings": []
+   }
+  },
+  "links-Q128910": {
+   "head": {
+    "vars": [
+     "item",
+     "prop",
+     "rank",
+     "value",
+     "amount",
+     "unit",
+     "time",
+     "precision",
+     "calendar"
+    ]
+   },
+   "results": {
+    "bindings": [
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q128910"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P276"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q244952"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q128910"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P1343"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q66362718"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q128910"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P1343"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q133276903"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q128910"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P17"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q38"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q128910"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P170"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q762"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q128910"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P31"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q838948"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q128910"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P31"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q99516640"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q128910"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P31"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q134194"
+      }
+     }
+    ]
+   }
+  },
+  "links-Q29267": {
+   "head": {
+    "vars": [
+     "item",
+     "prop",
+     "rank",
+     "value",
+     "amount",
+     "unit",
+     "time",
+     "precision",
+     "calendar"
+    ]
+   },
+   "results": {
+    "bindings": [
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P582"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1951-03-11T00:00:00Z"
+      },
+      "value": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1951-03-11T00:00:00Z"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P31"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q114609228"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P276"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q987"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q6025916"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q6066906"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q4689167"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q6157913"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q4999352"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q6638534"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q6994445"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q6019472"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q6580341"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q6638947"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P710"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q5065801"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P31"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q167170"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P155"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      }
+     },
+     {
+      "item": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q29267"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P17"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q668"
+      }
+     }
+    ]
+   }
+  },
+  "people-Q762": {
+   "head": {
+    "vars": [
+     "person",
+     "prop",
+     "rank",
+     "value",
+     "amount",
+     "unit",
+     "time",
+     "precision",
+     "calendar"
+    ]
+   },
+   "results": {
+    "bindings": [
+     {
+      "person": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q762"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P19"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q154184"
+      }
+     },
+     {
+      "person": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q762"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P20"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q205116"
+      }
+     },
+     {
+      "person": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q762"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P20"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#PreferredRank"
+      },
+      "value": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1122731"
+      }
+     },
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "person": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q762"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "9"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P570"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1519-01-01T00:00:00Z"
+      },
+      "value": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1519-01-01T00:00:00Z"
+      }
+     },
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985727"
+      },
+      "person": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q762"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "9"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P569"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#NormalRank"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1452-01-01T00:00:00Z"
+      },
+      "value": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1452-01-01T00:00:00Z"
+      }
+     },
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985786"
+      },
+      "person": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q762"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P570"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#PreferredRank"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1519-05-12T00:00:00Z"
+      },
+      "value": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1519-05-12T00:00:00Z"
+      }
+     },
+     {
+      "calendar": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q1985786"
+      },
+      "person": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/Q762"
+      },
+      "precision": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+       "type": "literal",
+       "value": "11"
+      },
+      "prop": {
+       "type": "uri",
+       "value": "http://www.wikidata.org/entity/P569"
+      },
+      "rank": {
+       "type": "uri",
+       "value": "http://wikiba.se/ontology#PreferredRank"
+      },
+      "time": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1452-04-24T00:00:00Z"
+      },
+      "value": {
+       "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "type": "literal",
+       "value": "1452-04-24T00:00:00Z"
+      }
+     }
+    ]
+   }
+  }
+ }
+}

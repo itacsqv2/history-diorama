@@ -1,15 +1,18 @@
 """The committed fixtures (design 3.5): a real, measured subset of the locked snapshot."""
 
 import json
+import zipfile
 
 import pytest
 
-from pipeline.fetch import wikidata
+from pipeline.fetch import event_sample, events, regions, sparql, wikidata
+from pipeline.fetch.bodies import BodyStore
 from pipeline.fetch.cut_fixtures import CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, TO_YEAR_MIN, swap_in
 from pipeline.fetch.http import FetchError, sha256_file
 from pipeline.fetch.refresh import cliopatria_qids
 from pipeline.fetch.sources import (
-    CLIOPATRIA_FILE, FIXTURES, LOCK, locked_files, read_fixtures_lock, read_geojson, read_lock, verify_files,
+    CLIOPATRIA_FILE, FIXTURES, LOCK, ROOT, locked_files, natural_earth_file, read_fixtures_lock, read_geojson, read_lock,
+    verify_files,
 )
 
 
@@ -23,7 +26,9 @@ def rows():
     return read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"]
 
 
-def test_all_fixtures_together_stay_under_5_mb():
+def test_under_8_mb():
+    """Decision B2: all fixtures together, calendar evidence included, stay under 8,000,000 bytes."""
+    assert MAX_BYTES == 8_000_000
     total = sum(p.stat().st_size for p in FIXTURES.rglob("*") if p.is_file())
     assert total < MAX_BYTES, f"fixtures measure {total} bytes"
 
@@ -76,8 +81,9 @@ def test_a_new_cut_replaces_the_tree_but_keeps_the_calendar_fixtures(tmp_path):
 def test_a_cut_over_the_cap_counts_the_calendar_fixtures_and_leaves_the_tree(tmp_path, monkeypatch):
     out, tmp = make_trees(tmp_path)
     monkeypatch.setattr("pipeline.fetch.cut_fixtures.MAX_BYTES", 4)  # "new" is 3 bytes; calendar adds 4
-    with pytest.raises(FetchError):
+    with pytest.raises(FetchError, match=r"Lower --events.*Largest files: calendar/noaa/x.json 4, wikidata/new.json 3"):
         swap_in(tmp, out)
+    assert not tmp.exists()
     assert (out / "stale.json").exists() and (out / CALENDAR_DIR / "noaa" / "x.json").exists()
 
 
@@ -116,3 +122,220 @@ def test_every_fixture_qid_has_its_wikidata_entity(rows):
         if "missing" in e or wikidata.needs_fallback(e):
             continue
         assert set(e["labels"]) <= set(wikidata.LABEL_LANGUAGES)
+
+
+# Issue #49: the event sample.
+
+EVENTS = FIXTURES / "wikidata" / "events"
+EVENT_FILES = ("items", "links", "people", "classes", "entities")
+
+
+def event_records(name: str) -> dict[str, dict]:
+    return {r["id"]: r for r in event_sample.iter_zip_lines(EVENTS / f"{name}.jsonl.zip")}
+
+
+@pytest.fixture(scope="module")
+def sample():
+    return {name: event_records(name) for name in EVENT_FILES}
+
+
+def admin0():
+    return read_geojson(FIXTURES / f"{natural_earth_file(regions.ADMIN0_LAYER)}.zip")["features"]
+
+
+def test_one_item_per_line_zip():
+    for name in EVENT_FILES:
+        path = EVENTS / f"{name}.jsonl.zip"
+        with zipfile.ZipFile(path) as z:
+            assert z.namelist() == [f"{name}.jsonl"], path
+            text = z.read(f"{name}.jsonl").decode("utf-8")
+        lines = text.splitlines()
+        assert text.endswith("\n") and lines, path
+        ids = [json.loads(line)["id"] for line in lines]
+        assert ids == sparql.sorted_qids(ids), f"{path}: one line per QID, in QID order"
+        if name != "entities":
+            for line in lines:
+                record = json.loads(line)
+                assert set(record) == {"id", "rows"} and record["rows"]
+                assert record["rows"] == sorted(record["rows"], key=lambda r: sorted(r.items()))
+
+
+def test_ac_items_present(flock, sample):
+    """Every item an acceptance criterion names is in the sample, with the property it was chosen for."""
+    ac = flock["cut"]["events"]["acItems"]
+    assert set(event_sample.AC_ITEMS) == set(ac) and set(event_sample.AC_CHECKS) <= set(ac)
+    for q in ac:
+        assert q in sample["items"] and q in sample["entities"], q
+    event_sample.check_ac_items(event_sample.AC_CHECKS, {q: r["rows"] for q, r in sample["items"].items()},
+                                {q: r["rows"] for q, r in sample["links"].items()}, sample["entities"])
+    # AC-6: The Last Supper is located in Santa Maria delle Grazie.
+    assert any(r["prop"].endswith("/P276") and r["value"].endswith("/Q244952") for r in sample["links"]["Q128910"]["rows"])
+
+
+def test_events_are_dated_1400_to_1600(flock, sample):
+    ac = set(flock["cut"]["events"]["acItems"])
+    for q, record in sample["items"].items():
+        if q not in ac:
+            assert any(1400 <= event_sample.year_of(r["time"]) <= 1600 for r in record["rows"]), q
+    assert len(sample["items"]) == flock["cut"]["events"]["items"]
+
+
+def test_ten_regions(flock, sample):
+    counts = flock["cut"]["events"]["regions"]
+    assert set(counts) == set(regions.REGIONS) and all(n > 0 for n in counts.values()), counts
+    index = regions.RegionIndex(admin0())
+    found = {index.region_of(*event_sample.best_coordinate(r["rows"])) for r in sample["items"].values()}
+    assert found == set(regions.REGIONS)
+
+
+def test_no_person_without_death(sample):
+    """B6: every person record in the fixtures has a P570 that counts: a date value, not deprecated.
+    `check_people` proves the rest on the archive the fixtures are cut from."""
+    for q, record in sample["people"].items():
+        assert events.has_death_date(record["rows"]), q
+
+
+def test_entity_labels_are_cut_to_the_chain(sample):
+    for q, e in sample["entities"].items():
+        if "missing" in e:
+            continue
+        assert set(e.get("descriptions") or {}) <= set(wikidata.LABEL_LANGUAGES), q
+        if set(e.get("labels") or {}) & set(wikidata.LABEL_LANGUAGES):
+            assert set(e["labels"]) <= set(wikidata.LABEL_LANGUAGES), q
+
+
+def test_the_region_table_covers_natural_earth_and_the_schema():
+    subs = {f["properties"]["SUBREGION"] for f in admin0()}
+    assert subs <= set(regions.SUBREGION_TO_REGION)
+    schema = json.loads((ROOT / "packages/schema/json/HistoricalEvent.schema.json").read_text(encoding="utf-8"))
+    assert list(regions.REGIONS) == schema_regions(schema)
+    assert {r for r in regions.SUBREGION_TO_REGION.values() if r} == set(regions.REGIONS)
+
+
+def schema_regions(node):
+    if isinstance(node, dict):
+        if "west-asia-north-africa" in (node.get("enum") or []):
+            return node["enum"]
+        for v in node.values():
+            if (found := schema_regions(v)) is not None:
+                return found
+    if isinstance(node, list):
+        for v in node:
+            if (found := schema_regions(v)) is not None:
+                return found
+    return None
+
+
+# Real places, one per region; Milan twice so Europe has a second item to offer.
+PLACES = {"Q1": (9.19, 45.46), "Q2": (9.19, 45.47), "Q3": (135.77, 35.01), "Q4": (31.24, 30.04), "Q5": (-3.0, 16.77),
+          "Q6": (66.96, 39.65), "Q7": (77.2, 28.6), "Q8": (102.25, 2.19), "Q9": (-71.2, 46.8), "Q10": (-71.97, -13.53),
+          "Q11": (151.2, -33.87)}
+
+
+def test_round_robin_across_regions_by_sitelinks():
+    index = regions.RegionIndex(admin0())
+    items = {q: [{"item": sparql.ENTITY + q, "sitelinks": str(100 - int(q[1:])), "coordRank": "x",
+                  "lon": str(lon), "lat": str(lat)}] for q, (lon, lat) in PLACES.items()}
+    chosen, counts = event_sample.select(items, index, 11, ["Q11"])
+    assert set(chosen) == set(PLACES) and counts == {r: (2 if r == "europe" else 1) for r in regions.REGIONS}
+    # With room for 3, the AC item stays and the first round takes Europe's best (more sitelinks) and the next region.
+    chosen, _ = event_sample.select(items, index, 3, ["Q11"])
+    assert chosen == ["Q1", "Q4", "Q11"]
+    # The open Atlantic takes the nearest country's region.
+    assert index.region_of(-30.0, 30.0) in regions.REGIONS
+    assert index.region_of(12.5, 41.9) == "europe" and index.region_of(-60.0, -80.0) == "latin-america-caribbean"
+
+
+def write_store(raw, name, bodies):
+    store = BodyStore(raw, "wikidata/events", name).load()
+    for i, body in enumerate(bodies):
+        store.add(f"{name}:{i}", "https://query.wikidata.org/sparql", body)
+    return store.files()
+
+
+# The AC items the small snapshot holds; the chosen AC-23, AC-25 and AC-32 items are not in it.
+SMALL_AC_ITEMS = {q: d for q, d in events.AC_ITEMS.items() if q in ("Q244952", "Q128910", "Q4549898")}
+
+
+def small_snapshot(tmp_path):
+    """A snapshot with the three AC items, one more 1450 item in Cairo, one 1700 item, a dead creator and a
+    living participant. Rows have the query service's shape (see test_wikidata.py)."""
+    raw = tmp_path / "raw"
+    ne = raw / natural_earth_file(regions.ADMIN0_LAYER)
+    ne.parent.mkdir(parents=True)
+    ne.write_text(json.dumps({"type": "FeatureCollection", "features": admin0()}), encoding="utf-8")
+    items = [item_row("Q244952", "1497-01-01T00:00:00Z", "P571", "40", lon="9.17", lat="45.47"),
+             item_row("Q128910", "1495-01-01T00:00:00Z", "P571", "90", via="Q244952", lon="9.17", lat="45.47"),
+             item_row("Q4549898", "1498-09-29T00:00:00Z"),
+             item_row("Q100", "1450-01-01T00:00:00Z", sitelinks="40", lon="31.24", lat="30.04"),
+             item_row("Q101", "1700-01-01T00:00:00Z", lon="31.24", lat="30.04")]
+    # Q901 is a P84 value whose linked-humans query was skipped: it could be a living person.
+    links = [claim("Q128910", "P276", "Q244952"), claim("Q128910", "P170", "Q762"), claim("Q128910", "P84", "Q901"),
+             claim("Q100", "P710", "Q900"), claim("Q100", "P31", "Q16970")]
+    # The shape 4 linked-humans answer: the values the refresh may fetch. The living participant (Q900)
+    # and the unchecked value (Q901) have no row.
+    humans = [{"value": sparql.ENTITY + "Q244952", "deadHuman": "false"},
+              {"value": sparql.ENTITY + "Q762", "deadHuman": "true"}]
+    people = [{**claim("Q762", "P570", "Q1", var="person"), "value": "1519-05-02T00:00:00Z",
+               "time": "1519-05-02T00:00:00Z", "precision": "11", "calendar": sparql.ENTITY + "Q1985727"}]
+    supers = [{"class": sparql.ENTITY + "Q16970", "superclass": sparql.ENTITY + "Q44539"}]
+    entities = {q: {"id": q, "labels": {"en": {"language": "en", "value": f"{q}'s"}, "ko": {"language": "ko", "value": "x"}},
+                    "descriptions": {}, "sitelinks": {}} for q in ("Q244952", "Q128910", "Q4549898", "Q100", "Q762", "Q101", "Q901")}
+    # A store of query shape 1 with a confusable name: the cut must not read it.
+    write_store(raw, "item-links", [results([claim("Q128910", "P710", "Q902")])])
+    files = (write_store(raw, "items", [results(items)]) + write_store(raw, events.LINKS_STORE, [results(links)])
+             + write_store(raw, events.HUMANS_STORE, [results(humans)])
+             + write_store(raw, events.PEOPLE_STORE, [results(people)]) + write_store(raw, "classes", [results(supers)])
+             + write_store(raw, events.ENTITIES_STORE, [json.dumps({"entities": entities}).encode()]))
+    (raw / events.MANIFEST_FILE).write_text(json.dumps(events.manifest(5, [
+        {"qid": "Q128910", "property": "P84", "stage": events.HUMANS_STAGE, "reason": "timed out"}])), encoding="utf-8")
+    files.append(events.MANIFEST_FILE)
+    files.append("wikidata/events/item-links-0001.jsonl")  # listed, to prove the exact name match
+    lock = {"sources": [{"id": "src:wikidata", "files": [{"path": f} for f in files]}]}
+    return lock, raw
+
+
+def item_row(q, time, prop="P585", sitelinks="11", via=None, lon="138.0", lat="34.0"):
+    row = {"item": sparql.ENTITY + q, "sitelinks": sitelinks, "prop": prop, "rank": "http://wikiba.se/ontology#NormalRank",
+           "time": time, "precision": "9", "calendar": sparql.ENTITY + "Q1985727",
+           "coordRank": "http://wikiba.se/ontology#NormalRank", "lat": lat, "lon": lon}
+    if via:
+        row["via"] = sparql.ENTITY + via
+    return row
+
+
+def claim(subject, prop, value, var="item"):
+    return {var: sparql.ENTITY + subject, "prop": sparql.ENTITY + prop, "rank": "http://wikiba.se/ontology#NormalRank",
+            "value": sparql.ENTITY + value}
+
+
+def results(rows):
+    return json.dumps({"head": {"vars": []}, "results": {"bindings": [
+        {k: {"type": "literal", "value": v} for k, v in r.items()} for r in rows]}}).encode()
+
+
+def test_the_event_cut_keeps_ac_items_and_people_with_a_death_date_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(event_sample, "AC_ITEMS", SMALL_AC_ITEMS)
+    monkeypatch.setattr(event_sample, "AC_CHECKS", {})
+    lock, raw = small_snapshot(tmp_path)
+    recorded = []
+    summary = event_sample.cut(lock, raw, tmp_path / "out", 4, lambda source, rel: recorded.append(rel))
+    assert summary["items"] == 4 and summary["regions"]["west-asia-north-africa"] == 1
+    got = {name: {r["id"]: r for r in event_sample.iter_zip_lines(tmp_path / "out" / "wikidata/events" / f"{name}.jsonl.zip")}
+           for name in EVENT_FILES}
+    assert sorted(got["items"], key=sparql.qid_key) == ["Q100", "Q128910", "Q244952", "Q4549898"]  # not the 1700 item
+    assert set(got["people"]) == {"Q762"}
+    assert "Q900" not in got["entities"] and "Q762" in got["entities"]  # B6: the living participant has only a QID
+    assert "Q901" not in got["entities"]  # B6: never checked for being a human, so never labelled
+    assert "Q902" not in json.dumps(got)  # the shape 1 store is not read
+    assert set(got["classes"]) == {"Q16970"}
+    assert set(got["entities"]["Q100"]["labels"]) == {"en"}  # cut to the chain
+    assert recorded == [f"wikidata/events/{n}.jsonl.zip" for n in EVENT_FILES] + ["wikidata/events/first-revisions.json"]
+
+
+def test_the_event_cut_fails_without_an_ac_item(tmp_path, monkeypatch):
+    monkeypatch.setattr(event_sample, "AC_ITEMS", {**SMALL_AC_ITEMS, "Q193515": "AC-26: Acts of Union 1707"})
+    monkeypatch.setattr(event_sample, "AC_CHECKS", {})
+    lock, raw = small_snapshot(tmp_path)
+    with pytest.raises(FetchError, match="no item rows for the AC items Q193515"):
+        event_sample.cut(lock, raw, tmp_path / "out", 4, lambda *a: None)
