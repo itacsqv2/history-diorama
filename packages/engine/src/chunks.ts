@@ -3,17 +3,10 @@
  * needle from `events/index.json` (the #48 contract), loads them through an injected function, checks
  * them, keeps them in a bounded cache and feeds their events to a `SpatiotemporalEngine`.
  *
- * No DOM, no network code of its own and no JS Date (INV-2). The app passes a `fetchChunk` that wraps
+ * No DOM, no network code of its own and no JS Date (INV-2). The app passes a `fetchJson` that wraps
  * `fetch`; tests pass a fake.
  */
-import {
-  EventChunkIndexSchema,
-  HistoricalEventSchema,
-  ID_PATTERN,
-  SCHEMA_VERSION,
-  type EventChunkIndex,
-  type HistoricalEvent,
-} from '@diorama/schema';
+import { EventChunkIndexSchema, SCHEMA_VERSION, checkRecords, type EventChunkIndex, type HistoricalEvent } from '@diorama/schema';
 import type { Interval, Year } from '@diorama/time';
 import { ChunkCache, EVENT_BYTES, fitRequired, type LoadedChunk } from './cache';
 import { SpatiotemporalEngine, focusWindow } from './engine';
@@ -24,8 +17,10 @@ export const CHUNK_INDEX_PATH = 'events/index.json';
 /**
  * Loads one published JSON file. `path` is relative to the data root, as `events/index.json` lists it.
  * It resolves with the parsed JSON and rejects on any failure. It should stop when `signal` aborts.
+ * With `reload`, it must bypass the HTTP cache (`fetch(url, { cache: 'reload' })`): the loader asks for
+ * that when it reloads the index after a chunk that does not match it.
  */
-export type FetchJson = (path: string, signal: AbortSignal) => Promise<unknown>;
+export type FetchJson = (path: string, signal: AbortSignal, options?: { reload?: boolean }) => Promise<unknown>;
 
 /** A published file that does not match its contract. */
 export class ChunkFormatError extends Error {
@@ -33,17 +28,17 @@ export class ChunkFormatError extends Error {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Checks. The app cannot run the ajv validator (its CSP forbids `new Function`, design 3.11), so these
-// check the envelope and every field the loader and the engine read, with the limits of the #48 schemas.
-// The pipeline validates every field at build time.
+// Checks. The app cannot use ajv's runtime compile (`new Function`), which its CSP forbids (design 3.11).
+// The index is checked here against the #48 limits. A chunk gets local presence and type checks on the
+// fields the engine reads, then the schema package's code checks (`checkRecords`): forbidden characters,
+// interval order, coordinate range and non-finite numbers. The pipeline validates every field at build time.
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isFinite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const props = EventChunkIndexSchema.properties;
 const KEY = new RegExp(props.key.pattern, 'u');
 const PATH = new RegExp(props.path.pattern, 'u');
-const ID = new RegExp(ID_PATTERN, 'u');
-const MAX_ZOOM = HistoricalEventSchema.properties.minZoom.maximum;
+const isNumber = (v: unknown): v is number => typeof v === 'number';
 
 /** A bounded interval `{start, end}` with finite numbers and `start < end`. */
 const isBounded = (v: unknown): v is { start: number; end: number } =>
@@ -87,31 +82,29 @@ export function checkChunkIndex(doc: unknown): EventChunkIndex[] {
   return records as EventChunkIndex[];
 }
 
-/** The reason an event record cannot be used, or `null`. */
+/** Why an event record lacks a field the engine reads, or has it with the wrong type; or `null`. */
 function eventProblem(r: unknown): string | null {
   if (!isObject(r)) return 'not an object';
-  if (typeof r.id !== 'string' || !ID.test(r.id)) return 'id is not a record ID';
+  if (typeof r.id !== 'string') return 'id is not a string';
   const iv = r.interval;
-  if (!isObject(iv) || !isFinite(iv.start)) return 'interval start is not a finite number';
-  if (iv.end !== undefined && !(isFinite(iv.end) && iv.start < iv.end)) return 'interval end is not a finite number after start';
-  if (!isFinite(r.precisionYears) || r.precisionYears <= 0) return 'precisionYears is not a positive number';
-  if (!isFinite(r.minZoom) || r.minZoom < 0 || r.minZoom > MAX_ZOOM) return `minZoom is not a number from 0 to ${MAX_ZOOM}`;
-  if (!isObject(r.relevance) || !isFinite(r.relevance.score) || r.relevance.score < 0 || r.relevance.score > 1) {
-    return 'relevance score is not a number from 0 to 1';
-  }
+  if (!isObject(iv) || !isNumber(iv.start)) return 'interval start is not a number';
+  if (iv.end !== undefined && !isNumber(iv.end)) return 'interval end is not a number';
+  if (!isNumber(r.precisionYears)) return 'precisionYears is not a number';
+  if (!isNumber(r.minZoom)) return 'minZoom is not a number';
+  if (!isObject(r.relevance) || !isNumber(r.relevance.score)) return 'relevance score is not a number';
   const g = r.geometry;
   if (!isObject(g)) return 'geometry is missing';
-  if (g.type === 'Area') return typeof g.ref === 'string' && ID.test(g.ref) ? null : 'area geometry has no record ID';
-  if (g.type !== 'Point' || !Array.isArray(g.coordinates) || g.coordinates.length !== 2) return 'geometry is not a point or an area';
-  const [lon, lat] = g.coordinates as unknown[];
-  if (!isFinite(lon) || !isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) return 'point is outside ±180, ±90';
+  if (g.type === 'Area') return typeof g.ref === 'string' ? null : 'area geometry has no ref';
+  if (g.type !== 'Point' || !Array.isArray(g.coordinates) || g.coordinates.length !== 2 || !g.coordinates.every(isNumber)) {
+    return 'geometry is not a point of two numbers or an area';
+  }
   return null;
 }
 
 /**
  * Checks a loaded chunk against its index entry and returns its events. Rejects a wrong envelope, a
- * record count other than the entry's `count` (the cache plans with that count), and any event the
- * engine could not use.
+ * record count other than the entry's `count` (the cache plans with that count), an event without the
+ * fields the engine reads, and any error the schema package's code checks report.
  */
 export function checkChunk(doc: unknown, entry: EventChunkIndex): HistoricalEvent[] {
   const records = envelopeRecords(doc, 'HistoricalEvent', entry.path);
@@ -122,12 +115,14 @@ export function checkChunk(doc: unknown, entry: EventChunkIndex): HistoricalEven
     const problem = eventProblem(r);
     if (problem) throw new ChunkFormatError(`${entry.path} record ${i}: ${problem}`);
   });
+  const [first] = checkRecords('HistoricalEvent', records);
+  if (first) throw new ChunkFormatError(`${entry.path}${first.path}: ${first.kind}, ${first.message}`);
   return records as HistoricalEvent[];
 }
 
 /** Loads and checks the chunk index. */
-export async function loadChunkIndex(fetchJson: FetchJson, signal: AbortSignal): Promise<EventChunkIndex[]> {
-  return checkChunkIndex(await fetchJson(CHUNK_INDEX_PATH, signal));
+export async function loadChunkIndex(fetchJson: FetchJson, signal: AbortSignal, options?: { reload?: boolean }): Promise<EventChunkIndex[]> {
+  return checkChunkIndex(await fetchJson(CHUNK_INDEX_PATH, signal, options));
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -209,7 +204,11 @@ export interface ChunkView {
   readonly chunks: readonly ChunkStatus[];
   /** True when a focus or long-items chunk failed. The app offers Retry (design 2, AC-24). */
   readonly failed: boolean;
-  /** True when every focus and long-items chunk is loaded. */
+  /**
+   * True when every focus and long-items chunk is loaded. A focus window that needs no chunk, such as
+   * one before the first chunk, is ready with an empty engine: that is the "no recorded events" state
+   * (design 2), not a failure. So is the loader before the first `setFocus`.
+   */
   readonly ready: boolean;
   /** True when the cache limit cannot hold the required set, so the engine sees fewer events (design 3.7, AC-28). */
   readonly partial: boolean;
@@ -220,7 +219,7 @@ export interface ChunkView {
 }
 
 export interface ChunkLoaderOptions {
-  /** The entries of `events/index.json`, already checked by `checkChunkIndex`. */
+  /** The entries of `events/index.json`, already checked by `checkChunkIndex`. The loader may reload it. */
   index: readonly EventChunkIndex[];
   fetchJson: FetchJson;
   /** The decoded-size limit, usually `cacheLimitBytes(...)`. */
@@ -236,6 +235,8 @@ interface Load {
 
 interface Plan {
   readonly focus: Interval;
+  /** No `setFocus` yet. */
+  readonly empty: boolean;
   readonly roles: ReadonlyMap<string, ChunkRole>;
   /** Focus and long-items chunk keys. */
   readonly required: ReadonlySet<string>;
@@ -253,9 +254,15 @@ interface Plan {
  * - A chunk is fetched at most once while it is cached or loading.
  * - A load the focus window no longer wants is aborted.
  * - A failed chunk stays failed, and is not fetched again, until `retry`, which reloads only failed chunks.
+ * - A chunk that breaks its contract may come from a newer build than the index (`/data/*.json` is
+ *   cached for 300 s). Before marking it failed, the loader reloads the index once, bypassing the HTTP
+ *   cache, and fetches the chunk again, also bypassing it, against the fresh entry.
  */
 export class ChunkLoader {
-  private readonly byKey: ReadonlyMap<string, EventChunkIndex>;
+  private index: readonly EventChunkIndex[];
+  private byKey: ReadonlyMap<string, EventChunkIndex>;
+  /** The index reload in progress, shared by every chunk that asks for one meanwhile. */
+  private indexReload: Promise<void> | null = null;
   private readonly cache: ChunkCache;
   private readonly loads = new Map<string, Load>();
   private readonly failures = new Map<string, 'fetch' | 'invalid'>();
@@ -267,6 +274,7 @@ export class ChunkLoader {
 
   constructor(options: ChunkLoaderOptions) {
     this.options = options;
+    this.index = options.index;
     this.byKey = new Map(options.index.map((c) => [c.key, c]));
     this.cache = new ChunkCache(options.limitBytes);
     this.plan = this.makePlan({ start: 0, end: 0 }, true);
@@ -285,9 +293,14 @@ export class ChunkLoader {
   /** Points the loader at the focus window of needle `t` and timeline window `span`, and starts the loads it needs. */
   setFocus(t: Year, span: number): ChunkView {
     if (!Number.isFinite(t) || !Number.isFinite(span) || span <= 0) throw new RangeError(`Focus needs a finite needle and a positive window: ${t}, ${span}`);
-    const focus = focusWindow(t, span);
-    this.plan = this.makePlan(focus, false);
+    this.applyPlan(this.makePlan(focusWindow(t, span), false));
+    return this.view();
+  }
 
+  /** Makes `plan` current: aborts loads it does not want, drops stale trimmed chunks, starts its loads. */
+  private applyPlan(plan: Plan): void {
+    const old = this.plan;
+    this.plan = plan;
     for (const [key, load] of [...this.loads]) {
       if (this.plan.want.has(key)) continue;
       // Forget the load now, so a later focus window that wants the chunk again starts a new one.
@@ -295,10 +308,13 @@ export class ChunkLoader {
       load.controller.abort();
     }
     for (const key of this.plan.want) this.cache.touch(key);
-    // A chunk trimmed under an earlier plan is complete again when its set now fits.
-    if (!this.plan.overLimit) for (const key of this.plan.want) if (this.cache.get(key)?.complete === false) this.cache.delete(key);
+    // A chunk trimmed for another required set lost events by that set's needs, so it is loaded again:
+    // in full when the set now fits, or trimmed again with its new peers.
+    const requiredChanged = old.required.size !== plan.required.size || [...plan.required].some((k) => !old.required.has(k));
+    if (requiredChanged || !plan.overLimit) {
+      for (const key of this.cache.keys()) if (this.cache.get(key)?.complete === false) this.cache.delete(key);
+    }
     this.startLoads();
-    return this.view();
   }
 
   /** Forgets every failure and reloads the failed chunks the focus window wants. Loaded chunks are not fetched again. */
@@ -347,7 +363,7 @@ export class ChunkLoader {
   }
 
   private makePlan(focus: Interval, empty: boolean): Plan {
-    const sel = empty ? { focus: [], long: [], neighbours: [] } : selectChunks(this.options.index, focus);
+    const sel = empty ? { focus: [], long: [], neighbours: [] } : selectChunks(this.index, focus);
     const roles = new Map<string, ChunkRole>();
     for (const c of sel.focus) roles.set(c.key, 'focus');
     for (const c of sel.long) roles.set(c.key, 'long');
@@ -358,7 +374,7 @@ export class ChunkLoader {
     const all = new Set(roles.keys());
     // Design 3.7: neighbours only when they fit with the required set; trimming when the required set alone does not.
     const neighboursSkipped = bytes(all) > limit;
-    return { focus, roles, required, want: neighboursSkipped ? required : all, neighboursSkipped, overLimit: bytes(required) > limit };
+    return { focus, empty, roles, required, want: neighboursSkipped ? required : all, neighboursSkipped, overLimit: bytes(required) > limit };
   }
 
   private startLoads(): void {
@@ -374,25 +390,78 @@ export class ChunkLoader {
 
   private load(entry: EventChunkIndex): void {
     const controller = new AbortController();
+    const { signal } = controller;
+    const fail = (err: unknown) => {
+      if (!signal.aborted) this.failures.set(entry.key, err instanceof ChunkFormatError ? 'invalid' : 'fetch');
+    };
     const settle = async () => {
-      let events: HistoricalEvent[];
+      let doc: unknown;
       try {
-        const doc = await this.options.fetchJson(entry.path, controller.signal);
-        if (controller.signal.aborted) return;
-        events = checkChunk(doc, entry);
+        doc = await this.options.fetchJson(entry.path, signal);
       } catch (err) {
-        if (controller.signal.aborted) return;
-        this.failures.set(entry.key, err instanceof ChunkFormatError ? 'invalid' : 'fetch');
-        return;
+        return fail(err);
       }
-      this.store(entry.key, events);
+      if (signal.aborted) return;
+      try {
+        return this.store(entry.key, checkChunk(doc, entry));
+      } catch (err) {
+        if (!(err instanceof ChunkFormatError)) return fail(err);
+      }
+      // The chunk breaks its contract: the index may be older than the chunk, or the other way round.
+      await this.reloadIndex(entry.key);
+      const fresh = this.byKey.get(entry.key);
+      if (signal.aborted || !fresh) return;
+      try {
+        const again = await this.options.fetchJson(fresh.path, signal, { reload: true });
+        if (signal.aborted) return;
+        this.store(entry.key, checkChunk(again, fresh));
+      } catch (err) {
+        fail(err);
+      }
     };
     const done = settle().finally(() => {
       if (this.loads.get(entry.key) === load) this.loads.delete(entry.key);
-      if (!controller.signal.aborted) this.options.onChange?.();
+      if (!signal.aborted) this.options.onChange?.();
     });
     const load: Load = { controller, done };
     this.loads.set(entry.key, load);
+  }
+
+  /**
+   * Reloads the index, bypassing the HTTP cache, once for every caller that asks while it runs. A new
+   * index replaces the old: cached chunks and failures whose entry changed are dropped, loads of changed
+   * chunks other than `caller` are aborted, and the current focus window is planned again. A reload that
+   * fails keeps the old index.
+   */
+  private reloadIndex(caller: string): Promise<void> {
+    this.indexReload ??= (async () => {
+      let next: EventChunkIndex[];
+      try {
+        next = await loadChunkIndex(this.options.fetchJson, new AbortController().signal, { reload: true });
+      } catch {
+        return;
+      }
+      const old = this.byKey;
+      this.index = next;
+      this.byKey = new Map(next.map((c) => [c.key, c]));
+      const changed = (key: string) => {
+        const a = old.get(key);
+        const b = this.byKey.get(key);
+        return !a || !b || JSON.stringify(a) !== JSON.stringify(b);
+      };
+      for (const key of this.cache.keys()) if (changed(key)) this.cache.delete(key);
+      for (const key of [...this.failures.keys()]) if (changed(key)) this.failures.delete(key);
+      for (const [key, load] of [...this.loads]) {
+        if (key === caller || !changed(key)) continue;
+        this.loads.delete(key);
+        load.controller.abort();
+      }
+      const { focus, empty } = this.plan;
+      this.applyPlan(this.makePlan(focus, empty));
+    })().finally(() => {
+      this.indexReload = null;
+    });
+    return this.indexReload;
   }
 
   private store(key: string, events: HistoricalEvent[]): void {
