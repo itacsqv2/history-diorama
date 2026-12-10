@@ -375,6 +375,9 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
   const sel = store.state.selected;
   const keyE = sel?.e ?? null;
   const keyAgg = sel?.agg ?? false;
+  const pending = store.state.pending;
+  /** Looks up a link's selection in the shown archive; set while the map is live. */
+  const restoreNow = useRef<((pending: PendingSelection) => void) | null>(null);
 
   // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
   useEffect(() => {
@@ -504,6 +507,11 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
 
     const focusMap = latest.current.store.focusMap;
     focusMap.current = () => canvas.focus();
+    restoreNow.current = (p) => {
+      const shown = shownArchive(map);
+      // With no archive shown yet, the first one to appear restores it (`follow`).
+      if (shown) restore(shown, p);
+    };
     map.on('click', onClick);
     map.on('render', onRender);
     map.on('idle', onIdle);
@@ -515,8 +523,14 @@ export function usePolitySelection(map: MapLibreMap | null, t: number): void {
       map.off('idle', onIdle);
       canvas.removeEventListener('keydown', onKey);
       focusMap.current = null;
+      restoreNow.current = null;
     };
   }, [map]);
+
+  // A link pasted into the open page names a polity: look it up in the archive on screen now.
+  useEffect(() => {
+    if (map && pending) restoreNow.current?.(pending);
+  }, [map, pending]);
 
   // The outline, on every border layer, shown or hidden, so a swap shows it at once. The crossing adds
   // and removes layers as the date moves, so it is brought up to date on every style change.

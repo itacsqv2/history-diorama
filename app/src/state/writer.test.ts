@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createHashWriter, URL_WRITE_INTERVAL_MS } from './writer';
+import { changesOnly, createHashWriter, URL_WRITE_INTERVAL_MS } from './writer';
 
 /** A fake clock and URL: timers run only when the test advances time. */
 function harness(start = '#lang=en') {
@@ -62,11 +62,45 @@ describe('the URL writer (design 3.8: replaceState, at most once per 150 ms)', (
     expect(h.hash()).toBe('#t=1500&lang=it&z=4');
   });
 
+  it('drops queued keys that a hand edit sets, so the edit is not undone (review minor 4)', () => {
+    const h = harness('#t=1500&c=1,2');
+    h.writer.set({ t: '1450', c: '3,4' });
+    h.edit('#t=1600&z=4');
+    h.writer.forget('#t=1600&z=4');
+    h.advance(URL_WRITE_INTERVAL_MS);
+    // `t` was edited and stays; `c` was not in the edit, so the queued move still lands.
+    expect(h.hash()).toBe('#t=1600&z=4&c=3,4');
+    h.writer.forget('#t=1');
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.writes).toHaveLength(1);
+  });
+
   it('does not write when nothing changes', () => {
     const h = harness('#lang=en&&');
     h.writer.set({ sel: null });
     h.writer.set({ lang: 'en' });
     h.advance(URL_WRITE_INTERVAL_MS);
     expect(h.writes).toEqual([]);
+  });
+});
+
+describe('writing a key only when its value changes (review important 1)', () => {
+  it('writes a return to the value the page opened with', () => {
+    const written: string[] = [];
+    const write = changesOnly('globe', (p) => written.push(p));
+    write('globe'); // the first run of the effect: what the link already says
+    write('flat');
+    write('globe');
+    expect(written).toEqual(['flat', 'globe']);
+  });
+
+  it('writes nothing for a repeated value, as when React runs an effect twice', () => {
+    const written: string[] = [];
+    const write = changesOnly('flat', (p) => written.push(p));
+    write('flat');
+    write('flat');
+    write('globe');
+    write('globe');
+    expect(written).toEqual(['globe']);
   });
 });

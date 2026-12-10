@@ -78,7 +78,8 @@ type Action =
   | { type: 'update'; selected: Selected }
   | { type: 'clear' }
   | { type: 'gone'; year: number }
-  | { type: 'drop'; gone: { name: PolityName; year: number } | null };
+  | { type: 'drop'; gone: { name: PolityName; year: number } | null }
+  | { type: 'link'; pending: PendingSelection };
 
 export const EMPTY: PolityState = { selected: null, gone: null, pending: null, unresolved: null, announce: null, focusRequest: 0 };
 
@@ -109,6 +110,15 @@ export function reduce(state: PolityState, action: Action): PolityState {
       if (!s) return state;
       return { ...state, selected: null, gone: { name: s.name, year: action.year }, announce: { kind: 'gone', name: s.name, year: action.year } };
     }
+    case 'link': {
+      // A link pasted into the open page: its selection replaces the current one once the map finds it.
+      const { pending } = action;
+      const s = state.selected;
+      if (s && s.e === pending.e && s.agg === pending.agg) return state;
+      const p = state.pending;
+      if (p && p.e === pending.e && p.agg === pending.agg) return state;
+      return { ...state, selected: null, gone: null, unresolved: null, pending };
+    }
     case 'drop': {
       const p = state.pending;
       if (!p) return state;
@@ -131,6 +141,8 @@ export interface PolityStore {
    * that the entity is not in the data.
    */
   drop(gone: { name: PolityName; year: number } | null): void;
+  /** A hand-edited or pasted hash names a polity: look it up as a link's selection. */
+  link(pending: PendingSelection): void;
   /** Focuses the map canvas; the map sets it once it exists. */
   focusMap: RefObject<(() => void) | null>;
 }
@@ -165,5 +177,6 @@ export function usePolityState(onSelect: () => void, pending: PendingSelection |
     dispatch({ type: 'drop', gone: g });
     opened.current();
   }, []);
-  return useMemo(() => ({ state, select, update, clear, gone, drop, focusMap }), [state, select, update, clear, gone, drop]);
+  const link = useCallback((pending: PendingSelection) => dispatch({ type: 'link', pending }), []);
+  return useMemo(() => ({ state, select, update, clear, gone, drop, link, focusMap }), [state, select, update, clear, gone, drop, link]);
 }

@@ -27,7 +27,7 @@ export function Shell() {
   const [creditsOpen, setCreditsOpen] = useState(false);
   const time = useTimeView();
   const [projection, setProjection] = useProjection();
-  useSelectionUrl(polity.state.selected, polity.state.pending !== null, time.view.t);
+  useSelectionUrl(polity.state.selected, polity.state.pending !== null, time.view.t, polity.link);
   const bodyId = useId();
 
   return (

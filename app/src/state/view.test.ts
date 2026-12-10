@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashWith } from './hash';
-import { DEFAULT_PROJECTION, encodeCamera, encodeSel, mapFromHash, selFromHash, type Camera, type SelKey } from './view';
+import { cameraEdit, DEFAULT_PROJECTION, encodeCamera, encodeSel, mapFromHash, MAX_ENTITY_LENGTH, selFromHash, type Camera, type SelKey } from './view';
+import { resolutionOf } from '../timeline/scale';
 import { hashWithTime, timeFromHash } from '../timeline/url';
 
 describe('map view in the URL hash (design 3.8, AC-12)', () => {
@@ -58,6 +59,16 @@ describe('the selected polity in the URL hash (design 3.3, 3.8)', () => {
     }
   });
 
+  it('rejects an entity over 200 characters and a year over 11 digits (review minor 5)', () => {
+    const long = `test:${'a'.repeat(MAX_ENTITY_LENGTH - 5)}`;
+    expect(long).toHaveLength(MAX_ENTITY_LENGTH);
+    expect(selFromHash(`#sel=${long},1500`)).toEqual({ e: long, agg: false, year: 1500 });
+    expect(selFromHash(`#sel=${long}a,1500`)).toBeNull();
+    expect(selFromHash('#sel=wd:Q1,-13800000000')).toEqual({ e: 'wd:Q1', agg: false, year: -13800000000 });
+    expect(selFromHash('#sel=wd:Q1,123456789012')).toBeNull();
+    expect(selFromHash(`#sel=wd:Q1,${'9'.repeat(400)}`)).toBeNull();
+  });
+
   it('round-trips, and removes the key when nothing is selected', () => {
     const keys: SelKey[] = [
       { e: 'wd:Q153529', agg: false, year: 1500 },
@@ -69,7 +80,28 @@ describe('the selected polity in the URL hash (design 3.3, 3.8)', () => {
   });
 });
 
+describe('a hand-edited hash and the camera (review minor 3, AC-2)', () => {
+  const here: Camera = { center: [10.250004, 45.249996], zoom: 5.60004 };
+  const hash = `#${new URLSearchParams(encodeCamera(here)).toString().replace('%2C', ',')}`;
+
+  it('stays put when the edit leaves c and z as the camera writes them', () => {
+    expect(hash).toBe('#c=10.25,45.25&z=5.6');
+    expect(cameraEdit(`${hash}&t=1450`, here)).toBeNull();
+    expect(cameraEdit('#t=1450', here)).toBeNull();
+  });
+
+  it('moves only what the edit changed, and ignores an invalid value', () => {
+    expect(cameraEdit('#c=12,40&z=5.6', here)).toEqual({ center: [12, 40] });
+    expect(cameraEdit('#c=10.25,45.25&z=7', here)).toEqual({ zoom: 7 });
+    expect(cameraEdit('#c=999,0&z=oops', here)).toBeNull();
+  });
+});
+
 describe('the whole view in one hash (AC-12, INV-1)', () => {
+  it('uses a decades window in the browser tests that open with s=100', () => {
+    expect(resolutionOf(100)).toBe('decades');
+  });
+
   it('round-trips every key, and each reader sees only its own', () => {
     let hash = '#lang=it';
     hash = hashWith(hash, encodeCamera({ center: [10.25, 45.25], zoom: 5.6 }));

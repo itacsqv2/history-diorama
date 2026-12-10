@@ -60,6 +60,20 @@ export function encodeCamera({ center, zoom }: Camera): { c: string; z: string }
 }
 
 /**
+ * Where a hand-edited hash moves the camera, or null to stay. A key is followed only when it is valid
+ * and its text differs from the current camera's own encoding: an edit of `t` alone keeps the map
+ * exactly where it is, not moved by the rounding of `c` and `z` (AC-2, INV-1).
+ */
+export function cameraEdit(hash: string, current: Camera): Partial<Camera> | null {
+  const { center, zoom } = mapFromHash(hash);
+  const now = encodeCamera(current);
+  const move: Partial<Camera> = {};
+  if (center && hashValue(hash, 'c') !== now.c) move.center = center;
+  if (zoom !== null && hashValue(hash, 'z') !== now.z) move.zoom = zoom;
+  return move.center || move.zoom !== undefined ? move : null;
+}
+
+/**
  * The selected polity in a link: its entity, whether it is an aggregate row (design 3.6, "Selection"),
  * and the year it was selected at. The entity and the year name the polity without a geometry ID, so
  * the link survives a data rebuild (design 3.3).
@@ -70,7 +84,10 @@ export interface SelKey {
   year: number;
 }
 
-const YEAR = /^-?\d+$/;
+/** Polity years have at most 4 digits; 11 allows any year on the timeline, and no more. */
+const YEAR = /^-?\d{1,11}$/;
+/** Real entity IDs are far shorter; a longer value is not one (review minor 5). */
+export const MAX_ENTITY_LENGTH = 200;
 /**
  * The shape of a record ID: a source key, `:`, and a local part. The exact rule (`isId` in
  * `@diorama/schema`) runs in the map chunk when the selection is resolved: that package would add
@@ -87,7 +104,7 @@ export function selFromHash(hash: string): SelKey | null {
   const parts = hashValue(hash, 'sel')?.split(',');
   if (!parts || parts.length < 2 || parts.length > 3) return null;
   const [e, year, flag] = parts;
-  if (!ENTITY.test(e) || !YEAR.test(year) || (flag !== undefined && flag !== 'agg')) return null;
+  if (e.length > MAX_ENTITY_LENGTH || !ENTITY.test(e) || !YEAR.test(year) || (flag !== undefined && flag !== 'agg')) return null;
   return { e, agg: flag === 'agg', year: Number(year) };
 }
 

@@ -23,9 +23,13 @@ const hashOf = (page: Page) => page.evaluate(() => window.location.hash);
 const key = (hash: string, k: string) => new URLSearchParams(hash.slice(1)).get(k);
 const projection = (page: Page) => page.evaluate(() => (window.__map as unknown as MapHandle).getProjection()?.type ?? 'globe');
 
-/** Presses Tab until `testId` has focus, as a keyboard reader reaches it. */
+/**
+ * Presses Tab until `testId` has focus, as a keyboard reader reaches it. The limit is the number of
+ * focusable elements on the page plus a margin, so a phone layout with more stops cannot run out.
+ */
 async function tabTo(page: Page, testId: string): Promise<void> {
-  for (let i = 0; i < 40; i++) {
+  const stops = await page.evaluate(() => document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]').length);
+  for (let i = 0; i < stops + 10; i++) {
     if (await page.evaluate((id) => document.activeElement?.getAttribute('data-testid') === id, testId)) return;
     await page.keyboard.press('Tab');
   }
@@ -221,6 +225,25 @@ test('a hand-edited hash moves the map and the timeline without a reload', async
   expect(await page.evaluate(() => (window as unknown as { __marker?: boolean }).__marker)).toBe(true);
 });
 
+test('a link with another selection pasted into the open page selects it (review minor 2)', async ({ page }) => {
+  await page.goto('/#t=1500&c=10.25,45.25&z=5.6&lang=en&sel=wd:Q153529,1500');
+  await mapIdle(page);
+  const name = page.getByTestId('polity-name').getByTestId('polity-name-text');
+  await expect(name).toHaveText('Duchy of Milan');
+  await page.evaluate(() => (window.location.hash = '#t=1500&c=10.25,45.25&z=5.6&lang=en&sel=wd:Q4948,1500'));
+  await expect(name).toHaveText('Republic of Venice');
+  await page.waitForTimeout(SETTLE_MS);
+  expect(key(await hashOf(page), 'sel')).toBe('wd:Q4948,1500');
+  // An edit of the date alone leaves the camera exactly where it was (review minor 3, AC-2).
+  const before = await camera(page);
+  await page.evaluate(() => (window.location.hash = window.location.hash.replace('t=1500', 't=1501')));
+  await expect(page.getByTestId('timeline-date')).toHaveText('1501');
+  const after = await camera(page);
+  expect(Math.abs(after.lng - before.lng)).toBeLessThan(1e-6);
+  expect(Math.abs(after.lat - before.lat)).toBeLessThan(1e-6);
+  expect(Math.abs(after.zoom - before.zoom)).toBeLessThan(1e-6);
+});
+
 test('switching language keeps date, window, centre and zoom, in the page and in the URL (AC-33)', async ({ page }, info) => {
   await page.goto('/#t=1450&s=100&c=10.25,45.25&z=5.6&lang=en');
   await mapIdle(page);
@@ -262,6 +285,9 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('projection-globe')).toBeFocused();
     await page.keyboard.press('Space');
     await expect.poll(() => projection(page)).toBe('globe');
+    // Back to the value the page opened with: the link must say so too (review important 1).
+    await page.waitForTimeout(SETTLE_MS);
+    expect(key(await hashOf(page), 'p')).toBe('globe');
 
     await tabTo(page, 'fullscreen');
     await expect(page.getByTestId('fullscreen')).toHaveText(c['map.fullscreen.enter']);

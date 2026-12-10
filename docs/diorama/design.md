@@ -419,12 +419,13 @@ View state is one object `{t, span, center, zoom, projection, layers, selected, 
 | `z` | Map zoom, 0 to 22, 3 decimals | The world view zoom for the screen |
 | `p` | Projection, `globe` or `flat` | `globe` |
 | `lang` | `it` or `en` (3.10) | The browser language |
-| `sel` | Selected polity: `<entity>,<year>`, with `,agg` appended for an aggregate row (3.6) | No selection |
+| `sel` | Selected polity: `<entity>,<year>`, with `,agg` appended for an aggregate row (3.6). The entity is at most 200 characters, the year at most 11 digits | No selection |
 
 - The globe/flat toggle and the full-screen button ship in the map chunk, with the map. The initial JS checks only the shape of the `sel` entity; the map chunk applies the exact ID rule of `@diorama/schema`, which would add about 2 KB to the initial JS.
 - Each part of the view reads and writes only its own keys (`app/src/state/`, `timeline/url.ts`, `state/lang.ts`), so moving the map cannot write the date and the reverse (INV-1).
 - One writer collects every change and writes the hash at most once per 150 ms, merging into the hash as it is then. A view the reader has not changed leaves its keys as the link had them; a malformed `sel` is removed.
-- A hand-edited hash moves the map and the timeline without a reload. `replaceState` fires no `hashchange`, so the app never reacts to its own writes.
+- `lang` is still written by `state/lang.ts`, at once and outside the shared writer, so a language switch and a view write can land less than 150 ms apart. Both use `replaceState` and merge into the current hash, so neither loses the other's keys.
+- A hand-edited or pasted hash moves the map and the timeline without a reload, and a new `sel` selects that polity once the map finds it. The writer first drops queued keys that the edit sets, so a write on its way cannot undo the edit. The camera moves only for a `c` or `z` whose text differs from the camera's own encoding, so an edit of `t` alone leaves the map exactly where it is. `replaceState` fires no `hashchange`, so the app never reacts to its own writes.
 - `sel`: the entity and the year name the polity without a geometry ID (3.3). The flag keeps an aggregate apart from the member row of the same entity, as the selection does (3.6). The year is the date the reader had when the link was written. On opening, the map selects the entity's row at the date it draws, as a live selection follows the date. When `t` was edited to another year, the date wins.
 - The map resolves `sel` once, in the label points of the first archive it shows: through the redirect map, then the row at the drawn year. If the entity, or its redirect target, is not in that era's data, the selection is dropped and the panel says so. If the entity is there with no row at that year, the panel shows the usual "no recorded shape" note. The pipeline does not publish a redirect map yet, so in M1 every ID resolves to itself (`REDIRECTS` in `app/src/map/selection.ts`).
 

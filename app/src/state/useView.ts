@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { encodeCamera, encodeSel, mapFromHash, type Projection } from './view';
-import { urlWriter } from './writer';
+import { cameraEdit, encodeCamera, encodeSel, mapFromHash, selFromHash, type Projection } from './view';
+import { changesOnly, urlWriter } from './writer';
 
 /**
  * The hooks that keep the map's part of the view state in the URL hash (design 3.8). Each writes only
@@ -26,10 +26,8 @@ function useHashChange(apply: (hash: string) => void): void {
 /** Globe or flat map: `p` in the hash, written when the reader switches. */
 export function useProjection(): [Projection, (p: Projection) => void] {
   const [projection, setProjection] = useState(() => mapFromHash(window.location.hash).projection);
-  const initial = useRef(projection);
-  useEffect(() => {
-    if (projection !== initial.current) urlWriter.set({ p: projection });
-  }, [projection]);
+  const [write] = useState(() => changesOnly(projection, (p: Projection) => urlWriter.set({ p })));
+  useEffect(() => write(projection), [write, projection]);
   useHashChange((hash) => setProjection(mapFromHash(hash).projection));
   return [projection, setProjection];
 }
@@ -53,17 +51,19 @@ export function useCameraUrl(map: MapLibreMap | null): void {
 
   useHashChange((hash) => {
     if (!map) return;
-    const { center, zoom } = mapFromHash(hash);
-    if (center || zoom !== null) map.jumpTo({ ...(center && { center }), ...(zoom !== null && { zoom }) });
+    const { lng, lat } = map.getCenter();
+    const move = cameraEdit(hash, { center: [lng, lat], zoom: map.getZoom() });
+    if (move) map.jumpTo(move);
   });
 }
 
 /**
  * `sel` names the selected polity and the year it is drawn at (`encodeSel`). While a link's selection
  * waits for the map, the hash keeps it as it is. Afterwards the hash follows the selection: a dropped
- * or cleared one removes the key.
+ * or cleared one removes the key. A hand-edited or pasted `sel` naming another polity goes to `link`,
+ * which makes it the pending selection; an invalid or removed one is put back from the selection.
  */
-export function useSelectionUrl(selected: { e: string; agg: boolean } | null, pending: boolean, t: number): void {
+export function useSelectionUrl(selected: { e: string; agg: boolean } | null, pending: boolean, t: number, link: (key: { e: string; agg: boolean }) => void): void {
   const e = selected?.e ?? null;
   const agg = selected?.agg ?? false;
   const year = Math.floor(t);
@@ -71,4 +71,10 @@ export function useSelectionUrl(selected: { e: string; agg: boolean } | null, pe
     if (pending) return;
     urlWriter.set(encodeSel(e === null ? null : { e, agg, year }));
   }, [e, agg, year, pending]);
+
+  useHashChange((hash) => {
+    const key = selFromHash(hash);
+    if (key && (key.e !== e || key.agg !== agg)) link({ e: key.e, agg: key.agg });
+    else if (!pending) urlWriter.set(encodeSel(e === null ? null : { e, agg, year }));
+  });
 }

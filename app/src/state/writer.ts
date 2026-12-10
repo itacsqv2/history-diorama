@@ -1,4 +1,4 @@
-import { hashWith } from './hash';
+import { hashValue, hashWith } from './hash';
 
 /** The URL is rewritten at most once in this many milliseconds (design 3.8). */
 export const URL_WRITE_INTERVAL_MS = 150;
@@ -13,6 +13,11 @@ export interface HashEnv {
 export interface HashWriter {
   /** Queues these keys (null removes one). They reach the URL with the next write. */
   set(values: Readonly<Record<string, string | null>>): void;
+  /**
+   * The reader edited the hash: queued keys that `hash` holds are dropped, so a write still on its way
+   * cannot undo the edit. Each part of the view reads the edit and queues its own value again if needed.
+   */
+  forget(hash: string): void;
 }
 
 /**
@@ -39,6 +44,24 @@ export function createHashWriter(env: HashEnv, interval = URL_WRITE_INTERVAL_MS)
       }
       Object.assign(pending, values);
     },
+    forget(hash) {
+      if (!pending) return;
+      for (const key of Object.keys(pending)) if (hashValue(hash, key) !== null) delete pending[key];
+    },
+  };
+}
+
+/**
+ * Calls `write` each time the value differs from the one before, starting from `initial`, the value
+ * the page opened with. Returning to `initial` is a change too, so it is written (review, important 1).
+ * A repeated value is not, so React running an effect twice in development writes nothing.
+ */
+export function changesOnly<T>(initial: T, write: (value: T) => void): (value: T) => void {
+  let last = initial;
+  return (value) => {
+    if (Object.is(value, last)) return;
+    last = value;
+    write(value);
   };
 }
 
@@ -48,3 +71,8 @@ export const urlWriter: HashWriter = createHashWriter({
   write: (hash) => window.history.replaceState(window.history.state, '', hash),
   setTimer: (run, ms) => window.setTimeout(run, ms),
 });
+
+// Registered when the module loads, before any component's `hashchange` listener, so the queue is
+// cleared before the view reads the edit and queues its own values.
+// Unit tests import this module without a window.
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => urlWriter.forget(window.location.hash));
