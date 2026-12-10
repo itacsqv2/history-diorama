@@ -1,0 +1,336 @@
+import { describe, expect, it } from 'vitest';
+import type { LayerSpecification } from 'maplibre-gl';
+import { createPropertyExpression, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import type { EventQuery, MarkerOut, Reply } from '../data/protocol';
+import { STANDINS } from '../data/standins';
+import {
+  cameraQuery,
+  drawnKey,
+  EVENT_LAYER_ORDER,
+  EVENT_LAYERS,
+  EVENT_SOURCE,
+  EventLayer,
+  eventLayers,
+  eventSource,
+  haloRadius,
+  HORIZON_DEG,
+  markerFeatures,
+  readCamera,
+  type EventMap,
+} from './events';
+import { coveredByLabelFont, LABEL_FONT_FACES } from './fonts';
+import { baseStyle, EVENT_LABEL_FONT, LABEL_FONT } from './style';
+
+/**
+ * Event markers on the map (#56): replies become features, identical replies are not drawn again, the
+ * camera becomes a query, and the halo grows with the hidden count. Titles are read from the stand-in
+ * chunks (`app/e2e/fixtures/events/`, re-encoded from the committed Wikidata fixtures), never typed in.
+ */
+
+/** The title map of a stand-in event. */
+function titleOf(id: string): Record<string, string> {
+  for (const [path, doc] of Object.entries(STANDINS)) {
+    if (path === 'events/index.json') continue;
+    const hit = (doc as { records: { id: string; title: Record<string, string> }[] }).records.find((r) => r.id === id);
+    if (hit) return hit.title;
+  }
+  throw new Error(`no stand-in event ${id}`);
+}
+
+const ST_JOHNS = 'wd:Q2082#P571'; // English label "St. John's": an apostrophe (AC-25)
+const EN_ONLY = 'wd:Q4187393#P571'; // of the chain languages only an English label (AC-32)
+const MUL_ONLY = 'wd:Q103872#P571'; // no Italian or English label, only `mul`
+const SPAIN = 'wd:Q29#P571';
+
+const marker = (id: string, extra: Partial<MarkerOut> = {}): MarkerOut => ({
+  id,
+  lon: 10,
+  lat: 45,
+  hidden: 0,
+  title: titleOf(id).en ?? null,
+  titleLang: 'en',
+  fallback: false,
+  ...extra,
+});
+
+const QUERY: EventQuery = { t: 1500, span: 200, bbox: [-180, -85, 180, 85], zoom: 1, cap: null, lang: 'en' };
+const LOAD = { index: 'loaded', ready: true, failed: false, partial: false, neighboursSkipped: false, chunks: [] } as const;
+const reply = (seq: number, markers: MarkerOut[]): Reply => ({ type: 'reply', seq, query: QUERY, focus: { start: 1495, end: 1505 }, markers, load: LOAD });
+
+describe('markerFeatures (#56, design 3.10): what each marker draws', () => {
+  it('keeps the title raw: an apostrophe stays an apostrophe (AC-25)', () => {
+    const title = titleOf(ST_JOHNS).en;
+    expect(title).toContain("'");
+    const [f] = markerFeatures([marker(ST_JOHNS)]).features;
+    expect(f.properties.title).toBe(title);
+    expect(f.properties.marker).toBeUndefined();
+  });
+
+  it('adds the language marker after a fallback title: " EN" for English, " MUL" for mul', () => {
+    const en = marker(EN_ONLY, { title: titleOf(EN_ONLY).en, titleLang: 'en', fallback: true });
+    const mul = marker(MUL_ONLY, { title: titleOf(MUL_ONLY).mul, titleLang: 'mul', fallback: true });
+    const [a, b] = markerFeatures([en, mul]).features;
+    expect(a.properties).toMatchObject({ title: titleOf(EN_ONLY).en, marker: ' EN' });
+    expect(b.properties).toMatchObject({ title: titleOf(MUL_ONLY).mul, marker: ' MUL' });
+  });
+
+  it('draws a dot with no label for a null title, and never a QID', () => {
+    const fc = markerFeatures([marker(MUL_ONLY, { title: null, titleLang: null, fallback: false })]);
+    expect(fc.features).toHaveLength(1);
+    expect(fc.features[0].properties.title).toBeUndefined();
+    expect(JSON.stringify(fc.features[0].properties)).not.toMatch(/"title"|"marker"/);
+  });
+
+  it('draws no label when a character is outside the shipped label fonts (design 3.10, "Fonts")', () => {
+    const ja = titleOf(SPAIN).ja;
+    expect(coveredByLabelFont(ja)).toBe(false);
+    const [f] = markerFeatures([marker(SPAIN, { title: ja, titleLang: 'ja', fallback: true })]).features;
+    expect(f.properties.title).toBeUndefined();
+    // Greek, Cyrillic and Latin Extended titles are covered.
+    for (const lang of ['ru', 'fr', 'de']) expect(coveredByLabelFont(titleOf(SPAIN)[lang])).toBe(true);
+  });
+
+  it('carries position, hidden count and rank, in reply order', () => {
+    const fc = markerFeatures([marker(SPAIN, { lon: -3.5, lat: 40.2, hidden: 4 }), marker(ST_JOHNS)]);
+    expect(fc.features.map((f) => [f.geometry.coordinates, f.properties.hidden, f.properties.rank])).toEqual([
+      [[-3.5, 40.2], 4, 0],
+      [[10, 45], 0, 1],
+    ]);
+  });
+});
+
+describe('the event style (design 2, 3.7)', () => {
+  it('is a valid style on top of the base style, with no clustering', () => {
+    const style = baseStyle(LABEL_FONT_FACES);
+    style.sources[EVENT_SOURCE] = eventSource();
+    style.layers.push(...eventLayers());
+    expect(validateStyleMin(style)).toEqual([]);
+    expect(eventSource().cluster).toBe(false);
+    expect(eventLayers().map((l) => l.id)).toEqual(EVENT_LAYER_ORDER);
+  });
+
+  it('labels events in Inter 600 italic, with the same ranges as the upright polity names', () => {
+    const label = eventLayers().find((l) => l.id === EVENT_LAYERS.label) as Extract<LayerSpecification, { type: 'symbol' }>;
+    expect(label.layout?.['text-font']).toEqual([EVENT_LABEL_FONT]);
+    const italic = LABEL_FONT_FACES[EVENT_LABEL_FONT];
+    const upright = LABEL_FONT_FACES[LABEL_FONT];
+    expect(Array.isArray(italic) && Array.isArray(upright)).toBe(true);
+    if (!Array.isArray(italic) || !Array.isArray(upright)) return;
+    expect(italic.map((f) => f['unicode-range'])).toEqual(upright.map((f) => f['unicode-range']));
+    for (const f of italic) expect(f.url).toMatch(/inter-[a-z-]+-600-italic\.woff2/);
+    for (const f of upright) expect(f.url).toMatch(/inter-[a-z-]+-600-normal\.woff2/);
+  });
+
+  it('grows the halo with the hidden count, from 7 px up to 15 px (PRD-EVT-04)', () => {
+    const parsed = createPropertyExpression(haloRadius(), 'paint.circle-radius', latest.paint_circle['circle-radius'] as never);
+    if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
+    const radius = (hidden: number) => parsed.value.evaluate({ zoom: 2 }, { type: 'Point', properties: { hidden } } as never) as number;
+    expect(radius(0)).toBe(7);
+    expect(radius(1)).toBeGreaterThan(radius(0));
+    expect(radius(10)).toBeGreaterThan(radius(1));
+    expect(radius(100)).toBeGreaterThan(radius(10));
+    expect(radius(1e6)).toBe(15);
+    // The dot is 4.2 px with a 1.5 px stroke, so any halo is wider than its dot.
+    expect(radius(1)).toBeGreaterThan(4.2 + 1.5);
+    const halo = eventLayers().find((l) => l.id === EVENT_LAYERS.halo);
+    expect(halo && 'filter' in halo ? halo.filter : null).toEqual(['>', ['get', 'hidden'], 0]);
+  });
+});
+
+describe('cameraQuery (#56): the camera becomes a query', () => {
+  const center = { lng: 20, lat: 30 };
+
+  it('on the flat map, sends the bounds and no cap', () => {
+    const q = cameraQuery({ projection: 'mercator', bounds: [-30, 20, 50, 60], center, zoom: 3.2 }, 1500, 200, 'it');
+    expect(q).toEqual({ t: 1500, span: 200, bbox: [-30, 20, 50, 60], zoom: 3.2, cap: null, lang: 'it' });
+  });
+
+  it('on the globe, sends the hemisphere facing the camera as the cap', () => {
+    const q = cameraQuery({ projection: 'globe', bounds: [-70, -40, 110, 80], center, zoom: 1.4, poles: { north: false, south: false } }, 1500, 200, 'en');
+    expect(q.cap).toEqual({ lon: 20, lat: 30, radius: HORIZON_DEG });
+    expect(q.bbox).toEqual([-70, -40, 110, 80]);
+  });
+
+  it('on the globe, widens the bbox to every longitude and to ±90° when a pole is on screen', () => {
+    const north = cameraQuery({ projection: 'globe', bounds: [-70, 10, 110, 84], center, zoom: 1.4, poles: { north: true, south: false } }, 1500, 200, 'en');
+    expect(north.bbox).toEqual([-180, 10, 180, 90]);
+    const south = cameraQuery({ projection: 'globe', bounds: [-70, -84, 110, 10], center: { lng: 20, lat: -60 }, zoom: 1.4, poles: { north: false, south: true } }, 1500, 200, 'en');
+    expect(south.bbox).toEqual([-180, -90, 180, 10]);
+  });
+
+  it('keeps latitudes within ±90 and the zoom at 0 or more', () => {
+    const q = cameraQuery({ projection: 'mercator', bounds: [-200, -95, 200, 95], center, zoom: -0.5 }, 1500, 200, 'en');
+    expect(q.bbox).toEqual([-200, -90, 200, 90]);
+    expect(q.zoom).toBe(0);
+  });
+});
+
+/** A map with only what `EventLayer` uses. `layers` is the style's layer order. */
+function fakeMap(
+  opts: { projection?: 'globe' | 'mercator'; center?: { lng: number; lat: number }; edge?: { lng: number; lat: number }; project?: (ll: [number, number]) => { x: number; y: number } } = {},
+) {
+  const layers: string[] = ['sea', 'polity-fill@1500'];
+  /** Polity label layers drawn at opacity 1 (the shown archive). */
+  const shownLabels: string[] = [];
+  const sources = new Map<string, { data: unknown[] }>();
+  const listeners = new Map<string, Set<() => void>>();
+  const onceIdle: (() => void)[] = [];
+  const moves: string[] = [];
+  const map: EventMap = {
+    addSource: (id) => void sources.set(id, { data: [] }),
+    getSource: (id) => {
+      const s = sources.get(id);
+      return s && { setData: (d: unknown) => s.data.push(d) };
+    },
+    removeSource: (id) => void sources.delete(id),
+    addLayer: (l) => void layers.push(l.id),
+    getLayer: (id) => (layers.includes(id) ? { id } : undefined),
+    removeLayer: (id) => void layers.splice(layers.indexOf(id), 1),
+    moveLayer: (id, before) => {
+      moves.push(id);
+      layers.splice(layers.indexOf(id), 1);
+      layers.splice(before ? layers.indexOf(before) : layers.length, 0, id);
+    },
+    getLayersOrder: () => [...layers],
+    on: (type, fn) => void (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(fn),
+    off: (type, fn) => void listeners.get(type)?.delete(fn),
+    once: (type, fn) => void (type === 'idle' && onceIdle.push(fn)),
+    getBounds: () => ({ getWest: () => -30, getSouth: () => 20, getEast: () => 50, getNorth: () => 60 }),
+    getCenter: () => opts.center ?? { lng: 20, lat: 30 },
+    getZoom: () => 3.2,
+    getProjection: () => ({ type: opts.projection ?? 'mercator' }),
+    project: opts.project ?? (() => ({ x: -1, y: -1 })),
+    unproject: () => opts.edge ?? { lng: 20, lat: -60 },
+    getPaintProperty: (id) => (shownLabels.includes(id) ? 1 : 0),
+    getCanvas: () => ({ clientWidth: 800, clientHeight: 600 }),
+  };
+  const fire = (type: string) => listeners.get(type)?.forEach((fn) => fn());
+  const draws = () => sources.get(EVENT_SOURCE)?.data ?? [];
+  return { map, layers, moves, fire, draws, listeners, shownLabels };
+}
+
+function harness(projection: 'globe' | 'mercator' = 'mercator') {
+  const fake = fakeMap({ projection });
+  const queries: EventQuery[] = [];
+  const client = { query: (q: EventQuery) => queries.push(q) };
+  let inputs = { t: 1500, span: 200, lang: 'en' as 'en' | 'it' };
+  let pendingThrottle: (() => void) | null = null;
+  let pendingFrame: (() => void) | null = null;
+  const layer = new EventLayer(fake.map, client, () => inputs, {
+    throttle: (apply) => ({ push: () => void (pendingThrottle = apply), cancel: () => void (pendingThrottle = null) }),
+    frame: (fn) => {
+      pendingFrame = fn;
+      return () => void (pendingFrame = null);
+    },
+  });
+  return {
+    ...fake,
+    layer,
+    queries,
+    set: (i: Partial<typeof inputs>) => void (inputs = { ...inputs, ...i }),
+    flushThrottle: () => pendingThrottle?.(),
+    flushFrame: () => pendingFrame?.(),
+  };
+}
+
+describe('EventLayer (#56): the source, the layers and the queries', () => {
+  it('adds the source and its layers last, the title under the halo, and sends the first query at once', () => {
+    const h = harness();
+    expect(h.layers.slice(-3)).toEqual([EVENT_LAYERS.label, EVENT_LAYERS.halo, EVENT_LAYERS.dot]);
+    expect(h.queries).toEqual([{ t: 1500, span: 200, bbox: [-30, 20, 50, 60], zoom: 3.2, cap: null, lang: 'en' }]);
+  });
+
+  it('hands MapLibre the markers only when the drawn list changes', () => {
+    const h = harness();
+    const a = [marker(SPAIN, { hidden: 2 }), marker(ST_JOHNS)];
+    h.layer.apply(reply(1, a));
+    expect(h.draws()).toHaveLength(1);
+    // The same markers again, as most one-year scrub steps give: nothing is drawn.
+    h.layer.apply(reply(2, a.map((m) => ({ ...m }))));
+    expect(h.draws()).toHaveLength(1);
+    // A load settled under the same seq and a hidden count changed.
+    h.layer.apply(reply(2, [marker(SPAIN, { hidden: 3 }), marker(ST_JOHNS)]));
+    expect(h.draws()).toHaveLength(2);
+    // A language switch that changes a title draws again.
+    h.layer.apply(reply(3, [marker(SPAIN, { hidden: 3, title: titleOf(SPAIN).it, titleLang: 'it' }), marker(ST_JOHNS)]));
+    expect(h.draws()).toHaveLength(3);
+    expect(h.layer.draws).toBe(3);
+    expect(h.layer.last?.seq).toBe(3);
+  });
+
+  it('keys a fallback by the language shown, so a switch from EN to MUL draws again', () => {
+    const title = titleOf(MUL_ONLY).mul;
+    expect(drawnKey([marker(MUL_ONLY, { title, titleLang: 'mul', fallback: true })])).not.toBe(
+      drawnKey([marker(MUL_ONLY, { title, titleLang: 'en', fallback: true })]),
+    );
+  });
+
+  it('sends one query per frame while the camera moves', () => {
+    const h = harness();
+    h.fire('move');
+    h.fire('move');
+    h.fire('move');
+    expect(h.queries).toHaveLength(1);
+    h.flushFrame();
+    expect(h.queries).toHaveLength(2);
+  });
+
+  it('sends date and window changes through the throttle, with the latest values', () => {
+    const h = harness();
+    h.layer.timeChanged();
+    h.set({ t: 1550, span: 20 });
+    h.layer.timeChanged();
+    expect(h.queries).toHaveLength(1);
+    h.flushThrottle();
+    expect(h.queries.at(-1)).toMatchObject({ t: 1550, span: 20 });
+  });
+
+  it('keeps halo and dot last and the titles directly under the shown polity names, moving only when needed', () => {
+    const h = harness();
+    h.moves.length = 0;
+    h.fire('styledata');
+    expect(h.moves).toEqual([]);
+    // The crossing adds an archive on top: its labels are shown, the event titles go under them.
+    h.map.addLayer({ id: 'polity-label@1000', type: 'symbol', source: 'polity-labels@1000' });
+    h.shownLabels.push('polity-label@1000');
+    h.fire('styledata');
+    expect(h.layers.slice(-4)).toEqual([EVENT_LAYERS.label, 'polity-label@1000', EVENT_LAYERS.halo, EVENT_LAYERS.dot]);
+    // A hidden archive's labels added under the shown ones end up under the event titles.
+    h.layers.splice(h.layers.indexOf('polity-label@1000'), 0, 'polity-label@1500');
+    h.moves.length = 0;
+    h.fire('styledata');
+    expect(h.layers.slice(-5)).toEqual(['polity-label@1500', EVENT_LAYERS.label, 'polity-label@1000', EVENT_LAYERS.halo, EVENT_LAYERS.dot]);
+    expect(h.moves).toEqual([EVENT_LAYERS.label]);
+    h.moves.length = 0;
+    h.fire('styledata');
+    expect(h.moves).toEqual([]);
+  });
+
+  it('removes its layers and source, and stops listening, on dispose', () => {
+    const h = harness();
+    h.layer.dispose();
+    expect(h.layers).toEqual(['sea', 'polity-fill@1500']);
+    expect(h.draws()).toEqual([]);
+    expect([...h.listeners.values()].every((s) => s.size === 0)).toBe(true);
+    h.layer.apply(reply(9, [marker(SPAIN)]));
+    expect(h.draws()).toEqual([]);
+  });
+});
+
+describe('readCamera (#56): the poles on the globe', () => {
+  it('takes the cap radius from the edge of the visible disc, at most 90°', () => {
+    // The disc edge 60° from the centre (20° E, 30° N): straight south along the meridian.
+    const near = readCamera(fakeMap({ projection: 'globe', center: { lng: 20, lat: 30 }, edge: { lng: 20, lat: -30 } }).map);
+    expect(near.horizon).toBeCloseTo(60, 9);
+    expect(cameraQuery(near, 1500, 200, 'en').cap?.radius).toBeCloseTo(60, 9);
+    const far = readCamera(fakeMap({ projection: 'globe', center: { lng: 20, lat: 30 }, edge: { lng: -160, lat: 30 } }).map);
+    expect(far.horizon).toBe(HORIZON_DEG);
+  });
+
+  it('reports a pole only when it is on screen and on the near side', () => {
+    const onScreen = () => ({ x: 400, y: 10 });
+    expect(readCamera(fakeMap({ projection: 'globe', center: { lng: 20, lat: 30 }, project: onScreen }).map).poles).toEqual({ north: true, south: false });
+    expect(readCamera(fakeMap({ projection: 'globe', center: { lng: 20, lat: 30 } }).map).poles).toEqual({ north: false, south: false });
+    expect(readCamera(fakeMap({ projection: 'mercator', project: onScreen }).map).poles).toBeUndefined();
+  });
+});

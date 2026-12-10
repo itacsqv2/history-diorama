@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { join } from 'node:path';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { jump, mapIdle, politiesAt, setDate } from './map-helpers';
 
 /**
@@ -24,6 +25,12 @@ import { jump, mapIdle, politiesAt, setDate } from './map-helpers';
  * Each budget measurement runs 3 times, each on a fresh page load with no warm-up step, so every run
  * starts cold. The result is the median of the runs' p50s and the worst of their p95s, so one noisy run
  * on a laptop decides nothing.
+ *
+ * Event markers (#56): in full mode every border run also checks that the map drew event markers, so a
+ * build without events cannot pass as proof that the budgets hold with markers on. The fixture build has
+ * no events until #53, so the fixture regression runs are unchanged. "Event markers while scrubbing"
+ * records the marker timings, with the stand-in chunks routed in on fixtures; design 3.9 sets no marker
+ * budget, so nothing there is enforced.
  */
 
 const FULL = process.env.DIORAMA_DATA === 'full';
@@ -115,6 +122,29 @@ const runs = () => (mode === 'record' ? 1 : 3);
 type PerfSamples = { filterSamples: number[]; crossSamples: number[]; swapIdleSamples: number[] };
 const perf = (page: Page) => page.evaluate(() => (window as unknown as { __mapPerf: PerfSamples }).__mapPerf);
 
+type EventsPerf = { queryToDrawn: number[]; drawnToIdle: number[] };
+const eventsPerf = (page: Page) => page.evaluate(() => (window as unknown as { __eventsPerf: EventsPerf }).__eventsPerf);
+
+/** In full mode, fails when the map drew no event marker: the budgets must hold with markers on (#56). */
+async function markersDrawn(page: Page): Promise<void> {
+  if (!FULL) return;
+  const n = await page.evaluate(() => (window as unknown as { __events?: { markers: unknown[] } }).__events?.markers.length ?? 0);
+  expect(n, 'full mode: the map must draw event markers during a budget run').toBeGreaterThan(0);
+}
+
+/** Serves the stand-in event chunks of `app/e2e/fixtures/events/` at `/data/events/` (fixtures only, until #53). */
+async function serveStandins(context: BrowserContext): Promise<void> {
+  const dir = join(import.meta.dirname, 'fixtures', 'events');
+  await context.route('**/data/events/**', async (route) => {
+    const name = new URL(route.request().url()).pathname.replace(/^\/data\/events\//, '');
+    try {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: readFileSync(join(dir, name), 'utf8') });
+    } catch {
+      await route.fulfill({ status: 404, body: 'not found' });
+    }
+  });
+}
+
 async function open(page: Page, hash: string): Promise<void> {
   await page.goto('about:blank'); // a hash change alone does not reload the app
   await page.goto(`/#${hash}&lang=en`);
@@ -147,6 +177,7 @@ async function scrubRun(page: Page, from: number, to: number): Promise<number[]>
     if (years.includes(y)) await politiesAt(page, y);
   }
   await politiesAt(page, to);
+  await markersDrawn(page);
   return (await perf(page)).filterSamples.slice(n0);
 }
 
@@ -168,6 +199,7 @@ async function crossingRun(page: Page, boundary: number): Promise<number[]> {
   const idle = p.swapIdleSamples.slice(n0);
   expect(cross.length).toBe(30);
   expect(idle.length).toBe(30);
+  await markersDrawn(page);
   return cross.map((c, i) => c + idle[i]);
 }
 
@@ -237,6 +269,7 @@ async function dragRun(page: Page, from: number): Promise<{ final: number; ms: n
   const already = [...idles].reverse().find((i) => i.at < released);
   const ms = settled ? settled.at - released : already && already.layer === `polity-fill@${era.start}` && already.filter === want ? 0 : NaN;
   expect(Number.isNaN(ms), `an idle frame drew the borders of ${final}`).toBe(false);
+  await markersDrawn(page);
   return { final, ms: Math.round(ms) };
 }
 
@@ -311,6 +344,18 @@ test.describe('border budgets (design 3.9)', () => {
       if (mode === 'budget') expect(ms, `drag from ${from}: under ${DRAG_BUDGET_MS} ms`).toBeLessThan(DRAG_BUDGET_MS);
       if (mode === 'regression') checkRegression(`drag ${from}`, ms);
     }
+  });
+});
+
+test.describe('event markers, recorded (#56)', () => {
+  test('event markers while scrubbing 1400-1600: query to drawn, drawn to idle', async ({ page, context }) => {
+    if (!FULL) await serveStandins(context);
+    // `scrubRun` loads the page afresh, so the samples below are this run's only.
+    await scrubRun(page, 1400, 1600);
+    const { queryToDrawn, drawnToIdle } = await eventsPerf(page);
+    expect(queryToDrawn.length, 'the scrub drew event markers').toBeGreaterThan(0);
+    report('event markers ms, scrub 1400-1600: query -> drawn', quantiles(queryToDrawn));
+    report('event markers ms, scrub 1400-1600: drawn -> idle', quantiles(drawnToIdle));
   });
 });
 
