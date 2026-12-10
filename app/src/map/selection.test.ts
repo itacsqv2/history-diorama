@@ -411,8 +411,8 @@ describe('the selection stays in view of the panel (#65, design 3.6 "Selection")
     expect(coveredBelow({ left: 0, top: 0, right: 888, bottom: 650 }, { left: 904, top: 72, right: 1264, bottom: 636 })).toBe(0);
     // Desktop: the collapsed panel is a handle over the map's top right corner.
     expect(coveredBelow({ left: 0, top: 0, right: 1440, bottom: 720 }, { left: 1290, top: 72, right: 1424, bottom: 116 })).toBe(0);
-    // A collapsed sheet below the map, its handle only.
-    expect(coveredBelow(canvas, { left: 8, top: 689, right: 404, bottom: 733 })).toBe(0);
+    // The collapsed sheet: its 52 px handle lies inside the map, just above the timeline (styles.css).
+    expect(coveredBelow(canvas, { left: 8, top: 631, right: 404, bottom: 683 })).toBe(58);
   });
 
   it('does not move the camera for a point already clear of the panel', () => {
@@ -437,6 +437,8 @@ describe('the selection stays in view of the panel (#65, design 3.6 "Selection")
 
   it('selects at the centre of the clear map with the keyboard', () => {
     expect(clearCentre(412, 689, 358)).toEqual([206, 165.5]);
+    // Sheet collapsed: just above the middle, clear of its handle.
+    expect(clearCentre(412, 689, 58)).toEqual([206, 315.5]);
     expect(clearCentre(888, 650, 0)).toEqual([444, 325]);
   });
 });

@@ -109,12 +109,11 @@ for (const lang of ['en', 'it'] as const) {
       // panel leaves clear (#65): on the phone, the middle of the map above the bottom sheet.
       await page.getByTestId('panel-toggle').click();
       await jump(page, [9.1388, 45.0565], ITALY.zoom); // the Duchy of Milan label point
-      const covered = await page.evaluate(() => {
-        const canvas = (window.__map as unknown as { getCanvas(): HTMLCanvasElement }).getCanvas().getBoundingClientRect();
-        const panel = document.querySelector('[data-testid="panel"]')!.getBoundingClientRect();
-        return panel.width >= canvas.width / 2 ? Math.max(0, canvas.bottom - panel.top) : 0;
-      });
-      if (covered > 0) {
+      if (info.project.name === 'mobile') {
+        const covered = await page.evaluate(() => {
+          const canvas = (window.__map as unknown as { getCanvas(): HTMLCanvasElement }).getCanvas().getBoundingClientRect();
+          return canvas.bottom - document.querySelector('[data-testid="panel"]')!.getBoundingClientRect().top;
+        });
         await page.evaluate((dy) => (window.__map as unknown as { panBy(o: [number, number], a: { duration: number }): void }).panBy([0, dy], { duration: 0 }), covered / 2);
         await mapIdle(page);
       }
