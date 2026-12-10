@@ -1,0 +1,396 @@
+import { describe, expect, it } from 'vitest';
+import { createPropertyExpression, latest } from '@maplibre/maplibre-gl-style-spec';
+import {
+  astronomical,
+  borderKind,
+  detailFrom,
+  emphasise,
+  applyOutline,
+  AGG_HIT_PX,
+  NO_MAX_ZOOM,
+  type OutlineMap,
+  isSelected,
+  outline,
+  parseLabelRows,
+  parseRowKey,
+  pickPolity,
+  eraStartOf,
+  REDIRECTS,
+  restoreSelection,
+  showsTarget,
+  type Shown,
+  rowAt,
+  SELECTED_COLOUR,
+  shapeYears,
+  shownArchive,
+  type ShownMap,
+} from './selection';
+import { AGG_MAX_ZOOM, AGG_OPACITY, labelFilter, polityLayers, timeFilter, timeFilterYear } from './style';
+
+/** Issue #13: selecting a polity. Rows are real fixture rows (`app/public/data/polities/*.labels.json`). */
+
+describe('years of a shape (historical notation, INV-2)', () => {
+  it('converts Cliopatria years to astronomical years as the pipeline does (pipeline/polities/years.py)', () => {
+    expect(astronomical(-100)).toBe(-99);
+    expect(astronomical(-1)).toBe(0); // 1 BCE
+    expect(astronomical(0)).toBe(0); // a ToYear of 0 is 1 BCE (design 3.6)
+    expect(astronomical(1500)).toBe(1500);
+  });
+
+  it('reads the source years from the row key, even when the name contains "|"', () => {
+    expect(parseRowKey('Duchy of Milan|1497|1501')).toEqual({ from: 1497, to: 1501 });
+    expect(parseRowKey('Roman Empire|-14|0')).toEqual({ from: -14, to: 0 });
+    expect(parseRowKey('A|B|-500|-450')).toEqual({ from: -500, to: -450 });
+  });
+
+  it('rejects keys that are not a Cliopatria row: no years, FromYear 0, ToYear before FromYear', () => {
+    for (const bad of [undefined, 12, '', 'Milan', 'Milan|1497', 'Milan|x|1501', 'Milan|0|5', 'Milan|1501|1497', 'Milan|1.5|1501']) {
+      expect(parseRowKey(bad), String(bad)).toBeNull();
+    }
+  });
+
+  it("gives the source row's years, not the era-clipped f/t of the tile (Duchy of Milan in the 1500 archive)", () => {
+    // In the 1500-1800 archive this row reads f 1500, t 1502: the era boundary cut it (design 3.6).
+    expect(shapeYears(1500, 1502, 'Duchy of Milan|1497|1501')).toEqual({ start: 1497, last: 1501 });
+    expect(shapeYears(1497, 1500, 'Duchy of Milan|1497|1501')).toEqual({ start: 1497, last: 1501 });
+  });
+
+  it('keeps the year-0 edge: Roman Empire -14..0 is 14 BCE to 1 BCE', () => {
+    expect(shapeYears(-13, 0, 'Roman Empire|-14|0')).toEqual({ start: -13, last: 0 });
+  });
+
+  it("falls back to the tile's own [f, t) when the key is unreadable or does not contain it", () => {
+    expect(shapeYears(1500, 1502, 'garbled')).toEqual({ start: 1500, last: 1501 });
+    expect(shapeYears(1500, 1502, 'Other|1400|1450')).toEqual({ start: 1500, last: 1501 });
+  });
+
+});
+
+const LABELS = {
+  type: 'FeatureCollection',
+  features: [
+    // An entity with an aggregate row and a member row at the same years (wd:Q12548).
+    { properties: { a: 379377, agg: 1, c: 6, e: 'wd:Q12548', f: 1497, id: 'geo:10d7c1d44d8bcbb3', n: '(Holy Roman Empire)', n_it: 'Sacro Romano Impero', t: 1500 } },
+    { properties: { a: 343575, agg: 0, c: 6, e: 'wd:Q12548', f: 1497, id: 'geo:1af6ef38eb14bfd6', n: 'Holy Roman Empire Minor States', n_it: 'Sacro Romano Impero', t: 1500 } },
+    { properties: { a: 33695, agg: 0, c: 2, e: 'wd:Q153529', f: 1497, id: 'geo:11e481d4b5e5f4ae', n: 'Duchy of Milan', n_it: 'Ducato di Milano', t: 1500 } },
+    { properties: { a: 35203, agg: 0, c: 2, e: 'wd:Q153529', f: 1492, id: 'geo:a242c2c20518fc6c', n: 'Duchy of Milan', n_it: 'Ducato di Milano', t: 1497 } },
+    { properties: { a: 337523, agg: 0, c: 4, e: 'wd:Q16056854', f: 1492, id: 'geo:d4e1ee7bdb08f620', n: 'Kingdom of Hungary', t: 1500 } },
+    { properties: { e: 'wd:Q1', n: 'no id' } },
+    null,
+  ],
+};
+
+describe('the row a selection follows to at each year', () => {
+  const rows = parseLabelRows(LABELS);
+
+  it('reads label points and skips incomplete features', () => {
+    expect(rows.map((r) => r.id)).toEqual(['geo:10d7c1d44d8bcbb3', 'geo:1af6ef38eb14bfd6', 'geo:11e481d4b5e5f4ae', 'geo:a242c2c20518fc6c', 'geo:d4e1ee7bdb08f620']);
+    expect(rows[4]).toEqual({ id: 'geo:d4e1ee7bdb08f620', e: 'wd:Q16056854', n: 'Kingdom of Hungary', nIt: undefined, f: 1492, t: 1500, agg: false, a: 337523 });
+    expect(parseLabelRows(null)).toEqual([]);
+    expect(parseLabelRows({ features: 'x' })).toEqual([]);
+  });
+
+  it('follows the entity to its row valid in the year, half-open [f, t)', () => {
+    expect(rowAt(rows, 'wd:Q153529', false, 1495)?.id).toBe('geo:a242c2c20518fc6c');
+    expect(rowAt(rows, 'wd:Q153529', false, 1497)?.id).toBe('geo:11e481d4b5e5f4ae');
+    expect(rowAt(rows, 'wd:Q153529', false, 1499)?.id).toBe('geo:11e481d4b5e5f4ae');
+  });
+
+  it('finds nothing when the entity has no row in the year, so the selection is cleared', () => {
+    expect(rowAt(rows, 'wd:Q153529', false, 1500)).toBeNull();
+    expect(rowAt(rows, 'wd:Q153529', false, 1491)).toBeNull();
+    expect(rowAt(rows, 'wd:Q999', false, 1498)).toBeNull();
+  });
+
+  it('keeps an aggregate and the member row of the same entity apart (D1)', () => {
+    expect(rowAt(rows, 'wd:Q12548', true, 1498)?.n).toBe('(Holy Roman Empire)');
+    expect(rowAt(rows, 'wd:Q12548', false, 1498)?.n).toBe('Holy Roman Empire Minor States');
+  });
+
+  it('prefers the current row, else the largest, when several are valid', () => {
+    const twins = [...rows, { ...rows[2], id: 'geo:other', a: 99_999 }];
+    expect(rowAt(twins, 'wd:Q153529', false, 1498)?.id).toBe('geo:other');
+    expect(rowAt(twins, 'wd:Q153529', false, 1498, 'geo:11e481d4b5e5f4ae')?.id).toBe('geo:11e481d4b5e5f4ae');
+  });
+});
+
+describe('the detail of a clicked shape', () => {
+  const tile = { id: 'geo:11e481d4b5e5f4ae', e: 'wd:Q153529', n: 'Duchy of Milan', f: 1500, t: 1502, agg: 0, status: 'approximate', ds: 'cliopatria', v: 'v0.2.2', rk: 'Duchy of Milan|1497|1501', c: 2 };
+
+  it('takes every field from the tile, the Italian name from the label point, and the years from the row key', () => {
+    expect(detailFrom(tile, 'Ducato di Milano')).toEqual({
+      id: 'geo:11e481d4b5e5f4ae',
+      e: 'wd:Q153529',
+      agg: false,
+      name: { n: 'Duchy of Milan', nIt: 'Ducato di Milano' },
+      years: { start: 1497, last: 1501 },
+      status: 'approximate',
+      ds: 'cliopatria',
+      v: 'v0.2.2',
+    });
+    expect(detailFrom({ ...tile, agg: 1 }, undefined)?.agg).toBe(true);
+  });
+
+  it('refuses a feature without a field the panel shows, rather than invent it', () => {
+    for (const key of ['id', 'e', 'n', 'f', 't', 'status', 'ds', 'v']) {
+      const rest: Record<string, unknown> = { ...tile };
+      delete rest[key];
+      expect(detailFrom(rest, undefined), key).toBeNull();
+    }
+  });
+
+  it('prefers the fill under the pointer; the aggregate outline wins only with no fill there, or on a second click (D1)', () => {
+    const agg = { properties: { e: 'wd:Q12548', agg: 1, n: '(Holy Roman Empire)' } };
+    const fill = { properties: { e: 'wd:Q153529', agg: 0, n: 'Duchy of Milan' } };
+    expect(pickPolity([agg], [fill], null)).toBe(fill.properties);
+    expect(pickPolity([agg], [], null)).toBe(agg.properties);
+    expect(pickPolity([], [fill], null)).toBe(fill.properties);
+    expect(pickPolity([], [], null)).toBeNull();
+    // Milan is selected: clicking the outline again reaches the grouping.
+    expect(pickPolity([agg], [fill], { e: 'wd:Q153529', agg: false })).toBe(agg.properties);
+    // Another polity is selected, or the aggregate already is: the fill wins.
+    expect(pickPolity([agg], [fill], { e: 'wd:Q1', agg: false })).toBe(fill.properties);
+    expect(pickPolity([agg], [fill], { e: 'wd:Q12548', agg: true })).toBe(fill.properties);
+  });
+
+  it('gives a finger more room than a mouse to reach a dashed outline', () => {
+    expect(AGG_HIT_PX.mouse).toBe(4);
+    expect(AGG_HIT_PX.touch).toBe(12);
+  });
+});
+
+describe('the shown archive', () => {
+  it("reads the year from the polity layers' own time filter (style.ts)", () => {
+    expect(timeFilterYear(timeFilter(1500, 0))).toBe(1500);
+    expect(timeFilterYear(timeFilter(-13, 1))).toBe(-13);
+    expect(timeFilterYear(labelFilter(1500))).toBeNull();
+    expect(timeFilterYear(['all', ['<=', ['get', 't'], 1500]])).toBeNull();
+    expect(timeFilterYear(['all', ['<=', ['get', 'f'], 1500.5]])).toBeNull();
+    expect(timeFilterYear(undefined)).toBeNull();
+  });
+
+  function fakeMap(opacity: Record<string, number>, years: Record<string, number>): ShownMap {
+    return {
+      getLayersOrder: () => ['sea', 'land-unrecorded', ...Object.keys(opacity), 'lakes'],
+      getPaintProperty: (id, name) => (name === 'fill-opacity' ? opacity[id] : undefined),
+      getFilter: (id) => timeFilter(years[id], 0),
+    };
+  }
+
+  it('is the archive at opacity 1, never a hidden one, Retry generations included', () => {
+    const map = fakeMap({ 'polity-fill@1000': 0, 'polity-fill@1500~1': 1 }, { 'polity-fill@1000': 1497, 'polity-fill@1500~1': 1500 });
+    expect(shownArchive(map)).toEqual({
+      suffix: '@1500~1',
+      year: 1500,
+      source: 'polities@1500~1',
+      labels: 'polity-labels@1500~1',
+      fill: 'polity-fill@1500~1',
+      line: 'polity-line@1500~1',
+      agg: 'polity-agg@1500~1',
+    });
+    expect(shownArchive(fakeMap({ 'polity-fill@1000': 0 }, { 'polity-fill@1000': 1497 }))).toBeNull();
+  });
+});
+
+describe('the outline (design 3.6, "Selection")', () => {
+  const props = (e: string, agg: 0 | 1) => ({ type: 'Polygon', properties: { e, agg } }) as never;
+
+  function evaluate(kind: 'line' | 'agg', prop: 'line-color' | 'line-width', key: { e: string; agg: boolean } | null, e: string, agg: 0 | 1, zoom = 4) {
+    const o = outline(kind, key);
+    const value = prop === 'line-color' ? o.color : o.width;
+    const parsed = createPropertyExpression(value, `paint.${prop}`, latest.paint_line[prop] as never);
+    if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
+    return parsed.value.evaluate({ zoom }, props(e, agg)) as unknown;
+  }
+
+  it('draws the selected entity in ink and wider, on both border layers, and leaves the others as they were', () => {
+    const milan = { e: 'wd:Q153529', agg: false };
+    const colour = (v: unknown) => (v as { toString(): string }).toString();
+    const selected = colour(evaluate('line', 'line-color', milan, 'wd:Q153529', 0));
+    const other = colour(evaluate('line', 'line-color', milan, 'wd:Q6', 0));
+    expect(selected).not.toBe(other);
+    expect(other).toBe(colour(evaluate('line', 'line-color', null, 'wd:Q6', 0)));
+    for (const zoom of [1, 4, 7]) {
+      expect(evaluate('line', 'line-width', milan, 'wd:Q153529', 0, zoom) as number).toBeGreaterThan((evaluate('line', 'line-width', milan, 'wd:Q6', 0, zoom) as number) + 1);
+      expect(evaluate('line', 'line-width', milan, 'wd:Q6', 0, zoom)).toBe(evaluate('line', 'line-width', null, 'wd:Q6', 0, zoom));
+    }
+    const hre = { e: 'wd:Q12548', agg: true };
+    expect(evaluate('agg', 'line-width', hre, 'wd:Q12548', 1) as number).toBeGreaterThan(evaluate('agg', 'line-width', hre, 'wd:Q12548', 0) as number);
+  });
+
+  it('tells an aggregate from the member row of the same entity (D1)', () => {
+    const hre = { e: 'wd:Q12548', agg: true };
+    expect(evaluate('line', 'line-width', hre, 'wd:Q12548', 0)).toBe(evaluate('line', 'line-width', null, 'wd:Q12548', 0));
+  });
+
+  it("restores the style's own paint when nothing is selected", () => {
+    const line = polityLayers({ tiles: '', labels: '', layer: '' }, 0, 'en').above[0] as { paint: Record<string, unknown> };
+    const o = outline('line', null);
+    expect(o.color).toEqual(line.paint['line-color']);
+    expect(o.width).toEqual(line.paint['line-width']);
+  });
+
+  it('uses no year: the border layers already filter to the date, so the outline follows the entity through time', () => {
+    const o = outline('line', { e: 'wd:Q153529', agg: false });
+    expect(JSON.stringify([o.color, o.width])).not.toMatch(/"get","[ft]"/);
+    expect(JSON.stringify(o.color)).toContain(SELECTED_COLOUR);
+  });
+
+  it('wraps only the outputs of a zoom curve, never the zoom input', () => {
+    const sel = isSelected('wd:Q1', false);
+    expect(emphasise(['interpolate', ['linear'], ['zoom'], 1, 0.6, 7, 1.6], sel, (v) => (v as number) * 2)).toEqual([
+      'interpolate', ['linear'], ['zoom'], 1, ['case', sel, 1.2, 0.6], 7, ['case', sel, 3.2, 1.6],
+    ]);
+    expect(emphasise(0.8, sel, () => 3)).toEqual(['case', sel, 3, 0.8]);
+  });
+
+  it('applies to the border layers of every archive and generation only', () => {
+    expect(borderKind('polity-line@1500')).toBe('line');
+    expect(borderKind('polity-agg@1500~2')).toBe('agg');
+    expect(borderKind('polity-fill@1500')).toBeNull();
+    expect(borderKind('polity-label@1500')).toBeNull();
+    expect(borderKind('polity-line')).toBeNull();
+  });
+
+  it('draws a selected aggregate at full opacity and at every zoom, and hides other aggregates above AGG_MAX_ZOOM as before', () => {
+    const hre = outline('agg', { e: 'wd:Q12548', agg: true });
+    expect(hre.maxzoom).toBe(NO_MAX_ZOOM);
+    const parsed = createPropertyExpression(hre.opacity, 'paint.line-opacity', latest.paint_line['line-opacity'] as never);
+    if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
+    const at = (e: string, zoom: number) => parsed.value.evaluate({ zoom }, props(e, 1)) as number;
+    expect(at('wd:Q12548', 3)).toBe(1);
+    expect(at('wd:Q12548', 8)).toBe(1);
+    expect(at('wd:Q155599', 3)).toBe(AGG_OPACITY);
+    expect(at('wd:Q155599', 8)).toBe(0);
+    // A member selection, or none, keeps the style's aggregate layer.
+    for (const key of [null, { e: 'wd:Q153529', agg: false }]) {
+      const o = outline('agg', key);
+      expect(o.opacity).toBe(AGG_OPACITY);
+      expect(o.maxzoom).toBe(AGG_MAX_ZOOM);
+    }
+  });
+});
+
+/** A map holding style layers with their paint, as the crossing adds them. */
+function fakeOutlineMap(ids: string[]) {
+  const base = polityLayers({ tiles: '', labels: '', layer: '' }, 1500, 'en', undefined, true);
+  const spec = (id: string) => [...base.below, ...base.above].find((l) => id.startsWith(`${l.id}@`)) as { paint?: Record<string, unknown>; maxzoom?: number };
+  const layers = new Map<string, { paint: Record<string, unknown>; maxzoom?: number }>();
+  const add = (id: string, opacity?: number) => {
+    const s = spec(id);
+    const paint = { ...s.paint };
+    if (opacity !== undefined) paint['line-opacity'] = opacity;
+    layers.set(id, { paint, maxzoom: s.maxzoom });
+  };
+  ids.forEach((id) => add(id));
+  let writes = 0;
+  const map: OutlineMap = {
+    getLayersOrder: () => [...layers.keys()],
+    getLayer: (id) => layers.get(id),
+    getPaintProperty: (id, name) => layers.get(id)?.paint[name],
+    setPaintProperty: (id, name, value) => {
+      writes++;
+      layers.get(id)!.paint[name] = value;
+    },
+    setLayerZoomRange: (id, _min, max) => {
+      writes++;
+      layers.get(id)!.maxzoom = max;
+    },
+  };
+  return { map, layers, add, remove: (id: string) => layers.delete(id), writes: () => writes };
+}
+
+describe('applying the outline to the map', () => {
+  const milan = { e: 'wd:Q153529', agg: false };
+
+  it('outlines a layer the crossing removed and added again under the same ID (review on #13)', () => {
+    const m = fakeOutlineMap(['polity-fill@1500', 'polity-line@1500', 'polity-agg@1500']);
+    applyOutline(m.map, milan);
+    expect(JSON.stringify(m.layers.get('polity-line@1500')!.paint['line-color'])).toContain('wd:Q153529');
+    // The date leaves the era: the archive is pruned. It comes back with the style's own paint.
+    m.remove('polity-line@1500');
+    m.add('polity-line@1500');
+    expect(JSON.stringify(m.layers.get('polity-line@1500')!.paint['line-color'])).not.toContain('wd:Q153529');
+    applyOutline(m.map, milan);
+    expect(JSON.stringify(m.layers.get('polity-line@1500')!.paint['line-color'])).toContain('wd:Q153529');
+  });
+
+  it('writes nothing when every layer is already right, so it can run on every style change', () => {
+    const m = fakeOutlineMap(['polity-line@1500', 'polity-agg@1500', 'polity-line@1000~1']);
+    applyOutline(m.map, null);
+    expect(m.writes()).toBe(0);
+    applyOutline(m.map, milan);
+    const after = m.writes();
+    expect(after).toBeGreaterThan(0);
+    applyOutline(m.map, milan);
+    expect(m.writes()).toBe(after);
+  });
+
+  it('leaves a hidden archive hidden: opacity 0 belongs to the crossing', () => {
+    const m = fakeOutlineMap([]);
+    m.add('polity-agg@1000', 0);
+    m.add('polity-agg@1500', AGG_OPACITY);
+    const hre = { e: 'wd:Q12548', agg: true };
+    applyOutline(m.map, hre);
+    expect(m.layers.get('polity-agg@1000')!.paint['line-opacity']).toBe(0);
+    expect(JSON.stringify(m.layers.get('polity-agg@1500')!.paint['line-opacity'])).toContain('wd:Q12548');
+    expect(m.layers.get('polity-agg@1500')!.maxzoom).toBe(NO_MAX_ZOOM);
+    applyOutline(m.map, null);
+    expect(m.layers.get('polity-agg@1500')!.paint['line-opacity']).toBe(AGG_OPACITY);
+    expect(m.layers.get('polity-agg@1500')!.maxzoom).toBe(AGG_MAX_ZOOM);
+  });
+});
+
+describe('a selection from a link (#15, design 3.3: entity plus year; AC-12, AC-21)', () => {
+  const rows = parseLabelRows(LABELS);
+
+  it('selects the entity row valid at the drawn year, an aggregate kept apart', () => {
+    expect(restoreSelection({ e: 'wd:Q153529', agg: false }, rows, 1498)).toMatchObject({ kind: 'found', e: 'wd:Q153529', row: { id: 'geo:11e481d4b5e5f4ae' } });
+    expect(restoreSelection({ e: 'wd:Q12548', agg: true }, rows, 1498)).toMatchObject({ kind: 'found', row: { n: '(Holy Roman Empire)' } });
+  });
+
+  it('follows a merged QID through the redirect map to its target', () => {
+    const redirects = { 'wd:Q1001': 'wd:Q1002', 'wd:Q1002': 'wd:Q153529' };
+    expect(restoreSelection({ e: 'wd:Q1001', agg: false }, rows, 1498, redirects)).toMatchObject({ kind: 'found', e: 'wd:Q153529' });
+  });
+
+  it('drops a selection it cannot resolve: unknown entity, broken or cyclic redirect', () => {
+    expect(restoreSelection({ e: 'wd:Q999', agg: false }, rows, 1498)).toEqual({ kind: 'unresolved' });
+    expect(restoreSelection({ e: 'wd:Q1001', agg: false }, rows, 1498, { 'wd:Q1001': 'wd:Q999' })).toEqual({ kind: 'unresolved' });
+    expect(restoreSelection({ e: 'wd:Q1001', agg: false }, rows, 1498, { 'wd:Q1001': 'wd:Q1002', 'wd:Q1002': 'wd:Q1001' })).toEqual({ kind: 'unresolved' });
+    // An ID of the right shape that the exact rule rejects (`isId`, checked here, not in the initial JS).
+    expect(restoreSelection({ e: 'wd:Q0', agg: false }, rows, 1498)).toEqual({ kind: 'unresolved' });
+    // A member row of the aggregate's entity is not the aggregate.
+    expect(restoreSelection({ e: 'wd:Q153529', agg: true }, rows, 1498)).toEqual({ kind: 'unresolved' });
+  });
+
+  it('names a known entity that has no shape at the drawn year', () => {
+    expect(restoreSelection({ e: 'wd:Q153529', agg: false }, rows, 1500)).toEqual({ kind: 'absent', name: { n: 'Duchy of Milan', nIt: 'Ducato di Milano' } });
+  });
+
+  it('has no redirect map until the pipeline publishes one', () => {
+    expect(REDIRECTS).toEqual({});
+  });
+});
+
+describe("a link's selection waits for the archive its date asks for (review on #68)", () => {
+  const shown = (suffix: string, year: number): Shown => ({ suffix, year, source: '', labels: '', fill: '', line: '', agg: '' });
+
+  it('reads the era start from an archive suffix, with or without a Retry generation', () => {
+    expect(eraStartOf('@1500')).toBe(1500);
+    expect(eraStartOf('@-3399~2')).toBe(-3399);
+    expect(eraStartOf('1500')).toBeNull();
+    expect(eraStartOf('@x')).toBeNull();
+  });
+
+  it('is ready only when the shown archive is the target era at the target year', () => {
+    expect(showsTarget(shown('@1800', 1800), { start: 1800, year: 1800 })).toBe(true);
+    expect(showsTarget(shown('@1800~1', 1800), { start: 1800, year: 1800 })).toBe(true);
+    // Mid-crossing: the old era is still on screen.
+    expect(showsTarget(shown('@1500', 1500), { start: 1800, year: 1800 })).toBe(false);
+    // Same era, the throttled filter not yet at the new date.
+    expect(showsTarget(shown('@1500', 1500), { start: 1500, year: 1526 })).toBe(false);
+    expect(showsTarget(null, { start: 1500, year: 1500 })).toBe(false);
+    expect(showsTarget(shown('@1500', 1500), null)).toBe(false);
+  });
+});

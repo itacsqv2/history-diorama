@@ -1,0 +1,567 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useI18n } from '../i18n/I18n';
+import type { ExpressionSpecification, FilterSpecification, Map as MapLibreMap, PointLike } from 'maplibre-gl';
+import { isId, resolveId } from '@diorama/schema';
+import type { ArchiveYear } from './usePolities';
+import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
+import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
+
+/**
+ * Selecting a polity (issue #13, design 2 "Selecting", 3.6 "Selection").
+ *
+ * - A click or tap on the shown archive selects the polity under it. With the map focused, Enter
+ *   selects the polity at the centre of the map, and Escape clears the selection.
+ * - The selection is an entity plus its aggregate flag. Every polity border layer outlines the rows of
+ *   that pair, and those layers already show only the rows of the date, so the outline follows the
+ *   entity to its shape at each year without any filter of its own.
+ * - A click on a fill selects that polity. An aggregate (D1) has no fill: a click near its dashed
+ *   outline selects it where no fill is under the pointer, or when the polity under it is already
+ *   selected (a second click on the outline).
+ * - When the drawn year changes, the panel follows the entity to its row at that year, read from the
+ *   era's label points, which hold every row of the era wherever the map looks. When the entity has no
+ *   row at that year, the selection is cleared and the reader is told.
+ * - The panel shows only what the data carries: names, the source row's years, status, dataset and
+ *   version from the tile, and the source record from `sources.json`.
+ */
+
+// --- Years ------------------------------------------------------------------------------------------
+
+/** A Cliopatria year as an astronomical year (`pipeline/polities/years.py`): -100 is -99, 1500 stays. */
+export function astronomical(year: number): number {
+  return year < 0 ? year + 1 : year;
+}
+
+/**
+ * The source row's `FromYear` and `ToYear` (inclusive, Cliopatria's signed years) from the tile's row
+ * key `Name|FromYear|ToYear`. Names may contain `|`, so the years are the last two fields. Null when
+ * the key does not end in two such years.
+ */
+export function parseRowKey(rk: unknown): { from: number; to: number } | null {
+  if (typeof rk !== 'string') return null;
+  const parts = rk.split('|');
+  if (parts.length < 3) return null;
+  const [from, to] = parts.slice(-2);
+  if (!/^-?\d+$/.test(from) || !/^-?\d+$/.test(to)) return null;
+  const f = Number(from);
+  const t = Number(to);
+  // Cliopatria has no year 0 as a start (design 3.6): such a key is not one of its rows.
+  if (f === 0 || t < f) return null;
+  return { from: f, to: t };
+}
+
+/**
+ * The years a shape is valid, astronomical and inclusive. A tile's `f`/`t` are cut at its era's
+ * bounds (design 3.6), so the Duchy of Milan's 1497–1501 row reads 1500–1501 in the 1500 archive. The
+ * row key keeps the source years, so they come from there. If the key cannot be read, or does not
+ * contain the tile's years, the tile's own `[f, t)` is used.
+ */
+export function shapeYears(f: number, t: number, rk: unknown): { start: number; last: number } {
+  const key = parseRowKey(rk);
+  if (key) {
+    const start = astronomical(key.from);
+    const last = astronomical(key.to);
+    if (start <= f && t <= last + 1) return { start, last };
+  }
+  return { start: f, last: t - 1 };
+}
+
+// --- Data ---------------------------------------------------------------------------------------------
+
+/** A label point's properties (`era.label_feature` in the pipeline). */
+export interface LabelRow {
+  id: string;
+  e: string;
+  n: string;
+  nIt?: string;
+  f: number;
+  t: number;
+  agg: boolean;
+  a: number;
+}
+
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+
+/** The rows of a label points document. Features without the fields a row needs are skipped. */
+export function parseLabelRows(doc: unknown): LabelRow[] {
+  const features = (doc as { features?: unknown } | null)?.features;
+  if (!Array.isArray(features)) return [];
+  const rows: LabelRow[] = [];
+  for (const feature of features as { properties?: Record<string, unknown> }[]) {
+    const p = feature?.properties;
+    if (!p || !isText(p.id) || !isText(p.e) || !isText(p.n) || !isInt(p.f) || !isInt(p.t)) continue;
+    rows.push({
+      id: p.id,
+      e: p.e,
+      n: p.n,
+      nIt: isText(p.n_it) ? p.n_it : undefined,
+      f: p.f,
+      t: p.t,
+      agg: p.agg === 1,
+      a: typeof p.a === 'number' ? p.a : 0,
+    });
+  }
+  return rows;
+}
+
+/**
+ * The row of entity `e` (aggregate or not) valid in `year`. If several are, `prefer` wins when it is
+ * one of them, so the panel does not jump between rows; otherwise the largest.
+ */
+export function rowAt(rows: readonly LabelRow[], e: string, agg: boolean, year: number, prefer?: string): LabelRow | null {
+  let best: LabelRow | null = null;
+  for (const r of rows) {
+    if (r.e !== e || r.agg !== agg || r.f > year || r.t <= year) continue;
+    if (r.id === prefer) return r;
+    if (!best || r.a > best.a) best = r;
+  }
+  return best;
+}
+
+// --- A link's selection (#15) ---------------------------------------------------------------------------
+
+/**
+ * Merged Wikidata IDs and their targets (design 3.3, AC-21). The pipeline does not publish a redirect
+ * map yet, so this is empty and every entity resolves to itself; when it does, the map loads it here.
+ */
+export const REDIRECTS: Readonly<Record<string, string>> = {};
+
+export type Restored =
+  | { kind: 'found'; e: string; row: LabelRow }
+  /** The entity is in the era's data, with no row at the year. */
+  | { kind: 'absent'; name: PolityName }
+  /** Neither the entity nor its redirect target is in the era's data. */
+  | { kind: 'unresolved' };
+
+/**
+ * Finds a link's selection in the shown era's label rows at `year`, following the redirect map from a
+ * merged ID to its target. The date the map draws wins over the year in the link, as it does for a
+ * live selection, which follows the date.
+ */
+export function restoreSelection(key: PendingSelection, rows: readonly LabelRow[], year: number, redirects: Readonly<Record<string, string>> = REDIRECTS): Restored {
+  if (!isId(key.e)) return { kind: 'unresolved' };
+  const known = (id: string) => rows.some((r) => r.e === id && r.agg === key.agg);
+  const e = resolveId(key.e, redirects, known);
+  if (e === null) return { kind: 'unresolved' };
+  const row = rowAt(rows, e, key.agg, year);
+  if (row) return { kind: 'found', e, row };
+  const any = rows.find((r) => r.e === e && r.agg === key.agg)!;
+  return { kind: 'absent', name: { n: any.n, nIt: any.nIt } };
+}
+
+/** The era start in a shown archive's suffix, `@1500` or `@1500~2` after a Retry (`polityIds`). */
+export function eraStartOf(suffix: string): number | null {
+  const m = /^@(-?\d+)(~\d+)?$/.exec(suffix);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * True when the archive on screen is the one the date asks for: same era, filtered to the same year.
+ * A link's selection is looked up only then. During an era crossing, or before the throttled filter
+ * catches up with a new date, the archive on screen is still the old one, and its label points would
+ * wrongly say the polity is not there (review on #68).
+ */
+export function showsTarget(shown: Shown | null, target: ArchiveYear | null): boolean {
+  return !!shown && !!target && eraStartOf(shown.suffix) === target.start && shown.year === target.year;
+}
+
+/** A tile feature's properties as a detail, or null when a field the panel needs is missing. */
+export function detailFrom(p: Record<string, unknown>, nIt: string | undefined): PolityDetail | null {
+  const { id, e, n, f, t, agg, status, ds, v, rk } = p;
+  if (!isText(id) || !isText(e) || !isText(n) || !isInt(f) || !isInt(t) || !isText(status) || !isText(ds) || !isText(v)) return null;
+  return { id, e, agg: agg === 1, name: { n, nIt }, years: shapeYears(f, t, rk), status, ds, v };
+}
+
+// --- The shown archive -----------------------------------------------------------------------------------
+
+/** The part of MapLibre's `Map` used to find the shown archive. */
+export interface ShownMap {
+  getLayersOrder(): string[];
+  getPaintProperty(layer: string, name: string): unknown;
+  getFilter(layer: string): unknown;
+}
+
+export interface Shown {
+  /** The `@…` suffix of the archive's IDs (`polityIds`): its era start and Retry generation. */
+  suffix: string;
+  /** The year its layers are filtered to. */
+  year: number;
+  source: string;
+  labels: string;
+  fill: string;
+  line: string;
+  agg: string;
+}
+
+/**
+ * The archive the reader sees. Hidden archives have opacity 0 (`crossing.ts`) and still answer
+ * queries, so a click must only read the one whose fill is at opacity 1.
+ */
+export function shownArchive(map: ShownMap): Shown | null {
+  const prefix = `${POLITY_LAYERS.fill}@`;
+  for (const id of map.getLayersOrder()) {
+    if (!id.startsWith(prefix) || map.getPaintProperty(id, 'fill-opacity') !== 1) continue;
+    const year = timeFilterYear(map.getFilter(id));
+    if (year === null) return null;
+    const suffix = id.slice(POLITY_LAYERS.fill.length);
+    return {
+      suffix,
+      year,
+      source: POLITY_SOURCE + suffix,
+      labels: LABEL_SOURCE + suffix,
+      fill: id,
+      line: POLITY_LAYERS.line + suffix,
+      agg: POLITY_LAYERS.agg + suffix,
+    };
+  }
+  return null;
+}
+
+type Hit = { properties: Record<string, unknown> };
+
+/**
+ * The properties of the polity a click hit. The fill under the pointer wins, so members stay easy to
+ * pick. An aggregate outline near the pointer wins only where no fill is under it, or when the fill's
+ * polity is already selected: clicking the outline again selects the grouping.
+ */
+export function pickPolity(aggHits: readonly Hit[], fillHits: readonly Hit[], current: { e: string; agg: boolean } | null): Record<string, unknown> | null {
+  const fill = fillHits[0]?.properties ?? null;
+  const agg = aggHits[0]?.properties ?? null;
+  if (fill && agg && current && !current.agg && fill.e === current.e) return agg;
+  return fill ?? agg;
+}
+
+/** How near (px) a click must be to an aggregate's dashed outline to reach it: a finger needs more room. */
+export const AGG_HIT_PX = { mouse: 4, touch: 12 } as const;
+
+// --- The outline ----------------------------------------------------------------------------------------
+
+export const SELECTED_COLOUR = '#2b2621';
+
+/** True for the rows of the selected entity and kind. */
+export function isSelected(e: string, agg: boolean): ExpressionSpecification {
+  return ['all', ['==', ['get', 'e'], e], ['==', ['get', 'agg'], agg ? 1 : 0]];
+}
+
+type PaintValue = number | string | ExpressionSpecification;
+
+/**
+ * `base` for other rows, `pick(base)` for the selected ones. A zoom curve keeps its stops and wraps
+ * each output, because MapLibre allows `zoom` only at the top of an expression.
+ */
+export function emphasise(base: PaintValue, selected: ExpressionSpecification, pick: (v: PaintValue) => PaintValue): ExpressionSpecification {
+  if (Array.isArray(base) && base[0] === 'interpolate' && JSON.stringify(base[2]) === '["zoom"]') {
+    const [, kind, input, ...stops] = base as unknown[];
+    const wrapped = stops.map((s, i) => (i % 2 === 0 ? s : ['case', selected, pick(s as PaintValue), s]));
+    return ['interpolate', kind, input, ...wrapped] as unknown as ExpressionSpecification;
+  }
+  return ['case', selected, pick(base), base] as unknown as ExpressionSpecification;
+}
+
+export type BorderKind = 'line' | 'agg';
+
+/** The style's own border paint, which the outline restores when nothing is selected. */
+function basePaint(kind: BorderKind): { colour: PaintValue; width: PaintValue } {
+  const layer = polityLayers({ tiles: '', labels: '', layer: '' }, 0, 'en').above.find((l) => l.id === BASE_IDS[kind]);
+  const paint = (layer as { paint?: Record<string, PaintValue> } | undefined)?.paint ?? {};
+  return { colour: paint['line-color'], width: paint['line-width'] };
+}
+const BASE = { line: basePaint('line'), agg: basePaint('agg') } as const;
+
+/** The selected width: thick enough to read over any fill. */
+const widen = (v: PaintValue): PaintValue => (typeof v === 'number' ? v * 2 + 1.5 : v);
+
+/** A layer's zoom range has no upper bound when it is this (MapLibre's default). */
+export const NO_MAX_ZOOM = 24;
+
+/** What a border layer draws for a selection; `opacity` and `maxzoom` only on the aggregate layer. */
+export interface Outline {
+  color: PaintValue;
+  width: PaintValue;
+  /** The opacity of the shown aggregate layer. The crossing hides a layer at 0, which stays as it is. */
+  opacity?: PaintValue;
+  maxzoom?: number;
+}
+
+/**
+ * The paint that outlines `key` on one border layer, or restores the style when `key` is null.
+ * A selected aggregate is drawn at full opacity and at every zoom; other aggregates keep their faint
+ * outline below `AGG_MAX_ZOOM` and are hidden above it, as without a selection.
+ */
+export function outline(kind: BorderKind, key: { e: string; agg: boolean } | null): Outline {
+  const base = BASE[kind];
+  const sel = key ? isSelected(key.e, key.agg) : null;
+  const color = sel ? emphasise(base.colour, sel, () => SELECTED_COLOUR) : base.colour;
+  const width = sel ? emphasise(base.width, sel, widen) : base.width;
+  if (kind === 'line') return { color, width };
+  if (!sel || !key?.agg) return { color, width, opacity: AGG_OPACITY, maxzoom: AGG_MAX_ZOOM };
+  const opacity = ['step', ['zoom'], ['case', sel, 1, AGG_OPACITY], AGG_MAX_ZOOM, ['case', sel, 1, 0]] as unknown as ExpressionSpecification;
+  return { color, width, opacity, maxzoom: NO_MAX_ZOOM };
+}
+
+/** The border layer kind of a layer ID on the map, or null. */
+export function borderKind(id: string): BorderKind | null {
+  if (id.startsWith(`${POLITY_LAYERS.line}@`)) return 'line';
+  if (id.startsWith(`${POLITY_LAYERS.agg}@`)) return 'agg';
+  return null;
+}
+
+/** The part of MapLibre's `Map` the outline writes to. */
+export interface OutlineMap {
+  getLayersOrder(): string[];
+  getLayer(id: string): unknown;
+  getPaintProperty(layer: string, name: string): unknown;
+  setPaintProperty(layer: string, name: string, value: unknown): unknown;
+  setLayerZoomRange(layer: string, minzoom: number, maxzoom: number): unknown;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Brings every border layer on the map to the outline of `key`. It compares each layer's current
+ * paint, not a list of layers done: the crossing removes an archive and later adds it again under the
+ * same IDs, and the new layers start with the style's paint. A layer already right is left alone, so
+ * this costs nothing when called on every style change.
+ */
+export function applyOutline(map: OutlineMap, key: { e: string; agg: boolean } | null): void {
+  for (const id of map.getLayersOrder()) {
+    const kind = borderKind(id);
+    if (!kind) continue;
+    const o = outline(kind, key);
+    if (!same(map.getPaintProperty(id, 'line-color'), o.color)) map.setPaintProperty(id, 'line-color', o.color);
+    if (!same(map.getPaintProperty(id, 'line-width'), o.width)) map.setPaintProperty(id, 'line-width', o.width);
+    if (o.opacity === undefined || o.maxzoom === undefined) continue;
+    // The crossing shows and hides archives through opacity: 0 is hidden and stays so.
+    const opacity = map.getPaintProperty(id, 'line-opacity');
+    if (opacity !== 0 && !same(opacity, o.opacity)) map.setPaintProperty(id, 'line-opacity', o.opacity);
+    const layer = map.getLayer(id) as { minzoom?: number; maxzoom?: number } | undefined;
+    if (layer && (layer.maxzoom ?? NO_MAX_ZOOM) !== o.maxzoom) map.setLayerZoomRange(id, layer.minzoom ?? 0, o.maxzoom);
+  }
+}
+
+// --- The hook ---------------------------------------------------------------------------------------------
+
+/**
+ * The label rows of a label points source, read from the map's own copy. Keyed by the source object,
+ * so a source the crossing adds again (a Retry, or an era coming back) is read afresh.
+ */
+const labelCache = new WeakMap<object, Promise<LabelRow[]>>();
+function labelRows(map: MapLibreMap, sourceId: string): Promise<LabelRow[]> {
+  const source = map.getSource(sourceId) as { getData?(): Promise<unknown> } | undefined;
+  if (!source || typeof source.getData !== 'function') return Promise.reject(new Error(`${sourceId}: no label points`));
+  let rows = labelCache.get(source);
+  if (!rows) {
+    rows = source.getData().then(parseLabelRows);
+    labelCache.set(source, rows);
+    rows.catch(() => labelCache.delete(source));
+  }
+  return rows;
+}
+
+/** The tile feature of row `id` in the shown archive, if a loaded tile holds it. */
+function tileDetail(map: MapLibreMap, shown: Shown, id: string, nIt: string | undefined): PolityDetail | null {
+  const sourceLayer = (map.getLayer(shown.fill) as { sourceLayer?: string } | undefined)?.sourceLayer;
+  if (!sourceLayer) return null;
+  const filter: FilterSpecification = ['==', ['get', 'id'], id];
+  for (const f of map.querySourceFeatures(shown.source, { sourceLayer, filter })) {
+    const d = detailFrom(f.properties, nIt);
+    if (d) return d;
+  }
+  return null;
+}
+
+/** True when a click came from a finger, or the device's main pointer is coarse. */
+function isTouch(event: unknown): boolean {
+  const type = (event as { pointerType?: unknown } | undefined)?.pointerType;
+  if (type === 'touch' || type === 'pen') return true;
+  if (type === 'mouse') return false;
+  return window.matchMedia('(pointer: coarse)').matches;
+}
+
+/**
+ * Selection on the map: click, tap and keyboard, the outline, and following the date. `t` is the
+ * timeline date, named when the selection is cleared because the polity has no shape then.
+ */
+export function usePolitySelection(map: MapLibreMap | null, t: number, target: ArchiveYear | null): void {
+  const store = usePolityStore();
+  const hint = useI18n().t('polity.keys');
+  const latest = useRef({ store, t, target });
+  useLayoutEffect(() => {
+    latest.current = { store, t, target };
+  });
+  const sel = store.state.selected;
+  const keyE = sel?.e ?? null;
+  const keyAgg = sel?.agg ?? false;
+  const pending = store.state.pending;
+  /** Looks up a link's selection in the shown archive; set while the map is live. */
+  const restoreNow = useRef<((pending: PendingSelection) => void) | null>(null);
+
+  // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
+  useEffect(() => {
+    if (!map) return;
+    const canvas = map.getCanvas();
+    canvas.setAttribute('aria-keyshortcuts', 'Enter Escape');
+    canvas.setAttribute('aria-description', hint);
+  }, [map, hint]);
+
+  useEffect(() => {
+    if (!map) return;
+    const canvas = map.getCanvas();
+    let seq = 0; // the latest request; an older answer is dropped
+    let lastShown = '';
+    const sigOf = (s: Shown | null) => (s ? `${s.suffix}:${s.year}` : '-');
+
+    const selectAt = (point: [number, number], via: Via, touch: boolean) => {
+      const shown = shownArchive(map);
+      if (!shown) return;
+      const [x, y] = point;
+      const r = touch ? AGG_HIT_PX.touch : AGG_HIT_PX.mouse;
+      const box: [PointLike, PointLike] = [[x - r, y - r], [x + r, y + r]];
+      const { store: s } = latest.current;
+      const current = s.state.selected;
+      let aggHits = map.queryRenderedFeatures(box, { layers: [shown.agg] });
+      // Above AGG_MAX_ZOOM only a selected aggregate is drawn; the others are there at opacity 0.
+      if (map.getZoom() >= AGG_MAX_ZOOM) aggHits = aggHits.filter((f) => current?.agg && f.properties.e === current.e);
+      const props = pickPolity(aggHits, map.queryRenderedFeatures(point, { layers: [shown.fill] }), current);
+      if (!props) {
+        seq++;
+        s.clear();
+        return;
+      }
+      const id = ++seq;
+      const finish = (rows: LabelRow[]) => {
+        if (id !== seq) return;
+        const detail = detailFrom(props, rows.find((row) => row.id === props.id)?.nIt);
+        if (!detail) return;
+        lastShown = sigOf(shown);
+        latest.current.store.select({ e: detail.e, agg: detail.agg, rowId: detail.id, name: detail.name, detail }, via);
+      };
+      // Without the label points the name stays English, marked as such.
+      labelRows(map, shown.labels).then(finish, () => finish([]));
+    };
+
+    /** The first archive is shown: select a link's polity, or drop it and say why. */
+    const restore = (shown: Shown, pending: PendingSelection) => {
+      const id = ++seq;
+      labelRows(map, shown.labels).then(
+        (rows) => {
+          if (id !== seq) return;
+          const { store: now, t: date, target } = latest.current;
+          if (now.state.pending !== pending) return;
+          // The date moved on while the label points loaded: wait for its archive (`follow`).
+          if (!showsTarget(shownArchive(map), target)) return;
+          const found = restoreSelection(pending, rows, shown.year);
+          if (found.kind === 'unresolved') return now.drop(null);
+          if (found.kind === 'absent') return now.drop({ name: found.name, year: Math.floor(date) });
+          const { row } = found;
+          const detail = tileDetail(map, shown, row.id, row.nIt);
+          now.select({ e: found.e, agg: pending.agg, rowId: row.id, name: { n: row.n, nIt: row.nIt }, detail }, 'pointer');
+        },
+        // Without the label points the link's selection cannot be checked: it waits for the next archive.
+        (error: unknown) => console.error('DIORAMA: the label points could not be read for the selection', error),
+      );
+    };
+
+    /** The drawn year changed: follow the entity to its row then, or clear it. */
+    const follow = (shown: Shown | null) => {
+      const { store: s } = latest.current;
+      const pending = s.state.pending;
+      if (pending) {
+        if (shown && showsTarget(shown, latest.current.target)) restore(shown, pending);
+        return;
+      }
+      const current = s.state.selected;
+      if (!current) return;
+      const id = ++seq;
+      if (!shown) {
+        s.gone(Math.floor(latest.current.t));
+        return;
+      }
+      labelRows(map, shown.labels).then(
+        (rows) => {
+          if (id !== seq) return;
+          const { store: now, t: date } = latest.current;
+          const row = rowAt(rows, current.e, current.agg, shown.year, current.rowId);
+          if (!row) {
+            now.gone(Math.floor(date));
+            return;
+          }
+          if (row.id === current.rowId && current.detail) return;
+          const name = { n: row.n, nIt: row.nIt };
+          now.update({ e: current.e, agg: current.agg, rowId: row.id, name, detail: tileDetail(map, shown, row.id, row.nIt) });
+        },
+        // The label points failed: the selection stays as it is rather than be cleared on a guess.
+        (error: unknown) => console.error('DIORAMA: the label points could not be read for the selection', error),
+      );
+    };
+
+    const onRender = () => {
+      const shown = shownArchive(map);
+      const sig = sigOf(shown);
+      if (sig === lastShown) return;
+      lastShown = sig;
+      follow(shown);
+    };
+
+    /** A row whose tile was off screen gets its details once a loaded tile holds it. */
+    const onIdle = () => {
+      const current = latest.current.store.state.selected;
+      const shown = current && !current.detail ? shownArchive(map) : null;
+      if (!current || !shown) return;
+      const detail = tileDetail(map, shown, current.rowId, current.name.nIt);
+      if (detail) latest.current.store.update({ ...current, detail });
+    };
+
+    const onClick = (e: { point: { x: number; y: number }; originalEvent?: unknown }) => selectAt([e.point.x, e.point.y], 'pointer', isTouch(e.originalEvent));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        selectAt([canvas.clientWidth / 2, canvas.clientHeight / 2], 'keyboard', false);
+      } else if (e.key === 'Escape' && latest.current.store.state.selected) {
+        e.preventDefault();
+        seq++;
+        latest.current.store.clear();
+      }
+    };
+
+    const focusMap = latest.current.store.focusMap;
+    focusMap.current = () => canvas.focus();
+    restoreNow.current = (p) => {
+      const shown = shownArchive(map);
+      // Until the archive the date asks for is on screen, `follow` restores it when that one appears.
+      if (shown && showsTarget(shown, latest.current.target)) restore(shown, p);
+    };
+    map.on('click', onClick);
+    map.on('render', onRender);
+    map.on('idle', onIdle);
+    canvas.addEventListener('keydown', onKey);
+    return () => {
+      seq++; // an answer still on its way belongs to this map and is dropped
+      map.off('click', onClick);
+      map.off('render', onRender);
+      map.off('idle', onIdle);
+      canvas.removeEventListener('keydown', onKey);
+      focusMap.current = null;
+      restoreNow.current = null;
+    };
+  }, [map]);
+
+  // A link pasted into the open page names a polity: look it up now if the archive on screen is the
+  // one its date asks for, and again when the date's archive changes.
+  useEffect(() => {
+    if (map && pending) restoreNow.current?.(pending);
+  }, [map, pending, target]);
+
+  // The outline, on every border layer, shown or hidden, so a swap shows it at once. The crossing adds
+  // and removes layers as the date moves, so it is brought up to date on every style change.
+  useEffect(() => {
+    if (!map) return;
+    const key = keyE === null ? null : { e: keyE, agg: keyAgg };
+    const apply = () => applyOutline(map as unknown as OutlineMap, key);
+    apply();
+    map.on('styledata', apply);
+    return () => {
+      map.off('styledata', apply);
+    };
+  }, [map, keyE, keyAgg]);
+}

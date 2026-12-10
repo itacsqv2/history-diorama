@@ -1,11 +1,15 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
+import { useCameraUrl } from '../state/useView';
+import { mapFromHash, type Projection } from '../state/view';
 import { borderNotice } from './failures';
-import { useCanvasTitle, useMapInstance } from './useMapInstance';
+import { MapControls } from './MapControls';
+import { projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { usePolities } from './usePolities';
+import { usePolitySelection } from './selection';
 
 export interface MapViewProps {
   /** The timeline date (astronomical decimal year). */
@@ -15,19 +19,29 @@ export interface MapViewProps {
   lang: Lang;
   /** The map's accessible name in the active language. */
   title: string;
+  projection: Projection;
+  onProjection(p: Projection): void;
 }
 
 /**
  * The MapLibre map, loaded in its own chunk by `MapArea` (design 3.9, "Initial JS"). Each map feature
  * is one hook on the loaded map. `usePolities` draws the polities and crosses era boundaries (#11,
  * `crossing.ts`) and reports borders that failed to load, which the notice tells the reader about with
- * Retry (#12, `failures.ts`); selection (#13) and the URL view state (#15) each add one line below.
+ * Retry (#12, `failures.ts`); `usePolitySelection` selects a polity and outlines it (#13, `selection.ts`).
+ * `useCameraUrl` keeps the centre and zoom in the URL (#15); the map opens on the link's view.
  */
-export default function MapView({ t, span, lang, title }: MapViewProps) {
+export default function MapView({ t, span, lang, title, projection, onProjection }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
-  const map = useMapInstance(container, title);
+  const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
+  const map = useMapInstance(container, title, initial);
   useCanvasTitle(map, title);
+  useCameraUrl(map);
+  useEffect(() => {
+    const type = projectionType(projection);
+    if (map && map.getProjection()?.type !== type) map.setProjection({ type });
+  }, [map, projection]);
   const borders = usePolities(map, t, span, lang);
+  usePolitySelection(map, t, borders.target);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);
@@ -35,6 +49,7 @@ export default function MapView({ t, span, lang, title }: MapViewProps) {
   return (
     <>
       <div ref={container} className="map-canvas" data-testid="map-canvas" />
+      <MapControls projection={projection} onProjection={onProjection} />
       <Notice
         text={notice?.text ?? null}
         hatchLabel={notice?.hatched ? tr('map.partial.hatch') : undefined}

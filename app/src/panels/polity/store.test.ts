@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { EMPTY, reduce, type Selected } from './store';
+
+/** Issue #13: the selection state the map writes and the panel reads. */
+
+const milan: Selected = { e: 'wd:Q153529', agg: false, rowId: 'geo:11e481d4b5e5f4ae', name: { n: 'Duchy of Milan', nIt: 'Ducato di Milano' }, detail: null };
+const hre: Selected = { e: 'wd:Q12548', agg: true, rowId: 'geo:10d7c1d44d8bcbb3', name: { n: '(Holy Roman Empire)', nIt: 'Sacro Romano Impero' }, detail: null };
+
+describe('polity selection state', () => {
+  it('selects, announces the name, and asks for focus only after a keyboard selection', () => {
+    const byPointer = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    expect(byPointer.selected).toBe(milan);
+    expect(byPointer.announce).toEqual({ kind: 'selected', name: milan.name });
+    expect(byPointer.focusRequest).toBe(0);
+    expect(reduce(byPointer, { type: 'select', selected: hre, via: 'keyboard' }).focusRequest).toBe(1);
+  });
+
+  it('updates the row of the same selection only, so a late answer for an older one is dropped', () => {
+    const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const next = { ...milan, rowId: 'geo:a242c2c20518fc6c' };
+    const same = reduce(s, { type: 'update', selected: next });
+    expect(same.selected).toBe(next);
+    expect(same.announce).toBe(s.announce); // same name: nothing new to say
+    expect(reduce(s, { type: 'update', selected: hre })).toBe(s);
+    expect(reduce(s, { type: 'update', selected: { ...milan, agg: true } })).toBe(s);
+    expect(reduce(EMPTY, { type: 'update', selected: milan })).toBe(EMPTY);
+  });
+
+  it('clears when the polity has no shape at the new date, and says which polity and year', () => {
+    const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const gone = reduce(s, { type: 'gone', year: 1510 });
+    expect(gone.selected).toBeNull();
+    expect(gone.gone).toEqual({ name: milan.name, year: 1510 });
+    expect(gone.announce).toEqual({ kind: 'gone', name: milan.name, year: 1510 });
+    expect(reduce(EMPTY, { type: 'gone', year: 1510 })).toBe(EMPTY);
+    // A new selection replaces the note.
+    expect(reduce(gone, { type: 'select', selected: hre, via: 'pointer' }).gone).toBeNull();
+  });
+
+  it('clears on request and announces it; clearing nothing changes nothing', () => {
+    const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const cleared = reduce(s, { type: 'clear' });
+    expect(cleared.selected).toBeNull();
+    expect(cleared.announce).toEqual({ kind: 'cleared' });
+    expect(reduce(EMPTY, { type: 'clear' })).toBe(EMPTY);
+    // Clearing the "no longer exists" note keeps its announcement, not a second one.
+    const gone = reduce(s, { type: 'gone', year: 1510 });
+    expect(reduce(gone, { type: 'clear' }).announce).toBe(gone.announce);
+  });
+
+  it('announces an update to a row with another name', () => {
+    const union = { ...hre, name: { n: '(Personal union of Kingdom of Bohemia with Kingdom of Hungary)' } };
+    const s = reduce(EMPTY, { type: 'select', selected: union, via: 'pointer' });
+    const renamed = { ...union, rowId: 'geo:x', name: { n: '(Personal union of Kingdom of Hungary with Kingdom of Bohemia)' } };
+    expect(reduce(s, { type: 'update', selected: renamed }).announce).toEqual({ kind: 'renamed', name: renamed.name });
+  });
+
+  it('makes a new announcement object for each selection, so the same polity selected twice is heard twice', () => {
+    const once = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const twice = reduce(once, { type: 'select', selected: milan, via: 'pointer' });
+    expect(twice.announce).toEqual(once.announce);
+    expect(twice.announce).not.toBe(once.announce);
+  });
+});
+
+describe('a selection from a link (#15)', () => {
+  const waiting = { ...EMPTY, pending: { e: 'wd:Q153529', agg: false } };
+
+  it('waits as pending, and selecting it clears the pending state', () => {
+    const s = reduce(waiting, { type: 'select', selected: milan, via: 'pointer' });
+    expect(s.pending).toBeNull();
+    expect(s.selected).toBe(milan);
+    expect(s.announce).toEqual({ kind: 'selected', name: milan.name });
+  });
+
+  it('drops an entity the map cannot find, and says so', () => {
+    const s = reduce(waiting, { type: 'drop', gone: null });
+    expect(s).toMatchObject({ pending: null, selected: null, unresolved: 'wd:Q153529', announce: { kind: 'unresolved', e: 'wd:Q153529' } });
+    expect(reduce(s, { type: 'clear' })).toMatchObject({ unresolved: null });
+  });
+
+  it('drops an entity with no shape at the date with the usual note', () => {
+    const s = reduce(waiting, { type: 'drop', gone: { name: milan.name, year: 1510 } });
+    expect(s).toMatchObject({ pending: null, selected: null, gone: { name: milan.name, year: 1510 }, unresolved: null });
+  });
+
+  it('ignores a drop when nothing is pending, and a clear removes a pending selection', () => {
+    expect(reduce(EMPTY, { type: 'drop', gone: null })).toBe(EMPTY);
+    expect(reduce(waiting, { type: 'clear' }).pending).toBeNull();
+  });
+});
+
+describe('a link pasted into the open page (review minor 2)', () => {
+  it('makes its polity the pending selection, replacing the current one and any note', () => {
+    const shown = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const s = reduce(shown, { type: 'link', pending: { e: hre.e, agg: true } });
+    expect(s).toMatchObject({ selected: null, gone: null, unresolved: null, pending: { e: hre.e, agg: true } });
+    const noted = reduce({ ...EMPTY, pending: { e: 'wd:Q1', agg: false } }, { type: 'drop', gone: null });
+    expect(reduce(noted, { type: 'link', pending: { e: milan.e, agg: false } })).toMatchObject({ unresolved: null, pending: { e: milan.e } });
+  });
+
+  it('changes nothing when the link names the polity already selected or pending', () => {
+    const shown = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    expect(reduce(shown, { type: 'link', pending: { e: milan.e, agg: false } })).toBe(shown);
+    const waiting = { ...EMPTY, pending: { e: milan.e, agg: false } };
+    expect(reduce(waiting, { type: 'link', pending: { e: milan.e, agg: false } })).toBe(waiting);
+    // The aggregate of the same entity is another polity.
+    expect(reduce(shown, { type: 'link', pending: { e: milan.e, agg: true } }).pending).toEqual({ e: milan.e, agg: true });
+  });
+});
