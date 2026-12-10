@@ -49,6 +49,9 @@ async function pagePoint(page: Page, ll: [number, number]): Promise<{ x: number;
 /** Clicks, or taps on the phone, at a lng/lat. */
 async function pick(page: Page, info: TestInfo, ll: [number, number]): Promise<void> {
   const { x, y } = await pagePoint(page, ll);
+  // The phone's bottom sheet covers the lower map once it opens: a tap there never reaches the map.
+  const onMap = await page.evaluate(([px, py]) => document.elementFromPoint(px, py) === (window.__map as unknown as MapHandle).getCanvas(), [x, y] as const);
+  if (!onMap) throw new Error(`the map is covered at ${ll.join(', ')} (${Math.round(x)}, ${Math.round(y)})`);
   if (info.project.name === 'mobile') await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
 }
@@ -86,7 +89,7 @@ for (const lang of ['en', 'it'] as const) {
     const panel = page.getByTestId('polity');
     await expect(panel).toBeVisible();
     await expect(page.getByTestId('polity-name')).toHaveText(milan);
-    await expect(page.getByTestId('polity-name-text')).not.toHaveAttribute('lang', /.*/); // in the reader's language
+    await expect(page.getByTestId('polity').getByTestId('polity-name-text')).not.toHaveAttribute('lang', /.*/); // in the reader's language
     // The source row is Duchy of Milan|1497|1501; the 1500 archive's tile cuts it to 1500 (design 3.6).
     await expect(page.getByTestId('polity-years')).toHaveText('1497 – 1501');
     await expect(page.getByTestId('polity-status')).toHaveText(c['polity.status.approximate']);
@@ -175,10 +178,10 @@ test('in Italian a polity without an Italian label shows its English name, marke
   await jump(page, ll, 5);
   await politiesAt(page, 1500);
   await pick(page, info, ll);
-  const name = page.getByTestId('polity-name-text');
+  const name = page.getByTestId('polity').getByTestId('polity-name-text');
   await expect(name).toHaveAttribute('lang', 'en');
   await expect(name).toHaveText(HUNGARY.n); // only the name is marked English (WCAG 3.1.2)
-  await expect(page.getByTestId('polity-name-marker')).toHaveText('EN');
+  await expect(page.getByTestId('polity').getByTestId('polity-name-marker')).toHaveText('EN');
   const note = page.getByTestId('polity').getByTestId('polity-name-fallback');
   await expect(note).toHaveText(it['polity.fallback']);
   expect(await note.evaluate((el) => el.closest('[lang="en"]') === null)).toBe(true);
@@ -199,31 +202,33 @@ test('an aggregate is labelled as a grouping of polities, not an administration 
   const row = cliopatriaRows().find((r) => r.rk === HRE_RK);
   if (!row) throw new Error(`no fixture row ${HRE_RK}`);
   const agg = await shownLayer(page, 'polity-agg');
-  let target: [number, number] | null = null;
-  for (const v of row.polygons.flatMap((p) => p[0]).filter((_, i) => i % 7 === 0)) {
-    const hit = await page.evaluate(
-      ([ll, id]) => {
-        const map = window.__map as unknown as MapHandle;
-        const p = map.project(ll as [number, number]);
-        const c = map.getCanvas();
-        if (p.x < 40 || p.y < 80 || p.x > c.clientWidth - 40 || p.y > c.clientHeight - 40) return false;
-        // The app picks the first aggregate within 4 px (AGG_HIT_PX in selection.ts); other groupings share outlines.
-        return map.queryRenderedFeatures([[p.x - 4, p.y - 4], [p.x + 4, p.y + 4]], { layers: [id as string] })[0]?.properties.e === 'wd:Q12548';
-      },
-      [v, agg] as const,
-    );
-    if (hit) {
-      target = v;
-      break;
+  /** A vertex the drawn dashed outline passes through, where the map is not covered by the panel. */
+  const outlineVertex = async (): Promise<[number, number]> => {
+    for (const v of row.polygons.flatMap((p) => p[0]).filter((_, i) => i % 7 === 0)) {
+      const hit = await page.evaluate(
+        ([ll, id]) => {
+          const map = window.__map as unknown as MapHandle;
+          const p = map.project(ll as [number, number]);
+          const c = map.getCanvas();
+          if (p.x < 40 || p.y < 80 || p.x > c.clientWidth - 40 || p.y > c.clientHeight - 40) return false;
+          const r = c.getBoundingClientRect();
+          if (document.elementFromPoint(r.left + p.x, r.top + p.y) !== c) return false;
+          // The app picks the first aggregate within 4 px (AGG_HIT_PX in selection.ts); other groupings share outlines.
+          return map.queryRenderedFeatures([[p.x - 4, p.y - 4], [p.x + 4, p.y + 4]], { layers: [id as string] })[0]?.properties.e === 'wd:Q12548';
+        },
+        [v, agg] as const,
+      );
+      if (hit) return v;
     }
-  }
-  expect(target, 'a vertex of the aggregate outline on screen').not.toBeNull();
-  // The member fill under the outline is picked first; the same click again reaches the grouping.
-  await pick(page, info, target!);
+    throw new Error('no vertex of the aggregate outline is on the uncovered map');
+  };
+  // The member fill under the outline is picked first; a click on the outline again reaches the grouping.
+  await pick(page, info, await outlineVertex());
   await expect(page.getByTestId('polity-name')).toBeVisible();
   if ((await page.getByTestId('polity-name').textContent()) !== '(Holy Roman Empire)') {
     await expect(page.getByTestId('polity-aggregate')).toHaveCount(0);
-    await pick(page, info, target!);
+    await mapIdle(page); // the panel opened and the map may have resized
+    await pick(page, info, await outlineVertex());
   }
   await expect(page.getByTestId('polity-name')).toHaveText('(Holy Roman Empire)');
   await expect(page.getByTestId('polity-aggregate')).toHaveText(en['polity.aggregate']);
@@ -264,7 +269,12 @@ test('the outline survives an archive that the crossing removes and adds again (
 });
 
 test('selecting the same polity twice announces it twice', async ({ page }, info) => {
-  await italyAt1500(page, 'en');
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  const milanPoint = await labelPoint(page, MILAN.id);
+  // Milan in the upper part of the map, which the phone's bottom sheet leaves uncovered.
+  await jump(page, [milanPoint[0], milanPoint[1] - 2.5], 5.6);
+  await politiesAt(page, 1500);
   await page.evaluate(() => {
     const region = document.querySelector('[data-testid="polity-announcer"]')!;
     const said: string[] = [];
@@ -275,9 +285,13 @@ test('selecting the same polity twice announces it twice', async ({ page }, info
   const words = fill(en['polity.announce.selected'], { name: MILAN.n });
   await pick(page, info, ll);
   await expect(page.getByTestId('polity-announcer')).toHaveText(words);
+  const zoom = await page.evaluate(() => (window.__map as unknown as { getZoom(): number }).getZoom());
+  // Two taps on one spot within MapLibre's double-tap window (500 ms) zoom in instead of selecting twice.
+  await page.waitForTimeout(700);
   await pick(page, info, await labelPoint(page, MILAN.id));
   await expect.poll(() => page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter((x) => x !== '').length)).toBe(2);
   const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
   expect(said.filter((x) => x !== '')).toEqual([words, words]);
   expect(said.indexOf('', said.indexOf(words))).toBeGreaterThan(said.indexOf(words)); // emptied in between
+  expect(await page.evaluate(() => (window.__map as unknown as { getZoom(): number }).getZoom())).toBe(zoom);
 });
