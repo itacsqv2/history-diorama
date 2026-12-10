@@ -30,11 +30,18 @@ async function noEnglish(page: Page, lang: 'en' | 'it'): Promise<void> {
   if (lang !== 'it') return;
   await expect(page.locator('html')).toHaveAttribute('lang', 'it');
   // Text the page marks lang="en" (source data such as a dataset title, or a name with no Italian
-  // label) is data, not catalogue text, so it is taken out before the check.
+  // label) is data, not catalogue text, so it is taken out before the check. The marked elements are
+  // hidden while the text is read, so their own text goes, not the first copy of the same words.
+  // The exemption trusts the lang="en" markup: catalogue text wrongly marked so would pass unseen.
   const text = await page.evaluate(() => {
-    let all = document.body.innerText;
-    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('[lang="en"]'))) all = all.replace(el.innerText, '');
-    return all;
+    const marked = Array.from(document.body.querySelectorAll<HTMLElement>('[lang="en"]'));
+    const before = marked.map((el) => el.style.display);
+    for (const el of marked) el.style.display = 'none';
+    try {
+      return document.body.innerText;
+    } finally {
+      marked.forEach((el, i) => (el.style.display = before[i]));
+    }
   });
   expect(ENGLISH_ONLY.length).toBeGreaterThan(50);
   expect(ENGLISH_ONLY.filter((piece) => text.includes(piece))).toEqual([]);
