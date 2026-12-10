@@ -1,0 +1,134 @@
+import { createContext, use, useCallback, useLayoutEffect, useMemo, useReducer, useRef, type RefObject } from 'react';
+
+/**
+ * The selected polity (issue #13, design 2 "Selecting", 3.6 "Selection").
+ *
+ * The map (`app/src/map/selection.ts`) writes the selection; the panel (`PolityPanel.tsx`) reads it.
+ * The shell holds the state, so the panel and the map, which loads in its own chunk, share it.
+ * A selection is an entity plus whether it is an aggregate row: the outline and the panel follow
+ * that pair to the shape valid at the date the map draws. Only the URL `sel` key is left to #15.
+ */
+
+/** A polity's names as the data carries them: Cliopatria's `n` (English) and Wikidata's Italian `n_it`. */
+export interface PolityName {
+  n: string;
+  nIt?: string;
+}
+
+/** One geometry row, from the tile feature the map drew (design 3.6, "Era archives"). */
+export interface PolityDetail {
+  /** The `geo:` key of the source row. */
+  id: string;
+  /** The entity, `wd:Q…` or the source's own key. */
+  e: string;
+  agg: boolean;
+  name: PolityName;
+  /** The source row's validity in astronomical years, both ends inclusive. */
+  years: { start: number; last: number };
+  status: string;
+  /** Dataset key and version, as the tile carries them (`ds`, `v`). */
+  ds: string;
+  v: string;
+}
+
+export interface Selected {
+  e: string;
+  agg: boolean;
+  /** The row shown now. */
+  rowId: string;
+  name: PolityName;
+  /** Null while the row's tile is not loaded (it is off screen). */
+  detail: PolityDetail | null;
+}
+
+export type Announcement =
+  | { kind: 'selected'; name: PolityName }
+  /** The selection followed the date to a row with another name. */
+  | { kind: 'renamed'; name: PolityName }
+  | { kind: 'cleared' }
+  | { kind: 'gone'; name: PolityName; year: number };
+
+export interface PolityState {
+  selected: Selected | null;
+  /** Set when the date left the selected polity's years and the selection was cleared. */
+  gone: { name: PolityName; year: number } | null;
+  /** What the live region says. A new object each time, so the same words are announced again. */
+  announce: Announcement | null;
+  /** Increases when a keyboard selection asks the panel to take focus. */
+  focusRequest: number;
+}
+
+export type Via = 'pointer' | 'keyboard';
+
+type Action =
+  | { type: 'select'; selected: Selected; via: Via }
+  | { type: 'update'; selected: Selected }
+  | { type: 'clear' }
+  | { type: 'gone'; year: number };
+
+export const EMPTY: PolityState = { selected: null, gone: null, announce: null, focusRequest: 0 };
+
+export function reduce(state: PolityState, action: Action): PolityState {
+  switch (action.type) {
+    case 'select':
+      return {
+        selected: action.selected,
+        gone: null,
+        announce: { kind: 'selected', name: action.selected.name },
+        focusRequest: action.via === 'keyboard' ? state.focusRequest + 1 : state.focusRequest,
+      };
+    case 'update': {
+      const s = state.selected;
+      // Only the selection the map resolved: a later one replaced it otherwise.
+      if (!s || s.e !== action.selected.e || s.agg !== action.selected.agg) return state;
+      const n = action.selected.name;
+      const renamed = n.n !== s.name.n || n.nIt !== s.name.nIt;
+      return { ...state, selected: action.selected, announce: renamed ? { kind: 'renamed', name: n } : state.announce };
+    }
+    case 'clear':
+      if (!state.selected && !state.gone) return state;
+      return { ...state, selected: null, gone: null, announce: state.selected ? { kind: 'cleared' } : state.announce };
+    case 'gone': {
+      const s = state.selected;
+      if (!s) return state;
+      return { ...state, selected: null, gone: { name: s.name, year: action.year }, announce: { kind: 'gone', name: s.name, year: action.year } };
+    }
+  }
+}
+
+export interface PolityStore {
+  state: PolityState;
+  select(selected: Selected, via: Via): void;
+  update(selected: Selected): void;
+  clear(): void;
+  /** The selected polity has no row at `year`: clear it and say so. */
+  gone(year: number): void;
+  /** Focuses the map canvas; the map sets it once it exists. */
+  focusMap: RefObject<(() => void) | null>;
+}
+
+export const PolityContext = createContext<PolityStore | null>(null);
+
+export function usePolityStore(): PolityStore {
+  const store = use(PolityContext);
+  if (!store) throw new Error('usePolityStore needs a PolityContext');
+  return store;
+}
+
+/** The store the shell provides. `onSelect` runs on every selection, so the panel opens. */
+export function usePolityState(onSelect: () => void): PolityStore {
+  const [state, dispatch] = useReducer(reduce, EMPTY);
+  const focusMap = useRef<(() => void) | null>(null);
+  const opened = useRef(onSelect);
+  useLayoutEffect(() => {
+    opened.current = onSelect;
+  });
+  const select = useCallback((selected: Selected, via: Via) => {
+    dispatch({ type: 'select', selected, via });
+    opened.current();
+  }, []);
+  const update = useCallback((selected: Selected) => dispatch({ type: 'update', selected }), []);
+  const clear = useCallback(() => dispatch({ type: 'clear' }), []);
+  const gone = useCallback((year: number) => dispatch({ type: 'gone', year }), []);
+  return useMemo(() => ({ state, select, update, clear, gone, focusMap }), [state, select, update, clear, gone]);
+}

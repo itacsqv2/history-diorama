@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { EMPTY, reduce, type Selected } from './store';
+
+/** Issue #13: the selection state the map writes and the panel reads. */
+
+const milan: Selected = { e: 'wd:Q153529', agg: false, rowId: 'geo:11e481d4b5e5f4ae', name: { n: 'Duchy of Milan', nIt: 'Ducato di Milano' }, detail: null };
+const hre: Selected = { e: 'wd:Q12548', agg: true, rowId: 'geo:10d7c1d44d8bcbb3', name: { n: '(Holy Roman Empire)', nIt: 'Sacro Romano Impero' }, detail: null };
+
+describe('polity selection state', () => {
+  it('selects, announces the name, and asks for focus only after a keyboard selection', () => {
+    const byPointer = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    expect(byPointer.selected).toBe(milan);
+    expect(byPointer.announce).toEqual({ kind: 'selected', name: milan.name });
+    expect(byPointer.focusRequest).toBe(0);
+    expect(reduce(byPointer, { type: 'select', selected: hre, via: 'keyboard' }).focusRequest).toBe(1);
+  });
+
+  it('updates the row of the same selection only, so a late answer for an older one is dropped', () => {
+    const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const next = { ...milan, rowId: 'geo:a242c2c20518fc6c' };
+    const same = reduce(s, { type: 'update', selected: next });
+    expect(same.selected).toBe(next);
+    expect(same.announce).toBe(s.announce); // same name: nothing new to say
+    expect(reduce(s, { type: 'update', selected: hre })).toBe(s);
+    expect(reduce(s, { type: 'update', selected: { ...milan, agg: true } })).toBe(s);
+    expect(reduce(EMPTY, { type: 'update', selected: milan })).toBe(EMPTY);
+  });
+
+  it('clears when the polity has no shape at the new date, and says which polity and year', () => {
+    const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const gone = reduce(s, { type: 'gone', year: 1510 });
+    expect(gone.selected).toBeNull();
+    expect(gone.gone).toEqual({ name: milan.name, year: 1510 });
+    expect(gone.announce).toEqual({ kind: 'gone', name: milan.name, year: 1510 });
+    expect(reduce(EMPTY, { type: 'gone', year: 1510 })).toBe(EMPTY);
+    // A new selection replaces the note.
+    expect(reduce(gone, { type: 'select', selected: hre, via: 'pointer' }).gone).toBeNull();
+  });
+
+  it('clears on request and announces it; clearing nothing changes nothing', () => {
+    const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const cleared = reduce(s, { type: 'clear' });
+    expect(cleared.selected).toBeNull();
+    expect(cleared.announce).toEqual({ kind: 'cleared' });
+    expect(reduce(EMPTY, { type: 'clear' })).toBe(EMPTY);
+    // Clearing the "no longer exists" note keeps its announcement, not a second one.
+    const gone = reduce(s, { type: 'gone', year: 1510 });
+    expect(reduce(gone, { type: 'clear' }).announce).toBe(gone.announce);
+  });
+
+  it('announces an update to a row with another name', () => {
+    const union = { ...hre, name: { n: '(Personal union of Kingdom of Bohemia with Kingdom of Hungary)' } };
+    const s = reduce(EMPTY, { type: 'select', selected: union, via: 'pointer' });
+    const renamed = { ...union, rowId: 'geo:x', name: { n: '(Personal union of Kingdom of Hungary with Kingdom of Bohemia)' } };
+    expect(reduce(s, { type: 'update', selected: renamed }).announce).toEqual({ kind: 'renamed', name: renamed.name });
+  });
+
+  it('makes a new announcement object for each selection, so the same polity selected twice is heard twice', () => {
+    const once = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const twice = reduce(once, { type: 'select', selected: milan, via: 'pointer' });
+    expect(twice.announce).toEqual(once.announce);
+    expect(twice.announce).not.toBe(once.announce);
+  });
+});
