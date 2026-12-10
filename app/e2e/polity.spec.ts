@@ -155,6 +155,7 @@ test('the keyboard selects the polity at the centre, focus moves to it, and Esca
 
   // Clear, reached by Tab from the name.
   await page.keyboard.press('Enter');
+  await expect(page.getByTestId('polity-name')).toHaveText(MILAN.n); // the reveal put it at the clear centre
   await expect(page.getByTestId('polity-name')).toBeFocused();
   const clear = page.getByRole('button', { name: en['polity.clear'] });
   for (let i = 0; i < 10 && !(await clear.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
@@ -169,6 +170,33 @@ test('the keyboard selects the polity at the centre, focus moves to it, and Esca
   await canvas.focus();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('polity')).toHaveCount(0);
+});
+
+test('an Enter that comes before the reveal has moved the map waits for it, and selects at the clear centre the reader then sees (#78)', async ({ page }) => {
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  await jump(page, await labelPoint(page, MILAN.id), 6);
+  await politiesAt(page, 1500);
+  // Keys arrive back to back when the main thread is busy. Here Escape and a second Enter come in the
+  // turn the panel first shows the selection, before the reveal's frames. On the phone the sheet then
+  // covers the duchy, and the reveal is what brings it back to the clear centre.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const canvas = (window.__map as unknown as MapHandle).getCanvas();
+        const key = (k: string) => canvas.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+        const shown = new MutationObserver(() => {
+          if (!document.querySelector('[data-testid="polity-name"]')) return;
+          shown.disconnect();
+          key('Escape');
+          key('Enter');
+          done();
+        });
+        shown.observe(document.body, { childList: true, subtree: true });
+        key('Enter');
+      }),
+  );
+  await expect(page.getByTestId('polity-name')).toHaveText(MILAN.n);
 });
 
 test('in Italian a polity without an Italian label shows its English name, marked EN, with lang="en" (AC-32)', async ({ page }, info) => {
