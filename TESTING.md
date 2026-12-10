@@ -18,6 +18,12 @@ Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works local
 6. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. Chromium runs with `--host-resolver-rules` that fail every host name except localhost, so no browser test can reach the network (`app/e2e/offline.spec.ts`). Run `npm run data:fixtures` before running `npm run e2e` on its own. It builds the app and serves it with `vite preview` on port 4173, or on `PW_PORT` when set. A second server, `scripts/serve-static.mjs`, serves the same build with the `vercel.json` headers and byte ranges on `PW_PORT + 10` (4183) for `app/e2e/headers.spec.ts`; test fixtures under `app/e2e/fixtures/` are mounted at `/data/test/` and never enter the build.
 7. `npm run build`: the production build of `app/`, which also writes `third-party-licenses.txt` and fails on a disallowed or missing third-party licence (`scripts/third-party-licences.mjs`, design 3.4), then `scripts/check-initial-js.mjs`, which fails when the JS that `index.html` loads up front is over 450 KB gzipped (design 3.9) and prints its size. MapLibre is a lazy chunk and does not count.
 
+### Pipeline-only PRs
+
+A PR whose diff touches only `pipeline/`, `fixtures/raw/` or `docs/` (no `app/`, `packages/` or `vercel.json`), and whose `npm run data:fixtures` output in `app/public/data` is byte-identical to main's, may skip the Playwright steps. It runs lint, typecheck, `data:fixtures`, Vitest, pytest and build, and states the hash equality in the PR. To compare, hash each file of `app/public/data` on the PR branch and on main, then hash the sorted list of `<relative path> <sha256>` lines; the two hashes must be equal.
+
+When main is merged into a PR whose files main did not touch, re-run only lint, typecheck, Vitest, pytest and build. Re-run e2e only if the merged main changed `app/` or `packages/`.
+
 ## Python
 
 The pipeline and its tests use Python 3.14, pinned in `.python-version`. Python dependencies are pinned in `pipeline/requirements.txt`.
@@ -59,6 +65,7 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 | Engine unit tests | Interval rules, precision, antimeridian, progressive disclosure, density limit, region balance, dedupe, cache, independence of space and time | `packages/engine/**/*.test.ts` |
 | Schema contract | Records, IDs and text rules agree between TypeScript and Python: both validators give the same error kinds on the shared fixtures | `packages/schema/src/schema.test.ts`, `pipeline/tests/test_schema.py`, `packages/schema/fixtures/` |
 | Pipeline contract tests | Every published record matches the schema; licences present; no page-view input to relevance; the balance report exists | `pipeline/tests/` (run through Vitest on fixture output, and `pytest` for Python units) |
+| Time model and event stage | The Python port of `packages/time` precision and buckets equals the TypeScript module on the shared fixtures; the event stage reads one record per item and picks one date per property and one coordinate per item (issue #50) | `pipeline/tests/test_time_model.py` (`packages/time/fixtures/precision.json`, `precisions.json`, `buckets.json`), `pipeline/tests/test_events.py` (`pipeline/tests/data/events-dates.json`, `wdqs-rows.json`) |
 | Journey (Playwright) | `PRODUCT.md` primary journey end to end, with screenshots of every step in `test-results/shots/` | `app/e2e/journey.spec.ts` |
 | Perf (Playwright, `desktop-gpu`) | The border budgets in `docs/diorama/design.md` section 3.9 on full data, and a regression guard on fixtures (see "Performance budgets") | `app/e2e/budget.spec.ts`, `fixtures/baseline.json` |
 | Visual review | Art direction, no-data rendering, legibility | Screenshots attached to the PR, reviewed by `/review` and the human |
