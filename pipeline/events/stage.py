@@ -96,7 +96,7 @@ def event_property(event_id: str, item: dates.ItemDates) -> str:
 def earthquake_candidates(events: list[dict], stores: read.Stores, normalized: dates.Normalized,
                           classifier: classify.Classifier) -> list[dedupe.Dated]:
     """The Wikidata events `dedupe` may match: an earthquake item by its classes (P31 and P279 ancestors to
-    the domain rules' depth, 4), a Point, and a date that is not a P571 inception."""
+    `dedupe.EARTHQUAKE_DEPTH`, 4), a Point, and a date that is not a P571 inception."""
     out = []
     for e in events:
         qid = relevance.item_qid(e["id"])
@@ -105,7 +105,7 @@ def earthquake_candidates(events: list[dict], stores: read.Stores, normalized: d
         if prop == "P571" or e["geometry"]["type"] != "Point":
             continue
         classes = classify.closure(classify.item_classes(stores.links.get(qid, [])), classifier.supers,
-                                   classifier.domain_rules.max_depth)
+                                   dedupe.EARTHQUAKE_DEPTH)
         if dedupe.EARTHQUAKE in classes:
             lon, lat = e["geometry"]["coordinates"]
             out.append(dedupe.Dated(e["id"], item.dates[prop].date, lon, lat))
