@@ -55,9 +55,10 @@ export function initialLang(hash: string, navigatorLanguage: string | undefined)
 
 /** Writes `lang` into the current URL hash without adding a history entry or reloading. */
 export function writeLangToUrl(lang: Lang): void {
-  const hash = hashWithLang(window.location.hash, lang);
-  if (hash !== window.location.hash) {
+  const before = window.location.hash;
+  const hash = hashWithLang(before, lang);
+  if (hash !== before) {
     window.history.replaceState(window.history.state, '', hash);
-    urlWriter.replaced(window.location.hash);
+    urlWriter.replaced(before, window.location.hash);
   }
 }

@@ -18,8 +18,12 @@ export interface HashWriter {
    * cannot undo the edit. Each part of the view reads the edit and queues its own value again if needed.
    */
   forget(hash: string): void;
-  /** Another part of the page replaced the hash with `hash` (`lang`): that is not the reader's edit. */
-  replaced(hash: string): void;
+  /**
+   * Another part of the page (`lang`) replaced the hash `before` with `after`: that is not the reader's
+   * edit. It is adopted only over the hash the writer knows of, so a paste whose `hashchange` has not run
+   * yet is still seen as an edit. The page also seeds the writer this way when it loads.
+   */
+  replaced(before: string, after: string): void;
 }
 
 /**
@@ -36,7 +40,7 @@ export interface HashWriter {
  */
 export function createHashWriter(env: HashEnv, interval = URL_WRITE_INTERVAL_MS): HashWriter {
   let pending: Record<string, string | null> | null = null;
-  // Read when the first change is queued, not here: unit tests import the page's writer with no window.
+  // Seeded by the page when it loads (below); a writer that was never seeded reads it at its first change.
   let known: string | null = null;
   const forget = (hash: string) => {
     known = hash;
@@ -63,8 +67,8 @@ export function createHashWriter(env: HashEnv, interval = URL_WRITE_INTERVAL_MS)
       Object.assign(pending, values);
     },
     forget,
-    replaced(hash) {
-      known = hash;
+    replaced(before, after) {
+      if (known === null || known === before) known = after;
     },
   };
 }
@@ -93,4 +97,8 @@ export const urlWriter: HashWriter = createHashWriter({
 // Registered when the module loads, before any component's `hashchange` listener, so the queue is
 // cleared before the view reads the edit and queues its own values.
 // Unit tests import this module without a window.
-if (typeof window !== 'undefined') window.addEventListener('hashchange', () => urlWriter.forget(window.location.hash));
+// The hash the page opened with is seeded here, so a paste before the first change is still an edit.
+if (typeof window !== 'undefined') {
+  urlWriter.replaced(window.location.hash, window.location.hash);
+  window.addEventListener('hashchange', () => urlWriter.forget(window.location.hash));
+}
