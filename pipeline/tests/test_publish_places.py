@@ -64,7 +64,8 @@ def published_places(out: Path) -> dict[str, dict]:
     ({"it": "Luogo (fixture)", "mul": "Mul (fixture)", "es": "Lugar (fixture)"}, "Mul (fixture)", "mul", "Luogo (fixture)"),
     ({"it": "Luogo (fixture)", "es": "Lugar (fixture)"}, "Lugar (fixture)", "es", "Luogo (fixture)"),  # the chain label
     ({"zh-yue": "Edition (fixture)"}, "Edition (fixture)", "zh-yue", None),  # the earliest-edition label
-], ids=["en", "mul-only", "mul-before-chain", "chain", "earliest-edition"])
+    ({"it": "Luogo (fixture)"}, "Luogo (fixture)", "it", "Luogo (fixture)"),  # Italian is the only edition
+], ids=["en", "mul-only", "mul-before-chain", "chain", "earliest-edition", "italian-only"])
 def test_n_takes_en_then_mul_then_the_chain_label_then_the_earliest_edition(names, n, n_lang, n_it):
     props = places.properties(place(1, names))
     assert props["n"] == n
@@ -73,10 +74,18 @@ def test_n_takes_en_then_mul_then_the_chain_label_then_the_earliest_edition(name
     assert props["type"] == "fixture-place" and props["id"] == "test:pl1"
 
 
-def test_a_place_with_only_an_italian_label_fails_without_naming_it():
-    with pytest.raises(places.PlacesError, match="1 places have only an Italian label") as e:
-        places.features([place(1, {"it": "Luogo (fixture)"}), place(2, {"en": "Place (fixture)"})])
+def test_a_place_with_no_label_fails_without_naming_it():
+    with pytest.raises(places.PlacesError, match="1 places have no label") as e:
+        places.features([place(1, {}), place(2, {"en": "Place (fixture)"})])
     assert "test:pl1" not in str(e.value)
+
+
+def test_the_report_counts_places_whose_only_label_is_italian(tmp_path):
+    rep = places.publish(tmp_path, [place(1, {"it": "Luogo (fixture)"}), place(2, {"en": "Place (fixture)"}),
+                                    place(3, {"mul": "Mul (fixture)"})])
+    assert (rep["places"], rep["italianOnly"], rep["notEnglish"], rep["byLanguage"]) == (3, 1, 2, {"it": 1, "mul": 1})
+    line = publish.report.place_lines({"placeTiles": rep})[0]
+    assert line.endswith("n not English: 2 (it 1, mul 1); with an Italian name: 1; only an Italian label: 1")
 
 
 def test_f_and_t_come_from_the_interval_and_are_absent_without_it():

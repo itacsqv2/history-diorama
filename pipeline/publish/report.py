@@ -86,4 +86,4 @@ def place_lines(rep: dict) -> list[str]:
         return []
     p = rep["placeTiles"]
     return [f"  places.pmtiles: {p['places']:,} places at zoom 11, {p['bytes']:,} B; n not English: {p['notEnglish']:,} "
-            f"({counts(p['byLanguage'])}); with an Italian name: {p['italian']:,}"]
+            f"({counts(p['byLanguage'])}); with an Italian name: {p['italian']:,}; only an Italian label: {p['italianOnly']:,}"]

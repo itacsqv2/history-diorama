@@ -22,7 +22,8 @@ from pipeline.events.records import id_key
 from pipeline.schema import validate_document, wd_id
 
 PATH = "redirects.json"
-SOURCE = Path("wikidata") / "redirects"  # under the snapshot root; written by #69's redirect source
+# The path #69's redirect source must write its replies to, under the snapshot root (design 3.5).
+SOURCE = Path("wikidata") / "redirects"
 
 
 class RedirectError(Exception):

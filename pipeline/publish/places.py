@@ -12,14 +12,14 @@ the polity tiles, so the determinism test compares it decoded, not by bytes.
 - `id`: the place ID;
 - `n`: the English pick, the first label present in the order `en`, `mul`, the chain label, the
   earliest-edition label. After the label cut (design 3.10) a place holds at most one chain label, and an
-  earliest-edition label only when it holds nothing else;
+  earliest-edition label only when it holds nothing else. A place whose only label is Italian takes it:
+  that label is then its earliest, and only, edition (lead's decision of 2026-12-11);
 - `n_lang`: the language of `n`, present only when it is not `en`;
 - `n_it`: the Italian label, present only when the place has one;
 - `type`: the place type, a slug;
 - `f`, `t`: the start and end of the place's interval, each present only when the interval has it.
 
-A place whose only label is Italian has no English pick, and the build fails on it: the rule above names
-no fallback for it (no such place on the 2026-12-10 snapshot or the fixtures).
+A place with no label at all fails the build (the schema forbids it, so this is a guard).
 
 Messages give counts and the first error's kind and field, never an ID (decision B6).
 """
@@ -47,17 +47,19 @@ class PlacesError(Exception):
 
 
 def english_pick(names: dict[str, str]) -> tuple[str, str] | None:
-    """`(language, label)` of the name `n` shows: `en`, `mul`, the chain label, then the earliest-edition label.
-    None when the place has only an Italian label."""
+    """`(language, label)` of the name `n` shows: `en`, `mul`, the chain label, then the earliest-edition label,
+    which for a place labelled only in Italian is `it`. None when the place has no label."""
     for lang in ("en", "mul", *labels.CHAIN):
         if lang in names:
             return lang, names[lang]
     edition = next((lang for lang in sorted(names) if lang not in labels.LANGUAGES), None)
+    if edition is None and "it" in names:
+        edition = "it"
     return (edition, names[edition]) if edition is not None else None
 
 
 def properties(place: dict) -> dict | None:
-    """The tile properties of one place, or None when it has no English pick."""
+    """The tile properties of one place, or None when it has no label."""
     names = place["names"]
     pick = english_pick(names)
     if pick is None:
@@ -82,7 +84,7 @@ def features(places: list[dict]) -> list[tuple[list[float], dict]]:
     props = [properties(p) for p in ordered]
     unnamed = sum(p is None for p in props)
     if unnamed:
-        raise PlacesError(f"{PATH}: {unnamed} places have only an Italian label, so n has no English pick")
+        raise PlacesError(f"{PATH}: {unnamed} places have no label, so n has nothing to show")
     errors = [(e, i) for i, p in enumerate(props) for e in validate_place_tile_properties(p)]
     if errors:
         (first, _), bad = errors[0], len({i for _, i in errors})
@@ -117,5 +119,6 @@ def publish(out: Path, places: list[dict]) -> dict:
         "notEnglish": sum("n_lang" in p for p in props),
         "byLanguage": dict(sorted(Counter(p["n_lang"] for p in props if "n_lang" in p).items())),
         "italian": sum("n_it" in p for p in props),
+        "italianOnly": sum(p.get("n_lang") == "it" for p in props),
         "bytes": (out / PATH).stat().st_size if items else 0,
     }
