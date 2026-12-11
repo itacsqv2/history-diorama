@@ -8,15 +8,18 @@
 3. The other events form groups by macro-region and century (`year // 100` of the start, astronomical
    years). Dropping K events takes from each group `round(K × n / N)` of its lowest-scored events, where
    n is the group's unprotected events and N all unprotected events. Ties go by score, then ID.
-   `smallest_k` finds the smallest K whose kept set fits.
+   `smallest_k` finds the smallest K whose kept set fits, by binary search. The search assumes the
+   published size shrinks as K grows; a larger K drops a superset, but chunk boundaries move with it, so
+   `pipeline.publish.run` also checks that K − 1 does not fit and reports it.
 """
 
 import math
 
 from pipeline.events.records import id_key
 from pipeline.fetch import events as fetch_events
+from pipeline.polities import era
 
-FIRST_YEAR = -3399
+FIRST_YEAR = era.BOUNDARIES[0]  # -3399, the first era year
 
 
 def qid_of(event_id: str) -> str:
@@ -75,7 +78,7 @@ def drop_ids(groups: dict[tuple[str, int], list[dict]], k: int) -> set[str]:
 
 def smallest_k(groups: dict[tuple[str, int], list[dict]], fits) -> int | None:
     """The smallest K in 0..N for which `fits(drop_ids(groups, K))` holds, or None when even N does not.
-    Binary search: a larger K drops a superset, so the kept size only shrinks."""
+    Binary search, which assumes the kept size shrinks as K grows (see the module docstring)."""
     total = sum(len(m) for m in groups.values())
     if fits(drop_ids(groups, 0)):
         return 0

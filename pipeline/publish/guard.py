@@ -10,8 +10,9 @@
 - **B6 allowlist.** Every person record and every `personIds` entry is in the stage's `people.json`, and
   every relationship `toId` is a published record or an allowed person.
 - **B6 byte scan.** No file holds a barred QID (a human-link value without a linked-humans row) as text.
-  The scan is recursive, and it reads every tile of a `.pmtiles` archive decompressed. Messages give
-  counts and file names, never a QID.
+  The scan is recursive. For a `.pmtiles` archive it reads the metadata and every tile decompressed, and
+  it fails on a compression other than none or gzip, which it could not read. Messages give counts and
+  file names, never a QID.
 """
 
 import gzip
@@ -19,6 +20,7 @@ import json
 from pathlib import Path
 
 from pmtiles.reader import MmapSource, Reader, all_tiles
+from pmtiles.tile import Compression
 
 from pipeline.events import labels
 from pipeline.events.stage import QID_TEXT
@@ -146,18 +148,35 @@ def check_allowlist(folder: Path, allowed_people: set[str], published: set[str] 
         raise GuardError(f"people outside the allowed set, or relationships to unpublished records (decision B6): {files}")
 
 
+def decompress(data: bytes, compression, what: str) -> bytes:
+    """`data` decompressed by a PMTiles compression code. Anything but none or gzip fails, because the scan
+    could not read it."""
+    if compression == Compression.NONE:
+        return data
+    if compression == Compression.GZIP:
+        return gzip.decompress(data)
+    raise GuardError(f"{what} uses {compression.name} compression, which the B6 scan cannot read")
+
+
 def file_texts(path: Path):
-    """The bytes to scan in one file: each decompressed tile of a `.pmtiles` archive, else the file."""
+    """The bytes to scan in one file: for a `.pmtiles` archive its decompressed metadata and each decompressed
+    tile, else the file itself."""
     if path.suffix != ".pmtiles":
         yield path.read_bytes()
         return
     if path.stat().st_size == 0:  # tests stub GDAL with empty archives
         return
+    name = path.name
     with open(path, "rb") as fh:
         source = MmapSource(fh)
-        Reader(source).header()
+        header = Reader(source).header()
+        tiles = header["tile_compression"]
+        if tiles not in (Compression.NONE, Compression.GZIP):
+            raise GuardError(f"{name}: tiles use {tiles.name} compression, which the B6 scan cannot read")
+        yield decompress(source(header["metadata_offset"], header["metadata_length"]),
+                         header["internal_compression"], f"{name} metadata")
         for _, data in all_tiles(source):
-            yield gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+            yield decompress(data, tiles, f"{name} tile")
 
 
 def scan_barred(folder: Path, barred: set[str]) -> int:

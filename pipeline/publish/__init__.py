@@ -9,8 +9,13 @@
 | `events/index.json` | `EventChunkIndex` |
 | `events/density.json` | `DensityHistogram` (`histogram`) |
 
-`build.py` then runs `guard` on the whole temporary folder: the event-file checks, the B6 allowlist
-and the B6 byte scan, then the total cap. Only then does the folder replace the previous output.
+The search for K, the number of events to drop, assumes that the published size shrinks as K grows:
+a larger K drops a superset of events, but chunk boundaries move with it, so this is an assumption,
+not a proof. `run` therefore also builds K − 1 and reports whether it fits (`kMinusOneFits`); on a
+correct search it never does.
+
+`build.py` then runs `guard` on the whole temporary folder: the B6 byte scan, the event-file checks
+and the B6 allowlist, then the total cap. Only then does the folder replace the previous output.
 Detail shards, places and redirects come in PRs 2 and 3; `budget` already counts `details/**`.
 """
 
@@ -39,20 +44,26 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     def publishable(dropped: set[str]) -> chunks.Chunks:
         return chunks.build([e for e in kept if e["id"] not in dropped], protected, enc)
 
+    def fits(dropped: set[str]) -> bool:
+        return budget.events_bytes(publishable(dropped).files) <= events_cap
+
     groups = select.ranked_groups(kept, protected)
     before = budget.events_bytes(publishable(set()).files)
-    k = select.smallest_k(groups, lambda dropped: budget.events_bytes(publishable(dropped).files) <= events_cap)
+    k = select.smallest_k(groups, fits)
     if k is None:
-        raise budget.BudgetError(f"events are over the {events_cap:,} B cap with only the {len(protected):,} "
-                                 "protected events left")
+        files = publishable(select.drop_ids(groups, sum(map(len, groups.values())))).files
+        sizes = {p: len(d) for p, d in files.items() if p.startswith(budget.EVENT_PREFIXES)}
+        raise budget.BudgetError(f"events are {sum(sizes.values()):,} B, over the {events_cap:,} B cap, with only the "
+                                 f"{len(protected):,} protected events left; largest: {budget.largest(sizes)}")
+    k_minus_one_fits = k > 0 and fits(select.drop_ids(groups, k - 1))
     dropped_ids = select.drop_ids(groups, k)
     result = publishable(dropped_ids)
     for path, data in sorted(result.files.items()):
         target = out / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-    published = [e for e in kept if e["id"] not in dropped_ids]
+    published = [e for e in kept if e["id"] in result.ids]
     dropped = sorted((e for e in kept if e["id"] in dropped_ids), key=lambda e: id_key(e["id"]))
     return report.build_report(len(staged), early, published, dropped,
                                {"ac": len(protected) - len(floor), "floor": len(floor)},
-                               k, before, budget.events_bytes(result.files), result)
+                               k, k_minus_one_fits, before, budget.events_bytes(result.files), result)

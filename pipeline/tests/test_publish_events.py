@@ -105,7 +105,7 @@ def test_events_over_the_cap_drop_by_region_and_century_share(fixture_stage, fix
     rep = run_publish(fixture_stage[0], tmp_path, events_cap=cap)
     written = sum(b for p, b in budget.sizes(tmp_path).items() if p.startswith("events/"))
     assert rep["eventsBytesBefore"] > cap >= rep["eventsBytes"] == written
-    assert rep["k"] > 0 and rep["dropped"] > 0
+    assert rep["k"] > 0 and rep["dropped"] > 0 and rep["kMinusOneFits"] is False
     protected = select.protected_ids(fixture_events)
     groups = select.ranked_groups(fixture_events, protected)
     expected = select.drop_ids(groups, rep["k"])
@@ -129,6 +129,7 @@ def test_events_over_the_cap_drop_by_region_and_century_share(fixture_stage, fix
     assert sum(rep["droppedByRegion"].values()) == sum(rep["droppedByCentury"].values()) == rep["dropped"]
     assert len(rep["droppedByRegion"]) > 1 and len(rep["droppedByCentury"]) > 1
     lines = publish.report.summary_lines(rep)
+    assert "  K search assumes the size shrinks as K grows; K - 1 fits: no" in lines
     region_line = next(line for line in lines if line.startswith("  dropped by region: "))
     century_line = next(line for line in lines if line.startswith("  dropped by century: "))
     assert all(f"{r} {n}" in region_line for r, n in by_region.items())
@@ -150,7 +151,7 @@ def test_protected_events_are_kept_under_the_cap(fixture_stage, fixture_events, 
 
 
 def test_events_over_the_cap_with_only_protected_left_fail(fixture_stage, tmp_path):
-    with pytest.raises(budget.BudgetError, match="only the 7 protected events left"):
+    with pytest.raises(budget.BudgetError, match=r"over the 10,000 B cap, with only the 7 protected events left; largest: events/"):
         run_publish(fixture_stage[0], tmp_path, events_cap=10_000)
     assert not (tmp_path / "events").exists()
 
@@ -293,7 +294,7 @@ def test_a_cell_over_the_cap_splits_into_years_and_a_year_over_it_fails(tmp_path
     keys = [r["key"] for r in index_of(tmp_path / "out")]
     assert keys == ["1000-1001", "1001-1002", "1002-1003", "1003-1004", "1004-1005"]
     crowded = [event(n, 1500.5, 1500.6) for n in range(4)]
-    with pytest.raises(chunks.ChunkError, match="the year 1500 alone holds over 3 events"):
+    with pytest.raises(chunks.ChunkError, match=r"the year 1500, span \[1500, 1501\), alone holds 4 events and [0-9,]+ B gzipped"):
         run_publish(write_stage(tmp_path / "stage2", crowded), tmp_path / "out2")
 
 
@@ -305,9 +306,32 @@ def test_a_full_long_chunk_drops_its_lowest_items_by_share_and_fails_on_protecte
     kept = [e["id"] for e in published(tmp_path / "out")["long-1500-1800"]]
     assert kept == ["test:e2", "test:e3", "test:e4", "test:e5"]  # e0 and e1, lowest in each region, dropped
     assert rep["longDropped"] == {"long-1500-1800": 2, "long-1800-2025": 2}
+    # F3 of the #98 review: e0 and e1 left every chunk, so neither the report nor the histogram counts them.
+    assert rep["kept"] == 4 and rep["droppedFromLongChunks"] == 2 and rep["keptByRegion"] == {"east-asia": 2, "europe": 2}
+    assert rep["minKeptScore"] == {"east-asia:16": 0.3, "europe:16": 0.2}
+    density = json.loads((tmp_path / "out" / chunks.DENSITY_PATH).read_text(encoding="utf-8"))["records"]
+    assert sum(sum(b["counts"]) for b in density) == 4
     monkeypatch.setattr(chunks, "MAX_EVENTS", 0)
-    with pytest.raises(chunks.ChunkError, match="protected long items alone"):
+    with pytest.raises(chunks.ChunkError, match="long-1500-1800: its protected long items alone hold 6 events"):
         chunks.build(events, {e["id"] for e in events})
+
+
+@pytest.mark.parametrize("years, precision, long", [(200, 1, False), (201, 1, True), (10, 99, False), (10, 100, True)])
+def test_a_long_item_lasts_over_200_years_or_has_a_precision_of_100_years(years, precision, long):
+    assert chunks.is_long(event(1, 1500, 1500 + years, precision=precision)) is long
+
+
+def test_the_selection_drops_the_lowest_scores_first_with_literal_ids():
+    """Europe has 3 unprotected events (e4 is protected), Oceania 4; lowest score first, ties by ID."""
+    events = [event(1, 1500, 1501, score=0.9), event(2, 1500, 1501, score=0.1), event(3, 1500, 1501, score=0.1),
+              event(4, 1500, 1501, score=0.1), event(5, 1500, 1501, region="oceania", score=0.2),
+              event(6, 1500, 1501, region="oceania", score=0.8), event(7, 1500, 1501, region="oceania", score=0.3),
+              event(8, 1500, 1501, region="oceania", score=0.4)]
+    groups = select.ranked_groups(events, {"test:e4"})
+    assert [e["id"] for e in groups[("europe", 15)]] == ["test:e2", "test:e3", "test:e1"]
+    assert select.drop_ids(groups, 2) == {"test:e2", "test:e5"}  # round(2 x 3/7) = 1, round(2 x 4/7) = 1
+    assert select.drop_ids(groups, 4) == {"test:e2", "test:e3", "test:e5", "test:e7"}  # 2 and 2
+    assert select.drop_ids(groups, 7) == {"test:e1", "test:e2", "test:e3", "test:e5", "test:e6", "test:e7", "test:e8"}
 
 
 def test_chunk_keys_name_negative_years_with_m():
@@ -445,6 +469,43 @@ def test_the_b6_allowlist_checks_people_and_relationship_targets(tmp_path):
          "relationships": [{"fromId": "test:p2", "toId": "test:gone", "type": "participant"}]}]})
     with pytest.raises(guard.GuardError, match=r"details/00.json \(2\)"):
         guard.check_allowlist(tmp_path, {"test:p1"})
+
+
+def write_pmtiles(path: Path, tile: bytes, metadata: dict, compression) -> None:
+    """A one-tile PMTiles archive. The writer gzips the metadata; `compression` is the header's tile code."""
+    from pmtiles.tile import Compression, TileType, zxy_to_tileid
+    from pmtiles.writer import Writer
+    data = gzip.compress(tile, mtime=0) if compression == Compression.GZIP else tile
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        w = Writer(f)
+        w.write_tile(zxy_to_tileid(0, 0, 0), data)
+        w.finalize({"tile_type": TileType.MVT, "tile_compression": compression, "min_lon_e7": 0, "min_lat_e7": 0,
+                    "max_lon_e7": 0, "max_lat_e7": 0, "center_zoom": 0, "center_lon_e7": 0, "center_lat_e7": 0}, metadata)
+
+
+def test_the_b6_byte_scan_reads_pmtiles_metadata_and_fails_on_an_unreadable_compression(tmp_path):
+    """F2 of the #98 review: the metadata is scanned decompressed, and a tile compression the scan cannot read
+    fails instead of passing unread."""
+    from pmtiles.tile import Compression
+    write_pmtiles(tmp_path / "a.pmtiles", b"no ids", {"attribution": "wd:Q42"}, Compression.GZIP)
+    assert b"Q42" not in (tmp_path / "a.pmtiles").read_bytes()
+    with pytest.raises(guard.GuardError, match="a.pmtiles holds 1 link values"):
+        guard.scan_barred(tmp_path, {"Q42"})
+    write_pmtiles(tmp_path / "a.pmtiles", b"tile wd:Q42", {}, Compression.NONE)
+    with pytest.raises(guard.GuardError, match="a.pmtiles holds 1 link values"):
+        guard.scan_barred(tmp_path, {"Q42"})
+    write_pmtiles(tmp_path / "a.pmtiles", b"x", {}, Compression.BROTLI)
+    with pytest.raises(guard.GuardError, match="a.pmtiles: tiles use BROTLI compression"):
+        guard.scan_barred(tmp_path, {"Q42"})
+
+
+def test_the_byte_scan_runs_before_the_other_output_checks(tmp_path):
+    """F7 of the #98 review: a barred value fails as B6 even when the event files are missing."""
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "x.json").write_text('{"id":"wd:Q42"}', encoding="utf-8")
+    with pytest.raises(guard.GuardError, match="decision B6"):
+        build.check_output(tmp_path / "data", write_stage(tmp_path / "stage", []), {"Q42"})
 
 
 def test_the_b6_byte_scan_reads_decompressed_tiles_and_nested_files(tmp_path):

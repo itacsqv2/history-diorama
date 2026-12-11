@@ -15,7 +15,7 @@ import math
 
 from pipeline.polities import era
 
-FIRST_YEAR = era.BOUNDARIES[0]  # -3399
+from .select import FIRST_YEAR
 BAND_CUTS = (0.33, 0.66)
 
 

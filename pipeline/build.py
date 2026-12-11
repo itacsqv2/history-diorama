@@ -11,9 +11,9 @@ people, relationships and a report to `data/stage/wikidata/` (`--stage`). The pu
 (`pipeline.publish`, issue #53) then writes the event chunks, their index and the density histogram
 under `events/`. Detail shards, places and redirects arrive with #53's later PRs.
 
-Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the event files against
-the contracts, the B6 allowlist, the B6 byte scan (tiles decompressed), then the size caps of
-`pipeline.publish.budget`.
+Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the B6 byte scan (pmtiles
+metadata and tiles decompressed), the event files against the contracts and the B6 allowlist, then
+the size caps of `pipeline.publish.budget`.
 
 The build writes into a temporary directory and swaps it in only on success, so a failed build
 leaves the previous output in place. Every failure exits 1 with its cause.
@@ -99,11 +99,11 @@ def clean_leftovers(out: Path, raw_root: Path | None = None) -> None:
 
 
 def check_output(tmp: Path, stage_dir: Path, barred: set[str]) -> None:
-    """The checks on the temporary output before it replaces the previous one (#53): the event files,
-    the B6 allowlist against the stage's people, the B6 byte scan, then the size caps."""
+    """The checks on the temporary output before it replaces the previous one (#53): the B6 byte scan
+    first, then the event files, the B6 allowlist against the stage's people, and the size caps."""
+    guard.scan_barred(tmp, barred)
     guard.check_events(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
-    guard.scan_barred(tmp, barred)
     budget.check(tmp)
 
 
