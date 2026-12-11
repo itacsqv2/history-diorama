@@ -39,6 +39,13 @@
         1600
       ]
     },
+    "noaa": {
+      "rows": 268,
+      "years": [
+        1400,
+        1600
+      ]
+    },
     "simplifyDegrees": 0.01,
     "wikidataItems": 283,
     "wikidataLabels": [
@@ -59,13 +66,13 @@
   "snapshot": {
     "files": [
       {
-        "bytes": 2869,
+        "bytes": 3874,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "6c8eb2abe367209a812de86ebb50246dd7906537e2e98f7f9783c1055491ea04"
+        "sha256": "f887a0562706eb72469a8e8912cd0abcea191daa7a9e7e4342416e7c5b8fe580"
       }
     ],
-    "id": "diorama-raw-2026-12-10",
-    "sha256": "357beba4085a9b99369e86c569d50c4d6986d3f9ea035b6a48c8da073ae9b08e"
+    "id": "diorama-raw-2026-12-11",
+    "sha256": "96b063447a950c862eccb323ec6ff6695bc504d3ac6e920a9991ac385daa165d"
   },
   "sources": [
     {
@@ -208,6 +215,26 @@
       "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",
       "version": "query service and wbgetentities snapshot diorama-raw-2026-12-10"
+    },
+    {
+      "attribution": "NCEI/WDS Global Significant Earthquake Database, NOAA National Centers for Environmental Information. NOAA makes no warranty, expressed or implied, nor does the fact of distribution constitute such a warranty.",
+      "changes": [
+        "fixture_cut"
+      ],
+      "citation": "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K (accessed 2026-12-11)",
+      "files": [
+        {
+          "bytes": 10111,
+          "path": "noaa/earthquakes.jsonl.zip",
+          "sha256": "763563a89f955baf7734b2a94b6a544d2ce704e0537daa5affbf66d64dd03c13"
+        }
+      ],
+      "id": "src:noaa-ncei-earthquakes",
+      "license": "LicenseRef-PublicDomain",
+      "retrieved": "2026-12-11",
+      "title": "NCEI/WDS Global Significant Earthquake Database",
+      "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
+      "version": "HazEL API v1, retrieved 2026-12-11"
     }
   ]
 }
