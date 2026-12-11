@@ -1,0 +1,238 @@
+"""Relevance score and `minZoom`, `pipeline/events/relevance.py` (issue #51, design 3.7, INV-5, AC-11).
+
+Unit tests use synthetic rows with unassigned QIDs (Q900000001 and up) and the committed Natural Earth
+fixture; the stage tests run on the committed fixtures. Everything runs offline.
+"""
+
+import copy
+import json
+import re
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from pipeline.events import dates, read, region, relevance, report, stage
+from pipeline.fetch import regions, sparql
+from pipeline.fetch.sources import FIXTURES
+
+E = sparql.ENTITY
+NORMAL, PREFERRED, DEPRECATED = (f"http://wikiba.se/ontology#{r}Rank" for r in ("Normal", "Preferred", "Deprecated"))
+PIPELINE = Path(__file__).resolve().parents[1]
+
+
+def row(prop: str, value: str, rank: str = NORMAL, **extra) -> dict:
+    return {"prop": E + prop, "value": E + value, "rank": rank, **extra}
+
+
+def quantity(prop: str, amount: str, unit: str = "Q199", rank: str = NORMAL) -> dict:
+    return {"prop": E + prop, "value": amount, "amount": amount, "unit": E + unit, "rank": rank}
+
+
+@pytest.fixture(scope="module")
+def lookup() -> region.Regions:
+    return region.load(FIXTURES)
+
+
+# Normalisation and score.
+
+@pytest.mark.parametrize("values, expected", [
+    ([], []),
+    ([5.0], [1.0]),
+    ([2.0, 2.0, 2.0], [1.0, 1.0, 1.0]),
+    ([3.0, 1.0, 2.0], [1.0, 0.0, 0.5]),
+    ([1.0, 1.0, 2.0], [0.25, 0.25, 1.0]),
+    ([0.0, 4.0, 4.0, 9.0], [0.0, 0.5, 0.5, 1.0]),
+])
+def test_percentile_rank_averages_ties_and_gives_one_to_a_flat_group(values, expected):
+    assert relevance.percentile_ranks(values) == expected
+
+
+def test_each_group_is_normalised_on_its_own():
+    raw = {"a": (("war", 1400), 1.0), "b": (("war", 1400), 9.0), "c": (("war", 1500), 0.0)}
+    assert relevance.normalise(raw) == {"a": 0.0, "b": 1.0, "c": 1.0}
+
+
+def test_the_score_renormalises_the_weights_over_the_present_signals():
+    """INV-5: the weighted mean over the signals present, weights renormalised."""
+    assert relevance.score({"language-breadth": 0.7}) == 0.7
+    assert relevance.score({"language-breadth": 1.0, "curated-inclusion": 0.0}) == round(0.20 / 0.45, 4)
+    assert relevance.score(dict.fromkeys(relevance.WEIGHTS, 0.5)) == 0.5
+    assert sum(relevance.WEIGHTS.values()) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("value, zoom", [(1.0, 0), (0.0, 11), (0.5, 6), (0.9545, 1), (0.9546, 0), (0.6, 4)])
+def test_min_zoom_is_the_rounded_inverse_of_the_score(value, zoom):
+    assert relevance.min_zoom(value) == zoom
+
+
+# Raw signals.
+
+def test_the_non_wikipedia_sites_are_one_named_list():
+    assert {"commonswiki", "specieswiki", "metawiki", "wikidatawiki", "mediawikiwiki", "sourceswiki"} <= \
+        relevance.NON_WIKIPEDIA_SITES
+
+
+def test_every_other_fixture_sitelink_ending_in_wiki_is_a_wikipedia_edition():
+    """A new Wikimedia project site in the fixtures fails here, so the list stays complete."""
+    path = FIXTURES / "wikidata" / "events" / "entities.jsonl.zip"
+    with zipfile.ZipFile(path) as z:
+        sites = {s for line in z.read(z.namelist()[0]).decode().splitlines()
+                 for s in (json.loads(line).get("sitelinks") or {}) if s.endswith("wiki")}
+    edition = re.compile(r"([a-z]{2,3}(_[a-z]+)*|simple)wiki")
+    assert sites & relevance.NON_WIKIPEDIA_SITES
+    assert [s for s in sorted(sites - relevance.NON_WIKIPEDIA_SITES) if not edition.fullmatch(s)] == []
+
+
+def test_language_breadth_counts_wikipedia_editions_only_with_english_like_any_other():
+    entity = {"sitelinks": dict.fromkeys(["enwiki", "itwiki", "simplewiki", "commonswiki", "wikidatawiki",
+                                          "enwikivoyage", "itwikiquote"], {})}
+    assert relevance.language_breadth(entity) == 3
+    assert relevance.language_breadth({"sitelinks": {"enwiki": {}}}) == relevance.language_breadth(
+        {"sitelinks": {"swwiki": {}}}) == 1
+    assert relevance.language_breadth(None) == 0
+
+
+def test_curated_inclusion_counts_distinct_allowed_works_and_designations():
+    rows = [row("P1343", "Q900000001"), row("P1343", "Q900000001"), row("P1343", "Q900000002"),
+            row("P1343", "Q900000003", DEPRECATED), row("P1343", "Q900000004"),  # Q900000004: no row (B6)
+            row("P1435", "Q900000001"), row("P17", "Q900000005")]
+    humans = dict.fromkeys(["Q900000001", "Q900000002", "Q900000003", "Q900000005"], False)
+    assert relevance.curated_inclusion(rows, humans) == 3
+
+
+def test_a_quantity_takes_the_largest_value_of_the_best_rank():
+    stats = relevance.Stats()
+    rows = [quantity("P1082", "500"), quantity("P1082", "900"), quantity("P1082", "100", rank=PREFERRED),
+            quantity("P1120", "70"), quantity("P1120", "9000", rank=DEPRECATED)]
+    assert relevance.quantities(rows, stats) == {"P1082": 100.0, "P1120": 70.0}
+
+
+def test_area_is_converted_to_square_kilometres_and_an_unknown_unit_is_counted():
+    stats = relevance.Stats()
+    rows = [quantity("P2046", "250", "Q35852"), quantity("P2046", "1", "Q232291"),
+            quantity("P2046", "5e6", "Q25343"), quantity("P2046", "1e9", "Q900000009")]
+    assert relevance.quantities(rows, stats) == {"P2046": 5.0}
+    assert relevance.quantities([quantity("P2046", "1", "Q232291")], stats) == {"P2046": 2.589988110336}
+    assert stats.unknown_area_units == {"Q900000009": 1}
+
+
+def test_cross_region_reach_counts_target_regions_other_than_its_own(lookup):
+    """Amendment of 2026-12-10: a kept item's coordinate, else the P276 coordinate the event came
+    through, else Natural Earth WIKIDATAID, else not counted."""
+    humans = dict.fromkeys(["Q38", "Q79", "Q148", "Q900000001", "Q900000002", "Q900000003"], False)
+    kept = {"Q900000001": (116.4, 39.9)}  # a kept item in Beijing
+    milan = (9.19, 45.464)
+
+    def reach(rows, via=None):
+        return relevance.reach("Q900000010", "europe", rows, humans, kept, via, milan, lookup)
+
+    assert reach([row("P17", "Q38")]) == 0  # Italy: its own region only, present
+    assert reach([row("P710", "Q79"), row("P17", "Q38"), row("P1366", "Q900000001")]) == 2
+    assert reach([row("P276", "Q900000002")], via="Q900000002") == 0  # through its own coordinate
+    assert reach([row("P710", "Q900000002")], via="Q900000002") is None  # only P276 may use it
+    assert reach([row("P710", "Q900000003"), row("P361", "Q79")]) is None  # unresolved; P361 not read
+    assert reach([row("P17", "Q79", DEPRECATED)]) is None
+    assert reach([row("P17", "Q900000004")]) is None  # no linked-humans row (B6), even unresolved
+
+
+# The assignment.
+
+def event(event_id: str, start: float, domain: str = "war", precision: float = 1, point=(9.19, 45.464)) -> dict:
+    return {"id": event_id, "interval": {"start": start, "end": start + 1}, "precisionYears": precision,
+            "geometry": {"type": "Point", "coordinates": list(point)}, "domain": domain,
+            "sources": [{"sourceId": "src:wikidata", "locator": event_id.removeprefix("wd:")}]}
+
+
+def assign(events: list[dict], entities: dict, links: dict | None = None, lookup_=None) -> relevance.Stats:
+    stores = read.Stores(items={}, links=links or {}, humans={}, entities=entities)
+    qids = {relevance.item_qid(e["id"]) for e in events}
+    normalized = SimpleNamespace(items={q: SimpleNamespace(coordinate=None) for q in qids})
+    return relevance.assign(events, [], stores, normalized, lookup_ or region.load(FIXTURES))
+
+
+def sitelinks(n: int) -> dict:
+    return {"sitelinks": {f"x{i:02d}wiki": {} for i in range(n)}}
+
+
+def test_a_multi_century_event_is_normalised_in_the_century_of_its_start(lookup):
+    """Amendment of 2026-12-10: 1490 to 1510 ranks among the 1400s, not the 1500s."""
+    events = [event("wd:Q900000001", 1490), event("wd:Q900000002", 1450), event("wd:Q900000003", 1505)]
+    events[0]["interval"]["end"] = 1510
+    assign(events, {"Q900000001": sitelinks(5), "Q900000002": sitelinks(9), "Q900000003": sitelinks(1)}, lookup_=lookup)
+    breadth = {e["id"]: e["relevance"]["signals"]["language-breadth"] for e in events}
+    assert breadth == {"wd:Q900000001": 0.0, "wd:Q900000002": 1.0, "wd:Q900000003": 1.0}
+
+
+def test_the_record_lists_the_signals_used_and_its_score(lookup):
+    """AC-11 (score part), INV-5: every event gets region, score, signals and minZoom; signals without a
+    value are left out, never set to 0."""
+    events = [event("wd:Q900000001", 1500), event("wd:Q900000002", 1520, precision=10, point=(31.236, 30.044))]
+    links = {"Q900000001": [quantity("P1120", "1000")]}
+    stats = assign(events, {"Q900000001": sitelinks(3), "Q900000002": sitelinks(1)}, links, lookup)
+    first, second = events
+    assert first["region"] == "europe" and second["region"] == "west-asia-north-africa"
+    assert first["relevance"]["signals"] == {"language-breadth": 1.0, "curated-inclusion": 1.0,
+                                             "physical-impact": 1.0, "evidence-quality": 1.0}
+    assert second["relevance"]["signals"] == {"language-breadth": 0.0, "curated-inclusion": 1.0,
+                                              "evidence-quality": 0.5}
+    assert second["relevance"]["score"] == round((0.25 * 1.0 + 0.10 * 0.5) / 0.55, 4)
+    assert first["minZoom"] == 0 and second["minZoom"] == relevance.min_zoom(second["relevance"]["score"])
+    assert stats.present == {"language-breadth": 2, "curated-inclusion": 2, "physical-impact": 1, "evidence-quality": 2}
+
+
+def test_no_signal_reads_page_views(lookup):
+    """INV-5: page-view data added to every input changes nothing, and no pipeline module names a
+    page-view source (the Wikimedia `metrics/pageviews` API)."""
+    events = [event(f"wd:Q90000000{i}", 1500 + i) for i in range(1, 4)]
+    entities = {f"Q90000000{i}": {**sitelinks(i), "pageviews": 10 ** (6 - i)} for i in range(1, 4)}
+    links = {f"Q90000000{i}": [{"prop": E + "pageviews", "value": str(10 ** i), "rank": NORMAL}] for i in range(1, 4)}
+    with_views = copy.deepcopy(events)
+    assign(events, {q: {"sitelinks": e["sitelinks"]} for q, e in entities.items()}, {}, lookup)
+    assign(with_views, entities, links, lookup)
+    assert with_views == events
+    for path in PIPELINE.rglob("*.py"):
+        if path.parent.name != "tests":
+            assert not re.search(r"page_?views|metrics/per-article", path.read_text(encoding="utf-8"), re.I), path
+
+
+# The stage on the fixtures.
+
+@pytest.fixture(scope="module")
+def fixture_stage(tmp_path_factory) -> tuple[list[dict], dict]:
+    out = tmp_path_factory.mktemp("stage") / "wikidata"
+    rep = stage.run(FIXTURES, out)
+    return json.loads((out / "events.json").read_text(encoding="utf-8"))["records"], rep
+
+
+def test_every_fixture_event_has_a_region_a_score_and_a_min_zoom(fixture_stage):
+    events, _ = fixture_stage
+    for e in events:
+        assert e["region"] in regions.REGIONS, e["id"]
+        r = e["relevance"]
+        assert r["signals"] and set(r["signals"]) <= set(relevance.WEIGHTS)
+        assert {"language-breadth", "curated-inclusion", "evidence-quality"} <= set(r["signals"])
+        assert r["score"] == relevance.score(r["signals"]) and e["minZoom"] == relevance.min_zoom(r["score"])
+    byid = {e["id"]: e for e in events}
+    assert byid["wd:Q128910"]["region"] == "europe"  # The Last Supper, Milan
+    assert byid["wd:Q4549898"]["region"] == "east-asia"  # the Meio earthquake, Japan
+
+
+def test_the_report_per_region_and_century(fixture_stage):
+    """Issue #51: per macro-region and century, counts, score quartiles and the Italian-title share; and
+    the per-region shares."""
+    events, rep = fixture_stage
+    assert list(rep["regions"]) == list(regions.REGIONS)
+    assert sum(v["events"] for v in rep["regions"].values()) == len(events)
+    groups = rep["relevance"]["byRegionCentury"]
+    assert sum(g["events"] for g in groups) == len(events)
+    for g in groups:
+        s = g["score"]
+        assert s["min"] <= s["q1"] <= s["median"] <= s["q3"] <= s["max"]
+        assert 0 <= g["withIt"] <= g["events"]
+    present = rep["relevance"]["signalsPresent"]
+    assert present["language-breadth"] == present["evidence-quality"] == len(events)
+    lines = report.summary_lines(rep)
+    assert any(line.startswith("  regions: europe") for line in lines)
+    assert sum(line.startswith("    ") for line in lines) == len(groups)

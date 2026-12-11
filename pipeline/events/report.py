@@ -20,16 +20,22 @@ The report counts what the stage read, wrote and dropped:
 - `alternatives`: `{id, property, kept, dropped[]}` for dates and coordinates (stage 2);
 - events by domain, with shares; events by precision; the share of events with an `it` title, overall
   and per century (`interval.start` floored to the century); titles by the label-cut step that
-  supplied them.
+  supplied them;
+- `regions` (issue #51): events and share per macro-region, all ten listed;
+- `relevance` (issue #51): how many events have each signal; the ignored P2046 units by unit QID; and
+  `byRegionCentury`, per macro-region and century (of `interval.start`, so an event spanning centuries
+  counts once): events, score min, quartiles (`statistics.quantiles`, n=4, inclusive) and max, and the
+  share with an `it` title.
 """
 
 import math
+import statistics
 from collections import Counter
 
-from pipeline.fetch import sparql
+from pipeline.fetch import regions, sparql
 from pipeline.time_model import PRECISION
 
-from . import labels, links
+from . import labels, links, relevance
 from .records import DROP_REASONS, Assembled
 from .classify import Classifier
 
@@ -61,8 +67,30 @@ def italian_titles(events: list[dict]) -> dict:
                           for c, (n, k) in sorted(by_century.items())]}
 
 
-def build_report(a: Assembled, items_read: int, classifier: Classifier, class_labels: dict[str, str]) -> dict:
+def score_spread(scores: list[float]) -> dict:
+    q1, median, q3 = statistics.quantiles(scores, n=4, method="inclusive")
+    return {k: round(v, relevance.DIGITS) for k, v in
+            (("min", min(scores)), ("q1", q1), ("median", median), ("q3", q3), ("max", max(scores)))}
+
+
+def by_region_century(events: list[dict]) -> list[dict]:
+    groups: dict[tuple[str, int], list[dict]] = {}
+    for e in events:
+        groups.setdefault((e["region"], relevance.century(e)), []).append(e)
+    order = {r: i for i, r in enumerate(regions.REGIONS)}
+    out = []
+    for (region, century), group in sorted(groups.items(), key=lambda kv: (order[kv[0][0]], kv[0][1])):
+        with_it = sum("it" in e["title"] for e in group)
+        out.append({"region": region, "century": century, "events": len(group),
+                    "score": score_spread([e["relevance"]["score"] for e in group]),
+                    "withIt": with_it, "italianShare": share(with_it, len(group))})
+    return out
+
+
+def build_report(a: Assembled, items_read: int, classifier: Classifier, class_labels: dict[str, str],
+                 stats: relevance.Stats) -> dict:
     domains = Counter(e["domain"] for e in a.events)
+    in_region = Counter(e["region"] for e in a.events)
     dropped_counts = Counter(d["reason"] for d in a.dropped)
     unmatched = sorted(a.unmatched_classes.items(), key=lambda kv: (-kv[1], sparql.qid_key(kv[0])))
     return {
@@ -88,6 +116,12 @@ def build_report(a: Assembled, items_read: int, classifier: Classifier, class_la
         "precision": dict(Counter(PRECISION_NAMES.get(e["precisionYears"], str(e["precisionYears"])) for e in a.events)),
         "italianTitles": italian_titles(a.events),
         "titlesByRule": {r: sum(v == r for v in a.title_rules.values()) for r in TITLE_RULES},
+        "regions": {r: {"events": in_region[r], "share": share(in_region[r], len(a.events))} for r in regions.REGIONS},
+        "relevance": {
+            "signalsPresent": {s: stats.present[s] for s in relevance.WEIGHTS},
+            "unknownAreaUnits": dict(stats.unknown_area_units),
+            "byRegionCentury": by_region_century(a.events),
+        },
     }
 
 
@@ -105,5 +139,12 @@ def summary_lines(report: dict) -> list[str]:
                                   sorted(report["domains"].items(), key=lambda kv: (-kv[1]["events"], kv[0]))),
         f"  Italian titles: {report['italianTitles']['withIt']} of {report['italianTitles']['events']} "
         f"({report['italianTitles']['share']:.1%})",
+        "  regions: " + ", ".join(f"{r} {v['events']} ({v['share']:.1%})" for r, v in report["regions"].items()),
+        "  signals present: " + ", ".join(f"{s} {n}" for s, n in report["relevance"]["signalsPresent"].items()),
+        "  score per region and century (events; min q1 median q3 max; Italian titles):",
     ]
+    for g in report["relevance"]["byRegionCentury"]:
+        sc = g["score"]
+        lines.append(f"    {g['region']} {g['century']}: {g['events']}; {sc['min']:.2f} {sc['q1']:.2f} "
+                     f"{sc['median']:.2f} {sc['q3']:.2f} {sc['max']:.2f}; it {g['italianShare']:.0%}")
     return lines

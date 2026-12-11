@@ -895,17 +895,20 @@ def test_ac21_no_two_records_share_an_id(fixture_stage):
 def valid_event() -> dict:
     return {"id": "wd:Q900000001", "title": {"en": "x"}, "interval": {"start": 1500, "end": 1501},
             "precisionYears": 1, "geometry": {"type": "Point", "coordinates": [10.0, 45.0]}, "entityIds": [],
-            "personIds": [], "domain": "war", "relatedIds": [], "sources": [{"sourceId": "src:wikidata", "locator": "Q1"}],
-            "mediaIds": [], "verification": "unreviewed"}
+            "personIds": [], "domain": "war", "region": "europe",
+            "relevance": {"score": 0.5, "signals": {"language-breadth": 0.5}}, "minZoom": 6, "relatedIds": [],
+            "sources": [{"sourceId": "src:wikidata", "locator": "Q1"}], "mediaIds": [], "verification": "unreviewed"}
 
 
-def test_an_event_without_the_fields_of_51_is_valid_and_a_bad_one_fails():
-    """Events skip `region`, `relevance` and `minZoom`; every other rule holds. AC-25: an `http:` URL fails."""
+def test_a_valid_event_passes_and_a_bad_one_fails():
+    """Since #51 an event needs `region`, `relevance` and `minZoom` like any other schema field. AC-25: an
+    `http:` URL fails."""
     envelope = {"schemaVersion": 1, "kind": "HistoricalEvent", "records": [valid_event()]}
     assert validate.validate_envelope(envelope) == []
     validate.check({"events": envelope}, [])
-    no_domain = {k: v for k, v in valid_event().items() if k != "domain"}
-    assert validate.validate_envelope({**envelope, "records": [no_domain]})
+    for field in ("domain", "region", "relevance", "minZoom"):
+        missing = {k: v for k, v in valid_event().items() if k != field}
+        assert validate.validate_envelope({**envelope, "records": [missing]}), field
     with_url = {**valid_event(), "sources": [{"sourceId": "src:wikidata", "locator": "Q1", "url": "http://example.org"}]}
     with pytest.raises(validate.StageValidationError):
         validate.check({"events": {**envelope, "records": [with_url]}}, [])
