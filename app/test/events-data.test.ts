@@ -1,0 +1,52 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkChunk, checkChunkIndex, selectChunks } from '@diorama/engine';
+import { validateDocument } from '@diorama/schema/validate';
+import { describe, expect, it } from 'vitest';
+
+// `npm run data:fixtures` (run by verify before Vitest) writes the pipeline's output here.
+const DATA = join(import.meta.dirname, '..', 'public', 'data');
+
+function read(path: string): unknown {
+  const file = join(DATA, path);
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    throw new Error(`${file} is missing or not JSON: run \`npm run data:fixtures\` first`);
+  }
+}
+
+describe('events/ from the pipeline (#53, #48 contracts)', () => {
+  it('passes the TypeScript validator, file by file', () => {
+    const names = readdirSync(join(DATA, 'events')).filter((n) => n.endsWith('.json'));
+    expect(names).toContain('index.json');
+    expect(names).toContain('density.json');
+    for (const name of names) expect(validateDocument(read(`events/${name}`)), name).toEqual([]);
+  });
+
+  it('is accepted by the chunk loader checks, and every era is an era of polities/index.json', () => {
+    const index = checkChunkIndex(read('events/index.json'));
+    const eras = (read('polities/index.json') as { eras: { start: number; end: number }[] }).eras;
+    for (const entry of index) {
+      expect(entry.path).toBe(`events/${entry.key}.json`);
+      expect(eras.some((e) => e.start === entry.era.start && e.end === entry.era.end), entry.key).toBe(true);
+      expect(checkChunk(read(entry.path), entry).length).toBe(entry.count);
+    }
+  });
+
+  it('holds AC-23, the Italian Wars, in every chunk the loader picks for 1494 to 1559', () => {
+    const index = checkChunkIndex(read('events/index.json'));
+    const { focus } = selectChunks(index, { start: 1494, end: 1560 });
+    expect(focus.length).toBeGreaterThan(0);
+    for (const entry of focus) {
+      const ids = checkChunk(read(entry.path), entry).map((e) => e.id);
+      expect(ids, entry.key).toContain('wd:Q273348');
+    }
+  });
+
+  it('has a contiguous density histogram', () => {
+    const buckets = (read('events/density.json') as { records: { start: number; years: number }[] }).records;
+    expect(buckets.length).toBeGreaterThan(0);
+    for (let i = 1; i < buckets.length; i++) expect(buckets[i].start).toBe(buckets[i - 1].start + buckets[i - 1].years);
+  });
+});

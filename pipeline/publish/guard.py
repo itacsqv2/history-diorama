@@ -1,0 +1,174 @@
+"""Checks the publish step runs on the temporary output before it replaces the old one (issue #53).
+
+- **Label cut** (design 3.10, #50's amendment 2). Every `title`, `description` and `names` map holds
+  `it`, `en` and `mul` when present plus at most one chain language (`fr` … `ar`), or else exactly one
+  earliest-edition label. The event stage makes the cut; this re-checks it on what is published.
+- **Event files** (design 3.5, "What the schemas cannot check"). Each file under `events/` passes the
+  schema validator; index keys match paths, are unique and are never `index` or `density`; each entry's
+  `era` is an era of `polities/index.json`; chunks of one kind do not overlap; every listed chunk exists
+  with `count` records and no chunk file is unlisted; histogram buckets are contiguous.
+- **B6 allowlist.** Every person record and every `personIds` entry is in the stage's `people.json`, and
+  every relationship `toId` is a published record or an allowed person.
+- **B6 byte scan.** No file holds a barred QID (a human-link value without a linked-humans row) as text.
+  The scan is recursive, and it reads every tile of a `.pmtiles` archive decompressed. Messages give
+  counts and file names, never a QID.
+"""
+
+import gzip
+import json
+from pathlib import Path
+
+from pmtiles.reader import MmapSource, Reader, all_tiles
+
+from pipeline.events import labels
+from pipeline.events.stage import QID_TEXT
+from pipeline.schema import validate_document
+
+from .chunks import DENSITY_PATH, INDEX_PATH
+
+LABEL_FIELDS = ("title", "description", "names")
+RESERVED_KEYS = {"index", "density"}
+
+
+class GuardError(Exception):
+    pass
+
+
+# --- Label cut ------------------------------------------------------------------------------------
+
+
+def label_problem(texts: dict) -> str | None:
+    """Why a label map breaks the cut, or None."""
+    extra = [k for k in texts if k not in labels.PRIMARY]
+    if len(extra) > 1:
+        return f"{len(extra)} labels outside it, en and mul ({', '.join(sorted(extra))})"
+    if extra and extra[0] not in labels.CHAIN and len(texts) > 1:
+        return f"an earliest-edition label ({extra[0]}) next to it, en, mul or a chain label"
+    return None
+
+
+def check_labels(records: list[dict], where: str) -> None:
+    for r in records:
+        for name in LABEL_FIELDS:
+            if isinstance(r.get(name), dict) and (problem := label_problem(r[name])):
+                raise GuardError(f"{where}: {r['id']} {name} breaks the label cut: {problem}")
+
+
+# --- Event files ----------------------------------------------------------------------------------
+
+
+def read_json(folder: Path, path: str):
+    return json.loads((folder / path).read_text(encoding="utf-8"))
+
+
+def overlapping(intervals: list[tuple[float, float]]) -> bool:
+    ordered = sorted(intervals)
+    return any(b[0] < a[1] for a, b in zip(ordered, ordered[1:]))
+
+
+def check_events(folder: Path) -> None:
+    """The checks the schemas cannot make, on `events/` under `folder`."""
+    names = sorted(p.relative_to(folder).as_posix() for p in (folder / "events").glob("*.json"))
+    for name in names:
+        errors = validate_document(read_json(folder, name))
+        if errors:
+            raise GuardError(f"{name} is invalid: {errors[:3]}")
+    eras = {(e["start"], e["end"]) for e in read_json(folder, "polities/index.json")["eras"]}
+    index = read_json(folder, INDEX_PATH)["records"]
+    keys = [r["key"] for r in index]
+    paths = [r["path"] for r in index]
+    if len(set(keys)) != len(keys) or len(set(paths)) != len(paths):
+        raise GuardError(f"{INDEX_PATH} repeats a key or a path")
+    for r in index:
+        if r["path"] != f"events/{r['key']}.json":
+            raise GuardError(f"{INDEX_PATH}: key {r['key']} does not match path {r['path']}")
+        if r["key"] in RESERVED_KEYS:
+            raise GuardError(f"{INDEX_PATH}: key {r['key']} is reserved")
+        if (r["era"]["start"], r["era"]["end"]) not in eras:
+            raise GuardError(f"{INDEX_PATH}: {r['key']} names era {r['era']}, which polities/index.json lacks")
+        if not (folder / r["path"]).is_file():
+            raise GuardError(f"{INDEX_PATH}: {r['path']} is missing")
+        if len(read_json(folder, r["path"])["records"]) != r["count"]:
+            raise GuardError(f"{r['path']} does not hold the {r['count']} records the index says")
+        check_labels(read_json(folder, r["path"])["records"], r["path"])
+    for long in (False, True):
+        if overlapping([(r["interval"]["start"], r["interval"]["end"]) for r in index if r["long"] is long]):
+            raise GuardError(f"{INDEX_PATH}: two {'long-items' if long else 'regular'} chunks overlap")
+    unlisted = set(names) - set(paths) - {INDEX_PATH, DENSITY_PATH}
+    if unlisted:
+        raise GuardError(f"events/ holds {len(unlisted)} chunk files the index does not list: {sorted(unlisted)[:3]}")
+    buckets = read_json(folder, DENSITY_PATH)["records"]
+    if any(b["start"] != a["start"] + a["years"] for a, b in zip(buckets, buckets[1:])):
+        raise GuardError(f"{DENSITY_PATH}: the buckets are not contiguous")
+
+
+# --- B6 -------------------------------------------------------------------------------------------
+
+
+def envelopes(folder: Path):
+    """`(relative path, envelope)` for every JSON envelope under `folder`."""
+    for path in sorted(folder.rglob("*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(doc, dict) and "kind" in doc and isinstance(doc.get("records"), list):
+            yield path.relative_to(folder).as_posix(), doc
+
+
+def flatten(doc: dict) -> list[tuple[str, dict]]:
+    """`(kind, record)` pairs, a detail shard's records and relationships unpacked."""
+    kinds = {"event": "HistoricalEvent", "person": "HistoricalPerson", "place": "HistoricalPlace",
+             "entity": "HistoricalEntity"}
+    if doc["kind"] != "DetailShard":
+        return [(doc["kind"], r) for r in doc["records"]]
+    out = []
+    for d in doc["records"]:
+        out.append((kinds[d["kind"]], d["record"]))
+        out += [("HistoricalRelationship", r) for r in d.get("relationships", [])]
+    return out
+
+
+def check_allowlist(folder: Path, allowed_people: set[str], published: set[str] = frozenset()) -> None:
+    """Decision B6 on the published records. `published` adds IDs published outside JSON envelopes, such as
+    entities in polity tiles."""
+    records = [(name, kind, r) for name, doc in envelopes(folder) for kind, r in flatten(doc)]
+    ids = {r["id"] for _, _, r in records if "id" in r} | set(published)
+    bad: dict[str, int] = {}
+    for name, kind, r in records:
+        if kind == "HistoricalPerson":
+            wrong = int(r["id"] not in allowed_people)
+        elif kind == "HistoricalRelationship":
+            wrong = int(r["toId"] not in ids and r["toId"] not in allowed_people)
+        else:
+            wrong = sum(p not in allowed_people for p in r.get("personIds", []))
+        if wrong:
+            bad[name] = bad.get(name, 0) + wrong
+    if bad:  # counts only: naming the IDs would publish them
+        files = ", ".join(f"{n} ({c})" for n, c in sorted(bad.items()))
+        raise GuardError(f"people outside the allowed set, or relationships to unpublished records (decision B6): {files}")
+
+
+def file_texts(path: Path):
+    """The bytes to scan in one file: each decompressed tile of a `.pmtiles` archive, else the file."""
+    if path.suffix != ".pmtiles":
+        yield path.read_bytes()
+        return
+    if path.stat().st_size == 0:  # tests stub GDAL with empty archives
+        return
+    with open(path, "rb") as fh:
+        source = MmapSource(fh)
+        Reader(source).header()
+        for _, data in all_tiles(source):
+            yield gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+
+
+def scan_barred(folder: Path, barred: set[str]) -> int:
+    """Fails when a file under `folder` holds a barred QID. Returns the number of files scanned."""
+    scanned = 0
+    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+        found = set()
+        for data in file_texts(path):
+            found |= {m.group().decode() for m in QID_TEXT.finditer(data)} & barred
+        scanned += 1
+        if found:  # the count only: naming the QID would publish it
+            raise GuardError(f"{path.relative_to(folder).as_posix()} holds {len(found)} link values without a "
+                             "linked-humans row (decision B6)")
+    return scanned

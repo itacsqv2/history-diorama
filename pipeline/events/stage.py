@@ -130,12 +130,14 @@ def write(envelopes: dict[str, dict], report_doc: dict, out: Path, barred: set[s
     shutil.rmtree(old, ignore_errors=True)
 
 
-def run(raw: Path, out: Path = STAGE) -> dict:
-    """Reads `raw`, writes the stage into `out` and returns the report."""
+def run(raw: Path, out: Path = STAGE) -> tuple[dict, set[str]]:
+    """Reads `raw`, writes the stage into `out` and returns `(report, barred values)`. The publish step
+    (`pipeline.publish`, #53) scans its own output for the same barred values."""
     stores = read_stores(raw)
     clio, entity_ids = cliopatria(raw)
     envelopes, report_doc = build(stores, clio, entity_ids, region.load(raw))
     if is_snapshot(raw):
         check_domain_shares(report_doc)
-    write(envelopes, report_doc, out, barred_values(stores))
-    return report_doc
+    barred = barred_values(stores)
+    write(envelopes, report_doc, out, barred)
+    return report_doc, barred

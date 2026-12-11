@@ -820,7 +820,7 @@ def test_the_domain_tripwire_fails_a_snapshot_above_55_percent_only():
 @pytest.fixture(scope="module")
 def fixture_stage(tmp_path_factory) -> tuple[Path, dict]:
     out = tmp_path_factory.mktemp("stage") / "wikidata"
-    return out, stage.run(FIXTURES, out)
+    return out, stage.run(FIXTURES, out)[0]
 
 
 def stage_records(out: Path, name: str) -> dict[str, dict]:

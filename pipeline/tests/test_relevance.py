@@ -233,7 +233,7 @@ def test_no_signal_reads_page_views(lookup):
 @pytest.fixture(scope="module")
 def fixture_stage(tmp_path_factory) -> tuple[list[dict], dict]:
     out = tmp_path_factory.mktemp("stage") / "wikidata"
-    rep = stage.run(FIXTURES, out)
+    rep, _ = stage.run(FIXTURES, out)
     return json.loads((out / "events.json").read_text(encoding="utf-8"))["records"], rep
 
 
