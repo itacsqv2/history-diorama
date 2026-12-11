@@ -28,9 +28,11 @@ def rows():
     return read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"]
 
 
-def test_under_8_mb():
-    """Decision B2: all fixtures together, calendar evidence included, stay under 8,000,000 bytes."""
-    assert MAX_BYTES == 8_000_000
+def test_under_8_5_mb():
+    """Decision B2: all fixtures together, calendar evidence included, stay under 8,500,000 bytes.
+
+    Raised from 8,000,000 as one limit shared by #52 (NOAA rows) and #61 (decision 8 on both issues)."""
+    assert MAX_BYTES == 8_500_000
     total = sum(p.stat().st_size for p in FIXTURES.rglob("*") if p.is_file())
     assert total < MAX_BYTES, f"fixtures measure {total} bytes"
 
