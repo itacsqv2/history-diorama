@@ -42,8 +42,8 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
         "polities.changes.json", "sources.json"]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
-    assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:wikidata",
-                                                     "src:noaa-ncei-earthquakes"]
+    assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes",
+                                                     "src:wikidata"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
