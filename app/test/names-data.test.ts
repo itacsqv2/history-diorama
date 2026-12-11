@@ -1,0 +1,82 @@
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { DESKTOP_CACHE_BYTES, type FetchJson } from '@diorama/engine';
+import { shardKey, type DetailShard } from '@diorama/schema';
+import { checkShard, createDetailLoader } from '../src/data/details';
+import { EngineHost } from '../src/data/host';
+import type { FromWorker } from '../src/data/protocol';
+import { limited, loadNames } from '../src/panels/event/names';
+
+/**
+ * #57 PR 2 on the real fixture build (`npm run data:fixtures`, run by verify before Vitest): the names
+ * and related events of the AC events come from the pipeline's own detail shards and chunks, through
+ * the app's own loader and the worker's own lookup.
+ */
+
+const DATA = join(import.meta.dirname, '..', 'public', 'data');
+const SUPPER = 'wd:Q128910'; // The Last Supper (AC-6)
+const SMG_PLACE = 'wd:Q244952'; // Santa Maria delle Grazie, the place
+
+function read(path: string): unknown {
+  const file = join(DATA, path);
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    throw new Error(`${file} is missing or not JSON: run \`npm run data:fixtures\` first`);
+  }
+}
+
+const fsFetch: FetchJson = async (path) => read(path);
+const detailOf = (id: string): DetailShard => checkShard(read(`details/${shardKey(id)}.json`), shardKey(id)).find((d) => d.id === id)!;
+
+describe('names on the real build (#57 PR 2)', () => {
+  it('names The Last Supper\'s place Santa Maria delle Grazie, and every listed person or polity has a name or none', async () => {
+    const supper = detailOf(SUPPER);
+    expect(supper.kind).toBe('event');
+    const record = supper.record as { placeId?: string; personIds: string[]; entityIds: string[] };
+    expect(record.placeId).toBe(SMG_PLACE);
+    const loader = createDetailLoader(fsFetch);
+    const [place] = await loadNames([SMG_PLACE], loader);
+    expect(place.names?.en).toBe('Santa Maria delle Grazie');
+    const people = await loadNames(limited(record.personIds).shown, loader);
+    const polities = await loadNames(limited(record.entityIds).shown, loader);
+    // A person the event lists is always published (#53); a relation-only polity may have no detail (#58).
+    for (const p of people) expect(p.names, p.id).not.toBeNull();
+    for (const p of polities) if (p.names) expect(Object.values(p.names).every((t) => t !== '')).toBe(true);
+  }, 30_000);
+
+  it('records the shard requests and bytes the panel needs for The Last Supper (plan risk 10)', () => {
+    const record = detailOf(SUPPER).record as { placeId?: string; personIds: string[]; entityIds: string[] };
+    const ids = [SUPPER, ...(record.placeId ? [record.placeId] : []), ...limited(record.personIds).shown, ...limited(record.entityIds).shown];
+    const keys = [...new Set(ids.map(shardKey))];
+    const bytes = keys.map((k) => statSync(join(DATA, 'details', `${k}.json`)).size);
+    const gz = keys.map((k) => gzipSync(readFileSync(join(DATA, 'details', `${k}.json`))).length);
+    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    console.log(`[names-data] ${SUPPER}: ${ids.length} IDs, ${keys.length} shard requests, ${sum(bytes)} bytes, ${sum(gz)} bytes gzipped`);
+    expect(keys.length).toBeLessThanOrEqual(25);
+  }, 30_000);
+});
+
+describe('related events on the real build (#57 PR 2)', () => {
+  it('looks up every related event of The Last Supper and of its place in the real chunks', async () => {
+    const posts: FromWorker[] = [];
+    const host = new EngineHost({ fetchFor: () => fsFetch, post: (m) => posts.push(structuredClone(m)) });
+    host.handle({ type: 'init', dataRoot: '/data/', limitBytes: DESKTOP_CACHE_BYTES });
+    let seq = 0;
+    for (const id of [SUPPER, SMG_PLACE]) {
+      const related = detailOf(id).relatedEvents;
+      host.handle({ type: 'lookup', seq: ++seq, items: related, lang: 'en' });
+      await expect.poll(() => posts.find((p) => p.type.startsWith('lookup') && p.seq === seq), { timeout: 20_000 }).toBeDefined();
+      const answer = posts.find((p) => p.type.startsWith('lookup') && p.seq === seq)!;
+      expect(answer.type, id).toBe('lookup');
+      if (answer.type !== 'lookup') continue;
+      expect(answer.events.map((e) => e.id), id).toEqual(related.map((r) => r.id));
+      for (const e of answer.events) expect(e.title, e.id).not.toBeNull();
+      console.log(`[names-data] ${id}: ${related.length} related events, ${host.lookupKeys.length} lookup chunks cached`);
+    }
+    // The place lists its own events, The Last Supper among them.
+    expect(detailOf(SMG_PLACE).relatedEvents.map((r) => r.id)).toContain(SUPPER);
+  }, 30_000);
+});

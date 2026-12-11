@@ -11,18 +11,27 @@
  *   the newest of them runs;
  * - when a load settles, the newest query runs again and the reply keeps its `seq`. The page applies a
  *   reply whose `seq` is at least the last one it applied (`client.ts`).
+ *
+ * Lookups (#57) answer the event panel's related events: the title, picked as a marker's is, and the
+ * date of each. They have their own `seq`, so they never touch the query slot. The chunks they read sit
+ * in a small cache of their own, at most `LOOKUP_CHUNKS`, least recently used first out: the
+ * `ChunkLoader` cache keeps only its focus window, and may have trimmed a chunk's events.
  */
 import {
   ChunkLoader,
   SpatiotemporalEngine,
+  checkChunk,
   loadChunkIndex,
   type ChunkView,
   type FetchJson,
   type QueryResult,
 } from '@diorama/engine';
-import { pickLabel } from '@diorama/schema';
-import type { Interval } from '@diorama/time';
-import type { EventQuery, FromWorker, LoadOut, MarkerOut, ToWorker } from './protocol';
+import { pickLabel, type EventChunkIndex, type HistoricalEvent } from '@diorama/schema';
+import type { Interval, Lang } from '@diorama/time';
+import type { EventQuery, FromWorker, LoadOut, LookupItem, LookupOut, MarkerOut, ToWorker } from './protocol';
+
+/** The most chunks the lookup cache keeps (#57, Q5). */
+export const LOOKUP_CHUNKS = 6;
 
 export interface HostOptions {
   /** The `fetchJson` for a data root (`fetchJsonFrom` in the worker; a fake in tests). */
@@ -43,6 +52,11 @@ export class EngineHost {
   private latest: { seq: number; query: EventQuery } | null = null;
   private focus: Interval | null = null;
   private drainScheduled = false;
+  private fetchJson: FetchJson | null = null;
+  /** The chunk index once loaded; rejects when it failed. */
+  private chunkIndex: Promise<EventChunkIndex[]> | null = null;
+  /** The lookup cache: chunk key to its events, least recently used first. */
+  private readonly lookupChunks = new Map<string, Promise<HistoricalEvent[]>>();
 
   constructor(options: HostOptions) {
     this.options = options;
@@ -51,6 +65,7 @@ export class EngineHost {
 
   handle(message: ToWorker): void {
     if (message.type === 'init') this.init(message.dataRoot, message.limitBytes);
+    else if (message.type === 'lookup') void this.lookup(message.seq, message.items, message.lang, message.reload === true);
     else {
       this.latest = { seq: message.seq, query: message.query };
       this.scheduleDrain();
@@ -59,8 +74,10 @@ export class EngineHost {
 
   private init(dataRoot: string, limitBytes: number): void {
     const fetchJson = this.options.fetchFor(dataRoot);
+    this.fetchJson = fetchJson;
     // The page ends the worker with `terminate()`, which stops every load, so nothing here aborts the index.
-    loadChunkIndex(fetchJson, new AbortController().signal).then(
+    this.chunkIndex = loadChunkIndex(fetchJson, new AbortController().signal);
+    this.chunkIndex.then(
       (index) => {
         this.loader = new ChunkLoader({ index, fetchJson, limitBytes, onChange: () => this.scheduleDrain() });
         this.index = 'loaded';
@@ -73,6 +90,57 @@ export class EngineHost {
         this.scheduleDrain();
       },
     );
+  }
+
+  /** Answers the lookup `seq`; any failed load fails the whole lookup, and Retry asks again. */
+  private async lookup(seq: number, items: readonly LookupItem[], lang: Lang, reload: boolean): Promise<void> {
+    try {
+      if (!this.chunkIndex || !this.fetchJson) throw new Error('lookup before init');
+      const index = await this.chunkIndex;
+      const events: LookupOut[] = [];
+      for (const item of items) {
+        const found = await this.findEvent(index, item, reload);
+        if (found) events.push(lookupOut(found, lang));
+      }
+      this.options.post({ type: 'lookup', seq, events });
+    } catch (error) {
+      this.options.post({ type: 'lookupError', seq, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  /** The event `item.id` from the first of its chunks that holds it, or null when none does. */
+  private async findEvent(index: readonly EventChunkIndex[], item: LookupItem, reload: boolean): Promise<HistoricalEvent | null> {
+    for (const key of item.chunks) {
+      const entry = index.find((c) => c.key === key);
+      if (!entry) continue; // a key the index does not list holds nothing this build can read
+      const hit = (await this.lookupChunk(entry, reload)).find((e) => e.id === item.id);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  private lookupChunk(entry: EventChunkIndex, reload: boolean): Promise<HistoricalEvent[]> {
+    const cache = this.lookupChunks;
+    let loading = cache.get(entry.key);
+    if (loading) {
+      cache.delete(entry.key); // moved to the most recent end
+    } else {
+      const fetchJson = this.fetchJson!;
+      loading = fetchJson(entry.path, new AbortController().signal, { reload }).then((doc) => checkChunk(doc, entry));
+      const mine = loading;
+      // A failed load leaves no entry, so Retry fetches it again.
+      mine.catch(() => {
+        if (cache.get(entry.key) === mine) cache.delete(entry.key);
+      });
+    }
+    cache.set(entry.key, loading);
+    while (cache.size > LOOKUP_CHUNKS) cache.delete(cache.keys().next().value!);
+    return loading;
+  }
+
+  /** Keys of the lookup cache, least recently used first. For tests. */
+  get lookupKeys(): string[] {
+    return [...this.lookupChunks.keys()];
   }
 
   private scheduleDrain(): void {
@@ -134,6 +202,18 @@ function markersOut(result: QueryResult, lang: string): MarkerOut[] {
       fallback: picked?.fallback ?? false,
     };
   });
+}
+
+function lookupOut(event: HistoricalEvent, lang: string): LookupOut {
+  const picked = pickLabel(event.title, lang);
+  return {
+    id: event.id,
+    title: picked?.text ?? null,
+    titleLang: picked?.lang ?? null,
+    fallback: picked?.fallback ?? false,
+    interval: event.interval.end === undefined ? { start: event.interval.start } : { start: event.interval.start, end: event.interval.end },
+    precisionYears: event.precisionYears,
+  };
 }
 
 function loadOut(view: ChunkView): LoadOut {

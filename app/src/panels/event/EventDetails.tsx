@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef } from 'react';
-import { DOMAINS, REGIONS, type DetailRecordOf, type SourceRef } from '@diorama/schema';
+import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react';
+import { DOMAINS, REGIONS, type DetailRecordOf, type DetailShard, type SourceRef } from '@diorama/schema';
 import { creditEntries, type CreditEntry } from '../../credits/entries';
+import { lookupEvents } from '../../data/lookup';
+import type { LookupOut } from '../../data/protocol';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey } from '../../i18n/catalogue';
 import { ExternalLink, SafeLink, useSources, wikidataItemUrl } from '../links';
@@ -8,12 +10,14 @@ import { fill } from '../polity/PolityPanel';
 import { usePolityStore } from '../polity/store';
 import { SourceText } from '../SourceText';
 import { eventWhen, formatPoint } from './format';
+import { limited, useNames, type Named } from './names';
 import { useItemStore } from './store';
 
 /**
  * The selected event at the top of the panel (#57, design 2 "Selecting"): title, description, domain,
- * region, "When" at the source's precision with its note and original calendar, "Where", the sources
- * with links, and the verification mark. Every string from the data goes through `SourceText`, as React
+ * region, "When" at the source's precision with its note and original calendar, "Where" with the
+ * place's name, the people and polities by name, the related events as buttons that select them, the
+ * sources with links, and the verification mark. Every string from the data goes through `SourceText`, as React
  * text, never HTML (design 3.11, AC-25). A place shows its name only until the place view (#58).
  *
  * The panel is a lazy chunk, loaded on the first event or place selection (design 3.9).
@@ -77,12 +81,136 @@ function Sources({ cites }: { cites: readonly SourceRef[] }) {
   );
 }
 
-function EventFacts({ record }: { record: EventRecord }) {
+/** One name from another record's shard, or "name not available"; never an ID. */
+function Name({ named }: { named: Named }) {
+  const { t } = useI18n();
+  if (named.names) return <SourceText text={named.names} testId="event-name" />;
+  return <span className="event-name-missing" data-testid="event-name-missing">{t('event.name.missing')}</span>;
+}
+
+/** A list of names, then "and N more"; null while they load. Apart from its loader, for tests. */
+export function NameItems({ names, more, testId }: { names: readonly Named[] | null; more: number; testId: string }) {
+  const { t } = useI18n();
+  if (!names) return <span data-testid={`${testId}-loading`}>{t('event.names.loading')}</span>;
+  return (
+    <ul className="event-names" data-testid={testId}>
+      {names.map((n) => (
+        <li key={n.id}>
+          <Name named={n} />
+        </li>
+      ))}
+      {more > 0 && <li data-testid={`${testId}-more`}>{t('event.names.more', { count: more })}</li>}
+    </ul>
+  );
+}
+
+/** The people or polities of an event by name: at most `NAME_LIMIT`, then "and N more". */
+function NameList({ ids, testId }: { ids: readonly string[]; testId: string }) {
+  const { shown, more } = limited(ids);
+  return <NameItems names={useNames(shown)} more={more} testId={testId} />;
+}
+
+/** The place's name when the event has a place; else, and while it loads, the point or the area. */
+function Where({ record }: { record: EventRecord }) {
+  const { lang, t } = useI18n();
+  const g = record.geometry;
+  const point = g.type === 'Point' ? formatPoint(g.coordinates as [number, number], lang, t) : t('event.where.area');
+  const place = useNames(record.placeId === undefined ? [] : [record.placeId]);
+  const named = place?.[0];
+  if (named?.names) return <SourceText text={named.names} testId="event-place" />;
+  return (
+    <>
+      {point}
+      {named && <span className="event-note" data-testid="event-place-missing">{t('event.name.missing')}</span>}
+    </>
+  );
+}
+
+/**
+ * The related events as buttons (#57 PR 2). Their titles and dates come from the engine worker's
+ * `lookup`, so the page never parses a chunk. A button selects that event as a panel selection, so focus
+ * moves to its title (#78). Retry keeps focus in this block, which stays while its content changes.
+ */
+function Related({ items }: { items: DetailShard['relatedEvents'] }) {
+  const { lang } = useI18n();
+  const { link } = useItemStore();
+  const box = useRef<HTMLDivElement>(null);
+  const [attempt, setAttempt] = useState(0);
+  const request = useMemo(() => ({ items, lang, attempt }), [items, lang, attempt]);
+  const [answer, setAnswer] = useState<{ request: typeof request; events: LookupOut[] | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    lookupEvents(request.items, request.lang, { reload: request.attempt > 0 }).then(
+      (events) => {
+        if (live) setAnswer({ request, events });
+      },
+      (error: unknown) => {
+        if (!live) return;
+        console.warn('DIORAMA: the related events could not be loaded', error);
+        setAnswer({ request, events: null });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [request]);
+  const current = answer?.request === request ? answer : null;
+  return (
+    <RelatedItems
+      ref={box}
+      events={current ? current.events : undefined}
+      onSelect={(id) => link(id, 'panel')}
+      onRetry={() => {
+        box.current?.focus(); // the button goes; focus stays in the block, never on the page
+        setAttempt((a) => a + 1);
+      }}
+    />
+  );
+}
+
+/**
+ * The related-event block: loading (`events` undefined), failed with Retry (null), or the buttons. Apart
+ * from its lookup, for tests.
+ */
+export function RelatedItems({ events, onSelect, onRetry, ref }: {
+  events: readonly LookupOut[] | null | undefined;
+  onSelect: (id: string) => void;
+  onRetry: () => void;
+  ref?: Ref<HTMLDivElement>;
+}) {
+  const { lang, t } = useI18n();
+  return (
+    <div className="event-related" ref={ref} tabIndex={-1} data-testid="event-related">
+      {events === undefined ? (
+        <p data-testid="event-related-loading">{t('event.related.loading')}</p>
+      ) : events === null ? (
+        <>
+          <p data-testid="event-related-failed">{t('event.related.failed')}</p>
+          <button type="button" className="polity-clear" data-testid="event-related-retry" onClick={onRetry}>
+            {t('event.related.retry')}
+          </button>
+        </>
+      ) : (
+        <ul className="event-related-list">
+          {events.map((e) => (
+            <li key={e.id}>
+              <button type="button" className="event-related-button" data-testid="event-related-button" data-id={e.id} onClick={() => onSelect(e.id)}>
+                {e.title !== null && e.titleLang !== null ? <SourceText text={{ [e.titleLang]: e.title }} /> : t('event.untitled')}
+                <span className="event-note">{eventWhen(e, lang, t).text}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function EventFacts({ record, related }: { record: EventRecord; related: DetailShard['relatedEvents'] }) {
   const { lang, t } = useI18n();
   const when = eventWhen(record, lang, t);
   const calendarKey = record.calendarNote === undefined ? undefined : CALENDAR_KEYS[record.calendarNote];
   const verificationKey = VERIFICATION_KEYS[record.verification];
-  const g = record.geometry;
   useEffect(() => {
     if (record.calendarNote !== undefined && !calendarKey) console.warn(`DIORAMA: unknown calendar note on ${record.id}`);
   }, [record, calendarKey]);
@@ -103,13 +231,31 @@ function EventFacts({ record }: { record: EventRecord }) {
           {calendarKey && <span className="event-note" data-testid="event-calendar">{t(calendarKey)}</span>}
         </dd>
         <dt>{t('event.where')}</dt>
-        <dd data-testid="event-where">{g.type === 'Point' ? formatPoint(g.coordinates as [number, number], lang, t) : t('event.where.area')}</dd>
+        <dd data-testid="event-where"><Where record={record} /></dd>
+        {record.personIds.length > 0 && (
+          <>
+            <dt>{t('event.people')}</dt>
+            <dd><NameList ids={record.personIds} testId="event-people" /></dd>
+          </>
+        )}
+        {record.entityIds.length > 0 && (
+          <>
+            <dt>{t('event.polities')}</dt>
+            <dd><NameList ids={record.entityIds} testId="event-polities" /></dd>
+          </>
+        )}
         <dt>{t('event.verification')}</dt>
         <dd data-testid="event-verification">
           <span className={`verification-mark verification-${verificationKey ? record.verification : 'unknown'}`} aria-hidden="true" />
           {verificationKey ? t(verificationKey) : <span lang="en">{record.verification}</span>}
         </dd>
       </dl>
+      {related.length > 0 && (
+        <>
+          <h4 className="event-sources-heading">{t('event.related')}</h4>
+          <Related key={record.id} items={related} />
+        </>
+      )}
       <h4 className="event-sources-heading">{t('event.sources')}</h4>
       <Sources cites={record.sources} />
     </>
@@ -184,7 +330,7 @@ export function EventDetails() {
           {record && (
             <>
               <SourceText as="p" className="event-description" testId="event-description" text={record.description} />
-              <EventFacts record={record} />
+              <EventFacts record={record} related={selected.detail.relatedEvents} />
             </>
           )}
           <button type="button" className="polity-clear" onClick={clearAndReturn} data-testid="event-clear">

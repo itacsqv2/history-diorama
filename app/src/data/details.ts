@@ -8,7 +8,9 @@ import { fetchJsonFrom } from './fetchJson';
  * shard that holds its ID, `details/<shardKey(id)>.json`, so an item opens at any date without any event
  * chunk. The app does not validate with ajv (the CSP forbids its compile, design 3.3); it checks the
  * envelope and the fields the panel reads, and anything else counts as a failed load, never as an
- * unknown ID. All 256 shards exist, so a 404 is a failed load too.
+ * unknown ID. All 256 shards exist, so a 404 is a failed load too. The names of person and entity
+ * records are checked where they are read (`panels/event/names.ts`): a bad one there is "name not
+ * available", and the rest of its shard still loads.
  */
 
 /** The shard is missing, is not JSON, or does not have the shape the panel reads. */
@@ -18,6 +20,11 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 const isLangMap = (v: unknown): boolean => isObject(v) && Object.values(v).every((t) => typeof t === 'string');
+const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((s) => typeof s === 'string');
+
+/** `relatedEvents` as the panel reads it: each entry an ID and at least one chunk key (#57 PR 2). */
+const readableRelated = (v: unknown): boolean =>
+  Array.isArray(v) && v.every((r) => isObject(r) && typeof r.id === 'string' && isStrings(r.chunks) && (r.chunks as unknown[]).length > 0);
 
 /** A point with two finite coordinates, or another geometry with a string `type` (an `Area`). */
 function readableGeometry(g: unknown): boolean {
@@ -37,6 +44,7 @@ function readableEvent(r: Record<string, unknown>): boolean {
     (r.uncertainty === undefined || isNumber(r.uncertainty)) &&
     (r.calendarNote === undefined || typeof r.calendarNote === 'string') &&
     readableGeometry(r.geometry) &&
+    (r.placeId === undefined || typeof r.placeId === 'string') && isStrings(r.personIds) && isStrings(r.entityIds) &&
     typeof r.domain === 'string' && typeof r.region === 'string' && typeof r.verification === 'string' &&
     Array.isArray(r.sources) &&
     r.sources.every((s) => isObject(s) && typeof s.sourceId === 'string' && (s.locator === undefined || typeof s.locator === 'string'))
@@ -55,7 +63,7 @@ export function checkShard(doc: unknown, key: string): DetailShard[] {
     const ok =
       isObject(d) && typeof d.id === 'string' && DETAIL_KINDS.includes(d.kind as DetailShard['kind']) &&
       isObject(d.record) && d.record.id === d.id &&
-      Array.isArray(d.relationships) && Array.isArray(d.relatedEvents) &&
+      Array.isArray(d.relationships) && readableRelated(d.relatedEvents) &&
       (d.kind !== 'event' || readableEvent(d.record)) &&
       (d.kind !== 'place' || readablePlace(d.record));
     if (!ok) throw new DetailFormatError(`details/${key}.json: record ${i} does not have the shape the panel reads`);
