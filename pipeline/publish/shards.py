@@ -1,7 +1,8 @@
 """Detail shards: `details/00.json` to `details/ff.json` (issue #53, PR 2; design 3.5; #48 `DetailShard`).
 
 **What is published** (decision 5). Every event written to at least one chunk; every place with at least
-one of those events; every person a published event lists in `personIds`; and every Cliopatria entity.
+one of those events; every person a published event lists in `personIds`; and every Cliopatria polity
+entity (relation-only entities excluded).
 
 **One detail per published record**, in the shard named by `shard_key(id)`. All 256 files are written; a
 shard with no detail holds `records: []`. A detail holds:

@@ -890,35 +890,29 @@ def test_relation_rows_add_nothing_to_an_entity_record_and_a_relation_only_entit
                for line in publish.report.summary_lines(rep))
 
 
-def test_every_published_entity_is_in_the_polity_labels_or_counted_as_relation_only(fixture_details):
+@pytest.fixture(scope="session")
+def era_label_files(tmp_path_factory) -> list[Path]:
+    """The polity label points of the fixture Cliopatria rows, one file per era, as the polity build makes them."""
+    folder = tmp_path_factory.mktemp("labels")
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    for i, (a, b) in enumerate(era.eras()):
+        copies = [(r, f, t) for r in rows for j, f, t in era.cut(r.f, r.t) if j == i]
+        feats = [era.label_feature(r, shapely.Point(0, 0), f, t, {}) for r, f, t in copies]
+        canonical.write(folder / f"{a}_{b}.labels.json", {"type": "FeatureCollection", "features": feats})
+    return sorted(folder.glob("*.labels.json"))
+
+
+def test_every_published_entity_is_in_the_polity_labels_or_counted_as_relation_only(fixture_details, era_label_files):
     """Lead's requirement (b): each published entity ID appears in the polity label points, and each entity of
     the label points without a record is counted in the report as a relation-only entity."""
     out, rep = fixture_details
     entities_ = {i for i, d in shard_records(out).items() if d["kind"] == "entity"}
     labelled = set()
-    for path in era_label_files():
+    for path in era_label_files:
         labelled |= {f["properties"]["e"] for f in json.loads(path.read_text(encoding="utf-8"))["features"]}
     assert entities_ <= labelled
     assert len(labelled - entities_) == rep["relationOnlyEntities"] == 7  # the fixtures' relation-only entities
     assert rep["mixedEntities"] == 10 and rep["relationRows"] == 90
-
-
-def era_label_files() -> list[Path]:
-    """The polity label points of a fixture polity build, written once per session."""
-    global _LABELS
-    if _LABELS is None:
-        import tempfile
-        folder = Path(tempfile.mkdtemp())
-        rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
-        for i, (a, b) in enumerate(era.eras()):
-            copies = [(r, f, t) for r in rows for j, f, t in era.cut(r.f, r.t) if j == i]
-            feats = [era.label_feature(r, shapely.Point(0, 0), f, t, {}) for r, f, t in copies]
-            canonical.write(folder / f"{a}_{b}.labels.json", {"type": "FeatureCollection", "features": feats})
-        _LABELS = sorted(folder.glob("*.labels.json"))
-    return _LABELS
-
-
-_LABELS = None
 
 
 @pytest.mark.parametrize("case, match", [
