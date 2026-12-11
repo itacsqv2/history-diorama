@@ -25,7 +25,8 @@ test('external hosts do not resolve and the app requests only localhost', async 
 
   // The fixture build's output reached the app build (verify runs data:fixtures before e2e).
   const sources = await page.evaluate(async () => (await fetch('/data/sources.json')).json());
-  expect(sources.records.map((r: { id: string }) => r.id)).toEqual(['src:cliopatria', 'src:naturalearth', 'src:wikidata']);
+  expect(sources.records.map((r: { id: string }) => r.id)).toEqual(['src:cliopatria', 'src:naturalearth', 'src:noaa-ncei-earthquakes',
+    'src:wikidata']);
 
   expect([...hosts].filter((h) => h !== 'localhost' && h !== '127.0.0.1')).toEqual(['www.wikidata.org']);
 });
