@@ -952,6 +952,25 @@ def test_the_fixture_report(fixture_stage, fixture_stores):
     assert len(alt) == 1 and len(alt[0]["dropped"]) == 4
 
 
+def test_the_fixture_report_counts_precision_and_italian_titles_per_century(fixture_stage):
+    """Section 7: events by precision, and the share with an `it` title per century of `interval.start`,
+    with the exact fixture values, each recounted from the written events."""
+    out, rep = fixture_stage
+    assert rep["precision"] == {"day": 450, "month": 20, "year": 2151, "decade": 56, "century": 120}
+    assert [(c["century"], c["events"], c["withIt"], c["share"]) for c in rep["italianTitles"]["byCentury"]] == [
+        (700, 1, 1, 1.0), (800, 2, 2, 1.0), (1000, 3, 3, 1.0), (1100, 4, 3, 0.75), (1200, 8, 8, 1.0),
+        (1300, 29, 28, 0.9655), (1400, 1049, 1021, 0.9733), (1500, 1620, 1565, 0.966), (1600, 54, 52, 0.963),
+        (1700, 4, 4, 1.0), (1800, 4, 4, 1.0), (1900, 18, 17, 0.9444), (2000, 1, 1, 1.0)]
+    events_ = stage_records(out, "events").values()
+    names = {v: k for k, v in PRECISION.items()}
+    assert sum(rep["precision"].values()) == len(events_)
+    for name, n in rep["precision"].items():
+        assert sum(names[e["precisionYears"]] == name for e in events_) == n, name
+    for c in rep["italianTitles"]["byCentury"]:
+        in_century = [e for e in events_ if c["century"] <= e["interval"]["start"] < c["century"] + 100]
+        assert (len(in_century), sum("it" in e["title"] for e in in_century)) == (c["events"], c["withIt"])
+
+
 def test_ac21_no_two_records_share_an_id(fixture_stage):
     out, _ = fixture_stage
     _, entity_ids = stage.cliopatria(FIXTURES)
