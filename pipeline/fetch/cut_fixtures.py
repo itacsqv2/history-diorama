@@ -28,6 +28,10 @@ sample. The acceptance-criteria items always stay.
 
 `fixtures/raw/calendar/` is not cut from the snapshot: it holds the calendar evidence of issue #5
 with its own `calendar.lock.json`. A cut copies it over unchanged.
+
+`fixtures/raw/wikidata/redirects/` is not cut from the snapshot either: it holds one real `props=info`
+reply for two merged QIDs, recorded for issue #69, whose targets are a fixture polity and a fixture event.
+A cut copies it over unchanged and lists it under `src:wikidata` in `fixtures.lock.json`.
 """
 
 import argparse
@@ -61,6 +65,8 @@ NOAA_FILE = "noaa/earthquakes.jsonl.zip"
 LARGEST_LISTED = 8
 # Kept across cuts, never rewritten (design 3.2 calendar evidence; its own lock).
 CALENDAR_DIR = "calendar"
+# Kept across cuts, never rewritten, but listed in the fixtures lock (issue #69's recorded reply).
+REDIRECTS_DIR = "wikidata/redirects"
 
 # The fixtures lock marks every source `changes: ["fixture_cut"]` (issue #34); the Modified lines of the
 # fixtures' own LICENSES/ATTRIBUTION.md say in English what the cut did. Neither reaches a snapshot build.
@@ -74,7 +80,8 @@ MODIFIED = {
     "src:wikidata": ("Test fixture: the items of the fixture Cliopatria rows; labels cut to "
                      f"{', '.join(wikidata.LABEL_LANGUAGES)} unless an item has none of them; re-batched 50 per file, one item per line. "
                      f"A sample of events dated {event_sample.FROM_YEAR} to {event_sample.TO_YEAR} across the ten regions with "
-                     "their links, people, classes and entities; query rows grouped per item; zipped, one item per line."),
+                     "their links, people, classes and entities; query rows grouped per item; zipped, one item per line. "
+                     "One recorded props=info reply for two merged QIDs, unchanged."),
     NOAA_ID: (f"Test fixture: the rows of every page with a year from {NOAA_YEARS[0]} to {NOAA_YEARS[1]}, all fields; "
               "one row per line in id order; zipped."),
 }
@@ -119,6 +126,18 @@ def keep_calendar(out: Path, tmp: Path) -> None:
         shutil.copytree(out / CALENDAR_DIR, tmp / CALENDAR_DIR)
 
 
+def keep_redirects(out: Path, tmp: Path, record) -> None:
+    """Copies `out/wikidata/redirects/` into the new cut byte for byte and records each file (issue #69)."""
+    folder = out / REDIRECTS_DIR
+    if not folder.is_dir():
+        return
+    for p in sorted(folder.glob("*.json")):
+        rel = f"{REDIRECTS_DIR}/{p.name}"
+        (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(p, tmp / rel)
+        record("src:wikidata", rel)
+
+
 def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_EVENTS) -> dict:
     """Writes the fixtures into a fresh `out` and returns the fixtures lock."""
     tmp = out.with_name(out.name + ".part")
@@ -157,6 +176,7 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     canonical.write(tmp / "wikidata" / "first-revisions.json", {q: revisions[q] for q in qids if q in revisions})
     record("src:wikidata", "wikidata/first-revisions.json")
     events_cut = event_sample.cut(lock, raw, tmp, n_events, record)
+    keep_redirects(out, tmp, record)
     noaa_entry = next(e for e in lock["sources"] if e["id"] == NOAA_ID)
     noaa_data = noaa_lines(noaa.rows(raw, noaa_entry["files"]))
     canonical.write_zip(tmp / NOAA_FILE, "earthquakes.jsonl", noaa_data)

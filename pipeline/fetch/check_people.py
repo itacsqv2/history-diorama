@@ -12,7 +12,10 @@ member, one body line at a time, and fails when:
   linked-humans rows do not list; with older shapes, a linked human whose P570 does not count;
 - a link value whose human check was skipped (the manifest's `skipped` list) has an entity record;
 - the manifest says query shape 4 or later and the archive has no linked-humans row. Every human-link
-  value then counts as one that may not be fetched; the shape-2 rule never applies to such an archive.
+  value then counts as one that may not be fetched; the shape-2 rule never applies to such an archive;
+- a stored redirect reply (`wikidata/redirects/*.json`, issue #69) holds a key outside the `props=info`
+  allowlist (`redirect_source.INFO_KEYS`), or names a value that may not be fetched. These failures give
+  counts only: the replies hold the asked QIDs.
 
 Bodies of every query shape are read, so an older archive can be checked too.
 
@@ -26,19 +29,39 @@ import sys
 import tarfile
 from pathlib import Path
 
-from . import events, sparql
+from . import events, redirect_source, sparql
 
 P570 = f"{sparql.ENTITY}P570"
 STORE = re.compile(rf"{re.escape(events.EVENTS_DIR)}/(?P<store>[a-z-]+?)(?:-v\d+)?-\d{{4}}\.jsonl")
 HUMAN_PROPS = {f"{sparql.ENTITY}{p}" for p in sparql.HUMAN_LINK_PROPERTIES}
 # Fields of a P570 statement. A linked-humans row must carry none of them (shape 3 did).
 STATEMENT_FIELDS = {"death", "deathRank", "deathTime", "rank", "time"}
+QID_BYTES = re.compile(rb"Q[1-9][0-9]*")
 
 
 def store_of(name: str) -> str | None:
     """`people`, `linked-humans`, `item-links`, `entities`, ... for a store file, else None."""
     m = STORE.fullmatch(name)
     return m["store"] if m else None
+
+
+def reply_problems(reply) -> int:
+    """Keys of one stored `props=info` reply outside the allowlist, counted."""
+    if not isinstance(reply, dict):
+        return 1
+    bad = len(set(reply) - redirect_source.TOP_KEYS)
+    entities = reply.get("entities")
+    if not isinstance(entities, dict):
+        return bad + 1
+    for entity in entities.values():
+        if not isinstance(entity, dict):
+            bad += 1
+            continue
+        bad += len(set(entity) - redirect_source.INFO_KEYS)
+        note = entity.get("redirects")
+        if note is not None:
+            bad += len(set(note) - redirect_source.NOTE_KEYS) if isinstance(note, dict) else 1
+    return bad
 
 
 def bodies(fh):
@@ -58,11 +81,19 @@ def check(archive: Path) -> dict:
     entities: set[str] = set()
     skipped: list[dict] = []
     shape = None  # the manifest's `queryShape`; None for an archive without one
+    replies, reply_bad, reply_qids = 0, 0, set()
     with tarfile.open(archive, "r:zst") as tar:
         for member in tar:
             if not member.isreg():
                 continue
             store = store_of(member.name)
+            if member.name.startswith(f"{redirect_source.FOLDER}/"):
+                with tar.extractfile(member) as fh:
+                    raw = fh.read()
+                replies += 1
+                reply_bad += reply_problems(json.loads(raw))
+                reply_qids |= {m.group().decode() for m in QID_BYTES.finditer(raw)}
+                continue
             if member.name == events.MANIFEST_FILE:
                 with tar.extractfile(member) as fh:
                     manifest = json.load(fh)
@@ -112,8 +143,13 @@ def check(archive: Path) -> dict:
                  for q in sparql.sorted_qids(barred & entities)]
     failures += [f"{q}: link value whose human check was skipped, with an entity record"
                  for q in sparql.sorted_qids(unchecked_values & entities)]
+    if reply_bad:
+        failures.append(f"{redirect_source.FOLDER}: {reply_bad} keys outside the props=info allowlist")
+    if reply_qids & barred:  # the count only: the replies hold the asked QIDs
+        failures.append(f"{redirect_source.FOLDER}: {len(reply_qids & barred)} values that may not be fetched")
     return {"people": len(people), "peopleWithDeathDate": len(people & dated), "linkValues": len(link_values),
             "barredValues": len(barred), "uncheckedValues": len(unchecked_values), "entities": len(entities),
+            "redirectReplies": replies,
             "failures": failures}
 
 
@@ -127,6 +163,7 @@ def main(argv=None) -> int:
     print(f"Human-link values: {r['linkValues']}; not fetchable: {r['barredValues']}")
     print(f"Link values whose human check was skipped: {r['uncheckedValues']}")
     print(f"Entity records: {r['entities']}")
+    print(f"Redirect replies: {r['redirectReplies']}")
     for f in r["failures"][:50]:
         print(f"FAIL {f}")
     print("B6 holds: every person record has a P570 that counts, linked-humans rows carry no rank, time or "

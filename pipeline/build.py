@@ -11,7 +11,8 @@ people, relationships and a report to `data/stage/wikidata/` (`--stage`). The st
 NCEI earthquake rows of the same raw folder and merges each that matches a Wikidata earthquake (#52). The publish step
 (`pipeline.publish`, issue #53) then writes the event chunks, their index and the density histogram
 under `events/`, the 256 detail shards under `details/`, and the places archive `places.pmtiles`. The
-redirect map `redirects.json` comes from the snapshot's stored redirect replies (#69), empty until they exist.
+redirect map `redirects.json` comes from the snapshot's stored redirect replies (#69), kept only for targets
+that are records of this build (`redirect_targets`); without replies it is empty.
 
 Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the B6 byte scan (pmtiles
 metadata and tiles decompressed), the event and detail files against the contracts, the places archive and
@@ -117,6 +118,15 @@ def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int |
     budget.check(tmp, events_cap)
 
 
+def redirect_targets(raw: Path, stage_dir: Path) -> set[str]:
+    """The IDs a redirect may point at: the staged events (item level, without `#<property>`), places and
+    people, and every Cliopatria entity (#69 plan Q3)."""
+    ids = set(event_stage.cliopatria(raw)[1])
+    for name in ("events", "places", "people"):
+        ids |= {r["id"].partition("#")[0] for r in publish.read_records(stage_dir / f"{name}.json")}
+    return ids
+
+
 def size_line(tmp: Path, redirect_count: int) -> str:
     """The total of the temporary output against the total cap, with the places archive and the redirect map."""
     sizes = budget.sizes(tmp)
@@ -145,14 +155,15 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         events_report, barred = event_stage.run(raw, stage_dir)
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
         canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
-        redirect_count = redirects.publish(raw, tmp)
+        redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir))
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
         print("\n".join(era.report_lines(report)))
         print("\n".join(event_stage.report.summary_lines(events_report)))
         print("\n".join(publish.report.summary_lines(publish_report)))
-        print(size_line(tmp, redirect_count))
+        print(redirects.report_line(redirect_counts))
+        print(size_line(tmp, redirect_counts["redirects"]))
         check_output(tmp, stage_dir, barred, events_cap, publish_report["published"]["places"])
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
