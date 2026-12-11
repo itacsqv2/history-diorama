@@ -52,8 +52,8 @@ def page_url(max_year: int, n: int, api: str = API) -> str:
 
 
 def client(counts: dict | None = None, **options) -> PoliteClient:
-    """A client with NOAA's spacing and request cap."""
-    return PoliteClient(interval=INTERVAL, limits={KIND: REQUEST_CAP}, counts=counts, **options)
+    """A client with NOAA's spacing and request cap; `counts` starts at 0 NOAA requests unless given."""
+    return PoliteClient(interval=INTERVAL, limits={KIND: REQUEST_CAP}, counts={KIND: 0, **(counts or {})}, **options)
 
 
 def check_pages(pages: list[dict]) -> int:

@@ -1,6 +1,8 @@
 """The committed fixtures (design 3.5): a real, measured subset of the locked snapshot."""
 
+import hashlib
 import json
+import re
 import zipfile
 
 import pytest
@@ -398,8 +400,14 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
     assert locked[HUMANS_PATH] == HUMANS_50
     for rel, (sha, size) in CUT_49.items():
         if rel == NOTICE_FILE:
+            # Take out what #52 added (the NOAA section and the new snapshot id) and the #50 Wikidata file count:
+            # what is left must be the #49 notice, byte for byte.
             text = (FIXTURES / rel).read_bytes()
-            assert text.count(NOTICE_LINE_NOW) == 1 and NOTICE_LINE_49 not in text, rel
+            noaa_section = re.compile(rb"## NCEI/WDS Global Significant Earthquake Database\n.*?\n\n", re.DOTALL)
+            assert len(noaa_section.findall(text)) == 1 and text.count(NOTICE_LINE_NOW) == 1, rel
+            text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-11", b"diorama-raw-2026-12-10")
+            text = text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)
+            assert hashlib.sha256(text).hexdigest() == sha and len(text) == size, rel
             continue
         assert locked[rel] == (sha, size), rel
         assert (FIXTURES / rel).stat().st_size == size and sha256_file(FIXTURES / rel) == sha, rel

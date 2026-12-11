@@ -192,6 +192,16 @@ def test_a_page_over_5_mb_fails(tmp_path, monkeypatch):
     assert noaa.TOTAL_CAP == 50_000_000
 
 
+def test_pages_over_50_mb_in_all_fail_before_the_next_request(tmp_path, monkeypatch):
+    bodies = two_pages()
+    monkeypatch.setattr(noaa, "TOTAL_CAP", len(bodies[0]) + len(bodies[1]) - 1)
+    client, _ = quiet_client()
+    with Pages({1: [ok(bodies[0])], 2: [ok(bodies[1])]}) as server:
+        with pytest.raises(FetchError, match=r"over the \d+ byte cap"):
+            noaa.fetch(tmp_path, client, 2026, log=lambda *_: None, api=server.api)
+    assert len(server.requests) == 2  # no restart after a cap
+
+
 def test_a_429_with_retry_after_is_honoured(tmp_path):
     bodies = two_pages()
     client, sleeps = quiet_client()

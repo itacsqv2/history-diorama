@@ -86,6 +86,7 @@ SOURCES = {
                         "constitute such a warranty."),
     },
 }
+
 # The lock entries a `--carry-from` refresh keeps from an earlier snapshot (issue #52, decision 6).
 CARRIED_SOURCES = ("src:cliopatria", "src:naturalearth", "src:wikidata")
 NOAA_CITATION = ("National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant "
@@ -97,6 +98,8 @@ def noaa_citation(retrieved: str) -> str:
     """NCEI's requested citation (design 3.2) with `[access date]` set to the snapshot date, written
     `(accessed <date>)` as in `fixtures/raw/calendar/calendar.lock.json`."""
     return NOAA_CITATION.replace("[access date]", f"(accessed {retrieved})")
+
+
 LICENSE_NAMES = {
     "CC-BY-4.0": "CC BY 4.0",
     "LicenseRef-PublicDomain": "Public domain",

@@ -106,9 +106,9 @@
       "files": [],
       "evidence": [
         {
-          "fact": "Public domain: \"These data are in the public domain in the United States.\" (NCEI Open Data Policy PD-10-2-02, section 4.a; design 3.4, issue #47). The dataset pages state no licence of their own",
+          "fact": "Public domain: \"Environmental data and information produced by NOAA or any Federal agency ... are in the public domain in the United States\" (NCEI Open Data Policy PD-10-2-02, section 4.a; design 3.2 and 3.4, issue #47). The dataset pages state no licence of their own",
           "url": "https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf",
-          "checked": "2026-12-09"
+          "checked": "2026-12-10"
         },
         {
           "fact": "\"NOAA makes no warranty, expressed or implied, nor does the fact of distribution constitute such a warranty.\" (use constraints of the ISO record)",

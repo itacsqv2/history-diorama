@@ -144,8 +144,8 @@ class PoliteClient:
     one, else `5 * 2**(attempt-1)` seconds (5 to 80 s), and gives up after `tries` attempts. A
     `Retry-After` above `MAX_RETRY_AFTER` (300 s) fails at once instead of stalling the refresh.
 
-    Every attempt counts as a request of its `kind` (`api`, `sparql` or `noaa`) in `counts`. With
-    `limits[kind]`, an attempt past the limit raises `RequestCap` before anything is sent.
+    Every attempt counts as a request of its `kind` (`api`, `sparql`, or `noaa`, which `noaa.client`
+    seeds) in `counts`. With `limits[kind]`, an attempt past the limit raises `RequestCap` before anything is sent.
     """
 
     def __init__(self, *, interval: float = 1.0, tries: int = 5, timeout: float = 60,
@@ -163,9 +163,9 @@ class PoliteClient:
 
     def _count(self, kind: str, full: str) -> None:
         limit = self.limits.get(kind)
-        if limit is not None and self.counts.get(kind, 0) >= limit:
+        if limit is not None and self.counts[kind] >= limit:
             raise RequestCap(f"the {kind} request cap of {limit} is reached; not sending {full[:200]}")
-        self.counts[kind] = self.counts.get(kind, 0) + 1
+        self.counts[kind] += 1
 
     def _space(self) -> None:
         if self._last is not None:
