@@ -511,7 +511,7 @@ def test_files_keeps_only_the_planned_keys_of_a_resumed_store(tmp_path):
     assert again.files() == ["wikidata/events/items-0001.jsonl", "wikidata/events/items-0002.jsonl"]
     got = [(k, body) for k, _, body in events.iter_bodies(tmp_path / f for f in again.files())]
     assert got == [("b", {"k": "b"}), ("d", {"k": "d"}), ("f", {"k": "f"})]
-    assert logs == ["  items: dropped 3 stored bodies the plan does not ask for"]
+    assert logs == ["  items: dropped 3 stale or duplicate bodies"]
     # The stale bodies are gone from disk, and the store goes on where the kept lines end.
     assert not (tmp_path / "wikidata/events/items-0003.jsonl").exists()
     assert again.keys == {"b", "d", "f"}
@@ -634,6 +634,7 @@ def test_a_complete_resume_sends_nothing_and_archives_the_same_bytes(tmp_path, m
     assert again.requests == []
     assert {f: (tmp_path / "raw" / f).read_bytes() for f in files_again} == before
     assert summary["people"] == 1 and summary["superclasses"] == 4 and summary["fallback"]["lookups"] == 1
+
 
 def test_a_stale_class_row_adds_no_superclass_on_a_resume(tmp_path):
     """A classes batch the resumed run does not ask for is not read between depths either."""
