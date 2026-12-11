@@ -117,8 +117,8 @@ function EventFacts({ record }: { record: EventRecord }) {
 }
 
 /**
- * Focus (design 3.6, #78): a keyboard or panel selection focuses the title. Escape inside the section
- * and the Clear button clear the selection and return focus to the map. When the detail turns into the
+ * Focus (design 3.6, #78): a keyboard or panel selection, Retry included, focuses the title. Escape
+ * inside the section, in any state, and the Clear button clear the selection and return focus to the map. When the detail turns into the
  * failure or unknown-ID note while focus was inside, focus moves to the note.
  */
 export function EventDetails() {
@@ -162,7 +162,8 @@ export function EventDetails() {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focusInside.current = false;
       }}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !selected) return;
+        // Escape clears in every state: a detail, the loading text, the failure notice and the unknown-ID note.
+        if (e.key !== 'Escape') return;
         e.preventDefault();
         clearAndReturn();
       }}

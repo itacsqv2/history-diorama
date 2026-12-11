@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import { standin } from '../../data/standins';
-import { EMPTY_ITEM, itemLabel, reduceItem, type ItemSelected } from './store';
+import type { Restored } from '../../data/restore';
+import { createItemRunner, EMPTY_ITEM, itemLabel, reduceItem, type ItemAction, type ItemSelected, type ItemState } from './store';
 
 /** #57: the event and place selection state the shell holds and the panel reads. */
 
@@ -63,5 +64,104 @@ describe('item selection state', () => {
     expect(reduceItem(requested('wd:Q1'), { type: 'clear' }).announce).toBeNull();
     expect(reduceItem(EMPTY_ITEM, { type: 'clear' })).toBe(EMPTY_ITEM);
     expect(reduceItem(EMPTY_ITEM, { type: 'replace' })).toBe(EMPTY_ITEM);
+  });
+});
+
+/** A restore whose answers the test hands out one by one, in any order. */
+function deferred() {
+  const calls: { id: string; reload: boolean; resolve: (r: Restored) => void; reject: (e: unknown) => void }[] = [];
+  const restore = (id: string, options: { reload?: boolean }) =>
+    new Promise<Restored>((resolve, reject) => calls.push({ id, reload: options.reload ?? false, resolve, reject }));
+  return { calls, restore };
+}
+
+/** The runner over the real reducer, with the state it leads to. */
+function harness() {
+  const { calls, restore } = deferred();
+  let state: ItemState = EMPTY_ITEM;
+  const actions: ItemAction[] = [];
+  const dispatch = (a: ItemAction) => {
+    actions.push(a);
+    state = reduceItem(state, a);
+  };
+  const callbacks = { onSelect: vi.fn(), onEntity: vi.fn(), onRequest: vi.fn() };
+  const runner = createItemRunner(dispatch, () => callbacks, restore);
+  return { calls, runner, callbacks, actions, dispatch, now: () => state };
+}
+const flush = () => new Promise((r) => setTimeout(r, 0));
+const event = { kind: 'event' as const, id: supper.id, detail: supper.detail };
+
+describe('the item runner (the loads behind the store)', () => {
+  it('requests, clears the polity in the same step, and selects on the answer', async () => {
+    const h = harness();
+    h.runner.run(supper.id, 'pointer', false);
+    expect(h.now().pending).toEqual({ id: supper.id, via: 'pointer' });
+    expect(h.callbacks.onRequest).toHaveBeenCalledTimes(1);
+    h.calls[0]!.resolve(event);
+    await flush();
+    expect(h.now().selected?.id).toBe(supper.id);
+    expect(h.callbacks.onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns a load error into the failed state, and opens the panel to say so', async () => {
+    const h = harness();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.runner.run(supper.id, 'link', false);
+    h.calls[0]!.reject(new Error('details/67.json: HTTP 500'));
+    await flush();
+    expect(h.now().failed).toEqual({ id: supper.id, via: 'link' });
+    expect(h.callbacks.onSelect).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
+  it('runs Retry as a panel selection, past the cache, so the title takes focus (#78)', async () => {
+    const h = harness();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.runner.run(supper.id, 'link', false);
+    h.calls[0]!.reject(new Error('HTTP 500'));
+    await flush();
+    // What the store's retry() does with the failed ID.
+    h.runner.run(h.now().failed!.id, 'panel', true);
+    expect(h.calls[1]).toMatchObject({ id: supper.id, reload: true });
+    h.calls[1]!.resolve(event);
+    await flush();
+    expect(h.now().selected?.id).toBe(supper.id);
+    expect(h.now().focusRequest).toBe(1);
+    error.mockRestore();
+  });
+
+  it('drops a late answer after a clear, after a newer request, and after the same ID is asked again', async () => {
+    const h = harness();
+    h.runner.run(supper.id, 'link', false);
+    h.runner.cancel();
+    h.dispatch({ type: 'clear' });
+    h.calls[0]!.resolve(event);
+    await flush();
+    expect(h.now().selected).toBeNull();
+
+    h.runner.run('wd:Q1', 'link', false);
+    h.runner.run(supper.id, 'link', false);
+    h.calls[1]!.resolve({ kind: 'unknown' }); // the first answer arrives last-but-one
+    await flush();
+    expect(h.now().unresolved).toBeNull();
+    expect(h.now().pending?.id).toBe(supper.id);
+
+    h.runner.run(supper.id, 'pointer', false); // the same ID again
+    h.calls[2]!.resolve(event); // the older request for it
+    await flush();
+    expect(h.now().selected).toBeNull();
+    h.calls[3]!.resolve(event);
+    await flush();
+    expect(h.now().selected?.id).toBe(supper.id);
+  });
+
+  it('hands an entity to the polity store, quietly (Q2)', async () => {
+    const h = harness();
+    h.runner.run('wd:Q153529', 'link', false);
+    h.calls[0]!.resolve({ kind: 'entity', id: 'wd:Q153529' });
+    await flush();
+    expect(h.callbacks.onEntity).toHaveBeenCalledWith('wd:Q153529');
+    expect(h.now().pending).toBeNull();
+    expect(h.now().announce).toBeNull();
   });
 });

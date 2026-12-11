@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { useI18n } from '../i18n/I18n';
 import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
+import { EventSlot } from '../panels/event/EventSlot';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
 import { PolityContext, usePolityState } from '../panels/polity/store';
@@ -12,8 +13,6 @@ import { useProjection, useSelectionUrl } from '../state/useView';
 import { selFromHash, type SelKey } from '../state/view';
 import { LanguageSwitch } from './LanguageSwitch';
 
-/** The event panel is a lazy chunk, loaded on the first event or place selection (design 3.9). */
-const EventDetails = lazy(() => import('../panels/event').then((m) => ({ default: m.EventDetails })));
 
 /**
  * The page frame (design 2, 3.8): a full-screen map area, a floating top bar, the side panel
@@ -28,24 +27,25 @@ export function Shell() {
   // handle; the content tasks (M2, M3) open it when it has something to show, as selecting a polity does.
   const [panelOpen, setPanelOpen] = useState(false);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
-  const polity = usePolityState(() => setPanelOpen(true), linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null);
-  // A one-part `sel` whose detail is a polity entity becomes a polity link (#57, Q2).
+  // One selection at a time (#57). Each store clears the other where the action happens, in the same
+  // batch: a polity selection clears the event or place, and a new event or place request the polity.
+  // Neither announces "cleared", since the new selection is announced.
   const item = useItemState(
-    { onSelect: () => setPanelOpen(true), onEntity: (e) => polity.link({ e, agg: false }) },
+    {
+      onSelect: () => setPanelOpen(true),
+      // A one-part `sel` whose detail is a polity entity becomes a polity link (Q2).
+      onEntity: (e) => polity.link({ e, agg: false }),
+      onRequest: () => polity.replace(),
+    },
     linkSel?.kind === 'item' ? linkSel.id : null,
   );
-  // One selection at a time: a new polity selection or link replaces the event or place quietly, and
-  // the reverse. Each side reacts only when its own selection or link changes.
-  const { replace: replacePolity } = polity;
-  const { replace: replaceItem } = item;
-  const politySel = polity.state.selected ?? polity.state.pending;
-  const itemSel = item.state.selected ?? item.state.pending;
-  useEffect(() => {
-    if (politySel) replaceItem();
-  }, [politySel, replaceItem]);
-  useEffect(() => {
-    if (itemSel) replacePolity();
-  }, [itemSel, replacePolity]);
+  const polity = usePolityState(
+    () => {
+      setPanelOpen(true);
+      item.replace();
+    },
+    linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null,
+  );
   const [creditsOpen, setCreditsOpen] = useState(false);
   const time = useTimeView();
   const [projection, setProjection] = useProjection();
@@ -59,9 +59,12 @@ export function Shell() {
         : null,
     polity.state.pending !== null || item.state.pending !== null || item.state.failed !== null,
     time.view.t,
-    (key: SelKey) => (key.kind === 'polity' ? polity.link({ e: key.e, agg: key.agg }) : item.link(key.id, 'link')),
+    (key: SelKey) => {
+      if (key.kind === 'item') return item.link(key.id, 'link');
+      item.replace();
+      polity.link({ e: key.e, agg: key.agg });
+    },
   );
-  const itemShown = item.state.selected || item.state.pending || item.state.failed || item.state.unresolved !== null;
   const bodyId = useId();
 
   return (
@@ -97,11 +100,7 @@ export function Shell() {
             </button>
             <SelectionAnnouncer />
             <div className="panel-body" id={bodyId}>
-              {itemShown && (
-                <Suspense fallback={null}>
-                  <EventDetails />
-                </Suspense>
-              )}
+              <EventSlot />
               <PolityDetails />
               <section className="panel-section">
                 <h2>{t('panel.here')}</h2>
