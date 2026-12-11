@@ -137,7 +137,7 @@ class BodyStore:
             atomic.replace(src, dest)
         for path in reversed(old[len(tmp):]):
             path.unlink()
-        self.log(f"  {self.name}: dropped {self._lines - len(kept)} stored bodies the plan does not ask for")
+        self.log(f"  {self.name}: dropped {self._lines - len(kept)} stale or duplicate bodies")
         self.keys = kept
         self._lines = len(kept)
         self._in_last = len(kept) - (len(tmp) - 1) * self.per_file if tmp else 0
