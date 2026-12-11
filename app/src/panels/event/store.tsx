@@ -29,14 +29,14 @@ export type ItemAnnouncement =
   | { kind: 'unresolved'; id: string };
 
 /**
- * A load: the ID, how it was selected, and `redirect` when it came from a link's `sel`. Only such a load
+ * A load: the ID, how it was selected, and `redirect`, true when it came from a link's `sel`. Only such a load
  * follows the redirect map (#69): an ID from a click, a key or a panel button comes from the current
  * data, so it is never a merged ID. The flag stays through a failure, so Retry still follows the map.
  */
 export interface ItemLoad {
   id: string;
   via: ItemVia;
-  redirect?: true;
+  redirect: boolean;
 }
 
 export interface ItemState {
@@ -54,7 +54,7 @@ export interface ItemState {
 }
 
 export type ItemAction =
-  | { type: 'request'; id: string; via: ItemVia; redirect?: boolean }
+  | { type: 'request'; id: string; via: ItemVia; redirect: boolean }
   /** `requested` is the ID the link named; `selected.id` is where the redirect map led. */
   | { type: 'loaded'; requested: string; selected: ItemSelected }
   | { type: 'failed'; id: string }
@@ -79,7 +79,7 @@ const isEmpty = (s: ItemState) => !s.selected && !s.pending && !s.failed && s.un
 export function reduceItem(state: ItemState, action: ItemAction): ItemState {
   switch (action.type) {
     case 'request':
-      return { ...state, pending: { id: action.id, via: action.via, ...(action.redirect ? { redirect: true as const } : {}) }, failed: null, unresolved: null };
+      return { ...state, pending: { id: action.id, via: action.via, redirect: action.redirect }, failed: null, unresolved: null };
     case 'loaded': {
       // Only the answer for the ID being loaded: a later selection replaced it otherwise.
       const p = state.pending;
@@ -231,14 +231,14 @@ export function createItemRunner(dispatch: (action: ItemAction) => void, callbac
  */
 export function retryFailed(runner: ItemRunner, state: ItemState): void {
   const f = state.failed;
-  if (f) runner.run(f.id, 'panel', true, f.redirect === true);
+  if (f) runner.run(f.id, 'panel', true, f.redirect);
 }
 
 /**
  * The store the shell provides. `initial` is a link's `sel=<id>`, loaded once on mount.
  */
 export function useItemState(callbacks: ItemCallbacks, initial: string | null = null): ItemStore {
-  const [state, dispatch] = useReducer(reduceItem, initial, (id) => (id === null ? EMPTY_ITEM : { ...EMPTY_ITEM, pending: { id, via: 'link' as const, redirect: true as const } }));
+  const [state, dispatch] = useReducer(reduceItem, initial, (id) => (id === null ? EMPTY_ITEM : { ...EMPTY_ITEM, pending: { id, via: 'link' as const, redirect: true } }));
   const latest = useRef({ state, callbacks });
   useLayoutEffect(() => {
     latest.current = { state, callbacks };

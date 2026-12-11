@@ -70,6 +70,12 @@ describe('restoreItem', () => {
     expect(loadRedirects).toHaveBeenCalled();
   });
 
+  it('drops a merged ID whose target has no record as unknown (#69)', async () => {
+    const l = loader({});
+    await expect(restoreItem('wd:Q25487388', {}, { loader: l, redirectMap: async () => ({ 'wd:Q25487388': 'wd:Q273348' }) })).resolves.toEqual({ kind: 'unknown' });
+    expect(l.asked).toEqual(['wd:Q273348']);
+  });
+
   it('skips the redirect map for an ID from the current data: a miss is unknown, never a failed load (#69)', async () => {
     const redirectMap = vi.fn(async () => ({ 'wd:Q25487388': 'wd:Q273348' }));
     const l = loader({ 'wd:Q273348': detail('wd:Q273348', 'event') });

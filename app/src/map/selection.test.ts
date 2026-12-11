@@ -774,8 +774,8 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
 
   it('Escape has something to clear in every item state: a selection, a load, a failure or a note', () => {
     expect(hasItem(EMPTY_ITEM)).toBe(false);
-    expect(hasItem({ ...EMPTY_ITEM, pending: { id: 'wd:Q330', via: 'keyboard' } })).toBe(true);
-    expect(hasItem({ ...EMPTY_ITEM, failed: { id: 'wd:Q330', via: 'keyboard' } })).toBe(true);
+    expect(hasItem({ ...EMPTY_ITEM, pending: { id: 'wd:Q330', via: 'keyboard', redirect: false } })).toBe(true);
+    expect(hasItem({ ...EMPTY_ITEM, failed: { id: 'wd:Q330', via: 'keyboard', redirect: false } })).toBe(true);
     expect(hasItem({ ...EMPTY_ITEM, unresolved: 'wd:Q244952#P999' })).toBe(true);
   });
 });

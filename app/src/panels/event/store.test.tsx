@@ -14,12 +14,12 @@ const supper: ItemSelected = {
   kind: 'event',
   detail: { id: record.id, kind: 'event', record, relationships: [], relatedEvents: [] } as unknown as DetailShard,
 };
-const requested = (id: string, via: 'link' | 'pointer' | 'keyboard' | 'panel' = 'link') => reduceItem(EMPTY_ITEM, { type: 'request', id, via });
+const requested = (id: string, via: 'link' | 'pointer' | 'keyboard' | 'panel' = 'link') => reduceItem(EMPTY_ITEM, { type: 'request', id, via, redirect: via === 'link' });
 
 describe('item selection state', () => {
   it('loads, then selects and announces the title', () => {
     const s = requested(supper.id);
-    expect(s.pending).toEqual({ id: supper.id, via: 'link' });
+    expect(s.pending).toEqual({ id: supper.id, via: 'link', redirect: true });
     const done = reduceItem(s, { type: 'loaded', requested: supper.id, selected: supper });
     expect(done.selected).toBe(supper);
     expect(done.pending).toBeNull();
@@ -36,7 +36,7 @@ describe('item selection state', () => {
   it('keeps the selection under the redirect target, and drops an answer for an ID no longer loading', () => {
     const redirected = reduceItem(requested('wd:Q1001#P571'), { type: 'loaded', requested: 'wd:Q1001#P571', selected: supper });
     expect(redirected.selected?.id).toBe(supper.id);
-    const newer = reduceItem(requested('wd:Q1'), { type: 'request', id: supper.id, via: 'link' });
+    const newer = reduceItem(requested('wd:Q1'), { type: 'request', id: supper.id, via: 'link', redirect: true });
     expect(reduceItem(newer, { type: 'loaded', requested: 'wd:Q1', selected: supper })).toBe(newer);
     expect(reduceItem(newer, { type: 'failed', id: 'wd:Q1' })).toBe(newer);
     expect(reduceItem(newer, { type: 'unknown', id: 'wd:Q1' })).toBe(newer);
@@ -44,9 +44,9 @@ describe('item selection state', () => {
 
   it('keeps a failed ID for Retry, and a new request clears the failure', () => {
     const failed = reduceItem(requested(supper.id, 'keyboard'), { type: 'failed', id: supper.id });
-    expect(failed.failed).toEqual({ id: supper.id, via: 'keyboard' });
+    expect(failed.failed).toEqual({ id: supper.id, via: 'keyboard', redirect: false });
     expect(failed.selected).toBeNull();
-    expect(reduceItem(failed, { type: 'request', id: supper.id, via: 'keyboard' }).failed).toBeNull();
+    expect(reduceItem(failed, { type: 'request', id: supper.id, via: 'keyboard', redirect: false }).failed).toBeNull();
   });
 
   it('drops an unknown ID with a note and an announcement (AC-12)', () => {
@@ -95,7 +95,7 @@ describe('the item runner (the loads behind the store)', () => {
   it('requests, clears the polity in the same step, and selects on the answer', async () => {
     const h = harness();
     h.runner.run(supper.id, 'pointer', false);
-    expect(h.now().pending).toEqual({ id: supper.id, via: 'pointer' });
+    expect(h.now().pending).toEqual({ id: supper.id, via: 'pointer', redirect: false });
     expect(h.callbacks.onRequest).toHaveBeenCalledTimes(1);
     h.calls[0]!.resolve(event);
     await flush();
@@ -121,7 +121,7 @@ describe('the item runner (the loads behind the store)', () => {
     h.runner.run(supper.id, 'keyboard', false);
     h.calls[2]!.reject(new Error('HTTP 500'));
     await flush();
-    expect(h.now().failed).toEqual({ id: supper.id, via: 'keyboard' });
+    expect(h.now().failed).toEqual({ id: supper.id, via: 'keyboard', redirect: false });
     expect(h.now().focusRequest).toBe(1);
     error.mockRestore();
   });
@@ -232,7 +232,7 @@ describe('the item runner (the loads behind the store)', () => {
     expect(h.calls.map((c) => c.redirect)).toEqual([false, false, false]);
     h.calls[2]!.reject(new Error('HTTP 500'));
     await flush();
-    expect(h.now().failed).toEqual({ id: supper.id, via: 'panel' });
+    expect(h.now().failed).toEqual({ id: supper.id, via: 'panel', redirect: false });
     retryFailed(h.runner, h.now());
     expect(h.calls[3]).toMatchObject({ reload: true, redirect: false });
     error.mockRestore();
