@@ -16,6 +16,9 @@ Each envelope is `{schemaVersion: 1, kind, records}`, records sorted by ID, so t
 input are byte-identical. The folder is written next to its final place and swapped in only when every
 file is valid, so a failed run keeps the previous output. Nothing goes to `app/public/data`.
 
+On a snapshot, a domain above `MAX_DOMAIN_SHARE` of the events fails the run (a tripwire against a
+broken rule file). The fixtures skip it: their 1400 to 1600 sample is 64.8% social history by design
+(municipal inceptions), which the lead accepted with the plan.
 Before the swap, `check_barred` reads every written file back and fails if any human-link value that
 has no linked-humans row appears in it as a QID (decision B6).
 """
@@ -37,15 +40,23 @@ KINDS = {"events": "HistoricalEvent", "places": "HistoricalPlace", "people": "Hi
          "relationships": "HistoricalRelationship"}
 REPORT_FILE = "report.json"
 QID_TEXT = re.compile(rb"Q[1-9][0-9]*")
+# Tripwire against a broken rule file, not a product limit; AC-27's 30% cap is enforced by the balance
+# code (#51, #56). The lead accepted social history at 50.1% of the 2026-12-10 snapshot as version 1.
+MAX_DOMAIN_SHARE = 0.55
 
 
 class StageError(Exception):
     pass
 
 
+def is_snapshot(raw: Path) -> bool:
+    """An extracted snapshot has an event manifest; the committed fixtures have none."""
+    return (raw / events.MANIFEST_FILE).is_file()
+
+
 def read_stores(raw: Path) -> read.Stores:
     """The snapshot reader when the raw folder has an event manifest, else the fixture reader."""
-    if not (raw / events.MANIFEST_FILE).is_file():
+    if not is_snapshot(raw):
         return read.read_fixtures(raw)
     manifest = read.read_manifest(raw)
     index = None
@@ -83,6 +94,14 @@ def build(stores: read.Stores, clio: dict, entity_ids: list[str]) -> tuple[dict[
     return envelopes, report.build_report(assembled, len(stores.items), classifier, stores.class_labels)
 
 
+def check_domain_shares(report_doc: dict) -> None:
+    """Fails when one domain holds more than `MAX_DOMAIN_SHARE` of the events, naming the shares."""
+    over = {d: v["share"] for d, v in report_doc["domains"].items() if v["share"] > MAX_DOMAIN_SHARE}
+    if over:
+        shares = ", ".join(f"{d} {s:.1%}" for d, s in sorted(over.items()))
+        raise StageError(f"{shares} of the events: over the {MAX_DOMAIN_SHARE:.0%} tripwire; check the rule files")
+
+
 def check_barred(folder: Path, barred: set[str]) -> None:
     for path in sorted(folder.iterdir()):
         found = {m.group().decode() for m in QID_TEXT.finditer(path.read_bytes())} & barred
@@ -114,5 +133,7 @@ def run(raw: Path, out: Path = STAGE) -> dict:
     stores = read_stores(raw)
     clio, entity_ids = cliopatria(raw)
     envelopes, report_doc = build(stores, clio, entity_ids)
+    if is_snapshot(raw):
+        check_domain_shares(report_doc)
     write(envelopes, report_doc, out, barred_values(stores))
     return report_doc

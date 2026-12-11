@@ -5,7 +5,8 @@ The report counts what the stage read, wrote and dropped:
 - `itemsRead`; `events` by ID form (`wd:Q`, `#P571`, `#P585`, `#P580`); `places` by `placeType`;
   `people`; `relationships` by type;
 - `dropped`: `counts` per reason, and `records`, the dropped record IDs listed in the order no-date,
-  no-coordinate, before-first-year, no-domain, no-title (`records.DROP_REASONS`), then by ID. The order
+  no-coordinate, before-first-year, inverted-interval, no-domain, no-title (`records.DROP_REASONS`), then
+  by ID. An inverted interval of a human item is counted and not listed. The order
   holds for the `records` list only: `canonical.write` sorts the keys of `counts`. These are items and
   their events, never link values;
 - `entityWins`: items that are both a Cliopatria entity and a place candidate (amendment 5). It lists
@@ -18,6 +19,8 @@ The report counts what the stage read, wrote and dropped:
   the entities store has one and the number of items, most items first; `itemsWithoutClass` counts
   those with no P31 at all; `unusedRules` lists the rule classes that decided no kept item;
 - `alternatives`: `{id, property, kept, dropped[]}` for dates and coordinates (stage 2);
+- `eventsByRule`: the kept events per deciding domain rule, largest first, with the rule's label and
+  domain, so the source of the largest domain is visible (human settlement, municipality);
 - events by domain, with shares; events by precision; the share of events with an `it` title, overall
   and per century (`interval.start` floored to the century); titles by the label-cut step that
   supplied them.
@@ -34,6 +37,7 @@ from .records import DROP_REASONS, Assembled
 from .classify import Classifier
 
 SHARE_DIGITS = 4
+TOP_RULES = 5
 EVENT_FORMS = ("wd:Q", "#P571", "#P585", "#P580")
 TITLE_RULES = (labels.RULE_PRIMARY, labels.RULE_CHAIN, labels.RULE_EDITION)
 PRECISION_NAMES = {v: k for k, v in PRECISION.items()}
@@ -63,7 +67,8 @@ def italian_titles(events: list[dict]) -> dict:
 
 def build_report(a: Assembled, items_read: int, classifier: Classifier, class_labels: dict[str, str]) -> dict:
     domains = Counter(e["domain"] for e in a.events)
-    dropped_counts = Counter(d["reason"] for d in a.dropped)
+    dropped_counts = Counter(d["reason"] for d in a.dropped) + a.dropped_unlisted
+    rules = dict(classifier.domain_rules.rules)
     unmatched = sorted(a.unmatched_classes.items(), key=lambda kv: (-kv[1], sparql.qid_key(kv[0])))
     return {
         "itemsRead": items_read,
@@ -84,6 +89,8 @@ def build_report(a: Assembled, items_read: int, classifier: Classifier, class_la
             "place": [c for c, _ in classifier.place_rules.rules if c not in a.place_rules_used],
         },
         "alternatives": a.alternatives,
+        "eventsByRule": [{"class": c, "label": classifier.domain_rules.label(c), "domain": rules[c], "events": n}
+                         for c, n in sorted(a.events_by_rule.items(), key=lambda kv: (-kv[1], sparql.qid_key(kv[0])))],
         "domains": {d: {"events": n, "share": share(n, len(a.events))} for d, n in domains.items()},
         "precision": dict(Counter(PRECISION_NAMES.get(e["precisionYears"], str(e["precisionYears"])) for e in a.events)),
         "italianTitles": italian_titles(a.events),
@@ -103,6 +110,8 @@ def summary_lines(report: dict) -> list[str]:
         f"  entity wins {len(report['entityWins'])}; unmatched classes {len(report['unmatchedClasses'])}",
         "  domains: " + ", ".join(f"{d} {v['events']} ({v['share']:.1%})" for d, v in
                                   sorted(report["domains"].items(), key=lambda kv: (-kv[1]["events"], kv[0]))),
+        "  largest domain rules: " + ", ".join(f"{r['label']} ({r['class']}, {r['domain']}) {r['events']}"
+                                               for r in report["eventsByRule"][:TOP_RULES]),
         f"  Italian titles: {report['italianTitles']['withIt']} of {report['italianTitles']['events']} "
         f"({report['italianTitles']['share']:.1%})",
     ]

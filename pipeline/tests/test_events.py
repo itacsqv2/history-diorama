@@ -748,6 +748,39 @@ def test_an_item_whose_only_event_is_before_the_first_year_is_gone_and_counted_o
     assert a.dropped_links["not-an-entity-place-or-event"] >= 1
 
 
+def end_time(qid: str, time: str) -> dict:
+    return {"item": E + qid, "prop": E + "P582", "rank": NORMAL, "time": time, "value": time, "precision": "9",
+            "calendar": "http://www.wikidata.org/entity/Q1985727"}
+
+
+def test_an_inverted_interval_drops_the_event_and_lists_it_unless_the_item_is_a_human():
+    """The lead's rule for `wd:Q714820`-like data: a P580 whose P582 ends before it starts drops that event,
+    counted as `inverted-interval`. A non-place item loses its event, a place only its `#P580` event. An
+    item with P31 Q5 is counted and not listed."""
+    rows = {"Q900000013": [end_time("Q900000013", "1400-01-01T00:00:00Z")],
+            "Q900000009": [end_time("Q900000009", "1300-01-01T00:00:00Z")]}
+    a = assemble(unit_stores({"Q900000013": BATTLE_CLASS, "Q900000009": SETTLEMENT_CLASS}, rows))
+    inverted = [d for d in a.dropped if d["reason"] == records.INVERTED]
+    assert inverted == [{"id": "wd:Q900000009#P580", "reason": "inverted-interval"},
+                        {"id": "wd:Q900000013", "reason": "inverted-interval"}]
+    assert "wd:Q900000013" not in ids_of(a.events) and "wd:Q900000009#P580" not in ids_of(a.events)
+    assert {"wd:Q900000009#P571", "wd:Q900000009#P585"} <= set(ids_of(a.events))
+    human = unit_stores({"Q900000013": BATTLE_CLASS}, {"Q900000013": [*rows["Q900000013"], *p31("Q900000013", "Q5")]})
+    human.humans.pop("Q5", None)
+    a = assemble(human)
+    assert not [d for d in a.dropped if "Q900000013" in d["id"]] and a.dropped_unlisted == {"inverted-interval": 1}
+    rep = report.build_report(a, 1, classify.classifier(human.classes, {}), {})
+    assert rep["dropped"]["counts"]["inverted-interval"] == 1
+    assert "Q900000013" not in json.dumps(rep)
+
+
+def test_the_domain_tripwire_fails_a_snapshot_above_55_percent_only():
+    stage.check_domain_shares({"domains": {"social-history": {"events": 55, "share": 0.55}}})
+    with pytest.raises(stage.StageError, match="social-history 55.1%"):
+        stage.check_domain_shares({"domains": {"social-history": {"events": 551, "share": 0.551}}})
+    assert stage.MAX_DOMAIN_SHARE == 0.55 and not stage.is_snapshot(FIXTURES)
+
+
 # The stage on the fixtures.
 
 @pytest.fixture(scope="module")
@@ -879,6 +912,8 @@ def test_the_fixture_report(fixture_stage, fixture_stores):
     assert sum(v["events"] for v in rep["domains"].values()) == len(events_)
     assert rep["italianTitles"]["events"] == len(events_)
     assert sum(rep["titlesByRule"].values()) == len(events_)
+    assert sum(r["events"] for r in rep["eventsByRule"]) == len(events_)
+    assert {r["label"] for r in rep["eventsByRule"][:2]} == {"municipality", "human settlement"}
     alt = [a for a in rep["alternatives"] if a["id"] == "wd:Q29" and a["property"] == "P571"]
     assert len(alt) == 1 and len(alt[0]["dropped"]) == 4
 
