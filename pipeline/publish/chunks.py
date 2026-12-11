@@ -7,12 +7,14 @@
 - **Regular chunks** hold the other events. Each lies inside one era, and its bounds come from the grid
   of `histogram`: the build adds cells to a chunk until the next cell would push it over 1,500 events or
   300,000 B gzipped. A cell over a cap alone is split into years; a year over a cap alone fails the build.
-  The cells of an era start at the earliest start and end at the latest end of its events, so empty
-  spans get no chunk.
+  The cells of an era start at the earliest start and end at the latest end of its events, and no chunk
+  is empty.
 - An event goes to every chunk its half-open interval overlaps. The last era has no end here: events
   after 2025 go to it (design 3.5).
 - **Keys** are `<start>-<end>`, with `m<abs>` for a negative year: `1494-1500`, `m500-m400`,
   `long-m3399-0`. Chunk records omit `description` (decision 1); the detail shards carry it.
+- **`events/density.json`** counts the events written to at least one chunk, so an event dropped from
+  every full long-items chunk it belongs to is not counted.
 - **`gzBytes`** is gzip level 9 with mtime 0 over the canonical bytes. It depends on the zlib version,
   so it is advisory for the loader's cache plan, not an integrity value; no test compares it with a
   committed value.
@@ -73,6 +75,7 @@ class Chunks:
     files: dict[str, bytes]  # path under the output folder: canonical bytes
     index: list[dict]
     long_drops: dict[str, list[str]] = field(default_factory=dict)  # long chunk key: dropped IDs
+    ids: set[str] = field(default_factory=set)  # every ID written to at least one chunk
 
 
 class Encoded:
@@ -140,7 +143,7 @@ def regular_spans(reg: Regular, enc: Encoded, eras: list[tuple[int, int]]) -> li
                 elif c1 - c0 > 1:
                     cells.extendleft(reversed([(y, y + 1) for y in range(c0, c1)]))
                 else:
-                    raise ChunkError(f"the year {c0} alone holds over {MAX_EVENTS} events or {MAX_GZ_BYTES:,} B gzipped")
+                    raise ChunkError(f"the year {c0}, span [{c0}, {c1}), alone holds {crowding(enc, reg.overlapping(c0, c1))}")
                 continue
             if enc.fits(reg.overlapping(cur[0], c1)):
                 cur[1] = c1
@@ -153,6 +156,12 @@ def regular_spans(reg: Regular, enc: Encoded, eras: list[tuple[int, int]]) -> li
     return [s for s in spans if reg.overlapping(s[0], s[1])]
 
 
+def crowding(enc: Encoded, ids: list[str]) -> str:
+    """What breaks a cap: the event count and gzipped size against the caps."""
+    return (f"{len(ids):,} events and {gz_bytes(enc.envelope(ids)):,} B gzipped, over the caps of "
+            f"{MAX_EVENTS:,} events or {MAX_GZ_BYTES:,} B gzipped")
+
+
 def long_chunk(items: list[dict], enc: Encoded, protected: set[str], key: str) -> tuple[list[str], list[str]]:
     """`(kept IDs, dropped IDs)` of one era's long-items chunk."""
     ids = [e["id"] for e in items]
@@ -161,8 +170,8 @@ def long_chunk(items: list[dict], enc: Encoded, protected: set[str], key: str) -
     groups = select.ranked_groups(items, protected)
     k = select.smallest_k(groups, lambda dropped: enc.fits([i for i in ids if i not in dropped]))
     if k is None:
-        raise ChunkError(f"{key}: its {len(ids) - sum(map(len, groups.values()))} protected long items alone are over "
-                         f"{MAX_EVENTS} events or {MAX_GZ_BYTES:,} B gzipped")
+        kept = [i for i in ids if i not in select.drop_ids(groups, sum(map(len, groups.values())))]
+        raise ChunkError(f"{key}: its protected long items alone hold {crowding(enc, kept)}")
     dropped = select.drop_ids(groups, k)
     return [i for i in ids if i not in dropped], sorted(dropped, key=id_key)
 
@@ -179,11 +188,12 @@ def build(events: list[dict], protected: set[str], enc: Encoded | None = None,
     eras = eras or era_list()
     enc = enc or Encoded(events)
     files: dict[str, bytes] = {}
-    regular_entries, long_entries, long_drops = [], [], {}
+    regular_entries, long_entries, long_drops, written = [], [], {}, set()
     reg = Regular([e for e in events if not is_long(e)])
     for start, end, i in regular_spans(reg, enc, eras):
         key = f"{slug(start)}-{slug(end)}"
         ids = reg.overlapping(start, end)
+        written.update(ids)
         data = enc.envelope(ids)
         files[f"events/{key}.json"] = data
         regular_entries.append(entry(key, (start, end), False, eras[i], len(ids), data))
@@ -196,10 +206,11 @@ def build(events: list[dict], protected: set[str], enc: Encoded | None = None,
         ids, dropped = long_chunk(items, enc, protected, key)
         if dropped:
             long_drops[key] = dropped
+        written.update(ids)
         data = enc.envelope(ids)
         files[f"events/{key}.json"] = data
         long_entries.append(entry(key, (a, b), True, (a, b), len(ids), data))
     index = {"schemaVersion": 1, "kind": "EventChunkIndex", "records": regular_entries + long_entries}
     files[INDEX_PATH] = (canonical.dumps(index) + "\n").encode("utf-8")
-    files[DENSITY_PATH] = (canonical.dumps(histogram.density(events)) + "\n").encode("utf-8")
-    return Chunks(files, index["records"], long_drops)
+    files[DENSITY_PATH] = (canonical.dumps(histogram.density([e for e in events if e["id"] in written])) + "\n").encode("utf-8")
+    return Chunks(files, index["records"], long_drops, written)

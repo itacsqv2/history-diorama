@@ -11,7 +11,9 @@ def by(events: list[dict], key) -> dict:
 
 
 def build_report(staged: int, early: list[dict], kept: list[dict], dropped: list[dict], protected: dict[str, int],
-                 k: int, bytes_before: int, bytes_after: int, chunks_) -> dict:
+                 k: int, k_minus_one_fits: bool, bytes_before: int, bytes_after: int, chunks_) -> dict:
+    """`kept` is what the chunks hold; `dropped` is what the K search dropped. An event dropped from every
+    full long-items chunk it belongs to is in neither, and is counted in `droppedFromLongChunks`."""
     min_score: dict[str, float] = {}
     for e in kept:
         g = "{}:{}".format(*select.group_of(e))
@@ -21,8 +23,10 @@ def build_report(staged: int, early: list[dict], kept: list[dict], dropped: list
         "beforeFirstYear": len(early),
         "protected": protected,
         "k": k,
+        "kMinusOneFits": k_minus_one_fits,
         "kept": len(kept),
         "dropped": len(dropped),
+        "droppedFromLongChunks": staged - len(early) - len(kept) - len(dropped),
         "eventsBytesBefore": bytes_before,
         "eventsBytes": bytes_after,
         "droppedByRegion": by(dropped, lambda e: e["region"]),
@@ -46,9 +50,10 @@ def summary_lines(rep: dict) -> list[str]:
         f"events published: {rep['kept']:,} of {rep['staged']:,} staged; K = {rep['k']:,}, {rep['dropped']:,} dropped "
         f"by relevance; {rep['beforeFirstYear']:,} before -3399 dropped",
         f"  protected: {p['ac']:,} AC, {p['floor']:,} region floor",
+        f"  K search assumes the size shrinks as K grows; K - 1 fits: {'YES, the assumption failed' if rep['kMinusOneFits'] else 'no'}",
         f"  events bytes: {rep['eventsBytesBefore']:,} before selection, {rep['eventsBytes']:,} published",
         f"  chunks: {rep['chunks']} regular, {rep['longChunks']} long-items; long items dropped from a full chunk: "
-        f"{counts(rep['longDropped'])}",
+        f"{counts(rep['longDropped'])}; dropped from every chunk they belong to: {rep['droppedFromLongChunks']:,}",
         f"  dropped by region: {counts(rep['droppedByRegion'])}",
         f"  dropped by century: {counts(rep['droppedByCentury'])}",
     ]
