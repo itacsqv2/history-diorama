@@ -17,8 +17,9 @@ type Lang = 'en' | 'it';
 const catalogues: Record<Lang, Record<string, string>> = { en, it };
 
 const SMG = 'wd:Q244952#P571'; // Santa Maria delle Grazie built, 15th century (AC-6)
-const SUPPER = 'wd:Q128910#P571'; // The Last Supper, its inception (Q1)
-const SMARADAHANA = 'wd:Q4187393#P571'; // English title only (AC-32)
+// A non-place item yields one event, `wd:<QID>`; only a place yields `wd:<QID>#P571` (#50, pipeline/events/records.py).
+const SUPPER = 'wd:Q128910'; // The Last Supper (AC-6)
+const SMARADAHANA = 'wd:Q4187393'; // English title only (AC-32)
 const BASILICA = 'wd:Q12512#P571'; // an apostrophe in the English title (AC-25)
 const ENCODED = (id: string) => id.replace('#', '%23');
 
@@ -96,7 +97,7 @@ for (const lang of ['en', 'it'] as const) {
     expect(errors).toEqual([]);
   });
 
-  test(`a link opens The Last Supper, wd:Q128910#P571, with its original calendar (${lang})`, async ({ page }, info) => {
+  test(`a link opens The Last Supper, wd:Q128910, with its original calendar (${lang})`, async ({ page }, info) => {
     await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${ENCODED(SUPPER)}`);
     await expect(page.getByTestId('event-title')).toHaveText(lang === 'it' ? 'Ultima Cena' : 'The Last Supper');
     await expect(page.getByTestId('event-when-text')).toHaveText(lang === 'it' ? '1490–1499' : '1490s');
