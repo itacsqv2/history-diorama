@@ -6,10 +6,14 @@ import re
 
 import pytest
 
-from pipeline.fetch.sources import LOCK, SOURCES, LockError, read_lock, snapshot_names, source_record, write_json
+from pipeline.fetch import noaa
+from pipeline.fetch.sources import (
+    LOCK, NOAA_ID, SOURCES, LockError, noaa_citation, read_lock, snapshot_names, source_record, write_json,
+)
 from pipeline.schema import validate_document
 
-LICENCES = {"src:cliopatria": "CC-BY-4.0", "src:naturalearth": "LicenseRef-PublicDomain", "src:wikidata": "CC0-1.0"}
+LICENCES = {"src:cliopatria": "CC-BY-4.0", "src:naturalearth": "LicenseRef-PublicDomain", "src:wikidata": "CC0-1.0",
+            NOAA_ID: "LicenseRef-PublicDomain"}
 
 
 @pytest.fixture
@@ -26,8 +30,8 @@ def test_the_snapshot_fields_name_a_release_asset_of_this_repository(lock):
     assert [f["path"] for f in snap["files"]] == ["LICENSES/ATTRIBUTION.md"]
 
 
-def test_only_the_three_licensed_sources_are_locked(lock):
-    # Issue #4: Cliopatria, Natural Earth and Wikidata only; nothing from Aligned Cliopatria or GVP.
+def test_only_the_four_licensed_sources_are_locked(lock):
+    # Issues #4 and #52: Cliopatria, Natural Earth, Wikidata and NOAA NCEI; nothing from Aligned Cliopatria or GVP.
     assert {e["id"]: e["license"] for e in lock["sources"]} == LICENCES
     text = json.dumps(lock).lower()
     assert "aligned" not in text and "volcano.si.edu" not in text
@@ -36,9 +40,23 @@ def test_only_the_three_licensed_sources_are_locked(lock):
 def test_every_entry_is_a_valid_source_record(lock):
     records = [source_record(e) for e in lock["sources"]]
     assert validate_document({"schemaVersion": 1, "kind": "Source", "records": records}) == []
+    date = lock["snapshot"]["id"].removeprefix("diorama-raw-")
     for e in lock["sources"]:
-        assert e["retrieved"] == lock["snapshot"]["id"].removeprefix("diorama-raw-")
+        # Issue #52, decision 6: entries carried from an earlier snapshot keep their own retrieval date.
+        assert e["retrieved"] == date if e["id"] == NOAA_ID else e["retrieved"] <= date
         assert e["attribution"] == SOURCES[e["id"]]["attribution"]
+
+
+def test_the_noaa_entry_pins_every_page_with_licence_and_citation(lock):
+    """Issue #52: one file per HazEL page, each with its URL, sha256 and size; NCEI's citation dated with the snapshot."""
+    e = next(e for e in lock["sources"] if e["id"] == NOAA_ID)
+    assert e["license"] == "LicenseRef-PublicDomain"
+    assert e["citation"] == noaa_citation(e["retrieved"])
+    assert e["version"] == f"HazEL API v1, retrieved {e['retrieved']}"
+    year = int(e["retrieved"][:4])
+    assert [f["path"] for f in e["files"]] == [noaa.page_file(n) for n in range(1, len(e["files"]) + 1)]
+    assert [f["url"] for f in e["files"]] == [noaa.page_url(year, n) for n in range(1, len(e["files"]) + 1)]
+    assert 1 <= len(e["files"]) <= noaa.REQUEST_CAP
 
 
 def test_every_file_has_a_path_checksum_and_size(lock):
@@ -117,7 +135,7 @@ def test_the_notice_lists_every_source_with_licence_and_retrieval_date(lock):
     for line in ("Licence: CC BY 4.0 (CC-BY-4.0)", "Licence: Public domain (LicenseRef-PublicDomain)",
                  "Licence: CC0 1.0 (CC0-1.0)", f"sha256: {lock['snapshot']['sha256']}"):
         assert line in notes
-    assert notes.count(f"Retrieved: {lock['sources'][0]['retrieved']}") == 3
+    assert notes.count("Retrieved: ") == 4
 
 
 CITATION = "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9"
@@ -127,16 +145,18 @@ def test_the_release_notes_for_the_current_lock_cite_cliopatria(lock):
     # Issue #27: the line sits last in the Cliopatria section. The 2026-12-10 lock records the citation.
     from pipeline.fetch.refresh import release_notes
     assert SOURCES["src:cliopatria"]["citation"] == CITATION
-    assert [e.get("citation") for e in lock["sources"]] == [CITATION, None, None]
+    noaa_entry = next(e for e in lock["sources"] if e["id"] == NOAA_ID)
+    assert [e.get("citation") for e in lock["sources"]] == [CITATION, None, None, noaa_citation(noaa_entry["retrieved"])]
     notes = release_notes(lock["sources"], lock["snapshot"])
-    assert notes.count("- Citation: ") == 1
+    assert notes.count("- Citation: ") == 2
     assert f"- Files: cliopatria/cliopatria.geojson.zip\n- Citation: {CITATION}\n\n## Natural Earth" in notes
 
 
 def test_a_new_snapshot_notice_carries_the_citation(lock):
     from pipeline.fetch.refresh import release_notes, source_entry
     from pipeline.fetch.sources import notice_text
-    entries = [source_entry(e["id"], e["retrieved"], e["files"], e.get("version")) for e in lock["sources"]]
+    entries = [source_entry(e["id"], e["retrieved"], e["files"], e.get("version")) for e in lock["sources"]
+               if e["id"] != NOAA_ID]
     entry = next(e for e in entries if e["id"] == "src:cliopatria")
     assert entry["citation"] == CITATION
     assert source_record(entry)["citation"] == CITATION  # issue #29: the Source record carries it

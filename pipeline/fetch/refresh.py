@@ -3,16 +3,24 @@
     npm run data:refresh                 # fetch, build the archive, write the lock, print the release command
     npm run data:refresh -- --resume     # continue a stopped refresh of the same --date
     npm run data:refresh -- --publish    # also create the release, upload, and check the uploaded bytes
+    npm run data:refresh -- --carry-from data/sources.lock.json   # keep that snapshot's files, fetch NOAA only
 
 Steps: download Cliopatria and Natural Earth, fetch Wikidata for every Cliopatria QID, fetch the
-Wikidata events, places and people (`events`, issue #49), write the attribution notice, pack
+Wikidata events, places and people (`events`, issue #49), fetch the NOAA NCEI earthquakes (`noaa`,
+issue #52), write the attribution notice, pack
 `data/cache/refresh-<date>/diorama-raw-<date>.tar.zst`, then write `data/sources.lock.json` last, so a
 failed step leaves the old lock unchanged. With `--publish` the lock is written only after the uploaded
 asset downloads back with the same sha256.
 
-Caps (issue #49): 6,000 query-service requests, 15,000 API requests and a 1.9 GB archive. Reaching
-one stops the refresh before the lock is written. Request counts survive `--resume` in
-`data/cache/refresh-<date>/state.json`.
+With `--carry-from <lock>` (issue #52, decision 6) the refresh takes the Cliopatria, Natural Earth and
+Wikidata files from that lock's archive instead: the archive is downloaded (or reused from `--cache`)
+and checked by its sha256, each member is checked against the lock as it is extracted, and the three
+lock entries are kept as they are, with their own `retrieved` dates. Only NOAA is fetched. The new
+snapshot must have another date than the carried one, so the two never share a release tag.
+
+Caps (issues #49, #52): 6,000 query-service requests, 15,000 API requests, 100 NOAA requests and a
+1.9 GB archive. Reaching one stops the refresh before the lock is written. Request counts survive
+`--resume` in `data/cache/refresh-<date>/state.json`.
 """
 
 import argparse
@@ -26,12 +34,13 @@ from urllib.parse import urlencode
 
 from pipeline import atomic, canonical
 
-from . import archive, events, regions, wikidata
+from . import archive, events, noaa, regions, snapshot, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
 from .sources import (
-    CLIOPATRIA_FILE, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
-    NATURAL_EARTH_LOOKUP_LAYERS, NOTICE_FILE, REPO,
-    ROOT, SOURCES, LockError, check_sources, natural_earth_file, notice_text, read_geojson, snapshot_names, write_json,
+    CARRIED_SOURCES, CLIOPATRIA_FILE, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
+    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, REPO,
+    ROOT, SOURCES, LockError, check_sources, locked_files, natural_earth_file, noaa_citation, notice_text,
+    read_geojson, read_lock, snapshot_names, verify_files, write_json,
     WIKIPEDIA_REVISIONS_ORIGIN, with_citations,
 )
 
@@ -83,8 +92,18 @@ def skipped_lines(skipped: list[dict]) -> list[str]:
     return [f"- {s['qid']} {s['property']} ({s['stage']}): {s['reason']}" for s in skipped] or ["- None."]
 
 
-def release_notes(entries: list[dict], snap: dict, skipped: list[dict] | None = None) -> str:
-    """The notice with every source's citation, then the archive and the skipped queries. Not part of the archive hash."""
+def release_notes(entries: list[dict], snap: dict, skipped: list[dict] | None = None,
+                  carried: dict | None = None) -> str:
+    """The notice with every source's citation, then the archive and the skipped queries. Not part of the archive hash.
+
+    With `carried` (the snapshot of a `--carry-from` lock), a section says which sources came from it."""
+    carried_lines = [] if carried is None else [
+        "## Carried sources",
+        "",
+        f"Cliopatria, Natural Earth and Wikidata are carried unchanged from {carried['id']} (sha256 "
+        f"{carried['sha256']}), with their own retrieval dates. Only NOAA was fetched for this snapshot.",
+        "",
+    ]
     return "\n".join([
         notice_text(with_citations(entries), f"Sources in {snap['id']}").rstrip("\n"),
         "",
@@ -97,6 +116,7 @@ def release_notes(entries: list[dict], snap: dict, skipped: list[dict] | None = 
         "Fetched by `npm run data:refresh`; `data/sources.lock.json` on `main` names this asset. "
         "`npm run data` downloads it, checks the sha256 and builds offline.",
         "",
+        *carried_lines,
         "## Skipped queries",
         "",
         f"Skipped queries: {len(skipped or [])}",
@@ -152,9 +172,47 @@ def fetch_polity_labels(raw: Path, client: PoliteClient, log, state: dict, save)
     return wd, lookups
 
 
+def fetch_noaa(raw: Path, client: PoliteClient, retrieved: str, log=print, *, state: dict | None = None,
+               save=lambda state: None, resume: bool = False) -> dict:
+    """Every NOAA page for years up to the snapshot year, and its lock entry (issue #52)."""
+    state = {} if state is None else state
+    log(f"NOAA {noaa.API}")
+    files, summary = noaa.fetch(raw, client, int(retrieved[:4]), log, resume=resume)
+    state["noaa"] = summary
+    save(state)
+    log(f"NOAA: {summary['pages']} pages, {summary['rows']} rows, {client.counts.get(noaa.KIND, 0)} requests")
+    entry = source_entry(NOAA_ID, retrieved, files, version=f"HazEL API v1, retrieved {retrieved}")
+    entry["citation"] = noaa_citation(retrieved)
+    return entry
+
+
+def read_carried(path: Path) -> dict:
+    """The lock a `--carry-from` refresh keeps files from: exactly the Cliopatria, Natural Earth and Wikidata entries."""
+    return read_lock(path, CARRIED_SOURCES)
+
+
+def carry(raw: Path, carried: dict, cache: Path, log=print, *, state: dict | None = None,
+          save=lambda state: None) -> list[dict]:
+    """Extracts the carried archive into `raw` and returns its lock entries unchanged (issue #52, decision 6).
+
+    `snapshot.fetch` reuses `cache/<asset>` only when its sha256 matches, else downloads it and checks it;
+    `archive.extract` checks every member against the carried lock. A resumed run that already extracted
+    the same archive checks the files on disk instead."""
+    state = {} if state is None else state
+    snap = carried["snapshot"]
+    if state.get("carried") == snap["sha256"]:
+        verify_files(raw, carried["sources"])
+    else:
+        log(f"Carried: {snap['id']} (sha256 {snap['sha256']})")
+        archive.extract(snapshot.fetch(carried, cache), locked_files(carried), raw)
+        state["carried"] = snap["sha256"]
+        save(state)
+    return list(carried["sources"])
+
+
 def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient, log=print, *,
               state: dict | None = None, save=lambda state: None, resume: bool = False,
-              snapshot_date: str | None = None) -> list[dict]:
+              snapshot_date: str | None = None, noaa_client: PoliteClient | None = None) -> list[dict]:
     """Downloads every source into `raw` and returns the lock entries."""
     state = {} if state is None else state
     log(f"Cliopatria {CLIOPATRIA_URL}")
@@ -186,6 +244,7 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
         source_entry("src:cliopatria", retrieved, clio),
         source_entry("src:naturalearth", retrieved, ne),
         wikidata_entry,
+        fetch_noaa(raw, noaa_client or noaa.client(), retrieved, log, state=state, save=save, resume=resume),
     ]
 
 
@@ -203,27 +262,42 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache", type=Path, default=CACHE)
     parser.add_argument("--resume", action="store_true",
                         help="continue a stopped refresh of the same --date, reusing every stored response")
+    parser.add_argument("--carry-from", type=Path, metavar="LOCK",
+                        help="keep the Cliopatria, Natural Earth and Wikidata files of this lock's archive "
+                             "(checked by its sha256) and fetch NOAA only")
     args = parser.parse_args(argv)
     names = snapshot_names(args.date)
     work = args.cache / f"refresh-{args.date}"
     raw = work / "raw"
     state_path = work / "state.json"
-    client = None
+    client = noaa_client = None
+    carried = None
     try:
+        if args.carry_from:
+            carried = read_carried(args.carry_from)
+            if carried["snapshot"]["tag"] == names["tag"]:
+                raise LockError(f"--carry-from {args.carry_from} holds {carried['snapshot']['id']}, the same date as "
+                                f"this refresh; give another --date so the two snapshots never share a release tag")
         if not args.resume:
             shutil.rmtree(work, ignore_errors=True)
+        work.mkdir(parents=True, exist_ok=True)
         state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
         client = PoliteClient(limits={"sparql": SPARQL_CAP, "api": API_CAP}, counts=state.get("counts"))
+        noaa_client = noaa.client({noaa.KIND: state.get("counts", {}).get(noaa.KIND, 0)})
 
         def save(value: dict) -> None:
             # Written aside and renamed, so a run stopped mid-write (Ctrl-C between chunks) keeps a whole state.
-            value["counts"] = dict(client.counts)
+            value["counts"] = {**client.counts, noaa.KIND: noaa_client.counts.get(noaa.KIND, 0)}
             part = state_path.with_name(state_path.name + ".part")
             write_json(part, value)
             atomic.replace(part, state_path)
 
-        entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
-                            snapshot_date=args.date)
+        if carried:
+            entries = [*carry(raw, carried, args.cache, state=state, save=save),
+                       fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]
+        else:
+            entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
+                                snapshot_date=args.date, noaa_client=noaa_client)
         check_sources(entries, "refresh")
         notice = notice_text(entries, f"Sources in {names['id']}")
         (raw / NOTICE_FILE).parent.mkdir(parents=True, exist_ok=True)
@@ -236,8 +310,12 @@ def main(argv: list[str] | None = None) -> int:
             raise FetchError(f"the archive measures {size} bytes, over the {ARCHIVE_CAP} byte cap (issue #49)")
         snap = {**names, "sha256": sha256_file(asset), "bytes": size, "files": [file_entry(raw, NOTICE_FILE)]}
         notes = work / "release-notes.md"
-        skipped = state.get("summary", {}).get("skipped", [])
-        notes.write_bytes(release_notes(entries, snap, skipped).encode("utf-8"))
+        if carried:
+            # The carried Wikidata files list their own skipped queries.
+            skipped = json.loads((raw / events.MANIFEST_FILE).read_text(encoding="utf-8")).get("skipped", [])
+        else:
+            skipped = state.get("summary", {}).get("skipped", [])
+        notes.write_bytes(release_notes(entries, snap, skipped, carried and carried["snapshot"]).encode("utf-8"))
         cmd = release_command(names, asset, notes)
         if args.publish:
             publish(cmd, snap, work / "check")
@@ -246,11 +324,14 @@ def main(argv: list[str] | None = None) -> int:
     except (FetchError, LockError, archive.ArchiveError, OSError, subprocess.CalledProcessError) as e:
         print(f"data:refresh FAILED: {e}", file=sys.stderr)
         if client is not None:
-            print(f"requests: {client.counts['sparql']} query service, {client.counts['api']} API", file=sys.stderr)
+            print(f"requests: {client.counts['sparql']} query service, {client.counts['api']} API, "
+                  f"{noaa_client.counts.get(noaa.KIND, 0)} NOAA", file=sys.stderr)
         return 1
     print(f"\nSkipped queries ({len(skipped)}):\n" + "\n".join(skipped_lines(skipped)))
     print(f"\nRequests: {client.counts['sparql']} query service (cap {SPARQL_CAP}), "
-          f"{client.counts['api']} API (cap {API_CAP})")
+          f"{client.counts['api']} API (cap {API_CAP}), {noaa_client.counts.get(noaa.KIND, 0)} NOAA (cap {noaa.REQUEST_CAP})")
+    if "noaa" in state:
+        print(f"NOAA: {state['noaa']['pages']} pages, {state['noaa']['rows']} rows")
     print(f"\nSnapshot {names['id']}: {asset} ({snap['bytes']} bytes, sha256 {snap['sha256']})")
     print(f"Lock written: {args.lock}")
     if args.publish:

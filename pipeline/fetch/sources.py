@@ -1,6 +1,6 @@
-"""The three sources of the snapshot, and the lock that records them (design 3.4, 3.5).
+"""The four sources of the snapshot, and the lock that records them (design 3.4, 3.5).
 
-Only Cliopatria, Natural Earth and Wikidata are fetched. Every lock entry is a `Source` record plus
+Cliopatria, Natural Earth, Wikidata and the NOAA NCEI earthquakes (issue #52) are fetched. Every lock entry is a `Source` record plus
 `files[]`, and the build validates it against the shared schema before using any file.
 """
 
@@ -32,6 +32,7 @@ NATURAL_EARTH_BASE = f"https://raw.githubusercontent.com/nvkelso/natural-earth-v
 # Paths inside the snapshot archive (and under `fixtures/raw/`).
 CLIOPATRIA_FILE = "cliopatria/cliopatria.geojson.zip"
 NOTICE_FILE = "LICENSES/ATTRIBUTION.md"
+NOAA_ID = "src:noaa-ncei-earthquakes"
 
 
 def natural_earth_file(layer: str) -> str:
@@ -71,7 +72,31 @@ SOURCES = {
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
         "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.",
     },
+    # Design 3.4: public domain on the basis of NCEI's Open Data Policy PD-10-2-02, section 4.a; the
+    # attribution names the database and NCEI and quotes NOAA's no-warranty sentence from the ISO record.
+    # The citation is NCEI's own (design 3.2), dated per snapshot by `noaa_citation`.
+    NOAA_ID: {
+        "title": "NCEI/WDS Global Significant Earthquake Database",
+        "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
+        "license": "LicenseRef-PublicDomain",
+        "licenseUrl": ("https://www.ncei.noaa.gov/sites/default/files/2023-12/"
+                       "NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf"),
+        "attribution": ("NCEI/WDS Global Significant Earthquake Database, NOAA National Centers for Environmental "
+                        "Information. NOAA makes no warranty, expressed or implied, nor does the fact of distribution "
+                        "constitute such a warranty."),
+    },
 }
+# The lock entries a `--carry-from` refresh keeps from an earlier snapshot (issue #52, decision 6).
+CARRIED_SOURCES = ("src:cliopatria", "src:naturalearth", "src:wikidata")
+NOAA_CITATION = ("National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant "
+                 "Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K "
+                 "[access date]")
+
+
+def noaa_citation(retrieved: str) -> str:
+    """NCEI's requested citation (design 3.2) with `[access date]` set to the snapshot date, written
+    `(accessed <date>)` as in `fixtures/raw/calendar/calendar.lock.json`."""
+    return NOAA_CITATION.replace("[access date]", f"(accessed {retrieved})")
 LICENSE_NAMES = {
     "CC-BY-4.0": "CC BY 4.0",
     "LicenseRef-PublicDomain": "Public domain",
@@ -123,15 +148,17 @@ def source_record(entry: dict) -> dict:
     return {k: entry[k] for k in RECORD_FIELDS if k in entry}
 
 
-def check_sources(entries: list[dict], where: str) -> None:
-    """Validates each entry as a `Source` record and checks its `files[]`."""
+def check_sources(entries: list[dict], where: str, ids=None) -> None:
+    """Validates each entry as a `Source` record and checks its `files[]`.
+
+    The entries must be exactly `ids` (default: every source in `SOURCES`)."""
     doc = {"schemaVersion": 1, "kind": "Source", "records": [source_record(e) for e in entries]}
     errors = validate_document(doc)
     if errors:
         raise LockError(f"{where}: invalid Source records: " + "; ".join(f"{e['path']} {e['message']}" for e in errors))
-    ids = sorted(e["id"] for e in entries)
-    if ids != sorted(SOURCES):
-        raise LockError(f"{where}: sources are {ids}, expected {sorted(SOURCES)}")
+    found, expected = sorted(e["id"] for e in entries), sorted(SOURCES if ids is None else ids)
+    if found != expected:
+        raise LockError(f"{where}: sources are {found}, expected {expected}")
     for e in entries:
         files = e.get("files")
         if not isinstance(files, list) or not files:
@@ -149,8 +176,10 @@ def write_json(path: Path, value: dict) -> None:
     path.write_bytes(text.encode("utf-8"))
 
 
-def read_lock(path: Path) -> dict:
-    """Reads and checks `data/sources.lock.json`. A missing file names the command that makes it."""
+def read_lock(path: Path, ids=None) -> dict:
+    """Reads and checks `data/sources.lock.json`. A missing file names the command that makes it.
+
+    `ids` names the sources the lock must hold (default: every source in `SOURCES`)."""
     if not path.exists():
         raise LockError(f"{path} is missing: run `npm run data:refresh` to fetch the sources and write it")
     lock = json.loads(path.read_text(encoding="utf-8"))
@@ -160,7 +189,7 @@ def read_lock(path: Path) -> dict:
     for key in ("id", "tag", "asset", "url", "sha256", "bytes"):
         if key not in snap:
             raise LockError(f"{path}: snapshot.{key} is missing")
-    check_sources(lock.get("sources") or [], str(path))
+    check_sources(lock.get("sources") or [], str(path), ids)
     return lock
 
 
@@ -202,7 +231,7 @@ def _files_line(files: list[dict]) -> str:
     return f"{len(files)} files under {', '.join(folder + '/' for folder in folders)}"
 
 
-SNAPSHOT_INTRO = "This snapshot holds raw files from three sources, unchanged. Each keeps its own licence."
+SNAPSHOT_INTRO = "This snapshot holds raw files from four sources, unchanged. Each keeps its own licence."
 
 
 def with_citations(entries: list[dict]) -> list[dict]:

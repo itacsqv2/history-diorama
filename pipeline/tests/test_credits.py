@@ -245,3 +245,18 @@ def test_every_entry_says_where_its_facts_come_from():
             assert e["license"] in inventory["licences"] and e["attribution"].strip(), e["id"]
         else:
             assert e.get("licenseNote", "").strip(), f"{e['id']} has no licence and no note saying why"
+
+
+def test_noaa_is_credited_with_its_licence_citation_and_own_terms(fixture_build):
+    """Issue #52, AC-15: sources.json lists NOAA NCEI with its licence and citation, and the credits view links
+    its public-domain licence to NCEI's Open Data Policy, not to the Natural Earth terms the ID shares."""
+    from pipeline.fetch.sources import NOAA_ID, SOURCES, noaa_citation
+    records = {r["id"]: r for r in json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]}
+    noaa = records[NOAA_ID]
+    assert noaa["license"] == "LicenseRef-PublicDomain"
+    assert noaa["citation"] == noaa_citation(noaa["retrieved"])
+    assert noaa["title"] == "NCEI/WDS Global Significant Earthquake Database"
+    entry = next(d for d in load_inventory()["datasets"] if d["id"] == NOAA_ID)
+    assert entry["status"] == "shipped"
+    assert entry["licenseUrl"] == SOURCES[NOAA_ID]["licenseUrl"]
+    assert "licenseUrl" not in next(d for d in load_inventory()["datasets"] if d["id"] == "src:naturalearth")

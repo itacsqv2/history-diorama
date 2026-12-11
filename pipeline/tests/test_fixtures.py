@@ -7,7 +7,9 @@ import pytest
 
 from pipeline.fetch import event_sample, events, regions, sparql, wikidata
 from pipeline.fetch.bodies import BodyStore
-from pipeline.fetch.cut_fixtures import CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, TO_YEAR_MIN, swap_in
+from pipeline.fetch.cut_fixtures import (
+    CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, NOAA_FILE, NOAA_YEARS, TO_YEAR_MIN, noaa_lines, swap_in,
+)
 from pipeline.fetch.http import FetchError, sha256_file
 from pipeline.fetch.refresh import cliopatria_qids
 from pipeline.fetch.sources import (
@@ -93,6 +95,7 @@ def test_fixtures_were_cut_from_the_locked_snapshot(flock):
     assert flock["snapshot"]["sha256"] == lock["snapshot"]["sha256"]
     for fe, se in zip(sorted(flock["sources"], key=lambda e: e["id"]), sorted(lock["sources"], key=lambda e: e["id"])):
         same = ("id", "title", "url", "license", "attribution", "retrieved", "version")
+        assert fe.get("citation") == se.get("citation")
         assert {k: fe[k] for k in same} == {k: se[k] for k in same}
         assert fe["changes"] == ["fixture_cut"] and "modified" not in fe  # issue #34
 
@@ -339,3 +342,36 @@ def test_the_event_cut_fails_without_an_ac_item(tmp_path, monkeypatch):
     lock, raw = small_snapshot(tmp_path)
     with pytest.raises(FetchError, match="no item rows for the AC items Q193515"):
         event_sample.cut(lock, raw, tmp_path / "out", 4, lambda *a: None)
+
+
+# Issue #52: the NOAA NCEI earthquake rows.
+
+def noaa_fixture_rows() -> list[dict]:
+    with zipfile.ZipFile(FIXTURES / NOAA_FILE) as z:
+        assert z.namelist() == ["earthquakes.jsonl"]
+        lines = z.read("earthquakes.jsonl").decode("utf-8").splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_noaa_rows_are_dated_1400_to_1600_one_per_line_in_id_order(flock):
+    rows = noaa_fixture_rows()
+    assert flock["cut"]["noaa"] == {"years": list(NOAA_YEARS), "rows": len(rows)} and len(rows) > 0
+    assert all(NOAA_YEARS[0] <= r["year"] <= NOAA_YEARS[1] for r in rows)
+    ids = [r["id"] for r in rows]
+    assert ids == sorted(set(ids))
+
+
+def test_noaa_rows_are_the_snapshot_rows_unchanged():
+    """The recorded HazEL answers of issue #5 hold the same rows, field for field, for 1498 and 1580."""
+    by_id = {r["id"]: r for r in noaa_fixture_rows()}
+    for year in (1498, 1580):
+        recorded = json.loads((FIXTURES / CALENDAR_DIR / "noaa" / f"earthquakes-{year}.json").read_bytes())["items"]
+        for row in recorded:
+            assert by_id[row["id"]] == row, row["id"]
+    assert {653, 7383} <= set(by_id)  # both Meiō rows (AC-26)
+
+
+def test_noaa_cut_keeps_only_the_window_in_id_order():
+    rows = [{"id": 9, "year": 1601}, {"id": 3, "year": 1600}, {"id": 2, "year": 1400}, {"id": 1, "year": 1399},
+            {"id": 5}]
+    assert noaa_lines(rows) == b'{"id":2,"year":1400}\n{"id":3,"year":1600}\n'

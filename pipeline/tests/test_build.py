@@ -8,7 +8,7 @@ import pytest
 
 from pipeline import build, canonical
 from pipeline.fetch.sources import (
-    FIXTURES, LOCK, SOURCES, LockError, read_fixtures_lock, read_lock, sha256_file, write_json,
+    FIXTURES, LOCK, SOURCES, LockError, noaa_citation, read_fixtures_lock, read_lock, sha256_file, write_json,
 )
 from pipeline.polities import era
 from pipeline.schema import validate_document
@@ -42,7 +42,8 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
         "polities.changes.json", "sources.json"]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
-    assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:wikidata"]
+    assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:wikidata",
+                                                     "src:noaa-ncei-earthquakes"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
@@ -51,12 +52,16 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
         assert b"\r" not in raw and raw.endswith(b"\n") and b"NaN" not in raw
 
 
-def test_sources_json_cites_cliopatria_from_code_and_no_other_source(fixture_build):
-    # Issue #29: the fixtures lock carries Cliopatria's citation, the one in SOURCES, and no other.
-    assert [e.get("citation") for e in read_fixtures_lock()["sources"]] == [SOURCES["src:cliopatria"]["citation"], None, None]
+def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_build):
+    # Issue #29: the fixtures lock carries Cliopatria's citation, the one in SOURCES. Issue #52: NOAA's is
+    # NCEI's citation dated with its retrieval date. The other sources have none.
+    flock = read_fixtures_lock()
+    noaa_date = next(e["retrieved"] for e in flock["sources"] if e["id"] == "src:noaa-ncei-earthquakes")
+    noaa_cited = noaa_citation(noaa_date)
+    assert [e.get("citation") for e in flock["sources"]] == [SOURCES["src:cliopatria"]["citation"], None, None, noaa_cited]
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
-    assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"]}
+    assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited}
 
 
 def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkeypatch):
@@ -76,7 +81,8 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     # exactly the polity steps (label point rounding included), and no fixture wording or code ships.
     doc = build.sources_document(read_lock(LOCK)["sources"])
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
-    assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": None, "src:wikidata": None}
+    assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": None, "src:wikidata": None,
+                       "src:noaa-ncei-earthquakes": None}
     assert "rounded" in changes["src:cliopatria"]
     assert all("modified" not in r for r in doc["records"])
     text = canonical.dumps(doc)

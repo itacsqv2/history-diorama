@@ -101,14 +101,20 @@
     },
     {
       "id": "src:noaa-ncei-earthquakes",
-      "status": "planned",
-      "title": "NCEI/WDS Global Significant Earthquake Database",
-      "license": null,
-      "licenseNote": "No licence statement on the NCEI pages checked. Not yet checked here: NCEI PD-10-2-02 (Open Data Policy) section 4.a, as quoted in PR #33, says \"These data are in the public domain in the United States\" (https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf). The earthquake task decides the licence.",
-      "attribution": "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K [access date]",
-      "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
+      "status": "shipped",
+      "licenseUrl": "https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf",
       "files": [],
       "evidence": [
+        {
+          "fact": "Public domain: \"These data are in the public domain in the United States.\" (NCEI Open Data Policy PD-10-2-02, section 4.a; design 3.4, issue #47). The dataset pages state no licence of their own",
+          "url": "https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf",
+          "checked": "2026-12-09"
+        },
+        {
+          "fact": "\"NOAA makes no warranty, expressed or implied, nor does the fact of distribution constitute such a warranty.\" (use constraints of the ISO record)",
+          "url": "https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.hazards:G012153",
+          "checked": "2026-12-10"
+        },
         {
           "fact": "\"Please cite this data/database as doi: 10.7289/V5TD9V7K\"",
           "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
