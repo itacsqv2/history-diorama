@@ -121,6 +121,32 @@ def check_records(kind: str, records: list) -> list[dict]:
     with_ids = [r if isinstance(r, Mapping) else {} for r in records]
     for d in find_duplicate_ids(with_ids):
         errors.append(_error("duplicate-id", f"/records/{d['second']}/id", f"{d['id']} also at /records/{d['first']}"))
+    if kind == "Redirect":
+        errors += check_redirects(records)
+    return errors
+
+
+def check_redirects(records: list) -> list[dict]:
+    """The redirect map's rules (design 3.3, AC-21), as in TypeScript: each source once (`duplicate-id`), no
+    ID redirecting to itself (`redirect-self`), and no target that is also a source (`redirect-chain`)."""
+    errors: list[dict] = []
+    pairs = [(r["from"], r["to"]) if isinstance(r, Mapping) and isinstance(r.get("from"), str)
+             and isinstance(r.get("to"), str) else None for r in records]
+    sources: dict[str, int] = {}
+    for i, p in enumerate(pairs):
+        if p is None:
+            continue
+        if p[0] in sources:
+            errors.append(_error("duplicate-id", f"/records/{i}/from", f"{p[0]} also at /records/{sources[p[0]]}"))
+        else:
+            sources[p[0]] = i
+    for i, p in enumerate(pairs):
+        if p is None:
+            continue
+        if p[0] == p[1]:
+            errors.append(_error("redirect-self", f"/records/{i}/to", f"{p[1]} redirects to itself"))
+        elif p[1] in sources:
+            errors.append(_error("redirect-chain", f"/records/{i}/to", f"{p[1]} is also a source, at /records/{sources[p[1]]}"))
     return errors
 
 

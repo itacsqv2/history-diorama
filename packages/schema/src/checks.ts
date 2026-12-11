@@ -7,7 +7,8 @@ import { hasForbiddenChars } from './text';
  */
 export type ErrorKind =
   | 'schema' | 'interval-order' | 'coordinate-range' | 'url-not-https'
-  | 'licence-missing' | 'forbidden-character' | 'duplicate-id' | 'detail-id-mismatch';
+  | 'licence-missing' | 'forbidden-character' | 'duplicate-id' | 'detail-id-mismatch'
+  | 'redirect-self' | 'redirect-chain';
 export type ValidationError = { kind: ErrorKind; path: string; message: string };
 
 /** Fields that hold a link a reader may follow (design 3.11). */
@@ -74,6 +75,31 @@ export function checkRecords(kind: string, records: readonly unknown[]): Validat
   });
   const withIds = records.map((r) => (isObject(r) ? r : {}));
   for (const d of findDuplicateIds(withIds)) add('duplicate-id', `/records/${d.second}/id`, `${d.id} also at /records/${d.first}`);
+  if (kind === 'Redirect') errors.push(...checkRedirects(records));
+  return errors;
+}
+
+/**
+ * The redirect map's rules (design 3.3, AC-21): each source once (`duplicate-id`), no ID redirecting to
+ * itself (`redirect-self`), and no target that is also a source (`redirect-chain`), so one lookup resolves.
+ */
+function checkRedirects(records: readonly unknown[]): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const pairs = records.map((r) => (isObject(r) && typeof r.from === 'string' && typeof r.to === 'string' ? { from: r.from, to: r.to } : null));
+  const sources = new Map<string, number>();
+  pairs.forEach((p, i) => {
+    if (!p) return;
+    const first = sources.get(p.from);
+    if (first === undefined) sources.set(p.from, i);
+    else errors.push({ kind: 'duplicate-id', path: `/records/${i}/from`, message: `${p.from} also at /records/${first}` });
+  });
+  pairs.forEach((p, i) => {
+    if (!p) return;
+    if (p.from === p.to) errors.push({ kind: 'redirect-self', path: `/records/${i}/to`, message: `${p.to} redirects to itself` });
+    else if (sources.has(p.to)) {
+      errors.push({ kind: 'redirect-chain', path: `/records/${i}/to`, message: `${p.to} is also a source, at /records/${sources.get(p.to)}` });
+    }
+  });
   return errors;
 }
 

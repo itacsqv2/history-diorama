@@ -94,6 +94,12 @@ describe('M2 file contracts (design 3.5, 3.7, decision B4)', () => {
     expect(validatePlaceTileProperties(props).map((e) => e.kind)).toContain('interval-order');
   });
 
+  it.each([['redirect-self.json', 'redirect-self'], ['redirect-chain.json', 'redirect-chain']])(
+    'the redirect map rejects %s, and the error points at the target (AC-21)', (f, kind) => {
+      const { document } = read<{ document: unknown }>('fixtures/invalid', f);
+      expect(validateDocument(document).map((e) => [e.kind, e.path])).toEqual([[kind, '/records/0/to']]);
+    });
+
   it('places draw from zoom 11 (B4)', () => {
     expect(PLACE_TILE_MIN_ZOOM).toBe(11);
   });

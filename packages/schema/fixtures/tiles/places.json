@@ -32,6 +32,38 @@
     }
   },
   {
+    "note": "a name from mul, with its language",
+    "expect": [],
+    "properties": {
+      "id": "test:place-undated",
+      "n": "Undated place (fixture)",
+      "n_lang": "mul",
+      "type": "fixture-place"
+    }
+  },
+  {
+    "note": "an earliest-edition name with a regional code",
+    "expect": [],
+    "properties": {
+      "id": "test:place-undated",
+      "n": "Undated place (fixture)",
+      "n_lang": "zh-yue",
+      "type": "fixture-place"
+    }
+  },
+  {
+    "note": "a language that is not a code",
+    "expect": [
+      "schema"
+    ],
+    "properties": {
+      "id": "test:place-undated",
+      "n": "Undated place (fixture)",
+      "n_lang": "English",
+      "type": "fixture-place"
+    }
+  },
+  {
     "note": "t without f",
     "expect": [
       "schema"

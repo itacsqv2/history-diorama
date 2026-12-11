@@ -1,0 +1,19 @@
+{
+  "expect": [
+    "redirect-chain"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Redirect",
+    "records": [
+      {
+        "from": "test:place-older",
+        "to": "test:place-merged"
+      },
+      {
+        "from": "test:place-merged",
+        "to": "test:place-dated"
+      }
+    ]
+  }
+}
