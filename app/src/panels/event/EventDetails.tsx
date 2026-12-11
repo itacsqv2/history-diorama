@@ -118,8 +118,9 @@ function EventFacts({ record }: { record: EventRecord }) {
 
 /**
  * Focus (design 3.6, #78): a keyboard or panel selection, Retry included, focuses the title. Escape
- * inside the section, in any state, and the Clear button clear the selection and return focus to the map. When the detail turns into the
- * failure or unknown-ID note while focus was inside, focus moves to the note.
+ * inside the section, in any state, and the Clear button clear the selection and return focus to the
+ * map. When the detail turns into the failure or unknown-ID note while focus was inside, focus moves to
+ * the note.
  */
 export function EventDetails() {
   const { t } = useI18n();

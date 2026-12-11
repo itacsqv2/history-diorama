@@ -79,6 +79,8 @@ describe('the detail loader', () => {
       shard([{ ...detail, record: { ...record, sources: [{ locator: 'Q244952' }] } }]),
       shard([{ ...detail, record: { ...record, sources: [{ sourceId: 'src:wikidata', locator: 244952 }] } }]),
       shard([{ ...detail, record: { ...record, title: { en: ['Santa Maria delle Grazie'] } } }]),
+      shard([{ ...detail, record: { ...record, uncertainty: '5' } }]),
+      shard([{ ...detail, record: { ...record, calendarNote: 1 } }]),
       shard([{ ...detail, record: { ...record, description: { en: 7 } } }]),
       shard([{ ...detail, record: { ...record, geometry: { coordinates: [9.17, 45.47] } } }]),
       shard([{ ...detail, record: { ...record, geometry: { type: 'Point', coordinates: [9.17] } } }]),
