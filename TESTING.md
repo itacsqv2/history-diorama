@@ -157,6 +157,8 @@ Update `fixtures/baseline.json` only in a PR that explains why the numbers moved
 
 `desktop-gpu` runs Chromium with `--use-angle=d3d11`, and Windows picks the GPU. On this machine headless Chromium draws with the integrated Radeon 780M, not the NVIDIA GPU: the full run prints `ANGLE (AMD, AMD Radeon(TM) 780M (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)` as its `WebGL renderer` line. The budgets are therefore proven on the weaker integrated GPU. Compare results only on this machine, and check that line first.
 
+GPU budget guard runs count only on AC power. On battery, prove a change with an interleaved A/B (main, PR, main, PR) and record the battery state.
+
 ### Real-phone check (D8)
 
 Headless `mobile` renders in software, so it is only a worst-case floor. Before M1 closes, the owner checks a real mid-range phone. Only the owner can do this step.
