@@ -44,9 +44,13 @@ def event(n: int, start: float, end: float | None = None, region: str = "europe"
     }
 
 
-def write_stage(folder: Path, events: list[dict], people: list[dict] = ()) -> Path:
-    canonical.write(folder / "events.json", {"schemaVersion": 1, "kind": "HistoricalEvent", "records": events})
-    canonical.write(folder / "people.json", {"schemaVersion": 1, "kind": "HistoricalPerson", "records": list(people)})
+def write_stage(folder: Path, events: list[dict], people: list[dict] = (), places: list[dict] = (),
+                relationships: list[dict] = ()) -> Path:
+    """A synthetic stage with the four files the event stage writes."""
+    for name, kind, records in (("events", "HistoricalEvent", events), ("people", "HistoricalPerson", people),
+                                ("places", "HistoricalPlace", places),
+                                ("relationships", "HistoricalRelationship", relationships)):
+        canonical.write(folder / f"{name}.json", {"schemaVersion": 1, "kind": kind, "records": list(records)})
     return folder
 
 
@@ -238,8 +242,9 @@ def test_the_publish_step_rechecks_the_label_cut(texts, problem):
 
 def test_a_published_label_outside_the_cut_fails_the_publish_step(tmp_path):
     events = [event(1, 1500, 1501, title={"en": "a", "fr": "b", "de": "c"})]
-    with pytest.raises(guard.GuardError, match="test:e1 title breaks the label cut"):
+    with pytest.raises(guard.GuardError, match="events.json: 1 label maps break the label cut, the first a title") as e:
         run_publish(write_stage(tmp_path / "stage", events), tmp_path / "out")
+    assert "test:e1" not in str(e.value)  # counts, never IDs
 
 
 def test_a_mul_only_item_keeps_its_mul_label(fixture_out, tmp_path):
@@ -577,8 +582,8 @@ def chunks_holding(out: Path) -> dict[str, list[str]]:
     return held
 
 
-def place(n: int, events: list[str], lon: float = 9.19, lat: float = 45.46) -> dict:
-    return {"id": f"test:pl{n}", "names": {"en": f"Test place {n}"}, "point": {"type": "Point", "coordinates": [lon, lat]},
+def place(n: int, events: list[str]) -> dict:
+    return {"id": f"test:pl{n}", "names": {"en": f"Test place {n}"}, "point": {"type": "Point", "coordinates": [9.19, 45.46]},
             "placeType": "town", "eventIds": events}
 
 
@@ -586,20 +591,18 @@ def person(n: int) -> dict:
     return {"id": f"test:p{n}", "names": {"en": f"Test person {n}"}}
 
 
-def polity_row(name: str, f: int, t: int, box: tuple[float, float, float, float], entity: str | None = None,
-               member_of: tuple[str, ...] = (), components: tuple[str, ...] = ()) -> era.Row:
+def polity_row(name: str, f: int, t: int, entity: str | None = None, member_of: tuple[str, ...] = (),
+               components: tuple[str, ...] = (), relation: bool = False) -> era.Row:
+    """A Cliopatria row; its geometry plays no part in the entity records."""
     return era.Row(id=f"geo:{name}-{f}", entity=entity or f"test:{name.lower()}", qid=None, name=name, f=f, t=t,
                    agg=int(name.startswith("(")), row_key=f"{name}|{f}|{t - 1}", area=1,
-                   geometry=shapely.MultiPolygon([shapely.box(*box)]), member_of=member_of, components=components)
+                   geometry=shapely.MultiPolygon([shapely.box(0, 0, 1, 1)]), member_of=member_of,
+                   components=components, relation=relation)
 
 
 def write_full_stage(folder: Path, events: list[dict], places: list[dict] = (), people: list[dict] = (),
                      relationships: list[dict] = ()) -> Path:
-    write_stage(folder, events, people)
-    canonical.write(folder / "places.json", {"schemaVersion": 1, "kind": "HistoricalPlace", "records": list(places)})
-    canonical.write(folder / "relationships.json",
-                    {"schemaVersion": 1, "kind": "HistoricalRelationship", "records": list(relationships)})
-    return folder
+    return write_stage(folder, events, people, places, relationships)
 
 
 def run_details(stage_dir: Path, out: Path, **kw) -> dict:
@@ -744,10 +747,10 @@ def test_the_published_set_holds_places_with_a_published_event_linked_people_and
     Cliopatria entity, with its names, interval, parents and members."""
     kept = {**event(1, 1450, 1451, people=("test:p1",)), "placeId": "test:pl1", "entityIds": ["test:alpha"]}
     early = {**event(2, -4000, -3990, people=("test:p2",)), "placeId": "test:pl2"}  # before -3399: dropped
-    rows = [polity_row("Alpha", 1400, 1450, (9, 45, 10, 46), member_of=("(Gamma)",)),
-            polity_row("Alpha Kingdom", 1450, 1600, (9, 45, 10, 46), entity="test:alpha", member_of=("Nowhere",)),
-            polity_row("(Gamma)", 1420, 1480, (9, 45, 9.5, 46), entity="test:gamma", components=("Alpha", "Alpha Kingdom")),
-            polity_row("Delta", 1700, 1800, (0, 0, 1, 1), member_of=("(Gamma)",))]  # no overlapping (Gamma) row
+    rows = [polity_row("Alpha", 1400, 1450, member_of=("(Gamma)",)),
+            polity_row("Alpha Kingdom", 1450, 1600, entity="test:alpha", member_of=("Nowhere",)),
+            polity_row("(Gamma)", 1420, 1480, entity="test:gamma", components=("Alpha", "Alpha Kingdom")),
+            polity_row("Delta", 1700, 1800, member_of=("(Gamma)",))]  # no overlapping (Gamma) row
     stage_dir = write_full_stage(tmp_path / "stage", [kept, early],
                                  [place(1, ["test:e1"]), place(2, ["test:e2"]), place(3, [])],
                                  [person(1), person(2), person(3)])
@@ -774,7 +777,8 @@ def test_entity_names_take_the_italian_wikidata_label_of_the_polity(fixture_deta
     hungary = d["wd:Q16056854"]["record"]  # the Kingdom of Hungary, the fixture case of 3.10
     assert hungary["names"]["en"] and set(hungary["names"]) <= {"en", "it"}
     entities_ = [x for x in d.values() if x["kind"] == "entity"]
-    assert len(entities_) == rep["published"]["entities"] == len({r.entity for r in era.read_rows(FIXTURES / CLIOPATRIA_FILE)})
+    polities = {r.entity for r in era.read_rows(FIXTURES / CLIOPATRIA_FILE) if not r.relation}
+    assert len(entities_) == rep["published"]["entities"] == len(polities)  # every entity with a POLITY row
     assert any("it" in x["record"]["names"] for x in entities_)
     assert all(x["record"]["sources"][0]["sourceId"] == "src:cliopatria" for x in entities_)
 
@@ -834,3 +838,118 @@ def test_two_publish_runs_with_details_are_byte_identical_and_canonical(fixture_
     for key in shards.SHARD_KEYS:
         data = (a / shards.path_of(key)).read_bytes()
         assert data == (canonical.dumps(json.loads(data)) + "\n").encode("utf-8")
+
+
+# --- PR 2 review: relation rows, check_details failure paths ----------------------------------------
+
+
+def test_the_polity_classifier_tells_relation_rows_from_parenthesised_polity_rows():
+    """`era.is_relation` reads Cliopatria's `Type`; a parenthesised name does not make a relation. The fixture
+    counts are exact. The snapshot is not in the repository, so its counts (12,869 POLITY, 377 RELATION,
+    1,365 parenthesised POLITY on 2026-12-10) come from the build report line this test also checks."""
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    assert era.row_kinds(rows) == {"polity": 1752, "relation": 90, "polityParenthesised": 204}
+    bohemia = next(r for r in rows if r.name == "(Kingdom of Bohemia)")
+    assert bohemia.agg == 1 and bohemia.relation is False  # an aggregate POLITY row, not a relation
+    jaffna = next(r for r in rows if r.name == "(Jaffna kingdom subject to Vijayanagara Empire)")
+    assert jaffna.relation is True and jaffna.entity == "wd:Q1311219"  # it carries the Jaffna kingdom's QID
+    assert era.is_relation({"Type": "RELATION"}) and not era.is_relation({"Type": "POLITY", "Name": "(X)"})
+    line = era.report_lines({"rows": len(rows), "changeYears": 0, "kinds": era.row_kinds(rows), "eras": [],
+                             "entities": 1, "entitiesWithItalian": 0, "rowsWithItalian": 0,
+                             "colour": {"slots": 0, "edges": 0, "conflicts": 0}})[1]
+    assert line == "  row types: 1752 POLITY (204 with a parenthesised name), 90 RELATION"
+
+
+def test_relation_rows_add_nothing_to_an_entity_record_and_a_relation_only_entity_has_none(tmp_path):
+    """Review F1: a RELATION row that carries a polity's QID gives that polity no name, year, parent or member;
+    an entity with only RELATION rows gets no record, and its events drop it with its relationships."""
+    rows = [polity_row("Jaffna", 1300, 1400, entity="test:jaffna"),
+            polity_row("(Jaffna subject to Vijay)", 1400, 1600, entity="test:jaffna", relation=True,
+                       components=("Jaffna", "Vijay"), member_of=("Vijay",)),
+            polity_row("Vijay", 1300, 1600, entity="test:vijay"),
+            polity_row("(Alliance)", 1450, 1460, entity="test:alliance", relation=True),
+            polity_row("Tie A", 1300, 1350, entity="test:tie"), polity_row("(Tie)", 1350, 1400, entity="test:tie")]
+    ents = publish.entities.records(rows, {})
+    jaffna = next(r for r in ents.records if r["id"] == "test:jaffna")
+    assert jaffna["names"] == {"en": "Jaffna"} and jaffna["interval"] == {"start": 1300, "end": 1400}
+    assert jaffna["parentIds"] == [] and jaffna["memberIds"] == []
+    assert next(r for r in ents.records if r["id"] == "test:tie")["names"] == {"en": "Tie A"}  # a tie: no parentheses
+    assert {r["id"] for r in ents.records} == {"test:jaffna", "test:vijay", "test:tie"}
+    assert (ents.relation_rows, ents.mixed, ents.relation_only) == (2, 1, frozenset({"test:alliance"}))
+    cites = {**event(1, 1455, 1456), "entityIds": ["test:alliance", "test:vijay"]}
+    rels = [{"fromId": "test:e1", "toId": "test:alliance", "type": "participant"},
+            {"fromId": "test:e1", "toId": "test:vijay", "type": "participant"}]
+    out = tmp_path / "out"
+    rep = run_details(write_stage(tmp_path / "stage", [cites], relationships=rels), out, rows=rows)
+    d = shard_records(out)
+    assert d["test:e1"]["record"]["entityIds"] == ["test:vijay"] and d["test:e1"]["relationships"] == [rels[1]]
+    assert next(r for records in published(out).values() for r in records)["entityIds"] == ["test:vijay"]
+    assert "test:alliance" not in d
+    assert (rep["relationRows"], rep["mixedEntities"], rep["relationOnlyEntities"], rep["relationOnlyEvents"]) == (2, 1, 1, 1)
+    assert any("relation-only entity: 1 without a record, removed from 1 events" in line
+               for line in publish.report.summary_lines(rep))
+
+
+def test_every_published_entity_is_in_the_polity_labels_or_counted_as_relation_only(fixture_details):
+    """Lead's requirement (b): each published entity ID appears in the polity label points, and each entity of
+    the label points without a record is counted in the report as a relation-only entity."""
+    out, rep = fixture_details
+    entities_ = {i for i, d in shard_records(out).items() if d["kind"] == "entity"}
+    labelled = set()
+    for path in era_label_files():
+        labelled |= {f["properties"]["e"] for f in json.loads(path.read_text(encoding="utf-8"))["features"]}
+    assert entities_ <= labelled
+    assert len(labelled - entities_) == rep["relationOnlyEntities"] == 7  # the fixtures' relation-only entities
+    assert rep["mixedEntities"] == 10 and rep["relationRows"] == 90
+
+
+def era_label_files() -> list[Path]:
+    """The polity label points of a fixture polity build, written once per session."""
+    global _LABELS
+    if _LABELS is None:
+        import tempfile
+        folder = Path(tempfile.mkdtemp())
+        rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+        for i, (a, b) in enumerate(era.eras()):
+            copies = [(r, f, t) for r in rows for j, f, t in era.cut(r.f, r.t) if j == i]
+            feats = [era.label_feature(r, shapely.Point(0, 0), f, t, {}) for r, f, t in copies]
+            canonical.write(folder / f"{a}_{b}.labels.json", {"type": "FeatureCollection", "features": feats})
+        _LABELS = sorted(folder.glob("*.labels.json"))
+    return _LABELS
+
+
+_LABELS = None
+
+
+@pytest.mark.parametrize("case, match", [
+    ("misplaced", r"holds 1 details that belong in another shard"),
+    ("invalid", r"is invalid: \d+ errors, the first schema"),
+    ("extra", r"holds 1 other files"),
+    ("unlisted-chunk", r"1 details cite a chunk that events/index.json does not list"),
+])
+def test_check_details_fails_on_each_tampered_shard_folder(fixture_details, tmp_path, case, match):
+    """Review F2: every check_details failure path, on a tampered copy of a good output. Messages give counts
+    and file names, never IDs."""
+    copy = tmp_path / "copy"
+    shutil.copytree(fixture_details[0], copy)
+    full = next(k for k in shards.SHARD_KEYS
+                if json.loads((copy / shards.path_of(k)).read_text(encoding="utf-8"))["records"])
+    path = copy / shards.path_of(full)
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    detail = doc["records"][0]
+    if case == "misplaced":
+        other = shards.path_of(next(k for k in shards.SHARD_KEYS if k != full))
+        target = json.loads((copy / other).read_text(encoding="utf-8"))
+        target["records"].append(detail)
+        canonical.write(copy / other, target)
+    elif case == "invalid":
+        detail["kind"] = "nonsense"
+        canonical.write(path, doc)
+    elif case == "extra":
+        (copy / "details" / "extra.json").write_text("{}", encoding="utf-8")
+    else:
+        detail["relatedEvents"] = [{"id": "test:e1", "chunks": ["no-such-chunk"]}]
+        canonical.write(path, doc)
+    with pytest.raises(guard.GuardError, match=match) as e:
+        guard.check_details(copy)
+    assert detail["id"] not in str(e.value)

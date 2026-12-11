@@ -88,6 +88,7 @@ class Row:
     colour: int = 0   # the polity's slot, set by `publish` from `colour.assign`
     member_of: tuple[str, ...] = ()   # Cliopatria `MemberOf`: names of the rows this one belongs to
     components: tuple[str, ...] = ()  # Cliopatria `Components`: names of the rows it groups
+    relation: bool = False  # Cliopatria `Type` is RELATION (`is_relation`), not POLITY
 
 
 def eras() -> list[tuple[int, int]]:
@@ -110,6 +111,18 @@ def polygonal(geom):
     polygons = [q for p in parts for q in shapely.get_parts(p)]
     polygons = [p for p in polygons if not p.is_empty and p.area > 0]
     return shapely.MultiPolygon(polygons) if polygons else None
+
+
+RELATION = "RELATION"
+
+
+def is_relation(properties: dict) -> bool:
+    """Whether a Cliopatria row is a relation between polities (`Type` RELATION, such as "(Alliance between
+    Gupta Empire and Vakataka Kingdom)"), not a polity (`Type` POLITY). A relation row carries one of its
+    polities' QIDs. A parenthesised name does not make a relation: aggregates such as "(Holy Roman Empire)"
+    are POLITY rows, and only the name decides `agg`. The tiles, labels and colours treat both kinds alike;
+    the entity records of the detail shards (#53) read only POLITY rows."""
+    return properties.get("Type") == RELATION
 
 
 def names(value) -> tuple[str, ...]:
@@ -147,7 +160,8 @@ def read_rows(path: Path) -> list[Row]:
         else:
             rows.append(Row(key, entity, qid, name, f, t, int(name.startswith("(") and name.endswith(")")),
                             f"{name}|{p['FromYear']}|{p['ToYear']}", round(area), geometry,
-                            member_of=names(p.get("MemberOf")), components=names(p.get("Components"))))
+                            member_of=names(p.get("MemberOf")), components=names(p.get("Components")),
+                            relation=is_relation(p)))
     if problems:
         raise PolityError(f"{len(problems)} Cliopatria rows cannot be published:\n  " + "\n  ".join(problems))
     lo, hi = min(r.f for r in rows), max(r.t for r in rows)
@@ -264,7 +278,7 @@ def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
     canonical.write(out / CHANGES_FILE, change_years(rows))
     entities = {r.entity: r.qid for r in rows}
     return {
-        "rows": len(rows), "eras": report, "changeYears": len(change_years(rows)),
+        "rows": len(rows), "eras": report, "kinds": row_kinds(rows), "changeYears": len(change_years(rows)),
         "entities": len(entities), "entitiesWithItalian": sum(q in italian for q in entities.values()),
         "rowsWithItalian": sum(r.qid in italian for r in rows),
         "colour": {"slots": colouring.used, "edges": colouring.edges, "conflicts": len(colouring.conflicts)},
@@ -272,8 +286,17 @@ def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
     }
 
 
+def row_kinds(rows: list[Row]) -> dict[str, int]:
+    """Rows by Cliopatria `Type`, and the POLITY rows with a parenthesised name (aggregates, not relations)."""
+    return {"polity": sum(not r.relation for r in rows), "relation": sum(r.relation for r in rows),
+            "polityParenthesised": sum(not r.relation and r.agg == 1 for r in rows)}
+
+
 def report_lines(report: dict) -> list[str]:
-    lines = [f"polities: {report['rows']} Cliopatria rows, {report['changeYears']} change years"]
+    k = report["kinds"]
+    lines = [f"polities: {report['rows']} Cliopatria rows, {report['changeYears']} change years",
+             f"  row types: {k['polity']} POLITY ({k['polityParenthesised']} with a parenthesised name), "
+             f"{k['relation']} RELATION"]
     for e in report["eras"]:
         lines.append(f"  era [{e['start']}, {e['end']}): {e['rows']} rows, tiles {e['tilesBytes']:,} B, "
                      f"labels {e['labelsBytes']:,} B")

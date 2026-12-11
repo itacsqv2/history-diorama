@@ -72,5 +72,8 @@ def detail_lines(rep: dict) -> list[str]:
         f"descriptions cut to it, en, mul: {'yes' if rep['descriptionsTrimmed'] else 'no'}",
         f"  bytes: events/** {rep['chunkBytes']:,}, details/** {rep['detailsBytes']:,}, against an events cap of "
         f"{rep['eventsCap']:,}",
-        f"  entity member and parent names no Cliopatria row carries: {rep['unresolvedEntityNames']:,}",
+        f"  entity member and parent names no overlapping POLITY row carries: {rep['unresolvedEntityNames']:,}",
+        f"  entities: {rep['relationRows']:,} RELATION rows add nothing; {rep['mixedEntities']:,} entities with POLITY "
+        f"and RELATION rows use their POLITY rows; relation-only entity: {rep['relationOnlyEntities']:,} without a "
+        f"record, removed from {rep['relationOnlyEvents']:,} events",
     ]
