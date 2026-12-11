@@ -183,9 +183,13 @@ export interface EventMap {
   removeLayer(id: string): unknown;
   moveLayer(id: string, before?: string): unknown;
   getLayersOrder(): string[];
-  on(type: string, listener: (event?: { sourceId?: string }) => void): unknown;
-  off(type: string, listener: (event?: { sourceId?: string }) => void): unknown;
-  /** True when the source has no data update or tile load in flight. */
+  on(type: string, listener: (event?: SourceEvent) => void): unknown;
+  off(type: string, listener: (event?: SourceEvent) => void): unknown;
+  /**
+   * True when the source has no worker data update in flight and every tile in view is loaded or
+   * errored. It is also true for a moment between a data update's `metadata` event and its `content`
+   * event, before the tiles start to reload: `EventLayer` never reads it on `metadata`.
+   */
   isSourceLoaded(id: string): boolean;
   once(type: string, listener: () => void): unknown;
   getBounds(): { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
@@ -196,6 +200,13 @@ export interface EventMap {
   unproject(point: [number, number]): { lng: number; lat: number };
   getPaintProperty(layer: string, name: string): unknown;
   getCanvas(): { clientWidth: number; clientHeight: number };
+}
+
+/** The fields of a MapLibre source event that the event layer reads. */
+export interface SourceEvent {
+  sourceId?: string;
+  /** `metadata`, `content`, `idle`, or absent on a tile event. */
+  sourceDataType?: string;
 }
 
 /** The camera as `cameraQuery` reads it. */
@@ -244,7 +255,8 @@ declare global {
     /** Read-only perf samples for browser tests. */
     readonly __eventsPerf?: { readonly queryToDrawn: readonly number[]; readonly drawnToIdle: readonly number[]; readonly drawWait: readonly number[] };
     /**
-     * Read-only state for browser tests (TESTING.md): the last reply the map applied, and `sent`, the
+     * Read-only state for browser tests (TESTING.md): the last reply accepted (it may still be waiting to
+     * be drawn), and `sent`, the
      * `seq` of the newest query.
      */
     readonly __events?: {
@@ -259,7 +271,7 @@ declare global {
     };
     /**
      * Handle for browser tests (TESTING.md): sends a query to the engine worker, as the map does, and
-     * reads the last reply the page applied. The map draws that reply too.
+     * reads the last reply the page accepted. The map draws it once the event source has no load in flight.
      */
     readonly __engine?: {
       query(query: EventQuery): number;
@@ -341,6 +353,8 @@ export class EventLayer {
     map.on('projectiontransition', this.onMove);
     map.on('styledata', this.keepOnTop);
     map.on('sourcedata', this.onSourceData);
+    map.on('sourcedataabort', this.onSourceData);
+    // Any `error` listener stops MapLibre's own console report; `crossing.ts` logs every error.
     map.on('error', this.onError);
     this.throttled = throttle(() => this.send());
     this.send();
@@ -371,9 +385,12 @@ export class EventLayer {
    * MapLibre 6.21 (upstream behaviour, revisit on upgrade): `GeoJSONSource.loadTile` starts a second load
    * of a tile without aborting the first, and keeps whichever worker result arrives last. Two `setData`
    * calls a few milliseconds apart, as a partial reply followed by the settled one, can leave a tile with
-   * the older markers until something reloads it. So a reply goes to MapLibre only when the source has no
-   * load in flight: at once when it is loaded, else on the `sourcedata` event that finishes the load (within
-   * the frame), or after `DRAW_WAIT_MS` at the latest. Only the newest waiting reply is drawn.
+   * the older markers until something reloads it. So a reply goes to MapLibre only when the event source
+   * has no load in flight: at once when it is loaded, else on the event source's tile, `content`, `idle`,
+   * abort or error event that finds it loaded (in the same event dispatch), or after `DRAW_WAIT_MS` at the
+   * latest. Only the newest waiting reply is drawn. The forced draw after `DRAW_WAIT_MS` may reload tiles
+   * that are still loading, and so can bring back stale markers until the next change; it trades that for
+   * markers that never freeze.
    */
   apply(reply: Reply): void {
     if (this.disposed) return;
@@ -425,11 +442,18 @@ export class EventLayer {
     this.cancelWait = null;
   }
 
-  private readonly onSourceData = (): void => this.drawPending(false);
+  /**
+   * An event of the event source may end its load. A `metadata` event never does: it fires before the
+   * `content` event that starts the tile reloads, while `isSourceLoaded` still reads true.
+   */
+  private readonly onSourceData = (event?: SourceEvent): void => {
+    if (event?.sourceId !== EVENT_SOURCE || event.sourceDataType === 'metadata') return;
+    this.drawPending(false);
+  };
 
-  /** A failed load of the event source ends the wait: the newest reply is drawn now. */
-  private readonly onError = (event?: { sourceId?: string }): void => {
-    if (event?.sourceId === EVENT_SOURCE) this.drawPending(true);
+  /** An errored tile counts as done in `isSourceLoaded`, so an error of the event source may end the wait. */
+  private readonly onError = (event?: SourceEvent): void => {
+    if (event?.sourceId === EVENT_SOURCE) this.drawPending(false);
   };
 
   dispose(): void {
@@ -438,6 +462,7 @@ export class EventLayer {
     this.cancelFrame?.();
     this.clearPending();
     this.map.off('sourcedata', this.onSourceData);
+    this.map.off('sourcedataabort', this.onSourceData);
     this.map.off('error', this.onError);
     this.map.off('move', this.onMove);
     this.map.off('projectiontransition', this.onMove);
