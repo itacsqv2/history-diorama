@@ -9,11 +9,12 @@ border-change years (`pipeline.polities.era`), and `sources.json`. After the pol
 Wikidata event stage (`pipeline.events.stage`, issue #50), which writes validated events, places,
 people, relationships and a report to `data/stage/wikidata/` (`--stage`). The publish step
 (`pipeline.publish`, issue #53) then writes the event chunks, their index and the density histogram
-under `events/`. Detail shards, places and redirects arrive with #53's later PRs.
+under `events/`, and the 256 detail shards under `details/`. Places and redirects arrive with #53 PR 3.
 
 Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the B6 byte scan (pmtiles
-metadata and tiles decompressed), the event files against the contracts and the B6 allowlist, then
-the size caps of `pipeline.publish.budget`.
+metadata and tiles decompressed), the event and detail files against the contracts and the B6 allowlist, then
+the size caps of `pipeline.publish.budget`. The events cap is computed once every other file is written:
+what the total cap leaves after them and the reserves, never above 35 MB (`budget.events_cap`).
 
 The build writes into a temporary directory and swaps it in only on success, so a failed build
 leaves the previous output in place. Every failure exits 1 with its cause.
@@ -29,8 +30,8 @@ from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
 from pipeline.fetch.sources import (
-    FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file, natural_earth_file,
-    read_fixtures_lock, read_geojson, read_lock, source_record, verify_files, with_citations,
+    CLIOPATRIA_FILE, FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file,
+    natural_earth_file, read_fixtures_lock, read_geojson, read_lock, source_record, verify_files, with_citations,
 )
 from pipeline.events import read as event_read
 from pipeline.events import stage as event_stage
@@ -98,13 +99,14 @@ def clean_leftovers(out: Path, raw_root: Path | None = None) -> None:
                 part.unlink(missing_ok=True)
 
 
-def check_output(tmp: Path, stage_dir: Path, barred: set[str]) -> None:
+def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int | None = None) -> None:
     """The checks on the temporary output before it replaces the previous one (#53): the B6 byte scan
-    first, then the event files, the B6 allowlist against the stage's people, and the size caps."""
+    first, then the event files, the B6 allowlist against the stage's people, the detail files, and the size caps."""
     guard.scan_barred(tmp, barred)
     guard.check_events(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
-    budget.check(tmp)
+    guard.check_details(tmp)
+    budget.check(tmp, events_cap)
 
 
 def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> list[Path]:
@@ -121,13 +123,19 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         # Validate the source records first: it is cheap, so a bad record fails before the slow tile writing.
         # sources.json is written after the polity build, with the codes of the steps it ran.
         sources_document(lock["sources"])
-        report = era.publish(raw, lock, tmp)
+        rows, italian = era.read_rows(find_file(raw, CLIOPATRIA_FILE)), era.italian_labels(raw, lock)
+        report = era.publish(raw, lock, tmp, rows, italian)
         stage_dir = stage_out or event_stage.STAGE
         events_report, barred = event_stage.run(raw, stage_dir)
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
-        publish_report = publish.run(stage_dir, tmp, manifest)
         canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
-        check_output(tmp, stage_dir, barred)
+        events_cap = budget.events_cap(budget.other_bytes(tmp))  # every file but the events is written now
+        publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
+        # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
+        print("\n".join(era.report_lines(report)))
+        print("\n".join(event_stage.report.summary_lines(events_report)))
+        print("\n".join(publish.report.summary_lines(publish_report)))
+        check_output(tmp, stage_dir, barred, events_cap)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -138,9 +146,6 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
     atomic.replace(tmp, out)
     shutil.rmtree(old, ignore_errors=True)
     written = sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
-    print("\n".join(era.report_lines(report)))
-    print("\n".join(event_stage.report.summary_lines(events_report)))
-    print("\n".join(publish.report.summary_lines(publish_report)))
     print(f"total: {len(written)} files, {sum((out / p).stat().st_size for p in written):,} B in {out}")
     return written
 

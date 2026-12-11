@@ -56,4 +56,24 @@ def summary_lines(rep: dict) -> list[str]:
         f"{counts(rep['longDropped'])}; dropped from every chunk they belong to: {rep['droppedFromLongChunks']:,}",
         f"  dropped by region: {counts(rep['droppedByRegion'])}",
         f"  dropped by century: {counts(rep['droppedByCentury'])}",
+        f"  minimum kept score per region:century group: "
+        f"{counts({g: f'{v:.4f}' for g, v in rep['minKeptScore'].items()})}",
+        *detail_lines(rep),
+    ]
+
+
+def detail_lines(rep: dict) -> list[str]:
+    """The detail-shard part of the summary (#53 PR 2), when the report has it."""
+    if "detailsBytes" not in rep:
+        return []
+    p = rep["published"]
+    return [
+        f"  details: {p['events']:,} events, {p['places']:,} places, {p['people']:,} people, {p['entities']:,} entities; "
+        f"descriptions cut to it, en, mul: {'yes' if rep['descriptionsTrimmed'] else 'no'}",
+        f"  bytes: events/** {rep['chunkBytes']:,}, details/** {rep['detailsBytes']:,}, against an events cap of "
+        f"{rep['eventsCap']:,}",
+        f"  entity member and parent names no overlapping POLITY row carries: {rep['unresolvedEntityNames']:,}",
+        f"  entities: {rep['relationRows']:,} RELATION rows add nothing; {rep['mixedEntities']:,} entities with POLITY "
+        f"and RELATION rows use their POLITY rows; relation-only entity: {rep['relationOnlyEntities']:,} without a "
+        f"record, removed from {rep['relationOnlyEvents']:,} events",
     ]
