@@ -103,6 +103,29 @@ describe('the item runner (the loads behind the store)', () => {
     expect(h.callbacks.onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it('asks for focus when Enter on a marker selects the event, not when a click or tap does (#57 PR 3, #78)', async () => {
+    const h = harness();
+    h.runner.run(supper.id, 'keyboard', false);
+    h.calls[0]!.resolve(event);
+    await flush();
+    expect(h.now().selected?.id).toBe(supper.id);
+    expect(h.now().focusRequest).toBe(1);
+    // A click on another marker: selected, and focus stays on the map.
+    h.runner.run('wd:Q244952#P571', 'pointer', false);
+    h.calls[1]!.resolve({ ...event, id: 'wd:Q244952#P571' });
+    await flush();
+    expect(h.now().selected?.id).toBe('wd:Q244952#P571');
+    expect(h.now().focusRequest).toBe(1);
+    // A failed keyboard selection asks for no focus: the panel's failure note handles it.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.runner.run(supper.id, 'keyboard', false);
+    h.calls[2]!.reject(new Error('HTTP 500'));
+    await flush();
+    expect(h.now().failed).toEqual({ id: supper.id, via: 'keyboard' });
+    expect(h.now().focusRequest).toBe(1);
+    error.mockRestore();
+  });
+
   it('turns a load error into the failed state, and opens the panel to say so', async () => {
     const h = harness();
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

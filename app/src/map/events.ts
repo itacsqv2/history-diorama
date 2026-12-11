@@ -34,6 +34,14 @@ export const EVENT_SOURCE = 'events';
 export const EVENT_LAYERS = { halo: 'event-halo', dot: 'event-dot', label: 'event-label' } as const;
 /** The event layers in the order `eventLayers` gives them. */
 export const EVENT_LAYER_ORDER: readonly string[] = [EVENT_LAYERS.halo, EVENT_LAYERS.dot, EVENT_LAYERS.label];
+/**
+ * The ring around the selected event (#57, `items.ts`): its own source and layer, kept above the dots by
+ * `EventLayer.keepOnTop`, which owns the order of the layers at the top of the style.
+ */
+export const ITEM_SOURCE = 'selected-item';
+export const ITEM_LAYER = 'selected-item';
+/** The dot's radius in px; a click reaches it a little beyond (`items.ts`). */
+export const DOT_RADIUS = 4.2;
 
 /** The hemisphere facing the camera, in degrees of arc from the centre (the globe `cap`). */
 export const HORIZON_DEG = 90;
@@ -72,7 +80,7 @@ export function eventLayers(): LayerSpecification[] {
       source: EVENT_SOURCE,
       // Circles face the viewer (the default `viewport` alignment): flat on the globe, a dot near the limb
       // would shrink to a sliver while its title still shows.
-      paint: { 'circle-radius': 4.2, 'circle-color': DOT_INK, 'circle-stroke-color': PAPER, 'circle-stroke-width': 1.5 },
+      paint: { 'circle-radius': DOT_RADIUS, 'circle-color': DOT_INK, 'circle-stroke-color': PAPER, 'circle-stroke-width': 1.5 },
     },
     {
       id: EVENT_LAYERS.label,
@@ -482,19 +490,17 @@ export class EventLayer {
 
   /**
    * Keeps the layer order the file comment gives after any style change: the crossing adds the layers of a
-   * later archive on top (`crossing.ts`) and moves its labels when it swaps. Nothing moves when the order
-   * already holds.
+   * later archive on top (`crossing.ts`) and moves its labels when it swaps. The selected event's ring,
+   * when its layer is on the map, stays last, above the dots. Nothing moves when the order already holds.
    */
   private readonly keepOnTop = (): void => {
     const map = this.map;
     const order = map.getLayersOrder();
     const shown = order.find((id) => id.startsWith(`${POLITY_LAYERS.label}@`) && map.getPaintProperty(id, 'text-opacity') === 1);
     const { halo, dot, label } = EVENT_LAYERS;
-    const tailOk = order.at(-2) === halo && order.at(-1) === dot;
-    if (!tailOk) {
-      map.moveLayer(halo);
-      map.moveLayer(dot);
-    }
+    const tail = map.getLayer(ITEM_LAYER) ? [halo, dot, ITEM_LAYER] : [halo, dot];
+    const tailOk = tail.every((id, i) => order.at(i - tail.length) === id);
+    if (!tailOk) for (const id of tail) map.moveLayer(id);
     const anchor = shown ?? halo;
     const now = tailOk ? order : map.getLayersOrder();
     if (now[now.indexOf(anchor) - 1] !== label) map.moveLayer(label, anchor);

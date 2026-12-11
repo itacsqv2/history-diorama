@@ -4,6 +4,9 @@ import type { ExpressionSpecification, FilterSpecification, LngLat, Map as MapLi
 import { isId, resolveId } from '@diorama/schema';
 import type { ArchiveYear } from './usePolities';
 import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
+import { useItemStore, type ItemState } from '../panels/event/store';
+import { EVENT_LAYERS } from './events';
+import { hitAt, ItemRing, ringPoint, type DotHit, type PixelBox, type RingMap } from './items';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
 
 /**
@@ -26,6 +29,9 @@ import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLIT
  *   row at that year, the selection is cleared and the reader is told.
  * - The panel shows only what the data carries: names, the source row's years, status, dataset and
  *   version from the tile, and the source record from `sources.json`.
+ * - An event dot in reach wins over the polity under it (#57, `items.ts`). Selecting an event replaces
+ *   the polity through the item store, and the reveal waits until the event's detail has loaded, so the
+ *   panel it opens is laid out. An event selection does not follow the date.
  */
 
 // --- Years ------------------------------------------------------------------------------------------
@@ -552,6 +558,24 @@ function tileDetail(map: MapLibreMap, shown: Shown, id: string, nIt: string | un
   return null;
 }
 
+/** The event dots drawn in a box of canvas pixels, at their own positions. None before the engine draws. */
+function dotsIn(map: MapLibreMap, box: PixelBox): DotHit[] {
+  if (!map.getLayer(EVENT_LAYERS.dot)) return [];
+  const dots: DotHit[] = [];
+  for (const f of map.queryRenderedFeatures(box, { layers: [EVENT_LAYERS.dot] })) {
+    const id = f.properties.id;
+    if (typeof id !== 'string' || f.geometry.type !== 'Point') continue;
+    const { x, y } = map.project(f.geometry.coordinates as [number, number]);
+    dots.push({ id, x, y });
+  }
+  return dots;
+}
+
+/** True when the item store shows something Escape clears: a selection, a load, a failure or a note. */
+function hasItem(s: ItemState): boolean {
+  return !!s.selected || !!s.pending || !!s.failed || s.unresolved !== null;
+}
+
 /** True when a click came from a finger, or the device's main pointer is coarse. */
 function isTouch(event: unknown): boolean {
   const type = (event as { pointerType?: unknown } | undefined)?.pointerType;
@@ -573,11 +597,13 @@ function reducedMotion(): boolean {
  */
 export function usePolitySelection(map: MapLibreMap | null, t: number, target: ArchiveYear | null, afterSwapRef?: RefObject<(() => void) | null>): void {
   const store = usePolityStore();
+  const items = useItemStore();
   const hint = useI18n().t('polity.keys');
-  const latest = useRef({ store, t, target });
+  const latest = useRef({ store, items, t, target });
   useLayoutEffect(() => {
-    latest.current = { store, t, target };
+    latest.current = { store, items, t, target };
   });
+  const itemPending = items.state.pending;
   const sel = store.state.selected;
   const keyE = sel?.e ?? null;
   const keyAgg = sel?.agg ?? false;
@@ -586,6 +612,8 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
   const restoreNow = useRef<((pending: PendingSelection) => void) | null>(null);
   /** Tells the reveal that React committed; set while the map is live. */
   const committedNow = useRef<(() => void) | null>(null);
+  /** Cancels the reveal and a waiting Enter; set while the map is live. */
+  const cancelNow = useRef<(() => void) | null>(null);
 
   // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
   useEffect(() => {
@@ -630,6 +658,16 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     );
 
     const selectAt = (point: [number, number], via: Via, touch: boolean) => {
+      const hit = hitAt(point, touch, (box) => dotsIn(map, box));
+      if (hit.kind === 'event') {
+        seq++; // a polity answer still on its way is dropped
+        const { items: it } = latest.current;
+        if (it.state.selected?.id === hit.dot.id) return;
+        // The reveal waits for the detail: the panel opens only once it has loaded.
+        camera.hold(map.unproject([hit.dot.x, hit.dot.y]));
+        it.link(hit.dot.id, via);
+        return;
+      }
       const shown = shownArchive(map);
       if (!shown) return;
       const [x, y] = point;
@@ -744,16 +782,20 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
         camera.afterReveal(() => selectAt(clearCentre(canvas.clientWidth, canvas.clientHeight, covered()), 'keyboard', false));
       } else if (e.key === 'Escape') {
         camera.drop();
-        if (!latest.current.store.state.selected) return;
+        const { store: s, items: it } = latest.current;
+        const item = hasItem(it.state);
+        if (!s.state.selected && !item) return;
         e.preventDefault();
         seq++;
-        latest.current.store.clear();
+        if (s.state.selected) s.clear();
+        if (item) it.clear();
       }
     };
 
     const focusMap = latest.current.store.focusMap;
     focusMap.current = () => canvas.focus();
     committedNow.current = camera.committed;
+    cancelNow.current = camera.cancel;
     restoreNow.current = (p) => {
       camera.cancel(); // a link names the selection now: the link's camera wins (AC-12)
       const shown = shownArchive(map);
@@ -774,16 +816,24 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       focusMap.current = null;
       restoreNow.current = null;
       committedNow.current = null;
+      cancelNow.current = null;
     };
   }, [map]);
 
   // A click, tap or Enter selected a polity: keep it in view once the panel has opened (#65). After
   // every commit, not only one that changes the selection: a selection cleared before React rendered
   // it must still let its reveal start and end, or Enter would wait for it (#78). A link's selection
-  // is not revealed: the link's camera wins.
+  // is not revealed: the link's camera wins. An event's reveal waits while its detail loads: its panel
+  // opens only then.
   useEffect(() => {
-    committedNow.current?.();
+    if (!itemPending) committedNow.current?.();
   });
+
+  // A link names an event or a place: the link's camera wins, and an Enter waiting for a reveal is
+  // dropped (AC-12, #78).
+  useEffect(() => {
+    if (itemPending?.via === 'link') cancelNow.current?.();
+  }, [itemPending]);
 
   // A link pasted into the open page names a polity: look it up now if the archive on screen is the
   // one its date asks for, and again when the date's archive changes.
@@ -808,4 +858,28 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       if (afterSwapRef?.current === apply) afterSwapRef.current = null;
     };
   }, [map, keyE, keyAgg, afterSwapRef]);
+}
+
+/**
+ * The ring at the selected event's point (#57, `items.ts`). It reads the detail record, so it shows at
+ * any date and wherever the engine has not drawn the marker. It does not follow the date.
+ */
+export function useItemRing(map: MapLibreMap | null): void {
+  const detail = useItemStore().state.selected?.detail ?? null;
+  const ring = useRef<ItemRing | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    const r = new ItemRing(map as unknown as RingMap);
+    ring.current = r;
+    return () => {
+      r.dispose();
+      ring.current = null;
+    };
+  }, [map]);
+  const point = ringPoint(detail);
+  const lon = point?.[0];
+  const lat = point?.[1];
+  useEffect(() => {
+    ring.current?.set(lon === undefined || lat === undefined ? null : [lon, lat]);
+  }, [map, lon, lat]);
 }
