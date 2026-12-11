@@ -68,8 +68,8 @@ def test_min_zoom_is_the_rounded_inverse_of_the_score(value, zoom):
 
 
 def test_the_report_quartiles_use_the_inclusive_method():
-    """Decision 8: `statistics.quantiles(n=4, method="inclusive")`. The exclusive method would give
-    q1 0.125 and q3 0.7 on the same scores."""
+    """#51 approved decision 8 (issue comment): `statistics.quantiles(n=4, method="inclusive")`. The
+    exclusive method would give q1 0.125 and q3 0.7 on the same scores."""
     assert report.score_spread([0.8, 0.1, 0.4, 0.2]) == {"min": 0.1, "q1": 0.175, "median": 0.3, "q3": 0.5,
                                                          "max": 0.8}
     assert report.score_spread([0.3]) == dict.fromkeys(("min", "q1", "median", "q3", "max"), 0.3)
