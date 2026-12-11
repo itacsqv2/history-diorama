@@ -44,11 +44,9 @@ def _ymd(case: dict, key: str):
 @pytest.mark.parametrize("case", fixture("buckets.json"),
                          ids=lambda c: f"{c.get('value', c.get('date'))}-{c['precision']}")
 def test_coarse_values_cover_their_whole_bucket(case):
-    """AC-8: the bucket of every shared case, ordinal centuries and millennia included."""
+    """AC-8: the bucket of every shared case, ordinal centuries and millennia included.
+
+    The BCE cases cover the drop before −3399 (issue #50, plan section 6): −3000 at millennium precision
+    is the 4th millennium BCE, `[−3999, −2999)`, so it starts below the first year."""
     value = from_calendar(*case["date"]) if "date" in case else case["value"]
     assert bucket_of(value, PRECISION[case["precision"]]) == (_ymd(case, "start"), _ymd(case, "end"))
-
-
-def test_a_millennium_before_the_first_year_starts_below_it():
-    """The bucket the −3399 drop tests (issue #50, plan section 6): −3000 at millennium precision."""
-    assert bucket_of(-3000, PRECISION["millennium"]) == (-3999, -2999)

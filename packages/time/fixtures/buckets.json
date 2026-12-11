@@ -130,5 +130,77 @@
       2,
       29
     ]
+  },
+  {
+    "value": -3000,
+    "precision": "millennium",
+    "start": -3999,
+    "end": -2999
+  },
+  {
+    "value": -45,
+    "precision": "decade",
+    "start": -50,
+    "end": -40
+  },
+  {
+    "value": -43.5,
+    "precision": "year",
+    "start": -44,
+    "end": -43
+  },
+  {
+    "date": [
+      -44,
+      2,
+      29
+    ],
+    "precision": "day",
+    "startDate": [
+      -44,
+      2,
+      29
+    ],
+    "endDate": [
+      -44,
+      3,
+      1
+    ]
+  },
+  {
+    "date": [
+      -43,
+      3,
+      15
+    ],
+    "precision": "month",
+    "startDate": [
+      -43,
+      3,
+      1
+    ],
+    "endDate": [
+      -43,
+      4,
+      1
+    ]
+  },
+  {
+    "date": [
+      -1,
+      12,
+      5
+    ],
+    "precision": "month",
+    "startDate": [
+      -1,
+      12,
+      1
+    ],
+    "endDate": [
+      0,
+      1,
+      1
+    ]
   }
 ]

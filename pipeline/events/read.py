@@ -2,6 +2,12 @@
 
 Both readers return the same shape, `Stores`: each item's distinct query-service rows, grouped per QID
 with `sparql.group_rows`, so an item repeated across slices, kinds or coordinates becomes one entry.
+With them come the stores the label and link stages need: the linked-humans answer (QID ->
+`deadHuman`), the people rows, the entities of the items and of their allowed link values, and the
+first-revision timestamps of the earliest-edition label fallback (design 3.10).
+
+Decision B6 holds on the way in: a link value without a linked-humans row has no row in any of these
+stores, so it can reach no later stage except as the bare QID in its item's link rows.
 
 - `read_snapshot` reads the stored bodies of an extracted snapshot (`data/raw/<id>/`). It keeps only the
   items `events.scan_items` keeps (threshold, AC items and, with a region index, the region floor), so
@@ -12,12 +18,13 @@ with `sparql.group_rows`, so an item repeated across slices, kinds or coordinate
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from pipeline.fetch import events, sparql
+from pipeline.fetch import event_sample, events, sparql
 from pipeline.fetch.event_sample import grouped, iter_zip_lines
 from pipeline.fetch.sources import FIXTURES
+from pipeline.fetch.wikidata import LABEL_LANGUAGES as LANGUAGES
 
 ITEMS_STORE = "items"
 
@@ -28,9 +35,20 @@ class ReadError(Exception):
 
 @dataclass(frozen=True)
 class Stores:
-    """`{QID: rows}` of the items stage and of the item-links stage, in QID order."""
+    """`{QID: rows}` of the items stage and of the item-links stage, in QID order, and the stores of stages 4 and 5.
+
+    - `humans`: the linked-humans answer, link value QID -> `deadHuman` (`events.read_allowed`).
+    - `people`: `{QID: rows}` of the people stage.
+    - `entities`: `{QID: entity}`, `wbgetentities` form, labels already holding the fallback labels when the
+      entity has no chain label.
+    - `revisions`: `{QID: {site: first-revision timestamp}}` of the Wikipedia sitelinks of those entities.
+    """
     items: dict[str, list[dict]]
     links: dict[str, list[dict]]
+    humans: dict[str, bool] = field(default_factory=dict)
+    people: dict[str, list[dict]] = field(default_factory=dict)
+    entities: dict[str, dict] = field(default_factory=dict)
+    revisions: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 def store_paths(raw: Path, name: str) -> list[Path]:
@@ -58,8 +76,33 @@ def read_snapshot(raw: Path, index=None) -> Stores:
     if len(kept) != expected:
         raise ReadError(f"the items stage keeps {len(kept)} items, but the manifest records {expected}; "
                         "read it with the region index the refresh used")
-    return Stores(items=grouped(item_paths, "item", kept.__contains__),
-                  links=grouped(store_paths(raw, manifest["linksStore"]), "item", kept.__contains__))
+    items = grouped(item_paths, "item", kept.__contains__)
+    links = grouped(store_paths(raw, manifest["linksStore"]), "item", kept.__contains__)
+    humans = events.read_allowed(store_paths(raw, events.HUMANS_STORE))
+    wanted = set(items) | linked_values(links, humans)
+    fallback = {q: e for q, e in events.iter_entities(store_paths(raw, events.FALLBACK_STORE)) if q in wanted}
+    entities = {q: with_fallback(e, fallback.get(q))
+                for q, e in events.iter_entities(store_paths(raw, events.ENTITIES_STORE)) if q in wanted}
+    revisions_path = raw / events.REVISIONS_FILE
+    revisions = json.loads(revisions_path.read_text(encoding="utf-8")) if revisions_path.is_file() else {}
+    return Stores(items=items, links=links, humans=humans,
+                  people=grouped(store_paths(raw, events.PEOPLE_STORE), "person", humans.get),
+                  entities=entities, revisions={q: revisions[q] for q in sparql.sorted_qids(revisions) if q in entities})
+
+
+def linked_values(links: dict[str, list[dict]], humans: dict[str, bool]) -> set[str]:
+    """The QID link values that have a linked-humans row: the only link values any later stage may read (B6)."""
+    return {v for rows in links.values() for r in rows if (v := sparql.qid(r.get("value", ""))) in humans}
+
+
+def with_fallback(entity: dict, fallback: dict | None) -> dict:
+    """The entity's labels, descriptions and sitelinks; with no chain label, the fallback store's labels and
+    sitelink URLs instead (design 3.10), as `event_sample.cut_entity` writes the fixtures."""
+    out = {k: entity[k] for k in ("id", "missing", "labels", "descriptions", "sitelinks") if k in entity}
+    if fallback is not None and "missing" not in entity and not set(entity.get("labels") or {}) & set(LANGUAGES):
+        out["labels"] = fallback.get("labels") or {}
+        out["sitelinks"] = fallback.get("sitelinks") or {}
+    return out
 
 
 def _fixture_file(root: Path, name: str) -> dict[str, list[dict]]:
@@ -72,4 +115,13 @@ def _fixture_file(root: Path, name: str) -> dict[str, list[dict]]:
 
 def read_fixtures(root: Path = FIXTURES) -> Stores:
     """The fixture sample's rows (`event_sample.cut`): every item in it, already grouped."""
-    return Stores(items=_fixture_file(root, "items"), links=_fixture_file(root, "links"))
+    humans = {q: any(r.get("deadHuman") == "true" for r in rows)
+              for q, rows in _fixture_file(root, event_sample.HUMANS_FILE).items()}
+    entities_path = root / events.EVENTS_DIR / "entities.jsonl.zip"
+    if not entities_path.is_file():
+        raise ReadError(f"{entities_path} is missing")
+    revisions_path = root / events.REVISIONS_FILE
+    return Stores(items=_fixture_file(root, "items"), links=_fixture_file(root, "links"), humans=humans,
+                  people=_fixture_file(root, "people"),
+                  entities={e["id"]: e for e in iter_zip_lines(entities_path)},
+                  revisions=json.loads(revisions_path.read_text(encoding="utf-8")) if revisions_path.is_file() else {})

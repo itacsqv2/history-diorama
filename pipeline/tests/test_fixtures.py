@@ -1,5 +1,6 @@
 """The committed fixtures (design 3.5): a real, measured subset of the locked snapshot."""
 
+import hashlib
 import json
 import zipfile
 
@@ -13,7 +14,8 @@ from pipeline.fetch.cut_fixtures import (
 from pipeline.fetch.http import FetchError, sha256_file
 from pipeline.fetch.refresh import cliopatria_qids
 from pipeline.fetch.sources import (
-    CLIOPATRIA_FILE, FIXTURES, LOCK, ROOT, locked_files, natural_earth_file, read_fixtures_lock, read_geojson, read_lock,
+    CLIOPATRIA_FILE, FIXTURES, LOCK, NOTICE_FILE, ROOT, locked_files, natural_earth_file, read_fixtures_lock,
+    read_geojson, read_lock,
     verify_files,
 )
 
@@ -132,7 +134,7 @@ def test_every_fixture_qid_has_its_wikidata_entity(rows):
 # Issue #49: the event sample.
 
 EVENTS = FIXTURES / "wikidata" / "events"
-EVENT_FILES = ("items", "links", "people", "classes", "entities")
+EVENT_FILES = ("items", "links", "people", "classes", "entities", event_sample.HUMANS_FILE)
 
 
 def event_records(name: str) -> dict[str, dict]:
@@ -336,6 +338,12 @@ def test_the_event_cut_keeps_ac_items_and_people_with_a_death_date_only(tmp_path
     assert set(got["classes"]) == {"Q16970"}
     assert set(got["entities"]["Q100"]["labels"]) == {"en"}  # cut to the chain
     assert recorded == [f"wikidata/events/{n}.jsonl.zip" for n in EVENT_FILES] + ["wikidata/events/first-revisions.json"]
+    # Issue #50: the linked-humans rows of the sampled items' link values. The living participant (Q900) and
+    # the unchecked value (Q901) have no row in the archive, so they have none here.
+    assert got[event_sample.HUMANS_FILE] == {
+        "Q244952": {"id": "Q244952", "rows": [{"deadHuman": "false", "value": sparql.ENTITY + "Q244952"}]},
+        "Q762": {"id": "Q762", "rows": [{"deadHuman": "true", "value": sparql.ENTITY + "Q762"}]}}
+    assert summary["linkedHumans"] == 2
 
 
 def test_the_event_cut_fails_without_an_ac_item(tmp_path, monkeypatch):
@@ -344,6 +352,69 @@ def test_the_event_cut_fails_without_an_ac_item(tmp_path, monkeypatch):
     lock, raw = small_snapshot(tmp_path)
     with pytest.raises(FetchError, match="no item rows for the AC items Q193515"):
         event_sample.cut(lock, raw, tmp_path / "out", 4, lambda *a: None)
+
+
+# Issue #50, PR 2: the linked-humans file and the re-cut.
+
+# Every fixture file of the #49 cut (the lock of main at dc254d8), path -> (sha256, bytes). The re-cut
+# that added `linked-humans.jsonl.zip` must leave each of them byte for byte.
+CUT_49 = {
+    "LICENSES/ATTRIBUTION.md": ("4bcf2cd96d096b2437faeb58a32979b7ef7183d78bca642b5de731a023ecf63b", 2869),
+    "cliopatria/cliopatria.geojson.zip": ("afc5f50cb4d4271cf2937bbc6b7304d7d68fcf551818bab17f81a1b185c12348", 2236028),
+    "naturalearth/ne_50m_land.geojson.zip": ("09f1e03a0167062ff8328fcedd698ae533d122fd2b8427d510efbe519909b485", 366578),
+    "naturalearth/ne_50m_lakes.geojson.zip": ("3df279a6de0519296a22955dbfcf0ab9c942cc217cc8a436e05883f35ceb9bab", 182237),
+    "naturalearth/ne_50m_rivers_lake_centerlines.geojson.zip":
+        ("05d63f8111cf917e4546482e03945049add30936ba766e714888bc6384e59bc4", 183145),
+    "naturalearth/ne_110m_admin_0_countries.geojson.zip":
+        ("a0c5355288afd2a89890cc2b68fd57533bd4ea73623fb9bf245119786d38f7c9", 188060),
+    "wikidata/wbgetentities-001.json": ("7a5aa2a4ab4c0e063b4b96aabc7391319fb0c4e914d680eccb1e04ba1d903f6c", 402084),
+    "wikidata/wbgetentities-002.json": ("75ac27c1854d0711d05daa9f2d7acebd3e7488c24e456ebf7d209db92ec10cf7", 271179),
+    "wikidata/wbgetentities-003.json": ("856a1bcda617923fa138db188314bf7abab14f78a4ef09f56629be6fa581566d", 183773),
+    "wikidata/wbgetentities-004.json": ("87ad12438b5a038df1641577e608296faae7d3f8f0628774b6ab0095b8405e04", 144292),
+    "wikidata/wbgetentities-005.json": ("4f85fa1a05f7c4a4b367efc889b545c3080f215fae84a17ce068f843893d6e7e", 101784),
+    "wikidata/wbgetentities-006.json": ("aa67ee99e59ae6a1a9da7d05e178e66be9956f0bd3356cb1db9258222d2ee519", 53817),
+    "wikidata/first-revisions.json": ("ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356", 3),
+    "wikidata/events/items.jsonl.zip": ("c66c192bf012790d9d95acd38bf56be98d454c675379b053abad30b8a829a9f5", 89631),
+    "wikidata/events/links.jsonl.zip": ("5ad6d4f3c515f32825a9f7f7a5b77434aee2d639011746a7c3ec4588b389a31a", 285987),
+    "wikidata/events/people.jsonl.zip": ("f3faf7f701f3501e52c21de6662b062b053ea967a714e2bcac404230578df504", 17387),
+    "wikidata/events/classes.jsonl.zip": ("3a52925fa485d9f2a02adb3a17b556d48b5f790d4fd9dd43ad488ee972350bf4", 43471),
+    "wikidata/events/entities.jsonl.zip": ("da60bd77ebfd7b03ac1814804f9256631333f4f247fa2d16698c8652614fad8a", 3157715),
+    "wikidata/events/first-revisions.json": ("ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356", 3),
+}
+HUMANS_PATH = f"wikidata/events/{event_sample.HUMANS_FILE}.jsonl.zip"
+NOTICE_LINE_49, NOTICE_LINE_NOW = b"- Files: 13 files under wikidata/", b"- Files: 14 files under wikidata/"
+
+
+def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
+    """Issue #50, open question 7: the re-cut adds only the linked-humans file. The notice counts the files
+    per source, so its Wikidata line moves from 13 to 14 files; with that line put back it is the #49 notice."""
+    locked = {f["path"]: (f["sha256"], f["bytes"]) for f in [*flock["snapshot"]["files"],
+                                                             *(f for e in flock["sources"] for f in e["files"])]}
+    assert set(locked) == {*CUT_49, HUMANS_PATH}
+    for rel, (sha, size) in CUT_49.items():
+        if rel == NOTICE_FILE:
+            text = (FIXTURES / rel).read_bytes()
+            assert text.count(NOTICE_LINE_NOW) == 1, rel
+            assert hashlib.sha256(text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)).hexdigest() == sha, rel
+            continue
+        assert locked[rel] == (sha, size), rel
+        assert (FIXTURES / rel).stat().st_size == size and sha256_file(FIXTURES / rel) == sha, rel
+
+
+def test_the_linked_humans_file_holds_only_rows_for_link_values(sample):
+    """B6: one line per human-link value of the sampled items that the archive's linked-humans store answers,
+    holding only `deadHuman` and `value`. A value with no row there stays a bare QID in the links file."""
+    values = {sparql.qid(r["value"]) for record in sample["links"].values() for r in record["rows"]
+              if r["prop"].removeprefix(sparql.ENTITY) in sparql.HUMAN_LINK_PROPERTIES and sparql.qid(r.get("value", ""))}
+    humans = sample[event_sample.HUMANS_FILE]
+    assert humans and set(humans) <= values
+    for q, record in humans.items():
+        assert [r["value"] for r in record["rows"]] == [sparql.ENTITY + q], q
+        assert all(set(r) == {"deadHuman", "value"} and r["deadHuman"] in ("true", "false") for r in record["rows"]), q
+    # Every person record and every labelled link target has a row: the cut only keeps what B6 allows.
+    assert set(sample["people"]) <= {q for q, r in humans.items() if r["rows"][0]["deadHuman"] == "true"}
+    unanswered = values - set(humans)
+    assert not unanswered & set(sample["entities"]) and not unanswered & set(sample["people"])
 
 
 # Issue #52: the NOAA NCEI earthquake rows.

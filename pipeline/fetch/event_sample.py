@@ -5,16 +5,22 @@ round-robin across the ten macro-regions (design 3.7), each region's items ranke
 the sample holds `events` items. An item is dated 1400 to 1600 when one of its date rows has a year
 in that range; its region is the region of its best coordinate (`best_coordinate`).
 
-For the sampled items the cut keeps their item rows, their link rows, the people rows of linked
-people (the snapshot holds only people with a recorded death date, decision B6), the superclass
-rows of their classes, and the `wbgetentities` entities of the items and of every entity their
-place, participant, creator and related-event links name. Labels are cut to the chain languages of
-design 3.10 unless an entity has none of them, in which case its fallback labels stay.
+For the sampled items the cut keeps their item rows, their link rows, the linked-humans rows of their
+link values, the people rows of linked people (the snapshot holds only people with a recorded death
+date, decision B6), the superclass rows of their classes, and the `wbgetentities` entities of the items
+and of every entity their place, participant, creator and related-event links name. Labels are cut to
+the chain languages of design 3.10 unless an entity has none of them, in which case its fallback
+labels stay.
 
 Every file is a zip with one member and one JSON object per line, sorted by QID: `{"id", "rows"}`
 for query-service rows grouped per subject (`sparql.group_rows`), and the entity itself for
 entities. Nothing is invented: every value is a snapshot value, and only whole rows, labels and
 entities are left out.
+
+The linked-humans file (`linked-humans.jsonl.zip`, issue #50) holds, per link value of the sampled items'
+human-link properties (`sparql.HUMAN_LINK_PROPERTIES`), the rows the archive's linked-humans store holds
+for it. A human whose P570 does not count has no row there (decision B6), so the file adds no QID: such
+a value stays what the archive keeps of it, a bare QID in its item's link rows.
 """
 
 import io
@@ -46,6 +52,8 @@ AC_CHECKS = {"Q273348": "AC-23", "Q12512": "AC-25", "Q4187393": "AC-32-en", "Q10
 
 # Links whose target entities the fixtures keep: places, people and agents, related events.
 ENTITY_LINKS = ("P276", "P17", "P710", "P170", "P50", "P84", "P361", "P155", "P156", "P1366")
+# The fixture file of the linked-humans rows, `{"id": <value QID>, "rows": [{"deadHuman", "value"}]}` per line.
+HUMANS_FILE = "linked-humans"
 
 
 year_of = events.year_of
@@ -167,7 +175,7 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     people_all = grouped(files_of(lock, raw, events.PEOPLE_STORE), "person", lambda q: True)
     # B6: only link values the linked-humans query allowed; a human among them only with a person record.
     allowed = events.read_allowed(files_of(lock, raw, events.HUMANS_STORE))
-    targets, classes = set(), set()
+    targets, classes, values = set(), set(), set()
     for rows in links.values():
         for r in rows:
             v = sparql.qid(r.get("value", ""))
@@ -176,8 +184,11 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
             prop = r["prop"].removeprefix(sparql.ENTITY)
             if prop == "P31":
                 classes.add(v)
-            elif prop in ENTITY_LINKS and v in allowed and (not allowed[v] or v in people_all):
+            elif prop in sparql.HUMAN_LINK_PROPERTIES:
+                values.add(v)
+            if prop in ENTITY_LINKS and v in allowed and (not allowed[v] or v in people_all):
                 targets.add(v)
+    humans = grouped(files_of(lock, raw, events.HUMANS_STORE), "value", values.__contains__)
     people = {q: rows for q, rows in people_all.items() if q in targets}
 
     supers = grouped(files_of(lock, raw, "classes"), "class", lambda q: True)
@@ -204,7 +215,8 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
 
     out = tmp / DIR
     for name, records, wrap in (("items", items, True), ("links", links, True), ("people", people, True),
-                                ("classes", class_rows, True), ("entities", entities, False)):
+                                ("classes", class_rows, True), ("entities", entities, False),
+                                (HUMANS_FILE, humans, True)):
         rel = f"{DIR}/{name}.jsonl.zip"
         canonical.write_zip(tmp / rel, f"{name}.jsonl", lines(records, wrap))
         record("src:wikidata", rel)
@@ -212,4 +224,4 @@ def cut(lock: dict, raw: Path, tmp: Path, n_events: int, record) -> dict:
     record("src:wikidata", events.REVISIONS_FILE)
     return {"years": [FROM_YEAR, TO_YEAR], "events": n_events, "items": len(items), "regions": per_region,
             "acItems": {q: AC_ITEMS[q] for q in ac_qids},
-            "entities": len(entities), "people": len(people), "classes": len(class_rows)}
+            "entities": len(entities), "people": len(people), "classes": len(class_rows), "linkedHumans": len(humans)}
