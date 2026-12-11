@@ -23,7 +23,7 @@ import type { ExpressionSpecification, GeoJSONSourceSpecification, LayerSpecific
 import type { Interval } from '@diorama/time';
 import type { Lang } from '../state/lang';
 import { startEngine, type EngineClient } from '../data/client';
-import { provideLookup } from '../data/lookup';
+import { provideLookup, withdrawLookup } from '../data/lookup';
 import type { EventQuery, LoadOut, MarkerOut, Reply } from '../data/protocol';
 import { DATA_ROOT } from './eras';
 import { coveredByLabelFont } from './fonts';
@@ -564,7 +564,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
       if (window.__events === state) Reflect.deleteProperty(window, '__events');
       if (window.__engine === engine) Reflect.deleteProperty(window, '__engine');
       ev.dispose();
-      provideLookup(null);
+      withdrawLookup(client);
       client.dispose();
       layer.current = null;
     };

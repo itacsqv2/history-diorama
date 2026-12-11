@@ -340,9 +340,13 @@ test('a failed lookup shows "could not be loaded" with Retry, and Retry recovers
   const real = await realDetail(page, MARIGNANO);
   const chunks = new Set(real.relatedEvents.flatMap((r) => r.chunks));
   let failing = true;
-  await context.route('**/data/events/*.json', (route) => {
-    const key = new URL(route.request().url()).pathname.replace(/^.*\/events\/|\.json$/g, '');
-    return failing && chunks.has(key) ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback();
+  const afterRelease: (string | null)[] = [];
+  await context.route('**/data/events/*.json', async (route) => {
+    const key = chunkKey(route.request().url());
+    if (!chunks.has(key)) return route.fallback();
+    if (failing) return route.fulfill({ status: 500, body: 'boom' });
+    afterRelease.push(await route.request().headerValue('cache-control'));
+    return route.fallback();
   });
   await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
   await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
@@ -353,4 +357,103 @@ test('a failed lookup shows "could not be loaded" with Retry, and Retry recovers
   await expect(page.getByTestId('event-related-button')).toHaveCount(real.relatedEvents.length, { timeout: RELATED_TIMEOUT });
   await expect(page.getByTestId('event-related')).toBeFocused(); // Retry went; focus stayed in the block
   await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
+  // Retry reloads past the HTTP cache: fetch's `cache: 'reload'` sends `cache-control: no-cache`.
+  expect(afterRelease).toContain('no-cache');
+});
+
+/** The chunk key of an `events/<key>.json` URL. */
+function chunkKey(url: string): string {
+  return new URL(url).pathname.replace(/^.*\/events\/|\.json$/g, '');
+}
+
+/** Serves `id`'s real shard with its detail changed by `change`. */
+async function serveChanged(page: Page, context: import('@playwright/test').BrowserContext, id: string, change: (d: RealDetail) => RealDetail) {
+  const doc = (await (await page.request.get(`/data/details/${shardKey(id)}.json`)).json()) as { records: RealDetail[] };
+  const body = JSON.stringify({ ...doc, records: doc.records.map((d) => (d.id === id ? change(d) : d)) });
+  await context.route(`**/data/details/${shardKey(id)}.json`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body }));
+}
+
+test('answers that arrive after the panel moved on are dropped: only the new event\'s names and buttons show', async ({ page, context }, info) => {
+  const errors = pageErrors(page);
+  const DIU = 'wd:Q1628477'; // Battle of Diu: one polity and one related event, in shards and a chunk not held here
+  const marignano = await realDetail(page, MARIGNANO);
+  const diu = await realDetail(page, DIU);
+  const heldShard = shardKey(marignano.record.entityIds![0]);
+  const heldChunks = new Set(marignano.relatedEvents.flatMap((r) => r.chunks));
+  // Nothing Diu needs is held, so its answers come first and Marignano's late ones must be dropped.
+  expect([shardKey(DIU), ...diu.record.entityIds!.map(shardKey)]).not.toContain(heldShard);
+  expect(diu.relatedEvents.flatMap((r) => r.chunks).some((c) => heldChunks.has(c))).toBe(false);
+  const held: (() => void)[] = [];
+  const hold = (route: import('@playwright/test').Route) => new Promise<void>((resume) => held.push(resume)).then(() => route.fallback());
+  await context.route(`**/data/details/${heldShard}.json`, hold);
+  await context.route('**/data/events/*.json', (route) => (heldChunks.has(chunkKey(route.request().url())) ? hold(route) : route.fallback()));
+
+  await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
+  await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
+  await expect(page.getByTestId('event-polities-loading')).toBeVisible();
+  await expect(page.getByTestId('event-related-loading')).toBeVisible({ timeout: RELATED_TIMEOUT });
+  await expect.poll(() => held.length, { timeout: RELATED_TIMEOUT }).toBeGreaterThanOrEqual(2); // the name shard and the chunk
+
+  await page.evaluate((id) => (window.location.hash = `#t=1515&s=200&lang=en&sel=${id}`), DIU);
+  await expect(page.getByTestId('event-title')).toHaveText('Battle of Diu');
+  const diuPolity = (await realDetail(page, diu.record.entityIds![0])).record as { names?: Record<string, string> };
+  const diuRelated = (await realDetail(page, diu.relatedEvents[0].id)).record.title!.en;
+  await expect(page.getByTestId('event-polities').getByTestId('event-name')).toHaveText([diuPolity.names!.en]);
+  await expect(page.getByTestId('event-related-button')).toContainText([diuRelated], { timeout: RELATED_TIMEOUT });
+
+  for (const resume of held) resume(); // Marignano's name shard and chunk answer now, too late
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('event-polities').locator('li')).toHaveCount(diu.record.entityIds!.length);
+  await expect(page.getByTestId('event-polities').getByTestId('event-name')).toHaveText([diuPolity.names!.en]);
+  await expect(page.getByTestId('event-related-button')).toHaveCount(diu.relatedEvents.length);
+  await expect(page.getByTestId('event-related-button')).toHaveAttribute('data-id', diu.relatedEvents[0].id);
+  await shot(page, info, 'event-stale-dropped');
+  expect(errors).toEqual([]);
+});
+
+test('a repeated related event shows one button (dedupe)', async ({ page, context }) => {
+  await serveChanged(page, context, MARIGNANO, (d) => ({ ...d, relatedEvents: [d.relatedEvents[0], d.relatedEvents[0]] }));
+  await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
+  await expect(page.getByTestId('event-related-button')).toHaveCount(1, { timeout: RELATED_TIMEOUT });
+});
+
+test('an empty lookup answer after Retry shows nothing, and focus moves to the event title', async ({ page, context }, info) => {
+  // Staged on the real build: Marignano's related event cited in a real chunk that does not hold it, so
+  // the worker finds nothing. That chunk fails first, so the empty answer comes after Retry.
+  const real = await realDetail(page, MARIGNANO);
+  const other = '1590-1765';
+  expect(real.relatedEvents[0].chunks).not.toContain(other);
+  await serveChanged(page, context, MARIGNANO, (d) => ({ ...d, relatedEvents: [{ id: d.relatedEvents[0].id, chunks: [other] }] }));
+  let failing = true;
+  await context.route(`**/data/events/${other}.json`, (route) => (failing ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback()));
+  await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
+  await expect(page.getByTestId('event-related-failed')).toBeVisible({ timeout: RELATED_TIMEOUT });
+  failing = false;
+  await page.getByTestId('event-related-retry').click();
+  await expect(page.getByTestId('event-related')).toHaveCount(0, { timeout: RELATED_TIMEOUT });
+  await expect(page.getByTestId('event').getByText(en['event.related'], { exact: true })).toHaveCount(0); // no heading over nothing
+  await expect(page.getByTestId('event-title')).toBeFocused(); // the block went; focus did not drop to the page
+  await shot(page, info, 'event-related-empty');
+});
+
+test('with no map chunk, the related events fail at once instead of loading for ever', async ({ page }) => {
+  await page.route(/\/assets\/MapView-[\w-]+\.js$/, (route) => route.abort('failed'));
+  await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
+  await expect(page.getByTestId('map-error')).toBeVisible();
+  const start = Date.now();
+  await expect(page.getByTestId('event-related-failed')).toHaveText(en['event.related.failed'], { timeout: 5_000 });
+  expect(Date.now() - start).toBeLessThan(5_000); // well before the 10 s worker timer
+});
+
+test('without WebGL2, the related events fail at once instead of loading for ever', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, id: string, ...rest: unknown[]) {
+      return id === 'webgl2' ? null : (original as (...a: unknown[]) => unknown).call(this, id, ...rest);
+    } as typeof original;
+  });
+  await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
+  await expect(page.getByTestId('map-nowebgl')).toBeVisible();
+  await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
+  await expect(page.getByTestId('event-related-failed')).toHaveText(en['event.related.failed'], { timeout: 5_000 });
 });

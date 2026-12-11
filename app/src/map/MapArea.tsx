@@ -63,13 +63,14 @@ function useMapChunk(wanted: boolean): [Load, () => void] {
  * (for example when no WebGL context can be created), or `MapView` reporting a lost WebGL context.
  * MapLibre's own `error` events (failed tiles) do not reach it; #12 handles those.
  */
-class MapBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class MapBoundary extends Component<{ fallback: ReactNode; children: ReactNode; onFail?: () => void }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
   componentDidCatch(error: unknown) {
     console.error('DIORAMA: the map stopped', error);
+    this.props.onFail?.();
   }
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
@@ -153,10 +154,18 @@ export function MapArea({ view, projection, onProjection }: { view: TimeView; pr
   const [webgl] = useState(hasWebGL2);
   const [load, retry] = useMapChunk(webgl);
   const [boundaryKey, setBoundaryKey] = useState(0);
+  const [stopped, setStopped] = useState(false);
   const retryAll = useCallback(() => {
     setBoundaryKey((k) => k + 1);
+    setStopped(false);
     retry();
   }, [retry]);
+  // The event panel's related events need the map's engine worker (#57). When the map cannot start,
+  // their lookups fail at once instead of waiting. Imported lazily, so the initial JS does not grow.
+  const down = !webgl || load.status === 'error' || stopped;
+  useEffect(() => {
+    void import('../data/lookup').then((m) => m.mapUnavailable(down));
+  }, [down]);
 
   if (!webgl) return <NoWebGL />;
   return (
@@ -168,7 +177,7 @@ export function MapArea({ view, projection, onProjection }: { view: TimeView; pr
       )}
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
-        <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />}>
+        <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
           <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} />
         </MapBoundary>
       )}
