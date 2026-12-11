@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from pipeline.calendar import from_calendar
-from pipeline.events import classify, dates, labels, links, read, records, report, stage, validate
+from pipeline.events import classify, dates, labels, links, read, records, relevance, report, stage, validate
 from pipeline.fetch import events, sparql
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
 from pipeline.fetch.bodies import BodyStore
@@ -769,7 +769,7 @@ def test_an_inverted_interval_drops_the_event_and_lists_it_unless_the_item_is_a_
     human.humans.pop("Q5", None)
     a = assemble(human)
     assert not [d for d in a.dropped if "Q900000013" in d["id"]] and a.dropped_unlisted == {"inverted-interval": 1}
-    rep = report.build_report(a, 1, classify.classifier(human.classes, {}), {})
+    rep = report.build_report(a, 1, classify.classifier(human.classes, {}), {}, relevance.Stats())
     assert rep["dropped"]["counts"]["inverted-interval"] == 1
     assert "Q900000013" not in json.dumps(rep)
 
@@ -952,6 +952,25 @@ def test_the_fixture_report(fixture_stage, fixture_stores):
     assert len(alt) == 1 and len(alt[0]["dropped"]) == 4
 
 
+def test_the_fixture_report_counts_precision_and_italian_titles_per_century(fixture_stage):
+    """Section 7: events by precision, and the share with an `it` title per century of `interval.start`,
+    with the exact fixture values, each recounted from the written events."""
+    out, rep = fixture_stage
+    assert rep["precision"] == {"day": 450, "month": 20, "year": 2151, "decade": 56, "century": 120}
+    assert [(c["century"], c["events"], c["withIt"], c["share"]) for c in rep["italianTitles"]["byCentury"]] == [
+        (700, 1, 1, 1.0), (800, 2, 2, 1.0), (1000, 3, 3, 1.0), (1100, 4, 3, 0.75), (1200, 8, 8, 1.0),
+        (1300, 29, 28, 0.9655), (1400, 1049, 1021, 0.9733), (1500, 1620, 1565, 0.966), (1600, 54, 52, 0.963),
+        (1700, 4, 4, 1.0), (1800, 4, 4, 1.0), (1900, 18, 17, 0.9444), (2000, 1, 1, 1.0)]
+    events_ = stage_records(out, "events").values()
+    names = {v: k for k, v in PRECISION.items()}
+    assert sum(rep["precision"].values()) == len(events_)
+    for name, n in rep["precision"].items():
+        assert sum(names[e["precisionYears"]] == name for e in events_) == n, name
+    for c in rep["italianTitles"]["byCentury"]:
+        in_century = [e for e in events_ if c["century"] <= e["interval"]["start"] < c["century"] + 100]
+        assert (len(in_century), sum("it" in e["title"] for e in in_century)) == (c["events"], c["withIt"])
+
+
 def test_ac21_no_two_records_share_an_id(fixture_stage):
     out, _ = fixture_stage
     _, entity_ids = stage.cliopatria(FIXTURES)
@@ -964,17 +983,20 @@ def test_ac21_no_two_records_share_an_id(fixture_stage):
 def valid_event() -> dict:
     return {"id": "wd:Q900000001", "title": {"en": "x"}, "interval": {"start": 1500, "end": 1501},
             "precisionYears": 1, "geometry": {"type": "Point", "coordinates": [10.0, 45.0]}, "entityIds": [],
-            "personIds": [], "domain": "war", "relatedIds": [], "sources": [{"sourceId": "src:wikidata", "locator": "Q1"}],
-            "mediaIds": [], "verification": "unreviewed"}
+            "personIds": [], "domain": "war", "region": "europe",
+            "relevance": {"score": 0.5, "signals": {"language-breadth": 0.5}}, "minZoom": 6, "relatedIds": [],
+            "sources": [{"sourceId": "src:wikidata", "locator": "Q1"}], "mediaIds": [], "verification": "unreviewed"}
 
 
-def test_an_event_without_the_fields_of_51_is_valid_and_a_bad_one_fails():
-    """Events skip `region`, `relevance` and `minZoom`; every other rule holds. AC-25: an `http:` URL fails."""
+def test_a_valid_event_passes_and_a_bad_one_fails():
+    """Since #51 an event needs `region`, `relevance` and `minZoom` like any other schema field. AC-25: an
+    `http:` URL fails."""
     envelope = {"schemaVersion": 1, "kind": "HistoricalEvent", "records": [valid_event()]}
     assert validate.validate_envelope(envelope) == []
     validate.check({"events": envelope}, [])
-    no_domain = {k: v for k, v in valid_event().items() if k != "domain"}
-    assert validate.validate_envelope({**envelope, "records": [no_domain]})
+    for field in ("domain", "region", "relevance", "minZoom"):
+        missing = {k: v for k, v in valid_event().items() if k != field}
+        assert validate.validate_envelope({**envelope, "records": [missing]}), field
     with_url = {**valid_event(), "sources": [{"sourceId": "src:wikidata", "locator": "Q1", "url": "http://example.org"}]}
     with pytest.raises(validate.StageValidationError):
         validate.check({"events": {**envelope, "records": [with_url]}}, [])
