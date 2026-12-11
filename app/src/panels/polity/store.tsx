@@ -81,6 +81,8 @@ type Action =
   /** `lang` is the reader's language: only a change of the name shown in it is announced. */
   | { type: 'update'; selected: Selected; lang: Lang }
   | { type: 'clear' }
+  /** An event or place took the selection's place (#57): clear it without announcing "cleared". */
+  | { type: 'replace' }
   | { type: 'gone'; year: number }
   | { type: 'drop'; gone: { name: PolityName; year: number } | null }
   | { type: 'link'; pending: PendingSelection };
@@ -112,6 +114,9 @@ export function reduce(state: PolityState, action: Action): PolityState {
     case 'clear':
       if (!state.selected && !state.gone && !state.pending && !state.unresolved) return state;
       return { ...state, selected: null, gone: null, pending: null, unresolved: null, announce: state.selected ? { kind: 'cleared' } : state.announce };
+    case 'replace':
+      if (!state.selected && !state.gone && !state.pending && !state.unresolved) return state;
+      return { ...state, selected: null, gone: null, pending: null, unresolved: null };
     case 'gone': {
       const s = state.selected;
       if (!s) return state;
@@ -141,6 +146,8 @@ export interface PolityStore {
   select(selected: Selected, via: Via): void;
   update(selected: Selected): void;
   clear(): void;
+  /** An event or place is selected instead (#57): clear quietly, since that selection is announced. */
+  replace(): void;
   /** The selected polity has no row at `year`: clear it and say so. */
   gone(year: number): void;
   /**
@@ -185,11 +192,12 @@ export function usePolityState(onSelect: () => void, pending: PendingSelection |
   }, []);
   const update = useCallback((selected: Selected) => dispatch({ type: 'update', selected, lang: langNow.current }), []);
   const clear = useCallback(() => dispatch({ type: 'clear' }), []);
+  const replace = useCallback(() => dispatch({ type: 'replace' }), []);
   const gone = useCallback((year: number) => dispatch({ type: 'gone', year }), []);
   const drop = useCallback((g: { name: PolityName; year: number } | null) => {
     dispatch({ type: 'drop', gone: g });
     opened.current();
   }, []);
   const link = useCallback((pending: PendingSelection) => dispatch({ type: 'link', pending }), []);
-  return useMemo(() => ({ state, select, update, clear, gone, drop, link, focusMap, panel }), [state, select, update, clear, gone, drop, link]);
+  return useMemo(() => ({ state, select, update, clear, replace, gone, drop, link, focusMap, panel }), [state, select, update, clear, replace, gone, drop, link]);
 }

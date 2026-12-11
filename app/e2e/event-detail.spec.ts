@@ -1,0 +1,195 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { shardKey } from '@diorama/schema';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+import { mapIdle, pageErrors, shot } from './map-helpers';
+
+/**
+ * Issue #57, PR 1: open an event from a link. Runs on desktop and mobile, in English and Italian, on the
+ * real fixture build (`npm run data:fixtures`): the event records and their detail shards are the
+ * pipeline's own. Only the failure scenarios change what the server answers (a 500, an aborted chunk),
+ * and the AC-25 `<b>` probe is a reserved `test:` record built here and never published (Q4).
+ * Screenshots go to test-results/shots/.
+ */
+
+type Lang = 'en' | 'it';
+const catalogues: Record<Lang, Record<string, string>> = { en, it };
+
+const SMG = 'wd:Q244952#P571'; // Santa Maria delle Grazie built, 15th century (AC-6)
+const SUPPER = 'wd:Q128910#P571'; // The Last Supper, its inception (Q1)
+const SMARADAHANA = 'wd:Q4187393#P571'; // English title only (AC-32)
+const BASILICA = 'wd:Q12512#P571'; // an apostrophe in the English title (AC-25)
+const ENCODED = (id: string) => id.replace('#', '%23');
+
+test.beforeEach(({ page: _page }, info) => {
+  test.skip(info.project.name === 'desktop-gpu', 'the event panel is proven on desktop and mobile; desktop-gpu runs the budgets');
+});
+
+function fill(text: string, vars: Record<string, string>): string {
+  return text.replace(/\{(\w+)\}/g, (_, k: string) => vars[k]);
+}
+
+/** The value of `key` in the page's hash, as written. */
+async function sel(page: Page): Promise<string | null> {
+  const hash = await page.evaluate(() => window.location.hash);
+  for (const part of hash.replace(/^#/, '').split('&')) if (part.startsWith('sel=')) return part.slice(4);
+  return null;
+}
+
+/** Waits past the 150 ms URL writer. */
+const settle = (page: Page) => page.waitForTimeout(400);
+
+async function axe(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="panel"]').analyze();
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+}
+
+/** On the phone the panel is a bottom sheet: the title must be on screen, above the timeline. */
+async function titleAboveTimeline(page: Page, info: TestInfo): Promise<void> {
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('event-title')).toBeInViewport();
+  if (info.project.name !== 'mobile') return;
+  const title = (await page.getByTestId('event-title').boundingBox())!;
+  const timeline = (await page.getByTestId('timeline-area').boundingBox())!;
+  expect(title.y + title.height).toBeLessThanOrEqual(timeline.y);
+}
+
+for (const lang of ['en', 'it'] as const) {
+  const c = catalogues[lang];
+
+  test(`a link opens Santa Maria delle Grazie built, with every field (${lang})`, async ({ page }, info) => {
+    const errors = pageErrors(page);
+    await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${ENCODED(SMG)}`);
+    const panel = page.getByTestId('event');
+    await expect(page.getByTestId('event-title')).toHaveText(lang === 'it' ? 'chiesa di Santa Maria delle Grazie' : 'Santa Maria delle Grazie');
+    await expect(page.getByTestId('event-title-text')).not.toHaveAttribute('lang', /.*/);
+    await expect(page.getByTestId('event-region')).toHaveText(c['region.europe']);
+    await expect(page.getByTestId('event-domain')).not.toBeEmpty();
+    await expect(page.getByTestId('event-when-text')).toHaveText(lang === 'it' ? 'XV secolo' : '15th century');
+    await expect(page.getByTestId('event-when-note')).toHaveText(lang === 'it' ? 'datato solo al secolo' : 'dated only to the century');
+    await expect(page.getByTestId('event-verification').locator('.verification-mark')).toHaveCount(1);
+    const item = page.getByTestId('event-source-item').getByRole('link');
+    await expect(item).toHaveText('Q244952');
+    await expect(item).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q244952');
+    // Every link in the panel is https, opens a new tab, and carries rel (design 3.11).
+    const links = await panel.getByRole('link').all();
+    expect(links.length).toBeGreaterThan(1);
+    for (const link of links) {
+      await expect(link).toHaveAttribute('href', /^https:\/\/[^/]+/);
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      await expect(link).toHaveAttribute('target', '_blank');
+    }
+    await expect(page.getByTestId('polity-announcer')).toHaveText(fill(c['polity.announce.selected'], { name: await page.getByTestId('event-title').innerText() }));
+    await titleAboveTimeline(page, info);
+    await settle(page);
+    expect(await sel(page)).toBe(ENCODED(SMG));
+    await axe(page);
+    await shot(page, info, `event-smg-${lang}`);
+
+    // The Clear button clears the selection, removes sel, and returns focus to the map.
+    await page.getByTestId('event-clear').click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId('map-canvas')).toBeFocused();
+    await settle(page);
+    expect(await sel(page)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  test(`a link opens The Last Supper, wd:Q128910#P571, with its original calendar (${lang})`, async ({ page }, info) => {
+    await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${ENCODED(SUPPER)}`);
+    await expect(page.getByTestId('event-title')).toHaveText(lang === 'it' ? 'Ultima Cena' : 'The Last Supper');
+    await expect(page.getByTestId('event-when-text')).toHaveText(lang === 'it' ? '1490–1499' : '1490s');
+    await expect(page.getByTestId('event-calendar')).toHaveText(c['event.calendar.julian']);
+    await shot(page, info, `event-supper-${lang}`);
+  });
+}
+
+test('an English-only title is marked for an Italian reader (AC-32)', async ({ page }, info) => {
+  await page.goto(`/#t=1130&s=200&lang=it&sel=${ENCODED(SMARADAHANA)}`);
+  await expect(page.getByTestId('event-title-text')).toHaveText('Smaradahana');
+  await expect(page.getByTestId('event-title-text')).toHaveAttribute('lang', 'en');
+  await expect(page.getByTestId('event-title-marker')).toHaveText('EN');
+  await axe(page);
+  await shot(page, info, 'event-fallback-it');
+});
+
+test('an apostrophe and markup in a title are shown as text (AC-25)', async ({ page, context }, info) => {
+  await page.goto(`/#t=1506&s=200&lang=en&sel=${ENCODED(BASILICA)}`);
+  await expect(page.getByTestId('event-title')).toHaveText("St. Peter's Basilica");
+
+  // The probe: a reserved `test:` record added to its shard here only (Q4). No published record holds markup.
+  const PROBE = 'test:ac25-probe';
+  const key = shardKey(PROBE);
+  const real = await (await page.request.get(`/data/details/${key}.json`)).json();
+  const basilica = (await (await page.request.get(`/data/details/${shardKey(BASILICA)}.json`)).json()).records.find((d: { id: string }) => d.id === BASILICA);
+  const probe = { ...basilica, id: PROBE, record: { ...basilica.record, id: PROBE, title: { en: 'Probe <b>bold</b> <img src=x>' } } };
+  await context.route(`**/data/details/${key}.json`, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...real, records: [...real.records, probe] }) }),
+  );
+  await page.evaluate((id) => (window.location.hash = `#t=1506&s=200&lang=en&sel=${id}`), PROBE);
+  const title = page.getByTestId('event-title');
+  await expect(title).toHaveText('Probe <b>bold</b> <img src=x>');
+  expect(await page.getByTestId('event').evaluate((el) => el.querySelectorAll('b, img').length)).toBe(0);
+  await shot(page, info, 'event-ac25-probe');
+});
+
+test('a link at another era opens the event from its shard with every chunk aborted (AC-12)', async ({ page, context }, info) => {
+  const requests: string[] = [];
+  await context.route('**/data/events/**', (route) => route.abort());
+  page.on('request', (r) => requests.push(new URL(r.url()).pathname));
+  await page.goto(`/#t=1800&s=200&lang=en&sel=${ENCODED(SMG)}`);
+  await expect(page.getByTestId('event-title')).toHaveText('Santa Maria delle Grazie');
+  await expect(page.getByTestId('event-when-text')).toHaveText('15th century');
+  expect(requests).toContain(`/data/details/${shardKey(SMG)}.json`);
+  await settle(page);
+  expect(await sel(page)).toBe(ENCODED(SMG));
+  await expect(page.getByTestId('timeline-date')).toHaveText('1800'); // the link's date wins
+  await shot(page, info, 'event-other-era');
+});
+
+test('an ID not in the data is dropped with a note, and sel is removed (AC-12)', async ({ page }, info) => {
+  const missing = 'wd:Q244952#P999';
+  await page.goto(`/#t=1500&lang=en&sel=${ENCODED(missing)}`);
+  await expect(page.getByTestId('event-unresolved')).toHaveText(fill(en['event.unresolved'], { id: missing }));
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await settle(page);
+  expect(await sel(page)).toBeNull();
+  await shot(page, info, 'event-unknown');
+});
+
+test('a failed shard shows the load notice and keeps sel; Retry loads it', async ({ page, context }, info) => {
+  let failing = true;
+  await context.route(`**/data/details/${shardKey(SMG)}.json`, (route) => (failing ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback()));
+  await page.goto(`/#t=1500&lang=it&sel=${ENCODED(SMG)}`);
+  await expect(page.getByTestId('event-failed')).toHaveText(it['event.failed']);
+  await settle(page);
+  expect(await sel(page)).toBe(ENCODED(SMG));
+  await shot(page, info, 'event-failed-it');
+  failing = false;
+  await page.getByTestId('event-retry').click();
+  await expect(page.getByTestId('event-title')).toHaveText('chiesa di Santa Maria delle Grazie');
+  expect(await sel(page)).toBe(ENCODED(SMG));
+});
+
+test('a polity and an event replace each other, by link and by hand edit (Q2)', async ({ page }, info) => {
+  const errors = pageErrors(page);
+  // A one-part sel naming a polity entity opens it as a polity link; the date wins.
+  await page.goto('/#t=1500&s=100&c=10.25,45.25&z=5.6&lang=en&sel=wd:Q153529');
+  await mapIdle(page);
+  await expect(page.getByTestId('polity-name')).toHaveText('Duchy of Milan');
+  await expect(page.getByTestId('event')).toHaveCount(0);
+  await settle(page);
+  expect(await sel(page)).toBe('wd:Q153529,1500');
+
+  await page.evaluate((s) => (window.location.hash = `#t=1500&s=100&c=10.25,45.25&z=5.6&lang=en&sel=${s}`), ENCODED(SMG));
+  await expect(page.getByTestId('event-title')).toHaveText('Santa Maria delle Grazie');
+  await expect(page.getByTestId('polity-name')).toHaveCount(0);
+  await expect(page.getByTestId('polity-announcer')).toHaveText(fill(en['polity.announce.selected'], { name: 'Santa Maria delle Grazie' }));
+  await shot(page, info, 'event-replaces-polity');
+
+  await page.evaluate(() => (window.location.hash = '#t=1500&s=100&c=10.25,45.25&z=5.6&lang=en&sel=wd:Q153529,1500'));
+  await expect(page.getByTestId('polity-name')).toHaveText('Duchy of Milan');
+  await expect(page.getByTestId('event')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

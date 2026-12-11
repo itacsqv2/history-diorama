@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { cameraEdit, DEFAULT_PROJECTION, encodeCamera, encodeSel, projectionEdit, selFromHash, type Projection } from './view';
+import { cameraEdit, DEFAULT_PROJECTION, encodeCamera, encodeSel, projectionEdit, selFromHash, type Projection, type SelKey } from './view';
 import { changesOnly, urlWriter } from './writer';
 
 /**
@@ -68,24 +68,36 @@ export function useCameraUrl(map: MapLibreMap | null): void {
   });
 }
 
+/** What is selected now: a polity (its year comes from the date), or an event or place by its ID. */
+export type ActiveSelection = { kind: 'polity'; e: string; agg: boolean } | { kind: 'item'; id: string } | null;
+
+function sameSelection(key: SelKey, active: ActiveSelection): boolean {
+  if (!active || key.kind !== active.kind) return false;
+  if (key.kind === 'item') return key.id === (active as { id: string }).id;
+  const a = active as { e: string; agg: boolean };
+  return key.e === a.e && key.agg === a.agg;
+}
+
 /**
- * `sel` names the selected polity and the year it is drawn at (`encodeSel`). While a link's selection
- * waits for the map, the hash keeps it as it is. Afterwards the hash follows the selection: a dropped
- * or cleared one removes the key. A hand-edited or pasted `sel` naming another polity goes to `link`,
- * which makes it the pending selection; an invalid or removed one is put back from the selection.
+ * `sel` names the selection (`encodeSel`): a polity with the year it is drawn at, or an event or place
+ * by its ID (#57). While a link's selection waits for the map or for its detail shard (`hold`), the hash
+ * keeps it as it is; a detail that failed to load also holds it, so Retry can still find it.
+ * Afterwards the hash follows the selection: a dropped or cleared one removes the key. A hand-edited or
+ * pasted `sel` naming another selection goes to `link`; an invalid or removed one is put back.
  */
-export function useSelectionUrl(selected: { e: string; agg: boolean } | null, pending: boolean, t: number, link: (key: { e: string; agg: boolean }) => void): void {
-  const e = selected?.e ?? null;
-  const agg = selected?.agg ?? false;
+export function useSelectionUrl(active: ActiveSelection, hold: boolean, t: number, link: (key: SelKey) => void): void {
   const year = Math.floor(t);
+  const encoded = (a: ActiveSelection) =>
+    encodeSel(a === null ? null : a.kind === 'item' ? a : { kind: 'polity', e: a.e, agg: a.agg, year });
+  const value = encoded(active).sel;
   useEffect(() => {
-    if (pending) return;
-    urlWriter.set(encodeSel(e === null ? null : { e, agg, year }));
-  }, [e, agg, year, pending]);
+    if (hold) return;
+    urlWriter.set({ sel: value });
+  }, [value, hold]);
 
   useHashChange((hash) => {
     const key = selFromHash(hash);
-    if (key && (key.e !== e || key.agg !== agg)) link({ e: key.e, agg: key.agg });
-    else if (!pending) urlWriter.set(encodeSel(e === null ? null : { e, agg, year }));
+    if (key && !sameSelection(key, active)) link(key);
+    else if (!hold) urlWriter.set(encoded(active));
   });
 }

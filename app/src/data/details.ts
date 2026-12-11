@@ -1,0 +1,84 @@
+import type { FetchJson } from '@diorama/engine';
+import { DETAIL_KINDS, shardKey, type DetailShard } from '@diorama/schema';
+import { DATA_ROOT } from '../map/eras';
+import { fetchJsonFrom } from './fetchJson';
+
+/**
+ * The detail loader (#57, design 3.5 "Detail shards"). A selection, or a link's `sel`, loads the one
+ * shard that holds its ID, `details/<shardKey(id)>.json`, so an item opens at any date without any event
+ * chunk. The app does not validate with ajv (the CSP forbids its compile, design 3.3); it checks the
+ * envelope and the fields the panel reads, and anything else counts as a failed load, never as an
+ * unknown ID. All 256 shards exist, so a 404 is a failed load too.
+ */
+
+/** The shard is missing, is not JSON, or does not have the shape the panel reads. */
+export class DetailFormatError extends Error {}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** The fields of an event record the panel reads; true when they have the shape it expects. */
+function readableEvent(r: Record<string, unknown>): boolean {
+  const interval = r.interval;
+  return (
+    isObject(r.title) &&
+    (r.description === undefined || isObject(r.description)) &&
+    isObject(interval) && isNumber(interval.start) && (interval.end === undefined || isNumber(interval.end)) &&
+    isNumber(r.precisionYears) && r.precisionYears > 0 &&
+    isObject(r.geometry) &&
+    typeof r.domain === 'string' && typeof r.region === 'string' && typeof r.verification === 'string' &&
+    Array.isArray(r.sources) && r.sources.every((s) => isObject(s) && typeof s.sourceId === 'string')
+  );
+}
+
+/** Throws `DetailFormatError` unless `doc` is a `DetailShard` envelope whose records the panel can read. */
+export function checkShard(doc: unknown, key: string): DetailShard[] {
+  if (!isObject(doc) || doc.kind !== 'DetailShard' || doc.schemaVersion !== 1 || !Array.isArray(doc.records)) {
+    throw new DetailFormatError(`details/${key}.json is not a DetailShard envelope`);
+  }
+  doc.records.forEach((d: unknown, i) => {
+    const ok =
+      isObject(d) && typeof d.id === 'string' && DETAIL_KINDS.includes(d.kind as DetailShard['kind']) &&
+      isObject(d.record) && d.record.id === d.id &&
+      Array.isArray(d.relationships) && Array.isArray(d.relatedEvents) &&
+      (d.kind !== 'event' || readableEvent(d.record));
+    if (!ok) throw new DetailFormatError(`details/${key}.json: record ${i} does not have the shape the panel reads`);
+  });
+  return doc.records as DetailShard[];
+}
+
+export interface DetailLoader {
+  /**
+   * The detail of `id`, or null when its shard holds no record for it (an unknown ID). Rejects on a
+   * failed load. `reload` fetches the shard again past the HTTP cache, as Retry does.
+   */
+  getDetail(id: string, options?: { reload?: boolean }): Promise<DetailShard | null>;
+}
+
+/**
+ * A loader over `fetchJson`. Shards are cached per key, so one fetch serves every ID in it; a failed load
+ * leaves no entry, so the next call fetches again.
+ */
+export function createDetailLoader(fetchJson: FetchJson): DetailLoader {
+  const shards = new Map<string, Promise<DetailShard[]>>();
+  const shard = (key: string, reload: boolean): Promise<DetailShard[]> => {
+    let loading = reload ? undefined : shards.get(key);
+    if (!loading) {
+      loading = fetchJson(`details/${key}.json`, new AbortController().signal, { reload }).then((doc) => checkShard(doc, key));
+      shards.set(key, loading);
+      loading.catch(() => {
+        if (shards.get(key) === loading) shards.delete(key);
+      });
+    }
+    return loading;
+  };
+  return {
+    async getDetail(id, options) {
+      const records = await shard(shardKey(id), options?.reload ?? false);
+      return records.find((d) => d.id === id) ?? null;
+    },
+  };
+}
+
+/** The app's loader, over `/data/`. */
+export const details: DetailLoader = createDetailLoader(fetchJsonFrom(DATA_ROOT));

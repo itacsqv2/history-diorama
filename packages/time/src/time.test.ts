@@ -153,4 +153,14 @@ describe('lint rules that protect invariants', () => {
     expect(flagged).toBe(7);
     expect(out).not.toMatch(/__lint_probe_jsx\.\d+-[0-9a-f]+\.tsx:1:\d+:.*\n?.*className/);
   });
+
+  it('design 3.11, AC-25: dangerouslySetInnerHTML is a lint error in the app (#57)', () => {
+    const out = lintProbe(
+      resolve(here, '../../../app/src'),
+      '__lint_probe_danger',
+      '.tsx',
+      'export const A = ({ html }: { html: string }) => <div dangerouslySetInnerHTML={{ __html: html }} />;\n',
+    );
+    expect(out).toMatch(/react\(no-danger\)/);
+  });
 });
