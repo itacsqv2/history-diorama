@@ -9,11 +9,7 @@ range, https URLs) run unchanged. No new kind enters `packages/schema`.
 AC-21: no two records share an ID across events, places, people and the Cliopatria entity IDs.
 """
 
-import json
-from functools import cache
-
-from pipeline.schema import find_duplicate_ids
-from pipeline.schema.validate import SCHEMA_DIR, _Validator, _error, _pointer, _validator, check_records, validate_document
+from pipeline.schema import find_duplicate_ids, validate_document
 
 EVENT_KIND = "HistoricalEvent"
 FILLED_LATER = ("region", "relevance", "minZoom")  # #51
@@ -24,25 +20,9 @@ class StageValidationError(Exception):
     pass
 
 
-@cache
-def _event_validator():
-    schema = json.loads((SCHEMA_DIR / f"{EVENT_KIND}.schema.json").read_text(encoding="utf-8"))
-    schema["required"] = [k for k in schema["required"] if k not in FILLED_LATER]
-    _Validator.check_schema(schema)
-    return _Validator(schema)
-
-
 def validate_envelope(doc: dict) -> list[dict]:
-    """`validate_document`, except that events skip the fields #51 fills."""
-    if doc.get("kind") != EVENT_KIND:
-        return validate_document(doc)
-    envelope = list(_validator("Envelope").iter_errors(doc))
-    if envelope:
-        return [_error("schema", _pointer("", e.absolute_path), e.message) for e in envelope]
-    records = doc["records"]
-    errors = [_error("schema", _pointer(f"/records/{i}", e.absolute_path), e.message)
-              for i, record in enumerate(records) for e in _event_validator().iter_errors(record)]
-    return errors + check_records(EVENT_KIND, records)
+    """`validate_document`, except that events may lack the fields #51 fills."""
+    return validate_document(doc, FILLED_LATER if doc.get("kind") == EVENT_KIND else ())
 
 
 def duplicate_ids(groups: dict[str, list[str]]) -> list[str]:

@@ -463,6 +463,17 @@ def test_nothing_is_read_of_a_value_without_a_dead_human_row():
         context(stores).person("Q900000004")
 
 
+def test_a_dead_human_without_a_people_record_who_is_a_cliopatria_entity_is_linked_as_the_entity():
+    """The entity wins over a person even without a people record: Q900000003's QID is already a
+    published entity ID. It becomes an `entityIds` entry and no person; nothing of the human is read."""
+    linked, serialized = run_b6({"Q900000003": ((1400, 1600),)})
+    event = linked.events["wd:Q900000001"]
+    assert event.entity_ids == ["wd:Q900000003"] and event.person_ids == ["wd:Q900000002"]
+    assert [p["id"] for p in linked.people] == ["wd:Q900000002"]
+    assert linked.dropped["dead-human-without-people-record"] == 1  # only Q900000020 now
+    assert "Q900000004" not in serialized and "Q900000020" not in serialized
+
+
 def test_a_person_without_a_name_is_dropped_and_counted():
     stores = b6_stores()
     stores.entities.pop("Q900000002")
@@ -687,6 +698,56 @@ def test_an_event_takes_its_p276_place_and_relates_to_other_kept_events():
     assert "wd:Q900000002" in next(p for p in a.places if p["id"] == "wd:Q900000009")["eventIds"]
 
 
+def link(qid: str, prop: str, value: str) -> dict:
+    return {"item": E + qid, "prop": E + prop, "rank": NORMAL, "value": E + value}
+
+
+def test_the_place_the_coordinate_came_through_wins_over_a_lower_qid():
+    """Q900000013's coordinate came through its P276 place Q900000010, so that is its `placeId`, though
+    Q900000009, also a P276 place, has the lower QID."""
+    stores = unit_stores({"Q900000009": SETTLEMENT_CLASS, "Q900000010": SETTLEMENT_CLASS, "Q900000013": BATTLE_CLASS},
+                         {"Q900000013": [link("Q900000013", "P276", "Q900000009"),
+                                         link("Q900000013", "P276", "Q900000010")]})
+    stores.items["Q900000013"] = [{**r, "via": E + "Q900000010"} for r in stores.items["Q900000013"]]
+    a = assemble(stores)
+    assert next(e for e in a.events if e["id"] == "wd:Q900000013")["placeId"] == "wd:Q900000010"
+    stores.items["Q900000013"] = [{k: v for k, v in r.items() if k != "via"} for r in stores.items["Q900000013"]]
+    assert next(e for e in assemble(stores).events if e["id"] == "wd:Q900000013")["placeId"] == "wd:Q900000009"
+
+
+def test_followed_by_and_replaced_by_make_the_other_event_the_successor_and_part_of_points_up():
+    stores = unit_stores({q: BATTLE_CLASS for q in ("Q900000002", "Q900000010", "Q900000011", "Q900000015")},
+                         {"Q900000002": [link("Q900000002", "P156", "Q900000010"),
+                                         link("Q900000002", "P1366", "Q900000011"),
+                                         link("Q900000002", "P361", "Q900000015")]})
+    a = assemble(stores)
+    mine = [r for r in a.relationships if "wd:Q900000002" in (r["fromId"], r["toId"])]
+    assert mine == [{"fromId": "wd:Q900000002", "toId": "wd:Q900000015", "type": "part-of"},
+                    {"fromId": "wd:Q900000010", "toId": "wd:Q900000002", "type": "successor-of"},
+                    {"fromId": "wd:Q900000011", "toId": "wd:Q900000002", "type": "successor-of"}]
+    event = next(e for e in a.events if e["id"] == "wd:Q900000002")
+    assert event["relatedIds"] == ["wd:Q900000010", "wd:Q900000011", "wd:Q900000015"]
+
+
+def test_an_item_never_relates_to_itself():
+    a = assemble(unit_stores({"Q900000002": BATTLE_CLASS}, {"Q900000002": [link("Q900000002", "P361", "Q900000002")]}))
+    event = next(e for e in a.events if e["id"] == "wd:Q900000002")
+    assert event["relatedIds"] == [] and not [r for r in a.relationships if r["fromId"] == r["toId"]]
+
+
+def test_an_item_whose_only_event_is_before_the_first_year_is_gone_and_counted_once():
+    """Q900000003's only event starts before −3399: no event of it remains for Q900000002's P155 to reach,
+    and the item is counted once, as before-first-year, never also as no-domain or no-title."""
+    stores = unit_stores({"Q900000003": BATTLE_CLASS, "Q900000002": BATTLE_CLASS},
+                         {"Q900000002": [link("Q900000002", "P155", "Q900000003")]})
+    stores.entities.pop("Q900000003")  # would be no-title if it reached that rule
+    a = assemble(stores)
+    assert [d for d in a.dropped if "Q900000003" in d["id"]] == [{"id": "wd:Q900000003", "reason": "before-first-year"}]
+    event = next(e for e in a.events if e["id"] == "wd:Q900000002")
+    assert event["relatedIds"] == [] and not [r for r in a.relationships if r["toId"] == "wd:Q900000003"]
+    assert a.dropped_links["not-an-entity-place-or-event"] >= 1
+
+
 # The stage on the fixtures.
 
 @pytest.fixture(scope="module")
@@ -776,10 +837,15 @@ def test_the_dead_human_who_is_a_cliopatria_entity_is_an_entity(fixture_stage):
 
 def test_b6_holds_in_every_stage_file(fixture_stage, fixture_stores):
     """Plan section 3 on the written files: no human-link value without a linked-humans row appears in any
-    file, the report included; every person has a `deadHuman: true` row and a P570 that counts."""
+    file, the report included, and neither does a `deadHuman: true` value without a people record that
+    counts, unless it is a Cliopatria entity (`links`, "The entity wins over a person"); every person has
+    a `deadHuman: true` row and a P570 that counts."""
     out, rep = fixture_stage
-    barred = stage.barred_values(fixture_stores)
-    assert barred and rep["droppedLinks"]["no-linked-humans-row"] > 0
+    clio = links.cliopatria_validity(read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"])
+    without_record = {q for q, dead in fixture_stores.humans.items() if dead and q not in clio
+                      and not events.has_death_date(fixture_stores.people.get(q, []))}
+    barred = stage.barred_values(fixture_stores) | without_record
+    assert stage.barred_values(fixture_stores) and rep["droppedLinks"]["no-linked-humans-row"] > 0
     for path in out.iterdir():
         assert not set(re.findall(r"Q[1-9][0-9]*", path.read_text(encoding="utf-8"))) & barred, path.name
     for q in (i.removeprefix("wd:") for i in stage_records(out, "people")):

@@ -4,10 +4,13 @@ The report counts what the stage read, wrote and dropped:
 
 - `itemsRead`; `events` by ID form (`wd:Q`, `#P571`, `#P585`, `#P580`); `places` by `placeType`;
   `people`; `relationships` by type;
-- `dropped`: counts per reason and the dropped record IDs, in the order no-date, no-coordinate,
-  before-first-year, no-domain, no-title (`records.DROP_REASONS`). These are items and their events,
-  never link values;
-- `entityWins`: items that are both a Cliopatria entity and a place candidate (amendment 5);
+- `dropped`: `counts` per reason, and `records`, the dropped record IDs listed in the order no-date,
+  no-coordinate, before-first-year, no-domain, no-title (`records.DROP_REASONS`), then by ID. The order
+  holds for the `records` list only: `canonical.write` sorts the keys of `counts`. These are items and
+  their events, never link values;
+- `entityWins`: items that are both a Cliopatria entity and a place candidate (amendment 5). It lists
+  every such item stage 3 classified, including one a later rule drops (no-domain, no-title, or every
+  event before the first year);
   `entityWinsOverPeople`: linked dead humans that are also Cliopatria entities, linked as entities;
 - `droppedLinks`: link values dropped by decision B6 and the link rules, as counts only, by
   `links.DROP_REASONS`. No link value is listed, so no barred QID leaves item-links;

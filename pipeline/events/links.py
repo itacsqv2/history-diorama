@@ -20,7 +20,10 @@ counted (`deprecated`) before rules 2 and 3: Wikidata marks such a statement as 
 **The entity wins over a person** (AC-21, amendment 5). Cliopatria names some polities by a ruler's
 QID: the fixtures' Charles V (`wd:Q32500`) is both a dead human with a people record and the Cliopatria
 entity of his empire. Two records cannot share that ID, so a value that is a Cliopatria entity is an
-`entityIds` entry under rule 3 even when it has `deadHuman: true`, and gets no person record.
+`entityIds` entry under rule 3 even when it has `deadHuman: true`, and gets no person record. This
+holds with or without a people record: a `deadHuman: true` value with no people record that is a
+Cliopatria entity is still linked as that entity, because its QID is already a published entity ID
+(the polity build). It still never becomes a person, and nothing of the human is read.
 
 Each reason counts distinct `(item, property, value)` links. The report holds these counts only.
 
