@@ -28,12 +28,23 @@ export type ItemAnnouncement =
   | { kind: 'cleared' }
   | { kind: 'unresolved'; id: string };
 
+/**
+ * A load: the ID, how it was selected, and `redirect` when it came from a link's `sel`. Only such a load
+ * follows the redirect map (#69): an ID from a click, a key or a panel button comes from the current
+ * data, so it is never a merged ID. The flag stays through a failure, so Retry still follows the map.
+ */
+export interface ItemLoad {
+  id: string;
+  via: ItemVia;
+  redirect?: true;
+}
+
 export interface ItemState {
   selected: ItemSelected | null;
   /** The ID whose detail is loading. */
-  pending: { id: string; via: ItemVia } | null;
+  pending: ItemLoad | null;
   /** The ID whose detail failed to load; Retry loads it again. */
-  failed: { id: string; via: ItemVia } | null;
+  failed: ItemLoad | null;
   /** A link's ID that is not in the data, shown in place of the detail. */
   unresolved: string | null;
   /** What the live region says. A new object each time, so the same words are announced again. */
@@ -43,7 +54,7 @@ export interface ItemState {
 }
 
 export type ItemAction =
-  | { type: 'request'; id: string; via: ItemVia }
+  | { type: 'request'; id: string; via: ItemVia; redirect?: boolean }
   /** `requested` is the ID the link named; `selected.id` is where the redirect map led. */
   | { type: 'loaded'; requested: string; selected: ItemSelected }
   | { type: 'failed'; id: string }
@@ -68,7 +79,7 @@ const isEmpty = (s: ItemState) => !s.selected && !s.pending && !s.failed && s.un
 export function reduceItem(state: ItemState, action: ItemAction): ItemState {
   switch (action.type) {
     case 'request':
-      return { ...state, pending: { id: action.id, via: action.via }, failed: null, unresolved: null };
+      return { ...state, pending: { id: action.id, via: action.via, ...(action.redirect ? { redirect: true as const } : {}) }, failed: null, unresolved: null };
     case 'loaded': {
       // Only the answer for the ID being loaded: a later selection replaced it otherwise.
       const p = state.pending;
@@ -161,13 +172,16 @@ export interface ItemCallbacks {
 }
 
 /** What `restoreItem` in `data/restore.ts` answers, kept here as a type so the store does not import it. */
-type Restore = (id: string, options: { reload?: boolean }) => Promise<Restored>;
+type Restore = (id: string, options: { reload?: boolean; redirect?: boolean }) => Promise<Restored>;
 
 const restoreLazily: Restore = (id, options) => import('../../data/restore').then((m) => m.restoreItem(id, options));
 
 export interface ItemRunner {
-  /** Requests `id` and dispatches its answer, unless a later `run` or `cancel` came first. */
-  run(id: string, via: ItemVia, reload: boolean): void;
+  /**
+   * Requests `id` and dispatches its answer, unless a later `run` or `cancel` came first. `redirect`
+   * (by default, a link's load) follows the redirect map.
+   */
+  run(id: string, via: ItemVia, reload: boolean, redirect?: boolean): void;
   /** Drops the answer of the load on its way: a clear or a replace. */
   cancel(): void;
 }
@@ -179,11 +193,11 @@ export interface ItemRunner {
 export function createItemRunner(dispatch: (action: ItemAction) => void, callbacks: () => ItemCallbacks, restore: Restore = restoreLazily): ItemRunner {
   let seq = 0;
   return {
-    run(id, via, reload) {
+    run(id, via, reload, redirect = via === 'link') {
       const n = ++seq;
-      dispatch({ type: 'request', id, via });
+      dispatch({ type: 'request', id, via, redirect });
       callbacks().onRequest();
-      restore(id, { reload }).then(
+      restore(id, { reload, redirect }).then(
         (found) => {
           if (n !== seq) return;
           const { onSelect, onEntity } = callbacks();
@@ -212,10 +226,19 @@ export function createItemRunner(dispatch: (action: ItemAction) => void, callbac
 }
 
 /**
+ * Retry on a failed load: a panel selection, so its result takes focus (#78), past the HTTP cache, and
+ * through the redirect map when the failed load came from a link (#69).
+ */
+export function retryFailed(runner: ItemRunner, state: ItemState): void {
+  const f = state.failed;
+  if (f) runner.run(f.id, 'panel', true, f.redirect === true);
+}
+
+/**
  * The store the shell provides. `initial` is a link's `sel=<id>`, loaded once on mount.
  */
 export function useItemState(callbacks: ItemCallbacks, initial: string | null = null): ItemStore {
-  const [state, dispatch] = useReducer(reduceItem, initial, (id) => (id === null ? EMPTY_ITEM : { ...EMPTY_ITEM, pending: { id, via: 'link' as const } }));
+  const [state, dispatch] = useReducer(reduceItem, initial, (id) => (id === null ? EMPTY_ITEM : { ...EMPTY_ITEM, pending: { id, via: 'link' as const, redirect: true as const } }));
   const latest = useRef({ state, callbacks });
   useLayoutEffect(() => {
     latest.current = { state, callbacks };
@@ -235,10 +258,7 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
     [runner],
   );
   // Retry is a panel button: its result takes focus, so focus never drops to the page when the button goes (#78).
-  const retry = useCallback(() => {
-    const f = latest.current.state.failed;
-    if (f) runner().run(f.id, 'panel', true);
-  }, [runner]);
+  const retry = useCallback(() => retryFailed(runner(), latest.current.state), [runner]);
   const clear = useCallback(() => {
     runner().cancel();
     dispatch({ type: 'clear' });

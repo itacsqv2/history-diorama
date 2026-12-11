@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import { standin } from '../../data/standins';
 import type { Restored } from '../../data/restore';
-import { applyLink, createItemRunner, EMPTY_ITEM, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
+import { applyLink, createItemRunner, EMPTY_ITEM, retryFailed, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
 
 /** #57: the event and place selection state the shell holds and the panel reads. */
 
@@ -69,9 +69,9 @@ describe('item selection state', () => {
 
 /** A restore whose answers the test hands out one by one, in any order. */
 function deferred() {
-  const calls: { id: string; reload: boolean; resolve: (r: Restored) => void; reject: (e: unknown) => void }[] = [];
-  const restore = (id: string, options: { reload?: boolean }) =>
-    new Promise<Restored>((resolve, reject) => calls.push({ id, reload: options.reload ?? false, resolve, reject }));
+  const calls: { id: string; reload: boolean; redirect: boolean; resolve: (r: Restored) => void; reject: (e: unknown) => void }[] = [];
+  const restore = (id: string, options: { reload?: boolean; redirect?: boolean }) =>
+    new Promise<Restored>((resolve, reject) => calls.push({ id, reload: options.reload ?? false, redirect: options.redirect ?? false, resolve, reject }));
   return { calls, restore };
 }
 
@@ -187,7 +187,7 @@ describe('the item runner (the loads behind the store)', () => {
     h.runner.run(supper.id, 'link', false);
     h.calls[0]!.reject(new Error('details/67.json: HTTP 500'));
     await flush();
-    expect(h.now().failed).toEqual({ id: supper.id, via: 'link' });
+    expect(h.now().failed).toEqual({ id: supper.id, via: 'link', redirect: true });
     expect(h.callbacks.onSelect).toHaveBeenCalledTimes(1);
     error.mockRestore();
   });
@@ -205,6 +205,36 @@ describe('the item runner (the loads behind the store)', () => {
     await flush();
     expect(h.now().selected?.id).toBe(supper.id);
     expect(h.now().focusRequest).toBe(1);
+    error.mockRestore();
+  });
+
+  it('follows the redirect map for a link, and again on its Retry and a second Retry (#69)', async () => {
+    const h = harness();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.runner.run('wd:Q25487388', 'link', false);
+    expect(h.calls[0]).toMatchObject({ id: 'wd:Q25487388', reload: false, redirect: true });
+    h.calls[0]!.reject(new Error('wd:Q25487388 is not in its shard, and the redirect map did not load'));
+    await flush();
+    retryFailed(h.runner, h.now());
+    expect(h.calls[1]).toMatchObject({ id: 'wd:Q25487388', reload: true, redirect: true });
+    expect(h.now().pending).toEqual({ id: 'wd:Q25487388', via: 'panel', redirect: true });
+    h.calls[1]!.reject(new Error('HTTP 500'));
+    await flush();
+    retryFailed(h.runner, h.now());
+    expect(h.calls[2]).toMatchObject({ redirect: true });
+    error.mockRestore();
+  });
+
+  it('never follows the redirect map for a click, a key or a panel button, nor on their Retry (#69)', async () => {
+    const h = harness();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const via of ['pointer', 'keyboard', 'panel'] as const) h.runner.run(supper.id, via, false);
+    expect(h.calls.map((c) => c.redirect)).toEqual([false, false, false]);
+    h.calls[2]!.reject(new Error('HTTP 500'));
+    await flush();
+    expect(h.now().failed).toEqual({ id: supper.id, via: 'panel' });
+    retryFailed(h.runner, h.now());
+    expect(h.calls[3]).toMatchObject({ reload: true, redirect: false });
     error.mockRestore();
   });
 

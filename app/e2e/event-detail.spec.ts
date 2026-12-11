@@ -600,6 +600,8 @@ async function titleOf(page: Page, id: string): Promise<string> {
 
 test('step 12: a click on the Milan marker at zoom 11 opens its event and rings it; no polity is selected; it stays at another date', async ({ page }, info) => {
   const errors = pageErrors(page);
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(new URL(r.url()).pathname));
   await page.goto('/#t=1500&s=200&lang=en');
   await mapIdle(page);
   const milan = await milanPoint(page);
@@ -628,6 +630,9 @@ test('step 12: a click on the Milan marker at zoom 11 opens its event and rings 
   expect(await sel(page)).toBe(ENCODED(marker.id));
   await axe(page);
   await shot(page, info, 'event-marker-ring');
+  // A click is not a link: its ID comes from the current data, so the redirect map is never asked for (#69).
+  expect(requests).toContain(`/data/details/${shardKey(marker.id)}.json`);
+  expect(requests).not.toContain('/data/redirects.json');
 
   // Another era: the event selection does not follow the date, and the ring survives the era swap,
   // drawn from the detail record where the engine draws no marker for it.

@@ -38,23 +38,28 @@ export interface RestoreDeps {
 }
 
 /**
- * What a link's `sel=<id>` opens. Rejects when the detail could not be loaded, and when the redirect map
+ * What a link's `sel=<id>` opens; with `redirect: false`, what a selected ID from the current data opens,
+ * without the redirect map. Rejects when the detail could not be loaded, and when the redirect map
  * failed and the ID as written is not in the data: the miss is not proven then, so the caller shows the
  * load notice with Retry, not the unknown-ID note.
  */
-export async function restoreItem(id: string, options: { reload?: boolean } = {}, deps: RestoreDeps = {}): Promise<Restored> {
+export async function restoreItem(id: string, options: { reload?: boolean; redirect?: boolean } = {}, deps: RestoreDeps = {}): Promise<Restored> {
   const loader = deps.loader ?? details;
   if (!isId(id)) return { kind: 'unknown' };
-  let map: RedirectMap | null;
-  try {
-    map = await (deps.redirectMap ?? loadRedirects)();
-  } catch (error) {
-    console.warn('DIORAMA: the redirect map could not be loaded; the ID is tried as written.', error);
-    map = null;
+  const { redirect = true, ...load } = options;
+  let map: RedirectMap | null = {};
+  // Only a link's ID can be a merged one (#69): an ID from the current data skips the map.
+  if (redirect) {
+    try {
+      map = await (deps.redirectMap ?? loadRedirects)();
+    } catch (error) {
+      console.warn('DIORAMA: the redirect map could not be loaded; the ID is tried as written.', error);
+      map = null;
+    }
   }
   const resolved = map === null ? id : resolveItemId(id, map);
   if (resolved === null || !isId(resolved)) return { kind: 'unknown' };
-  const detail = await loader.getDetail(resolved, options);
+  const detail = await loader.getDetail(resolved, load);
   if (!detail) {
     if (map === null) throw new Error(`${id} is not in its shard, and the redirect map did not load`);
     return { kind: 'unknown' };

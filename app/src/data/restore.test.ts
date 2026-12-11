@@ -70,6 +70,15 @@ describe('restoreItem', () => {
     expect(loadRedirects).toHaveBeenCalled();
   });
 
+  it('skips the redirect map for an ID from the current data: a miss is unknown, never a failed load (#69)', async () => {
+    const redirectMap = vi.fn(async () => ({ 'wd:Q25487388': 'wd:Q273348' }));
+    const l = loader({ 'wd:Q273348': detail('wd:Q273348', 'event') });
+    await expect(restoreItem('wd:Q25487388', { redirect: false }, { loader: l, redirectMap })).resolves.toEqual({ kind: 'unknown' });
+    await expect(restoreItem('wd:Q273348', { redirect: false }, { loader: l, redirectMap })).resolves.toMatchObject({ kind: 'event' });
+    expect(redirectMap).not.toHaveBeenCalled();
+    expect(l.asked).toEqual(['wd:Q25487388', 'wd:Q273348']);
+  });
+
   it('keeps the property suffix of a merged property event (Q3)', async () => {
     const l = loader({ 'wd:Q273348#P571': detail('wd:Q273348#P571', 'event') });
     const found = await restoreItem('wd:Q25487388#P571', {}, { loader: l, redirectMap: async () => ({ 'wd:Q25487388': 'wd:Q273348' }) });
