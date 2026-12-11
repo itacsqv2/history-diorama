@@ -118,6 +118,20 @@ export function linkPlan(state: ItemState, id: string): 'none' | 'keep' | 'run' 
   return 'run';
 }
 
+/**
+ * `link(id)` on a runner: loads `id`, or keeps the selected item and drops the load in flight (`keep`
+ * cancels the runner, so no late answer, an entity hand-over included, lands over it). Returns the plan.
+ */
+export function applyLink(runner: ItemRunner, dispatch: (action: ItemAction) => void, state: ItemState, id: string, via: ItemVia): 'none' | 'keep' | 'run' {
+  const plan = linkPlan(state, id);
+  if (plan === 'run') runner.run(id, via, false);
+  else if (plan === 'keep') {
+    runner.cancel();
+    dispatch({ type: 'keep', via });
+  }
+  return plan;
+}
+
 export interface ItemStore {
   state: ItemState;
   /** Selects the event or place `id`: loads its detail, then shows it. */
@@ -217,14 +231,7 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
   }, [linked, runner]);
 
   const link = useCallback(
-    (id: string, via: ItemVia) => {
-      const plan = linkPlan(latest.current.state, id);
-      if (plan === 'run') runner().run(id, via, false);
-      else if (plan === 'keep') {
-        runner().cancel();
-        dispatch({ type: 'keep', via });
-      }
-    },
+    (id: string, via: ItemVia) => void applyLink(runner(), dispatch, latest.current.state, id, via),
     [runner],
   );
   // Retry is a panel button: its result takes focus, so focus never drops to the page when the button goes (#78).
