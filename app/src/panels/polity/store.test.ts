@@ -37,6 +37,16 @@ describe('polity selection state', () => {
     expect(reduce(gone, { type: 'select', selected: hre, via: 'pointer' }).gone).toBeNull();
   });
 
+  it('clears quietly when an event or place replaces the selection (#57)', () => {
+    const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const replaced = reduce(s, { type: 'replace' });
+    expect(replaced.selected).toBeNull();
+    expect(replaced.announce).toBe(s.announce); // the new selection is announced, not "cleared"
+    const linked = reduce(EMPTY, { type: 'link', pending: { e: 'wd:Q153529', agg: false } });
+    expect(reduce(linked, { type: 'replace' }).pending).toBeNull();
+    expect(reduce(EMPTY, { type: 'replace' })).toBe(EMPTY);
+  });
+
   it('clears on request and announces it; clearing nothing changes nothing', () => {
     const s = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
     const cleared = reduce(s, { type: 'clear' });

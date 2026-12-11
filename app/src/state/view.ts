@@ -2,7 +2,7 @@ import { hashValue, numberValue } from './hash';
 
 /**
  * The map's part of the URL hash (design 3.8): `c` (centre), `z` (zoom), `p` (projection) and `sel`
- * (the selected polity). The timeline's `t` and `s` are in `timeline/url.ts`, and `lang` in `lang.ts`.
+ * (the selected polity, event or place). The timeline's `t` and `s` are in `timeline/url.ts`, and `lang` in `lang.ts`.
  * Each key is read on its own: an invalid value falls back to its default and leaves the others alone.
  */
 
@@ -89,15 +89,12 @@ export function cameraEdit(hash: string, current: Camera): Partial<Camera> | nul
 }
 
 /**
- * The selected polity in a link: its entity, whether it is an aggregate row (design 3.6, "Selection"),
- * and the year it was selected at. The entity and the year name the polity without a geometry ID, so
- * the link survives a data rebuild (design 3.3).
+ * The selection in a link (design 3.8). A polity is its entity, whether it is an aggregate row (design
+ * 3.6, "Selection"), and the year it was selected at: the entity and the year name the polity without a
+ * geometry ID, so the link survives a data rebuild (design 3.3). An event or a place is its record ID
+ * alone (#57); its detail shard says which of the two it is.
  */
-export interface SelKey {
-  e: string;
-  agg: boolean;
-  year: number;
-}
+export type SelKey = { kind: 'polity'; e: string; agg: boolean; year: number } | { kind: 'item'; id: string };
 
 /** Polity years have at most 4 digits; 11 allows any year on the timeline, and no more. */
 const YEAR = /^-?\d{1,11}$/;
@@ -105,25 +102,46 @@ const YEAR = /^-?\d{1,11}$/;
 export const MAX_ENTITY_LENGTH = 200;
 /**
  * The shape of a record ID: a source key, `:`, and a local part. The exact rule (`isId` in
- * `@diorama/schema`) runs in the map chunk when the selection is resolved: that package would add
- * about 2 KB to the initial JS (design 3.9).
+ * `@diorama/schema`) runs in the map chunk when a polity is resolved, and in the event chunk when an
+ * item is: that package would add about 2 KB to the initial JS (design 3.9).
  */
 const ENTITY = /^[a-z][a-z0-9-]*:[A-Za-z0-9._~%#-]+$/;
+/** A Wikidata item or property event, `wd:Q…` or `wd:Q…#P…`: the only IDs that may hold `#`. */
+const WD_ITEM = /^wd:Q[1-9]\d*(#P[1-9]\d*)?$/;
 
 /**
- * `sel=<entity>,<year>` for a polity, and `sel=<entity>,<year>,agg` for an aggregate. Entity IDs
- * never contain `,`, `&` or `=` (`ID_PATTERN`), so the value needs no escaping. Null when the key is
- * missing or malformed.
+ * `sel=<id>` for an event or a place: every `#` of a `wd:` ID is written `%23`, so the value cannot end
+ * the URL's own fragment syntax for other tools. `wd:` IDs never hold `%`, so `%23` in one is always a
+ * `#`; any other ID keeps its text as written, because its local part is percent-encoded and its `%XX`
+ * belong to the ID. A literal `#` in a `wd:` ID is read too and written back as `%23`.
+ */
+function itemFromHash(value: string): SelKey | null {
+  if (value.length > MAX_ENTITY_LENGTH) return null;
+  if (value.startsWith('wd:')) {
+    const id = value.replaceAll('%23', '#');
+    return WD_ITEM.test(id) ? { kind: 'item', id } : null;
+  }
+  return ENTITY.test(value) && !value.includes('#') ? { kind: 'item', id: value } : null;
+}
+
+/**
+ * A polity is `sel=<entity>,<year>`, and an aggregate `sel=<entity>,<year>,agg`. Entity IDs never
+ * contain `,`, `&` or `=` (`ID_PATTERN`), so the value needs no escaping. A value with one part is an
+ * event or a place (`itemFromHash`). Null when the key is missing or malformed.
  */
 export function selFromHash(hash: string): SelKey | null {
-  const parts = hashValue(hash, 'sel')?.split(',');
-  if (!parts || parts.length < 2 || parts.length > 3) return null;
+  const value = hashValue(hash, 'sel');
+  if (value === null) return null;
+  const parts = value.split(',');
+  if (parts.length === 1) return itemFromHash(value);
+  if (parts.length > 3) return null;
   const [e, year, flag] = parts;
   if (e.length > MAX_ENTITY_LENGTH || !ENTITY.test(e) || !YEAR.test(year) || (flag !== undefined && flag !== 'agg')) return null;
-  return { e, agg: flag === 'agg', year: Number(year) };
+  return { kind: 'polity', e, agg: flag === 'agg', year: Number(year) };
 }
 
 export function encodeSel(sel: SelKey | null): { sel: string | null } {
   if (!sel) return { sel: null };
+  if (sel.kind === 'item') return { sel: sel.id.replaceAll('#', '%23') };
   return { sel: `${sel.e},${Math.floor(sel.year)}${sel.agg ? ',agg' : ''}` };
 }

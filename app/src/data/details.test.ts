@@ -1,0 +1,93 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { FetchJson } from '@diorama/engine';
+import { shardKey } from '@diorama/schema';
+import { checkShard, createDetailLoader, DetailFormatError } from './details';
+import { standin } from './standins';
+
+/**
+ * #57, design 3.5: the detail loader. The event record is Santa Maria delle Grazie's inception as the
+ * stand-in chunk re-encodes it from the committed fixtures; the shard around it is built here.
+ */
+
+const SMG = 'wd:Q244952#P571';
+const record = (standin('events/long-1000-1500.json') as { records: { id: string }[] }).records.find((r) => r.id === SMG)!;
+const detail = { id: SMG, kind: 'event', record, relationships: [], relatedEvents: [] };
+const shard = (records: unknown[]) => ({ schemaVersion: 1, kind: 'DetailShard', records });
+
+function fake(answers: Record<string, () => unknown>) {
+  const calls: { path: string; reload: boolean }[] = [];
+  const fetchJson: FetchJson = async (path, _signal, options) => {
+    calls.push({ path, reload: options?.reload ?? false });
+    const answer = answers[path];
+    if (!answer) throw new Error(`${path}: HTTP 404`);
+    return answer();
+  };
+  return { fetchJson, calls };
+}
+
+describe('the detail loader', () => {
+  it('loads the shard named by shardKey and returns the record', async () => {
+    expect(shardKey(SMG)).toBe('d6');
+    const { fetchJson, calls } = fake({ 'details/d6.json': () => shard([detail]) });
+    const loader = createDetailLoader(fetchJson);
+    await expect(loader.getDetail(SMG)).resolves.toEqual(detail);
+    expect(calls).toEqual([{ path: 'details/d6.json', reload: false }]);
+  });
+
+  it('returns null for an ID its shard does not hold (unknown ID)', async () => {
+    const { fetchJson } = fake({ 'details/d6.json': () => shard([detail]), [`details/${shardKey('wd:Q244952#P999')}.json`]: () => shard([]) });
+    await expect(createDetailLoader(fetchJson).getDetail('wd:Q244952#P999')).resolves.toBeNull();
+  });
+
+  it('caches a shard: one fetch serves every ID in it', async () => {
+    const { fetchJson, calls } = fake({ 'details/d6.json': () => shard([detail]) });
+    const loader = createDetailLoader(fetchJson);
+    await Promise.all([loader.getDetail(SMG), loader.getDetail(SMG)]);
+    await loader.getDetail(SMG);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('rejects on a 404, a network error and bad JSON, and fetches again on the next call', async () => {
+    let fail: Error | null = new Error('details/d6.json: HTTP 404');
+    const { fetchJson, calls } = fake({
+      'details/d6.json': () => {
+        if (fail) throw fail;
+        return shard([detail]);
+      },
+    });
+    const loader = createDetailLoader(fetchJson);
+    await expect(loader.getDetail(SMG)).rejects.toThrow('HTTP 404');
+    fail = new SyntaxError('Unexpected token < in JSON');
+    await expect(loader.getDetail(SMG)).rejects.toThrow(SyntaxError);
+    fail = null;
+    await expect(loader.getDetail(SMG, { reload: true })).resolves.toEqual(detail);
+    expect(calls.map((c) => c.reload)).toEqual([false, false, true]);
+  });
+
+  it('treats a wrong envelope or an unreadable record as a failed load, never as unknown', async () => {
+    const bad: unknown[] = [
+      null,
+      [],
+      { schemaVersion: 1, kind: 'HistoricalEvent', records: [] },
+      { schemaVersion: 2, kind: 'DetailShard', records: [] },
+      { schemaVersion: 1, kind: 'DetailShard', records: {} },
+      shard([{ ...detail, kind: 'painting' }]),
+      shard([{ ...detail, record: { ...record, id: 'wd:Q1' } }]),
+      shard([{ ...detail, relatedEvents: undefined }]),
+      shard([{ ...detail, record: { ...record, title: 'Santa Maria delle Grazie' } }]),
+      shard([{ ...detail, record: { ...record, interval: { start: '1401' } } }]),
+      shard([{ ...detail, record: { ...record, sources: [{ locator: 'Q244952' }] } }]),
+    ];
+    for (const doc of bad) {
+      expect(() => checkShard(doc, 'd6'), JSON.stringify(doc)?.slice(0, 80)).toThrow(DetailFormatError);
+      const loader = createDetailLoader(fake({ 'details/d6.json': () => doc }).fetchJson);
+      await expect(loader.getDetail(SMG)).rejects.toThrow(DetailFormatError);
+    }
+  });
+
+  it('rejects a value that is not a record ID before any fetch', async () => {
+    const fetchJson = vi.fn<FetchJson>();
+    await expect(createDetailLoader(fetchJson).getDetail('wd:Q1 ')).rejects.toThrow(RangeError);
+    expect(fetchJson).not.toHaveBeenCalled();
+  });
+});
