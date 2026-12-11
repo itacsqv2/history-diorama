@@ -1,4 +1,4 @@
-"""Design 3.5 step 7 for events: from the event stage to `app/public/data/` (issue #53, PRs 1 and 2).
+"""Design 3.5 step 7 for events: from the event stage to `app/public/data/` (issue #53, PRs 1 to 3).
 
 `run` reads the stage's events, places, people and relationships and the Cliopatria rows, keeps a
 relevance-ranked subset of events that fits the events cap (`select`, `budget`), and writes into the
@@ -10,6 +10,7 @@ build's temporary output folder:
 | `events/index.json` | `EventChunkIndex` |
 | `events/density.json` | `DensityHistogram` (`histogram`) |
 | `details/<00..ff>.json` | `DetailShard` (`shards`, `entities`) |
+| `places.pmtiles` | `PlaceTileProperties` features of the published places (`places`) |
 
 The events cap counts `events/**` and `details/**`; `build.py` computes it from the room the total cap
 leaves (`budget.events_cap`). When the files of every staged event are over it,
@@ -20,8 +21,8 @@ not a proof. `run` therefore also builds K − 1 and reports whether it fits (`k
 correct search it never does.
 
 `build.py` then runs `guard` on the whole temporary folder: the B6 byte scan, the event and detail file
-checks and the B6 allowlist, then the total cap. Only then does the folder replace the previous output.
-Places and redirects come in PR 3.
+checks, the places archive and the B6 allowlist, then the caps. Only then does the folder replace the
+previous output. `build.py` writes the redirect map (`redirects`), which reads the snapshot, not the stage.
 """
 
 import json
@@ -29,7 +30,7 @@ from pathlib import Path
 
 from pipeline.events.records import id_key
 
-from . import budget, chunks, entities, guard, report, select, shards
+from . import budget, chunks, entities, guard, places as place_tiles, report, select, shards
 
 
 def read_records(path: Path) -> list[dict]:
@@ -95,6 +96,7 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
                               {"ac": len(protected) - len(floor), "floor": len(floor)},
                               k, k_minus_one_fits, before, budget.events_bytes(files), result)
     pub_places, pub_people, _ = details.published(result.ids)
+    place_report = place_tiles.publish(out, pub_places)
     details_bytes = sum(len(d) for p, d in files.items() if p.startswith(shards.FOLDER + "/"))
     rep.update({
         "descriptionsTrimmed": trim,
@@ -108,5 +110,6 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
         "mixedEntities": ents.mixed,
         "relationOnlyEntities": len(ents.relation_only),
         "relationOnlyEvents": relation_only_events,
+        "placeTiles": place_report,
     })
     return rep

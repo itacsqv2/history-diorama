@@ -76,4 +76,14 @@ def detail_lines(rep: dict) -> list[str]:
         f"  entities: {rep['relationRows']:,} RELATION rows add nothing; {rep['mixedEntities']:,} entities with POLITY "
         f"and RELATION rows use their POLITY rows; relation-only entity: {rep['relationOnlyEntities']:,} without a "
         f"record, removed from {rep['relationOnlyEvents']:,} events",
+        *place_lines(rep),
     ]
+
+
+def place_lines(rep: dict) -> list[str]:
+    """The places-archive part of the summary (#53 PR 3), when the report has it."""
+    if "placeTiles" not in rep:
+        return []
+    p = rep["placeTiles"]
+    return [f"  places.pmtiles: {p['places']:,} places at zoom 11, {p['bytes']:,} B; n not English: {p['notEnglish']:,} "
+            f"({counts(p['byLanguage'])}); with an Italian name: {p['italian']:,}"]

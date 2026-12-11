@@ -9,6 +9,8 @@
   with `count` records and no chunk file is unlisted; histogram buckets are contiguous.
 - **Detail shards** (design 3.5). All 256 shards exist and pass the validator; each detail sits in its
   `shard_key` shard; `relatedEvents` never repeats an ID and cites only listed chunks.
+- **Places archive** (decision B4). `places.pmtiles` exists, has tiles at zoom 11 only and one layer,
+  `places`, of points whose properties pass the tile validator, and holds every published place.
 - **B6 allowlist.** Every person record and every `personIds` entry is in the stage's `people.json`, and
   every relationship `toId` is a published record or an allowed person.
 - **B6 byte scan.** No file holds a barred QID (a human-link value without a linked-humans row) as text.
@@ -21,14 +23,15 @@ import gzip
 import json
 from pathlib import Path
 
+import mapbox_vector_tile
 from pmtiles.reader import MmapSource, Reader, all_tiles
 from pmtiles.tile import Compression
 
 from pipeline.events import labels
 from pipeline.events.stage import QID_TEXT
-from pipeline.schema import shard_key, validate_document
+from pipeline.schema import shard_key, validate_document, validate_place_tile_properties
 
-from . import shards
+from . import places, shards
 from .chunks import DENSITY_PATH, INDEX_PATH
 
 LABEL_FIELDS = ("title", "description", "names")
@@ -136,6 +139,46 @@ def check_details(folder: Path) -> None:
         if unlisted:
             raise GuardError(f"{name}: {unlisted} details cite a chunk that {INDEX_PATH} does not list")
         check_labels([d["record"] for d in doc["records"]], name)
+
+
+# --- Places archive -------------------------------------------------------------------------------
+
+
+def check_places(folder: Path, expected: int | None = None) -> int:
+    """Decodes `places.pmtiles` under `folder` and fails unless every tile is at zoom 11 with one `places` layer
+    of points whose properties pass `validate_place_tile_properties`, and, with `expected`, unless it holds
+    that many distinct places. Returns the number of distinct places. Counts only, never an ID (decision B6)."""
+    path = folder / places.PATH
+    if not path.is_file():
+        raise GuardError(f"{places.PATH} is missing: no place has a published event")
+    if path.stat().st_size == 0:  # tests stub GDAL with empty archives
+        return 0
+    ids, bad, first = set(), 0, None
+    with open(path, "rb") as fh:
+        source = MmapSource(fh)
+        header = Reader(source).header()
+        if (header["min_zoom"], header["max_zoom"]) != (places.ZOOM, places.ZOOM):
+            raise GuardError(f"{places.PATH} spans zoom {header['min_zoom']} to {header['max_zoom']}, not {places.ZOOM} only")
+        for (z, _, _), data in all_tiles(source):
+            if z != places.ZOOM:
+                raise GuardError(f"{places.PATH} holds a tile at zoom {z}, not only {places.ZOOM}")
+            layers = mapbox_vector_tile.decode(decompress(data, header["tile_compression"], f"{places.PATH} tile"))
+            if set(layers) != {places.LAYER}:
+                raise GuardError(f"{places.PATH}: a tile holds the layers {sorted(layers)}, not only {places.LAYER}")
+            for f in layers[places.LAYER]["features"]:
+                errors = validate_place_tile_properties(f["properties"])
+                if f["geometry"]["type"] != "Point":
+                    errors.append({"kind": "schema", "path": "geometry"})
+                if errors:
+                    bad += 1
+                    first = first or errors[0]
+                ids.add(f["properties"].get("id"))
+    if bad:
+        raise GuardError(f"{places.PATH}: {bad} features fail the tile checks, the first {first['kind']} at "
+                         f"'{first['path'] or '/'}'")
+    if expected is not None and len(ids) != expected:
+        raise GuardError(f"{places.PATH} holds {len(ids)} places, not the {expected} published")
+    return len(ids)
 
 
 # --- B6 -------------------------------------------------------------------------------------------

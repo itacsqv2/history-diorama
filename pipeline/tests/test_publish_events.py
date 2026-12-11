@@ -73,6 +73,14 @@ def ids_in(out: Path) -> set[str]:
     return {r["id"] for records in published(out).values() for r in records}
 
 
+def outputs(root: Path) -> dict:
+    """`{path: bytes}` of every file under `root`, but a PMTiles archive as its decoded tiles: GDAL may order
+    features differently between runs (design 3.5, Determinism)."""
+    from pipeline.tests.test_determinism import decoded
+    return {p.relative_to(root).as_posix(): decoded(p) if p.suffix == ".pmtiles" else p.read_bytes()
+            for p in sorted(root.rglob("*")) if p.is_file()}
+
+
 def run_publish(stage_dir: Path, out: Path, **kw) -> dict:
     write_eras(out)
     rep = publish.run(stage_dir, out, **kw)
@@ -178,15 +186,16 @@ def test_the_events_cap_counts_detail_shards():
 
 def test_the_events_cap_is_what_the_total_cap_leaves_and_never_above_35_mb():
     """Lead's decision of 2026-12-11: total 80 MB; events get the total less the other files, the 3 MB app
-    build reserve and the 5 MB places reserve, never more than 35 MB, and the build fails when nothing is left."""
-    assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (80_000_000, 3_000_000, 5_000_000)
-    assert budget.events_cap(52_465_870) == 19_534_130  # the 2026-12-10 snapshot's other files
+    build reserve and the places reserve, never more than 35 MB, and the build fails when nothing is left.
+    PR 3 replaced PR 2's 5 MB places estimate with 1.5 MB, from the measured 886,572 B archive."""
+    assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (80_000_000, 3_000_000, 1_500_000)
+    assert budget.events_cap(52_465_870) == 23_034_130  # the 2026-12-10 snapshot's other files
     assert budget.events_cap(0) == budget.EVENTS_CAP == 35_000_000  # the ceiling
-    assert budget.events_cap(37_000_000) == 35_000_000  # exactly at the ceiling
-    assert budget.events_cap(37_000_001) == 34_999_999
-    assert budget.events_cap(71_999_999) == 1
+    assert budget.events_cap(40_500_000) == 35_000_000  # exactly at the ceiling
+    assert budget.events_cap(40_500_001) == 34_999_999
+    assert budget.events_cap(75_499_999) == 1
     with pytest.raises(budget.BudgetError, match="the 80,000,000 B cap leaves no room for events"):
-        budget.events_cap(72_000_000)
+        budget.events_cap(75_500_000)
 
 
 def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_tiles, monkeypatch):
@@ -201,7 +210,8 @@ def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_t
     monkeypatch.setattr(budget, "TOTAL_CAP", 40_000_000)  # so the room left is under the 35 MB ceiling
     build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data", tmp_path / "stage")
     (cap, other), = seen
-    assert other == budget.other_bytes(tmp_path / "data") > 0  # every file but the events was already written
+    # Every file but the events and the places archive was already written; the stub writes empty archives.
+    assert other == budget.other_bytes(tmp_path / "data") > 0
     assert cap == 40_000_000 - other - budget.APP_BUILD_RESERVE - budget.PLACES_RESERVE < budget.EVENTS_CAP
 
 
@@ -429,8 +439,7 @@ def test_two_publish_runs_are_byte_identical(fixture_stage, tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     run_publish(fixture_stage[0], a, events_cap=1_000_000)
     run_publish(fixture_stage[0], b, events_cap=1_000_000)
-    files = lambda root: {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}  # noqa: E731
-    assert files(a) == files(b)
+    assert outputs(a) == outputs(b) and "places.pmtiles" in outputs(a)
     assert [r["gzBytes"] for r in index_of(a)] == [r["gzBytes"] for r in index_of(b)]
 
 
@@ -504,15 +513,16 @@ def test_the_b6_allowlist_checks_people_and_relationship_targets(tmp_path):
         guard.check_allowlist(tmp_path, {"test:p1"})
 
 
-def write_pmtiles(path: Path, tile: bytes, metadata: dict, compression) -> None:
-    """A one-tile PMTiles archive. The writer gzips the metadata; `compression` is the header's tile code."""
+def write_pmtiles(path: Path, tile: bytes, metadata: dict, compression, zoom: int = 0) -> None:
+    """A one-tile PMTiles archive, its tile at `zoom`/0/0. The writer gzips the metadata; `compression` is the
+    header's tile code."""
     from pmtiles.tile import Compression, TileType, zxy_to_tileid
     from pmtiles.writer import Writer
     data = gzip.compress(tile, mtime=0) if compression == Compression.GZIP else tile
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as f:
         w = Writer(f)
-        w.write_tile(zxy_to_tileid(0, 0, 0), data)
+        w.write_tile(zxy_to_tileid(zoom, 0, 0), data)
         w.finalize({"tile_type": TileType.MVT, "tile_compression": compression, "min_lon_e7": 0, "min_lat_e7": 0,
                     "max_lon_e7": 0, "max_lat_e7": 0, "center_zoom": 0, "center_lon_e7": 0, "center_lat_e7": 0}, metadata)
 
@@ -833,8 +843,7 @@ def test_two_publish_runs_with_details_are_byte_identical_and_canonical(fixture_
     a, b = tmp_path / "a", tmp_path / "b"
     run_details(fixture_stage[0], a, rows=rows, italian=italian)
     run_details(fixture_stage[0], b, rows=list(reversed(rows)), italian=dict(reversed(italian.items())))
-    files = lambda root: {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}  # noqa: E731
-    assert files(a) == files(b)
+    assert outputs(a) == outputs(b)
     for key in shards.SHARD_KEYS:
         data = (a / shards.path_of(key)).read_bytes()
         assert data == (canonical.dumps(json.loads(data)) + "\n").encode("utf-8")

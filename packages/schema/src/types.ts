@@ -13,6 +13,7 @@ export type MediaAsset = FromSchema<typeof S.MediaAssetSchema>;
 export type HistoricalRelationship = FromSchema<typeof S.HistoricalRelationshipSchema>;
 export type EventChunkIndex = FromSchema<typeof S.EventChunkIndexSchema>;
 export type DensityHistogram = FromSchema<typeof S.DensityHistogramSchema>;
+export type Redirect = FromSchema<typeof S.RedirectSchema>;
 export type PlaceTileProperties = FromSchema<typeof S.PlaceTilePropertiesSchema>;
 
 export type DetailKind = (typeof S.DETAIL_KINDS)[number];
@@ -41,6 +42,7 @@ export type RecordOf = {
   EventChunkIndex: EventChunkIndex;
   DensityHistogram: DensityHistogram;
   DetailShard: DetailShard;
+  Redirect: Redirect;
 };
 
 /** A published file: `{ schemaVersion: 1, kind, records }`. */

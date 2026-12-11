@@ -1,0 +1,15 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Redirect",
+    "records": [
+      {
+        "from": "Q244952",
+        "to": "test:place-dated"
+      }
+    ]
+  }
+}

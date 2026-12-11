@@ -15,6 +15,7 @@ from pipeline import build, offline
 from pipeline.events import stage as event_stage
 from pipeline.fetch.sources import FIXTURES, read_fixtures_lock
 from pipeline.polities import era
+from pipeline.publish import places
 
 
 @pytest.fixture(autouse=True)
@@ -65,8 +66,9 @@ def fixture_report(fixture_build) -> dict:
 
 @pytest.fixture
 def stub_tiles(monkeypatch):
-    """Replaces GDAL's tile writing with an empty file, for tests of build plumbing only."""
+    """Replaces GDAL's tile writing, polities and places, with an empty file, for tests of build plumbing only."""
     def write_tiles(path: Path, copies) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"")
     monkeypatch.setattr(era, "write_tiles", write_tiles)
+    monkeypatch.setattr(places, "write_tiles", write_tiles)

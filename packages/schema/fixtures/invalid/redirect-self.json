@@ -1,0 +1,15 @@
+{
+  "expect": [
+    "redirect-self"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Redirect",
+    "records": [
+      {
+        "from": "test:place-dated",
+        "to": "test:place-dated"
+      }
+    ]
+  }
+}
