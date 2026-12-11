@@ -36,9 +36,15 @@ def read_records(path: Path) -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8"))["records"]
 
 
-def read_optional(path: Path) -> list[dict]:
-    """The records of a stage file, or none when the stage has no such file (synthetic test stages)."""
-    return read_records(path) if path.is_file() else []
+def without_entities(events: list[dict], gone: frozenset) -> tuple[list[dict], int]:
+    """The events with the entity IDs in `gone` removed from `entityIds`, and how many events lost one."""
+    out, changed = [], 0
+    for e in events:
+        if any(i in gone for i in e["entityIds"]):
+            e = {**e, "entityIds": [i for i in e["entityIds"] if i not in gone]}
+            changed += 1
+        out.append(e)
+    return out, changed
 
 
 def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | None = None,
@@ -49,14 +55,16 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     staged = read_records(stage / "events.json")
     kept, early = select.split_early(staged)
     guard.check_labels(kept, "events.json")
-    places, people = read_optional(stage / "places.json"), read_optional(stage / "people.json")
+    ents = entities.records(list(rows), italian or {})
+    # A relation-only entity has no record: its events drop it, and its relationships go with it (shards).
+    kept, relation_only_events = without_entities(kept, ents.relation_only)
+    places, people = read_records(stage / "places.json"), read_records(stage / "people.json")
     guard.check_labels(places, "places.json")
     guard.check_labels(people, "people.json")
     protected = select.protected_ids(kept, manifest)
     floor = protected - select.protected_ids(kept)  # floor items that are not AC items
     enc = chunks.Encoded(kept)
-    ents = entities.records(list(rows), italian or {})
-    details = shards.Details(kept, places, people, ents.records, read_optional(stage / "relationships.json"))
+    details = shards.Details(kept, places, people, ents.records, read_records(stage / "relationships.json"))
 
     def publishable(dropped: set[str], trim: bool) -> tuple[chunks.Chunks, dict[str, bytes]]:
         result = chunks.build([e for e in kept if e["id"] not in dropped], protected, enc)
@@ -96,5 +104,9 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
         "published": {"events": len(published), "places": len(pub_places), "people": len(pub_people),
                       "entities": len(ents.records)},
         "unresolvedEntityNames": ents.unresolved,
+        "relationRows": ents.relation_rows,
+        "mixedEntities": ents.mixed,
+        "relationOnlyEntities": len(ents.relation_only),
+        "relationOnlyEvents": relation_only_events,
     })
     return rep

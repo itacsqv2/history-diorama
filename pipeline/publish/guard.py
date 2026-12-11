@@ -53,10 +53,13 @@ def label_problem(texts: dict) -> str | None:
 
 
 def check_labels(records: list[dict], where: str) -> None:
-    for r in records:
-        for name in LABEL_FIELDS:
-            if isinstance(r.get(name), dict) and (problem := label_problem(r[name])):
-                raise GuardError(f"{where}: {r['id']} {name} breaks the label cut: {problem}")
+    """Fails when a record breaks the label cut. The message gives the count, the field and the first problem,
+    never an ID: the records may hold people (decision B6)."""
+    problems = [(name, problem) for r in records for name in LABEL_FIELDS
+                if isinstance(r.get(name), dict) and (problem := label_problem(r[name]))]
+    if problems:
+        name, problem = problems[0]
+        raise GuardError(f"{where}: {len(problems)} label maps break the label cut, the first a {name}: {problem}")
 
 
 # --- Event files ----------------------------------------------------------------------------------
@@ -117,20 +120,21 @@ def check_details(folder: Path) -> None:
         raise GuardError(f"{shards.FOLDER}/ lacks {len(expected - found)} of the 256 shards and holds "
                          f"{len(found - expected)} other files: {sorted((expected - found) | (found - expected))[:3]}")
     keys = {r["key"] for r in read_json(folder, INDEX_PATH)["records"]}
-    for key in shards.SHARD_KEYS:
+    for key in shards.SHARD_KEYS:  # counts and file names only, never an ID (decision B6)
         name = shards.path_of(key)
         doc = read_json(folder, name)
         errors = validate_document(doc)
         if errors:
-            raise GuardError(f"{name} is invalid: {errors[:3]}")
-        for d in doc["records"]:
-            if shard_key(d["id"]) != key:
-                raise GuardError(f"{name}: {d['id']} belongs in {shards.path_of(shard_key(d['id']))}")
-            related = [r["id"] for r in d["relatedEvents"]]
-            if len(set(related)) != len(related):
-                raise GuardError(f"{name}: the relatedEvents of {d['id']} repeat an ID")
-            if any(c not in keys for r in d["relatedEvents"] for c in r["chunks"]):
-                raise GuardError(f"{name}: {d['id']} cites a chunk that {INDEX_PATH} does not list")
+            raise GuardError(f"{name} is invalid: {len(errors)} errors, the first {errors[0]['kind']} at {errors[0]['path']}")
+        misplaced = sum(shard_key(d["id"]) != key for d in doc["records"])
+        if misplaced:
+            raise GuardError(f"{name} holds {misplaced} details that belong in another shard")
+        repeated = sum(len({r["id"] for r in d["relatedEvents"]}) != len(d["relatedEvents"]) for d in doc["records"])
+        if repeated:
+            raise GuardError(f"{name}: the relatedEvents of {repeated} details repeat an ID")
+        unlisted = sum(any(c not in keys for r in d["relatedEvents"] for c in r["chunks"]) for d in doc["records"])
+        if unlisted:
+            raise GuardError(f"{name}: {unlisted} details cite a chunk that {INDEX_PATH} does not list")
         check_labels([d["record"] for d in doc["records"]], name)
 
 

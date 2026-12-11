@@ -101,11 +101,11 @@ def clean_leftovers(out: Path, raw_root: Path | None = None) -> None:
 
 def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int | None = None) -> None:
     """The checks on the temporary output before it replaces the previous one (#53): the B6 byte scan
-    first, then the event and detail files, the B6 allowlist against the stage's people, and the size caps."""
+    first, then the event files, the B6 allowlist against the stage's people, the detail files, and the size caps."""
     guard.scan_barred(tmp, barred)
     guard.check_events(tmp)
-    guard.check_details(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
+    guard.check_details(tmp)
     budget.check(tmp, events_cap)
 
 

@@ -11,8 +11,8 @@ years, sources) take 52,465,870 B, so the events part gets 19,534,130 B.
 
 from pathlib import Path
 
-# Vercel Hobby caps one CLI deploy upload at 100 MB in total; owner to confirm, 2026-12-11.
-# 80 MB of data leaves room for the app build under that upload limit.
+# 80 MB holds the data and the app build; the rest is a safety margin under Vercel's 100 MB CLI upload
+# limit (assumed; owner to confirm), 2026-12-11.
 TOTAL_CAP = 80_000_000
 EVENTS_CAP = 35_000_000  # the ceiling of the events part, whatever room the total leaves
 APP_BUILD_RESERVE = 3_000_000  # the app build next to the data in the same upload (about 3 MB today)
