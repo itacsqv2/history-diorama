@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, type Ref } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, type Ref } from 'react';
 import { DOMAINS, REGIONS, type DetailRecordOf, type DetailShard, type SourceRef } from '@diorama/schema';
 import { creditEntries, type CreditEntry } from '../../credits/entries';
 import type { LookupOut } from '../../data/protocol';
@@ -129,20 +129,30 @@ function Where({ record }: { record: EventRecord }) {
 /**
  * The related events as buttons (#57 PR 2), under their heading. A button selects that event as a panel
  * selection, so focus moves to its title (#78). Retry keeps focus in this block, which stays while its
- * content changes. An empty answer shows nothing, heading included.
+ * content changes. An empty answer shows nothing, heading included; if focus was in the block then, it
+ * moves to the event title (`onGone`), never to the page.
  */
-function Related({ related }: { related: DetailShard['relatedEvents'] }) {
+function Related({ related, onGone }: { related: DetailShard['relatedEvents']; onGone: () => void }) {
   const { lang, t } = useI18n();
   const { link } = useItemStore();
   const box = useRef<HTMLDivElement>(null);
+  // Chrome fires no blur when a focused element is removed, so this stays true when the block goes.
+  const inside = useRef(false);
   const items = useMemo(() => uniqueRelated(related), [related]);
   const { events, retry } = useRelated(items, lang);
-  if (items.length === 0 || events?.length === 0) return null;
+  const empty = items.length === 0 || events?.length === 0;
+  useEffect(() => {
+    if (!empty || !inside.current) return;
+    inside.current = false;
+    onGone();
+  }, [empty, onGone]);
+  if (empty) return null;
   return (
     <>
       <h4 className="event-sources-heading">{t('event.related')}</h4>
       <RelatedItems
         ref={box}
+        onFocusInside={(isInside) => (inside.current = isInside)}
         events={events}
         onSelect={(id) => link(id, 'panel')}
         onRetry={() => {
@@ -158,15 +168,26 @@ function Related({ related }: { related: DetailShard['relatedEvents'] }) {
  * The related-event block: loading (`events` undefined), failed with Retry (null), or the buttons. Apart
  * from its lookup, for tests.
  */
-export function RelatedItems({ events, onSelect, onRetry, ref }: {
+export function RelatedItems({ events, onSelect, onRetry, onFocusInside, ref }: {
   events: readonly LookupOut[] | null | undefined;
   onSelect: (id: string) => void;
   onRetry: () => void;
+  /** True when focus enters the block, false when it leaves for somewhere outside. */
+  onFocusInside?: (inside: boolean) => void;
   ref?: Ref<HTMLDivElement>;
 }) {
   const { lang, t } = useI18n();
   return (
-    <div className="event-related" ref={ref} tabIndex={-1} data-testid="event-related">
+    <div
+      className="event-related"
+      ref={ref}
+      tabIndex={-1}
+      data-testid="event-related"
+      onFocus={() => onFocusInside?.(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onFocusInside?.(false);
+      }}
+    >
       {events === undefined ? (
         <p data-testid="event-related-loading">{t('event.related.loading')}</p>
       ) : events === null ? (
@@ -192,7 +213,7 @@ export function RelatedItems({ events, onSelect, onRetry, ref }: {
   );
 }
 
-function EventFacts({ record, related }: { record: EventRecord; related: DetailShard['relatedEvents'] }) {
+function EventFacts({ record, related, focusTitle }: { record: EventRecord; related: DetailShard['relatedEvents']; focusTitle: () => void }) {
   const { lang, t } = useI18n();
   const when = eventWhen(record, lang, t);
   const calendarKey = record.calendarNote === undefined ? undefined : CALENDAR_KEYS[record.calendarNote];
@@ -236,7 +257,7 @@ function EventFacts({ record, related }: { record: EventRecord; related: DetailS
           {verificationKey ? t(verificationKey) : <span lang="en">{record.verification}</span>}
         </dd>
       </dl>
-      <Related key={record.id} related={related} />
+      <Related key={record.id} related={related} onGone={focusTitle} />
       <h4 className="event-sources-heading">{t('event.sources')}</h4>
       <Sources cites={record.sources} />
     </>
@@ -263,6 +284,7 @@ export function EventDetails() {
   useEffect(() => {
     if (focusRequest > 0) heading.current?.focus();
   }, [focusRequest]);
+  const focusTitle = useCallback(() => heading.current?.focus(), []);
 
   const noted = failed !== null || unresolved !== null;
   useEffect(() => {
@@ -311,7 +333,7 @@ export function EventDetails() {
           {record && (
             <>
               <SourceText as="p" className="event-description" testId="event-description" text={record.description} />
-              <EventFacts record={record} related={selected.detail.relatedEvents} />
+              <EventFacts record={record} related={selected.detail.relatedEvents} focusTitle={focusTitle} />
             </>
           )}
           <button type="button" className="polity-clear" onClick={clearAndReturn} data-testid="event-clear">
