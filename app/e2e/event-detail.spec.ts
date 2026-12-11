@@ -340,14 +340,21 @@ test('a failed lookup shows "could not be loaded" with Retry, and Retry recovers
   const real = await realDetail(page, MARIGNANO);
   const chunks = new Set(real.relatedEvents.flatMap((r) => r.chunks));
   let failing = true;
-  const afterRelease: (string | null)[] = [];
-  await context.route('**/data/events/*.json', async (route) => {
-    const key = chunkKey(route.request().url());
-    if (!chunks.has(key)) return route.fallback();
-    if (failing) return route.fulfill({ status: 500, body: 'boom' });
-    afterRelease.push(await route.request().headerValue('cache-control'));
-    return route.fallback();
+  // Playwright does not report the cache-control header Chromium adds to a worker's `cache: 'reload'`
+  // fetch, so the page's lookup messages are read instead; fetchJson.test.ts proves reload → cache: 'reload'.
+  await page.addInitScript(() => {
+    const sent: unknown[] = [];
+    (window as unknown as { __lookups: unknown[] }).__lookups = sent;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
+      if ((message as { type?: string })?.type === 'lookup') sent.push(message);
+      return (post as (...a: unknown[]) => void).call(this, message, ...rest);
+    } as typeof post;
   });
+  const lookups = () => page.evaluate(() => (window as unknown as { __lookups: { reload: boolean; items: { id: string }[] }[] }).__lookups);
+  await context.route('**/data/events/*.json', (route) =>
+    failing && chunks.has(chunkKey(route.request().url())) ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback(),
+  );
   await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
   await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
   await expect(page.getByTestId('event-related-failed')).toHaveText(en['event.related.failed'], { timeout: RELATED_TIMEOUT });
@@ -357,8 +364,8 @@ test('a failed lookup shows "could not be loaded" with Retry, and Retry recovers
   await expect(page.getByTestId('event-related-button')).toHaveCount(real.relatedEvents.length, { timeout: RELATED_TIMEOUT });
   await expect(page.getByTestId('event-related')).toBeFocused(); // Retry went; focus stayed in the block
   await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
-  // Retry reloads past the HTTP cache: fetch's `cache: 'reload'` sends `cache-control: no-cache`.
-  expect(afterRelease).toContain('no-cache');
+  // The first lookup reads the HTTP cache; Retry asks the worker to reload past it.
+  expect((await lookups()).map((m) => m.reload)).toEqual([false, true]);
 });
 
 /** The chunk key of an `events/<key>.json` URL. */
