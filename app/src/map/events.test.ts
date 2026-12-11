@@ -15,6 +15,8 @@ import {
   eventSource,
   haloRadius,
   HORIZON_DEG,
+  ITEM_LAYER,
+  ITEM_SOURCE,
   markerFeatures,
   readCamera,
   type EventMap,
@@ -328,6 +330,36 @@ describe('EventLayer (#56): the source, the layers and the queries', () => {
     h.moves.length = 0;
     h.fire('styledata');
     expect(h.moves).toEqual([]);
+  });
+
+  it("keeps the selected event's ring above the dots, whichever was added first and after an archive lands on top (#57)", () => {
+    // The ring layer first, as when the ring's hook runs before the engine starts.
+    const fake = fakeMap();
+    fake.map.addLayer({ id: ITEM_LAYER, type: 'circle', source: ITEM_SOURCE });
+    const layer = new EventLayer(fake.map, { query: () => 1, workerFailed: false }, () => ({ t: 1500, span: 200, lang: 'en' }), {
+      throttle: () => ({ push: () => {}, cancel: () => {} }),
+      frame: () => () => {},
+    });
+    expect(fake.layers.slice(-3)).toEqual([EVENT_LAYERS.halo, EVENT_LAYERS.dot, ITEM_LAYER]);
+    fake.moves.length = 0;
+    fake.fire('styledata');
+    expect(fake.moves).toEqual([]);
+    // The crossing adds the first archive's labels on top (no archive shown yet): the tail is restored.
+    fake.map.addLayer({ id: 'polity-label@1500', type: 'symbol', source: 'polity-labels@1500' });
+    fake.shownLabels.push('polity-label@1500');
+    fake.fire('styledata');
+    expect(fake.layers.slice(-3)).toEqual([EVENT_LAYERS.halo, EVENT_LAYERS.dot, ITEM_LAYER]);
+    expect(fake.layers.indexOf(EVENT_LAYERS.label)).toBe(fake.layers.indexOf('polity-label@1500') - 1);
+    // An era swap moves the outgoing labels under the incoming ones: the ring stays last.
+    fake.map.addLayer({ id: 'polity-label@1000', type: 'symbol', source: 'polity-labels@1000' });
+    fake.map.moveLayer('polity-label@1000', 'polity-label@1500');
+    fake.fire('styledata');
+    expect(fake.layers.at(-1)).toBe(ITEM_LAYER);
+    fake.moves.length = 0;
+    fake.fire('styledata');
+    expect(fake.moves).toEqual([]);
+    layer.dispose();
+    expect(fake.layers).toContain(ITEM_LAYER); // the ring is not the event layer's to remove
   });
 
   it('removes its layers and source, and stops listening, on dispose', () => {

@@ -10,7 +10,7 @@ import { borderNotice } from './failures';
 import { MapControls } from './MapControls';
 import { projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { usePolities } from './usePolities';
-import { usePolitySelection } from './selection';
+import { useItemRing, usePolitySelection } from './selection';
 
 export interface MapViewProps {
   /** The timeline date (astronomical decimal year). */
@@ -30,7 +30,8 @@ export interface MapViewProps {
  * `crossing.ts`) and reports borders that failed to load, which the notice tells the reader about with
  * Retry (#12, `failures.ts`); `usePolitySelection` selects a polity and outlines it (#13, `selection.ts`).
  * `useCameraUrl` keeps the centre and zoom in the URL (#15); the map opens on the link's view.
- * `useEvents` starts the event engine worker once the map has loaded and draws its markers (#56, `events.ts`).
+ * `useEvents` starts the event engine worker once the map has loaded and draws its markers (#56, `events.ts`);
+ * a click, a tap or Enter on a marker opens its event, and `useItemRing` rings it (#57, `items.ts`).
  */
 export default function MapView({ t, span, lang, title, projection, onProjection }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -47,6 +48,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const borders = usePolities(map, t, span, lang, afterSwapRef);
   usePolitySelection(map, t, borders.target, afterSwapRef);
   useEvents(map as EventMap | null, t, span, lang);
+  useItemRing(map);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);
