@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import type { DetailLoader } from './details';
-import { redirects, resolveItemId, restoreItem } from './restore';
+import { loadRedirects } from './redirects';
+import { resolveItemId, restoreItem } from './restore';
+
+// The app's loader, `loadRedirects`, would fetch `/data/redirects.json`; here it answers the empty map.
+vi.mock('./redirects', () => ({ loadRedirects: vi.fn(async () => ({})) }));
 
 /** #57, AC-12, AC-21: restoring a link's `sel=<id>` through the redirect map and the detail shard. */
 
@@ -51,6 +55,28 @@ describe('restoreItem', () => {
     await expect(restoreItem('test:person', {}, { loader: l })).resolves.toEqual({ kind: 'unknown' });
   });
 
+  it("opens a merged item at its target, with the fixture build's pair (#69, #57 PR 4)", async () => {
+    // wd:Q25487388 was merged into wd:Q273348, the Italian Wars (AC-23), in the recorded reply.
+    const l = loader({ 'wd:Q273348': detail('wd:Q273348', 'event') });
+    const found = await restoreItem('wd:Q25487388', {}, { loader: l, redirectMap: async () => ({ 'wd:Q25487388': 'wd:Q273348' }) });
+    expect(found).toMatchObject({ kind: 'event', id: 'wd:Q273348' });
+    expect(l.asked).toEqual(['wd:Q273348']);
+  });
+
+  it("loads the app's redirect map when no other is given (#69)", async () => {
+    vi.mocked(loadRedirects).mockResolvedValueOnce({ 'wd:Q25487388': 'wd:Q273348' });
+    const l = loader({ 'wd:Q273348': detail('wd:Q273348', 'event') });
+    await expect(restoreItem('wd:Q25487388', {}, { loader: l })).resolves.toMatchObject({ kind: 'event', id: 'wd:Q273348' });
+    expect(loadRedirects).toHaveBeenCalled();
+  });
+
+  it('keeps the property suffix of a merged property event (Q3)', async () => {
+    const l = loader({ 'wd:Q273348#P571': detail('wd:Q273348#P571', 'event') });
+    const found = await restoreItem('wd:Q25487388#P571', {}, { loader: l, redirectMap: async () => ({ 'wd:Q25487388': 'wd:Q273348' }) });
+    expect(found).toMatchObject({ kind: 'event', id: 'wd:Q273348#P571' });
+    expect(l.asked).toEqual(['wd:Q273348#P571']);
+  });
+
   it('follows the redirect map, then loads the target', async () => {
     const l = loader({ 'wd:Q244952#P571': detail('wd:Q244952#P571', 'event') });
     const found = await restoreItem('wd:Q1001#P571', {}, { loader: l, redirectMap: async () => ({ 'wd:Q1001': 'wd:Q244952' }) });
@@ -82,9 +108,5 @@ describe('restoreItem', () => {
     await expect(restoreItem('wd:Q244952#P571', {}, { loader: l, redirectMap: broken })).resolves.toMatchObject({ kind: 'event' });
     await expect(restoreItem('wd:Q1001#P571', {}, { loader: l, redirectMap: broken })).rejects.toThrow('redirect map');
     warn.mockRestore();
-  });
-
-  it('uses an empty redirect map until #69 builds its loader', async () => {
-    await expect(redirects()).resolves.toEqual({});
   });
 });

@@ -102,6 +102,85 @@ for (const lang of ['en', 'it'] as const) {
   });
 }
 
+// #69: a link with a merged polity ID. The fixture build's redirects.json holds the recorded pair
+// wd:Q19701754 -> wd:Q12560, the Ottoman Empire, whose fixture rows run from 1395 to 1601.
+const MERGED_POLITY = 'wd:Q19701754';
+const OTTOMAN = 'wd:Q12560';
+const REDIRECTS_URL = '**/data/redirects.json';
+
+for (const lang of ['en', 'it'] as const) {
+  test(`a link with a merged polity ID selects its target and rewrites sel (#69, ${lang})`, async ({ page }, info) => {
+    const errors = pageErrors(page);
+    await page.goto(`/#t=1500&c=32,40&z=4&lang=${lang}&sel=${MERGED_POLITY},1500`);
+    await mapIdle(page);
+    await politiesAt(page, 1500);
+    await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText(lang === 'it' ? 'Impero ottomano' : 'Ottoman Empire');
+    await expect(page.getByTestId('polity-unresolved')).toHaveCount(0);
+    await page.waitForTimeout(SETTLE_MS);
+    expect(key(await hashOf(page), 'sel')).toBe(`${OTTOMAN},1500`);
+    await shot(page, info, `url-merged-polity-${lang}`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a merged polity ID at a date where its target has no row is dropped with the notice (#69)', async ({ page }, info) => {
+  await page.goto(`/#t=1700&lang=en&sel=${MERGED_POLITY},1700`);
+  await mapIdle(page);
+  await politiesAt(page, 1700);
+  const note = page.getByTestId('polity-gone');
+  await expect(note).toContainText('Ottoman Empire');
+  await expect(note).toContainText('1700');
+  await expect(page.getByTestId('polity-name')).toHaveCount(0);
+  await page.waitForTimeout(SETTLE_MS);
+  expect(key(await hashOf(page), 'sel')).toBeNull();
+  await shot(page, info, 'url-merged-polity-gone');
+});
+
+test('a redirect cycle drops a polity link with the notice (#69)', async ({ page }, info) => {
+  // A route-served map: the merged ID and a reserved `test:` ID point at each other.
+  const records = [{ from: MERGED_POLITY, to: 'test:cycle-a' }, { from: 'test:cycle-a', to: MERGED_POLITY }];
+  await page.route(REDIRECTS_URL, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ schemaVersion: 1, kind: 'Redirect', records }) }),
+  );
+  await page.goto(`/#t=1500&lang=en&sel=${MERGED_POLITY},1500`);
+  await mapIdle(page);
+  await politiesAt(page, 1500);
+  await expect(page.getByTestId('polity-unresolved')).toHaveText(en['polity.unresolved'].replace('{id}', MERGED_POLITY));
+  await page.waitForTimeout(SETTLE_MS);
+  expect(key(await hashOf(page), 'sel')).toBeNull();
+  await shot(page, info, 'url-merged-polity-cycle');
+});
+
+test('a failed redirect map tries a polity link as written: no Retry, the notice and a warning (#69 Q5)', async ({ page }, info) => {
+  const warnings: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'warning') warnings.push(m.text());
+  });
+  await page.route(REDIRECTS_URL, (route) => route.fulfill({ status: 500, body: 'boom' }));
+  await page.goto(`/#t=1500&lang=en&sel=${MERGED_POLITY},1500`);
+  await mapIdle(page);
+  await politiesAt(page, 1500);
+  await expect(page.getByTestId('polity-unresolved')).toHaveText(en['polity.unresolved'].replace('{id}', MERGED_POLITY));
+  await expect(page.getByTestId('panel').getByRole('button', { name: en['event.retry'] })).toHaveCount(0);
+  expect(warnings.some((w) => w.includes('redirect map could not be loaded'))).toBe(true);
+
+  // An ID that needs no redirect still opens when the map fails.
+  await page.evaluate((id) => (window.location.hash = `#t=1500&lang=en&sel=${id},1500`), OTTOMAN);
+  await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText('Ottoman Empire');
+  await shot(page, info, 'url-merged-polity-failed');
+});
+
+test('a link without sel never requests redirects.json (#69)', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto('/#t=1500&c=10.25,45.25&z=5.6&lang=en');
+  await mapIdle(page);
+  await politiesAt(page, 1500);
+  await page.waitForTimeout(SETTLE_MS);
+  expect(asked.some((p) => p.startsWith('/data/polities/'))).toBe(true); // the tracking sees data requests
+  expect(asked).not.toContain('/data/redirects.json');
+});
+
 test('panning and zooming the map never change the date, window or resolution (AC-1, INV-1)', async ({ page }, info) => {
   await page.goto('/#t=1500&s=200&lang=en');
   await mapIdle(page);
