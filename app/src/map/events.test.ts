@@ -18,6 +18,7 @@ import {
   markerFeatures,
   readCamera,
   type EventMap,
+  type SourceEvent,
 } from './events';
 import { coveredByLabelFont, LABEL_FONT_FACES } from './fonts';
 import { baseStyle, EVENT_LABEL_FONT, LABEL_FONT } from './style';
@@ -174,7 +175,7 @@ function fakeMap(
   /** Polity label layers drawn at opacity 1 (the shown archive). */
   const shownLabels: string[] = [];
   const sources = new Map<string, { data: unknown[] }>();
-  const listeners = new Map<string, Set<(event?: { sourceId?: string }) => void>>();
+  const listeners = new Map<string, Set<(event?: SourceEvent) => void>>();
   /** Whether the event source has no load in flight, as `map.isSourceLoaded` reports it. */
   const source = { loaded: true };
   const onceIdle: (() => void)[] = [];
@@ -208,7 +209,7 @@ function fakeMap(
     getCanvas: () => ({ clientWidth: 800, clientHeight: 600 }),
     isSourceLoaded: (id) => sources.has(id) && source.loaded,
   };
-  const fire = (type: string, event?: { sourceId?: string }) => listeners.get(type)?.forEach((fn) => fn(event));
+  const fire = (type: string, event?: SourceEvent) => listeners.get(type)?.forEach((fn) => fn(event));
   const draws = () => sources.get(EVENT_SOURCE)?.data ?? [];
   return { map, layers, moves, fire, draws, listeners, shownLabels, source, sources };
 }
@@ -401,21 +402,62 @@ describe('EventLayer (#56): one tile reload at a time, the newest reply wins (Ma
     expect(h.layer.waiting).toBe(false);
   });
 
+  it('never draws on a metadata event, which comes before the tiles start to reload; a following content or tile event draws', () => {
+    const h = harness();
+    h.layer.apply(reply(1, partial));
+    h.source.loaded = false;
+    h.layer.apply(reply(1, more));
+    // The previous update's metadata event: MapLibre reports the source loaded until its content event.
+    h.source.loaded = true;
+    h.fire('sourcedata', { sourceId: EVENT_SOURCE, sourceDataType: 'metadata' });
+    expect(h.draws()).toHaveLength(1);
+    expect(h.layer.waiting).toBe(true);
+    h.fire('sourcedata', { sourceId: EVENT_SOURCE, sourceDataType: 'content' });
+    expect(h.draws().map(ids)).toEqual([[SPAIN], [SPAIN, ST_JOHNS]]);
+    // The same with a tile event, which carries no sourceDataType.
+    h.source.loaded = false;
+    h.layer.apply(reply(2, settledMarkers));
+    h.source.loaded = true;
+    h.fire('sourcedata', { sourceId: EVENT_SOURCE, sourceDataType: 'metadata' });
+    expect(h.draws()).toHaveLength(2);
+    h.fire('sourcedata', { sourceId: EVENT_SOURCE });
+    expect(h.draws().map(ids).at(-1)).toEqual([SPAIN, ST_JOHNS, EN_ONLY]);
+  });
+
+  it('draws when the last reloading tile is aborted (it left the view), on the event source\'s abort event only', () => {
+    const h = harness();
+    h.layer.apply(reply(1, partial));
+    h.source.loaded = false;
+    h.layer.apply(reply(1, more));
+    h.source.loaded = true;
+    h.fire('sourcedataabort', { sourceId: 'polities' });
+    expect(h.layer.waiting).toBe(true);
+    h.fire('sourcedataabort', { sourceId: EVENT_SOURCE });
+    expect(h.draws().map(ids)).toEqual([[SPAIN], [SPAIN, ST_JOHNS]]);
+    expect(h.layer.waiting).toBe(false);
+  });
+
   it('clears the waiting reply when the source is removed (a style change)', () => {
     const h = harness();
     h.source.loaded = false;
     h.layer.apply(reply(1, partial));
     h.sources.delete(EVENT_SOURCE);
-    h.fire('sourcedata', { sourceId: 'polities' });
+    h.flushWaits();
     expect(h.layer.waiting).toBe(false);
     expect(h.armed()).toEqual([]);
     expect(h.draws()).toEqual([]);
   });
 
-  it('ends the wait on an error of the event source and draws the newest reply; another source\'s error changes nothing', () => {
+  it('on an error of the event source, draws only if the source now reports loaded (an errored tile counts as done)', () => {
     const h = harness();
     h.source.loaded = false;
     h.layer.apply(reply(1, partial));
+    // Still loading: the error does not force a draw, and the timer stays armed.
+    h.fire('error', { sourceId: EVENT_SOURCE });
+    expect(h.layer.waiting).toBe(true);
+    expect(h.armed().map((w) => w.ms)).toEqual([DRAW_WAIT_MS]);
+    // The errored tile was the last one: another source's error changes nothing, the event source's draws.
+    h.source.loaded = true;
     h.fire('error', { sourceId: 'polities' });
     expect(h.layer.waiting).toBe(true);
     h.fire('error', { sourceId: EVENT_SOURCE });
