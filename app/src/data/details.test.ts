@@ -64,7 +64,7 @@ describe('the detail loader', () => {
     expect(calls.map((c) => c.reload)).toEqual([false, false, true]);
   });
 
-  it('treats a wrong envelope or an unreadable record as a failed load, never as unknown', async () => {
+  it('treats a wrong envelope or a record the panel cannot read as a failed load, never as unknown or a throw in render', async () => {
     const bad: unknown[] = [
       null,
       [],
@@ -77,12 +77,26 @@ describe('the detail loader', () => {
       shard([{ ...detail, record: { ...record, title: 'Santa Maria delle Grazie' } }]),
       shard([{ ...detail, record: { ...record, interval: { start: '1401' } } }]),
       shard([{ ...detail, record: { ...record, sources: [{ locator: 'Q244952' }] } }]),
+      shard([{ ...detail, record: { ...record, sources: [{ sourceId: 'src:wikidata', locator: 244952 }] } }]),
+      shard([{ ...detail, record: { ...record, title: { en: ['Santa Maria delle Grazie'] } } }]),
+      shard([{ ...detail, record: { ...record, description: { en: 7 } } }]),
+      shard([{ ...detail, record: { ...record, geometry: { coordinates: [9.17, 45.47] } } }]),
+      shard([{ ...detail, record: { ...record, geometry: { type: 'Point', coordinates: [9.17] } } }]),
+      shard([{ ...detail, record: { ...record, geometry: { type: 'Point', coordinates: [9.17, '45.47'] } } }]),
+      shard([{ ...detail, record: { ...record, geometry: { type: 'Point', coordinates: [9.17, Number.NaN] } } }]),
+      shard([{ id: 'wd:Q244952', kind: 'place', record: { id: 'wd:Q244952' }, relationships: [], relatedEvents: [] }]),
+      shard([{ id: 'wd:Q244952', kind: 'place', record: { id: 'wd:Q244952', names: { en: null } }, relationships: [], relatedEvents: [] }]),
     ];
     for (const doc of bad) {
       expect(() => checkShard(doc, 'd6'), JSON.stringify(doc)?.slice(0, 80)).toThrow(DetailFormatError);
       const loader = createDetailLoader(fake({ 'details/d6.json': () => doc }).fetchJson);
       await expect(loader.getDetail(SMG)).rejects.toThrow(DetailFormatError);
     }
+  });
+
+  it('accepts an Area geometry, which the panel shows without a point', async () => {
+    const area = shard([{ ...detail, record: { ...record, geometry: { type: 'Area', ref: 'wd:Q153529' } } }]);
+    expect(checkShard(area, 'd6')).toHaveLength(1);
   });
 
   it('rejects a value that is not a record ID before any fetch', async () => {

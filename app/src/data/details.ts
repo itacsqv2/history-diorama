@@ -17,19 +17,34 @@ export class DetailFormatError extends Error {}
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+const isLangMap = (v: unknown): boolean => isObject(v) && Object.values(v).every((t) => typeof t === 'string');
+
+/** A point with two finite coordinates, or another geometry with a string `type` (an `Area`). */
+function readableGeometry(g: unknown): boolean {
+  if (!isObject(g) || typeof g.type !== 'string') return false;
+  if (g.type !== 'Point') return true;
+  return Array.isArray(g.coordinates) && g.coordinates.length === 2 && g.coordinates.every(isNumber);
+}
+
 /** The fields of an event record the panel reads; true when they have the shape it expects. */
 function readableEvent(r: Record<string, unknown>): boolean {
   const interval = r.interval;
   return (
-    isObject(r.title) &&
-    (r.description === undefined || isObject(r.description)) &&
+    isLangMap(r.title) &&
+    (r.description === undefined || isLangMap(r.description)) &&
     isObject(interval) && isNumber(interval.start) && (interval.end === undefined || isNumber(interval.end)) &&
     isNumber(r.precisionYears) && r.precisionYears > 0 &&
-    isObject(r.geometry) &&
+    (r.uncertainty === undefined || isNumber(r.uncertainty)) &&
+    (r.calendarNote === undefined || typeof r.calendarNote === 'string') &&
+    readableGeometry(r.geometry) &&
     typeof r.domain === 'string' && typeof r.region === 'string' && typeof r.verification === 'string' &&
-    Array.isArray(r.sources) && r.sources.every((s) => isObject(s) && typeof s.sourceId === 'string')
+    Array.isArray(r.sources) &&
+    r.sources.every((s) => isObject(s) && typeof s.sourceId === 'string' && (s.locator === undefined || typeof s.locator === 'string'))
   );
 }
+
+/** A place's names, the only field the panel reads of it until the place view (#58). */
+const readablePlace = (r: Record<string, unknown>): boolean => isLangMap(r.names);
 
 /** Throws `DetailFormatError` unless `doc` is a `DetailShard` envelope whose records the panel can read. */
 export function checkShard(doc: unknown, key: string): DetailShard[] {
@@ -41,7 +56,8 @@ export function checkShard(doc: unknown, key: string): DetailShard[] {
       isObject(d) && typeof d.id === 'string' && DETAIL_KINDS.includes(d.kind as DetailShard['kind']) &&
       isObject(d.record) && d.record.id === d.id &&
       Array.isArray(d.relationships) && Array.isArray(d.relatedEvents) &&
-      (d.kind !== 'event' || readableEvent(d.record));
+      (d.kind !== 'event' || readableEvent(d.record)) &&
+      (d.kind !== 'place' || readablePlace(d.record));
     if (!ok) throw new DetailFormatError(`details/${key}.json: record ${i} does not have the shape the panel reads`);
   });
   return doc.records as DetailShard[];

@@ -1,5 +1,6 @@
 import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { DetailShard } from '@diorama/schema';
+import type { Restored } from '../../data/restore';
 import type { LangMap } from '../SourceText';
 
 /**
@@ -10,7 +11,7 @@ import type { LangMap } from '../SourceText';
  * `unresolved`, shown as a note.
  *
  * The loader and the redirect rule live in `data/restore.ts`, loaded with `import()` on the first
- * selection, so `@diorama/schema` stays out of the initial JS (design 3.9).
+ * selection (`createItemRunner`), so `@diorama/schema` stays out of the initial JS (design 3.9).
  */
 
 /** How a selection was made. A keyboard or panel selection moves focus to the title (#78). */
@@ -123,31 +124,37 @@ export interface ItemCallbacks {
   onSelect: () => void;
   /** The ID is a polity entity (Q2): the shell hands it to the polity store as a link. */
   onEntity: (id: string) => void;
+  /** A new event or place is requested: the shell clears the polity in the same batch. */
+  onRequest: () => void;
 }
 
-const importRestore = () => import('../../data/restore');
+/** What `restoreItem` in `data/restore.ts` answers, kept here as a type so the store does not import it. */
+type Restore = (id: string, options: { reload?: boolean }) => Promise<Restored>;
+
+const restoreLazily: Restore = (id, options) => import('../../data/restore').then((m) => m.restoreItem(id, options));
+
+export interface ItemRunner {
+  /** Requests `id` and dispatches its answer, unless a later `run` or `cancel` came first. */
+  run(id: string, via: ItemVia, reload: boolean): void;
+  /** Drops the answer of the load on its way: a clear or a replace. */
+  cancel(): void;
+}
 
 /**
- * The store the shell provides. `initial` is a link's `sel=<id>`, loaded once on mount. A newer
- * selection, a clear or a replace drops the answer of a load still on its way (sequence number).
+ * The loads behind the store, apart from React so a test can drive them. A sequence number drops the
+ * answer of a load that a newer request, a clear or a replace has overtaken.
  */
-export function useItemState(callbacks: ItemCallbacks, initial: string | null = null): ItemStore {
-  const [state, dispatch] = useReducer(reduceItem, initial, (id) => (id === null ? EMPTY_ITEM : { ...EMPTY_ITEM, pending: { id, via: 'link' as const } }));
-  const latest = useRef({ state, callbacks });
-  useLayoutEffect(() => {
-    latest.current = { state, callbacks };
-  });
-  const seq = useRef(0);
-
-  const run = useCallback((id: string, via: ItemVia, reload: boolean) => {
-    const n = ++seq.current;
-    dispatch({ type: 'request', id, via });
-    importRestore()
-      .then((m) => m.restoreItem(id, { reload }))
-      .then(
+export function createItemRunner(dispatch: (action: ItemAction) => void, callbacks: () => ItemCallbacks, restore: Restore = restoreLazily): ItemRunner {
+  let seq = 0;
+  return {
+    run(id, via, reload) {
+      const n = ++seq;
+      dispatch({ type: 'request', id, via });
+      callbacks().onRequest();
+      restore(id, { reload }).then(
         (found) => {
-          if (n !== seq.current) return;
-          const { onSelect, onEntity } = latest.current.callbacks;
+          if (n !== seq) return;
+          const { onSelect, onEntity } = callbacks();
           if (found.kind === 'entity') {
             dispatch({ type: 'replace' });
             onEntity(found.id);
@@ -159,39 +166,58 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
           onSelect();
         },
         (error: unknown) => {
-          if (n !== seq.current) return;
+          if (n !== seq) return;
           console.error(`DIORAMA: the details of ${id} could not be loaded`, error);
           dispatch({ type: 'failed', id });
-          latest.current.callbacks.onSelect();
+          callbacks().onSelect();
         },
       );
-  }, []);
+    },
+    cancel() {
+      seq++;
+    },
+  };
+}
+
+/**
+ * The store the shell provides. `initial` is a link's `sel=<id>`, loaded once on mount.
+ */
+export function useItemState(callbacks: ItemCallbacks, initial: string | null = null): ItemStore {
+  const [state, dispatch] = useReducer(reduceItem, initial, (id) => (id === null ? EMPTY_ITEM : { ...EMPTY_ITEM, pending: { id, via: 'link' as const } }));
+  const latest = useRef({ state, callbacks });
+  useLayoutEffect(() => {
+    latest.current = { state, callbacks };
+  });
+  const runnerRef = useRef<ItemRunner | null>(null);
+  // Made on first use, in an effect or a handler, never during render.
+  const runner = useCallback((): ItemRunner => (runnerRef.current ??= createItemRunner(dispatch, () => latest.current.callbacks)), []);
 
   // A link is read once, on load; hand edits come through `link`.
   const [linked] = useState(initial);
   useEffect(() => {
-    if (linked !== null) run(linked, 'link', false);
-  }, [linked, run]);
+    if (linked !== null) runner().run(linked, 'link', false);
+  }, [linked, runner]);
 
   const link = useCallback(
     (id: string, via: ItemVia) => {
       const s = latest.current.state;
       if (s.selected?.id === id || s.pending?.id === id) return;
-      run(id, via, false);
+      runner().run(id, via, false);
     },
-    [run],
+    [runner],
   );
+  // Retry is a panel button: its result takes focus, so focus never drops to the page when the button goes (#78).
   const retry = useCallback(() => {
     const f = latest.current.state.failed;
-    if (f) run(f.id, f.via, true);
-  }, [run]);
+    if (f) runner().run(f.id, 'panel', true);
+  }, [runner]);
   const clear = useCallback(() => {
-    seq.current++;
+    runner().cancel();
     dispatch({ type: 'clear' });
-  }, []);
+  }, [runner]);
   const replace = useCallback(() => {
-    seq.current++;
+    runner().cancel();
     dispatch({ type: 'replace' });
-  }, []);
+  }, [runner]);
   return useMemo(() => ({ state, link, retry, clear, replace }), [state, link, retry, clear, replace]);
 }

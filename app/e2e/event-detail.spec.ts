@@ -31,12 +31,13 @@ function fill(text: string, vars: Record<string, string>): string {
   return text.replace(/\{(\w+)\}/g, (_, k: string) => vars[k]);
 }
 
-/** The value of `key` in the page's hash, as written. */
-async function sel(page: Page): Promise<string | null> {
+/** The value of `name` in the page's hash, as written. */
+async function key(page: Page, name: string): Promise<string | null> {
   const hash = await page.evaluate(() => window.location.hash);
-  for (const part of hash.replace(/^#/, '').split('&')) if (part.startsWith('sel=')) return part.slice(4);
+  for (const part of hash.replace(/^#/, '').split('&')) if (part.startsWith(`${name}=`)) return part.slice(name.length + 1);
   return null;
 }
+const sel = (page: Page) => key(page, 'sel');
 
 /** Waits past the 150 ms URL writer. */
 const settle = (page: Page) => page.waitForTimeout(400);
@@ -139,12 +140,15 @@ test('a link at another era opens the event from its shard with every chunk abor
   const requests: string[] = [];
   await context.route('**/data/events/**', (route) => route.abort());
   page.on('request', (r) => requests.push(new URL(r.url()).pathname));
-  await page.goto(`/#t=1800&s=200&lang=en&sel=${ENCODED(SMG)}`);
+  await page.goto(`/#t=1800&s=200&c=-60,-20&z=3.5&lang=en&sel=${ENCODED(SMG)}`);
   await expect(page.getByTestId('event-title')).toHaveText('Santa Maria delle Grazie');
   await expect(page.getByTestId('event-when-text')).toHaveText('15th century');
   expect(requests).toContain(`/data/details/${shardKey(SMG)}.json`);
   await settle(page);
   expect(await sel(page)).toBe(ENCODED(SMG));
+  // Restoring moves neither the camera nor the date: the link's own win (INV-1).
+  expect(await key(page, 'c')).toBe('-60,-20');
+  expect(await key(page, 'z')).toBe('3.5');
   await expect(page.getByTestId('timeline-date')).toHaveText('1800'); // the link's date wins
   await shot(page, info, 'event-other-era');
 });
@@ -170,7 +174,44 @@ test('a failed shard shows the load notice and keeps sel; Retry loads it', async
   failing = false;
   await page.getByTestId('event-retry').click();
   await expect(page.getByTestId('event-title')).toHaveText('chiesa di Santa Maria delle Grazie');
+  await expect(page.getByTestId('event-title')).toBeFocused(); // the button went; focus did not drop to the page
   expect(await sel(page)).toBe(ENCODED(SMG));
+
+});
+
+test('Escape clears the failure notice and the unknown-ID note, and returns focus to the map', async ({ page, context }) => {
+  await context.route(`**/data/details/${shardKey(SMG)}.json`, (route) => route.fulfill({ status: 500, body: 'boom' }));
+  await page.goto(`/#t=1500&lang=en&sel=${ENCODED(SMG)}`);
+  await page.getByTestId('event-retry').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('event')).toHaveCount(0);
+  await expect(page.getByTestId('map-canvas')).toBeFocused();
+  await settle(page);
+  expect(await sel(page)).toBeNull();
+
+  await page.evaluate(() => (window.location.hash = '#t=1500&lang=en&sel=wd:Q244952%23P999'));
+  await page.getByTestId('event-unresolved').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('event')).toHaveCount(0);
+});
+
+test('a failed event chunk shows the notice in the panel and leaves the page; Retry loads it', async ({ page, context }, info) => {
+  const errors = pageErrors(page);
+  let blocked = false;
+  await context.route('**/assets/*.js', (route) => (blocked ? route.abort() : route.fallback()));
+  await page.goto('/#t=1500&s=200&lang=en');
+  await mapIdle(page);
+  blocked = true; // as after a deploy replaced the chunk, or offline
+  await page.evaluate((s) => (window.location.hash = `#t=1500&s=200&lang=en&sel=${s}`), ENCODED(SMG));
+  await expect(page.getByTestId('event-failed')).toHaveText(en['event.failed']);
+  await expect(page.getByTestId('timeline-area')).toBeVisible();
+  await expect(page.getByTestId('map-area')).toBeVisible();
+  await expect(page.getByTestId('panel-toggle')).toBeVisible();
+  await shot(page, info, 'event-chunk-failed');
+  blocked = false;
+  await page.getByTestId('event-retry').click();
+  await expect(page.getByTestId('event-title')).toHaveText('Santa Maria delle Grazie');
+  expect(errors).toEqual([]);
 });
 
 test('a polity and an event replace each other, by link and by hand edit (Q2)', async ({ page }, info) => {
