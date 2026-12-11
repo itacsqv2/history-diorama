@@ -59,6 +59,6 @@ test('a link pasted while the writer is due opens the pasted event, and the URL 
   release();
 
   await expect(page.getByTestId('event-title')).toHaveText('Santa Maria delle Grazie');
-  await page.waitForTimeout(400); // past the writer
-  expect(await selOf(page)).toBe(ENCODED(SMG));
+  // The URL ends on the pasted event, once the writer has written it.
+  await expect.poll(() => selOf(page)).toBe(ENCODED(SMG));
 });

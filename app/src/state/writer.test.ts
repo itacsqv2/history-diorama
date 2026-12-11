@@ -58,7 +58,7 @@ describe('the URL writer (design 3.8: replaceState, at most once per 150 ms)', (
     const h = harness('#t=1500');
     h.writer.set({ z: '4' });
     h.edit('#t=1500&lang=it'); // the language switch writes `lang` itself
-    h.writer.replaced('#t=1500&lang=it');
+    h.writer.replaced('#t=1500', '#t=1500&lang=it');
     h.advance(URL_WRITE_INTERVAL_MS);
     expect(h.hash()).toBe('#t=1500&lang=it&z=4');
   });
@@ -111,10 +111,30 @@ describe('the URL writer (design 3.8: replaceState, at most once per 150 ms)', (
     h.advance(URL_WRITE_INTERVAL_MS);
     h.writer.set({ t: '1440' });
     h.edit('#t=1450&lang=it');
-    h.writer.replaced('#t=1450&lang=it');
+    h.writer.replaced('#t=1450&lang=en', '#t=1450&lang=it');
     h.advance(URL_WRITE_INTERVAL_MS);
     expect(h.hash()).toBe('#t=1440&lang=it');
     expect(h.writes).toHaveLength(2);
+  });
+
+  it('still sees a pending paste after a language switch writes over it (review minor 1)', () => {
+    const h = harness('#lang=en&sel=a');
+    h.writer.replaced('#lang=en&sel=a', '#lang=en&sel=a'); // seeded, as the page does
+    h.writer.set({ sel: 'a' });
+    h.edit('#lang=en&sel=b'); // the paste; its hashchange is still queued
+    h.edit('#lang=it&sel=b'); // the language switch lands, built on the pasted hash
+    h.writer.replaced('#lang=en&sel=b', '#lang=it&sel=b');
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.hash()).toBe('#lang=it&sel=b');
+  });
+
+  it('sees a paste made before its first change, once seeded with the hash the page opened with (review minor 2)', () => {
+    const h = harness('#t=1500&sel=a');
+    h.writer.replaced('#t=1500&sel=a', '#t=1500&sel=a');
+    h.edit('#t=1500&sel=b'); // the paste lands before the view queues anything
+    h.writer.set({ sel: 'a' });
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.hash()).toBe('#t=1500&sel=b');
   });
 
   it('does not write when nothing changes', () => {
