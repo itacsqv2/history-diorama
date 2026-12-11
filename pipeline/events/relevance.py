@@ -10,7 +10,7 @@ rules on 2026-12-11 (issue #51, "Approved."):
 | Signal | Weight | Raw value | Present |
 |---|---|---|---|
 | `language-breadth` | 0.20 | Wikipedia sitelinks: entity sitelink keys ending in `wiki`, minus `NON_WIKIPEDIA_SITES` | on a Wikidata event |
-| `curated-inclusion` | 0.25 | distinct P1343 values plus distinct P1435 values, not deprecated; +1 with a NOAA source | always |
+| `curated-inclusion` | 0.25 | distinct P1343 values plus distinct P1435 values, not deprecated; +1 with a NOAA source | on a Wikidata event |
 | `physical-impact` | 0.30 | P1120, P1082, P2046 (in km²): preferred rank, else normal, never deprecated; the largest value; NOAA deaths and magnitude | with a usable quantity |
 | `cross-region-reach` | 0.15 | distinct regions of the P710, P276, P17, P1366 targets, the event's own region left out | when a target has a region |
 | `evidence-quality` | 0.10 | −log10(`precisionYears`) and the number of `sources` | always |
@@ -23,14 +23,17 @@ Decision B6: only link values with a linked-humans row are read, as everywhere a
 **NOAA earthquakes (issue #52, design 3.7).** `assign` takes the raw NOAA values of every event that has
 a NOAA source (`noaa.Signals`), on its own or merged into a Wikidata event (`dedupe`):
 
-- curated inclusion gains 1 for NOAA's significant-event status;
+- curated inclusion gains 1 for NOAA's significant-event status on a Wikidata event, a second curator;
 - physical impact gains two quantities, `noaa-deaths` (`deathsTotal`, else `deaths`) and
   `noaa-magnitude` (`eqMagnitude`), each ranked on its own within domain and century like the Wikidata
   properties; a missing value is absent, never zero;
 - evidence quality counts the NOAA source with the others.
 
 An event with no Wikidata item (`noaa-eq:<id>`) has no sitelinks and no link targets, so it has no
-language breadth and no cross-region reach: those signals are absent, not zero.
+language breadth and no cross-region reach: those signals are absent, not zero. Its curated inclusion is
+absent too (lead's decision of 2026-12-11, #52 option a): every NOAA row is in NOAA's list, so the value
+would be the constant 1 and rank nothing within its group. A NOAA event with no deaths and no magnitude
+scores from evidence quality alone.
 
 **Normalisation.** Each raw value becomes a percentile rank within its group, the events of one domain
 and one century (the century of `interval.start`): ties take their average rank r (from 1), scaled to
@@ -224,8 +227,7 @@ def assign(events: list[dict], places: list[dict], stores: Stores, normalized: d
             for name, value in noaa_quantities(noaa[e["id"]]).items():
                 impact[name][e["id"]] = (group, value)
         if not is_wikidata(e["id"]):
-            curated[e["id"]] = (group, listed)
-            continue
+            continue  # NOAA only: curated inclusion would be the constant 1 (lead, 2026-12-11)
         qid = item_qid(e["id"])
         rows = stores.links.get(qid, [])
         breadth[e["id"]] = (group, language_breadth(stores.entities.get(qid)))

@@ -272,7 +272,8 @@ def test_every_fixture_event_has_a_region_a_score_and_a_min_zoom(fixture_stage):
         assert e["region"] in regions.REGIONS, e["id"]
         r = e["relevance"]
         assert r["signals"] and set(r["signals"]) <= set(relevance.WEIGHTS)
-        always = {"curated-inclusion", "evidence-quality"} | ({"language-breadth"} if e["id"].startswith("wd:") else set())
+        # A NOAA-only event has neither sitelinks nor curated inclusion (#52, lead's decision of 2026-12-11).
+        always = {"evidence-quality"} | ({"language-breadth", "curated-inclusion"} if e["id"].startswith("wd:") else set())
         assert always <= set(r["signals"])
         assert r["score"] == relevance.score(r["signals"]) and e["minZoom"] == relevance.min_zoom(r["score"])
     byid = {e["id"]: e for e in events}
@@ -294,8 +295,9 @@ def test_the_report_per_region_and_century(fixture_stage):
         assert 0 <= g["withIt"] <= g["events"]
     present = rep["relevance"]["signalsPresent"]
     wikidata = [e for e in events if e["id"].startswith("wd:")]
-    assert present["evidence-quality"] == present["curated-inclusion"] == len(events)
-    assert present["language-breadth"] == len(wikidata) < len(events)  # NOAA events have no sitelinks (#52)
+    assert present["evidence-quality"] == len(events)
+    # NOAA-only events have no sitelinks and no curated inclusion (#52)
+    assert present["language-breadth"] == present["curated-inclusion"] == len(wikidata) < len(events)
     lines = report.summary_lines(rep)
     assert any(line.startswith("  regions: europe") for line in lines)
     assert sum(line.startswith("    ") for line in lines) == len(groups)

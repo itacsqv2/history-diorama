@@ -640,38 +640,114 @@ def test_the_report_lists_possible_noaa_double_listings_without_merging_them(noa
     assert pair["km"] <= 100 and "noaa-eq:779" in events and "noaa-eq:781" in events
     assert all(d["km"] <= dedupe.DOUBLE_LISTING_KM for d in rep["noaa"]["doubleListings"])
     assert any(line.startswith("  NOAA: 268 rows; 255 events on their own; 3 merged") for line in stage.report.summary_lines(rep))
+    assert len(rep["noaa"]["doubleListings"]) == 8
+    assert all(d["dayGap"] <= 10 for d in rep["noaa"]["doubleListings"])  # no year-only rows of neighbouring years
+
+
+def test_double_listings_take_the_same_bucket_only_for_coarse_dates():
+    """Two year-only rows a year apart at one point are not listed; two in the same year are."""
+    a = wd("noaa-eq:1", calendar.from_noaa(1500), 10.0, 45.0)
+    assert dedupe.double_listings([a, wd("noaa-eq:2", calendar.from_noaa(1501), 10.0, 45.0)]) == []
+    assert dedupe.double_listings([a, wd("noaa-eq:2", calendar.from_noaa(1500, 6), 10.0, 45.0)]) == [
+        {"ids": ["noaa-eq:1", "noaa-eq:2"], "dayGap": 0, "km": 0.0}]
+
+
+@pytest.mark.parametrize("precision, year, noaa_year, merged", [
+    (8, 1400, 1419, True),   # decade [1400, 1410) and the adjacent [1410, 1420)
+    (8, 1400, 1420, False),
+    (7, 1401, 1600, True),   # century [1401, 1501) and the adjacent [1501, 1601)
+    (7, 1401, 1601, False),
+])
+def test_coarse_wikidata_dates_match_up_to_the_adjacent_bucket(precision, year, noaa_year, merged):
+    """The pre-filter allows 2P + 1 years, so a pair in adjacent decades or centuries reaches the bucket test."""
+    item = wd("wd:Q1", calendar.SourceDate(year, None, None, precision))
+    noaa_row = wd("noaa-eq:1", calendar.from_noaa(noaa_year))
+    assert dedupe.dates_match(item.date, noaa_row.date) is merged
+    assert (dedupe.match([item], [noaa_row]).pairs == [("wd:Q1", "noaa-eq:1")]) is merged
+
+
+def test_the_day_gap_is_between_intervals_so_the_containing_year_wins():
+    """Wikidata 1498-12-30 against year-only rows 1498 and 1499 at the same point: gaps 0 and 2. It pairs with 1498."""
+    item = wd("wd:Q1", gregorian(1498, 12, 30))
+    y1498, y1499 = wd("noaa-eq:1", calendar.from_noaa(1498)), wd("noaa-eq:2", calendar.from_noaa(1499))
+    assert dedupe.day_gap(item.date, y1498.date) == 0 and dedupe.day_gap(item.date, y1499.date) == 2
+    assert dedupe.match([item], [y1499, y1498]).pairs == [("wd:Q1", "noaa-eq:1")]
+    assert dedupe.day_gap(gregorian(1498, 9, 29), calendar.from_noaa(1498, 9, 20)) == 9
+
+
+def test_the_gate_leaves_out_p571_events_and_area_geometries():
+    stores = read.read_fixtures()
+    normalized = stage.dates.normalize(stores)
+    clio, _ = stage.cliopatria(FIXTURES)
+    classifier = stage.classify.classifier(stores.classes, clio)
+    assembled = stage.records.assemble(stores, normalized, classifier, clio)
+    shaanxi = next(e for e in assembled.events if e["id"] == "wd:Q191293")
+    inception = {**shaanxi, "id": "wd:Q191293#P571"}
+    area = {**shaanxi, "geometry": {"type": "Area", "ref": "geo:0123456789abcdef"}}
+    gate = lambda events: [c.id for c in stage.earthquake_candidates(events, stores, normalized, classifier)]
+    assert gate([shaanxi]) == ["wd:Q191293"]
+    assert gate([inception]) == [] and gate([area]) == []
 
 
 # --- PR B: relevance signals -----------------------------------------------------------------------------
 
 
-def test_noaa_signals_are_impact_curation_and_evidence_never_page_views(noaa_stage, fixture_rows):
+def test_noaa_signals_are_impact_and_evidence_never_page_views(noaa_stage):
+    """A NOAA-only event has no curated inclusion (lead, 2026-12-11): every NOAA row is on NOAA's list, so the
+    value would be a constant. Nor has it language breadth or cross-region reach: it has no Wikidata item."""
     events, rep = noaa_stage
     nankaido = events["noaa-eq:653"]["relevance"]["signals"]  # magnitude 7.5, no deaths
-    assert set(nankaido) == {"physical-impact", "curated-inclusion", "evidence-quality"}
+    assert set(nankaido) == {"physical-impact", "evidence-quality"}
     reggio = events["noaa-eq:669"]["relevance"]["signals"]  # no magnitude, no deaths: impact absent, not zero
-    assert set(reggio) == {"curated-inclusion", "evidence-quality"}
+    assert set(reggio) == {"evidence-quality"} and events["noaa-eq:669"]["relevance"]["score"] == reggio["evidence-quality"]
+    assert not any("curated-inclusion" in e["relevance"]["signals"] for i, e in events.items() if i.startswith("noaa-eq:"))
+    meio = events["wd:Q4549898"]["relevance"]["signals"]
+    assert "physical-impact" in meio and "curated-inclusion" in meio  # merged: NOAA is a second curator
     assert {f for f in noaa_events.Signals.__dataclass_fields__} == {"deaths", "magnitude"}
-    assert "physical-impact" in events["wd:Q4549898"]["relevance"]["signals"]
     assert noaa_events.signals({"deaths": 7, "deathsTotal": 9}) == noaa_events.Signals(9.0, None)
     assert noaa_events.signals({"deaths": 7, "eqMagnitude": 6.1}) == noaa_events.Signals(7.0, 6.1)
 
 
-def test_noaa_status_adds_one_curated_inclusion_and_one_source():
-    """Two events in one group, the same but for NOAA status and one more source: the listed one ranks above on
-    curated inclusion and on the source half of evidence quality; the precision half ties (1.0 each)."""
-    stores = read.Stores(items={}, links={})
-    base = {"title": {"en": "x"}, "interval": {"start": 1500.0, "end": 1500.1}, "precisionYears": 1 / 365.2425,
-            "geometry": {"type": "Point", "coordinates": [138.0, 34.0]}, "domain": "environment"}
-    plain = {**base, "id": "noaa-eq:1", "sources": [{"sourceId": NOAA_ID}]}
-    listed = {**base, "id": "noaa-eq:2", "sources": [{"sourceId": NOAA_ID}, {"sourceId": "src:wikidata"}]}
+def test_a_quake_with_known_impact_ranks_above_a_no_data_quake_where_the_data_allows(noaa_stage):
+    """Ecuador 1556 (736, M7.6) and Reggio di Calabria 1509 (669, no magnitude or deaths) share the environment
+    x 1500 group, day precision and one source, so their evidence quality is equal (0.5576). 736 adds a
+    physical impact of 0.7324 and ranks above. It is not a rule for every pair: an impact rank of 0 (the
+    weakest quake of its group) pulls a score below the evidence quality alone, and the fixture has impact
+    quakes scoring 0.0886 next to no-data quakes at 0.5576."""
+    events, _ = noaa_stage
+    ecuador, reggio = events["noaa-eq:736"]["relevance"], events["noaa-eq:669"]["relevance"]
+    assert ecuador["signals"]["evidence-quality"] == reggio["signals"]["evidence-quality"] == 0.5576
+    assert ecuador["signals"]["physical-impact"] == 0.7324 and ecuador["score"] > reggio["score"]
+    noaa_1500 = [e for i, e in events.items() if i.startswith("noaa-eq:") and relevance.century(e) == 1500]
+    with_impact = [e["relevance"]["score"] for e in noaa_1500 if "physical-impact" in e["relevance"]["signals"]]
+    without = [e["relevance"]["score"] for e in noaa_1500 if "physical-impact" not in e["relevance"]["signals"]]
+    assert min(with_impact) < max(without) and sum(with_impact) / len(with_impact) > sum(without) / len(without)
+
+
+def plain_event(rid: str, sources: list[dict]) -> dict:
+    return {"id": rid, "title": {"en": "x"}, "interval": {"start": 1500.0, "end": 1500.1},
+            "precisionYears": 1 / 365.2425, "geometry": {"type": "Point", "coordinates": [138.0, 34.0]},
+            "domain": "environment", "sources": sources}
+
+
+def test_a_merged_event_has_noaa_as_a_second_curator_and_a_noaa_only_event_has_none():
+    """Two Wikidata events of one group without P1343 or P1435, one merged with a NOAA row: the merged one ranks
+    above on curated inclusion and on the source half of evidence quality. A NOAA-only event beside them
+    has no curated inclusion."""
+    wikidata = {"sourceId": "src:wikidata"}
+    plain = plain_event("wd:Q1", [wikidata])
+    merged = plain_event("wd:Q2", [wikidata, {"sourceId": NOAA_ID, "locator": "1"}])
+    alone = plain_event("noaa-eq:1", [{"sourceId": NOAA_ID, "locator": "1"}])
+    items = {q: stage.dates.ItemDates(q, {}, None, None) for q in ("Q1", "Q2")}
 
     class Regions:
         def of_point(self, lon, lat):
             return "east-asia"
 
-    stats = relevance.assign([plain, listed], [], stores, None, Regions(),
-                             {"noaa-eq:2": noaa_events.Signals(None, 7.0)})
-    assert plain["relevance"]["signals"] == {"curated-inclusion": 0.0, "evidence-quality": 0.5}
-    assert listed["relevance"]["signals"] == {"curated-inclusion": 1.0, "physical-impact": 1.0, "evidence-quality": 1.0}
-    assert stats.present["language-breadth"] == 0
+    relevance.assign([plain, merged, alone], [], read.Stores(items={}, links={}), stage.dates.Normalized(items, [], []),
+                     Regions(), {"wd:Q2": noaa_events.Signals(None, 7.0), "noaa-eq:1": noaa_events.Signals(None, None)})
+    assert plain["relevance"]["signals"]["curated-inclusion"] == 0.0
+    assert merged["relevance"]["signals"]["curated-inclusion"] == 1.0
+    assert merged["relevance"]["signals"]["physical-impact"] == 1.0
+    assert merged["relevance"]["signals"]["evidence-quality"] > plain["relevance"]["signals"]["evidence-quality"]
+    assert set(alone["relevance"]["signals"]) == {"evidence-quality"}
