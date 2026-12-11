@@ -5,6 +5,7 @@ import type { EventQuery, MarkerOut, Reply } from '../data/protocol';
 import { STANDINS } from '../data/standins';
 import {
   cameraQuery,
+  DRAW_WAIT_MS,
   drawnKey,
   EVENT_LAYER_ORDER,
   EVENT_LAYERS,
@@ -173,7 +174,9 @@ function fakeMap(
   /** Polity label layers drawn at opacity 1 (the shown archive). */
   const shownLabels: string[] = [];
   const sources = new Map<string, { data: unknown[] }>();
-  const listeners = new Map<string, Set<() => void>>();
+  const listeners = new Map<string, Set<(event?: { sourceId?: string }) => void>>();
+  /** Whether the event source has no load in flight, as `map.isSourceLoaded` reports it. */
+  const source = { loaded: true };
   const onceIdle: (() => void)[] = [];
   const moves: string[] = [];
   const map: EventMap = {
@@ -203,10 +206,11 @@ function fakeMap(
     unproject: () => opts.edge ?? { lng: 20, lat: -60 },
     getPaintProperty: (id) => (shownLabels.includes(id) ? 1 : 0),
     getCanvas: () => ({ clientWidth: 800, clientHeight: 600 }),
+    isSourceLoaded: (id) => sources.has(id) && source.loaded,
   };
-  const fire = (type: string) => listeners.get(type)?.forEach((fn) => fn());
+  const fire = (type: string, event?: { sourceId?: string }) => listeners.get(type)?.forEach((fn) => fn(event));
   const draws = () => sources.get(EVENT_SOURCE)?.data ?? [];
-  return { map, layers, moves, fire, draws, listeners, shownLabels };
+  return { map, layers, moves, fire, draws, listeners, shownLabels, source, sources };
 }
 
 function harness(projection: 'globe' | 'mercator' = 'mercator') {
@@ -216,11 +220,17 @@ function harness(projection: 'globe' | 'mercator' = 'mercator') {
   let inputs = { t: 1500, span: 200, lang: 'en' as 'en' | 'it' };
   let pendingThrottle: (() => void) | null = null;
   let pendingFrame: (() => void) | null = null;
+  const waits: { fn: () => void; ms: number; cancelled: boolean }[] = [];
   const layer = new EventLayer(fake.map, client, () => inputs, {
     throttle: (apply) => ({ push: () => void (pendingThrottle = apply), cancel: () => void (pendingThrottle = null) }),
     frame: (fn) => {
       pendingFrame = fn;
       return () => void (pendingFrame = null);
+    },
+    wait: (fn, ms) => {
+      const w = { fn, ms, cancelled: false };
+      waits.push(w);
+      return () => void (w.cancelled = true);
     },
   });
   return {
@@ -230,6 +240,12 @@ function harness(projection: 'globe' | 'mercator' = 'mercator') {
     set: (i: Partial<typeof inputs>) => void (inputs = { ...inputs, ...i }),
     flushThrottle: () => pendingThrottle?.(),
     flushFrame: () => pendingFrame?.(),
+    /** The timers still armed. */
+    armed: () => waits.filter((w) => !w.cancelled),
+    /** Runs the armed timers, as if their time had passed. */
+    flushWaits: () => {
+      for (const w of waits.splice(0)) if (!w.cancelled) w.fn();
+    },
   };
 }
 
@@ -323,6 +339,98 @@ describe('EventLayer (#56): the source, the layers and the queries', () => {
     h.layer.apply(reply(9, [marker(SPAIN)]));
     expect(h.draws()).toEqual([]);
     expect(h.layer.last).toBe(last);
+  });
+});
+
+describe('EventLayer (#56): one tile reload at a time, the newest reply wins (MapLibre 6.21 loadTile race)', () => {
+  const ids = (d: unknown) => (d as { features: { properties: { id: string } }[] }).features.map((f) => f.properties.id);
+  const partial = [marker(SPAIN)];
+  const more = [marker(SPAIN), marker(ST_JOHNS)];
+  const settledMarkers = [marker(SPAIN), marker(ST_JOHNS), marker(EN_ONLY)];
+
+  it('hands a reply to MapLibre at once when the source has no load in flight', () => {
+    const h = harness();
+    h.layer.apply(reply(1, partial));
+    expect(h.draws().map(ids)).toEqual([[SPAIN]]);
+    expect(h.layer.waiting).toBe(false);
+    expect(h.armed()).toEqual([]);
+  });
+
+  it('holds replies while the previous draw reloads tiles, then draws only the newest, on the event that ends the load', () => {
+    // A partial reply, then two more under the same seq a few ms apart, as the AC-5 run at 1500 gives.
+    const h = harness();
+    h.layer.apply(reply(1, partial));
+    h.source.loaded = false;
+    h.layer.apply(reply(1, more));
+    h.layer.apply(reply(1, settledMarkers));
+    expect(h.draws()).toHaveLength(1);
+    expect(h.layer.waiting).toBe(true);
+    // Another source's data event while the events source still loads changes nothing.
+    h.fire('sourcedata', { sourceId: 'polities' });
+    expect(h.draws()).toHaveLength(1);
+    // The last tile of the events source loads: the newest reply is drawn in the same turn, the older one never.
+    h.source.loaded = true;
+    h.fire('sourcedata', { sourceId: EVENT_SOURCE });
+    expect(h.draws().map(ids)).toEqual([[SPAIN], [SPAIN, ST_JOHNS, EN_ONLY]]);
+    expect(h.layer.waiting).toBe(false);
+    expect(h.armed()).toEqual([]);
+    expect(h.layer.last?.markers).toEqual(settledMarkers);
+  });
+
+  it('drops a waiting reply only for a newer one: back to the drawn markers, nothing is drawn', () => {
+    const h = harness();
+    h.layer.apply(reply(1, partial));
+    h.source.loaded = false;
+    h.layer.apply(reply(2, more));
+    h.layer.apply(reply(3, partial.map((m) => ({ ...m }))));
+    expect(h.layer.waiting).toBe(false);
+    h.source.loaded = true;
+    h.fire('sourcedata', { sourceId: EVENT_SOURCE });
+    expect(h.draws().map(ids)).toEqual([[SPAIN]]);
+  });
+
+  it(`draws the newest reply after ${DRAW_WAIT_MS} ms when the source never reports loaded`, () => {
+    const h = harness();
+    h.source.loaded = false;
+    h.layer.apply(reply(1, partial));
+    h.layer.apply(reply(2, more));
+    expect(h.draws()).toEqual([]);
+    expect(h.armed().map((w) => w.ms)).toEqual([DRAW_WAIT_MS]);
+    h.flushWaits();
+    expect(h.draws().map(ids)).toEqual([[SPAIN, ST_JOHNS]]);
+    expect(h.layer.waiting).toBe(false);
+  });
+
+  it('clears the waiting reply when the source is removed (a style change)', () => {
+    const h = harness();
+    h.source.loaded = false;
+    h.layer.apply(reply(1, partial));
+    h.sources.delete(EVENT_SOURCE);
+    h.fire('sourcedata', { sourceId: 'polities' });
+    expect(h.layer.waiting).toBe(false);
+    expect(h.armed()).toEqual([]);
+    expect(h.draws()).toEqual([]);
+  });
+
+  it('ends the wait on an error of the event source and draws the newest reply; another source\'s error changes nothing', () => {
+    const h = harness();
+    h.source.loaded = false;
+    h.layer.apply(reply(1, partial));
+    h.fire('error', { sourceId: 'polities' });
+    expect(h.layer.waiting).toBe(true);
+    h.fire('error', { sourceId: EVENT_SOURCE });
+    expect(h.draws().map(ids)).toEqual([[SPAIN]]);
+    expect(h.layer.waiting).toBe(false);
+    expect(h.armed()).toEqual([]);
+  });
+
+  it('clears the waiting reply and its timer on dispose', () => {
+    const h = harness();
+    h.source.loaded = false;
+    h.layer.apply(reply(1, partial));
+    h.layer.dispose();
+    expect(h.layer.waiting).toBe(false);
+    expect(h.armed()).toEqual([]);
   });
 });
 

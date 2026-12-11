@@ -121,7 +121,7 @@ const runs = () => (mode === 'record' ? 1 : 3);
 type PerfSamples = { filterSamples: number[]; crossSamples: number[]; swapIdleSamples: number[] };
 const perf = (page: Page) => page.evaluate(() => (window as unknown as { __mapPerf: PerfSamples }).__mapPerf);
 
-type EventsPerf = { queryToDrawn: number[]; drawnToIdle: number[] };
+type EventsPerf = { queryToDrawn: number[]; drawnToIdle: number[]; drawWait: number[] };
 const eventsPerf = (page: Page) => page.evaluate(() => (window as unknown as { __eventsPerf: EventsPerf }).__eventsPerf);
 
 /** In full mode, fails when the map drew no event marker: the budgets must hold with markers on (#56). */
@@ -339,10 +339,12 @@ test.describe('event markers, recorded (#56)', () => {
     if (!FULL) await serveStandins(context);
     // `scrubRun` loads the page afresh, so the samples below are this run's only.
     await scrubRun(page, 1400, 1600);
-    const { queryToDrawn, drawnToIdle } = await eventsPerf(page);
+    const { queryToDrawn, drawnToIdle, drawWait } = await eventsPerf(page);
     expect(queryToDrawn.length, 'the scrub drew event markers').toBeGreaterThan(0);
     report('event markers ms, scrub 1400-1600: query -> drawn', quantiles(queryToDrawn));
     report('event markers ms, scrub 1400-1600: drawn -> idle', quantiles(drawnToIdle));
+    // The time a reply waits for the previous draw's tile reload (`EventLayer.apply`); 0 when none was in flight.
+    report('event markers ms, scrub 1400-1600: reply -> drawn (wait for an in-flight reload)', quantiles(drawWait));
   });
 });
 
