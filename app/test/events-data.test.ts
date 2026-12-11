@@ -53,13 +53,19 @@ describe('events/ from the pipeline (#53, #48 contracts)', () => {
 });
 
 describe('details/ from the pipeline (#53 PR 2, #48 DetailShard)', () => {
-  it('has all 256 shards, each valid, with every detail in the shard its ID names', () => {
-    const names = readdirSync(join(DATA, 'details')).sort();
-    expect(names).toEqual(Array.from({ length: 256 }, (_, i) => `${i.toString(16).padStart(2, '0')}.json`));
-    for (const name of names) {
-      const doc = read(`details/${name}`) as { records: { id: string }[] };
-      expect(validateDocument(doc), name).toEqual([]);
-      for (const d of doc.records) expect(`${shardKey(d.id)}.json`, d.id).toBe(name);
-    }
-  });
+  // Reading and validating 256 files takes about half a second alone, but it passed Vitest's 5 s
+  // default once under load (#56). This test gets a generous 60 s instead.
+  it(
+    'has all 256 shards, each valid, with every detail in the shard its ID names',
+    () => {
+      const names = readdirSync(join(DATA, 'details')).sort();
+      expect(names).toEqual(Array.from({ length: 256 }, (_, i) => `${i.toString(16).padStart(2, '0')}.json`));
+      for (const name of names) {
+        const doc = read(`details/${name}`) as { records: { id: string }[] };
+        expect(validateDocument(doc), name).toEqual([]);
+        for (const d of doc.records) expect(`${shardKey(d.id)}.json`, d.id).toBe(name);
+      }
+    },
+    60_000,
+  );
 });
