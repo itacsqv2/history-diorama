@@ -9,9 +9,9 @@ rules on 2026-12-11 (issue #51, "Approved."):
 
 | Signal | Weight | Raw value | Present |
 |---|---|---|---|
-| `language-breadth` | 0.20 | Wikipedia sitelinks: entity sitelink keys ending in `wiki`, minus `NON_WIKIPEDIA_SITES` | always |
-| `curated-inclusion` | 0.25 | distinct P1343 values plus distinct P1435 values, not deprecated | always |
-| `physical-impact` | 0.30 | P1120, P1082, P2046 (in km²): preferred rank, else normal, never deprecated; the largest value | with a usable quantity |
+| `language-breadth` | 0.20 | Wikipedia sitelinks: entity sitelink keys ending in `wiki`, minus `NON_WIKIPEDIA_SITES` | on a Wikidata event |
+| `curated-inclusion` | 0.25 | distinct P1343 values plus distinct P1435 values, not deprecated; +1 with a NOAA source | on a Wikidata event |
+| `physical-impact` | 0.30 | P1120, P1082, P2046 (in km²): preferred rank, else normal, never deprecated; the largest value; NOAA deaths and magnitude | with a usable quantity |
 | `cross-region-reach` | 0.15 | distinct regions of the P710, P276, P17, P1366 targets, the event's own region left out | when a target has a region |
 | `evidence-quality` | 0.10 | −log10(`precisionYears`) and the number of `sources` | always |
 
@@ -19,6 +19,21 @@ A target's region comes from its coordinate when it is a kept item of the stage;
 the event's coordinate came through, from that coordinate; else from Natural Earth `WIKIDATAID`; else it
 is not counted. A P2046 value in a unit outside `AREA_UNITS_KM2` is ignored and counted in the report.
 Decision B6: only link values with a linked-humans row are read, as everywhere after stage 1.
+
+**NOAA earthquakes (issue #52, design 3.7).** `assign` takes the raw NOAA values of every event that has
+a NOAA source (`noaa.Signals`), on its own or merged into a Wikidata event (`dedupe`):
+
+- curated inclusion gains 1 for NOAA's significant-event status on a Wikidata event, a second curator;
+- physical impact gains two quantities, `noaa-deaths` (`deathsTotal`, else `deaths`) and
+  `noaa-magnitude` (`eqMagnitude`), each ranked on its own within domain and century like the Wikidata
+  properties; a missing value is absent, never zero;
+- evidence quality counts the NOAA source with the others.
+
+An event with no Wikidata item (`noaa-eq:<id>`) has no sitelinks and no link targets, so it has no
+language breadth and no cross-region reach: those signals are absent, not zero. Its curated inclusion is
+absent too (lead's decision of 2026-12-11, #52 option a): every NOAA row is in NOAA's list, so the value
+would be the constant 1 and rank nothing within its group. A NOAA event with no deaths and no magnitude
+scores from evidence quality alone.
 
 **Normalisation.** Each raw value becomes a percentile rank within its group, the events of one domain
 and one century (the century of `interval.start`): ties take their average rank r (from 1), scaled to
@@ -55,6 +70,8 @@ NON_WIKIPEDIA_SITES = frozenset({
 })
 CURATED_PROPERTIES = ("P1343", "P1435")
 IMPACT_PROPERTIES = ("P1120", "P1082", "P2046")
+NOAA_DEATHS, NOAA_MAGNITUDE = "noaa-deaths", "noaa-magnitude"
+IMPACT_QUANTITIES = (*IMPACT_PROPERTIES, NOAA_DEATHS, NOAA_MAGNITUDE)
 AREA = "P2046"
 # Square kilometres per unit: km², hectare, m², square mile.
 AREA_UNITS_KM2 = {"Q712226": 1.0, "Q35852": 0.01, "Q25343": 1e-6, "Q232291": 2.589988110336}
@@ -71,6 +88,20 @@ class Stats:
 
 def _prop(row: dict) -> str:
     return row["prop"].removeprefix(sparql.ENTITY)
+
+
+def is_wikidata(event_id: str) -> bool:
+    return event_id.startswith("wd:")
+
+
+def noaa_quantities(signals) -> dict[str, float]:
+    """The NOAA impact quantities present for one event: log10(1 + deaths) and the magnitude."""
+    out = {}
+    if signals.deaths is not None:
+        out[NOAA_DEATHS] = math.log10(1 + signals.deaths)
+    if signals.magnitude is not None:
+        out[NOAA_MAGNITUDE] = signals.magnitude
+    return out
 
 
 def item_qid(event_id: str) -> str:
@@ -176,22 +207,31 @@ def min_zoom(value: float) -> int:
 
 
 def assign(events: list[dict], places: list[dict], stores: Stores, normalized: dates.Normalized,
-           regions: Regions) -> Stats:
-    """Adds `region`, `relevance` and `minZoom` to every event record, in place."""
+           regions: Regions, noaa: dict | None = None) -> Stats:
+    """Adds `region`, `relevance` and `minZoom` to every event record, in place. `noaa` maps the ID of every
+    event with a NOAA source to its `noaa.Signals`."""
+    noaa = noaa or {}
     stats = Stats()
-    kept = {item_qid(e["id"]): tuple(e["geometry"]["coordinates"]) for e in events}
+    kept = {item_qid(e["id"]): tuple(e["geometry"]["coordinates"]) for e in events if is_wikidata(e["id"])}
     kept |= {item_qid(p["id"]): tuple(p["point"]["coordinates"]) for p in places}
     breadth, curated, precision, sources, reached, item_quantities = {}, {}, {}, {}, {}, {}
-    impact: dict[str, dict[str, tuple[tuple, float]]] = {p: {} for p in IMPACT_PROPERTIES}
+    impact: dict[str, dict[str, tuple[tuple, float]]] = {p: {} for p in IMPACT_QUANTITIES}
     for e in events:
-        qid, group = item_qid(e["id"]), (e["domain"], century(e))
-        rows = stores.links.get(qid, [])
+        group = (e["domain"], century(e))
         point = tuple(e["geometry"]["coordinates"])
         e["region"] = regions.of_point(*point)
-        breadth[e["id"]] = (group, language_breadth(stores.entities.get(qid)))
-        curated[e["id"]] = (group, curated_inclusion(rows, stores.humans))
         precision[e["id"]] = (group, -math.log10(e["precisionYears"]))
         sources[e["id"]] = (group, len(e["sources"]))
+        listed = 1 if e["id"] in noaa else 0
+        if e["id"] in noaa:
+            for name, value in noaa_quantities(noaa[e["id"]]).items():
+                impact[name][e["id"]] = (group, value)
+        if not is_wikidata(e["id"]):
+            continue  # NOAA only: curated inclusion would be the constant 1 (lead, 2026-12-11)
+        qid = item_qid(e["id"])
+        rows = stores.links.get(qid, [])
+        breadth[e["id"]] = (group, language_breadth(stores.entities.get(qid)))
+        curated[e["id"]] = (group, curated_inclusion(rows, stores.humans) + listed)
         if qid not in item_quantities:  # once per item, so a unit is counted once per statement
             item_quantities[qid] = quantities(rows, stats)
         for prop, value in item_quantities[qid].items():
@@ -206,12 +246,11 @@ def assign(events: list[dict], places: list[dict], stores: Stores, normalized: d
     precision_ranks, source_ranks = normalise(precision), normalise(sources)
     for e in events:
         i = e["id"]
-        signals = {s: ranks[s][i] for s in ("language-breadth", "curated-inclusion")}
+        signals = {s: ranks[s][i] for s in ("language-breadth", "curated-inclusion", "cross-region-reach")
+                   if i in ranks[s]}
         found = [r[i] for r in impact_ranks.values() if i in r]
         if found:
             signals["physical-impact"] = max(found)
-        if i in ranks["cross-region-reach"]:
-            signals["cross-region-reach"] = ranks["cross-region-reach"][i]
         signals["evidence-quality"] = (precision_ranks[i] + source_ranks[i]) / 2
         signals = {s: round(signals[s], DIGITS) for s in WEIGHTS if s in signals}
         stats.present.update(signals.keys())

@@ -429,8 +429,10 @@ test('an empty lookup answer after Retry shows nothing, and focus moves to the e
   // Staged on the real build: Marignano's related event cited in a real chunk that does not hold it, so
   // the worker finds nothing. That chunk fails first, so the empty answer comes after Retry.
   const real = await realDetail(page, MARIGNANO);
-  const other = '1590-1765';
-  expect(real.relatedEvents[0].chunks).not.toContain(other);
+  // The last regular chunk of the real index that does not hold it: chunk keys move when the fixture events change.
+  const index = (await (await page.request.get('/data/events/index.json')).json()) as { records: { key: string; long: boolean }[] };
+  const other = index.records.filter((r) => !r.long && !real.relatedEvents[0].chunks.includes(r.key)).at(-1)?.key ?? '';
+  expect(other).not.toBe('');
   await serveChanged(page, context, MARIGNANO, (d) => ({ ...d, relatedEvents: [{ id: d.relatedEvents[0].id, chunks: [other] }] }));
   let failing = true;
   await context.route(`**/data/events/${other}.json`, (route) => (failing ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback()));

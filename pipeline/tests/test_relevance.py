@@ -272,7 +272,9 @@ def test_every_fixture_event_has_a_region_a_score_and_a_min_zoom(fixture_stage):
         assert e["region"] in regions.REGIONS, e["id"]
         r = e["relevance"]
         assert r["signals"] and set(r["signals"]) <= set(relevance.WEIGHTS)
-        assert {"language-breadth", "curated-inclusion", "evidence-quality"} <= set(r["signals"])
+        # A NOAA-only event has neither sitelinks nor curated inclusion (#52, lead's decision of 2026-12-11).
+        always = {"evidence-quality"} | ({"language-breadth", "curated-inclusion"} if e["id"].startswith("wd:") else set())
+        assert always <= set(r["signals"])
         assert r["score"] == relevance.score(r["signals"]) and e["minZoom"] == relevance.min_zoom(r["score"])
     byid = {e["id"]: e for e in events}
     assert byid["wd:Q128910"]["region"] == "europe"  # The Last Supper, Milan
@@ -292,14 +294,17 @@ def test_the_report_per_region_and_century(fixture_stage):
         assert s["min"] <= s["q1"] <= s["median"] <= s["q3"] <= s["max"]
         assert 0 <= g["withIt"] <= g["events"]
     present = rep["relevance"]["signalsPresent"]
-    assert present["language-breadth"] == present["evidence-quality"] == len(events)
+    wikidata = [e for e in events if e["id"].startswith("wd:")]
+    assert present["evidence-quality"] == len(events)
+    # NOAA-only events have no sitelinks and no curated inclusion (#52)
+    assert present["language-breadth"] == present["curated-inclusion"] == len(wikidata) < len(events)
     lines = report.summary_lines(rep)
     assert any(line.startswith("  regions: europe") for line in lines)
     assert sum(line.startswith("    ") for line in lines) == len(groups)
 
 
 @pytest.mark.parametrize("region_, century_, events_, with_it, italian_share, without_it", [
-    ("southeast-asia", 1600, 4, 3, 0.75, ["wd:Q103872#P571"]),
+    ("southeast-asia", 1600, 5, 3, 0.6, ["noaa-eq:816", "wd:Q103872#P571"]),  # NOAA titles are English only
     ("southeast-asia", 1900, 4, 3, 0.75, ["wd:Q875070#P571"]),
     ("northern-america", 1100, 1, 0, 0.0, ["wd:Q4187393"]),
 ])

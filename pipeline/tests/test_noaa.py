@@ -1,16 +1,25 @@
-"""NOAA NCEI earthquakes in the snapshot (issue #52, PR A): fetch, caps, lock entry and `--carry-from`.
+"""NOAA NCEI earthquakes (issue #52): the snapshot (PR A: fetch, caps, lock entry and `--carry-from`) and
+the events (PR B: normalisation, the match to Wikidata earthquakes, and the relevance signals).
 
 No test reaches NOAA. The pages are served by `loopback.py`. Their rows are real HazEL rows: the
 recorded answers in `fixtures/raw/calendar/noaa/` (issue #5), regrouped into pages where a test needs
-more than one page.
+more than one page. The event tests read the committed 1400 to 1600 fixture rows
+(`fixtures/raw/noaa/earthquakes.jsonl.zip`); a test that needs a case the fixture lacks (a BCE year,
+`publish: false`, 1923) changes one field of a real row and says so.
 """
 
 import json
+import math
+import random
 import shutil
 
 import pytest
 
+from pipeline import calendar
+from pipeline.events import dedupe, read, relevance, stage
+from pipeline.events import noaa as noaa_events
 from pipeline.fetch import archive, noaa, refresh
+from pipeline.fetch.event_sample import iter_zip_lines
 from pipeline.fetch.http import USER_AGENT, FetchError, RequestCap, sha256_file
 from pipeline.fetch.sources import (
     FIXTURES, NOAA_CITATION, NOAA_ID, SOURCES, LockError, locked_files, noaa_citation, read_lock, snapshot_names,
@@ -365,3 +374,380 @@ def test_a_failed_noaa_fetch_keeps_the_old_lock(tmp_path, carried, monkeypatch, 
         assert carry_run(tmp_path, carried_lock, cache, new_lock) == 1
     assert new_lock.read_bytes() == b'{"previous": true}\n'
     assert "after one restart from page 1" in capsys.readouterr().err
+
+
+# --- PR B: rows to events ------------------------------------------------------------------------------
+
+FIXTURE_ROWS = FIXTURES / "noaa" / "earthquakes.jsonl.zip"
+
+
+@pytest.fixture(scope="module")
+def fixture_rows() -> list[dict]:
+    return list(iter_zip_lines(FIXTURE_ROWS))
+
+
+def row(rows: list[dict], rid: int) -> dict:
+    return dict(next(r for r in rows if r["id"] == rid))
+
+
+def calendar_row(rid: int) -> dict:
+    return next(r for r in recorded_rows() if r["id"] == rid)
+
+
+def test_meio_653_and_7383_become_two_events_with_every_field_the_plan_names(fixture_rows):
+    found = noaa_events.normalize(fixture_rows)
+    events = {e["id"]: e for e in found.events}
+    gap = 9 / 365  # 1498's Julian-Gregorian gap, 9 days, in years
+    assert events["noaa-eq:7383"] == {
+        "id": "noaa-eq:7383",
+        "title": {"en": "JAPAN:  ENSHUNADA SEA"},  # raw locationName (decision 5)
+        "interval": {"start": calendar.from_calendar(1498, 9, 20), "end": calendar.from_calendar(1498, 9, 21)},
+        "precisionYears": 1 / 365.2425,
+        "calendarNote": "unstated",
+        "uncertainty": gap,
+        "geometry": {"type": "Point", "coordinates": [138.1, 34.0]},
+        "entityIds": [], "personIds": [], "relatedIds": [], "mediaIds": [],
+        "domain": "environment", "subdomain": "earthquake",
+        "sources": [{"sourceId": NOAA_ID, "locator": "7383"}],
+        "verification": "unreviewed",
+    }
+    assert events["noaa-eq:653"]["title"] == {"en": "JAPAN:  NANKAIDO"}
+    assert events["noaa-eq:653"]["geometry"]["coordinates"] == [135.2, 33.5]
+    assert found.signals["noaa-eq:7383"] == noaa_events.Signals(deaths=5000.0, magnitude=8.3)
+    assert found.signals["noaa-eq:653"] == noaa_events.Signals(deaths=None, magnitude=7.5)
+
+
+def test_a_year_only_row_gets_a_one_year_interval():
+    """Armenia 1692 (id 1124), from the recorded 1692 answer: no month, no day."""
+    armenia = calendar_row(1124)
+    assert armenia.get("month") is None and armenia.get("day") is None
+    (event,) = noaa_events.normalize([armenia]).events
+    assert event["interval"] == {"start": 1692, "end": 1693} and event["precisionYears"] == 1
+
+
+def test_a_month_only_row_gets_month_precision(fixture_rows):
+    r = row(fixture_rows, 662)  # 1504-03, no day
+    assert (r["year"], r.get("month"), r.get("day")) == (1504, 3, None)
+    (event,) = noaa_events.normalize([r]).events
+    assert event["precisionYears"] == 1 / 12
+    assert event["interval"] == {"start": calendar.from_calendar(1504, 3, 1), "end": calendar.from_calendar(1504, 4, 1)}
+
+
+def test_uncertainty_is_present_before_1923_and_absent_from_1923(fixture_rows):
+    """Row 7383 with its year changed to 1922 and 1923: the fixture holds no row from 1923."""
+    early = noaa_events.normalize([{**row(fixture_rows, 7383), "year": 1922}]).events[0]
+    late = noaa_events.normalize([{**row(fixture_rows, 7383), "year": 1923}]).events[0]
+    assert early["uncertainty"] == 13 / 365 and early["calendarNote"] == "unstated"
+    assert "uncertainty" not in late and late["calendarNote"] == "unstated"
+
+
+@pytest.mark.parametrize("change, reason", [
+    ({"publish": False}, "noaa-unpublished"),
+    ({"year": None}, "noaa-no-year"),
+    ({"year": 0}, "noaa-bce-unverified"),
+    ({"year": -464}, "noaa-bce-unverified"),
+    ({"month": None}, "noaa-day-without-month"),
+    ({"month": 2, "day": 30}, "noaa-impossible-date"),
+    ({"month": 13}, "noaa-impossible-date"),
+    ({"latitude": None}, "noaa-no-coordinate"),
+    ({"latitude": 91}, "noaa-no-coordinate"),
+    ({"longitude": "138.1"}, "noaa-no-coordinate"),
+    ({"locationName": "‮"}, "noaa-no-title"),
+])
+def test_a_row_is_dropped_with_its_reason_never_repaired(fixture_rows, change, reason):
+    """Each case changes one field of the real row 7383."""
+    found = noaa_events.normalize([{**row(fixture_rows, 7383), **change}])
+    assert found.events == [] and found.dropped == [{"id": "noaa-eq:7383", "reason": reason}]
+
+
+def test_the_fixture_rows_without_a_coordinate_are_dropped_and_ids_are_unique(fixture_rows):
+    """AC-21: one `noaa-eq:<id>` per kept row, none repeated. The fixture has 10 rows with no coordinate."""
+    found = noaa_events.normalize(fixture_rows)
+    missing = sorted(r["id"] for r in fixture_rows if r.get("latitude") is None or r.get("longitude") is None)
+    assert len(missing) == 10
+    assert found.dropped == [{"id": f"noaa-eq:{i}", "reason": "noaa-no-coordinate"} for i in missing]
+    ids = [e["id"] for e in found.events]
+    assert len(ids) == len(set(ids)) == len(fixture_rows) - 10 == found.rows - 10
+    assert all(i == f"noaa-eq:{noaa_events.id_number(i)}" for i in ids)
+
+
+def test_a_repeated_id_fails(fixture_rows):
+    with pytest.raises(noaa_events.NoaaError, match="id 7383 appears twice"):
+        noaa_events.normalize([row(fixture_rows, 7383), row(fixture_rows, 7383)])
+
+
+def test_read_rows_takes_the_fixture_zip_or_the_snapshot_pages(tmp_path, fixture_rows):
+    assert noaa_events.read_rows(FIXTURES) == fixture_rows
+    folder = tmp_path / "noaa"
+    folder.mkdir()
+    for n, body in enumerate(two_pages(), 1):
+        (folder / f"earthquakes-p{n:03d}.json").write_bytes(body)
+    assert [r["id"] for r in noaa_events.read_rows(tmp_path)] == [r["id"] for r in recorded_rows()]
+
+
+def test_read_rows_fails_on_a_duplicate_id_across_pages_or_no_pages(tmp_path):
+    with pytest.raises(noaa_events.NoaaError, match="holds no NOAA rows"):
+        noaa_events.read_rows(tmp_path)
+    rows = recorded_rows()
+    folder = tmp_path / "noaa"
+    folder.mkdir()
+    (folder / "earthquakes-p001.json").write_bytes(page(rows[:3], 1, 2, 6))
+    (folder / "earthquakes-p002.json").write_bytes(page(rows[2:5], 2, 2, 6))
+    with pytest.raises(noaa_events.NoaaError, match="appears twice"):
+        noaa_events.read_rows(tmp_path)
+
+
+# --- PR B: the match to Wikidata earthquakes ---------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def noaa_stage(tmp_path_factory) -> tuple[dict[str, dict], dict]:
+    out = tmp_path_factory.mktemp("stage") / "wikidata"
+    rep, _ = stage.run(FIXTURES, out)
+    return {e["id"]: e for e in json.loads((out / "events.json").read_text(encoding="utf-8"))["records"]}, rep
+
+
+def test_meio_matches_7383_and_ships_once_cross_checked(noaa_stage):
+    """AC-26: `Q4549898` (1498-09-29, 138.0 E 34.0 N) and NOAA 7383 (1498-09-20, 138.1 E 34.0 N) are 9 days and
+    9.2 km apart, inside the 10-day tolerance and the 19.5 km bound. The record keeps Wikidata's title, date and
+    point. NOAA 653 (Nankaido, 265 km away) ships on its own and the report lists it as a near miss."""
+    events, rep = noaa_stage
+    meio = events["wd:Q4549898"]
+    assert meio["sources"] == [{"sourceId": "src:wikidata", "locator": "Q4549898"}, {"sourceId": NOAA_ID, "locator": "7383"}]
+    assert meio["verification"] == "cross-checked"
+    assert meio["geometry"]["coordinates"] == [138.0, 34.0] and meio["calendarNote"] == "julian"
+    assert meio["interval"]["start"] == calendar.from_calendar(1498, 9, 29) and "uncertainty" not in meio
+    assert meio["title"]["en"] == "1498 Meiō earthquake"
+    assert "noaa-eq:7383" not in events
+    assert events["noaa-eq:653"]["verification"] == "unreviewed"
+    assert {"wikidata": "wd:Q4549898", "noaa": "noaa-eq:7383"} in rep["noaa"]["merged"]
+    assert rep["noaa"]["nearMisses"] == [
+        {"wikidata": "wd:Q4549898", "noaa": "noaa-eq:653", "dayGap": 9, "km": 264.8, "boundKm": 19.5}]
+    a, b = (dedupe.Dated("w", calendar.from_noaa(1498, 9, 29), 138.0, 34.0),
+            dedupe.Dated("n", calendar.from_noaa(1498, 9, 20), 138.1, 34.0))
+    assert round(dedupe.distance_km(a, b), 1) == 9.2 and round(dedupe.distance_bound(34.0), 1) == 19.5
+
+
+def test_shaanxi_1556_and_constantinople_1509_as_the_data_shows(noaa_stage):
+    """Shaanxi (`Q191293`): Wikidata 1556-02-02 at 109.7 E 34.5 N, NOAA 732 1556-01-23 at the same point: 10 days
+    apart, inside 1556's 11-day tolerance, 0 km. Constantinople (`Q1188930`): Wikidata 1509-09-14 at 28.1 E 40.8 N,
+    NOAA 670 (Istanbul) 1509-09-10 at the same point: 4 days, 0 km. Both merge."""
+    events, rep = noaa_stage
+    for qid, rid in (("Q191293", "732"), ("Q1188930", "670")):
+        record = events[f"wd:{qid}"]
+        assert record["sources"][1] == {"sourceId": NOAA_ID, "locator": rid}
+        assert record["verification"] == "cross-checked" and f"noaa-eq:{rid}" not in events
+    assert rep["noaa"]["merged"] == [{"wikidata": "wd:Q191293", "noaa": "noaa-eq:732"},
+                                     {"wikidata": "wd:Q1188930", "noaa": "noaa-eq:670"},
+                                     {"wikidata": "wd:Q4549898", "noaa": "noaa-eq:7383"}]
+    assert rep["noaa"]["candidates"] == 3 and rep["noaa"]["ambiguous"] == []
+    assert rep["noaa"]["events"] == 268 - 10 - 3
+
+
+def wd(rid: str, date, lon: float = 138.0, lat: float = 34.0) -> dedupe.Dated:
+    return dedupe.Dated(rid, date, lon, lat)
+
+
+def gregorian(y, m, d) -> calendar.SourceDate:
+    return calendar.SourceDate(y, m, d, calendar.DAY_PRECISION)
+
+
+@pytest.mark.parametrize("day, merged", [(19, True), (18, False)])
+def test_the_day_tolerance_at_its_edge(day, merged):
+    """1498's tolerance is 10 days: 1498-09-29 against 09-19 (10 days) matches, against 09-18 (11) does not."""
+    result = dedupe.match([wd("wd:Q1", gregorian(1498, 9, 29))], [wd("noaa-eq:1", calendar.from_noaa(1498, 9, day))])
+    assert (result.pairs == [("wd:Q1", "noaa-eq:1")]) is merged
+
+
+@pytest.mark.parametrize("factor, merged", [(0.999, True), (1.001, False)])
+def test_the_distance_at_its_edge(factor, merged):
+    """A point due north, just under and just over the bound at that latitude."""
+    lat = 34.0
+    target = dedupe.distance_bound(lat) * factor
+    dlat = math.degrees(target / dedupe.EARTH_RADIUS_KM)
+    w, n = wd("wd:Q1", gregorian(1498, 9, 29), 138.0, lat), wd("noaa-eq:1", calendar.from_noaa(1498, 9, 29), 138.0, lat + dlat)
+    assert (dedupe.distance_km(w, n) <= dedupe.distance_bound((w.lat + n.lat) / 2)) is merged
+    assert (dedupe.match([w], [n]).pairs != []) is merged
+
+
+def test_the_bound_is_at_most_20_7_km():
+    assert round(dedupe.distance_bound(0), 1) == 20.7 and dedupe.distance_bound(89) < dedupe.distance_bound(0)
+
+
+def test_a_year_only_row_matches_in_the_same_year_and_fails_two_years_apart():
+    shaanxi = wd("wd:Q191293", gregorian(1556, 2, 2), 109.7, 34.5)
+    assert dedupe.match([shaanxi], [wd("noaa-eq:1", calendar.from_noaa(1556), 109.7, 34.5)]).pairs != []
+    assert dedupe.match([shaanxi], [wd("noaa-eq:1", calendar.from_noaa(1558), 109.7, 34.5)]).pairs == []
+
+
+def test_two_noaa_rows_tied_for_one_item_are_ambiguous_and_merge_nothing():
+    item = wd("wd:Q1", gregorian(1498, 9, 29))
+    a, b = wd("noaa-eq:1", calendar.from_noaa(1498, 9, 27)), wd("noaa-eq:2", calendar.from_noaa(1498, 9, 27))
+    result = dedupe.match([item], [a, b])
+    assert result.pairs == [] and result.ambiguous == [{"id": "wd:Q1", "tied": ["noaa-eq:1", "noaa-eq:2"]}]
+    reverse = dedupe.match([item, wd("wd:Q2", gregorian(1498, 9, 29))], [a])
+    assert reverse.pairs == [] and reverse.ambiguous == [{"id": "noaa-eq:1", "tied": ["wd:Q1", "wd:Q2"]}]
+
+
+def test_the_nearer_candidate_wins_and_mutual_best_is_required():
+    item = wd("wd:Q1", gregorian(1498, 9, 29))
+    near, far = wd("noaa-eq:1", calendar.from_noaa(1498, 9, 27)), wd("noaa-eq:2", calendar.from_noaa(1498, 9, 25))
+    assert dedupe.match([item], [far, near]).pairs == [("wd:Q1", "noaa-eq:1")]
+
+
+def test_a_non_earthquake_at_the_same_place_and_day_does_not_match(fixture_rows):
+    """The class gate: a NOAA row moved onto a real Wikidata event that is not an earthquake, at its point and
+    day, stays on its own; the same row moved onto Shaanxi still merges."""
+    stores = read.read_fixtures()
+    normalized = stage.dates.normalize(stores)
+    clio, _ = stage.cliopatria(FIXTURES)
+    classifier = stage.classify.classifier(stores.classes, clio)
+    assembled = stage.records.assemble(stores, normalized, classifier, clio)
+    gated = {c.id for c in stage.earthquake_candidates(assembled.events, stores, normalized, classifier)}
+    assert gated == {"wd:Q191293", "wd:Q1188930", "wd:Q4549898"}
+    other = next(e for e in assembled.events if e["id"] not in gated and e["precisionYears"] < 1 / 300
+                 and e["id"].startswith("wd:") and "#" not in e["id"])
+    y, m, d = calendar.to_calendar(other["interval"]["start"])
+    lon, lat = other["geometry"]["coordinates"]
+    moved = {**row(fixture_rows, 7383), "id": 1, "year": y, "month": m, "day": d, "longitude": lon, "latitude": lat}
+    _, section = stage.with_noaa(assembled, stores, normalized, classifier, [moved])
+    assert section["merged"] == [] and any(e["id"] == "noaa-eq:1" for e in assembled.events)
+    assembled = stage.records.assemble(stores, normalized, classifier, clio)
+    onto = {**moved, "year": 1556, "month": 2, "day": 2, "longitude": 109.7, "latitude": 34.5}
+    _, section = stage.with_noaa(assembled, stores, normalized, classifier, [onto])
+    assert section["merged"] == [{"wikidata": "wd:Q191293", "noaa": "noaa-eq:1"}]
+
+
+def test_shuffled_input_gives_the_same_output(fixture_rows):
+    found = noaa_events.normalize(fixture_rows)
+    shuffled = list(fixture_rows)
+    random.Random(52).shuffle(shuffled)
+    again = noaa_events.normalize(shuffled)
+    assert again.events == found.events and again.dropped == found.dropped
+    noaa_dated = [dedupe.Dated(e["id"], found.dates[e["id"]], *e["geometry"]["coordinates"]) for e in found.events]
+    wikidata = [wd("wd:Q4549898", gregorian(1498, 9, 29)), wd("wd:Q191293", gregorian(1556, 2, 2), 109.7, 34.5),
+                wd("wd:Q1188930", gregorian(1509, 9, 14), 28.1, 40.8)]
+    first = dedupe.match(wikidata, noaa_dated)
+    random.Random(7).shuffle(noaa_dated)
+    assert dedupe.match(list(reversed(wikidata)), noaa_dated) == first
+    assert len(first.pairs) == 3
+
+
+def test_the_report_lists_possible_noaa_double_listings_without_merging_them(noaa_stage):
+    """Decision 3: two NOAA rows never merge. 779 and 781 (1595, 4.1 km apart) are listed and both ship."""
+    events, rep = noaa_stage
+    pair = next(d for d in rep["noaa"]["doubleListings"] if d["ids"] == ["noaa-eq:779", "noaa-eq:781"])
+    assert pair["km"] <= 100 and "noaa-eq:779" in events and "noaa-eq:781" in events
+    assert all(d["km"] <= dedupe.DOUBLE_LISTING_KM for d in rep["noaa"]["doubleListings"])
+    assert any(line.startswith("  NOAA: 268 rows; 255 events on their own; 3 merged") for line in stage.report.summary_lines(rep))
+    assert len(rep["noaa"]["doubleListings"]) == 8
+    assert all(d["dayGap"] <= 10 for d in rep["noaa"]["doubleListings"])  # no year-only rows of neighbouring years
+
+
+def test_double_listings_take_the_same_bucket_only_for_coarse_dates():
+    """Two year-only rows a year apart at one point are not listed; two in the same year are."""
+    a = wd("noaa-eq:1", calendar.from_noaa(1500), 10.0, 45.0)
+    assert dedupe.double_listings([a, wd("noaa-eq:2", calendar.from_noaa(1501), 10.0, 45.0)]) == []
+    assert dedupe.double_listings([a, wd("noaa-eq:2", calendar.from_noaa(1500, 6), 10.0, 45.0)]) == [
+        {"ids": ["noaa-eq:1", "noaa-eq:2"], "dayGap": 0, "km": 0.0}]
+
+
+@pytest.mark.parametrize("precision, year, noaa_year, merged", [
+    (8, 1400, 1419, True),   # decade [1400, 1410) and the adjacent [1410, 1420)
+    (8, 1400, 1420, False),
+    (7, 1401, 1600, True),   # century [1401, 1501) and the adjacent [1501, 1601)
+    (7, 1401, 1601, False),
+])
+def test_coarse_wikidata_dates_match_up_to_the_adjacent_bucket(precision, year, noaa_year, merged):
+    """The pre-filter allows 2P + 1 years, so a pair in adjacent decades or centuries reaches the bucket test."""
+    item = wd("wd:Q1", calendar.SourceDate(year, None, None, precision))
+    noaa_row = wd("noaa-eq:1", calendar.from_noaa(noaa_year))
+    assert dedupe.dates_match(item.date, noaa_row.date) is merged
+    assert (dedupe.match([item], [noaa_row]).pairs == [("wd:Q1", "noaa-eq:1")]) is merged
+
+
+def test_the_day_gap_is_between_intervals_so_the_containing_year_wins():
+    """Wikidata 1498-12-30 against year-only rows 1498 and 1499 at the same point: gaps 0 and 2. It pairs with 1498."""
+    item = wd("wd:Q1", gregorian(1498, 12, 30))
+    y1498, y1499 = wd("noaa-eq:1", calendar.from_noaa(1498)), wd("noaa-eq:2", calendar.from_noaa(1499))
+    assert dedupe.day_gap(item.date, y1498.date) == 0 and dedupe.day_gap(item.date, y1499.date) == 2
+    assert dedupe.match([item], [y1499, y1498]).pairs == [("wd:Q1", "noaa-eq:1")]
+    assert dedupe.day_gap(gregorian(1498, 9, 29), calendar.from_noaa(1498, 9, 20)) == 9
+
+
+def test_the_gate_leaves_out_p571_events_and_area_geometries():
+    stores = read.read_fixtures()
+    normalized = stage.dates.normalize(stores)
+    clio, _ = stage.cliopatria(FIXTURES)
+    classifier = stage.classify.classifier(stores.classes, clio)
+    assembled = stage.records.assemble(stores, normalized, classifier, clio)
+    shaanxi = next(e for e in assembled.events if e["id"] == "wd:Q191293")
+    inception = {**shaanxi, "id": "wd:Q191293#P571"}
+    area = {**shaanxi, "geometry": {"type": "Area", "ref": "geo:0123456789abcdef"}}
+    gate = lambda events: [c.id for c in stage.earthquake_candidates(events, stores, normalized, classifier)]
+    assert gate([shaanxi]) == ["wd:Q191293"]
+    assert gate([inception]) == [] and gate([area]) == []
+
+
+# --- PR B: relevance signals -----------------------------------------------------------------------------
+
+
+def test_noaa_signals_are_impact_and_evidence_never_page_views(noaa_stage):
+    """A NOAA-only event has no curated inclusion (lead, 2026-12-11): every NOAA row is on NOAA's list, so the
+    value would be a constant. Nor has it language breadth or cross-region reach: it has no Wikidata item."""
+    events, rep = noaa_stage
+    nankaido = events["noaa-eq:653"]["relevance"]["signals"]  # magnitude 7.5, no deaths
+    assert set(nankaido) == {"physical-impact", "evidence-quality"}
+    reggio = events["noaa-eq:669"]["relevance"]["signals"]  # no magnitude, no deaths: impact absent, not zero
+    assert set(reggio) == {"evidence-quality"} and events["noaa-eq:669"]["relevance"]["score"] == reggio["evidence-quality"]
+    assert not any("curated-inclusion" in e["relevance"]["signals"] for i, e in events.items() if i.startswith("noaa-eq:"))
+    meio = events["wd:Q4549898"]["relevance"]["signals"]
+    assert "physical-impact" in meio and "curated-inclusion" in meio  # merged: NOAA is a second curator
+    assert {f for f in noaa_events.Signals.__dataclass_fields__} == {"deaths", "magnitude"}
+    assert noaa_events.signals({"deaths": 7, "deathsTotal": 9}) == noaa_events.Signals(9.0, None)
+    assert noaa_events.signals({"deaths": 7, "eqMagnitude": 6.1}) == noaa_events.Signals(7.0, 6.1)
+
+
+def test_a_quake_with_known_impact_ranks_above_a_no_data_quake_where_the_data_allows(noaa_stage):
+    """Ecuador 1556 (736, M7.6) and Reggio di Calabria 1509 (669, no magnitude or deaths) share the environment
+    x 1500 group, day precision and one source, so their evidence quality is equal (0.5576). 736 adds a
+    physical impact of 0.7324 and ranks above. It is not a rule for every pair: an impact rank of 0 (the
+    weakest quake of its group) pulls a score below the evidence quality alone, and the fixture has impact
+    quakes scoring 0.0886 next to no-data quakes at 0.5576."""
+    events, _ = noaa_stage
+    ecuador, reggio = events["noaa-eq:736"]["relevance"], events["noaa-eq:669"]["relevance"]
+    assert ecuador["signals"]["evidence-quality"] == reggio["signals"]["evidence-quality"] == 0.5576
+    assert ecuador["signals"]["physical-impact"] == 0.7324 and ecuador["score"] > reggio["score"]
+    noaa_1500 = [e for i, e in events.items() if i.startswith("noaa-eq:") and relevance.century(e) == 1500]
+    with_impact = [e["relevance"]["score"] for e in noaa_1500 if "physical-impact" in e["relevance"]["signals"]]
+    without = [e["relevance"]["score"] for e in noaa_1500 if "physical-impact" not in e["relevance"]["signals"]]
+    assert min(with_impact) < max(without) and sum(with_impact) / len(with_impact) > sum(without) / len(without)
+
+
+def plain_event(rid: str, sources: list[dict]) -> dict:
+    return {"id": rid, "title": {"en": "x"}, "interval": {"start": 1500.0, "end": 1500.1},
+            "precisionYears": 1 / 365.2425, "geometry": {"type": "Point", "coordinates": [138.0, 34.0]},
+            "domain": "environment", "sources": sources}
+
+
+def test_a_merged_event_has_noaa_as_a_second_curator_and_a_noaa_only_event_has_none():
+    """Two Wikidata events of one group without P1343 or P1435, one merged with a NOAA row: the merged one ranks
+    above on curated inclusion and on the source half of evidence quality. A NOAA-only event beside them
+    has no curated inclusion."""
+    wikidata = {"sourceId": "src:wikidata"}
+    plain = plain_event("wd:Q1", [wikidata])
+    merged = plain_event("wd:Q2", [wikidata, {"sourceId": NOAA_ID, "locator": "1"}])
+    alone = plain_event("noaa-eq:1", [{"sourceId": NOAA_ID, "locator": "1"}])
+    items = {q: stage.dates.ItemDates(q, {}, None, None) for q in ("Q1", "Q2")}
+
+    class Regions:
+        def of_point(self, lon, lat):
+            return "east-asia"
+
+    relevance.assign([plain, merged, alone], [], read.Stores(items={}, links={}), stage.dates.Normalized(items, [], []),
+                     Regions(), {"wd:Q2": noaa_events.Signals(None, 7.0), "noaa-eq:1": noaa_events.Signals(None, None)})
+    assert plain["relevance"]["signals"]["curated-inclusion"] == 0.0
+    assert merged["relevance"]["signals"]["curated-inclusion"] == 1.0
+    assert merged["relevance"]["signals"]["physical-impact"] == 1.0
+    assert merged["relevance"]["signals"]["evidence-quality"] > plain["relevance"]["signals"]["evidence-quality"]
+    assert set(alone["relevance"]["signals"]) == {"evidence-quality"}
