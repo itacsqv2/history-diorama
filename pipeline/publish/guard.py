@@ -7,6 +7,8 @@
   schema validator; index keys match paths, are unique and are never `index` or `density`; each entry's
   `era` is an era of `polities/index.json`; chunks of one kind do not overlap; every listed chunk exists
   with `count` records and no chunk file is unlisted; histogram buckets are contiguous.
+- **Detail shards** (design 3.5). All 256 shards exist and pass the validator; each detail sits in its
+  `shard_key` shard; `relatedEvents` never repeats an ID and cites only listed chunks.
 - **B6 allowlist.** Every person record and every `personIds` entry is in the stage's `people.json`, and
   every relationship `toId` is a published record or an allowed person.
 - **B6 byte scan.** No file holds a barred QID (a human-link value without a linked-humans row) as text.
@@ -24,8 +26,9 @@ from pmtiles.tile import Compression
 
 from pipeline.events import labels
 from pipeline.events.stage import QID_TEXT
-from pipeline.schema import validate_document
+from pipeline.schema import shard_key, validate_document
 
+from . import shards
 from .chunks import DENSITY_PATH, INDEX_PATH
 
 LABEL_FIELDS = ("title", "description", "names")
@@ -102,6 +105,33 @@ def check_events(folder: Path) -> None:
     buckets = read_json(folder, DENSITY_PATH)["records"]
     if any(b["start"] != a["start"] + a["years"] for a, b in zip(buckets, buckets[1:])):
         raise GuardError(f"{DENSITY_PATH}: the buckets are not contiguous")
+
+
+def check_details(folder: Path) -> None:
+    """The detail-shard checks the schemas cannot make (design 3.5): all 256 shards exist and no other file;
+    each passes the validator and the label cut; each detail sits in the shard `shard_key(id)` names; a
+    detail's `relatedEvents` never repeats an ID and cites only chunk keys of `events/index.json`."""
+    expected = {shards.path_of(k) for k in shards.SHARD_KEYS}
+    found = {p.relative_to(folder).as_posix() for p in (folder / shards.FOLDER).glob("*") if p.is_file()}
+    if found != expected:
+        raise GuardError(f"{shards.FOLDER}/ lacks {len(expected - found)} of the 256 shards and holds "
+                         f"{len(found - expected)} other files: {sorted((expected - found) | (found - expected))[:3]}")
+    keys = {r["key"] for r in read_json(folder, INDEX_PATH)["records"]}
+    for key in shards.SHARD_KEYS:
+        name = shards.path_of(key)
+        doc = read_json(folder, name)
+        errors = validate_document(doc)
+        if errors:
+            raise GuardError(f"{name} is invalid: {errors[:3]}")
+        for d in doc["records"]:
+            if shard_key(d["id"]) != key:
+                raise GuardError(f"{name}: {d['id']} belongs in {shards.path_of(shard_key(d['id']))}")
+            related = [r["id"] for r in d["relatedEvents"]]
+            if len(set(related)) != len(related):
+                raise GuardError(f"{name}: the relatedEvents of {d['id']} repeat an ID")
+            if any(c not in keys for r in d["relatedEvents"] for c in r["chunks"]):
+                raise GuardError(f"{name}: {d['id']} cites a chunk that {INDEX_PATH} does not list")
+        check_labels([d["record"] for d in doc["records"]], name)
 
 
 # --- B6 -------------------------------------------------------------------------------------------

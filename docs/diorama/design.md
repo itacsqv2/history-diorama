@@ -323,6 +323,15 @@ Build stages:
 
 **Detail shards.** Every entity, place, person and event has a detail record holding its full fields, relationships, and the IDs and chunk keys of its related events. Records are grouped into shards keyed by the first two hex characters of a hash of the ID: 256 files, each loaded on demand. Selection and URL restore load one shard, so a place's history across all eras is available without loading all chunks.
 
+The publish step writes them (`pipeline/publish/shards.py`, `entities.py`, #53 PR 2):
+
+- **What is published** (decision 5 of the #53 plan). Every event written to at least one chunk; every place with at least one of those events; every person a published event lists in `personIds`; every Cliopatria entity.
+- **A detail** holds the full record (an event keeps its `description`, which chunks omit; a place lists only its published events in `eventIds`), every relationship from or to it whose two ends are both published, and `relatedEvents`: an event's `relatedIds`, a place's `eventIds`, or the events that list a person in `personIds` or an entity in `entityIds`. Only published events, each once, in ID order, with the sorted keys of the chunks that hold it.
+- **Entity records** come from Cliopatria: `en` is Cliopatria's name (the one covering the most years when an entity's rows carry several), `it` the Wikidata Italian label of its QID, as on the polity label points (3.10); `interval` runs from the first row's start to the last row's end; `type` is `polity`; `parentIds` and `memberIds` are the entities of the rows that `MemberOf` and `Components` name and that overlap the naming row in time.
+- **Place to entity** (decision 3). A place is `located-at` each entity one of whose rows covers its point, with one relationship per contiguous period and that period as its `interval`.
+- **Descriptions** (decision 1). When the events of every staged event are over the events cap, every detail description keeps only `it`, `en` and `mul` before any event is dropped. Text is never cut short.
+- `details/**` counts in the 35 MB events cap.
+
 **Published file contracts (issue #48).** `packages/schema` defines the files M2 publishes, and both validators check them against the shared fixtures. Each JSON file is an envelope (3.3) whose records are one entry each. Adding these kinds kept `schemaVersion` at 1: the change only adds kinds and schemas and widens the `kind` enum, so every existing file stays valid (3.3).
 
 | File | Envelope kind | One record |
@@ -778,3 +787,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.19
 
 - Event chunks (#53, PR 1): the build publishes `events/<key>.json`, `events/index.json` and `events/density.json`. The chunk grid, the keys, the long-items rule (no end counts as long, one long-items chunk per era) and `gzBytes` as an advisory value are in 3.7.
+
+### Revision 3.20
+
+- Detail shards (#53, PR 2): the build writes all 256 shards with the published events, places, people and Cliopatria entities, the place-to-entity `located-at` relationships and the description trim (3.5).

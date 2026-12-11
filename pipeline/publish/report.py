@@ -56,4 +56,21 @@ def summary_lines(rep: dict) -> list[str]:
         f"{counts(rep['longDropped'])}; dropped from every chunk they belong to: {rep['droppedFromLongChunks']:,}",
         f"  dropped by region: {counts(rep['droppedByRegion'])}",
         f"  dropped by century: {counts(rep['droppedByCentury'])}",
+        f"  minimum kept score per region:century group: "
+        f"{counts({g: f'{v:.4f}' for g, v in rep['minKeptScore'].items()})}",
+        *detail_lines(rep),
+    ]
+
+
+def detail_lines(rep: dict) -> list[str]:
+    """The detail-shard part of the summary (#53 PR 2), when the report has it."""
+    if "detailsBytes" not in rep:
+        return []
+    p, located = rep["published"], rep["located"]
+    return [
+        f"  details: {p['events']:,} events, {p['places']:,} places, {p['people']:,} people, {p['entities']:,} entities; "
+        f"descriptions cut to it, en, mul: {'yes' if rep['descriptionsTrimmed'] else 'no'}",
+        f"  bytes: events/** {rep['chunkBytes']:,}, details/** {rep['detailsBytes']:,}; "
+        f"{located['relationships']:,} place-to-entity relationships add {located['bytes']:,} B to details/**",
+        f"  entity member and parent names no Cliopatria row carries: {rep['unresolvedEntityNames']:,}",
     ]

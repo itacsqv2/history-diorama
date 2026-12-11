@@ -76,6 +76,7 @@ class Chunks:
     index: list[dict]
     long_drops: dict[str, list[str]] = field(default_factory=dict)  # long chunk key: dropped IDs
     ids: set[str] = field(default_factory=set)  # every ID written to at least one chunk
+    members: dict[str, list[str]] = field(default_factory=dict)  # chunk key: the IDs it holds
 
 
 class Encoded:
@@ -188,12 +189,13 @@ def build(events: list[dict], protected: set[str], enc: Encoded | None = None,
     eras = eras or era_list()
     enc = enc or Encoded(events)
     files: dict[str, bytes] = {}
-    regular_entries, long_entries, long_drops, written = [], [], {}, set()
+    regular_entries, long_entries, long_drops, written, members = [], [], {}, set(), {}
     reg = Regular([e for e in events if not is_long(e)])
     for start, end, i in regular_spans(reg, enc, eras):
         key = f"{slug(start)}-{slug(end)}"
         ids = reg.overlapping(start, end)
         written.update(ids)
+        members[key] = ids
         data = enc.envelope(ids)
         files[f"events/{key}.json"] = data
         regular_entries.append(entry(key, (start, end), False, eras[i], len(ids), data))
@@ -207,10 +209,11 @@ def build(events: list[dict], protected: set[str], enc: Encoded | None = None,
         if dropped:
             long_drops[key] = dropped
         written.update(ids)
+        members[key] = ids
         data = enc.envelope(ids)
         files[f"events/{key}.json"] = data
         long_entries.append(entry(key, (a, b), True, (a, b), len(ids), data))
     index = {"schemaVersion": 1, "kind": "EventChunkIndex", "records": regular_entries + long_entries}
     files[INDEX_PATH] = (canonical.dumps(index) + "\n").encode("utf-8")
     files[DENSITY_PATH] = (canonical.dumps(histogram.density([e for e in events if e["id"] in written])) + "\n").encode("utf-8")
-    return Chunks(files, index["records"], long_drops, written)
+    return Chunks(files, index["records"], long_drops, written, members)

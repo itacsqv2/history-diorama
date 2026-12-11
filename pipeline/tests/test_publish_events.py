@@ -15,13 +15,14 @@ import shutil
 from pathlib import Path
 
 import pytest
+import shapely
 
 from pipeline import build, canonical, publish
 from pipeline.events import stage
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_fixtures_lock
 from pipeline.polities import era
-from pipeline.publish import budget, chunks, guard, histogram, select
-from pipeline.schema import validate_document
+from pipeline.publish import budget, chunks, entities, guard, histogram, select, shards
+from pipeline.schema import shard_key, validate_document
 
 ITALIAN_WARS = "wd:Q273348"  # AC-23: P580 1494, P582 1559, so [1494, 1560)
 CATANAUAN = "wd:Q103872#P571"  # AC-32: inception 1686, title {mul, zh}
@@ -103,17 +104,15 @@ def test_events_over_the_cap_drop_by_region_and_century_share(fixture_stage, fix
     its lowest-scored unprotected events, and the build prints the drops by region and by century."""
     cap = 1_000_000
     rep = run_publish(fixture_stage[0], tmp_path, events_cap=cap)
-    written = sum(b for p, b in budget.sizes(tmp_path).items() if p.startswith("events/"))
+    written = sum(b for p, b in budget.sizes(tmp_path).items() if p.startswith(budget.EVENT_PREFIXES))
     assert rep["eventsBytesBefore"] > cap >= rep["eventsBytes"] == written
+    # The smallest K: one fewer drop does not fit (the run builds K - 1 with the detail shards).
     assert rep["k"] > 0 and rep["dropped"] > 0 and rep["kMinusOneFits"] is False
     protected = select.protected_ids(fixture_events)
     groups = select.ranked_groups(fixture_events, protected)
     expected = select.drop_ids(groups, rep["k"])
     kept = ids_in(tmp_path)
     assert {e["id"] for e in fixture_events} - kept == expected
-    # The smallest K: one fewer drop does not fit.
-    smaller = [e for e in fixture_events if e["id"] not in select.drop_ids(groups, rep["k"] - 1)]
-    assert budget.events_bytes(chunks.build(smaller, protected).files) > cap
     # Each group drops its share, lowest scores first.
     total = sum(len(m) for m in groups.values())
     for members in groups.values():
@@ -434,7 +433,7 @@ def test_the_b6_byte_scan_runs_on_the_temporary_output_and_a_failure_keeps_the_p
 
     monkeypatch.setattr(stage, "run", barring_the_italian_wars)
     out = previous_output(tmp_path)
-    with pytest.raises(guard.GuardError, match=r"events/.*\.json holds 1 link values without a linked-humans row") as e:
+    with pytest.raises(guard.GuardError, match=r"(details|events)/.*\.json holds 1 link values without a linked-humans row") as e:
         build.build(read_fixtures_lock(), FIXTURES, out, tmp_path / "stage")
     assert "Q273348" not in str(e.value)
     assert_previous_output(tmp_path, out)
@@ -522,3 +521,294 @@ def test_the_b6_byte_scan_reads_decompressed_tiles_and_nested_files(tmp_path):
     (tmp_path / "deep" / "er" / "x.json").write_text('{"id":"wd:Q42"}', encoding="utf-8")
     with pytest.raises(guard.GuardError, match="deep/er/x.json"):
         guard.scan_barred(tmp_path, {"Q42"})
+
+
+# --- PR 2: detail shards ----------------------------------------------------------------------------
+
+SANTA_MARIA = "wd:Q244952"  # the place; its inception event is wd:Q244952#P571 (15th century, so long)
+LAST_SUPPER = "wd:Q128910"  # an event located at Santa Maria delle Grazie, [1490, 1500)
+
+
+def shard_records(out: Path) -> dict[str, dict]:
+    """`{id: detail}` of every detail under `out`, checking each sits in its own shard."""
+    found = {}
+    for key in shards.SHARD_KEYS:
+        for d in json.loads((out / shards.path_of(key)).read_text(encoding="utf-8"))["records"]:
+            assert shard_key(d["id"]) == key
+            found[d["id"]] = d
+    return found
+
+
+def chunks_holding(out: Path) -> dict[str, list[str]]:
+    """`{event id: sorted keys of the chunks that hold it}`."""
+    held: dict[str, list[str]] = {}
+    for key, records in sorted(published(out).items()):
+        for r in records:
+            held.setdefault(r["id"], []).append(key)
+    return held
+
+
+def place(n: int, events: list[str], lon: float = 9.19, lat: float = 45.46) -> dict:
+    return {"id": f"test:pl{n}", "names": {"en": f"Test place {n}"}, "point": {"type": "Point", "coordinates": [lon, lat]},
+            "placeType": "town", "eventIds": events}
+
+
+def person(n: int) -> dict:
+    return {"id": f"test:p{n}", "names": {"en": f"Test person {n}"}}
+
+
+def polity_row(name: str, f: int, t: int, box: tuple[float, float, float, float], entity: str | None = None,
+               member_of: tuple[str, ...] = (), components: tuple[str, ...] = ()) -> era.Row:
+    return era.Row(id=f"geo:{name}-{f}", entity=entity or f"test:{name.lower()}", qid=None, name=name, f=f, t=t,
+                   agg=int(name.startswith("(")), row_key=f"{name}|{f}|{t - 1}", area=1,
+                   geometry=shapely.MultiPolygon([shapely.box(*box)]), member_of=member_of, components=components)
+
+
+def write_full_stage(folder: Path, events: list[dict], places: list[dict] = (), people: list[dict] = (),
+                     relationships: list[dict] = ()) -> Path:
+    write_stage(folder, events, people)
+    canonical.write(folder / "places.json", {"schemaVersion": 1, "kind": "HistoricalPlace", "records": list(places)})
+    canonical.write(folder / "relationships.json",
+                    {"schemaVersion": 1, "kind": "HistoricalRelationship", "records": list(relationships)})
+    return folder
+
+
+def run_details(stage_dir: Path, out: Path, **kw) -> dict:
+    rep = run_publish(stage_dir, out, **kw)
+    guard.check_details(out)
+    return rep
+
+
+@pytest.fixture(scope="module")
+def fixture_details(fixture_stage, tmp_path_factory) -> tuple[Path, dict]:
+    """`(output folder, report)` of the publish step on the fixture stage with the fixture Cliopatria rows."""
+    out = tmp_path_factory.mktemp("details")
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    italian = era.italian_labels(FIXTURES, read_fixtures_lock())
+    return out, run_details(fixture_stage[0], out, rows=rows, italian=italian)
+
+
+def test_all_256_shards_are_written_and_an_empty_one_holds_no_records(tmp_path):
+    """Design 3.5: details/00.json to details/ff.json all exist; an empty shard has `records: []`."""
+    out = tmp_path / "out"
+    run_details(write_full_stage(tmp_path / "stage", [event(1, 1500, 1501)]), out)
+    names = sorted(p.name for p in (out / "details").iterdir())
+    assert names == [f"{i:02x}.json" for i in range(256)]
+    docs = {n: json.loads((out / "details" / n).read_text(encoding="utf-8")) for n in names}
+    assert all(d["kind"] == "DetailShard" and validate_document(d) == [] for d in docs.values())
+    full = [n for n, d in docs.items() if d["records"]]
+    assert full == [f"{shard_key('test:e1')}.json"]
+    empty = docs["00.json" if full != ["00.json"] else "01.json"]
+    assert (out / "details" / ("00.json" if full != ["00.json"] else "01.json")).read_text(encoding="utf-8") == \
+        '{"kind":"DetailShard","records":[],"schemaVersion":1}\n' and empty["records"] == []
+    (out / "details" / "7f.json").unlink()
+    with pytest.raises(guard.GuardError, match="lacks 1 of the 256 shards"):
+        guard.check_details(out)
+
+
+def test_a_detail_holds_every_relationship_from_or_to_it_and_its_related_events_once_with_sorted_chunk_keys(tmp_path):
+    """Design 3.5: the full record, every relationship from or to it with both ends published, and
+    `relatedEvents` (relatedIds, eventIds, or the citing events) in ID order, each once, chunk keys sorted."""
+    long_item = event(1, 1400, 1700, people=("test:p1",))  # long: in long-1000-1500 and long-1500-1800
+    later = {**event(2, 1500, 1501, people=("test:p1",)), "relatedIds": ["test:e1", "test:e9"], "placeId": "test:pl1"}
+    early = event(3, -4000, -3990, people=("test:p2",))  # before -3399: never published
+    rels = [{"fromId": "test:e2", "toId": "test:e1", "type": "part-of"},
+            {"fromId": "test:e2", "toId": "test:pl1", "type": "located-at"},
+            {"fromId": "test:e1", "toId": "test:p1", "type": "participant"},
+            {"fromId": "test:e3", "toId": "test:e1", "type": "successor-of"}]
+    stage_dir = write_full_stage(tmp_path / "stage", [long_item, later, early], [place(1, ["test:e2"])],
+                                 [person(1), person(2)], rels)
+    out = tmp_path / "out"
+    run_details(stage_dir, out)
+    d = shard_records(out)
+    held = chunks_holding(out)
+    assert held["test:e1"] == ["long-1000-1500", "long-1500-1800"]
+    e1, e2, p1, pl1 = d["test:e1"], d["test:e2"], d["test:p1"], d["test:pl1"]
+    assert e1["kind"] == "event" and e1["record"] == long_item  # the full record, description included
+    assert e1["relationships"] == [rels[2], rels[0]]  # from and to it, in from-to order; e3 is unpublished
+    assert e2["relationships"] == [rels[0], rels[1]]
+    assert e2["relatedEvents"] == [{"id": "test:e1", "chunks": ["long-1000-1500", "long-1500-1800"]}]  # e9 unknown
+    assert p1["kind"] == "person" and p1["relationships"] == [rels[2]]
+    assert p1["relatedEvents"] == [{"id": "test:e1", "chunks": held["test:e1"]}, {"id": "test:e2", "chunks": held["test:e2"]}]
+    assert pl1["kind"] == "place" and pl1["relatedEvents"] == [{"id": "test:e2", "chunks": held["test:e2"]}]
+    assert pl1["relationships"] == [rels[1]]
+    for detail in d.values():
+        related = [r["id"] for r in detail["relatedEvents"]]
+        assert len(related) == len(set(related))
+        assert all(r["chunks"] == sorted(r["chunks"]) for r in detail["relatedEvents"])
+    # The guard catches a repeated related event.
+    path = out / shards.path_of(shard_key("test:p1"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    for detail in doc["records"]:
+        if detail["id"] == "test:p1":
+            detail["relatedEvents"].append(detail["relatedEvents"][0])
+    canonical.write(path, doc)
+    with pytest.raises(guard.GuardError, match="repeat an ID"):
+        guard.check_details(out)
+
+
+def test_santa_maria_delle_grazie_detail_lists_its_events_with_their_chunks(fixture_details):
+    """The named check of the #53 plan: the place wd:Q244952 lists its inception event wd:Q244952#P571 and
+    the Last Supper wd:Q128910, each with the keys of every chunk that holds it, and both events'
+    `located-at` relationships."""
+    out, _ = fixture_details
+    d = shard_records(out)
+    held = chunks_holding(out)
+    church = d[SANTA_MARIA]
+    assert church["kind"] == "place" and church["record"]["eventIds"] == [LAST_SUPPER, f"{SANTA_MARIA}#P571"]
+    assert church["relatedEvents"] == [{"id": LAST_SUPPER, "chunks": held[LAST_SUPPER]},
+                                       {"id": f"{SANTA_MARIA}#P571", "chunks": held[f"{SANTA_MARIA}#P571"]}]
+    assert held[f"{SANTA_MARIA}#P571"] == ["long-1000-1500", "long-1500-1800"]  # 15th-century precision: long
+    assert held[LAST_SUPPER] == ["1050-1500"]
+    located = [r for r in church["relationships"] if r["toId"] == SANTA_MARIA]
+    assert located == [{"fromId": LAST_SUPPER, "toId": SANTA_MARIA, "type": "located-at"},
+                       {"fromId": f"{SANTA_MARIA}#P571", "toId": SANTA_MARIA, "type": "located-at"}]
+    # The church is also located-at the polities whose rows cover its point (decision 3).
+    polities = [r for r in church["relationships"] if r["fromId"] == SANTA_MARIA]
+    assert polities and all(r["type"] == "located-at" and "interval" in r and r["toId"] in d for r in polities)
+    supper = d[LAST_SUPPER]
+    assert supper["record"]["description"]["en"] == "mural painting by Leonardo da Vinci"  # chunks omit it
+    assert "description" not in next(r for r in published(out)["1050-1500"] if r["id"] == LAST_SUPPER)
+    assert {"fromId": LAST_SUPPER, "toId": "wd:Q762", "type": "created-by"} in supper["relationships"]
+    assert {"id": LAST_SUPPER, "chunks": ["1050-1500"]} in d["wd:Q762"]["relatedEvents"]
+
+
+def test_descriptions_are_cut_to_it_en_mul_before_any_event_is_dropped_and_never_truncated(tmp_path):
+    """Decision 1: over the cap, detail descriptions keep only it, en and mul; whole texts, never cut short.
+    Under the cap nothing is trimmed."""
+    long_text = "x" * 4000
+    events = [{**event(n, 1500, 1501), "description": {"en": f"English {n}", "it": f"Italiano {n}", "mul": f"Mul {n}",
+                                                       "fr": long_text}} for n in range(1, 4)]
+    events.append({**event(4, 1500, 1501), "description": {"de": long_text}})
+    stage_dir = write_full_stage(tmp_path / "stage", events)
+    loose = run_details(stage_dir, tmp_path / "loose")
+    assert loose["descriptionsTrimmed"] is False and shard_records(tmp_path / "loose")["test:e1"]["record"] == events[0]
+    cap = loose["eventsBytes"] - 4 * len(long_text) + 2_000  # fits only without the long fr and de texts
+    tight = run_details(stage_dir, tmp_path / "tight", events_cap=cap)
+    assert tight["descriptionsTrimmed"] is True and tight["k"] == 0 and tight["dropped"] == 0
+    assert tight["eventsBytes"] <= cap < loose["eventsBytes"]
+    d = shard_records(tmp_path / "tight")
+    for n in range(1, 4):
+        assert d[f"test:e{n}"]["record"]["description"] == {"en": f"English {n}", "it": f"Italiano {n}", "mul": f"Mul {n}"}
+    assert "description" not in d["test:e4"]["record"]  # nothing of it, en or mul to keep
+    assert all("description" not in r for records in published(tmp_path / "tight").values() for r in records)
+    assert shards.trimmed({"description": {"en": long_text, "zh": "y"}}) == {"description": {"en": long_text}}
+
+
+def test_a_place_is_located_at_each_polity_whose_row_contains_it_once_per_contiguous_period(tmp_path):
+    """Decision 3: one `located-at` per place, entity and contiguous period, with an `interval`; the place and
+    the entity details both carry it."""
+    rows = [polity_row("Alpha", 1400, 1450, (9, 45, 10, 46)), polity_row("Alpha", 1450, 1500, (8, 44, 10, 46)),
+            polity_row("Alpha", 1600, 1700, (9, 45, 10, 46)), polity_row("Beta", 1400, 1500, (0, 0, 1, 1)),
+            polity_row("(Gamma)", 1420, 1480, (9, 45, 9.5, 46), entity="test:gamma", components=("Alpha",))]
+    places = [place(1, ["test:e1"], lon=9.19, lat=45.46)]
+    located = entities.containment(places, rows)
+    assert located == [
+        {"fromId": "test:pl1", "toId": "test:alpha", "type": "located-at", "interval": {"start": 1400, "end": 1500}},
+        {"fromId": "test:pl1", "toId": "test:alpha", "type": "located-at", "interval": {"start": 1600, "end": 1700}},
+        {"fromId": "test:pl1", "toId": "test:gamma", "type": "located-at", "interval": {"start": 1420, "end": 1480}},
+    ]
+    assert entities.periods([(5, 9), (1, 3), (3, 4), (8, 12)]) == [(1, 4), (5, 12)]
+    stage_dir = write_full_stage(tmp_path / "stage", [{**event(1, 1450, 1451), "placeId": "test:pl1"}], places)
+    rep = run_details(stage_dir, tmp_path / "out", rows=rows)
+    d = shard_records(tmp_path / "out")
+    assert d["test:pl1"]["relationships"] == located
+    assert d["test:alpha"]["relationships"] == located[:2] and d["test:beta"]["relationships"] == []
+    assert rep["located"]["relationships"] == 3 and rep["located"]["bytes"] > 0
+
+
+def test_the_published_set_holds_places_with_a_published_event_linked_people_and_every_entity(tmp_path):
+    """Decision 5: places with at least one published event, people a published event lists, and every
+    Cliopatria entity, with its names, interval, parents and members."""
+    kept = {**event(1, 1450, 1451, people=("test:p1",)), "placeId": "test:pl1", "entityIds": ["test:alpha"]}
+    early = {**event(2, -4000, -3990, people=("test:p2",)), "placeId": "test:pl2"}  # before -3399: dropped
+    rows = [polity_row("Alpha", 1400, 1450, (9, 45, 10, 46), member_of=("(Gamma)",)),
+            polity_row("Alpha Kingdom", 1450, 1600, (9, 45, 10, 46), entity="test:alpha", member_of=("Nowhere",)),
+            polity_row("(Gamma)", 1420, 1480, (9, 45, 9.5, 46), entity="test:gamma", components=("Alpha", "Alpha Kingdom")),
+            polity_row("Delta", 1700, 1800, (0, 0, 1, 1), member_of=("(Gamma)",))]  # no overlapping (Gamma) row
+    stage_dir = write_full_stage(tmp_path / "stage", [kept, early],
+                                 [place(1, ["test:e1"]), place(2, ["test:e2"]), place(3, [])],
+                                 [person(1), person(2), person(3)])
+    rep = run_details(stage_dir, tmp_path / "out", rows=rows)
+    d = shard_records(tmp_path / "out")
+    assert {i for i in d if i.startswith("test:pl")} == {"test:pl1"}
+    assert {i for i in d if i.startswith("test:p") and not i.startswith("test:pl")} == {"test:p1"}
+    assert {i for i in d if d[i]["kind"] == "entity"} == {"test:alpha", "test:gamma", "test:delta"}
+    assert rep["published"] == {"events": 1, "places": 1, "people": 1, "entities": 3}
+    alpha = d["test:alpha"]["record"]
+    assert alpha == {"id": "test:alpha", "names": {"en": "Alpha Kingdom"}, "interval": {"start": 1400, "end": 1600},
+                     "type": "polity", "parentIds": ["test:gamma"], "memberIds": [],
+                     "sources": [{"sourceId": "src:cliopatria", "locator": "Alpha Kingdom"}]}
+    assert d["test:alpha"]["relatedEvents"] == [{"id": "test:e1", "chunks": chunks_holding(tmp_path / "out")["test:e1"]}]
+    assert d["test:gamma"]["record"]["memberIds"] == ["test:alpha"] and d["test:gamma"]["relatedEvents"] == []
+    assert d["test:delta"]["record"]["parentIds"] == []
+    assert rep["unresolvedEntityNames"] == 2  # "Nowhere", and "(Gamma)" for Delta's row
+
+
+def test_entity_names_take_the_italian_wikidata_label_of_the_polity(fixture_details):
+    """Design 3.10: `en` is Cliopatria's name, `it` the Wikidata Italian label of the polity's QID."""
+    out, rep = fixture_details
+    d = shard_records(out)
+    hungary = d["wd:Q16056854"]["record"]  # the Kingdom of Hungary, the fixture case of 3.10
+    assert hungary["names"]["en"] and set(hungary["names"]) <= {"en", "it"}
+    entities_ = [x for x in d.values() if x["kind"] == "entity"]
+    assert len(entities_) == rep["published"]["entities"] == len({r.entity for r in era.read_rows(FIXTURES / CLIOPATRIA_FILE)})
+    assert any("it" in x["record"]["names"] for x in entities_)
+    assert all(x["record"]["sources"][0]["sourceId"] == "src:cliopatria" for x in entities_)
+
+
+def test_the_b6_allowlist_covers_detail_shards_and_a_failure_keeps_the_previous_output(tmp_path, stub_tiles, monkeypatch):
+    """B6 on the temporary output: a person record or `personIds` entry outside the stage's people, or a
+    relationship to an unpublished record, in `details/` fails the build and keeps the previous output."""
+    run = stage.run
+
+    def without_people(raw, out):
+        result = run(raw, out)
+        canonical.write(out / "people.json", {"schemaVersion": 1, "kind": "HistoricalPerson", "records": []})
+        return result
+
+    calls = []
+
+    def check_allowlist(folder, allowed, published=frozenset()):
+        calls.append(sorted(p.name for p in folder.iterdir()))
+        names = {name for name, _ in guard.envelopes(folder)}
+        assert any(n.startswith("details/") for n in names)
+        details_only = folder.with_name("details-only")
+        shutil.rmtree(details_only, ignore_errors=True)
+        shutil.copytree(folder / "details", details_only / "details")
+        with pytest.raises(guard.GuardError, match=r"details/"):
+            original(details_only, allowed, published)
+        original(folder, allowed, published)
+
+    original = guard.check_allowlist
+    monkeypatch.setattr(stage, "run", without_people)
+    monkeypatch.setattr(guard, "check_allowlist", check_allowlist)
+    out = previous_output(tmp_path)
+    with pytest.raises(guard.GuardError, match=r"people outside the allowed set") as e:
+        build.build(read_fixtures_lock(), FIXTURES, out, tmp_path / "stage")
+    assert calls and "wd:Q" not in str(e.value)
+    assert_previous_output(tmp_path, out)
+    # An entity is a published target: a relationship to one passes, to an unknown record fails.
+    canonical.write(tmp_path / "x" / "details" / "00.json", {"schemaVersion": 1, "kind": "DetailShard", "records": [
+        {"id": "test:alpha", "kind": "entity", "record": {"id": "test:alpha"}, "relationships": [
+            {"fromId": "test:pl1", "toId": "test:alpha", "type": "located-at"}]},
+        {"id": "test:pl1", "kind": "place", "record": {"id": "test:pl1"}, "relationships": [
+            {"fromId": "test:pl1", "toId": "test:alpha", "type": "located-at"},
+            {"fromId": "test:pl1", "toId": "test:gone", "type": "located-at"}]}]})
+    with pytest.raises(guard.GuardError, match=r"details/00.json \(1\)"):
+        guard.check_allowlist(tmp_path / "x", set())
+
+
+def test_two_publish_runs_with_details_are_byte_identical_and_canonical(fixture_stage, tmp_path):
+    """Determinism (design 3.5): two runs give the same bytes, and each assembled shard is the canonical text
+    of its own content."""
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    italian = era.italian_labels(FIXTURES, read_fixtures_lock())
+    a, b = tmp_path / "a", tmp_path / "b"
+    run_details(fixture_stage[0], a, rows=rows, italian=italian)
+    run_details(fixture_stage[0], b, rows=list(reversed(rows)), italian=dict(reversed(italian.items())))
+    files = lambda root: {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}  # noqa: E731
+    assert files(a) == files(b)
+    for key in shards.SHARD_KEYS:
+        data = (a / shards.path_of(key)).read_bytes()
+        assert data == (canonical.dumps(json.loads(data)) + "\n").encode("utf-8")
