@@ -199,14 +199,16 @@ def ask_digest(asked: list[str]) -> str:
 
 
 def check_room(asked: list[str], todo: int, client: PoliteClient) -> None:
-    """Fails before the first request when the asked set is over `ASK_CAP` or the API requests left are too few."""
+    """Fails before the first request when the asked set is over `ASK_CAP` or the API requests left cannot cover
+    `todo` batches at up to 2 requests each (the request and its one possible retry)."""
     if len(asked) > ASK_CAP:
         raise FetchError(f"the redirect source would ask about {len(asked)} QIDs ({len(wikidata.batches(asked))} "
                          f"requests), over the cap of {ASK_CAP}; nothing was sent (issue #69)")
     limit = client.limits.get("api")
-    if limit is not None and todo > limit - client.counts["api"]:
-        raise RequestCap(f"the redirect source needs {todo} API requests, but only {limit - client.counts['api']} "
-                         f"of the cap of {limit} are left ({client.counts['api']} used); nothing was sent")
+    if limit is not None and 2 * todo > limit - client.counts["api"]:
+        raise RequestCap(f"the redirect source needs up to {2 * todo} API requests ({todo} batches, a retry reserved "
+                         f"for each), but only {limit - client.counts['api']} of the cap of {limit} are left "
+                         f"({client.counts['api']} used); nothing was sent")
 
 
 def ask(ids: list[str], i: int, n: int, client: PoliteClient) -> tuple[bytes, dict]:
@@ -222,25 +224,27 @@ def ask(ids: list[str], i: int, n: int, client: PoliteClient) -> tuple[bytes, di
     return body, data
 
 
-def fetch_batch(ids: list[str], i: int, n: int, client: PoliteClient, barred: set[str]) -> tuple[bytes | None, int]:
-    """The reply for one batch and how many sources were dropped as merged into a barred value.
+def fetch_batch(ids: list[str], i: int, n: int, client: PoliteClient,
+                barred: set[str]) -> tuple[bytes | None, int, int]:
+    """The reply for one batch (None when every source was dropped), how many sources were dropped as merged
+    into a barred value, and how many retries were sent (0 or 1).
 
     A reply that names a barred value is never stored. The batch is asked once more without those sources; a
     second reply that still names one fails the refresh. Counts only, never a QID (decision B6, lead's terms)."""
     body, data = ask(ids, i, n, client)
     dropped = barred_sources(data, barred)
     if not dropped:
-        return body, 0
+        return body, 0, 0
     rest = [q for q in ids if q not in dropped]
     del body, data
     if not rest:
-        return None, len(dropped)
+        return None, len(dropped), 0
     body, data = ask(rest, i, n, client)
     if barred_sources(data, barred):
         raise FetchError(f"redirect source request {i} of {n}: the reply still names a value that may not be fetched "
                          f"after {len(dropped)} sources were dropped and the batch asked again; nothing was stored "
                          "(decision B6)")
-    return body, len(dropped)
+    return body, len(dropped), 1
 
 
 def fetch(raw: Path, previous_lock: Path | None, cache: Path, client: PoliteClient, log=print, *,
@@ -262,10 +266,11 @@ def fetch(raw: Path, previous_lock: Path | None, cache: Path, client: PoliteClie
     batches = wikidata.batches(asked)
     digest = ask_digest(asked)
     done = state.get("redirects") or {}
-    kept = (resume and done.get("asked") == digest and done.get("previous") == snap["sha256"] and "stored" in done
+    kept = (resume and done.get("asked") == digest and done.get("previous") == snap["sha256"] and "retries" in done
             and all((raw / reply_path(i)).is_file() for i in done.get("stored", [])))
     if not kept:
-        done = {"asked": digest, "previous": snap["sha256"], "done": 0, "stored": [], "droppedBarredTarget": 0}
+        done = {"asked": digest, "previous": snap["sha256"], "done": 0, "stored": [], "droppedBarredTarget": 0,
+                "requestsSent": 0, "retries": 0}
         for old in (raw / FOLDER).glob("*.json"):
             old.unlink()
     first = done["done"] + 1
@@ -274,7 +279,9 @@ def fetch(raw: Path, previous_lock: Path | None, cache: Path, client: PoliteClie
         f"the previous snapshot, {counts['current']} in this one, {counts['barredSkipped']} barred and not asked)")
     state["redirects"] = done
     for i, ids in enumerate(batches[first - 1:], first):
-        body, dropped = fetch_batch(ids, i, len(batches), client, barred)
+        body, dropped, retries = fetch_batch(ids, i, len(batches), client, barred)
+        done["requestsSent"] += 1 + retries
+        done["retries"] += retries
         if body is not None:
             dest = raw / reply_path(i)
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -285,11 +292,15 @@ def fetch(raw: Path, previous_lock: Path | None, cache: Path, client: PoliteClie
         done["droppedBarredTarget"] += dropped
         done["done"] = i
         save(state)
-    notes = len(reply_keys(raw))
+    stored = {reply_path(i) for i in done["stored"]}
+    for leftover in (raw / FOLDER).glob("*"):  # a reply or part file of a crashed run that `stored` does not list
+        if f"{FOLDER}/{leftover.name}" not in stored:
+            leftover.unlink()
+    notes = sum(len(reply_keys_of(raw / rel)) for rel in stored)
     canonical.write(raw / MANIFEST_FILE, {
         "previousSnapshot": {"id": snap["id"], "sha256": snap["sha256"]},
-        "props": PROPS, "batch": wikidata.BATCH, "requests": len(batches), "redirects": notes,
-        "droppedBarredTarget": done["droppedBarredTarget"], **counts})
+        "props": PROPS, "batch": wikidata.BATCH, "requests": len(batches), "requestsSent": done["requestsSent"],
+        "retries": done["retries"], "redirects": notes, "droppedBarredTarget": done["droppedBarredTarget"], **counts})
     log(f"Wikidata redirects: {notes} of {counts['asked']} asked QIDs are merged; "
         f"{done['droppedBarredTarget']} merged into a value that may not be fetched were dropped")
     return [reply_path(i) for i in done["stored"]] + [MANIFEST_FILE]

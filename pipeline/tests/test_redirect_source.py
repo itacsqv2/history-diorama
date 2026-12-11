@@ -185,6 +185,7 @@ def test_requests_ask_props_info_50_sorted_qids_at_a_time_and_bodies_are_stored_
         assert (raw / redirect_source.reply_path(i)).read_bytes() == body
     manifest = json.loads((raw / redirect_source.MANIFEST_FILE).read_text(encoding="utf-8"))
     assert manifest["asked"] == 120 and manifest["requests"] == 3 and manifest["redirects"] == 3
+    assert manifest["requestsSent"] == 3 and manifest["retries"] == 0
     assert not QID_TEXT.search(json.dumps(manifest).replace(manifest["previousSnapshot"]["id"], ""))
     assert not any(QID_TEXT.search(line) for line in log)  # counts only (lead condition 1)
 
@@ -208,7 +209,7 @@ def test_too_few_api_requests_left_fails_before_any_request(tmp_path, api):
     with api((200, {}, b"{}")) as server, pytest.raises(RequestCap) as e:
         run_fetch(tmp_path, lock, cache, fast_client(api=1))
     assert server.requests == []
-    assert "needs 2 API requests, but only 1 of the cap of 1 are left" in str(e.value)
+    assert "needs up to 4 API requests (2 batches, a retry reserved for each), but only 1 of the cap of 1" in str(e.value)
     assert not QID_TEXT.search(str(e.value))
 
 
@@ -452,6 +453,7 @@ def test_a_source_merged_into_a_barred_value_is_dropped_and_its_batch_asked_agai
     assert (raw / redirect_source.reply_path(1)).read_bytes() == second
     manifest = json.loads((raw / redirect_source.MANIFEST_FILE).read_text(encoding="utf-8"))
     assert manifest["droppedBarredTarget"] == 1 and manifest["redirects"] == 1 and manifest["requests"] == 1
+    assert manifest["requestsSent"] == 2 and manifest["retries"] == 1
     assert paths == [redirect_source.reply_path(1), redirect_source.MANIFEST_FILE]
     assert_barred_absent(tmp_path, log, state=state)
     assert not (tmp_path / "work" / "previous").exists()  # N6
@@ -502,3 +504,62 @@ def test_the_archive_check_fails_a_reply_whose_target_is_barred(tmp_path):
     bad = reply_archive(tmp_path, {"entities": {q(70): note(q(70), q(41))}, "success": 1}, links)
     failures = check_people.check(bad)["failures"]
     assert failures == ["wikidata/redirects: 1 values that may not be fetched"]
+
+
+# --- Re-review of 99da239: the retry reserve, a batch with every source dropped, stale replies --------------
+
+
+@pytest.mark.parametrize("limit, ok", [(3, False), (4, True)])
+def test_the_api_room_reserves_a_retry_for_every_batch(tmp_path, api, limit, ok):
+    clio = [q(n) for n in range(100, 160)]  # two batches: up to 4 requests
+    lock, cache = previous_snapshot(tmp_path, clio=clio)
+    answers = [(200, {}, reply(b)) for b in wikidata.batches(clio)]
+    with api(*answers) as server:
+        if ok:
+            run_fetch(tmp_path, lock, cache, fast_client(api=limit))
+            assert len(server.requests) == 2
+        else:
+            with pytest.raises(RequestCap, match="needs up to 4 API requests"):
+                run_fetch(tmp_path, lock, cache, fast_client(api=limit))
+            assert server.requests == []
+
+
+def all_barred(ids) -> bytes:
+    return json.dumps({"entities": {i: note(i, BARRED) for i in ids}, "success": 1}).encode()
+
+
+def test_a_batch_whose_sources_are_all_dropped_sends_no_retry_and_stores_nothing(tmp_path, api):
+    lock, cache = previous_snapshot(tmp_path, clio=[q(100)])
+    state, log = {}, []
+    with api((200, {}, all_barred([q(100)]))) as server:
+        raw, paths = run_fetch(tmp_path, lock, cache, fast_client(), state=state, log=log)
+    assert len(server.requests) == 1 and paths == [redirect_source.MANIFEST_FILE]
+    assert not list((raw / redirect_source.FOLDER).glob("*"))
+    manifest = json.loads((raw / redirect_source.MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert {k: manifest[k] for k in ("requests", "requestsSent", "retries", "redirects", "droppedBarredTarget")} == {
+        "requests": 1, "requestsSent": 1, "retries": 0, "redirects": 0, "droppedBarredTarget": 1}
+    assert_barred_absent(tmp_path, log, state=state)
+
+
+def test_resume_across_a_dropped_batch_sends_only_the_rest_and_removes_stale_replies(tmp_path, api):
+    clio = [q(n) for n in range(100, 160)]
+    lock, cache = previous_snapshot(tmp_path, clio=clio)
+    first, second = wikidata.batches(clio)
+    state, log = {}, []
+    with api((200, {}, all_barred(first)), (400, {}, b"bad request")), pytest.raises(FetchError):
+        run_fetch(tmp_path, lock, cache, fast_client(), state=state, log=log)
+    assert state["redirects"]["done"] == 1 and state["redirects"]["stored"] == []
+    raw = tmp_path / "work" / "raw"
+    # Leftovers of a crashed run that `stored` does not list.
+    (raw / redirect_source.FOLDER).mkdir(parents=True, exist_ok=True)
+    (raw / redirect_source.reply_path(1)).write_bytes(all_barred(first))
+    (raw / redirect_source.FOLDER / "wbgetentities-002.json.part").write_bytes(b"{")
+    with api((200, {}, reply(second, merged=second[:1]))) as server:
+        _, paths = run_fetch(tmp_path, lock, cache, fast_client(), resume=True, state=state, log=log)
+    assert [parse_qs(r["query"])["ids"][0] for r in server.requests] == ["|".join(second)]
+    assert paths == [redirect_source.reply_path(2), redirect_source.MANIFEST_FILE]
+    assert sorted(p.name for p in (raw / redirect_source.FOLDER).iterdir()) == ["wbgetentities-002.json"]
+    manifest = json.loads((raw / redirect_source.MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert {k: manifest[k] for k in ("requests", "requestsSent", "retries", "redirects", "droppedBarredTarget")} == {
+        "requests": 2, "requestsSent": 2, "retries": 0, "redirects": 1, "droppedBarredTarget": 50}
+    assert_barred_absent(tmp_path, log, state=state)
