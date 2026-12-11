@@ -351,6 +351,28 @@ describe('EngineHost (#57 PR 2): related events by lookup', () => {
     expect(answer(seq)).toEqual({ type: 'lookupError', seq, message: 'events/index.json: HTTP 404' });
   });
 
+  it('fetches a failed index again for a lookup with reload, so Retry recovers', async () => {
+    let failing = true;
+    const { lookup, answer, calls } = setup({
+      'events/index.json': async () => {
+        if (failing) throw new Error('events/index.json: HTTP 500');
+        return standin('events/index.json');
+      },
+    });
+    const first = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }]);
+    await settle();
+    expect(answer(first)?.type).toBe('lookupError');
+    failing = false;
+    // Without reload the failed index stays failed: only Retry fetches it again.
+    const again = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }]);
+    await settle();
+    expect(answer(again)?.type).toBe('lookupError');
+    const retry = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }], 'en', true);
+    await settle();
+    expect(answer(retry)).toMatchObject({ type: 'lookup', events: [{ id: ITALIAN_WARS }] });
+    expect(calls.filter((c) => c.path === 'events/index.json').map((c) => c.reload)).toEqual([false, true]);
+  });
+
   it(`keeps at most ${LOOKUP_CHUNKS} chunks, least recently used out first`, async () => {
     expect(KEYS.length).toBeGreaterThan(LOOKUP_CHUNKS);
     const { host, lookup, calls } = setup();

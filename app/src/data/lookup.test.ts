@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LOOKUP_TIMEOUT_MS, LookupTimeoutError, lookupEvents, provideLookup, type LookupClient } from './lookup';
+import { LOOKUP_TIMEOUT_MS, lookupEvents, provideLookup, type LookupClient } from './lookup';
 
 /** #57 PR 2: the event panel reaches the map's engine worker through this module. */
 
@@ -40,28 +40,32 @@ describe('lookupEvents', () => {
     expect(fresh.lookup).toHaveBeenCalledOnce();
   });
 
-  it(`fails closed when the worker has not answered within ${LOOKUP_TIMEOUT_MS} ms`, async () => {
+  it('starts no timer while it waits for the map: the timeout measures the worker, in the client', async () => {
     vi.useFakeTimers();
-    provideLookup({ lookup: () => new Promise(() => {}) });
     const pending = lookupEvents([ITEM], 'en');
-    const settled = vi.fn();
-    pending.catch(settled);
-    await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS - 1);
-    expect(settled).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(pending).rejects.toBeInstanceOf(LookupTimeoutError);
-  });
-
-  it('fails closed when the map never provides a client, and an answer in time clears the timer', async () => {
-    vi.useFakeTimers();
-    const orphan = lookupEvents([ITEM], 'en');
-    orphan.catch(() => {});
-    await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS);
-    await expect(orphan).rejects.toBeInstanceOf(LookupTimeoutError);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS * 3);
     const client: LookupClient = { lookup: vi.fn(async () => []) };
     provideLookup(client);
-    await expect(lookupEvents([ITEM], 'en')).resolves.toEqual([]);
-    expect(client.lookup).toHaveBeenCalledOnce(); // the timed-out lookup was not sent
-    expect(vi.getTimerCount()).toBe(0);
+    await expect(pending).resolves.toEqual([]);
+  });
+
+  it('rejects with an AbortError when aborted while it waits, and never sends that lookup later', async () => {
+    const controller = new AbortController();
+    const pending = lookupEvents([ITEM], 'en', { signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(lookupEvents([ITEM], 'en', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    const client: LookupClient = { lookup: vi.fn(async () => []) };
+    provideLookup(client);
+    expect(client.lookup).not.toHaveBeenCalled();
+  });
+
+  it('passes the signal to the client, which owns the timeout', async () => {
+    const client: LookupClient = { lookup: vi.fn(async () => []) };
+    provideLookup(client);
+    const { signal } = new AbortController();
+    await lookupEvents([ITEM], 'en', { reload: true, signal });
+    expect(client.lookup).toHaveBeenCalledWith([ITEM], 'en', { reload: true, signal });
   });
 });

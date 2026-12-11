@@ -41,7 +41,10 @@ async function realDetail(page: Page, id: string): Promise<RealDetail> {
   return found;
 }
 
-/** The related events wait for the map's engine worker, which starts once the map has loaded. */
+/**
+ * The related events wait for the map's engine worker, which starts once the map has loaded, and the
+ * client fails a lookup after 10 s with no answer (`LOOKUP_TIMEOUT_MS`); 30 s covers both.
+ */
 const RELATED_TIMEOUT = 30_000;
 
 test.beforeEach(({ page: _page }, info) => {

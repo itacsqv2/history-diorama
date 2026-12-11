@@ -58,22 +58,30 @@ export function loadNames(ids: readonly string[], loader: DetailLoader = details
 }
 
 /**
+ * The value of an answer when it belongs to `key`, else undefined: an answer for an older key (a newer
+ * selection, or a Retry, came since) is never shown. Keys compare with `===`.
+ */
+export function answerFor<K, V>(answer: { key: K; value: V } | null, key: K): V | undefined {
+  return answer !== null && answer.key === key ? answer.value : undefined;
+}
+
+/**
  * The names of `ids` for a panel: null while they load. A new list drops the answer for the old one.
  * `ids` is compared by value, so a new array with the same IDs loads nothing.
  */
 export function useNames(ids: readonly string[], loader: DetailLoader = details): Named[] | null {
   const key = ids.join('\n');
-  const [state, setState] = useState<{ key: string; names: Named[] } | null>(null);
+  const [state, setState] = useState<{ key: string; value: Named[] } | null>(null);
   useEffect(() => {
     if (key === '') return;
     let live = true;
     void loadNames(key.split('\n'), loader).then((names) => {
-      if (live) setState({ key, names });
+      if (live) setState({ key, value: names });
     });
     return () => {
       live = false;
     };
   }, [key, loader]);
   if (key === '') return [];
-  return state?.key === key ? state.names : null;
+  return answerFor(state, key) ?? null;
 }
