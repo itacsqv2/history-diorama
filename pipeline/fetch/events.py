@@ -93,7 +93,7 @@ class Run:
         self._save(self.state)
 
     def store(self, name: str) -> BodyStore:
-        return BodyStore(self.raw, EVENTS_DIR, name).load()
+        return BodyStore(self.raw, EVENTS_DIR, name, log=self.log).load()
 
     def progress(self, stage: str, done: int, total: int | str) -> None:
         self._since_log += 1
@@ -141,7 +141,7 @@ def fetch_items(run: Run) -> BodyStore:
             for a, b in sparql.halves(m0, m1):
                 one(kind, a, b)
             return
-        if store.done(key):
+        if not store.want(key):
             return
         try:
             run.sparql(store, key, sparql.items_query(kind, m0, m1, until))
@@ -187,7 +187,7 @@ def fetch_batches(run: Run, store: BodyStore, stage: str, qids: list[str], make_
             one(batch[:mid])
             one(batch[mid:])
             return
-        if store.done(k):
+        if not store.want(k):
             return
         try:
             run.sparql(store, k, make_query(batch))
@@ -205,7 +205,7 @@ def fetch_batches(run: Run, store: BodyStore, stage: str, qids: list[str], make_
         skipped = run.state.setdefault("skipped", [])
         for prop in props:
             k = f"{stage}:{q}:{prop}"
-            if store.done(k) or any(s["key"] == k for s in skipped):
+            if not store.want(k) or any(s["key"] == k for s in skipped):
                 continue
             try:
                 run.sparql(store, k, make(q, prop))
@@ -431,7 +431,8 @@ def fetch_superclasses(run: Run, classes: set[str]) -> tuple[BodyStore, set[str]
             break
         fetch_batches(run, store, f"classes{depth}", sorted(frontier), sparql.superclass_query)
         found = set()
-        for row in store_rows(store, "class"):
+        # The store's plan is not complete before the last depth, so this reads the planned bodies in place.
+        for row in (r for _, _, data in store.planned_bodies() for r in sparql.rows(data)):
             if sparql.qid(row["class"]) in frontier and (s := sparql.qid(row["superclass"])):
                 found.add(s)
         frontier = found - seen
@@ -453,7 +454,7 @@ def fetch_entities(run: Run, name: str, qids: list[str], props: str, languages: 
     keys = [f"{name}:{b[0]}:{b[-1]}:{len(b)}" for b in batches]
     run.check_room("api", sum(1 for k in keys if not store.done(k)), name)
     for i, (batch, key) in enumerate(zip(batches, keys), 1):
-        if store.done(key):
+        if not store.want(key):
             continue
         params = entity_params(batch, props, languages)
         body, data = run.client.get_json(wikidata.API, params)
@@ -507,7 +508,7 @@ def fetch_fallback(run: Run, entity_store: BodyStore, limit: int) -> tuple[list[
     run.check_room("api", sum(1 for q, site, _, _ in targets if not revisions_store.done(f"rev:{q}:{site}")), "revisions")
     for q, site, title, api in targets:
         key = f"rev:{q}:{site}"
-        if not revisions_store.done(key):
+        if revisions_store.want(key):
             params = {"action": "query", "prop": "revisions", "titles": title, "rvlimit": "1", "rvdir": "newer",
                       "rvprop": "timestamp", "format": "json", "formatversion": "2", "maxlag": "5"}
             body, _ = run.client.get_json(api, params)
@@ -568,6 +569,7 @@ def fetch_events(run: Run, fallback_left: int) -> tuple[list[str], dict]:
     fallback_files, fallback = fetch_fallback(run, entity_store, fallback_left)
     skipped = skipped_list(run.state)
     write_manifest(run.raw, len(items), skipped, floor_info)
+    # Each store's plan is complete here: `files()` archives only the keys this run asked for.
     files = (items_store.files() + links_store.files() + humans_store.files() + people_store.files() + classes_store.files()
              + entity_store.files() + fallback_files + [MANIFEST_FILE])
     summary = {"items": len(items), "floor": (floor_info or {}).get("addedBelowThreshold"), "entities": len(wanted), "people": len(people_dead),
