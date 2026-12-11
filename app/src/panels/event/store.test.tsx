@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import { standin } from '../../data/standins';
 import type { Restored } from '../../data/restore';
-import { createItemRunner, EMPTY_ITEM, itemLabel, reduceItem, type ItemAction, type ItemSelected, type ItemState } from './store';
+import { createItemRunner, EMPTY_ITEM, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
 
 /** #57: the event and place selection state the shell holds and the panel reads. */
 
@@ -124,6 +124,56 @@ describe('the item runner (the loads behind the store)', () => {
     expect(h.now().failed).toEqual({ id: supper.id, via: 'keyboard' });
     expect(h.now().focusRequest).toBe(1);
     error.mockRestore();
+  });
+
+  /** What the store's `link` does, on the harness: the plan, then a run or a keep. */
+  const link = (h: ReturnType<typeof harness>, id: string, via: ItemVia) => {
+    const plan = linkPlan(h.now(), id);
+    if (plan === 'run') h.runner.run(id, via, false);
+    else if (plan === 'keep') {
+      h.runner.cancel();
+      h.dispatch({ type: 'keep', via });
+    }
+    return plan;
+  };
+
+  it('keeps A when the reader picks A again while B loads; B never lands (review I1 on #105)', async () => {
+    const h = harness();
+    expect(link(h, supper.id, 'pointer')).toBe('run');
+    h.calls[0]!.resolve(event);
+    await flush();
+    expect(link(h, 'wd:Q244952#P571', 'pointer')).toBe('run'); // B pending
+    expect(h.now().pending?.id).toBe('wd:Q244952#P571');
+    expect(link(h, supper.id, 'pointer')).toBe('keep'); // A again, before B's detail arrives
+    expect(h.now().pending).toBeNull();
+    expect(h.now().selected?.id).toBe(supper.id);
+    h.calls[1]!.resolve({ ...event, id: 'wd:Q244952#P571' }); // B's late answer
+    await flush();
+    expect(h.now().selected?.id).toBe(supper.id);
+    expect(h.calls).toHaveLength(2); // A was not loaded again
+    expect(h.now().focusRequest).toBe(0); // a click leaves focus on the map
+  });
+
+  it('keeps A on Enter too, and then moves focus to its title (#78)', async () => {
+    const h = harness();
+    link(h, supper.id, 'keyboard');
+    h.calls[0]!.resolve(event);
+    await flush();
+    expect(h.now().focusRequest).toBe(1);
+    link(h, 'wd:Q244952#P571', 'keyboard');
+    expect(link(h, supper.id, 'keyboard')).toBe('keep');
+    h.calls[1]!.resolve({ ...event, id: 'wd:Q244952#P571' });
+    await flush();
+    expect(h.now().selected?.id).toBe(supper.id);
+    expect(h.now().focusRequest).toBe(2);
+  });
+
+  it('does nothing for an ID already loading, or selected with nothing loading', () => {
+    const loaded = reduceItem(requested(supper.id), { type: 'loaded', requested: supper.id, selected: supper });
+    expect(linkPlan(loaded, supper.id)).toBe('none');
+    expect(linkPlan(requested(supper.id), supper.id)).toBe('none');
+    expect(linkPlan(loaded, 'wd:Q1')).toBe('run');
+    expect(reduceItem(loaded, { type: 'keep', via: 'pointer' })).toBe(loaded);
   });
 
   it('turns a load error into the failed state, and opens the panel to say so', async () => {
