@@ -4,7 +4,7 @@ import type { ExpressionSpecification, FilterSpecification, LngLat, Map as MapLi
 import { isId, resolveId } from '@diorama/schema';
 import type { ArchiveYear } from './usePolities';
 import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
-import { useItemStore, type ItemState } from '../panels/event/store';
+import { useItemStore, type ItemState, type ItemVia } from '../panels/event/store';
 import { EVENT_LAYERS } from './events';
 import { hitAt, ItemRing, ringPoint, type DotHit, type PixelBox, type RingMap } from './items';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
@@ -527,6 +527,32 @@ export function revealCamera<P>(map: RevealMap<P>, measure: RevealMeasure, reduc
   };
 }
 
+/** The item store's load in flight (#57), as the reveal reads it. */
+export type ItemPending = { via: ItemVia } | null;
+
+/**
+ * The reveal's rule for events and places (#57): after each React commit, the reveal starts only when
+ * no item is loading, and a link's load cancels it.
+ *
+ * - A click, a tap or Enter on a marker holds the reveal (`hold`) before the event's detail is fetched.
+ *   The panel, and the phone's sheet, open only once it has loaded, so the reveal starts at the first
+ *   commit after the load ends: loaded, failed, unknown, or overtaken by a polity, a clear or a replace.
+ *   The hold therefore spans the detail fetch: on a slow load, an Enter pressed in the first second
+ *   (`REVEAL_HOLD_MS`) is dropped, and the late reveal still pulls the camera back to the marker.
+ * - A link's load cancels the reveal and any Enter waiting for it: the link's camera wins (AC-12, #78).
+ *   It cancels once per load, on the commit that first shows it.
+ */
+export function itemReveal(camera: { committed(): void; cancel(): void }) {
+  let last: ItemPending = null;
+  return {
+    committed(pending: ItemPending): void {
+      if (pending !== last && pending?.via === 'link') camera.cancel();
+      last = pending;
+      if (!pending) camera.committed();
+    },
+  };
+}
+
 // --- The hook ---------------------------------------------------------------------------------------------
 
 /**
@@ -558,7 +584,7 @@ function tileDetail(map: MapLibreMap, shown: Shown, id: string, nIt: string | un
   return null;
 }
 
-/** The event dots drawn in a box of canvas pixels, at their own positions. None before the engine draws. */
+/** The event dots drawn in a box of canvas pixels, with their positions and ranks. None before the engine draws. */
 function dotsIn(map: MapLibreMap, box: PixelBox): DotHit[] {
   if (!map.getLayer(EVENT_LAYERS.dot)) return [];
   const dots: DotHit[] = [];
@@ -566,13 +592,14 @@ function dotsIn(map: MapLibreMap, box: PixelBox): DotHit[] {
     const id = f.properties.id;
     if (typeof id !== 'string' || f.geometry.type !== 'Point') continue;
     const { x, y } = map.project(f.geometry.coordinates as [number, number]);
-    dots.push({ id, x, y });
+    const rank = f.properties.rank;
+    dots.push({ id, x, y, rank: typeof rank === 'number' ? rank : Number.MAX_SAFE_INTEGER });
   }
   return dots;
 }
 
 /** True when the item store shows something Escape clears: a selection, a load, a failure or a note. */
-function hasItem(s: ItemState): boolean {
+export function hasItem(s: ItemState): boolean {
   return !!s.selected || !!s.pending || !!s.failed || s.unresolved !== null;
 }
 
@@ -610,10 +637,8 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
   const pending = store.state.pending;
   /** Looks up a link's selection in the shown archive; set while the map is live. */
   const restoreNow = useRef<((pending: PendingSelection) => void) | null>(null);
-  /** Tells the reveal that React committed; set while the map is live. */
-  const committedNow = useRef<(() => void) | null>(null);
-  /** Cancels the reveal and a waiting Enter; set while the map is live. */
-  const cancelNow = useRef<(() => void) | null>(null);
+  /** Tells the reveal that React committed, with the item store's load; set while the map is live. */
+  const committedNow = useRef<((pending: ItemPending) => void) | null>(null);
 
   // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
   useEffect(() => {
@@ -662,7 +687,9 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       if (hit.kind === 'event') {
         seq++; // a polity answer still on its way is dropped
         const { items: it } = latest.current;
-        if (it.state.selected?.id === hit.dot.id) return;
+        // Already selected with nothing else loading: nothing to do. Picked again while another event
+        // loads: the store keeps it and drops that load.
+        if (it.state.selected?.id === hit.dot.id && !it.state.pending) return;
         // The reveal waits for the detail: the panel opens only once it has loaded.
         camera.hold(map.unproject([hit.dot.x, hit.dot.y]));
         it.link(hit.dot.id, via);
@@ -794,8 +821,8 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
 
     const focusMap = latest.current.store.focusMap;
     focusMap.current = () => canvas.focus();
-    committedNow.current = camera.committed;
-    cancelNow.current = camera.cancel;
+    const reveal = itemReveal(camera);
+    committedNow.current = reveal.committed;
     restoreNow.current = (p) => {
       camera.cancel(); // a link names the selection now: the link's camera wins (AC-12)
       const shown = shownArchive(map);
@@ -816,24 +843,17 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       focusMap.current = null;
       restoreNow.current = null;
       committedNow.current = null;
-      cancelNow.current = null;
     };
   }, [map]);
 
   // A click, tap or Enter selected a polity: keep it in view once the panel has opened (#65). After
   // every commit, not only one that changes the selection: a selection cleared before React rendered
   // it must still let its reveal start and end, or Enter would wait for it (#78). A link's selection
-  // is not revealed: the link's camera wins. An event's reveal waits while its detail loads: its panel
-  // opens only then.
+  // is not revealed: the link's camera wins. While an event or a place loads, `itemReveal` holds the
+  // reveal, and a link's load cancels it.
   useEffect(() => {
-    if (!itemPending) committedNow.current?.();
+    committedNow.current?.(itemPending);
   });
-
-  // A link names an event or a place: the link's camera wins, and an Enter waiting for a reveal is
-  // dropped (AC-12, #78).
-  useEffect(() => {
-    if (itemPending?.via === 'link') cancelNow.current?.();
-  }, [itemPending]);
 
   // A link pasted into the open page names a polity: look it up now if the archive on screen is the
   // one its date asks for, and again when the date's archive changes.

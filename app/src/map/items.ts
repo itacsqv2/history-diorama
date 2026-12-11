@@ -25,20 +25,25 @@ export function dotReach(touch: boolean): number {
   return DOT_RADIUS + (touch ? DOT_SLOP_PX.touch : DOT_SLOP_PX.mouse);
 }
 
-/** A drawn dot: its event and its position in canvas pixels. */
+/** A drawn dot: its event, its position in canvas pixels, and its `rank` (0 is the best-ranked marker). */
 export interface DotHit {
   id: string;
   x: number;
   y: number;
+  rank: number;
 }
 
-/** The nearest dot within `reach` of `point`, or null. A tie goes to the first, the better ranked. */
+/**
+ * The nearest dot within `reach` of `point`, or null. At the same distance the better-ranked dot wins
+ * (lower `rank`), whatever order the map lists them in: MapLibre lists the topmost drawn first.
+ */
 export function nearestDot(point: readonly [number, number], dots: readonly DotHit[], reach: number): DotHit | null {
   let best: DotHit | null = null;
-  let bestD = reach;
+  let bestD = Infinity;
   for (const d of dots) {
     const dist = Math.hypot(d.x - point[0], d.y - point[1]);
-    if (dist < bestD || (dist === bestD && !best)) {
+    if (dist > reach) continue;
+    if (dist < bestD || (dist === bestD && best !== null && d.rank < best.rank)) {
       best = d;
       bestD = dist;
     }

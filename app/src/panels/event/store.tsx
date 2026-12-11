@@ -50,7 +50,9 @@ export type ItemAction =
   | { type: 'unknown'; id: string }
   | { type: 'clear' }
   /** A polity took the selection's place: clear without announcing "cleared". */
-  | { type: 'replace' };
+  | { type: 'replace' }
+  /** The reader picked the selected item again while another loaded: keep it, drop the load. */
+  | { type: 'keep'; via: ItemVia };
 
 export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0 };
 
@@ -97,7 +99,23 @@ export function reduceItem(state: ItemState, action: ItemAction): ItemState {
     case 'replace':
       if (isEmpty(state)) return state;
       return { ...state, selected: null, pending: null, failed: null, unresolved: null };
+    case 'keep': {
+      if (!state.selected || !state.pending) return state;
+      const focus = action.via === 'keyboard' || action.via === 'panel';
+      return { ...state, pending: null, focusRequest: focus ? state.focusRequest + 1 : state.focusRequest };
+    }
   }
+}
+
+/**
+ * What `link(id)` does in `state`: nothing when `id` is already loading, or selected with nothing else
+ * loading; `keep` when `id` is selected while another item loads (the load is dropped, so it cannot land
+ * over the reader's choice); otherwise `run`, which loads `id`.
+ */
+export function linkPlan(state: ItemState, id: string): 'none' | 'keep' | 'run' {
+  if (state.pending?.id === id) return 'none';
+  if (state.selected?.id === id) return state.pending ? 'keep' : 'none';
+  return 'run';
 }
 
 export interface ItemStore {
@@ -200,9 +218,12 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
 
   const link = useCallback(
     (id: string, via: ItemVia) => {
-      const s = latest.current.state;
-      if (s.selected?.id === id || s.pending?.id === id) return;
-      runner().run(id, via, false);
+      const plan = linkPlan(latest.current.state, id);
+      if (plan === 'run') runner().run(id, via, false);
+      else if (plan === 'keep') {
+        runner().cancel();
+        dispatch({ type: 'keep', via });
+      }
     },
     [runner],
   );

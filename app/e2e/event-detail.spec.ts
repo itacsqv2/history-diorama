@@ -3,7 +3,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { shardKey } from '@diorama/schema';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { mapIdle, pageErrors, politiesAt, setDate, shot } from './map-helpers';
+import { mapIdle, pageErrors, politiesAt, setDate, shot, shownLayer } from './map-helpers';
 
 /**
  * Issue #57, PR 1: open an event from a link. Runs on desktop and mobile, in English and Italian, on the
@@ -561,6 +561,10 @@ test('step 12: a click on the Milan marker at zoom 11 opens its event and rings 
   const { x, y } = await clearCentreOf(page);
   const { marker } = nearest(markers, { x, y });
   expect(Math.hypot(marker.x - x, marker.y - y)).toBeLessThan(REACH.mouse); // the Milan marker is at the centre
+  // A polity really is under the dot, so the click must choose the event over it.
+  const fill = await shownLayer(page, 'polity-fill');
+  const under = await page.evaluate(([p, id]) => (window.__map as unknown as MapHandle).queryRenderedFeatures(p, { layers: [id] }).length, [[marker.x, marker.y], fill] as const);
+  expect(under).toBeGreaterThan(0);
   const box = (await page.getByTestId('map-canvas').boundingBox())!;
   if (info.project.name === 'mobile') await page.touchscreen.tap(box.x + marker.x, box.y + marker.y);
   else await page.mouse.click(box.x + marker.x, box.y + marker.y);
@@ -672,11 +676,28 @@ test('step 11: a link selection made during a reveal drops the Enter waiting for
   await page.evaluate((id) => {
     const canvas = (window.__map as unknown as MapHandle).getCanvas();
     const key = (k: string) => canvas.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const timing = { start: performance.now(), shown: -1 };
+    (window as unknown as { __marignano: typeof timing }).__marignano = timing;
+    const seen = new MutationObserver(() => {
+      if (document.querySelector('[data-testid="event-title"]')?.textContent !== 'Battle of Marignano') return;
+      timing.shown = performance.now();
+      seen.disconnect();
+    });
+    seen.observe(document.body, { childList: true, subtree: true, characterData: true });
     key('Enter');
     key('Enter');
     window.location.hash = `${window.location.hash.replace(/&sel=[^&]*/, '')}&sel=${id}`;
   }, MARIGNANO);
   await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
+  // The test tells a dropped Enter from one that went through only if Marignano shows before the hold
+  // expires: after REVEAL_HOLD_MS (1000 ms) the hold drops the waiting Enter on its own, with or without
+  // the link's cancel, and a pass would prove nothing.
+  const took = await page.evaluate(() => {
+    const t = (window as unknown as { __marignano: { start: number; shown: number } }).__marignano;
+    return t.shown - t.start;
+  });
+  expect(took).toBeGreaterThan(0);
+  expect(took).toBeLessThan(1000);
   // Past the reveal and the hold: the dropped Enter never selects the Milan marker over the link's event.
   await page.waitForTimeout(1500);
   await mapIdle(page);
@@ -684,5 +705,31 @@ test('step 11: a link selection made during a reveal drops the Enter waiting for
   await settle(page);
   expect(await sel(page)).toBe(MARIGNANO);
   await shot(page, info, 'event-link-drops-enter');
+  expect(errors).toEqual([]);
+});
+
+test('a click on a marker whose detail fails shows the notice, and a later Enter still selects (review I2 on #105)', async ({ page, context }, info) => {
+  const errors = pageErrors(page);
+  await page.goto('/#t=1500&s=200&lang=en');
+  await mapIdle(page);
+  const markers = await centreOn(page, await milanPoint(page), 11);
+  await politiesAt(page, 1500);
+  const { marker, d } = nearest(markers, await clearCentreOf(page));
+  expect(d).toBeLessThan(REACH.mouse);
+  const route = `**/data/details/${shardKey(marker.id)}.json`;
+  await context.route(route, (r) => r.fulfill({ status: 500, body: 'boom' }));
+  const box = (await page.getByTestId('map-canvas').boundingBox())!;
+  if (info.project.name === 'mobile') await page.touchscreen.tap(box.x + marker.x, box.y + marker.y);
+  else await page.mouse.click(box.x + marker.x, box.y + marker.y);
+  await expect(page.getByTestId('event-failed')).toHaveText(en['event.failed']);
+  await context.unroute(route);
+  // The failed load ended the hold: Enter on the marker at the clear centre selects it now.
+  const again = nearest(await centreOn(page, [marker.lon, marker.lat], 11), await clearCentreOf(page));
+  expect(again.d).toBeLessThan(REACH.mouse);
+  await page.locator('.maplibregl-canvas').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('event-title')).toHaveText(await titleOf(page, again.marker.id));
+  await expect(page.getByTestId('event-title')).toBeFocused();
+  await shot(page, info, 'event-marker-failed-then-enter');
   expect(errors).toEqual([]);
 });

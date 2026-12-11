@@ -33,8 +33,8 @@ describe('the marker hit test', () => {
   });
 
   it('tests the dots first: a dot in reach is the event, whatever polity lies under it', () => {
-    const { boxes, dotsIn } = dots([{ id: SMG.id, x: 103, y: 104 }]);
-    expect(hitAt([100, 100], false, dotsIn)).toEqual({ kind: 'event', dot: { id: SMG.id, x: 103, y: 104 } });
+    const { boxes, dotsIn } = dots([{ id: SMG.id, x: 103, y: 104, rank: 0 }]);
+    expect(hitAt([100, 100], false, dotsIn)).toEqual({ kind: 'event', dot: { id: SMG.id, x: 103, y: 104, rank: 0 } });
     const r = dotReach(false);
     expect(boxes).toEqual([[[100 - r, 100 - r], [100 + r, 100 + r]]]);
   });
@@ -42,23 +42,24 @@ describe('the marker hit test', () => {
   it('falls through to the polity test when no dot is in reach, or none is drawn', () => {
     expect(hitAt([100, 100], false, dots([]).dotsIn)).toEqual({ kind: 'polity' });
     // In the box's corner but beyond the reach as a distance: 7 px each way is 9.9 px away.
-    expect(hitAt([100, 100], false, dots([{ id: SMG.id, x: 107, y: 107 }]).dotsIn)).toEqual({ kind: 'polity' });
+    expect(hitAt([100, 100], false, dots([{ id: SMG.id, x: 107, y: 107, rank: 0 }]).dotsIn)).toEqual({ kind: 'polity' });
   });
 
   it('gives a finger the touch slop: a dot 12 px away is missed by a mouse and reached by a tap', () => {
-    const at12 = dots([{ id: SMG.id, x: 112, y: 100 }]);
+    const at12 = dots([{ id: SMG.id, x: 112, y: 100, rank: 0 }]);
     expect(hitAt([100, 100], false, at12.dotsIn)).toEqual({ kind: 'polity' });
     expect(hitAt([100, 100], true, at12.dotsIn)).toMatchObject({ kind: 'event', dot: { id: SMG.id } });
     // Beyond the touch reach too.
-    expect(hitAt([100, 100], true, dots([{ id: SMG.id, x: 100, y: 100 + dotReach(true) + 0.5 }]).dotsIn)).toEqual({ kind: 'polity' });
+    expect(hitAt([100, 100], true, dots([{ id: SMG.id, x: 100, y: 100 + dotReach(true) + 0.5, rank: 0 }]).dotsIn)).toEqual({ kind: 'polity' });
   });
 
-  it('picks the nearest dot; a tie goes to the first, the better ranked', () => {
-    const near = { id: 'wd:Q128910', x: 103, y: 100 };
-    const far = { id: SMG.id, x: 94, y: 100 };
+  it('picks the nearest dot; at the same distance the better-ranked one, whatever order the map lists them in', () => {
+    const near = { id: 'wd:Q128910', x: 103, y: 100, rank: 4 };
+    const far = { id: SMG.id, x: 94, y: 100, rank: 0 };
     expect(nearestDot([100, 100], [far, near], dotReach(true))).toBe(near);
-    const twin = { id: 'wd:Q546297', x: 97, y: 100 };
-    expect(nearestDot([100, 100], [near, twin], dotReach(false))).toBe(near);
+    // MapLibre lists the topmost drawn dot first; the rank decides, not that order.
+    const twin = { id: 'wd:Q546297', x: 97, y: 100, rank: 2 };
+    expect(nearestDot([100, 100], [near, twin], dotReach(false))).toBe(twin);
     expect(nearestDot([100, 100], [twin, near], dotReach(false))).toBe(twin);
     expect(nearestDot([100, 100], [], 20)).toBeNull();
   });

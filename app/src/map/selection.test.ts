@@ -17,6 +17,8 @@ import {
   type RevealMap,
   NO_MAX_ZOOM,
   type OutlineMap,
+  hasItem,
+  itemReveal,
   isSelected,
   outline,
   parseLabelRows,
@@ -34,6 +36,7 @@ import {
   type ShownMap,
 } from './selection';
 import { AGG_MAX_ZOOM, AGG_OPACITY, labelFilter, polityLayers, timeFilter, timeFilterYear } from './style';
+import { EMPTY_ITEM } from '../panels/event/store';
 
 /** Issue #13: selecting a polity. Rows are real fixture rows (`app/public/data/polities/*.labels.json`). */
 
@@ -686,6 +689,95 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
     frame2();
     map.end();
     expect(enter).not.toHaveBeenCalled();
+  });
+  describe('an event or place loading holds the reveal; a link cancels it (#57, review I2 on #105)', () => {
+    const pointer = { via: 'pointer' as const };
+    const keyboard = { via: 'keyboard' as const };
+
+    function withItems() {
+      const t = setup();
+      return { ...t, items: itemReveal(t.camera) };
+    }
+
+    it('waits while the detail loads; a failed load ends the wait, the reveal runs and Enter goes through', () => {
+      const { map, camera, items, frames, frame2 } = withItems();
+      camera.hold(315); // a click on a marker the open sheet will cover
+      items.committed(pointer); // the request is on the page; its panel is not
+      const enter = vi.fn();
+      camera.afterReveal(enter);
+      frame2();
+      expect(map.eases).toEqual([]);
+      items.committed(null); // the load failed: the panel shows the notice
+      frame2();
+      expect(map.eases).toHaveLength(1);
+      map.end();
+      expect(enter).toHaveBeenCalledOnce();
+      expect(frames.pending()).toBe(0);
+    });
+
+    it('releases a load that never ends after REVEAL_HOLD_MS: the waiting Enter is dropped, the next one runs', () => {
+      const { map, camera, items, frames } = withItems();
+      camera.hold(315);
+      items.committed(pointer);
+      const enter = vi.fn();
+      camera.afterReveal(enter);
+      frames.tick(REVEAL_HOLD_MS - 1);
+      expect(enter).not.toHaveBeenCalled();
+      frames.tick(1);
+      const next = vi.fn();
+      camera.afterReveal(next);
+      expect(next).toHaveBeenCalledOnce();
+      expect(enter).not.toHaveBeenCalled();
+      expect(map.eases).toEqual([]);
+    });
+
+    it('releases the hold when a polity click, a clear or a replace ends the load', () => {
+      for (const end of ['polity', 'clear', 'replace'] as const) {
+        const { map, camera, items, frame2 } = withItems();
+        camera.hold(315);
+        items.committed(keyboard);
+        const enter = vi.fn();
+        camera.afterReveal(enter);
+        // A polity click holds its own point; a clear or a replace only ends the load. Either way the
+        // next commit has no item loading.
+        if (end === 'polity') camera.hold(320);
+        items.committed(null);
+        frame2();
+        expect(map.eases.map((e) => e.center), end).toEqual([end === 'polity' ? 320 : 315]);
+        map.end();
+        expect(enter, end).toHaveBeenCalledOnce();
+      }
+    });
+
+    it("cancels on a link's load, once: the waiting Enter is dropped and the old point is not revealed", () => {
+      const { map, camera, items, frame2, frames } = withItems();
+      camera.hold(315);
+      items.committed(keyboard);
+      const enter = vi.fn();
+      camera.afterReveal(enter);
+      const link = { via: 'link' as const };
+      items.committed(link);
+      items.committed(null); // the link's event loaded
+      frame2();
+      frames.tick(REVEAL_HOLD_MS);
+      expect(map.eases).toEqual([]);
+      expect(enter).not.toHaveBeenCalled();
+      // A link's load cancels on the commit that first shows it, not on every commit while it loads.
+      const slow = { via: 'link' as const };
+      items.committed(slow);
+      camera.hold(315);
+      items.committed(slow); // a re-render while the link still loads, as a date change makes: no cancel
+      items.committed(null);
+      frame2();
+      expect(map.eases).toHaveLength(1);
+    });
+  });
+
+  it('Escape has something to clear in every item state: a selection, a load, a failure or a note', () => {
+    expect(hasItem(EMPTY_ITEM)).toBe(false);
+    expect(hasItem({ ...EMPTY_ITEM, pending: { id: 'wd:Q330', via: 'keyboard' } })).toBe(true);
+    expect(hasItem({ ...EMPTY_ITEM, failed: { id: 'wd:Q330', via: 'keyboard' } })).toBe(true);
+    expect(hasItem({ ...EMPTY_ITEM, unresolved: 'wd:Q244952#P999' })).toBe(true);
   });
 });
 
