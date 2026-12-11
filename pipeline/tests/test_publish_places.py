@@ -131,13 +131,15 @@ def test_the_places_archive_is_one_point_layer_at_zoom_11_only(fixture_published
     assert guard.check_places(out, count) == count == len(published_places(out))  # every published place
 
 
-def test_check_places_fails_on_another_zoom_a_bad_property_a_missing_place_and_no_archive(tmp_path):
+def test_check_places_fails_on_another_zoom_a_bad_layer_or_feature_a_missing_place_and_an_empty_or_no_archive(tmp_path):
     from pmtiles.tile import Compression
     good = {"id": "test:pl1", "n": "A (fixture)", "type": "fixture-place"}
 
-    def archive(props: dict, zoom: int = 11) -> None:
-        tile = mapbox_vector_tile.encode([{"name": "places", "features": [{"geometry": "POINT(10 10)", "properties": props}]}])
-        write_pmtiles(tmp_path / places.PATH, tile, {}, Compression.GZIP, zoom)
+    def archive(props: dict, zoom: int = 11, header_zoom: int | None = None, layer: str = "places",
+                geometry: str = "POINT(10 10)", extra: tuple = ()) -> None:
+        tile = mapbox_vector_tile.encode([{"name": layer, "features": [{"geometry": geometry, "properties": props}]},
+                                          *extra])
+        write_pmtiles(tmp_path / places.PATH, tile, {}, Compression.GZIP, zoom, header_zoom)
 
     archive(good)
     assert guard.check_places(tmp_path, 1) == 1
@@ -146,9 +148,24 @@ def test_check_places_fails_on_another_zoom_a_bad_property_a_missing_place_and_n
     archive(good, zoom=10)
     with pytest.raises(guard.GuardError, match="spans zoom 10 to 10, not 11 only"):
         guard.check_places(tmp_path)
+    archive(good, zoom=10, header_zoom=11)  # the header says 11 to 11, the tile is at zoom 10
+    with pytest.raises(guard.GuardError, match="holds a tile at zoom 10, not only 11"):
+        guard.check_places(tmp_path)
+    archive(good, extra=({"name": "other", "features": [{"geometry": "POINT(1 1)", "properties": good}]},))
+    with pytest.raises(guard.GuardError, match=r"a tile holds the layers \['other', 'places'\], not only places"):
+        guard.check_places(tmp_path)
+    archive(good, layer="other")
+    with pytest.raises(guard.GuardError, match=r"a tile holds the layers \['other'\], not only places"):
+        guard.check_places(tmp_path)
+    archive(good, geometry="LINESTRING(0 0, 10 10)")
+    with pytest.raises(guard.GuardError, match=r"1 features fail the tile checks, the first schema at '/geometry'"):
+        guard.check_places(tmp_path)
     archive({**good, "n_lang": "English"})
     with pytest.raises(guard.GuardError, match=r"1 features fail the tile checks, the first schema at '/n_lang'"):
         guard.check_places(tmp_path)
+    (tmp_path / places.PATH).write_bytes(b"")  # F2 of the #102 review: an empty archive never passes
+    with pytest.raises(guard.GuardError, match="places.pmtiles is empty"):
+        guard.check_places(tmp_path, 1)
     (tmp_path / places.PATH).unlink()
     with pytest.raises(guard.GuardError, match="places.pmtiles is missing"):
         guard.check_places(tmp_path)

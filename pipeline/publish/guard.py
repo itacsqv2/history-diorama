@@ -151,8 +151,8 @@ def check_places(folder: Path, expected: int | None = None) -> int:
     path = folder / places.PATH
     if not path.is_file():
         raise GuardError(f"{places.PATH} is missing: no place has a published event")
-    if path.stat().st_size == 0:  # tests stub GDAL with empty archives
-        return 0
+    if path.stat().st_size == 0:  # tests of build plumbing stub this check along with GDAL (conftest.stub_tiles)
+        raise GuardError(f"{places.PATH} is empty")
     ids, bad, first = set(), 0, None
     with open(path, "rb") as fh:
         source = MmapSource(fh)
@@ -168,7 +168,7 @@ def check_places(folder: Path, expected: int | None = None) -> int:
             for f in layers[places.LAYER]["features"]:
                 errors = validate_place_tile_properties(f["properties"])
                 if f["geometry"]["type"] != "Point":
-                    errors.append({"kind": "schema", "path": "geometry"})
+                    errors.append({"kind": "schema", "path": "/geometry"})
                 if errors:
                     bad += 1
                     first = first or errors[0]
