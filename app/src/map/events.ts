@@ -23,6 +23,7 @@ import type { ExpressionSpecification, GeoJSONSourceSpecification, LayerSpecific
 import type { Interval } from '@diorama/time';
 import type { Lang } from '../state/lang';
 import { startEngine, type EngineClient } from '../data/client';
+import { provideLookup } from '../data/lookup';
 import type { EventQuery, LoadOut, MarkerOut, Reply } from '../data/protocol';
 import { DATA_ROOT } from './eras';
 import { coveredByLabelFont } from './fonts';
@@ -517,6 +518,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     if (!window.__eventsPerf) Object.defineProperty(window, '__eventsPerf', { value: { queryToDrawn, drawnToIdle, drawWait }, configurable: true, writable: false });
     let events: EventLayer | null = null;
     const client = startEngine(DATA_ROOT, (reply) => events?.apply(reply));
+    provideLookup(client); // the event panel's related events (#57)
     // The first query goes out here, before the test handles exist, so a test query always comes after it.
     events = new EventLayer(map, client, () => inputs.current);
     layer.current = events;
@@ -562,6 +564,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
       if (window.__events === state) Reflect.deleteProperty(window, '__events');
       if (window.__engine === engine) Reflect.deleteProperty(window, '__engine');
       ev.dispose();
+      provideLookup(null);
       client.dispose();
       layer.current = null;
     };

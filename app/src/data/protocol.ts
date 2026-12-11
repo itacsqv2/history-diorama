@@ -18,9 +18,20 @@ export interface EventQuery {
   lang: Lang;
 }
 
+/** A related event to look up (#57): its ID and the keys of the chunks that hold it, from a detail's `relatedEvents`. */
+export interface LookupItem {
+  id: string;
+  chunks: readonly string[];
+}
+
 export type ToWorker =
   | { type: 'init'; dataRoot: string; limitBytes: number } // cacheLimitBytes() runs on the page: WorkerNavigator has no maxTouchPoints
-  | { type: 'query'; seq: number; query: EventQuery };
+  | { type: 'query'; seq: number; query: EventQuery }
+  /**
+   * Titles and dates of related events (#57). Lookups have their own `seq`, apart from queries, so they
+   * never move the query gate. `reload` fetches the chunks again past the HTTP cache, as Retry does.
+   */
+  | { type: 'lookup'; seq: number; items: readonly LookupItem[]; lang: Lang; reload?: boolean };
 
 export interface MarkerOut {
   id: string;
@@ -36,6 +47,21 @@ export interface MarkerOut {
   fallback: boolean;
 }
 
+/**
+ * One related event as the panel shows it (#57): the title picked as a marker's is, and the date. Never
+ * a whole `HistoricalEvent`.
+ */
+export interface LookupOut {
+  id: string;
+  /** `pickLabel(event.title, lang)?.text`; null only when no label exists. Never a QID. */
+  title: string | null;
+  titleLang: string | null;
+  fallback: boolean;
+  /** As the record has it: a missing `end` is "ongoing as of the snapshot" (design 3.3). */
+  interval: { start: number; end?: number };
+  precisionYears: number;
+}
+
 export interface LoadOut {
   index: 'loading' | 'loaded' | 'failed';
   ready: boolean;
@@ -47,6 +73,10 @@ export interface LoadOut {
 
 export type FromWorker =
   | { type: 'reply'; seq: number; query: EventQuery; focus: Interval; markers: MarkerOut[]; load: LoadOut }
-  | { type: 'error'; seq: number; message: string };
+  | { type: 'error'; seq: number; message: string }
+  /** The answer to the lookup `seq`, in the order asked. An ID none of its chunks holds is left out. */
+  | { type: 'lookup'; seq: number; events: LookupOut[] }
+  /** The lookup `seq` failed: the index or a chunk did not load. */
+  | { type: 'lookupError'; seq: number; message: string };
 
 export type Reply = Extract<FromWorker, { type: 'reply' }>;

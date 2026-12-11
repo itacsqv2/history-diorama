@@ -22,6 +22,27 @@ const SUPPER = 'wd:Q128910'; // The Last Supper (AC-6)
 const SMARADAHANA = 'wd:Q4187393'; // English title only (AC-32)
 const BASILICA = 'wd:Q12512#P571'; // an apostrophe in the English title (AC-25)
 const ENCODED = (id: string) => id.replace('#', '%23');
+const SMG_PLACE = 'wd:Q244952'; // the place of both AC-6 events
+// The Last Supper's link values hold no other kept event, so its relatedEvents may be empty; the
+// related-event scenarios use the Battle of Marignano, part of (P361) the War of the League of Cambrai.
+const MARIGNANO = 'wd:Q330';
+
+interface RealDetail {
+  id: string;
+  record: { title?: Record<string, string>; placeId?: string; personIds?: string[]; entityIds?: string[] };
+  relatedEvents: { id: string; chunks: string[] }[];
+}
+
+/** A detail as the real build publishes it, read from the server the test runs against. */
+async function realDetail(page: Page, id: string): Promise<RealDetail> {
+  const doc = (await (await page.request.get(`/data/details/${shardKey(id)}.json`)).json()) as { records: RealDetail[] };
+  const found = doc.records.find((d) => d.id === id);
+  if (!found) throw new Error(`${id} is not in the real build`);
+  return found;
+}
+
+/** The related events wait for the map's engine worker, which starts once the map has loaded. */
+const RELATED_TIMEOUT = 30_000;
 
 test.beforeEach(({ page: _page }, info) => {
   test.skip(info.project.name === 'desktop-gpu', 'the event panel is proven on desktop and mobile; desktop-gpu runs the budgets');
@@ -104,6 +125,17 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('event-title')).toHaveText(lang === 'it' ? 'Ultima Cena' : 'The Last Supper');
     await expect(page.getByTestId('event-when-text')).toHaveText(lang === 'it' ? '1490–1499' : '1490s');
     await expect(page.getByTestId('event-calendar')).toHaveText(c['event.calendar.julian']);
+    // #57 PR 2: the place by its name, the people and polities by name, the related events as buttons.
+    await expect(page.getByTestId('event-place')).toHaveText(lang === 'it' ? 'chiesa di Santa Maria delle Grazie' : 'Santa Maria delle Grazie');
+    const real = await realDetail(page, SUPPER);
+    for (const [ids, testId] of [[real.record.personIds ?? [], 'event-people'], [real.record.entityIds ?? [], 'event-polities']] as const) {
+      if (ids.length === 0) await expect(page.getByTestId(testId)).toHaveCount(0);
+      else await expect(page.getByTestId(testId).locator('li')).toHaveCount(Math.min(ids.length, 12) + (ids.length > 12 ? 1 : 0));
+    }
+    await expect(page.getByTestId('event').getByText(/wd:Q\d/)).toHaveCount(0); // a name, never an ID
+    if (real.relatedEvents.length === 0) await expect(page.getByTestId('event-related')).toHaveCount(0);
+    else await expect(page.getByTestId('event-related-button')).toHaveCount(real.relatedEvents.length, { timeout: RELATED_TIMEOUT });
+    await axe(page);
     await shot(page, info, `event-supper-${lang}`);
   });
 }
@@ -244,4 +276,78 @@ test('a polity and an event replace each other, by link and by hand edit (Q2)', 
   await expect(page.getByTestId('polity-name')).toHaveText('Duchy of Milan');
   await expect(page.getByTestId('event')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('the shard requests and bytes for The Last Supper are recorded (plan risk 10)', async ({ page }, info) => {
+  const shards: { path: string; bytes: number }[] = [];
+  page.on('requestfinished', async (r) => {
+    const path = new URL(r.url()).pathname;
+    if (!path.startsWith('/data/details/')) return;
+    const sizes = await r.sizes();
+    shards.push({ path, bytes: sizes.responseBodySize + sizes.responseHeadersSize });
+  });
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${ENCODED(SUPPER)}`);
+  await expect(page.getByTestId('event-place')).toHaveText('Santa Maria delle Grazie');
+  const real = await realDetail(page, SUPPER);
+  if ((real.record.personIds ?? []).length > 0) await expect(page.getByTestId('event-people')).toBeVisible();
+  if ((real.record.entityIds ?? []).length > 0) await expect(page.getByTestId('event-polities')).toBeVisible();
+  await settle(page);
+  const bytes = shards.reduce((n, s) => n + s.bytes, 0);
+  const line = `${SUPPER} on ${info.project.name}: ${shards.length} detail shard requests, ${bytes} bytes transferred (${shards.map((s) => s.path.slice(14)).join(' ')})`;
+  console.log(`[event-detail] ${line}`);
+  await info.attach('shard-requests', { body: line, contentType: 'text/plain' });
+  expect(shards.length).toBeLessThanOrEqual(25);
+});
+
+test('a failed name shard shows "name not available" and the rest of the panel stays', async ({ page, context }, info) => {
+  expect(shardKey(SMG_PLACE)).not.toBe(shardKey(SUPPER));
+  await context.route(`**/data/details/${shardKey(SMG_PLACE)}.json`, (route) => route.fulfill({ status: 500, body: 'boom' }));
+  await page.goto(`/#t=1500&s=200&lang=it&sel=${ENCODED(SUPPER)}`);
+  await expect(page.getByTestId('event-title')).toHaveText('Ultima Cena');
+  await expect(page.getByTestId('event-place-missing')).toHaveText(it['event.name.missing']);
+  await expect(page.getByTestId('event-place')).toHaveCount(0);
+  await expect(page.getByTestId('event-when-text')).toHaveText('1490–1499');
+  await expect(page.getByTestId('event-failed')).toHaveCount(0);
+  await shot(page, info, 'event-name-missing-it');
+});
+
+test('a related event is a button that selects it, and focus moves to its title (#78)', async ({ page }, info) => {
+  const errors = pageErrors(page);
+  await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
+  await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
+  const real = await realDetail(page, MARIGNANO);
+  expect(real.relatedEvents.length).toBeGreaterThan(0);
+  const buttons = page.getByTestId('event-related-button');
+  await expect(buttons).toHaveCount(real.relatedEvents.length, { timeout: RELATED_TIMEOUT });
+  const first = real.relatedEvents[0].id;
+  const title = (await realDetail(page, first)).record.title!.en;
+  await expect(buttons.first()).toContainText(title);
+  await axe(page);
+  await shot(page, info, 'event-related');
+  await buttons.first().click();
+  await expect(page.getByTestId('event-title')).toHaveText(title);
+  await expect(page.getByTestId('event-title')).toBeFocused(); // the button went; focus did not drop to the page
+  await settle(page);
+  expect(await sel(page)).toBe(ENCODED(first));
+  await shot(page, info, 'event-related-selected');
+  expect(errors).toEqual([]);
+});
+
+test('a failed lookup shows "could not be loaded" with Retry, and Retry recovers', async ({ page, context }, info) => {
+  const real = await realDetail(page, MARIGNANO);
+  const chunks = new Set(real.relatedEvents.flatMap((r) => r.chunks));
+  let failing = true;
+  await context.route('**/data/events/*.json', (route) => {
+    const key = new URL(route.request().url()).pathname.replace(/^.*\/events\/|\.json$/g, '');
+    return failing && chunks.has(key) ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback();
+  });
+  await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
+  await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
+  await expect(page.getByTestId('event-related-failed')).toHaveText(en['event.related.failed'], { timeout: RELATED_TIMEOUT });
+  await shot(page, info, 'event-related-failed');
+  failing = false;
+  await page.getByTestId('event-related-retry').click();
+  await expect(page.getByTestId('event-related-button')).toHaveCount(real.relatedEvents.length, { timeout: RELATED_TIMEOUT });
+  await expect(page.getByTestId('event-related')).toBeFocused(); // Retry went; focus stayed in the block
+  await expect(page.getByTestId('event-title')).toHaveText('Battle of Marignano');
 });

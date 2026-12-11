@@ -88,12 +88,30 @@ describe('the detail loader', () => {
       shard([{ ...detail, record: { ...record, geometry: { type: 'Point', coordinates: [9.17, Number.NaN] } } }]),
       shard([{ id: 'wd:Q244952', kind: 'place', record: { id: 'wd:Q244952' }, relationships: [], relatedEvents: [] }]),
       shard([{ id: 'wd:Q244952', kind: 'place', record: { id: 'wd:Q244952', names: { en: null } }, relationships: [], relatedEvents: [] }]),
+      // The fields PR 2 reads: the place, the people, the polities and the related events.
+      shard([{ ...detail, record: { ...record, placeId: 244952 } }]),
+      shard([{ ...detail, record: { ...record, personIds: undefined } }]),
+      shard([{ ...detail, record: { ...record, personIds: ['wd:Q762', 762] } }]),
+      shard([{ ...detail, record: { ...record, entityIds: 'wd:Q153529' } }]),
+      shard([{ ...detail, relatedEvents: [{ id: 'wd:Q128910' }] }]),
+      shard([{ ...detail, relatedEvents: [{ id: 'wd:Q128910', chunks: [] }] }]),
+      shard([{ ...detail, relatedEvents: [{ id: 'wd:Q128910', chunks: '1450-1500' }] }]),
+      shard([{ ...detail, relatedEvents: [{ id: 128910, chunks: ['1450-1500'] }] }]),
+      shard([{ ...detail, relatedEvents: ['wd:Q128910'] }]),
     ];
     for (const doc of bad) {
       expect(() => checkShard(doc, 'd6'), JSON.stringify(doc)?.slice(0, 80)).toThrow(DetailFormatError);
       const loader = createDetailLoader(fake({ 'details/d6.json': () => doc }).fetchJson);
       await expect(loader.getDetail(SMG)).rejects.toThrow(DetailFormatError);
     }
+  });
+
+  it('accepts related events with their chunk keys, and leaves person and entity names to the panel', () => {
+    const related = shard([{ ...detail, relatedEvents: [{ id: 'wd:Q128910', chunks: ['1450-1500'] }] }]);
+    expect(checkShard(related, 'd6')).toHaveLength(1);
+    // A bad name is "name not available" where it is read (names.ts), so the rest of its shard still loads.
+    const person = { id: 'wd:Q762', kind: 'person', record: { id: 'wd:Q762', names: 7 }, relationships: [], relatedEvents: [] };
+    expect(checkShard(shard([detail, person]), 'd6')).toHaveLength(2);
   });
 
   it('accepts an Area geometry, which the panel shows without a point', async () => {

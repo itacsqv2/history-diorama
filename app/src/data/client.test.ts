@@ -100,3 +100,52 @@ describe('EngineClient (#56): numbered queries and the stale-reply gate (design 
     expect(applied).toEqual([]);
   });
 });
+
+describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
+  const ITEM = { id: 'wd:Q273348', chunks: ['1500-1550'] };
+  const OUT = { id: 'wd:Q273348', title: 'Italian Wars', titleLang: 'en', fallback: false, interval: { start: 1494, end: 1560 }, precisionYears: 1 };
+
+  it('numbers lookups from 1 apart from queries, and settles each with the answer of its own seq', async () => {
+    const { worker, client, applied } = setup();
+    client.query(QUERY);
+    client.query(QUERY);
+    const first = client.lookup([ITEM], 'it');
+    const second = client.lookup([ITEM], 'en', { reload: true });
+    expect(worker.sent.slice(3)).toEqual([
+      { type: 'lookup', seq: 1, items: [ITEM], lang: 'it', reload: false },
+      { type: 'lookup', seq: 2, items: [ITEM], lang: 'en', reload: true },
+    ]);
+    // Answers in either order go to their own lookup, and never move the query gate.
+    worker.reply({ type: 'lookup', seq: 2, events: [] });
+    worker.reply({ type: 'lookup', seq: 1, events: [OUT] });
+    await expect(first).resolves.toEqual([OUT]);
+    await expect(second).resolves.toEqual([]);
+    expect(client.lastApplied).toBe(0);
+    expect(applied).toEqual([]);
+    // The query gate is unchanged: a query reply with seq 1 still applies.
+    worker.reply(reply(1));
+    expect(applied).toHaveLength(1);
+  });
+
+  it('rejects a lookup the worker answers with an error, and ignores an answer to no lookup', async () => {
+    const { worker, client } = setup();
+    const pending = client.lookup([ITEM], 'en');
+    worker.reply({ type: 'lookup', seq: 9, events: [OUT] });
+    worker.reply({ type: 'lookupError', seq: 1, message: 'events/1500-1550.json: HTTP 500' });
+    await expect(pending).rejects.toThrow('event lookup 1 failed: events/1500-1550.json: HTTP 500');
+  });
+
+  it('rejects pending and new lookups once the worker failed, and pending ones on dispose', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failed = setup();
+    const pending = failed.client.lookup([ITEM], 'en');
+    failed.worker.onerror?.(new ErrorEvent('error', { message: 'boom' }));
+    await expect(pending).rejects.toThrow('worker failed');
+    await expect(failed.client.lookup([ITEM], 'en')).rejects.toThrow('worker failed');
+
+    const disposed = setup();
+    const waiting = disposed.client.lookup([ITEM], 'en');
+    disposed.client.dispose();
+    await expect(waiting).rejects.toThrow('stopped');
+  });
+});
