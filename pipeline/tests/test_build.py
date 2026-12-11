@@ -38,11 +38,12 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     eras = ["era_-3399_0", "era_0_1000", "era_1000_1500", "era_1500_1800", "era_1800_2025"]
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
-    assert [w for w in written if not w.startswith("events/")] == [
+    assert [w for w in written if not w.startswith(("events/", "details/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", *polities,
         "polities.changes.json", "sources.json"]
     # The event files of #53 (pipeline/tests/test_publish_events.py checks their contents).
     assert {"events/index.json", "events/density.json"} < {w for w in written if w.startswith("events/")}
+    assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
     assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:wikidata"]

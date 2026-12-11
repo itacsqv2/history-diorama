@@ -86,6 +86,8 @@ class Row:
     area: int        # Cliopatria's Area column, km², rounded
     geometry: object  # shapely MultiPolygon
     colour: int = 0   # the polity's slot, set by `publish` from `colour.assign`
+    member_of: tuple[str, ...] = ()   # Cliopatria `MemberOf`: names of the rows this one belongs to
+    components: tuple[str, ...] = ()  # Cliopatria `Components`: names of the rows it groups
 
 
 def eras() -> list[tuple[int, int]]:
@@ -108,6 +110,11 @@ def polygonal(geom):
     polygons = [q for p in parts for q in shapely.get_parts(p)]
     polygons = [p for p in polygons if not p.is_empty and p.area > 0]
     return shapely.MultiPolygon(polygons) if polygons else None
+
+
+def names(value) -> tuple[str, ...]:
+    """The names of a `;`-separated Cliopatria column (`MemberOf`, `Components`), normalised, blanks left out."""
+    return tuple(n for part in (value or "").split(";") if (n := normalize_text(part).strip()))
 
 
 def read_rows(path: Path) -> list[Row]:
@@ -139,7 +146,8 @@ def read_rows(path: Path) -> list[Row]:
             problems.append(f"{where}: invalid ID {key} or {entity}")
         else:
             rows.append(Row(key, entity, qid, name, f, t, int(name.startswith("(") and name.endswith(")")),
-                            f"{name}|{p['FromYear']}|{p['ToYear']}", round(area), geometry))
+                            f"{name}|{p['FromYear']}|{p['ToYear']}", round(area), geometry,
+                            member_of=names(p.get("MemberOf")), components=names(p.get("Components"))))
     if problems:
         raise PolityError(f"{len(problems)} Cliopatria rows cannot be published:\n  " + "\n  ".join(problems))
     lo, hi = min(r.f for r in rows), max(r.t for r in rows)
@@ -212,15 +220,18 @@ def change_years(rows: list[Row]) -> list[int]:
     return sorted({r.f for r in rows} | {r.t for r in rows})
 
 
-def publish(raw: Path, lock: dict, out: Path) -> dict:
-    """Writes the era archives, label points, index and change years into `out`. Returns the report."""
+def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
+            italian: dict[str, str] | None = None) -> dict:
+    """Writes the era archives, label points, index and change years into `out`. Returns the report.
+    `rows` and `italian` default to `read_rows` and `italian_labels` of `raw`; the build passes them in
+    because the detail shards (#53) read the same rows and labels."""
     changes: list[str] = []
-    rows = read_rows(find_file(raw, CLIOPATRIA_FILE))
+    rows = read_rows(find_file(raw, CLIOPATRIA_FILE)) if rows is None else rows
     changes += ["bce_to_astronomical", "make_valid"]  # read_rows: `validity` and `polygonal` on every row
     colouring = colour.assign(rows)
     colour.check(colouring, rows)
     rows = [dataclasses.replace(r, colour=colouring.slots[r.entity]) for r in rows]
-    italian = italian_labels(raw, lock)
+    italian = italian_labels(raw, lock) if italian is None else italian
     points = label_points(rows)
     changes.append("label_points")
     per_era: list[list[tuple[Row, object, int, int]]] = [[] for _ in eras()]

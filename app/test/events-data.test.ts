@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkChunk, checkChunkIndex, selectChunks } from '@diorama/engine';
+import { shardKey } from '@diorama/schema';
 import { validateDocument } from '@diorama/schema/validate';
 import { describe, expect, it } from 'vitest';
 
@@ -48,5 +49,17 @@ describe('events/ from the pipeline (#53, #48 contracts)', () => {
     const buckets = (read('events/density.json') as { records: { start: number; years: number }[] }).records;
     expect(buckets.length).toBeGreaterThan(0);
     for (let i = 1; i < buckets.length; i++) expect(buckets[i].start).toBe(buckets[i - 1].start + buckets[i - 1].years);
+  });
+});
+
+describe('details/ from the pipeline (#53 PR 2, #48 DetailShard)', () => {
+  it('has all 256 shards, each valid, with every detail in the shard its ID names', () => {
+    const names = readdirSync(join(DATA, 'details')).sort();
+    expect(names).toEqual(Array.from({ length: 256 }, (_, i) => `${i.toString(16).padStart(2, '0')}.json`));
+    for (const name of names) {
+      const doc = read(`details/${name}`) as { records: { id: string }[] };
+      expect(validateDocument(doc), name).toEqual([]);
+      for (const d of doc.records) expect(`${shardKey(d.id)}.json`, d.id).toBe(name);
+    }
   });
 });
