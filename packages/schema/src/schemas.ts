@@ -374,8 +374,9 @@ export const PLACE_TILE_MIN_ZOOM = 11;
 /**
  * Feature properties of the places archive, `places.pmtiles` (decision B4). Not an envelope kind: tiles
  * carry these properties. `n` is the English name or, without one, another label: `mul`, then the chain
- * label, then the earliest-edition label (design 3.10). `n_lang` is the language of `n`, present only when
- * it is not `en`. `n_it` is the Italian name, present only when the place has one.
+ * label, then the earliest-edition label (design 3.10); a place labelled only in Italian takes that label,
+ * its only edition, with `n_lang` `it`. `n_lang` is the language of `n`, present only when it is not `en`.
+ * `n_it` is the Italian name, present only when the place has one.
  * `f`/`t` are the place's interval, as in the polity tiles; a place with no interval has neither and
  * matches every year. `t` needs `f`; `f < t` is checked in code.
  */

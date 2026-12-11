@@ -513,9 +513,11 @@ def test_the_b6_allowlist_checks_people_and_relationship_targets(tmp_path):
         guard.check_allowlist(tmp_path, {"test:p1"})
 
 
-def write_pmtiles(path: Path, tile: bytes, metadata: dict, compression, zoom: int = 0) -> None:
+def write_pmtiles(path: Path, tile: bytes, metadata: dict, compression, zoom: int = 0,
+                  header_zoom: int | None = None) -> None:
     """A one-tile PMTiles archive, its tile at `zoom`/0/0. The writer gzips the metadata; `compression` is the
-    header's tile code."""
+    header's tile code. `header_zoom` overwrites the header's minimum and maximum zoom (bytes 100 and 101),
+    which the writer otherwise takes from the tiles, so a header can disagree with its tile."""
     from pmtiles.tile import Compression, TileType, zxy_to_tileid
     from pmtiles.writer import Writer
     data = gzip.compress(tile, mtime=0) if compression == Compression.GZIP else tile
@@ -525,6 +527,10 @@ def write_pmtiles(path: Path, tile: bytes, metadata: dict, compression, zoom: in
         w.write_tile(zxy_to_tileid(zoom, 0, 0), data)
         w.finalize({"tile_type": TileType.MVT, "tile_compression": compression, "min_lon_e7": 0, "min_lat_e7": 0,
                     "max_lon_e7": 0, "max_lat_e7": 0, "center_zoom": 0, "center_lon_e7": 0, "center_lat_e7": 0}, metadata)
+    if header_zoom is not None:
+        data = bytearray(path.read_bytes())
+        data[100] = data[101] = header_zoom
+        path.write_bytes(bytes(data))
 
 
 def test_the_b6_byte_scan_reads_pmtiles_metadata_and_fails_on_an_unreadable_compression(tmp_path):
