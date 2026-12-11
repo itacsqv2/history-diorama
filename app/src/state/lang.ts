@@ -1,4 +1,5 @@
 import type { Lang } from '@diorama/time';
+import { urlWriter } from './writer';
 
 export type { Lang };
 
@@ -57,5 +58,6 @@ export function writeLangToUrl(lang: Lang): void {
   const hash = hashWithLang(window.location.hash, lang);
   if (hash !== window.location.hash) {
     window.history.replaceState(window.history.state, '', hash);
+    urlWriter.replaced(window.location.hash);
   }
 }

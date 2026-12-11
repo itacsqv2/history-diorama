@@ -57,7 +57,8 @@ describe('the URL writer (design 3.8: replaceState, at most once per 150 ms)', (
   it('merges into the hash as it is at write time, so other keys stay', () => {
     const h = harness('#t=1500');
     h.writer.set({ z: '4' });
-    h.edit('#t=1500&lang=it');
+    h.edit('#t=1500&lang=it'); // the language switch writes `lang` itself
+    h.writer.replaced('#t=1500&lang=it');
     h.advance(URL_WRITE_INTERVAL_MS);
     expect(h.hash()).toBe('#t=1500&lang=it&z=4');
   });
@@ -73,6 +74,47 @@ describe('the URL writer (design 3.8: replaceState, at most once per 150 ms)', (
     h.writer.forget('#t=1');
     h.advance(URL_WRITE_INTERVAL_MS);
     expect(h.writes).toHaveLength(1);
+  });
+
+  it("never writes over a reader's edit whose hashchange has not run yet (#57, AC-25 watch item)", () => {
+    // `location.hash = …` changes the URL at once; `hashchange` is a task, and a busy page can run the timer first.
+    const h = harness('#t=1506&lang=en&sel=wd:Q12512%23P571&c=1,2');
+    h.writer.set({ sel: 'wd:Q12512%23P571', c: '3,4' });
+    h.edit('#t=1506&lang=en&sel=wd:Q244952%23P571');
+    h.advance(URL_WRITE_INTERVAL_MS);
+    // The pasted `sel` stays; `c` was not in the paste, so the queued move still lands, as with the event first.
+    expect(h.hash()).toBe('#t=1506&lang=en&sel=wd:Q244952%23P571&c=3,4');
+    // The late `hashchange` then changes nothing, and the view's next values are written as usual.
+    h.writer.forget(h.hash());
+    h.writer.set({ sel: 'wd:Q244952%23P571', t: '1507' });
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.hash()).toBe('#t=1507&lang=en&sel=wd:Q244952%23P571&c=3,4');
+  });
+
+  it('gives the same hash whether the hashchange of the edit runs before the timer or after it', () => {
+    const run = (eventFirst: boolean) => {
+      const h = harness('#t=1500&p=globe&c=1,2');
+      h.writer.set({ t: '1450', p: 'flat', c: '3,4' });
+      h.edit('#t=1600&p=globe');
+      if (eventFirst) h.writer.forget('#t=1600&p=globe');
+      h.advance(URL_WRITE_INTERVAL_MS);
+      if (!eventFirst) h.writer.forget(h.hash());
+      return h.hash();
+    };
+    expect(run(false)).toBe(run(true));
+    expect(run(false)).toBe('#t=1600&p=globe&c=3,4');
+  });
+
+  it('keeps writing after its own writes and after another writer (`lang`)', () => {
+    const h = harness('#t=1500&lang=en');
+    h.writer.set({ t: '1450' });
+    h.advance(URL_WRITE_INTERVAL_MS);
+    h.writer.set({ t: '1440' });
+    h.edit('#t=1450&lang=it');
+    h.writer.replaced('#t=1450&lang=it');
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.hash()).toBe('#t=1440&lang=it');
+    expect(h.writes).toHaveLength(2);
   });
 
   it('does not write when nothing changes', () => {
