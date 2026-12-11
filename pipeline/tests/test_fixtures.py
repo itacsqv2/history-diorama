@@ -1,6 +1,5 @@
 """The committed fixtures (design 3.5): a real, measured subset of the locked snapshot."""
 
-import hashlib
 import json
 import zipfile
 
@@ -385,17 +384,22 @@ HUMANS_PATH = f"wikidata/events/{event_sample.HUMANS_FILE}.jsonl.zip"
 NOTICE_LINE_49, NOTICE_LINE_NOW = b"- Files: 13 files under wikidata/", b"- Files: 14 files under wikidata/"
 
 
+# The linked-humans file as the #50 re-cut wrote it (main at 4f68866). Issue #52's cut must keep it too.
+HUMANS_50 = ("f0e0b4b04d700e6c553ac2961db70493024d2108c761159e58aa80c1ab701485", 16148)
+
+
 def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
-    """Issue #50, open question 7: the re-cut adds only the linked-humans file. The notice counts the files
-    per source, so its Wikidata line moves from 13 to 14 files; with that line put back it is the #49 notice."""
+    """Issue #50, open question 7: the re-cut adds only the linked-humans file. Issue #52 (decision 6): the cut
+    from the carried snapshot adds only the NOAA rows, so every #49 and #50 file stays byte for byte. The notice
+    is rewritten: it names the new snapshot and the NOAA source, and still counts 14 Wikidata files."""
     locked = {f["path"]: (f["sha256"], f["bytes"]) for f in [*flock["snapshot"]["files"],
                                                              *(f for e in flock["sources"] for f in e["files"])]}
-    assert set(locked) == {*CUT_49, HUMANS_PATH}
+    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE}
+    assert locked[HUMANS_PATH] == HUMANS_50
     for rel, (sha, size) in CUT_49.items():
         if rel == NOTICE_FILE:
             text = (FIXTURES / rel).read_bytes()
-            assert text.count(NOTICE_LINE_NOW) == 1, rel
-            assert hashlib.sha256(text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)).hexdigest() == sha, rel
+            assert text.count(NOTICE_LINE_NOW) == 1 and NOTICE_LINE_49 not in text, rel
             continue
         assert locked[rel] == (sha, size), rel
         assert (FIXTURES / rel).stat().st_size == size and sha256_file(FIXTURES / rel) == sha, rel
