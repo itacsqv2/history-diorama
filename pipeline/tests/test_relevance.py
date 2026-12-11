@@ -132,6 +132,7 @@ def test_cross_region_reach_counts_target_regions_other_than_its_own(lookup):
     assert reach([row("P710", "Q79"), row("P17", "Q38"), row("P1366", "Q900000001")]) == 2
     assert reach([row("P276", "Q900000002")], via="Q900000002") == 0  # through its own coordinate
     assert reach([row("P710", "Q900000002")], via="Q900000002") is None  # only P276 may use it
+    assert reach([row("P276", "Q900000002")], via="Q900000003") is None  # a P276 target that is not `via`
     assert reach([row("P710", "Q900000003"), row("P361", "Q79")]) is None  # unresolved; P361 not read
     assert reach([row("P17", "Q79", DEPRECATED)]) is None
     assert reach([row("P17", "Q900000004")]) is None  # no linked-humans row (B6), even unresolved
@@ -145,8 +146,9 @@ def event(event_id: str, start: float, domain: str = "war", precision: float = 1
             "sources": [{"sourceId": "src:wikidata", "locator": event_id.removeprefix("wd:")}]}
 
 
-def assign(events: list[dict], entities: dict, links: dict | None = None, lookup_=None) -> relevance.Stats:
-    stores = read.Stores(items={}, links=links or {}, humans={}, entities=entities)
+def assign(events: list[dict], entities: dict, links: dict | None = None, lookup_=None,
+           humans: dict | None = None) -> relevance.Stats:
+    stores = read.Stores(items={}, links=links or {}, humans=humans or {}, entities=entities)
     qids = {relevance.item_qid(e["id"]) for e in events}
     normalized = SimpleNamespace(items={q: SimpleNamespace(coordinate=None) for q in qids})
     return relevance.assign(events, [], stores, normalized, lookup_ or region.load(FIXTURES))
@@ -180,6 +182,35 @@ def test_the_record_lists_the_signals_used_and_its_score(lookup):
     assert second["relevance"]["score"] == round((0.25 * 1.0 + 0.10 * 0.5) / 0.55, 4)
     assert first["minZoom"] == 0 and second["minZoom"] == relevance.min_zoom(second["relevance"]["score"])
     assert stats.present == {"language-breadth": 2, "curated-inclusion": 2, "physical-impact": 1, "evidence-quality": 2}
+
+
+def test_physical_impact_keeps_the_largest_rank_of_its_quantities(lookup):
+    """Each quantity is ranked on its own; the event keeps its best rank, not a mean or the worst."""
+    events = [event(f"wd:Q90000000{i}", 1500) for i in range(1, 4)]
+    links = {"Q900000001": [quantity("P1120", "1000"), quantity("P1082", "10")],
+             "Q900000002": [quantity("P1082", "1000")], "Q900000003": [quantity("P1120", "10")]}
+    assign(events, {}, links, lookup)
+    impact = {e["id"]: e["relevance"]["signals"]["physical-impact"] for e in events}
+    # P1120 ranks Q1 1.0 and Q3 0.0; P1082 ranks Q1 0.0 and Q2 1.0.
+    assert impact == {"wd:Q900000001": 1.0, "wd:Q900000002": 1.0, "wd:Q900000003": 0.0}
+
+
+def test_signals_are_rounded_before_the_score(lookup):
+    """Seven events give ranks in sixths. The first ranks 0 on language breadth and 4/6 on curated
+    inclusion: the score from the rounded signals is 0.4849, from the exact ranks 0.4848."""
+    events = [event(f"wd:Q90000000{i}", 1500) for i in range(7)]
+    curated = [4, 0, 1, 2, 3, 5, 6]
+    works = [f"Q9000001{j:02d}" for j in range(6)]
+    links = {f"Q90000000{i}": [row("P1343", w) for w in works[:n]] for i, n in enumerate(curated)}
+    entities = {f"Q90000000{i}": sitelinks(i) for i in range(7)}
+    assign(events, entities, links, lookup, humans=dict.fromkeys(works, False))
+    first = events[0]["relevance"]
+    assert first["signals"] == {"language-breadth": 0.0, "curated-inclusion": 0.6667, "evidence-quality": 1.0}
+    assert first["score"] == 0.4849
+    assert round((0.25 * 4 / 6 + 0.10) / 0.55, 4) == 0.4848
+    for e in events:
+        r = e["relevance"]
+        assert all(round(v, 4) == v for v in r["signals"].values()) and r["score"] == relevance.score(r["signals"])
 
 
 def test_no_signal_reads_page_views(lookup):
