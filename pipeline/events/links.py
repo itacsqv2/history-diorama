@@ -10,11 +10,20 @@ sorts every QID value by the linked-humans answer (`read.Stores.humans`, QID -> 
    store has rows for it that `events.has_death_date` accepts and its entity has a name after the label
    cut. Otherwise it is dropped and counted (`dead-human-without-people-record`, `person-without-name`).
 3. A value with `deadHuman: false` becomes an `entityIds` entry when it is a Cliopatria entity, and a
-   place or related-event link when stage 3 made it a place or an event (`ItemValues.others`, used by
-   PR 3 of #50). Otherwise it is dropped and counted (`not-an-entity-place-or-event`).
+   place or related-event link when stage 3 made it a place or an event (`ItemValues.others`, read by
+   `records` for `placeId` and `relatedIds`). Otherwise it is dropped and counted
+   (`not-an-entity-place-or-event`).
 
 A value with a linked-humans row whose every statement on the item is deprecated is dropped and
 counted (`deprecated`) before rules 2 and 3: Wikidata marks such a statement as wrong.
+
+**The entity wins over a person** (AC-21, amendment 5). Cliopatria names some polities by a ruler's
+QID: the fixtures' Charles V (`wd:Q32500`) is both a dead human with a people record and the Cliopatria
+entity of his empire. Two records cannot share that ID, so a value that is a Cliopatria entity is an
+`entityIds` entry under rule 3 even when it has `deadHuman: true`, and gets no person record. This
+holds with or without a people record: a `deadHuman: true` value with no people record that is a
+Cliopatria entity is still linked as that entity, because its QID is already a published entity ID
+(the polity build). It still never becomes a person, and nothing of the human is read.
 
 Each reason counts distinct `(item, property, value)` links. The report holds these counts only.
 
@@ -27,7 +36,7 @@ P84 give `created-by`; P361 gives `part-of`. Other properties add only the ID.
 
 **People.** A person record holds `id`, `names` (the label cut of `labels.py`), `death` and `birth` as
 `{value, precisionYears}` by the date rule of `dates.select_date`, and `birthPlaceId` or `deathPlaceId`
-only when the P19 or P20 value is a place of this stage (`place_qids`, from PR 3): a
+only when the P19 or P20 value is a place of this stage (`place_qids`, from stage 3): a
 non-deprecated statement, Preferred rank first, then the lowest QID.
 """
 
@@ -109,7 +118,7 @@ class LinkContext:
 
     `humans`, `people`, `entities` and `revisions` come from `read.Stores`; `clio` from
     `cliopatria_validity`. `place_qids` and `event_qids` are the QIDs stage 3 made places or events
-    (PR 3); a birth or death place must be one of `place_qids`.
+    (`records`); a birth or death place must be one of `place_qids`.
     """
     humans: dict[str, bool]
     people: dict[str, list[dict]]
@@ -160,14 +169,14 @@ def sort_values(link_rows: list[dict], ctx: LinkContext) -> ItemValues:
         if not current:
             out.dropped[DEPRECATED] += 1
             continue
-        if ctx.humans[v]:
+        if v in ctx.clio:
+            target = out.entities
+        elif ctx.humans[v]:
             record, reason = ctx.person(v)
             if record is None:
                 out.dropped[reason] += 1
                 continue
             target = out.people
-        elif v in ctx.clio:
-            target = out.entities
         elif v in ctx.place_qids or v in ctx.event_qids:
             target = out.others
         else:
@@ -208,10 +217,12 @@ def event_links(event_id: str, interval: dict, values: ItemValues, ctx: LinkCont
 
 @dataclass
 class Linked:
-    """Stage 5's output: each event's links, the person records they name, and the dropped counts by reason."""
+    """Stage 5's output: each event's links, the person records they name, the dropped counts by reason, and
+    each item's sorted values, whose `others` give `placeId` and `relatedIds` (`records`)."""
     events: dict[str, EventLinks]
     people: list[dict]
     dropped: dict[str, int]
+    values: dict[str, ItemValues] = field(default_factory=dict)
 
 
 def link_events(planned: Iterable[tuple[str, str, dict]], links: dict[str, list[dict]], ctx: LinkContext) -> Linked:
@@ -228,4 +239,4 @@ def link_events(planned: Iterable[tuple[str, str, dict]], links: dict[str, list[
     dropped = sum((v.dropped for v in values.values()), Counter())
     dropped[OUTSIDE] += outside
     person_ids = {i for e in out.values() for i in e.person_ids}
-    return Linked(out, ctx.person_records(person_ids), {r: dropped[r] for r in DROP_REASONS})
+    return Linked(out, ctx.person_records(person_ids), {r: dropped[r] for r in DROP_REASONS}, values)

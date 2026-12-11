@@ -23,5 +23,7 @@ __pycache__/
 
 # Output of `npm run data` and `npm run data:fixtures` (design 3.5)
 app/public/data/
+# The event stage of the same builds (issue #50), never published
+data/stage/
 # Left by an interrupted build; the next build removes them
 app/public/.data.*

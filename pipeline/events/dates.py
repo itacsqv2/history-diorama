@@ -31,8 +31,8 @@ counts it once:
 
 **Before −3399.** This stage keeps every selected date and only flags it: `ItemDates.before_first_year`
 holds each property whose interval starts before −3399, the first Cliopatria year (design 3.5). Whether
-an item is a place is decided only in stage 3 (PR 3 of #50), and that decides which events exist. PR 3
-drops the event and counts it as `before-first-year`: for a non-place item, its single event when the
+an item is a place is decided only in stage 3 (`classify`), and that decides which events exist.
+`records` drops the event and counts it as `before-first-year`: for a non-place item, its single event when the
 selected property (P585, then P580, then P571) is flagged, with no fallback to another property; for a
 place or Cliopatria entity, the `#<property>` event of each flagged property.
 """
@@ -173,7 +173,7 @@ class ItemDates:
     coordinate: Coordinate | None
     dropped_dates: dict[str, list[DateValue]] = field(default_factory=dict)
     dropped_coordinates: list[Coordinate] = field(default_factory=list)
-    # Date properties whose interval starts before FIRST_YEAR. PR 3 drops their events (module docstring).
+    # Date properties whose interval starts before FIRST_YEAR. `records` drops their events (module docstring).
     before_first_year: frozenset[str] = frozenset()
 
     def time(self, prop: str) -> EventTime:
@@ -183,7 +183,7 @@ class ItemDates:
     def event_property(self) -> str:
         """The property a non-place item's single event takes its time from: P585, then P580, then P571.
 
-        It never falls back past a property flagged in `before_first_year`; PR 3 drops that event instead.
+        It never falls back past a property flagged in `before_first_year`; `records` drops that event instead.
         """
         return next(p for p in DATE_PROPERTIES if p in self.dates)
 
