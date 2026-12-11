@@ -66,11 +66,11 @@ def detail_lines(rep: dict) -> list[str]:
     """The detail-shard part of the summary (#53 PR 2), when the report has it."""
     if "detailsBytes" not in rep:
         return []
-    p, located = rep["published"], rep["located"]
+    p = rep["published"]
     return [
         f"  details: {p['events']:,} events, {p['places']:,} places, {p['people']:,} people, {p['entities']:,} entities; "
         f"descriptions cut to it, en, mul: {'yes' if rep['descriptionsTrimmed'] else 'no'}",
-        f"  bytes: events/** {rep['chunkBytes']:,}, details/** {rep['detailsBytes']:,}; "
-        f"{located['relationships']:,} place-to-entity relationships add {located['bytes']:,} B to details/**",
+        f"  bytes: events/** {rep['chunkBytes']:,}, details/** {rep['detailsBytes']:,}, against an events cap of "
+        f"{rep['eventsCap']:,}",
         f"  entity member and parent names no Cliopatria row carries: {rep['unresolvedEntityNames']:,}",
     ]

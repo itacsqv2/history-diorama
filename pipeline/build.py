@@ -13,7 +13,8 @@ under `events/`, and the 256 detail shards under `details/`. Places and redirect
 
 Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the B6 byte scan (pmtiles
 metadata and tiles decompressed), the event and detail files against the contracts and the B6 allowlist, then
-the size caps of `pipeline.publish.budget`.
+the size caps of `pipeline.publish.budget`. The events cap is computed once every other file is written:
+what the total cap leaves after them and the reserves, never above 35 MB (`budget.events_cap`).
 
 The build writes into a temporary directory and swaps it in only on success, so a failed build
 leaves the previous output in place. Every failure exits 1 with its cause.
@@ -98,14 +99,14 @@ def clean_leftovers(out: Path, raw_root: Path | None = None) -> None:
                 part.unlink(missing_ok=True)
 
 
-def check_output(tmp: Path, stage_dir: Path, barred: set[str]) -> None:
+def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int | None = None) -> None:
     """The checks on the temporary output before it replaces the previous one (#53): the B6 byte scan
     first, then the event and detail files, the B6 allowlist against the stage's people, and the size caps."""
     guard.scan_barred(tmp, barred)
     guard.check_events(tmp)
     guard.check_details(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
-    budget.check(tmp)
+    budget.check(tmp, events_cap)
 
 
 def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> list[Path]:
@@ -127,13 +128,14 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         stage_dir = stage_out or event_stage.STAGE
         events_report, barred = event_stage.run(raw, stage_dir)
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
-        publish_report = publish.run(stage_dir, tmp, manifest, rows=rows, italian=italian)
+        canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
+        events_cap = budget.events_cap(budget.other_bytes(tmp))  # every file but the events is written now
+        publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
         print("\n".join(era.report_lines(report)))
         print("\n".join(event_stage.report.summary_lines(events_report)))
         print("\n".join(publish.report.summary_lines(publish_report)))
-        canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
-        check_output(tmp, stage_dir, barred)
+        check_output(tmp, stage_dir, barred, events_cap)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise

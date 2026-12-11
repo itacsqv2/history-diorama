@@ -21,7 +21,7 @@ from pipeline import build, canonical, publish
 from pipeline.events import stage
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_fixtures_lock
 from pipeline.polities import era
-from pipeline.publish import budget, chunks, entities, guard, histogram, select, shards
+from pipeline.publish import budget, chunks, guard, histogram, select, shards
 from pipeline.schema import shard_key, validate_document
 
 ITALIAN_WARS = "wd:Q273348"  # AC-23: P580 1494, P582 1559, so [1494, 1560)
@@ -159,7 +159,7 @@ def test_the_total_and_events_caps_fail_and_name_the_largest_files(fixture_out):
     out, _ = fixture_out
     totals = budget.check(out)
     assert 0 < totals["events"] <= budget.EVENTS_CAP and totals["total"] <= budget.TOTAL_CAP
-    assert (budget.EVENTS_CAP, budget.TOTAL_CAP) == (35_000_000, 60_000_000)
+    assert (budget.EVENTS_CAP, budget.TOTAL_CAP) == (35_000_000, 80_000_000)
     with pytest.raises(budget.BudgetError, match=r"events are .* over the 1,000 B cap; largest: events/"):
         budget.check(out, events_cap=1_000)
     with pytest.raises(budget.BudgetError, match=r"public/data is .* over the 1,000 B cap; largest: "):
@@ -172,10 +172,39 @@ def test_the_events_cap_counts_detail_shards():
     assert budget.events_bytes(files) == 15
 
 
+def test_the_events_cap_is_what_the_total_cap_leaves_and_never_above_35_mb():
+    """Lead's decision of 2026-12-11: total 80 MB; events get the total less the other files, the 3 MB app
+    build reserve and the 5 MB places reserve, never more than 35 MB, and the build fails when nothing is left."""
+    assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (80_000_000, 3_000_000, 5_000_000)
+    assert budget.events_cap(52_465_870) == 19_534_130  # the 2026-12-10 snapshot's other files
+    assert budget.events_cap(0) == budget.EVENTS_CAP == 35_000_000  # the ceiling
+    assert budget.events_cap(37_000_000) == 35_000_000  # exactly at the ceiling
+    assert budget.events_cap(37_000_001) == 34_999_999
+    assert budget.events_cap(71_999_999) == 1
+    with pytest.raises(budget.BudgetError, match="the 80,000,000 B cap leaves no room for events"):
+        budget.events_cap(72_000_000)
+
+
+def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_tiles, monkeypatch):
+    seen = []
+    run = publish.run
+
+    def spy(stage_dir, out, manifest=None, events_cap=None, **kw):
+        seen.append((events_cap, budget.other_bytes(out)))
+        return run(stage_dir, out, manifest, events_cap, **kw)
+
+    monkeypatch.setattr(publish, "run", spy)
+    monkeypatch.setattr(budget, "TOTAL_CAP", 40_000_000)  # so the room left is under the 35 MB ceiling
+    build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data", tmp_path / "stage")
+    (cap, other), = seen
+    assert other == budget.other_bytes(tmp_path / "data") > 0  # every file but the events was already written
+    assert cap == 40_000_000 - other - budget.APP_BUILD_RESERVE - budget.PLACES_RESERVE < budget.EVENTS_CAP
+
+
 def test_a_build_over_the_total_cap_fails_and_keeps_the_previous_output(tmp_path, stub_tiles, monkeypatch):
     out = previous_output(tmp_path)
     monkeypatch.setattr(budget, "TOTAL_CAP", 1_000)
-    with pytest.raises(budget.BudgetError, match="over the 1,000 B cap"):
+    with pytest.raises(budget.BudgetError, match="the 1,000 B cap leaves no room for events"):
         build.build(read_fixtures_lock(), FIXTURES, out, tmp_path / "stage")
     assert_previous_output(tmp_path, out)
 
@@ -627,6 +656,7 @@ def test_a_detail_holds_every_relationship_from_or_to_it_and_its_related_events_
     assert e1["kind"] == "event" and e1["record"] == long_item  # the full record, description included
     assert e1["relationships"] == [rels[2], rels[0]]  # from and to it, in from-to order; e3 is unpublished
     assert e2["relationships"] == [rels[0], rels[1]]
+    assert e2["record"]["relatedIds"] == ["test:e1"]  # test:e9 is not published
     assert e2["relatedEvents"] == [{"id": "test:e1", "chunks": ["long-1000-1500", "long-1500-1800"]}]  # e9 unknown
     assert p1["kind"] == "person" and p1["relationships"] == [rels[2]]
     assert p1["relatedEvents"] == [{"id": "test:e1", "chunks": held["test:e1"]}, {"id": "test:e2", "chunks": held["test:e2"]}]
@@ -647,6 +677,21 @@ def test_a_detail_holds_every_relationship_from_or_to_it_and_its_related_events_
         guard.check_details(out)
 
 
+def test_an_event_detail_lists_only_published_records_in_related_ids(tmp_path):
+    """Lead's decision of 2026-12-11: an event's detail record keeps in `relatedIds` only published records, like
+    `relatedEvents`; its chunk record is unchanged."""
+    events = [event(1, 1500, 1501), {**event(2, 1500, 1501), "relatedIds": ["test:e1", "test:e3", "test:e9"]},
+              event(3, -4000, -3990)]  # e3 starts before -3399 and e9 was never staged: neither is published
+    out = tmp_path / "out"
+    run_details(write_full_stage(tmp_path / "stage", events), out)
+    d = shard_records(out)
+    assert d["test:e2"]["record"] == {**events[1], "relatedIds": ["test:e1"]}
+    assert d["test:e2"]["relatedEvents"] == [{"id": "test:e1", "chunks": chunks_holding(out)["test:e1"]}]
+    assert d["test:e1"]["record"] == events[0]
+    chunk = next(r for records in published(out).values() for r in records if r["id"] == "test:e2")
+    assert chunk["relatedIds"] == ["test:e1", "test:e3", "test:e9"]
+
+
 def test_santa_maria_delle_grazie_detail_lists_its_events_with_their_chunks(fixture_details):
     """The named check of the #53 plan: the place wd:Q244952 lists its inception event wd:Q244952#P571 and
     the Last Supper wd:Q128910, each with the keys of every chunk that holds it, and both events'
@@ -663,9 +708,8 @@ def test_santa_maria_delle_grazie_detail_lists_its_events_with_their_chunks(fixt
     located = [r for r in church["relationships"] if r["toId"] == SANTA_MARIA]
     assert located == [{"fromId": LAST_SUPPER, "toId": SANTA_MARIA, "type": "located-at"},
                        {"fromId": f"{SANTA_MARIA}#P571", "toId": SANTA_MARIA, "type": "located-at"}]
-    # The church is also located-at the polities whose rows cover its point (decision 3).
-    polities = [r for r in church["relationships"] if r["fromId"] == SANTA_MARIA]
-    assert polities and all(r["type"] == "located-at" and "interval" in r and r["toId"] in d for r in polities)
+    # No place-to-polity relationship: the place view (#58) computes it from the polity tiles.
+    assert not [r for r in church["relationships"] if r["fromId"] == SANTA_MARIA]
     supper = d[LAST_SUPPER]
     assert supper["record"]["description"]["en"] == "mural painting by Leonardo da Vinci"  # chunks omit it
     assert "description" not in next(r for r in published(out)["1050-1500"] if r["id"] == LAST_SUPPER)
@@ -693,28 +737,6 @@ def test_descriptions_are_cut_to_it_en_mul_before_any_event_is_dropped_and_never
     assert "description" not in d["test:e4"]["record"]  # nothing of it, en or mul to keep
     assert all("description" not in r for records in published(tmp_path / "tight").values() for r in records)
     assert shards.trimmed({"description": {"en": long_text, "zh": "y"}}) == {"description": {"en": long_text}}
-
-
-def test_a_place_is_located_at_each_polity_whose_row_contains_it_once_per_contiguous_period(tmp_path):
-    """Decision 3: one `located-at` per place, entity and contiguous period, with an `interval`; the place and
-    the entity details both carry it."""
-    rows = [polity_row("Alpha", 1400, 1450, (9, 45, 10, 46)), polity_row("Alpha", 1450, 1500, (8, 44, 10, 46)),
-            polity_row("Alpha", 1600, 1700, (9, 45, 10, 46)), polity_row("Beta", 1400, 1500, (0, 0, 1, 1)),
-            polity_row("(Gamma)", 1420, 1480, (9, 45, 9.5, 46), entity="test:gamma", components=("Alpha",))]
-    places = [place(1, ["test:e1"], lon=9.19, lat=45.46)]
-    located = entities.containment(places, rows)
-    assert located == [
-        {"fromId": "test:pl1", "toId": "test:alpha", "type": "located-at", "interval": {"start": 1400, "end": 1500}},
-        {"fromId": "test:pl1", "toId": "test:alpha", "type": "located-at", "interval": {"start": 1600, "end": 1700}},
-        {"fromId": "test:pl1", "toId": "test:gamma", "type": "located-at", "interval": {"start": 1420, "end": 1480}},
-    ]
-    assert entities.periods([(5, 9), (1, 3), (3, 4), (8, 12)]) == [(1, 4), (5, 12)]
-    stage_dir = write_full_stage(tmp_path / "stage", [{**event(1, 1450, 1451), "placeId": "test:pl1"}], places)
-    rep = run_details(stage_dir, tmp_path / "out", rows=rows)
-    d = shard_records(tmp_path / "out")
-    assert d["test:pl1"]["relationships"] == located
-    assert d["test:alpha"]["relationships"] == located[:2] and d["test:beta"]["relationships"] == []
-    assert rep["located"]["relationships"] == 3 and rep["located"]["bytes"] > 0
 
 
 def test_the_published_set_holds_places_with_a_published_event_linked_people_and_every_entity(tmp_path):
