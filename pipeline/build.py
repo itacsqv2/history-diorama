@@ -7,7 +7,8 @@ Both read a lock, check every input file against it, then build with the network
 (`pipeline.offline`). It publishes the basemap, the polity era archives with their label points and
 border-change years (`pipeline.polities.era`), and `sources.json`. After the polity build it runs the
 Wikidata event stage (`pipeline.events.stage`, issue #50), which writes validated events, places,
-people, relationships and a report to `data/stage/wikidata/` (`--stage`). The publish step
+people, relationships and a report to `data/stage/wikidata/` (`--stage`). The stage also reads the NOAA
+NCEI earthquake rows of the same raw folder and merges each that matches a Wikidata earthquake (#52). The publish step
 (`pipeline.publish`, issue #53) then writes the event chunks, their index and the density histogram
 under `events/`, the 256 detail shards under `details/`, and the places archive `places.pmtiles`. The
 redirect map `redirects.json` comes from the snapshot's stored redirect replies (#69), empty until they exist.
@@ -38,6 +39,7 @@ from pipeline.fetch.sources import (
 from pipeline.events import read as event_read
 from pipeline.events import stage as event_stage
 from pipeline.events.classify import RuleError
+from pipeline.events.noaa import NoaaError
 from pipeline.events.read import ReadError
 from pipeline.events.stage import StageError
 from pipeline.events.validate import StageValidationError
@@ -191,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError) as e:
+            PlacesError, redirects.RedirectError, NoaaError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")

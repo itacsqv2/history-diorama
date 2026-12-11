@@ -1,13 +1,14 @@
 """Stage 8 of the event build: run the stages and write `data/stage/wikidata/` (issue #50, plan sections 1, 2, 7).
 
 `run` reads the raw folder of the build, either an extracted snapshot (it has
-`wikidata/events/manifest.json`) or the committed fixtures, runs stages 1 to 7, with the region and
-relevance step of #51 (`relevance.assign`, on the Natural Earth admin-0 file of the same folder) between
-stages 6 and 7, and writes, with `canonical.write`:
+`wikidata/events/manifest.json`) or the committed fixtures, runs stages 1 to 7, with the NOAA step of
+#52 (`noaa.normalize` on the folder's NOAA rows, then `dedupe.match` against the Wikidata earthquakes)
+and the region and relevance step of #51 (`relevance.assign`, on the Natural Earth admin-0 file of the
+same folder) between stages 6 and 7, and writes, with `canonical.write`:
 
 | File | Kind |
 |---|---|
-| `events.json` | `HistoricalEvent`, with `region`, `relevance` and `minZoom` from `relevance.assign` (#51) |
+| `events.json` | `HistoricalEvent`, with `region`, `relevance` and `minZoom` from `relevance.assign` (#51); Wikidata and NOAA events (#52) |
 | `places.json` | `HistoricalPlace` |
 | `people.json` | `HistoricalPerson` |
 | `relationships.json` | `HistoricalRelationship` |
@@ -18,8 +19,9 @@ input are byte-identical. The folder is written next to its final place and swap
 file is valid, so a failed run keeps the previous output. Nothing goes to `app/public/data`.
 
 On a snapshot, a domain above `MAX_DOMAIN_SHARE` of the events fails the run (a tripwire against a
-broken rule file). The fixtures skip it: their 1400 to 1600 sample is 64.8% social history by design
-(municipal inceptions), which the lead accepted with the plan.
+broken rule file). The fixtures skip it: their 1400 to 1600 Wikidata sample is 64.8% social history by
+design (municipal inceptions), which the lead accepted with the plan; with the 255 NOAA events that ship
+on their own (#52) the share is 59.4%.
 Before the swap, `check_barred` reads every written file back and fails if any human-link value that
 has no linked-humans row appears in it as a QID (decision B6).
 """
@@ -34,7 +36,7 @@ from pipeline.fetch.sources import CLIOPATRIA_FILE, ROOT, find_file, natural_ear
 from pipeline.polities.era import DATASET
 from pipeline.schema import local_id, normalize_text, wd_id
 
-from . import classify, dates, links, read, records, region, relevance, report, validate
+from . import classify, dates, dedupe, links, noaa, read, records, region, relevance, report, validate
 
 STAGE = ROOT / "data" / "stage" / "wikidata"
 KINDS = {"events": "HistoricalEvent", "places": "HistoricalPlace", "people": "HistoricalPerson",
@@ -85,16 +87,75 @@ def barred_values(stores: read.Stores) -> set[str]:
             and (v := sparql.qid(r.get("value", ""))) and v not in stores.humans}
 
 
-def build(stores: read.Stores, clio: dict, entity_ids: list[str], region_index: region.Regions) -> tuple[dict[str, dict], dict]:
-    """Stages 2 to 7 on read stores: `({file stem: envelope}, report)`. Raises on an invalid record."""
+def event_property(event_id: str, item: dates.ItemDates) -> str:
+    """The date property an event takes its time from: `#<property>`, else the item's single event property."""
+    _, hash_, prop = event_id.partition("#")
+    return prop if hash_ else item.event_property()
+
+
+def earthquake_candidates(events: list[dict], stores: read.Stores, normalized: dates.Normalized,
+                          classifier: classify.Classifier) -> list[dedupe.Dated]:
+    """The Wikidata events `dedupe` may match: an earthquake item by its classes (P31 and P279 ancestors to
+    the domain rules' depth, 4), a Point, and a date that is not a P571 inception."""
+    out = []
+    for e in events:
+        qid = relevance.item_qid(e["id"])
+        item = normalized.items[qid]
+        prop = event_property(e["id"], item)
+        if prop == "P571" or e["geometry"]["type"] != "Point":
+            continue
+        classes = classify.closure(classify.item_classes(stores.links.get(qid, [])), classifier.supers,
+                                   classifier.domain_rules.max_depth)
+        if dedupe.EARTHQUAKE in classes:
+            lon, lat = e["geometry"]["coordinates"]
+            out.append(dedupe.Dated(e["id"], item.dates[prop].date, lon, lat))
+    return out
+
+
+def with_noaa(assembled: records.Assembled, stores: read.Stores, normalized: dates.Normalized,
+              classifier: classify.Classifier, rows: list[dict]) -> tuple[dict, dict]:
+    """Adds the NOAA events to `assembled.events`, merged where `dedupe` matches them. Returns
+    `({event ID: noaa.Signals}, the report's NOAA section)`."""
+    found = noaa.normalize(rows)
+    by_id = {e["id"]: e for e in found.events}
+    candidates = earthquake_candidates(assembled.events, stores, normalized, classifier)
+    noaa_dated = [dedupe.Dated(i, found.dates[i], *by_id[i]["geometry"]["coordinates"]) for i in by_id]
+    result = dedupe.match(candidates, noaa_dated)
+    pairs = dict(result.pairs)
+    merged = set(pairs.values())
+    events = [dedupe.merge(e, by_id[pairs[e["id"]]]) if e["id"] in pairs else e for e in assembled.events]
+    events += [e for e in found.events if e["id"] not in merged]
+    assembled.events = sorted(events, key=lambda r: records.id_key(r["id"]))
+    signals = {i: found.signals[i] for i in by_id if i not in merged}
+    signals |= {w: found.signals[n] for w, n in pairs.items()}
+    order = {r: i for i, r in enumerate(noaa.DROP_REASONS)}
+    counts = {r: sum(d["reason"] == r for d in found.dropped) for r in sorted(noaa.DROP_REASONS, key=order.get)}
+    section = {
+        "rows": found.rows,
+        "events": len(found.events) - len(merged),
+        "dropped": {"counts": counts, "records": found.dropped},
+        "candidates": len(candidates),
+        "merged": [{"wikidata": w, "noaa": n} for w, n in result.pairs],
+        "ambiguous": result.ambiguous,
+        "doubleListings": result.double_listings,
+        "nearMisses": result.near_misses,
+    }
+    return signals, section
+
+
+def build(stores: read.Stores, clio: dict, entity_ids: list[str], region_index: region.Regions,
+          noaa_rows: list[dict] | tuple = ()) -> tuple[dict[str, dict], dict]:
+    """Stages 2 to 7 on read stores and the NOAA rows: `({file stem: envelope}, report)`. Raises on an invalid record."""
     normalized = dates.normalize(stores)
     classifier = classify.classifier(stores.classes, clio)
     assembled = records.assemble(stores, normalized, classifier, clio)
-    stats = relevance.assign(assembled.events, assembled.places, stores, normalized, region_index)
+    signals, noaa_section = with_noaa(assembled, stores, normalized, classifier, list(noaa_rows))
+    stats = relevance.assign(assembled.events, assembled.places, stores, normalized, region_index, signals)
     envelopes = {name: {"schemaVersion": 1, "kind": kind, "records": getattr(assembled, name)}
                  for name, kind in KINDS.items()}
     validate.check(envelopes, entity_ids)
-    return envelopes, report.build_report(assembled, len(stores.items), classifier, stores.class_labels, stats)
+    rep = report.build_report(assembled, len(stores.items), classifier, stores.class_labels, stats)
+    return envelopes, rep | {"noaa": noaa_section}
 
 
 def check_domain_shares(report_doc: dict) -> None:
@@ -136,7 +197,7 @@ def run(raw: Path, out: Path = STAGE) -> tuple[dict, set[str]]:
     (`pipeline.publish`, #53) scans its own output for the same barred values."""
     stores = read_stores(raw)
     clio, entity_ids = cliopatria(raw)
-    envelopes, report_doc = build(stores, clio, entity_ids, region.load(raw))
+    envelopes, report_doc = build(stores, clio, entity_ids, region.load(raw), noaa.read_rows(raw))
     if is_snapshot(raw):
         check_domain_shares(report_doc)
     barred = barred_values(stores)
