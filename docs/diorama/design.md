@@ -421,9 +421,12 @@ The product replaces all four with the rules below.
 
 **Event chunks.**
 
-- Events are published in time chunks. The pipeline chooses boundaries so that each chunk holds at most 1,500 events and at most 300 KB gzipped: dense recent periods get short chunks, sparse ones get long chunks. A chunk index file lists each chunk's interval, event count and size.
-- An event is written to **every chunk its interval overlaps**. The engine deduplicates by ID.
-- Items whose interval is longer than 200 years, or whose precision is 100 years or more, go to separate **long-items** chunks per era, under the same 1,500-event cap. They are loaded whenever the window's era is loaded.
+- Events are published in time chunks. The pipeline chooses boundaries so that each chunk holds at most 1,500 events and at most 300,000 B gzipped: dense recent periods get short chunks, sparse ones get long chunks. A chunk index file lists each chunk's interval, event count and size.
+- **Grid.** Chunk boundaries come from the year grid of the density histogram: cells of 25 years before 1000, 5 years from 1000 to 1800, then 1 year, cut at the era boundaries of 3.6 and starting at −3399. Each regular chunk lies in one era. The pipeline (`pipeline/publish/chunks.py`, #53) adds cells to a chunk until the next cell would break a cap. A cell over a cap alone is split into years, and a year over a cap alone fails the build. An era's cells run from its earliest event start to its latest event end, so empty spans get no chunk.
+- **Keys** are `<start>-<end>` in astronomical years, with `m<abs>` for a negative year: `1494-1500`, `m500-m400`, `long-m3399-0`. The size is gzip level 9 with mtime 0 over the canonical bytes. `gzBytes` depends on the zlib version, so it is advisory for the cache plan, not an integrity value.
+- An event is written to **every chunk its interval overlaps**. The engine deduplicates by ID. The last era has no end for this rule: events after 2025 go to it (3.5).
+- Items whose interval is longer than 200 years, whose precision is 100 years or more, or that have no end go to a separate **long-items** chunk per era, `long-<eraStart>-<eraEnd>`, under the same caps. They are loaded whenever the window's era is loaded. Each era has exactly one, because the loader (#55) takes every long-items chunk of an era. When one is over a cap, its unprotected items (all but the acceptance-criteria and region-floor items) are dropped from it until it fits, lowest score first within each region and century, each group in proportion to its share (`pipeline/publish/select.py`); when its protected items alone break a cap, the build fails.
+- Chunk records omit `description`. The detail shards carry it.
 - The engine loads the chunks that overlap the **focus window**, plus one neighbour on each side. It never loads chunks for the whole window, so a 5,000-year window still loads only the chunks around the needle.
 - The timeline density strip reads a **precomputed histogram** (one file, counts per year bucket per relevance band), never the loaded events.
 
@@ -452,7 +455,7 @@ The product replaces all four with the rules below.
 - The worker keeps one slot for the newest query and drains it on a macrotask, so a burst runs only its newest query. It calls `setFocus` only when the focus window moves.
 - A `reply` carries the query, the focus window, the markers and the load state: the index state (`loading`, `loaded`, `failed`) plus the loader's flags and chunk list. A marker holds its ID, position, hidden count and a title picked with `pickLabel` (3.10), with the language shown and the fallback flag. It holds no other field of the event, and its title is null only when the event has no label.
 - When a load settles, the worker answers the newest query again with the same `seq`. The page (`app/src/data/client.ts`) applies a reply whose `seq` is at least the last one applied; replies from one worker arrive in order, so an equal `seq` carries newer data.
-- A query the engine rejects gets an `error` with its `seq`, and the page logs it. A missing or broken index gives replies with `index: 'failed'` and no markers; until #53 publishes `events/`, every build is in that state. A worker that fails to start is logged, and the map works without events.
+- A query the engine rejects gets an `error` with its `seq`, and the page logs it. A missing or broken index gives replies with `index: 'failed'` and no markers. Since #53 every build publishes `events/`, so this happens only when the index fails to load. A worker that fails to start is logged, and the map works without events.
 - The app's `fetchJson` (`app/src/data/fetchJson.ts`) maps `{ reload: true }` to `cache: 'reload'`.
 
 **Query rules.**
@@ -771,3 +774,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.18
 
 - Wikidata event stage (#50): the build writes validated events, places, people and relationships and a report to `data/stage/wikidata/`, never to the published data; domains and places come from the versioned rule files `pipeline/events/domain_rules.json` and `place_rules.json`. The event stage makes the label cut and the publish step (#53) only re-checks it (3.10). AC-32 is proven in the pipeline with Smaradahana (`{en}`) and Catanauan (`{mul, zh}`) (3.5, section 4). The places example in B4 uses Santa Maria delle Grazie's real interval start, 1401, the start of its 15th-century P571 bucket, not 1463 (3.5).
+
+### Revision 3.19
+
+- Event chunks (#53, PR 1): the build publishes `events/<key>.json`, `events/index.json` and `events/density.json`. The chunk grid, the keys, the long-items rule (no end counts as long, one long-items chunk per era) and `gzBytes` as an advisory value are in 3.7.

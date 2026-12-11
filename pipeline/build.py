@@ -7,8 +7,13 @@ Both read a lock, check every input file against it, then build with the network
 (`pipeline.offline`). It publishes the basemap, the polity era archives with their label points and
 border-change years (`pipeline.polities.era`), and `sources.json`. After the polity build it runs the
 Wikidata event stage (`pipeline.events.stage`, issue #50), which writes validated events, places,
-people, relationships and a report to `data/stage/wikidata/` (`--stage`), never to the published
-data. Publishing events and the rest of design 3.5 step 7 arrive with their own tasks.
+people, relationships and a report to `data/stage/wikidata/` (`--stage`). The publish step
+(`pipeline.publish`, issue #53) then writes the event chunks, their index and the density histogram
+under `events/`. Detail shards, places and redirects arrive with #53's later PRs.
+
+Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the event files against
+the contracts, the B6 allowlist, the B6 byte scan (tiles decompressed), then the size caps of
+`pipeline.publish.budget`.
 
 The build writes into a temporary directory and swaps it in only on success, so a failed build
 leaves the previous output in place. Every failure exits 1 with its cause.
@@ -19,7 +24,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from pipeline import atomic, canonical, offline
+from pipeline import atomic, canonical, offline, publish
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -27,12 +32,15 @@ from pipeline.fetch.sources import (
     FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file, natural_earth_file,
     read_fixtures_lock, read_geojson, read_lock, source_record, verify_files, with_citations,
 )
+from pipeline.events import read as event_read
 from pipeline.events import stage as event_stage
 from pipeline.events.classify import RuleError
 from pipeline.events.read import ReadError
 from pipeline.events.stage import StageError
 from pipeline.events.validate import StageValidationError
 from pipeline.polities import era
+from pipeline.publish import budget, guard
+from pipeline.publish.chunks import ChunkError
 from pipeline.schema import validate_document
 
 OUT = ROOT / "app" / "public" / "data"
@@ -90,6 +98,15 @@ def clean_leftovers(out: Path, raw_root: Path | None = None) -> None:
                 part.unlink(missing_ok=True)
 
 
+def check_output(tmp: Path, stage_dir: Path, barred: set[str]) -> None:
+    """The checks on the temporary output before it replaces the previous one (#53): the event files,
+    the B6 allowlist against the stage's people, the B6 byte scan, then the size caps."""
+    guard.check_events(tmp)
+    guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
+    guard.scan_barred(tmp, barred)
+    budget.check(tmp)
+
+
 def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> list[Path]:
     """Builds from `raw` into `out`, and the event stage into `stage_out` (default `event_stage.STAGE`).
     Returns the written files, relative to `out`."""
@@ -105,8 +122,12 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         # sources.json is written after the polity build, with the codes of the steps it ran.
         sources_document(lock["sources"])
         report = era.publish(raw, lock, tmp)
-        events_report = event_stage.run(raw, stage_out or event_stage.STAGE)
+        stage_dir = stage_out or event_stage.STAGE
+        events_report, barred = event_stage.run(raw, stage_dir)
+        manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
+        publish_report = publish.run(stage_dir, tmp, manifest)
         canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
+        check_output(tmp, stage_dir, barred)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -119,6 +140,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
     written = sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
     print("\n".join(era.report_lines(report)))
     print("\n".join(event_stage.report.summary_lines(events_report)))
+    print("\n".join(publish.report.summary_lines(publish_report)))
     print(f"total: {len(written)} files, {sum((out / p).stat().st_size for p in written):,} B in {out}")
     return written
 
@@ -147,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
             offline.install()
         written = build(lock, raw, args.out, args.stage)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
-            RuleError, StageError, StageValidationError) as e:
+            RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")
