@@ -501,14 +501,17 @@ def test_files_keeps_only_the_planned_keys_of_a_resumed_store(tmp_path):
     first = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
     for k in ("a", "b", "c", "d", "e"):
         first.add(k, f"https://example.org/{k}", json.dumps({"k": k}).encode())
-    again = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    logs = []
+    again = BodyStore(tmp_path, "wikidata/events", "items", per_file=2, log=logs.append).load()
     assert not again.want("b") and not again.want("d") and again.want("f")
     again.add("f", "https://example.org/f", b'{"k": "f"}')
-    # Before the plan is complete, reads see the files as they are.
-    assert [k for k, _, _ in events.iter_bodies(again.paths())] == ["a", "b", "c", "d", "e", "f"]
+    # Before the plan is complete, reads see the planned bodies and leave the files as they are.
+    assert [k for k, _, _ in again.planned_bodies()] == ["b", "d", "f"]
+    assert stored_keys(tmp_path) == ["a", "b", "c", "d", "e", "f"]
     assert again.files() == ["wikidata/events/items-0001.jsonl", "wikidata/events/items-0002.jsonl"]
     got = [(k, body) for k, _, body in events.iter_bodies(tmp_path / f for f in again.files())]
     assert got == [("b", {"k": "b"}), ("d", {"k": "d"}), ("f", {"k": "f"})]
+    assert logs == ["  items: dropped 3 stored bodies the plan does not ask for"]
     # The stale bodies are gone from disk, and the store goes on where the kept lines end.
     assert not (tmp_path / "wikidata/events/items-0003.jsonl").exists()
     assert again.keys == {"b", "d", "f"}
@@ -631,6 +634,19 @@ def test_a_complete_resume_sends_nothing_and_archives_the_same_bytes(tmp_path, m
     assert again.requests == []
     assert {f: (tmp_path / "raw" / f).read_bytes() for f in files_again} == before
     assert summary["people"] == 1 and summary["superclasses"] == 4 and summary["fallback"]["lookups"] == 1
+
+def test_a_stale_class_row_adds_no_superclass_on_a_resume(tmp_path):
+    """A classes batch the resumed run does not ask for is not read between depths either."""
+    raw = tmp_path / "raw"
+    BodyStore(raw, events.EVENTS_DIR, "classes").load().add(
+        "classes1:Q50:Q50:1", "u", results([{"class": E + "Q10", "superclass": E + "Q99"}]))
+    service = FakeService(supers={"Q10": ["Q11"]})
+    run, _ = make_run(tmp_path, service)
+    store, supers = events.fetch_superclasses(run, {"Q10"})
+    assert supers == {"Q11"}
+    assert not any("Q99" in r["params"]["query"] for r in service.requests)
+    assert all(":Q50:" not in (raw / f).read_text(encoding="utf-8") for f in store.files())
+
 
 def test_the_event_fallback_stops_over_the_lookup_cap(tmp_path):
     ents = {"Q1": {"id": "Q1", "labels": {}, "sitelinks": {
@@ -1163,6 +1179,11 @@ def test_the_archive_check_fails_a_shape_4_archive_without_linked_humans_rows(tm
     no_humans = archive_of(tmp_path, "no-humans", {events.ENTITIES_STORE: [entity_body("Q1")]}, [], query_shape=4)
     assert check_people.check(no_humans)["failures"] == [
         "query shape 4 archive without linked-humans rows: the allowlist is empty"]
+    # A later shape keeps the rule.
+    later = archive_of(tmp_path, "later", stores, manifest_skipped=[], query_shape=5)
+    assert check_people.check(later)["failures"] == [
+        "query shape 5 archive without linked-humans rows: the allowlist is empty",
+        f"{q}: link value that may not be fetched, with an entity record"]
 
 
 def test_the_archive_check_passes_a_shape_4_archive_with_its_allowlist(tmp_path):

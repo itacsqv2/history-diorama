@@ -93,7 +93,7 @@ class Run:
         self._save(self.state)
 
     def store(self, name: str) -> BodyStore:
-        return BodyStore(self.raw, EVENTS_DIR, name).load()
+        return BodyStore(self.raw, EVENTS_DIR, name, log=self.log).load()
 
     def progress(self, stage: str, done: int, total: int | str) -> None:
         self._since_log += 1
@@ -431,8 +431,8 @@ def fetch_superclasses(run: Run, classes: set[str]) -> tuple[BodyStore, set[str]
             break
         fetch_batches(run, store, f"classes{depth}", sorted(frontier), sparql.superclass_query)
         found = set()
-        # The store's plan is not complete before the last depth, so this reads the files as they are.
-        for row in store_rows(store.paths(), "class"):
+        # The store's plan is not complete before the last depth, so this reads the planned bodies in place.
+        for row in (r for _, _, data in store.planned_bodies() for r in sparql.rows(data)):
             if sparql.qid(row["class"]) in frontier and (s := sparql.qid(row["superclass"])):
                 found.add(s)
         frontier = found - seen
