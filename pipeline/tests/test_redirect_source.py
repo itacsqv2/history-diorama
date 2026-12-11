@@ -35,7 +35,8 @@ def q(n: int) -> str:
 # --- Synthetic snapshot folders ----------------------------------------------------------------------
 
 
-def write_snapshot(raw: Path, *, clio=(), items=(), people=(), links=(), humans=None, replies=None) -> list[str]:
+def write_snapshot(raw: Path, *, clio=(), items=(), people=(), links=(), humans=None, replies=None,
+                   manifest_changes=None) -> list[str]:
     """A snapshot folder as the refresh writes it, with the stores this step reads. Returns its member paths.
     With `clio=None` the Cliopatria file is left as it is."""
     paths = []
@@ -55,6 +56,11 @@ def write_snapshot(raw: Path, *, clio=(), items=(), people=(), links=(), humans=
         paths += st.files()
     manifest = {"floor": None, "peopleStore": events.PEOPLE_STORE, "linksStore": events.LINKS_STORE,
                 "linkedHumansStore": events.HUMANS_STORE, "skipped": []}
+    for k, v in (manifest_changes or {}).items():
+        if v is None:
+            manifest.pop(k, None)
+        else:
+            manifest[k] = v
     (raw / events.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
     paths.append(events.MANIFEST_FILE)
     for name, entities in (replies or {}).items():
@@ -121,11 +127,11 @@ def test_the_asked_set_is_the_previous_records_less_the_new_ones_and_the_barred(
     (q60) are not asked; a person whose P570 does not count in the new snapshot (q41) is never asked (B6)."""
     write_snapshot(tmp_path / "prev", **PREVIOUS)
     write_snapshot(tmp_path / "new", **NEW)
-    asked, counts = redirect_source.asked_set(tmp_path / "prev", tmp_path / "new")
+    asked, counts, barred = redirect_source.asked_set(tmp_path / "prev", tmp_path / "new")
     assert asked == ASKED
     assert counts == {"previous": 8, "current": 3, "barredSkipped": 1, "asked": 4}
     assert q(12) not in asked  # never kept, never published
-    assert redirect_source.barred_qids(tmp_path / "new") == {q(41)}
+    assert barred == redirect_source.barred_qids(tmp_path / "new") == {q(41)}
 
 
 # --- Requests through the loopback API ------------------------------------------------------------------
@@ -374,3 +380,125 @@ def test_a_cut_keeps_the_recorded_reply_and_locks_it(tmp_path):
     cut_fixtures.keep_redirects(out, tmp, lambda source, rel: recorded.append((source, rel)))
     assert recorded == [("src:wikidata", "wikidata/redirects/wbgetentities-001.json")]
     assert (tmp / recorded[0][1]).read_bytes() == b'{"entities":{}}'
+
+
+# --- Review of 6f42c10: I1 (unpublished previous snapshot), I2 (replies checked before storage), nits ----
+
+
+def test_a_previous_snapshot_locked_but_not_published_is_read_from_its_refresh_folder(tmp_path, api):
+    """I1: the refresh leaves its archive in `cache/refresh-<date>/`; the next refresh reads it there, by sha256."""
+    lock, cache = previous_snapshot(tmp_path, clio=[q(1)])
+    locked = json.loads(lock.read_text(encoding="utf-8"))
+    local = cache / "refresh-2026-12-20" / locked["snapshot"]["asset"]
+    local.parent.mkdir(parents=True)
+    (cache / locked["snapshot"]["asset"]).rename(local)
+    with Loopback({}) as release:
+        locked["snapshot"]["url"] = release.url + "/asset"
+        write_json(lock, locked)
+        with api((200, {}, b"{}")) as server:
+            _, paths = run_fetch(tmp_path, lock, cache, fast_client())
+    assert release.requests == [] and server.requests == [] and paths == [redirect_source.MANIFEST_FILE]
+
+
+def test_an_unpublished_previous_snapshot_names_the_way_out(tmp_path, api):
+    """I1: neither published nor in the cache: the error says to restore the committed lock or publish."""
+    lock, cache = previous_snapshot(tmp_path, clio=[q(1)])
+    locked = json.loads(lock.read_text(encoding="utf-8"))
+    (cache / locked["snapshot"]["asset"]).unlink()
+    with Loopback({}) as release:
+        locked["snapshot"]["url"] = release.url + "/asset"
+        write_json(lock, locked)
+        with api((200, {}, b"{}")) as server, pytest.raises(FetchError) as e:
+            run_fetch(tmp_path, lock, cache, fast_client())
+    assert server.requests == []
+    assert "is neither published at" in str(e.value) and "git checkout data/sources.lock.json" in str(e.value)
+    assert "or publish the previous snapshot" in str(e.value)
+
+
+def test_a_reply_with_a_key_outside_the_allowlist_fails_before_anything_is_stored(tmp_path, api):
+    lock, cache = previous_snapshot(tmp_path, clio=[q(100)])
+    body = json.dumps({"entities": {q(100): {"id": q(100), "claims": {}}}, "success": 1}).encode()
+    state, log = {}, []
+    with api((200, {}, body)), pytest.raises(FetchError) as e:
+        run_fetch(tmp_path, lock, cache, fast_client(), state=state, log=log)
+    assert str(e.value) == ("redirect source request 1 of 1: the reply holds 1 keys outside the props=info "
+                            "allowlist; nothing was stored (decision B6)")
+    raw = tmp_path / "work" / "raw"
+    assert not (raw / redirect_source.FOLDER).exists() and not (raw / redirect_source.MANIFEST_FILE).exists()
+
+
+BARRED = q(41)  # NEW's link value whose P570 does not count
+
+
+def assert_barred_absent(tmp_path, log, error=None, state=None):
+    """Lead's terms for I2: the barred QID appears in no log line, error, manifest, state or stored reply."""
+    raw = tmp_path / "work" / "raw"
+    texts = [*log, str(error or ""), json.dumps(state or {})]
+    texts += [p.read_text(encoding="utf-8") for p in (raw / "wikidata").glob("redirects*/*.json")]
+    texts += [p.read_text(encoding="utf-8") for p in (raw / "wikidata").glob("redirects-manifest.json")]
+    assert not any(BARRED in t for t in texts)
+
+
+def test_a_source_merged_into_a_barred_value_is_dropped_and_its_batch_asked_again(tmp_path, api):
+    """I2: the first reply names a barred target, so it is never stored; the batch is asked once more without
+    that source, and the count goes to the manifest."""
+    lock, cache = previous_snapshot(tmp_path, clio=[q(100), q(101)])
+    first = json.dumps({"entities": {q(100): note(q(100), BARRED), q(101): note(q(101), q(1))}, "success": 1}).encode()
+    second = json.dumps({"entities": {q(101): note(q(101), q(1))}, "success": 1}).encode()
+    state, log = {}, []
+    with api((200, {}, first), (200, {}, second)) as server:
+        raw, paths = run_fetch(tmp_path, lock, cache, fast_client(), state=state, log=log)
+    assert [parse_qs(r["query"])["ids"][0] for r in server.requests] == [f"{q(100)}|{q(101)}", q(101)]
+    assert (raw / redirect_source.reply_path(1)).read_bytes() == second
+    manifest = json.loads((raw / redirect_source.MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert manifest["droppedBarredTarget"] == 1 and manifest["redirects"] == 1 and manifest["requests"] == 1
+    assert paths == [redirect_source.reply_path(1), redirect_source.MANIFEST_FILE]
+    assert_barred_absent(tmp_path, log, state=state)
+    assert not (tmp_path / "work" / "previous").exists()  # N6
+
+
+def test_a_second_reply_that_still_names_a_barred_value_fails_the_refresh(tmp_path, api):
+    lock, cache = previous_snapshot(tmp_path, clio=[q(100), q(101)])
+    first = json.dumps({"entities": {q(100): note(q(100), BARRED), q(101): note(q(101), q(1))}, "success": 1}).encode()
+    still = json.dumps({"entities": {q(101): note(q(101), BARRED)}, "success": 1}).encode()
+    state, log = {}, []
+    with api((200, {}, first), (200, {}, still)) as server, pytest.raises(FetchError) as e:
+        run_fetch(tmp_path, lock, cache, fast_client(), state=state, log=log)
+    assert len(server.requests) == 2  # one retry, no more
+    assert str(e.value) == ("redirect source request 1 of 1: the reply still names a value that may not be fetched "
+                            "after 1 sources were dropped and the batch asked again; nothing was stored (decision B6)")
+    raw = tmp_path / "work" / "raw"
+    assert not list((raw / "wikidata").glob("redirects*/*.json"))
+    assert_barred_absent(tmp_path, log, e.value, state)
+
+
+def test_an_empty_asked_set_writes_only_the_manifest_and_sends_nothing(tmp_path, api):
+    """N4: the previous snapshot's records all remain."""
+    lock, cache = previous_snapshot(tmp_path, clio=[q(1)])
+    with api((200, {}, b"{}")) as server:
+        raw, paths = run_fetch(tmp_path, lock, cache, fast_client())
+    assert server.requests == [] and paths == [redirect_source.MANIFEST_FILE]
+    manifest = json.loads((raw / redirect_source.MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert manifest["requests"] == 0 and manifest["asked"] == 0 and manifest["droppedBarredTarget"] == 0
+
+
+def test_a_kept_count_that_differs_from_the_manifest_asks_against_every_stored_item(tmp_path):
+    """N1: a superset is safe. N2: a manifest without `peopleStore` reads the current people store."""
+    write_snapshot(tmp_path / "prev", **PREVIOUS, manifest_changes={"threshold": {"keptItems": 99}, "peopleStore": None})
+    write_snapshot(tmp_path / "new", **NEW)
+    log = []
+    asked, _, _ = redirect_source.asked_set(tmp_path / "prev", tmp_path / "new", log.append)
+    assert asked == sorted([*ASKED, q(12)], key=wikidata.qid_key)  # q12, below the threshold, now asked too
+    assert log == ["Wikidata redirects: the previous snapshot keeps 2 items, its manifest says 99; asking against "
+                   "all 3 stored items instead"]
+    write_snapshot(tmp_path / "prev2", **PREVIOUS, manifest_changes={"threshold": {"keptItems": 2}})
+    assert redirect_source.asked_set(tmp_path / "prev2", tmp_path / "new")[0] == ASKED
+
+
+def test_the_archive_check_fails_a_reply_whose_target_is_barred(tmp_path):
+    """N3: the merge note's `to` names a value that may not be fetched."""
+    links = {events.LINKS_STORE: [claim(q(10), "P710", q(41))], events.HUMANS_STORE: [{"value": E + q(60),
+                                                                                        "deadHuman": "false"}]}
+    bad = reply_archive(tmp_path, {"entities": {q(70): note(q(70), q(41))}, "success": 1}, links)
+    failures = check_people.check(bad)["failures"]
+    assert failures == ["wikidata/redirects: 1 values that may not be fetched"]
