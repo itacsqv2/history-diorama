@@ -1,6 +1,6 @@
 """The Wikidata event stage, `pipeline/events/` (issue #50; design 3.2, 3.5).
 
-Stage 1 (`read`), stage 2 (`dates`), stage 4 (`labels`) and stage 5 (`links`) on four inputs:
+Every stage, from `read` to `stage`, on four inputs:
 
 - the committed fixtures (`fixtures/raw/wikidata/events/`), real snapshot rows of the AC items;
 - `data/wdqs-rows.json`, real repeated query-service rows of three items (#49), read as a snapshot store;
@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from pipeline.calendar import from_calendar
-from pipeline.events import dates, labels, links, read
+from pipeline.events import classify, dates, labels, links, read, records, report, stage, validate
 from pipeline.fetch import events, sparql
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
 from pipeline.fetch.bodies import BodyStore
@@ -219,7 +219,7 @@ def test_the_items_own_preferred_coordinate_wins(unit):
 
 def test_a_millennium_before_the_first_year_is_flagged(unit):
     """Section 6: −3000 at millennium precision starts at −3999, below −3399. Stage 2 keeps and flags it;
-    PR 3 drops the event once it knows whether the item is a place."""
+    `records` drops the event once it knows whether the item is a place (tests below)."""
     item = unit.items["Q900000003"]
     assert item.time("P571").start == -3999 and item.before_first_year == {"P571"}
     assert drops_of(unit, "Q900000003") == []
@@ -232,7 +232,7 @@ def test_only_the_date_before_the_first_year_is_flagged(unit):
 
 
 def test_a_flagged_p585_never_falls_back_to_a_valid_p571(unit):
-    """A non-place item's event stays on P585 even when only P585 is before −3399; PR 3 drops that event."""
+    """A non-place item's event stays on P585 even when only P585 is before −3399; `records` drops that event."""
     item = unit.items["Q900000012"]
     assert item.before_first_year == {"P585"} and item.event_property() == "P585"
     assert item.time("P571").start == 1450
@@ -481,7 +481,7 @@ def test_cliopatria_validity_reads_the_wikidata_field():
 
 @pytest.fixture(scope="module")
 def fixture_links(fixture_stores, fixture_items) -> tuple[links.Linked, str]:
-    """Stage 5 on every fixture item as a single event (`wd:<QID>`); places arrive with PR 3."""
+    """Stage 5 on every fixture item as a single event (`wd:<QID>`), before stage 3 decides places."""
     clio = links.cliopatria_validity(read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"])
     planned = [(q, f"wd:{q}", i.time(i.event_property()).fields()["interval"]) for q, i in fixture_items.items.items()]
     linked = links.link_events(planned, fixture_stores.links, context(fixture_stores, clio))
@@ -525,3 +525,346 @@ def test_stage_five_is_deterministic(fixture_links, fixture_stores, fixture_item
     again = links.link_events(planned, fixture_stores.links, context(fixture_stores, clio))
     assert json.dumps({"events": {k: dataclasses.asdict(v) for k, v in again.events.items()},
                        "people": again.people, "report": {"droppedLinks": again.dropped}}) == first
+
+
+# Stages 3, 6, 7 and 8: rules, records, validation and the report (plan sections 2, 6, 7, 9).
+
+E = sparql.ENTITY
+NORMAL = "http://wikiba.se/ontology#NormalRank"
+SETTLEMENT_CLASS, BATTLE_CLASS = "Q900000901", "Q900000902"  # unassigned; their P279 rows lead to rule classes
+
+
+def test_the_rule_files_are_the_accepted_drafts():
+    """Plan section 9, accepted as version 1: 83 domain rules; 17 place rules and 12 exclusions."""
+    domain, place = classify.load_domain_rules(), classify.load_place_rules()
+    assert (domain.version, domain.max_depth, len(domain.rules)) == (1, 4, 83)
+    assert (place.version, place.max_depth, len(place.rules), len(place.exclude)) == (1, 4, 17, 12)
+    assert {d for _, d in domain.rules} <= set(classify.domains())
+    # Every place rule class has a domain rule, so a place always has a domain.
+    assert {c for c, _ in place.rules} <= {c for c, _ in domain.rules}
+    # Order sets priority: settlements come before the catch-all administrative territorial entity.
+    order = [c for c, _ in domain.rules]
+    assert order.index("Q486972") < order.index("Q56061") == len(order) - 1
+
+
+def test_a_rule_file_with_an_unknown_domain_fails(tmp_path):
+    path = tmp_path / "rules.json"
+    path.write_text(json.dumps({"version": 1, "maxDepth": 4, "rules": [{"class": "Q7944", "domain": "geology"}]}),
+                    encoding="utf-8")
+    with pytest.raises(classify.RuleError, match="Q7944"):
+        classify.load_domain_rules(path)
+
+
+def p31(qid: str, *classes: str, rank: str = NORMAL) -> list[dict]:
+    return [{"item": E + qid, "prop": E + "P31", "rank": rank, "value": E + c} for c in classes]
+
+
+@pytest.fixture(scope="module")
+def fixture_classifier(fixture_stores) -> classify.Classifier:
+    clio = links.cliopatria_validity(read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"])
+    return classify.classifier(fixture_stores.classes, clio)
+
+
+def test_a_direct_class_and_an_ancestor_class_match(fixture_stores, fixture_classifier):
+    """Section 8: The Last Supper matches `work of art` directly; the Meiō earthquake's class reaches
+    `earthquake` (Q7944) through its P279 ancestors."""
+    supper = fixture_classifier.classify("Q128910", fixture_stores.links["Q128910"])
+    assert (supper.domain, supper.domain_rule, supper.is_place) == ("art", "Q838948", False)
+    meio = fixture_classifier.classify("Q4549898", fixture_stores.links["Q4549898"])
+    assert "Q7944" not in meio.classes and (meio.domain, meio.domain_rule) == ("environment", "Q7944")
+
+
+def test_an_excluded_class_keeps_an_item_from_being_a_place():
+    supers = {SETTLEMENT_CLASS: frozenset({"Q486972"})}
+    c = classify.Classifier(classify.load_domain_rules(), classify.load_place_rules(), supers, frozenset())
+    assert c.classify("Q900000001", p31("Q900000001", SETTLEMENT_CLASS)).place_type == "settlement"
+    excluded = c.classify("Q900000001", p31("Q900000001", SETTLEMENT_CLASS, "Q6256"))
+    # `country` is both an exclusion and a domain rule that precedes `human settlement`.
+    assert excluded.place_type is None and (excluded.domain, excluded.domain_rule) == ("politics", "Q6256")
+    # A deprecated P31 statement does not count.
+    assert c.classify("Q900000001", p31("Q900000001", SETTLEMENT_CLASS, rank=dates.DEPRECATED)).domain is None
+
+
+def test_ancestors_beyond_the_rule_depth_do_not_match():
+    chain = {f"Q90000090{i}": frozenset({f"Q90000090{i + 1}"}) for i in range(1, 5)} | {"Q900000905": frozenset({"Q7944"})}
+    assert "Q7944" not in classify.closure(frozenset({"Q900000901"}), chain, 4)
+    assert "Q7944" in classify.closure(frozenset({"Q900000901"}), chain, 5)
+
+
+UNIT_DOC = json.loads((DATA / "events-dates.json").read_text(encoding="utf-8"))
+
+
+def unit_stores(classes: dict[str, str], extra_links: dict[str, list[dict]] | None = None) -> read.Stores:
+    """The synthetic date rows of `events-dates.json`, each item given the P31 class in `classes` and an
+    English title. `SETTLEMENT_CLASS` leads to `human settlement`, `BATTLE_CLASS` to `battle`."""
+    link_rows = {e["id"]: e["rows"] for e in UNIT_DOC["links"]}
+    for q, c in classes.items():
+        link_rows[q] = [*link_rows.get(q, []), *p31(q, c)]
+    for q, rows in (extra_links or {}).items():
+        link_rows[q] = [*link_rows.get(q, []), *rows]
+    return read.Stores(
+        items={e["id"]: e["rows"] for e in UNIT_DOC["items"]}, links=link_rows,
+        humans={q: False for rows in (extra_links or {}).values() for r in rows if (q := sparql.qid(r["value"]))},
+        entities={e["id"]: entity({"en": f"Synthetic {e['id']}"}) for e in UNIT_DOC["items"]},
+        classes={SETTLEMENT_CLASS: [{"class": E + SETTLEMENT_CLASS, "superclass": E + "Q486972"}],
+                 BATTLE_CLASS: [{"class": E + BATTLE_CLASS, "superclass": E + "Q178561"}]})
+
+
+def assemble(stores: read.Stores, clio=None) -> records.Assembled:
+    clio = clio or {}
+    return records.assemble(stores, dates.normalize(stores), classify.classifier(stores.classes, clio), clio)
+
+
+def ids_of(records_: list[dict]) -> list[str]:
+    return [r["id"] for r in records_]
+
+
+def test_events_before_the_first_year_are_dropped_and_counted():
+    """Section 6 and the lead's rule: a non-place item loses its single event when its selected property is
+    flagged, with no fallback (Q900000012 keeps no P571 event); a place loses only its flagged
+    `#<property>` events and keeps its record (Q900000004 keeps `#P585`)."""
+    a = assemble(unit_stores({"Q900000003": BATTLE_CLASS, "Q900000012": BATTLE_CLASS, "Q900000004": SETTLEMENT_CLASS}))
+    drops = [d for d in a.dropped if d["reason"] == records.BEFORE_FIRST_YEAR]
+    assert drops == [{"id": "wd:Q900000003", "reason": "before-first-year"},
+                     {"id": "wd:Q900000004#P580", "reason": "before-first-year"},
+                     {"id": "wd:Q900000012", "reason": "before-first-year"}]
+    events = ids_of(a.events)
+    assert "wd:Q900000003" not in events and "wd:Q900000012" not in events
+    assert "wd:Q900000004#P585" in events and "wd:Q900000004#P580" not in events
+    assert "wd:Q900000004" in ids_of(a.places)
+
+
+def test_a_place_with_only_flagged_dates_keeps_its_record_and_interval():
+    a = assemble(unit_stores({"Q900000003": SETTLEMENT_CLASS}))
+    place = next(p for p in a.places if p["id"] == "wd:Q900000003")
+    assert place["interval"] == {"start": -3999} and place["eventIds"] == []
+    assert {"id": "wd:Q900000003#P571", "reason": "before-first-year"} in a.dropped
+
+
+def test_the_dropped_records_are_listed_by_reason_then_id():
+    """No-date, then no-coordinate, then before-first-year, then no-domain, then no-title."""
+    stores = unit_stores({"Q900000003": BATTLE_CLASS, "Q900000001": SETTLEMENT_CLASS})
+    stores.entities.pop("Q900000001")  # no title
+    a = assemble(stores)
+    reasons = [d["reason"] for d in a.dropped]
+    assert reasons == sorted(reasons, key=records.DROP_REASONS.index)
+    assert reasons[:3] == ["no-date", "no-coordinate", "before-first-year"]
+    assert {"id": "wd:Q900000001", "reason": "no-title"} in a.dropped
+    # Every other item has no P31 here, so it is dropped for no domain and counted as without a class.
+    assert {"id": "wd:Q900000002", "reason": "no-domain"} in a.dropped and a.items_without_class > 0
+
+
+def test_a_place_yields_one_event_per_date_property_and_a_non_place_one_event():
+    a = assemble(unit_stores({"Q900000009": SETTLEMENT_CLASS, "Q900000002": BATTLE_CLASS}))
+    assert [i for i in ids_of(a.events) if i.startswith("wd:Q900000009")] == [
+        "wd:Q900000009#P571", "wd:Q900000009#P580", "wd:Q900000009#P585"]
+    assert "wd:Q900000002" in ids_of(a.events)
+    place = next(p for p in a.places if p["id"] == "wd:Q900000009")
+    assert place["placeType"] == "settlement" and place["eventIds"] == [
+        "wd:Q900000009#P571", "wd:Q900000009#P580", "wd:Q900000009#P585"]
+    assert {"fromId": "wd:Q900000009#P571", "toId": "wd:Q900000009", "type": "located-at"} in a.relationships
+
+
+def test_the_entity_wins_over_a_place():
+    """Amendment 5: a Cliopatria entity that the place rules match yields `#P571` events, no place, and is
+    listed in `entityWins`."""
+    a = assemble(unit_stores({"Q900000001": SETTLEMENT_CLASS}), clio={"Q900000001": ((1400, 1500),)})
+    assert "wd:Q900000001#P571" in ids_of(a.events) and "wd:Q900000001" not in ids_of(a.places)
+    assert a.entity_wins == ["wd:Q900000001"]
+
+
+def test_an_event_takes_its_p276_place_and_relates_to_other_kept_events():
+    """`placeId` from a P276 value that is a place of the stage, with `located-at`; P155 adds a related
+    event and makes the event its successor."""
+    rows = {"Q900000002": [{"item": E + "Q900000002", "prop": E + "P276", "rank": NORMAL, "value": E + "Q900000009"},
+                           {"item": E + "Q900000002", "prop": E + "P155", "rank": NORMAL, "value": E + "Q900000010"}]}
+    a = assemble(unit_stores({"Q900000009": SETTLEMENT_CLASS, "Q900000002": BATTLE_CLASS,
+                              "Q900000010": BATTLE_CLASS}, rows))
+    event = next(e for e in a.events if e["id"] == "wd:Q900000002")
+    assert event["placeId"] == "wd:Q900000009" and event["relatedIds"] == ["wd:Q900000010"]
+    assert {"fromId": "wd:Q900000002", "toId": "wd:Q900000009", "type": "located-at"} in a.relationships
+    assert {"fromId": "wd:Q900000002", "toId": "wd:Q900000010", "type": "successor-of"} in a.relationships
+    assert "wd:Q900000002" in next(p for p in a.places if p["id"] == "wd:Q900000009")["eventIds"]
+
+
+# The stage on the fixtures.
+
+@pytest.fixture(scope="module")
+def fixture_stage(tmp_path_factory) -> tuple[Path, dict]:
+    out = tmp_path_factory.mktemp("stage") / "wikidata"
+    return out, stage.run(FIXTURES, out)
+
+
+def stage_records(out: Path, name: str) -> dict[str, dict]:
+    doc = json.loads((out / f"{name}.json").read_text(encoding="utf-8"))
+    return {r["id"]: r for r in doc["records"]}
+
+
+def test_santa_maria_delle_grazie_is_a_place_and_an_event_and_the_last_supper_is_there(fixture_stage):
+    """Section 8: place `wd:Q244952` with its P571 bucket start, event `wd:Q244952#P571`, and The Last
+    Supper `wd:Q128910` with `placeId` `wd:Q244952`."""
+    out, _ = fixture_stage
+    events, places = stage_records(out, "events"), stage_records(out, "places")
+    place = places["wd:Q244952"]
+    assert place["placeType"] == "religious-building" and place["interval"] == {"start": 1401}
+    assert {"wd:Q244952#P571", "wd:Q128910"} <= set(place["eventIds"])
+    church = events["wd:Q244952#P571"]
+    assert church["interval"] == {"start": 1401, "end": 1501} and church["precisionYears"] == 100
+    assert church["domain"] == "religion" and church["placeId"] == "wd:Q244952"
+    supper = events["wd:Q128910"]
+    assert supper["placeId"] == "wd:Q244952" and supper["domain"] == "art" and "wd:Q128910" not in places
+    assert supper["sources"] == [{"sourceId": "src:wikidata", "locator": "Q128910"}]
+    assert supper["mediaIds"] == [] and supper["verification"] == "unreviewed"
+
+
+def test_spain_as_a_cliopatria_entity_yields_an_inception_event_and_no_place(fixture_stage):
+    """Amendment 5 on the fixtures: Q29 is a Cliopatria entity, so its inception is `wd:Q29#P571` and it
+    has no place record. Its classes (country, sovereign state) match no place rule, so it is no place
+    candidate and `entityWins` does not list it; the unit test above proves the listing."""
+    out, rep = fixture_stage
+    events = stage_records(out, "events")
+    assert "wd:Q29#P571" in events and "wd:Q29" not in events and "wd:Q29" not in stage_records(out, "places")
+    assert events["wd:Q29#P571"]["interval"]["start"] == from_calendar(1516, 3, 24)
+    assert "wd:Q29" not in rep["entityWins"]
+
+
+def test_ac32_and_ac25_titles_in_the_stage(fixture_stage):
+    out, _ = fixture_stage
+    events, places = stage_records(out, "events"), stage_records(out, "places")
+    assert events["wd:Q4187393"]["title"] == {"en": "Smaradahana"}
+    assert set(places["wd:Q103872"]["names"]) == set(events["wd:Q103872#P571"]["title"]) == {"mul", "zh"}
+    assert set(events["wd:Q103872#P571"]["description"]) == {"it", "en", "fr"}
+    # AC-25: the apostrophe is stored raw, never escaped.
+    assert events["wd:Q12512#P571"]["title"]["en"] == "St. Peter's Basilica"
+    assert '"en":"St. Peter\'s Basilica"' in (out / "events.json").read_text(encoding="utf-8")
+
+
+def test_every_stage_text_is_the_entitys_own_text(fixture_stage, fixture_stores):
+    """AC-32: every title, description and name equals the entity's label or description in that language."""
+    out, _ = fixture_stage
+    for name, fields in (("events", ("title", "description")), ("places", ("names",)), ("people", ("names",))):
+        for rid, r in stage_records(out, name).items():
+            e = fixture_stores.entities[sparql.qid(E + rid.removeprefix("wd:").split("#")[0])]
+            for f in fields:
+                source = "descriptions" if f == "description" else "labels"
+                for lang, text in r.get(f, {}).items():
+                    assert text == e[source][lang]["value"], (rid, f, lang)
+
+
+def test_the_meio_earthquake_and_the_italian_wars_in_the_stage(fixture_stage):
+    out, _ = fixture_stage
+    events = stage_records(out, "events")
+    assert events["wd:Q4549898"]["domain"] == "environment" and events["wd:Q4549898"]["calendarNote"] == "julian"
+    assert events["wd:Q273348"]["domain"] == "war" and events["wd:Q273348"]["interval"] == {"start": 1494, "end": 1560}
+
+
+def test_the_dead_human_who_is_a_cliopatria_entity_is_an_entity(fixture_stage):
+    """AC-21: Charles V (`wd:Q32500`) is a dead human with a people record and the Cliopatria entity of his
+    empire; the entity wins, so he has no person record and the report lists him."""
+    out, rep = fixture_stage
+    assert "wd:Q32500" not in stage_records(out, "people")
+    assert rep["entityWinsOverPeople"] == ["wd:Q32500"]
+    assert any("wd:Q32500" in e["entityIds"] for e in stage_records(out, "events").values())
+
+
+def test_b6_holds_in_every_stage_file(fixture_stage, fixture_stores):
+    """Plan section 3 on the written files: no human-link value without a linked-humans row appears in any
+    file, the report included; every person has a `deadHuman: true` row and a P570 that counts."""
+    out, rep = fixture_stage
+    barred = stage.barred_values(fixture_stores)
+    assert barred and rep["droppedLinks"]["no-linked-humans-row"] > 0
+    for path in out.iterdir():
+        assert not set(re.findall(r"Q[1-9][0-9]*", path.read_text(encoding="utf-8"))) & barred, path.name
+    for q in (i.removeprefix("wd:") for i in stage_records(out, "people")):
+        assert fixture_stores.humans[q] is True and events.has_death_date(fixture_stores.people[q]), q
+
+
+def test_a_barred_value_in_a_written_file_fails_the_stage_without_naming_it(tmp_path):
+    (tmp_path / "events.json").write_text('{"x":"Q900000004"}', encoding="utf-8")
+    with pytest.raises(stage.StageError) as e:
+        stage.check_barred(tmp_path, {"Q900000004"})
+    assert "Q900000004" not in str(e.value) and "1 link values" in str(e.value)
+
+
+def test_the_fixture_report(fixture_stage, fixture_stores):
+    """Section 7: counts, drops in reason order, the six link drop reasons, and `unmatchedClasses` matching the
+    items with no domain."""
+    out, rep = fixture_stage
+    assert json.loads((out / "report.json").read_text(encoding="utf-8")) == rep
+    events_ = stage_records(out, "events")
+    assert rep["events"]["total"] == len(events_) == sum(rep["events"]["byForm"].values())
+    assert rep["places"]["total"] == len(stage_records(out, "places"))
+    assert list(rep["dropped"]["counts"]) == list(records.DROP_REASONS)
+    assert list(rep["droppedLinks"]) == list(links.DROP_REASONS)
+    no_domain = [d["id"].removeprefix("wd:") for d in rep["dropped"]["records"] if d["reason"] == "no-domain"]
+    assert no_domain and len(no_domain) == rep["dropped"]["counts"]["no-domain"]
+    counted = {}
+    for q in no_domain:
+        for c in classify.item_classes(fixture_stores.links.get(q, [])):
+            counted[c] = counted.get(c, 0) + 1
+    assert {u["class"]: u["items"] for u in rep["unmatchedClasses"]} == counted
+    assert sum(v["events"] for v in rep["domains"].values()) == len(events_)
+    assert rep["italianTitles"]["events"] == len(events_)
+    assert sum(rep["titlesByRule"].values()) == len(events_)
+    alt = [a for a in rep["alternatives"] if a["id"] == "wd:Q29" and a["property"] == "P571"]
+    assert len(alt) == 1 and len(alt[0]["dropped"]) == 4
+
+
+def test_ac21_no_two_records_share_an_id(fixture_stage):
+    out, _ = fixture_stage
+    _, entity_ids = stage.cliopatria(FIXTURES)
+    groups = {n: list(stage_records(out, n)) for n in ("events", "places", "people")}
+    assert validate.duplicate_ids({**groups, "cliopatria entities": entity_ids}) == []
+    assert validate.duplicate_ids({"places": ["wd:Q29"], "cliopatria entities": ["wd:Q29"]}) == [
+        "wd:Q29 is both places and cliopatria entities"]
+
+
+def valid_event() -> dict:
+    return {"id": "wd:Q900000001", "title": {"en": "x"}, "interval": {"start": 1500, "end": 1501},
+            "precisionYears": 1, "geometry": {"type": "Point", "coordinates": [10.0, 45.0]}, "entityIds": [],
+            "personIds": [], "domain": "war", "relatedIds": [], "sources": [{"sourceId": "src:wikidata", "locator": "Q1"}],
+            "mediaIds": [], "verification": "unreviewed"}
+
+
+def test_an_event_without_the_fields_of_51_is_valid_and_a_bad_one_fails():
+    """Events skip `region`, `relevance` and `minZoom`; every other rule holds. AC-25: an `http:` URL fails."""
+    envelope = {"schemaVersion": 1, "kind": "HistoricalEvent", "records": [valid_event()]}
+    assert validate.validate_envelope(envelope) == []
+    validate.check({"events": envelope}, [])
+    no_domain = {k: v for k, v in valid_event().items() if k != "domain"}
+    assert validate.validate_envelope({**envelope, "records": [no_domain]})
+    with_url = {**valid_event(), "sources": [{"sourceId": "src:wikidata", "locator": "Q1", "url": "http://example.org"}]}
+    with pytest.raises(validate.StageValidationError):
+        validate.check({"events": {**envelope, "records": [with_url]}}, [])
+    place = {"schemaVersion": 1, "kind": "HistoricalPlace", "records": [
+        {"id": "wd:Q1", "names": {"en": "x"}, "point": {"type": "Point", "coordinates": [0, 0]}, "placeType": "settlement",
+         "eventIds": [], "sourcePage": "http://example.org"}]}
+    assert {e["kind"] for e in validate.validate_envelope(place)} >= {"url-not-https"}
+
+
+def test_two_stage_runs_are_byte_identical(fixture_stage, tmp_path):
+    out, _ = fixture_stage
+    again = tmp_path / "wikidata"
+    stage.run(FIXTURES, again)
+    names = sorted(p.name for p in out.iterdir())
+    assert names == ["events.json", "people.json", "places.json", "relationships.json", "report.json"]
+    for name in names:
+        assert (again / name).read_bytes() == (out / name).read_bytes(), name
+
+
+def test_a_failed_stage_keeps_the_previous_output(tmp_path, monkeypatch):
+    out = tmp_path / "wikidata"
+    out.mkdir()
+    (out / "events.json").write_text("previous", encoding="utf-8")
+    monkeypatch.setattr(stage, "barred_values", lambda stores: {"Q244952"})
+    with pytest.raises(stage.StageError):
+        stage.run(FIXTURES, out)
+    assert (out / "events.json").read_text(encoding="utf-8") == "previous"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["wikidata"]
+
+
+def test_the_report_summary_prints_the_domain_shares(fixture_stage):
+    _, rep = fixture_stage
+    lines = report.summary_lines(rep)
+    assert lines[0].startswith(f"events stage: {rep['itemsRead']} items read")
+    assert "social-history" in next(line for line in lines if "domains:" in line)

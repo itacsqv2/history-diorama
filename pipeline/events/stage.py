@@ -1,0 +1,118 @@
+"""Stage 8 of the event build: run the stages and write `data/stage/wikidata/` (issue #50, plan sections 1, 2, 7).
+
+`run` reads the raw folder of the build, either an extracted snapshot (it has
+`wikidata/events/manifest.json`) or the committed fixtures, runs stages 1 to 7 and writes, with
+`canonical.write`:
+
+| File | Kind |
+|---|---|
+| `events.json` | `HistoricalEvent`, without `region`, `relevance` and `minZoom` (#51 fills them) |
+| `places.json` | `HistoricalPlace` |
+| `people.json` | `HistoricalPerson` |
+| `relationships.json` | `HistoricalRelationship` |
+| `report.json` | the report (`report.py`) |
+
+Each envelope is `{schemaVersion: 1, kind, records}`, records sorted by ID, so two runs on the same
+input are byte-identical. The folder is written next to its final place and swapped in only when every
+file is valid, so a failed run keeps the previous output. Nothing goes to `app/public/data`.
+
+Before the swap, `check_barred` reads every written file back and fails if any human-link value that
+has no linked-humans row appears in it as a QID (decision B6).
+"""
+
+import re
+import shutil
+from pathlib import Path
+
+from pipeline import atomic, canonical
+from pipeline.fetch import events, regions, sparql
+from pipeline.fetch.sources import CLIOPATRIA_FILE, ROOT, find_file, natural_earth_file, read_geojson
+from pipeline.polities.era import DATASET
+from pipeline.schema import local_id, normalize_text, wd_id
+
+from . import classify, dates, links, read, records, report, validate
+
+STAGE = ROOT / "data" / "stage" / "wikidata"
+KINDS = {"events": "HistoricalEvent", "places": "HistoricalPlace", "people": "HistoricalPerson",
+         "relationships": "HistoricalRelationship"}
+REPORT_FILE = "report.json"
+QID_TEXT = re.compile(rb"Q[1-9][0-9]*")
+
+
+class StageError(Exception):
+    pass
+
+
+def read_stores(raw: Path) -> read.Stores:
+    """The snapshot reader when the raw folder has an event manifest, else the fixture reader."""
+    if not (raw / events.MANIFEST_FILE).is_file():
+        return read.read_fixtures(raw)
+    manifest = read.read_manifest(raw)
+    index = None
+    if manifest.get("floor") is not None:  # the refresh kept the region floor: read with the same index
+        index = regions.RegionIndex(read_geojson(find_file(raw, natural_earth_file(regions.ADMIN0_LAYER)))["features"])
+    return read.read_snapshot(raw, index)
+
+
+def cliopatria(raw: Path) -> tuple[dict[str, tuple[tuple[int, int], ...]], list[str]]:
+    """`(validity per Wikidata QID, every Cliopatria entity ID)`, the IDs as `era.read_rows` makes them."""
+    features = read_geojson(find_file(raw, CLIOPATRIA_FILE))["features"]
+    ids = set()
+    for f in features:
+        p = f["properties"]
+        qid = p.get("Wikidata") or None
+        ids.add(wd_id(qid) if qid else local_id(DATASET, normalize_text(p["Name"])))
+    return links.cliopatria_validity(features), sorted(ids)
+
+
+def barred_values(stores: read.Stores) -> set[str]:
+    """Human-link values with no linked-humans row: what decision B6 keeps out of every output."""
+    return {v for rows in stores.links.values() for r in rows
+            if r["prop"].removeprefix(sparql.ENTITY) in links.HUMAN_LINK_PROPERTIES
+            and (v := sparql.qid(r.get("value", ""))) and v not in stores.humans}
+
+
+def build(stores: read.Stores, clio: dict, entity_ids: list[str]) -> tuple[dict[str, dict], dict]:
+    """Stages 2 to 7 on read stores: `({file stem: envelope}, report)`. Raises on an invalid record."""
+    normalized = dates.normalize(stores)
+    classifier = classify.classifier(stores.classes, clio)
+    assembled = records.assemble(stores, normalized, classifier, clio)
+    envelopes = {name: {"schemaVersion": 1, "kind": kind, "records": getattr(assembled, name)}
+                 for name, kind in KINDS.items()}
+    validate.check(envelopes, entity_ids)
+    return envelopes, report.build_report(assembled, len(stores.items), classifier, stores.class_labels)
+
+
+def check_barred(folder: Path, barred: set[str]) -> None:
+    for path in sorted(folder.iterdir()):
+        found = {m.group().decode() for m in QID_TEXT.finditer(path.read_bytes())} & barred
+        if found:  # the count only: naming the QID would publish it
+            raise StageError(f"{path.name} holds {len(found)} link values without a linked-humans row (decision B6)")
+
+
+def write(envelopes: dict[str, dict], report_doc: dict, out: Path, barred: set[str]) -> None:
+    tmp = out.with_name(f".{out.name}.build")
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        for name, doc in envelopes.items():
+            canonical.write(tmp / f"{name}.json", doc)
+        canonical.write(tmp / REPORT_FILE, report_doc)
+        check_barred(tmp, barred)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    old = out.with_name(f".{out.name}.old")
+    shutil.rmtree(old, ignore_errors=True)
+    if out.exists():
+        atomic.replace(out, old)
+    atomic.replace(tmp, out)
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def run(raw: Path, out: Path = STAGE) -> dict:
+    """Reads `raw`, writes the stage into `out` and returns the report."""
+    stores = read_stores(raw)
+    clio, entity_ids = cliopatria(raw)
+    envelopes, report_doc = build(stores, clio, entity_ids)
+    write(envelopes, report_doc, out, barred_values(stores))
+    return report_doc

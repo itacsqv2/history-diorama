@@ -5,8 +5,10 @@
 
 Both read a lock, check every input file against it, then build with the network blocked
 (`pipeline.offline`). It publishes the basemap, the polity era archives with their label points and
-border-change years (`pipeline.polities.era`), and `sources.json`. Events and the rest of design 3.5
-step 7 arrive with their own tasks.
+border-change years (`pipeline.polities.era`), and `sources.json`. After the polity build it runs the
+Wikidata event stage (`pipeline.events.stage`, issue #50), which writes validated events, places,
+people, relationships and a report to `data/stage/wikidata/` (`--stage`), never to the published
+data. Publishing events and the rest of design 3.5 step 7 arrive with their own tasks.
 
 The build writes into a temporary directory and swaps it in only on success, so a failed build
 leaves the previous output in place. Every failure exits 1 with its cause.
@@ -25,6 +27,11 @@ from pipeline.fetch.sources import (
     FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file, natural_earth_file,
     read_fixtures_lock, read_geojson, read_lock, source_record, verify_files, with_citations,
 )
+from pipeline.events import stage as event_stage
+from pipeline.events.classify import RuleError
+from pipeline.events.read import ReadError
+from pipeline.events.stage import StageError
+from pipeline.events.validate import StageValidationError
 from pipeline.polities import era
 from pipeline.schema import validate_document
 
@@ -83,8 +90,9 @@ def clean_leftovers(out: Path, raw_root: Path | None = None) -> None:
                 part.unlink(missing_ok=True)
 
 
-def build(lock: dict, raw: Path, out: Path) -> list[Path]:
-    """Builds from `raw` into `out`. Returns the written files, relative to `out`."""
+def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> list[Path]:
+    """Builds from `raw` into `out`, and the event stage into `stage_out` (default `event_stage.STAGE`).
+    Returns the written files, relative to `out`."""
     verify_files(raw, lock["sources"])
     tmp = out.with_name(f".{out.name}.build")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -97,6 +105,7 @@ def build(lock: dict, raw: Path, out: Path) -> list[Path]:
         # sources.json is written after the polity build, with the codes of the steps it ran.
         sources_document(lock["sources"])
         report = era.publish(raw, lock, tmp)
+        events_report = event_stage.run(raw, stage_out or event_stage.STAGE)
         canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -109,6 +118,7 @@ def build(lock: dict, raw: Path, out: Path) -> list[Path]:
     shutil.rmtree(old, ignore_errors=True)
     written = sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
     print("\n".join(era.report_lines(report)))
+    print("\n".join(event_stage.report.summary_lines(events_report)))
     print(f"total: {len(written)} files, {sum((out / p).stat().st_size for p in written):,} B in {out}")
     return written
 
@@ -122,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--cache", type=Path, default=snapshot.CACHE)
     parser.add_argument("--raw", type=Path, default=snapshot.RAW)
+    parser.add_argument("--stage", type=Path, default=None, help="event stage folder (default: data/stage/wikidata)")
     args = parser.parse_args(argv)
     label = "data:fixtures" if args.fixtures else "data"
     try:
@@ -134,8 +145,9 @@ def main(argv: list[str] | None = None) -> int:
             archive = snapshot.fetch(lock, args.cache)
             raw = snapshot.extract(lock, archive, args.raw)
             offline.install()
-        written = build(lock, raw, args.out)
-    except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError) as e:
+        written = build(lock, raw, args.out, args.stage)
+    except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
+            RuleError, StageError, StageValidationError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")
