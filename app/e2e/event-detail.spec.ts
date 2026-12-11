@@ -210,9 +210,17 @@ test('a failed event chunk shows the notice in the panel and leaves the page; Re
   await expect(page.getByTestId('map-area')).toBeVisible();
   await expect(page.getByTestId('panel-toggle')).toBeVisible();
   await shot(page, info, 'event-chunk-failed');
+  // Escape clears the notice, as in the panel, and gives focus back to the map.
+  await page.getByTestId('event-retry').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('event-slot-failed')).toHaveCount(0);
+  await expect(page.locator('.maplibregl-canvas')).toBeFocused();
+  // The next selection tries a fresh import; the chunk still fails, so the notice comes back.
+  await page.evaluate((s) => (window.location.hash = `#t=1500&s=200&lang=en&sel=${s}`), ENCODED(SUPPER));
+  await expect(page.getByTestId('event-failed')).toHaveText(en['event.failed']);
   blocked = false;
   await page.getByTestId('event-retry').click();
-  await expect(page.getByTestId('event-title')).toHaveText('Santa Maria delle Grazie');
+  await expect(page.getByTestId('event-title')).toHaveText('The Last Supper');
   expect(errors).toEqual([]);
 });
 

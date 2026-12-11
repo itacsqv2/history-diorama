@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { markup } from '../testing';
-import { EventBoundary, EventSlot } from './EventSlot';
+import { PolityContext, type PolityStore } from '../polity/store';
+import { EventBoundary, EventSlot, SlotFailure } from './EventSlot';
 import { EMPTY_ITEM, ItemContext, type ItemState, type ItemStore } from './store';
 
 /**
@@ -29,7 +30,22 @@ describe('the event panel boundary', () => {
     const state: ItemState = { ...EMPTY_ITEM, pending: { id: 'wd:Q1', via: 'link' } };
     const store: ItemStore = { state, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn() };
     const html = markup('en', <div data-testid="shell"><ItemContext value={store}><EventSlot load={load} /></ItemContext></div>);
-    expect(html).toBe('<div data-testid="shell"></div>');
+    expect(html).toBe('<div data-testid="shell"><div class="event-slot"></div></div>');
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the notice with a focusable note and Retry; the browser moves focus there and Escape clears (spec)', () => {
+    const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn() };
+    const polity = { focusMap: { current: null } } as unknown as PolityStore;
+    const html = markup(
+      'en',
+      <PolityContext value={polity}>
+        <ItemContext value={store}>
+          <SlotFailure focusNote onRetry={vi.fn()} />
+        </ItemContext>
+      </PolityContext>,
+    );
+    expect(html).toContain('<p tabindex="-1" data-testid="event-failed">The details could not be loaded.</p>');
+    expect(html).toContain('data-testid="event-retry"');
   });
 });
