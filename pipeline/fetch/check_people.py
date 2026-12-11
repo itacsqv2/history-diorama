@@ -45,23 +45,8 @@ def store_of(name: str) -> str | None:
     return m["store"] if m else None
 
 
-def reply_problems(reply) -> int:
-    """Keys of one stored `props=info` reply outside the allowlist, counted."""
-    if not isinstance(reply, dict):
-        return 1
-    bad = len(set(reply) - redirect_source.TOP_KEYS)
-    entities = reply.get("entities")
-    if not isinstance(entities, dict):
-        return bad + 1
-    for entity in entities.values():
-        if not isinstance(entity, dict):
-            bad += 1
-            continue
-        bad += len(set(entity) - redirect_source.INFO_KEYS)
-        note = entity.get("redirects")
-        if note is not None:
-            bad += len(set(note) - redirect_source.NOTE_KEYS) if isinstance(note, dict) else 1
-    return bad
+# Shared with the fetch, which checks each reply before storing it.
+reply_problems = redirect_source.reply_problems
 
 
 def bodies(fh):

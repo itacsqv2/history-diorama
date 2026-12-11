@@ -195,3 +195,48 @@ def test_npm_run_data_builds_from_a_served_snapshot(tmp_path, stub_tiles):
 def test_npm_run_data_without_a_lock_names_the_refresh_command(tmp_path, capsys):
     assert build.main(["--snapshot", "--lock", str(tmp_path / "none.json"), "--out", str(tmp_path / "out")]) == 1
     assert "npm run data:refresh" in capsys.readouterr().err
+
+
+# --- extract(only=True): a subset of a snapshot (#69's redirect source) --------------------------------
+
+
+@pytest.mark.parametrize("name", ["../evil.txt", "/abs.txt", "C:/evil.txt", "a\\..\\evil.txt"])
+def test_only_still_fails_on_an_unsafe_member_it_does_not_want(tmp_path, name):
+    files = make_files(tmp_path / "src", {"a.txt": b"a"})
+    (tmp_path / "x.tar.zst").write_bytes(raw_tar({"a.txt": b"a", name: b"evil"}))
+    with pytest.raises(archive.ArchiveError, match="unsafe member path"):
+        archive.extract(tmp_path / "x.tar.zst", files, tmp_path / "deep" / "out", only=True)
+    assert not (tmp_path / "deep" / "out").exists() and not (tmp_path / "evil.txt").exists()
+
+
+def symlink_tar(name: str, target: str) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:zst") as tar:
+        info = tarfile.TarInfo(name)
+        info.type, info.linkname = tarfile.SYMTYPE, target
+        tar.addfile(info)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("case, data, match", [
+    ("symlink", None, "is not a regular file"),
+    ("size", {"a.txt": b"ab", "other.txt": b"o"}, "2 bytes, the lock says 1"),
+    ("sha256", {"a.txt": b"b", "other.txt": b"o"}, "does not match the lock"),
+])
+def test_only_fails_on_a_wanted_member_that_is_a_link_or_differs_from_the_lock(tmp_path, case, data, match):
+    files = make_files(tmp_path / "src", {"a.txt": b"a"})
+    (tmp_path / "x.tar.zst").write_bytes(symlink_tar("a.txt", "/etc/passwd") if data is None else raw_tar(data))
+    with pytest.raises(archive.ArchiveError, match=match):
+        archive.extract(tmp_path / "x.tar.zst", files, tmp_path / "out", only=True)
+    assert not (tmp_path / "out").exists()
+
+
+def test_only_fails_when_a_wanted_member_is_missing_and_skips_the_rest(tmp_path):
+    files = make_files(tmp_path / "src", {"a.txt": b"a", "b.txt": b"b"})
+    (tmp_path / "x.tar.zst").write_bytes(raw_tar({"a.txt": b"a", "other.txt": b"o"}))
+    with pytest.raises(archive.ArchiveError, match="archive lacks b.txt"):
+        archive.extract(tmp_path / "x.tar.zst", files, tmp_path / "out", only=True)
+    assert not (tmp_path / "out").exists()
+    del files["b.txt"]
+    archive.extract(tmp_path / "x.tar.zst", files, tmp_path / "out", only=True)
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["a.txt"]
