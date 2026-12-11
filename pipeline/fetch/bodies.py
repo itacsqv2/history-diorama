@@ -23,8 +23,9 @@ PER_FILE = 100
 
 
 class BodyStore:
-    def __init__(self, root: Path, rel_dir: str, name: str, per_file: int = PER_FILE):
+    def __init__(self, root: Path, rel_dir: str, name: str, per_file: int = PER_FILE, log=None):
         self.root, self.rel_dir, self.name, self.per_file = root, rel_dir, name, per_file
+        self.log = log or (lambda *a: None)
         self.keys: set[str] = set()
         self.planned: set[str] = set()
         self._paths: list[Path] = []
@@ -82,9 +83,12 @@ class BodyStore:
         self.keys.add(key)
         self.planned.add(key)
 
-    def paths(self) -> list[Path]:
-        """Every file of the store as it is on disk, stale bodies included. For reads while a stage still plans."""
-        return list(self._paths)
+    def planned_bodies(self):
+        """`(key, url, parsed body)` for the planned keys as stored, without rewriting the files.
+
+        For reads while a stage still plans: `files()` would drop bodies a later step of the stage wants.
+        """
+        return ((k, u, b) for k, u, b in iter_bodies(self._paths) if k in self.planned)
 
     def files(self) -> list[str]:
         """Archive paths of the store's files, relative to the snapshot root, holding only planned keys.
@@ -133,6 +137,7 @@ class BodyStore:
             atomic.replace(src, dest)
         for path in reversed(old[len(tmp):]):
             path.unlink()
+        self.log(f"  {self.name}: dropped {self._lines - len(kept)} stored bodies the plan does not ask for")
         self.keys = kept
         self._lines = len(kept)
         self._in_last = len(kept) - (len(tmp) - 1) * self.per_file if tmp else 0
