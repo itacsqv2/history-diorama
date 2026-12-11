@@ -89,10 +89,11 @@ for (const lang of ['en', 'it'] as const) {
     await axe(page);
     await shot(page, info, `event-smg-${lang}`);
 
-    // The Clear button clears the selection, removes sel, and returns focus to the map.
+    // The Clear button clears the selection, removes sel, and returns focus to the map once it is there.
+    await mapIdle(page);
     await page.getByTestId('event-clear').click();
     await expect(panel).toHaveCount(0);
-    await expect(page.getByTestId('map-canvas')).toBeFocused();
+    await expect(page.locator('.maplibregl-canvas')).toBeFocused();
     await settle(page);
     expect(await sel(page)).toBeNull();
     expect(errors).toEqual([]);
@@ -182,10 +183,11 @@ test('a failed shard shows the load notice and keeps sel; Retry loads it', async
 test('Escape clears the failure notice and the unknown-ID note, and returns focus to the map', async ({ page, context }) => {
   await context.route(`**/data/details/${shardKey(SMG)}.json`, (route) => route.fulfill({ status: 500, body: 'boom' }));
   await page.goto(`/#t=1500&lang=en&sel=${ENCODED(SMG)}`);
+  await mapIdle(page);
   await page.getByTestId('event-retry').focus();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('event')).toHaveCount(0);
-  await expect(page.getByTestId('map-canvas')).toBeFocused();
+  await expect(page.locator('.maplibregl-canvas')).toBeFocused();
   await settle(page);
   expect(await sel(page)).toBeNull();
 
