@@ -1,0 +1,472 @@
+/**
+ * Event markers on the map (#56, design 2 "Opening" and "Zooming in", 3.7, 3.10).
+ *
+ * The engine worker answers numbered queries (`app/src/data/`); this file turns the camera, the date and
+ * the language into those queries and draws the newest reply:
+ * - one GeoJSON source, `events`, with no MapLibre clustering: the engine's 128 px density grid already
+ *   leaves one marker per cell, and a second clustering would fight its relevance order;
+ * - three layers: a halo sized by the hidden count and the dot, the last two layers of the style, and an
+ *   italic title. The title layer sits directly under the shown polity names, so polity names win label
+ *   collisions and an event title that collides is left out while its dot stays (the #56 review
+ *   condition: event titles must not push polity names off at low zoom). Without polity names on the
+ *   map it sits under the halo;
+ * - `setData` runs only when the drawn list changes, so most scrub steps leave MapLibre alone.
+ *
+ * Titles are raw text (`'` stays `'`, AC-25). A title in another language than the reader's gets the
+ * design 3.10 marker (" EN", " MUL"). An event with no label, or with a character the shipped label
+ * fonts do not cover, is a dot with no title; the map never shows a QID.
+ */
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import type { ExpressionSpecification, GeoJSONSourceSpecification, LayerSpecification } from 'maplibre-gl';
+import type { Interval } from '@diorama/time';
+import type { Lang } from '../state/lang';
+import { startEngine, type EngineClient } from '../data/client';
+import type { EventQuery, LoadOut, MarkerOut, Reply } from '../data/protocol';
+import { DATA_ROOT } from './eras';
+import { coveredByLabelFont } from './fonts';
+import { EVENT_LABEL_FONT, FALLBACK_MARKER_COLOUR, POLITY_LAYERS } from './style';
+import { throttleLatest, type Throttled } from './timing';
+
+export const EVENT_SOURCE = 'events';
+export const EVENT_LAYERS = { halo: 'event-halo', dot: 'event-dot', label: 'event-label' } as const;
+/** The event layers in the order `eventLayers` gives them. */
+export const EVENT_LAYER_ORDER: readonly string[] = [EVENT_LAYERS.halo, EVENT_LAYERS.dot, EVENT_LAYERS.label];
+
+/** The hemisphere facing the camera, in degrees of arc from the centre (the globe `cap`). */
+export const HORIZON_DEG = 90;
+
+const DOT_INK = '#2b2621';
+const PAPER = '#fbf8f1';
+
+/** Halo radius in px: `7 + min(8, 1.5 · ln(1 + hidden))`, the spike's rule (PRD-EVT-04). */
+export function haloRadius(): ExpressionSpecification {
+  return ['+', 7, ['min', 8, ['*', 1.5, ['ln', ['+', 1, ['get', 'hidden']]]]]];
+}
+
+/** The title, followed by the smaller, lighter language marker when it is a fallback (design 3.10). */
+export function eventLabelText(): ExpressionSpecification {
+  return ['case', ['has', 'marker'],
+    ['format', ['get', 'title'], {}, ['get', 'marker'], { 'font-scale': 0.75, 'text-color': FALLBACK_MARKER_COLOUR }],
+    ['get', 'title']];
+}
+
+export function eventSource(): GeoJSONSourceSpecification {
+  return { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: false };
+}
+
+export function eventLayers(): LayerSpecification[] {
+  return [
+    {
+      id: EVENT_LAYERS.halo,
+      type: 'circle',
+      source: EVENT_SOURCE,
+      filter: ['>', ['get', 'hidden'], 0],
+      paint: { 'circle-radius': haloRadius(), 'circle-color': 'rgba(180, 71, 47, 0.16)' },
+    },
+    {
+      id: EVENT_LAYERS.dot,
+      type: 'circle',
+      source: EVENT_SOURCE,
+      // Circles face the viewer (the default `viewport` alignment): flat on the globe, a dot near the limb
+      // would shrink to a sliver while its title still shows.
+      paint: { 'circle-radius': 4.2, 'circle-color': DOT_INK, 'circle-stroke-color': PAPER, 'circle-stroke-width': 1.5 },
+    },
+    {
+      id: EVENT_LAYERS.label,
+      type: 'symbol',
+      source: EVENT_SOURCE,
+      filter: ['has', 'title'],
+      layout: {
+        'text-field': eventLabelText(),
+        'text-font': [EVENT_LABEL_FONT],
+        'text-size': 11.5,
+        // Right of the dot when there is room, else left of it.
+        'text-variable-anchor': ['left', 'right'],
+        'text-radial-offset': 0.9,
+        'text-justify': 'auto',
+        'text-max-width': 14,
+        // Better-ranked titles are placed first and win label collisions.
+        'symbol-sort-key': ['get', 'rank'],
+      },
+      paint: { 'text-color': DOT_INK, 'text-halo-color': 'rgba(251, 248, 241, 0.9)', 'text-halo-width': 1.4 },
+    },
+  ];
+}
+
+export interface EventFeatureProps {
+  id: string;
+  hidden: number;
+  /** Position in the reply, which is rank order: 0 is the best-ranked marker. */
+  rank: number;
+  /** The raw title; absent when the event has no label or the label fonts do not cover it. */
+  title?: string;
+  /** " EN", " MUL", ... after a title in another language than the reader's. */
+  marker?: string;
+}
+
+export interface EventFeatureCollection {
+  type: 'FeatureCollection';
+  features: { type: 'Feature'; id: number; geometry: { type: 'Point'; coordinates: [number, number] }; properties: EventFeatureProps }[];
+}
+
+/** The language marker after a fallback title: " EN", " MUL", " ZH" (design 3.10). */
+export function fallbackMarker(titleLang: string): string {
+  return ` ${titleLang.toUpperCase()}`;
+}
+
+/** The reply's markers as map features. */
+export function markerFeatures(markers: readonly MarkerOut[]): EventFeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: markers.map((m, rank) => {
+      const properties: EventFeatureProps = { id: m.id, hidden: m.hidden, rank };
+      if (m.title !== null) {
+        const marker = m.fallback && m.titleLang ? fallbackMarker(m.titleLang) : undefined;
+        if (coveredByLabelFont(m.title + (marker ?? ''))) {
+          properties.title = m.title;
+          if (marker) properties.marker = marker;
+        }
+      }
+      return { type: 'Feature', id: rank, geometry: { type: 'Point', coordinates: [m.lon, m.lat] }, properties };
+    }),
+  };
+}
+
+/** What the map draws from a reply. Two replies with the same key draw the same thing. */
+export function drawnKey(markers: readonly MarkerOut[]): string {
+  return JSON.stringify(markers.map((m) => [m.id, m.lon, m.lat, m.hidden, m.title, m.fallback ? m.titleLang : null]));
+}
+
+/** What the page reads from the camera. */
+export interface CameraView {
+  projection: 'globe' | 'mercator';
+  /** `[west, south, east, north]` from `map.getBounds()`. */
+  bounds: readonly [number, number, number, number];
+  center: { lng: number; lat: number };
+  zoom: number;
+  /** On the globe, the angular radius of the visible disc in degrees: at most 90, less for a camera close to the globe. */
+  horizon?: number;
+  /** On the globe, the poles on the visible side and on screen. */
+  poles?: { north: boolean; south: boolean };
+}
+
+const clampLat = (lat: number) => Math.max(-90, Math.min(90, lat));
+
+/**
+ * The engine query for a camera, a date and a language.
+ * - Flat: the bounds, and no cap.
+ * - Globe: the visible disc as the cap (`horizon`, else the hemisphere facing the camera), so the far
+ *   side never takes a cell or a filler slot, and no title is drawn past the limb. A pole on screen
+ *   widens the bbox to every longitude and to ±90°, so events above 85.05°, which the engine indexes in
+ *   plain longitude and latitude, are found.
+ */
+export function cameraQuery(view: CameraView, t: number, span: number, lang: Lang): EventQuery {
+  let [w, s, e, n] = view.bounds;
+  s = clampLat(s);
+  n = clampLat(n);
+  const zoom = Math.max(0, view.zoom);
+  if (view.projection !== 'globe') return { t, span, bbox: [w, s, e, n], zoom, cap: null, lang };
+  if (view.poles?.north) [w, e, n] = [-180, 180, 90];
+  if (view.poles?.south) [w, e, s] = [-180, 180, -90];
+  return { t, span, bbox: [w, s, e, n], zoom, cap: { lon: view.center.lng, lat: clampLat(view.center.lat), radius: view.horizon ?? HORIZON_DEG }, lang };
+}
+
+/** The part of the MapLibre map the event layer uses, so tests can pass a fake. */
+export interface EventMap {
+  addSource(id: string, source: GeoJSONSourceSpecification): unknown;
+  getSource(id: string): unknown;
+  removeSource(id: string): unknown;
+  addLayer(layer: LayerSpecification): unknown;
+  getLayer(id: string): unknown;
+  removeLayer(id: string): unknown;
+  moveLayer(id: string, before?: string): unknown;
+  getLayersOrder(): string[];
+  on(type: string, listener: () => void): unknown;
+  off(type: string, listener: () => void): unknown;
+  once(type: string, listener: () => void): unknown;
+  getBounds(): { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
+  getCenter(): { lng: number; lat: number };
+  getZoom(): number;
+  getProjection(): { type?: unknown } | undefined;
+  project(lnglat: [number, number]): { x: number; y: number };
+  unproject(point: [number, number]): { lng: number; lat: number };
+  getPaintProperty(layer: string, name: string): unknown;
+  getCanvas(): { clientWidth: number; clientHeight: number };
+}
+
+/** The camera as `cameraQuery` reads it. */
+export function readCamera(map: EventMap): CameraView {
+  const b = map.getBounds();
+  const center = map.getCenter();
+  const projection = map.getProjection()?.type === 'globe' ? 'globe' : 'mercator';
+  const view: CameraView = { projection, bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], center, zoom: map.getZoom() };
+  if (projection === 'globe') {
+    const { clientWidth: width, clientHeight: height } = map.getCanvas();
+    // MapLibre snaps a screen point off the globe to the nearest point of the horizon, so a point far
+    // above the screen gives the edge of the visible disc. A camera at a finite distance sees less than a
+    // hemisphere: a 90° cap would keep markers past the limb, whose titles MapLibre draws in space.
+    const edge = map.unproject([width / 2, -10 * Math.max(1, height)]);
+    const radius = arcDegrees(center, edge);
+    const horizon = Number.isFinite(radius) && radius > 0 ? Math.min(HORIZON_DEG, radius) : HORIZON_DEG;
+    const onScreen = (lat: number) => {
+      const p = map.project([0, lat]);
+      return p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
+    };
+    view.horizon = horizon;
+    view.poles = { north: 90 - center.lat <= horizon && onScreen(90), south: 90 + center.lat <= horizon && onScreen(-90) };
+  }
+  return view;
+}
+
+/** The great-circle distance between two points, in degrees of arc. */
+export function arcDegrees(a: { lng: number; lat: number }, b: { lng: number; lat: number }): number {
+  const r = Math.PI / 180;
+  const cos = Math.sin(a.lat * r) * Math.sin(b.lat * r) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) / r;
+}
+
+/** Perf samples in ms, for the information-only `budget.spec` line (design 3.9 sets no marker budget). */
+const queryToDrawn: number[] = []; // query sent -> its markers handed to MapLibre
+const drawnToIdle: number[] = []; // setData -> the next idle frame
+
+function record(samples: number[], ms: number): void {
+  samples.push(ms);
+  if (samples.length > 500) samples.shift();
+}
+
+declare global {
+  interface Window {
+    /** Read-only perf samples for browser tests. */
+    readonly __eventsPerf?: { readonly queryToDrawn: readonly number[]; readonly drawnToIdle: readonly number[] };
+    /**
+     * Read-only state for browser tests (TESTING.md): the last reply the map applied, and `sent`, the
+     * `seq` of the newest query.
+     */
+    readonly __events?: {
+      readonly seq: number;
+      readonly sent: number;
+      readonly query: EventQuery | null;
+      readonly focus: Interval | null;
+      readonly markers: readonly MarkerOut[];
+      readonly load: LoadOut | null;
+      /** How many times the map handed new markers to MapLibre. */
+      readonly draws: number;
+    };
+    /**
+     * Handle for browser tests (TESTING.md): sends a query to the engine worker, as the map does, and
+     * reads the last reply the page applied. The map draws that reply too.
+     */
+    readonly __engine?: {
+      query(query: EventQuery): number;
+      readonly sent: number;
+      readonly reply: Reply | null;
+      readonly workerFailed: boolean;
+    };
+  }
+}
+
+/** The part of `EngineClient` the event layer uses. */
+export type QueryClient = Pick<EngineClient, 'query' | 'workerFailed'>;
+
+export interface EventInputs {
+  t: number;
+  span: number;
+  lang: Lang;
+}
+
+export interface EventLayerOptions {
+  /** Throttles date and window changes. Defaults to `throttleLatest` (120 ms). */
+  throttle?: (apply: () => void) => Throttled<void>;
+  /** Runs `fn` before the next frame; returns a cancel function. Defaults to `requestAnimationFrame`. */
+  frame?: (fn: () => void) => () => void;
+}
+
+function nextFrame(fn: () => void): () => void {
+  const id = requestAnimationFrame(fn);
+  return () => cancelAnimationFrame(id);
+}
+
+/**
+ * The event source and layers on one map. It sends a query when the camera moves (once per animation
+ * frame), when the date or window moves (at most every 120 ms, the last value always applies, as the
+ * polities), and at once when the language changes. `apply` draws a reply the client accepted.
+ */
+export class EventLayer {
+  private readonly map: EventMap;
+  private readonly client: QueryClient;
+  private readonly inputs: () => EventInputs;
+  private readonly throttled: Throttled<void>;
+  private readonly sentAt = new Map<number, number>();
+  private readonly frame: (fn: () => void) => () => void;
+  private cancelFrame: (() => void) | null = null;
+  private key = drawnKey([]);
+  private disposed = false;
+  last: Reply | null = null;
+  draws = 0;
+
+  constructor(map: EventMap, client: QueryClient, inputs: () => EventInputs, options: EventLayerOptions = {}) {
+    this.map = map;
+    this.client = client;
+    this.inputs = inputs;
+    this.frame = options.frame ?? nextFrame;
+    const throttle = options.throttle ?? ((apply: () => void) => throttleLatest<void>(apply));
+    map.addSource(EVENT_SOURCE, eventSource());
+    for (const layer of eventLayers()) map.addLayer(layer);
+    this.keepOnTop();
+    map.on('move', this.onMove);
+    // A switch between globe and flat moves no camera, but changes the query (cap or none).
+    map.on('projectiontransition', this.onMove);
+    map.on('styledata', this.keepOnTop);
+    this.throttled = throttle(() => this.send());
+    this.send();
+  }
+
+  /** The date or the window changed. */
+  timeChanged(): void {
+    this.throttled.push();
+  }
+
+  /** Sends a query for the camera and inputs as they are now. */
+  send(): number {
+    const { t, span, lang } = this.inputs();
+    const seq = this.client.query(cameraQuery(readCamera(this.map), t, span, lang));
+    // A failed worker never replies, so its queries would never leave the map.
+    if (!this.client.workerFailed) this.sentAt.set(seq, performance.now());
+    return seq;
+  }
+
+  /** Draws a reply the client accepted (its `seq` is at least the last one applied). */
+  apply(reply: Reply): void {
+    if (this.disposed) return;
+    this.last = reply;
+    for (const seq of this.sentAt.keys()) if (seq < reply.seq) this.sentAt.delete(seq);
+    const key = drawnKey(reply.markers);
+    if (key === this.key) return;
+    const source = this.map.getSource(EVENT_SOURCE) as { setData(data: unknown): unknown } | undefined;
+    if (!source) return;
+    source.setData(markerFeatures(reply.markers));
+    this.key = key;
+    this.draws += 1;
+    const now = performance.now();
+    // The first draw of a query only: a load that settles later draws again under the same seq.
+    const sent = this.sentAt.get(reply.seq);
+    if (sent !== undefined) record(queryToDrawn, now - sent);
+    this.sentAt.delete(reply.seq);
+    this.map.once('idle', () => record(drawnToIdle, performance.now() - now));
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.throttled.cancel();
+    this.cancelFrame?.();
+    this.map.off('move', this.onMove);
+    this.map.off('projectiontransition', this.onMove);
+    this.map.off('styledata', this.keepOnTop);
+    for (const id of [...EVENT_LAYER_ORDER].reverse()) if (this.map.getLayer(id)) this.map.removeLayer(id);
+    if (this.map.getSource(EVENT_SOURCE)) this.map.removeSource(EVENT_SOURCE);
+  }
+
+  private readonly onMove = (): void => {
+    if (this.cancelFrame !== null) return;
+    this.cancelFrame = this.frame(() => {
+      this.cancelFrame = null;
+      if (!this.disposed) this.send();
+    });
+  };
+
+  /**
+   * Keeps the layer order the file comment gives after any style change: the crossing adds the layers of a
+   * later archive on top (`crossing.ts`) and moves its labels when it swaps. Nothing moves when the order
+   * already holds.
+   */
+  private readonly keepOnTop = (): void => {
+    const map = this.map;
+    const order = map.getLayersOrder();
+    const shown = order.find((id) => id.startsWith(`${POLITY_LAYERS.label}@`) && map.getPaintProperty(id, 'text-opacity') === 1);
+    const { halo, dot, label } = EVENT_LAYERS;
+    const tailOk = order.at(-2) === halo && order.at(-1) === dot;
+    if (!tailOk) {
+      map.moveLayer(halo);
+      map.moveLayer(dot);
+    }
+    const anchor = shown ?? halo;
+    const now = tailOk ? order : map.getLayersOrder();
+    if (now[now.indexOf(anchor) - 1] !== label) map.moveLayer(label, anchor);
+  };
+}
+
+/**
+ * Starts the engine worker once the map has loaded, so its index request never competes with the first
+ * map, and draws its markers (#56). Only the lazy map chunk imports this, so the worker adds nothing to
+ * the initial JS.
+ */
+export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang): void {
+  const inputs = useRef<EventInputs>({ t, span, lang });
+  useLayoutEffect(() => {
+    inputs.current = { t, span, lang };
+  });
+  const layer = useRef<EventLayer | null>(null);
+
+  useEffect(() => {
+    if (!map) return;
+    if (!window.__eventsPerf) Object.defineProperty(window, '__eventsPerf', { value: { queryToDrawn, drawnToIdle }, configurable: true, writable: false });
+    let events: EventLayer | null = null;
+    const client = startEngine(DATA_ROOT, (reply) => events?.apply(reply));
+    // The first query goes out here, before the test handles exist, so a test query always comes after it.
+    events = new EventLayer(map, client, () => inputs.current);
+    layer.current = events;
+    const ev = events;
+    const state = {
+      get seq() {
+        return client.lastApplied;
+      },
+      get sent() {
+        return client.sent;
+      },
+      get query() {
+        return ev.last?.query ?? null;
+      },
+      get focus() {
+        return ev.last?.focus ?? null;
+      },
+      get markers() {
+        return ev.last?.markers ?? [];
+      },
+      get load() {
+        return ev.last?.load ?? null;
+      },
+      get draws() {
+        return ev.draws;
+      },
+    };
+    const engine = {
+      query: (q: EventQuery) => client.query(q),
+      get sent() {
+        return client.sent;
+      },
+      get reply() {
+        return ev.last;
+      },
+      get workerFailed() {
+        return client.workerFailed;
+      },
+    };
+    Object.defineProperty(window, '__events', { value: state, configurable: true, writable: false });
+    Object.defineProperty(window, '__engine', { value: engine, configurable: true, writable: false });
+    return () => {
+      if (window.__events === state) Reflect.deleteProperty(window, '__events');
+      if (window.__engine === engine) Reflect.deleteProperty(window, '__engine');
+      ev.dispose();
+      client.dispose();
+      layer.current = null;
+    };
+  }, [map]);
+
+  useEffect(() => {
+    layer.current?.timeChanged();
+  }, [t, span]);
+
+  useEffect(() => {
+    layer.current?.send();
+  }, [lang]);
+}
