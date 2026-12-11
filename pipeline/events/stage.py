@@ -42,8 +42,8 @@ KINDS = {"events": "HistoricalEvent", "places": "HistoricalPlace", "people": "Hi
 REPORT_FILE = "report.json"
 QID_TEXT = re.compile(rb"Q[1-9][0-9]*")
 # Tripwire against a broken rule file, not a product limit. AC-27's world-view caps (30% per domain,
-# 40% per region) are M3 balance work under decision B1, not this stage. The lead accepted social
-# history at 50.1% of the 2026-12-10 snapshot as version 1.
+# 40% per region) are M3 work (docs/diorama/m0-gate.md, the M3 row), not this stage. The lead accepted
+# social history at 50.1% of the 2026-12-10 snapshot as version 1.
 MAX_DOMAIN_SHARE = 0.55
 
 
