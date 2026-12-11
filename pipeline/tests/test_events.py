@@ -764,7 +764,14 @@ def test_the_dead_human_who_is_a_cliopatria_entity_is_an_entity(fixture_stage):
     out, rep = fixture_stage
     assert "wd:Q32500" not in stage_records(out, "people")
     assert rep["entityWinsOverPeople"] == ["wd:Q32500"]
-    assert any("wd:Q32500" in e["entityIds"] for e in stage_records(out, "events").values())
+    events_ = stage_records(out, "events")
+    assert any("wd:Q32500" in e["entityIds"] for e in events_.values())
+    # No dangling person ID: every link to him is an entity link, with the entity-time rule.
+    assert not any("wd:Q32500" in e["personIds"] for e in events_.values())
+    relationships = json.loads((out / "relationships.json").read_text(encoding="utf-8"))["records"]
+    for r in relationships:
+        if r["toId"] == "wd:Q32500":
+            assert "wd:Q32500" in events_[r["fromId"]]["entityIds"], r
 
 
 def test_b6_holds_in_every_stage_file(fixture_stage, fixture_stores):
