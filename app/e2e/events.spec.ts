@@ -415,10 +415,11 @@ test.describe('event markers (#56 PR 2)', () => {
     await politiesAt(page, 1500);
     await settled(page, { t: 1500 });
     const order = await page.evaluate(() => (window.__map as unknown as MapLike).getLayersOrder());
-    // Halo and dot last; the titles directly under the shown polity names, so the names win collisions.
+    // Halo and dot last, under only the selected event's ring (#57); the titles directly under the shown
+    // polity names, so the names win collisions.
     const shown = (await shownEra(page))!;
     expect(shown).toBe(1500);
-    expect(order.slice(-2)).toEqual([LAYERS.halo, LAYERS.dot]);
+    expect(order.slice(-3)).toEqual([LAYERS.halo, LAYERS.dot, 'selected-item']);
     expect(order[order.indexOf(`polity-label@${shown}`) - 1]).toBe(LAYERS.label);
     await shot(page, info, 'events-crossing-order');
   });
