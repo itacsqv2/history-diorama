@@ -6,7 +6,8 @@
     npm run data:refresh -- --carry-from data/sources.lock.json   # keep that snapshot's files, fetch NOAA only
 
 Steps: download Cliopatria and Natural Earth, fetch Wikidata for every Cliopatria QID, fetch the
-Wikidata events, places and people (`events`, issue #49), fetch the NOAA NCEI earthquakes (`noaa`,
+Wikidata events, places and people (`events`, issue #49), ask which records of the previous lock's
+snapshot Wikidata merged (`redirect_source`, issue #69), fetch the NOAA NCEI earthquakes (`noaa`,
 issue #52), write the attribution notice, pack
 `data/cache/refresh-<date>/diorama-raw-<date>.tar.zst`, then write `data/sources.lock.json` last, so a
 failed step leaves the old lock unchanged. With `--publish` the lock is written only after the uploaded
@@ -15,8 +16,9 @@ asset downloads back with the same sha256.
 With `--carry-from <lock>` (issue #52, decision 6) the refresh takes the Cliopatria, Natural Earth and
 Wikidata files from that lock's archive instead: the archive is downloaded (or reused from `--cache`)
 and checked by its sha256, each member is checked against the lock as it is extracted, and the three
-lock entries are kept as they are, with their own `retrieved` dates. Only NOAA is fetched. The new
-snapshot must have another date than the carried one, so the two never share a release tag.
+lock entries are kept as they are, with their own `retrieved` dates. Only NOAA is fetched: the redirect
+source does not run, so no API request is made, and the carried redirect replies are kept as they are.
+The new snapshot must have another date than the carried one, so the two never share a release tag.
 
 Caps (issues #49, #52): 6,000 query-service requests, 15,000 API requests, 100 NOAA requests and a
 1.9 GB archive. Reaching one stops the refresh before the lock is written. Request counts survive
@@ -34,8 +36,9 @@ from urllib.parse import urlencode
 
 from pipeline import atomic, canonical
 
-from . import archive, events, noaa, regions, snapshot, wikidata
+from . import archive, events, noaa, redirect_source, regions, snapshot, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
+from .wikidata import cliopatria_qids
 from .sources import (
     CARRIED_SOURCES, CLIOPATRIA_FILE, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
     NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, REPO,
@@ -49,16 +52,6 @@ CACHE = ROOT / "data" / "cache"
 SPARQL_CAP = 6_000
 API_CAP = 15_000
 ARCHIVE_CAP = 1_900_000_000
-
-
-def cliopatria_qids(collection: dict) -> list[str]:
-    """Every QID in the `Wikidata` column, in numeric order."""
-    found = set()
-    for f in collection["features"]:
-        value = f["properties"].get("Wikidata")
-        if isinstance(value, str):
-            found.update(wikidata.QID.findall(value))
-    return wikidata.sorted_qids(found)
 
 
 def file_entry(raw: Path, rel: str, url: str | None = None) -> dict:
@@ -212,8 +205,10 @@ def carry(raw: Path, carried: dict, cache: Path, log=print, *, state: dict | Non
 
 def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient, log=print, *,
               state: dict | None = None, save=lambda state: None, resume: bool = False,
-              snapshot_date: str | None = None, noaa_client: PoliteClient | None = None) -> list[dict]:
-    """Downloads every source into `raw` and returns the lock entries."""
+              snapshot_date: str | None = None, noaa_client: PoliteClient | None = None,
+              previous_lock: Path | None = None, cache: Path = CACHE) -> list[dict]:
+    """Downloads every source into `raw` and returns the lock entries. `previous_lock` is the lock this
+    refresh replaces: the redirect source asks which of its records Wikidata merged (#69)."""
     state = {} if state is None else state
     log(f"Cliopatria {CLIOPATRIA_URL}")
     download_once(CLIOPATRIA_URL, raw / CLIOPATRIA_FILE, resume)
@@ -234,6 +229,9 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
     save(state)
     log(f"Wikidata events: {json.dumps(state['summary'], sort_keys=True)}")
     wd += [file_entry(raw, rel) for rel in event_files]
+    # No `url`: the asked QIDs stay out of the committed lock (#69).
+    wd += [file_entry(raw, rel) for rel in redirect_source.fetch(raw, previous_lock, cache, client, log, state=state,
+                                                                 save=save, resume=resume)]
 
     wikidata_entry = source_entry("src:wikidata", retrieved, wd,
                                   version=f"query service and wbgetentities snapshot {snapshot_id}")
@@ -297,7 +295,8 @@ def main(argv: list[str] | None = None) -> int:
                        fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
-                                snapshot_date=args.date, noaa_client=noaa_client)
+                                snapshot_date=args.date, noaa_client=noaa_client, previous_lock=args.lock,
+                                cache=args.cache)
         check_sources(entries, "refresh")
         notice = notice_text(entries, f"Sources in {names['id']}")
         (raw / NOTICE_FILE).parent.mkdir(parents=True, exist_ok=True)

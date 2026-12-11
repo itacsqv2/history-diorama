@@ -212,7 +212,7 @@ def write_reply(raw: Path, name: str, entities: dict) -> None:
 
 
 def test_without_the_redirect_source_the_map_is_empty(tmp_path):
-    assert redirects.publish(tmp_path / "raw", tmp_path / "out") == 0
+    assert redirects.publish(tmp_path / "raw", tmp_path / "out", set())["redirects"] == 0
     assert json.loads((tmp_path / "out" / redirects.PATH).read_text(encoding="utf-8")) == {
         "kind": "Redirect", "records": [], "schemaVersion": 1}
 
@@ -224,7 +224,7 @@ def test_the_redirect_map_reads_the_redirect_notes_of_the_stored_replies(tmp_pat
     write_reply(raw, "b.json", {"Q30": {"id": "Q20", "redirects": {"from": "Q30", "to": "Q20"}}})
     write_reply(raw, "a.json", {"Q4": {"id": "Q2", "redirects": {"from": "Q4", "to": "Q2"}},
                                 "Q5": {"id": "Q5"}, "Q6": {"id": "Q6", "missing": ""}})
-    assert redirects.publish(raw, tmp_path / "out") == 2
+    assert redirects.publish(raw, tmp_path / "out", {"wd:Q2", "wd:Q20"})["redirects"] == 2
     doc = json.loads((tmp_path / "out" / redirects.PATH).read_text(encoding="utf-8"))
     assert doc["records"] == [{"from": "wd:Q4", "to": "wd:Q2"}, {"from": "wd:Q30", "to": "wd:Q20"}]
     write_reply(raw, "c.json", {"Q7": {"id": "Q7", "redirects": {"from": "Q7"}}})
@@ -250,13 +250,62 @@ def test_a_valid_redirect_map_keeps_each_pair_once_in_source_order():
     assert doc["records"] == [{"from": "wd:Q4", "to": "wd:Q2"}, {"from": "wd:Q30", "to": "wd:Q2"}]
 
 
-def test_the_build_writes_the_empty_redirect_map_and_prints_the_total_against_the_cap(tmp_path, stub_tiles, capsys):
+def pairs(*ps):
+    return [{"from": a, "to": b} for a, b in ps]
+
+
+def test_a_chain_collapses_to_its_last_target():
+    """#69 plan Q4: A -> B plus B -> C becomes A -> C, so no published target is also a source."""
+    records, counts = redirects.resolve(pairs(("wd:Q1", "wd:Q2"), ("wd:Q2", "wd:Q3"), ("wd:Q4", "wd:Q3")), {"wd:Q3"})
+    assert records == pairs(("wd:Q1", "wd:Q3"), ("wd:Q2", "wd:Q3"), ("wd:Q4", "wd:Q3"))
+    assert counts == {"notes": 3, "collapsed": 1, "cycles": 0, "sourceIsRecord": 0, "targetNotRecord": 0}
+    assert redirects.document(records)["records"] == records  # the validators accept the result
+
+
+def test_a_cycle_or_a_self_redirect_is_dropped_and_counted():
+    records, counts = redirects.resolve(
+        pairs(("wd:Q1", "wd:Q2"), ("wd:Q2", "wd:Q1"), ("wd:Q5", "wd:Q5"), ("wd:Q6", "wd:Q1"), ("wd:Q7", "wd:Q8")),
+        {"wd:Q1", "wd:Q2", "wd:Q5", "wd:Q8"})
+    # Q1, Q2 and Q5 loop; Q6 leads into the Q1-Q2 loop.
+    assert records == pairs(("wd:Q7", "wd:Q8"))
+    assert counts["cycles"] == 4 and counts["collapsed"] == 0
+
+
+def test_only_pairs_into_a_record_of_this_build_are_kept():
+    """#69 plan Q3: a target the stage lacks (a barred value among them, decision B6) is dropped, and so is a
+    source that is itself a record. Counts only, never an ID."""
+    records, counts = redirects.resolve(
+        pairs(("wd:Q1", "wd:Q2"), ("wd:Q3", "wd:Q4"), ("wd:Q5", "wd:Q2")), {"wd:Q2", "wd:Q5"})
+    assert records == pairs(("wd:Q1", "wd:Q2"))
+    assert counts == {"notes": 3, "collapsed": 0, "cycles": 0, "sourceIsRecord": 1, "targetNotRecord": 1}
+    line = redirects.report_line({**counts, "redirects": len(records)})
+    assert line == ("redirects.json: 1 redirects from 3 notes; 0 chains collapsed; dropped 0 in cycles, "
+                    "1 whose source is a record, 1 whose target is not")
+
+
+def test_a_merged_id_with_two_targets_fails_with_a_count():
+    with pytest.raises(redirects.RedirectError, match=r"^redirects.json: 1 merged IDs have two targets$"):
+        redirects.resolve(pairs(("wd:Q1", "wd:Q2"), ("wd:Q1", "wd:Q3")), {"wd:Q2", "wd:Q3"})
+
+
+# The recorded reply (#69, Q7): real merged QIDs whose targets are a fixture polity and the AC-23 event.
+FIXTURE_REDIRECTS = [{"from": "wd:Q19701754", "to": "wd:Q12560"},  # Ottoman Empire, a Cliopatria entity
+                     {"from": "wd:Q25487388", "to": "wd:Q273348"}]  # Italian Wars, AC-23
+
+
+def test_the_build_publishes_the_recorded_redirects_and_prints_the_total_against_the_cap(tmp_path, stub_tiles, capsys):
     written = build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data", tmp_path / "stage")
     assert Path(redirects.PATH) in written and Path(places.PATH) in written
-    assert json.loads((tmp_path / "data" / redirects.PATH).read_text(encoding="utf-8"))["records"] == []
-    line = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("public/data: "))
+    assert json.loads((tmp_path / "data" / redirects.PATH).read_text(encoding="utf-8"))["records"] == FIXTURE_REDIRECTS
+    out = capsys.readouterr().out.splitlines()
+    assert ("redirects.json: 2 redirects from 2 notes; 0 chains collapsed; dropped 0 in cycles, 0 whose source is a "
+            "record, 0 whose target is not") in out
+    line = next(l for l in out if l.startswith("public/data: "))
     assert "against the 80,000,000 B cap; places.pmtiles 0 B of its 1,500,000 B reserve" in line
-    assert line.endswith("redirects.json 51 B with 0 redirects")
+    assert line.endswith(f"redirects.json {(tmp_path / 'data' / redirects.PATH).stat().st_size} B with 2 redirects")
+    # Both targets are records of the build: the polity's entity and the event in the stage.
+    staged = {r["id"].partition("#")[0] for r in publish.read_records(tmp_path / "stage" / "events.json")}
+    assert "wd:Q273348" in staged and "wd:Q12560" in set(stage.cliopatria(FIXTURES)[1])
 
 
 def test_the_publish_report_prints_the_places_archive(fixture_published):

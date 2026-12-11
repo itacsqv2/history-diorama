@@ -9,7 +9,7 @@ import tarfile
 
 import pytest
 
-from pipeline.fetch import events, noaa, refresh
+from pipeline.fetch import events, noaa, redirect_source, refresh
 from pipeline.fetch.http import FetchError, RequestCap
 from pipeline.fetch.sources import (
     FIXTURES, NATURAL_EARTH_LAYERS, NATURAL_EARTH_LOOKUP_LAYERS, read_fixtures_lock, read_lock,
@@ -78,8 +78,13 @@ EVENT_FILES = ["wikidata/events/items-0001.jsonl", "wikidata/events/entities-000
 
 @pytest.fixture
 def offline_sources(monkeypatch):
-    """Downloads write a small real file; the polity labels and the event stages write their files."""
-    calls = {"events": 0, "clients": [], "found": []}
+    """Downloads write a small real file; the polity labels and the event stages write their files. The
+    redirect source (#69, `test_redirect_source.py`) is replaced and records the lock it was given."""
+    calls = {"events": 0, "clients": [], "found": [], "previous": []}
+
+    def fake_redirects(raw, previous_lock, cache, client, log, **kw):
+        calls["previous"].append(previous_lock)
+        return []
 
     def fake_download(url, dest, *a, **k):
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -118,11 +123,13 @@ def offline_sources(monkeypatch):
     monkeypatch.setattr(refresh, "fetch_polity_labels", fake_polity)
     monkeypatch.setattr(events, "fetch_events", fake_events)
     monkeypatch.setattr(noaa, "fetch", fake_noaa)
+    monkeypatch.setattr(redirect_source, "fetch", fake_redirects)
     return calls
 
 
 def test_events_locked_under_src_wikidata(tmp_path, old_lock, offline_sources, capsys):
     assert run(tmp_path, old_lock) == 0
+    assert offline_sources["previous"] == [old_lock]  # the lock this refresh replaces, read before it is written
     lock = read_lock(old_lock)
     by_id = {e["id"]: [f["path"] for f in e["files"]] for e in lock["sources"]}
     assert set(EVENT_FILES) <= set(by_id["src:wikidata"])

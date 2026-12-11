@@ -35,6 +35,16 @@ def sorted_qids(qids) -> list[str]:
     return sorted(unique, key=qid_key)
 
 
+def cliopatria_qids(collection: dict) -> list[str]:
+    """Every QID in the `Wikidata` column of a Cliopatria collection, in numeric order."""
+    found = set()
+    for f in collection["features"]:
+        value = f["properties"].get("Wikidata")
+        if isinstance(value, str):
+            found.update(QID.findall(value))
+    return sorted_qids(found)
+
+
 def batches(qids, size: int = BATCH) -> list[list[str]]:
     ordered = sorted_qids(qids)
     return [ordered[i:i + size] for i in range(0, len(ordered), size)]
@@ -47,15 +57,15 @@ def entity_params(ids: list[str], props: str = "labels|sitelinks") -> dict:
     }
 
 
-def fetch_entities(qids, client: PoliteClient) -> list[tuple[list[str], bytes, dict]]:
-    """One `(ids, raw body, parsed)` per batch. Fails if a requested QID is absent from its response.
+def fetch_entities(qids, client: PoliteClient, props: str = "labels|sitelinks") -> list[tuple[list[str], bytes, dict]]:
+    """One `(ids, raw body, parsed)` per batch, asking for `props`. Fails if a requested QID is absent from its response.
 
     A QID Wikidata does not know comes back as `{"id": ..., "missing": true}`: kept, not an error.
     A merged QID comes back under its own key with the target's data and a `redirects` note.
     """
     out = []
     for ids in batches(qids):
-        body, data = client.get_json(API, entity_params(ids))
+        body, data = client.get_json(API, entity_params(ids, props))
         entities = data.get("entities")
         if not isinstance(entities, dict):
             raise FetchError(f"wbgetentities answered without entities for {ids[0]}..{ids[-1]}")

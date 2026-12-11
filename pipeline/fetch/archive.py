@@ -45,12 +45,13 @@ def safe_member_path(name: str) -> PurePosixPath:
     return p
 
 
-def extract(archive: Path, expected: dict[str, dict], dest: Path) -> None:
+def extract(archive: Path, expected: dict[str, dict], dest: Path, *, only: bool = False) -> None:
     """Extracts `archive` into a fresh `dest`, checking each member against `expected[path]`.
 
     `expected` maps a relative path to `{"sha256", "bytes"}`. Any other member, a link, a directory,
     an unsafe path, a duplicate, a size or checksum mismatch, or a missing file fails the extraction
-    and leaves `dest` untouched.
+    and leaves `dest` untouched. With `only`, a member `expected` does not name is skipped instead of
+    failing, so a caller can take a few locked members out of a whole snapshot (#69's redirect source).
     """
     tmp = dest.with_name(dest.name + ".part")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -59,6 +60,8 @@ def extract(archive: Path, expected: dict[str, dict], dest: Path) -> None:
         with tarfile.open(archive, "r:zst") as tar:
             for member in tar:
                 rel = safe_member_path(member.name)
+                if only and member.name not in expected:
+                    continue
                 if not member.isreg():
                     raise ArchiveError(f"member {member.name!r} is not a regular file")
                 if member.name not in expected:
