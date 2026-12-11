@@ -1,4 +1,4 @@
-"""Cliopatria entities and the place-to-entity join for the detail shards (issue #53, PR 2).
+"""Cliopatria entity records for the detail shards (issue #53, PR 2).
 
 **Entity records** (`HistoricalEntity`, design 3.3). Every Cliopatria entity is published (decision 5).
 One record per entity ID, as `era.read_rows` makes it (`wd:<QID>`, or `cliopatria:<Name>` for a row
@@ -15,15 +15,11 @@ without a QID), built from all of the entity's rows:
   per naming row; an entity never lists itself.
 - `sources`: Cliopatria, located by the chosen name, and Wikidata when the record has an Italian label.
 
-**Place-to-entity join** (decision 3). A place is `located-at` each entity one of whose rows covers its
-point, with one relationship per contiguous period: the rows' half-open validities `[f, t)` are merged
-where they touch or overlap, and each merged period becomes the relationship's `interval`.
+Places get no `located-at` relationship to the entities that contain them: the lead left that join to
+the place view (#58), which computes it in the app from the polity tiles (2026-12-11).
 """
 
 from dataclasses import dataclass
-
-import numpy as np
-import shapely
 
 from pipeline.events.records import id_key
 from pipeline.polities import era
@@ -84,33 +80,3 @@ def records(rows: list[Row], italian: dict[str, str]) -> Entities:
             "sources": sources,
         })
     return Entities(sorted(out, key=lambda r: id_key(r["id"])), unresolved)
-
-
-def periods(validities: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Half-open `[f, t)` validities merged where they touch or overlap, in order."""
-    out: list[list[int]] = []
-    for f, t in sorted(validities):
-        if out and f <= out[-1][1]:
-            out[-1][1] = max(out[-1][1], t)
-        else:
-            out.append([f, t])
-    return [(f, t) for f, t in out]
-
-
-def containment(places: list[dict], rows: list[Row]) -> list[dict]:
-    """The `located-at` relationships from each place to the entities whose rows cover its point, one per
-    contiguous period, sorted by place, entity and start."""
-    if not places or not rows:
-        return []
-    tree = shapely.STRtree(np.array([r.geometry for r in rows], dtype=object))
-    points = shapely.points(np.array([p["point"]["coordinates"] for p in places], dtype=float))
-    place_idx, row_idx = tree.query(points, predicate="intersects")
-    hits: dict[tuple[str, str], list[tuple[int, int]]] = {}
-    for i, j in zip(place_idx.tolist(), row_idx.tolist()):
-        row = rows[j]
-        hits.setdefault((places[i]["id"], row.entity), []).append((row.f, row.t))
-    out = []
-    for place, entity in sorted(hits, key=lambda k: (id_key(k[0]), id_key(k[1]))):
-        for f, t in periods(hits[(place, entity)]):
-            out.append({"fromId": place, "toId": entity, "type": "located-at", "interval": {"start": f, "end": t}})
-    return out

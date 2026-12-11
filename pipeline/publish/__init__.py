@@ -11,13 +11,13 @@ build's temporary output folder:
 | `events/density.json` | `DensityHistogram` (`histogram`) |
 | `details/<00..ff>.json` | `DetailShard` (`shards`, `entities`) |
 
-The events cap counts `events/**` and `details/**`. When the files of every staged event are over it,
+The events cap counts `events/**` and `details/**`; `build.py` computes it from the room the total cap
+leaves (`budget.events_cap`). When the files of every staged event are over it,
 every detail description is first cut to `it`, `en` and `mul` (decision 1); only then are events dropped.
 The search for K, the number of events to drop, assumes that the published size shrinks as K grows:
 a larger K drops a superset of events, but chunk boundaries move with it, so this is an assumption,
 not a proof. `run` therefore also builds K − 1 and reports whether it fits (`kMinusOneFits`); on a
-correct search it never does. The report also gives what the place-to-entity relationships of decision
-3 add to `details/**` (`located.bytes`).
+correct search it never does.
 
 `build.py` then runs `guard` on the whole temporary folder: the B6 byte scan, the event and detail file
 checks and the B6 allowlist, then the total cap. Only then does the folder replace the previous output.
@@ -56,8 +56,7 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     floor = protected - select.protected_ids(kept)  # floor items that are not AC items
     enc = chunks.Encoded(kept)
     ents = entities.records(list(rows), italian or {})
-    located = entities.containment(places, list(rows))
-    details = shards.Details(kept, places, people, ents.records, read_optional(stage / "relationships.json"), located)
+    details = shards.Details(kept, places, people, ents.records, read_optional(stage / "relationships.json"))
 
     def publishable(dropped: set[str], trim: bool) -> tuple[chunks.Chunks, dict[str, bytes]]:
         result = chunks.build([e for e in kept if e["id"] not in dropped], protected, enc)
@@ -89,14 +88,11 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
                               k, k_minus_one_fits, before, budget.events_bytes(files), result)
     pub_places, pub_people, _ = details.published(result.ids)
     details_bytes = sum(len(d) for p, d in files.items() if p.startswith(shards.FOLDER + "/"))
-    without_located = sum(len(d) for d in details.files(result.ids, result.members, trim, with_located=False).values())
-    published_ids = {p["id"] for p in pub_places} | {e["id"] for e in ents.records}
     rep.update({
         "descriptionsTrimmed": trim,
         "chunkBytes": rep["eventsBytes"] - details_bytes,
         "detailsBytes": details_bytes,
-        "located": {"relationships": sum(r["fromId"] in published_ids and r["toId"] in published_ids for r in located),
-                    "bytes": details_bytes - without_located},
+        "eventsCap": events_cap,
         "published": {"events": len(published), "places": len(pub_places), "people": len(pub_people),
                       "entities": len(ents.records)},
         "unresolvedEntityNames": ents.unresolved,

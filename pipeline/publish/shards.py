@@ -6,10 +6,11 @@ one of those events; every person a published event lists in `personIds`; and ev
 **One detail per published record**, in the shard named by `shard_key(id)`. All 256 files are written; a
 shard with no detail holds `records: []`. A detail holds:
 
-- `record`: the full record. An event keeps its `description`, which the chunks omit (decision 1). A
-  place lists only its published events in `eventIds`. Nothing else changes.
-- `relationships`: every relationship from or to the record whose two ends are both published: the
-  stage's relationships and the place-to-entity `located-at` relationships of `entities.containment`.
+- `record`: the full record. An event keeps its `description`, which the chunks omit (decision 1), and
+  lists only published records in `relatedIds`. A place lists only its published events in `eventIds`.
+  Nothing else changes.
+- `relationships`: every relationship of the stage from or to the record whose two ends are both
+  published. Places get none to the entities that contain them: the place view (#58) computes that.
 - `relatedEvents`: an event's `relatedIds`, a place's `eventIds`, or the events that list a person in
   `personIds` or an entity in `entityIds`. Only published events, each once, in ID order, with the
   keys of the chunks that hold it, sorted.
@@ -17,7 +18,7 @@ shard with no detail holds `records: []`. A detail holds:
 **Description trim** (decision 1). With `trim`, every event description keeps only `it`, `en` and `mul`
 when present; a description left empty is not written. Text is never cut short.
 
-Records in a shard are in `id_key` order and relationships in from, to, type and start order. The detail
+Records in a shard are in `id_key` order and relationships in from, to and type order. The detail
 text is assembled from canonical pieces, so it equals `canonical.dumps` of the same detail (a test checks
 this), and each record is encoded once per publish.
 """
@@ -47,29 +48,34 @@ def trimmed(event: dict) -> dict:
 
 
 def relationship_order(r: dict) -> tuple:
-    return (id_key(r["fromId"]), id_key(r["toId"]), r["type"], r.get("interval", {}).get("start", float("-inf")))
+    return (id_key(r["fromId"]), id_key(r["toId"]), r["type"])
 
 
 class Details:
     """The inputs of the detail shards, encoded once; `files` builds the shards for one published set."""
 
     def __init__(self, events: list[dict], places: list[dict], people: list[dict], entities: list[dict],
-                 relationships: list[dict], located: list[dict]):
+                 relationships: list[dict]):
         self.events = {e["id"]: e for e in events}
         self.places = places
         self.people = {p["id"]: p for p in people}
         self.entities = entities
         self.relationships = sorted(relationships, key=relationship_order)
-        self.located = sorted(located, key=relationship_order)
         self.entity_ids = {e["id"] for e in entities}
-        self._event_text: dict[tuple[str, bool], str] = {}
+        self._event_text: dict[tuple, str] = {}
         self._static = {e["id"]: canonical.dumps(e) for e in entities}
 
-    def event_text(self, event_id: str, trim: bool) -> str:
-        key = (event_id, trim)
+    def event_text(self, event_id: str, trim: bool, ids: set[str]) -> str:
+        """The event's canonical record, its description trimmed with `trim` and its `relatedIds` cut to the
+        published `ids`. Cached per kept `relatedIds`, so most events are encoded once."""
+        e = self.events[event_id]
+        related = tuple(i for i in e["relatedIds"] if i in ids)
+        key = (event_id, trim, related)
         if key not in self._event_text:
-            e = self.events[event_id]
-            self._event_text[key] = canonical.dumps(trimmed(e) if trim else e)
+            record = trimmed(e) if trim else e
+            if len(related) != len(e["relatedIds"]):
+                record = {**record, "relatedIds": list(related)}
+            self._event_text[key] = canonical.dumps(record)
         return self._event_text[key]
 
     def published(self, event_ids: set[str]) -> tuple[list[dict], list[str], set[str]]:
@@ -83,18 +89,16 @@ class Details:
         ids = set(event_ids) | {p["id"] for p in places} | set(people) | self.entity_ids
         return places, people, ids
 
-    def files(self, event_ids: set[str], members: dict[str, list[str]], trim: bool = False,
-              with_located: bool = True) -> dict[str, bytes]:
+    def files(self, event_ids: set[str], members: dict[str, list[str]], trim: bool = False) -> dict[str, bytes]:
         """`{details/<key>.json: bytes}` for all 256 shards, given the published events and the chunk
-        membership `{chunk key: IDs}`. `with_located=False` leaves out the place-to-entity relationships,
-        to measure what they add."""
+        membership `{chunk key: IDs}`."""
         chunks_of: dict[str, list[str]] = {}
         for key in sorted(members):
             for i in members[key]:
                 chunks_of.setdefault(i, []).append(key)
         places, people, ids = self.published(event_ids)
         rels: dict[str, list[dict]] = {}
-        for r in self.relationships + (self.located if with_located else []):
+        for r in self.relationships:
             if r["fromId"] in ids and r["toId"] in ids:
                 rels.setdefault(r["fromId"], []).append(r)
                 if r["toId"] != r["fromId"]:
@@ -116,7 +120,7 @@ class Details:
             details.append((record_id, text))
 
         for e in event_ids:
-            add(e, "event", self.event_text(e, trim), related(self.events[e]["relatedIds"]))
+            add(e, "event", self.event_text(e, trim, ids), related(self.events[e]["relatedIds"]))
         for p in places:
             add(p["id"], "place", canonical.dumps(p), related(p["eventIds"]))
         for i in people:
