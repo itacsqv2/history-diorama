@@ -67,6 +67,14 @@ def test_min_zoom_is_the_rounded_inverse_of_the_score(value, zoom):
     assert relevance.min_zoom(value) == zoom
 
 
+def test_the_report_quartiles_use_the_inclusive_method():
+    """Decision 8: `statistics.quantiles(n=4, method="inclusive")`. The exclusive method would give
+    q1 0.125 and q3 0.7 on the same scores."""
+    assert report.score_spread([0.8, 0.1, 0.4, 0.2]) == {"min": 0.1, "q1": 0.175, "median": 0.3, "q3": 0.5,
+                                                         "max": 0.8}
+    assert report.score_spread([0.3]) == dict.fromkeys(("min", "q1", "median", "q3", "max"), 0.3)
+
+
 # Raw signals.
 
 def test_the_non_wikipedia_sites_are_one_named_list():
@@ -116,6 +124,27 @@ def test_area_is_converted_to_square_kilometres_and_an_unknown_unit_is_counted()
     assert relevance.quantities(rows, stats) == {"P2046": 5.0}
     assert relevance.quantities([quantity("P2046", "1", "Q232291")], stats) == {"P2046": 2.589988110336}
     assert stats.unknown_area_units == {"Q900000009": 1}
+
+
+def test_square_kilometres_are_taken_as_they_are():
+    stats = relevance.Stats()
+    assert relevance.quantities([quantity("P2046", "12.5", "Q712226")], stats) == {"P2046": 12.5}
+    rows = [quantity("P2046", "3", "Q712226"), quantity("P2046", "250", "Q35852")]
+    assert relevance.quantities(rows, stats) == {"P2046": 3.0}
+    assert not stats.unknown_area_units
+
+
+# The P2046 units the 2026-12-10 snapshot uses outside the table. The snapshot holds no entity record for
+# any of them, so none is verified as an area unit; each stays ignored and counted.
+UNVERIFIED_UNITS = ("Q81292", "Q21074767", "Q216795", "Q857027", "Q11573", "Q199", "Q185078", "Q1063786",
+                    "Q11570", "Q1399890", "Q268847", "Q9933")
+
+
+def test_the_unverified_snapshot_units_stay_ignored_and_counted():
+    stats = relevance.Stats()
+    rows = [quantity("P2046", "7", unit) for unit in UNVERIFIED_UNITS]
+    assert relevance.quantities(rows, stats) == {}
+    assert stats.unknown_area_units == dict.fromkeys(UNVERIFIED_UNITS, 1)
 
 
 def test_cross_region_reach_counts_target_regions_other_than_its_own(lookup):
@@ -267,3 +296,18 @@ def test_the_report_per_region_and_century(fixture_stage):
     lines = report.summary_lines(rep)
     assert any(line.startswith("  regions: europe") for line in lines)
     assert sum(line.startswith("    ") for line in lines) == len(groups)
+
+
+@pytest.mark.parametrize("region_, century_, events_, with_it, italian_share, without_it", [
+    ("southeast-asia", 1600, 4, 3, 0.75, ["wd:Q103872#P571"]),
+    ("southeast-asia", 1900, 4, 3, 0.75, ["wd:Q875070#P571"]),
+    ("northern-america", 1100, 1, 0, 0.0, ["wd:Q4187393"]),
+])
+def test_the_fixture_report_gives_the_exact_italian_share_per_region_and_century(
+        fixture_stage, region_, century_, events_, with_it, italian_share, without_it):
+    events, rep = fixture_stage
+    (group,) = [g for g in rep["relevance"]["byRegionCentury"]
+                if (g["region"], g["century"]) == (region_, century_)]
+    assert (group["events"], group["withIt"], group["italianShare"]) == (events_, with_it, italian_share)
+    members = [e for e in events if (e["region"], relevance.century(e)) == (region_, century_)]
+    assert sorted(e["id"] for e in members if "it" not in e["title"]) == without_it
