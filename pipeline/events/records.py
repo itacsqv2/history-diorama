@@ -19,7 +19,9 @@ The stage takes each item stage 2 kept, classifies it (stage 3) and decides whic
 2. `inverted-interval`, one entry per event ID, the same way: a P580 event whose P582 end bucket ends
    at or before the start of its P580 bucket (the 2026-12-10 snapshot's `wd:Q714820` has P580 2005 and
    P582 1877). The lead's rule: drop the event and count it; list its ID only when the item is not a
-   human (P31 Q5), otherwise count it only.
+   human (P31 Q5), otherwise count it only. The items stage excludes P31 Q5 (`sparql.EXCLUDED_CLASSES`;
+   0 such items on 2026-12-10), so this check is defensive. If humans ever enter the items store, every
+   other list of item IDs (the other drop reasons, `entityWins`, `alternatives`) needs the same rule.
 3. `no-domain`, the item: no domain rule matches its classes. Its P31 classes are counted for the report.
 4. `no-title`, the item: its label cut leaves no title.
 

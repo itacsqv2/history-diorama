@@ -774,6 +774,40 @@ def test_an_inverted_interval_drops_the_event_and_lists_it_unless_the_item_is_a_
     assert "Q900000013" not in json.dumps(rep)
 
 
+def test_an_empty_interval_is_dropped_as_inverted():
+    """The boundary: P580 1500 and P582 1499 at year precision give `[1500, 1500)`, which is dropped as
+    `inverted-interval` instead of failing the schema's interval order."""
+    a = assemble(unit_stores({"Q900000013": BATTLE_CLASS},
+                             {"Q900000013": [end_time("Q900000013", "1499-01-01T00:00:00Z")]}))
+    assert {"id": "wd:Q900000013", "reason": "inverted-interval"} in a.dropped
+    assert "wd:Q900000013" not in ids_of(a.events)
+    a = assemble(unit_stores({"Q900000013": BATTLE_CLASS},
+                             {"Q900000013": [end_time("Q900000013", "1500-01-01T00:00:00Z")]}))
+    assert next(e for e in a.events if e["id"] == "wd:Q900000013")["interval"] == {"start": 1500, "end": 1501}
+
+
+def test_is_snapshot_reads_the_event_manifest(tmp_path):
+    assert not stage.is_snapshot(tmp_path) and not stage.is_snapshot(FIXTURES)
+    (tmp_path / events.MANIFEST_FILE).parent.mkdir(parents=True)
+    (tmp_path / events.MANIFEST_FILE).write_text("{}", encoding="utf-8")
+    assert stage.is_snapshot(tmp_path)
+
+
+def test_the_tripwire_stops_a_snapshot_run_and_keeps_the_previous_output(tmp_path, monkeypatch):
+    """On a snapshot a domain above the tripwire fails the run before anything is written. The fixtures
+    stand in for a snapshot here: social history is 64.8% of their events."""
+    out = tmp_path / "wikidata"
+    out.mkdir()
+    (out / "events.json").write_text("previous", encoding="utf-8")
+    monkeypatch.setattr(stage, "is_snapshot", lambda raw: True)
+    monkeypatch.setattr(stage, "read_stores", lambda raw: read.read_fixtures(raw))
+    monkeypatch.setattr(stage, "MAX_DOMAIN_SHARE", 0.5)
+    with pytest.raises(stage.StageError, match="social-history 64.8%"):
+        stage.run(FIXTURES, out)
+    assert (out / "events.json").read_text(encoding="utf-8") == "previous"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["wikidata"]
+
+
 def test_the_domain_tripwire_fails_a_snapshot_above_55_percent_only():
     stage.check_domain_shares({"domains": {"social-history": {"events": 55, "share": 0.55}}})
     with pytest.raises(stage.StageError, match="social-history 55.1%"):
