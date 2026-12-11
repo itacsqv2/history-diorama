@@ -160,6 +160,8 @@ Evidence (issue #5), fetched on 2026-12-09 and committed raw in `fixtures/raw/ca
 
 **Matching.** Cross-source matching of two day-precision dates tolerates that year's Julian–Gregorian gap plus 1 day (10 days in 1582, 11 from 1700, 12 from 1800, 13 from 1900). It uses the year's largest gap, which is one day conservative in January and February of century years such as 1700. Meiō matches: 9 days apart, tolerance 10. When a NOAA event matches a Wikidata event, the Wikidata date wins and NOAA stays a supporting source.
 
+**NOAA events (issue #52, `pipeline/events/noaa.py`).** A NOAA row keeps its date as given (`from_noaa`). A day gives day precision, a month alone month precision, and a year alone the 1-year interval `[Y, Y+1)`. `hour` is not read. A year of 0 or less is dropped as `noaa-bce-unverified` and counted, until NOAA's year-0 convention is checked. A row is also dropped, never repaired, when it has `publish: false`, no year, a day without a month, an impossible date, a missing or out-of-range coordinate (nothing is geocoded from `locationName`), or an empty `locationName`.
+
 ### 3.3 Data model and identifiers
 
 These entities are TypeScript types and JSON Schemas in `packages/schema`. The pipeline validates every record against them, and the app imports the same types.
@@ -311,6 +313,8 @@ Build stages:
 1. **Normalize** to the schema, with the time rules of 3.2.
 2. **Validate**: schema, coordinates in range, intervals ordered, licence present, URLs `https:` only, finite numbers only (Python's `json` reads `NaN` and `Infinity`; publishing writes JSON with `allow_nan=False`). Text is stored raw, with Unicode normalized and control and bidirectional override characters removed. It is never HTML-escaped at build time.
 3. **Deduplicate** by ID, then across sources: titles similar, places within 5 km, dates within the calendar tolerance of 3.2, or within one precision bucket.
+   - **NOAA against Wikidata (issue #52, `pipeline/events/dedupe.py`, lead's decisions 1 to 3).** NOAA rows have no title, only `locationName`, so a class gate replaces title similarity. Candidates are Wikidata events whose item is an earthquake (`Q7944`) through P31 or a P279 ancestor up to depth 4, with a Point and a date other than P571. Two day-precision dates match within the calendar tolerance. Otherwise both take the bucket of the coarser precision, and the buckets must be the same or adjacent. The distance window is 5 km plus the worst-case 0.1 degree rounding of both points, 0.1° × 111.32 km × √(1 + cos²φ), so at most 20.7 km. The plain 5 km window fails AC-26: Wikidata puts Meiō (`Q4549898`) at 138.0 E 34.0 N and NOAA row 7383 at 138.1 E 34.0 N, 9.2 km apart, while the bound there is 19.5 km. Pairs are one to one and mutual best, ranked by day gap, distance, then ID. When a record's two best candidates tie on day gap and distance, nothing merges and the report lists it as `ambiguous`. A merged record keeps `wd:<QID>` with Wikidata's title, date and point, adds the NOAA source, and becomes `cross-checked`. Its `noaa-eq:<id>` is never shipped, so no published link can point at it. An unmatched NOAA row ships as `noaa-eq:<id>`, `unreviewed`. Two NOAA rows never merge: the report lists possible double listings, same date by the rule above and within 100 km. It also lists near misses: a NOAA row that passes the class gate and the date test against a Wikidata earthquake but lies beyond the bound, up to 500 km. That list flags NOAA 653 (Nankaido), which lies 265 km from Meiō's Wikidata point and ships on its own.
+   - **Accepted double ship.** A Wikidata item about an earthquake that is not typed as one (P31 neither `Q7944` nor a subclass within depth 4) is never a candidate. It ships next to the NOAA event for the same quake. This is accepted because a merge without the class would rest on date and place alone, which can join two different quakes. The report's near-miss and double-listing lists stay the place where a person reviews such cases; nothing is merged silently. In the 1400 to 1600 fixtures, all three Wikidata earthquakes merge: Meiō with 7383, Shaanxi 1556 (`Q191293`) with 732 (10 days, 0 km) and Constantinople 1509 (`Q1188930`) with 670 (4 days, 0 km).
 4. **Classify** domain by deterministic rules on Wikidata classes. Unknown classes are reported, not guessed. An LLM may propose rules offline; a person accepts them, and the rule file is versioned.
 5. **Score and balance** (3.7).
 6. **Colour** polities (3.6).
@@ -494,6 +498,8 @@ The product replaces all four with the rules below.
 | Physical impact, log-scaled within its domain | 30% | NOAA deaths and magnitude; Wikidata P1120 deaths, P1082 population, P2046 area; HYDE population (M4) |
 | Cross-region reach: number of distinct macro-regions among the item's linked participants, places and successors | 15% | Wikidata P710, P276, P17, P1366 |
 | Evidence quality: precision and number of sources | 10% | Pipeline |
+
+**NOAA signals (issue #52).** An event with a NOAA source, on its own or merged, gains 1 curated inclusion for NOAA's significant-event status. Its deaths (`deathsTotal`, else `deaths`, log-scaled) and its magnitude (`eqMagnitude`) are two more physical-impact quantities, each ranked within domain and century like the Wikidata properties; a missing value is absent, never zero. The NOAA source counts toward evidence quality. A `noaa-eq:<id>` event has no sitelinks and no link targets, so language breadth and cross-region reach are absent for it. Magnitude and deaths feed only the score: `HistoricalEvent` has no field for them.
 
 Because sparse Wikidata coverage of non-Western items lowers their raw signals, the report prints the score distribution per macro-region for every century. Balance is enforced at display time, below, not by the score.
 
@@ -809,3 +815,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.21
 
 - NOAA NCEI earthquake snapshot (#52, PR A): the HazEL fetch, its consistency check, restart and caps, and `--carry-from` (3.5); NOAA's attribution, citation date and licence link (3.4); the NOAA rows in the fixtures, and the fixture cap raised to 8,500,000 bytes, one limit shared with #61 (3.5).
+
+### Revision 3.22
+
+- NOAA NCEI earthquake events (#52, PR B): NOAA rows become `noaa-eq:<id>` events with their dates kept as given and the drop reasons (3.2). Stage 3 matches them to Wikidata earthquakes with a class gate instead of title similarity, a distance window widened to 5 km plus the 0.1 degree rounding of both points (19.5 km at Meiō, at most 20.7 km), mutual-best pairing, and report lists for ambiguous cases, NOAA double listings and near misses. A quake that Wikidata does not type as an earthquake ships twice, by decision (3.5). NOAA status, deaths and magnitude feed relevance (3.7).
