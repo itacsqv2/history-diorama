@@ -795,14 +795,14 @@ def test_is_snapshot_reads_the_event_manifest(tmp_path):
 
 def test_the_tripwire_stops_a_snapshot_run_and_keeps_the_previous_output(tmp_path, monkeypatch):
     """On a snapshot a domain above the tripwire fails the run before anything is written. The fixtures
-    stand in for a snapshot here: social history is 64.8% of their events."""
+    stand in for a snapshot here: social history is 59.4% of their events with the NOAA rows (#52)."""
     out = tmp_path / "wikidata"
     out.mkdir()
     (out / "events.json").write_text("previous", encoding="utf-8")
     monkeypatch.setattr(stage, "is_snapshot", lambda raw: True)
     monkeypatch.setattr(stage, "read_stores", lambda raw: read.read_fixtures(raw))
     monkeypatch.setattr(stage, "MAX_DOMAIN_SHARE", 0.5)
-    with pytest.raises(stage.StageError, match="social-history 64.8%"):
+    with pytest.raises(stage.StageError, match="social-history 59.4%"):
         stage.run(FIXTURES, out)
     assert (out / "events.json").read_text(encoding="utf-8") == "previous"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["wikidata"]
@@ -868,10 +868,13 @@ def test_ac32_and_ac25_titles_in_the_stage(fixture_stage):
 
 
 def test_every_stage_text_is_the_entitys_own_text(fixture_stage, fixture_stores):
-    """AC-32: every title, description and name equals the entity's label or description in that language."""
+    """AC-32: every title, description and name equals the entity's label or description in that language.
+    NOAA events have no entity; `test_noaa.py` checks their titles against the rows."""
     out, _ = fixture_stage
     for name, fields in (("events", ("title", "description")), ("places", ("names",)), ("people", ("names",))):
         for rid, r in stage_records(out, name).items():
+            if not rid.startswith("wd:"):
+                continue
             e = fixture_stores.entities[sparql.qid(E + rid.removeprefix("wd:").split("#")[0])]
             for f in fields:
                 source = "descriptions" if f == "description" else "labels"
@@ -945,8 +948,10 @@ def test_the_fixture_report(fixture_stage, fixture_stores):
     assert {u["class"]: u["items"] for u in rep["unmatchedClasses"]} == counted
     assert sum(v["events"] for v in rep["domains"].values()) == len(events_)
     assert rep["italianTitles"]["events"] == len(events_)
-    assert sum(rep["titlesByRule"].values()) == len(events_)
-    assert sum(r["events"] for r in rep["eventsByRule"]) == len(events_)
+    wikidata = [i for i in events_ if i.startswith("wd:")]
+    assert len(events_) - len(wikidata) == rep["events"]["byForm"]["noaa-eq"] == rep["noaa"]["events"]
+    assert sum(rep["titlesByRule"].values()) == len(wikidata)  # the label cut and domain rules are Wikidata's
+    assert sum(r["events"] for r in rep["eventsByRule"]) == len(wikidata)
     assert {r["label"] for r in rep["eventsByRule"][:2]} == {"municipality", "human settlement"}
     alt = [a for a in rep["alternatives"] if a["id"] == "wd:Q29" and a["property"] == "P571"]
     assert len(alt) == 1 and len(alt[0]["dropped"]) == 4
@@ -956,10 +961,10 @@ def test_the_fixture_report_counts_precision_and_italian_titles_per_century(fixt
     """Section 7: events by precision, and the share with an `it` title per century of `interval.start`,
     with the exact fixture values, each recounted from the written events."""
     out, rep = fixture_stage
-    assert rep["precision"] == {"day": 450, "month": 20, "year": 2151, "decade": 56, "century": 120}
+    assert rep["precision"] == {"day": 634, "month": 33, "year": 2209, "decade": 56, "century": 120}  # with NOAA
     assert [(c["century"], c["events"], c["withIt"], c["share"]) for c in rep["italianTitles"]["byCentury"]] == [
         (700, 1, 1, 1.0), (800, 2, 2, 1.0), (1000, 3, 3, 1.0), (1100, 4, 3, 0.75), (1200, 8, 8, 1.0),
-        (1300, 29, 28, 0.9655), (1400, 1049, 1021, 0.9733), (1500, 1620, 1565, 0.966), (1600, 54, 52, 0.963),
+        (1300, 29, 28, 0.9655), (1400, 1136, 1021, 0.8988), (1500, 1784, 1565, 0.8772), (1600, 58, 52, 0.8966),
         (1700, 4, 4, 1.0), (1800, 4, 4, 1.0), (1900, 18, 17, 0.9444), (2000, 1, 1, 1.0)]
     events_ = stage_records(out, "events").values()
     names = {v: k for k, v in PRECISION.items()}

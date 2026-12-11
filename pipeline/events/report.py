@@ -2,7 +2,7 @@
 
 The report counts what the stage read, wrote and dropped:
 
-- `itemsRead`; `events` by ID form (`wd:Q`, `#P571`, `#P585`, `#P580`); `places` by `placeType`;
+- `itemsRead`; `events` by ID form (`wd:Q`, `#P571`, `#P585`, `#P580`, `noaa-eq`); `places` by `placeType`;
   `people`; `relationships` by type;
 - `dropped`: `counts` per reason, and `records`, the dropped record IDs listed in the order no-date,
   no-coordinate, before-first-year, inverted-interval, no-domain, no-title (`records.DROP_REASONS`), then
@@ -28,7 +28,10 @@ The report counts what the stage read, wrote and dropped:
 - `relevance` (issue #51): how many events have each signal; the ignored P2046 units by unit QID; and
   `byRegionCentury`, per macro-region and century (of `interval.start`, so an event spanning centuries
   counts once): events, score min, quartiles (`statistics.quantiles`, n=4, inclusive) and max, and the
-  share with an `it` title.
+  share with an `it` title;
+- `noaa` (issue #52, added by `stage.build`): the NOAA rows read, the NOAA events shipped on their own,
+  the dropped rows with their reasons, the Wikidata earthquake candidates, the merged pairs, and the
+  `ambiguous`, `doubleListings` and `nearMisses` lists of `dedupe`, for a person to review.
 """
 
 import math
@@ -44,7 +47,7 @@ from .classify import Classifier
 
 SHARE_DIGITS = 4
 TOP_RULES = 5
-EVENT_FORMS = ("wd:Q", "#P571", "#P585", "#P580")
+EVENT_FORMS = ("wd:Q", "#P571", "#P585", "#P580", "noaa-eq")
 TITLE_RULES = (labels.RULE_PRIMARY, labels.RULE_CHAIN, labels.RULE_EDITION)
 PRECISION_NAMES = {v: k for k, v in PRECISION.items()}
 
@@ -54,6 +57,8 @@ def share(part: int, whole: int) -> float:
 
 
 def event_form(event_id: str) -> str:
+    if not event_id.startswith("wd:"):
+        return event_id.partition(":")[0]
     _, hash_, prop = event_id.partition("#")
     return f"#{prop}" if hash_ else "wd:Q"
 
@@ -150,8 +155,15 @@ def summary_lines(report: dict) -> list[str]:
         f"({report['italianTitles']['share']:.1%})",
         "  regions: " + ", ".join(f"{r} {v['events']} ({v['share']:.1%})" for r, v in report["regions"].items()),
         "  signals present: " + ", ".join(f"{s} {n}" for s, n in report["relevance"]["signalsPresent"].items()),
-        "  score per region and century (events; min q1 median q3 max; Italian titles):",
     ]
+    if "noaa" in report:
+        n = report["noaa"]
+        lines.append(f"  NOAA: {n['rows']} rows; {n['events']} events on their own; {len(n['merged'])} merged into "
+                     f"Wikidata earthquakes ({n['candidates']} candidates); "
+                     f"{len(n['ambiguous'])} ambiguous; {len(n['doubleListings'])} possible double listings; "
+                     f"{len(n['nearMisses'])} near misses; dropped: "
+                     + ", ".join(f"{k} {v}" for k, v in n["dropped"]["counts"].items()))
+    lines.append("  score per region and century (events; min q1 median q3 max; Italian titles):")
     for g in report["relevance"]["byRegionCentury"]:
         sc = g["score"]
         lines.append(f"    {g['region']} {g['century']}: {g['events']}; {sc['min']:.2f} {sc['q1']:.2f} "
