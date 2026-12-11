@@ -2,13 +2,16 @@
 
 import hashlib
 import json
+import re
 import zipfile
 
 import pytest
 
 from pipeline.fetch import event_sample, events, regions, sparql, wikidata
 from pipeline.fetch.bodies import BodyStore
-from pipeline.fetch.cut_fixtures import CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, TO_YEAR_MIN, swap_in
+from pipeline.fetch.cut_fixtures import (
+    CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, NOAA_FILE, NOAA_YEARS, TO_YEAR_MIN, noaa_lines, swap_in,
+)
 from pipeline.fetch.http import FetchError, sha256_file
 from pipeline.fetch.refresh import cliopatria_qids
 from pipeline.fetch.sources import (
@@ -28,9 +31,11 @@ def rows():
     return read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"]
 
 
-def test_under_8_mb():
-    """Decision B2: all fixtures together, calendar evidence included, stay under 8,000,000 bytes."""
-    assert MAX_BYTES == 8_000_000
+def test_under_8_5_mb():
+    """Decision B2: all fixtures together, calendar evidence included, stay under 8,500,000 bytes.
+
+    Raised from 8,000,000 as one limit shared by #52 (NOAA rows) and #61 (decision 8 on both issues)."""
+    assert MAX_BYTES == 8_500_000
     total = sum(p.stat().st_size for p in FIXTURES.rglob("*") if p.is_file())
     assert total < MAX_BYTES, f"fixtures measure {total} bytes"
 
@@ -95,6 +100,7 @@ def test_fixtures_were_cut_from_the_locked_snapshot(flock):
     assert flock["snapshot"]["sha256"] == lock["snapshot"]["sha256"]
     for fe, se in zip(sorted(flock["sources"], key=lambda e: e["id"]), sorted(lock["sources"], key=lambda e: e["id"])):
         same = ("id", "title", "url", "license", "attribution", "retrieved", "version")
+        assert fe.get("citation") == se.get("citation")
         assert {k: fe[k] for k in same} == {k: se[k] for k in same}
         assert fe["changes"] == ["fixture_cut"] and "modified" not in fe  # issue #34
 
@@ -380,17 +386,28 @@ HUMANS_PATH = f"wikidata/events/{event_sample.HUMANS_FILE}.jsonl.zip"
 NOTICE_LINE_49, NOTICE_LINE_NOW = b"- Files: 13 files under wikidata/", b"- Files: 14 files under wikidata/"
 
 
+# The linked-humans file as the #50 re-cut wrote it (main at 4f68866). Issue #52's cut must keep it too.
+HUMANS_50 = ("f0e0b4b04d700e6c553ac2961db70493024d2108c761159e58aa80c1ab701485", 16148)
+
+
 def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
-    """Issue #50, open question 7: the re-cut adds only the linked-humans file. The notice counts the files
-    per source, so its Wikidata line moves from 13 to 14 files; with that line put back it is the #49 notice."""
+    """Issue #50, open question 7: the re-cut adds only the linked-humans file. Issue #52 (decision 6): the cut
+    from the carried snapshot adds only the NOAA rows, so every #49 and #50 file stays byte for byte. The notice
+    is rewritten: it names the new snapshot and the NOAA source, and still counts 14 Wikidata files."""
     locked = {f["path"]: (f["sha256"], f["bytes"]) for f in [*flock["snapshot"]["files"],
                                                              *(f for e in flock["sources"] for f in e["files"])]}
-    assert set(locked) == {*CUT_49, HUMANS_PATH}
+    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE}
+    assert locked[HUMANS_PATH] == HUMANS_50
     for rel, (sha, size) in CUT_49.items():
         if rel == NOTICE_FILE:
+            # Take out what #52 added (the NOAA section and the new snapshot id) and the #50 Wikidata file count:
+            # what is left must be the #49 notice, byte for byte.
             text = (FIXTURES / rel).read_bytes()
-            assert text.count(NOTICE_LINE_NOW) == 1, rel
-            assert hashlib.sha256(text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)).hexdigest() == sha, rel
+            noaa_section = re.compile(rb"## NCEI/WDS Global Significant Earthquake Database\n.*?\n\n", re.DOTALL)
+            assert len(noaa_section.findall(text)) == 1 and text.count(NOTICE_LINE_NOW) == 1, rel
+            text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-11", b"diorama-raw-2026-12-10")
+            text = text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)
+            assert hashlib.sha256(text).hexdigest() == sha and len(text) == size, rel
             continue
         assert locked[rel] == (sha, size), rel
         assert (FIXTURES / rel).stat().st_size == size and sha256_file(FIXTURES / rel) == sha, rel
@@ -410,3 +427,36 @@ def test_the_linked_humans_file_holds_only_rows_for_link_values(sample):
     assert set(sample["people"]) <= {q for q, r in humans.items() if r["rows"][0]["deadHuman"] == "true"}
     unanswered = values - set(humans)
     assert not unanswered & set(sample["entities"]) and not unanswered & set(sample["people"])
+
+
+# Issue #52: the NOAA NCEI earthquake rows.
+
+def noaa_fixture_rows() -> list[dict]:
+    with zipfile.ZipFile(FIXTURES / NOAA_FILE) as z:
+        assert z.namelist() == ["earthquakes.jsonl"]
+        lines = z.read("earthquakes.jsonl").decode("utf-8").splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_noaa_rows_are_dated_1400_to_1600_one_per_line_in_id_order(flock):
+    rows = noaa_fixture_rows()
+    assert flock["cut"]["noaa"] == {"years": list(NOAA_YEARS), "rows": len(rows)} and len(rows) > 0
+    assert all(NOAA_YEARS[0] <= r["year"] <= NOAA_YEARS[1] for r in rows)
+    ids = [r["id"] for r in rows]
+    assert ids == sorted(set(ids))
+
+
+def test_noaa_rows_are_the_snapshot_rows_unchanged():
+    """The recorded HazEL answers of issue #5 hold the same rows, field for field, for 1498 and 1580."""
+    by_id = {r["id"]: r for r in noaa_fixture_rows()}
+    for year in (1498, 1580):
+        recorded = json.loads((FIXTURES / CALENDAR_DIR / "noaa" / f"earthquakes-{year}.json").read_bytes())["items"]
+        for row in recorded:
+            assert by_id[row["id"]] == row, row["id"]
+    assert {653, 7383} <= set(by_id)  # both Meiō rows (AC-26)
+
+
+def test_noaa_cut_keeps_only_the_window_in_id_order():
+    rows = [{"id": 9, "year": 1601}, {"id": 3, "year": 1600}, {"id": 2, "year": 1400}, {"id": 1, "year": 1399},
+            {"id": 5}]
+    assert noaa_lines(rows) == b'{"id":2,"year":1400}\n{"id":3,"year":1600}\n'

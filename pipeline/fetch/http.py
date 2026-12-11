@@ -138,14 +138,14 @@ def is_query_timeout(code: int, body: bytes) -> bool:
 
 
 class PoliteClient:
-    """JSON GETs for the Wikimedia APIs: one request at a time, `interval` seconds apart.
+    """JSON GETs for the Wikimedia APIs and the NOAA HazEL API: one request at a time, `interval` seconds apart.
 
     On HTTP 429 or 503, or a `maxlag` error body, it waits for `Retry-After` when the server sends
     one, else `5 * 2**(attempt-1)` seconds (5 to 80 s), and gives up after `tries` attempts. A
     `Retry-After` above `MAX_RETRY_AFTER` (300 s) fails at once instead of stalling the refresh.
 
-    Every attempt counts as a request of its `kind` (`api` or `sparql`) in `counts`. With
-    `limits[kind]`, an attempt past the limit raises `RequestCap` before anything is sent.
+    Every attempt counts as a request of its `kind` (`api`, `sparql`, or `noaa`, which `noaa.client`
+    seeds) in `counts`. With `limits[kind]`, an attempt past the limit raises `RequestCap` before anything is sent.
     """
 
     def __init__(self, *, interval: float = 1.0, tries: int = 5, timeout: float = 60,

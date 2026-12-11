@@ -11,7 +11,9 @@ Every fixture is a real subset of the snapshot; nothing is invented. The cut:
 - Wikidata: the snapshot's entities for the fixture rows' QIDs, labels cut to the chain languages
   of design 3.10 unless the item has none of them, sitelinks kept, re-batched 50 to a file;
 - Wikidata events: about `--events` items dated 1400 to 1600 across the ten regions, plus every
-  acceptance-criteria item, with their links, people, classes and entities (`event_sample`).
+  acceptance-criteria item, with their links, people, classes and entities (`event_sample`);
+- NOAA NCEI earthquakes: every row of every page with a `year` from 1400 to 1600, every field kept,
+  one row per line in id order, zipped (`noaa/earthquakes.jsonl.zip`, issue #52).
 
 Geometry is simplified with `shapely.simplify(0.01, preserve_topology=True)` and rounded to 4
 decimals. Plain GeoJSON of the 1400 to 1600 world polities alone measures 7.8 MB, over the 5 MB cap,
@@ -20,7 +22,7 @@ The polity Wikidata files stay plain JSON, so label changes show in a diff; the 
 zipped, one item per line (decision B2). `fixtures.lock.json` records the snapshot, the cut
 parameters and each file's sha256, and the build checks them.
 
-All fixtures together stay under `MAX_BYTES` (8,000,000 bytes, decision B2). A cut at or over it
+All fixtures together stay under `MAX_BYTES` (8,500,000 bytes, decision B2 as raised for #52 and #61). A cut at or over it
 fails, lists the largest files and leaves the old fixtures in place; lower `--events` to shrink the
 sample. The acceptance-criteria items always stay.
 
@@ -39,12 +41,12 @@ from shapely.geometry import mapping, shape
 
 from pipeline import atomic, canonical
 
-from . import event_sample, snapshot, wikidata
+from . import event_sample, noaa, snapshot, wikidata
 from .archive import ArchiveError
 from .http import FetchError, sha256_file
 from .refresh import cliopatria_qids
 from .sources import (
-    CLIOPATRIA_FILE, FIXTURES, LOCK, LOCK_VERSION, NATURAL_EARTH_LAYERS, NATURAL_EARTH_LOOKUP_LAYERS, NOTICE_FILE,
+    CLIOPATRIA_FILE, FIXTURES, LOCK, LOCK_VERSION, NATURAL_EARTH_LAYERS, NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE,
     LockError, check_sources,
     natural_earth_file, notice_text, read_geojson, read_lock, write_json,
 )
@@ -53,7 +55,9 @@ FROM_YEAR_MAX = 1600
 TO_YEAR_MIN = 1400
 SIMPLIFY_DEGREES = 0.01
 DECIMALS = 4
-MAX_BYTES = 8_000_000
+MAX_BYTES = 8_500_000
+NOAA_YEARS = (1400, 1600)
+NOAA_FILE = "noaa/earthquakes.jsonl.zip"
 LARGEST_LISTED = 8
 # Kept across cuts, never rewritten (design 3.2 calendar evidence; its own lock).
 CALENDAR_DIR = "calendar"
@@ -71,7 +75,16 @@ MODIFIED = {
                      f"{', '.join(wikidata.LABEL_LANGUAGES)} unless an item has none of them; re-batched 50 per file, one item per line. "
                      f"A sample of events dated {event_sample.FROM_YEAR} to {event_sample.TO_YEAR} across the ten regions with "
                      "their links, people, classes and entities; query rows grouped per item; zipped, one item per line."),
+    NOAA_ID: (f"Test fixture: the rows of every page with a year from {NOAA_YEARS[0]} to {NOAA_YEARS[1]}, all fields; "
+              "one row per line in id order; zipped."),
 }
+
+
+def noaa_lines(rows: list[dict]) -> bytes:
+    """The fixture rows: those with a year in `NOAA_YEARS`, one canonical row per line, in id order."""
+    kept = sorted((r for r in rows if isinstance(r.get("year"), int) and NOAA_YEARS[0] <= r["year"] <= NOAA_YEARS[1]),
+                  key=lambda r: r["id"])
+    return "".join(canonical.dumps(r) + "\n" for r in kept).encode("utf-8")
 
 
 def simplify_geometry(geometry: dict | None) -> dict | None:
@@ -110,7 +123,7 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     """Writes the fixtures into a fresh `out` and returns the fixtures lock."""
     tmp = out.with_name(out.name + ".part")
     shutil.rmtree(tmp, ignore_errors=True)
-    files: dict[str, list[dict]] = {"src:cliopatria": [], "src:naturalearth": [], "src:wikidata": []}
+    files: dict[str, list[dict]] = {"src:cliopatria": [], "src:naturalearth": [], "src:wikidata": [], NOAA_ID: []}
 
     def record(source_id: str, rel: str) -> None:
         p = tmp / rel
@@ -144,6 +157,10 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     canonical.write(tmp / "wikidata" / "first-revisions.json", {q: revisions[q] for q in qids if q in revisions})
     record("src:wikidata", "wikidata/first-revisions.json")
     events_cut = event_sample.cut(lock, raw, tmp, n_events, record)
+    noaa_entry = next(e for e in lock["sources"] if e["id"] == NOAA_ID)
+    noaa_data = noaa_lines(noaa.rows(raw, noaa_entry["files"]))
+    canonical.write_zip(tmp / NOAA_FILE, "earthquakes.jsonl", noaa_data)
+    record(NOAA_ID, NOAA_FILE)
 
     entries = []
     for e in lock["sources"]:
@@ -163,7 +180,8 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
         "cut": {"cliopatria": {"FromYearMax": FROM_YEAR_MAX, "ToYearMin": TO_YEAR_MIN, "rows": len(rows)},
                 "simplifyDegrees": SIMPLIFY_DEGREES, "decimals": DECIMALS,
                 "wikidataLabels": list(wikidata.LABEL_LANGUAGES), "wikidataItems": len(qids),
-                "events": events_cut},
+                "events": events_cut,
+                "noaa": {"years": list(NOAA_YEARS), "rows": noaa_data.count(b"\n")}},
         "sources": entries,
     }
     write_json(tmp / "fixtures.lock.json", fixtures_lock)
@@ -172,7 +190,7 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
 
 
 def swap_in(tmp: Path, out: Path) -> None:
-    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/`, under the 8 MB cap (decision B2)."""
+    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/`, under the 8.5 MB cap (decision B2)."""
     keep_calendar(out, tmp)
     sizes = sorted(((p.stat().st_size, p.relative_to(tmp).as_posix()) for p in tmp.rglob("*") if p.is_file()), reverse=True)
     total = sum(size for size, _ in sizes)
@@ -211,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"fixtures: {fixtures_lock['cut']['cliopatria']['rows']} Cliopatria rows, "
           f"{fixtures_lock['cut']['wikidataItems']} Wikidata items, {ev['items']} events "
           f"({', '.join(f'{r} {n}' for r, n in ev['regions'].items())}), {ev['entities']} entities, "
+          f"{fixtures_lock['cut']['noaa']['rows']} NOAA rows, "
           f"{total} bytes in {args.out} (cap {MAX_BYTES})")
     return 0
 

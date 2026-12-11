@@ -9,7 +9,7 @@ import tarfile
 
 import pytest
 
-from pipeline.fetch import events, refresh
+from pipeline.fetch import events, noaa, refresh
 from pipeline.fetch.http import FetchError, RequestCap
 from pipeline.fetch.sources import (
     FIXTURES, NATURAL_EARTH_LAYERS, NATURAL_EARTH_LOOKUP_LAYERS, read_fixtures_lock, read_lock,
@@ -107,9 +107,17 @@ def offline_sources(monkeypatch):
         run.save()
         return list(EVENT_FILES), {"items": 1, "fallback": {}}
 
+    def fake_noaa(raw, client, max_year, log, resume=False):
+        # One recorded HazEL answer (issue #5) as the only page; test_noaa.py covers the real fetch.
+        rel = noaa.page_file(1)
+        (raw / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(FIXTURES / "calendar" / "noaa" / "earthquakes-1498.json", raw / rel)
+        return [refresh.file_entry(raw, rel, noaa.page_url(max_year, 1))], {"pages": 1, "rows": 4}
+
     monkeypatch.setattr(refresh, "download", fake_download)
     monkeypatch.setattr(refresh, "fetch_polity_labels", fake_polity)
     monkeypatch.setattr(events, "fetch_events", fake_events)
+    monkeypatch.setattr(noaa, "fetch", fake_noaa)
     return calls
 
 
@@ -118,6 +126,7 @@ def test_events_locked_under_src_wikidata(tmp_path, old_lock, offline_sources, c
     lock = read_lock(old_lock)
     by_id = {e["id"]: [f["path"] for f in e["files"]] for e in lock["sources"]}
     assert set(EVENT_FILES) <= set(by_id["src:wikidata"])
+    assert by_id["src:noaa-ncei-earthquakes"] == ["noaa/earthquakes-p001.json"]
     assert by_id["src:naturalearth"] == [f"naturalearth/{n}.geojson" for n in (*NATURAL_EARTH_LAYERS, *NATURAL_EARTH_LOOKUP_LAYERS)]
     assert "naturalearth/ne_110m_admin_0_countries.geojson" in by_id["src:naturalearth"]
     # The archive holds them, and the notice names the new files.
@@ -128,7 +137,8 @@ def test_events_locked_under_src_wikidata(tmp_path, old_lock, offline_sources, c
     assert set(EVENT_FILES) <= set(names)
     assert "ne_110m_admin_0_countries" in notice and "Wikidata events, places and people" in notice
     out = capsys.readouterr().out
-    assert "Requests: 7 query service (cap 6000), 0 API (cap 15000)" in out
+    assert "Requests: 7 query service (cap 6000), 0 API (cap 15000), 0 NOAA (cap 100)" in out
+    assert "NOAA: 1 pages, 4 rows" in out
     assert "gh release create data-2026-12-31" in out and "--prerelease --latest=false" in out
 
 
@@ -161,7 +171,7 @@ def test_resume_keeps_the_stored_work_and_the_request_counts(tmp_path, old_lock,
     assert refresh.main([*argv, "--resume"]) == 0
     assert offline_sources["clients"] == [{"sparql": 40, "api": 31}]
     assert offline_sources["found"] == [b"kept\n"]
-    assert json.loads((work / "state.json").read_text(encoding="utf-8"))["counts"] == {"sparql": 47, "api": 31}
+    assert json.loads((work / "state.json").read_text(encoding="utf-8"))["counts"] == {"sparql": 47, "api": 31, "noaa": 0}
     # Without --resume the work directory starts empty.
     (work / "raw" / "marker").write_bytes(b"x")
     assert refresh.main(argv) == 0

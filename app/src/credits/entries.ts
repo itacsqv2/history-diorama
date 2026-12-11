@@ -45,6 +45,8 @@ export interface Licence {
 
 interface Inventory {
   licences: Record<string, Licence>;
+  /** `licenseUrl` points one dataset's licence link at its own terms, for a licence ID that several sources share. */
+  datasets: readonly { id: string; licenseUrl?: string }[];
   software: { file: string };
   fonts: readonly {
     id: string;
@@ -130,9 +132,9 @@ export function parseSources(doc: unknown): SourceRecord[] {
   });
 }
 
-function licenceOf(spdx: string | null, inventory: Inventory): CreditEntry['licence'] {
+function licenceOf(spdx: string | null, inventory: Inventory, ownUrl?: string): CreditEntry['licence'] {
   const known = spdx ? inventory.licences[spdx] : undefined;
-  return known ? { name: known.name, url: safeUrl(known.url) } : { name: spdx ?? '' };
+  return known ? { name: known.name, url: safeUrl(ownUrl ?? known.url) } : { name: spdx ?? '' };
 }
 
 /** The entries the credits view shows: every dataset in `sources.json`, then every shipped font. */
@@ -143,7 +145,7 @@ export function creditEntries(records: readonly SourceRecord[], inventory: Inven
       name: r.title,
       version: r.version,
       url: safeUrl(r.url),
-      licence: licenceOf(r.license, inventory),
+      licence: licenceOf(r.license, inventory, inventory.datasets.find((d) => d.id === r.id)?.licenseUrl),
       attribution: r.attribution,
       changes: r.changes,
       modified: r.changes ? undefined : r.modified,

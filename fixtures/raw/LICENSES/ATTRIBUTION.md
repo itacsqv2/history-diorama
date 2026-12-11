@@ -1,4 +1,4 @@
-# Test fixtures cut from diorama-raw-2026-12-10
+# Test fixtures cut from diorama-raw-2026-12-11
 
 These test fixtures are subsets of the snapshot's files, changed as each Modified line says. Each keeps its source's licence.
 
@@ -22,6 +22,17 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 - Attribution: Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.
 - Modified: Test fixture: all features and columns; geometry simplified to 0.01 degrees (topology preserved) and rounded to 4 decimals; zipped, one feature per line.
 - Files: naturalearth/ne_50m_land.geojson.zip, naturalearth/ne_50m_lakes.geojson.zip, naturalearth/ne_50m_rivers_lake_centerlines.geojson.zip, naturalearth/ne_110m_admin_0_countries.geojson.zip
+
+## NCEI/WDS Global Significant Earthquake Database
+
+- Licence: Public domain (LicenseRef-PublicDomain), https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf
+- Version: HazEL API v1, retrieved 2026-12-11
+- Retrieved: 2026-12-11
+- Source: https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes
+- Attribution: NCEI/WDS Global Significant Earthquake Database, NOAA National Centers for Environmental Information. NOAA makes no warranty, expressed or implied, nor does the fact of distribution constitute such a warranty.
+- Modified: Test fixture: the rows of every page with a year from 1400 to 1600, all fields; one row per line in id order; zipped.
+- Files: noaa/earthquakes.jsonl.zip
+- Citation: National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K (accessed 2026-12-11)
 
 ## Wikidata events, places and people, and labels and sitelinks of the Cliopatria items
 

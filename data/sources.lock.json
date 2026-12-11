@@ -1,19 +1,19 @@
 {
   "lockVersion": 1,
   "snapshot": {
-    "asset": "diorama-raw-2026-12-10.tar.zst",
-    "bytes": 109903167,
+    "asset": "diorama-raw-2026-12-11.tar.zst",
+    "bytes": 110187424,
     "files": [
       {
-        "bytes": 2071,
+        "bytes": 2939,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "ad1da1e35bc126cbc9fffd69bee4a6f588fbfed44a34478508ad76450fd1b268"
+        "sha256": "b37054e0b458186678ea5c2b4e20e4c2c7c68752ab2a74fafbc69a9595b9c6dd"
       }
     ],
-    "id": "diorama-raw-2026-12-10",
-    "sha256": "357beba4085a9b99369e86c569d50c4d6986d3f9ea035b6a48c8da073ae9b08e",
-    "tag": "data-2026-12-10",
-    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-10/diorama-raw-2026-12-10.tar.zst"
+    "id": "diorama-raw-2026-12-11",
+    "sha256": "96b063447a950c862eccb323ec6ff6695bc504d3ac6e920a9991ac385daa165d",
+    "tag": "data-2026-12-11",
+    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-11/diorama-raw-2026-12-11.tar.zst"
   },
   "sources": [
     {
@@ -478,6 +478,222 @@
       "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",
       "version": "query service and wbgetentities snapshot diorama-raw-2026-12-10"
+    },
+    {
+      "attribution": "NCEI/WDS Global Significant Earthquake Database, NOAA National Centers for Environmental Information. NOAA makes no warranty, expressed or implied, nor does the fact of distribution constitute such a warranty.",
+      "citation": "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K (accessed 2026-12-11)",
+      "files": [
+        {
+          "bytes": 49762,
+          "path": "noaa/earthquakes-p001.json",
+          "sha256": "7d9e0d27fb4a6d974029e324d2c7614da2e42866660673e47ac17cb82bf39994",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=1"
+        },
+        {
+          "bytes": 49116,
+          "path": "noaa/earthquakes-p002.json",
+          "sha256": "bc0ce702f774f7d67fb41672ef84fed14a29579ea501699f60f8b9856e23750e",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=2"
+        },
+        {
+          "bytes": 53269,
+          "path": "noaa/earthquakes-p003.json",
+          "sha256": "b4dcb4b3457456de4c8f2cd2f96225f5a6ede869509c869d8d0c636f84c4525d",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=3"
+        },
+        {
+          "bytes": 55284,
+          "path": "noaa/earthquakes-p004.json",
+          "sha256": "ef31085b3f368b2c684ab6575f4454a868b8c77110253c8fb3efc4cc8880b76f",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=4"
+        },
+        {
+          "bytes": 61427,
+          "path": "noaa/earthquakes-p005.json",
+          "sha256": "56e2185737ae8fea6673475c6e011344520382f52c20fb08ce04c025550d2590",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=5"
+        },
+        {
+          "bytes": 62355,
+          "path": "noaa/earthquakes-p006.json",
+          "sha256": "1f0438aad54a5abe5e7f52318422c978370dfb9cfb1a5cea66514fe11e2bed6f",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=6"
+        },
+        {
+          "bytes": 65326,
+          "path": "noaa/earthquakes-p007.json",
+          "sha256": "9073eb23d10f5f401ce8a663dd69aa46520a33717d9e24d25cd4f5bfe4e08ce7",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=7"
+        },
+        {
+          "bytes": 66059,
+          "path": "noaa/earthquakes-p008.json",
+          "sha256": "95ff542c7e340a4ad3c64ea539f8a13a98228c38089892f734d2f6e6f9e485aa",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=8"
+        },
+        {
+          "bytes": 70111,
+          "path": "noaa/earthquakes-p009.json",
+          "sha256": "191e809bee6c8257e2f64813976550c429297e87d09c8ea30a3b194efc4240dc",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=9"
+        },
+        {
+          "bytes": 64596,
+          "path": "noaa/earthquakes-p010.json",
+          "sha256": "17677d59a1b9fc820b8d286e93d9082cd3ed7a51cc1b126294d1fc98d6806ca3",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=10"
+        },
+        {
+          "bytes": 67133,
+          "path": "noaa/earthquakes-p011.json",
+          "sha256": "0c84e45237056e1f5327c19b167e8a552629ff84e17f5f11db61ede6df5509a6",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=11"
+        },
+        {
+          "bytes": 72887,
+          "path": "noaa/earthquakes-p012.json",
+          "sha256": "9757d81879d166df46474f012cd87f59fc62d63970f6bb30b6d0803da549ba23",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=12"
+        },
+        {
+          "bytes": 76321,
+          "path": "noaa/earthquakes-p013.json",
+          "sha256": "896ab49488e7fb2779a3a69e4319f6b3e5f2f0d62bf85dcddde9ec2fced2a4db",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=13"
+        },
+        {
+          "bytes": 75722,
+          "path": "noaa/earthquakes-p014.json",
+          "sha256": "0a7ebbccf7c09d77996bdb4f637ec4753756c73d2a59ee3cb3a0e6944909eb48",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=14"
+        },
+        {
+          "bytes": 89359,
+          "path": "noaa/earthquakes-p015.json",
+          "sha256": "1dfa0e05c95a0ddb08adcba624c19651ac1dfb5e82c3904bb304ead395a4000a",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=15"
+        },
+        {
+          "bytes": 87886,
+          "path": "noaa/earthquakes-p016.json",
+          "sha256": "22be291a4420a26d557bb49fe4e17b68f5865b7ce3da3b7ca2bbabe595a059e9",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=16"
+        },
+        {
+          "bytes": 99014,
+          "path": "noaa/earthquakes-p017.json",
+          "sha256": "a6efa0df94add3554867aa9c6879e6d29e809413871f6b2b3e3e43432fe81468",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=17"
+        },
+        {
+          "bytes": 97550,
+          "path": "noaa/earthquakes-p018.json",
+          "sha256": "ed4bbe9e483d089bb57191129969977394de7927b7536699671b5f4f7bdce117",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=18"
+        },
+        {
+          "bytes": 111318,
+          "path": "noaa/earthquakes-p019.json",
+          "sha256": "19029c1653f9c0e0da87bdd7066534117fc39ab1cae3e48c6ea9da1c231f8629",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=19"
+        },
+        {
+          "bytes": 102328,
+          "path": "noaa/earthquakes-p020.json",
+          "sha256": "5617a00cd81b20d39fc331af8c0c1e43465e3f0a8cec7ed3a0dca5a503c70eca",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=20"
+        },
+        {
+          "bytes": 64293,
+          "path": "noaa/earthquakes-p021.json",
+          "sha256": "5062cad182fc146498c77bfd748159b7dea9a8b31d61d451e539c53275b5647f",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=21"
+        },
+        {
+          "bytes": 51950,
+          "path": "noaa/earthquakes-p022.json",
+          "sha256": "1a8dabe78ad478432c1654711b209a9a9edf91c74f8abae718e65c8b688effcd",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=22"
+        },
+        {
+          "bytes": 58853,
+          "path": "noaa/earthquakes-p023.json",
+          "sha256": "1c4ef9f38c7b5ba34d752f8ccb3a77520a01f64546d8c7fed094d91701c7f315",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=23"
+        },
+        {
+          "bytes": 68891,
+          "path": "noaa/earthquakes-p024.json",
+          "sha256": "30431f861d4da273b901096080d4b3ec6c2e7490c1b980c3c6157754f3d3e804",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=24"
+        },
+        {
+          "bytes": 77009,
+          "path": "noaa/earthquakes-p025.json",
+          "sha256": "d5027315b7ac7108226f5ff552b904ec3a6950d9084cfd4f4a21bd7c13e4453d",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=25"
+        },
+        {
+          "bytes": 74180,
+          "path": "noaa/earthquakes-p026.json",
+          "sha256": "130f27bf04e453f040321919fa60b0b6d2a81e0d9a00f55fc4cbcb329950212a",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=26"
+        },
+        {
+          "bytes": 85719,
+          "path": "noaa/earthquakes-p027.json",
+          "sha256": "10531c3f0eb4099654680829557bdcbd01f366acccba8e38d9eff40916fef851",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=27"
+        },
+        {
+          "bytes": 76581,
+          "path": "noaa/earthquakes-p028.json",
+          "sha256": "88a63fe0557fb925c5e7c93c61cc5e20bb4e9db8d6bf5fe443d2094d580883cc",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=28"
+        },
+        {
+          "bytes": 84625,
+          "path": "noaa/earthquakes-p029.json",
+          "sha256": "0cedecd21d338d000db8f4ce6bba5c5b67f88fbcfd4066f0f249da5727db9c14",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=29"
+        },
+        {
+          "bytes": 98298,
+          "path": "noaa/earthquakes-p030.json",
+          "sha256": "5a8b8c360d0b5f7a83318cb6bdefcadfaa0172af924c0445725bd1a6b43ba8a2",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=30"
+        },
+        {
+          "bytes": 100977,
+          "path": "noaa/earthquakes-p031.json",
+          "sha256": "a5f933c24bcc3b87784e01a3226f2c9251d26d974dcf1a801f7d0d731bb0a3ab",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=31"
+        },
+        {
+          "bytes": 95353,
+          "path": "noaa/earthquakes-p032.json",
+          "sha256": "5d9c7e18d358663e3d368909099776c5be12963bfde268b7beac37254d430c27",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=32"
+        },
+        {
+          "bytes": 75289,
+          "path": "noaa/earthquakes-p033.json",
+          "sha256": "16fda858268f65bd454a4bb54b5b454c8ac58eea45f4f8d61d7fe2f643defe88",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=33"
+        },
+        {
+          "bytes": 40968,
+          "path": "noaa/earthquakes-p034.json",
+          "sha256": "65896558d58d56532e1f04271b611d3b588cbfcb163b922df80606e138b16366",
+          "url": "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/earthquakes?minYear=-2150&maxYear=2026&page=34"
+        }
+      ],
+      "id": "src:noaa-ncei-earthquakes",
+      "license": "LicenseRef-PublicDomain",
+      "retrieved": "2026-12-11",
+      "title": "NCEI/WDS Global Significant Earthquake Database",
+      "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
+      "version": "HazEL API v1, retrieved 2026-12-11"
     }
   ]
 }

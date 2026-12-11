@@ -14,7 +14,13 @@ const SOURCES_URL = '**/data/sources.json';
 const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9';
 const DATASETS = ['Cliopatria, Seshat Global History Databank',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
-  'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items'];
+  'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items',
+  'NCEI/WDS Global Significant Earthquake Database'];
+/** NCEI's requested citation (design 3.2), dated with the snapshot's retrieval date (#52). */
+const NOAA_CITATION = new RegExp('^National Geophysical Data Center / World Data Service \\(NGDC/WDS\\): NCEI/WDS Global '
+  + 'Significant Earthquake Database\\. NOAA National Centers for Environmental Information\\. doi:10\\.7289/V5TD9V7K '
+  + '\\(accessed \\d{4}-\\d{2}-\\d{2}\\)$');
+const NOAA_LICENCE = 'https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf';
 const FONTS = ['Cormorant Garamond', 'Inter'];
 /** What the fixture build changed in Cliopatria, in order (issue #34; `era.CHANGES` after the fixture cut). */
 const CLIOPATRIA_CHANGES = ['fixture_cut', 'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras',
@@ -59,7 +65,8 @@ for (const lang of ['en', 'it'] as const) {
     await expect(dialog.getByRole('heading', { level: 4 })).toHaveCount(DATASETS.length + FONTS.length);
 
     // Every entry links to its licence and its source; every link is https and opens safely.
-    for (const id of ['src:cliopatria', 'src:naturalearth', 'src:wikidata', 'font:cormorant-garamond', 'font:inter']) {
+    for (const id of ['src:cliopatria', 'src:naturalearth', 'src:wikidata', 'src:noaa-ncei-earthquakes', 'font:cormorant-garamond',
+      'font:inter']) {
       await expect(dialog.getByTestId(`credit-${id}`).getByRole('link')).toHaveCount(2);
     }
     await expect(dialog.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
@@ -80,10 +87,17 @@ for (const lang of ['en', 'it'] as const) {
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-changes').getByRole('listitem'))
       .toHaveText([c['credits.change.fixture_cut']]);
     await expect(dialog.getByTestId('credit-modified')).toHaveCount(0);
-    // Only Cliopatria has a citation (#29).
+    // Cliopatria (#29) and NOAA NCEI (#52) have a citation; the others have none.
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-citation')).toHaveCount(0);
     await expect(dialog.getByTestId('credit-src:wikidata').getByTestId('credit-citation')).toHaveCount(0);
     await expect(dialog.getByTestId('credit-src:cliopatria').getByTestId('credit-citation')).toHaveText(CITATION);
+    // NOAA NCEI earthquakes (#52, AC-15): public domain, linked to NCEI's Open Data Policy, with NCEI's citation
+    // and NOAA's no-warranty sentence.
+    const noaa = dialog.getByTestId('credit-src:noaa-ncei-earthquakes');
+    await expect(noaa.getByTestId('credit-citation')).toHaveText(NOAA_CITATION);
+    await expect(noaa.getByRole('link', { name: 'Public domain' })).toHaveAttribute('href', NOAA_LICENCE);
+    await expect(noaa).toContainText('NOAA makes no warranty, expressed or implied');
+    await expect(noaa.getByTestId('credit-changes').getByRole('listitem')).toHaveText([c['credits.change.fixture_cut']]);
     // Source text is never translated and is marked as English (WCAG 3.1.2).
     await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toHaveAttribute('lang', 'en');
 
@@ -91,6 +105,8 @@ for (const lang of ['en', 'it'] as const) {
     await shot(page, info, lang);
     await changes.scrollIntoViewIfNeeded();
     await shot(page, info, `${lang}-changes`);
+    await noaa.scrollIntoViewIfNeeded();
+    await shot(page, info, `${lang}-noaa`);
 
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();

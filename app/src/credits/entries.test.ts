@@ -78,6 +78,17 @@ describe('credits (AC-15)', () => {
     expect(safeUrl(42)).toBeUndefined();
   });
 
+  it('links a public-domain source to its own terms when the inventory names them (#52)', () => {
+    const [, naturalEarth] = parseSources(withoutCitation);
+    const noaa = { ...naturalEarth, id: 'src:noaa-ncei-earthquakes', title: 'NCEI/WDS Global Significant Earthquake Database' };
+    const [ne, eq] = creditEntries([naturalEarth, noaa]).datasets;
+    expect(ne.licence).toEqual({ name: 'Public domain', url: 'https://www.naturalearthdata.com/about/terms-of-use/' });
+    expect(eq.licence).toEqual({
+      name: 'Public domain',
+      url: 'https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf',
+    });
+  });
+
   it('rejects a document that is not a Source document or has a record without a required field', () => {
     expect(() => parseSources(null)).toThrow();
     expect(() => parseSources({ kind: 'Media', records: [] })).toThrow(/not a Source document/);
