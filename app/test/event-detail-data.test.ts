@@ -31,7 +31,8 @@ describe('the event panel on the real fixture details (#57)', () => {
     const names = readdirSync(join(DATA, 'details')).filter((n) => n.endsWith('.json'));
     expect(names).toHaveLength(256);
     for (const name of names) expect(() => checkShard(JSON.parse(readFileSync(join(DATA, 'details', name), 'utf8')), name.slice(0, 2)), name).not.toThrow();
-  });
+    // 256 files, 3.9 MB: 1 s alone, near 7 s beside the full Vitest run, over the 5 s default.
+  }, 30_000);
 
   it('opens Santa Maria delle Grazie built, and The Last Supper, from their shards alone', async () => {
     const loader = createDetailLoader(fetchJson);
@@ -54,10 +55,10 @@ describe('the event panel on the real fixture details (#57)', () => {
       .flatMap((n) => (JSON.parse(readFileSync(join(DATA, 'details', n), 'utf8')) as { records: { id: string; kind: string }[] }).records)
       .find((d) => d.kind === 'person');
     if (person) await expect(restoreItem(person.id, {}, { loader })).resolves.toEqual({ kind: 'unknown' });
-  });
+  }, 30_000);
 
   it('never publishes a test: record: the AC-25 probe exists only in tests (Q4)', () => {
     const leaks = jsonFiles(DATA).filter((file) => /"test:/.test(readFileSync(file, 'utf8')));
     expect(leaks.map((f) => relative(DATA, f))).toEqual([]);
-  });
+  }, 30_000);
 });
