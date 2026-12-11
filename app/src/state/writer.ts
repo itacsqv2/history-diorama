@@ -18,6 +18,8 @@ export interface HashWriter {
    * cannot undo the edit. Each part of the view reads the edit and queues its own value again if needed.
    */
   forget(hash: string): void;
+  /** Another part of the page replaced the hash with `hash` (`lang`): that is not the reader's edit. */
+  replaced(hash: string): void;
 }
 
 /**
@@ -25,28 +27,44 @@ export interface HashWriter {
  * `interval`. The first change starts the wait; changes during the wait join it, the latest value of
  * each key winning. The write merges into the hash as it is then, so keys written elsewhere (`lang`)
  * and keys the reader typed stay.
+ *
+ * The reader's edit always wins. Setting `location.hash` changes the URL at once, but `hashchange` is a
+ * task queued behind it, and a busy page can run the timer first. So the writer remembers the last hash
+ * it knows of: its own write, a `hashchange` it was told of, or another writer's. A hash that differs at
+ * write time is a reader's edit whose `hashchange` has not run yet: the write forgets first, as the event
+ * would have made it.
  */
 export function createHashWriter(env: HashEnv, interval = URL_WRITE_INTERVAL_MS): HashWriter {
   let pending: Record<string, string | null> | null = null;
+  // Read when the first change is queued, not here: unit tests import the page's writer with no window.
+  let known: string | null = null;
+  const forget = (hash: string) => {
+    known = hash;
+    if (!pending) return;
+    for (const key of Object.keys(pending)) if (hashValue(hash, key) !== null) delete pending[key];
+  };
   const flush = () => {
+    const current = env.read();
+    if (current !== known) forget(current);
     const values = pending ?? {};
     pending = null;
-    const current = env.read();
     const next = hashWith(current, values);
     // `hashWith` drops empty segments even with no change, so compare without them.
     if (next !== hashWith(current, {})) env.write(next);
+    known = env.read();
   };
   return {
     set(values) {
       if (pending === null) {
+        known ??= env.read();
         pending = {};
         env.setTimer(flush, interval);
       }
       Object.assign(pending, values);
     },
-    forget(hash) {
-      if (!pending) return;
-      for (const key of Object.keys(pending)) if (hashValue(hash, key) !== null) delete pending[key];
+    forget,
+    replaced(hash) {
+      known = hash;
     },
   };
 }
