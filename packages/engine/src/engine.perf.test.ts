@@ -5,6 +5,7 @@ import { BENCH_QUERY, seededEvents } from './fixtures';
 /**
  * Design 3.9 engine budget: one query on a fixed seeded fixture of 50,000 events, all in view,
  * takes under 8 ms. The median of 60 timed queries must be under budget; p95 and max are printed.
+ * The globe test with the horizon cap takes the median of 7 round medians; its comment says why.
  * Each query moves the needle by 1e-4 years, so the memo never answers it.
  */
 const BUDGET_MS = 8;
@@ -44,8 +45,18 @@ describe('engine budget (design 3.9)', () => {
 
   it(`answers a globe world view with the horizon cap on ${EVENTS} events in under ${BUDGET_MS} ms (#56)`, () => {
     // The app's globe query at the opening view: the whole sphere as bbox, the hemisphere facing (20°E, 30°N) as cap.
-    const r = time(engine, { ...BENCH_QUERY, bbox: [-180, -90, 180, 90], cap: { lon: 20, lat: 30, radius: 90 } }, 60);
-    process.stdout.write(`[perf engine] globe z2 with cap, ${EVENTS} events: p50 ${fmt(r.p50)} ms, p95 ${fmt(r.p95)} ms, max ${fmt(r.max)} ms, ${r.markers} markers\n`);
+    const globe = { ...BENCH_QUERY, bbox: [-180, -90, 180, 90] as const, cap: { lon: 20, lat: 30, radius: 90 } };
+    // This check failed at 8.1 and 8.6 ms while other processes loaded the machine, and passed alone (#56).
+    // So it times 7 rounds, each with its own warm-up and 60 queries, and holds the median of the 7 round
+    // medians to the same 8 ms. A burst of load slows a few rounds but moves the median of 7 little;
+    // a regression that slows most rounds still fails. Each round moves t by 0.01 years, beyond
+    // its 70 queries at 1e-4 apart, so no round is answered from the previous round's memo.
+    const rounds = Array.from({ length: 7 }, (_, k) => time(engine, { ...globe, t: globe.t + k * 0.01 }, 60));
+    const sorted = [...rounds].sort((a, b) => a.p50 - b.p50);
+    const r = sorted[3];
+    process.stdout.write(
+      `[perf engine] globe z2 with cap, ${EVENTS} events, median of 7 round medians: p50 ${fmt(r.p50)} ms, p95 ${fmt(r.p95)} ms, max ${fmt(r.max)} ms, ${r.markers} markers; round p50s ${rounds.map((x) => fmt(x.p50)).join(' ')} ms\n`,
+    );
     expect(r.p50).toBeLessThan(BUDGET_MS);
   });
 
