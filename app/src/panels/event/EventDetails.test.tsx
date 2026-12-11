@@ -62,7 +62,7 @@ describe('the event panel', () => {
     expect(html).toContain(`>${catalogues.it['event.heading']}</h2>`);
   });
 
-  it('shows The Last Supper, with its original calendar (Q1: wd:Q128910#P571)', () => {
+  it('shows The Last Supper, with its original calendar', () => {
     const supper = recordIn('events/1450-1500.json', 'wd:Q128910#P571');
     const html = render('en', selected(supper));
     expect(html).toContain('>The Last Supper</span>');

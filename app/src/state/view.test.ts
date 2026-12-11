@@ -102,7 +102,7 @@ describe('a selected event or place in the URL hash (#57, design 3.8)', () => {
     expect(selFromHash('#sel=wd:Q244952%23P571')).toEqual({ kind: 'item', id: 'wd:Q244952#P571' });
     expect(selFromHash('#sel=wd:Q244952')).toEqual({ kind: 'item', id: 'wd:Q244952' });
     // A literal # is read too: everything after the first # of the URL is the hash.
-    expect(selFromHash('#t=1800&sel=wd:Q128910#P571')).toEqual({ kind: 'item', id: 'wd:Q128910#P571' });
+    expect(selFromHash('#t=1800&sel=wd:Q244952#P571')).toEqual({ kind: 'item', id: 'wd:Q244952#P571' });
   });
 
   it('keeps any other ID exactly as written, its %XX included', () => {

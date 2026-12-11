@@ -33,12 +33,13 @@ describe('the event panel on the real fixture details (#57)', () => {
     for (const name of names) expect(() => checkShard(JSON.parse(readFileSync(join(DATA, 'details', name), 'utf8')), name.slice(0, 2)), name).not.toThrow();
   });
 
-  it('opens Santa Maria delle Grazie built, and The Last Supper (Q1), from their shards alone', async () => {
+  it('opens Santa Maria delle Grazie built, and The Last Supper, from their shards alone', async () => {
     const loader = createDetailLoader(fetchJson);
     const smg = await restoreItem('wd:Q244952#P571', {}, { loader });
     expect(smg).toMatchObject({ kind: 'event', id: 'wd:Q244952#P571' });
-    const supper = await restoreItem('wd:Q128910#P571', {}, { loader });
-    expect(supper).toMatchObject({ kind: 'event', id: 'wd:Q128910#P571' });
+    // A non-place item yields one event, wd:<QID> (#50, pipeline/events/records.py): The Last Supper is wd:Q128910.
+    const supper = await restoreItem('wd:Q128910', {}, { loader });
+    expect(supper).toMatchObject({ kind: 'event', id: 'wd:Q128910' });
     if (smg.kind !== 'event') return;
     const record = smg.detail.record as { precisionYears: number; sources: { sourceId: string; locator?: string }[] };
     expect(record.precisionYears).toBe(100);
