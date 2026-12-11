@@ -1,52 +1,27 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
-import { FILL, mapIdle, pageErrors, rendered, shot } from './map-helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { selectChunks } from '@diorama/engine';
+import { FILL, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, serveStandins, setDate, shot, shownEra, STANDIN_ROUTE, standinFile } from './map-helpers';
 
 /**
  * Issue #56, slice 2: the engine runs in a same-origin module worker that answers numbered queries
  * (design 3.7, "Latest reply only"). #53 has not published `events/` yet, so these tests serve the
  * stand-in chunks of `app/e2e/fixtures/events/` (re-encoded from the committed Wikidata fixtures by
  * `python -m pipeline.standins`) through a context route, which also catches the worker's requests.
- * Queries go through `window.__engine`; the map's own queries and the markers come in PR 2.
+ * The worker tests send queries through `window.__engine`. The drawing tests (#56 PR 2, below) let the
+ * map send its own queries from the camera, the date and the language, and read `window.__events` and
+ * the rendered event layers.
  */
 
-const STANDINS = join(import.meta.dirname, 'fixtures', 'events');
-const EVENTS = '**/data/events/**';
+const EVENTS = STANDIN_ROUTE;
 const WORLD = [-180, -85, 180, 85] as const;
-type Query = { t: number; span: number; bbox: readonly number[]; zoom: number; cap: null; lang: 'en' | 'it' };
+type Query = { t: number; span: number; bbox: readonly number[]; zoom: number; cap: { lon: number; lat: number; radius: number } | null; lang: 'en' | 'it' };
 type Load = { index: string; ready: boolean; failed: boolean; chunks: { key: string; state: string }[] };
 type Reply = { seq: number; query: Query; markers: { id: string; title: string | null }[]; load: Load };
 type EngineHandle = { query(q: Query): number; readonly sent: number; readonly reply: Reply | null };
 
 const query = (t: number, extra: Partial<Query> = {}): Query => ({ t, span: 200, bbox: WORLD, zoom: 0, cap: null, lang: 'en', ...extra });
-const file = (name: string): string => readFileSync(join(STANDINS, name), 'utf8');
+const file = standinFile;
 
-interface Served {
-  /** Paths under `/data/`, in request order. */
-  requests: { path: string }[];
-}
-
-/**
- * Serves the stand-ins at `/data/events/`. `override` may answer a path itself; `n` counts that path's
- * requests from 1.
- */
-async function serveStandins(context: BrowserContext, override?: (path: string, n: number, route: Route) => Promise<boolean>): Promise<Served> {
-  const served: Served = { requests: [] };
-  await context.route(EVENTS, async (route) => {
-    const path = new URL(route.request().url()).pathname.replace(/^\/data\//, '');
-    served.requests.push({ path });
-    const n = served.requests.filter((r) => r.path === path).length;
-    if (override && (await override(path, n, route))) return;
-    const name = path.replace(/^events\//, '');
-    try {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: file(name) });
-    } catch {
-      await route.fulfill({ status: 404, body: 'not found' });
-    }
-  });
-  return served;
-}
 
 /** Opens the app and waits for the map and the engine handle. Returns the URLs of the workers started. */
 async function open(page: Page): Promise<string[]> {
@@ -158,4 +133,321 @@ test('a stale index is fetched again, then the chunk against it, and the markers
   // the network stack adds its cache headers. `fetchJson.test.ts` proves `cache: 'reload'` reaches `fetch`.
   expect(served.requests.filter((r) => r.path === 'events/index.json').length).toBe(2);
   expect(served.requests.filter((r) => r.path === 'events/1500-1550.json').length).toBe(2);
+});
+
+// --- Drawing (#56 PR 2): the map's own queries, the markers, the halos and the titles -----------------
+
+const LAYERS = { halo: 'event-halo', dot: 'event-dot', label: 'event-label' } as const;
+type Marker = { id: string; lon: number; lat: number; hidden: number; title: string | null; titleLang: string | null; fallback: boolean };
+type EventsState = { seq: number; sent: number; query: Query | null; focus: { start: number; end: number } | null; markers: Marker[]; load: Load | null; draws: number };
+type Props = { id: string; hidden: number; rank: number; title?: string; marker?: string };
+type MapLike = {
+  queryRenderedFeatures(g?: unknown, o?: { layers: string[] }): { properties: Props }[];
+  project(ll: [number, number]): { x: number; y: number };
+  getLayersOrder(): string[];
+};
+
+// Stand-in IDs (the AC items of the fixture cut and the stand-in picks in `pipeline/standins.py`).
+const ITALIAN_WARS = 'wd:Q273348'; // P580 1494, P582 1559 (AC-23)
+const ST_JOHNS = 'wd:Q2082#P571'; // English label with an apostrophe, 1497
+const EN_ONLY = 'wd:Q4187393#P571'; // of the chain languages only an English label; 1130
+const MUL_ONLY = 'wd:Q103872#P571'; // only a `mul` label; 1686
+const FAR_SIDE = 'wd:Q837829#P571'; // the stand-in at 1500 farthest from the world view centre (Melbourne)
+const LAST_SUPPER = 'wd:Q128910#P571'; // Milan, 1490-1500, minZoom 8
+const MARRIAGE = 'wd:Q2030685#P571'; // Milan (Brera), 1504, minZoom 10: a city item
+const ITALY_BOX = { w: 6, s: 36, e: 19, n: 47.5 };
+const MILAN_BOX = { w: 9.1, s: 45.42, e: 9.26, n: 45.52 };
+
+/** The title map of a stand-in event, read from the files, never typed in. */
+function titleOf(id: string): Record<string, string> {
+  const index = JSON.parse(file('index.json')) as { records: { path: string }[] };
+  for (const name of index.records.map((r) => r.path.replace(/^events\//, ''))) {
+    const hit = (JSON.parse(file(name)) as { records: { id: string; title: Record<string, string> }[] }).records.find((r) => r.id === id);
+    if (hit) return hit.title;
+  }
+  throw new Error(`no stand-in event ${id}`);
+}
+
+/** Opens the app on `hash` with the stand-ins served, and waits until the map's own query has its markers drawn. */
+async function openAt(page: Page, hash: string): Promise<EventsState> {
+  await page.goto(`/#${hash}`);
+  await mapIdle(page);
+  return settled(page);
+}
+
+/**
+ * Waits until the newest query has a settled reply, for the date or zoom in `want` when given, then for
+ * an idle frame that draws it.
+ */
+async function settled(page: Page, want: { t?: number; zoom?: number; cap?: boolean } = {}): Promise<EventsState> {
+  await page.waitForFunction(
+    (w) => {
+      const e = window.__events as unknown as EventsState | undefined;
+      if (!e || !e.load || !e.query || e.seq !== e.sent || e.load.index === 'loading') return false;
+      if (e.load.index === 'loaded' && !e.load.ready && !e.load.failed) return false;
+      return (w.t === undefined || e.query.t === w.t) && (w.zoom === undefined || e.query.zoom === w.zoom)
+        && (w.cap === undefined || (e.query.cap !== null) === w.cap);
+    },
+    want,
+    { timeout: 30_000 },
+  );
+  await mapIdle(page);
+  return page.evaluate(() => JSON.parse(JSON.stringify(window.__events)) as EventsState);
+}
+
+/** The `properties` of the features drawn on an event layer, optionally inside a lng/lat box. */
+function drawn(page: Page, layer: string, box?: { w: number; s: number; e: number; n: number }): Promise<Props[]> {
+  return page.evaluate(
+    ([l, b]) => {
+      const map = window.__map as unknown as MapLike;
+      let geometry: unknown;
+      if (b) {
+        const pts = [[b.w, b.s], [b.w, b.n], [b.e, b.s], [b.e, b.n]].map((c) => map.project(c as [number, number]));
+        geometry = [[Math.min(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y))], [Math.max(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y))]];
+      }
+      const fs = geometry ? map.queryRenderedFeatures(geometry, { layers: [l] }) : map.queryRenderedFeatures(undefined, { layers: [l] });
+      const seen = new Map<string, Props>();
+      for (const f of fs) seen.set(f.properties.id, f.properties);
+      return [...seen.values()];
+    },
+    [layer, box ?? null] as const,
+  );
+}
+
+const ids = (ps: Props[]) => ps.map((p) => p.id).sort();
+
+/** The great-circle distance from a cap's centre to a marker, in degrees of arc. */
+function arc(c: { lon: number; lat: number }, m: { lon: number; lat: number }): number {
+  const r = Math.PI / 180;
+  const cos = Math.sin(c.lat * r) * Math.sin(m.lat * r) + Math.cos(c.lat * r) * Math.cos(m.lat * r) * Math.cos((m.lon - c.lon) * r);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) / r;
+}
+
+/**
+ * The markers with no dark dot pixel at their projected point in a screenshot. The dot is ink (#2b2621)
+ * with a 4.2 px radius, so a 3 × 3 CSS px square at its centre holds a pixel darker than any map tone.
+ */
+async function undrawnDots(page: Page, markers: Marker[]): Promise<string[]> {
+  const points = await page.evaluate((ms) => {
+    const map = window.__map as unknown as MapLike;
+    return ms.map((m) => ({ id: m.id, ...map.project([m.lon, m.lat]) }));
+  }, markers);
+  const png = (await page.screenshot()).toString('base64');
+  const viewport = page.viewportSize()!;
+  // Decoded in a blank page, so the app's own content security policy plays no part.
+  const blank = await page.context().newPage();
+  try {
+    return await blank.evaluate(
+      async ([data, pts, width]) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${data}`;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        const scale = img.width / width;
+        const dark = (x: number, y: number) => {
+          const px = ctx.getImageData(Math.round((x - 1) * scale), Math.round((y - 1) * scale), Math.max(1, Math.round(3 * scale)), Math.max(1, Math.round(3 * scale))).data;
+          for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] < 3 * 70) return true;
+          return false;
+        };
+        return pts.filter((p) => !dark(p.x, p.y)).map((p) => p.id);
+      },
+      [png, points, viewport.width] as const,
+    );
+  } finally {
+    await blank.close();
+  }
+}
+const inBox = (m: Marker, b: { w: number; s: number; e: number; n: number }) => m.lon >= b.w && m.lon <= b.e && m.lat >= b.s && m.lat <= b.n;
+
+test.describe('event markers (#56 PR 2)', () => {
+  test.beforeEach(async ({ context }) => {
+    await serveStandins(context);
+  });
+
+  test('about a dozen markers at 1500, more for Italy and again for Milan; city items only at city zoom (AC-5)', async ({ page }, info) => {
+    const errors = pageErrors(page);
+    const world = await openAt(page, 't=1500&s=200&p=flat&lang=en');
+    // About a dozen on a wide screen. A phone's world view holds far fewer 128 px density cells (on the
+    // Pixel 7 profile, 5 markers), so there it only has some, and never more than a dozen and a bit.
+    const wide = page.viewportSize()!.width >= 1024;
+    expect(world.markers.length).toBeGreaterThanOrEqual(wide ? 10 : 1);
+    expect(world.markers.length).toBeLessThanOrEqual(14);
+    expect(ids(await drawn(page, LAYERS.dot))).toEqual(world.markers.map((m) => m.id).sort());
+    expect((await drawn(page, LAYERS.label)).length).toBeGreaterThan(0);
+    expect(world.markers.some((m) => m.id === MARRIAGE)).toBe(false);
+    await shot(page, info, 'events-1-world');
+
+    await jump(page, [12.5, 42], 5);
+    const italy = await settled(page, { zoom: 5 });
+    expect(italy.markers.filter((m) => inBox(m, ITALY_BOX)).length).toBeGreaterThan(world.markers.filter((m) => inBox(m, ITALY_BOX)).length);
+    expect(italy.markers.some((m) => m.id === MARRIAGE)).toBe(false);
+    await shot(page, info, 'events-1-italy');
+
+    await jump(page, [9.18, 45.468], 14);
+    const milan = await settled(page, { zoom: 14 });
+    expect(milan.markers.filter((m) => inBox(m, MILAN_BOX)).length).toBeGreaterThan(italy.markers.filter((m) => inBox(m, MILAN_BOX)).length);
+    expect(ids(await drawn(page, LAYERS.dot))).toContain(MARRIAGE);
+    expect(errors).toEqual([]);
+    await shot(page, info, 'events-1-milan');
+  });
+
+  test('the Italian Wars show at 1550 with a 20-year window; a 5,000-year window loads only the chunks around the needle (AC-23)', async ({ page, context }, info) => {
+    const requests: string[] = [];
+    context.on('request', (r) => {
+      const m = /\/data\/(events\/[^?#]+)/.exec(r.url());
+      if (m) requests.push(m[1]);
+    });
+    await openAt(page, 't=1550&s=20&c=14,42&z=5&p=flat&lang=en');
+    expect(ids(await drawn(page, LAYERS.dot))).toContain(ITALIAN_WARS);
+    await shot(page, info, 'events-2-italian-wars');
+
+    requests.length = 0;
+    await page.goto('about:blank');
+    const wide = await openAt(page, 't=1300&s=5000&p=flat&lang=en');
+    expect(wide.query?.span).toBeGreaterThanOrEqual(5000);
+    const index = JSON.parse(file('index.json')) as { records: Parameters<typeof selectChunks>[0] };
+    const sel = selectChunks(index.records, wide.focus!);
+    const wanted = [...sel.focus, ...sel.long, ...sel.neighbours].map((c) => c.path).sort();
+    const far = index.records.map((c) => c.path).filter((p) => !wanted.includes(p));
+    expect(far.length).toBeGreaterThan(0);
+    expect([...new Set(requests.filter((p) => p !== 'events/index.json'))].sort()).toEqual(wanted);
+    expect(wide.load!.chunks.map((c) => `events/${c.key}.json`).sort()).toEqual(wanted);
+    await shot(page, info, 'events-2-wide-window');
+  });
+
+  test("a title with an apostrophe reads ' on the map (AC-25)", async ({ page }, info) => {
+    await openAt(page, `t=1500&s=200&c=-52.71,47.56&z=8&p=flat&lang=en`);
+    const title = titleOf(ST_JOHNS).en;
+    expect(title).toContain("'");
+    const label = (await drawn(page, LAYERS.label)).find((p) => p.id === ST_JOHNS);
+    expect(label?.title).toBe(title);
+    await shot(page, info, 'events-3-apostrophe');
+  });
+
+  test('a marker that hides others has a halo wider than its dot (PRD-EVT-04)', async ({ page }, info) => {
+    // Centred on The Last Supper, so the phone's narrow map shows it too.
+    const state = await openAt(page, 't=1500&s=200&c=9.1708,45.4667&z=14&p=flat&lang=en');
+    const hiding = state.markers.find((m) => m.id === LAST_SUPPER);
+    expect(hiding?.hidden).toBeGreaterThan(0);
+    expect(ids(await drawn(page, LAYERS.halo))).toContain(LAST_SUPPER);
+    // 7 px from the centre: outside the dot (4.2 px plus a 1.5 px stroke), inside the halo (at least 8 px).
+    const hits = await page.evaluate(([lon, lat]) => {
+      const map = window.__map as unknown as MapLike;
+      const p = map.project([lon, lat]);
+      const at = (dx: number, layer: string) => map.queryRenderedFeatures([p.x + dx, p.y], { layers: [layer] }).length;
+      return { dotCentre: at(0, 'event-dot'), dotAt7: at(7, 'event-dot'), haloAt7: at(7, 'event-halo') };
+    }, [hiding!.lon, hiding!.lat] as const);
+    expect(hits).toEqual({ dotCentre: 1, dotAt7: 0, haloAt7: 1 });
+    await shot(page, info, 'events-4-halo');
+  });
+
+  test('in Italian, an English-only title shows the EN marker and a mul-only title shows MUL (design 3.10)', async ({ page }, info) => {
+    // Each camera faces its event, so the phone's narrow map shows it too.
+    await openAt(page, 't=1130&s=200&c=-77,38.9&z=3&p=flat&lang=it');
+    const en = (await drawn(page, LAYERS.label)).find((p) => p.id === EN_ONLY);
+    expect(en).toMatchObject({ title: titleOf(EN_ONLY).en, marker: ' EN' });
+    await shot(page, info, 'events-6-en-marker');
+    await setDate(page, '1686');
+    await jump(page, [122.3, 13.6], 3);
+    await settled(page, { t: 1686, zoom: 3 });
+    const mul = (await drawn(page, LAYERS.label)).find((p) => p.id === MUL_ONLY);
+    expect(mul).toMatchObject({ title: titleOf(MUL_ONLY).mul, marker: ' MUL' });
+    for (const p of await drawn(page, LAYERS.label)) expect(p.title).not.toMatch(/^wd:Q/);
+    await shot(page, info, 'events-6-mul-marker');
+  });
+
+  test('on the globe the far side is left out and every marker in the reply renders; facing it on the flat map it is in (#56 horizon)', async ({ page }, info) => {
+    const globe = await openAt(page, 't=1500&s=200&lang=en');
+    const cap = globe.query!.cap!;
+    // The cap is the visible disc, read from the camera: less than a hemisphere.
+    expect(cap.radius).toBeGreaterThan(30);
+    expect(cap.radius).toBeLessThan(90);
+    expect(globe.markers.map((m) => m.id)).not.toContain(FAR_SIDE);
+    expect(globe.markers.length).toBeGreaterThan(0);
+    // Every marker of the reply is drawn on the disc: a dark dot pixel at its projected point. On the
+    // globe `queryRenderedFeatures` misses circles, so the screenshot pixels are the proof.
+    const missing = await undrawnDots(page, globe.markers);
+    expect(missing).toEqual([]);
+    await shot(page, info, 'events-7-globe');
+    // The cap does the work: the map's own reply holds no marker past the cap, and the same query with no
+    // cap, sent through the worker handle, holds at least one.
+    expect(globe.markers.filter((m) => arc(cap, m) > cap.radius).map((m) => m.id)).toEqual([]);
+    const seq = await send(page, { ...globe.query!, cap: null });
+    const uncapped = await replyTo(page, seq);
+    expect(uncapped.markers.filter((m) => arc(cap, m as Marker) > cap.radius).length).toBeGreaterThan(0);
+
+    await page.goto('about:blank');
+    // The same event is drawn where the camera faces it: on the flat map over Australia. (At the flat
+    // world view it is not, for relevance: a dozen better-ranked events fill the map before it.)
+    const flat = await openAt(page, 't=1500&s=200&c=145,-30&z=3&p=flat&lang=en');
+    expect(flat.query?.cap).toBeNull();
+    expect(flat.markers.map((m) => m.id)).toContain(FAR_SIDE);
+    expect(await undrawnDots(page, flat.markers)).toEqual([]);
+    await shot(page, info, 'events-7-flat');
+  });
+
+  test('switching between flat and globe sends a query: a cap on the globe, none on the flat map (#56 horizon)', async ({ page }, info) => {
+    const flat = await openAt(page, 't=1500&s=200&p=flat&lang=en');
+    expect(flat.query?.cap).toBeNull();
+    // The camera does not move; only the projection changes.
+    await page.getByRole('button', { name: 'Globe', exact: true }).click();
+    const globe = await settled(page, { cap: true });
+    expect(globe.seq).toBeGreaterThan(flat.seq);
+    const cap = globe.query!.cap!;
+    expect(cap.radius).toBeLessThanOrEqual(90);
+    expect(globe.markers.length).toBeGreaterThan(0);
+    expect(globe.markers.filter((m) => arc(cap, m) > cap.radius).map((m) => m.id)).toEqual([]);
+    await shot(page, info, 'events-projection-globe');
+    await page.getByRole('button', { name: 'Flat map', exact: true }).click();
+    const back = await settled(page, { cap: false });
+    expect(back.seq).toBeGreaterThan(globe.seq);
+    expect(back.query?.cap).toBeNull();
+    await shot(page, info, 'events-projection-flat');
+  });
+
+  test('after an era crossing at 1500 the event layers are still the last layers', async ({ page }, info) => {
+    await openAt(page, 't=1499&s=200&c=15,42&z=3.2&p=flat&lang=en');
+    await setDate(page, '1500');
+    await politiesAt(page, 1500);
+    await settled(page, { t: 1500 });
+    const order = await page.evaluate(() => (window.__map as unknown as MapLike).getLayersOrder());
+    // Halo and dot last; the titles directly under the shown polity names, so the names win collisions.
+    const shown = (await shownEra(page))!;
+    expect(shown).toBe(1500);
+    expect(order.slice(-2)).toEqual([LAYERS.halo, LAYERS.dot]);
+    expect(order[order.indexOf(`polity-label@${shown}`) - 1]).toBe(LAYERS.label);
+    await shot(page, info, 'events-crossing-order');
+  });
+});
+
+test.describe('event labels and polity names at world zoom (#56 review condition)', () => {
+  for (const year of [1500, 1800]) {
+    test(`event labels push no polity name off at ${year}`, async ({ page, context }, info) => {
+      // First without events (no index), then with the stand-ins: the same polity names must be drawn.
+      await context.route(EVENTS, (route) => route.fulfill({ status: 404, body: 'not found' }));
+      await openAt(page, `t=${year}&s=200&lang=en`);
+      const without = await rendered(page, [LABEL], 'n');
+      await shot(page, info, `events-world-${year}-without`);
+      await context.unroute(EVENTS);
+      await serveStandins(context);
+      await page.goto('about:blank');
+      const state = await openAt(page, `t=${year}&s=200&lang=en`);
+      const withEvents = await rendered(page, [LABEL], 'n');
+      await shot(page, info, `events-world-${year}-with`);
+      console.log(`[events ${info.project.name}] ${year}: ${state.markers.length} markers, ${(await drawn(page, LAYERS.label)).length} event labels; polity names ${without.length} without, ${withEvents.length} with`);
+      // The same polity names with event titles on as without them (at 1500, the 11 of the fixture
+      // world view on desktop). At 1800 the fixtures hold no events and only 4 small polities (Palembang,
+      // Banjar, Ragusa, Andorra), all below the label size at world zoom, so that check compares nothing
+      // until the real data (#56 PR 3, or the full build).
+      expect(withEvents).toEqual(without);
+      if (year === 1500) {
+        expect(without.length).toBeGreaterThan(0);
+        expect(state.markers.length).toBeGreaterThan(0);
+      }
+    });
+  }
 });

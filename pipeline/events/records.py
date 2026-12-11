@@ -16,8 +16,14 @@ The stage takes each item stage 2 kept, classifies it (stage 3) and decides whic
 1. `before-first-year`, one entry per event ID: a non-place item's single event when its selected
    property is flagged in `ItemDates.before_first_year`, with no fallback to another property; a place's
    or entity's `#<property>` event for each flagged property. A place keeps its record.
-2. `no-domain`, the item: no domain rule matches its classes. Its P31 classes are counted for the report.
-3. `no-title`, the item: its label cut leaves no title.
+2. `inverted-interval`, one entry per event ID, the same way: a P580 event whose P582 end bucket ends
+   at or before the start of its P580 bucket (the 2026-12-10 snapshot's `wd:Q714820` has P580 2005 and
+   P582 1877). The lead's rule: drop the event and count it; list its ID only when the item is not a
+   human (P31 Q5), otherwise count it only. The items stage excludes P31 Q5 (`sparql.EXCLUDED_CLASSES`;
+   0 such items on 2026-12-10), so this check is defensive. If humans ever enter the items store, every
+   other list of item IDs (the other drop reasons, `entityWins`, `alternatives`) needs the same rule.
+3. `no-domain`, the item: no domain rule matches its classes. Its P31 classes are counted for the report.
+4. `no-title`, the item: its label cut leaves no title.
 
 An item left with no event and no place is gone.
 
@@ -47,9 +53,10 @@ from pipeline.schema import wd_id, wd_property_id
 from . import classify, dates, labels, links
 from .read import Stores
 
-BEFORE_FIRST_YEAR, NO_DOMAIN, NO_TITLE = "before-first-year", "no-domain", "no-title"
+BEFORE_FIRST_YEAR, INVERTED, NO_DOMAIN, NO_TITLE = "before-first-year", "inverted-interval", "no-domain", "no-title"
 # The order the report lists dropped records in, and the order the reasons are tested in.
-DROP_REASONS = (dates.NO_DATE, dates.NO_COORDINATE, BEFORE_FIRST_YEAR, NO_DOMAIN, NO_TITLE)
+DROP_REASONS = (dates.NO_DATE, dates.NO_COORDINATE, BEFORE_FIRST_YEAR, INVERTED, NO_DOMAIN, NO_TITLE)
+HUMAN = "Q5"
 SOURCE_ID = "src:wikidata"
 LOCATION = "P276"
 PART_OF, FOLLOWS, FOLLOWED_BY, REPLACED_BY = "P361", "P155", "P156", "P1366"
@@ -95,6 +102,8 @@ class Assembled:
     place_rules_used: set[str]
     title_rules: dict[str, str | None]  # event ID -> the label-cut step that supplied its title
     dropped_links: dict[str, int]
+    dropped_unlisted: Counter = field(default_factory=Counter)  # drops counted without their ID (humans)
+    events_by_rule: Counter = field(default_factory=Counter)  # domain rule class -> kept events it decided
     entity_wins_over_people: list[str] = field(default_factory=list)
     alternatives: list[dict] = field(default_factory=list)
 
@@ -109,6 +118,7 @@ def keep_items(stores: Stores, normalized: dates.Normalized, classifier: classif
     """Stage 3 and the drops of this stage. Returns the kept items and what the report needs of the rest."""
     kept: dict[str, Item] = {}
     dropped = list(normalized.dropped)
+    unlisted = Counter()
     unmatched, without_class, entity_wins = Counter(), 0, []
     domain_used, place_used = set(), set()
     for qid, item in normalized.items.items():
@@ -120,6 +130,13 @@ def keep_items(stores: Stores, normalized: dates.Normalized, classifier: classif
             if prop in item.before_first_year:
                 dropped.append({"id": event_id, "reason": BEFORE_FIRST_YEAR})
         events = [(e, p) for e, p in events if p not in item.before_first_year]
+        inverted = [(e, p) for e, p in events if not item.time(p).start < item.time(p).end]
+        for event_id, _ in inverted:
+            if HUMAN in c.classes:
+                unlisted[INVERTED] += 1
+            else:
+                dropped.append({"id": event_id, "reason": INVERTED})
+        events = [x for x in events if x not in inverted]
         if not events and not c.is_place:
             continue
         if c.domain is None:
@@ -138,7 +155,7 @@ def keep_items(stores: Stores, normalized: dates.Normalized, classifier: classif
         kept[qid] = Item(qid, item, c, title, labels.cut_descriptions(entity), events)
     order = {r: i for i, r in enumerate(DROP_REASONS)}
     dropped.sort(key=lambda d: (order[d["reason"]], id_key(d["id"])))
-    return kept, dropped, unmatched, without_class, sorted(entity_wins, key=id_key), domain_used, place_used
+    return kept, dropped, unlisted, unmatched, without_class, sorted(entity_wins, key=id_key), domain_used, place_used
 
 
 def place_of(item: Item, values: links.ItemValues | None, place_qids: frozenset[str]) -> str | None:
@@ -203,7 +220,8 @@ def place_record(item: Item, event_ids: list[str]) -> dict:
 def assemble(stores: Stores, normalized: dates.Normalized, classifier: classify.Classifier,
              clio: dict[str, tuple[tuple[int, int], ...]]) -> Assembled:
     """Stages 3, 5 and 6 over stage 2's output."""
-    kept, dropped, unmatched, without_class, entity_wins, domain_used, place_used = keep_items(stores, normalized, classifier)
+    kept, dropped, unlisted, unmatched, without_class, entity_wins, domain_used, place_used = keep_items(
+        stores, normalized, classifier)
     place_qids = frozenset(q for q, i in kept.items() if i.is_place)
     event_qids = frozenset(q for q, i in kept.items() if not i.is_place and not i.classification.entity)
     ctx = links.LinkContext(stores.humans, stores.people, stores.entities, stores.revisions, clio,
@@ -237,7 +255,8 @@ def assemble(stores: Stores, normalized: dates.Normalized, classifier: classify.
         relationships=sorted(relationships.values(), key=relationship_key),
         dropped=dropped, entity_wins=entity_wins, unmatched_classes=unmatched, items_without_class=without_class,
         domain_rules_used=domain_used, place_rules_used=place_used, title_rules=title_rules,
-        dropped_links=linked.dropped, alternatives=normalized.alternatives,
+        dropped_links=linked.dropped, alternatives=normalized.alternatives, dropped_unlisted=unlisted,
+        events_by_rule=Counter(i.classification.domain_rule for i in kept.values() for _ in i.events),
         entity_wins_over_people=[wd_id(q) for q in sparql.sorted_qids(
             v for values in linked.values.values() for _, v in values.entities if stores.humans.get(v) is True)],
     )

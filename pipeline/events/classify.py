@@ -43,6 +43,10 @@ class Rules:
     max_depth: int
     rules: tuple[tuple[str, str], ...]
     exclude: frozenset[str] = frozenset()
+    labels: tuple[tuple[str, str], ...] = ()  # (class, the rule's English label), for the report
+
+    def label(self, cls: str) -> str | None:
+        return dict(self.labels).get(cls)
 
     def first(self, classes: frozenset[str]) -> tuple[str, str] | None:
         """`(class, value)` of the first rule one of `classes` matches, or None."""
@@ -67,7 +71,8 @@ def _rules(path: Path, value_key: str, check) -> Rules:
     seen = [c for c, _ in rules]
     if len(set(seen)) != len(seen):
         raise RuleError(f"{path.name}: a class has two rules")
-    return Rules(doc["version"], doc["maxDepth"], tuple(rules), frozenset(e["class"] for e in doc.get("exclude", [])))
+    return Rules(doc["version"], doc["maxDepth"], tuple(rules), frozenset(e["class"] for e in doc.get("exclude", [])),
+                 tuple((r["class"], r.get("label", "")) for r in doc["rules"]))
 
 
 def load_domain_rules(path: Path = DOMAIN_RULES) -> Rules:
