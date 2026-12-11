@@ -146,5 +146,5 @@ describe('places.pmtiles and redirects.json from the pipeline (#53 PR 3, #48 con
     }
     const [x, y] = tileOf(places[0]!.record.point.coordinates, PLACE_TILE_MIN_ZOOM - 1);
     expect(await archive.getZxy(PLACE_TILE_MIN_ZOOM - 1, x, y)).toBeUndefined(); // zoom 11 only
-  });
+  }, 30_000); // decodes every place tile: about 1.4 s alone, over 4 s under the full parallel suite
 });
