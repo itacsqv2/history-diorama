@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { expect, type Page, type TestInfo } from '@playwright/test';
+import { expect, type BrowserContext, type Page, type Route, type TestInfo } from '@playwright/test';
 
 /**
  * Browser-test helpers for the map (TESTING.md: tests read the map through `window.__map`, with
@@ -168,6 +169,47 @@ export function pageErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   return errors;
+}
+
+// --- The stand-in event chunks (#56) -------------------------------------------------------------
+
+/**
+ * Until #53 publishes `events/`, browser tests serve the stand-in chunks of `app/e2e/fixtures/events/`
+ * (written from the committed Wikidata fixtures by `python -m pipeline.standins`) through a context
+ * route, which also catches the engine worker's requests.
+ */
+const STANDINS = join(import.meta.dirname, 'fixtures', 'events');
+export const STANDIN_ROUTE = '**/data/events/**';
+
+/** A stand-in file, such as `index.json` or `1500-1550.json`. */
+export function standinFile(name: string): string {
+  return readFileSync(join(STANDINS, name), 'utf8');
+}
+
+export interface Served {
+  /** Paths under `/data/`, in request order. */
+  requests: { path: string }[];
+}
+
+/**
+ * Serves the stand-ins at `/data/events/`. `override` may answer a path itself; `n` counts that path's
+ * requests from 1.
+ */
+export async function serveStandins(context: BrowserContext, override?: (path: string, n: number, route: Route) => Promise<boolean>): Promise<Served> {
+  const served: Served = { requests: [] };
+  await context.route(STANDIN_ROUTE, async (route) => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/data\//, '');
+    served.requests.push({ path });
+    const n = served.requests.filter((r) => r.path === path).length;
+    if (override && (await override(path, n, route))) return;
+    const name = path.replace(/^events\//, '');
+    try {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: standinFile(name) });
+    } catch {
+      await route.fulfill({ status: 404, body: 'not found' });
+    }
+  });
+  return served;
 }
 
 // --- The raw Cliopatria fixture, read independently of the pipeline and the tiles ------------------

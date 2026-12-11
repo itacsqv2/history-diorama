@@ -5,6 +5,7 @@ import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
 import { useCameraUrl } from '../state/useView';
 import { mapFromHash, type Projection } from '../state/view';
+import { useEvents, type EventMap } from './events';
 import { borderNotice } from './failures';
 import { MapControls } from './MapControls';
 import { projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
@@ -29,6 +30,7 @@ export interface MapViewProps {
  * `crossing.ts`) and reports borders that failed to load, which the notice tells the reader about with
  * Retry (#12, `failures.ts`); `usePolitySelection` selects a polity and outlines it (#13, `selection.ts`).
  * `useCameraUrl` keeps the centre and zoom in the URL (#15); the map opens on the link's view.
+ * `useEvents` starts the event engine worker once the map has loaded and draws its markers (#56, `events.ts`).
  */
 export default function MapView({ t, span, lang, title, projection, onProjection }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -44,6 +46,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const afterSwapRef = useRef<(() => void) | null>(null);
   const borders = usePolities(map, t, span, lang, afterSwapRef);
   usePolitySelection(map, t, borders.target, afterSwapRef);
+  useEvents(map as EventMap | null, t, span, lang);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);

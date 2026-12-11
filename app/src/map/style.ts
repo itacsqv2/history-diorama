@@ -91,6 +91,8 @@ export const SHOWN_OPACITY = {
 
 /** Map font for polity names: the Inter files the UI already ships, drawn by MapLibre (`font-faces`). */
 export const LABEL_FONT = 'Inter SemiBold';
+/** Map font for event titles: the italic Inter 600 files (design 2, "dots with italic labels"). */
+export const EVENT_LABEL_FONT = 'Inter SemiBold Italic';
 
 /** Rows valid in `year`: f <= year < t (half-open, design 3.3), and aggregate or not. */
 export function timeFilter(year: number, agg: 0 | 1): FilterSpecification {

@@ -1,0 +1,95 @@
+/**
+ * The page side of the engine worker (#56, design 3.7 "Latest reply only"). It numbers each query and
+ * applies a reply only when its `seq` is at least the last one applied. Replies from one worker arrive
+ * in order, so an equal `seq` (a load settled and the worker answered the same query again) always
+ * carries newer data.
+ */
+import { cacheLimitBytes } from '@diorama/engine';
+import type { EventQuery, FromWorker, Reply, ToWorker } from './protocol';
+
+/** The part of `Worker` the client uses, so tests can pass a fake. */
+export interface WorkerLike {
+  postMessage(message: ToWorker): void;
+  onmessage: ((e: MessageEvent<FromWorker>) => void) | null;
+  onerror: ((e: ErrorEvent) => void) | null;
+  terminate(): void;
+}
+
+export interface ClientOptions {
+  worker: WorkerLike;
+  /** Where `events/index.json` sits, such as `/data/`. */
+  dataRoot: string;
+  /** The chunk cache limit, from `cacheLimitBytes` on the page. */
+  limitBytes: number;
+  onReply(reply: Reply): void;
+}
+
+export class EngineClient {
+  private readonly options: ClientOptions;
+  private seq = 0;
+  private applied = 0;
+  private failed = false;
+
+  constructor(options: ClientOptions) {
+    this.options = options;
+    const { worker, dataRoot, limitBytes } = options;
+    worker.onmessage = (e) => this.receive(e.data);
+    worker.onerror = (e) => {
+      // The worker could not start or threw: the map keeps working without events.
+      this.failed = true;
+      console.error('DIORAMA: the event engine worker failed; no events are shown.', e);
+    };
+    worker.postMessage({ type: 'init', dataRoot, limitBytes });
+  }
+
+  /** The `seq` of the newest query sent; 0 before the first. */
+  get sent(): number {
+    return this.seq;
+  }
+
+  /** The `seq` of the last reply applied; 0 before the first. */
+  get lastApplied(): number {
+    return this.applied;
+  }
+
+  /** True after the worker reported an error of its own. */
+  get workerFailed(): boolean {
+    return this.failed;
+  }
+
+  /** Sends `query` and returns its `seq`. */
+  query(query: EventQuery): number {
+    this.seq += 1;
+    this.options.worker.postMessage({ type: 'query', seq: this.seq, query });
+    return this.seq;
+  }
+
+  dispose(): void {
+    const { worker } = this.options;
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
+  }
+
+  private receive(message: FromWorker): void {
+    if (message.seq < this.applied) return;
+    if (message.type === 'error') {
+      console.error(`DIORAMA: event query ${message.seq} failed: ${message.message}`);
+      return;
+    }
+    this.applied = message.seq;
+    this.options.onReply(message);
+  }
+}
+
+/** The chunk cache limit for this device (design 3.7, "Cache"). `deviceMemory` is Chromium only. */
+export function deviceCacheLimit(): number {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return cacheLimitBytes({ deviceMemory: nav.deviceMemory, touch: nav.maxTouchPoints > 0 });
+}
+
+/** Starts the engine worker: the same-origin module Vite emits, so the CSP's `worker-src 'self'` is enough. */
+export function startEngine(dataRoot: string, onReply: (reply: Reply) => void): EngineClient {
+  const worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module', name: 'engine' });
+  return new EngineClient({ worker, dataRoot, limitBytes: deviceCacheLimit(), onReply });
+}

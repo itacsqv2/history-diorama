@@ -18,6 +18,12 @@ Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works local
 6. `npm run e2e`: `playwright test` on `app/e2e`, on the `desktop`, `mobile` and `desktop-gpu` projects. Chromium runs with `--host-resolver-rules` that fail every host name except localhost, so no browser test can reach the network (`app/e2e/offline.spec.ts`). Run `npm run data:fixtures` before running `npm run e2e` on its own. It builds the app and serves it with `vite preview` on port 4173, or on `PW_PORT` when set. A second server, `scripts/serve-static.mjs`, serves the same build with the `vercel.json` headers and byte ranges on `PW_PORT + 10` (4183) for `app/e2e/headers.spec.ts`; test fixtures under `app/e2e/fixtures/` are mounted at `/data/test/` and never enter the build.
 7. `npm run build`: the production build of `app/`, which also writes `third-party-licenses.txt` and fails on a disallowed or missing third-party licence (`scripts/third-party-licences.mjs`, design 3.4), then `scripts/check-initial-js.mjs`, which fails when the JS that `index.html` loads up front is over 450 KB gzipped (design 3.9) and prints its size. MapLibre is a lazy chunk and does not count.
 
+### Pipeline-only PRs
+
+A PR whose diff touches only `pipeline/`, `fixtures/raw/` or Markdown docs (`docs/` and root `*.md`), never `app/`, `packages/` or `vercel.json`, and whose `npm run data:fixtures` output in `app/public/data` is byte-identical to main's, may skip the Playwright steps. It runs lint, typecheck, `data:fixtures`, Vitest, pytest and build, and states the hash equality in the PR. To compare, hash each file of `app/public/data` on the PR branch and on main, then hash the sorted list of `<relative path> <sha256>` lines; the two hashes must be equal.
+
+When main is merged into a PR whose files main did not touch, re-run only lint, typecheck, `data:fixtures`, Vitest, pytest and build. Re-run e2e as well if the merged main changed `app/`, `packages/` or `vercel.json`.
+
 ## Python
 
 The pipeline and its tests use Python 3.14, pinned in `.python-version`. Python dependencies are pinned in `pipeline/requirements.txt`.
@@ -42,6 +48,7 @@ Every Python test runs offline: `pipeline/tests/conftest.py` installs `pipeline/
 | `npm run data` | The locked release asset only | Downloads the snapshot into `data/cache/`, checks its sha256, extracts it into `data/raw/<id>/` checking every member against the lock, then builds offline into `app/public/data/`. |
 | `npm run data:fixtures` | None | Builds from `fixtures/raw/` offline. Part of verify. |
 | `python -m pipeline.fetch.cut_fixtures` | The locked release asset, or none with `--archive <file>` | Cuts `fixtures/raw/` from the locked snapshot and writes `fixtures/raw/fixtures.lock.json`. `--events N` sets the event sample (default 3,000, acceptance-criteria items included). Fails if the fixtures reach 8,000,000 bytes (decision B2), lists the largest files and keeps the old fixtures; lower `--events` to fit. |
+| `python -m pipeline.standins [--check]` | None | Writes the stand-in event chunks of `app/e2e/fixtures/events/` from the committed event fixtures, until #53 publishes real chunks. `npm run test:py` checks the committed files byte for byte against a fresh run (`pipeline/tests/test_standins.py`); after a fixture or rule change, run it without `--check` to regenerate them. `--check` exits 1 when they differ. |
 
 Wikidata etiquette: one request at a time, 1 s apart, `maxlag=5` on the API, `Retry-After` honoured on 429, 503 and maxlag, five tries at most. A query the query service times out on is split, never retried as is. The User-Agent names the public repository, never a person.
 
@@ -60,6 +67,7 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 | Engine unit tests | Interval rules, precision, antimeridian, progressive disclosure, density limit, region balance, dedupe, cache, independence of space and time | `packages/engine/**/*.test.ts` |
 | Schema contract | Records, IDs and text rules agree between TypeScript and Python: both validators give the same error kinds on the shared fixtures | `packages/schema/src/schema.test.ts`, `pipeline/tests/test_schema.py`, `packages/schema/fixtures/` |
 | Pipeline contract tests | Every published record matches the schema; licences present; no page-view input to relevance; the balance report exists | `pipeline/tests/` (run through Vitest on fixture output, and `pytest` for Python units) |
+| Time model and event stage | The Python port of `packages/time` precision and buckets equals the TypeScript module on the shared fixtures; the event stage reads one record per item and picks one date per property and one coordinate per item (issue #50) | `pipeline/tests/test_time_model.py` (`packages/time/fixtures/precision.json`, `precisions.json`, `buckets.json`), `pipeline/tests/test_events.py` (`pipeline/tests/data/events-dates.json`, `wdqs-rows.json`) |
 | Journey (Playwright) | `PRODUCT.md` primary journey end to end, with screenshots of every step in `test-results/shots/` | `app/e2e/journey.spec.ts` |
 | Perf (Playwright, `desktop-gpu`) | The border budgets in `docs/diorama/design.md` section 3.9 on full data, and a regression guard on fixtures (see "Performance budgets") | `app/e2e/budget.spec.ts`, `fixtures/baseline.json` |
 | Visual review | Art direction, no-data rendering, legibility | Screenshots attached to the PR, reviewed by `/review` and the human |
@@ -68,7 +76,13 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 
 - Test behaviour a reader or caller can observe, or a documented contract. Each test cites the `AC-n` or `INV-n` it proves in its name or a comment.
 - Engine tests use small hand-written fixtures with real coordinates. Never use random data without a fixed seed.
-- Browser tests drive the app through its controls and through `window.__map` (read-only queries and camera moves). They never reach into React state. `app/e2e/map-helpers.ts` holds the shared waits (`mapIdle`, `politiesAt`) and reads the raw Cliopatria fixture for AC-4.
+- Browser tests drive the app through its controls and through three handles:
+  - `window.__map`: read-only queries and camera moves;
+  - `window.__engine`: sends a query to the event engine worker, as the map does, and reads the last reply the page applied. The map draws that reply too;
+  - `window.__events`, read-only: the last reply the map applied (`seq`, `query`, `focus`, `markers`, `load`), `sent`, the `seq` of the newest query, and `draws`, the number of times the map handed new markers to MapLibre.
+
+  `__engine` and `__events` live in `app/src/map/events.ts`. They never reach into React state. `app/e2e/map-helpers.ts` holds the shared waits (`mapIdle`, `politiesAt`), serves the stand-in event chunks (`serveStandins`) and reads the raw Cliopatria fixture for AC-4.
+- `app/e2e/budget.spec.ts` also records the event markers while scrubbing 1400–1600 (#56): a `[perf ...] event markers ms` line for query → drawn and drawn → `idle` (`window.__eventsPerf`), information only, since design 3.9 sets no marker budget. On fixtures it runs on `desktop-gpu` with the stand-in chunks routed in. In full mode every border test also fails when the map drew no event marker.
 - `app/e2e/journey.spec.ts` and `app/e2e/eraswitch.spec.ts` also print design 3.9 map metrics on `desktop-gpu` as `[perf ...]` lines, for information only. First map and critical data stay information only until M6. `app/e2e/budget.spec.ts` enforces the border budgets.
 - A bug fix starts with a failing test.
 

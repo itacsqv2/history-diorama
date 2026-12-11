@@ -1,0 +1,546 @@
+{
+ "about": "Synthetic query-service rows for the date and coordinate rules of issue #50 (plan section 5, amendment 4, and the -3399 drop of section 6). Rows have the shape of the items stage (`sparql.items_query`) and the item-links stage (`sparql.links_query`) after `sparql.rows`. Every QID, from Q900000001 up, lies in a range Wikidata has not assigned, so no real item's data is copied or invented. The calendar and rank IRIs are Wikidata's own.",
+ "items": [
+  {
+   "id": "Q900000001",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#DeprecatedRank",
+     "time": "1450-05-02T00:00:00Z",
+     "precision": "11",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#DeprecatedRank",
+     "lon": "10.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#DeprecatedRank",
+     "time": "1450-05-02T00:00:00Z",
+     "precision": "11",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1460-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#DeprecatedRank",
+     "lon": "10.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000001",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1460-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000002",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000002",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-01-10T00:00:00Z",
+     "precision": "11",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#PreferredRank",
+     "lon": "5.0",
+     "lat": "5.0",
+     "via": "http://www.wikidata.org/entity/Q900000101"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000002",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-01-10T00:00:00Z",
+     "precision": "11",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "20.0",
+     "lat": "40.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000002",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-01-10T00:00:00Z",
+     "precision": "11",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#PreferredRank",
+     "lon": "30.0",
+     "lat": "41.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000002",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#PreferredRank",
+     "time": "1505-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#PreferredRank",
+     "lon": "5.0",
+     "lat": "5.0",
+     "via": "http://www.wikidata.org/entity/Q900000101"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000002",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#PreferredRank",
+     "time": "1505-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "20.0",
+     "lat": "40.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000002",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#PreferredRank",
+     "time": "1505-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#PreferredRank",
+     "lon": "30.0",
+     "lat": "41.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000003",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000003",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "-3000-01-01T00:00:00Z",
+     "precision": "6",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000004",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000004",
+     "sitelinks": "20",
+     "prop": "P580",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "-3000-01-01T00:00:00Z",
+     "precision": "6",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000004",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "-3300-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000005",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000005",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#DeprecatedRank",
+     "time": "1510-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000006",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000006",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1510-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#DeprecatedRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000007",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000007",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1600-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985786",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000007",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1600-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000007",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1601-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000008",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000008",
+     "sitelinks": "20",
+     "prop": "P580",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1494-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000009",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000009",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1519-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000009",
+     "sitelinks": "20",
+     "prop": "P580",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1520-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000009",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1521-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000010",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000010",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1401-01-01T00:00:00Z",
+     "precision": "7",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000010",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1450-05-02T00:00:00Z",
+     "precision": "11",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000011",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000011",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "12.0",
+     "lat": "46.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000011",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.5",
+     "lat": "47.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000011",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.5",
+     "lat": "46.5"
+    }
+   ]
+  },
+  {
+   "id": "Q900000012",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000012",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "-3500-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000012",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1450-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000013",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000013",
+     "sitelinks": "20",
+     "prop": "P580",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000014",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000014",
+     "sitelinks": "20",
+     "prop": "P580",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000015",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000015",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-06-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000015",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1500-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  },
+  {
+   "id": "Q900000016",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000016",
+     "sitelinks": "20",
+     "prop": "P585",
+     "rank": "http://wikiba.se/ontology#DeprecatedRank",
+     "time": "1510-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000016",
+     "sitelinks": "20",
+     "prop": "P571",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1450-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727",
+     "coordRank": "http://wikiba.se/ontology#NormalRank",
+     "lon": "11.0",
+     "lat": "45.0"
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "id": "Q900000008",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000008",
+     "prop": "http://www.wikidata.org/entity/P582",
+     "rank": "http://wikiba.se/ontology#DeprecatedRank",
+     "time": "1600-01-01T00:00:00Z",
+     "value": "1600-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727"
+    },
+    {
+     "item": "http://www.wikidata.org/entity/Q900000008",
+     "prop": "http://www.wikidata.org/entity/P582",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1559-01-01T00:00:00Z",
+     "value": "1559-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985727"
+    }
+   ]
+  },
+  {
+   "id": "Q900000014",
+   "rows": [
+    {
+     "item": "http://www.wikidata.org/entity/Q900000014",
+     "prop": "http://www.wikidata.org/entity/P582",
+     "rank": "http://wikiba.se/ontology#NormalRank",
+     "time": "1510-01-01T00:00:00Z",
+     "value": "1510-01-01T00:00:00Z",
+     "precision": "9",
+     "calendar": "http://www.wikidata.org/entity/Q1985786"
+    }
+   ]
+  }
+ ]
+}
