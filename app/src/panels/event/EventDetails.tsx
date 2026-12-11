@@ -1,7 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useMemo, useRef, type Ref } from 'react';
 import { DOMAINS, REGIONS, type DetailRecordOf, type DetailShard, type SourceRef } from '@diorama/schema';
 import { creditEntries, type CreditEntry } from '../../credits/entries';
-import { lookupEvents } from '../../data/lookup';
 import type { LookupOut } from '../../data/protocol';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey } from '../../i18n/catalogue';
@@ -11,6 +10,7 @@ import { usePolityStore } from '../polity/store';
 import { SourceText } from '../SourceText';
 import { eventWhen, formatPoint } from './format';
 import { limited, useNames, type Named } from './names';
+import { uniqueRelated, useRelated } from './related';
 import { useItemStore } from './store';
 
 /**
@@ -127,44 +127,30 @@ function Where({ record }: { record: EventRecord }) {
 }
 
 /**
- * The related events as buttons (#57 PR 2). Their titles and dates come from the engine worker's
- * `lookup`, so the page never parses a chunk. A button selects that event as a panel selection, so focus
- * moves to its title (#78). Retry keeps focus in this block, which stays while its content changes.
+ * The related events as buttons (#57 PR 2), under their heading. A button selects that event as a panel
+ * selection, so focus moves to its title (#78). Retry keeps focus in this block, which stays while its
+ * content changes. An empty answer shows nothing, heading included.
  */
-function Related({ items }: { items: DetailShard['relatedEvents'] }) {
-  const { lang } = useI18n();
+function Related({ related }: { related: DetailShard['relatedEvents'] }) {
+  const { lang, t } = useI18n();
   const { link } = useItemStore();
   const box = useRef<HTMLDivElement>(null);
-  const [attempt, setAttempt] = useState(0);
-  const request = useMemo(() => ({ items, lang, attempt }), [items, lang, attempt]);
-  const [answer, setAnswer] = useState<{ request: typeof request; events: LookupOut[] | null } | null>(null);
-  useEffect(() => {
-    let live = true;
-    lookupEvents(request.items, request.lang, { reload: request.attempt > 0 }).then(
-      (events) => {
-        if (live) setAnswer({ request, events });
-      },
-      (error: unknown) => {
-        if (!live) return;
-        console.warn('DIORAMA: the related events could not be loaded', error);
-        setAnswer({ request, events: null });
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [request]);
-  const current = answer?.request === request ? answer : null;
+  const items = useMemo(() => uniqueRelated(related), [related]);
+  const { events, retry } = useRelated(items, lang);
+  if (items.length === 0 || events?.length === 0) return null;
   return (
-    <RelatedItems
-      ref={box}
-      events={current ? current.events : undefined}
-      onSelect={(id) => link(id, 'panel')}
-      onRetry={() => {
-        box.current?.focus(); // the button goes; focus stays in the block, never on the page
-        setAttempt((a) => a + 1);
-      }}
-    />
+    <>
+      <h4 className="event-sources-heading">{t('event.related')}</h4>
+      <RelatedItems
+        ref={box}
+        events={events}
+        onSelect={(id) => link(id, 'panel')}
+        onRetry={() => {
+          box.current?.focus(); // the button goes; focus stays in the block, never on the page
+          retry();
+        }}
+      />
+    </>
   );
 }
 
@@ -250,12 +236,7 @@ function EventFacts({ record, related }: { record: EventRecord; related: DetailS
           {verificationKey ? t(verificationKey) : <span lang="en">{record.verification}</span>}
         </dd>
       </dl>
-      {related.length > 0 && (
-        <>
-          <h4 className="event-sources-heading">{t('event.related')}</h4>
-          <Related key={record.id} items={related} />
-        </>
-      )}
+      <Related key={record.id} related={related} />
       <h4 className="event-sources-heading">{t('event.sources')}</h4>
       <Sources cites={record.sources} />
     </>

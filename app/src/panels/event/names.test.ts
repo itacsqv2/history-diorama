@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LABEL_LANGUAGES, type DetailShard } from '@diorama/schema';
 import type { DetailLoader } from '../../data/details';
 import { standin } from '../../data/standins';
-import { NAME_LIMIT, limited, loadName, loadNames, namesOf } from './names';
+import { NAME_LIMIT, answerFor, limited, loadName, loadNames, namesOf } from './names';
 
 /**
  * #57 PR 2: the place, people and polities of an event, named from their own detail shards. The names
@@ -97,5 +97,16 @@ describe('names of other records (#57 PR 2)', () => {
     expect(limited(ids)).toEqual({ shown: ids.slice(0, 12), more: 3 });
     expect(limited(ids.slice(0, 12))).toEqual({ shown: ids.slice(0, 12), more: 0 });
     expect(limited([])).toEqual({ shown: [], more: 0 });
+  });
+
+  it('shows an answer only for the key it was made for: a newer key drops the old answer', () => {
+    const names = [{ id: SMG_PLACE, names: smgNames }];
+    expect(answerFor({ key: 'wd:Q244952', value: names }, 'wd:Q244952')).toBe(names);
+    expect(answerFor({ key: 'wd:Q244952', value: names }, 'wd:Q916')).toBeUndefined();
+    expect(answerFor(null, 'wd:Q244952')).toBeUndefined();
+    // Related-event requests are objects: a new request with equal fields is still a newer request.
+    const old = { items: [], lang: 'en', attempt: 0 };
+    expect(answerFor({ key: old, value: null }, old)).toBeNull(); // a failed answer for this request
+    expect(answerFor({ key: old, value: null }, { ...old })).toBeUndefined();
   });
 });

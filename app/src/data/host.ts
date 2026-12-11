@@ -53,8 +53,9 @@ export class EngineHost {
   private focus: Interval | null = null;
   private drainScheduled = false;
   private fetchJson: FetchJson | null = null;
-  /** The chunk index once loaded; rejects when it failed. */
+  /** The chunk index lookups read; rejects when it failed, until a lookup with `reload` fetches it again. */
   private chunkIndex: Promise<EventChunkIndex[]> | null = null;
+  private chunkIndexFailed = false;
   /** The lookup cache: chunk key to its events, least recently used first. */
   private readonly lookupChunks = new Map<string, Promise<HistoricalEvent[]>>();
 
@@ -76,7 +77,7 @@ export class EngineHost {
     const fetchJson = this.options.fetchFor(dataRoot);
     this.fetchJson = fetchJson;
     // The page ends the worker with `terminate()`, which stops every load, so nothing here aborts the index.
-    this.chunkIndex = loadChunkIndex(fetchJson, new AbortController().signal);
+    this.chunkIndex = this.watchIndex(loadChunkIndex(fetchJson, new AbortController().signal));
     this.chunkIndex.then(
       (index) => {
         this.loader = new ChunkLoader({ index, fetchJson, limitBytes, onChange: () => this.scheduleDrain() });
@@ -95,8 +96,7 @@ export class EngineHost {
   /** Answers the lookup `seq`; any failed load fails the whole lookup, and Retry asks again. */
   private async lookup(seq: number, items: readonly LookupItem[], lang: Lang, reload: boolean): Promise<void> {
     try {
-      if (!this.chunkIndex || !this.fetchJson) throw new Error('lookup before init');
-      const index = await this.chunkIndex;
+      const index = await this.lookupIndex(reload);
       const events: LookupOut[] = [];
       for (const item of items) {
         const found = await this.findEvent(index, item, reload);
@@ -106,6 +106,27 @@ export class EngineHost {
     } catch (error) {
       this.options.post({ type: 'lookupError', seq, message: error instanceof Error ? error.message : String(error) });
     }
+  }
+
+  /** Remembers when `index` fails, so a lookup with `reload` (Retry) can fetch it again. */
+  private watchIndex(index: Promise<EventChunkIndex[]>): Promise<EventChunkIndex[]> {
+    this.chunkIndexFailed = false;
+    index.catch(() => {
+      if (this.chunkIndex === index) this.chunkIndexFailed = true;
+    });
+    return index;
+  }
+
+  /**
+   * The index for a lookup. A failed index is final for the map's loader, but a lookup with `reload`
+   * fetches it again past the HTTP cache, so Retry on the panel can recover.
+   */
+  private lookupIndex(reload: boolean): Promise<EventChunkIndex[]> {
+    if (!this.chunkIndex || !this.fetchJson) return Promise.reject(new Error('lookup before init'));
+    if (reload && this.chunkIndexFailed) {
+      this.chunkIndex = this.watchIndex(loadChunkIndex(this.fetchJson, new AbortController().signal, { reload: true }));
+    }
+    return this.chunkIndex;
   }
 
   /** The event `item.id` from the first of its chunks that holds it, or null when none does. */
