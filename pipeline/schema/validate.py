@@ -40,8 +40,10 @@ _Validator = validators.extend(Draft202012Validator, {"pattern": _pattern})
 
 
 @cache
-def _validator(name: str):
+def _validator(name: str, not_required: tuple[str, ...] = ()):
     schema = json.loads((SCHEMA_DIR / f"{name}.schema.json").read_text(encoding="utf-8"))
+    if not_required:
+        schema["required"] = [k for k in schema.get("required", []) if k not in not_required]
     Draft202012Validator.check_schema(schema)
     return _Validator(schema)
 
@@ -122,13 +124,17 @@ def check_records(kind: str, records: list) -> list[dict]:
     return errors
 
 
-def validate_document(doc) -> list[dict]:
-    """Validates one published file: the envelope, every record against its kind's schema, then the code checks."""
+def validate_document(doc, not_required: tuple[str, ...] = ()) -> list[dict]:
+    """Validates one published file: the envelope, every record against its kind's schema, then the code checks.
+
+    `not_required` names record fields the schema requires but this document may lack, for an
+    intermediate file that a later step completes (the event stage of issue #50). Every other rule holds.
+    """
     envelope = list(_validator("Envelope").iter_errors(doc))
     if envelope:
         return [_error("schema", _pointer("", e.absolute_path), e.message) for e in envelope]
     kind, records = doc["kind"], doc["records"]
-    record_validator = _validator(kind)
+    record_validator = _validator(kind, tuple(sorted(not_required)))
     errors = [
         _error("schema", _pointer(f"/records/{i}", e.absolute_path), e.message)
         for i, record in enumerate(records)

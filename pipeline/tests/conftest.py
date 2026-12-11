@@ -3,7 +3,8 @@
 Every Python test runs with the network blocked except loopback (design 3.5; `pipeline/offline.py`).
 One real fixture build is shared by the tests that read its output (`fixture_build`), because GDAL's
 tile writing takes about a minute. Tests that check only build plumbing stub the tiles (`stub_tiles`).
-The determinism test keeps its own two real builds.
+The determinism test keeps its own two real builds. Every build a test runs writes its event stage
+into a temporary folder (`_event_stage`), never into the repository's `data/stage/`.
 """
 
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from pipeline import build, offline
+from pipeline.events import stage as event_stage
 from pipeline.fetch.sources import FIXTURES, read_fixtures_lock
 from pipeline.polities import era
 
@@ -19,6 +21,15 @@ from pipeline.polities import era
 def _offline():
     offline.install()
     yield
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _event_stage(tmp_path_factory):
+    """Points the build's default event stage folder at a temporary one for the whole session."""
+    default = event_stage.STAGE
+    event_stage.STAGE = tmp_path_factory.mktemp("event-stage") / "wikidata"
+    yield event_stage.STAGE
+    event_stage.STAGE = default
 
 
 # The polity report of the shared fixture build, which `build.build` prints but does not return.

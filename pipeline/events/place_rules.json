@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "maxDepth": 4,
+  "exclude": [
+    {"class": "Q3024240", "label": "historical country"},
+    {"class": "Q6256", "label": "country"},
+    {"class": "Q3624078", "label": "sovereign state"},
+    {"class": "Q7275", "label": "state"},
+    {"class": "Q417175", "label": "kingdom"},
+    {"class": "Q12759805", "label": "sultanate"},
+    {"class": "Q154547", "label": "duchy"},
+    {"class": "Q133156", "label": "colony"},
+    {"class": "Q1371288", "label": "vassal state"},
+    {"class": "Q26830017", "label": "state in the Holy Roman Empire"},
+    {"class": "Q44565", "label": "eyalet"},
+    {"class": "Q10864048", "label": "first-level administrative division"}
+  ],
+  "rules": [
+    {"class": "Q24398318", "label": "religious building", "placeType": "religious-building"},
+    {"class": "Q1370598", "label": "structure of worship", "placeType": "religious-building"},
+    {"class": "Q44613", "label": "monastery", "placeType": "religious-building"},
+    {"class": "Q57821", "label": "fortification", "placeType": "fortification"},
+    {"class": "Q23413", "label": "castle", "placeType": "fortification"},
+    {"class": "Q16560", "label": "palace", "placeType": "palace"},
+    {"class": "Q2651004", "label": "Palazzo", "placeType": "palace"},
+    {"class": "Q33506", "label": "museum", "placeType": "museum"},
+    {"class": "Q839954", "label": "archaeological site", "placeType": "archaeological-site"},
+    {"class": "Q4989906", "label": "monument", "placeType": "monument"},
+    {"class": "Q486972", "label": "human settlement", "placeType": "settlement"},
+    {"class": "Q15284", "label": "municipality", "placeType": "settlement"},
+    {"class": "Q41176", "label": "building", "placeType": "building"},
+    {"class": "Q811979", "label": "built structure", "placeType": "building"},
+    {"class": "Q2319498", "label": "architectural landmark", "placeType": "building"},
+    {"class": "Q35112127", "label": "historic building", "placeType": "building"},
+    {"class": "Q1497375", "label": "architectural ensemble", "placeType": "building"}
+  ]
+}

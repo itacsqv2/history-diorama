@@ -1,6 +1,7 @@
 """Determinism (design 3.5, INV-8, AC-20): JSON outputs are byte-identical; PMTiles compare as decoded tiles.
 
-Two fixture builds run with different hash seeds. Every JSON output must match byte for byte. The
+Two fixture builds run with different hash seeds, each with its own event stage folder (issue #50). Every
+JSON output, the stage files included, must match byte for byte. The
 era archives are written by GDAL's PMTiles driver, which may order features differently between
 runs, so each tile is decoded and its features compared sorted.
 """
@@ -27,16 +28,19 @@ def files(root: Path) -> dict[str, bytes]:
 def test_two_fixture_builds_with_different_hash_seeds_give_identical_outputs(tmp_path):
     runs = []
     for seed in ("1", "2"):
-        out = tmp_path / f"out-{seed}"
+        out, stage = tmp_path / f"out-{seed}", tmp_path / f"stage-{seed}"
         env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         # Both builds run at once; each takes about a minute, mostly GDAL writing tiles.
-        runs.append((out, subprocess.Popen([sys.executable, "-m", "pipeline.build", "--fixtures", "--out", str(out)],
-                                           cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)))
-    outputs = []
-    for out, proc in runs:
+        command = [sys.executable, "-m", "pipeline.build", "--fixtures", "--out", str(out), "--stage", str(stage)]
+        runs.append((out, stage, subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                                                  stderr=subprocess.PIPE, text=True)))
+    outputs, stages = [], []
+    for out, stage, proc in runs:
         _, stderr = proc.communicate()
         assert proc.returncode == 0, stderr
         outputs.append(files(out))
+        stages.append(files(stage))
+    assert stages[0] == stages[1] and "events.json" in stages[0] and "report.json" in stages[0]
     a, b = outputs
     assert a.keys() == b.keys()
     tiles = [name for name in a if name.endswith(".pmtiles")]

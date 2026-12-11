@@ -7,6 +7,7 @@ import shutil
 import pytest
 
 from pipeline import build, canonical
+from pipeline.events import stage as event_stage
 from pipeline.fetch.sources import (
     FIXTURES, LOCK, SOURCES, LockError, noaa_citation, read_fixtures_lock, read_lock, sha256_file, write_json,
 )
@@ -62,6 +63,15 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
     assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited}
+
+
+def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_build):
+    """Issue #50: the build runs the event stage after the polity build, into the stage folder (a temporary
+    one under test, `conftest._event_stage`), never into the published data."""
+    out, written = fixture_build
+    assert sorted(p.name for p in event_stage.STAGE.iterdir()) == [
+        "events.json", "people.json", "places.json", "relationships.json", "report.json"]
+    assert not any("report.json" in w or w.startswith(("events", "places", "people", "relationships")) for w in written)
 
 
 def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkeypatch):
