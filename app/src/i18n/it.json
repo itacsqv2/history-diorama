@@ -93,7 +93,7 @@
   "polity.source.line": "{source} {version}, {licence}",
   "polity.source.raw": "{source} {version}",
   "polity.announce.renamed": "Ora indicato come {name}",
-  "polity.keys": "Invio seleziona l'entità politica al centro della mappa. Esc annulla la selezione.",
+  "polity.keys": "Invio seleziona l'evento o l'entità politica al centro della mappa. Esc annulla la selezione.",
   "map.controls": "Vista della mappa",
   "map.projection.globe": "Globo",
   "map.projection.flat": "Mappa piana",

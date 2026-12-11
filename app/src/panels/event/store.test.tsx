@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import { standin } from '../../data/standins';
 import type { Restored } from '../../data/restore';
-import { createItemRunner, EMPTY_ITEM, itemLabel, reduceItem, type ItemAction, type ItemSelected, type ItemState } from './store';
+import { applyLink, createItemRunner, EMPTY_ITEM, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
 
 /** #57: the event and place selection state the shell holds and the panel reads. */
 
@@ -101,6 +101,84 @@ describe('the item runner (the loads behind the store)', () => {
     await flush();
     expect(h.now().selected?.id).toBe(supper.id);
     expect(h.callbacks.onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for focus when Enter on a marker selects the event, not when a click or tap does (#57 PR 3, #78)', async () => {
+    const h = harness();
+    h.runner.run(supper.id, 'keyboard', false);
+    h.calls[0]!.resolve(event);
+    await flush();
+    expect(h.now().selected?.id).toBe(supper.id);
+    expect(h.now().focusRequest).toBe(1);
+    // A click on another marker: selected, and focus stays on the map.
+    h.runner.run('wd:Q244952#P571', 'pointer', false);
+    h.calls[1]!.resolve({ ...event, id: 'wd:Q244952#P571' });
+    await flush();
+    expect(h.now().selected?.id).toBe('wd:Q244952#P571');
+    expect(h.now().focusRequest).toBe(1);
+    // A failed keyboard selection asks for no focus: the panel's failure note handles it.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.runner.run(supper.id, 'keyboard', false);
+    h.calls[2]!.reject(new Error('HTTP 500'));
+    await flush();
+    expect(h.now().failed).toEqual({ id: supper.id, via: 'keyboard' });
+    expect(h.now().focusRequest).toBe(1);
+    error.mockRestore();
+  });
+
+  /** The store's own `link`, on the harness's runner and state. */
+  const link = (h: ReturnType<typeof harness>, id: string, via: ItemVia) => applyLink(h.runner, h.dispatch, h.now(), id, via);
+
+  it('keeps A when the reader picks A again while B loads; B never lands (review I1 on #105)', async () => {
+    const h = harness();
+    expect(link(h, supper.id, 'pointer')).toBe('run');
+    h.calls[0]!.resolve(event);
+    await flush();
+    expect(link(h, 'wd:Q244952#P571', 'pointer')).toBe('run'); // B pending
+    expect(h.now().pending?.id).toBe('wd:Q244952#P571');
+    expect(link(h, supper.id, 'pointer')).toBe('keep'); // A again, before B's detail arrives
+    expect(h.now().pending).toBeNull();
+    expect(h.now().selected?.id).toBe(supper.id);
+    h.calls[1]!.resolve({ ...event, id: 'wd:Q244952#P571' }); // B's late answer
+    await flush();
+    expect(h.now().selected?.id).toBe(supper.id);
+    expect(h.calls).toHaveLength(2); // A was not loaded again
+    expect(h.now().focusRequest).toBe(0); // a click leaves focus on the map
+  });
+
+  it('drops a late entity answer for B after A was picked again: A stays and no polity is linked', async () => {
+    const h = harness();
+    link(h, supper.id, 'pointer');
+    h.calls[0]!.resolve(event);
+    await flush();
+    link(h, 'wd:Q153529', 'pointer'); // B, whose detail turns out to be a polity entity
+    expect(link(h, supper.id, 'pointer')).toBe('keep');
+    h.calls[1]!.resolve({ kind: 'entity', id: 'wd:Q153529' });
+    await flush();
+    expect(h.callbacks.onEntity).not.toHaveBeenCalled();
+    expect(h.now().selected?.id).toBe(supper.id);
+  });
+
+  it('keeps A on Enter too, and then moves focus to its title (#78)', async () => {
+    const h = harness();
+    link(h, supper.id, 'keyboard');
+    h.calls[0]!.resolve(event);
+    await flush();
+    expect(h.now().focusRequest).toBe(1);
+    link(h, 'wd:Q244952#P571', 'keyboard');
+    expect(link(h, supper.id, 'keyboard')).toBe('keep');
+    h.calls[1]!.resolve({ ...event, id: 'wd:Q244952#P571' });
+    await flush();
+    expect(h.now().selected?.id).toBe(supper.id);
+    expect(h.now().focusRequest).toBe(2);
+  });
+
+  it('does nothing for an ID already loading, or selected with nothing loading', () => {
+    const loaded = reduceItem(requested(supper.id), { type: 'loaded', requested: supper.id, selected: supper });
+    expect(linkPlan(loaded, supper.id)).toBe('none');
+    expect(linkPlan(requested(supper.id), supper.id)).toBe('none');
+    expect(linkPlan(loaded, 'wd:Q1')).toBe('run');
+    expect(reduceItem(loaded, { type: 'keep', via: 'pointer' })).toBe(loaded);
   });
 
   it('turns a load error into the failed state, and opens the panel to say so', async () => {
