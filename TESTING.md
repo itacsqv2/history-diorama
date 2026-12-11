@@ -20,7 +20,7 @@ Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works local
 
 ### Pipeline-only PRs
 
-A PR whose diff touches only `pipeline/`, `fixtures/raw/` or Markdown docs (`docs/` and root `*.md`), never `app/`, `packages/` or `vercel.json`, and whose `npm run data:fixtures` output in `app/public/data` is byte-identical to main's, may skip the Playwright steps. It runs lint, typecheck, `data:fixtures`, Vitest, pytest and build, and states the hash equality in the PR. To compare, hash each file of `app/public/data` on the PR branch and on main, then hash the sorted list of `<relative path> <sha256>` lines; the two hashes must be equal.
+A PR whose diff touches only `pipeline/`, `fixtures/raw/`, Markdown docs (`docs/` and root `*.md`) or `.gitignore` lines that ignore build output folders (such as `data/stage/`), never `app/`, `packages/` or `vercel.json`, and whose `npm run data:fixtures` output in `app/public/data` is byte-identical to main's, may skip the Playwright steps. It runs lint, typecheck, `data:fixtures`, Vitest, pytest and build, and states the hash equality in the PR. To compare, hash each file of `app/public/data` on the PR branch and on main, then hash the sorted list of `<relative path> <sha256>` lines; the two hashes must be equal.
 
 When main is merged into a PR whose files main did not touch, re-run only lint, typecheck, `data:fixtures`, Vitest, pytest and build. Re-run e2e as well if the merged main changed `app/`, `packages/` or `vercel.json`.
 
