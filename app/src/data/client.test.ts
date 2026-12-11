@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineClient, type WorkerLike } from './client';
+import { LOOKUP_TIMEOUT_MS, LookupTimeoutError } from './lookup';
 import type { EventQuery, FromWorker, Reply, ToWorker } from './protocol';
 
 const QUERY: EventQuery = { t: 1500, span: 200, bbox: [-180, -85, 180, 85], zoom: 0, cap: null, lang: 'en' };
@@ -98,5 +99,104 @@ describe('EngineClient (#56): numbered queries and the stale-reply gate (design 
     expect(worker.terminated).toBe(true);
     worker.reply(reply(1));
     expect(applied).toEqual([]);
+  });
+});
+
+describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
+  const ITEM = { id: 'wd:Q273348', chunks: ['1500-1550'] };
+  const OUT = { id: 'wd:Q273348', title: 'Italian Wars', titleLang: 'en', fallback: false, interval: { start: 1494, end: 1560 }, precisionYears: 1 };
+
+  it('numbers lookups from 1 apart from queries, and settles each with the answer of its own seq', async () => {
+    const { worker, client, applied } = setup();
+    client.query(QUERY);
+    client.query(QUERY);
+    const first = client.lookup([ITEM], 'it');
+    const second = client.lookup([ITEM], 'en', { reload: true });
+    expect(worker.sent.slice(3)).toEqual([
+      { type: 'lookup', seq: 1, items: [ITEM], lang: 'it', reload: false },
+      { type: 'lookup', seq: 2, items: [ITEM], lang: 'en', reload: true },
+    ]);
+    // Answers in either order go to their own lookup, and never move the query gate.
+    worker.reply({ type: 'lookup', seq: 2, events: [] });
+    worker.reply({ type: 'lookup', seq: 1, events: [OUT] });
+    await expect(first).resolves.toEqual([OUT]);
+    await expect(second).resolves.toEqual([]);
+    expect(client.lastApplied).toBe(0);
+    expect(applied).toEqual([]);
+    // The query gate is unchanged: a query reply with seq 1 still applies.
+    worker.reply(reply(1));
+    expect(applied).toHaveLength(1);
+  });
+
+  it('rejects a lookup the worker answers with an error, and ignores an answer to no lookup', async () => {
+    const { worker, client } = setup();
+    const pending = client.lookup([ITEM], 'en');
+    worker.reply({ type: 'lookup', seq: 9, events: [OUT] });
+    worker.reply({ type: 'lookupError', seq: 1, message: 'events/1500-1550.json: HTTP 500' });
+    await expect(pending).rejects.toThrow('event lookup 1 failed: events/1500-1550.json: HTTP 500');
+  });
+
+  it('rejects pending and new lookups once the worker failed, and pending ones on dispose', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failed = setup();
+    const pending = failed.client.lookup([ITEM], 'en');
+    failed.worker.onerror?.(new ErrorEvent('error', { message: 'boom' }));
+    await expect(pending).rejects.toThrow('worker failed');
+    await expect(failed.client.lookup([ITEM], 'en')).rejects.toThrow('worker failed');
+
+    const disposed = setup();
+    const waiting = disposed.client.lookup([ITEM], 'en');
+    disposed.client.dispose();
+    await expect(waiting).rejects.toThrow('stopped');
+  });
+
+  it(`fails a lookup closed when the worker has not answered within ${LOOKUP_TIMEOUT_MS} ms, and drops its seq`, async () => {
+    vi.useFakeTimers();
+    try {
+      const { worker, client } = setup();
+      const pending = client.lookup([ITEM], 'en');
+      const settled = vi.fn();
+      pending.catch(settled);
+      await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(pending).rejects.toBeInstanceOf(LookupTimeoutError);
+      expect(client.pendingLookups).toBe(0);
+      expect(() => worker.reply({ type: 'lookup', seq: 1, events: [OUT] })).not.toThrow(); // a late answer settles nothing
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops an aborted lookup: its timer stops, its seq goes, and its answer is ignored', async () => {
+    vi.useFakeTimers();
+    try {
+      const { worker, client } = setup();
+      const controller = new AbortController();
+      const pending = client.lookup([ITEM], 'en', { signal: controller.signal });
+      expect(client.pendingLookups).toBe(1);
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect(client.pendingLookups).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+      worker.reply({ type: 'lookup', seq: 1, events: [OUT] });
+      await expect(client.lookup([ITEM], 'en', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+      expect(worker.sent.filter((m) => m.type === 'lookup')).toHaveLength(1); // the pre-aborted one is never sent
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the timer when the answer comes in time', async () => {
+    vi.useFakeTimers();
+    try {
+      const { worker, client } = setup();
+      const pending = client.lookup([ITEM], 'en');
+      worker.reply({ type: 'lookup', seq: 1, events: [OUT] });
+      await expect(pending).resolves.toEqual([OUT]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

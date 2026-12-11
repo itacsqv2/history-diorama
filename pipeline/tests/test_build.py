@@ -38,9 +38,13 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     eras = ["era_-3399_0", "era_0_1000", "era_1000_1500", "era_1500_1800", "era_1800_2025"]
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
-    assert written == [
-        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", *polities,
-        "polities.changes.json", "sources.json"]
+    assert [w for w in written if not w.startswith(("events/", "details/"))] == [
+        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "places.pmtiles", *polities,
+        "polities.changes.json", "redirects.json", "sources.json"]
+    # The event files, places archive and redirect map of #53 (test_publish_events.py and test_publish_places.py
+    # check their contents).
+    assert {"events/index.json", "events/density.json"} < {w for w in written if w.startswith("events/")}
+    assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
     assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes",
@@ -67,11 +71,14 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
 
 def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_build):
     """Issue #50: the build runs the event stage after the polity build, into the stage folder (a temporary
-    one under test, `conftest._event_stage`), never into the published data."""
+    one under test, `conftest._event_stage`), never into the published data. Only the publish step (#53)
+    writes published event files, under `events/`."""
     out, written = fixture_build
-    assert sorted(p.name for p in event_stage.STAGE.iterdir()) == [
-        "events.json", "people.json", "places.json", "relationships.json", "report.json"]
-    assert not any("report.json" in w or w.startswith(("events", "places", "people", "relationships")) for w in written)
+    stage_files = ["events.json", "people.json", "places.json", "relationships.json", "report.json"]
+    assert sorted(p.name for p in event_stage.STAGE.iterdir()) == stage_files
+    assert not any(w.rsplit("/", 1)[-1] in stage_files for w in written)
+    # places.pmtiles is the published places archive (#53 PR 3), not the stage's places.json.
+    assert not any(w.startswith(("places.json", "people", "relationships")) for w in written)
 
 
 def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkeypatch):

@@ -1,0 +1,223 @@
+import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type { DetailShard } from '@diorama/schema';
+import type { Restored } from '../../data/restore';
+import type { LangMap } from '../SourceText';
+
+/**
+ * The selected event or place (#57, design 2 "Selecting", 3.8). The shell holds it next to the polity
+ * store; only one of the two has a selection at a time. A selection is a record ID. It loads its own
+ * detail shard, so a link opens it at any date with no event chunk loaded. While the shard loads the
+ * ID is `pending`; a failed load keeps it in `failed` for Retry; an ID not in the data ends in
+ * `unresolved`, shown as a note.
+ *
+ * The loader and the redirect rule live in `data/restore.ts`, loaded with `import()` on the first
+ * selection (`createItemRunner`), so `@diorama/schema` stays out of the initial JS (design 3.9).
+ */
+
+/** How a selection was made. A keyboard or panel selection moves focus to the title (#78). */
+export type ItemVia = 'link' | 'pointer' | 'keyboard' | 'panel';
+
+export interface ItemSelected {
+  id: string;
+  kind: 'event' | 'place';
+  detail: DetailShard;
+}
+
+export type ItemAnnouncement =
+  | { kind: 'selected'; title: LangMap | null }
+  | { kind: 'cleared' }
+  | { kind: 'unresolved'; id: string };
+
+export interface ItemState {
+  selected: ItemSelected | null;
+  /** The ID whose detail is loading. */
+  pending: { id: string; via: ItemVia } | null;
+  /** The ID whose detail failed to load; Retry loads it again. */
+  failed: { id: string; via: ItemVia } | null;
+  /** A link's ID that is not in the data, shown in place of the detail. */
+  unresolved: string | null;
+  /** What the live region says. A new object each time, so the same words are announced again. */
+  announce: ItemAnnouncement | null;
+  /** Increases when a selection asks the panel to take focus. */
+  focusRequest: number;
+}
+
+export type ItemAction =
+  | { type: 'request'; id: string; via: ItemVia }
+  /** `requested` is the ID the link named; `selected.id` is where the redirect map led. */
+  | { type: 'loaded'; requested: string; selected: ItemSelected }
+  | { type: 'failed'; id: string }
+  | { type: 'unknown'; id: string }
+  | { type: 'clear' }
+  /** A polity took the selection's place: clear without announcing "cleared". */
+  | { type: 'replace' };
+
+export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0 };
+
+/** The title of an event, or the names of a place, as the detail carries them. */
+export function itemLabel(detail: DetailShard): LangMap | null {
+  if (detail.kind === 'event') return detail.record.title;
+  if (detail.kind === 'place' || detail.kind === 'entity' || detail.kind === 'person') return detail.record.names ?? null;
+  return null;
+}
+
+const isEmpty = (s: ItemState) => !s.selected && !s.pending && !s.failed && s.unresolved === null;
+
+export function reduceItem(state: ItemState, action: ItemAction): ItemState {
+  switch (action.type) {
+    case 'request':
+      return { ...state, pending: { id: action.id, via: action.via }, failed: null, unresolved: null };
+    case 'loaded': {
+      // Only the answer for the ID being loaded: a later selection replaced it otherwise.
+      const p = state.pending;
+      if (!p || p.id !== action.requested) return state;
+      const focus = p.via === 'keyboard' || p.via === 'panel';
+      return {
+        selected: action.selected,
+        pending: null,
+        failed: null,
+        unresolved: null,
+        announce: { kind: 'selected', title: itemLabel(action.selected.detail) },
+        focusRequest: focus ? state.focusRequest + 1 : state.focusRequest,
+      };
+    }
+    case 'failed': {
+      const p = state.pending;
+      if (!p || p.id !== action.id) return state;
+      return { ...state, selected: null, pending: null, failed: p };
+    }
+    case 'unknown': {
+      const p = state.pending;
+      if (!p || p.id !== action.id) return state;
+      return { ...state, selected: null, pending: null, unresolved: p.id, announce: { kind: 'unresolved', id: p.id } };
+    }
+    case 'clear':
+      if (isEmpty(state)) return state;
+      return { ...state, selected: null, pending: null, failed: null, unresolved: null, announce: state.selected ? { kind: 'cleared' } : state.announce };
+    case 'replace':
+      if (isEmpty(state)) return state;
+      return { ...state, selected: null, pending: null, failed: null, unresolved: null };
+  }
+}
+
+export interface ItemStore {
+  state: ItemState;
+  /** Selects the event or place `id`: loads its detail, then shows it. */
+  link(id: string, via: ItemVia): void;
+  /** Loads the failed ID again, past the HTTP cache. */
+  retry(): void;
+  clear(): void;
+  /** A polity is selected instead: clear quietly. */
+  replace(): void;
+}
+
+export const ItemContext = createContext<ItemStore | null>(null);
+
+export function useItemStore(): ItemStore {
+  const store = use(ItemContext);
+  if (!store) throw new Error('useItemStore needs an ItemContext');
+  return store;
+}
+
+export interface ItemCallbacks {
+  /** Runs when a selection, a failure or an unknown-ID note has something to show: the panel opens. */
+  onSelect: () => void;
+  /** The ID is a polity entity (Q2): the shell hands it to the polity store as a link. */
+  onEntity: (id: string) => void;
+  /** A new event or place is requested: the shell clears the polity in the same batch. */
+  onRequest: () => void;
+}
+
+/** What `restoreItem` in `data/restore.ts` answers, kept here as a type so the store does not import it. */
+type Restore = (id: string, options: { reload?: boolean }) => Promise<Restored>;
+
+const restoreLazily: Restore = (id, options) => import('../../data/restore').then((m) => m.restoreItem(id, options));
+
+export interface ItemRunner {
+  /** Requests `id` and dispatches its answer, unless a later `run` or `cancel` came first. */
+  run(id: string, via: ItemVia, reload: boolean): void;
+  /** Drops the answer of the load on its way: a clear or a replace. */
+  cancel(): void;
+}
+
+/**
+ * The loads behind the store, apart from React so a test can drive them. A sequence number drops the
+ * answer of a load that a newer request, a clear or a replace has overtaken.
+ */
+export function createItemRunner(dispatch: (action: ItemAction) => void, callbacks: () => ItemCallbacks, restore: Restore = restoreLazily): ItemRunner {
+  let seq = 0;
+  return {
+    run(id, via, reload) {
+      const n = ++seq;
+      dispatch({ type: 'request', id, via });
+      callbacks().onRequest();
+      restore(id, { reload }).then(
+        (found) => {
+          if (n !== seq) return;
+          const { onSelect, onEntity } = callbacks();
+          if (found.kind === 'entity') {
+            dispatch({ type: 'replace' });
+            onEntity(found.id);
+            return;
+          }
+          if (found.kind === 'unknown') dispatch({ type: 'unknown', id });
+          // The hash then holds the resolved ID: the store keeps the requested one only while it loads.
+          else dispatch({ type: 'loaded', requested: id, selected: { id: found.id, kind: found.kind, detail: found.detail } });
+          onSelect();
+        },
+        (error: unknown) => {
+          if (n !== seq) return;
+          console.error(`DIORAMA: the details of ${id} could not be loaded`, error);
+          dispatch({ type: 'failed', id });
+          callbacks().onSelect();
+        },
+      );
+    },
+    cancel() {
+      seq++;
+    },
+  };
+}
+
+/**
+ * The store the shell provides. `initial` is a link's `sel=<id>`, loaded once on mount.
+ */
+export function useItemState(callbacks: ItemCallbacks, initial: string | null = null): ItemStore {
+  const [state, dispatch] = useReducer(reduceItem, initial, (id) => (id === null ? EMPTY_ITEM : { ...EMPTY_ITEM, pending: { id, via: 'link' as const } }));
+  const latest = useRef({ state, callbacks });
+  useLayoutEffect(() => {
+    latest.current = { state, callbacks };
+  });
+  const runnerRef = useRef<ItemRunner | null>(null);
+  // Made on first use, in an effect or a handler, never during render.
+  const runner = useCallback((): ItemRunner => (runnerRef.current ??= createItemRunner(dispatch, () => latest.current.callbacks)), []);
+
+  // A link is read once, on load; hand edits come through `link`.
+  const [linked] = useState(initial);
+  useEffect(() => {
+    if (linked !== null) runner().run(linked, 'link', false);
+  }, [linked, runner]);
+
+  const link = useCallback(
+    (id: string, via: ItemVia) => {
+      const s = latest.current.state;
+      if (s.selected?.id === id || s.pending?.id === id) return;
+      runner().run(id, via, false);
+    },
+    [runner],
+  );
+  // Retry is a panel button: its result takes focus, so focus never drops to the page when the button goes (#78).
+  const retry = useCallback(() => {
+    const f = latest.current.state.failed;
+    if (f) runner().run(f.id, 'panel', true);
+  }, [runner]);
+  const clear = useCallback(() => {
+    runner().cancel();
+    dispatch({ type: 'clear' });
+  }, [runner]);
+  const replace = useCallback(() => {
+    runner().cancel();
+    dispatch({ type: 'replace' });
+  }, [runner]);
+  return useMemo(() => ({ state, link, retry, clear, replace }), [state, link, retry, clear, replace]);
+}

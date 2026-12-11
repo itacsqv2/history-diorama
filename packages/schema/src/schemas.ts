@@ -27,10 +27,12 @@ const ids = { type: 'array', items: id, uniqueItems: true } as const;
 const slug = { type: 'string', pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' } as const;
 const text = { type: 'string', minLength: 1 } as const;
 
-/** Language code (BCP 47 subset) to text, design 3.10. A missing language stays missing. */
+/** A language code (BCP 47 subset), design 3.10. */
+const lang = { type: 'string', pattern: '^[a-z]{2,3}(-[A-Za-z0-9]+)*$' } as const;
+/** Language code to text, design 3.10. A missing language stays missing. */
 const langMap = {
   type: 'object',
-  propertyNames: { pattern: '^[a-z]{2,3}(-[A-Za-z0-9]+)*$' },
+  propertyNames: { pattern: lang.pattern },
   additionalProperties: text,
   minProperties: 1,
 } as const;
@@ -272,6 +274,16 @@ export const HistoricalRelationshipSchema = record('HistoricalRelationship', {
   interval,
 }, ['fromId', 'toId', 'type']);
 
+/**
+ * One entry of the redirect map, `redirects.json` (design 3.3, 3.5, AC-21): the merged ID `from` now lives
+ * at `to`. Three rules are checked in code: no ID redirects to itself (`redirect-self`), no target is also
+ * a source (`redirect-chain`), and no source appears twice (`duplicate-id`).
+ */
+// Declared apart from its export: the browser-safety test in schema.test.ts reads an export statement
+// holding a quoted 'from' followed by a string as an import.
+const redirect = record('Redirect', { from: id, to: id }, ['from', 'to']);
+export const RedirectSchema = redirect;
+
 /** Event chunk caps (design 3.7): at most 1,500 events and 300 KB gzipped per chunk. */
 export const CHUNK_MAX_EVENTS = 1500;
 export const CHUNK_MAX_GZ_BYTES = 300_000;
@@ -361,7 +373,10 @@ export const PLACE_TILE_MIN_ZOOM = 11;
 
 /**
  * Feature properties of the places archive, `places.pmtiles` (decision B4). Not an envelope kind: tiles
- * carry these properties. `n` is the English name or, without one, another label; `n_it` the Italian one.
+ * carry these properties. `n` is the English name or, without one, another label: `mul`, then the chain
+ * label, then the earliest-edition label (design 3.10); a place labelled only in Italian takes that label,
+ * its only edition, with `n_lang` `it`. `n_lang` is the language of `n`, present only when it is not `en`.
+ * `n_it` is the Italian name, present only when the place has one.
  * `f`/`t` are the place's interval, as in the polity tiles; a place with no interval has neither and
  * matches every year. `t` needs `f`; `f < t` is checked in code.
  */
@@ -369,6 +384,7 @@ export const PlaceTilePropertiesSchema = {
   ...record('PlaceTileProperties', {
     id,
     n: text,
+    n_lang: lang,
     n_it: text,
     type: slug,
     f: { type: 'number' },
@@ -391,11 +407,12 @@ export const RECORD_SCHEMAS = {
   EventChunkIndex: EventChunkIndexSchema,
   DensityHistogram: DensityHistogramSchema,
   DetailShard: DetailShardSchema,
+  Redirect: RedirectSchema,
 } as const;
 export const KINDS = [
   'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
   'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
-  'EventChunkIndex', 'DensityHistogram', 'DetailShard',
+  'EventChunkIndex', 'DensityHistogram', 'DetailShard', 'Redirect',
 ] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
 export type Kind = (typeof KINDS)[number];
 

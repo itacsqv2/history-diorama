@@ -10,7 +10,9 @@ member, one body line at a time, and fails when:
 - a link value the refresh may not fetch has a person record or an entity record (labels,
   descriptions, sitelinks). With query shape 4 that is any value of a human-link property that the
   linked-humans rows do not list; with older shapes, a linked human whose P570 does not count;
-- a link value whose human check was skipped (the manifest's `skipped` list) has an entity record.
+- a link value whose human check was skipped (the manifest's `skipped` list) has an entity record;
+- the manifest says query shape 4 or later and the archive has no linked-humans row. Every human-link
+  value then counts as one that may not be fetched; the shape-2 rule never applies to such an archive.
 
 Bodies of every query shape are read, so an older archive can be checked too.
 
@@ -55,6 +57,7 @@ def check(archive: Path) -> dict:
     links: list[tuple[str, str, str]] = []
     entities: set[str] = set()
     skipped: list[dict] = []
+    shape = None  # the manifest's `queryShape`; None for an archive without one
     with tarfile.open(archive, "r:zst") as tar:
         for member in tar:
             if not member.isreg():
@@ -62,7 +65,8 @@ def check(archive: Path) -> dict:
             store = store_of(member.name)
             if member.name == events.MANIFEST_FILE:
                 with tar.extractfile(member) as fh:
-                    skipped = json.load(fh).get("skipped", [])
+                    manifest = json.load(fh)
+                skipped, shape = manifest.get("skipped", []), manifest.get("queryShape")
                 continue
             if store not in ("people", "linked-humans", "entities", "item-links"):
                 continue
@@ -93,8 +97,13 @@ def check(archive: Path) -> dict:
     unchecked = {(s["qid"], s["property"]) for s in skipped if s["stage"].startswith("linked-humans")}
     unchecked_values = {v for q, p, v in links if (q, p) in unchecked}
     # Values that may not be fetched. Shape 4: every human-link value the linked-humans rows leave out.
-    barred = (link_values - set(allowed)) if allowed else {q for q, dead in humans.items() if not dead}
-    failures = [f"{q}: person record without a P570 that counts" for q in sparql.sorted_qids(people - dated)]
+    # An archive without a manifest shape is read by its rows: shape 4 rows set `allowed`.
+    shape4 = shape is not None and shape >= 4
+    barred = (link_values - set(allowed)) if allowed or shape4 else {q for q, dead in humans.items() if not dead}
+    failures = []
+    if shape4 and not allowed:
+        failures.append(f"query shape {shape} archive without linked-humans rows: the allowlist is empty")
+    failures += [f"{q}: person record without a P570 that counts" for q in sparql.sorted_qids(people - dated)]
     failures += [f"{q}: linked-humans row with a rank, time or statement field"
                  for q in sparql.sorted_qids(with_fields)]
     failures += [f"{q}: link value that may not be fetched, with a person record"

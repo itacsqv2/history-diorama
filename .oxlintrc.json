@@ -4,6 +4,7 @@
   "ignorePatterns": ["spike/**", "**/dist/**"],
   "rules": {
     "react/rules-of-hooks": "error",
+    "react/no-danger": "error",
     "react/jsx-no-literals": [
       "error",
       { "noStrings": true, "ignoreProps": true, "restrictedAttributes": ["aria-label", "aria-description", "aria-valuetext", "placeholder", "title", "alt"] }

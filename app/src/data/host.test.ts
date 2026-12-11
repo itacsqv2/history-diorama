@@ -1,7 +1,7 @@
 import { DESKTOP_CACHE_BYTES, type Bbox } from '@diorama/engine';
 import { describe, expect, it } from 'vitest';
-import { EngineHost } from './host';
-import type { EventQuery, FromWorker, MarkerOut, Reply } from './protocol';
+import { EngineHost, LOOKUP_CHUNKS } from './host';
+import type { EventQuery, FromWorker, LookupItem, MarkerOut, Reply } from './protocol';
 import { STANDINS, standin } from './standins';
 
 /**
@@ -47,7 +47,13 @@ function setup(handlers: Record<string, Handler> = {}) {
     if (!r) throw new Error('no reply yet');
     return r;
   };
-  return { host, calls, posts, roots, send, replies, last };
+  let lookupSeq = 0;
+  const lookup = (items: LookupItem[], lang: 'en' | 'it' = 'en', reload = false) => {
+    host.handle({ type: 'lookup', seq: ++lookupSeq, items, lang, reload });
+    return lookupSeq;
+  };
+  const answer = (seq: number) => posts.find((p) => (p.type === 'lookup' || p.type === 'lookupError') && p.seq === seq);
+  return { host, calls, posts, roots, send, replies, last, lookup, answer };
 }
 
 /** Lets fetches, load callbacks and scheduled drains run. */
@@ -243,5 +249,147 @@ describe('EngineHost (#56): titles with pickLabel (design 3.10)', () => {
     send(query(1686.5));
     await settle();
     expect(marker(last(), MUL_ONLY)).toMatchObject({ title: null, titleLang: null, fallback: false });
+  });
+});
+
+/** A stand-in event record, read from the files, never typed in. */
+function eventOf(id: string): { id: string; title: Record<string, string>; interval: { start: number; end?: number }; precisionYears: number } {
+  for (const [path, doc] of Object.entries(STANDINS)) {
+    if (path === 'events/index.json') continue;
+    const hit = (doc as { records: ReturnType<typeof eventOf>[] }).records.find((r) => r.id === id);
+    if (hit) return hit;
+  }
+  throw new Error(`no stand-in event ${id}`);
+}
+
+/** Every stand-in chunk key, in index order. */
+const KEYS = (STANDINS['events/index.json'] as { records: { key: string }[] }).records.map((r) => r.key);
+
+describe('EngineHost (#57 PR 2): related events by lookup', () => {
+  it('answers each related event with its picked title and date, in the order asked, and never a HistoricalEvent', async () => {
+    const { lookup, answer, replies } = setup();
+    const seq = lookup([
+      { id: ITALIAN_WARS, chunks: ['1450-1500', '1500-1550', '1550-1600'] },
+      { id: EN_ONLY, chunks: ['1100-1400'] },
+    ], 'it');
+    await settle();
+    const wars = eventOf(ITALIAN_WARS);
+    const enOnly = eventOf(EN_ONLY);
+    expect(answer(seq)).toEqual({
+      type: 'lookup',
+      seq,
+      events: [
+        { id: ITALIAN_WARS, title: wars.title.it, titleLang: 'it', fallback: false, interval: wars.interval, precisionYears: wars.precisionYears },
+        { id: EN_ONLY, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears },
+      ],
+    });
+    const text = JSON.stringify(answer(seq));
+    for (const field of ['relevance', 'sources', 'minZoom', 'geometry', 'description']) expect(text).not.toContain(`"${field}"`);
+    // A lookup is no query: it posts no reply and leaves the query slot alone.
+    expect(replies()).toEqual([]);
+  });
+
+  it('reads the first chunk that holds the event and no other', async () => {
+    const { lookup, answer, calls } = setup();
+    const seq = lookup([{ id: ITALIAN_WARS, chunks: ['1450-1500', '1500-1550', '1550-1600'] }]);
+    await settle();
+    expect(answer(seq)?.type).toBe('lookup');
+    expect(calls.map((c) => c.path).filter((p) => p !== 'events/index.json')).toEqual(['events/1450-1500.json']);
+  });
+
+  it('leaves out an ID none of its chunks holds, and skips a key the index does not list', async () => {
+    const { lookup, answer } = setup();
+    const seq = lookup([
+      { id: 'wd:Q244952#P999', chunks: ['1450-1500'] },
+      { id: ITALIAN_WARS, chunks: ['not-a-chunk', '1500-1550'] },
+    ]);
+    await settle();
+    expect(answer(seq)).toMatchObject({ type: 'lookup', events: [{ id: ITALIAN_WARS }] });
+  });
+
+  it('keeps its own seq: lookups and queries answer under their own numbers', async () => {
+    const { lookup, answer, send, last } = setup();
+    await settle();
+    send(query(1500));
+    const a = lookup([{ id: EN_ONLY, chunks: ['1100-1400'] }]);
+    const b = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }]);
+    await settle();
+    expect(last().seq).toBe(1);
+    expect(answer(a)).toMatchObject({ seq: 1, events: [{ id: EN_ONLY }] });
+    expect(answer(b)).toMatchObject({ seq: 2, events: [{ id: ITALIAN_WARS }] });
+  });
+
+  it('fails the lookup when a chunk fails, and Retry fetches it again with reload', async () => {
+    let failing = true;
+    const { lookup, answer, calls } = setup({
+      'events/1500-1550.json': async () => {
+        if (failing) throw new Error('events/1500-1550.json: HTTP 500');
+        return standin('events/1500-1550.json');
+      },
+    });
+    const first = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }]);
+    await settle();
+    expect(answer(first)).toEqual({ type: 'lookupError', seq: first, message: 'events/1500-1550.json: HTTP 500' });
+    failing = false;
+    const retry = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }], 'en', true);
+    await settle();
+    expect(answer(retry)).toMatchObject({ type: 'lookup', events: [{ id: ITALIAN_WARS }] });
+    expect(calls.filter((c) => c.path === 'events/1500-1550.json').map((c) => c.reload)).toEqual([false, true]);
+  });
+
+  it('fails the lookup when a chunk breaks its contract', async () => {
+    const { lookup, answer } = setup({ 'events/1500-1550.json': async () => ({ kind: 'HistoricalEvent', schemaVersion: 1, records: [] }) });
+    const seq = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }]);
+    await settle();
+    expect(answer(seq)?.type).toBe('lookupError');
+  });
+
+  it('fails the lookup when the chunk index failed', async () => {
+    const { lookup, answer } = setup({ 'events/index.json': reject('events/index.json: HTTP 404') });
+    const seq = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }]);
+    await settle();
+    expect(answer(seq)).toEqual({ type: 'lookupError', seq, message: 'events/index.json: HTTP 404' });
+  });
+
+  it('fetches a failed index again for a lookup with reload, so Retry recovers', async () => {
+    let failing = true;
+    const { lookup, answer, calls } = setup({
+      'events/index.json': async () => {
+        if (failing) throw new Error('events/index.json: HTTP 500');
+        return standin('events/index.json');
+      },
+    });
+    const first = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }]);
+    await settle();
+    expect(answer(first)?.type).toBe('lookupError');
+    failing = false;
+    // Without reload the failed index stays failed: only Retry fetches it again.
+    const again = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }]);
+    await settle();
+    expect(answer(again)?.type).toBe('lookupError');
+    const retry = lookup([{ id: ITALIAN_WARS, chunks: ['1500-1550'] }], 'en', true);
+    await settle();
+    expect(answer(retry)).toMatchObject({ type: 'lookup', events: [{ id: ITALIAN_WARS }] });
+    expect(calls.filter((c) => c.path === 'events/index.json').map((c) => c.reload)).toEqual([false, true]);
+  });
+
+  it(`keeps at most ${LOOKUP_CHUNKS} chunks, least recently used out first`, async () => {
+    expect(KEYS.length).toBeGreaterThan(LOOKUP_CHUNKS);
+    const { host, lookup, calls } = setup();
+    // Every key once, each for an ID it does not hold, so every chunk is read.
+    lookup(KEYS.map((key) => ({ id: 'wd:Q244952#P999', chunks: [key] })));
+    await settle();
+    expect(host.lookupKeys).toEqual(KEYS.slice(-LOOKUP_CHUNKS));
+    // A cached chunk is read from the cache and becomes the most recent; an evicted one is fetched again.
+    const reads = () => calls.filter((c) => c.path !== 'events/index.json').length;
+    const before = reads();
+    lookup([{ id: 'wd:Q244952#P999', chunks: [KEYS.at(-LOOKUP_CHUNKS)!] }]);
+    await settle();
+    expect(reads()).toBe(before);
+    expect(host.lookupKeys.at(-1)).toBe(KEYS.at(-LOOKUP_CHUNKS));
+    lookup([{ id: 'wd:Q244952#P999', chunks: [KEYS[0]] }]);
+    await settle();
+    expect(reads()).toBe(before + 1);
+    expect(host.lookupKeys).toHaveLength(LOOKUP_CHUNKS);
   });
 });

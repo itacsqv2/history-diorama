@@ -3,9 +3,14 @@
  * applies a reply only when its `seq` is at least the last one applied. Replies from one worker arrive
  * in order, so an equal `seq` (a load settled and the worker answered the same query again) always
  * carries newer data.
+ *
+ * Lookups (#57) are numbered apart from queries and never move that gate: each reply settles the promise
+ * of its own `seq`. The event panel drops the answer of a lookup a newer selection overtook.
  */
 import { cacheLimitBytes } from '@diorama/engine';
-import type { EventQuery, FromWorker, Reply, ToWorker } from './protocol';
+import type { Lang } from '@diorama/time';
+import { LOOKUP_TIMEOUT_MS, LookupTimeoutError, abortError, type LookupOptions } from './lookup';
+import type { EventQuery, FromWorker, LookupItem, LookupOut, Reply, ToWorker } from './protocol';
 
 /** The part of `Worker` the client uses, so tests can pass a fake. */
 export interface WorkerLike {
@@ -29,6 +34,8 @@ export class EngineClient {
   private seq = 0;
   private applied = 0;
   private failed = false;
+  private lookupSeq = 0;
+  private readonly lookups = new Map<number, { resolve(events: LookupOut[]): void; reject(error: Error): void }>();
 
   constructor(options: ClientOptions) {
     this.options = options;
@@ -38,6 +45,7 @@ export class EngineClient {
       // The worker could not start or threw: the map keeps working without events.
       this.failed = true;
       console.error('DIORAMA: the event engine worker failed; no events are shown.', e);
+      this.rejectLookups('the event engine worker failed');
     };
     worker.postMessage({ type: 'init', dataRoot, limitBytes });
   }
@@ -64,14 +72,73 @@ export class EngineClient {
     return this.seq;
   }
 
+  /**
+   * The titles and dates of related events (#57), picked in `lang`. Rejects when the worker failed, a
+   * chunk did not load, or the worker has not answered within `LOOKUP_TIMEOUT_MS`; rejects with an
+   * `AbortError` when `signal` aborts. A lookup that settles any of these ways is dropped, so a late
+   * answer finds nothing to settle.
+   */
+  lookup(items: readonly LookupItem[], lang: Lang, options: LookupOptions = {}): Promise<LookupOut[]> {
+    const { signal } = options;
+    if (this.failed) return Promise.reject(new Error('the event engine worker failed'));
+    if (signal?.aborted) return Promise.reject(abortError());
+    this.lookupSeq += 1;
+    const seq = this.lookupSeq;
+    return new Promise((resolve, reject) => {
+      const settle = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        this.lookups.delete(seq);
+      };
+      const timer = setTimeout(() => {
+        settle();
+        reject(new LookupTimeoutError(`event lookup ${seq}: no answer within ${LOOKUP_TIMEOUT_MS} ms`));
+      }, LOOKUP_TIMEOUT_MS);
+      const onAbort = () => {
+        settle();
+        reject(abortError());
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      this.lookups.set(seq, {
+        resolve: (events) => {
+          settle();
+          resolve(events);
+        },
+        reject: (error) => {
+          settle();
+          reject(error);
+        },
+      });
+      this.options.worker.postMessage({ type: 'lookup', seq, items, lang, reload: options.reload === true });
+    });
+  }
+
+  /** Lookups waiting for an answer. For tests. */
+  get pendingLookups(): number {
+    return this.lookups.size;
+  }
+
   dispose(): void {
+    this.rejectLookups('the event engine stopped');
     const { worker } = this.options;
     worker.onmessage = null;
     worker.onerror = null;
     worker.terminate();
   }
 
+  private rejectLookups(why: string): void {
+    for (const { reject } of [...this.lookups.values()]) reject(new Error(why));
+  }
+
   private receive(message: FromWorker): void {
+    if (message.type === 'lookup' || message.type === 'lookupError') {
+      const waiting = this.lookups.get(message.seq);
+      if (!waiting) return;
+      this.lookups.delete(message.seq);
+      if (message.type === 'lookup') waiting.resolve(message.events);
+      else waiting.reject(new Error(`event lookup ${message.seq} failed: ${message.message}`));
+      return;
+    }
     if (message.seq < this.applied) return;
     if (message.type === 'error') {
       console.error(`DIORAMA: event query ${message.seq} failed: ${message.message}`);

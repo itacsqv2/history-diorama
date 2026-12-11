@@ -1,12 +1,13 @@
 """Stage 8 of the event build: run the stages and write `data/stage/wikidata/` (issue #50, plan sections 1, 2, 7).
 
 `run` reads the raw folder of the build, either an extracted snapshot (it has
-`wikidata/events/manifest.json`) or the committed fixtures, runs stages 1 to 7 and writes, with
-`canonical.write`:
+`wikidata/events/manifest.json`) or the committed fixtures, runs stages 1 to 7, with the region and
+relevance step of #51 (`relevance.assign`, on the Natural Earth admin-0 file of the same folder) between
+stages 6 and 7, and writes, with `canonical.write`:
 
 | File | Kind |
 |---|---|
-| `events.json` | `HistoricalEvent`, without `region`, `relevance` and `minZoom` (#51 fills them) |
+| `events.json` | `HistoricalEvent`, with `region`, `relevance` and `minZoom` from `relevance.assign` (#51) |
 | `places.json` | `HistoricalPlace` |
 | `people.json` | `HistoricalPerson` |
 | `relationships.json` | `HistoricalRelationship` |
@@ -33,15 +34,16 @@ from pipeline.fetch.sources import CLIOPATRIA_FILE, ROOT, find_file, natural_ear
 from pipeline.polities.era import DATASET
 from pipeline.schema import local_id, normalize_text, wd_id
 
-from . import classify, dates, links, read, records, report, validate
+from . import classify, dates, links, read, records, region, relevance, report, validate
 
 STAGE = ROOT / "data" / "stage" / "wikidata"
 KINDS = {"events": "HistoricalEvent", "places": "HistoricalPlace", "people": "HistoricalPerson",
          "relationships": "HistoricalRelationship"}
 REPORT_FILE = "report.json"
 QID_TEXT = re.compile(rb"Q[1-9][0-9]*")
-# Tripwire against a broken rule file, not a product limit; AC-27's 30% cap is enforced by the balance
-# code (#51, #56). The lead accepted social history at 50.1% of the 2026-12-10 snapshot as version 1.
+# Tripwire against a broken rule file, not a product limit. AC-27's world-view caps (30% per domain,
+# 40% per region) are M3 work (docs/diorama/m0-gate.md, the M3 row), not this stage. The lead accepted
+# social history at 50.1% of the 2026-12-10 snapshot as version 1.
 MAX_DOMAIN_SHARE = 0.55
 
 
@@ -83,15 +85,16 @@ def barred_values(stores: read.Stores) -> set[str]:
             and (v := sparql.qid(r.get("value", ""))) and v not in stores.humans}
 
 
-def build(stores: read.Stores, clio: dict, entity_ids: list[str]) -> tuple[dict[str, dict], dict]:
+def build(stores: read.Stores, clio: dict, entity_ids: list[str], region_index: region.Regions) -> tuple[dict[str, dict], dict]:
     """Stages 2 to 7 on read stores: `({file stem: envelope}, report)`. Raises on an invalid record."""
     normalized = dates.normalize(stores)
     classifier = classify.classifier(stores.classes, clio)
     assembled = records.assemble(stores, normalized, classifier, clio)
+    stats = relevance.assign(assembled.events, assembled.places, stores, normalized, region_index)
     envelopes = {name: {"schemaVersion": 1, "kind": kind, "records": getattr(assembled, name)}
                  for name, kind in KINDS.items()}
     validate.check(envelopes, entity_ids)
-    return envelopes, report.build_report(assembled, len(stores.items), classifier, stores.class_labels)
+    return envelopes, report.build_report(assembled, len(stores.items), classifier, stores.class_labels, stats)
 
 
 def check_domain_shares(report_doc: dict) -> None:
@@ -128,12 +131,14 @@ def write(envelopes: dict[str, dict], report_doc: dict, out: Path, barred: set[s
     shutil.rmtree(old, ignore_errors=True)
 
 
-def run(raw: Path, out: Path = STAGE) -> dict:
-    """Reads `raw`, writes the stage into `out` and returns the report."""
+def run(raw: Path, out: Path = STAGE) -> tuple[dict, set[str]]:
+    """Reads `raw`, writes the stage into `out` and returns `(report, barred values)`. The publish step
+    (`pipeline.publish`, #53) scans its own output for the same barred values."""
     stores = read_stores(raw)
     clio, entity_ids = cliopatria(raw)
-    envelopes, report_doc = build(stores, clio, entity_ids)
+    envelopes, report_doc = build(stores, clio, entity_ids, region.load(raw))
     if is_snapshot(raw):
         check_domain_shares(report_doc)
-    write(envelopes, report_doc, out, barred_values(stores))
-    return report_doc
+    barred = barred_values(stores)
+    write(envelopes, report_doc, out, barred)
+    return report_doc, barred

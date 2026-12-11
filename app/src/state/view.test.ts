@@ -48,13 +48,13 @@ describe('map view in the URL hash (design 3.8, AC-12)', () => {
 
 describe('the selected polity in the URL hash (design 3.3, 3.8)', () => {
   it('reads an entity and a year, with the aggregate flag last', () => {
-    expect(selFromHash('#sel=wd:Q153529,1500')).toEqual({ e: 'wd:Q153529', agg: false, year: 1500 });
-    expect(selFromHash('#t=-50&sel=wd:Q12544,-50,agg')).toEqual({ e: 'wd:Q12544', agg: true, year: -50 });
-    expect(selFromHash('#sel=cliopatria:Some%20Name,1200')).toEqual({ e: 'cliopatria:Some%20Name', agg: false, year: 1200 });
+    expect(selFromHash('#sel=wd:Q153529,1500')).toEqual({ kind: 'polity', e: 'wd:Q153529', agg: false, year: 1500 });
+    expect(selFromHash('#t=-50&sel=wd:Q12544,-50,agg')).toEqual({ kind: 'polity', e: 'wd:Q12544', agg: true, year: -50 });
+    expect(selFromHash('#sel=cliopatria:Some%20Name,1200')).toEqual({ kind: 'polity', e: 'cliopatria:Some%20Name', agg: false, year: 1200 });
   });
 
   it('rejects a malformed selection as a whole', () => {
-    for (const bad of ['', 'wd:Q1', 'wd:Q1,', 'wd:Q1,15.5', 'wd:Q1,1500,group', 'wd:Q1,1500,agg,x', 'Q1,1500', 'Wd:Q1,1500', 'wd:,1500', 'wd:Q 1,1500']) {
+    for (const bad of ['', 'wd:Q1,', 'wd:Q1,15.5', 'wd:Q1,1500,group', 'wd:Q1,1500,agg,x', 'Q1,1500', 'Wd:Q1,1500', 'wd:,1500', 'wd:Q 1,1500']) {
       expect(selFromHash(`#sel=${bad}`), bad).toBeNull();
     }
   });
@@ -62,20 +62,20 @@ describe('the selected polity in the URL hash (design 3.3, 3.8)', () => {
   it('rejects an entity over 200 characters and a year over 11 digits (review minor 5)', () => {
     const long = `test:${'a'.repeat(MAX_ENTITY_LENGTH - 5)}`;
     expect(long).toHaveLength(MAX_ENTITY_LENGTH);
-    expect(selFromHash(`#sel=${long},1500`)).toEqual({ e: long, agg: false, year: 1500 });
+    expect(selFromHash(`#sel=${long},1500`)).toEqual({ kind: 'polity', e: long, agg: false, year: 1500 });
     expect(selFromHash(`#sel=${long}a,1500`)).toBeNull();
-    expect(selFromHash('#sel=wd:Q1,-13800000000')).toEqual({ e: 'wd:Q1', agg: false, year: -13800000000 });
+    expect(selFromHash('#sel=wd:Q1,-13800000000')).toEqual({ kind: 'polity', e: 'wd:Q1', agg: false, year: -13800000000 });
     expect(selFromHash('#sel=wd:Q1,123456789012')).toBeNull();
     expect(selFromHash(`#sel=wd:Q1,${'9'.repeat(400)}`)).toBeNull();
   });
 
   it('round-trips, and removes the key when nothing is selected', () => {
     const keys: SelKey[] = [
-      { e: 'wd:Q153529', agg: false, year: 1500 },
-      { e: 'wd:Q12544', agg: true, year: -99 },
+      { kind: 'polity', e: 'wd:Q153529', agg: false, year: 1500 },
+      { kind: 'polity', e: 'wd:Q12544', agg: true, year: -99 },
     ];
     for (const key of keys) expect(selFromHash(hashWith('#lang=it', encodeSel(key)))).toEqual(key);
-    expect(encodeSel({ e: 'wd:Q1', agg: false, year: 1500.7 })).toEqual({ sel: 'wd:Q1,1500' });
+    expect(encodeSel({ kind: 'polity', e: 'wd:Q1', agg: false, year: 1500.7 })).toEqual({ sel: 'wd:Q1,1500' });
     expect(hashWith('#sel=wd:Q1,1500&lang=it', encodeSel(null))).toBe('#lang=it');
   });
 });
@@ -97,6 +97,43 @@ describe('a hand-edited hash and the camera (review minor 3, AC-2)', () => {
   });
 });
 
+describe('a selected event or place in the URL hash (#57, design 3.8)', () => {
+  it('reads a one-part sel as an item, with %23 for the # of a property event', () => {
+    expect(selFromHash('#sel=wd:Q244952%23P571')).toEqual({ kind: 'item', id: 'wd:Q244952#P571' });
+    expect(selFromHash('#sel=wd:Q244952')).toEqual({ kind: 'item', id: 'wd:Q244952' });
+    // A literal # is read too: everything after the first # of the URL is the hash.
+    expect(selFromHash('#t=1800&sel=wd:Q244952#P571')).toEqual({ kind: 'item', id: 'wd:Q244952#P571' });
+  });
+
+  it('keeps any other ID exactly as written, its %XX included', () => {
+    expect(selFromHash('#sel=noaa-eq:644')).toEqual({ kind: 'item', id: 'noaa-eq:644' });
+    expect(selFromHash('#sel=test:Caf%C3%A9')).toEqual({ kind: 'item', id: 'test:Caf%C3%A9' });
+    expect(selFromHash('#sel=test:a%23b')).toEqual({ kind: 'item', id: 'test:a%23b' });
+  });
+
+  it('rejects two #, a # outside wd:, a bad wd: shape and an ID over 200 characters', () => {
+    for (const bad of ['wd:Q1%23P2%23P3', 'wd:Q1#P2#P3', 'wd:Q1%23Q2', 'wd:Q0', 'wd:P31', 'test:a#b', 'Q1', 'wd:Q1%20', 'nope']) {
+      expect(selFromHash(`#sel=${bad}`), bad).toBeNull();
+    }
+    const long = `test:${'a'.repeat(MAX_ENTITY_LENGTH - 5)}`;
+    expect(selFromHash(`#sel=${long}`)).toEqual({ kind: 'item', id: long });
+    expect(selFromHash(`#sel=${long}a`)).toBeNull();
+  });
+
+  it('writes # as %23 and round-trips every item ID', () => {
+    expect(encodeSel({ kind: 'item', id: 'wd:Q244952#P571' })).toEqual({ sel: 'wd:Q244952%23P571' });
+    const keys: SelKey[] = [
+      { kind: 'item', id: 'wd:Q244952#P571' },
+      { kind: 'item', id: 'wd:Q244952' },
+      { kind: 'item', id: 'test:Caf%C3%A9' },
+      { kind: 'item', id: 'noaa-eq:644' },
+    ];
+    for (const key of keys) expect(selFromHash(hashWith('#lang=it', encodeSel(key)))).toEqual(key);
+    // The polity form is unchanged beside it.
+    expect(encodeSel({ kind: 'polity', e: 'wd:Q153529', agg: true, year: 1500 })).toEqual({ sel: 'wd:Q153529,1500,agg' });
+  });
+});
+
 describe('the whole view in one hash (AC-12, INV-1)', () => {
   it('uses a decades window in the browser tests that open with s=100', () => {
     expect(resolutionOf(100)).toBe('decades');
@@ -106,11 +143,11 @@ describe('the whole view in one hash (AC-12, INV-1)', () => {
     let hash = '#lang=it';
     hash = hashWith(hash, encodeCamera({ center: [10.25, 45.25], zoom: 5.6 }));
     hash = hashWithTime(hash, { t: 1450, span: 100 });
-    hash = hashWith(hash, { p: 'flat', ...encodeSel({ e: 'wd:Q153529', agg: false, year: 1450 }) });
+    hash = hashWith(hash, { p: 'flat', ...encodeSel({ kind: 'polity', e: 'wd:Q153529', agg: false, year: 1450 }) });
     expect(hash).toBe('#lang=it&c=10.25,45.25&z=5.6&t=1450&s=100&p=flat&sel=wd:Q153529,1450');
     expect(timeFromHash(hash)).toEqual({ t: 1450, span: 100 });
     expect(mapFromHash(hash)).toEqual({ center: [10.25, 45.25], zoom: 5.6, projection: 'flat' });
-    expect(selFromHash(hash)).toEqual({ e: 'wd:Q153529', agg: false, year: 1450 });
+    expect(selFromHash(hash)).toEqual({ kind: 'polity', e: 'wd:Q153529', agg: false, year: 1450 });
     // A new camera leaves the date and window as they were, and a new date leaves the camera.
     const moved = hashWith(hash, encodeCamera({ center: [0, 0], zoom: 1 }));
     expect(timeFromHash(moved)).toEqual(timeFromHash(hash));

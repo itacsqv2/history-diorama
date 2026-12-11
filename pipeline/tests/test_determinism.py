@@ -19,6 +19,7 @@ from pmtiles.reader import MmapSource, Reader, all_tiles
 from pipeline import canonical
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, ROOT
 from pipeline.polities import era
+from pipeline.publish import places
 
 
 def files(root: Path) -> dict[str, bytes]:
@@ -44,7 +45,8 @@ def test_two_fixture_builds_with_different_hash_seeds_give_identical_outputs(tmp
     a, b = outputs
     assert a.keys() == b.keys()
     tiles = [name for name in a if name.endswith(".pmtiles")]
-    assert len(tiles) >= 2 and any(name.endswith(".labels.json") for name in a) and "polities.changes.json" in a
+    assert len(tiles) >= 3 and any(name.endswith(".labels.json") for name in a) and "polities.changes.json" in a
+    assert "places.pmtiles" in tiles and "redirects.json" in a  # #53 PR 3: place tiles compare decoded too
     # Colour slots (design 3.6) are part of both comparisons: every label and tile row carries `c`.
     assert b'"c":' in a["polities/era_1000_1500.labels.json"]
     for name in a:
@@ -87,3 +89,17 @@ def test_the_decoded_comparison_sees_a_one_property_change(tmp_path):
                   *copies[1:]]
     era.write_tiles(tmp_path / "d.pmtiles", recoloured)
     assert decoded(tmp_path / "d.pmtiles") != a
+
+
+def test_the_decoded_comparison_sees_a_one_property_change_in_the_places_archive(tmp_path):
+    """#53 PR 3: the places archive is compared decoded, so the comparison must see a changed place name."""
+    items = [([9.0 + i / 10, 45.0], {"id": f"test:pl{i}", "n": f"Place {i} (fixture)", "type": "fixture-place", "f": 1400 + i})
+             for i in range(20)]
+    places.write_tiles(tmp_path / "a.pmtiles", items)
+    places.write_tiles(tmp_path / "b.pmtiles", list(reversed(items)))
+    a = decoded(tmp_path / "a.pmtiles")
+    assert len(a) > 1 and {name for t in a.values() for name in t} == {places.LAYER}
+    assert decoded(tmp_path / "b.pmtiles") == a  # input order does not matter
+    changed = [(items[0][0], {**items[0][1], "n": "Changed (fixture)"}), *items[1:]]
+    places.write_tiles(tmp_path / "c.pmtiles", changed)
+    assert decoded(tmp_path / "c.pmtiles") != a

@@ -480,6 +480,7 @@ def test_body_store_resumes_after_a_cut_line(tmp_path):
     again = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
     assert again.keys == {"a", "b", "c"}
     assert last.read_bytes().endswith(b"\n")
+    assert not any(again.want(k) for k in ("a", "b", "c"))
     again.add("d", "https://example.org/d", b'{"k": "d"}')
     assert again.files() == ["wikidata/events/items-0001.jsonl", "wikidata/events/items-0002.jsonl"]
     got = [(k, body) for k, _, body in events.iter_bodies(tmp_path / f for f in again.files())]
@@ -487,6 +488,165 @@ def test_body_store_resumes_after_a_cut_line(tmp_path):
     # The body is stored as the exact text the service sent.
     line = json.loads((tmp_path / "wikidata/events/items-0001.jsonl").read_bytes().splitlines()[0])
     assert line["body"].encode() == json.dumps({"k": "a"}).encode()
+
+
+# Hardening from the #49 re-review (issue #53, PR H): a resumed run archives only the keys of its plan.
+
+def stored_keys(tmp_path, name="items"):
+    return [json.loads(line)["key"] for f in sorted((tmp_path / "wikidata/events").glob(f"{name}-*.jsonl"))
+            for line in f.read_bytes().splitlines()]
+
+
+def test_files_keeps_only_the_planned_keys_of_a_resumed_store(tmp_path):
+    first = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    for k in ("a", "b", "c", "d", "e"):
+        first.add(k, f"https://example.org/{k}", json.dumps({"k": k}).encode())
+    logs = []
+    again = BodyStore(tmp_path, "wikidata/events", "items", per_file=2, log=logs.append).load()
+    assert not again.want("b") and not again.want("d") and again.want("f")
+    again.add("f", "https://example.org/f", b'{"k": "f"}')
+    # Before the plan is complete, reads see the planned bodies and leave the files as they are.
+    assert [k for k, _, _ in again.planned_bodies()] == ["b", "d", "f"]
+    assert stored_keys(tmp_path) == ["a", "b", "c", "d", "e", "f"]
+    assert again.files() == ["wikidata/events/items-0001.jsonl", "wikidata/events/items-0002.jsonl"]
+    got = [(k, body) for k, _, body in events.iter_bodies(tmp_path / f for f in again.files())]
+    assert got == [("b", {"k": "b"}), ("d", {"k": "d"}), ("f", {"k": "f"})]
+    assert logs == ["  items: dropped 3 stale or duplicate bodies"]
+    # The stale bodies are gone from disk, and the store goes on where the kept lines end.
+    assert not (tmp_path / "wikidata/events/items-0003.jsonl").exists()
+    assert again.keys == {"b", "d", "f"}
+    again.add("g", "https://example.org/g", b'{"k": "g"}')
+    assert stored_keys(tmp_path) == ["b", "d", "f", "g"]
+    assert BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load().keys == {"b", "d", "f", "g"}
+    assert not list((tmp_path / "wikidata/events").glob("*.compact"))
+
+
+def test_files_of_a_store_with_no_planned_key_is_empty(tmp_path):
+    first = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    for k in ("a", "b", "c"):
+        first.add(k, "u", b"{}")
+    again = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    assert again.files() == [] and again.keys == set()
+    assert not list((tmp_path / "wikidata/events").glob("items-*"))
+
+
+def test_files_without_stale_keys_leaves_the_store_untouched(tmp_path):
+    store = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    for k in ("a", "b", "c"):
+        store.add(k, "u", b"{}")
+    before = {f: (tmp_path / f).read_bytes() for f in store.files()}
+    again = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    for k in ("c", "a", "b"):
+        again.want(k)
+    assert {f: (tmp_path / f).read_bytes() for f in again.files()} == before
+
+
+def test_files_keeps_one_line_of_a_key_stored_twice(tmp_path):
+    """A crash while `files()` rewrites a store can leave a key in two files; the next call removes one."""
+    store = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    for k in ("a", "b", "c"):
+        store.add(k, "u", json.dumps({"k": k}).encode())
+    first = (tmp_path / "wikidata/events/items-0001.jsonl").read_bytes()
+    with open(tmp_path / "wikidata/events/items-0002.jsonl", "ab") as fh:
+        fh.write(first.splitlines(keepends=True)[0])
+    again = BodyStore(tmp_path, "wikidata/events", "items", per_file=2).load()
+    for k in ("a", "b", "c"):
+        again.want(k)
+    again.files()
+    assert stored_keys(tmp_path) == ["a", "b", "c"]
+
+
+def test_a_resume_never_archives_or_reads_stale_batches(tmp_path, monkeypatch):
+    """Batches of an item that a resumed run no longer selects stay out of the archive and the plan.
+
+    Q2 was an item of an earlier run; its stale batches name a human (Q900040, a test-only QID) that the
+    current item set never links. The refresh must not ask for that human, and no archived file holds them.
+    """
+    from pipeline.fetch import archive, check_people
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    stale = "Q900040"
+    raw = tmp_path / "raw"
+    for store, key, body in [
+            (events.LINKS_STORE, f"{events.LINKS_STAGE}:Q2:Q2:1", results([claim("Q2", "P710", stale)])),
+            (events.HUMANS_STORE, f"{events.HUMANS_STAGE}:Q2:Q2:1", allowed_rows(**{stale: True})),
+            (events.PEOPLE_STORE, f"{events.PEOPLE_STAGE}:{stale}:{stale}:1", results([death_row(stale)])),
+            (events.ENTITIES_STORE, f"{events.ENTITIES_STORE}:{stale}:{stale}:1", entity_body(stale))]:
+        BodyStore(raw, events.EVENTS_DIR, store).load().add(key, "u", body)
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}} for q in ("Q1", "Q38")}
+    service = FakeService([item_row("Q1")], claims={"Q1": [claim("Q1", "P17", "Q38")]}, entities=ents,
+                          people={stale: [death_row(stale)]})
+    run, _ = make_run(tmp_path, service)
+    files, summary = events.fetch_events(run, fallback_left=500)
+    assert not any(stale in json.dumps(r["params"]) for r in service.requests)
+    assert summary["people"] == 0 and summary["entities"] == 2
+    for f in files:
+        text = (raw / f).read_text(encoding="utf-8")
+        assert stale not in text and ":Q2:Q2:" not in text, f
+    assert not any(stale in p.read_text(encoding="utf-8") for p in (raw / events.EVENTS_DIR).glob("*.jsonl"))
+    dest = tmp_path / "snapshot.tar.zst"
+    archive.create(raw, files, dest)
+    assert check_people.check(dest)["failures"] == []
+
+
+def test_a_complete_resume_sends_nothing_and_archives_the_same_bytes(tmp_path, monkeypatch):
+    """Every stage puts the keys it reuses in its plan, so a resume keeps them. That covers per-property
+    queries, the label fallback and its revisions, and superclasses of depth 2 and more, which the store
+    holds before the stage's plan is complete."""
+    monkeypatch.setattr(sparql, "slices", lambda *a: [(sparql.month_index(1498), sparql.month_index(1499))])
+    monkeypatch.setattr(sparql, "ITEM_KINDS", {"events": sparql.ITEM_KINDS["events"]})
+    dead, unlabelled = "Q762", "Q20"
+    claims = {"Q1": [claim("Q1", "P170", dead), claim("Q1", "P31", "Q10"), claim("Q1", "P17", unlabelled)]}
+    people = {dead: [claim(dead, "P19", "Q154184", var="person"), death_row(dead)]}
+    ents = {q: {"id": q, "labels": {"en": {"language": "en", "value": q}}}
+            for q in ("Q1", dead, "Q154184", "Q10", "Q11", "Q12", "Q13", "Q14")}
+    ents[unlabelled] = {"id": unlabelled, "labels": {"xh": {"language": "xh", "value": "x"}}, "sitelinks": {
+        "xhwiki": {"site": "xhwiki", "title": "x", "url": "https://xh.wikipedia.org/wiki/x"}}}
+    assert wikidata.needs_fallback(ents[unlabelled])
+    supers = {f"Q{n}": [f"Q{n + 1}"] for n in range(10, 16)}
+
+    def service():
+        fake = FakeService([item_row("Q1")], claims=claims, people=people, entities=ents, humans={dead: True},
+                           supers=supers, claim_timeout=lambda qids, props: len(props) > 1)
+        play = fake.get_json
+
+        def get_json(url, params, **kw):
+            if params.get("prop") == "revisions":
+                fake.requests.append({"url": url, "params": params, "kind": "api"})
+                body = json.dumps({"query": {"pages": [{"revisions": [{"timestamp": "2004-01-01T00:00:00Z"}]}]}})
+                return body.encode(), json.loads(body)
+            return play(url, params, **kw)
+        fake.get_json = get_json
+        return fake
+
+    first = service()
+    run, _ = make_run(tmp_path, first)
+    files, _ = events.fetch_events(run, fallback_left=500)
+    assert sum(1 for r in first.requests if "?superclass" in r["params"].get("query", "")) == 4
+    assert sum(1 for r in first.requests if r["params"].get("prop") == "revisions") == 1
+    assert f"{events.LINKS_STAGE}:Q1:Q1:1" in run.state["split"]  # the links of Q1 were asked per property
+    before = {f: (tmp_path / "raw" / f).read_bytes() for f in files}
+    assert any(f"{events.LINKS_STAGE}:Q1:P17" in t.decode() for t in before.values())
+    again = service()
+    run_again, _ = make_run(tmp_path, again)
+    run_again.state.update(run.state)
+    files_again, summary = events.fetch_events(run_again, fallback_left=500)
+    assert again.requests == []
+    assert {f: (tmp_path / "raw" / f).read_bytes() for f in files_again} == before
+    assert summary["people"] == 1 and summary["superclasses"] == 4 and summary["fallback"]["lookups"] == 1
+
+
+def test_a_stale_class_row_adds_no_superclass_on_a_resume(tmp_path):
+    """A classes batch the resumed run does not ask for is not read between depths either."""
+    raw = tmp_path / "raw"
+    BodyStore(raw, events.EVENTS_DIR, "classes").load().add(
+        "classes1:Q50:Q50:1", "u", results([{"class": E + "Q10", "superclass": E + "Q99"}]))
+    service = FakeService(supers={"Q10": ["Q11"]})
+    run, _ = make_run(tmp_path, service)
+    store, supers = events.fetch_superclasses(run, {"Q10"})
+    assert supers == {"Q11"}
+    assert not any("Q99" in r["params"]["query"] for r in service.requests)
+    assert all(":Q50:" not in (raw / f).read_text(encoding="utf-8") for f in store.files())
 
 
 def test_the_event_fallback_stops_over_the_lookup_cap(tmp_path):
@@ -914,7 +1074,7 @@ def test_people_rows_without_a_p570_that_counts_are_dropped(tmp_path, monkeypatc
     assert all(person not in r["params"].get("ids", "") for r in service.requests if r["kind"] == "api")
 
 
-def archive_of(tmp_path, name, stores: dict, manifest_skipped=None):
+def archive_of(tmp_path, name, stores: dict, manifest_skipped=None, query_shape=None):
     """A `.tar.zst` with these stores (`{store: [body bytes]}`) and, when given, a manifest."""
     from pipeline.fetch import archive
     raw = tmp_path / name
@@ -925,7 +1085,8 @@ def archive_of(tmp_path, name, stores: dict, manifest_skipped=None):
             st.add(f"{store}:{i}", "u", body)
         paths += st.files()
     if manifest_skipped is not None:
-        (raw / events.MANIFEST_FILE).write_text(json.dumps({"skipped": manifest_skipped}), encoding="utf-8")
+        manifest = {"skipped": manifest_skipped} | ({"queryShape": query_shape} if query_shape is not None else {})
+        (raw / events.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
         paths.append(events.MANIFEST_FILE)
     dest = tmp_path / f"{name}.tar.zst"
     archive.create(raw, paths, dest)
@@ -999,6 +1160,51 @@ def test_the_archive_check_fails_an_entity_record_of_an_unchecked_link_value(tmp
     ok = archive_of(tmp_path, "ok", {events.LINKS_STORE: [links], events.HUMANS_STORE: [allowed_rows(Q38=False)],
                                      events.ENTITIES_STORE: [entity_body("Q1", "Q38")]}, skipped)
     assert check_people.check(ok)["failures"] == []
+
+
+def test_the_archive_check_fails_a_shape_4_archive_without_linked_humans_rows(tmp_path):
+    """An empty allowlist on a shape 4 archive is a failure, never the shape 2 rule (#49 re-review)."""
+    from pipeline.fetch import check_people
+    q = "Q900035"
+    stores = {events.LINKS_STORE: [results([claim("Q1", "P710", q)])], events.ENTITIES_STORE: [entity_body("Q1", q)]}
+    bad = archive_of(tmp_path, "bad", stores, manifest_skipped=[], query_shape=4)
+    result = check_people.check(bad)
+    assert result["failures"] == ["query shape 4 archive without linked-humans rows: the allowlist is empty",
+                                  f"{q}: link value that may not be fetched, with an entity record"]
+    assert result["barredValues"] == 1
+    assert check_people.main([str(bad)]) == 1
+    # An empty linked-humans store is the same as none.
+    empty = archive_of(tmp_path, "empty", {**stores, events.HUMANS_STORE: [results([])]}, [], query_shape=4)
+    assert check_people.check(empty)["failures"][0].endswith("the allowlist is empty")
+    # A link to no human at all still needs the allowlist on shape 4.
+    no_humans = archive_of(tmp_path, "no-humans", {events.ENTITIES_STORE: [entity_body("Q1")]}, [], query_shape=4)
+    assert check_people.check(no_humans)["failures"] == [
+        "query shape 4 archive without linked-humans rows: the allowlist is empty"]
+    # A later shape keeps the rule.
+    later = archive_of(tmp_path, "later", stores, manifest_skipped=[], query_shape=5)
+    assert check_people.check(later)["failures"] == [
+        "query shape 5 archive without linked-humans rows: the allowlist is empty",
+        f"{q}: link value that may not be fetched, with an entity record"]
+
+
+def test_the_archive_check_passes_a_shape_4_archive_with_its_allowlist(tmp_path):
+    from pipeline.fetch import check_people
+    good = archive_of(tmp_path, "good", {
+        events.LINKS_STORE: [results([claim("Q1", "P710", "Q900036"), claim("Q1", "P17", "Q38")])],
+        events.HUMANS_STORE: [allowed_rows(Q38=False)],
+        events.ENTITIES_STORE: [entity_body("Q1", "Q38")]}, manifest_skipped=[], query_shape=4)
+    result = check_people.check(good)
+    assert result["failures"] == [] and result["barredValues"] == 1
+
+
+def test_an_archive_without_a_query_shape_keeps_the_shape_2_rule(tmp_path):
+    """Older archives carry no `queryShape`; with no linked-humans rows they are read by the shape 2 rule."""
+    from pipeline.fetch import check_people
+    old = archive_of(tmp_path, "old", {
+        events.LINKS_STORE: [results([claim("Q1", "P710", "Q900037")])],
+        events.ENTITIES_STORE: [entity_body("Q1", "Q900037")]}, manifest_skipped=[])
+    result = check_people.check(old)
+    assert result["failures"] == [] and result["barredValues"] == 0
 
 
 # `mul` labels (design 3.10, issue #84): Wikidata's multilingual label is in the chain after `it` and `en`.

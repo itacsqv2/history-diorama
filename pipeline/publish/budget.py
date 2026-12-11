@@ -1,0 +1,82 @@
+"""The published-size caps (issue #53; lead's decisions of 2026-12-10 and 2026-12-11).
+
+All of `public/data` is at most `TOTAL_CAP`. "Events" means `events/**` plus the detail shards
+`details/**`, and its cap is computed per build (`events_cap`): the total cap, less the files that are
+not events, less a reserve for the app build and one for `places.pmtiles`, and never above `EVENTS_CAP`.
+MB is 1,000,000 bytes. The build fails above either cap and names the largest files.
+
+The places archive holds the places of the published events, so it is written after the selection and
+cannot count as a file that is not events when the cap is computed. It gets a reserve instead, measured on
+the snapshot, and `check` fails when the archive outgrows it. `redirects.json` is written before the cap
+is computed, so it counts with its real size.
+
+On the 2026-12-10 snapshot the files that are not events (polity tiles and labels, basemap, change
+years, sources) take 52,465,870 B.
+"""
+
+from pathlib import Path
+
+from .places import PATH as PLACES_PATH
+
+# 80 MB holds the data and the app build; the rest is a safety margin under Vercel's 100 MB CLI upload
+# limit (assumed; owner to confirm), 2026-12-11.
+TOTAL_CAP = 80_000_000
+EVENTS_CAP = 35_000_000  # the ceiling of the events part, whatever room the total leaves
+APP_BUILD_RESERVE = 3_000_000  # the app build next to the data in the same upload (about 3 MB today)
+# places.pmtiles, measured on 2026-12-11 (#53 PR 3): 886,572 B for the 6,760 places of the PR 2 cut of the
+# 2026-12-10 snapshot. The reserve replaces PR 2's 5 MB estimate. Its margin covers the extra places that
+# come with the larger events cap this smaller reserve leaves. `check` fails when the archive outgrows it.
+PLACES_RESERVE = 1_500_000
+EVENT_PREFIXES = ("events/", "details/")
+LARGEST = 5
+
+
+class BudgetError(Exception):
+    pass
+
+
+def events_cap(other_bytes: int) -> int:
+    """The events cap of a build whose files that are not events take `other_bytes`: what the total cap
+    leaves after them and both reserves, never above `EVENTS_CAP`. Fails when nothing is left."""
+    room = TOTAL_CAP - other_bytes - APP_BUILD_RESERVE - PLACES_RESERVE
+    if room <= 0:
+        raise BudgetError(f"the files that are not events take {other_bytes:,} B; with the {APP_BUILD_RESERVE:,} B app "
+                          f"build and {PLACES_RESERVE:,} B places reserves, the {TOTAL_CAP:,} B cap leaves no room for events")
+    return min(EVENTS_CAP, room)
+
+
+def events_bytes(files: dict[str, bytes]) -> int:
+    """Bytes of the files that count against the events cap, from `{path: bytes}`."""
+    return sum(len(data) for path, data in files.items() if path.startswith(EVENT_PREFIXES))
+
+
+def sizes(folder: Path) -> dict[str, int]:
+    """`{relative path: bytes}` of every file under `folder`."""
+    return {p.relative_to(folder).as_posix(): p.stat().st_size for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+def other_bytes(folder: Path) -> int:
+    """Bytes of the files under `folder` that are not events."""
+    return sum(b for p, b in sizes(folder).items() if not p.startswith(EVENT_PREFIXES))
+
+
+def largest(sizes_: dict[str, int], n: int = LARGEST) -> str:
+    top = sorted(sizes_.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
+    return ", ".join(f"{p} {b:,} B" for p, b in top)
+
+
+def check(folder: Path, events_cap: int | None = None, total_cap: int | None = None) -> dict[str, int]:
+    """Fails when the files under `folder` break a cap. Returns `{"events": bytes, "total": bytes}`."""
+    events_cap = EVENTS_CAP if events_cap is None else events_cap
+    total_cap = TOTAL_CAP if total_cap is None else total_cap
+    s = sizes(folder)
+    events = {p: b for p, b in s.items() if p.startswith(EVENT_PREFIXES)}
+    totals = {"events": sum(events.values()), "total": sum(s.values())}
+    if totals["events"] > events_cap:
+        raise BudgetError(f"events are {totals['events']:,} B, over the {events_cap:,} B cap; largest: {largest(events)}")
+    if s.get(PLACES_PATH, 0) > PLACES_RESERVE:
+        raise BudgetError(f"{PLACES_PATH} is {s[PLACES_PATH]:,} B, over its {PLACES_RESERVE:,} B reserve "
+                          "(budget.PLACES_RESERVE): the events cap was computed with less room than it takes")
+    if totals["total"] > total_cap:
+        raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(s)}")
+    return totals

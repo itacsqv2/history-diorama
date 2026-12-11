@@ -1,18 +1,15 @@
 """Stage 7 of the event build: validate every record (issue #50, plan section 1; AC-21, AC-25).
 
-Places, people and relationships are checked by `pipeline.schema.validate_document`, the published
-schemas. Events are checked against the `HistoricalEvent` schema with `region`, `relevance` and
-`minZoom` removed from `required`, because #51 fills them; every other rule is the published one, and
-the code checks (`check_records`: forbidden characters, finite numbers, interval order, coordinate
-range, https URLs) run unchanged. No new kind enters `packages/schema`.
+Every envelope is checked by `pipeline.schema.validate_document`, the published schemas, with the code
+checks (`check_records`: forbidden characters, finite numbers, interval order, coordinate range, https
+URLs). Events carry `region`, `relevance` and `minZoom` since #51, so they meet the full
+`HistoricalEvent` schema. No new kind enters `packages/schema`.
 
 AC-21: no two records share an ID across events, places, people and the Cliopatria entity IDs.
 """
 
 from pipeline.schema import find_duplicate_ids, validate_document
 
-EVENT_KIND = "HistoricalEvent"
-FILLED_LATER = ("region", "relevance", "minZoom")  # #51
 MAX_LISTED = 20
 
 
@@ -21,8 +18,7 @@ class StageValidationError(Exception):
 
 
 def validate_envelope(doc: dict) -> list[dict]:
-    """`validate_document`, except that events may lack the fields #51 fills."""
-    return validate_document(doc, FILLED_LATER if doc.get("kind") == EVENT_KIND else ())
+    return validate_document(doc)
 
 
 def duplicate_ids(groups: dict[str, list[str]]) -> list[str]:

@@ -1,9 +1,12 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { yearLabel, type Lang } from '@diorama/time';
-import { creditEntries, loadSources, type CreditEntry, type SourceRecord } from '../../credits/entries';
+import { creditEntries, type CreditEntry } from '../../credits/entries';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey, Translate } from '../../i18n/catalogue';
 import type { MessageVars } from '../../i18n/format';
+import { useItemStore, type ItemAnnouncement } from '../event/store';
+import { ExternalLink, useSources } from '../links';
+import { SourceText } from '../SourceText';
 import { formatYears, nameIn, wikidataUrl } from './format';
 import { usePolityStore, type Announcement, type PolityDetail, type PolityName } from './store';
 
@@ -15,30 +18,9 @@ import { usePolityStore, type Announcement, type PolityDetail, type PolityName }
  * assistive technology, so this is where a screen reader meets the polity names.
  */
 
-/** `sources.json`, once per page; a failed load is tried again on the next selection. */
-let sources: Promise<SourceRecord[]> | null = null;
-function sourcesOnce(): Promise<SourceRecord[]> {
-  sources ??= loadSources().catch((error: unknown) => {
-    sources = null;
-    throw error;
-  });
-  return sources;
-}
-
 /** The source record for a tile's dataset key: `ds` "cliopatria" is record `src:cliopatria`. */
 function useSource(ds: string | null): CreditEntry | null {
-  const [records, setRecords] = useState<SourceRecord[] | null>(null);
-  useEffect(() => {
-    if (ds === null || records) return;
-    let live = true;
-    sourcesOnce().then(
-      (r) => live && setRecords(r),
-      (error: unknown) => console.warn('DIORAMA: sources.json unavailable; the panel shows the dataset key only.', error),
-    );
-    return () => {
-      live = false;
-    };
-  }, [ds, records]);
+  const records = useSources(ds !== null);
   if (ds === null || !records) return null;
   return creditEntries(records).datasets.find((d) => d.id === `src:${ds}`) ?? null;
 }
@@ -82,14 +64,6 @@ export function fill(t: Translate, key: MessageKey, slots: Record<string, ReactN
 function WithName({ k, name, vars }: { k: MessageKey; name: PolityName; vars?: MessageVars }) {
   const { t } = useI18n();
   return <>{fill(t, k, { name: <Name name={name} /> }, vars)}</>;
-}
-
-function ExternalLink({ href, children, lang }: { href: string; children: ReactNode; lang?: string }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" lang={lang}>
-      {children}
-    </a>
-  );
 }
 
 const STATUS_KEYS: Record<string, MessageKey> = {
@@ -227,24 +201,46 @@ function announcement(a: Announcement, lang: Lang): { k: MessageKey; name?: Poli
 /** How long the live region stays empty before new words, so the same words are announced again. */
 export const ANNOUNCE_GAP_MS = 100;
 
+type Said = { from: 'polity'; a: Announcement } | { from: 'item'; a: ItemAnnouncement };
+
+function ItemWords({ a }: { a: ItemAnnouncement }) {
+  const { t } = useI18n();
+  if (a.kind === 'selected') return <>{fill(t, 'polity.announce.selected', { name: <SourceText text={a.title} empty={t('event.untitled')} /> })}</>;
+  if (a.kind === 'unresolved') return <>{fill(t, 'event.unresolved', { id: <SourceText plain={a.id.slice(0, 200)} /> })}</>;
+  return <>{t('polity.announce.cleared')}</>;
+}
+
 /**
- * The live region for selection changes. It sits outside the panel body, which is hidden while the
- * panel is collapsed, so the reader hears a cleared selection even then. Polite: it never interrupts.
+ * The live region for selection changes, of a polity and of an event or place (#57): one region, so
+ * the two never talk over each other, and the newest announcement wins. It sits outside the panel body,
+ * which is hidden while the panel is collapsed, so the reader hears a cleared selection even then.
+ * Polite: it never interrupts. The test ID keeps its #13 name.
  */
-export function PolityAnnouncer() {
+export function SelectionAnnouncer() {
   const { lang, t } = useI18n();
-  const { announce } = usePolityStore().state;
+  const polity = usePolityStore().state.announce;
+  const item = useItemStore().state.announce;
+  // The newest of the two, derived when either store announces (React's "previous render" pattern).
+  const [seen, setSeen] = useState({ polity, item, latest: null as Said | null });
+  let latest = seen.latest;
+  if (seen.polity !== polity || seen.item !== item) {
+    if (item && item !== seen.item) latest = { from: 'item', a: item };
+    else if (polity && polity !== seen.polity) latest = { from: 'polity', a: polity };
+    setSeen({ polity, item, latest });
+  }
   // Each announcement is a new object. The region empties, then takes the words on a later tick, so
   // selecting the same polity twice is heard twice.
-  const [ready, setReady] = useState<Announcement | null>(null);
+  const [ready, setReady] = useState<Said | null>(null);
   useEffect(() => {
-    if (!announce) return;
-    const timer = setTimeout(() => setReady(announce), ANNOUNCE_GAP_MS);
+    if (!latest) return;
+    const timer = setTimeout(() => setReady(latest), ANNOUNCE_GAP_MS);
     return () => clearTimeout(timer);
-  }, [announce]);
-  const said = announce && ready === announce ? announcement(announce, lang) : null;
+  }, [latest]);
+  const shown = latest && ready === latest ? latest : null;
+  const said = shown?.from === 'polity' ? announcement(shown.a, lang) : null;
   return (
     <div className="visually-hidden" role="status" aria-live="polite" data-testid="polity-announcer">
+      {shown?.from === 'item' && <ItemWords a={shown.a} />}
       {said && (said.name ? <WithName k={said.k} name={said.name} vars={said.vars} /> : t(said.k, said.vars))}
     </div>
   );

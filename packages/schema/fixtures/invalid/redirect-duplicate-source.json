@@ -1,0 +1,19 @@
+{
+  "expect": [
+    "duplicate-id"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Redirect",
+    "records": [
+      {
+        "from": "test:place-merged",
+        "to": "test:place-dated"
+      },
+      {
+        "from": "test:place-merged",
+        "to": "test:place-undated"
+      }
+    ]
+  }
+}

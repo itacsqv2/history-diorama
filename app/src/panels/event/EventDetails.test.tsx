@@ -1,0 +1,201 @@
+import { describe, expect, it, vi } from 'vitest';
+import { DOMAINS, REGIONS, type DetailShard } from '@diorama/schema';
+import withCitation from '../../credits/fixtures/sources-with-citation.json';
+import { creditEntries, parseSources } from '../../credits/entries';
+import { standin } from '../../data/standins';
+import type { Lang } from '../../state/lang';
+import { PolityContext, type PolityStore } from '../polity/store';
+import { catalogues, markup } from '../testing';
+import { EventDetails, NameItems, RelatedItems, SourceLine } from './EventDetails';
+import { EMPTY_ITEM, ItemContext, type ItemState, type ItemStore } from './store';
+
+/**
+ * #57, design 2 "Selecting": every field of the event panel, rendered with `react-dom/server`. The
+ * records are the stand-in re-encodings of the committed Wikidata fixtures; the AC-25 probe is a
+ * reserved `test:` record built here only (Q4).
+ */
+
+type Rec = Record<string, unknown> & { id: string };
+const recordIn = (path: string, id: string): Rec => (standin(path) as { records: Rec[] }).records.find((r) => r.id === id)!;
+const asDetail = (record: Rec, kind: 'event' | 'place' = 'event') =>
+  ({ id: record.id, kind, record, relationships: [], relatedEvents: [] }) as unknown as DetailShard;
+
+const polity = { focusMap: { current: null }, state: {} } as unknown as PolityStore;
+function render(lang: Lang, state: Partial<ItemState>): string {
+  const store: ItemStore = { state: { ...EMPTY_ITEM, ...state }, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn() };
+  return markup(
+    lang,
+    <PolityContext value={polity}>
+      <ItemContext value={store}>
+        <EventDetails />
+      </ItemContext>
+    </PolityContext>,
+  );
+}
+const selected = (record: Rec, kind: 'event' | 'place' = 'event') => ({ selected: { id: record.id, kind, detail: asDetail(record, kind) } });
+
+const SMG = recordIn('events/long-1000-1500.json', 'wd:Q244952#P571');
+
+describe('the event panel', () => {
+  it('shows title, domain, region, when with its note, where, sources and verification (PRD-TRU-02)', () => {
+    const html = render('en', selected(SMG));
+    expect(html).toContain('data-testid="event-title"');
+    expect(html).toContain('>Santa Maria delle Grazie</span>');
+    expect(html).toContain(`data-testid="event-domain">${catalogues.en['domain.politics']}<`);
+    expect(html).toContain(`data-testid="event-region">${catalogues.en['region.europe']}<`);
+    expect(html).toContain('data-testid="event-when-text">15th century<');
+    expect(html).toContain('data-testid="event-when-note">dated only to the century<');
+    expect(html).toContain('data-testid="event-where">45.4658° N, 9.1711° E<');
+    expect(html).toContain('class="verification-mark verification-unreviewed" aria-hidden="true"');
+    expect(html).toContain(catalogues.en['event.verification.unreviewed']);
+    // The Wikidata item link from the checked locator; sources.json has not loaded in a first render.
+    expect(html).toContain('<a href="https://www.wikidata.org/wiki/Q244952" target="_blank" rel="noopener noreferrer"><span><span dir="auto">Q244952</span></span></a>');
+    expect(html).toContain('<span lang="en">src:wikidata</span>');
+    expect(html).toContain(`>${catalogues.en['event.clear']}</button>`);
+  });
+
+  it('writes the same in Italian: XV secolo, datato solo al secolo', () => {
+    const html = render('it', selected(SMG));
+    expect(html).toContain('>chiesa di Santa Maria delle Grazie</span>');
+    expect(html).toContain('data-testid="event-when-text">XV secolo<');
+    expect(html).toContain('data-testid="event-when-note">datato solo al secolo<');
+    expect(html).toContain(`>${catalogues.it['event.heading']}</h2>`);
+  });
+
+  it('shows The Last Supper, with its original calendar', () => {
+    const supper = recordIn('events/1450-1500.json', 'wd:Q128910#P571');
+    const html = render('en', selected(supper));
+    expect(html).toContain('>The Last Supper</span>');
+    expect(html).toContain('data-testid="event-when-text">1490s<');
+    expect(html).toContain(`data-testid="event-calendar">${catalogues.en['event.calendar.julian']}<`);
+  });
+
+  it('marks a fallback title for an Italian reader (AC-32)', () => {
+    const html = render('it', selected(recordIn('events/1100-1400.json', 'wd:Q4187393#P571')));
+    expect(html).toContain('lang="en" data-testid="event-title-text">Smaradahana</span>');
+    expect(html).toContain('data-testid="event-title-marker">EN</span>');
+  });
+
+  it('shows the description through SourceText, and markup in it as text (AC-25, Q4 probe)', () => {
+    const probe = { ...SMG, id: 'test:ac25-probe', title: { en: 'Probe <b>title</b>' }, description: { en: "it's <b>bold</b>" } };
+    const html = render('en', selected(probe));
+    expect(html).toContain('Probe &lt;b&gt;title&lt;/b&gt;');
+    expect(html).toMatch(/it(&#x27;|')s &lt;b&gt;bold&lt;\/b&gt;/);
+    expect(html).not.toContain('<b>');
+  });
+
+  it('shows "untitled" for a title with no label, never the ID', () => {
+    const html = render('en', selected({ ...SMG, title: {} }));
+    expect(html).toContain(catalogues.en['event.untitled']);
+    expect(html).not.toContain('>wd:Q244952#P571<');
+  });
+
+  it('shows a place by its name only, until the place view (#58)', () => {
+    const place = { id: 'wd:Q244952', names: SMG.title };
+    const html = render('en', selected(place, 'place'));
+    expect(html).toContain(`>${catalogues.en['place.heading']}</h2>`);
+    expect(html).toContain('>Santa Maria delle Grazie</span>');
+    expect(html).not.toContain('event-when');
+  });
+
+  it('shows the loading text, the load failure with Retry, and the unknown-ID note with the ID as text', () => {
+    expect(render('en', { pending: { id: SMG.id, via: 'link' } })).toContain(catalogues.en['event.loading']);
+    const failed = render('en', { failed: { id: SMG.id, via: 'link' } });
+    expect(failed).toContain(catalogues.en['event.failed']);
+    expect(failed).toContain('data-testid="event-retry"');
+    const unknown = render('en', { unresolved: 'wd:Q244952#P999' });
+    expect(unknown).toContain('<code><span dir="auto">wd:Q244952#P999</span></code>');
+    expect(render('en', {})).toBe('');
+  });
+});
+
+describe('names and related events (#57 PR 2)', () => {
+  const SUPPER = recordIn('events/1450-1500.json', 'wd:Q128910#P571');
+  const smgNames = SMG.title as Record<string, string>;
+  const withLinks = (record: Rec, related: { id: string; chunks: string[] }[] = []) => ({
+    selected: { id: record.id, kind: 'event' as const, detail: { ...asDetail(record), relatedEvents: related } as DetailShard },
+  });
+
+  it('shows the people, polities and related events while they load, and the point until the place is named', () => {
+    const record = { ...SUPPER, placeId: 'wd:Q244952', personIds: ['wd:Q762'], entityIds: ['wd:Q153529'] };
+    const html = render('en', withLinks(record, [{ id: 'wd:Q244952#P571', chunks: ['long-1000-1500'] }]));
+    expect(html).toContain(`<dt>${catalogues.en['event.people']}</dt><dd><span data-testid="event-people-loading">${catalogues.en['event.names.loading']}</span></dd>`);
+    expect(html).toContain(`<dt>${catalogues.en['event.polities']}</dt><dd><span data-testid="event-polities-loading">`);
+    expect(html).toMatch(/data-testid="event-where">\d+\.\d+° N, \d+\.\d+° E</);
+    expect(html).toContain(`>${catalogues.en['event.related']}</h4>`);
+    expect(html).toContain(`data-testid="event-related-loading">${catalogues.en['event.related.loading']}<`);
+  });
+
+  it('leaves out the people, polities and related events when the record has none', () => {
+    const html = render('en', withLinks({ ...SUPPER, personIds: [], entityIds: [] }));
+    for (const key of ['event.people', 'event.polities', 'event.related'] as const) expect(html).not.toContain(`>${catalogues.en[key]}<`);
+    expect(html).not.toContain('event-related');
+  });
+
+  it('names through SourceText, says "name not available" for a missing name, and counts the rest (en, it)', () => {
+    const names = [{ id: 'wd:Q244952', names: smgNames }, { id: 'wd:Q1', names: null }];
+    const en = markup('en', <NameItems names={names} more={3} testId="event-polities" />);
+    expect(en).toContain('<li><span data-testid="event-name"><span dir="auto" data-testid="event-name-text">Santa Maria delle Grazie</span></span></li>');
+    expect(en).toContain(`<span class="event-name-missing" data-testid="event-name-missing">${catalogues.en['event.name.missing']}</span>`);
+    expect(en).toContain('data-testid="event-polities-more">and 3 more</li>');
+    expect(en).not.toContain('wd:Q1');
+    const it = markup('it', <NameItems names={names} more={1} testId="event-people" />);
+    expect(it).toContain('>chiesa di Santa Maria delle Grazie</span>');
+    expect(it).toContain(catalogues.it['event.name.missing']);
+    expect(it).toContain('data-testid="event-people-more">e un altro</li>');
+    expect(markup('it', <NameItems names={[]} more={4} testId="x" />)).toContain('>e altri 4</li>');
+    expect(markup('en', <NameItems names={null} more={0} testId="x" />)).toBe(`<span data-testid="x-loading">${catalogues.en['event.names.loading']}</span>`);
+  });
+
+  it('shows related events as buttons with the looked-up title, its fallback marker and date, or "untitled"', () => {
+    const enOnly = recordIn('events/1100-1400.json', 'wd:Q4187393#P571') as Rec & { title: Record<string, string>; interval: { start: number; end?: number }; precisionYears: number };
+    const events = [
+      { id: enOnly.id, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears },
+      { id: SMG.id, title: null, titleLang: null, fallback: false, interval: SMG.interval as { start: number }, precisionYears: SMG.precisionYears as number },
+    ];
+    const html = markup('it', <RelatedItems events={events} onSelect={vi.fn()} onRetry={vi.fn()} />);
+    expect(html.match(/<button type="button" class="event-related-button"/g)).toHaveLength(2);
+    expect(html).toContain(`<span dir="auto" lang="en">${enOnly.title.en}</span><span class="lang-marker" aria-hidden="true">EN</span>`);
+    expect(html).toContain(`${catalogues.it['event.untitled']}<span class="event-note">XV secolo</span>`);
+    expect(html).not.toContain(`>${SMG.id}<`);
+  });
+
+  it('shows "could not be loaded" with Retry when the lookup failed', () => {
+    const html = markup('en', <RelatedItems events={null} onSelect={vi.fn()} onRetry={vi.fn()} />);
+    expect(html).toContain(`data-testid="event-related-failed">${catalogues.en['event.related.failed']}<`);
+    expect(html).toContain(`data-testid="event-related-retry">${catalogues.en['event.related.retry']}</button>`);
+    expect(html).not.toContain('event-related-button');
+  });
+});
+
+describe('a source line', () => {
+  const datasets = creditEntries(parseSources(withCitation)).datasets;
+  const wikidata = datasets.find((d) => d.id === 'src:wikidata')!;
+
+  it('links the source and its licence through safeUrl, with rel, and the checked QID', () => {
+    const html = markup('en', <SourceLine cite={{ sourceId: 'src:wikidata', locator: 'Q244952' }} entry={wikidata} />);
+    for (const a of html.match(/<a [^>]*>/g) ?? []) {
+      expect(a).toMatch(/href="https:\/\/[^"]+"/);
+      expect(a).toContain('rel="noopener noreferrer"');
+      expect(a).toContain('target="_blank"');
+    }
+    expect(html).toContain(`href="${wikidata.url}"`);
+    expect(html).toContain('href="https://www.wikidata.org/wiki/Q244952"');
+  });
+
+  it('shows an unchecked URL and any other locator as text', () => {
+    const html = markup('en', <SourceLine cite={{ sourceId: 'src:wikidata', locator: 'P571 row 3' }} entry={{ ...wikidata, url: 'javascript:alert(1)' }} />);
+    expect(html).not.toContain('javascript:');
+    expect(html).toContain('<span><span dir="auto">P571 row 3</span></span>');
+    expect(html).not.toContain('wikidata.org/wiki/');
+  });
+});
+
+describe('panel catalogue keys', () => {
+  it('name every domain and region in both languages', () => {
+    for (const c of Object.values(catalogues)) {
+      for (const d of DOMAINS) expect(c, d).toHaveProperty([`domain.${d}`]);
+      for (const r of REGIONS) expect(c, r).toHaveProperty([`region.${r}`]);
+    }
+  });
+});

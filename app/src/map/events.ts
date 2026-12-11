@@ -10,7 +10,9 @@
  *   collisions and an event title that collides is left out while its dot stays (the #56 review
  *   condition: event titles must not push polity names off at low zoom). Without polity names on the
  *   map it sits under the halo;
- * - `setData` runs only when the drawn list changes, so most scrub steps leave MapLibre alone.
+ * - `setData` runs only when the drawn list changes, so most scrub steps leave MapLibre alone;
+ * - `setData` waits while the source still reloads tiles for the previous draw, and the newest reply wins
+ *   (`EventLayer.apply`).
  *
  * Titles are raw text (`'` stays `'`, AC-25). A title in another language than the reader's gets the
  * design 3.10 marker (" EN", " MUL"). An event with no label, or with a character the shipped label
@@ -21,6 +23,7 @@ import type { ExpressionSpecification, GeoJSONSourceSpecification, LayerSpecific
 import type { Interval } from '@diorama/time';
 import type { Lang } from '../state/lang';
 import { startEngine, type EngineClient } from '../data/client';
+import { provideLookup, withdrawLookup } from '../data/lookup';
 import type { EventQuery, LoadOut, MarkerOut, Reply } from '../data/protocol';
 import { DATA_ROOT } from './eras';
 import { coveredByLabelFont } from './fonts';
@@ -181,8 +184,14 @@ export interface EventMap {
   removeLayer(id: string): unknown;
   moveLayer(id: string, before?: string): unknown;
   getLayersOrder(): string[];
-  on(type: string, listener: () => void): unknown;
-  off(type: string, listener: () => void): unknown;
+  on(type: string, listener: (event?: SourceEvent) => void): unknown;
+  off(type: string, listener: (event?: SourceEvent) => void): unknown;
+  /**
+   * True when the source has no worker data update in flight and every tile in view is loaded or
+   * errored. It is also true for a moment between a data update's `metadata` event and its `content`
+   * event, before the tiles start to reload: `EventLayer` never reads it on `metadata`.
+   */
+  isSourceLoaded(id: string): boolean;
   once(type: string, listener: () => void): unknown;
   getBounds(): { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
   getCenter(): { lng: number; lat: number };
@@ -192,6 +201,13 @@ export interface EventMap {
   unproject(point: [number, number]): { lng: number; lat: number };
   getPaintProperty(layer: string, name: string): unknown;
   getCanvas(): { clientWidth: number; clientHeight: number };
+}
+
+/** The fields of a MapLibre source event that the event layer reads. */
+export interface SourceEvent {
+  sourceId?: string;
+  /** `metadata`, `content`, `idle`, or absent on a tile event. */
+  sourceDataType?: string;
 }
 
 /** The camera as `cameraQuery` reads it. */
@@ -228,6 +244,7 @@ export function arcDegrees(a: { lng: number; lat: number }, b: { lng: number; la
 /** Perf samples in ms, for the information-only `budget.spec` line (design 3.9 sets no marker budget). */
 const queryToDrawn: number[] = []; // query sent -> its markers handed to MapLibre
 const drawnToIdle: number[] = []; // setData -> the next idle frame
+const drawWait: number[] = []; // reply accepted -> its setData; 0 when no tile reload was in flight
 
 function record(samples: number[], ms: number): void {
   samples.push(ms);
@@ -237,9 +254,10 @@ function record(samples: number[], ms: number): void {
 declare global {
   interface Window {
     /** Read-only perf samples for browser tests. */
-    readonly __eventsPerf?: { readonly queryToDrawn: readonly number[]; readonly drawnToIdle: readonly number[] };
+    readonly __eventsPerf?: { readonly queryToDrawn: readonly number[]; readonly drawnToIdle: readonly number[]; readonly drawWait: readonly number[] };
     /**
-     * Read-only state for browser tests (TESTING.md): the last reply the map applied, and `sent`, the
+     * Read-only state for browser tests (TESTING.md): the last reply accepted (it may still be waiting to
+     * be drawn), and `sent`, the
      * `seq` of the newest query.
      */
     readonly __events?: {
@@ -254,7 +272,7 @@ declare global {
     };
     /**
      * Handle for browser tests (TESTING.md): sends a query to the engine worker, as the map does, and
-     * reads the last reply the page applied. The map draws that reply too.
+     * reads the last reply the page accepted. The map draws it once the event source has no load in flight.
      */
     readonly __engine?: {
       query(query: EventQuery): number;
@@ -279,6 +297,19 @@ export interface EventLayerOptions {
   throttle?: (apply: () => void) => Throttled<void>;
   /** Runs `fn` before the next frame; returns a cancel function. Defaults to `requestAnimationFrame`. */
   frame?: (fn: () => void) => () => void;
+  /** Runs `fn` after `ms`; returns a cancel function. Defaults to `setTimeout`. */
+  wait?: (fn: () => void, ms: number) => () => void;
+}
+
+/**
+ * The longest a reply waits for the event source to finish loading before it is drawn anyway. The
+ * source can stay unloaded (a tile that keeps failing), and the markers must never freeze.
+ */
+export const DRAW_WAIT_MS = 1500;
+
+function afterMs(fn: () => void, ms: number): () => void {
+  const id = setTimeout(fn, ms);
+  return () => clearTimeout(id);
 }
 
 function nextFrame(fn: () => void): () => void {
@@ -298,7 +329,11 @@ export class EventLayer {
   private readonly throttled: Throttled<void>;
   private readonly sentAt = new Map<number, number>();
   private readonly frame: (fn: () => void) => () => void;
+  private readonly wait: (fn: () => void, ms: number) => () => void;
   private cancelFrame: (() => void) | null = null;
+  /** The newest reply not yet handed to MapLibre, and since when it waits. */
+  private pending: { reply: Reply; since: number } | null = null;
+  private cancelWait: (() => void) | null = null;
   private key = drawnKey([]);
   private disposed = false;
   last: Reply | null = null;
@@ -309,6 +344,7 @@ export class EventLayer {
     this.client = client;
     this.inputs = inputs;
     this.frame = options.frame ?? nextFrame;
+    this.wait = options.wait ?? afterMs;
     const throttle = options.throttle ?? ((apply: () => void) => throttleLatest<void>(apply));
     map.addSource(EVENT_SOURCE, eventSource());
     for (const layer of eventLayers()) map.addLayer(layer);
@@ -317,6 +353,10 @@ export class EventLayer {
     // A switch between globe and flat moves no camera, but changes the query (cap or none).
     map.on('projectiontransition', this.onMove);
     map.on('styledata', this.keepOnTop);
+    map.on('sourcedata', this.onSourceData);
+    map.on('sourcedataabort', this.onSourceData);
+    // Any `error` listener stops MapLibre's own console report; `crossing.ts` logs every error.
+    map.on('error', this.onError);
     this.throttled = throttle(() => this.send());
     this.send();
   }
@@ -335,19 +375,61 @@ export class EventLayer {
     return seq;
   }
 
-  /** Draws a reply the client accepted (its `seq` is at least the last one applied). */
+  /** True while a reply waits for the event source to finish loading. */
+  get waiting(): boolean {
+    return this.pending !== null;
+  }
+
+  /**
+   * Draws a reply the client accepted (its `seq` is at least the last one applied).
+   *
+   * MapLibre 6.21 (upstream behaviour, revisit on upgrade): `GeoJSONSource.loadTile` starts a second load
+   * of a tile without aborting the first, and keeps whichever worker result arrives last. Two `setData`
+   * calls a few milliseconds apart, as a partial reply followed by the settled one, can leave a tile with
+   * the older markers until something reloads it. So a reply goes to MapLibre only when the event source
+   * has no load in flight: at once when it is loaded, else on the event source's tile, `content`, `idle`,
+   * abort or error event that finds it loaded (in the same event dispatch), or after `DRAW_WAIT_MS` at the
+   * latest. Only the newest waiting reply is drawn. The forced draw after `DRAW_WAIT_MS` may reload tiles
+   * that are still loading, and so can bring back stale markers until the next change; it trades that for
+   * markers that never freeze.
+   */
   apply(reply: Reply): void {
     if (this.disposed) return;
     this.last = reply;
     for (const seq of this.sentAt.keys()) if (seq < reply.seq) this.sentAt.delete(seq);
-    const key = drawnKey(reply.markers);
-    if (key === this.key) return;
+    if (drawnKey(reply.markers) === this.key) {
+      // The map already shows these markers: an older waiting reply must not replace them.
+      this.clearPending();
+      return;
+    }
+    this.pending = { reply, since: this.pending?.since ?? performance.now() };
+    this.drawPending(false);
+  }
+
+  /** Hands the waiting reply to MapLibre when the source is loaded, or when `force` is set. */
+  private drawPending(force: boolean): void {
+    const pending = this.pending;
+    if (!pending || this.disposed) return;
     const source = this.map.getSource(EVENT_SOURCE) as { setData(data: unknown): unknown } | undefined;
-    if (!source) return;
+    if (!source) {
+      // The source was removed (a style change): nothing to draw into.
+      this.clearPending();
+      return;
+    }
+    if (!force && !this.map.isSourceLoaded(EVENT_SOURCE)) {
+      this.cancelWait ??= this.wait(() => {
+        this.cancelWait = null;
+        this.drawPending(true);
+      }, DRAW_WAIT_MS);
+      return;
+    }
+    this.clearPending();
+    const { reply } = pending;
     source.setData(markerFeatures(reply.markers));
-    this.key = key;
+    this.key = drawnKey(reply.markers);
     this.draws += 1;
     const now = performance.now();
+    record(drawWait, now - pending.since);
     // The first draw of a query only: a load that settles later draws again under the same seq.
     const sent = this.sentAt.get(reply.seq);
     if (sent !== undefined) record(queryToDrawn, now - sent);
@@ -355,10 +437,34 @@ export class EventLayer {
     this.map.once('idle', () => record(drawnToIdle, performance.now() - now));
   }
 
+  private clearPending(): void {
+    this.pending = null;
+    this.cancelWait?.();
+    this.cancelWait = null;
+  }
+
+  /**
+   * An event of the event source may end its load. A `metadata` event never does: it fires before the
+   * `content` event that starts the tile reloads, while `isSourceLoaded` still reads true.
+   */
+  private readonly onSourceData = (event?: SourceEvent): void => {
+    if (event?.sourceId !== EVENT_SOURCE || event.sourceDataType === 'metadata') return;
+    this.drawPending(false);
+  };
+
+  /** An errored tile counts as done in `isSourceLoaded`, so an error of the event source may end the wait. */
+  private readonly onError = (event?: SourceEvent): void => {
+    if (event?.sourceId === EVENT_SOURCE) this.drawPending(false);
+  };
+
   dispose(): void {
     this.disposed = true;
     this.throttled.cancel();
     this.cancelFrame?.();
+    this.clearPending();
+    this.map.off('sourcedata', this.onSourceData);
+    this.map.off('sourcedataabort', this.onSourceData);
+    this.map.off('error', this.onError);
     this.map.off('move', this.onMove);
     this.map.off('projectiontransition', this.onMove);
     this.map.off('styledata', this.keepOnTop);
@@ -409,9 +515,10 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
 
   useEffect(() => {
     if (!map) return;
-    if (!window.__eventsPerf) Object.defineProperty(window, '__eventsPerf', { value: { queryToDrawn, drawnToIdle }, configurable: true, writable: false });
+    if (!window.__eventsPerf) Object.defineProperty(window, '__eventsPerf', { value: { queryToDrawn, drawnToIdle, drawWait }, configurable: true, writable: false });
     let events: EventLayer | null = null;
     const client = startEngine(DATA_ROOT, (reply) => events?.apply(reply));
+    provideLookup(client); // the event panel's related events (#57)
     // The first query goes out here, before the test handles exist, so a test query always comes after it.
     events = new EventLayer(map, client, () => inputs.current);
     layer.current = events;
@@ -457,6 +564,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
       if (window.__events === state) Reflect.deleteProperty(window, '__events');
       if (window.__engine === engine) Reflect.deleteProperty(window, '__engine');
       ev.dispose();
+      withdrawLookup(client);
       client.dispose();
       layer.current = null;
     };
