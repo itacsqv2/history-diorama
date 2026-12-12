@@ -98,11 +98,22 @@ export function relatedPlaces(events: readonly LookupOut[]): { shown: string[]; 
 /** The state of a polity's lookup: undefined before it is asked for and while it loads, null when it failed. */
 export type RelatedState = Related | null | undefined;
 
-/** What the hook loads: nothing (null) until a list has been opened, then the entity, row years, language and attempt. */
+/**
+ * What the hook loads: nothing (null) until a list has been opened, then the entity, row years, language
+ * and attempt. Also nothing while the date `t` lies outside the row's years: Back to a polity after the
+ * date moved selects a saved row, which the map then replaces with the row at the drawn year, so the
+ * stale row is never looked up. A date that is not a number (a test, no shell) holds nothing.
+ */
 export type RelatedRequest = { e: string; start: number; last: number; lang: Lang; attempt: number };
 
-export function relatedRequest(asked: boolean, e: string, years: Years, lang: Lang, attempt: number): RelatedRequest | null {
-  return asked ? { e, start: years.start, last: years.last, lang, attempt } : null;
+export function relatedRequest(asked: boolean, e: string, years: Years, lang: Lang, attempt: number, t = Number.NaN): RelatedRequest | null {
+  return asked && rowHolds(years, t) ? { e, start: years.start, last: years.last, lang, attempt } : null;
+}
+
+/** Whether the row's years hold the year of `t`; true for a date that is not a number. */
+export function rowHolds(years: Years, t: number): boolean {
+  const year = Math.floor(t);
+  return !(year < years.start || year > years.last);
 }
 
 export interface RelatedRunner {
@@ -150,7 +161,9 @@ export function createRelatedRunner(deps: RelatedDeps, settle: (request: Related
 export function useRelatedOf(e: string, years: Years, lang: Lang, asked: boolean, date: () => number, deps: RelatedDeps = APP_DEPS): { related: RelatedState; retry: () => void } {
   const [attempt, setAttempt] = useState(0);
   const { start, last } = years;
-  const request = useMemo(() => relatedRequest(asked, e, { start, last }, lang, attempt), [asked, e, start, last, lang, attempt]);
+  // The date now: a new row re-renders this hook, and the date is read again then.
+  const holds = rowHolds({ start, last }, date());
+  const request = useMemo(() => (holds ? relatedRequest(asked, e, { start, last }, lang, attempt) : null), [holds, asked, e, start, last, lang, attempt]);
   const [answer, setAnswer] = useState<{ key: RelatedRequest; value: Related | null } | null>(null);
   const when = useRef(date);
   useLayoutEffect(() => {
@@ -299,8 +312,12 @@ function PlacesFound({ found, onOpen, wantRef }: { found: Found; onOpen: (id: st
 export function RelatedLists({ e, years, deps }: { e: string; years: Years; deps?: RelatedDeps }) {
   const { lang, t } = useI18n();
   const { link, date } = useItemStore();
-  const polity = usePolityStore().state;
+  const { state: polity, reopened } = usePolityStore();
   const [reopen] = useState<Reopen | null>(() => (polity.selected?.e === e ? polity.reopen : null));
+  // Used once: a later mount (the detail gone and back, a slot Retry) opens nothing again.
+  useEffect(() => {
+    if (reopen) reopened();
+  }, [reopen, reopened]);
   const [open, setOpen] = useState({ events: reopen?.list === 'events', places: reopen?.list === 'places' });
   // Once a list has been opened its lookup stays, so closing and opening it again loads nothing.
   const [asked, setAsked] = useState(reopen !== null);
