@@ -39,6 +39,7 @@
   "layers.events": "Events",
   "layers.places": "Places (cities and settlements)",
   "layers.reference": "Modern reference",
+  "layers.bordersHidden": "Borders are hidden. Turn them on under Layers to see this.",
   "credits.title": "Credits and licences",
   "credits.intro": "DIORAMA is built from open data and open fonts. Each keeps its own licence. Source names and attributions are shown as their authors wrote them.",
   "credits.data": "Data",

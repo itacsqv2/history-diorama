@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useEffect, useState } from 'react';
 import { hashValue } from './hash';
 import { changesOnly, urlWriter } from './writer';
 
@@ -19,6 +19,13 @@ export type LayerId = (typeof LAYER_IDS)[number];
 export type Layers = Readonly<Record<LayerId, boolean>>;
 
 export const DEFAULT_LAYERS: Layers = { borders: true, events: true, places: true, reference: true };
+
+/**
+ * Whether the borders are on, for the panels (#62 review S1). With borders hidden the map loads no polity
+ * tile, so a polity's facts and a place's "In {polity}" cannot be read: the panels say the borders are
+ * hidden instead of waiting or saying "none".
+ */
+export const BordersContext = createContext(true);
 
 /** One entry: an optional `-` and an ID in the shape of the known ones. */
 const ENTRY = /^-?[a-z][a-z0-9-]{0,31}$/;

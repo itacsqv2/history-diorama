@@ -112,6 +112,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* Layer menu (shell/Layers.tsx, #62): a list under its top bar button, right-aligned so it stays on screen. */
 .layers { position: relative; }
+.layers > .topbar-button { display: flex; align-items: center; gap: 8px; }
+.layers-icon { flex: none; }
 .topbar-button[aria-expanded='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .layers-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 5; min-width: 240px; margin: 0; padding: 4px 12px 8px;
@@ -329,11 +331,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Phones: the panel becomes a bottom sheet above the timeline, opened by a labelled handle. */
 @media (max-width: 760px) {
   :root { --tl-h: 150px; }
-  .topbar { top: 8px; left: 8px; right: 8px; gap: 6px; }
+  .topbar { top: 8px; left: 8px; right: 8px; gap: 4px; }
   .wordmark { padding: 6px 10px; }
   .wordmark h1 { font-size: 18px; }
   .wordmark p { display: none; }
-  .lang-switch button, .topbar-button { padding: 0 10px; font-size: 11px; }
+  .lang-switch button, .topbar-button { padding: 0 8px; font-size: 11px; }
+  .lang-switch { gap: 4px; }
+  .wordmark h1 { letter-spacing: 0.14em; }
+  /* The layer button is its icon alone, 44 px square; its text stays its accessible name (#62 review L7). */
+  .layers > .topbar-button { width: 44px; padding: 0; justify-content: center; }
+  .layers-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .map-attribution { left: 8px; max-width: calc(100% - 16px); bottom: calc(var(--tl-h) + 6px + 44px + 6px); }
   .map-legend { left: 8px; bottom: calc(6px + 44px + 6px + 34px); padding: 2px 8px 4px; font-size: 10px; }
   .map-legend summary { min-height: 36px; }

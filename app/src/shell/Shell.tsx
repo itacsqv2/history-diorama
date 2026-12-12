@@ -10,7 +10,7 @@ import { EventSlot } from '../panels/event/EventSlot';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
 import { PolityContext, usePolityState } from '../panels/polity/store';
-import { useLayers } from '../state/layers';
+import { BordersContext, useLayers, type Layers } from '../state/layers';
 import { useProjection, useSelectionUrl } from '../state/useView';
 import { selFromHash, type SelKey } from '../state/view';
 import { LanguageSwitch } from './LanguageSwitch';
@@ -60,6 +60,9 @@ export function Shell() {
   // The layers the reader has on (#62), kept in the hash as `l`. A turned-off reference is neither
   // credited nor named in the legend, since it does not show.
   const [layers, toggleLayer] = useLayers();
+  // The layers as the map last drew them (#62 review L1): the credit goes only once the reference is gone
+  // from the canvas, never while it still shows.
+  const [drawn, setDrawn] = useState<Layers>(layers);
   const politySelected = polity.state.selected;
   const itemSelected = item.state.selected;
   useSelectionUrl(
@@ -81,11 +84,12 @@ export function Shell() {
   return (
     <PolityContext value={polity}>
       <ItemContext value={item}>
+        <BordersContext value={layers.borders}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} layers={layers} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} layers={layers} onDrawn={setDrawn} />
           </main>
-          <MapAttribution reference={layers.reference && reference.shown} onOpen={() => setCreditsOpen(true)} />
+          <MapAttribution reference={drawn.reference && reference.shown} onOpen={() => setCreditsOpen(true)} />
 
           <header className="topbar">
             <div className="wordmark">
@@ -131,6 +135,7 @@ export function Shell() {
 
           {creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}
         </div>
+        </BordersContext>
       </ItemContext>
     </PolityContext>
   );

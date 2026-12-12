@@ -30,6 +30,8 @@ export interface MapViewProps {
   onReference(view: ReferenceView): void;
   /** The layers the reader has on (#62). */
   layers: Layers;
+  /** Told the layers once the map has drawn a frame with them, so the credit never leaves early (#62). */
+  onDrawn(layers: Layers): void;
 }
 
 /**
@@ -46,7 +48,7 @@ export interface MapViewProps {
  * `useLayerVisibility` hides the layers the reader turned off, and `useEvents` stops querying while events
  * are off (#62, `visibility.ts`).
  */
-export default function MapView({ t, span, lang, title, projection, onProjection, onReference, layers }: MapViewProps) {
+export default function MapView({ t, span, lang, title, projection, onProjection, onReference, layers, onDrawn }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
   const map = useMapInstance(container, title, initial);
@@ -64,9 +66,10 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
   useItemRing(map);
   useReference(map, lang, openArchive, onReference);
-  useLayerVisibility(map, layers);
+  useLayerVisibility(map, layers, onDrawn);
   const tr = useI18n().t;
-  const notice = borderNotice(borders.load, t, lang, tr);
+  // The border notice and its hatch row speak of borders on screen: none while they are hidden (#62 review L3).
+  const notice = layers.borders ? borderNotice(borders.load, t, lang, tr) : null;
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);
 
   return (

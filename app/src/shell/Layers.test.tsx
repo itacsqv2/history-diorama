@@ -12,7 +12,8 @@ describe('layer menu', () => {
       const c = catalogues[lang] as Record<string, string>;
       const html = markup(lang, <LayersMenu layers={DEFAULT_LAYERS} onToggle={toggle} />);
       expect(html).toMatch(/<button type="button" class="topbar-button" aria-expanded="false" aria-controls="([^"]+)"[^>]*>/);
-      expect(html).toContain(`>${c['layers.open']}</button>`);
+      expect(html).toContain(`<span class="layers-text">${c['layers.open']}</span></button>`);
+      expect(html).toMatch(/<svg class="layers-icon"[^>]*aria-hidden="true"/);
       expect(html).toMatch(/<fieldset id="[^"]+" class="layers-menu" hidden=""/);
       expect(html).toContain(`<legend>${c['layers.label']}</legend>`);
       for (const id of LAYER_IDS) {

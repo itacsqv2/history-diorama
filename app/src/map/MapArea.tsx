@@ -165,7 +165,7 @@ function NoWebGL() {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection, reference, onReference, layers }: {
+export function MapArea({ view, projection, onProjection, reference, onReference, layers, onDrawn }: {
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
@@ -174,6 +174,8 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   onReference(view: ReferenceView): void;
   /** The layers the reader has on (#62). */
   layers: Layers;
+  /** Told the layers once the map has drawn a frame with them (#62). */
+  onDrawn(layers: Layers): void;
 }) {
   const { lang, t } = useI18n();
   const [webgl] = useState(hasWebGL2);
@@ -203,7 +205,7 @@ export function MapArea({ view, projection, onProjection, reference, onReference
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} layers={layers} />
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} layers={layers} onDrawn={onDrawn} />
         </MapBoundary>
       )}
       <Legend borders={layers.borders} reference={reference} />

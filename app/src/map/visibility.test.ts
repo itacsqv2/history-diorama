@@ -7,6 +7,7 @@ import { LABEL_FONT_FACES } from './fonts';
 import { placeLayers } from './places';
 import { referenceLayers } from './reference';
 import { baseStyle, polityIds, polityLayers } from './style';
+import { setShownLayers, withVisibility } from './shown';
 import { applyVisibility, layerGroup, type VisibilityMap } from './visibility';
 
 /**
@@ -49,6 +50,8 @@ function fakeMap(ids: string[]) {
     },
     on: () => {},
     off: () => {},
+    once: () => {},
+    triggerRepaint: () => {},
   };
   const hidden = () => ids.filter((id) => layout.get(id) === 'none');
   return { map, sets, hidden, layout };
@@ -105,5 +108,22 @@ describe('layer toggles on the map (#62)', () => {
     later.push('polity-fill@1000', 'polity-label@1000', 'place-square', 'place-label');
     applyVisibility(f.map, layers);
     expect(f.hidden()).toEqual(expect.arrayContaining(['polity-fill@1000', 'polity-label@1000', 'place-square', 'place-label']));
+  });
+
+  it('adds a layer of a group that is off already hidden, and one that is on unchanged (review L2)', () => {
+    const [square] = placeLayers(1500, 'en');
+    const ref = referenceLayers('en')[0];
+    try {
+      setShownLayers({ ...DEFAULT_LAYERS, reference: false });
+      expect(withVisibility(ref, 'reference').layout).toMatchObject({ visibility: 'none' });
+      // The rest of the layer, its layout included, is kept.
+      expect({ ...withVisibility(ref, 'reference'), layout: undefined }).toEqual({ ...ref, layout: undefined });
+      for (const [k, v] of Object.entries(ref.layout ?? {})) expect((withVisibility(ref, 'reference').layout as Record<string, unknown>)[k]).toEqual(v);
+      expect(withVisibility(square, 'places')).toBe(square);
+      setShownLayers(DEFAULT_LAYERS);
+      expect(withVisibility(ref, 'reference')).toBe(ref);
+    } finally {
+      setShownLayers(DEFAULT_LAYERS);
+    }
   });
 });

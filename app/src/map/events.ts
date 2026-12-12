@@ -29,6 +29,7 @@ import { DATA_ROOT } from './eras';
 import { coveredByLabelFont } from './fonts';
 import { PLACE_LAYER_ORDER } from './places';
 import { EVENT_LABEL_FONT, FALLBACK_MARKER_COLOUR, POLITY_LAYERS } from './style';
+import { withVisibility } from './shown';
 import { throttleLatest, type Throttled } from './timing';
 
 export const EVENT_SOURCE = 'events';
@@ -364,7 +365,7 @@ export class EventLayer {
     this.enabled = options.enabled ?? true;
     const throttle = options.throttle ?? ((apply: () => void) => throttleLatest<void>(apply));
     map.addSource(EVENT_SOURCE, eventSource());
-    for (const layer of eventLayers()) map.addLayer(layer);
+    for (const layer of eventLayers()) map.addLayer(withVisibility(layer, 'events'));
     this.keepOnTop();
     map.on('move', this.onMove);
     // A switch between globe and flat moves no camera, but changes the query (cap or none).

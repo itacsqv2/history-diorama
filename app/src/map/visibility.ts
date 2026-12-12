@@ -4,6 +4,7 @@ import { EVENT_LAYER_ORDER } from './events';
 import { FAILED_LAYER } from './failures';
 import { PLACE_LAYER_ORDER } from './places';
 import { REFERENCE_PREFIX } from './reference';
+import { setShownLayers, shownLayers } from './shown';
 import { POLITY_LAYERS } from './style';
 
 /**
@@ -30,6 +31,8 @@ export interface VisibilityMap {
   setLayoutProperty(id: string, name: string, value: unknown): unknown;
   on(type: string, listener: () => void): unknown;
   off(type: string, listener: () => void): unknown;
+  once(type: string, listener: () => void): unknown;
+  triggerRepaint(): void;
 }
 
 /**
@@ -49,24 +52,34 @@ export function applyVisibility(map: VisibilityMap, layers: Layers): void {
 }
 
 /**
- * Keeps the map's layers shown or hidden as the reader chose. Layers added later (an era crossing, the
- * place squares at zoom 11, the modern reference at zoom 10) follow on the `styledata` event their
- * `addLayer` fires, before they are drawn. The camera and the date are never touched (INV-1).
+ * Keeps the map's layers shown or hidden as the reader chose, in a layout effect, so the change is set
+ * before the browser paints. Code that adds layers later (an era crossing, the place squares at zoom 11,
+ * the modern reference at zoom 10) adds them through `withVisibility` (`shown.ts`); a `styledata` pass catches any
+ * other. Once the map has drawn a frame with these layers, `onDrawn` is told: the OpenStreetMap credit
+ * waits for it (#62 review L1). The camera and the date are never touched (INV-1).
  */
-export function useLayerVisibility(map: VisibilityMap | null, layers: Layers): void {
-  const current = useRef(layers);
+export function useLayerVisibility(map: VisibilityMap | null, layers: Layers, onDrawn?: (layers: Layers) => void): void {
+  const drawn = useRef(onDrawn);
   useLayoutEffect(() => {
-    current.current = layers;
+    setShownLayers(layers);
+    drawn.current = onDrawn;
   });
   useEffect(() => {
     if (!map) return;
-    const apply = () => applyVisibility(map, current.current);
+    const apply = () => applyVisibility(map, shownLayers());
     map.on('styledata', apply);
     return () => {
       map.off('styledata', apply);
     };
   }, [map]);
-  useEffect(() => {
-    if (map) applyVisibility(map, layers);
+  useLayoutEffect(() => {
+    if (!map) return;
+    applyVisibility(map, layers);
+    let live = true;
+    map.once('render', () => live && drawn.current?.(layers));
+    map.triggerRepaint();
+    return () => {
+      live = false;
+    };
   }, [map, layers]);
 }
