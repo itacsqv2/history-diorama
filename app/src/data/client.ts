@@ -9,6 +9,7 @@
  */
 import { cacheLimitBytes } from '@diorama/engine';
 import type { Lang } from '@diorama/time';
+import { reportReply, withdrawLoad } from './eventLoad';
 import { LOOKUP_TIMEOUT_MS, LookupTimeoutError, abortError, type LookupOptions } from './lookup';
 import type { EventQuery, FromWorker, LookupAnswer, LookupItem, Reply, ToWorker } from './protocol';
 
@@ -117,12 +118,18 @@ export class EngineClient {
     });
   }
 
+  /** Retry on the panel's load notice (#59): the worker reloads only what failed and answers again. */
+  retry(): void {
+    if (!this.failed) this.options.worker.postMessage({ type: 'retry' });
+  }
+
   /** Lookups waiting for an answer. For tests. */
   get pendingLookups(): number {
     return this.lookups.size;
   }
 
   dispose(): void {
+    withdrawLoad(this);
     this.rejectLookups('the event engine stopped');
     const { worker } = this.options;
     worker.onmessage = null;
@@ -153,12 +160,31 @@ export class EngineClient {
     }
     this.applied = message.seq;
     this.options.onReply(message);
+    reportReply(this, message); // the panel's load state (#59)
   }
+}
+
+declare global {
+  interface Window {
+    /** Test only (#59, AC-28): the chunk cache limit in bytes. Read only when Playwright drives the page. */
+    __dioramaCacheLimit?: number;
+  }
+}
+
+/**
+ * The cache limit a Playwright test forces (AC-28), or null. It counts only under browser automation
+ * (`navigator.webdriver`), so a reader's page never reads it.
+ */
+export function testCacheLimit(nav: { webdriver?: boolean }, win: { __dioramaCacheLimit?: number }): number | null {
+  const forced = win.__dioramaCacheLimit;
+  return nav.webdriver === true && typeof forced === 'number' && Number.isFinite(forced) && forced > 0 ? forced : null;
 }
 
 /** The chunk cache limit for this device (design 3.7, "Cache"). `deviceMemory` is Chromium only. */
 export function deviceCacheLimit(): number {
   const nav = navigator as Navigator & { deviceMemory?: number };
+  const forced = testCacheLimit(nav, window);
+  if (forced !== null) return forced;
   return cacheLimitBytes({ deviceMemory: nav.deviceMemory, touch: nav.maxTouchPoints > 0 });
 }
 
