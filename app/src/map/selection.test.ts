@@ -22,6 +22,7 @@ import {
   itemReveal,
   isSelected,
   outline,
+  labelRowAt,
   parseLabelRows,
   parseRowKey,
   pickPolity,
@@ -96,7 +97,7 @@ describe('the row a selection follows to at each year', () => {
 
   it('reads label points and skips incomplete features', () => {
     expect(rows.map((r) => r.id)).toEqual(['geo:10d7c1d44d8bcbb3', 'geo:1af6ef38eb14bfd6', 'geo:11e481d4b5e5f4ae', 'geo:a242c2c20518fc6c', 'geo:d4e1ee7bdb08f620']);
-    expect(rows[4]).toEqual({ id: 'geo:d4e1ee7bdb08f620', e: 'wd:Q16056854', n: 'Kingdom of Hungary', nIt: undefined, f: 1492, t: 1500, agg: false, a: 337523 });
+    expect(rows[4]).toEqual({ i: 4, id: 'geo:d4e1ee7bdb08f620', e: 'wd:Q16056854', n: 'Kingdom of Hungary', nIt: undefined, f: 1492, t: 1500, agg: false, a: 337523, rk: undefined });
     expect(parseLabelRows(null)).toEqual([]);
     expect(parseLabelRows({ features: 'x' })).toEqual([]);
   });
@@ -125,11 +126,22 @@ describe('the row a selection follows to at each year', () => {
   });
 });
 
-describe('the detail of a clicked shape', () => {
-  const tile = { id: 'geo:11e481d4b5e5f4ae', e: 'wd:Q153529', n: 'Duchy of Milan', f: 1500, t: 1502, agg: 0, status: 'approximate', ds: 'cliopatria', v: 'v0.2.2', rk: 'Duchy of Milan|1497|1501', c: 2 };
+describe('the detail of a clicked shape (#107: the tile row joined to its label row by `i`)', () => {
+  const SHARED = { status: 'approximate', ds: 'cliopatria', v: 'v0.2.2' };
+  // The 1500 archive's label points. The first feature lacks a name, so the app skips it: Milan stays at position 2.
+  const rows = parseLabelRows({
+    features: [
+      { properties: { a: 90000, agg: 0, c: 1, e: 'wd:Q1', f: 1500, id: 'geo:0000000000000001', t: 1600 } },
+      { properties: { a: 50000, agg: 0, c: 4, e: 'wd:Q16056854', f: 1500, id: 'geo:d4e1ee7bdb08f620', n: 'Kingdom of Hungary', rk: 'Kingdom of Hungary|1492|1526', t: 1527 } },
+      { properties: { a: 33695, agg: 0, c: 2, e: 'wd:Q153529', f: 1500, id: 'geo:11e481d4b5e5f4ae', n: 'Duchy of Milan', n_it: 'Ducato di Milano', rk: 'Duchy of Milan|1497|1501', t: 1502 } },
+      { properties: { a: 20000, agg: 1, c: 6, e: 'wd:Q12548', f: 1500, id: 'geo:10d7c1d44d8bcbb3', n: '(Holy Roman Empire)', rk: '(Holy Roman Empire)|1497|1599', t: 1600 } },
+    ],
+  });
+  // What the tiles carry now: `i`, `e`, `f`, `t`, `agg` and `c` (`era.TILE_FIELDS`).
+  const tile = { i: 2, e: 'wd:Q153529', f: 1500, t: 1502, agg: 0, c: 2 };
 
-  it('takes every field from the tile, the Italian name from the label point, and the years from the row key', () => {
-    expect(detailFrom(tile, 'Ducato di Milano')).toEqual({
+  it('takes the ID, names and row key from the label row at `i`, and status, dataset and version from the era index', () => {
+    expect(detailFrom(tile, rows, SHARED)).toEqual({
       id: 'geo:11e481d4b5e5f4ae',
       e: 'wd:Q153529',
       agg: false,
@@ -139,15 +151,46 @@ describe('the detail of a clicked shape', () => {
       ds: 'cliopatria',
       v: 'v0.2.2',
     });
-    expect(detailFrom({ ...tile, agg: 1 }, undefined)?.agg).toBe(true);
+    expect(detailFrom({ i: 3, e: 'wd:Q12548', f: 1500, t: 1600, agg: 1, c: 6 }, rows, SHARED)).toMatchObject({ id: 'geo:10d7c1d44d8bcbb3', agg: true, years: { start: 1497, last: 1599 } });
   });
 
-  it('refuses a feature without a field the panel shows, rather than invent it', () => {
-    for (const key of ['id', 'e', 'n', 'f', 't', 'status', 'ds', 'v']) {
+  it('keeps every row at its position in the document when a feature before it is skipped', () => {
+    expect(rows.map((r) => [r.i, r.id])).toEqual([
+      [1, 'geo:d4e1ee7bdb08f620'],
+      [2, 'geo:11e481d4b5e5f4ae'],
+      [3, 'geo:10d7c1d44d8bcbb3'],
+    ]);
+    expect(labelRowAt(rows, 0)).toBeNull();
+    expect(labelRowAt(rows, 1)?.n).toBe('Kingdom of Hungary');
+    expect(labelRowAt(rows, 2)?.n).toBe('Duchy of Milan');
+    // Many skipped features: every position still finds its own row, or none.
+    const doc = { features: Array.from({ length: 40 }, (_, k) => (k % 3 === 0 ? null : { properties: { e: 'wd:Q1', f: 0, t: 1, id: `geo:${k}`, n: `n${k}` } })) };
+    const sparse = parseLabelRows(doc);
+    for (let k = 0; k < 42; k++) expect(labelRowAt(sparse, k)?.id ?? null, String(k)).toBe(k < 40 && k % 3 !== 0 ? `geo:${k}` : null);
+  });
+
+  it('opens nothing when `i` is missing, not an index, or past the label rows', () => {
+    for (const i of [undefined, null, -1, 1.5, '2', 0, 4, 99]) expect(detailFrom({ ...tile, i }, rows, SHARED), String(i)).toBeNull();
+  });
+
+  it("opens nothing when the label row at `i` is another row, rather than show that row's data", () => {
+    expect(detailFrom({ ...tile, i: 1 }, rows, SHARED)).toBeNull(); // Hungary's row
+    expect(detailFrom({ ...tile, e: 'wd:Q999' }, rows, SHARED)).toBeNull();
+    expect(detailFrom({ ...tile, f: 1501 }, rows, SHARED)).toBeNull();
+    expect(detailFrom({ ...tile, t: 1503 }, rows, SHARED)).toBeNull();
+    expect(detailFrom({ ...tile, agg: 1 }, rows, SHARED)).toBeNull();
+  });
+
+  it('opens nothing without the label rows or the era index fields, or without a tile field it joins on', () => {
+    expect(detailFrom(tile, [], SHARED)).toBeNull(); // the label points failed to load
+    expect(detailFrom(tile, rows, null)).toBeNull();
+    for (const key of ['i', 'e', 'f', 't']) {
       const rest: Record<string, unknown> = { ...tile };
       delete rest[key];
-      expect(detailFrom(rest, undefined), key).toBeNull();
+      expect(detailFrom(rest, rows, SHARED), key).toBeNull();
     }
+    // A tile row of the old shape, with `id` and no `i`, joins to nothing.
+    expect(detailFrom({ id: 'geo:11e481d4b5e5f4ae', e: 'wd:Q153529', n: 'Duchy of Milan', f: 1500, t: 1502, agg: 0, status: 'approximate', ds: 'cliopatria', v: 'v0.2.2', rk: 'Duchy of Milan|1497|1501', c: 2 }, rows, SHARED)).toBeNull();
   });
 
   it('prefers the fill under the pointer; the aggregate outline wins only with no fill there, or on a second click (D1)', () => {
@@ -261,6 +304,20 @@ describe('the outline (design 3.6, "Selection")', () => {
     const o = outline('line', { e: 'wd:Q153529', agg: false });
     expect(JSON.stringify([o.color, o.width])).not.toMatch(/"get","[ft]"/);
     expect(JSON.stringify(o.color)).toContain(SELECTED_COLOUR);
+  });
+
+  it('reads only `e` and `agg`, which the tiles still carry (#107)', () => {
+    const keys = new Set<unknown>();
+    const walk = (v: unknown): void => {
+      if (!Array.isArray(v)) return;
+      if (v[0] === 'get') keys.add(v[1]);
+      v.forEach(walk);
+    };
+    for (const kind of ['line', 'agg'] as const) {
+      const o = outline(kind, { e: 'wd:Q12548', agg: true });
+      walk([o.color, o.width, o.opacity]);
+    }
+    expect([...keys].sort()).toEqual(['agg', 'e']);
   });
 
   it('wraps only the outputs of a zoom curve, never the zoom input', () => {
