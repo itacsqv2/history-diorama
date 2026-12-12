@@ -27,6 +27,7 @@ const SMG_PLACE = 'wd:Q244952'; // the place of both AC-6 events
 // The Last Supper's link values hold no other kept event, so its relatedEvents may be empty; the
 // related-event scenarios use the Battle of Marignano, part of (P361) the War of the League of Cambrai.
 const MARIGNANO = 'wd:Q330';
+const NANKAIDO = 'noaa-eq:653'; // a NOAA-only earthquake, 1498 (#117)
 
 interface RealDetail {
   id: string;
@@ -151,6 +152,15 @@ test('an English-only title is marked for an Italian reader (AC-32)', async ({ p
   await expect(page.getByTestId('event-title-marker')).toHaveText('EN');
   await axe(page);
   await shot(page, info, 'event-fallback-it');
+});
+
+test('a NOAA earthquake shows its re-cased title, not the raw upper-case place name (#117)', async ({ page }, info) => {
+  // NOAA 653's locationName is "JAPAN:  NANKAIDO"; the pipeline changes only its case and spacing.
+  await page.goto(`/#t=1498&s=200&lang=en&sel=${NANKAIDO}`);
+  await expect(page.getByTestId('event-title-text')).toHaveText('Japan: Nankaido');
+  await titleAboveTimeline(page, info);
+  await mapIdle(page);
+  await shot(page, info, 'event-noaa-title');
 });
 
 test('an apostrophe and markup in a title are shown as text (AC-25)', async ({ page, context }, info) => {
