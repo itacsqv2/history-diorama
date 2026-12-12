@@ -43,8 +43,11 @@ export const SQUARE_STROKE_PX = 2;
 const INK = '#2b2621';
 const PAPER = '#fbf8f1';
 
-/** Stands for an open bound: a missing `f` is -∞, a missing `t` is +∞ (design 3.5). */
-export const OPEN_BOUND = 1e9;
+/**
+ * Stands for an open bound: a missing `f` is -∞, a missing `t` is +∞ (design 3.5). It lies beyond the
+ * timeline at both ends (the Big Bang is about -1.38e10), so no date the reader can pick passes it.
+ */
+export const OPEN_BOUND = 1e15;
 
 /**
  * The places whose interval `[f, t)` holds `year`. A missing bound is read with `coalesce`: comparing a
@@ -55,7 +58,10 @@ export function placeFilter(year: number): FilterSpecification {
   return ['all', ['<=', ['coalesce', ['get', 'f'], -OPEN_BOUND], year], ['>', ['coalesce', ['get', 't'], OPEN_BOUND], year]];
 }
 
-/** The year the place filter uses at date `t`: the calendar year that holds it. */
+/**
+ * The year the place filter uses at date `t`: the calendar year that holds it, as the polity filter
+ * (`changeKey` in `timing.ts` floors `t`). A place that starts in the middle of a year shows from the next.
+ */
 export function placeYear(t: number): number {
   return Math.floor(t);
 }
@@ -249,13 +255,19 @@ export class PlaceLayer {
     if (sourceId === PLACE_SOURCE && tile === undefined) this.failed = true;
   };
 
+  /**
+   * Removes what this layer added. React may run this after `map.remove()`, which drops the style:
+   * `getLayer` and `getSource` then return undefined, but `hasImage` throws, so the image is touched only
+   * while the style still holds the square layer.
+   */
   dispose(): void {
     this.throttled.cancel();
     this.map.off('zoom', this.onZoom);
     this.map.off('error', this.onError);
+    const styled = this.drawn !== null && !!this.map.getLayer(PLACE_LAYERS.square);
     for (const id of [...PLACE_LAYER_ORDER].reverse()) if (this.map.getLayer(id)) this.map.removeLayer(id);
     if (this.map.getSource(PLACE_SOURCE)) this.map.removeSource(PLACE_SOURCE);
-    if (this.map.hasImage(PLACE_ICON)) this.map.removeImage(PLACE_ICON);
+    if (styled && this.map.hasImage(PLACE_ICON)) this.map.removeImage(PLACE_ICON);
     this.drawn = null;
   }
 }

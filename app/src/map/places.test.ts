@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { FilterSpecification, LayerSpecification } from 'maplibre-gl';
 import { createPropertyExpression, featureFilter, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { PLACE_TILE_MIN_ZOOM } from '@diorama/schema';
+import { BIG_BANG } from '@diorama/time';
+import { TIMELINE_END } from '../timeline/scale';
 import { EVENT_LAYERS, EventLayer, ITEM_LAYER, type EventMap } from './events';
 import { ItemRing } from './items';
 import {
@@ -55,6 +57,13 @@ describe('the date filter (design 3.5: [f, t), a missing bound read with coalesc
     expect(keeps(1500, { t: 1500 })).toBe(false);
     expect(keeps(-3000, {})).toBe(true);
     expect(keeps(2025, {})).toBe(true);
+  });
+
+  it('keeps a place with no f at the Big Bang, and one with no t at the end of the timeline', () => {
+    expect(keeps(Math.floor(BIG_BANG), { t: 1500 })).toBe(true);
+    expect(keeps(Math.floor(BIG_BANG), {})).toBe(true);
+    expect(keeps(Math.floor(BIG_BANG), { f: 1401 })).toBe(false);
+    expect(keeps(Math.floor(TIMELINE_END), { f: 1401 })).toBe(true);
   });
 
   it('takes a fractional start as it is: La Scala, f 1778.586, shows from 1779', () => {
@@ -207,6 +216,31 @@ describe('the date and the language', () => {
     expect(fake.layout).toEqual([[PLACE_LAYERS.label, 'text-field', placeLabelText('it')]]);
     places.langChanged();
     expect(fake.layout).toHaveLength(1);
+  });
+});
+
+describe('dispose after map.remove() (#58 review M1)', () => {
+  it('does not throw when the style is gone: getLayer and getSource return undefined, hasImage throws', () => {
+    const fake = fakeMap(11);
+    const places = new PlaceLayer(fake.map, 'http://localhost', () => ({ t: 1500, lang: 'en' }));
+    // What MapLibre's remove() leaves: no style, so its getters find nothing and hasImage throws.
+    fake.layers.length = 0;
+    fake.sources.clear();
+    const gone = () => {
+      throw new TypeError("Cannot read properties of undefined (reading 'getImage')");
+    };
+    fake.map.hasImage = gone;
+    fake.map.removeImage = gone;
+    expect(() => places.dispose()).not.toThrow();
+  });
+
+  it('never touches the image when the layers were never added', () => {
+    const fake = fakeMap(3);
+    const places = new PlaceLayer(fake.map, 'http://localhost', () => ({ t: 1500, lang: 'en' }));
+    fake.map.hasImage = () => {
+      throw new TypeError('no style');
+    };
+    expect(() => places.dispose()).not.toThrow();
   });
 });
 

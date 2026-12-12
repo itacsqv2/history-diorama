@@ -196,6 +196,13 @@ test('the legend is opaque, open on wide screens and closed on phones until open
 });
 
 test('a lost WebGL context shows the error notice with Retry, and Retry brings the map back', async ({ page }) => {
+  // The map's own disposers must not throw once the map is removed (#58 review M1): only the lost
+  // context itself may be reported.
+  const typeErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && /TypeError/.test(msg.text())) typeErrors.push(msg.text());
+  });
+  page.on('pageerror', (e) => typeErrors.push(`${e.name}: ${e.message}`));
   await page.goto('/#lang=en');
   await mapIdle(page);
   await page.evaluate(() => {
@@ -209,6 +216,7 @@ test('a lost WebGL context shows the error notice with Retry, and Retry brings t
   await notice.getByRole('button', { name: en['map.retry'] }).click();
   await mapIdle(page);
   await politiesAt(page, 1500);
+  expect(typeErrors).toEqual([]);
 });
 
 test('Retry reloads the page when the map chunk fails a second time', async ({ page }) => {
