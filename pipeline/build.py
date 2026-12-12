@@ -40,6 +40,7 @@ from pipeline.fetch.sources import (
 from pipeline.events import read as event_read
 from pipeline.events import stage as event_stage
 from pipeline.events.classify import RuleError
+from pipeline.events import noaa as noaa_events
 from pipeline.events.noaa import NoaaError
 from pipeline.events.read import ReadError
 from pipeline.events.stage import StageError
@@ -82,10 +83,11 @@ def with_changes(record: dict, codes: list[str]) -> dict:
 def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str, ...] = era.CHANGES) -> dict:
     """`sources.json`: one `Source` record per lock entry. A source's `citation` comes from `SOURCES` when
     the entry has none, because the 2026-12-09 lock predates the field (issue #29). Cliopatria's record
-    gains `polity_changes`, the codes of the steps the polity build ran (`era.publish`, issue #34). The
+    gains `polity_changes`, the codes of the steps the polity build ran (`era.publish`, issue #34). NOAA's
+    record gains `noaa_events.CHANGES`, the title re-casing every NOAA-only event goes through (#117). The
     fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`."""
-    records = [source_record(e) for e in with_citations(entries)]
-    records = [with_changes(r, list(polity_changes)) if r["id"] == era.SOURCE_ID else r for r in records]
+    added = {era.SOURCE_ID: list(polity_changes), noaa_events.NOAA_ID: list(noaa_events.CHANGES)}
+    records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
     doc = {"schemaVersion": 1, "kind": "Source", "records": sorted(records, key=lambda r: r["id"])}
     errors = validate_document(doc)
     if errors:

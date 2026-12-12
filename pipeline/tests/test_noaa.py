@@ -11,6 +11,7 @@ more than one page. The event tests read the committed 1400 to 1600 fixture rows
 import json
 import math
 import random
+import re
 import shutil
 
 import pytest
@@ -20,6 +21,7 @@ from pipeline.events import dedupe, read, relevance, stage
 from pipeline.events import noaa as noaa_events
 from pipeline.fetch import archive, noaa, refresh
 from pipeline.fetch.event_sample import iter_zip_lines
+from pipeline.schema import normalize_text
 from pipeline.fetch.http import USER_AGENT, FetchError, RequestCap, sha256_file
 from pipeline.fetch.sources import (
     FIXTURES, NOAA_CITATION, NOAA_ID, SOURCES, LockError, locked_files, noaa_citation, read_lock, snapshot_names,
@@ -400,7 +402,7 @@ def test_meio_653_and_7383_become_two_events_with_every_field_the_plan_names(fix
     gap = 9 / 365  # 1498's Julian-Gregorian gap, 9 days, in years
     assert events["noaa-eq:7383"] == {
         "id": "noaa-eq:7383",
-        "title": {"en": "JAPAN:  ENSHUNADA SEA"},  # raw locationName (decision 5)
+        "title": {"en": "Japan: Enshunada Sea"},  # locationName "JAPAN:  ENSHUNADA SEA", re-cased (#117)
         "interval": {"start": calendar.from_calendar(1498, 9, 20), "end": calendar.from_calendar(1498, 9, 21)},
         "precisionYears": 1 / 365.2425,
         "calendarNote": "unstated",
@@ -411,7 +413,7 @@ def test_meio_653_and_7383_become_two_events_with_every_field_the_plan_names(fix
         "sources": [{"sourceId": NOAA_ID, "locator": "7383"}],
         "verification": "unreviewed",
     }
-    assert events["noaa-eq:653"]["title"] == {"en": "JAPAN:  NANKAIDO"}
+    assert events["noaa-eq:653"]["title"] == {"en": "Japan: Nankaido"}
     assert events["noaa-eq:653"]["geometry"]["coordinates"] == [135.2, 33.5]
     assert found.signals["noaa-eq:7383"] == noaa_events.Signals(deaths=5000.0, magnitude=8.3)
     assert found.signals["noaa-eq:653"] == noaa_events.Signals(deaths=None, magnitude=7.5)
@@ -469,6 +471,71 @@ def test_the_fixture_rows_without_a_coordinate_are_dropped_and_ids_are_unique(fi
     ids = [e["id"] for e in found.events]
     assert len(ids) == len(set(ids)) == len(fixture_rows) - 10 == found.rows - 10
     assert all(i == f"noaa-eq:{noaa_events.id_number(i)}" for i in ids)
+
+
+# --- Display titles (#117, design 3.5 stage 1): only letter case and whitespace change ---
+
+@pytest.mark.parametrize("raw, title", [
+    ("CHINA:  YUNNAN PROVINCE:  YILIANG", "China: Yunnan Province: Yiliang"),
+    ("RUSSIA:  E COAST OF", "Russia: E Coast of"),
+    ("IRAQ:  JAZIRAH:  NE OF THARTHAR RIVER", "Iraq: Jazirah: NE of Tharthar River"),
+    ("MARTINIQUE:  FORT-DE-FRANCE, ST PIERRE; CASTRIES", "Martinique: Fort-de-France, St Pierre; Castries"),
+    ("ITALY:  L'AQUILA (AQUILA)", "Italy: L'Aquila (Aquila)"),
+    ("MEXICO:  SAN CRISTOBAL DE LA BARRANCA", "Mexico: San Cristobal de la Barranca"),
+    ("ITALY:  CIVIDALE DEL FRUILI", "Italy: Cividale del Fruili"),  # the source's spelling stays
+    ("INDONESIA:  NW SUMATRA:  GUNUNGSITOLi, BARUS", "Indonesia: NW Sumatra: Gunungsitoli, Barus"),
+    ("RUSSIA:  KOSH-AGACH, UST'-ULAGAN, ONGUDAI, SHEBALINO", "Russia: Kosh-Agach, Ust'-Ulagan, Ongudai, Shebalino"),
+    ("INDONESIA:  SW. SUMATRA", "Indonesia: SW. Sumatra"),
+    ("GUADELOUPE:  POINTE-A-PITRE", "Guadeloupe: Pointe-a-Pitre"),
+    ("HAITI: PORT-AU-PRINCE", "Haiti: Port-au-Prince"),
+    ("IRAN:  DASHT-E-BAYAZ", "Iran: Dasht-e-Bayaz"),
+    ("TRINIDAD; GRENADA:  ST GEORGE'S", "Trinidad; Grenada: St George's"),
+    ("CHINA:  YUNNAN AND SICHUAN PROVINCES, CHAO-T'UNG", "China: Yunnan and Sichuan Provinces, Chao-T'ung"),
+    ("NEW ZEALAND:  OFF WEST COAST OF SOUTH ISLAND", "New Zealand: Off West Coast of South Island"),
+    ("TURKEY:  KARS,KARAKURT,KAGIZMAN,DIGOR", "Turkey: Kars,Karakurt,Kagizman,Digor"),  # no space added
+    ("PERU:LIMA", "Peru:Lima"),
+    # The three snapshot rows with a country acronym (ids 2413, 10092, 10725): it stays upper case.
+    ("MEXICO: BAJA CALIFORNIA; USA: CALIFORNIA: SAN DIEGO", "Mexico: Baja California; USA: California: San Diego"),
+    ("UK:  SCARBOROUGH, GRIMSBY", "UK: Scarborough, Grimsby"),
+    ("CANADA: NEW BRUNSWICK;  USA: MAINE", "Canada: New Brunswick; USA: Maine"),
+    ("USSR:  KAMCHATKA", "USSR: Kamchatka"),
+    ("  JAPAN:\t NANKAIDO   ", "Japan: Nankaido"),
+    ("   ", ""),
+])
+def test_display_title_changes_only_case_and_spacing(raw, title):
+    """Rows from the full `data-2026-12-11` build and the fixtures: compass abbreviations stay upper case,
+    small words and particles are lower case inside a segment, `L'` keeps its capital, and no letter,
+    punctuation mark or missing space after a comma is touched."""
+    assert noaa_events.display_title(raw) == title
+
+
+def test_display_title_never_changes_a_letter_whose_case_is_not_one_letter():
+    """`ß` upper-cases to `SS`, two letters; the rule keeps `ß` rather than add one."""
+    assert noaa_events.display_title("GERMANY:  ßAD") == "Germany: ßad"
+
+
+def test_a_title_of_spaces_only_is_still_dropped(fixture_rows):
+    found = noaa_events.normalize([{**row(fixture_rows, 7383), "locationName": "  \t "}])
+    assert found.events == [] and found.dropped == [{"id": "noaa-eq:7383", "reason": "noaa-no-title"}]
+
+
+def test_every_fixture_title_is_readable(fixture_rows):
+    """Fails before #117: 219 fixture rows carry a run of spaces and every row is upper case."""
+    titles = [e["title"] for e in noaa_events.normalize(fixture_rows).events]
+    assert titles and all(set(t) == {"en"} for t in titles)
+    assert [t["en"] for t in titles if "  " in t["en"] or not re.search(r"[a-z]", t["en"])] == []
+
+
+def test_every_fixture_title_keeps_every_letter_of_its_source(fixture_rows):
+    """The invariant of #117: lower-casing the title gives the raw `locationName`, with its whitespace runs
+    collapsed, lower-cased. So the source text stays traceable through `sources[0].locator`."""
+    raws = {noaa_events.event_id(r["id"]): r["locationName"] for r in fixture_rows}
+    events = noaa_events.normalize(fixture_rows).events
+    assert len(events) == len(fixture_rows) - 10
+    for e in events:
+        raw = raws[e["id"]]
+        assert e["sources"][0]["locator"] == e["id"].removeprefix("noaa-eq:")
+        assert e["title"]["en"].lower() == re.sub(r"\s+", " ", normalize_text(raw)).strip().lower(), e["id"]
 
 
 def test_a_repeated_id_fails(fixture_rows):

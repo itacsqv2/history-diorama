@@ -114,11 +114,12 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
 /**
  * What DIORAMA did to a source's data, as codes the credits view translates (design 3.4, issue #34).
  * The polity build writes the codes of the steps it ran (`pipeline/polities/era.py`, `CHANGES`).
+ * `titles_recased` marks NOAA's re-cased place names (`pipeline/events/noaa.py`, `CHANGES`, issue #117).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  */
 export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras', 'tiled', 'simplified',
-  'fixture_cut',
+  'titles_recased', 'fixture_cut',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
