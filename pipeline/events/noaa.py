@@ -32,13 +32,15 @@ one space, trims both ends, then re-cases each word, a maximal run of letters:
 
 - a word right after an apostrophe is lower case (`GEORGE'S` gives `George's`), unless the word before the
   apostrophe is a lone `L` or `D` (`L'AQUILA` gives `L'Aquila`);
-- a compass abbreviation (`COMPASS`) stays upper case unless a hyphen touches it;
+- a compass abbreviation (`COMPASS`) or a country acronym (`ACRONYMS`: USA, UK, USSR) stays upper case
+  unless a hyphen touches it;
 - a small word (`SMALL_WORDS`), or a particle (`PARTICLES`) right after a space, is lower case unless it
   starts a segment: the title's start, or after `:` `;` `,` `(` `[`;
 - a particle between two hyphens (`HYPHEN_PARTICLES`) is lower case (`PORT-AU-PRINCE`);
 - any other word gets an upper-case first letter and lower-case rest.
 
-So `title.lower()` equals the collapsed raw text's `lower()` for every row. Punctuation, spelling and a
+So `title.lower()` equals the collapsed raw text's `lower()`, as the tests prove on the fixtures and the
+full `data-2026-12-11` build. Punctuation, spelling and a
 missing space after a comma stay as the source has them. `CHANGES` credits the step in `sources.json`.
 
 Magnitude (`eqMagnitude`) and deaths (`deathsTotal`, else `deaths`) feed only the relevance score
@@ -73,6 +75,8 @@ DROP_REASONS = (UNPUBLISHED, NO_YEAR, BCE, DAY_WITHOUT_MONTH, IMPOSSIBLE_DATE, N
 CHANGES = ("titles_recased",)
 
 COMPASS = frozenset("N S E W NE NW SE SW NNE NNW ENE ESE SSE SSW WNW WSW".split())
+# Country acronyms NOAA uses that stay upper case, like a compass abbreviation (review of #133).
+ACRONYMS = frozenset("USA UK USSR".split())
 SMALL_WORDS = frozenset("of off and the to in".split())
 PARTICLES = frozenset("de del la las los el da do di du le en des".split())
 HYPHEN_PARTICLES = frozenset("a au de du e i la le en des".split())
@@ -210,7 +214,7 @@ def _word_case(word: str, text: str, start: int, end: int, prev_end: int, prev_w
         if prev_word is not None and prev_end == start - 1 and prev_word.lower() in ("l", "d"):
             return _title(word)
         return "".join(_cased(c, False) for c in word)
-    if word.upper() in COMPASS and before != "-" and after != "-":
+    if word.upper() in COMPASS | ACRONYMS and before != "-" and after != "-":
         return "".join(_cased(c, True) for c in word)
     segment_start = prev_word is None or any(c in SEGMENT_STARTS for c in text[prev_end:start])
     if not segment_start and (key in SMALL_WORDS or (key in PARTICLES and before == " ")):

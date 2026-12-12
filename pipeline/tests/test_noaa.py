@@ -494,6 +494,11 @@ def test_the_fixture_rows_without_a_coordinate_are_dropped_and_ids_are_unique(fi
     ("NEW ZEALAND:  OFF WEST COAST OF SOUTH ISLAND", "New Zealand: Off West Coast of South Island"),
     ("TURKEY:  KARS,KARAKURT,KAGIZMAN,DIGOR", "Turkey: Kars,Karakurt,Kagizman,Digor"),  # no space added
     ("PERU:LIMA", "Peru:Lima"),
+    # The three snapshot rows with a country acronym (ids 2413, 10092, 10725): it stays upper case.
+    ("MEXICO: BAJA CALIFORNIA; USA: CALIFORNIA: SAN DIEGO", "Mexico: Baja California; USA: California: San Diego"),
+    ("UK:  SCARBOROUGH, GRIMSBY", "UK: Scarborough, Grimsby"),
+    ("CANADA: NEW BRUNSWICK;  USA: MAINE", "Canada: New Brunswick; USA: Maine"),
+    ("USSR:  KAMCHATKA", "USSR: Kamchatka"),
     ("  JAPAN:\t NANKAIDO   ", "Japan: Nankaido"),
     ("   ", ""),
 ])
