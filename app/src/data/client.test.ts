@@ -69,7 +69,7 @@ describe('EngineClient (#56): numbered queries and the stale-reply gate (design 
     const { worker, client, applied } = setup();
     client.query(QUERY);
     worker.reply(reply(1));
-    worker.reply({ ...reply(1), markers: [{ id: 'wd:Q273348', lon: 14, lat: 42, hidden: 0, title: 'Italian Wars', titleLang: 'en', fallback: false }] });
+    worker.reply({ ...reply(1), markers: [{ id: 'wd:Q273348', lon: 14, lat: 42, hidden: 0, title: 'Italian Wars', titleLang: 'en', fallback: false, placeId: null }] });
     expect(applied.map((r) => r.markers.length)).toEqual([0, 1]);
   });
 

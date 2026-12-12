@@ -71,7 +71,10 @@ export interface ItemState {
   focusRequest: number;
   /** Where the selected event's Back returns (#58), or null. */
   back: BackTo | null;
-  /** The history row of the selected place that takes focus on `focusRequest` in place of its title (#58). */
+  /**
+   * The history row of the selected place that Back returns to (#58): on `focusRequest` the title takes
+   * focus at once, and the place view moves it to this row once the history shows it.
+   */
   focusRow: string | null;
 }
 
@@ -145,7 +148,8 @@ export function reduceItem(state: ItemState, action: ItemAction): ItemState {
     case 'keep': {
       if (!state.selected || !state.pending) return state;
       const focus = action.via === 'keyboard' || action.via === 'panel';
-      return { ...state, pending: null, focusRequest: focus ? state.focusRequest + 1 : state.focusRequest };
+      // The kept item is picked afresh: its focus goes to the title, never to a row Back named (#58).
+      return { ...state, pending: null, focusRequest: focus ? state.focusRequest + 1 : state.focusRequest, focusRow: null };
     }
   }
 }
@@ -177,10 +181,11 @@ export function applyLink(runner: ItemRunner, dispatch: (action: ItemAction) => 
 
 export interface ItemStore {
   state: ItemState;
-  /** Selects the event or place `id`: loads its detail, then shows it. `extra.back` gives the event a Back (#58). */
+  /**
+   * Selects the event or place `id`: loads its detail, then shows it. `extra.back` gives the event a Back;
+   * Back links the place with `extra.focusRow`, the row that opened the event (#58).
+   */
   link(id: string, via: ItemVia, extra?: LoadExtra): void;
-  /** Back from an event a place's history opened: the place again, focus on that row (#58). */
-  back(): void;
   /** The timeline date now, as a decimal year: a place's history loads the chunks nearest it first (#58). */
   date(): number;
   /** Loads the failed ID again, past the HTTP cache. */
@@ -272,11 +277,6 @@ export function retryFailed(runner: ItemRunner, state: ItemState): void {
   if (f) runner.run(f.id, 'panel', true, f.redirect, { back: f.back, focusRow: f.focusRow });
 }
 
-/** Back on the selected event: its place as a panel selection, the row that opened the event taking focus. */
-export function goBack(runner: ItemRunner, state: ItemState): void {
-  const b = state.back;
-  if (b && state.selected) runner.run(b.place, 'panel', false, false, { focusRow: b.row });
-}
 
 /**
  * The store the shell provides. `initial` is a link's `sel=<id>`, loaded once on mount.
@@ -301,7 +301,6 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
     (id: string, via: ItemVia, extra?: LoadExtra) => void applyLink(runner(), dispatch, latest.current.state, id, via, extra),
     [runner],
   );
-  const back = useCallback(() => goBack(runner(), latest.current.state), [runner]);
   const date = useCallback(() => latest.current.callbacks.date?.() ?? Number.NaN, []);
   // Retry is a panel button: its result takes focus, so focus never drops to the page when the button goes (#78).
   const retry = useCallback(() => retryFailed(runner(), latest.current.state), [runner]);
@@ -313,5 +312,5 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
     runner().cancel();
     dispatch({ type: 'replace' });
   }, [runner]);
-  return useMemo(() => ({ state, link, back, retry, clear, replace, date }), [state, link, back, retry, clear, replace, date]);
+  return useMemo(() => ({ state, link, retry, clear, replace, date }), [state, link, retry, clear, replace, date]);
 }

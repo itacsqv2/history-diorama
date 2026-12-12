@@ -114,6 +114,8 @@ export interface EventFeatureProps {
   title?: string;
   /** " EN", " MUL", ... after a title in another language than the reader's. */
   marker?: string;
+  /** The event's place, when it has one (#58 M1). */
+  placeId?: string;
 }
 
 export interface EventFeatureCollection {
@@ -132,6 +134,7 @@ export function markerFeatures(markers: readonly MarkerOut[]): EventFeatureColle
     type: 'FeatureCollection',
     features: markers.map((m, rank) => {
       const properties: EventFeatureProps = { id: m.id, hidden: m.hidden, rank };
+      if (m.placeId !== null) properties.placeId = m.placeId;
       if (m.title !== null) {
         const marker = m.fallback && m.titleLang ? fallbackMarker(m.titleLang) : undefined;
         if (coveredByLabelFont(m.title + (marker ?? ''))) {
@@ -146,7 +149,7 @@ export function markerFeatures(markers: readonly MarkerOut[]): EventFeatureColle
 
 /** What the map draws from a reply. Two replies with the same key draw the same thing. */
 export function drawnKey(markers: readonly MarkerOut[]): string {
-  return JSON.stringify(markers.map((m) => [m.id, m.lon, m.lat, m.hidden, m.title, m.fallback ? m.titleLang : null]));
+  return JSON.stringify(markers.map((m) => [m.id, m.lon, m.lat, m.hidden, m.title, m.fallback ? m.titleLang : null, m.placeId]));
 }
 
 /** What the page reads from the camera. */

@@ -209,7 +209,7 @@ export class EngineHost {
  * How far chunk `c` lies from the year `near`: -1 when its half-open interval holds it, so it comes before
  * a chunk that ends exactly at `near`, else the gap in years.
  */
-function chunkDistance(c: EventChunkIndex, near: number): number {
+export function chunkDistance(c: EventChunkIndex, near: number): number {
   if (near < c.interval.start) return c.interval.start - near;
   if (near >= c.interval.end) return near - c.interval.end;
   return -1;
@@ -261,6 +261,7 @@ function markersOut(result: QueryResult, lang: string): MarkerOut[] {
       title: picked?.text ?? null,
       titleLang: picked?.lang ?? null,
       fallback: picked?.fallback ?? false,
+      placeId: m.event.placeId ?? null,
     };
   });
 }

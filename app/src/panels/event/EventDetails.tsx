@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
 import { DOMAINS, REGIONS, type DetailRecordOf, type DetailShard, type SourceRef } from '@diorama/schema';
 import { creditEntries, type CreditEntry } from '../../credits/entries';
 import type { LookupOut } from '../../data/protocol';
@@ -288,33 +288,31 @@ type PlaceView = ComponentType<{ detail: Extract<DetailShard, { kind: 'place' }>
 export const importPlaceView = (): Promise<{ PlaceDetails: PlaceView }> => import('../place/index');
 
 /**
- * Focus (design 3.6, #78): a keyboard or panel selection, Retry included, focuses the title. Back focuses
- * the history row that opened the event instead (#58). Escape
+ * Focus (design 3.6, #78): a keyboard or panel selection, Retry included, focuses the title. After Back
+ * the place view then moves focus to the history row that opened the event (#58). Escape
  * inside the section, in any state, and the Clear button clear the selection and return focus to the
  * map. When the detail turns into the failure or unknown-ID note while focus was inside, focus moves to
  * the note.
  */
 export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: typeof importPlaceView }) {
   const { t } = useI18n();
-  const { state, clear, retry, back } = useItemStore();
+  const { state, clear, retry, link } = useItemStore();
   const { focusMap } = usePolityStore();
-  const { selected, pending, failed, unresolved, focusRequest, focusRow } = state;
+  const { selected, pending, failed, unresolved, focusRequest, focusRow, back } = state;
   // A lazy of its own per mount: after a failed import the slot remounts this panel, so Retry imports afresh.
   const [Place] = useState(() => lazy(() => loadPlace().then((m) => ({ default: m.PlaceDetails }))));
-  const rowFocus = selected?.kind === 'place' && focusRow !== null;
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const note = useRef<HTMLParagraphElement>(null);
   // Chrome fires no blur when a focused element is removed, so this stays true when the detail goes.
   const focusInside = useRef(false);
 
-  // Only a new request moves focus. Back to a place: its view focuses the history row instead.
-  const handledFocus = useRef(0);
-  useEffect(() => {
-    if (focusRequest === handledFocus.current) return;
-    handledFocus.current = focusRequest;
-    if (!rowFocus) heading.current?.focus();
-  }, [focusRequest, rowFocus]);
+  // In the commit that shows the selection, before paint: after Back the button that had focus is gone,
+  // and focus must never sit on the page while the history loads. The place view then moves it to the
+  // row that opened the event.
+  useLayoutEffect(() => {
+    if (focusRequest > 0) heading.current?.focus();
+  }, [focusRequest]);
   const focusTitle = useCallback(() => heading.current?.focus(), []);
 
   const noted = failed !== null || unresolved !== null;
@@ -352,8 +350,8 @@ export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: type
       <h2 id={headingId}>{t(place ? 'place.heading' : 'event.heading')}</h2>
       {selected ? (
         <>
-          {record && state.back && (
-            <button type="button" className="polity-clear" data-testid="event-back" onClick={back}>
+          {record && back && (
+            <button type="button" className="polity-clear" data-testid="event-back" onClick={() => link(back.place, 'panel', { focusRow: back.row })}>
               {t('event.back')}
             </button>
           )}

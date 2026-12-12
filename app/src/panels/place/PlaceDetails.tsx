@@ -13,7 +13,7 @@ import { useSources } from '../links';
 import { fill, Name as PolityNameText } from '../polity/PolityPanel';
 import { usePolityStore } from '../polity/store';
 import { SourceText } from '../SourceText';
-import { historyPeople, useHistory, type History } from './history';
+import { historyNeedle, keepPeople, useHistory, type History } from './history';
 
 /**
  * The place view (#58 PR 2, design 2 "Selecting", 3.8): under the place's name (the event panel's `h3`),
@@ -46,7 +46,8 @@ function pointOf(record: PlaceDetail['record']): [number, number] | null {
 
 function PlaceType({ slug }: { slug: string }) {
   const { t } = useI18n();
-  return (PLACE_TYPES as readonly string[]).includes(slug) ? t(`place.type.${slug}` as MessageKey) : <span lang="en">{slug}</span>;
+  // An unknown slug is data: it goes through SourceText, marked as English for an Italian reader.
+  return (PLACE_TYPES as readonly string[]).includes(slug) ? t(`place.type.${slug}` as MessageKey) : <SourceText text={{ en: slug }} />;
 }
 
 /** "In {polity}" as a button that selects it, or why no polity can be named. Apart from its probe, for tests. */
@@ -118,10 +119,15 @@ function HistoryRows({ events, lang, onOpen }: { events: readonly LookupOut[]; l
   );
 }
 
-/** The people of the rows by name: at most 12 shards load, then "and N more". */
+/**
+ * The people of the rows by name, then "and N more". The IDs once shown stay, and the list never grows
+ * past 12, so a selection loads at most 12 person shards however many pages "Load more" adds.
+ */
 function People({ events }: { events: readonly LookupOut[] }) {
   const { t } = useI18n();
-  const { shown, more } = historyPeople(events);
+  const [kept, setKept] = useState<readonly string[]>([]);
+  const { shown, more } = keepPeople(kept, events);
+  if (shown.length !== kept.length) setKept(shown);
   const names = useNames(shown);
   if (shown.length === 0) return null;
   return (
@@ -151,15 +157,17 @@ function Sources({ id }: { id: string }) {
 
 /**
  * The place view under the name. `focusRow`, with a new `focusRequest`, is the history row Back returns
- * to: it takes focus once the rows show it; if the history settles without it, `focusTitle` runs.
+ * to. The panel has already focused the title; once the history settles, focus moves to that row if the
+ * reader has not moved it meanwhile. Back opens the first page again, so a row that "Load more" had
+ * shown is not there: focus then stays on the title.
  */
 export function PlaceDetails({ detail, focusRow, focusRequest, focusTitle }: { detail: PlaceDetail; focusRow: string | null; focusRequest: number; focusTitle: () => void }) {
   const { lang, t } = useI18n();
   const { link, date } = useItemStore();
   const { select } = usePolityStore();
   const record = detail.record;
-  const [near] = useState(() => date());
-  const history = useHistory(detail, lang, Number.isFinite(near) ? near : 0);
+  const [near] = useState(() => historyNeedle(date()));
+  const history = useHistory(detail, lang, near);
   const here = usePolityAt(pointOf(record));
   const box = useRef<HTMLDivElement | null>(null);
   const wantRow = useRef<string | null>(null);
@@ -173,6 +181,9 @@ export function PlaceDetails({ detail, focusRow, focusRequest, focusTitle }: { d
     if (!row || loading) return;
     wantRow.current = null;
     const button = box.current?.querySelector<HTMLButtonElement>(`button[data-testid="place-history-row"][data-id="${CSS.escape(row)}"]`);
+    const active = document.activeElement;
+    const title = box.current?.closest('section')?.querySelector('h3');
+    if (active !== title && active !== document.body && active !== null) return; // the reader moved on
     if (button) button.focus();
     else focusTitle();
   }, [events, loading, focusRequest, focusTitle]);

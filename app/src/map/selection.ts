@@ -591,7 +591,10 @@ function dotsIn(map: MapLibreMap, box: PixelBox): DotHit[] {
     if (typeof id !== 'string' || f.geometry.type !== 'Point') continue;
     const { x, y } = map.project(f.geometry.coordinates as [number, number]);
     const rank = f.properties.rank;
-    dots.push({ id, x, y, rank: typeof rank === 'number' ? rank : Number.MAX_SAFE_INTEGER });
+    const placeId = f.properties.placeId;
+    const dot: DotHit = { id, x, y, rank: typeof rank === 'number' ? rank : Number.MAX_SAFE_INTEGER };
+    if (typeof placeId === 'string') dot.placeId = placeId;
+    dots.push(dot);
   }
   return dots;
 }
