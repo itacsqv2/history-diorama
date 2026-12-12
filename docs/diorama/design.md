@@ -291,6 +291,12 @@ The build fails when a licence is outside `software.allowed` in `inventory.json`
   - **Sizes.** 23,032,902 B against the computed cap of 23,033,326 B (`events/**` 7,785,650 B, `details/**` 15,247,252 B). The detail shards hold 7,362 places, 972 people and 1,526 entities. `places.pmtiles` is 962,536 B. `public/data` is 76,462,112 B in 292 files.
   - **Shares.** Northern America holds 25.5% of the published events and Europe 36.9%. Social history is 42.5% and environment 13.3%.
 
+  **After the polity tile shrink (#107; measured on 2026-12-12 on the same `data-2026-12-11` lock).** These figures replace the NOAA ones above as the current state. The tiles now carry only `i`, `e`, `f`, `t`, `agg` and `c` (3.6), and the geometry is unchanged, feature by feature.
+  - **Polity files.** The five tile archives fall from 46,852,384 B to 23,845,841 B (−23,006,543 B, 50.9% of before). Per era, before and after: 3400 BCE–0 2,494,776 → 1,440,637 B; 0–1000 7,403,205 → 3,774,903 B; 1000–1500 7,304,865 → 3,818,178 B; 1500–1800 11,524,466 → 5,849,035 B; 1800–2025 18,125,072 → 8,963,088 B. The label points grow from 3,037,693 B to 3,488,583 B (+450,890 B for `rk`).
+  - **Publish.** The events cap is now the 35 MB ceiling, not the room left. 107,758,515 B before selection. K = 37,732 (K − 1 does not fit), and the per-group rounding drops 37,734 events. 18,097 events are published (1,139 protected), 2,029 of them NOAA-only.
+  - **Sizes.** 34,992,880 B against the 35,000,000 B cap (`events/**` 11,824,694 B, `details/**` 23,168,186 B). The detail shards hold 11,665 places, 1,498 people and 1,526 entities. `places.pmtiles` is 1,493,589 B, inside its 1,500,000 B reserve with 6,411 B to spare. `public/data` is 66,276,617 B in 296 files.
+  - **Shares.** Northern America holds 26.1% of the published events and Europe 37.7%. Social history is 45.2% and environment 11.7%.
+
   | N | Events (≥ N) | Inceptions (≥ N + 2) | Items kept |
   |---|---|---|---|
   | 14 | 16,741 | 58,206 | 74,408 |
@@ -886,3 +892,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.30
 
 - Readable NOAA titles (#117): a NOAA-only event's title is its `locationName` with only the letter case and whitespace changed, by a fixed rule, so lower-casing it gives the raw text with whitespace collapsed (3.5, stage 1); NOAA's `Source` record carries the new change code `titles_recased` (3.4).
+
+### Revision 3.31
+
+- Smaller polity tiles (#107): a tile feature carries `i`, `e`, `f`, `t`, `agg` and `c`. `i` is the row's position in its era's label points, which now carry `rk`; `status`, `ds` and `v` move once to `polities/index.json` as `row`. The panel joins a clicked tile row to its label point by `i` and opens nothing when the join fails (3.6). The geometry is unchanged. On the `data-2026-12-11` lock the tile archives fall from 46.85 MB to 23.85 MB, the events cap reaches its 35 MB ceiling, and 18,097 events are published with K = 37,732 (3.5).
