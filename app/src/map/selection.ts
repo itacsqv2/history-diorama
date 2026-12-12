@@ -242,10 +242,14 @@ type Hit = { properties: Record<string, unknown> };
  * The properties of the polity a click hit. The fill under the pointer wins, so members stay easy to
  * pick. An aggregate outline near the pointer wins only where no fill is under it, or when the fill's
  * polity is already selected: clicking the outline again selects the grouping.
+ *
+ * A hit without an entity ID `e` is not a polity: Cliopatria's RELATION rows, such as "(Alliance between
+ * Han Dynasty and Xiongnu)", draw as outlines but carry none (#108). The click goes on as if they were
+ * not there: the fill under them wins, or nothing is picked.
  */
 export function pickPolity(aggHits: readonly Hit[], fillHits: readonly Hit[], current: { e: string; agg: boolean } | null): Record<string, unknown> | null {
-  const fill = fillHits[0]?.properties ?? null;
-  const agg = aggHits[0]?.properties ?? null;
+  const fill = fillHits.find((h) => isText(h.properties.e))?.properties ?? null;
+  const agg = aggHits.find((h) => isText(h.properties.e))?.properties ?? null;
   if (fill && agg && current && !current.agg && fill.e === current.e) return agg;
   return fill ?? agg;
 }

@@ -8,7 +8,7 @@ import pytest
 
 from pipeline import canonical
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
-from pipeline.polities import era
+from pipeline.polities import colour, era
 from pipeline.polities.years import astronomical, validity
 from pipeline.schema import geo_key, is_geo_id, is_id, normalize_text, validate_document
 from pipeline.tests.test_determinism import decoded
@@ -22,6 +22,13 @@ def out(fixture_build) -> Path:
 @pytest.fixture(scope="module")
 def source_rows() -> list[dict]:
     return [f["properties"] for f in read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"]]
+
+
+@pytest.fixture(scope="module")
+def tile_props(out, index) -> dict[tuple[int, int], list[dict]]:
+    """Every era's decoded tile features' properties, every zoom, per era."""
+    return {(e["start"], e["end"]): [json.loads(f)["p"] for t in decoded(out / e["tiles"]).values() for f in t[era.LAYER]]
+            for e in index["eras"] if "tiles" in e}
 
 
 @pytest.fixture(scope="module")
@@ -76,9 +83,11 @@ def test_every_year_matches_exactly_one_copy_of_each_valid_row(source_rows, labe
             p = feature["properties"]
             assert start <= p["f"] < p["t"] <= end, p
             copies[p["id"]].append((p["f"], p["t"]))
+    # A RELATION row has no label point (#108); its tile copies are checked below.
+    polity_rows = [r for r in source_rows if not era.is_relation(r)]
     rows = {geo_key("cliopatria", r["Name"], r["FromYear"], r["ToYear"]): validity(r["FromYear"], r["ToYear"])
-            for r in source_rows}
-    assert copies.keys() == rows.keys() and len(rows) == len(source_rows)
+            for r in polity_rows}
+    assert copies.keys() == rows.keys() and len(rows) == len(polity_rows)
     lo, hi = min(f for f, _ in rows.values()), max(t for _, t in rows.values())
     assert lo <= 1400 and hi >= 1601
     for key, (f, t) in rows.items():
@@ -89,27 +98,37 @@ def test_every_year_matches_exactly_one_copy_of_each_valid_row(source_rows, labe
     assert sum(len(c) == 2 for c in copies.values()) > 100
 
 
-def test_tiles_hold_the_same_copies_as_the_label_points_with_every_row_field(out, index, labels):
+def relation_copies(rows: list[era.Row], start: int, end: int) -> set[tuple[str, int, int]]:
+    """`(id, f, t)` of the RELATION rows' copies in era `[start, end)`."""
+    i = era.eras().index((start, end))
+    return {(r.id, f, t) for r in rows if r.relation for j, f, t in era.cut(r.f, r.t) if j == i}
+
+
+def test_tiles_hold_the_label_points_copies_and_the_relation_rows_with_every_row_field(out, index, labels):
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
     for e in index["eras"]:
         features = labels[(e["start"], e["end"])]
-        assert e["rows"] == len(features)
-        if not features:
+        relations = relation_copies(rows, e["start"], e["end"])
+        assert e["rows"] == len(features) + len(relations)  # `rows` counts tile rows
+        if not e["rows"]:
             assert "tiles" not in e  # GDAL cannot write an archive without features
             continue
         tiles = decoded(out / e["tiles"])
         props = [json.loads(f)["p"] for t in tiles.values() for f in t[era.LAYER]]
         at_maxzoom = {json.loads(f)["p"]["id"] for (z, _, _), t in tiles.items() if z == era.MAXZOOM
                       for f in t[era.LAYER]}
-        expected = {(f["properties"]["id"], f["properties"]["f"], f["properties"]["t"]) for f in features}
+        expected = {(f["properties"]["id"], f["properties"]["f"], f["properties"]["t"]) for f in features} | relations
         assert {(p["id"], p["f"], p["t"]) for p in props} == expected
         assert at_maxzoom == {k for k, _, _ in expected}  # no row lost at the deepest zoom
         at_zoom_0 = {json.loads(f)["p"]["id"] for (z, _, _), t in tiles.items() if z == 0 for f in t[era.LAYER]}
         # Nor at the world view, where GDAL's default tile-size cap dropped rows. (On the full snapshot two
         # sub-pixel rows of 167 and 308 km² vanish there by simplification; the fixtures have none.)
         assert at_zoom_0 == at_maxzoom
+        relation_ids = {k for k, _, _ in relations}
         for p in props:
-            assert set(p) == set(era.TILE_FIELDS)
-            assert is_geo_id(p["id"]) and is_id(p["e"])
+            # A RELATION row's feature has every field but `e` (#108).
+            assert set(p) == set(era.TILE_FIELDS) - ({"e"} if p["id"] in relation_ids else set())
+            assert is_geo_id(p["id"]) and (p["id"] in relation_ids or is_id(p["e"]))
             assert p["status"] == "approximate" and p["ds"] == "cliopatria" and p["v"] == "v0.2.2"
             assert p["rk"].startswith(p["n"] + "|")
             assert p["agg"] == int(p["n"].startswith("(") and p["n"].endswith(")"))
@@ -255,7 +274,7 @@ def test_a_row_that_fails_to_convert_is_named(tmp_path):
 
 # --- Colours (design 3.6, INV-6; the colouring itself is tested in test_colour.py) ---
 
-def test_every_copy_of_a_polity_carries_its_one_slot_in_tiles_and_labels(out, index, labels):
+def test_every_copy_of_a_polity_carries_its_one_slot_in_tiles_and_labels(tile_props, labels):
     slots = defaultdict(set)
     for features in labels.values():
         for f in features:
@@ -263,12 +282,10 @@ def test_every_copy_of_a_polity_carries_its_one_slot_in_tiles_and_labels(out, in
     assert all(len(s) == 1 for s in slots.values()), {e: s for e, s in slots.items() if len(s) > 1}
     slot = {e: next(iter(s)) for e, s in slots.items()}
     assert set(slot.values()) <= set(range(12)) and len(set(slot.values())) > 1
-    for e in index["eras"]:
-        if "tiles" in e:
-            for t in decoded(out / e["tiles"]).values():
-                for f in t[era.LAYER]:
-                    p = json.loads(f)["p"]
-                    assert p["c"] == slot[p["e"]], p["id"]
+    for props in tile_props.values():
+        for p in props:
+            if "e" in p:  # RELATION rows have no `e`; their slot is checked in the #108 tests below
+                assert p["c"] == slot[p["e"]], p["id"]
 
 
 def test_tile_rows_validate_as_temporal_geometry_records(out, index):
@@ -285,6 +302,8 @@ def test_tile_rows_validate_as_temporal_geometry_records(out, index):
             for t in decoded(out / e["tiles"]).values():
                 for f in t[era.LAYER]:
                     p = json.loads(f)["p"]
+                    if "e" not in p:  # a RELATION row: not a geometry of any entity (#108)
+                        continue
                     records[p["id"]] = {
                         "id": p["id"], "entityId": p["e"], "validity": {"start": p["f"], "end": p["t"]},
                         "status": p["status"], "resolution": 0, "license": licence, "colour": p["c"],
@@ -294,3 +313,69 @@ def test_tile_rows_validate_as_temporal_geometry_records(out, index):
             assert validate_document(doc) == [], e["tiles"]
             checked += len(records)
     assert checked > 1000
+
+
+# --- RELATION rows (#108): an outline, with no entity ID, label point or click target ---
+
+def test_relation_rows_have_no_entity_id_in_the_tiles_and_no_label_point(tile_props, labels):
+    """Fails before #108: every relation row carried its polity's QID as `e` and had a label point (94 on
+    the fixtures), so "(Joseon nominally subject to Ming Dynasty)" showed under Joseon's ID. The `e` key
+    must be absent, not an empty string or null, so the app never reads it as an ID."""
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    relations = {r.row_key: r for r in rows if r.relation}
+    slots = colour.assign(rows).slots
+    assert len(relations) == 90
+    tiled = defaultdict(set)
+    for (start, end), props in tile_props.items():
+        for p in props:
+            if p["rk"] in relations:
+                r = relations[p["rk"]]
+                assert "e" not in p, p
+                # Still a dashed, unfilled outline in its polity's colour slot (AC-29 unchanged).
+                assert (p["id"], p["n"], p["agg"], p["c"]) == (r.id, r.name, 1, slots[r.entity])
+                tiled[r.row_key].add((p["f"], p["t"]))
+    assert tiled.keys() == relations.keys()  # every relation row is still drawn
+    assert sum(len(c) for c in tiled.values()) == 94  # its copies: four rows cross an era boundary
+    relation_ids = {r.id for r in relations.values()}
+    points = [f["properties"] for fs in labels.values() for f in fs]
+    assert not [p for p in points if p["id"] in relation_ids]
+    assert not [p for p in points if p["n"] in {r.name for r in relations.values()}]
+
+
+def test_polity_rows_keep_their_tile_fields_colour_and_label_point(tile_props, labels):
+    """POLITY rows are unchanged by #108, parenthesised aggregates such as "(Holy Roman Empire)" included:
+    each copy's tile `e`, `c`, `n` and `rk` and its one label point per era are what `read_rows` and
+    `colour.assign` give. Joseon keeps its rows beside the relation rows that carried its QID."""
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    slots = colour.assign(rows).slots
+    polities = {r.id: r for r in rows if not r.relation}
+    expected = {(r.id, f, t) for r in polities.values() for _, f, t in era.cut(r.f, r.t)}
+    tiled, pointed = set(), set()
+    for props in tile_props.values():
+        for p in props:
+            if p["id"] in polities:
+                r = polities[p["id"]]
+                assert (p["e"], p["c"], p["n"], p["rk"], p["agg"]) == (r.entity, slots[r.entity], r.name, r.row_key, r.agg)
+                tiled.add((p["id"], p["f"], p["t"]))
+    for fs in labels.values():
+        for f in fs:
+            p, r = f["properties"], polities[f["properties"]["id"]]
+            assert (p["e"], p["c"], p["n"], p["agg"]) == (r.entity, slots[r.entity], r.name, r.agg)
+            pointed.add((p["id"], p["f"], p["t"]))
+    assert tiled == expected and pointed == expected
+    parenthesised = {i for i, r in polities.items() if r.agg}
+    assert len(parenthesised) == 204 and parenthesised <= {i for i, _, _ in pointed}
+    joseon = {p["n"] for fs in labels.values() for f in fs if (p := f["properties"])["e"] == "wd:Q28179"}
+    assert joseon == {"Joseon"}
+
+
+def test_the_report_counts_the_relation_rows_left_without_an_id(fixture_report):
+    """The fixtures' numbers; the snapshot's (377 rows, 383 label points, 35 polities with 337 relation rows
+    and 341 label points) are in the #108 pull request."""
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    polity_entities = {r.entity for r in rows if not r.relation}
+    mixed = [r for r in rows if r.relation and r.entity in polity_entities]
+    assert fixture_report["relations"] == {
+        "rows": 90, "labelPointsLeftOut": 94, "mixedEntities": 10, "mixedRows": len(mixed),
+        "mixedLabelPointsLeftOut": sum(len(era.cut(r.f, r.t)) for r in mixed)}
+    assert any(line.startswith("  RELATION rows: 90 drawn as outlines") for line in era.report_lines(fixture_report))

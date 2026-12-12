@@ -7,11 +7,15 @@ to that era, so exactly one copy matches any year (INV-9, AC-22).
 Outputs, under the build's data folder:
 
 - `polities/era_<start>_<end>.pmtiles`: one vector-tile archive per era, layer `polities`.
-- `polities/era_<start>_<end>.labels.json`: one label point per row per era (GeoJSON).
+- `polities/era_<start>_<end>.labels.json`: one label point per POLITY row per era (GeoJSON).
 - `polities/index.json`: the eras and their files, for the app.
 - `polities.changes.json`: the border-change years for the timeline (design 3.5, "Border-change years").
 
 Every row carries its polity's colour slot `c` (`colour.py`) in tiles and label points.
+
+A RELATION row (`Row.relation`, such as "(Alliance between Han Dynasty and Xiongnu)") draws as a dashed
+outline like any aggregate, but it is not the polity whose QID it carries (#108). Its tile row has no
+entity ID `e`, and it has no label point, so neither a click nor a label lookup resolves it to that polity.
 """
 
 import dataclasses
@@ -120,8 +124,9 @@ def is_relation(properties: dict) -> bool:
     """Whether a Cliopatria row is a relation between polities (`Type` RELATION, such as "(Alliance between
     Gupta Empire and Vakataka Kingdom)"), not a polity (`Type` POLITY). A relation row carries one of its
     polities' QIDs. A parenthesised name does not make a relation: aggregates such as "(Holy Roman Empire)"
-    are POLITY rows, and only the name decides `agg`. The tiles, labels and colours treat both kinds alike;
-    the entity records of the detail shards (#53) read only POLITY rows."""
+    are POLITY rows, and only the name decides `agg`. A relation row keeps its outline and colour slot, but
+    its tile row has no entity ID and it has no label point (#108); the entity records of the detail shards
+    (#53) read only POLITY rows."""
     return properties.get("Type") == RELATION
 
 
@@ -194,11 +199,17 @@ def label_points(rows: list[Row]) -> np.ndarray:
     return shapely.get_point(circles, 0)
 
 
+def entity_of(row: Row) -> str | None:
+    """The tile row's entity ID `e`: None for a RELATION row, which GDAL then leaves out of the feature (#108)."""
+    return None if row.relation else row.entity
+
+
 def write_tiles(path: Path, copies: list[tuple[Row, int, int]]) -> None:
-    """One era archive. GDAL names the layer `polities` and orders features its own way (design 3.5)."""
+    """One era archive. GDAL names the layer `polities` and orders features its own way (design 3.5).
+    A RELATION row's feature has no `e` key (`entity_of`)."""
     geometries = shapely.to_wkb(np.array([r.geometry for r, _, _ in copies], dtype=object))
     columns = {
-        "id": [r.id for r, _, _ in copies], "e": [r.entity for r, _, _ in copies], "n": [r.name for r, _, _ in copies],
+        "id": [r.id for r, _, _ in copies], "e": [entity_of(r) for r, _, _ in copies], "n": [r.name for r, _, _ in copies],
         "f": [f for _, f, _ in copies], "t": [t for _, _, t in copies], "agg": [r.agg for r, _, _ in copies],
         "status": [STATUS] * len(copies), "ds": [DATASET] * len(copies), "v": [CLIOPATRIA_VERSION] * len(copies),
         "rk": [r.row_key for r, _, _ in copies], "c": [r.colour for r, _, _ in copies],
@@ -244,6 +255,8 @@ def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
     changes += ["bce_to_astronomical", "make_valid"]  # read_rows: `validity` and `polygonal` on every row
     colouring = colour.assign(rows)
     colour.check(colouring, rows)
+    # The colouring runs on every row, RELATION rows included, before they lose their entity ID: leaving
+    # them out could reorder the greedy colouring and move POLITY slots (AC-29, #108).
     rows = [dataclasses.replace(r, colour=colouring.slots[r.entity]) for r in rows]
     italian = italian_labels(raw, lock) if italian is None else italian
     points = label_points(rows)
@@ -257,7 +270,8 @@ def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
     for (start, end), copies in zip(eras(), per_era):
         name = era_name(start, end)
         tiles, labels = f"{FOLDER}/{name}.pmtiles", f"{FOLDER}/{name}.labels.json"
-        features = sorted((label_feature(r, p, f, t, italian) for r, p, f, t in copies),
+        # A RELATION row has no label point: it would show the relation's name under a polity's ID (#108).
+        features = sorted((label_feature(r, p, f, t, italian) for r, p, f, t in copies if not r.relation),
                           key=lambda x: (-x["properties"]["a"], x["properties"]["id"]))
         (out / FOLDER).mkdir(parents=True, exist_ok=True)
         (out / labels).write_bytes(canonical.feature_lines(features))
@@ -278,7 +292,7 @@ def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
     canonical.write(out / CHANGES_FILE, change_years(rows))
     entities = {r.entity: r.qid for r in rows}
     return {
-        "rows": len(rows), "eras": report, "kinds": row_kinds(rows), "changeYears": len(change_years(rows)),
+        "rows": len(rows), "eras": report, "kinds": row_kinds(rows), "relations": relation_counts(rows, per_era), "changeYears": len(change_years(rows)),
         "entities": len(entities), "entitiesWithItalian": sum(q in italian for q in entities.values()),
         "rowsWithItalian": sum(r.qid in italian for r in rows),
         "colour": {"slots": colouring.used, "edges": colouring.edges, "conflicts": len(colouring.conflicts)},
@@ -292,11 +306,28 @@ def row_kinds(rows: list[Row]) -> dict[str, int]:
             "polityParenthesised": sum(not r.relation and r.agg == 1 for r in rows)}
 
 
+def relation_counts(rows: list[Row], per_era: list[list[tuple[Row, object, int, int]]]) -> dict[str, int]:
+    """What #108 leaves out: RELATION rows, their era copies (label points they no longer get), and the
+    entities with both kinds of row. Tile rows and label points with a relation's entity ID are 0 by
+    construction (`entity_of`, `publish`); `test_era.py` checks the written files."""
+    relation = [r for r in rows if r.relation]
+    polity_entities = {r.entity for r in rows if not r.relation}
+    mixed = {r.entity for r in relation} & polity_entities
+    return {"rows": len(relation), "labelPointsLeftOut": sum(r.relation for c in per_era for r, *_ in c),
+            "mixedEntities": len(mixed), "mixedRows": sum(r.entity in mixed for r in relation),
+            "mixedLabelPointsLeftOut": sum(r.relation and r.entity in mixed for c in per_era for r, *_ in c)}
+
+
 def report_lines(report: dict) -> list[str]:
     k = report["kinds"]
     lines = [f"polities: {report['rows']} Cliopatria rows, {report['changeYears']} change years",
              f"  row types: {k['polity']} POLITY ({k['polityParenthesised']} with a parenthesised name), "
              f"{k['relation']} RELATION"]
+    if "relations" in report:
+        r = report["relations"]
+        lines.append(f"  RELATION rows: {r['rows']} drawn as outlines without an entity ID or label point; "
+                     f"{r['labelPointsLeftOut']} label points left out; {r['mixedEntities']} polities also have "
+                     f"RELATION rows ({r['mixedRows']} rows, {r['mixedLabelPointsLeftOut']} label points)")
     for e in report["eras"]:
         lines.append(f"  era [{e['start']}, {e['end']}): {e['rows']} rows, tiles {e['tilesBytes']:,} B, "
                      f"labels {e['labelsBytes']:,} B")
