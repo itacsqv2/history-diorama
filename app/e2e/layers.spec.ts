@@ -279,7 +279,8 @@ test('places and the modern reference turn off and on at Milan; a hidden referen
   await expect.poll(() => drawnCount(page, 'places'), { timeout: 30_000 }).toBeGreaterThan(0);
   expect(await drawnCount(page, 'reference')).toBeGreaterThan(0);
   await expect(page.getByTestId('attribution-reference')).toBeVisible();
-  await expect(page.getByTestId('legend-reference')).toBeVisible();
+  // Attached, not visible: phones start with the legend closed.
+  await expect(page.getByTestId('legend-reference')).toBeAttached();
 
   await toggle(page, 'places');
   await mapIdle(page);
