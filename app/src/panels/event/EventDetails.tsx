@@ -11,7 +11,7 @@ import { SourceText } from '../SourceText';
 import { eventWhen, formatPoint } from './format';
 import { limited, useNames, type Named } from './names';
 import { uniqueRelated, useRelated } from './related';
-import { useItemStore } from './store';
+import { useItemStore, type ItemStore, type LoadExtra, type PlaceStack } from './store';
 
 /**
  * The selected event at the top of the panel (#57, design 2 "Selecting"): title, description, domain,
@@ -282,6 +282,31 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
   );
 }
 
+/** What "Next place here" links: the next place by ID, wrapping, with the stack and focus kept on the button. */
+export function nextInStack(stack: PlaceStack): { id: string; extra: LoadExtra } {
+  const index = (stack.index + 1) % stack.ids.length;
+  return { id: stack.ids[index], extra: { stack: { ids: stack.ids, index }, focusStack: true } };
+}
+
+/**
+ * "1 of N places at this point" and "Next place here" (#123), for a place the map picked from a stack of
+ * 2 or more squares that share a point. The button opens the next place by ID, wrapping, as a repeated
+ * click on the point does; that place then shows the line again, with the button focused.
+ */
+export function PlaceStackLine({ id, stack, link, ref }: { id: string; stack: PlaceStack | null; link: ItemStore['link']; ref?: Ref<HTMLButtonElement> }) {
+  const { t } = useI18n();
+  if (!stack || stack.ids.length < 2 || stack.ids[stack.index] !== id) return null;
+  const next = nextInStack(stack);
+  return (
+    <div className="place-stack" data-testid="place-stack">
+      <p data-testid="place-stack-count">{t('place.stack.count', { index: stack.index + 1, count: stack.ids.length })}</p>
+      <button type="button" className="polity-clear" ref={ref} data-testid="place-stack-next" data-id={next.id} onClick={() => link(next.id, 'panel', next.extra)}>
+        {t('place.stack.next')}
+      </button>
+    </div>
+  );
+}
+
 type PlaceView = ComponentType<{ detail: Extract<DetailShard, { kind: 'place' }>; focusRow: string | null; focusRequest: number; focusTitle: () => void }>;
 
 /**
@@ -309,20 +334,28 @@ export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: type
   const { t } = useI18n();
   const { state, clear, retry, link, date } = useItemStore();
   const { focusMap, select } = usePolityStore();
-  const { selected, pending, failed, unresolved, focusRequest, focusRow, back } = state;
+  const { selected, pending, failed, unresolved, focusRequest, focusRow, back, focusStack } = state;
   // A lazy of its own per mount: after a failed import the slot remounts this panel, so Retry imports afresh.
   const [Place] = useState(() => lazy(() => loadPlace().then((m) => ({ default: m.PlaceDetails }))));
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const note = useRef<HTMLParagraphElement>(null);
+  const nextHere = useRef<HTMLButtonElement>(null);
   // Chrome fires no blur when a focused element is removed, so this stays true when the detail goes.
   const focusInside = useRef(false);
 
   // In the commit that shows the selection, before paint: after Back the button that had focus is gone,
   // and focus must never sit on the page while the history loads. The place view then moves it to the
   // row that opened the event.
+  // After "Next place here" that button keeps focus in the next place, so the reader can press it again (#123).
+  const focusNext = useRef(focusStack);
   useLayoutEffect(() => {
-    if (focusRequest > 0) heading.current?.focus();
+    focusNext.current = focusStack;
+  });
+  useLayoutEffect(() => {
+    if (focusRequest === 0) return;
+    if (focusNext.current && nextHere.current) nextHere.current.focus();
+    else heading.current?.focus();
   }, [focusRequest]);
   const focusTitle = useCallback(() => heading.current?.focus(), []);
 
@@ -380,6 +413,7 @@ export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: type
             text={record ? record.title : place?.names}
             empty={t('event.untitled')}
           />
+          {place && <PlaceStackLine id={selected.id} stack={state.stack} link={link} ref={nextHere} />}
           {record && (
             <>
               <SourceText as="p" className="event-description" testId="event-description" text={record.description} />

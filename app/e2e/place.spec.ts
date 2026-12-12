@@ -644,3 +644,142 @@ test('M1: at zoom 11 a dot outside every square\'s reach opens its event, as in 
   await shot(page, info, 'place-m1-free-dot');
   expect(errors).toEqual([]);
 });
+
+// --- #123: places whose squares share a point take turns ---------------------------------------------------
+
+/**
+ * Royal Chapel of Granada (`wd:Q429192`, from 1506) and Granada Cathedral (`wd:Q5419362`, from 1501) are
+ * the fixture build's one shared point: both squares sit on the same zoom 11 tile position. Before #123 the
+ * chapel, the lower ID, won every click from 1506 on and the cathedral could not be reached on the map.
+ */
+const CHAPEL = 'wd:Q429192';
+const CATHEDRAL = 'wd:Q5419362';
+
+async function placeNames(page: Page, id: string): Promise<{ en: string; it?: string }> {
+  const doc = (await (await page.request.get(`/data/details/${shardKey(id)}.json`)).json()) as { records: { id: string; record: { names: { en: string; it?: string } } }[] };
+  return doc.records.find((d) => d.id === id)!.record.names;
+}
+
+async function openGranada(page: Page, year: number, lang: 'en' | 'it' = 'en'): Promise<void> {
+  const [lon, lat] = await placePoint(page, CHAPEL);
+  await page.goto('about:blank');
+  await page.goto(`/#t=${year}&s=200&c=${lon.toFixed(5)},${lat.toFixed(5)}&z=16&lang=${lang}`);
+  await mapIdle(page);
+  await placesAt(page, year);
+}
+
+/** Clicks, or taps on the phone, the shared point where the map draws it now. */
+async function pickGranada(page: Page, info: TestInfo, ids: string[]): Promise<void> {
+  await mapIdle(page);
+  await expect.poll(async () => (await drawnAt(page)).squares.map((s) => s.id).filter((id) => id === CHAPEL || id === CATHEDRAL).sort(), { timeout: 30_000 }).toEqual(ids);
+  const { squares } = await drawnAt(page);
+  const at = squares.filter((s) => ids.includes(s.id));
+  // One point: the squares share their centre to the pixel.
+  for (const s of at) expect(Math.hypot(s.x - at[0]!.x, s.y - at[0]!.y)).toBe(0);
+  await pick(page, info, Math.round(at[0]!.x), Math.round(at[0]!.y));
+}
+
+/** The panel shows `id`, as its name and in the hash. */
+async function expectPlace(page: Page, id: string, lang: 'en' | 'it' = 'en'): Promise<void> {
+  const names = await placeNames(page, id);
+  await expect(page.getByTestId('event-title')).toHaveText(lang === 'it' && names.it ? names.it : names.en, { timeout: 30_000 });
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toBe(id);
+}
+
+/** Puts `point` at the centre the panel leaves clear, at `zoom`. */
+async function centreOn(page: Page, point: [number, number], zoom: number): Promise<void> {
+  const covered = await page.evaluate(() => {
+    const c = (window.__map as unknown as MapHandle).getCanvas().getBoundingClientRect();
+    const p = document.querySelector('[data-testid="panel"]')!.getBoundingClientRect();
+    const across = Math.min(c.right, p.right) - Math.max(c.left, p.left);
+    return across < c.width / 2 || p.top >= c.bottom || p.bottom <= c.top ? 0 : c.bottom - Math.max(p.top, c.top);
+  });
+  await page.evaluate(([c, z, off]) => (window.__map as unknown as MapHandle).easeTo({ center: c, zoom: z, offset: [0, -off / 2], duration: 0 }), [point, zoom, covered] as const);
+  await mapIdle(page);
+}
+
+test('#123: a repeated click or tap on a shared point opens the next place by ID and wraps; a lone place stays as before', async ({ page }, info) => {
+  panelOnly(info);
+  const errors = pageErrors(page);
+  await openGranada(page, 1510);
+  const count = page.getByTestId('place-stack-count');
+
+  await pickGranada(page, info, [CHAPEL, CATHEDRAL]);
+  await expectPlace(page, CHAPEL);
+  await expect(count).toHaveText('1 of 2 places at this point');
+  await expect(page.getByTestId('event-title')).not.toBeFocused(); // a pointer selection leaves focus where it was
+
+  // The second click reaches the cathedral: before #123 the chapel stayed selected.
+  await pickGranada(page, info, [CHAPEL, CATHEDRAL]);
+  await expectPlace(page, CATHEDRAL);
+  await expect(count).toHaveText('2 of 2 places at this point');
+  await expect(page.getByTestId('place-stack-next')).toHaveAttribute('data-id', CHAPEL);
+  await mapIdle(page);
+  await shot(page, info, 'place-123-granada-second');
+  await axe(page);
+
+  // The third wraps back to the chapel.
+  await pickGranada(page, info, [CHAPEL, CATHEDRAL]);
+  await expectPlace(page, CHAPEL);
+  await expect(count).toHaveText('1 of 2 places at this point');
+
+  // In 1503 only the cathedral is drawn: it opens with no count line, and a repeat keeps it, as before #123.
+  await setDate(page, '1503');
+  await placesAt(page, 1503);
+  await pickGranada(page, info, [CATHEDRAL]);
+  await expectPlace(page, CATHEDRAL);
+  await expect(page.getByTestId('place-stack')).toHaveCount(0);
+  await pickGranada(page, info, [CATHEDRAL]);
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toBe(CATHEDRAL);
+  await expect(page.getByTestId('event-title')).toHaveText((await placeNames(page, CATHEDRAL)).en);
+  await expect(page.getByTestId('event-loading')).toHaveCount(0);
+  await expect(page.getByTestId('place-stack')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+for (const lang of ['en', 'it'] as const) {
+  test(`#123: Enter on a shared point, then "Next place here" keeps focus on the button and wraps; Enter again moves on (${lang})`, async ({ page }, info) => {
+    panelOnly(info);
+    const errors = pageErrors(page);
+    const c = catalogues[lang];
+    const line = (i: number) => c['place.stack.count'].replace('{index}', String(i)).replace('{count}', '2');
+    await openGranada(page, 1510, lang);
+    const point = await placePoint(page, CHAPEL);
+    await centreOn(page, point, 16);
+    const canvas = page.locator('.maplibregl-canvas');
+    await canvas.focus();
+    await page.keyboard.press('Enter');
+    await expectPlace(page, CHAPEL, lang);
+    await expect(page.getByTestId('event-title')).toBeFocused();
+    await expect(page.getByTestId('place-stack-count')).toHaveText(line(1));
+
+    // The button by its accessible name, reached with Tab from the title.
+    const next = page.getByRole('button', { name: c['place.stack.next'], exact: true });
+    await expect(next).toHaveAttribute('data-id', CATHEDRAL);
+    await page.keyboard.press('Tab');
+    await expect(next).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expectPlace(page, CATHEDRAL, lang);
+    await expect(page.getByTestId('place-stack-count')).toHaveText(line(2));
+    await expect(next).toBeFocused(); // focus stays on the button, so Enter again moves on
+    await expect(next).toHaveAttribute('data-id', CHAPEL);
+    await mapIdle(page);
+    await shot(page, info, `place-123-next-${lang}`);
+    await axe(page);
+    await page.keyboard.press('Enter');
+    await expectPlace(page, CHAPEL, lang);
+    await expect(next).toBeFocused();
+    await expect(page.getByTestId('place-stack-count')).toHaveText(line(1));
+
+    // Enter on the canvas at the same point, with the panel open, moves on as a click does.
+    await centreOn(page, point, 16);
+    await canvas.focus();
+    await page.keyboard.press('Enter');
+    await expectPlace(page, CATHEDRAL, lang);
+    await expect(page.getByTestId('event-title')).toBeFocused();
+    await expect(page.getByTestId('place-stack-count')).toHaveText(line(2));
+    expect(errors).toEqual([]);
+  });
+}
