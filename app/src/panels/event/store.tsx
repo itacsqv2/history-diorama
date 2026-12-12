@@ -43,6 +43,28 @@ export type BackTo = { place: string; row: string } | { polity: Selected; list: 
 export interface PlaceStack {
   ids: readonly string[];
   index: number;
+  /**
+   * Each place's interval `[f, t)` as its square has it, missing bounds open, in the order of `ids`. With
+   * it the panel drops the places the date then hides (`shownStack`); without it every place counts.
+   */
+  spans?: readonly (readonly [number, number])[];
+}
+
+/**
+ * The stack as the map draws it in `year` (#123): only the places whose interval holds `year`, as
+ * `placeFilter` draws them. Null when the selected place is hidden or fewer than 2 are left, so the panel
+ * shows no count line and "Next place here" never opens a place the map does not draw. With no year yet
+ * or no spans, the stack as it is.
+ */
+export function shownStack(stack: PlaceStack | null, year: number | null): PlaceStack | null {
+  if (!stack) return null;
+  const { ids, index, spans } = stack;
+  if (year === null || !spans) return ids.length > 1 ? stack : null;
+  const keep = ids.map((_, i) => i).filter((i) => spans[i] !== undefined && spans[i][0] <= year && spans[i][1] > year);
+  const at = keep.indexOf(index);
+  if (at < 0 || keep.length < 2) return null;
+  if (keep.length === ids.length) return stack;
+  return { ids: keep.map((i) => ids[i]), index: at, spans: keep.map((i) => spans[i]) };
 }
 
 /** What a load carries besides its ID (#58): the Back it gives the event, or the history row to focus. */
@@ -92,6 +114,8 @@ export interface ItemState {
   stack: PlaceStack | null;
   /** On `focusRequest`, "Next place here" takes focus instead of the title (#123). */
   focusStack: boolean;
+  /** The year the map draws the places in (`placeYear`), or null before the map reports it (#123). */
+  year: number | null;
 }
 
 export type ItemAction =
@@ -104,9 +128,11 @@ export type ItemAction =
   /** A polity took the selection's place: clear without announcing "cleared". */
   | { type: 'replace' }
   /** The reader picked the selected item again while another loaded: keep it, drop the load. */
-  | { type: 'keep'; via: ItemVia; stack?: PlaceStack };
+  | { type: 'keep'; via: ItemVia; stack?: PlaceStack }
+  /** The map draws the places in another year: the panel's stack follows it (#123). */
+  | { type: 'year'; year: number };
 
-export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0, back: null, focusRow: null, stack: null, focusStack: false };
+export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0, back: null, focusRow: null, stack: null, focusStack: false, year: null };
 
 /** The load of a request, with only the extras it carries. */
 function loadOf(a: { id: string; via: ItemVia; redirect: boolean } & LoadExtra): ItemLoad {
@@ -147,6 +173,7 @@ export function reduceItem(state: ItemState, action: ItemAction): ItemState {
         focusRow: p.focusRow ?? null,
         stack: p.stack ?? null,
         focusStack: focus && !!p.focusStack && !!p.stack,
+        year: state.year,
       };
     }
     case 'failed': {
@@ -165,6 +192,8 @@ export function reduceItem(state: ItemState, action: ItemAction): ItemState {
     case 'replace':
       if (isEmpty(state)) return state;
       return { ...state, selected: null, pending: null, failed: null, unresolved: null, back: null, focusRow: null, stack: null, focusStack: false };
+    case 'year':
+      return state.year === action.year ? state : { ...state, year: action.year };
     case 'keep': {
       if (!state.selected || !state.pending) return state;
       const focus = action.via === 'keyboard' || action.via === 'panel';
@@ -215,6 +244,8 @@ export interface ItemStore {
   clear(): void;
   /** A polity is selected instead: clear quietly. */
   replace(): void;
+  /** The map draws the places in `year` now (#123). */
+  atYear(year: number): void;
 }
 
 export const ItemContext = createContext<ItemStore | null>(null);
@@ -334,5 +365,6 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
     runner().cancel();
     dispatch({ type: 'replace' });
   }, [runner]);
-  return useMemo(() => ({ state, link, retry, clear, replace, date }), [state, link, retry, clear, replace, date]);
+  const atYear = useCallback((year: number) => dispatch({ type: 'year', year }), []);
+  return useMemo(() => ({ state, link, retry, clear, replace, date, atYear }), [state, link, retry, clear, replace, date, atYear]);
 }

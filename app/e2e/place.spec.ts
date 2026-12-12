@@ -683,8 +683,19 @@ async function pickGranada(page: Page, info: TestInfo, ids: string[]): Promise<v
 async function expectPlace(page: Page, id: string, lang: 'en' | 'it' = 'en'): Promise<void> {
   const names = await placeNames(page, id);
   await expect(page.getByTestId('event-title')).toHaveText(lang === 'it' && names.it ? names.it : names.en, { timeout: 30_000 });
-  await settle(page);
-  expect(await hashKey(page, 'sel')).toBe(id);
+  await expect.poll(() => hashKey(page, 'sel')).toBe(id);
+}
+
+/**
+ * Resolves once the map has handled the next click or tap: its own handler, added after the selection's,
+ * runs in the same dispatch, so the selection has already acted on it (a repeat that loads nothing).
+ */
+async function armClickSeen(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __clickSeen: boolean; __map: { once(type: string, f: () => void): void } };
+    w.__clickSeen = false;
+    w.__map.once('click', () => (w.__clickSeen = true));
+  });
 }
 
 /** Puts `point` at the centre the panel leaves clear, at `zoom`. */
@@ -724,18 +735,35 @@ test('#123: a repeated click or tap on a shared point opens the next place by ID
   await expectPlace(page, CHAPEL);
   await expect(count).toHaveText('1 of 2 places at this point');
 
-  // In 1503 only the cathedral is drawn: it opens with no count line, and a repeat keeps it, as before #123.
+  // Back to the cathedral, then to 1503, when the chapel is not drawn: the count line and the button go,
+  // so the panel never offers a place the map hides. Back in 1510 they return.
+  await pickGranada(page, info, [CHAPEL, CATHEDRAL]);
+  await expectPlace(page, CATHEDRAL);
+  await expect(count).toHaveText('2 of 2 places at this point');
   await setDate(page, '1503');
   await placesAt(page, 1503);
+  await expect(page.getByTestId('place-stack')).toHaveCount(0);
+  await expect(page.getByTestId('event-title')).toHaveText((await placeNames(page, CATHEDRAL)).en);
+  await setDate(page, '1510');
+  await placesAt(page, 1510);
+  await expect(count).toHaveText('2 of 2 places at this point');
+
+  // In 1503 the cathedral alone: from a clear map it opens with no count line, and a repeat keeps it, as before #123.
+  await setDate(page, '1503');
+  await placesAt(page, 1503);
+  await page.getByTestId('event-clear').click();
+  await expect(page.getByTestId('event')).toHaveCount(0);
   await pickGranada(page, info, [CATHEDRAL]);
   await expectPlace(page, CATHEDRAL);
   await expect(page.getByTestId('place-stack')).toHaveCount(0);
+  await armClickSeen(page);
   await pickGranada(page, info, [CATHEDRAL]);
-  await settle(page);
-  expect(await hashKey(page, 'sel')).toBe(CATHEDRAL);
-  await expect(page.getByTestId('event-title')).toHaveText((await placeNames(page, CATHEDRAL)).en);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __clickSeen: boolean }).__clickSeen)).toBe(true);
+  // The repeat reached the square and selected nothing new: no load started, the cathedral stays.
   await expect(page.getByTestId('event-loading')).toHaveCount(0);
+  await expect(page.getByTestId('event-title')).toHaveText((await placeNames(page, CATHEDRAL)).en);
   await expect(page.getByTestId('place-stack')).toHaveCount(0);
+  await expect.poll(() => hashKey(page, 'sel')).toBe(CATHEDRAL);
   expect(errors).toEqual([]);
 });
 

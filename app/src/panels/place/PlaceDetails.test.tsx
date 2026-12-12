@@ -52,7 +52,7 @@ const MILAN: PolityHere = {
 };
 
 function renderPlace(lang: 'en' | 'it'): string {
-  const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
+  const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500, atYear: vi.fn() };
   const polity = { select: vi.fn(), focusMap: { current: null }, state: {} } as unknown as PolityStore;
   return markup(
     lang,
@@ -95,7 +95,7 @@ describe('the place view', () => {
       expect(catalogues.it[`place.type.${slug}`]).toBeTruthy();
     }
     const odd = { ...PLACE, record: { ...PLACE.record, placeType: 'lighthouse' } } as typeof PLACE;
-    const store = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 } as ItemStore;
+    const store = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500, atYear: vi.fn() } as ItemStore;
     const html = markup(
       'it',
       <PolityContext value={{ select: vi.fn() } as unknown as PolityStore}>
