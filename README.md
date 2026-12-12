@@ -16,7 +16,7 @@ DIORAMA is under active development and **is not yet published**. The owner chec
 |---|---|---|
 | M0 Discovery | Product spec, design, data research, licence review, feasibility spike | Done and approved |
 | M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | Done |
-| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | In progress: events, places and polity detail work; the timeline density strip, load-failure messages and layer toggles are next |
+| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | In progress: events, places and polity detail work; the timeline density strip, a Retry for events that fail to load, and layer toggles are next |
 | M3 Meanwhile, around the world | Contemporary events elsewhere, balanced across regions and domains, side-by-side comparison, search | Planned |
 | M4 Enrichment | More datasets, entity pages, sources and media with licences | Planned |
 | M5 Deep time | Cosmology, geology, paleogeography, evolution | Planned |
