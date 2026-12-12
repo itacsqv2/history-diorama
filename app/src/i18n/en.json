@@ -126,6 +126,8 @@
   "place.history.more": "Load more ({count, plural, one {# more item} other {# more items}})",
   "place.people": "People in this history",
   "place.sources": "Sources",
+  "place.stack.count": "{index} of {count} places at this point",
+  "place.stack.next": "Next place here",
   "polity.related.events": "Related events",
   "polity.related.places": "Places of these events",
   "polity.related.loading": "Loading the related events…",

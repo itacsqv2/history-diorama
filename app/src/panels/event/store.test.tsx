@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import { standin } from '../../data/standins';
 import type { Restored } from '../../data/restore';
-import { applyLink, createItemRunner, EMPTY_ITEM, retryFailed, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
+import { applyLink, createItemRunner, EMPTY_ITEM, shownStack, retryFailed, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
 
 /** #57: the event and place selection state the shell holds and the panel reads. */
 
@@ -376,5 +376,123 @@ describe('a place and Back (#58 PR 2)', () => {
     await flush();
     expect(h.now().back).toBeNull();
     expect(h.now().focusRow).toBeNull();
+  });
+});
+
+describe('places that share a point (#123)', () => {
+  const placeOf = (id: string) => ({ kind: 'place' as const, id, detail: { id, kind: 'place', record: { id, names: { en: id } }, relationships: [], relatedEvents: [] } as unknown as DetailShard });
+  const CHAPEL = placeOf('wd:Q429192');
+  const CATHEDRAL = placeOf('wd:Q5419362');
+  const ids = [CHAPEL.id, CATHEDRAL.id];
+
+  it('carries the stack from a click through the load to the selection, without focus', async () => {
+    const h = harness();
+    applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'pointer', { stack: { ids, index: 0 } });
+    expect(h.now().pending).toEqual({ id: CHAPEL.id, via: 'pointer', redirect: false, stack: { ids, index: 0 } });
+    h.calls[0]!.resolve(CHAPEL);
+    await flush();
+    expect(h.now().stack).toEqual({ ids, index: 0 });
+    expect(h.now().focusStack).toBe(false);
+    expect(h.now().focusRequest).toBe(0);
+  });
+
+  it('keeps no stack for a place alone at its point, or one a link or a row opened', async () => {
+    const h = harness();
+    applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'pointer', { stack: { ids: [CHAPEL.id], index: 0 } });
+    h.calls[0]!.resolve(CHAPEL);
+    await flush();
+    expect(h.now().stack).toBeNull();
+    applyLink(h.runner, h.dispatch, h.now(), CATHEDRAL.id, 'link');
+    h.calls[1]!.resolve(CATHEDRAL);
+    await flush();
+    expect(h.now().stack).toBeNull();
+  });
+
+  it('"Next place here" loads the next place with its stack, and asks focus for the button, not the title', async () => {
+    const h = harness();
+    applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'pointer', { stack: { ids, index: 0 } });
+    h.calls[0]!.resolve(CHAPEL);
+    await flush();
+    applyLink(h.runner, h.dispatch, h.now(), CATHEDRAL.id, 'panel', { stack: { ids, index: 1 }, focusStack: true });
+    h.calls[1]!.resolve(CATHEDRAL);
+    await flush();
+    expect(h.now().selected?.id).toBe(CATHEDRAL.id);
+    expect(h.now().stack).toEqual({ ids, index: 1 });
+    expect(h.now().focusStack).toBe(true);
+    expect(h.now().focusRequest).toBe(1);
+    // A click elsewhere then drops both.
+    applyLink(h.runner, h.dispatch, h.now(), 'wd:Q128910', 'pointer');
+    h.calls[2]!.resolve(event);
+    await flush();
+    expect(h.now().stack).toBeNull();
+    expect(h.now().focusStack).toBe(false);
+  });
+
+  it('keeps the stack through a failed load for Retry, and drops it from the failed state', async () => {
+    const h = harness();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    applyLink(h.runner, h.dispatch, h.now(), CATHEDRAL.id, 'pointer', { stack: { ids, index: 1 } });
+    h.calls[0]!.reject(new Error('HTTP 500'));
+    await flush();
+    expect(h.now().stack).toBeNull();
+    expect(h.now().failed?.stack).toEqual({ ids, index: 1 });
+    retryFailed(h.runner, h.now());
+    h.calls[1]!.resolve(CATHEDRAL);
+    await flush();
+    expect(h.now().stack).toEqual({ ids, index: 1 });
+    error.mockRestore();
+  });
+
+  it('gives a kept place the stack it was picked from again, and clears drop it', async () => {
+    const h = harness();
+    applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'link');
+    h.calls[0]!.resolve(CHAPEL);
+    await flush();
+    expect(h.now().stack).toBeNull();
+    applyLink(h.runner, h.dispatch, h.now(), CATHEDRAL.id, 'pointer', { stack: { ids, index: 1 } });
+    // A fast second click wraps back to the chapel while the cathedral loads: the chapel is kept.
+    expect(applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'pointer', { stack: { ids, index: 0 } })).toBe('keep');
+    expect(h.now().selected?.id).toBe(CHAPEL.id);
+    expect(h.now().stack).toEqual({ ids, index: 0 });
+    h.dispatch({ type: 'clear' });
+    expect(h.now().stack).toBeNull();
+  });
+});
+
+describe('the stack follows the drawn year (#123)', () => {
+  const ids = ['wd:Q429192', 'wd:Q5419362'];
+  /** The chapel from 1506 and the cathedral from 1501, as their squares have them. */
+  const spans: [number, number][] = [[1506, Infinity], [1501, Infinity]];
+
+  it('shows only the places drawn in the year, as [f, t), and drops a stack of fewer than 2', () => {
+    expect(shownStack({ ids, index: 1, spans }, 1510)).toEqual({ ids, index: 1, spans });
+    expect(shownStack({ ids, index: 1, spans }, 1506)).toEqual({ ids, index: 1, spans });
+    // 1503: only the cathedral is drawn, so the line goes; back in 1510 it returns.
+    expect(shownStack({ ids, index: 1, spans }, 1503)).toBeNull();
+    // The selected place itself hidden: no line, whatever else is drawn.
+    expect(shownStack({ ids: [...ids, 'wd:Q9'], index: 0, spans: [...spans, [1400, 2000]] }, 1503)).toBeNull();
+    // An end bound is exclusive, as placeFilter draws it.
+    expect(shownStack({ ids: [...ids, 'wd:Q9'], index: 1, spans: [[1400, 1510], [1501, Infinity], [1500, Infinity]] }, 1510)).toEqual({ ids: ['wd:Q5419362', 'wd:Q9'], index: 0, spans: [[1501, Infinity], [1500, Infinity]] });
+  });
+
+  it('reads BCE and fractional bounds as placeFilter does: f <= year < t (L4)', () => {
+    // Rome from -751.7 (753 BCE as an astronomical decimal year) with the Capitoline Museums from 1471.
+    const rome = { ids: ['wd:Q220', 'wd:Q333906'], index: 0, spans: [[-751.7185792349727, Infinity], [-800, Infinity]] as [number, number][] };
+    expect(shownStack(rome, -752)).toBeNull(); // -752 < -751.7: Rome is not drawn yet
+    expect(shownStack(rome, -751)).toEqual(rome);
+    // Cherbourg-Octeville from 2000.158 and Cherbourg-en-Cotentin from 2016, at one point on the full build.
+    const cherbourg = { ids: ['wd:Q160199', 'wd:Q21008210'], index: 0, spans: [[2000.1584699453551, Infinity], [1990, Infinity]] as [number, number][] };
+    expect(shownStack(cherbourg, 2000)).toBeNull(); // the floored year 2000 is before 2000.158
+    expect(shownStack(cherbourg, 2001)).toEqual(cherbourg);
+    // A BCE end bound is exclusive too.
+    expect(shownStack({ ids: ['wd:Q1', 'wd:Q2'], index: 0, spans: [[-3000, -500], [-3000, Infinity]] }, -500)).toBeNull();
+    expect(shownStack({ ids: ['wd:Q1', 'wd:Q2'], index: 0, spans: [[-3000, -500], [-3000, Infinity]] }, -501)).not.toBeNull();
+  });
+
+  it('keeps a stack without intervals or before the map reports a year, and never a stack of one', () => {
+    expect(shownStack({ ids, index: 0 }, 1503)).toEqual({ ids, index: 0 });
+    expect(shownStack({ ids, index: 0, spans }, null)).toEqual({ ids, index: 0, spans });
+    expect(shownStack({ ids: ['wd:Q1'], index: 0 }, null)).toBeNull();
+    expect(shownStack(null, 1500)).toBeNull();
   });
 });

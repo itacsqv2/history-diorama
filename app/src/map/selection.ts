@@ -622,9 +622,20 @@ function squaresIn(map: MapLibreMap, box: PixelBox): SquareHit[] {
     const id = f.properties.id;
     if (typeof id !== 'string' || f.geometry.type !== 'Point') continue;
     const { x, y } = map.project(f.geometry.coordinates as [number, number]);
-    squares.push({ id, x, y });
+    const square: SquareHit = { id, x, y };
+    if (typeof f.properties.f === 'number') square.f = f.properties.f;
+    if (typeof f.properties.t === 'number') square.t = f.properties.t;
+    squares.push(square);
   }
   return squares;
+}
+
+/**
+ * The item a click, a tap or Enter on a shared point moves on from (#123): the one loading, so two fast
+ * clicks still advance; else the one shown; else the one whose load failed, so the next click passes it.
+ */
+export function cycleFrom(s: ItemState): string | null {
+  return s.pending?.id ?? s.selected?.id ?? s.failed?.id ?? null;
 }
 
 /** True when the item store shows something Escape clears: a selection, a load, a failure or a note. */
@@ -715,17 +726,18 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     );
 
     const selectAt = (point: [number, number], via: Via, touch: boolean) => {
-      const hit = hitAt(point, touch, (box) => dotsIn(map, box), (box) => squaresIn(map, box));
+      const { items: it } = latest.current;
+      const hit = hitAt(point, touch, (box) => dotsIn(map, box), (box) => squaresIn(map, box), cycleFrom(it.state));
       if (hit.kind === 'event' || hit.kind === 'place') {
         const marker = hit.kind === 'event' ? hit.dot : hit.square;
         seq++; // a polity answer still on its way is dropped
-        const { items: it } = latest.current;
         // Already selected with nothing else loading: nothing to do. Picked again while another item
-        // loads: the store keeps it and drops that load.
+        // loads: the store keeps it and drops that load. A place sharing its point is never picked
+        // again here: the stack moves on to the next one (#123).
         if (it.state.selected?.id === marker.id && !it.state.pending) return;
         // The reveal waits for the detail: the panel opens only once it has loaded.
         camera.hold(map.unproject([marker.x, marker.y]));
-        it.link(marker.id, via);
+        it.link(marker.id, via, hit.kind === 'place' ? { stack: hit.stack } : {});
         return;
       }
       const shown = shownArchive(map);
