@@ -379,7 +379,7 @@ for (const lang of ['en', 'it'] as const) {
       expect(errors).toEqual([]);
     });
 
-    test(`step 3: Italy at zoom 5.6 shows the Duchy of Milan, the Republic of Venice and more events (AC-3, AC-5) (${lang})`, async ({ page }, info) => {
+    test(`step 3: Italy at zoom 5.6 shows the Duchy of Milan, the Republic of Venice and more events; the Duchy lists The Last Supper (AC-3, AC-5, #125) (${lang})`, async ({ page }, info) => {
       await page.goto(`/#lang=${lang}`);
       await mapIdle(page);
       await jump(page, EUROPE.center, EUROPE.zoom);
@@ -418,6 +418,13 @@ for (const lang of ['en', 'it'] as const) {
       await expect(page.getByTestId('timeline-date')).toHaveText('1500');
       await noEnglish(page, lang);
       await shot(page, info, `journey-3-milan-panel-1500-${lang}`);
+      // The Duchy's related events include The Last Supper, an event inside its borders at 1500 (#125).
+      await page.getByTestId('polity-events-toggle').click();
+      const supperRow = page.locator(`[data-testid="polity-event-row"][data-id="${SUPPER}"]`);
+      await expect(supperRow).toContainText(SUPPER_TITLE[lang], { timeout: 30_000 });
+      await expect(page.getByTestId('polity-events-spatial')).toHaveText(catalogues[lang]['polity.related.spatial']);
+      await noEnglish(page, lang);
+      await shot(page, info, `journey-3-milan-related-1500-${lang}`);
     });
 
     test(`step 3b: a name without an Italian label is marked EN in Italian, never shown silently (design 3.10) (${lang})`, async ({ page }, info) => {
