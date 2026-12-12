@@ -53,6 +53,15 @@ export function encodeLayers(layers: Layers): string | null {
   return entries.length ? entries.join(',') : null;
 }
 
+/**
+ * Whether the attribution credits the modern reference (ODbL): while the view shows it and the reader has
+ * it on or the map still draws it. The credit appears with the request, before the first frame that draws
+ * the reference, and leaves only once the map has drawn a frame without it (#62 review L1).
+ */
+export function referenceCredited(requested: Layers, drawn: Layers, shown: boolean): boolean {
+  return shown && (requested.reference || drawn.reference);
+}
+
 export function sameLayers(a: Layers, b: Layers): boolean {
   return LAYER_IDS.every((id) => a[id] === b[id]);
 }

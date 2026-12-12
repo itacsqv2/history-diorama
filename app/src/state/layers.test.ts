@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashValue, hashWith } from './hash';
-import { DEFAULT_LAYERS, encodeLayers, LAYER_IDS, layersEdit, parseLayers, type Layers } from './layers';
+import { DEFAULT_LAYERS, encodeLayers, LAYER_IDS, layersEdit, parseLayers, referenceCredited, type Layers } from './layers';
 
 /** #62: the `l` key round trip (AC-12, layers part). Only layers that differ from the default are stored. */
 const off = (...ids: (typeof LAYER_IDS)[number][]): Layers => ({ ...DEFAULT_LAYERS, ...Object.fromEntries(ids.map((id) => [id, false])) });
@@ -50,6 +50,20 @@ describe('layers in the hash (#62, design 3.8)', () => {
     expect(layersEdit('#t=1500&l=-events', '#t=1500&l=-borders')).toEqual({ layers: off('borders'), remove: false });
     expect(layersEdit('#t=1500&l=-events', '#t=1500')).toEqual({ layers: DEFAULT_LAYERS, remove: false });
     expect(layersEdit('#t=1500', '#t=1500&l=nope!')).toEqual({ layers: DEFAULT_LAYERS, remove: true });
+  });
+
+  it('credits the reference from the request on and until the map has drawn without it (review L1)', () => {
+    const on = DEFAULT_LAYERS;
+    const offRef = off('reference');
+    // Turning on: requested on, the map has not drawn it yet. The credit is already there.
+    expect(referenceCredited(on, offRef, true)).toBe(true);
+    // Turning off: requested off, the map still draws it. The credit stays.
+    expect(referenceCredited(offRef, on, true)).toBe(true);
+    // Settled either way.
+    expect(referenceCredited(on, on, true)).toBe(true);
+    expect(referenceCredited(offRef, offRef, true)).toBe(false);
+    // Out of the reference's view nothing is credited.
+    for (const [r, d] of [[on, on], [on, offRef], [offRef, on], [offRef, offRef]]) expect(referenceCredited(r, d, false)).toBe(false);
   });
 
   it('a toggle writes only `l`: the date, window, centre, zoom and the other keys keep their exact text (INV-1)', () => {
