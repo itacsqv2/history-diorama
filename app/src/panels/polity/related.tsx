@@ -6,10 +6,10 @@ import { lookupAnswer, type LookupOptions } from '../../data/lookup';
 import type { LookupAnswer, LookupItem, LookupOut, LookupWithin } from '../../data/protocol';
 import { useI18n } from '../../i18n/I18n';
 import { limited, useNames, type Named } from '../event/names';
-import { uniqueRelated } from '../event/related';
 import { useItemStore } from '../event/store';
 import { usePolityStore, type Reopen } from './store';
-import { historyNeedle, sortHistory } from '../place/history';
+import { historyNeedle } from '../place/history';
+import { relatedItems, relatedOrder } from './items';
 import { EventRows } from '../place/rows';
 import { SourceText } from '../SourceText';
 import { formatYears } from './format';
@@ -18,7 +18,10 @@ import { formatYears } from './format';
  * A polity's related events and the places of those events (#58 PR 3, PRD-GEO-05), under its facts.
  *
  * - Two disclosures, closed at first. Nothing loads until the reader opens one: then the entity's own
- *   detail shard, and one worker `lookup` over its `relatedEvents`, which both lists share.
+ *   detail shard, and one worker `lookup`, which both lists share. It asks for the `relatedEvents`, the
+ *   events the data links to the polity, then for the `spatialEvents` whose years overlap the row's (#125),
+ *   events inside its borders then. The list shows the linked events first, then the spatial ones, each
+ *   part oldest first; a note under the heading says so whenever a spatial event is listed.
  * - The lookup holds only the selected row's years (Q3 of 12-12): at most `RELATED_CHUNKS` chunks and
  *   `RELATED_ROWS` rows, nearest the map's date when the list opens. Two notes follow, each only above
  *   0: "N more in this period" (past a cap) and "N in other periods". They are notes, not "Load more"
@@ -74,10 +77,10 @@ const APP_DEPS: RelatedDeps = { getDetail: (id, options) => details.getDetail(id
 export async function loadRelated(e: string, within: LookupWithin, lang: Lang, deps: RelatedDeps, options: { reload?: boolean; signal?: AbortSignal } = {}): Promise<Related> {
   const detail = await deps.getDetail(e, { reload: options.reload === true });
   if (!detail || detail.kind !== 'entity') return { kind: 'missing' };
-  const items = uniqueRelated(detail.relatedEvents);
+  const items = relatedItems(detail, within);
   if (items.length === 0) return { kind: 'found', events: [], more: 0, elsewhere: 0 };
   const answer = await deps.lookup(items, lang, { reload: options.reload === true, signal: options.signal, within });
-  return { kind: 'found', events: sortHistory(answer.events), more: answer.more, elsewhere: answer.elsewhere ?? 0 };
+  return { kind: 'found', events: relatedOrder(answer.events), more: answer.more, elsewhere: answer.elsewhere ?? 0 };
 }
 
 /**
@@ -246,7 +249,10 @@ export function Status({ related, retry, testId, children }: { related: RelatedS
 
 /**
  * The rows, or "no related events" for these years, then "N more in this period" and "N in other periods",
- * each only above 0. Apart from its lookup, for tests. `wantRef` is the row Back returns to.
+ * each only above 0. Above the rows, a note that the list includes events inside the polity's borders,
+ * only when a spatial row is listed (#125). When linked rows come first, the spatial rows follow in a list
+ * of their own under the sub-heading "Located inside these borders", so the boundary is seen and heard.
+ * Apart from its lookup, for tests. `wantRef` is the row Back returns to.
  */
 export function EventsFound({ found, years, onOpen, wantRef }: { found: Found; years: Years; onOpen: (id: string) => void; wantRef?: RefObject<string | null> }) {
   const { lang, t } = useI18n();
@@ -254,10 +260,20 @@ export function EventsFound({ found, years, onOpen, wantRef }: { found: Found; y
   useEffect(() => {
     if (wantRef) focusWanted(wantRef, box.current, 'polity-event-row');
   }, [found, wantRef]);
+  const linked = found.events.filter((e) => !e.spatial);
+  const spatial = found.events.filter((e) => e.spatial);
+  const rows = (events: readonly LookupOut[]) => <EventRows events={events} onOpen={onOpen} testId="polity-event-row" whenTestId="polity-event-when" />;
   return (
     <div ref={box}>
+      {spatial.length > 0 && <p className="event-note" data-testid="polity-events-spatial">{t('polity.related.spatial')}</p>}
       {found.events.length > 0 ? (
-        <EventRows events={found.events} onOpen={onOpen} testId="polity-event-row" whenTestId="polity-event-when" />
+        <>
+          {linked.length > 0 && rows(linked)}
+          {linked.length > 0 && spatial.length > 0 && (
+            <h5 className="event-sources-heading" data-testid="polity-events-spatial-heading">{t('polity.related.spatial.heading')}</h5>
+          )}
+          {spatial.length > 0 && rows(spatial)}
+        </>
       ) : (
         <p data-testid="polity-events-empty">{t('polity.related.empty', { years: formatYears(years, lang, t) })}</p>
       )}

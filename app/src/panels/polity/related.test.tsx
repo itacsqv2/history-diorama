@@ -21,6 +21,7 @@ import {
   withinYears,
   type RelatedDeps,
 } from './related';
+import { relatedItems, relatedOrder } from './items';
 
 /**
  * #58 PR 3: a polity's related events and places. The records are those of the fixture build: the
@@ -228,12 +229,12 @@ describe('related lists (#58 PR 3): the caps, "N more in this period" and "N in 
     expect([kept.inPeriod, kept.elsewhere]).toEqual([1, 1]);
   });
 
-  it('Wallachia at 1500 reads "7 more in this period" and "72 in other periods", in English and Italian', () => {
-    const found = { kind: 'found' as const, events: [URECHESTI], more: 7, elsewhere: 72 };
+  it('Wallachia at 1500 reads "9 more in this period" and "72 in other periods", in English and Italian', () => {
+    const found = { kind: 'found' as const, events: [URECHESTI], more: 9, elsewhere: 72 };
     const en = markup('en', <EventsFound found={found} years={{ start: 1422, last: 1528 }} onOpen={() => {}} />);
-    expect(en).toContain('data-testid="polity-events-more">7 more in this period</p><p class="event-note" data-testid="polity-events-elsewhere">72 in other periods</p>');
+    expect(en).toContain('data-testid="polity-events-more">9 more in this period</p><p class="event-note" data-testid="polity-events-elsewhere">72 in other periods</p>');
     const it = markup('it', <EventsFound found={found} years={{ start: 1422, last: 1528 }} onOpen={() => {}} />);
-    expect(it).toContain('data-testid="polity-events-more">7 altri in questo periodo</p><p class="event-note" data-testid="polity-events-elsewhere">72 in altri periodi</p>');
+    expect(it).toContain('data-testid="polity-events-more">9 altri in questo periodo</p><p class="event-note" data-testid="polity-events-elsewhere">72 in altri periodi</p>');
     const one = markup('it', <EventsFound found={{ ...found, more: 1, elsewhere: 1 }} years={{ start: 1422, last: 1528 }} onOpen={() => {}} />);
     expect(one).toContain('>1 altro in questo periodo</p>');
     expect(one).toContain('>1 in altri periodi</p>');
@@ -400,5 +401,108 @@ describe('related lists (#58 PR 3): missing detail, failure and empty states', (
       '<p data-testid="polity-events-empty">No related events in the data for 1497 – 1501.</p><p class="event-note" data-testid="polity-events-elsewhere">3 in other periods</p>',
     );
     expect(markup('it', <EventsFound found={found} years={MILAN_ROW} onOpen={() => {}} />)).toContain('Nessun evento collegato nei dati per 1497 – 1501.');
+  });
+});
+
+/** #125: Milan's detail as the fixture build writes it, with The Last Supper and Santa Maria's inception by space and time. */
+const LAST_SUPPER = { id: 'wd:Q128910', chunks: ['1050-1500'], years: [{ start: 1497, end: 1500 }] };
+const SMG = { id: 'wd:Q244952#P571', chunks: ['long-1000-1500', 'long-1500-1800'], years: [{ start: 1402, end: 1450 }, { start: 1453, end: 1501 }] };
+const MILAN_SPATIAL = {
+  ...MILAN,
+  spatialEvents: [
+    { id: 'wd:Q1355145', chunks: ['1050-1500'], years: [{ start: 1497, end: 1498 }] }, // also linked: listed once, as linked
+    LAST_SUPPER,
+    { id: 'wd:Q2', chunks: ['1050-1500'], years: [{ start: 1450, end: 1497 }] }, // ends where the row starts
+    SMG,
+  ],
+} as unknown as Extract<DetailShard, { kind: 'entity' }>;
+
+const spatialRow = (r: LookupOut): LookupOut => ({ ...r, spatial: true });
+const SUPPER_ROW = spatialRow(row('wd:Q128910', 'The Last Supper', 1490, 1500, 'wd:Q244952'));
+const SMG_ROW = spatialRow(row('wd:Q244952#P571', 'Santa Maria delle Grazie', 1401, 1501, 'wd:Q244952'));
+
+describe('related lists (#125): events inside the borders, after the linked ones', () => {
+  it("asks for the linked events, then the spatial ones whose years overlap the row's, each once", () => {
+    expect(relatedItems(MILAN_SPATIAL, { start: 1497, end: 1502 })).toEqual([
+      ...MILAN.relatedEvents,
+      { id: LAST_SUPPER.id, chunks: LAST_SUPPER.chunks, spatial: true },
+      { id: SMG.id, chunks: SMG.chunks, spatial: true },
+    ]);
+    // Between Santa Maria's two ranges: only the linked events.
+    expect(relatedItems(MILAN_SPATIAL, { start: 1450, end: 1453 })).toEqual([...MILAN.relatedEvents, { id: 'wd:Q2', chunks: ['1050-1500'], spatial: true }]);
+    // A detail without the field, as an older build or a polity without a match has it.
+    expect(relatedItems(MILAN as Extract<DetailShard, { kind: 'entity' }>, { start: 1497, end: 1502 })).toEqual(MILAN.relatedEvents);
+  });
+
+  it('loads one lookup with both kinds and lists the linked rows first, then the spatial ones, each oldest first', async () => {
+    const d = deps(MILAN_SPATIAL, { events: [SUPPER_ROW, PLOIESTI, SMG_ROW, URECHESTI], more: 0, elsewhere: 3 });
+    const found = await loadRelated(MILAN.id, withinYears(MILAN_ROW, 1500), 'en', d.deps);
+    expect(found).toEqual({ kind: 'found', events: [URECHESTI, PLOIESTI, SMG_ROW, SUPPER_ROW], more: 0, elsewhere: 3 });
+    expect(d.lookup).toHaveBeenCalledTimes(1);
+    expect(d.lookup.mock.calls[0][0].filter((i) => i.spatial).map((i) => i.id)).toEqual([LAST_SUPPER.id, SMG.id]);
+    expect(relatedOrder([SMG_ROW, COGNAC])).toEqual([COGNAC, SMG_ROW]);
+  });
+
+  it('shows the note under the heading only when a spatial row is listed, in English and Italian', () => {
+    const years = MILAN_ROW;
+    for (const lang of ['en', 'it'] as const) {
+      const text = catalogues[lang]['polity.related.spatial'].replaceAll("'", '&#x27;'); // as React escapes it
+      const note = `<p class="event-note" data-testid="polity-events-spatial">${text}</p>`;
+      const html = markup(lang, <EventsFound found={{ kind: 'found', events: [URECHESTI, SUPPER_ROW], more: 0, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+      expect(html.startsWith(`<div>${note}<ul`)).toBe(true);
+      const linked = markup(lang, <EventsFound found={{ kind: 'found', events: [URECHESTI], more: 0, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+      expect(linked).not.toContain('polity-events-spatial');
+      const none = markup(lang, <EventsFound found={{ kind: 'found', events: [], more: 2, elsewhere: 3 }} years={years} onOpen={() => {}} />);
+      expect(none).not.toContain('polity-events-spatial');
+    }
+    expect(catalogues.en['polity.related.spatial']).toBe("Includes events located inside this polity's borders in these years.");
+    expect(catalogues.it['polity.related.spatial']).toBe('Include eventi situati entro i confini di questa entità politica in questi anni.');
+  });
+
+  it('puts spatial rows after linked ones in a list of their own, under a sub-heading, in English and Italian', () => {
+    const years = MILAN_ROW;
+    const lists = (html: string) => html.match(/<ul class="event-related-list">.*?<\/ul>/g)?.map((ul) => [...ul.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1])) ?? [];
+    for (const lang of ['en', 'it'] as const) {
+      const heading = `<h5 class="event-sources-heading" data-testid="polity-events-spatial-heading">${catalogues[lang]['polity.related.spatial.heading']}</h5>`;
+      // Mixed: the note, the linked list, the sub-heading, then the spatial list.
+      const mixed = markup(lang, <EventsFound found={{ kind: 'found', events: [URECHESTI, PLOIESTI, SMG_ROW, SUPPER_ROW], more: 0, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+      expect(lists(mixed)).toEqual([[URECHESTI.id, PLOIESTI.id], [SMG_ROW.id, SUPPER_ROW.id]]);
+      expect(mixed).toContain(`</ul>${heading}<ul`);
+      expect(mixed).toContain('polity-events-spatial"');
+      // All linked: one list, no note, no sub-heading.
+      const linked = markup(lang, <EventsFound found={{ kind: 'found', events: [URECHESTI, PLOIESTI], more: 0, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+      expect(lists(linked)).toEqual([[URECHESTI.id, PLOIESTI.id]]);
+      expect(linked).not.toMatch(/polity-events-spatial/);
+      // All spatial: the note stays, one list, no sub-heading.
+      const spatial = markup(lang, <EventsFound found={{ kind: 'found', events: [SMG_ROW, SUPPER_ROW], more: 0, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+      expect(lists(spatial)).toEqual([[SMG_ROW.id, SUPPER_ROW.id]]);
+      expect(spatial).toContain('data-testid="polity-events-spatial"');
+      expect(spatial).not.toContain('polity-events-spatial-heading');
+    }
+    expect(catalogues.en['polity.related.spatial.heading']).toBe('Located inside these borders');
+    expect(catalogues.it['polity.related.spatial.heading']).toBe('Avvenuti entro questi confini');
+  });
+
+  it('keeps the #124 caps: 4 chunks, the linked chunks first; 50 rows, the linked rows first', () => {
+    // Five spatial items in the chunks nearest 1945, one linked item in the farthest chunk the row overlaps.
+    const near = ['1938-1971', 'long-1800-2025', '1901-1938', '1971-2006', '1855-1901'];
+    const items: LookupItem[] = [
+      ...near.map((k, i) => ({ id: `wd:Q${i + 1}`, chunks: [k], spatial: true as const })),
+      { id: 'wd:Q99', chunks: ['1790-1800'] },
+    ];
+    const page = withinPage(items, Q30_CHUNKS, { start: 1776, end: 2025, near: 1945, chunks: 4, rows: 50 });
+    expect(page.items.map((i) => i.id)).toEqual(['wd:Q1', 'wd:Q2', 'wd:Q3', 'wd:Q99']);
+    expect(page.items.find((i) => i.id === 'wd:Q99')).toEqual({ id: 'wd:Q99', chunks: ['1790-1800'] });
+    expect(page.items.filter((i) => i.spatial)).toHaveLength(3);
+    expect([page.inPeriod, page.elsewhere]).toEqual([2, 0]);
+
+    // 60 spatial events nearer the date than 5 linked ones: the 5 linked rows are kept, then 45 spatial.
+    const spatial = Array.from({ length: 60 }, (_, i) => ({ id: `wd:Q${100 + i}`, interval: { start: 1800 + i, end: 1801 + i } }));
+    const linked = Array.from({ length: 5 }, (_, i) => ({ id: `wd:Q${10 + i}`, interval: { start: 1890 + i, end: 1891 + i } }));
+    const kept = nearestInYears([...spatial, ...linked] as unknown as HistoricalEvent[], { start: 1790, end: 1900, near: 1800, chunks: 4, rows: RELATED_ROWS }, new Set(spatial.map((e) => e.id)));
+    expect(kept.events).toHaveLength(50);
+    expect(kept.events.slice(0, 5).map((e) => e.id)).toEqual(linked.map((e) => e.id));
+    expect(kept.events.slice(5).map((e) => e.id)).toEqual(spatial.slice(0, 45).map((e) => e.id));
+    expect([kept.inPeriod, kept.elsewhere]).toEqual([15, 0]);
   });
 });

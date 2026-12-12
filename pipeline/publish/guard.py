@@ -8,7 +8,9 @@
   `era` is an era of `polities/index.json`; chunks of one kind do not overlap; every listed chunk exists
   with `count` records and no chunk file is unlisted; histogram buckets are contiguous.
 - **Detail shards** (design 3.5). All 256 shards exist and pass the validator; each detail sits in its
-  `shard_key` shard; `relatedEvents` never repeats an ID and cites only listed chunks.
+  `shard_key` shard; `relatedEvents` never repeats an ID and cites only listed chunks. An entity's
+  `spatialEvents` (#125) also cite only listed chunks, never repeat an ID or one of `relatedEvents`, are in
+  ID order, name only events a chunk holds, and give each sorted, disjoint `years` inside its event's interval.
 - **Places archive** (decision B4). `places.pmtiles` exists, has tiles at zoom 11 only and one layer,
   `places`, of points whose properties pass the tile validator, and holds every published place.
 - **B6 allowlist.** Every person record and every `personIds` entry is in the stage's `people.json`, and
@@ -28,8 +30,9 @@ from pmtiles.reader import MmapSource, Reader, all_tiles
 from pmtiles.tile import Compression
 
 from pipeline.events import labels
+from pipeline.events.records import id_key
 from pipeline.events.stage import QID_TEXT
-from pipeline.schema import shard_key, validate_document, validate_place_tile_properties
+from pipeline.schema import interval_end, shard_key, validate_document, validate_place_tile_properties
 
 from . import places, shards
 from .chunks import DENSITY_PATH, INDEX_PATH
@@ -116,13 +119,15 @@ def check_events(folder: Path) -> None:
 def check_details(folder: Path) -> None:
     """The detail-shard checks the schemas cannot make (design 3.5): all 256 shards exist and no other file;
     each passes the validator and the label cut; each detail sits in the shard `shard_key(id)` names; a
-    detail's `relatedEvents` never repeats an ID and cites only chunk keys of `events/index.json`."""
+    detail's `relatedEvents` never repeats an ID and cites only chunk keys of `events/index.json`; and an
+    entity's `spatialEvents` pass `spatial_problem` (#125)."""
     expected = {shards.path_of(k) for k in shards.SHARD_KEYS}
     found = {p.relative_to(folder).as_posix() for p in (folder / shards.FOLDER).glob("*") if p.is_file()}
     if found != expected:
         raise GuardError(f"{shards.FOLDER}/ lacks {len(expected - found)} of the 256 shards and holds "
                          f"{len(found - expected)} other files: {sorted((expected - found) | (found - expected))[:3]}")
     keys = {r["key"] for r in read_json(folder, INDEX_PATH)["records"]}
+    intervals: dict[str, dict] = {}  # read once, at the first spatialEvents
     for key in shards.SHARD_KEYS:  # counts and file names only, never an ID (decision B6)
         name = shards.path_of(key)
         doc = read_json(folder, name)
@@ -139,6 +144,41 @@ def check_details(folder: Path) -> None:
         if unlisted:
             raise GuardError(f"{name}: {unlisted} details cite a chunk that {INDEX_PATH} does not list")
         check_labels([d["record"] for d in doc["records"]], name)
+        spatial = [d for d in doc["records"] if "spatialEvents" in d]
+        if spatial:
+            intervals = intervals or event_intervals(folder)
+            problem = next((p for d in spatial if (p := spatial_problem(d, keys, intervals))), None)
+            if problem:
+                raise GuardError(f"{name}: spatialEvents {problem}")
+
+
+def event_intervals(folder: Path) -> dict[str, dict]:
+    """`{event ID: interval}` of every event in the chunks `events/index.json` lists."""
+    return {r["id"]: r["interval"] for c in read_json(folder, INDEX_PATH)["records"]
+            for r in read_json(folder, c["path"])["records"]}
+
+
+def spatial_problem(detail: dict, keys: set[str], intervals: dict[str, dict]) -> str | None:
+    """What is wrong with one detail's `spatialEvents` (#125), or None. Never names an ID (decision B6)."""
+    entries = detail["spatialEvents"]
+    ids = [s["id"] for s in entries]
+    if len(set(ids)) != len(ids):
+        return "repeat an ID"
+    if ids != sorted(ids, key=id_key):
+        return "are not in ID order"
+    if set(ids) & {r["id"] for r in detail["relatedEvents"]}:
+        return "repeat an ID of relatedEvents"
+    if any(c not in keys for s in entries for c in s["chunks"]):
+        return f"cite a chunk that {INDEX_PATH} does not list"
+    if any(i not in intervals for i in ids):
+        return "name an event no chunk holds"
+    for s in entries:
+        years, interval = s["years"], intervals[s["id"]]
+        if any(not y["start"] < y["end"] for y in years) or any(b["start"] <= a["end"] for a, b in zip(years, years[1:])):
+            return "hold years that are empty, unsorted or not merged"
+        if years[0]["start"] < interval["start"] or years[-1]["end"] > interval_end(interval):
+            return "hold years outside their event's interval"
+    return None
 
 
 # --- Places archive -------------------------------------------------------------------------------

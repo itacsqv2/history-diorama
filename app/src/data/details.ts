@@ -26,6 +26,18 @@ const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((s) => ty
 const readableRelated = (v: unknown): boolean =>
   Array.isArray(v) && v.every((r) => isObject(r) && typeof r.id === 'string' && isStrings(r.chunks) && (r.chunks as unknown[]).length > 0);
 
+/**
+ * `spatialEvents` as the polity panel reads it (#125): absent, or each entry an ID, at least one chunk key and
+ * at least one `years` range of two finite numbers.
+ */
+const readableSpatial = (v: unknown): boolean =>
+  v === undefined ||
+  (readableRelated(v) &&
+    (v as unknown[]).every((r) => {
+      const years = (r as Record<string, unknown>).years;
+      return Array.isArray(years) && years.length > 0 && years.every((y) => isObject(y) && isNumber(y.start) && isNumber(y.end));
+    }));
+
 /** A point with two finite coordinates, or another geometry with a string `type` (an `Area`). */
 function readableGeometry(g: unknown): boolean {
   if (!isObject(g) || typeof g.type !== 'string') return false;
@@ -64,7 +76,7 @@ export function checkShard(doc: unknown, key: string): DetailShard[] {
     const ok =
       isObject(d) && typeof d.id === 'string' && DETAIL_KINDS.includes(d.kind as DetailShard['kind']) &&
       isObject(d.record) && d.record.id === d.id &&
-      Array.isArray(d.relationships) && readableRelated(d.relatedEvents) &&
+      Array.isArray(d.relationships) && readableRelated(d.relatedEvents) && readableSpatial(d.spatialEvents) &&
       (d.kind !== 'event' || readableEvent(d.record)) &&
       (d.kind !== 'place' || readablePlace(d.record));
     if (!ok) throw new DetailFormatError(`details/${key}.json: record ${i} does not have the shape the panel reads`);
