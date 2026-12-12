@@ -117,7 +117,7 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
 ## Notes on the environment
 
 - Headless Chromium renders WebGL through SwiftShader (software), so frame-time numbers from the `desktop` and `mobile` projects are a pessimistic floor. The `desktop-gpu` project uses ANGLE/D3D11 with the real GPU and is the one budgets are enforced on.
-- `verify` runs on committed fixtures: a small real subset of the locked data snapshot covering the primary journey. It needs no network and no `npm run data` (design 3.5). A full `npm run data` build on the current snapshot runs before each milestone closes.
+- `verify` runs on committed fixtures: a small real subset of the locked data snapshot covering the primary journey. It needs no network and no `npm run data` (design 3.5). A full `npm run data` build on the current snapshot runs before each milestone closes. On that build, run the journey on desktop and mobile with `npm run e2e -- app/e2e/journey.spec.ts --project=desktop --project=mobile`, and record the critical data of the 1500 world view with `npm run e2e -- app/e2e/journey.spec.ts --project=desktop-gpu -g "first map and critical data"`. The journey reads the build's own events and places and routes in only the synthetic reference archive. Run `npm run data:fixtures` afterwards to bring back the fixture build the other steps expect.
 - Budgets are compared only on the reference machine (see "Performance budgets").
 
 ## Performance budgets
