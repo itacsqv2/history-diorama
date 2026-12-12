@@ -1,5 +1,5 @@
 /** Test fixtures for the engine. Not exported from the package. */
-import type { HistoricalEvent } from '@diorama/schema';
+import { DOMAINS, REGIONS, type HistoricalEvent } from '@diorama/schema';
 
 export interface PointSpec {
   id: string;
@@ -11,10 +11,16 @@ export interface PointSpec {
   precisionYears?: number;
   score?: number;
   minZoom?: number;
+  /** Defaults to `politics`. */
+  domain?: HistoricalEvent['domain'];
+  /** Defaults to `europe`. */
+  region?: HistoricalEvent['region'];
 }
 
 /** A valid `HistoricalEvent` with a point geometry. Only the fields the engine reads vary. */
-export function point({ id, lon, lat, start, end, precisionYears = 1, score = 0.5, minZoom = 0 }: PointSpec): HistoricalEvent {
+export function point({
+  id, lon, lat, start, end, precisionYears = 1, score = 0.5, minZoom = 0, domain = 'politics', region = 'europe',
+}: PointSpec): HistoricalEvent {
   const interval = end === null ? { start } : { start, end: end ?? start + 1 };
   return {
     id: id.includes(':') ? id : `test:${id}`,
@@ -24,8 +30,8 @@ export function point({ id, lon, lat, start, end, precisionYears = 1, score = 0.
     geometry: { type: 'Point', coordinates: [lon, lat] },
     entityIds: [],
     personIds: [],
-    domain: 'politics',
-    region: 'europe',
+    domain,
+    region,
     relevance: { score, signals: { 'language-breadth': score } },
     minZoom,
     relatedIds: [],
@@ -77,4 +83,18 @@ export function seededEvents(count: number, seed = 54): HistoricalEvent[] {
     );
   }
   return out;
+}
+
+/**
+ * `seededEvents`, each with a domain and a region drawn from the same seed, for the world-view balance
+ * (#126). `seededEvents` itself stays all `europe` and `politics`, so the fingerprint and the bench stay
+ * comparable with earlier runs.
+ */
+export function mixedEvents(count: number, seed = 126): HistoricalEvent[] {
+  const rand = seeded(seed);
+  return seededEvents(count, seed).map((e) => ({
+    ...e,
+    domain: DOMAINS[Math.floor(rand() * DOMAINS.length)],
+    region: REGIONS[Math.floor(rand() * REGIONS.length)],
+  }));
 }
