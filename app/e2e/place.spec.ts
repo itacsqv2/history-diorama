@@ -789,10 +789,31 @@ for (const lang of ['en', 'it'] as const) {
     await expect(next).toHaveAttribute('data-id', CATHEDRAL);
     await page.keyboard.press('Tab');
     await expect(next).toBeFocused();
+    // Through the load, focus stays on the button on every frame: the stack does not move before the
+    // detail loads, and the line never leaves, so focus never goes to the title or the page.
+    await page.evaluate(() => {
+      const w = window as unknown as { __offNext: number; __frames: number; __sampling: boolean };
+      w.__offNext = 0;
+      w.__frames = 0;
+      w.__sampling = true;
+      const tick = () => {
+        w.__frames++;
+        if (document.activeElement?.getAttribute('data-testid') !== 'place-stack-next') w.__offNext++;
+        if (w.__sampling) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
     await page.keyboard.press('Enter');
     await expectPlace(page, CATHEDRAL, lang);
     await expect(page.getByTestId('place-stack-count')).toHaveText(line(2));
     await expect(next).toBeFocused(); // focus stays on the button, so Enter again moves on
+    const sampled = await page.evaluate(() => {
+      const w = window as unknown as { __offNext: number; __frames: number; __sampling: boolean };
+      w.__sampling = false;
+      return { off: w.__offNext, frames: w.__frames };
+    });
+    expect(sampled.frames).toBeGreaterThan(0);
+    expect(sampled.off).toBe(0);
     await expect(next).toHaveAttribute('data-id', CHAPEL);
     await mapIdle(page);
     await shot(page, info, `place-123-next-${lang}`);
