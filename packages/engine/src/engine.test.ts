@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoricalEvent } from '@diorama/schema';
 import { validateDocument } from '@diorama/schema/validate';
-import { SpatiotemporalEngine, MIN_MARKERS, byRank, dedupe, focusWindow, type Cap, type ViewQuery } from './engine';
+import { SpatiotemporalEngine, MAX_MARKERS, MIN_MARKERS, byRank, dedupe, focusWindow, type Cap, type ViewQuery } from './engine';
 import { BENCH_QUERY, point, seeded, seededEvents } from './fixtures';
 import { cellOf, cellsAcross, mercatorY, splitBbox, type Bbox } from './view';
 
@@ -10,6 +10,9 @@ const ITALY: Bbox = [6, 36, 19, 47.5];
 const MILAN = { lon: 9.19, lat: 45.46 };
 
 const ids = (r: { markers: readonly { event: HistoricalEvent }[] }) => r.markers.map((m) => m.event.id);
+
+/** The longitude and latitude of a fixture event, which always has a point geometry. */
+const coords = (e: HistoricalEvent) => (e.geometry.type === 'Point' ? (e.geometry.coordinates as [number, number]) : [NaN, NaN]);
 
 describe('fixtures', () => {
   it('are valid HistoricalEvent records', () => {
@@ -161,15 +164,28 @@ describe('progressive disclosure (AC-5)', () => {
     expect(r.markers.every((m) => m.event.minZoom <= 2)).toBe(true);
   });
 
-  it('shows city-level items only at city zoom, and more markers there than at world zoom', () => {
+  it('shows city-level items only at city zoom, and more markers in Milan there than at world zoom', () => {
     // About one 1280 by 800 px screen at each zoom.
     const lombardy = at([8.75, 45.2, 9.63, 45.72], 10);
-    const street = at([9.05, 45.4, 9.25, 45.56], 12);
+    const streetBox: Bbox = [9.05, 45.4, 9.25, 45.56];
+    const street = at(streetBox, 12);
     // Enough region-level events are disclosed, so no city-level item is needed to fill.
     expect(lombardy.markers.length).toBeGreaterThanOrEqual(MIN_MARKERS);
     expect(ids(lombardy).filter((id) => id.includes('milan-site'))).toHaveLength(0);
-    expect(ids(street).filter((id) => id.includes('milan-site'))).toHaveLength(20);
-    expect(street.markers.length).toBeGreaterThan(at(WORLD, 2).markers.length);
+    // The street view holds 23 events in 23 cells: the limit keeps 14 markers, city items among them,
+    // and the other 9 events fold into their halos (#115).
+    const inStreet = [...world, ...region, ...city].filter((e) => {
+      const [lon, lat] = coords(e);
+      return lon >= streetBox[0] && lon <= streetBox[2] && lat >= streetBox[1] && lat <= streetBox[3];
+    });
+    expect(inStreet).toHaveLength(23);
+    expect(street.markers).toHaveLength(MAX_MARKERS);
+    expect(street.markers.reduce((n, m) => n + 1 + m.hidden, 0)).toBe(inStreet.length);
+    expect(ids(street).filter((id) => id.includes('milan-site')).length).toBeGreaterThan(0);
+    // Compared inside the Milan box, as the e2e test does: the world view holds one marker there.
+    const inMilan = (r: { markers: readonly { lon: number; lat: number }[] }) =>
+      r.markers.filter((m) => m.lon >= 9.05 && m.lon <= 9.25 && m.lat >= 45.4 && m.lat <= 45.56).length;
+    expect(inMilan(street)).toBeGreaterThan(inMilan(at(WORLD, 2)));
   });
 
   it('never decreases the marker count while zooming in on the same area', () => {
@@ -247,6 +263,115 @@ describe('density limit (PRD-EVT-04)', () => {
     const disclosed = events.filter((e) => e.minZoom <= 6).length;
     expect(r.markers.length).toBeGreaterThanOrEqual(MIN_MARKERS);
     expect(r.markers.reduce((n, m) => n + 1 + m.hidden, 0)).toBe(disclosed);
+  });
+});
+
+describe('upper limit of 14 markers (AC-5, #115)', () => {
+  const total = (r: { markers: readonly { hidden: number }[] }) => r.markers.reduce((n, m) => n + 1 + m.hidden, 0);
+  /** 20 places in 20 different cells at zoom 4: the 14 world places and 6 more. */
+  const PLACES: [number, number][] = [
+    ...WORLD_PLACES.map(([, lon, lat]): [number, number] => [lon, lat]),
+    [-58.38, -34.6], [-43.2, -22.9], [18.42, -33.92], [-122.42, 37.77], [100.5, 13.75], [174.78, -41.29],
+  ];
+
+  it('never sets the limit below the fill, so the fill to 12 cannot exceed it', () => {
+    expect(MAX_MARKERS).toBe(14);
+    expect(MAX_MARKERS).toBeGreaterThanOrEqual(MIN_MARKERS);
+  });
+
+  it('keeps the 14 best-ranked of 20 events in 20 cells, and the other 6 fold into halos', () => {
+    const events = PLACES.map(([lon, lat], i) => point({ id: `p${i}`, lon, lat, start: 1500, score: ((i * 7) % 20) / 20 + 0.01 }));
+    const engine = new SpatiotemporalEngine([...events].reverse());
+    // Without the limit every event has its own cell.
+    const cells = new Set(events.map((e) => {
+      const [lon, lat] = coords(e);
+      return cellOf(lon, mercatorY(lat), cellsAcross(4));
+    }));
+    expect(cells.size).toBe(20);
+    const r = engine.query({ t: 1500.5, span: 100, bbox: WORLD, zoom: 4 });
+    expect(ids(r)).toEqual([...events].sort(byRank).slice(0, MAX_MARKERS).map((e) => e.id));
+    expect(total(r)).toBe(20);
+  });
+
+  it('breaks equal scores by finer precision, then by ID, whatever the input order', () => {
+    const events = PLACES.map(([lon, lat], i) =>
+      point({ id: `t${String.fromCharCode(116 - i)}`, lon, lat, start: 1500, end: 1501, score: 0.5, precisionYears: i % 3 === 0 ? 10 : 1 }),
+    );
+    const expected = [...events].sort(byRank).slice(0, MAX_MARKERS).map((e) => e.id);
+    // The 7 decade-precision events lose to the 13 year-precision ones; the last place goes by ID.
+    expect(expected.slice(0, 13).every((id) => events.find((e) => e.id === id)!.precisionYears === 1)).toBe(true);
+    const rand = seeded(115);
+    let first: string | null = null;
+    for (let k = 0; k < 6; k++) {
+      const r = new SpatiotemporalEngine([...events].sort(() => rand() - 0.5)).query({ t: 1500.5, span: 100, bbox: WORLD, zoom: 4 });
+      expect(ids(r)).toEqual(expected);
+      const text = JSON.stringify(r.markers.map((m) => [m.event.id, m.hidden]));
+      first ??= text;
+      expect(text).toBe(first);
+    }
+  });
+
+  it('folds a dropped event into the nearest kept marker; at equal distance, into the better-ranked one', () => {
+    // 12 far-away kept markers, then A and B 10° either side of (0°, 0°), in their own cells at zoom 4.
+    const far = WORLD_PLACES.slice(0, 12).map(([id, lon, lat], i) => point({ id, lon, lat, start: 1500, score: 0.9 - i * 0.01 }));
+    const run = (scoreA: number, scoreB: number) => {
+      const a = point({ id: 'a', lon: -10, lat: 0, start: 1500, score: scoreA });
+      const b = point({ id: 'b', lon: 10, lat: 0, start: 1500, score: scoreB });
+      const middle = point({ id: 'middle', lon: 0, lat: 0, start: 1500, score: 0.1 });
+      // In B's column, a row above it: its own cell, nearer B than A.
+      const nearB = point({ id: 'near-b', lon: 6, lat: 10, start: 1500, score: 0.05 });
+      const r = new SpatiotemporalEngine([...far, a, b, middle, nearB]).query({ t: 1500.5, span: 100, bbox: WORLD, zoom: 4 });
+      expect(r.markers).toHaveLength(MAX_MARKERS);
+      const hidden = (id: string) => r.markers.find((m) => m.event.id === `test:${id}`)!.hidden;
+      return { a: hidden('a'), b: hidden('b') };
+    };
+    // A ranks above B: the middle event goes to A, the one nearer B goes to B.
+    expect(run(0.3, 0.2)).toEqual({ a: 1, b: 1 });
+    // B ranks above A: the middle event goes to B, and so does the one nearer B.
+    expect(run(0.2, 0.3)).toEqual({ a: 0, b: 2 });
+  });
+
+  it('later events of a folded cell follow its first event into the same halo, even when nearer another kept marker', () => {
+    // 12 far-away kept markers, then `kept` and `other`: 14 markers at zoom 4.
+    const far = WORLD_PLACES.slice(0, 12).map(([id, lon, lat], i) => point({ id, lon, lat, start: 1500, score: 0.9 - i * 0.01 }));
+    const kept = point({ id: 'kept', lon: -10, lat: 0, start: 1500, score: 0.5 });
+    const other = point({ id: 'other', lon: 2, lat: 4, start: 1500, score: 0.45 });
+    // Three events in one cell. Its best, cell-0, is nearest `kept`, so the cell folds there. cell-1 alone
+    // is nearer `other` (about 2.5° against 9.9°), but it follows the cell, not its own nearest marker.
+    const cell = [
+      point({ id: 'cell-0', lon: -5, lat: 1, start: 1500, score: 0.4 }),
+      point({ id: 'cell-1', lon: -0.5, lat: 4, start: 1500, score: 0.3 }),
+      point({ id: 'cell-2', lon: -4, lat: 2, start: 1500, score: 0.2 }),
+    ];
+    const across = cellsAcross(4);
+    const cellIds = new Set([...cell, kept, other].map((e) => {
+      const [lon, lat] = coords(e);
+      return cellOf(lon, mercatorY(lat), across);
+    }));
+    expect(cellIds.size).toBe(3);
+    const r = new SpatiotemporalEngine([...far, kept, other, ...cell]).query({ t: 1500.5, span: 100, bbox: WORLD, zoom: 4 });
+    expect(r.markers).toHaveLength(MAX_MARKERS);
+    const hidden = (id: string) => r.markers.find((m) => m.event.id === `test:${id}`)!.hidden;
+    expect({ kept: hidden('kept'), other: hidden('other') }).toEqual({ kept: 3, other: 0 });
+  });
+
+  it.each([2, 6, 12])('accounts for every disclosed event exactly once at zoom %s, flat and on the globe', (zoom) => {
+    const events = seededEvents(3000);
+    const engine = new SpatiotemporalEngine(events);
+    const flat = engine.query({ ...BENCH_QUERY, zoom });
+    const disclosed = events.filter((e) => e.minZoom <= zoom);
+    expect(flat.markers).toHaveLength(MAX_MARKERS);
+    expect(total(flat)).toBe(disclosed.length);
+
+    const cap: Cap = { lon: 20, lat: 30, radius: 90 };
+    const globe = engine.query({ ...BENCH_QUERY, bbox: [-180, -90, 180, 90], zoom, cap });
+    const r = Math.PI / 180;
+    const facing = disclosed.filter((e) => {
+      const [lon, lat] = coords(e);
+      return Math.sin(cap.lat * r) * Math.sin(lat * r) + Math.cos(cap.lat * r) * Math.cos(lat * r) * Math.cos((lon - cap.lon) * r) >= 0;
+    });
+    expect(globe.markers).toHaveLength(MAX_MARKERS);
+    expect(total(globe)).toBe(facing.length);
   });
 });
 
@@ -455,7 +580,7 @@ describe('globe horizon cap (#56)', () => {
     expect(r.markers.every((m) => m.hidden === 0)).toBe(true);
   });
 
-  it('gives the bbox-only result when there is no cap (recorded on main at 2b65865)', () => {
+  it('gives the bbox-only result when there is no cap (recorded with the 14-marker limit, #115)', () => {
     const engine = new SpatiotemporalEngine(seededEvents(2000));
     const rand = seeded(56);
     const queries: ViewQuery[] = Array.from({ length: 60 }, () => {
@@ -471,8 +596,9 @@ describe('globe horizon cap (#56)', () => {
       for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
       return { hash: h.toString(16), length: text.length };
     };
-    // The same 60 queries over the seeded fixture gave this on main, before the cap existed.
-    const before = { hash: '439c30c2', length: 30834 };
+    // The same 60 queries over the seeded fixture gave 439c30c2 (length 30834) on main at 2b65865, before
+    // the cap existed. The 14-marker limit (#115) changed 28 of them, all with more than 14 markers, to this.
+    const before = { hash: '94b47f82', length: 10140 };
     expect(fingerprint(() => undefined)).toEqual(before);
     // A cap over the whole sphere runs the filter and changes nothing either.
     expect(fingerprint((q) => ({ lon: q.bbox[0], lat: 0, radius: 180 }))).toEqual(before);

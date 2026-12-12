@@ -62,7 +62,7 @@ export interface MarkerOut {
   id: string;
   lon: number;
   lat: number;
-  /** Events this marker hides in its cell (PRD-EVT-04). */
+  /** Events this marker hides (PRD-EVT-04): the rest of its cell, and every cell past the 14-marker limit that folds into it (#115). */
   hidden: number;
   /** `pickLabel(event.title, lang)?.text`; null only when no label exists. Never a QID. */
   title: string | null;
