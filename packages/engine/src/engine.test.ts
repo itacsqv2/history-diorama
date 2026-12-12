@@ -465,18 +465,34 @@ describe('world view balance below zoom 3 (AC-27, #126)', () => {
     expect(ids(new SpatiotemporalEngine(politicsFirst()).query(query(2.999)))).toEqual(nth(0, 1, 2, 3, ...range(10, 20)));
   });
 
-  it('gives a held event in a free cell a slot only when pass 1 needs it', () => {
-    const held = point({ id: 'held', lon: 100, lat: 60, start: 1500, score: 0.99, minZoom: 9, domain: 'science', region: 'east-asia' });
-    // 14 disclosed events with spread domains and regions: pass 1 fills all 14 slots, so the held event stays out.
+  it('never shows an event above its minZoom when 12 or more cells are disclosed', () => {
+    // Held events of other domains in free cells could meet the caps, but with 13 disclosed cells they are no candidates.
+    const held = (['science', 'art', 'economy', 'religion'] as const).map((domain, k) =>
+      point({ id: `held-${domain}`, lon: 100 + k * 25, lat: 60, start: 1500, score: 0.99 - k * 0.01, minZoom: 9, domain, region: 'east-asia' }),
+    );
+    const politics = grid((i) => ({ domain: 'politics', region: REGIONS[i % 10] })).slice(0, 13);
+    const r = new SpatiotemporalEngine([...politics, ...held]).query(query(2));
+    expect(r.markers.every((m) => m.event.minZoom <= 2)).toBe(true);
+    // Pass 1 stops at 3 politics of 13; pass 2 restores the rank-only set.
+    expect(ids(r)).toEqual(nth(...range(0, 13)));
+    expect(total(r)).toBe(13);
+    // With 14 spread disclosed events pass 1 fills every slot, and the held events stay out as well.
     const spread = grid((i) => ({ domain: DOMAINS[i % DOMAINS.length], region: REGIONS[i % 10] })).slice(0, 14);
-    expect(ids(new SpatiotemporalEngine([...spread, held]).query(query(2)))).toEqual(nth(...range(0, 14)));
-    // 14 disclosed politics events: pass 1 keeps 4 of them and the held science event; pass 2 adds 9 more.
-    const politics = grid((i) => ({ domain: 'politics', region: REGIONS[i % 10] })).slice(0, 14);
-    const r = new SpatiotemporalEngine([...politics, held]).query(query(2));
-    expect(ids(r)).toEqual(['test:held', ...nth(...range(0, 13))]);
-    expect(r.markers[0].hidden).toBe(0);
-    // The held event joins no halo; event 13 folds into a kept marker.
-    expect(total(r)).toBe(15);
+    expect(ids(new SpatiotemporalEngine([...spread, ...held]).query(query(2)))).toEqual(nth(...range(0, 14)));
+  });
+
+  it('below 12 disclosed cells, lets a held event in a free cell take a slot that pass 1 needs', () => {
+    const held = (['science', 'art'] as const).map((domain, k) =>
+      point({ id: `held-${domain}`, lon: 100 + k * 25, lat: 60, start: 1500, score: 0.99 - k * 0.01, minZoom: 9, domain, region: 'east-asia' }),
+    );
+    // 11 disclosed politics events and 2 held ones: 12 markers, as the fill gives. Pass 1 keeps 3 politics
+    // and both held events; pass 2 adds politics 3 to 9; politics 10 folds into a kept marker.
+    const politics = grid((i) => ({ domain: 'politics', region: REGIONS[i % 10] })).slice(0, 11);
+    const r = new SpatiotemporalEngine([...politics, ...held]).query(query(2));
+    expect(ids(r)).toEqual(['test:held-science', 'test:held-art', ...nth(...range(0, 10))]);
+    // The held markers hide nothing: their cells hold no disclosed event.
+    expect(r.markers.slice(0, 2).map((m) => m.hidden)).toEqual([0, 0]);
+    expect(total(r)).toBe(13);
   });
 
   it('fills to 12 from held events in free cells, balanced', () => {
@@ -524,8 +540,9 @@ describe('world view balance below zoom 3 (AC-27, #126)', () => {
     }
   });
 
-  it('keeps the marker count of the rank-only cut: the limit of 14 and the fill to 12', () => {
-    // The same events with one region and one domain give the rank-only cut, so the counts must agree.
+  it('keeps the marker count of the same events with one region and one domain: the limit of 14 and the fill to 12', () => {
+    // With one region and one domain the balance gives the rank-only set; the fingerprint test of the
+    // globe cap proves that set equals the path before #126. So the counts here must agree with it.
     const mixed = mixedEvents(2000);
     const uniform = mixed.map((e) => ({ ...e, domain: 'politics' as const, region: 'europe' as const }));
     const a = new SpatiotemporalEngine(mixed);
