@@ -21,7 +21,7 @@ const ITALY = { bbox: [12, 40, 16, 44] as Bbox, zoom: 5 };
 const query = (t: number, extra: Partial<EventQuery> = {}): EventQuery => ({ t, span: 200, bbox: WORLD, zoom: 0, cap: null, lang: 'en', ...extra });
 
 /** A host on the stand-ins. `handlers` replace the answer for a path; `n` counts that path's requests from 1. */
-function setup(handlers: Record<string, Handler> = {}) {
+function setup(handlers: Record<string, Handler> = {}, limitBytes = DESKTOP_CACHE_BYTES) {
   const calls: Call[] = [];
   const posts: FromWorker[] = [];
   const roots: string[] = [];
@@ -38,7 +38,7 @@ function setup(handlers: Record<string, Handler> = {}) {
     // The worker posts by structured clone: copying here also proves every reply survives it.
     post: (m) => posts.push(structuredClone(m)),
   });
-  host.handle({ type: 'init', dataRoot: '/data/', limitBytes: DESKTOP_CACHE_BYTES });
+  host.handle({ type: 'init', dataRoot: '/data/', limitBytes });
   let seq = 0;
   const send = (q: EventQuery) => host.handle({ type: 'query', seq: ++seq, query: q });
   const replies = () => posts.filter((p): p is Reply => p.type === 'reply');
@@ -513,5 +513,75 @@ describe('pageOf', () => {
     const items: LookupItem[] = [{ id: 'wd:x', chunks: ['a', 'e', 'zz'] }, { id: 'wd:y', chunks: ['zz'] }];
     expect(pageOf(items, IDX, { near: 1450, skip: 0, take: 1 })).toEqual({ items: [{ id: 'wd:x', chunks: ['e'] }], more: 0 });
     expect(pageOf(items, IDX, { near: 1450, skip: 1, take: 6 })).toEqual({ items: [], more: 0 });
+  });
+});
+
+describe('EngineHost (#59): Retry and the cache limit', () => {
+  it('Retry reloads only the failed chunks, then answers with their markers (AC-24)', async () => {
+    let failing = true;
+    const flaky = (path: string): Handler => async () => {
+      if (failing) throw new Error(`${path}: HTTP 500`);
+      return standin(path);
+    };
+    // The Italian Wars (1494–1559) sit in both focus chunks at 1500, so both fail.
+    const { send, last, calls, host } = setup({ 'events/1450-1500.json': flaky('events/1450-1500.json'), 'events/1500-1550.json': flaky('events/1500-1550.json') });
+    await settle();
+    send(query(1500, ITALY));
+    await settle();
+    expect(last().load).toMatchObject({ failed: true, ready: false });
+    expect(last().load.chunks).toContainEqual({ key: '1500-1550', role: 'focus', state: 'failed', reason: 'fetch' });
+    expect(last().load.chunks.filter((c) => c.state === 'loaded').length).toBeGreaterThan(0);
+    expect(marker(last(), ITALIAN_WARS)).toBeUndefined();
+    const before = calls.length;
+
+    failing = false;
+    host.handle({ type: 'retry' });
+    await settle();
+    expect(calls.slice(before).map((c) => c.path).sort()).toEqual(['events/1450-1500.json', 'events/1500-1550.json']);
+    // The reply keeps its seq, and counts the Retry the worker handled.
+    expect(last().load).toMatchObject({ failed: false, ready: true, retries: 1 });
+    expect(marker(last(), ITALIAN_WARS)).toBeDefined();
+  });
+
+  it('Retry fetches a failed index again past the HTTP cache, and the markers come', async () => {
+    let failing = true;
+    const { send, last, calls, host } = setup({
+      'events/index.json': async () => {
+        if (failing) throw new Error('events/index.json: HTTP 500');
+        return standin('events/index.json');
+      },
+    });
+    send(query(1500));
+    await settle();
+    expect(last().load).toMatchObject({ index: 'failed', failed: true });
+    failing = false;
+    host.handle({ type: 'retry' });
+    await settle();
+    expect(calls.filter((c) => c.path === 'events/index.json')).toEqual([
+      { path: 'events/index.json', reload: false },
+      { path: 'events/index.json', reload: true },
+    ]);
+    expect(last().load).toMatchObject({ index: 'loaded', ready: true, failed: false });
+    expect(last().markers.length).toBeGreaterThan(0);
+  });
+
+  it('Retry with nothing failed fetches nothing', async () => {
+    const { send, calls, host } = setup();
+    await settle();
+    send(query(1500));
+    await settle();
+    const before = calls.length;
+    host.handle({ type: 'retry' });
+    await settle();
+    expect(calls.length).toBe(before);
+  });
+
+  it('marks the reply partial under a cache limit too small for the required set, and still answers (AC-28)', async () => {
+    // 40 KB holds 20 events at 2 KB each; the required set at 1500 holds more.
+    const { send, last } = setup({}, 40 * 1024);
+    await settle();
+    send(query(1500));
+    await settle();
+    expect(last().load).toMatchObject({ ready: true, failed: false, partial: true });
   });
 });

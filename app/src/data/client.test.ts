@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EngineClient, type WorkerLike } from './client';
+import { EngineClient, testCacheLimit, type WorkerLike } from './client';
+import { loadStatus } from './eventLoad';
 import { LOOKUP_TIMEOUT_MS, LookupTimeoutError } from './lookup';
 import type { EventQuery, FromWorker, Reply, ToWorker } from './protocol';
 
@@ -198,5 +199,48 @@ describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('EngineClient (#59): the panel\'s load state and Retry', () => {
+  it('reports each reply it applies to the load state, and withdraws it when disposed', () => {
+    const { worker, client } = setup();
+    client.query(QUERY);
+    const failed = reply(1);
+    worker.reply({ ...failed, load: { ...failed.load, ready: false, failed: true, chunks: [{ key: '1500-1585', role: 'focus', state: 'failed', reason: 'fetch' }] } });
+    expect(loadStatus()).toBe('failed');
+    client.dispose();
+    expect(loadStatus()).toBe('none');
+  });
+
+  it('sends retry to the worker, and nothing once the worker failed', () => {
+    const { worker, client } = setup();
+    expect(client.retry()).toBe(true);
+    expect(worker.sent.at(-1)).toEqual({ type: 'retry' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    worker.onerror?.(new ErrorEvent('error'));
+    const count = worker.sent.length;
+    expect(client.retry()).toBe(false);
+    expect(worker.sent.length).toBe(count);
+    client.dispose();
+  });
+
+  it('reports a failed load when the worker fails, so the panel never says loading for ever (L1)', () => {
+    const { worker, client } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    worker.onerror?.(new ErrorEvent('error'));
+    expect(loadStatus()).toBe('failed');
+    client.dispose();
+    expect(loadStatus()).toBe('none');
+  });
+});
+
+describe('the test-only cache limit (#59, AC-28)', () => {
+  it('counts only under browser automation, and only for a positive finite number', () => {
+    expect(testCacheLimit({ webdriver: true }, { __dioramaCacheLimit: 1024 * 1024 })).toBe(1024 * 1024);
+    expect(testCacheLimit({ webdriver: false }, { __dioramaCacheLimit: 1024 * 1024 })).toBeNull();
+    expect(testCacheLimit({}, { __dioramaCacheLimit: 1024 * 1024 })).toBeNull();
+    expect(testCacheLimit({ webdriver: true }, {})).toBeNull();
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(testCacheLimit({ webdriver: true }, { __dioramaCacheLimit: bad })).toBeNull();
   });
 });

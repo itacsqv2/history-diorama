@@ -59,6 +59,11 @@ export type ToWorker =
   | { type: 'init'; dataRoot: string; limitBytes: number } // cacheLimitBytes() runs on the page: WorkerNavigator has no maxTouchPoints
   | { type: 'query'; seq: number; query: EventQuery }
   /**
+   * Retry on the panel's load notice (#59, design 2): reloads only the failed chunks, or the index when it
+   * failed, and answers the newest query again.
+   */
+  | { type: 'retry' }
+  /**
    * Titles and dates of related events (#57). Lookups have their own `seq`, apart from queries, so they
    * never move the query gate. `reload` fetches the chunks again past the HTTP cache, as Retry does.
    */
@@ -122,6 +127,11 @@ export interface LoadOut {
   partial: boolean;
   neighboursSkipped: boolean;
   chunks: readonly ChunkStatus[];
+  /**
+   * How many `retry` messages the worker had handled when it posted this reply (#59); absent means 0.
+   * A Retry does not change the query's `seq`, so the page tells a reply posted before its Retry by this count.
+   */
+  retries?: number;
 }
 
 export type FromWorker =
