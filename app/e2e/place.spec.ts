@@ -668,8 +668,18 @@ async function openGranada(page: Page, year: number, lang: 'en' | 'it' = 'en'): 
   await placesAt(page, year);
 }
 
+/**
+ * MapLibre reads two taps closer than `MAX_TAP_INTERVAL` (500 ms, `ui/handler/tap_recognizer.ts`) and 30 px
+ * apart as a double tap: it zooms in and the second tap is no click. A reader taps again later than that,
+ * so the phone steps leave that much time after the previous tap; it is the gesture rule, not a guess.
+ */
+const DOUBLE_TAP_MS = 500;
+const lastTap = new WeakMap<Page, number>();
+
 /** Clicks, or taps on the phone, the shared point where the map draws it now. */
 async function pickGranada(page: Page, info: TestInfo, ids: string[]): Promise<void> {
+  const since = Date.now() - (lastTap.get(page) ?? 0);
+  if (info.project.name === 'mobile' && since <= DOUBLE_TAP_MS) await page.waitForTimeout(DOUBLE_TAP_MS + 50 - since);
   await mapIdle(page);
   await expect.poll(async () => (await drawnAt(page)).squares.map((s) => s.id).filter((id) => id === CHAPEL || id === CATHEDRAL).sort(), { timeout: 30_000 }).toEqual(ids);
   const { squares } = await drawnAt(page);
@@ -677,6 +687,7 @@ async function pickGranada(page: Page, info: TestInfo, ids: string[]): Promise<v
   // One point: the squares share their centre to the pixel.
   for (const s of at) expect(Math.hypot(s.x - at[0]!.x, s.y - at[0]!.y)).toBe(0);
   await pick(page, info, Math.round(at[0]!.x), Math.round(at[0]!.y));
+  lastTap.set(page, Date.now());
 }
 
 /** The panel shows `id`, as its name and in the hash. */
