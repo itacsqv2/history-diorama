@@ -101,6 +101,10 @@ for (const lang of ['en', 'it'] as const) {
     await expect(noaa.getByTestId('credit-changes').getByRole('listitem')).toHaveText([
       c['credits.change.fixture_cut'], c['credits.change.titles_recased'],
     ]);
+    // No build ships the OpenStreetMap extract until the owner confirms its licence handling (#61 PR A), so
+    // the credits list no OpenStreetMap source yet; the map credits it only while the reference shows.
+    await expect(dialog.getByTestId('credit-src:osm-protomaps')).toHaveCount(0);
+    await expect(dialog).not.toContainText('OpenStreetMap');
     // Source text is never translated and is marked as English (WCAG 3.1.2).
     await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toHaveAttribute('lang', 'en');
 

@@ -10,7 +10,7 @@ import pytest
 from pipeline.fetch import event_sample, events, regions, sparql, wikidata
 from pipeline.fetch.bodies import BodyStore
 from pipeline.fetch.cut_fixtures import (
-    CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, NOAA_FILE, NOAA_YEARS, TO_YEAR_MIN, noaa_lines, swap_in,
+    CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, NOAA_FILE, NOAA_YEARS, SYNTHETIC_DIR, TO_YEAR_MIN, noaa_lines, swap_in,
 )
 from pipeline.fetch.http import FetchError, sha256_file
 from pipeline.fetch.refresh import cliopatria_qids
@@ -43,7 +43,7 @@ def test_under_8_5_mb():
 def test_fixture_checksums_match_the_fixtures_lock(flock):
     verify_files(FIXTURES, flock["sources"])
     on_disk = sorted(p.relative_to(FIXTURES).as_posix() for p in FIXTURES.rglob("*")
-                     if p.is_file() and p.relative_to(FIXTURES).parts[0] != CALENDAR_DIR)
+                     if p.is_file() and p.relative_to(FIXTURES).parts[0] not in (CALENDAR_DIR, SYNTHETIC_DIR))
     assert on_disk == sorted([*locked_files(flock), "fixtures.lock.json"])
 
 
@@ -69,26 +69,31 @@ def make_trees(tmp_path):
     out, tmp = tmp_path / "raw", tmp_path / "raw.part"
     (out / CALENDAR_DIR / "noaa").mkdir(parents=True)
     (out / CALENDAR_DIR / "noaa" / "x.json").write_bytes(b"{}\r\n")
+    (out / SYNTHETIC_DIR).mkdir()
+    (out / SYNTHETIC_DIR / "milan.pmtiles").write_bytes(b"PM")
     (out / "stale.json").write_bytes(b"old")
     (tmp / "wikidata").mkdir(parents=True)
     (tmp / "wikidata" / "new.json").write_bytes(b"new")
     return out, tmp
 
 
-def test_a_new_cut_replaces_the_tree_but_keeps_the_calendar_fixtures(tmp_path):
-    """The last step of `cut()`: the new tree replaces the old one, and `calendar/` survives byte for byte."""
+def test_a_new_cut_replaces_the_tree_but_keeps_the_calendar_and_synthetic_fixtures(tmp_path):
+    """The last step of `cut()`: the new tree replaces the old one; `calendar/` and the synthetic `osm/` (#61)
+    survive byte for byte."""
     out, tmp = make_trees(tmp_path)
     swap_in(tmp, out)
     assert not tmp.exists()
     files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
-    assert files == ["calendar/noaa/x.json", "wikidata/new.json"]
+    assert files == ["calendar/noaa/x.json", "osm/milan.pmtiles", "wikidata/new.json"]
     assert (out / CALENDAR_DIR / "noaa" / "x.json").read_bytes() == b"{}\r\n"
+    assert (out / SYNTHETIC_DIR / "milan.pmtiles").read_bytes() == b"PM"
 
 
 def test_a_cut_over_the_cap_counts_the_calendar_fixtures_and_leaves_the_tree(tmp_path, monkeypatch):
     out, tmp = make_trees(tmp_path)
-    monkeypatch.setattr("pipeline.fetch.cut_fixtures.MAX_BYTES", 4)  # "new" is 3 bytes; calendar adds 4
-    with pytest.raises(FetchError, match=r"Lower --events.*Largest files: calendar/noaa/x.json 4, wikidata/new.json 3"):
+    monkeypatch.setattr("pipeline.fetch.cut_fixtures.MAX_BYTES", 6)  # "new" is 3 bytes; calendar adds 4, osm 2
+    with pytest.raises(FetchError, match=r"Lower --events.*Largest files: calendar/noaa/x.json 4, wikidata/new.json 3, "
+                                         r"osm/milan.pmtiles 2"):
         swap_in(tmp, out)
     assert not tmp.exists()
     assert (out / "stale.json").exists() and (out / CALENDAR_DIR / "noaa" / "x.json").exists()

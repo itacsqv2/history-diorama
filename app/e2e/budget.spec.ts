@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { jump, mapIdle, politiesAt, serveStandins, setDate } from './map-helpers';
+import { jump, mapIdle, politiesAt, serveReference, serveStandins, setDate } from './map-helpers';
 
 /**
  * Border budgets (design 3.9, AC-14 border part, issue #17).
@@ -45,6 +45,8 @@ const EUROPE: [number, number] = [15, 42];
 const ZOOM = 3.2;
 /** Santa Maria delle Grazie, Milan (wd:Q244952): the place-square view of #58. */
 const MILAN: [number, number] = [9.17111, 45.46583];
+/** Milan's centre, inside the synthetic reference archive (#61). */
+const MILAN_CITY: [number, number] = [9.19, 45.4642];
 
 type Mode = 'budget' | 'record' | 'regression';
 
@@ -369,6 +371,26 @@ test.describe('place squares, recorded (#58)', () => {
       .queryRenderedFeatures(undefined, { layers: ['place-square'] }).length);
     expect(squares, 'squares are drawn at the end of the scrub').toBeGreaterThan(0);
     report('scrub step ms, 1400-1600 at Milan zoom 11 with place squares (filter change -> idle), 1 run, recorded only', { ...quantiles(samples), squares });
+  });
+});
+
+test.describe('modern reference, recorded (#61)', () => {
+  test('scrub step 1400-1600 at Milan zoom 13 with the modern reference drawn: recorded against 100/250 ms, never enforced', async ({ page, context }) => {
+    // Lead condition (b) on #61: one desktop-gpu scrub run at Milan zoom 13 against the scrub budget. On
+    // fixtures the reference is the SYNTHETIC archive (not OpenStreetMap data), routed in, so the run only
+    // logs its numbers and whether they fall inside 100/250 ms. Full mode has no extract until PR A.
+    test.skip(FULL, 'no build ships the extract yet (#61 PR A)');
+    const served = await serveReference(context);
+    const samples = await scrubRun(page, 1400, 1600, { center: MILAN_CITY, zoom: 13 });
+    expect(samples.length, 'border changes were timed').toBeGreaterThan(0);
+    const ref = await page.evaluate(() => ({ ...(window as unknown as { __reference: { state: string; shown: boolean } }).__reference }));
+    expect(ref, 'the reference is drawn during the scrub').toEqual({ state: 'ready', shown: true, legend: true });
+    const q = quantiles(samples);
+    report('scrub step ms, 1400-1600 at Milan zoom 13 with the synthetic modern reference (filter change -> idle), 1 run, recorded only', {
+      ...q,
+      withinBudget: q.p50 < STEP_BUDGET.p50 && q.p95 < STEP_BUDGET.p95,
+      referenceRequests: served.ranges.length,
+    });
   });
 });
 
