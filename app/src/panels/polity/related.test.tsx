@@ -4,8 +4,10 @@ import { nearestInYears, withinPage } from '../../data/host';
 import type { LookupAnswer, LookupItem, LookupOut } from '../../data/protocol';
 import { EMPTY_ITEM, ItemContext, type ItemStore } from '../event/store';
 import { NAME_LIMIT } from '../event/names';
+import { EMPTY, PolityContext, type PolityStore } from './store';
 import { catalogues, markup } from '../testing';
 import {
+  createRelatedRunner,
   EventsFound,
   loadRelated,
   PlaceItems,
@@ -64,6 +66,7 @@ function deps(detail: DetailShard | null | Error, answer: LookupAnswer | Error =
 }
 
 const ITEM_STORE: ItemStore = { state: EMPTY_ITEM, link: () => {}, retry: () => {}, clear: () => {}, replace: () => {}, date: () => 1500 };
+const POLITY_STORE = { state: EMPTY } as unknown as PolityStore;
 
 describe('related lists (#58 PR 3): nothing loads before a disclosure opens', () => {
   it('asks for nothing until a list is opened', () => {
@@ -74,7 +77,7 @@ describe('related lists (#58 PR 3): nothing loads before a disclosure opens', ()
   it('renders two closed disclosures with aria-expanded and aria-controls, and calls no loader', () => {
     const d = deps(MILAN);
     for (const lang of ['en', 'it'] as const) {
-      const html = markup(lang, <ItemContext value={ITEM_STORE}><RelatedLists e={MILAN.id} years={MILAN_ROW} deps={d.deps} /></ItemContext>);
+      const html = markup(lang, <PolityContext value={POLITY_STORE}><ItemContext value={ITEM_STORE}><RelatedLists e={MILAN.id} years={MILAN_ROW} deps={d.deps} /></ItemContext></PolityContext>);
       expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
       expect(html.match(/aria-controls="[^"]+"/g)).toHaveLength(2);
       expect(html).toContain(`>${catalogues[lang]['polity.related.events']}</button>`);
@@ -88,19 +91,32 @@ describe('related lists (#58 PR 3): nothing loads before a disclosure opens', ()
   });
 });
 
+describe('related lists (#58 PR 3): Back to the polity', () => {
+  it('opens the list Back names again, and only for the same entity', () => {
+    const milan = { e: MILAN.id, agg: false, rowId: 'geo:11e481d4b5e5f4ae', name: { n: 'Duchy of Milan' }, detail: null };
+    const polity = (e: string) => ({ state: { ...EMPTY, selected: { ...milan, e }, reopen: { list: 'places', row: 'wd:Q5116973' } } }) as unknown as PolityStore;
+    const html = markup('en', <PolityContext value={polity(MILAN.id)}><ItemContext value={ITEM_STORE}><RelatedLists e={MILAN.id} years={MILAN_ROW} deps={deps(MILAN).deps} /></ItemContext></PolityContext>);
+    expect(html).toMatch(/aria-expanded="false"[^>]*data-testid="polity-events-toggle"/);
+    expect(html).toMatch(/aria-expanded="true"[^>]*data-testid="polity-places-toggle"/);
+    expect(html).toContain(`data-testid="polity-places-loading">${catalogues.en['polity.related.loading']}`);
+    const other = markup('en', <PolityContext value={polity('wd:Q1')}><ItemContext value={ITEM_STORE}><RelatedLists e={MILAN.id} years={MILAN_ROW} deps={deps(MILAN).deps} /></ItemContext></PolityContext>);
+    expect(other.match(/aria-expanded="false"/g)).toHaveLength(2);
+  });
+});
+
 describe('related lists (#58 PR 3): the lookup is limited to the row years', () => {
   it('bounds the lookup to the row as [start, last + 1), with the date held inside it', () => {
     expect(withinYears(MILAN_ROW, 1500)).toEqual({ start: 1497, end: 1502, near: 1500, chunks: RELATED_CHUNKS, rows: RELATED_ROWS });
-    expect(withinYears(MILAN_ROW, 1650).near).toBe(1502);
+    expect(withinYears(MILAN_ROW, 1650).near).toBe(1501); // held to the row's last year
     expect(withinYears(MILAN_ROW, 1200).near).toBe(1497);
     expect(withinYears(MILAN_ROW, Number.NaN).near).toBe(1497);
     expect([RELATED_CHUNKS, RELATED_ROWS]).toEqual([4, 50]);
   });
 
   it("loads the entity's shard, then one lookup of its related events within the row", async () => {
-    const d = deps(MILAN, { events: [], more: 3 });
+    const d = deps(MILAN, { events: [], more: 0, elsewhere: 3 });
     const within = withinYears(MILAN_ROW, 1500);
-    await expect(loadRelated(MILAN.id, within, 'en', d.deps)).resolves.toEqual({ kind: 'found', events: [], more: 3 });
+    await expect(loadRelated(MILAN.id, within, 'en', d.deps)).resolves.toEqual({ kind: 'found', events: [], more: 0, elsewhere: 3 });
     expect(d.getDetail).toHaveBeenCalledWith('wd:Q153529', { reload: false });
     expect(d.lookup).toHaveBeenCalledTimes(1);
     const [items, lang, options] = d.lookup.mock.calls[0];
@@ -131,50 +147,180 @@ const Q30_CHUNKS = (
   ] as const
 ).map(([key, start, end]) => ({ key, path: `events/${key}.json`, interval: { start, end } })) as unknown as EventChunkIndex[];
 
-describe('related lists (#58 PR 3): the caps and "N more in other periods"', () => {
-  it('reads at most 4 of the chunks that overlap the row, nearest the date first', () => {
+describe('related lists (#58 PR 3): the caps, "N more in this period" and "N in other periods"', () => {
+  it('reads at most 4 of the chunks that overlap the row, nearest the date first; the others count in this period', () => {
     const items: LookupItem[] = Q30_CHUNKS.map((c, i) => ({ id: `wd:Q${i + 1}`, chunks: [c.key] }));
     // A row of 1776-2024 overlaps all 10 chunks; at 1945 the nearest are 1938-1971, then the long
     // 1800-2025 chunk that holds the date too, then 1901-1938 and 1971-2006, 7 and 26 years off.
     const page = withinPage(items, Q30_CHUNKS, { start: 1776, end: 2025, near: 1945, chunks: 4, rows: 50 });
     expect(page.items.flatMap((i) => i.chunks)).toEqual(['1901-1938', '1938-1971', '1971-2006', 'long-1800-2025']);
-    expect(page.more).toBe(6);
+    expect([page.inPeriod, page.elsewhere]).toEqual([6, 0]);
   });
 
-  it('never reads a chunk outside the row years, and counts its items as other periods', () => {
+  it('never reads a chunk outside the row years, and counts its items in other periods', () => {
     const items: LookupItem[] = [
       { id: 'wd:Q1', chunks: ['1790-1800'] },
       { id: 'wd:Q2', chunks: ['1500-1790', 'long-1500-1800'] },
       { id: 'wd:Q3', chunks: ['1855-1901'] },
     ];
     const page = withinPage(items, Q30_CHUNKS, { start: 1790, end: 1800, near: 1795, chunks: 4, rows: 50 });
-    expect(page).toEqual({ items: [{ id: 'wd:Q1', chunks: ['1790-1800'] }, { id: 'wd:Q2', chunks: ['long-1500-1800'] }], more: 1 });
+    expect(page).toEqual({ items: [{ id: 'wd:Q1', chunks: ['1790-1800'] }, { id: 'wd:Q2', chunks: ['long-1500-1800'] }], inPeriod: 0, elsewhere: 1 });
   });
 
-  it('keeps the 50 events nearest the date inside the row; the rest, and those outside it, are counted', () => {
+  it('counts both at once: an overlapping chunk past the cap in this period, a chunk outside the row elsewhere', () => {
+    const items: LookupItem[] = [
+      { id: 'wd:Q1', chunks: ['1800-1855'] },
+      { id: 'wd:Q2', chunks: ['1855-1901'] },
+      { id: 'wd:Q3', chunks: ['2006-2030'] },
+    ];
+    const page = withinPage(items, Q30_CHUNKS, { start: 1800, end: 1901, near: 1850, chunks: 1, rows: 50 });
+    expect(page).toEqual({ items: [{ id: 'wd:Q1', chunks: ['1800-1855'] }], inPeriod: 1, elsewhere: 1 });
+  });
+
+  it('keeps the 50 events nearest the date inside the row; past the cap in this period, outside it elsewhere', () => {
     const inside = Array.from({ length: 60 }, (_, i) => ({ id: `wd:Q${100 + i}`, interval: { start: 1800 + i, end: 1801 + i } }));
     const outside = [{ id: 'wd:Q1', interval: { start: 1700, end: 1701 } }];
     const kept = nearestInYears([...inside, ...outside] as unknown as HistoricalEvent[], { start: 1790, end: 1900, near: 1800, chunks: 4, rows: 50 });
     expect(kept.events).toHaveLength(50);
     expect(kept.events.map((e) => e.id)).toEqual(inside.slice(0, 50).map((e) => e.id));
-    expect(kept.more).toBe(11);
+    expect([kept.inPeriod, kept.elsewhere]).toEqual([10, 1]);
   });
 
-  it('says "N more in other periods" under the rows, in English and Italian', () => {
-    const found = { kind: 'found' as const, events: [COGNAC], more: 2 };
-    const en = markup('en', <EventsFound found={found} years={{ start: 1526, last: 1531 }} onOpen={() => {}} />);
-    expect(en).toContain('data-testid="polity-events-more">2 more in other periods</p>');
-    const it1 = markup('it', <EventsFound found={{ ...found, more: 1 }} years={{ start: 1526, last: 1531 }} onOpen={() => {}} />);
-    expect(it1).toContain('data-testid="polity-events-more">un altro in altri periodi</p>');
-    const it3 = markup('it', <EventsFound found={{ ...found, more: 3 }} years={{ start: 1526, last: 1531 }} onOpen={() => {}} />);
-    expect(it3).toContain('data-testid="polity-events-more">altri 3 in altri periodi</p>');
+  it('ranks an event that holds the date before one that ended exactly at it', () => {
+    const ended = { id: 'wd:Q1', interval: { start: 1799, end: 1800 } };
+    const holds = { id: 'wd:Q2', interval: { start: 1800, end: 1801 } };
+    const kept = nearestInYears([ended, holds] as unknown as HistoricalEvent[], { start: 1790, end: 1900, near: 1800, chunks: 4, rows: 1 });
+    expect(kept.events.map((e) => e.id)).toEqual(['wd:Q2']);
+  });
+
+  it('works before the common era (BCE years are negative, astronomical)', () => {
+    // The data-2026-12-11 build's first chunks: m3399-0 and long-m3399-0, both [-3399, 0).
+    const bce = [
+      { key: 'm3399-0', path: 'events/m3399-0.json', interval: { start: -3399, end: 0 } },
+      { key: 'long-m3399-0', path: 'events/long-m3399-0.json', interval: { start: -3399, end: 0 } },
+      { key: '0-1000', path: 'events/0-1000.json', interval: { start: 0, end: 1000 } },
+    ] as unknown as EventChunkIndex[];
+    const within = withinYears({ start: -509, last: -28 }, -300);
+    expect(within).toEqual({ start: -509, end: -27, near: -300, chunks: 4, rows: 50 });
+    expect(withinYears({ start: -509, last: -28 }, -1000).near).toBe(-509);
+    expect(withinYears({ start: -509, last: -28 }, 100).near).toBe(-28);
+    const page = withinPage([{ id: 'wd:Q1', chunks: ['m3399-0'] }, { id: 'wd:Q2', chunks: ['0-1000'] }], bce, within);
+    expect(page).toEqual({ items: [{ id: 'wd:Q1', chunks: ['m3399-0'] }], inPeriod: 0, elsewhere: 1 });
+    const events = [
+      { id: 'wd:Q3', interval: { start: -44, end: -43 } },
+      { id: 'wd:Q4', interval: { start: -300, end: -299 } },
+      { id: 'wd:Q5', interval: { start: -27, end: -26 } }, // the year after the row's last
+    ] as unknown as HistoricalEvent[];
+    const kept = nearestInYears(events, { ...within, rows: 1 });
+    expect(kept.events.map((e) => e.id)).toEqual(['wd:Q4']);
+    expect([kept.inPeriod, kept.elsewhere]).toEqual([1, 1]);
+  });
+
+  it('Wallachia at 1500 reads "7 more in this period" and "72 in other periods", in English and Italian', () => {
+    const found = { kind: 'found' as const, events: [URECHESTI], more: 7, elsewhere: 72 };
+    const en = markup('en', <EventsFound found={found} years={{ start: 1422, last: 1528 }} onOpen={() => {}} />);
+    expect(en).toContain('data-testid="polity-events-more">7 more in this period</p><p class="event-note" data-testid="polity-events-elsewhere">72 in other periods</p>');
+    const it = markup('it', <EventsFound found={found} years={{ start: 1422, last: 1528 }} onOpen={() => {}} />);
+    expect(it).toContain('data-testid="polity-events-more">7 altri in questo periodo</p><p class="event-note" data-testid="polity-events-elsewhere">72 in altri periodi</p>');
+    const one = markup('it', <EventsFound found={{ ...found, more: 1, elsewhere: 1 }} years={{ start: 1422, last: 1528 }} onOpen={() => {}} />);
+    expect(one).toContain('>1 altro in questo periodo</p>');
+    expect(one).toContain('>1 in altri periodi</p>');
+  });
+
+  it('shows each count only when it is above 0', () => {
+    const years = { start: 1422, last: 1528 };
+    const onlyHere = markup('en', <EventsFound found={{ kind: 'found', events: [URECHESTI], more: 7, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+    expect(onlyHere).toContain('polity-events-more');
+    expect(onlyHere).not.toContain('polity-events-elsewhere');
+    const onlyElsewhere = markup('en', <EventsFound found={{ kind: 'found', events: [URECHESTI], more: 0, elsewhere: 72 }} years={years} onOpen={() => {}} />);
+    expect(onlyElsewhere).not.toContain('polity-events-more');
+    expect(onlyElsewhere).toContain('polity-events-elsewhere');
+    const neither = markup('it', <EventsFound found={{ kind: 'found', events: [URECHESTI], more: 0, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+    expect(neither).not.toMatch(/polity-events-(more|elsewhere)/);
   });
 
   it('shows each row as a button in the place history format', () => {
-    const html = markup('en', <EventsFound found={{ kind: 'found', events: [URECHESTI, COGNAC], more: 0 }} years={{ start: 1422, last: 1528 }} onOpen={() => {}} />);
+    const html = markup('en', <EventsFound found={{ kind: 'found', events: [URECHESTI, COGNAC], more: 0, elsewhere: 0 }} years={{ start: 1422, last: 1528 }} onOpen={() => {}} />);
     expect(html).toContain('<button type="button" class="event-related-button" data-testid="polity-event-row" data-id="wd:Q3915396#P571"><span class="event-note" data-testid="polity-event-when">1500</span>');
     expect(html).toContain('data-id="wd:Q1429256"><span class="event-note" data-testid="polity-event-when">1526 – 1530</span>');
-    expect(html).not.toContain('polity-events-more');
+  });
+});
+
+/** A promise to settle by hand. */
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe('related lists (#58 PR 3): a newer request aborts the older one and drops its answer', () => {
+  /** Each lookup waits for the test, and records its signal. */
+  function slowDeps() {
+    const calls: { signal?: AbortSignal; answer: ReturnType<typeof deferred<LookupAnswer>> }[] = [];
+    const lookup = vi.fn((_items: readonly LookupItem[], _lang: string, options: { signal?: AbortSignal }) => {
+      const answer = deferred<LookupAnswer>();
+      calls.push({ signal: options.signal, answer });
+      return answer.promise;
+    });
+    return { calls, deps: { getDetail: () => Promise.resolve(MILAN), lookup } as unknown as RelatedDeps };
+  }
+  const base = { e: MILAN.id, start: 1497, last: 1501, lang: 'en' as const, attempt: 0 };
+  const changes = [
+    ['a new row', { ...base, start: 1492, last: 1496 }],
+    ['a new language', { ...base, lang: 'it' as const }],
+    ['Retry', { ...base, attempt: 1 }],
+  ] as const;
+
+  for (const [what, next] of changes) {
+    it(`on ${what}`, async () => {
+      const { calls, deps } = slowDeps();
+      const settle = vi.fn();
+      const runner = createRelatedRunner(deps, settle);
+      runner.run(base, 1500);
+      await flush();
+      runner.run(next, 1500);
+      await flush();
+      expect(calls).toHaveLength(2);
+      expect(calls[0].signal?.aborted).toBe(true);
+      expect(calls[1].signal?.aborted).toBe(false);
+      calls[0].answer.resolve({ events: [COGNAC], more: 0, elsewhere: 0 });
+      await flush();
+      expect(settle).not.toHaveBeenCalled(); // the old answer is dropped
+      calls[1].answer.resolve({ events: [], more: 0, elsewhere: 3 });
+      await flush();
+      expect(settle).toHaveBeenCalledTimes(1);
+      expect(settle).toHaveBeenCalledWith(next, { kind: 'found', events: [], more: 0, elsewhere: 3 });
+    });
+  }
+
+  it('drops a failure of the older request too, and stop() drops the one in flight', async () => {
+    const { calls, deps } = slowDeps();
+    const settle = vi.fn();
+    const runner = createRelatedRunner(deps, settle);
+    runner.run(base, 1500);
+    await flush();
+    runner.run({ ...base, attempt: 1 }, 1500);
+    await flush();
+    calls[0].answer.reject(new Error('chunk 500'));
+    runner.stop();
+    calls[1].answer.resolve({ events: [], more: 0 });
+    await flush();
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('passes the reload of Retry and the year at the moment of the request', async () => {
+    const { calls, deps } = slowDeps();
+    const runner = createRelatedRunner(deps, () => {});
+    runner.run({ ...base, attempt: 2 }, 1650);
+    await flush();
+    expect((deps.lookup as ReturnType<typeof vi.fn>).mock.calls[0][2]).toMatchObject({ reload: true, within: { start: 1497, end: 1502, near: 1501 } });
+    expect(calls).toHaveLength(1);
   });
 });
 
@@ -218,7 +364,7 @@ describe('related lists (#58 PR 3): missing detail, failure and empty states', (
 
   it('an entity with no related events at all answers an empty list without a lookup', async () => {
     const d = deps({ ...MILAN, relatedEvents: [] } as unknown as DetailShard);
-    await expect(loadRelated(MILAN.id, withinYears(MILAN_ROW, 1500), 'en', d.deps)).resolves.toEqual({ kind: 'found', events: [], more: 0 });
+    await expect(loadRelated(MILAN.id, withinYears(MILAN_ROW, 1500), 'en', d.deps)).resolves.toEqual({ kind: 'found', events: [], more: 0, elsewhere: 0 });
     expect(d.lookup).not.toHaveBeenCalled();
   });
 
@@ -237,9 +383,9 @@ describe('related lists (#58 PR 3): missing detail, failure and empty states', (
   });
 
   it('the Duchy of Milan at 1500: no event in its 1497–1501 row, three in other periods', () => {
-    const found = { kind: 'found' as const, events: [], more: 3 };
+    const found = { kind: 'found' as const, events: [], more: 0, elsewhere: 3 };
     expect(markup('en', <EventsFound found={found} years={MILAN_ROW} onOpen={() => {}} />)).toContain(
-      '<p data-testid="polity-events-empty">No related events in the data for 1497 – 1501.</p><p class="event-note" data-testid="polity-events-more">3 more in other periods</p>',
+      '<p data-testid="polity-events-empty">No related events in the data for 1497 – 1501.</p><p class="event-note" data-testid="polity-events-elsewhere">3 in other periods</p>',
     );
     expect(markup('it', <EventsFound found={found} years={MILAN_ROW} onOpen={() => {}} />)).toContain('Nessun evento collegato nei dati per 1497 – 1501.');
   });

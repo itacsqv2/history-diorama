@@ -6,6 +6,20 @@ import { EMPTY, reduce, type Selected } from './store';
 const milan: Selected = { e: 'wd:Q153529', agg: false, rowId: 'geo:11e481d4b5e5f4ae', name: { n: 'Duchy of Milan', nIt: 'Ducato di Milano' }, detail: null };
 const hre: Selected = { e: 'wd:Q12548', agg: true, rowId: 'geo:10d7c1d44d8bcbb3', name: { n: '(Holy Roman Empire)', nIt: 'Sacro Romano Impero' }, detail: null };
 
+describe('Back to a polity (#58 PR 3, Q7)', () => {
+  it('a select from Back carries the list to open again and its row; any other select, a clear or a replace drops it', () => {
+    const reopen = { list: 'places' as const, row: 'wd:Q5116973' };
+    const back = reduce(EMPTY, { type: 'select', selected: milan, via: 'keyboard', reopen });
+    expect(back.reopen).toEqual(reopen);
+    expect(back.focusRequest).toBe(1); // the name takes focus first
+    expect(reduce(back, { type: 'update', selected: { ...milan, rowId: 'geo:a242c2c20518fc6c' }, lang: 'en' }).reopen).toEqual(reopen);
+    expect(reduce(back, { type: 'select', selected: hre, via: 'pointer' }).reopen).toBeNull();
+    expect(reduce(back, { type: 'clear' }).reopen).toBeNull();
+    expect(reduce(back, { type: 'replace' }).reopen).toBeNull();
+    expect(EMPTY.reopen).toBeNull();
+  });
+});
+
 describe('polity selection state', () => {
   it('selects, announces the name, and asks for focus only after a keyboard selection', () => {
     const byPointer = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });

@@ -38,8 +38,8 @@ export interface LookupWindow {
 /**
  * A polity's related events (#58 PR 3, Q3 of 12-12): only the selected row's years `[start, end)`. The
  * worker reads at most `chunks` of the chunks that overlap those years, nearest the year `near` first,
- * keeps the events whose interval overlaps them, and answers the `rows` nearest `near`. `more` counts
- * every other item: in a farther chunk, outside the years, or past `rows`.
+ * keeps the events whose interval overlaps them, and answers the `rows` nearest `near`. The answer counts
+ * the rest apart: `more`, in the years but past a cap, and `elsewhere`, in other periods.
  */
 export interface LookupWithin {
   start: number;
@@ -97,12 +97,14 @@ export interface LookupOut {
 }
 
 /**
- * A lookup's answer: the events found, and how many items lie in later pages of its window, or outside
- * its `within` (0 without either).
+ * A lookup's answer: the events found, and `more`, how many items lie in later pages of its window (0
+ * without one). With `within` (#58 PR 3), `more` counts the items in the row's years not listed (past the
+ * chunk or row cap) and `elsewhere` those in other periods.
  */
 export interface LookupAnswer {
   events: LookupOut[];
   more: number;
+  elsewhere?: number;
 }
 
 export interface LoadOut {
@@ -118,7 +120,7 @@ export type FromWorker =
   | { type: 'reply'; seq: number; query: EventQuery; focus: Interval; markers: MarkerOut[]; load: LoadOut }
   | { type: 'error'; seq: number; message: string }
   /** The answer to the lookup `seq`, in the order asked. An ID none of its chunks holds is left out. */
-  | { type: 'lookup'; seq: number; events: LookupOut[]; more: number }
+  | { type: 'lookup'; seq: number; events: LookupOut[]; more: number; elsewhere?: number }
   /** The lookup `seq` failed: the index or a chunk did not load. */
   | { type: 'lookupError'; seq: number; message: string };
 

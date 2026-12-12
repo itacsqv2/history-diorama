@@ -284,20 +284,31 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
 
 type PlaceView = ComponentType<{ detail: Extract<DetailShard, { kind: 'place' }>; focusRow: string | null; focusRequest: number; focusTitle: () => void }>;
 
+/**
+ * The row Back to a polity focuses (#58 PR 3): the one that opened the item, while the date `t` is still in
+ * the saved row's years; else none, since the map moves the selection to the row at `t`.
+ */
+export function backRow(back: { polity: { detail: { years: { start: number; last: number } } | null }; row: string }, t: number): string | null {
+  const years = back.polity.detail?.years;
+  const year = Math.floor(t);
+  return years && year >= years.start && year <= years.last ? back.row : null;
+}
+
 /** The place view's chunk (#58). */
 export const importPlaceView = (): Promise<{ PlaceDetails: PlaceView }> => import('../place/index');
 
 /**
  * Focus (design 3.6, #78): a keyboard or panel selection, Retry included, focuses the title. After Back
- * the place view then moves focus to the history row that opened the event (#58). Escape
+ * the place view then moves focus to the history row that opened the event (#58); Back to a polity
+ * focuses its name, and its related list then moves focus to the row that opened the item (PR 3). Escape
  * inside the section, in any state, and the Clear button clear the selection and return focus to the
  * map. When the detail turns into the failure or unknown-ID note while focus was inside, focus moves to
  * the note.
  */
 export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: typeof importPlaceView }) {
   const { t } = useI18n();
-  const { state, clear, retry, link } = useItemStore();
-  const { focusMap } = usePolityStore();
+  const { state, clear, retry, link, date } = useItemStore();
+  const { focusMap, select } = usePolityStore();
   const { selected, pending, failed, unresolved, focusRequest, focusRow, back } = state;
   // A lazy of its own per mount: after a failed import the slot remounts this panel, so Retry imports afresh.
   const [Place] = useState(() => lazy(() => loadPlace().then((m) => ({ default: m.PlaceDetails }))));
@@ -350,9 +361,14 @@ export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: type
       <h2 id={headingId}>{t(place ? 'place.heading' : 'event.heading')}</h2>
       {selected ? (
         <>
-          {record && back && (
-            <button type="button" className="polity-clear" data-testid="event-back" onClick={() => link(back.place, 'panel', { focusRow: back.row })}>
-              {t('event.back')}
+          {back && ('polity' in back || record) && (
+            <button
+              type="button"
+              className="polity-clear"
+              data-testid="event-back"
+              onClick={() => ('polity' in back ? select(back.polity, 'keyboard', { list: back.list, row: backRow(back, date()) }) : link(back.place, 'panel', { focusRow: back.row }))}
+            >
+              {t('polity' in back ? 'event.back.polity' : 'event.back')}
             </button>
           )}
           <SourceText

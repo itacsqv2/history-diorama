@@ -433,7 +433,7 @@ describe('EngineHost (#58 PR 2): a place history page and its people', () => {
 });
 
 describe('EngineHost (#58 PR 3): a polity row\'s related events', () => {
-  it('reads only chunks that overlap the row years, keeps events inside them and counts the rest as `more`', async () => {
+  it('reads only chunks that overlap the row years, keeps events inside them and counts the rest as `elsewhere`', async () => {
     const { lookup, answer, calls } = setup();
     const items: LookupItem[] = [
       { id: EN_ONLY, chunks: ['1100-1400'] },
@@ -442,16 +442,16 @@ describe('EngineHost (#58 PR 3): a polity row\'s related events', () => {
     // The Duchy of Milan's 1497-1501 row: 1100-1400 lies outside it and is never read.
     const seq = lookup(items, 'en', false, undefined, { start: 1497, end: 1502, near: 1500, chunks: 4, rows: 50 });
     await settle();
-    expect(answer(seq)).toMatchObject({ type: 'lookup', events: [{ id: ITALIAN_WARS, placeId: null }], more: 1 });
+    expect(answer(seq)).toMatchObject({ type: 'lookup', events: [{ id: ITALIAN_WARS, placeId: null }], more: 0, elsewhere: 1 });
     expect(calls.map((c) => c.path).filter((p) => p !== 'events/index.json')).not.toContain('events/1100-1400.json');
   });
 
-  it('counts an event outside the row years as `more`, though its chunk overlaps them', async () => {
+  it('counts an event outside the row years as `elsewhere`, though its chunk overlaps them', async () => {
     const { lookup, answer } = setup();
     // The wars run 1494-1559; a row of 1300-1460 overlaps the 1450-1500 chunk but not the wars.
     const seq = lookup([{ id: ITALIAN_WARS, chunks: ['1450-1500'] }], 'en', false, undefined, { start: 1300, end: 1461, near: 1400, chunks: 4, rows: 50 });
     await settle();
-    expect(answer(seq)).toMatchObject({ type: 'lookup', events: [], more: 1 });
+    expect(answer(seq)).toMatchObject({ type: 'lookup', events: [], more: 0, elsewhere: 1 });
   });
 });
 

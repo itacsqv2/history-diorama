@@ -139,7 +139,10 @@ export class EngineClient {
       const waiting = this.lookups.get(message.seq);
       if (!waiting) return;
       this.lookups.delete(message.seq);
-      if (message.type === 'lookup') waiting.resolve({ events: message.events, more: message.more });
+      if (message.type === 'lookup') {
+        const { events, more, elsewhere } = message;
+        waiting.resolve(elsewhere === undefined ? { events, more } : { events, more, elsewhere });
+      }
       else waiting.reject(new Error(`event lookup ${message.seq} failed: ${message.message}`));
       return;
     }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { DetailShard } from '@diorama/schema';
 import type { Lang } from '@diorama/time';
 import { details } from '../../data/details';
@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n/I18n';
 import { limited, useNames, type Named } from '../event/names';
 import { uniqueRelated } from '../event/related';
 import { useItemStore } from '../event/store';
+import { usePolityStore, type Reopen } from './store';
 import { historyNeedle, sortHistory } from '../place/history';
 import { EventRows } from '../place/rows';
 import { SourceText } from '../SourceText';
@@ -19,12 +20,14 @@ import { formatYears } from './format';
  * - Two disclosures, closed at first. Nothing loads until the reader opens one: then the entity's own
  *   detail shard, and one worker `lookup` over its `relatedEvents`, which both lists share.
  * - The lookup holds only the selected row's years (Q3 of 12-12): at most `RELATED_CHUNKS` chunks and
- *   `RELATED_ROWS` rows, nearest the map's date, then a note "N more in other periods". It is a note,
- *   not "Load more": the plan names no way to page through a polity's other periods.
+ *   `RELATED_ROWS` rows, nearest the map's date when the list opens. Two notes follow, each only above
+ *   0: "N more in this period" (past a cap) and "N in other periods". They are notes, not "Load more"
+ *   (lead's decision of 12-12).
  * - The places are the distinct `placeId`s of those rows (Q1 of 12-12): entity records carry no places.
- *   At most `NAME_LIMIT` are named, from their own shards, then "and N more".
- * - A row selects its event or place as a panel selection, so focus moves to its title. There is no
- *   Back to the polity: Back (#58 Q7) returns only from an event to the place whose history opened it.
+ *   At most `NAME_LIMIT` are named, from their own shards, then "and N more" (lead's decision of 12-12).
+ * - A row selects its event or place as a panel selection, so focus moves to its title, and gives it a
+ *   Back to the polity (Q7): Back selects the row the polity had, opens that list again and focuses the
+ *   row once it shows, or leaves focus on the polity's name.
  *
  * A lazy chunk of its own (design 3.9): `PolityPanel` imports it once a polity with a row is shown.
  */
@@ -41,16 +44,21 @@ export interface Years {
 
 /**
  * The lookup's bounds for a row's inclusive `years`, as the half-open `[start, last + 1)`, with `near`
- * the map's date held inside them.
+ * the map's date held inside them, between `start` and `last`.
  */
 export function withinYears(years: Years, date: number): LookupWithin {
   const end = years.last + 1;
-  const near = Math.min(Math.max(historyNeedle(date), years.start), end);
+  const near = Math.min(Math.max(historyNeedle(date), years.start), years.last);
   return { start: years.start, end, near, chunks: RELATED_CHUNKS, rows: RELATED_ROWS };
 }
 
-/** What a polity's lookup found: no entity record (12 relation-only IDs have none), or the rows, oldest first. */
-export type Related = { kind: 'missing' } | { kind: 'found'; events: LookupOut[]; more: number };
+/**
+ * What a polity's lookup found: no entity record (12 relation-only IDs have none), or the rows, oldest
+ * first, with `more`, the related events in the row's years not listed, and `elsewhere`, those in other
+ * periods.
+ */
+export type Related = { kind: 'missing' } | { kind: 'found'; events: LookupOut[]; more: number; elsewhere: number };
+export type Found = Extract<Related, { kind: 'found' }>;
 
 export interface RelatedDeps {
   getDetail(id: string, options?: { reload?: boolean }): Promise<DetailShard | null>;
@@ -67,9 +75,9 @@ export async function loadRelated(e: string, within: LookupWithin, lang: Lang, d
   const detail = await deps.getDetail(e, { reload: options.reload === true });
   if (!detail || detail.kind !== 'entity') return { kind: 'missing' };
   const items = uniqueRelated(detail.relatedEvents);
-  if (items.length === 0) return { kind: 'found', events: [], more: 0 };
+  if (items.length === 0) return { kind: 'found', events: [], more: 0, elsewhere: 0 };
   const answer = await deps.lookup(items, lang, { reload: options.reload === true, signal: options.signal, within });
-  return { kind: 'found', events: sortHistory(answer.events), more: answer.more };
+  return { kind: 'found', events: sortHistory(answer.events), more: answer.more, elsewhere: answer.elsewhere ?? 0 };
 }
 
 /**
@@ -91,41 +99,87 @@ export function relatedPlaces(events: readonly LookupOut[]): { shown: string[]; 
 export type RelatedState = Related | null | undefined;
 
 /** What the hook loads: nothing (null) until a list has been opened, then the entity, row years, language and attempt. */
-export function relatedRequest(asked: boolean, e: string, years: Years, lang: Lang, attempt: number): { e: string; start: number; last: number; lang: Lang; attempt: number } | null {
+export type RelatedRequest = { e: string; start: number; last: number; lang: Lang; attempt: number };
+
+export function relatedRequest(asked: boolean, e: string, years: Years, lang: Lang, attempt: number): RelatedRequest | null {
   return asked ? { e, start: years.start, last: years.last, lang, attempt } : null;
 }
 
+export interface RelatedRunner {
+  /** Loads `request` around the year `date`, after aborting the load before it; its answer is dropped. */
+  run(request: RelatedRequest, date: number): void;
+  /** Aborts the load in flight; its answer is dropped. */
+  stop(): void;
+}
+
 /**
- * The related events of `e` in `years`, loaded only once `asked` is true. A new row, a new language or
- * Retry loads again; the older lookup is aborted and its answer dropped.
+ * The loads behind `useRelatedOf`, apart from React so a test can drive them: at most one in flight, and
+ * only its answer reaches `settle`, a failure as null.
+ */
+export function createRelatedRunner(deps: RelatedDeps, settle: (request: RelatedRequest, value: Related | null) => void): RelatedRunner {
+  let controller: AbortController | null = null;
+  const stop = () => {
+    controller?.abort();
+    controller = null;
+  };
+  return {
+    run(request, date) {
+      stop();
+      const mine = new AbortController();
+      controller = mine;
+      const within = withinYears({ start: request.start, last: request.last }, date);
+      loadRelated(request.e, within, request.lang, deps, { reload: request.attempt > 0, signal: mine.signal }).then(
+        (value) => {
+          if (!mine.signal.aborted) settle(request, value);
+        },
+        (error: unknown) => {
+          if (mine.signal.aborted) return;
+          console.warn(`DIORAMA: the related events of ${request.e} could not be loaded`, error);
+          settle(request, null);
+        },
+      );
+    },
+    stop,
+  };
+}
+
+/**
+ * The related events of `e` in `years`, loaded only once `asked` is true, around the map's date at that
+ * moment. A new row, a new language or Retry loads again; the older lookup is aborted and its answer dropped.
  */
 export function useRelatedOf(e: string, years: Years, lang: Lang, asked: boolean, date: () => number, deps: RelatedDeps = APP_DEPS): { related: RelatedState; retry: () => void } {
   const [attempt, setAttempt] = useState(0);
   const { start, last } = years;
   const request = useMemo(() => relatedRequest(asked, e, { start, last }, lang, attempt), [asked, e, start, last, lang, attempt]);
-  const [answer, setAnswer] = useState<{ key: typeof request; value: Related | null } | null>(null);
+  const [answer, setAnswer] = useState<{ key: RelatedRequest; value: Related | null } | null>(null);
   const when = useRef(date);
   useLayoutEffect(() => {
     when.current = date;
   });
+  const [runner] = useState(() => createRelatedRunner(deps, (key, value) => setAnswer({ key, value })));
   useEffect(() => {
     if (!request) return;
-    const controller = new AbortController();
-    const within = withinYears({ start: request.start, last: request.last }, when.current());
-    loadRelated(request.e, within, request.lang, deps, { reload: request.attempt > 0, signal: controller.signal }).then(
-      (value) => {
-        if (!controller.signal.aborted) setAnswer({ key: request, value });
-      },
-      (error: unknown) => {
-        if (controller.signal.aborted) return;
-        console.warn(`DIORAMA: the related events of ${request.e} could not be loaded`, error);
-        setAnswer({ key: request, value: null });
-      },
-    );
-    return () => controller.abort();
-  }, [request, deps]);
+    runner.run(request, when.current());
+    return () => runner.stop();
+  }, [request, runner]);
   const related = request !== null && answer !== null && answer.key === request ? answer.value : undefined;
   return { related, retry: () => setAttempt((a) => a + 1) };
+}
+
+/**
+ * Focuses the row `wantRef` names inside `box`, once, after Back to the polity (#58 Q7): only while focus is
+ * still where Back put it, on the polity's name, or on the page. A row that is not there leaves focus on
+ * the name.
+ */
+export function focusWanted(wantRef: RefObject<string | null>, box: HTMLElement | null, testId: string): void {
+  const id = wantRef.current;
+  if (id === null || !box) return;
+  wantRef.current = null;
+  const button = box.querySelector<HTMLButtonElement>(`button[data-testid="${testId}"][data-id="${CSS.escape(id)}"]`);
+  const name = box.closest('section')?.querySelector('h3');
+  const active = document.activeElement;
+  if (active !== name && active !== document.body && active !== null) return; // the reader moved on
+  button?.focus();
 }
 
 /** A heading whose button opens and closes the region under it (`aria-expanded`, `aria-controls`). */
@@ -149,7 +203,7 @@ function Disclosure({ label, open, onToggle, testId, children }: { label: string
  * What both lists show while the lookup is not found: loading, "could not be loaded" with Retry, or
  * "no related events" for an entity without a record. Retry keeps focus in the block, which stays.
  */
-export function Status({ related, retry, testId, children }: { related: RelatedState; retry: () => void; testId: string; children: (found: Extract<Related, { kind: 'found' }>) => ReactNode }) {
+export function Status({ related, retry, testId, children }: { related: RelatedState; retry: () => void; testId: string; children: (found: Found) => ReactNode }) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   return (
@@ -177,27 +231,39 @@ export function Status({ related, retry, testId, children }: { related: RelatedS
   );
 }
 
-/** The rows, or "no related events" for these years, then "N more in other periods". Apart from its lookup, for tests. */
-export function EventsFound({ found, years, onOpen }: { found: Extract<Related, { kind: 'found' }>; years: Years; onOpen: (id: string) => void }) {
+/**
+ * The rows, or "no related events" for these years, then "N more in this period" and "N in other periods",
+ * each only above 0. Apart from its lookup, for tests. `wantRef` is the row Back returns to.
+ */
+export function EventsFound({ found, years, onOpen, wantRef }: { found: Found; years: Years; onOpen: (id: string) => void; wantRef?: RefObject<string | null> }) {
   const { lang, t } = useI18n();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (wantRef) focusWanted(wantRef, box.current, 'polity-event-row');
+  }, [found, wantRef]);
   return (
-    <>
+    <div ref={box}>
       {found.events.length > 0 ? (
         <EventRows events={found.events} onOpen={onOpen} testId="polity-event-row" whenTestId="polity-event-when" />
       ) : (
         <p data-testid="polity-events-empty">{t('polity.related.empty', { years: formatYears(years, lang, t) })}</p>
       )}
       {found.more > 0 && <p className="event-note" data-testid="polity-events-more">{t('polity.related.more', { count: found.more })}</p>}
-    </>
+      {found.elsewhere > 0 && <p className="event-note" data-testid="polity-events-elsewhere">{t('polity.related.elsewhere', { count: found.elsewhere })}</p>}
+    </div>
   );
 }
 
 /** The places as buttons by name; a place whose name cannot be shown is text, never an ID. Apart from its loader, for tests. */
-export function PlaceItems({ names, more, onOpen }: { names: readonly Named[] | null; more: number; onOpen: (id: string) => void }) {
+export function PlaceItems({ names, more, onOpen, wantRef }: { names: readonly Named[] | null; more: number; onOpen: (id: string) => void; wantRef?: RefObject<string | null> }) {
   const { t } = useI18n();
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (wantRef && names) focusWanted(wantRef, list.current, 'polity-place-row');
+  }, [names, wantRef]);
   if (!names) return <p data-testid="polity-places-loading">{t('event.names.loading')}</p>;
   return (
-    <ul className="event-related-list" data-testid="polity-places-list">
+    <ul className="event-related-list" ref={list} data-testid="polity-places-list">
       {names.map((n) => (
         <li key={n.id}>
           {n.names ? (
@@ -214,37 +280,50 @@ export function PlaceItems({ names, more, onOpen }: { names: readonly Named[] | 
   );
 }
 
-function PlacesFound({ found, onOpen }: { found: Extract<Related, { kind: 'found' }>; onOpen: (id: string) => void }) {
+function PlacesFound({ found, onOpen, wantRef }: { found: Found; onOpen: (id: string) => void; wantRef: RefObject<string | null> }) {
   const { t } = useI18n();
   const { shown, more } = relatedPlaces(found.events);
   const names = useNames(shown);
-  if (shown.length === 0) return <p data-testid="polity-places-empty">{t('polity.related.places.empty')}</p>;
-  return <PlaceItems names={names} more={more} onOpen={onOpen} />;
+  const none = shown.length === 0;
+  useEffect(() => {
+    if (none) wantRef.current = null; // no row to return to: focus stays on the name
+  }, [none, wantRef]);
+  if (none) return <p data-testid="polity-places-empty">{t('polity.related.places.empty')}</p>;
+  return <PlaceItems names={names} more={more} onOpen={onOpen} wantRef={wantRef} />;
 }
 
-/** The two disclosures of the selected polity's row: entity `e`, valid in `years`. */
+/**
+ * The two disclosures of the selected polity's row: entity `e`, valid in `years`. After Back (#58 Q7) the
+ * polity store's `reopen` names the list to open and the row to focus.
+ */
 export function RelatedLists({ e, years, deps }: { e: string; years: Years; deps?: RelatedDeps }) {
   const { lang, t } = useI18n();
   const { link, date } = useItemStore();
-  const [open, setOpen] = useState({ events: false, places: false });
+  const polity = usePolityStore().state;
+  const [reopen] = useState<Reopen | null>(() => (polity.selected?.e === e ? polity.reopen : null));
+  const [open, setOpen] = useState({ events: reopen?.list === 'events', places: reopen?.list === 'places' });
   // Once a list has been opened its lookup stays, so closing and opening it again loads nothing.
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useState(reopen !== null);
+  const wantRef = useRef<string | null>(reopen?.row ?? null);
   const { related, retry } = useRelatedOf(e, years, lang, asked, date, deps);
-  const toggle = (list: 'events' | 'places') => () => {
+  const toggle = (list: Reopen['list']) => () => {
     setAsked(true);
     setOpen((o) => ({ ...o, [list]: !o[list] }));
   };
-  const select = (id: string) => link(id, 'panel');
+  const select = (list: Reopen['list']) => (id: string) => {
+    const saved = polity.selected;
+    link(id, 'panel', saved ? { back: { polity: saved, list, row: id } } : {});
+  };
   return (
     <div className="polity-related" data-testid="polity-related">
       <Disclosure label={t('polity.related.events')} open={open.events} onToggle={toggle('events')} testId="polity-events">
         <Status related={related} retry={retry} testId="polity-events">
-          {(found) => <EventsFound found={found} years={years} onOpen={select} />}
+          {(found) => <EventsFound found={found} years={years} onOpen={select('events')} wantRef={wantRef} />}
         </Status>
       </Disclosure>
       <Disclosure label={t('polity.related.places')} open={open.places} onToggle={toggle('places')} testId="polity-places">
         <Status related={related} retry={retry} testId="polity-places">
-          {(found) => <PlacesFound found={found} onOpen={select} />}
+          {(found) => <PlacesFound found={found} onOpen={select('places')} wantRef={wantRef} />}
         </Status>
       </Disclosure>
     </div>
