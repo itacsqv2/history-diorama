@@ -692,6 +692,43 @@ for (const lang of ['en', 'it'] as const) {
   });
 }
 
+for (const lang of ['en', 'it'] as const) {
+  test(`related (#125 review): a mixed list puts linked rows first, then the spatial rows in a list of their own under a sub-heading (${lang})`, async ({ page }, info) => {
+    const errors = pageErrors(page);
+    // The fixture build has no polity whose row mixes both kinds, so Milan's shard gains one linked event that
+    // lies in its 1497-1501 row: the Italian Wars, 1494-1559, published in the 1050-1500 and 1500-1585 chunks.
+    const ITALIAN_WARS = { id: 'wd:Q273348', chunks: ['1050-1500', '1500-1585'] };
+    await page.route(`**/data/details/${shardKey(MILAN.e)}.json`, async (route) => {
+      const response = await route.fetch();
+      const doc = (await response.json()) as { records: { id: string; relatedEvents: { id: string; chunks: string[] }[] }[] };
+      doc.records.find((d) => d.id === MILAN.e)!.relatedEvents.push(ITALIAN_WARS);
+      await route.fulfill({ response, json: doc });
+    });
+    await selectAt1500(page, info, lang, MILAN, ITALY.center);
+    await page.getByTestId('polity-events-toggle').click();
+    const box = page.getByTestId('polity-events');
+    await expect(page.getByTestId('polity-event-row')).toHaveCount(3);
+    const lists = box.locator('ul.event-related-list');
+    await expect(lists).toHaveCount(2);
+    await expect(lists.nth(0).getByTestId('polity-event-row')).toHaveCount(1);
+    await expect(lists.nth(0).getByTestId('polity-event-row')).toHaveAttribute('data-id', ITALIAN_WARS.id);
+    await expect(lists.nth(1).getByTestId('polity-event-row').nth(0)).toHaveAttribute('data-id', MILAN_SPATIAL.smg);
+    await expect(lists.nth(1).getByTestId('polity-event-row').nth(1)).toHaveAttribute('data-id', MILAN_SPATIAL.supper);
+    // The sub-heading sits between the two lists, after the note.
+    const heading = page.getByTestId('polity-events-spatial-heading');
+    await expect(heading).toHaveText(catalogues[lang]['polity.related.spatial.heading']);
+    expect(await heading.evaluate((el) => [el.tagName, el.previousElementSibling?.tagName, el.nextElementSibling?.tagName])).toEqual(['H5', 'UL', 'UL']);
+    await expect(page.getByTestId('polity-events-spatial')).toHaveText(catalogues[lang]['polity.related.spatial']);
+    // Heading levels: h2 panel, h3 polity name, h4 the list's disclosure, h5 this sub-heading. heading-order is a
+    // moderate rule, which axePanel does not count, so it is checked here on its own.
+    const { violations } = await new AxeBuilder({ page }).include('[data-testid="panel"]').analyze();
+    expect(violations.filter((v) => v.id === 'heading-order').map((v) => v.id)).toEqual([]);
+    await axePanel(page);
+    await shot(page, info, `polity-related-mixed-milan-1500-${lang}`);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('related (#58 PR 3): the keyboard reaches and opens every list and row; Escape gives focus back to the map', async ({ page }, info) => {
   await selectAt1500(page, info, 'en', WALLACHIA, [24.39, 44.63]);
   await page.getByTestId('polity-name').focus();
