@@ -919,10 +919,10 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 - Modern reference, map side (#61 map PR B): header read from zoom 10, shown and credited inside B5 padded by one zoom-10 tile, named in the legend with its area from zoom 10 as B5 asks, absent and silent without the extract, muted under the borders through the `reference-slot` marker layer, credited to OpenStreetMap under ODbL only while it shows; tested on a synthetic archive that holds no OpenStreetMap data (3.6, 3.11).
 
-### Revision 3.32
+### Revision 3.33
 
 - Layer toggles (#62): the `l` hash key and its rules, what each toggle hides, and events off stopping marker queries (3.8).
 
-### Revision 3.33
+### Revision 3.34
 
 - A polity's events by space and time (#125): an entity detail's optional `spatialEvents`, computed in the pipeline from the exact shapes, checked by the build, counted in the events cap (3.5); the lookup's `spatial` items, linked first for both caps (3.7); the list order and its note (3.8). `schemaVersion` stays 1.
