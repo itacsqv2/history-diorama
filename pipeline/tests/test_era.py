@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from pipeline import canonical
+from pipeline.events import noaa
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
 from pipeline.polities import era
 from pipeline.polities.years import astronomical, validity
@@ -184,7 +185,7 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": ["fixture_cut", *fixture_report["changes"]],
                        "src:naturalearth": ["fixture_cut"], "src:wikidata": ["fixture_cut"],
-                       "src:noaa-ncei-earthquakes": ["fixture_cut"]}
+                       "src:noaa-ncei-earthquakes": ["fixture_cut", "titles_recased"]}
     assert all("modified" not in r for r in doc["records"])
 
 
@@ -192,7 +193,8 @@ def test_every_polity_change_code_is_in_the_schema():
     schema = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "json" / "Source.schema.json")
                         .read_text(encoding="utf-8"))
     codes = schema["properties"]["changes"]["items"]["enum"]
-    assert [c for c in codes if c != "fixture_cut"] == list(era.CHANGES)
+    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES)] == list(era.CHANGES)
+    assert set(noaa.CHANGES) <= set(codes)
 
 
 # --- Failure paths ---

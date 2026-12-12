@@ -72,7 +72,7 @@ Merge pull requests only when the user asks. Otherwise, leave them open.
 
 This repository has no hosted CI. Every rule above or in a workflow skill that says "CI", "green CI", or "automated checks" means the local verify gate:
 
-1. Run `npm run verify` from a clean checkout of the PR branch. It runs lint, typecheck, unit and engine tests (Vitest), browser tests (Playwright), and the production build. `TESTING.md` defines what each step covers.
+1. Run `npm run verify` from a clean checkout of the PR branch. It runs lint, typecheck, unit and engine tests (Vitest), browser tests (Playwright), and the production build. `TESTING.md` defines what each step covers and when a PR may run the scoped verify instead (the full verify then runs at milestone close).
 2. Paste the summary lines of the output (pass counts, duration, build size) into the PR under "How it was proven", with the commit SHA it ran on.
 3. A verify run counts only for the commit it ran on. Any new commit needs a new run.
 4. There is no `/test` skill. Where a workflow skill says `/test`, follow `TESTING.md`: run the tests that prove the task, then `npm run verify`.

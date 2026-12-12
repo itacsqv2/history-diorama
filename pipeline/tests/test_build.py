@@ -99,7 +99,7 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     doc = build.sources_document(read_lock(LOCK)["sources"])
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": None, "src:wikidata": None,
-                       "src:noaa-ncei-earthquakes": None}
+                       "src:noaa-ncei-earthquakes": ["titles_recased"]}
     assert "rounded" in changes["src:cliopatria"]
     assert all("modified" not in r for r in doc["records"])
     text = canonical.dumps(doc)
@@ -114,6 +114,18 @@ def test_sources_json_carries_only_the_codes_it_is_given():
     assert build.with_changes({"id": "x", "changes": ["fixture_cut", "tiled"]}, ["tiled", "rounded"])["changes"] == [
         "fixture_cut", "tiled", "rounded"]
     assert "changes" not in build.with_changes({"id": "x"}, [])
+
+
+def test_noaa_credits_its_recased_titles_after_the_fixture_code():
+    # Issue #117 (lead's answer 1): NOAA's record says DIORAMA re-cased its place names. A fixture build keeps
+    # `fixture_cut` first; licence, URL, attribution and citation stay those of the lock entry.
+    entries = read_lock(LOCK)["sources"]
+    noaa = next(r for r in build.sources_document(entries)["records"] if r["id"] == "src:noaa-ncei-earthquakes")
+    (plain,) = [build.source_record(e) for e in build.with_citations(entries) if e["id"] == noaa["id"]]
+    assert noaa == {**plain, "changes": ["titles_recased"]}
+    cut = [{**e, "changes": ["fixture_cut"]} for e in entries]
+    noaa_cut = next(r for r in build.sources_document(cut)["records"] if r["id"] == noaa["id"])
+    assert noaa_cut["changes"] == ["fixture_cut", "titles_recased"]
 
 
 def test_an_unknown_change_code_stops_the_build_before_sources_json():
