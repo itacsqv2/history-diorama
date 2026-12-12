@@ -183,9 +183,10 @@ type MapHandle = {
  * Waits until the newest event query has a settled, loaded reply for date `t` and zoom `zoom`, and until
  * the map draws that reply's markers, and returns `window.__events`. Every marker is drawn as a dot (on
  * the flat map, nothing else is); no view holds more than 14 (AC-5, #115). A view holds at least one
- * marker unless `mayBeEmpty`: at city zoom a date may have none.
+ * marker unless `mayBeEmpty`: at city zoom a date may have none. On the globe at least `pixelShare` of the
+ * markers must stand where the page's controls leave the map visible, so the pixel proof cannot pass empty.
  */
-async function eventsAt(page: Page, t: number, zoom: number, opts: { mayBeEmpty?: boolean } = {}): Promise<EventsState> {
+async function eventsAt(page: Page, t: number, zoom: number, opts: { mayBeEmpty?: boolean; pixelShare?: number } = {}): Promise<EventsState> {
   await page.waitForFunction(
     ([y, z]) => {
       const e = window.__events as unknown as EventsState | undefined;
@@ -208,12 +209,12 @@ async function eventsAt(page: Page, t: number, zoom: number, opts: { mayBeEmpty?
       problem = '';
       break;
     }
-    const undrawn = await undrawnDots(page, state.markers);
-    if (state.query!.cap && undrawn.length === 0) {
+    const { checked, undrawn } = await undrawnDots(page, state.markers);
+    if (state.query!.cap && undrawn.length === 0 && checked >= (opts.pixelShare ?? 0) * state.markers.length) {
       problem = '';
       break;
     }
-    problem = `rendered dots ${JSON.stringify(dots)}; markers ${JSON.stringify(ids(state.markers))}; no dot pixel for ${JSON.stringify(undrawn)}`;
+    problem = `rendered dots ${JSON.stringify(dots)}; markers ${JSON.stringify(ids(state.markers))}; no dot pixel for ${JSON.stringify(undrawn)}; ${checked} points checked`;
     await page.waitForTimeout(500);
   }
   if (!opts.mayBeEmpty) expect(state!.markers.length).toBeGreaterThan(0);
@@ -225,9 +226,10 @@ async function eventsAt(page: Page, t: number, zoom: number, opts: { mayBeEmpty?
 /**
  * The markers with no dark dot pixel at their projected point in a screenshot (as in events.spec.ts). The
  * dot is ink (#2b2621) with a 4.2 px radius, so a 3 × 3 CSS px square at its centre holds a pixel darker
- * than any map tone. A point the page covers with its own controls (the timeline, a panel) is left out.
+ * than any map tone. A point the page covers with its own controls (the timeline, a panel) is left out;
+ * `checked` counts the points looked at.
  */
-async function undrawnDots(page: Page, markers: Marker[]): Promise<string[]> {
+async function undrawnDots(page: Page, markers: Marker[]): Promise<{ checked: number; undrawn: string[] }> {
   const points = await page.evaluate((ms) => {
     const map = window.__map as unknown as MapHandle & { getCanvas(): HTMLCanvasElement };
     const canvas = map.getCanvas();
@@ -235,13 +237,13 @@ async function undrawnDots(page: Page, markers: Marker[]): Promise<string[]> {
       .map((m) => ({ id: m.id, ...map.project([m.lon, m.lat]) }))
       .filter((p) => document.elementFromPoint(p.x + canvas.getBoundingClientRect().left, p.y + canvas.getBoundingClientRect().top) === canvas);
   }, markers);
-  if (points.length === 0) return [];
+  if (points.length === 0) return { checked: 0, undrawn: [] };
   const png = (await page.screenshot()).toString('base64');
   const viewport = page.viewportSize()!;
   // Decoded in a blank page, so the app's own content security policy plays no part.
   const blank = await page.context().newPage();
   try {
-    return await blank.evaluate(
+    const undrawn = await blank.evaluate(
       async ([data, pts, width]) => {
         const img = new Image();
         img.src = `data:image/png;base64,${data}`;
@@ -261,6 +263,7 @@ async function undrawnDots(page: Page, markers: Marker[]): Promise<string[]> {
       },
       [png, points, viewport.width] as const,
     );
+    return { checked: points.length, undrawn };
   } finally {
     await blank.close();
   }
@@ -359,7 +362,7 @@ for (const lang of ['en', 'it'] as const) {
       await expect(legend).toContainText(lang === 'en' ? 'No polity recorded in the sources' : 'Nessuna entità politica registrata nelle fonti');
       // World events at 1500, each one drawn, at most 14 (AC-5, #115).
       const zoom0 = (await camera(page)).zoom;
-      const world = await eventsAt(page, 1500, zoom0);
+      const world = await eventsAt(page, 1500, zoom0, { pixelShare: 0.5 });
       await noEnglish(page, lang);
       await shot(page, info, `journey-1-world-1500-${lang}`);
       console.log(`[journey ${info.project.name} ${lang}] world 1500: ${world.markers.length} markers`);
@@ -368,7 +371,7 @@ for (const lang of ['en', 'it'] as const) {
       await jump(page, EUROPE.center, EUROPE.zoom);
       await expect(page.getByTestId('timeline-date')).toHaveText('1500');
       expect((await rendered(page, [LABEL], 'n')).length).toBeGreaterThan(5);
-      const europe = await eventsAt(page, 1500, EUROPE.zoom);
+      const europe = await eventsAt(page, 1500, EUROPE.zoom, { pixelShare: 0.5 });
       expect(count(europe.markers, EUROPE_BOX)).toBeGreaterThan(count(world.markers, EUROPE_BOX));
       await noEnglish(page, lang);
       await shot(page, info, `journey-2-europe-1500-${lang}`);
@@ -380,7 +383,7 @@ for (const lang of ['en', 'it'] as const) {
       await page.goto(`/#lang=${lang}`);
       await mapIdle(page);
       await jump(page, EUROPE.center, EUROPE.zoom);
-      const europe = await eventsAt(page, 1500, EUROPE.zoom);
+      const europe = await eventsAt(page, 1500, EUROPE.zoom, { pixelShare: 0.5 });
       await jump(page, ITALY.center, ITALY.zoom);
       await politiesAt(page, 1500);
       const names = await rendered(page, [FILL], 'n');
@@ -446,7 +449,7 @@ for (const lang of ['en', 'it'] as const) {
       // The world view's markers, to compare Milan's with (AC-5).
       await page.goto(`/#lang=${lang}`);
       await mapIdle(page);
-      const world = await eventsAt(page, 1500, (await camera(page)).zoom);
+      const world = await eventsAt(page, 1500, (await camera(page)).zoom, { pixelShare: 0.5 });
 
       // Step 4: Milan at city zoom, centred on the church.
       await jump(page, point, CITY_ZOOM);
