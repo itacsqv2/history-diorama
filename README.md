@@ -16,13 +16,19 @@ DIORAMA is under active development and **is not yet published**. The owner chec
 |---|---|---|
 | M0 Discovery | Product spec, design, data research, licence review, feasibility spike | Done and approved |
 | M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | Done |
-| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | In progress: events, places and polity detail work; the timeline density strip, a Retry for events that fail to load, and layer toggles are next |
+| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | In progress: events, places, polity detail, the timeline density strip, a Retry for events that fail to load, and layer toggles work |
 | M3 Meanwhile, around the world | Contemporary events elsewhere, balanced across regions and domains, side-by-side comparison, search | Planned |
 | M4 Enrichment | More datasets, entity pages, sources and media with licences | Planned |
 | M5 Deep time | Cosmology, geology, paleogeography, evolution | Planned |
 | M6 Public release | Accessibility, security, performance, SEO, deployment | Planned |
 
-What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a procedure for a protected Vercel preview. Events are the work of M2 and are partly there: about 12,000 events from Wikidata and the NOAA significant earthquake database (11,944 in the latest data snapshot) are ranked by relevance and drawn on the map, a few at world zoom and more as you zoom in, never more than 14 in a view. The ones hidden by that limit are counted in a halo around the nearest event. Select an event for its description, dates, precision and sources, and a link that restores it. From zoom 11 the map shows places (about 7,400) as hollow squares; select one for its history. Select a polity to see the events and places related to it. The Meanwhile view, search, the timeline density strip and layer toggles are not there yet. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
+What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a procedure for a protected Vercel preview.
+
+Events are the work of M2: about 18,000 events from Wikidata and the NOAA significant earthquake database are ranked by relevance and drawn on the map, a few at world zoom and more as you zoom in, never more than 14 in a view. The ones hidden by that limit are counted in a halo around the nearest event. Select an event for its description, dates, precision and sources, and a link that restores it. A strip under the timeline shows how many events fall in each period; darker shades mark more relevant events. When some event data cannot be loaded, the page says so and offers Retry. From zoom 11 the map shows places (more than 11,000) as hollow squares; select one for its history. When several places share one point, the place view says how many there are, and another click or tap on the point, or "Next place here", opens the next one. Select a polity to see the events and places related to it.
+
+The Layers menu turns borders, events, places and the modern reference on and off, and the URL keeps the choice. The modern reference draws today's streets and water under the borders from zoom 10, for the Milan area only. No build ships it yet. The browser tests use a synthetic archive of invented streets, and a real OpenStreetMap extract waits until the owner confirms how its ODbL licence is met.
+
+The Meanwhile view and search are not there yet. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
 
 ## The idea
 
