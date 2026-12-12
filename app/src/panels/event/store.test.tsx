@@ -378,3 +378,83 @@ describe('a place and Back (#58 PR 2)', () => {
     expect(h.now().focusRow).toBeNull();
   });
 });
+
+describe('places that share a point (#123)', () => {
+  const placeOf = (id: string) => ({ kind: 'place' as const, id, detail: { id, kind: 'place', record: { id, names: { en: id } }, relationships: [], relatedEvents: [] } as unknown as DetailShard });
+  const CHAPEL = placeOf('wd:Q429192');
+  const CATHEDRAL = placeOf('wd:Q5419362');
+  const ids = [CHAPEL.id, CATHEDRAL.id];
+
+  it('carries the stack from a click through the load to the selection, without focus', async () => {
+    const h = harness();
+    applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'pointer', { stack: { ids, index: 0 } });
+    expect(h.now().pending).toEqual({ id: CHAPEL.id, via: 'pointer', redirect: false, stack: { ids, index: 0 } });
+    h.calls[0]!.resolve(CHAPEL);
+    await flush();
+    expect(h.now().stack).toEqual({ ids, index: 0 });
+    expect(h.now().focusStack).toBe(false);
+    expect(h.now().focusRequest).toBe(0);
+  });
+
+  it('keeps no stack for a place alone at its point, or one a link or a row opened', async () => {
+    const h = harness();
+    applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'pointer', { stack: { ids: [CHAPEL.id], index: 0 } });
+    h.calls[0]!.resolve(CHAPEL);
+    await flush();
+    expect(h.now().stack).toBeNull();
+    applyLink(h.runner, h.dispatch, h.now(), CATHEDRAL.id, 'link');
+    h.calls[1]!.resolve(CATHEDRAL);
+    await flush();
+    expect(h.now().stack).toBeNull();
+  });
+
+  it('"Next place here" loads the next place with its stack, and asks focus for the button, not the title', async () => {
+    const h = harness();
+    applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'pointer', { stack: { ids, index: 0 } });
+    h.calls[0]!.resolve(CHAPEL);
+    await flush();
+    applyLink(h.runner, h.dispatch, h.now(), CATHEDRAL.id, 'panel', { stack: { ids, index: 1 }, focusStack: true });
+    h.calls[1]!.resolve(CATHEDRAL);
+    await flush();
+    expect(h.now().selected?.id).toBe(CATHEDRAL.id);
+    expect(h.now().stack).toEqual({ ids, index: 1 });
+    expect(h.now().focusStack).toBe(true);
+    expect(h.now().focusRequest).toBe(1);
+    // A click elsewhere then drops both.
+    applyLink(h.runner, h.dispatch, h.now(), 'wd:Q128910', 'pointer');
+    h.calls[2]!.resolve(event);
+    await flush();
+    expect(h.now().stack).toBeNull();
+    expect(h.now().focusStack).toBe(false);
+  });
+
+  it('keeps the stack through a failed load for Retry, and drops it from the failed state', async () => {
+    const h = harness();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    applyLink(h.runner, h.dispatch, h.now(), CATHEDRAL.id, 'pointer', { stack: { ids, index: 1 } });
+    h.calls[0]!.reject(new Error('HTTP 500'));
+    await flush();
+    expect(h.now().stack).toBeNull();
+    expect(h.now().failed?.stack).toEqual({ ids, index: 1 });
+    retryFailed(h.runner, h.now());
+    h.calls[1]!.resolve(CATHEDRAL);
+    await flush();
+    expect(h.now().stack).toEqual({ ids, index: 1 });
+    error.mockRestore();
+  });
+
+  it('gives a kept place the stack it was picked from again, and clears drop it', async () => {
+    const h = harness();
+    applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'link');
+    h.calls[0]!.resolve(CHAPEL);
+    await flush();
+    expect(h.now().stack).toBeNull();
+    applyLink(h.runner, h.dispatch, h.now(), CATHEDRAL.id, 'pointer', { stack: { ids, index: 1 } });
+    // A fast second click wraps back to the chapel while the cathedral loads: the chapel is kept.
+    expect(applyLink(h.runner, h.dispatch, h.now(), CHAPEL.id, 'pointer', { stack: { ids, index: 0 } })).toBe('keep');
+    expect(h.now().selected?.id).toBe(CHAPEL.id);
+    expect(h.now().stack).toEqual({ ids, index: 0 });
+    h.dispatch({ type: 'clear' });
+    expect(h.now().stack).toBeNull();
+  });
+});
