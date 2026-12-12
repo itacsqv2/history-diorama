@@ -36,12 +36,47 @@ export type ItemAnnouncement =
  */
 export type BackTo = { place: string; row: string } | { polity: Selected; list: Reopen['list']; row: string };
 
+/**
+ * The places whose squares share the clicked point, by ID, and the position of the one picked (#123).
+ * The map reads it from the squares drawn at click time.
+ */
+export interface PlaceStack {
+  ids: readonly string[];
+  index: number;
+  /**
+   * Each place's interval `[f, t)` as its square has it, missing bounds open, in the order of `ids`. With
+   * it the panel drops the places the date then hides (`shownStack`); without it every place counts.
+   */
+  spans?: readonly (readonly [number, number])[];
+}
+
+/**
+ * The stack as the map draws it in `year` (#123), the shell's `Math.floor(t)` (`placeYear`): only the
+ * places whose interval holds `year`, as `placeFilter` draws them. Null when the selected place is hidden or fewer than 2 are left, so the panel
+ * shows no count line and "Next place here" never opens a place the map does not draw. With no year yet
+ * or no spans, the stack as it is.
+ */
+export function shownStack(stack: PlaceStack | null, year: number | null): PlaceStack | null {
+  if (!stack) return null;
+  const { ids, index, spans } = stack;
+  if (year === null || !spans) return ids.length > 1 ? stack : null;
+  const keep = ids.map((_, i) => i).filter((i) => spans[i] !== undefined && spans[i][0] <= year && spans[i][1] > year);
+  const at = keep.indexOf(index);
+  if (at < 0 || keep.length < 2) return null;
+  if (keep.length === ids.length) return stack;
+  return { ids: keep.map((i) => ids[i]), index: at, spans: keep.map((i) => spans[i]) };
+}
+
 /** What a load carries besides its ID (#58): the Back it gives the event, or the history row to focus. */
 export interface LoadExtra {
   /** Set when a place's history row opens an event: the event view then offers Back. */
   back?: BackTo;
   /** Set when Back opens the place again: that history row takes focus, not the title. */
   focusRow?: string;
+  /** Set when the map picks a place that shares its point (#123): the panel offers the next one. */
+  stack?: PlaceStack;
+  /** Set by "Next place here": that button takes focus in the next place, not the title (#123). */
+  focusStack?: boolean;
 }
 
 /**
@@ -75,6 +110,10 @@ export interface ItemState {
    * focus at once, and the place view moves it to this row once the history shows it.
    */
   focusRow: string | null;
+  /** The places at the selected place's point, when the map picked it from a stack of 2 or more (#123). */
+  stack: PlaceStack | null;
+  /** On `focusRequest`, "Next place here" takes focus instead of the title (#123). */
+  focusStack: boolean;
 }
 
 export type ItemAction =
@@ -87,15 +126,17 @@ export type ItemAction =
   /** A polity took the selection's place: clear without announcing "cleared". */
   | { type: 'replace' }
   /** The reader picked the selected item again while another loaded: keep it, drop the load. */
-  | { type: 'keep'; via: ItemVia };
+  | { type: 'keep'; via: ItemVia; stack?: PlaceStack };
 
-export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0, back: null, focusRow: null };
+export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0, back: null, focusRow: null, stack: null, focusStack: false };
 
 /** The load of a request, with only the extras it carries. */
 function loadOf(a: { id: string; via: ItemVia; redirect: boolean } & LoadExtra): ItemLoad {
   const load: ItemLoad = { id: a.id, via: a.via, redirect: a.redirect };
   if (a.back) load.back = a.back;
   if (a.focusRow !== undefined) load.focusRow = a.focusRow;
+  if (a.stack && a.stack.ids.length > 1) load.stack = a.stack;
+  if (a.focusStack) load.focusStack = true;
   return load;
 }
 
@@ -126,29 +167,33 @@ export function reduceItem(state: ItemState, action: ItemAction): ItemState {
         focusRequest: focus ? state.focusRequest + 1 : state.focusRequest,
         back: p.back ?? null,
         focusRow: p.focusRow ?? null,
+        stack: p.stack ?? null,
+        focusStack: focus && !!p.focusStack && !!p.stack,
       };
     }
     case 'failed': {
       const p = state.pending;
       if (!p || p.id !== action.id) return state;
-      return { ...state, selected: null, pending: null, failed: p, back: null, focusRow: null };
+      return { ...state, selected: null, pending: null, failed: p, back: null, focusRow: null, stack: null, focusStack: false };
     }
     case 'unknown': {
       const p = state.pending;
       if (!p || p.id !== action.id) return state;
-      return { ...state, selected: null, pending: null, unresolved: p.id, announce: { kind: 'unresolved', id: p.id }, back: null, focusRow: null };
+      return { ...state, selected: null, pending: null, unresolved: p.id, announce: { kind: 'unresolved', id: p.id }, back: null, focusRow: null, stack: null, focusStack: false };
     }
     case 'clear':
       if (isEmpty(state)) return state;
-      return { ...state, selected: null, pending: null, failed: null, unresolved: null, announce: state.selected ? { kind: 'cleared' } : state.announce, back: null, focusRow: null };
+      return { ...state, selected: null, pending: null, failed: null, unresolved: null, announce: state.selected ? { kind: 'cleared' } : state.announce, back: null, focusRow: null, stack: null, focusStack: false };
     case 'replace':
       if (isEmpty(state)) return state;
-      return { ...state, selected: null, pending: null, failed: null, unresolved: null, back: null, focusRow: null };
+      return { ...state, selected: null, pending: null, failed: null, unresolved: null, back: null, focusRow: null, stack: null, focusStack: false };
     case 'keep': {
       if (!state.selected || !state.pending) return state;
       const focus = action.via === 'keyboard' || action.via === 'panel';
       // The kept item is picked afresh: its focus goes to the title, never to a row Back named (#58).
-      return { ...state, pending: null, focusRequest: focus ? state.focusRequest + 1 : state.focusRequest, focusRow: null };
+      // Picked from a shared point, it takes that stack; picked another way, it keeps its own (#123).
+      const stack = action.stack ? (action.stack.ids.length > 1 ? action.stack : null) : state.stack;
+      return { ...state, pending: null, focusRequest: focus ? state.focusRequest + 1 : state.focusRequest, focusRow: null, stack, focusStack: false };
     }
   }
 }
@@ -173,7 +218,7 @@ export function applyLink(runner: ItemRunner, dispatch: (action: ItemAction) => 
   if (plan === 'run') runner.run(id, via, false, via === 'link', extra);
   else if (plan === 'keep') {
     runner.cancel();
-    dispatch({ type: 'keep', via });
+    dispatch(extra.stack ? { type: 'keep', via, stack: extra.stack } : { type: 'keep', via });
   }
   return plan;
 }
@@ -273,7 +318,7 @@ export function createItemRunner(dispatch: (action: ItemAction) => void, callbac
  */
 export function retryFailed(runner: ItemRunner, state: ItemState): void {
   const f = state.failed;
-  if (f) runner.run(f.id, 'panel', true, f.redirect, { back: f.back, focusRow: f.focusRow });
+  if (f) runner.run(f.id, 'panel', true, f.redirect, { back: f.back, focusRow: f.focusRow, stack: f.stack });
 }
 
 

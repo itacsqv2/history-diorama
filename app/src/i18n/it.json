@@ -126,6 +126,8 @@
   "place.history.more": "Carica altri ({count, plural, one {ancora un elemento} other {ancora # elementi}})",
   "place.people": "Persone in questa storia",
   "place.sources": "Fonti",
+  "place.stack.count": "{index} di {count} luoghi in questo punto",
+  "place.stack.next": "Luogo successivo qui",
   "polity.related.events": "Eventi collegati",
   "polity.related.places": "Luoghi di questi eventi",
   "polity.related.loading": "Caricamento degli eventi collegati…",

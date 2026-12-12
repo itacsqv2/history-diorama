@@ -3,7 +3,8 @@
  *
  * - A click, a tap or Enter finds the nearest place square within its half-size plus 4 px, or 12 px for
  *   a finger, and the dot #105 picks within its radius plus 4 px, or 12 px for a finger. That dot wins,
- *   unless it is the square's own event: then the place wins (Q1: its history lists it). With no dot in
+ *   unless it is the square's own event: then the place wins (Q1: its history lists it). Places whose
+ *   squares share a point take turns: a repeat on that point opens the next by ID (#123). With no dot in
  *   reach the square wins; else the polity test runs (`selection.ts`), exactly as before. So an event
  *   drawn on another place stays clickable as its own dot (#58 M1, D1), and where no square is in reach
  *   the result is the #57 one.
@@ -16,6 +17,7 @@
  */
 import type { GeoJSONSourceSpecification, LayerSpecification } from 'maplibre-gl';
 import type { DetailShard } from '@diorama/schema';
+import type { PlaceStack } from '../panels/event/store';
 import { DOT_RADIUS, ITEM_LAYER, ITEM_SOURCE } from './events';
 import { SQUARE_HALF_PX } from './places';
 
@@ -65,6 +67,9 @@ export interface SquareHit {
   id: string;
   x: number;
   y: number;
+  /** The place's interval bounds as its square has them (`f`, `t`); a missing one is open (#123). */
+  f?: number;
+  t?: number;
 }
 
 /** How far beyond the square's half-size (px) a click still reaches it: the same slop as a dot (#58 Q1). */
@@ -95,35 +100,70 @@ export function nearestSquare(point: readonly [number, number], squares: readonl
   return best;
 }
 
-export type MapHit = { kind: 'place'; square: SquareHit } | { kind: 'event'; dot: DotHit } | { kind: 'polity' };
+/**
+ * The squares drawn at one point (#123): the nearest square's centre and every square with exactly that
+ * centre, each place once, sorted by ID, so the first is `nearestSquare`'s answer. Empty with none in
+ * reach. Squares 1 px apart are not a stack: they separate as the reader zooms in.
+ */
+export function nearestStack(point: readonly [number, number], squares: readonly SquareHit[], reach: number): SquareHit[] {
+  const best = nearestSquare(point, squares, reach);
+  if (!best) return [];
+  const seen = new Set<string>();
+  const stack: SquareHit[] = [];
+  for (const s of squares) {
+    if (s.x !== best.x || s.y !== best.y || seen.has(s.id)) continue;
+    seen.add(s.id);
+    stack.push(s);
+  }
+  return stack.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/**
+ * The pick in a stack of IDs: the one after `current`, wrapping at the end, when `current` is in the
+ * stack; else the first. A stack of one always picks its only place.
+ */
+export function stackPick(ids: readonly string[], current?: string | null): number {
+  const at = current == null ? -1 : ids.indexOf(current);
+  return at < 0 ? 0 : (at + 1) % ids.length;
+}
+
+export type MapHit = { kind: 'place'; square: SquareHit; stack: PlaceStack } | { kind: 'event'; dot: DotHit } | { kind: 'polity' };
 
 const NO_SQUARES = (): readonly SquareHit[] => [];
 
 /**
- * What a click, a tap or Enter at `point` selects. The dot #105 would pick (`nearestDot` over every dot in
- * reach) wins, unless it is one of the nearest square's own events (`placeId`): then the place wins. An
- * exact distance tie between an own dot and a foreign one goes to the foreign dot, so an event drawn on a
- * place's own point stays clickable. With no dot in reach the square wins; with neither, whatever the
- * polity test finds. `squaresIn` and `dotsIn` list the squares and dots drawn in a box of canvas pixels.
- * With no square in reach the answer is the dot-then-polity one of #57.
+ * What a click, a tap or Enter at `point` selects. The squares at the nearest point form a stack (#123):
+ * with `current`, the item selected or loading, in the stack, the next place by ID wins, wrapping;
+ * otherwise the first. The dot #105 would pick (`nearestDot` over every dot in reach) wins, unless it is
+ * the own event of any place in the stack (`placeId`): then the stack's pick wins. An exact distance tie
+ * between an own dot and a foreign one goes to the foreign dot, so an event drawn on a place's own point
+ * stays clickable. With no dot in reach the square wins; with neither, whatever the polity test finds.
+ * `squaresIn` and `dotsIn` list the squares and dots drawn in a box of canvas pixels. With no square in
+ * reach the answer is the dot-then-polity one of #57.
  */
 export function hitAt(
   point: readonly [number, number],
   touch: boolean,
   dotsIn: (box: PixelBox) => readonly DotHit[],
   squaresIn: (box: PixelBox) => readonly SquareHit[] = NO_SQUARES,
+  current?: string | null,
 ): MapHit {
   const [x, y] = point;
   const side = squareReach(touch);
-  const square = nearestSquare(point, squaresIn([[x - side, y - side], [x + side, y + side]]), side);
+  const squares = nearestStack(point, squaresIn([[x - side, y - side], [x + side, y + side]]), side);
+  const ids = squares.map((s) => s.id);
+  const index = squares.length > 0 ? stackPick(ids, current) : -1;
+  const spans = squares.map((s): [number, number] => [s.f ?? -Infinity, s.t ?? Infinity]);
+  const place = (): MapHit => ({ kind: 'place', square: squares[index], stack: { ids, index, spans } });
   const reach = dotReach(touch);
   const dots = dotsIn([[x - reach, y - reach], [x + reach, y + reach]]);
   const dot = nearestDot(point, dots, reach);
-  if (!dot) return square ? { kind: 'place', square } : { kind: 'polity' };
-  if (!square || dot.placeId !== square.id) return { kind: 'event', dot };
-  const foreign = nearestDot(point, dots.filter((d) => d.placeId !== square.id), reach);
+  if (!dot) return squares.length > 0 ? place() : { kind: 'polity' };
+  const own = (d: DotHit) => d.placeId !== undefined && ids.includes(d.placeId);
+  if (squares.length === 0 || !own(dot)) return { kind: 'event', dot };
+  const foreign = nearestDot(point, dots.filter((d) => !own(d)), reach);
   const at = (d: DotHit) => Math.hypot(d.x - x, d.y - y);
-  return foreign && at(foreign) === at(dot) ? { kind: 'event', dot: foreign } : { kind: 'place', square };
+  return foreign && at(foreign) === at(dot) ? { kind: 'event', dot: foreign } : place();
 }
 
 // --- The ring -------------------------------------------------------------------------------------------

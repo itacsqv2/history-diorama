@@ -18,6 +18,7 @@ import {
   type RevealMap,
   NO_MAX_ZOOM,
   type OutlineMap,
+  cycleFrom,
   hasItem,
   itemReveal,
   isSelected,
@@ -37,7 +38,8 @@ import {
   type ShownMap,
 } from './selection';
 import { AGG_MAX_ZOOM, AGG_OPACITY, labelFilter, polityLayers, timeFilter, timeFilterYear } from './style';
-import { EMPTY_ITEM } from '../panels/event/store';
+import { EMPTY_ITEM, type ItemSelected } from '../panels/event/store';
+import { hitAt, type SquareHit } from './items';
 
 /** Issue #13: selecting a polity. Rows are real fixture rows (`app/public/data/polities/*.labels.json`). */
 
@@ -920,5 +922,33 @@ describe('Back to a polity (#58 PR 3): the map follows only a Back selection who
     expect(backLeftRow(wallachia, null, 1530)).toBe(false);
     expect(backLeftRow({ ...wallachia, detail: null }, reopen, 1530)).toBe(false);
     expect(backLeftRow(null, reopen, 1530)).toBe(false);
+  });
+});
+
+describe('a repeat on a shared point moves on from the current item (#123)', () => {
+  const CHAPEL = 'wd:Q429192';
+  const CATHEDRAL = 'wd:Q5419362';
+  const shown = (id: string) => ({ id, kind: 'place', detail: {} }) as unknown as ItemSelected;
+  const load = (id: string) => ({ id, via: 'keyboard' as const, redirect: false });
+
+  it('moves on from the item loading, else the one shown, else the one that failed', () => {
+    expect(cycleFrom(EMPTY_ITEM)).toBeNull();
+    expect(cycleFrom({ ...EMPTY_ITEM, selected: shown(CHAPEL) })).toBe(CHAPEL);
+    expect(cycleFrom({ ...EMPTY_ITEM, selected: shown(CHAPEL), pending: load(CATHEDRAL) })).toBe(CATHEDRAL);
+    expect(cycleFrom({ ...EMPTY_ITEM, failed: load(CATHEDRAL) })).toBe(CATHEDRAL);
+  });
+
+  it('gives Enter on the same point the next place each time, at the clear centre, and wraps', () => {
+    const [cx, cy] = clearCentre(800, 600, 0);
+    const at: SquareHit[] = [{ id: CATHEDRAL, x: cx, y: cy }, { id: CHAPEL, x: cx, y: cy }];
+    const enter = (state: typeof EMPTY_ITEM) => hitAt(clearCentre(800, 600, 0), false, () => [], () => at, cycleFrom(state));
+    const first = enter(EMPTY_ITEM);
+    expect(first).toMatchObject({ kind: 'place', square: { id: CHAPEL }, stack: { ids: [CHAPEL, CATHEDRAL], index: 0 } });
+    expect(enter({ ...EMPTY_ITEM, selected: shown(CHAPEL) })).toMatchObject({ kind: 'place', square: { id: CATHEDRAL }, stack: { index: 1 } });
+    expect(enter({ ...EMPTY_ITEM, selected: shown(CATHEDRAL) })).toMatchObject({ kind: 'place', square: { id: CHAPEL }, stack: { index: 0 } });
+    // A second Enter while the cathedral still loads moves on from it, not from the chapel shown.
+    expect(enter({ ...EMPTY_ITEM, selected: shown(CHAPEL), pending: load(CATHEDRAL) })).toMatchObject({ square: { id: CHAPEL } });
+    // An event shown in the panel: the stack starts again from its first place.
+    expect(enter({ ...EMPTY_ITEM, selected: shown('wd:Q128910') })).toMatchObject({ square: { id: CHAPEL } });
   });
 });
