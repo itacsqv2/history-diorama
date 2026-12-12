@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SpatiotemporalEngine, type ViewQuery } from './engine';
-import { BENCH_QUERY, seededEvents } from './fixtures';
+import { BENCH_QUERY, mixedEvents, seededEvents } from './fixtures';
 
 /**
  * Design 3.9 engine budget: one query on a fixed seeded fixture of 50,000 events, all in view,
@@ -57,6 +57,15 @@ describe('engine budget (design 3.9)', () => {
     process.stdout.write(
       `[perf engine] globe z2 with cap, ${EVENTS} events, median of 7 round medians: p50 ${fmt(r.p50)} ms, p95 ${fmt(r.p95)} ms, max ${fmt(r.max)} ms, ${r.markers} markers; round p50s ${rounds.map((x) => fmt(x.p50)).join(' ')} ms\n`,
     );
+    expect(r.p50).toBeLessThan(BUDGET_MS);
+  });
+
+  it(`answers the world view on ${EVENTS} events with mixed regions and domains in under ${BUDGET_MS} ms (#126)`, () => {
+    // The seeded fixture is all one region and one domain, so its world view runs balance pass 2 in full.
+    // Here the regions and domains vary, so pass 1 meets the caps.
+    const mixed = new SpatiotemporalEngine(mixedEvents(EVENTS));
+    const r = time(mixed, BENCH_QUERY, 60);
+    process.stdout.write(`[perf engine] world z2 mixed regions and domains, ${EVENTS} events in view: p50 ${fmt(r.p50)} ms, p95 ${fmt(r.p95)} ms, max ${fmt(r.max)} ms, ${r.markers} markers\n`);
     expect(r.p50).toBeLessThan(BUDGET_MS);
   });
 

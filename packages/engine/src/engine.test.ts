@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { HistoricalEvent } from '@diorama/schema';
+import { DOMAINS, REGIONS, type HistoricalEvent } from '@diorama/schema';
 import { validateDocument } from '@diorama/schema/validate';
-import { SpatiotemporalEngine, MAX_MARKERS, MIN_MARKERS, byRank, dedupe, focusWindow, type Cap, type ViewQuery } from './engine';
-import { BENCH_QUERY, point, seeded, seededEvents } from './fixtures';
+import {
+  SpatiotemporalEngine, BALANCE_BELOW_ZOOM, DOMAIN_SHARE_PERCENT, MAX_MARKERS, MIN_MARKERS, REGION_SHARE_PERCENT, byRank, dedupe, focusWindow,
+  type Cap, type QueryResult, type ViewQuery,
+} from './engine';
+import { BENCH_QUERY, mixedEvents, point, seeded, seededEvents } from './fixtures';
 import { cellOf, cellsAcross, mercatorY, splitBbox, type Bbox } from './view';
 
 const WORLD: Bbox = [-180, -85, 180, 85];
@@ -372,6 +375,173 @@ describe('upper limit of 14 markers (AC-5, #115)', () => {
     });
     expect(globe.markers).toHaveLength(MAX_MARKERS);
     expect(total(globe)).toBe(facing.length);
+  });
+});
+
+describe('world view balance below zoom 3 (AC-27, #126)', () => {
+  const total = (r: { markers: readonly { hidden: number }[] }) => r.markers.reduce((n, m) => n + 1 + m.hidden, 0);
+  /** 20 points in 20 different cells at zoom 2 and above: 10 columns, 2 rows. */
+  const GRID: [number, number][] = Array.from({ length: 20 }, (_, i) => [-168.75 + 22.5 * (i % 10), i < 10 ? 5 : -35]);
+  /** 20 events in rank order, one per GRID cell. */
+  const grid = (spec: (i: number) => { domain: HistoricalEvent['domain']; region: HistoricalEvent['region'] }, minZoom = 0) =>
+    GRID.map(([lon, lat], i) => point({ id: `g${String(i).padStart(2, '0')}`, lon, lat, start: 1500, score: 0.9 - i * 0.01, minZoom, ...spec(i) }));
+  const query = (zoom: number): ViewQuery => ({ t: 1500.5, span: 100, bbox: WORLD, zoom });
+  const nth = (...ks: number[]) => ks.map((k) => `test:g${String(k).padStart(2, '0')}`);
+  const range = (a: number, b: number) => Array.from({ length: b - a }, (_, k) => a + k);
+  const share = (r: QueryResult, key: 'domain' | 'region') => {
+    const counts = new Map<string, number>();
+    for (const m of r.markers) counts.set(m.event[key], (counts.get(m.event[key]) ?? 0) + 1);
+    return Math.max(0, ...counts.values());
+  };
+  /** 10 politics events first, then one event of each other domain; every region twice. */
+  const politicsFirst = () => {
+    const others = DOMAINS.filter((d) => d !== 'politics');
+    return grid((i) => ({ domain: i < 10 ? 'politics' : others[i - 10], region: REGIONS[i % 10] }));
+  };
+
+  it('has 20 grid points in 20 cells at zoom 2 and 3', () => {
+    for (const zoom of [2, 3]) {
+      expect(new Set(GRID.map(([lon, lat]) => cellOf(lon, mercatorY(lat), cellsAcross(zoom)))).size).toBe(20);
+    }
+    expect(BALANCE_BELOW_ZOOM).toBe(3);
+    expect([REGION_SHARE_PERCENT, DOMAIN_SHARE_PERCENT]).toEqual([40, 30]);
+  });
+
+  it('keeps at most 4 politics markers of 14 when 10 of 20 events are politics, and folds the rest (fails before #126)', () => {
+    const events = politicsFirst();
+    const r = new SpatiotemporalEngine(events).query(query(2));
+    expect(r.markers).toHaveLength(MAX_MARKERS);
+    // The 4 best politics events, then the next-ranked events of the other 10 domains.
+    expect(ids(r)).toEqual(nth(0, 1, 2, 3, ...range(10, 20)));
+    expect(r.markers.filter((m) => m.event.domain === 'politics')).toHaveLength(4);
+    expect(total(r)).toBe(20);
+  });
+
+  it('caps a region at 5 of 14 when the domains are spread', () => {
+    // Events 0 to 7 are in Europe; domains cycle, so no domain reaches 4 among the kept.
+    const events = grid((i) => ({ domain: DOMAINS[i % DOMAINS.length], region: i < 8 ? 'europe' : REGIONS[1 + (i % 9)] }));
+    const r = new SpatiotemporalEngine(events).query(query(2));
+    expect(ids(r)).toEqual(nth(...range(0, 5), ...range(8, 17)));
+    expect(share(r, 'region')).toBe(5);
+    expect(total(r)).toBe(20);
+  });
+
+  it('applies both caps together', () => {
+    // 0 to 5: Europe, six different domains. 6 to 11: politics outside Europe. 12 to 19: other domains and regions.
+    const rest = DOMAINS.filter((d) => d !== 'politics');
+    const events = grid((i) => ({
+      domain: i < 6 ? rest[i] : i < 12 ? 'politics' : rest[(i - 12 + 6) % rest.length],
+      region: i < 6 ? 'europe' : REGIONS[1 + (i % 9)],
+    }));
+    const r = new SpatiotemporalEngine(events).query(query(2));
+    // Europe stops at 5 (event 5 skipped) and politics at 4 (events 10 and 11 skipped).
+    expect(ids(r)).toEqual(nth(...range(0, 5), ...range(6, 10), ...range(12, 17)));
+    expect(share(r, 'region')).toBeLessThanOrEqual(5);
+    expect(share(r, 'domain')).toBeLessThanOrEqual(4);
+  });
+
+  it('fills the slots the caps cannot fill with the skipped candidates in rank order', () => {
+    // 16 politics events and 4 others: pass 1 keeps 4 politics and the 4 others, pass 2 adds politics 4 to 9.
+    const rest = DOMAINS.filter((d) => d !== 'politics');
+    const events = grid((i) => ({ domain: i < 16 ? 'politics' : rest[i - 16], region: REGIONS[i % 10] }));
+    const r = new SpatiotemporalEngine(events).query(query(2));
+    expect(r.markers).toHaveLength(MAX_MARKERS);
+    expect(ids(r)).toEqual(nth(...range(0, 10), ...range(16, 20)));
+    expect(total(r)).toBe(20);
+  });
+
+  it('gives the rank-only result with one region and one domain', () => {
+    const events = grid(() => ({ domain: 'war', region: 'east-asia' }));
+    expect(ids(new SpatiotemporalEngine(events).query(query(2)))).toEqual(nth(...range(0, 14)));
+  });
+
+  it.each([3, 4, 12])('does not balance at zoom %s', (zoom) => {
+    const r = new SpatiotemporalEngine(politicsFirst()).query(query(zoom));
+    expect(ids(r)).toEqual(nth(...range(0, 14)));
+    expect(total(r)).toBe(20);
+  });
+
+  it('balances just below zoom 3', () => {
+    expect(ids(new SpatiotemporalEngine(politicsFirst()).query(query(2.999)))).toEqual(nth(0, 1, 2, 3, ...range(10, 20)));
+  });
+
+  it('gives a held event in a free cell a slot only when pass 1 needs it', () => {
+    const held = point({ id: 'held', lon: 100, lat: 60, start: 1500, score: 0.99, minZoom: 9, domain: 'science', region: 'east-asia' });
+    // 14 disclosed events with spread domains and regions: pass 1 fills all 14 slots, so the held event stays out.
+    const spread = grid((i) => ({ domain: DOMAINS[i % DOMAINS.length], region: REGIONS[i % 10] })).slice(0, 14);
+    expect(ids(new SpatiotemporalEngine([...spread, held]).query(query(2)))).toEqual(nth(...range(0, 14)));
+    // 14 disclosed politics events: pass 1 keeps 4 of them and the held science event; pass 2 adds 9 more.
+    const politics = grid((i) => ({ domain: 'politics', region: REGIONS[i % 10] })).slice(0, 14);
+    const r = new SpatiotemporalEngine([...politics, held]).query(query(2));
+    expect(ids(r)).toEqual(['test:held', ...nth(...range(0, 13))]);
+    expect(r.markers[0].hidden).toBe(0);
+    // The held event joins no halo; event 13 folds into a kept marker.
+    expect(total(r)).toBe(15);
+  });
+
+  it('fills to 12 from held events in free cells, balanced', () => {
+    // One disclosed event and 19 held ones: 12 markers, as before #126, with at most 3 of one domain.
+    const events = grid((i) => ({ domain: i < 10 ? 'politics' : DOMAINS[i - 9], region: REGIONS[i % 10] }), 9);
+    events[19] = { ...events[19], minZoom: 0 };
+    const r = new SpatiotemporalEngine(events).query(query(2));
+    expect(r.markers).toHaveLength(MIN_MARKERS);
+    expect(share(r, 'domain')).toBe(3);
+    // The disclosed event comes first in the pool, then the held ones: 3 politics and 8 others.
+    expect(ids(r)).toEqual(nth(0, 1, 2, ...range(10, 18), 19));
+    expect(total(r)).toBe(12);
+  });
+
+  it('returns no markers for an empty view', () => {
+    const r = new SpatiotemporalEngine(politicsFirst()).query({ ...query(2), t: 900 });
+    expect(r.markers).toEqual([]);
+  });
+
+  it.each([undefined, { lon: 20, lat: 30, radius: 90 }])('accounts for every disclosed event exactly once on mixed events at zoom 2 (cap %o)', (cap) => {
+    const events = mixedEvents(3000);
+    const r = new SpatiotemporalEngine(events).query({ ...BENCH_QUERY, bbox: cap ? [-180, -90, 180, 90] : BENCH_QUERY.bbox, cap });
+    const rad = Math.PI / 180;
+    const inView = events.filter((e) => {
+      if (!cap) return true;
+      const [lon, lat] = coords(e);
+      return Math.sin(cap.lat * rad) * Math.sin(lat * rad) + Math.cos(cap.lat * rad) * Math.cos(lat * rad) * Math.cos((lon - cap.lon) * rad) >= 0;
+    });
+    const disclosed = inView.filter((e) => e.minZoom <= 2).length;
+    // A held event kept to meet a cap is a marker of its own and hides nothing.
+    const heldKept = r.markers.filter((m) => m.event.minZoom > 2).length;
+    expect(r.markers).toHaveLength(MAX_MARKERS);
+    expect(total(r)).toBe(disclosed + heldKept);
+    expect(share(r, 'region')).toBeLessThanOrEqual(5);
+    expect(share(r, 'domain')).toBeLessThanOrEqual(4);
+  });
+
+  it('returns the same markers whatever the input order', () => {
+    const events = mixedEvents(3000);
+    const rand = seeded(126);
+    const text = (r: QueryResult) => JSON.stringify(r.markers.map((m) => [m.event.id, m.hidden]));
+    const first = text(new SpatiotemporalEngine(events).query(BENCH_QUERY));
+    for (let k = 0; k < 4; k++) {
+      expect(text(new SpatiotemporalEngine([...events].sort(() => rand() - 0.5)).query(BENCH_QUERY))).toBe(first);
+    }
+  });
+
+  it('keeps the marker count of the rank-only cut: the limit of 14 and the fill to 12', () => {
+    // The same events with one region and one domain give the rank-only cut, so the counts must agree.
+    const mixed = mixedEvents(2000);
+    const uniform = mixed.map((e) => ({ ...e, domain: 'politics' as const, region: 'europe' as const }));
+    const a = new SpatiotemporalEngine(mixed);
+    const b = new SpatiotemporalEngine(uniform);
+    const rand = seeded(1260);
+    let filled = 0;
+    for (let k = 0; k < 60; k++) {
+      const w = rand() * 400 - 200;
+      const s = rand() * 140 - 70;
+      const q: ViewQuery = { t: 1400 + rand() * 200, span: 1 + rand() * 2000, bbox: [w, s, w + rand() * 360, Math.min(85, s + rand() * 60)], zoom: rand() * 3 };
+      const n = b.query(q).markers.length;
+      if (n === MIN_MARKERS) filled++;
+      expect(a.query(q).markers.length, JSON.stringify(q)).toBe(n);
+      expect(n).toBeLessThanOrEqual(MAX_MARKERS);
+    }
+    expect(filled).toBeGreaterThan(0);
   });
 });
 
