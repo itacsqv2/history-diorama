@@ -231,6 +231,8 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
     const { start, end } = windowOf(t, span);
     return densityPaths(densityBars(buckets, start, end, width, DENSITY_H), DENSITY_BASE);
   }, [buckets, t, span, width]);
+  // The strip's description is read only while the window has bars.
+  const hasBars = density.some(Boolean);
 
   const { start, end } = windowOf(t, span);
   const bracketL = overviewX(start, overviewWidth);
@@ -314,7 +316,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
         role="slider"
         tabIndex={0}
         aria-label={msg('timeline.slider')}
-        aria-describedby={buckets.length > 0 ? `${keysId} ${densityId}` : keysId}
+        aria-describedby={hasBars ? `${keysId} ${densityId}` : keysId}
         aria-orientation="horizontal"
         aria-valuemin={TIMELINE_START}
         aria-valuemax={TIMELINE_END}
@@ -326,7 +328,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
         <span id={keysId} className="visually-hidden">
           {msg('timeline.keys')}
         </span>
-        {buckets.length > 0 && (
+        {hasBars && (
           <span id={densityId} className="visually-hidden">
             {msg('timeline.density')}
           </span>
@@ -334,7 +336,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
         <svg width={width} height={AXIS_H} aria-hidden="true">
           <rect className="tl-axis-bg" x={0} y={0} width={width} height={AXIS_H} />
           {/* Event density strip from the precomputed histogram (#60): one path per relevance band, low to high. */}
-          <g className="tl-density" data-testid="timeline-density" aria-hidden="true">
+          <g className="tl-density" data-testid="timeline-density">
             {density.map((d, band) => (d ? <path key={band} className={`tl-density-${band}`} d={d} data-band={band} /> : null))}
           </g>
           <rect className="tl-focus" x={axis.focusX} y={0} width={axis.focusW} height={AXIS_H} data-testid="timeline-focus" />

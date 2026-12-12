@@ -449,7 +449,7 @@ test.describe('density strip (#60)', () => {
     expect(fills[1]).toBeLessThan(fills[2]);
 
     // Decoration for sighted readers: hidden from assistive technology, with one short description.
-    await expect(page.getByTestId('timeline-density')).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('[data-testid="timeline-axis"] svg')).toHaveAttribute('aria-hidden', 'true');
     await expect(slider(page)).toHaveAccessibleDescription(`${en['timeline.keys']} ${en['timeline.density']}`);
     await expectNoSeriousA11yViolations(page);
     await page.getByTestId('timeline-area').screenshot({ path: `test-results/shots/timeline-density-1500-${info.project.name}.png` });
@@ -463,6 +463,10 @@ test.describe('density strip (#60)', () => {
     await page.keyboard.press('-');
     await expect.poll(() => stripPaths(page)).toEqual(await expectedPaths(page, body, 1500, 200 * 1.5 ** 2));
     await page.getByTestId('timeline-area').screenshot({ path: `test-results/shots/timeline-density-zoomed-out-${info.project.name}.png` });
+    // At the Big Bang the window holds no bucket: no bars, so no description.
+    await page.keyboard.press('Home');
+    await expect(page.getByTestId('timeline-density').locator('path')).toHaveCount(0);
+    await expect(slider(page)).toHaveAccessibleDescription(en['timeline.keys']);
     // Let any late request show up before reading the log.
     await page.waitForTimeout(500);
 

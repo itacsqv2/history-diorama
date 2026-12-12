@@ -25,7 +25,8 @@ export interface Bar {
 /** The percentile of the window's bars that fills the strip's full height; taller bars are clamped. */
 export const CLAMP_PERCENTILE = 0.95;
 
-const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isInt = (v: unknown): v is number => Number.isSafeInteger(v);
+const isCount = (v: unknown): v is number => isInt(v) && v >= 0;
 
 /**
  * The buckets if `data` is a `DensityHistogram` envelope whose buckets are in ascending order and do
@@ -39,8 +40,7 @@ export function parseDensity(data: unknown): readonly Bucket[] | null {
   for (const r of doc.records as unknown[]) {
     if (typeof r !== 'object' || r === null) return null;
     const { start, years, counts } = r as { start?: unknown; years?: unknown; counts?: unknown };
-    if (typeof start !== 'number' || !Number.isInteger(start)) return null;
-    if (typeof years !== 'number' || !Number.isInteger(years) || years < 1) return null;
+    if (!isInt(start) || !isInt(years) || years < 1) return null;
     if (!Array.isArray(counts) || counts.length !== 3 || !counts.every(isCount)) return null;
     const prev = out.at(-1);
     if (prev && start < prev.start + prev.years) return null;
@@ -74,41 +74,49 @@ export function densityOnce(): Promise<readonly Bucket[]> {
 }
 
 /**
- * The bars for the window `[start, end]` drawn `width` px wide, each at most `height` px tall.
+ * The bars for the window `[start, end]` drawn `width` px wide, each at most `height` px tall. A bar's
+ * height shows events per year, not events per bucket: grid cells are 25, 5 or 1 years wide, and era
+ * boundaries cut some shorter, so raw counts would step at 1000 and 1800.
  *
  * - x is linear in time, as on the detail axis. Buckets are clipped to the window. Buckets whose left
  *   edges fall in the same whole pixel merge into one bar, so a wide window draws at most one bar per pixel.
- * - Height is the square root of a bar's total count, so one dense century does not flatten the rest.
- *   The scale tops out at the 95th percentile of the window's non-empty bars (nearest rank): a taller
- *   bar is drawn at full height.
+ * - A bar's rate is its in-window events over its in-window years. A bucket the window cuts counts the
+ *   in-window fraction of its events and of its years, so it shows its own rate.
+ * - Height is the square root of the rate, so one dense century does not flatten the rest. The scale
+ *   tops out at the 95th percentile of the window's non-empty bars (nearest rank): a taller bar is
+ *   drawn at full height.
  * - A bar's height is split between the relevance bands in proportion to their counts.
  */
 export function densityBars(buckets: readonly Bucket[], start: number, end: number, width: number, height: number): Bar[] {
   if (!(end > start) || !(width > 0) || !(height > 0)) return [];
   const px = width / (end - start);
-  const merged: { x0: number; x1: number; counts: [number, number, number] }[] = [];
+  const merged: { x0: number; x1: number; years: number; counts: [number, number, number] }[] = [];
   for (const b of buckets) {
-    if (b.start + b.years <= start) continue;
+    const bEnd = b.start + b.years;
+    if (bEnd <= start) continue;
     if (b.start >= end) break;
+    // The share of the bucket inside the window: 1 unless the window cuts it.
+    const share = (Math.min(end, bEnd) - Math.max(start, b.start)) / b.years;
     const x0 = Math.max(0, (b.start - start) * px);
-    const x1 = Math.min(width, (b.start + b.years - start) * px);
+    const x1 = Math.min(width, (bEnd - start) * px);
     const last = merged.at(-1);
     if (last && Math.floor(last.x0) === Math.floor(x0)) {
       last.x1 = x1;
-      for (let i = 0; i < 3; i++) last.counts[i] += b.counts[i];
+      last.years += b.years * share;
+      for (let i = 0; i < 3; i++) last.counts[i] += b.counts[i] * share;
     } else {
-      merged.push({ x0, x1, counts: [b.counts[0], b.counts[1], b.counts[2]] });
+      merged.push({ x0, x1, years: b.years * share, counts: [b.counts[0] * share, b.counts[1] * share, b.counts[2] * share] });
     }
   }
   const totals = merged.map((m) => m.counts[0] + m.counts[1] + m.counts[2]);
-  const cap = percentile(totals.filter((n) => n > 0), CLAMP_PERCENTILE);
+  const rates = merged.map((m, i) => totals[i] / m.years);
+  const cap = percentile(rates.filter((r) => r > 0), CLAMP_PERCENTILE);
   if (cap === 0) return [];
   const bars: Bar[] = [];
   merged.forEach((m, i) => {
-    const total = totals[i];
-    if (total === 0) return;
-    const h = height * Math.sqrt(Math.min(total, cap) / cap);
-    const heights = m.counts.map((c) => (h * c) / total) as [number, number, number];
+    if (totals[i] === 0) return;
+    const h = height * Math.sqrt(Math.min(rates[i], cap) / cap);
+    const heights = m.counts.map((c) => (h * c) / totals[i]) as [number, number, number];
     bars.push({ x: m.x0, w: Math.max(1, m.x1 - m.x0), heights });
   });
   return bars;

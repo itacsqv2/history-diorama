@@ -35,6 +35,10 @@ describe('density.json shape (design 3.7)', () => {
     expect(parseDensity(envelope([{ ...ok, counts: [1, 2, -1] }]))).toBeNull();
     expect(parseDensity(envelope([{ ...ok, counts: [1, 2, '3'] }]))).toBeNull();
     expect(parseDensity(envelope([null]))).toBeNull();
+    // Integers past 2^53 are not exact in JSON numbers.
+    expect(parseDensity(envelope([{ ...ok, start: 2 ** 53 }]))).toBeNull();
+    expect(parseDensity(envelope([{ ...ok, years: 2 ** 53 }]))).toBeNull();
+    expect(parseDensity(envelope([{ ...ok, counts: [1, 2, 2 ** 53] }]))).toBeNull();
     // Out of order, or overlapping.
     expect(parseDensity(envelope([{ ...ok, start: 1505 }, ok]))).toBeNull();
     expect(parseDensity(envelope([ok, { ...ok, start: 1504 }]))).toBeNull();
@@ -100,6 +104,39 @@ describe('bucket to pixel', () => {
     // The percentile is of the window: a window without the outlier scales to its own bars.
     const quiet = densityBars([bucket(1500, 1, [1, 0, 0]), bucket(1501, 1, [4, 0, 0]), bucket(1600, 1, [10_000, 0, 0])], 1500, 1510, 100, 20);
     expect(quiet.map(total)).toEqual([10, 20]);
+  });
+
+  it('draws events per year: a 5-year cell beside 1-year cells at the same rate is as tall (the 1800 step)', () => {
+    // 1795-1800 is one 5-year cell with 10 events; from 1800 the cells are 1 year with 2 events each.
+    const buckets = [bucket(1795, 5, [10, 0, 0]), ...Array.from({ length: 5 }, (_, i) => bucket(1800 + i, 1, [2, 0, 0]))];
+    const bars = densityBars(buckets, 1795, 1805, 100, 20);
+    expect(bars).toHaveLength(6);
+    for (const b of bars) expect(total(b)).toBeCloseTo(20);
+    // The same holds at 1000, where 25-year cells meet 5-year ones.
+    const at1000 = densityBars([bucket(975, 25, [50, 0, 0]), bucket(1000, 5, [10, 0, 0])], 975, 1005, 300, 20);
+    expect(at1000.map(total)).toEqual([20, 20]);
+  });
+
+  it('gives a cell the window cuts its own rate, not its whole count', () => {
+    // The window starts 20 years into a 25-year cell of 50 events: 2 a year, as in the whole cells after it.
+    const buckets = [bucket(1375, 25, [50, 0, 0]), bucket(1400, 25, [50, 0, 0]), bucket(1425, 25, [50, 0, 0])];
+    const bars = densityBars(buckets, 1395, 1450, 550, 20);
+    expect(bars.map(({ x, w }) => [x, w])).toEqual([
+      [0, 50],
+      [50, 250],
+      [300, 250],
+    ]);
+    expect(bars.map(total)).toEqual([20, 20, 20]);
+  });
+
+  it('gives a cell an era boundary cuts short its rate over its own years', () => {
+    // An era boundary at 1453 cuts the 25-year cell 1450-1475 into 1450-1453 (3 years) and 1453-1475.
+    const buckets = [bucket(1425, 25, [25, 0, 0]), bucket(1450, 3, [3, 0, 0]), bucket(1453, 22, [22, 0, 0])];
+    const bars = densityBars(buckets, 1425, 1475, 500, 20);
+    expect(bars.map(total)).toEqual([20, 20, 20]);
+    // Twice the rate in the short cell: the tallest bar, and the others at sqrt(1/2) of it.
+    const busy = densityBars([buckets[0], bucket(1450, 3, [6, 0, 0]), buckets[2]], 1425, 1475, 500, 20);
+    expect(busy.map(total)).toEqual([expect.closeTo(20 * Math.SQRT1_2), 20, expect.closeTo(20 * Math.SQRT1_2)]);
   });
 
   it('splits a bar between relevance bands in proportion to their counts', () => {
