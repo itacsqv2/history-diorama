@@ -87,7 +87,7 @@ def spatial_lines(rep: dict) -> list[str]:
         return []
     s = rep["spatial"]
     return [f"  spatialEvents: {s['entries']:,} events in {s['entities']:,} entities, {s['ranges']:,} year ranges, "
-            f"{s['bytes']:,} B of details/**"]
+            f"{s['bytes']:,} B of details/**; matched in {rep.get('spatialSeconds', 0):.1f} s"]
 
 
 def place_lines(rep: dict) -> list[str]:

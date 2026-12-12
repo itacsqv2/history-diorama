@@ -142,6 +142,7 @@
   "polity.related.more": "{count, plural, one {# more in this period} other {# more in this period}}",
   "polity.related.elsewhere": "{count, plural, one {# in other periods} other {# in other periods}}",
   "polity.related.spatial": "Includes events located inside this polity's borders in these years.",
+  "polity.related.spatial.heading": "Located inside these borders",
   "polity.related.places.empty": "None of these events has a place in the data.",
   "event.back": "Back to the place",
   "event.back.polity": "Back to the polity",

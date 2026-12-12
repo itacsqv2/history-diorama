@@ -590,6 +590,9 @@ for (const lang of ['en', 'it'] as const) {
     const note = page.getByTestId('polity-events-spatial');
     await expect(note).toHaveText(c['polity.related.spatial']);
     expect(await note.evaluate((el) => el.nextElementSibling?.tagName)).toBe('UL'); // above the rows
+    // All rows are spatial, so they form one list and need no sub-heading: the note says what they are.
+    await expect(page.getByTestId('polity-events').locator('ul.event-related-list')).toHaveCount(1);
+    await expect(page.getByTestId('polity-events-spatial-heading')).toHaveCount(0);
     await expect(page.getByTestId('polity-events-elsewhere')).toHaveText(lang === 'it' ? '3 in altri periodi' : '3 in other periods');
     await expect(page.getByTestId('polity-events-more')).toHaveCount(0); // 0 in this period: not shown
     await places.click();

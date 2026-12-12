@@ -250,8 +250,9 @@ export function Status({ related, retry, testId, children }: { related: RelatedS
 /**
  * The rows, or "no related events" for these years, then "N more in this period" and "N in other periods",
  * each only above 0. Above the rows, a note that the list includes events inside the polity's borders,
- * only when a spatial row is listed (#125). Apart from its lookup, for tests. `wantRef` is the row Back
- * returns to.
+ * only when a spatial row is listed (#125). When linked rows come first, the spatial rows follow in a list
+ * of their own under the sub-heading "Located inside these borders", so the boundary is seen and heard.
+ * Apart from its lookup, for tests. `wantRef` is the row Back returns to.
  */
 export function EventsFound({ found, years, onOpen, wantRef }: { found: Found; years: Years; onOpen: (id: string) => void; wantRef?: RefObject<string | null> }) {
   const { lang, t } = useI18n();
@@ -259,11 +260,20 @@ export function EventsFound({ found, years, onOpen, wantRef }: { found: Found; y
   useEffect(() => {
     if (wantRef) focusWanted(wantRef, box.current, 'polity-event-row');
   }, [found, wantRef]);
+  const linked = found.events.filter((e) => !e.spatial);
+  const spatial = found.events.filter((e) => e.spatial);
+  const rows = (events: readonly LookupOut[]) => <EventRows events={events} onOpen={onOpen} testId="polity-event-row" whenTestId="polity-event-when" />;
   return (
     <div ref={box}>
-      {found.events.some((e) => e.spatial) && <p className="event-note" data-testid="polity-events-spatial">{t('polity.related.spatial')}</p>}
+      {spatial.length > 0 && <p className="event-note" data-testid="polity-events-spatial">{t('polity.related.spatial')}</p>}
       {found.events.length > 0 ? (
-        <EventRows events={found.events} onOpen={onOpen} testId="polity-event-row" whenTestId="polity-event-when" />
+        <>
+          {linked.length > 0 && rows(linked)}
+          {linked.length > 0 && spatial.length > 0 && (
+            <h5 className="event-sources-heading" data-testid="polity-events-spatial-heading">{t('polity.related.spatial.heading')}</h5>
+          )}
+          {spatial.length > 0 && rows(spatial)}
+        </>
       ) : (
         <p data-testid="polity-events-empty">{t('polity.related.empty', { years: formatYears(years, lang, t) })}</p>
       )}

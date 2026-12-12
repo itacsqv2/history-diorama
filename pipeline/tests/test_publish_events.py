@@ -1007,6 +1007,18 @@ def test_an_event_matches_a_row_when_the_shape_covers_its_point_during_the_rows_
     }}
 
 
+def test_a_hole_in_a_shape_excludes_its_inside_but_not_its_edge():
+    """Review L3: a point inside a hole of the shape is outside the polity; a point on the hole's edge is covered,
+    because `covers` counts the boundary. A BCE event matches in astronomical years."""
+    ring = shapely.MultiPolygon([shapely.Polygon(shapely.box(0, 0, 10, 10).exterior.coords, [shapely.box(4, 4, 6, 6).exterior.coords])])
+    rows = [square_row("Ring", -500, -200, geometry=ring, entity="test:ring")]
+    events = [at(event(1, -300, -299), 5, 5),    # inside the hole
+              at(event(2, -300, -299), 4, 5),    # on the hole's edge
+              at(event(3, -600, -450), 2, 2),    # BCE, before the row starts: [-500, -450)
+              at(event(4, -100, -50), 2, 2)]     # after the row
+    assert spatial.matches(rows, events) == {"test:ring": {"test:e2": [(-300, -299)], "test:e3": [(-500, -450)]}}
+
+
 def test_spatial_matches_cover_a_polity_split_at_the_antimeridian():
     """Rows such as the Russian Empire's lie on both sides of ±180°: an Aleutian point matches the eastern part."""
     split = shapely.MultiPolygon([shapely.box(160, 50, 180, 70), shapely.box(-180, 50, -160, 70)])
@@ -1047,6 +1059,7 @@ def test_an_entity_detail_lists_its_spatial_events_after_its_linked_ones(tmp_pat
     assert all("spatialEvents" not in x for x in d.values() if x["kind"] != "entity")
     text = (out / shards.path_of(shard_key("test:sq"))).read_text(encoding="utf-8")
     assert '"relationships":[],"spatialEvents":[{"chunks":' in text  # canonical key order, after relationships
+    assert rep["spatialSeconds"] >= 0 and "matched in" in "\n".join(publish.report.summary_lines(rep))
     assert rep["spatial"] == {"entities": 1, "entries": 2, "ranges": 2,
                               "bytes": len(f',"spatialEvents":{canonical.dumps(sq["spatialEvents"])}')}
 

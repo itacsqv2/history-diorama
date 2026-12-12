@@ -26,6 +26,7 @@ previous output. `build.py` writes the redirect map (`redirects`), which reads t
 """
 
 import json
+import time
 from pathlib import Path
 
 from pipeline.events.records import id_key
@@ -65,7 +66,9 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     protected = select.protected_ids(kept, manifest)
     floor = protected - select.protected_ids(kept)  # floor items that are not AC items
     enc = chunks.Encoded(kept)
+    started = time.perf_counter()
     matches = spatial.matches(list(rows), kept)  # once: each detail build keeps its published events (#125)
+    spatial_seconds = time.perf_counter() - started
     details = shards.Details(kept, places, people, ents.records, read_records(stage / "relationships.json"), matches)
 
     def publishable(dropped: set[str], trim: bool) -> tuple[chunks.Chunks, dict[str, bytes]]:
@@ -112,6 +115,7 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
         "relationOnlyEntities": len(ents.relation_only),
         "relationOnlyEvents": relation_only_events,
         "spatial": shards.spatial_counts(files),
+        "spatialSeconds": round(spatial_seconds, 1),
         "placeTiles": place_report,
     })
     return rep

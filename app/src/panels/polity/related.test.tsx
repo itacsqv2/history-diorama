@@ -459,6 +459,30 @@ describe('related lists (#125): events inside the borders, after the linked ones
     expect(catalogues.it['polity.related.spatial']).toBe('Include eventi situati entro i confini di questa entità politica in questi anni.');
   });
 
+  it('puts spatial rows after linked ones in a list of their own, under a sub-heading, in English and Italian', () => {
+    const years = MILAN_ROW;
+    const lists = (html: string) => html.match(/<ul class="event-related-list">.*?<\/ul>/g)?.map((ul) => [...ul.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1])) ?? [];
+    for (const lang of ['en', 'it'] as const) {
+      const heading = `<h5 class="event-sources-heading" data-testid="polity-events-spatial-heading">${catalogues[lang]['polity.related.spatial.heading']}</h5>`;
+      // Mixed: the note, the linked list, the sub-heading, then the spatial list.
+      const mixed = markup(lang, <EventsFound found={{ kind: 'found', events: [URECHESTI, PLOIESTI, SMG_ROW, SUPPER_ROW], more: 0, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+      expect(lists(mixed)).toEqual([[URECHESTI.id, PLOIESTI.id], [SMG_ROW.id, SUPPER_ROW.id]]);
+      expect(mixed).toContain(`</ul>${heading}<ul`);
+      expect(mixed).toContain('polity-events-spatial"');
+      // All linked: one list, no note, no sub-heading.
+      const linked = markup(lang, <EventsFound found={{ kind: 'found', events: [URECHESTI, PLOIESTI], more: 0, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+      expect(lists(linked)).toEqual([[URECHESTI.id, PLOIESTI.id]]);
+      expect(linked).not.toMatch(/polity-events-spatial/);
+      // All spatial: the note stays, one list, no sub-heading.
+      const spatial = markup(lang, <EventsFound found={{ kind: 'found', events: [SMG_ROW, SUPPER_ROW], more: 0, elsewhere: 0 }} years={years} onOpen={() => {}} />);
+      expect(lists(spatial)).toEqual([[SMG_ROW.id, SUPPER_ROW.id]]);
+      expect(spatial).toContain('data-testid="polity-events-spatial"');
+      expect(spatial).not.toContain('polity-events-spatial-heading');
+    }
+    expect(catalogues.en['polity.related.spatial.heading']).toBe('Located inside these borders');
+    expect(catalogues.it['polity.related.spatial.heading']).toBe('Avvenuti entro questi confini');
+  });
+
   it('keeps the #124 caps: 4 chunks, the linked chunks first; 50 rows, the linked rows first', () => {
     // Five spatial items in the chunks nearest 1945, one linked item in the farthest chunk the row overlaps.
     const near = ['1938-1971', 'long-1800-2025', '1901-1938', '1971-2006', '1855-1901'];

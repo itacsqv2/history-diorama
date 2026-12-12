@@ -142,6 +142,7 @@
   "polity.related.more": "{count, plural, one {# altro in questo periodo} other {# altri in questo periodo}}",
   "polity.related.elsewhere": "{count, plural, one {# in altri periodi} other {# in altri periodi}}",
   "polity.related.spatial": "Include eventi situati entro i confini di questa entità politica in questi anni.",
+  "polity.related.spatial.heading": "Avvenuti entro questi confini",
   "polity.related.places.empty": "Nessuno di questi eventi ha un luogo nei dati.",
   "event.back": "Torna al luogo",
   "event.back.polity": "Torna all'entità politica",
