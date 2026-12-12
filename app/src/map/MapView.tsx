@@ -5,9 +5,10 @@ import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
 import { useCameraUrl } from '../state/useView';
 import { mapFromHash, type Projection } from '../state/view';
-import { useEvents, type EventMap } from './events';
+import { EVENT_LAYERS, useEvents, type EventMap } from './events';
 import { borderNotice } from './failures';
 import { MapControls } from './MapControls';
+import { usePlaces, type PlaceMap } from './places';
 import { projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { usePolities } from './usePolities';
 import { useItemRing, usePolitySelection } from './selection';
@@ -32,6 +33,7 @@ export interface MapViewProps {
  * `useCameraUrl` keeps the centre and zoom in the URL (#15); the map opens on the link's view.
  * `useEvents` starts the event engine worker once the map has loaded and draws its markers (#56, `events.ts`);
  * a click, a tap or Enter on a marker opens its event, and `useItemRing` rings it (#57, `items.ts`).
+ * `usePlaces` draws the place squares from zoom 11, filtered by date, under the event dots (#58, `places.ts`).
  */
 export default function MapView({ t, span, lang, title, projection, onProjection }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -48,6 +50,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const borders = usePolities(map, t, span, lang, afterSwapRef);
   usePolitySelection(map, t, borders.target, afterSwapRef);
   useEvents(map as EventMap | null, t, span, lang);
+  usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
   useItemRing(map);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);

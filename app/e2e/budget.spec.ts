@@ -43,6 +43,8 @@ const DRAG_BUDGET_MS = 400;
 /** The view of the spike measurements (design 3.6): Europe at zoom 3.2. */
 const EUROPE: [number, number] = [15, 42];
 const ZOOM = 3.2;
+/** Santa Maria delle Grazie, Milan (wd:Q244952): the place-square view of #58. */
+const MILAN: [number, number] = [9.17111, 45.46583];
 
 type Mode = 'budget' | 'record' | 'regression';
 
@@ -132,11 +134,15 @@ async function markersDrawn(page: Page): Promise<void> {
 }
 
 
-async function open(page: Page, hash: string): Promise<void> {
+/** The camera of a run: Europe at zoom 3.2 unless a test asks for another view. */
+type View = { center: [number, number]; zoom: number };
+const EUROPE_VIEW: View = { center: EUROPE, zoom: ZOOM };
+
+async function open(page: Page, hash: string, view: View = EUROPE_VIEW): Promise<void> {
   await page.goto('about:blank'); // a hash change alone does not reload the app
   await page.goto(`/#${hash}&lang=en`);
   await mapIdle(page);
-  await jump(page, EUROPE, ZOOM);
+  await jump(page, view.center, view.zoom);
 }
 
 let changeYears: number[] | null = null;
@@ -153,9 +159,9 @@ async function changes(page: Page): Promise<number[]> {
  * a crossing swaps in is already filtered to the new year, so a crossing adds no sample here: these
  * samples are border changes inside one archive.
  */
-async function scrubRun(page: Page, from: number, to: number): Promise<number[]> {
+async function scrubRun(page: Page, from: number, to: number, view: View = EUROPE_VIEW): Promise<number[]> {
   const years = await changes(page);
-  await open(page, `t=${from}&s=50`);
+  await open(page, `t=${from}&s=50`, view);
   const n0 = (await perf(page)).filterSamples.length;
   await page.getByTestId('timeline-axis').focus();
   for (let y = from + 1; y <= to; y++) {
@@ -345,6 +351,21 @@ test.describe('event markers, recorded (#56)', () => {
     report('event markers ms, scrub 1400-1600: drawn -> idle', quantiles(drawnToIdle));
     // The time a reply waits for the previous draw's tile reload (`EventLayer.apply`); 0 when none was in flight.
     report('event markers ms, scrub 1400-1600: reply -> drawn (wait for an in-flight reload)', quantiles(drawWait));
+  });
+});
+
+test.describe('place squares, recorded (#58)', () => {
+  test('scrub step 1400-1600 at Milan zoom 11, with the place squares drawn: recorded, never enforced', async ({ page }) => {
+    // Design 3.9 sets no budget at city zoom, and fixtures/baseline.json has no entry for it: this run only
+    // logs its numbers (#58 lead condition 2). The fixture guard above stays at zoom 3.2, below any place tile.
+    const samples = await scrubRun(page, 1400, 1600, { center: MILAN, zoom: 11 });
+    expect(samples.length, 'border changes were timed').toBeGreaterThan(0);
+    const places = await page.evaluate(() => (window as unknown as { __places?: { added: boolean; year: number | null; failed: boolean } }).__places);
+    expect(places, 'the place layers are on the map at zoom 11').toMatchObject({ added: true, year: 1600, failed: false });
+    const squares = await page.evaluate(() => (window.__map as unknown as { queryRenderedFeatures(g: unknown, o: { layers: string[] }): unknown[] })
+      .queryRenderedFeatures(undefined, { layers: ['place-square'] }).length);
+    expect(squares, 'squares are drawn at the end of the scrub').toBeGreaterThan(0);
+    report('scrub step ms, 1400-1600 at Milan zoom 11 with place squares (filter change -> idle), 1 run, recorded only', { ...quantiles(samples), squares });
   });
 });
 
