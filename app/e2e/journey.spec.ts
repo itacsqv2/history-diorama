@@ -23,17 +23,82 @@ import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, pageErrors, politiesAt, 
  */
 
 /**
- * The English catalogue text a page in Italian must not show: each English value that differs from
- * its Italian one, cut at its `{variables}`. Pieces shorter than 4 characters, or also found in an
- * Italian value (a name such as "Wikidata"), cannot tell the languages apart and are left out.
+ * The literal text of an ICU message: the text outside `{arguments}`, and the text of each branch of a
+ * `{n, plural, …}` or `{x, select, …}` argument, with `#` removed. "{count, plural, one {# more} other
+ * {# more}} here" gives "more" and "here".
+ */
+function icuFragments(message: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  let buf = '';
+  const flush = () => {
+    if (buf.trim()) out.push(buf.trim());
+    buf = '';
+  };
+  const text = (): void => {
+    while (i < message.length && message[i] !== '}') {
+      const ch = message[i];
+      if (ch === '{') {
+        flush();
+        i++;
+        argument();
+      } else if (ch === '#') {
+        flush();
+        i++;
+      } else {
+        buf += ch;
+        i++;
+      }
+    }
+  };
+  const upTo = (stops: string): void => {
+    while (i < message.length && !stops.includes(message[i])) i++;
+  };
+  const argument = (): void => {
+    upTo(',}');
+    if (message[i++] === '}') return; // {name}
+    upTo(',}');
+    if (message[i++] === '}') return; // {n, number}
+    for (;;) {
+      while (i < message.length && /\s/.test(message[i])) i++;
+      if (i >= message.length) return;
+      if (message[i] === '}') {
+        i++;
+        return;
+      }
+      upTo('{'); // the branch key: one, other, =0, a select value
+      i++;
+      text();
+      flush();
+      i++; // the branch's closing brace
+    }
+  };
+  text();
+  flush();
+  return out;
+}
+
+/** Whether `piece` is in `text` as whole words, ignoring case (Unicode letters and digits bound a word). */
+function hasWords(text: string, piece: string): boolean {
+  const escaped = piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+}
+
+/**
+ * The English catalogue text a page in Italian must not show: the literal fragments of each English
+ * value (`icuFragments`). A fragment with fewer than 3 letters, the same as a fragment of the key's
+ * Italian value, or found as words in any Italian value (a name such as "Wikidata") cannot tell the
+ * languages apart and is left out.
  */
 const ENGLISH_ONLY: string[] = (() => {
-  const itValues = Object.values(it as Record<string, string>);
-  const pieces = Object.entries(en as Record<string, string>)
-    .filter(([k, v]) => (it as Record<string, string>)[k] !== v)
-    .flatMap(([, v]) => v.split(/\{\w+\}/))
-    .map((piece) => piece.trim())
-    .filter((piece) => piece.length >= 4 && !itValues.some((v) => v.includes(piece)));
+  const itCatalogue = it as Record<string, string>;
+  const itValues = Object.values(itCatalogue);
+  const pieces = Object.entries(en as Record<string, string>).flatMap(([k, v]) => {
+    const itFragments = new Set(icuFragments(itCatalogue[k] ?? '').map((f) => f.toLowerCase()));
+    return icuFragments(v).filter(
+      (piece) => (piece.match(/\p{L}/gu) ?? []).length >= 3 && !itFragments.has(piece.toLowerCase()) && !itValues.some((iv) => hasWords(iv, piece)),
+    );
+  });
   return [...new Set(pieces)];
 })();
 
@@ -45,6 +110,7 @@ async function noEnglish(page: Page, lang: 'en' | 'it'): Promise<void> {
   // label) is data, not catalogue text, so it is taken out before the check. The marked elements are
   // hidden while the text is read, so their own text goes, not the first copy of the same words.
   // The exemption trusts the lang="en" markup: catalogue text wrongly marked so would pass unseen.
+  // `innerText` applies `text-transform`, so the match ignores case.
   const text = await page.evaluate(() => {
     const marked = Array.from(document.body.querySelectorAll<HTMLElement>('[lang="en"]'));
     const before = marked.map((el) => el.style.display);
@@ -56,7 +122,7 @@ async function noEnglish(page: Page, lang: 'en' | 'it'): Promise<void> {
     }
   });
   expect(ENGLISH_ONLY.length).toBeGreaterThan(50);
-  expect(ENGLISH_ONLY.filter((piece) => text.includes(piece))).toEqual([]);
+  expect(ENGLISH_ONLY.filter((piece) => hasWords(text, piece))).toEqual([]);
 }
 
 /** North Italy, well inside the Italy view at zoom 5.6 on both viewports. */
@@ -97,7 +163,16 @@ async function northItaly(page: Page, year: number) {
 // --- Events, places and the reference, read through window.__events, __places, __reference and __map ---
 
 type Marker = { id: string; lon: number; lat: number; hidden: number; placeId: string | null };
-type EventsState = { seq: number; sent: number; query: { t: number; zoom: number } | null; markers: Marker[]; load: { index: string; ready: boolean; failed: boolean } | null };
+type Query = { t: number; span: number; zoom: number; bbox: [number, number, number, number]; cap: { lon: number; lat: number; radius: number } | null };
+type EventsState = {
+  seq: number;
+  sent: number;
+  query: Query | null;
+  focus: { start: number; end: number } | null;
+  markers: Marker[];
+  load: { index: string; ready: boolean; failed: boolean; chunks: { key: string; state: string }[] } | null;
+};
+type Built = { id: string; geometry: { type: string; coordinates: unknown }; interval: { start: number; end: number | null }; precisionYears: number; minZoom: number };
 type MapHandle = {
   queryRenderedFeatures(g: unknown, o: { layers: string[] }): { properties: Record<string, unknown>; geometry: { coordinates: [number, number] } }[];
   project(ll: [number, number]): { x: number; y: number };
@@ -105,8 +180,9 @@ type MapHandle = {
 };
 
 /**
- * Waits until the newest event query has a settled, loaded reply for date `t` and zoom `zoom`, then for an
- * idle frame that draws it, and returns `window.__events`.
+ * Waits until the newest event query has a settled, loaded reply for date `t` and zoom `zoom`, and until
+ * the map draws that reply's markers, and returns `window.__events`. Every marker is drawn as a dot and
+ * nothing else is; no view holds more than 14 (AC-5, #115).
  */
 async function eventsAt(page: Page, t: number, zoom: number): Promise<EventsState> {
   await page.waitForFunction(
@@ -118,8 +194,24 @@ async function eventsAt(page: Page, t: number, zoom: number): Promise<EventsStat
     [t, zoom] as const,
     { timeout: 30_000 },
   );
-  await mapIdle(page);
-  return page.evaluate(() => JSON.parse(JSON.stringify(window.__events)) as EventsState);
+  // The reply is drawn once the event source has no load in flight, so the dots may trail it.
+  let state: EventsState | null = null;
+  let dots: string[] = [];
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await mapIdle(page);
+    state = await page.evaluate(() => JSON.parse(JSON.stringify(window.__events)) as EventsState);
+    dots = await drawnIds(page, 'event-dot');
+    if (JSON.stringify(dots) === JSON.stringify(ids(state.markers))) break;
+    await page.waitForTimeout(500);
+  }
+  const missing = await page.evaluate(
+    (ms) => ms.map((m) => ({ id: m.id, at: (window.__map as unknown as MapHandle).project([m.lon, m.lat]) })),
+    state!.markers.filter((m) => !dots.includes(m.id)),
+  );
+  expect(state!.markers.length).toBeGreaterThan(0);
+  expect(state!.markers.length).toBeLessThanOrEqual(14);
+  expect(dots, `markers not drawn: ${JSON.stringify(missing)}`).toEqual(ids(state!.markers));
+  return state!;
 }
 
 /** The distinct IDs drawn on a map layer, sorted. */
@@ -131,10 +223,37 @@ const ids = (markers: Marker[]) => [...new Set(markers.map((m) => m.id))].sort()
 const inBox = (b: Box) => (m: Marker) => m.lon >= b.w && m.lon <= b.e && m.lat >= b.s && m.lat <= b.n;
 const count = (markers: Marker[], b: Box) => markers.filter(inBox(b)).length;
 
-/** Every marker of the reply is drawn as a dot, and nothing else is. */
-async function expectDrawn(page: Page, state: EventsState): Promise<void> {
-  expect(state.markers.length).toBeGreaterThan(0);
-  expect(await drawnIds(page, 'event-dot')).toEqual(ids(state.markers));
+/** The great-circle distance between two points, in degrees of arc. */
+function arc(a: { lon: number; lat: number }, b: { lon: number; lat: number }): number {
+  const r = Math.PI / 180;
+  const cos = Math.sin(a.lat * r) * Math.sin(b.lat * r) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) / r;
+}
+
+/**
+ * The IDs of the events a reply discloses, as markers or in their halos, counted apart from the engine
+ * from the chunks it loaded: a point inside the bbox (and the globe's cap), meeting the focus window
+ * (half-open), dated to at most half the window, with `minZoom` at most the zoom.
+ */
+async function disclosedIds(page: Page, state: EventsState): Promise<string[]> {
+  const q = state.query!;
+  const focus = state.focus!;
+  const [w, s, e, n] = q.bbox;
+  expect(w < e).toBe(true);
+  const out = new Set<string>();
+  for (const chunk of state.load!.chunks) {
+    const res = await page.request.get(`/data/events/${chunk.key}.json`);
+    expect(res.status(), chunk.key).toBe(200);
+    for (const ev of ((await res.json()) as { records: Built[] }).records) {
+      if (ev.geometry.type !== 'Point') continue;
+      const [lon, lat] = ev.geometry.coordinates as [number, number];
+      const end = ev.interval.end ?? Infinity;
+      if (lon < w || lon > e || lat < s || lat > n) continue;
+      if (q.cap && arc(q.cap, { lon, lat }) > q.cap.radius) continue;
+      if (ev.interval.start < focus.end && focus.start < end && ev.precisionYears <= q.span / 2 && ev.minZoom <= q.zoom) out.add(ev.id);
+    }
+  }
+  return [...out].sort();
 }
 
 /** Where Santa Maria delle Grazie stands: its own detail record. */
@@ -186,11 +305,9 @@ for (const lang of ['en', 'it'] as const) {
       // The legend names the stipple, so unrecorded land never reads as empty land.
       const legend = page.getByTestId('map-legend');
       await expect(legend).toContainText(lang === 'en' ? 'No polity recorded in the sources' : 'Nessuna entità politica registrata nelle fonti');
-      // World events at 1500, at most 14 on the widest view (AC-5, #115), each one drawn.
+      // World events at 1500, each one drawn, at most 14 (AC-5, #115).
       const zoom0 = (await camera(page)).zoom;
       const world = await eventsAt(page, 1500, zoom0);
-      expect(world.markers.length).toBeLessThanOrEqual(14);
-      await expectDrawn(page, world);
       await noEnglish(page, lang);
       await shot(page, info, `journey-1-world-1500-${lang}`);
       console.log(`[journey ${info.project.name} ${lang}] world 1500: ${world.markers.length} markers`);
@@ -200,7 +317,6 @@ for (const lang of ['en', 'it'] as const) {
       await expect(page.getByTestId('timeline-date')).toHaveText('1500');
       expect((await rendered(page, [LABEL], 'n')).length).toBeGreaterThan(5);
       const europe = await eventsAt(page, 1500, EUROPE.zoom);
-      await expectDrawn(page, europe);
       expect(count(europe.markers, EUROPE_BOX)).toBeGreaterThan(count(world.markers, EUROPE_BOX));
       await noEnglish(page, lang);
       await shot(page, info, `journey-2-europe-1500-${lang}`);
@@ -225,7 +341,6 @@ for (const lang of ['en', 'it'] as const) {
       expect(field).toEqual(labelText(lang));
       // Local events: more markers in Italy than the Europe view had there, each one drawn.
       const italy = await eventsAt(page, 1500, ITALY.zoom);
-      await expectDrawn(page, italy);
       expect(count(italy.markers, ITALY_BOX)).toBeGreaterThan(count(europe.markers, ITALY_BOX));
       console.log(`[journey ${info.project.name} ${lang}] Italy 1500: ${count(italy.markers, ITALY_BOX)} markers in Italy, ${count(europe.markers, ITALY_BOX)} on the Europe view`);
       await noEnglish(page, lang);
@@ -276,10 +391,10 @@ for (const lang of ['en', 'it'] as const) {
       const reference = await serveReference(context);
       const c = catalogues[lang];
       const point = await smgPoint(page);
-      // The Italy view's markers, to compare Milan's with.
-      await page.goto(`/#t=1500&c=${ITALY.center.join(',')}&z=${ITALY.zoom}&lang=${lang}`);
+      // The world view's markers, to compare Milan's with (AC-5).
+      await page.goto(`/#lang=${lang}`);
       await mapIdle(page);
-      const italy = await eventsAt(page, 1500, ITALY.zoom);
+      const world = await eventsAt(page, 1500, (await camera(page)).zoom);
 
       // Step 4: Milan at city zoom, centred on the church.
       await jump(page, point, CITY_ZOOM);
@@ -296,19 +411,23 @@ for (const lang of ['en', 'it'] as const) {
       expect(reference.tiles().length).toBeGreaterThan(0);
       await expect(page.getByTestId('attribution-reference')).toBeVisible();
       const milan = await eventsAt(page, 1500, CITY_ZOOM);
-      await expectDrawn(page, milan);
-      // The church's own events, at its point: its construction or The Last Supper (one may hold the other in its halo).
+      // AC-5: more markers inside Milan than the world view shows there.
+      expect(count(milan.markers, MILAN_BOX)).toBeGreaterThan(count(world.markers, MILAN_BOX));
+      // The halos: markers plus hidden events count every event the view discloses, and those include the
+      // church's construction and The Last Supper. Both stand at the church, so one is its marker and the
+      // other is in that marker's halo, or both are markers.
+      const disclosed = await disclosedIds(page, milan);
+      expect(disclosed).toEqual(expect.arrayContaining([BUILT, SUPPER]));
+      expect(milan.markers.reduce((n, m) => n + 1 + m.hidden, 0)).toBe(disclosed.length);
       const own = milan.markers.filter((m) => m.placeId === SMG);
       expect(own.length, JSON.stringify(milan.markers.map((m) => m.id))).toBeGreaterThan(0);
-      for (const m of own) expect([BUILT, SUPPER]).toContain(m.id);
-      expect(own.reduce((n, m) => n + 1 + m.hidden, 0)).toBeGreaterThanOrEqual(2);
-      // More of Milan's events are disclosed, as markers or in their halos, than the Italy view showed there as markers.
-      const disclosed = milan.markers.filter(inBox(MILAN_BOX)).reduce((n, m) => n + 1 + m.hidden, 0);
-      expect(disclosed).toBeGreaterThan(count(italy.markers, MILAN_BOX));
+      for (const m of own) expect(disclosed).toContain(m.id);
+      const shownOwn = own.filter((m) => m.id === BUILT || m.id === SUPPER).length;
+      expect(shownOwn + own.reduce((n, m) => n + m.hidden, 0)).toBeGreaterThanOrEqual(2);
       // Historical places: the church's square and name.
       expect(await drawnIds(page, 'place-square')).toContain(SMG);
       expect(await drawnIds(page, 'place-label')).toContain(SMG);
-      console.log(`[journey ${info.project.name} ${lang}] Milan z13 1500: ${milan.markers.length} markers (${count(milan.markers, MILAN_BOX)} in Milan disclosing ${disclosed}, ${count(italy.markers, MILAN_BOX)} on the Italy view); ${ref.features} reference features`);
+      console.log(`[journey ${info.project.name} ${lang}] Milan z13 1500: ${milan.markers.length} markers (${count(milan.markers, MILAN_BOX)} in Milan, ${count(world.markers, MILAN_BOX)} there on the world view; ${disclosed.length} disclosed); ${ref.features} reference features`);
       await noEnglish(page, lang);
       await shot(page, info, `${SYNTHETIC}journey-4-milan-z13-1500-${lang}`);
 
@@ -362,6 +481,7 @@ for (const lang of ['en', 'it'] as const) {
         }
       }
       console.log(`[journey ${info.project.name} ${lang}] Milan z13 markers: ${Object.entries(seen).map(([y, m]) => `${y} ${m.length}`).join(', ')}`);
+      expect(seen[1450]).not.toEqual(seen[1550]);
       expect(errors).toEqual([]);
     });
 
@@ -515,7 +635,10 @@ test.describe('perf, information only (design 3.9)', () => {
         const bytes = nav.transferSize + resources.reduce((sum, r) => sum + r.transferSize, 0);
         return { firstMapMs: Math.round(first), criticalKB: Math.round(bytes / 1000), requests: resources.length + 1 };
       });
-      report(`first map${throttled ? ' (10 Mbit/s, 40 ms)' : ''} (fixtures, vite preview)`, result);
+      // Which build was measured, from its own events index: the fixture build and a full build differ by far.
+      const index = (await (await page.request.get('/data/events/index.json')).json()) as { records: { count: number }[] };
+      const build = `${index.records.length} event chunks, ${index.records.reduce((n, r) => n + r.count, 0)} chunk records`;
+      report(`first map${throttled ? ' (10 Mbit/s, 40 ms)' : ''} (${build}, vite preview)`, result);
     });
   }
 });
