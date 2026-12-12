@@ -221,7 +221,7 @@ Nothing is hidden by default. A "reviewed only" filter exists in the layer menu.
 | Geologic time scale | Macrostrat intervals | CC BY 4.0 | Yes; cite the ICS chart, which is all rights reserved |
 | Basemap | Natural Earth | Public domain | Land, lakes and rivers only, no modern borders |
 | City-scale reference (from zoom 10) | OpenStreetMap via a Protomaps extract | ODbL-1.0 (terms checked in issue #47) | M2. An ODbL notice and a link to the source extract ship with the derived file; only OSM-derived layers ship |
-| Map glyphs | Noto Sans via protomaps basemaps-assets | OFL 1.1 | Planned for M2. M1 draws map labels with the shipped Inter files (3.10) |
+| Map glyphs | Noto Sans via protomaps basemaps-assets | OFL 1.1 | Not shipped. #63 kept the Inter files for map labels (3.10) |
 | UI fonts | Cormorant Garamond, Inter (fontsource) | OFL 1.1 | Yes |
 | Media | Wikimedia Commons | per file | Self-hosted thumbnails with per-file licence and author; no hotlinking |
 | Text | Wikipedia | CC BY-SA | Link only, never copied |
@@ -625,9 +625,11 @@ Polity label points carry `n` (Cliopatria's name, used for English) and `n_it` (
 
 **Data cost.** Two languages add about 25% to event chunks and label points (most Italian labels are short or absent). The 1,500-event and 300 KB chunk caps still apply, so chunks get slightly shorter.
 
-**Map glyphs.** Map labels are drawn from the Inter 600 files the UI already ships (`@fontsource/inter`), through the style's `font-faces` property (MapLibre 6.7 and later): MapLibre fetches a font file only when a label needs a character in its range and rasterises the glyphs itself. So the map ships no glyph PBFs and no font beyond Inter: polity names use its upright 600 files, and event titles (#56) its italic 600 files from the same package. Both use fontsource's latin, latin-ext, vietnamese, greek and cyrillic subsets and ranges (`app/src/map/fonts.ts`). Other scripts fall back to MapLibre's local font. The M2 labels task may still choose Noto glyph PBFs.
+**Map glyphs.** Map labels are drawn from the Inter 600 files the UI already ships (`@fontsource/inter`), through the style's `font-faces` property (MapLibre 6.7 and later): MapLibre fetches a font file only when a label needs a character in its range and rasterises the glyphs itself. So the map ships no glyph PBFs and no font beyond Inter: polity names use its upright 600 files, and event titles (#56) its italic 600 files from the same package. Both use fontsource's latin, latin-ext, vietnamese, greek and cyrillic subsets and ranges (`app/src/map/fonts.ts`). Other scripts fall back to MapLibre's local font. #63 kept this glyph set and ships no Noto glyph PBFs: on the full build of 2026-12 every character of every map label is in these declared ranges (see "Fonts").
 
-**Fonts.** A pipeline test collects every code point in shipped label and title fields and checks it against the code points covered by the shipped glyph files (map) and the UI font subsets (panels). It fails and lists any missing characters. Italian accents are in Latin-1 and covered by all three fonts; source names such as "Đại Việt" need Latin Extended Additional, and fallback titles may need CJK or Arabic. The M2 labels task decides the glyph set from that list, and whether to ship MapLibre's right-to-left text plugin. Until then, a title whose characters are not covered is shown in the panel (system fonts) but not as a map label.
+**Fonts.** A pipeline check collects every code point of the labels the map can draw and checks it against the `unicode-range` values declared for the shipped label files in `app/src/map/fonts.ts`. Covered means inside a declared range, so invisible format characters in those ranges, such as U+200E (left-to-right mark), pass. Panel text is not checked: the panels draw any script with system fonts. Italian accents are in Latin-1 and covered by all three fonts; source names such as "Đại Việt" need Latin Extended Additional, and fallback titles may need CJK or Arabic. The build runs the check on its temporary output before the swap (`check_output` in `pipeline/build.py`), so an uncovered polity or place name fails the build and keeps the previous output. `pipeline/tests/test_glyphs.py` tests it, and `python -m pipeline.glyphs <public/data folder>` prints the characters and the labels that use them for any build (#63). The labels it reads are the ones the map can draw: polity `n` and `n_it` upper-cased, the `pickLabel` result of each event title for `it` and `en` with its fallback marker, and place `n` and `n_it`. A polity or place name with an uncovered character fails it. An event title with an uncovered character is shown in the panel (system fonts) but not as a map label (`coveredByLabelFont`, `app/src/map/events.ts`), so it is listed, not failed.
+
+The full build of 2026-12 has 66,316 label instances (59,446 distinct by kind, ID and text) over 210 code points, all covered; the fixture build is covered too. Titles in Chinese, Japanese and Arabic exist, but each item also has a label that `pickLabel` chooses first for `it` and `en`. So the map ships no other glyph set and no right-to-left text plugin. The plugin would add a lazy script for no label the map draws today. If a later build has an uncovered polity or place name, this test fails and that build decides: a font subset, or excluding the name from the map as for event titles.
 
 **Coverage report.** The pipeline report prints the share of shipped items with an Italian title, per region and century, so missing Italian labels are visible, not hidden.
 
@@ -873,3 +875,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.28
 
 - An upper limit of 14 event markers per view (#115, AC-5): the first 14 density cells in rank order keep a marker, and every later cell folds into the nearest kept marker's hidden count, at every zoom, after the globe cap and after a future domain filter (3.7).
+
+### Revision 3.29
+
+- Glyph coverage (#63, AC-35): the build check and its test, its rule for event titles, the full-build measurement, no new glyph set and no right-to-left plugin (3.10, 3.4).
