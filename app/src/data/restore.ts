@@ -1,22 +1,14 @@
 import { isId, resolveId, type DetailShard } from '@diorama/schema';
 import { details, type DetailLoader } from './details';
+import { loadRedirects, type RedirectMap } from './redirects';
 
 /**
  * Restoring an event or place from a link's `sel` (#57, design 2 "Shared URLs", 3.8, AC-12).
  *
- * The ID follows the redirect map, then loads its detail shard. The detail's `kind` decides what opens:
- * an event or a place opens in the panel, an entity becomes a polity link (Q2: the date wins, as for any
- * polity link), and a person, which has no view in M2, is dropped as unknown.
+ * The ID follows the redirect map (`redirects.ts`, #69), then loads its detail shard. The detail's `kind`
+ * decides what opens: an event or a place opens in the panel, an entity becomes a polity link (Q2: the
+ * date wins, as for any polity link), and a person, which has no view in M2, is dropped as unknown.
  */
-
-/**
- * The redirect map, merged Wikidata ID to target (design 3.3, AC-21). The pipeline publishes
- * `redirects.json`, still empty; the app does not load it until #69 builds its loader. This seam is
- * where that loader goes. Until then every ID resolves to itself, as `REDIRECTS` does in the map.
- */
-export async function redirects(): Promise<Readonly<Record<string, string>>> {
-  return {};
-}
 
 const PROPERTY_EVENT = /^(wd:Q[1-9]\d*)(#P[1-9]\d*)$/;
 
@@ -42,27 +34,32 @@ export type Restored =
 
 export interface RestoreDeps {
   loader?: DetailLoader;
-  redirectMap?: () => Promise<Readonly<Record<string, string>>>;
+  redirectMap?: () => Promise<RedirectMap>;
 }
 
 /**
- * What a link's `sel=<id>` opens. Rejects when the detail could not be loaded, and when the redirect map
+ * What a link's `sel=<id>` opens; with `redirect: false`, what a selected ID from the current data opens,
+ * without the redirect map. Rejects when the detail could not be loaded, and when the redirect map
  * failed and the ID as written is not in the data: the miss is not proven then, so the caller shows the
  * load notice with Retry, not the unknown-ID note.
  */
-export async function restoreItem(id: string, options: { reload?: boolean } = {}, deps: RestoreDeps = {}): Promise<Restored> {
+export async function restoreItem(id: string, options: { reload?: boolean; redirect?: boolean } = {}, deps: RestoreDeps = {}): Promise<Restored> {
   const loader = deps.loader ?? details;
   if (!isId(id)) return { kind: 'unknown' };
-  let map: Readonly<Record<string, string>> | null;
-  try {
-    map = await (deps.redirectMap ?? redirects)();
-  } catch (error) {
-    console.warn('DIORAMA: the redirect map could not be loaded; the ID is tried as written.', error);
-    map = null;
+  const { redirect = true, ...load } = options;
+  let map: RedirectMap | null = {};
+  // Only a link's ID can be a merged one (#69): an ID from the current data skips the map.
+  if (redirect) {
+    try {
+      map = await (deps.redirectMap ?? loadRedirects)();
+    } catch (error) {
+      console.warn('DIORAMA: the redirect map could not be loaded; the ID is tried as written.', error);
+      map = null;
+    }
   }
   const resolved = map === null ? id : resolveItemId(id, map);
   if (resolved === null || !isId(resolved)) return { kind: 'unknown' };
-  const detail = await loader.getDetail(resolved, options);
+  const detail = await loader.getDetail(resolved, load);
   if (!detail) {
     if (map === null) throw new Error(`${id} is not in its shard, and the redirect map did not load`);
     return { kind: 'unknown' };

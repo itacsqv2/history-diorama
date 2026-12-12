@@ -5,6 +5,7 @@ import { isId, resolveId } from '@diorama/schema';
 import type { ArchiveYear } from './usePolities';
 import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
 import { useItemStore, type ItemState, type ItemVia } from '../panels/event/store';
+import { loadRedirects, type RedirectMap } from '../data/redirects';
 import { EVENT_LAYERS } from './events';
 import { hitAt, ItemRing, ringPoint, type DotHit, type PixelBox, type RingMap } from './items';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
@@ -130,12 +131,6 @@ export function rowAt(rows: readonly LabelRow[], e: string, agg: boolean, year: 
 
 // --- A link's selection (#15) ---------------------------------------------------------------------------
 
-/**
- * Merged Wikidata IDs and their targets (design 3.3, AC-21). The pipeline does not publish a redirect
- * map yet, so this is empty and every entity resolves to itself; when it does, the map loads it here.
- */
-export const REDIRECTS: Readonly<Record<string, string>> = {};
-
 export type Restored =
   | { kind: 'found'; e: string; row: LabelRow }
   /** The entity is in the era's data, with no row at the year. */
@@ -144,11 +139,12 @@ export type Restored =
   | { kind: 'unresolved' };
 
 /**
- * Finds a link's selection in the shown era's label rows at `year`, following the redirect map from a
- * merged ID to its target. The date the map draws wins over the year in the link, as it does for a
- * live selection, which follows the date.
+ * Finds a link's selection in the shown era's label rows at `year`, following the redirect map
+ * (`data/redirects.ts`, #69) from a merged ID to its target. A cycle, a chain too long, or a target with
+ * no row in the era leaves it unresolved. The date the map draws wins over the year in the link, as it
+ * does for a live selection, which follows the date.
  */
-export function restoreSelection(key: PendingSelection, rows: readonly LabelRow[], year: number, redirects: Readonly<Record<string, string>> = REDIRECTS): Restored {
+export function restoreSelection(key: PendingSelection, rows: readonly LabelRow[], year: number, redirects: RedirectMap): Restored {
   if (!isId(key.e)) return { kind: 'unresolved' };
   const known = (id: string) => rows.some((r) => r.e === id && r.agg === key.agg);
   const e = resolveId(key.e, redirects, known);
@@ -725,18 +721,26 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       labelRows(map, shown.labels).then(finish, () => finish([]));
     };
 
-    /** The first archive is shown: select a link's polity, or drop it and say why. */
+    /**
+     * The first archive is shown: select a link's polity, or drop it and say why. The redirect map loads
+     * here only, for a link's selection (#69). If it fails, the ID is tried as written: a merged ID is
+     * then dropped with the usual note, with no Retry (#69 Q5).
+     */
     const restore = (shown: Shown, pending: PendingSelection) => {
       camera.cancel(); // the link's camera wins (AC-12)
       const id = ++seq;
-      labelRows(map, shown.labels).then(
-        (rows) => {
+      const redirects = loadRedirects().catch((error: unknown): RedirectMap => {
+        console.warn('DIORAMA: the redirect map could not be loaded; the polity is tried as written.', error);
+        return {};
+      });
+      Promise.all([labelRows(map, shown.labels), redirects]).then(
+        ([rows, redirectMap]) => {
           if (id !== seq) return;
           const { store: now, t: date, target } = latest.current;
           if (now.state.pending !== pending) return;
           // The date moved on while the label points loaded: wait for its archive (`follow`).
           if (!showsTarget(shownArchive(map), target)) return;
-          const found = restoreSelection(pending, rows, shown.year);
+          const found = restoreSelection(pending, rows, shown.year, redirectMap);
           if (found.kind === 'unresolved') return now.drop(null);
           if (found.kind === 'absent') return now.drop({ name: found.name, year: Math.floor(date) });
           const { row } = found;

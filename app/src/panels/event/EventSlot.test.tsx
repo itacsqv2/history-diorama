@@ -27,7 +27,7 @@ describe('the event panel boundary', () => {
 
   it('waits for the chunk inside its own Suspense, so the rest of the page renders', () => {
     const load = vi.fn(() => new Promise<never>(() => {}));
-    const state: ItemState = { ...EMPTY_ITEM, pending: { id: 'wd:Q1', via: 'link' } };
+    const state: ItemState = { ...EMPTY_ITEM, pending: { id: 'wd:Q1', via: 'link', redirect: true } };
     const store: ItemStore = { state, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn() };
     const html = markup('en', <div data-testid="shell"><ItemContext value={store}><EventSlot load={load} /></ItemContext></div>);
     expect(html).toBe('<div data-testid="shell"><div class="event-slot"></div></div>');

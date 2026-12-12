@@ -216,6 +216,51 @@ test('a failed shard shows the load notice and keeps sel; Retry loads it', async
 
 });
 
+// Step 8 (#57 PR 4, #69): the fixture build's redirects.json holds the recorded pair
+// wd:Q25487388 -> wd:Q273348, the Italian Wars (AC-23), a published fixture event.
+const MERGED_EVENT = 'wd:Q25487388';
+const ITALIAN_WARS = 'wd:Q273348';
+
+for (const lang of ['en', 'it'] as const) {
+  test(`step 8: a link with a merged event ID opens its target and rewrites sel (${lang})`, async ({ page }, info) => {
+    const errors = pageErrors(page);
+    const requests: string[] = [];
+    page.on('request', (r) => requests.push(new URL(r.url()).pathname));
+    await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${MERGED_EVENT}`);
+    const title = (await realDetail(page, ITALIAN_WARS)).record.title ?? {};
+    await expect(page.getByTestId('event-title')).toHaveText(title[lang] ?? title.en);
+    await expect(page.getByTestId('event-when-text')).toHaveText('1494 – 1559');
+    await expect(page.getByTestId('event-unresolved')).toHaveCount(0);
+    await titleAboveTimeline(page, info);
+    await settle(page);
+    expect(await sel(page)).toBe(ITALIAN_WARS);
+    expect(requests).toContain('/data/redirects.json');
+    // The merged ID's own shard is never asked for: the map resolves it first.
+    if (shardKey(MERGED_EVENT) !== shardKey(ITALIAN_WARS)) expect(requests).not.toContain(`/data/details/${shardKey(MERGED_EVENT)}.json`);
+    await shot(page, info, `event-merged-${lang}`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('step 8: with redirects.json failing, a merged event ID shows the load notice with Retry, and Retry recovers', async ({ page, context }, info) => {
+  let failing = true;
+  await context.route('**/data/redirects.json', (route) => (failing ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback()));
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${MERGED_EVENT}`);
+  // Tried as written, the merged ID is not in its shard: that miss is not proven, so it is a failed load.
+  await expect(page.getByTestId('event-failed')).toHaveText(en['event.failed']);
+  await expect(page.getByTestId('event-unresolved')).toHaveCount(0);
+  await settle(page);
+  expect(await sel(page)).toBe(MERGED_EVENT);
+  await shot(page, info, 'event-merged-failed');
+  failing = false;
+  await page.getByTestId('event-retry').click();
+  const title = (await realDetail(page, ITALIAN_WARS)).record.title ?? {};
+  await expect(page.getByTestId('event-title')).toHaveText(title.en);
+  await expect(page.getByTestId('event-title')).toBeFocused();
+  await settle(page);
+  expect(await sel(page)).toBe(ITALIAN_WARS);
+});
+
 test('Escape clears the failure notice and the unknown-ID note, and returns focus to the map', async ({ page, context }) => {
   await context.route(`**/data/details/${shardKey(SMG)}.json`, (route) => route.fulfill({ status: 500, body: 'boom' }));
   await page.goto(`/#t=1500&lang=en&sel=${ENCODED(SMG)}`);
@@ -555,6 +600,8 @@ async function titleOf(page: Page, id: string): Promise<string> {
 
 test('step 12: a click on the Milan marker at zoom 11 opens its event and rings it; no polity is selected; it stays at another date', async ({ page }, info) => {
   const errors = pageErrors(page);
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(new URL(r.url()).pathname));
   await page.goto('/#t=1500&s=200&lang=en');
   await mapIdle(page);
   const milan = await milanPoint(page);
@@ -583,6 +630,9 @@ test('step 12: a click on the Milan marker at zoom 11 opens its event and rings 
   expect(await sel(page)).toBe(ENCODED(marker.id));
   await axe(page);
   await shot(page, info, 'event-marker-ring');
+  // A click is not a link: its ID comes from the current data, so the redirect map is never asked for (#69).
+  expect(requests).toContain(`/data/details/${shardKey(marker.id)}.json`);
+  expect(requests).not.toContain('/data/redirects.json');
 
   // Another era: the event selection does not follow the date, and the ring survives the era swap,
   // drawn from the detail record where the engine draws no marker for it.

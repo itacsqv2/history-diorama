@@ -99,8 +99,8 @@ describe('the event panel', () => {
   });
 
   it('shows the loading text, the load failure with Retry, and the unknown-ID note with the ID as text', () => {
-    expect(render('en', { pending: { id: SMG.id, via: 'link' } })).toContain(catalogues.en['event.loading']);
-    const failed = render('en', { failed: { id: SMG.id, via: 'link' } });
+    expect(render('en', { pending: { id: SMG.id, via: 'link', redirect: true } })).toContain(catalogues.en['event.loading']);
+    const failed = render('en', { failed: { id: SMG.id, via: 'link', redirect: true } });
     expect(failed).toContain(catalogues.en['event.failed']);
     expect(failed).toContain('data-testid="event-retry"');
     const unknown = render('en', { unresolved: 'wd:Q244952#P999' });
