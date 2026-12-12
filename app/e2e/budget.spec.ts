@@ -384,7 +384,7 @@ test.describe('modern reference, recorded (#61)', () => {
     const samples = await scrubRun(page, 1400, 1600, { center: MILAN_CITY, zoom: 13 });
     expect(samples.length, 'border changes were timed').toBeGreaterThan(0);
     const ref = await page.evaluate(() => ({ ...(window as unknown as { __reference: { state: string; shown: boolean } }).__reference }));
-    expect(ref, 'the reference is drawn during the scrub').toEqual({ state: 'ready', shown: true });
+    expect(ref, 'the reference is drawn during the scrub').toEqual({ state: 'ready', shown: true, legend: true });
     const q = quantiles(samples);
     report('scrub step ms, 1400-1600 at Milan zoom 13 with the synthetic modern reference (filter change -> idle), 1 run, recorded only', {
       ...q,
