@@ -16,7 +16,7 @@ that are records of this build (`redirect_targets`); without replies it is empty
 
 Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the B6 byte scan (pmtiles
 metadata and tiles decompressed), the event and detail files against the contracts, the places archive and
-the B6 allowlist, then the size caps of `pipeline.publish.budget`. The events cap is computed once every
+the B6 allowlist, the label glyphs (`pipeline.glyphs`, #63), then the size caps of `pipeline.publish.budget`. The events cap is computed once every
 other file but the places archive is written: what the total cap leaves after them and the reserves, never
 above 35 MB (`budget.events_cap`).
 
@@ -29,7 +29,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from pipeline import atomic, canonical, offline, publish
+from pipeline import atomic, canonical, glyphs, offline, publish
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -109,12 +109,13 @@ def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int |
                  places: int | None = None) -> None:
     """The checks on the temporary output before it replaces the previous one (#53): the B6 byte scan
     first, then the event files, the B6 allowlist against the stage's people, the detail files, the places
-    archive (holding `places` places), and the size caps."""
+    archive (holding `places` places), the label glyphs (#63), and the size caps."""
     guard.scan_barred(tmp, barred)
     guard.check_events(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
     guard.check_details(tmp)
     guard.check_places(tmp, places)
+    glyphs.check_build(tmp)
     budget.check(tmp, events_cap)
 
 
