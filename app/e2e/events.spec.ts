@@ -1,15 +1,24 @@
 import { expect, test, type Page } from '@playwright/test';
-import { selectChunks } from '@diorama/engine';
+import { selectChunks, SpatiotemporalEngine, type Bbox } from '@diorama/engine';
+import type { HistoricalEvent } from '@diorama/schema';
 import { FILL, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, serveStandins, setDate, shot, shownEra, STANDIN_ROUTE, standinFile } from './map-helpers';
 
 /**
- * Issue #56, slice 2: the engine runs in a same-origin module worker that answers numbered queries
- * (design 3.7, "Latest reply only"). #53 has not published `events/` yet, so these tests serve the
- * stand-in chunks of `app/e2e/fixtures/events/` (re-encoded from the committed Wikidata fixtures by
- * `python -m pipeline.standins`) through a context route, which also catches the worker's requests.
- * The worker tests send queries through `window.__engine`. The drawing tests (#56 PR 2, below) let the
- * map send its own queries from the camera, the date and the language, and read `window.__events` and
- * the rendered event layers.
+ * Issue #56: the engine runs in a same-origin module worker that answers numbered queries (design 3.7,
+ * "Latest reply only"). Two data sources:
+ * - The real fixture build (`npm run data:fixtures`, served at `/data/events/`) for AC-23, AC-25 and
+ *   the world-zoom titles (#56 PR 3, "on the real fixture build" below). Their expected markers come
+ *   from the served chunks, run through `SpatiotemporalEngine` with the map's own query.
+ * - The stand-in chunks of `app/e2e/fixtures/events/` (re-encoded from the committed Wikidata fixtures
+ *   by `python -m pipeline.standins`, with test values for `relevance`, `minZoom` and `domain`), served
+ *   through a context route that also catches the worker's requests. They stay where the real build
+ *   cannot prove the point: the worker's failure and staleness paths, which rewrite what the server
+ *   answers; AC-5, which the real build does not meet (#56: 18 markers at 1500 on a 1440 px screen, no
+ *   minZoom-10 item in Milan); a halo with a known hidden count; the EN and MUL fallback markers; and
+ *   the globe horizon and layer order.
+ * The worker tests send queries through `window.__engine`. The drawing tests let the map send its own
+ * queries from the camera, the date and the language, and read `window.__events` and the rendered
+ * event layers.
  */
 
 const EVENTS = STANDIN_ROUTE;
@@ -148,8 +157,6 @@ type MapLike = {
 };
 
 // Stand-in IDs (the AC items of the fixture cut and the stand-in picks in `pipeline/standins.py`).
-const ITALIAN_WARS = 'wd:Q273348'; // P580 1494, P582 1559 (AC-23)
-const ST_JOHNS = 'wd:Q2082#P571'; // English label with an apostrophe, 1497
 const EN_ONLY = 'wd:Q4187393#P571'; // of the chain languages only an English label; 1130
 const MUL_ONLY = 'wd:Q103872#P571'; // only a `mul` label; 1686
 const FAR_SIDE = 'wd:Q837829#P571'; // the stand-in at 1500 farthest from the world view centre (Melbourne)
@@ -287,45 +294,14 @@ test.describe('event markers (#56 PR 2)', () => {
     expect(italy.markers.some((m) => m.id === MARRIAGE)).toBe(false);
     await shot(page, info, 'events-1-italy');
 
-    await jump(page, [9.18, 45.468], 14);
-    const milan = await settled(page, { zoom: 14 });
+    // Between The Last Supper and Brera, at a zoom where the phone's narrow map holds both.
+    await jump(page, [9.1795, 45.4693], 13);
+    const milan = await settled(page, { zoom: 13 });
+    expect(milan.markers.map((m) => m.id)).toContain(LAST_SUPPER);
     expect(milan.markers.filter((m) => inBox(m, MILAN_BOX)).length).toBeGreaterThan(italy.markers.filter((m) => inBox(m, MILAN_BOX)).length);
     expect(ids(await drawn(page, LAYERS.dot))).toContain(MARRIAGE);
     expect(errors).toEqual([]);
     await shot(page, info, 'events-1-milan');
-  });
-
-  test('the Italian Wars show at 1550 with a 20-year window; a 5,000-year window loads only the chunks around the needle (AC-23)', async ({ page, context }, info) => {
-    const requests: string[] = [];
-    context.on('request', (r) => {
-      const m = /\/data\/(events\/[^?#]+)/.exec(r.url());
-      if (m) requests.push(m[1]);
-    });
-    await openAt(page, 't=1550&s=20&c=14,42&z=5&p=flat&lang=en');
-    expect(ids(await drawn(page, LAYERS.dot))).toContain(ITALIAN_WARS);
-    await shot(page, info, 'events-2-italian-wars');
-
-    requests.length = 0;
-    await page.goto('about:blank');
-    const wide = await openAt(page, 't=1300&s=5000&p=flat&lang=en');
-    expect(wide.query?.span).toBeGreaterThanOrEqual(5000);
-    const index = JSON.parse(file('index.json')) as { records: Parameters<typeof selectChunks>[0] };
-    const sel = selectChunks(index.records, wide.focus!);
-    const wanted = [...sel.focus, ...sel.long, ...sel.neighbours].map((c) => c.path).sort();
-    const far = index.records.map((c) => c.path).filter((p) => !wanted.includes(p));
-    expect(far.length).toBeGreaterThan(0);
-    expect([...new Set(requests.filter((p) => p !== 'events/index.json'))].sort()).toEqual(wanted);
-    expect(wide.load!.chunks.map((c) => `events/${c.key}.json`).sort()).toEqual(wanted);
-    await shot(page, info, 'events-2-wide-window');
-  });
-
-  test("a title with an apostrophe reads ' on the map (AC-25)", async ({ page }, info) => {
-    await openAt(page, `t=1500&s=200&c=-52.71,47.56&z=8&p=flat&lang=en`);
-    const title = titleOf(ST_JOHNS).en;
-    expect(title).toContain("'");
-    const label = (await drawn(page, LAYERS.label)).find((p) => p.id === ST_JOHNS);
-    expect(label?.title).toBe(title);
-    await shot(page, info, 'events-3-apostrophe');
   });
 
   test('a marker that hides others has a halo wider than its dot (PRD-EVT-04)', async ({ page }, info) => {
@@ -425,29 +401,116 @@ test.describe('event markers (#56 PR 2)', () => {
   });
 });
 
+// --- On the real fixture build (#56 PR 3): no route, the app reads the pipeline's own events/ ------------
+
+// IDs of the real build (`app/public/data/events/`). Their titles and dates are read from the served
+// chunks, never typed in.
+const ITALIAN_WARS = 'wd:Q273348'; // P580 1494, P582 1559 (AC-23)
+const ST_JOHNS = 'wd:Q2082#P571'; // English title with an apostrophe, 1497 (AC-25)
+const SLAVE_TRADE = 'wd:Q10701282'; // 1526 to 1868, centred in the Atlantic: in view at 1800 on the globe and the flat map
+
+type Built = { index: Parameters<typeof selectChunks>[0]; events: HistoricalEvent[] };
+let built: Built | null = null;
+
+/** The served events/ of the real build: its index and every record of every chunk. */
+async function servedBuild(page: Page): Promise<Built> {
+  if (built) return built;
+  const index = (await (await page.request.get('/data/events/index.json')).json()) as { records: Built['index'] };
+  const events: HistoricalEvent[] = [];
+  for (const r of index.records) {
+    const res = await page.request.get(`/data/${r.path}`);
+    expect(res.status(), r.path).toBe(200);
+    events.push(...((await res.json()) as { records: HistoricalEvent[] }).records);
+  }
+  expect(events.length).toBeGreaterThan(0);
+  built = { index: index.records, events };
+  return built;
+}
+
+/** The markers `SpatiotemporalEngine` gives for the map's own query on the whole served build, sorted by ID. */
+function expectedIds(events: HistoricalEvent[], q: Query): string[] {
+  const result = new SpatiotemporalEngine(events).query({ t: q.t, span: q.span, bbox: q.bbox as unknown as Bbox, zoom: q.zoom, ...(q.cap ? { cap: q.cap } : {}) });
+  return result.markers.map((m) => m.event.id).sort();
+}
+
+/** The English title of a built event, as the chunk holds it. */
+function builtTitle(events: HistoricalEvent[], id: string): string {
+  const hit = events.find((e) => e.id === id);
+  if (!hit) throw new Error(`${id} is not in the real build`);
+  return (hit.title as Record<string, string>).en;
+}
+
+test.describe('on the real fixture build (#56 PR 3)', () => {
+  test('the Italian Wars show at 1550 with a 20-year window; a 5,000-year window loads only the chunks around the needle (AC-23)', async ({ page, context }, info) => {
+    const requests: string[] = [];
+    context.on('request', (r) => {
+      const m = /\/data\/(events\/[^?#]+)/.exec(r.url());
+      if (m) requests.push(m[1]);
+    });
+    const { index, events } = await servedBuild(page);
+    const state = await openAt(page, 't=1550&s=20&c=14,42&z=5&p=flat&lang=en');
+    const expected = expectedIds(events, state.query!);
+    expect(expected).toContain(ITALIAN_WARS);
+    expect(state.markers.map((m) => m.id).sort()).toEqual(expected);
+    expect(ids(await drawn(page, LAYERS.dot))).toEqual(expected);
+    await shot(page, info, 'events-2-italian-wars');
+
+    requests.length = 0;
+    await page.goto('about:blank');
+    const wide = await openAt(page, 't=1300&s=5000&p=flat&lang=en');
+    expect(wide.query?.span).toBeGreaterThanOrEqual(5000);
+    const sel = selectChunks(index, wide.focus!);
+    const wanted = [...sel.focus, ...sel.long, ...sel.neighbours].map((c) => c.path).sort();
+    const far = index.map((c) => c.path).filter((p) => !wanted.includes(p));
+    expect(far.length).toBeGreaterThan(0);
+    expect([...new Set(requests.filter((p) => p !== 'events/index.json'))].sort()).toEqual(wanted);
+    expect(wide.load!.chunks.map((c) => `events/${c.key}.json`).sort()).toEqual(wanted);
+    await shot(page, info, 'events-2-wide-window');
+  });
+
+  test("a title with an apostrophe reads ' on the map (AC-25)", async ({ page }, info) => {
+    const { events } = await servedBuild(page);
+    const title = builtTitle(events, ST_JOHNS);
+    expect(title).toContain("'");
+    const state = await openAt(page, 't=1500&s=200&c=-52.71,47.56&z=8&p=flat&lang=en');
+    expect(state.markers.map((m) => m.id).sort()).toEqual(expectedIds(events, state.query!));
+    const label = (await drawn(page, LAYERS.label)).find((p) => p.id === ST_JOHNS);
+    expect(label?.title).toBe(title);
+    await shot(page, info, 'events-3-apostrophe');
+  });
+});
+
 test.describe('event labels and polity names at world zoom (#56 review condition)', () => {
   for (const year of [1500, 1800]) {
     test(`event labels push no polity name off at ${year}`, async ({ page, context }, info) => {
-      // First without events (no index), then with the stand-ins: the same polity names must be drawn.
+      // First without events (no index), then with the real build's: the same polity names must be drawn.
       await context.route(EVENTS, (route) => route.fulfill({ status: 404, body: 'not found' }));
       await openAt(page, `t=${year}&s=200&lang=en`);
       const without = await rendered(page, [LABEL], 'n');
       await shot(page, info, `events-world-${year}-without`);
       await context.unroute(EVENTS);
-      await serveStandins(context);
+      const { events } = await servedBuild(page);
       await page.goto('about:blank');
       const state = await openAt(page, `t=${year}&s=200&lang=en`);
       const withEvents = await rendered(page, [LABEL], 'n');
+      const labels = await drawn(page, LAYERS.label);
       await shot(page, info, `events-world-${year}-with`);
-      console.log(`[events ${info.project.name}] ${year}: ${state.markers.length} markers, ${(await drawn(page, LAYERS.label)).length} event labels; polity names ${without.length} without, ${withEvents.length} with`);
-      // The same polity names with event titles on as without them (at 1500, the 11 of the fixture
-      // world view on desktop). At 1800 the fixtures hold no events and only 4 small polities (Palembang,
-      // Banjar, Ragusa, Andorra), all below the label size at world zoom, so that check compares nothing
-      // until the real data (#56 PR 3, or the full build).
+      console.log(`[events ${info.project.name}] ${year}: ${state.markers.length} markers, ${labels.length} event labels; polity names ${without.length} without, ${withEvents.length} with`);
       expect(withEvents).toEqual(without);
+      // The map's markers are the engine's answer on the whole build, and each is drawn on the globe.
+      expect(state.markers.map((m) => m.id).sort()).toEqual(expectedIds(events, state.query!));
+      expect(await undrawnDots(page, state.markers)).toEqual([]);
       if (year === 1500) {
+        // At 1500 the fixture world view has polity names (11 on desktop) for the titles to compete with.
         expect(without.length).toBeGreaterThan(0);
         expect(state.markers.length).toBeGreaterThan(0);
+      } else {
+        // At 1800 the fixtures hold only 4 small polities (Palembang, Banjar, Ragusa, Andorra), all below
+        // the label size at world zoom, so the names above compare nothing. The check that can fail: the
+        // Atlantic slave trade, one of the 4 built events in the 1795-1805 focus window, has a marker
+        // and its built title on the map.
+        expect(state.markers.map((m) => m.id)).toContain(SLAVE_TRADE);
+        expect(labels.find((p) => p.id === SLAVE_TRADE)?.title).toBe(builtTitle(events, SLAVE_TRADE));
       }
     });
   }
