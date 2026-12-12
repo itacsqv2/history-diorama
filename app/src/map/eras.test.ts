@@ -12,6 +12,7 @@ const INDEX = {
   layer: 'polities',
   maxzoom: 7,
   minzoom: 0,
+  row: { ds: 'cliopatria', status: 'approximate', v: 'v0.2.2' },
   source: 'src:cliopatria',
 };
 
@@ -23,6 +24,20 @@ describe('polity era index (design 3.6)', () => {
     expect(index.eras.map((e) => e.start)).toEqual([-3399, 0, 1000]);
     expect(index.eras[2].tiles).toBe('/data/polities/era_1000_1500.pmtiles');
     expect(index.eras[2].labels).toBe('/data/polities/era_1000_1500.labels.json');
+  });
+
+  it('reads the fields every row shares (#107)', () => {
+    expect(index.row).toEqual({ status: 'approximate', ds: 'cliopatria', v: 'v0.2.2' });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['without a version', { ds: 'cliopatria', status: 'approximate' }],
+    ['with an empty status', { ds: 'cliopatria', status: '', v: 'v0.2.2' }],
+  ])('keeps the borders when the shared row fields are %s, with no fields for the panel', (_, row) => {
+    const parsed = parseEraIndex({ ...INDEX, row });
+    expect(parsed?.eras).toHaveLength(3);
+    expect(parsed?.row).toBeNull();
   });
 
   it('keeps an empty era without tiles', () => {

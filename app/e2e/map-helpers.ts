@@ -23,7 +23,11 @@ type MapHandle = {
   once(ev: string, cb: () => void): void;
   triggerRepaint(): void;
   getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] };
+  getSource(id: string): { getData(): Promise<{ features: ({ properties?: Record<string, unknown> } | null)[] }> } | undefined;
 };
+
+/** What a polity tile feature carries (`era.TILE_FIELDS`, #107). Anything else comes from the label points. */
+export const TILE_FIELDS = ['agg', 'c', 'e', 'f', 'i', 't'] as const;
 
 /**
  * Base IDs of the polity layers. On the map each archive's layers carry its era, as in
@@ -122,13 +126,19 @@ export async function camera(page: Page): Promise<{ lng: number; lat: number; zo
   });
 }
 
-/** Distinct `properties[key]` of the features drawn on the shown archive's `layers` (base IDs), optionally inside a lng/lat box. */
+/**
+ * Distinct `properties[key]` of the features drawn on the shown archive's `layers` (base IDs), optionally
+ * inside a lng/lat box. A feature that carries `key` gives its own value: label points carry `n` and
+ * `n_it`. A tile feature that lacks it, such as the row key `rk`, gives the value of the shown archive's
+ * label point at its `i`, as the app joins them (#107). A feature with neither reads as "undefined".
+ */
 export async function rendered(page: Page, bases: string[], key: string, box?: Box): Promise<string[]> {
   if ((await shownEra(page)) === null) return [];
   const at = await shownSuffix(page);
   const layers = bases.map((b) => `${b}${at}`);
+  const labels = (TILE_FIELDS as readonly string[]).includes(key) ? null : `polity-labels${at}`;
   return page.evaluate(
-    ([ls, k, b]) => {
+    async ([ls, k, b, labelSource]) => {
       const map = window.__map as unknown as MapHandle;
       let geometry: unknown;
       if (b) {
@@ -146,10 +156,21 @@ export async function rendered(page: Page, bases: string[], key: string, box?: B
         ];
       }
       const features = geometry ? map.queryRenderedFeatures(geometry, { layers: ls }) : map.queryRenderedFeatures(undefined, { layers: ls });
-      return [...new Set(features.map((f) => String(f.properties[k])))].sort();
+      const rows = labelSource ? (await map.getSource(labelSource)!.getData()).features : null;
+      const value = (p: Record<string, unknown>) => (k in p ? p[k] : rows && typeof p.i === 'number' ? rows[p.i]?.properties?.[k] : undefined);
+      return [...new Set(features.map((f) => String(value(f.properties))))].sort();
     },
-    [layers, key, box ?? null] as const,
+    [layers, key, box ?? null, labels] as const,
   );
+}
+
+/** The distinct sets of property keys of the features drawn on the shown archive's `layers` (base IDs). */
+export async function renderedKeys(page: Page, bases: string[]): Promise<string[]> {
+  const at = await shownSuffix(page);
+  return page.evaluate((ls) => {
+    const map = window.__map as unknown as MapHandle;
+    return [...new Set(map.queryRenderedFeatures(undefined, { layers: ls }).map((f) => Object.keys(f.properties).sort().join(',')))].sort();
+  }, bases.map((b) => `${b}${at}`));
 }
 
 /** Sets the date through the timeline's date field, as a reader would. */
@@ -258,7 +279,7 @@ let rawRows: RawRow[] | null = null;
 
 /**
  * The committed Cliopatria fixture rows (`fixtures/raw/cliopatria/cliopatria.geojson.zip`). The row key is
- * `Name|FromYear|ToYear` with the name in NFC, as the tiles' `rk` property (design 3.6).
+ * `Name|FromYear|ToYear` with the name in NFC, as the label points' `rk` property (design 3.6).
  */
 export function cliopatriaRows(): RawRow[] {
   if (rawRows) return rawRows;

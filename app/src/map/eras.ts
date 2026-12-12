@@ -17,10 +17,20 @@ export interface Era {
   tiles: string | null;
 }
 
+/** The fields every polity row shares, written once in the index instead of in every tile (#107). */
+export interface RowFields {
+  status: string;
+  /** Dataset key and version, such as `cliopatria` and `v0.2.2`. */
+  ds: string;
+  v: string;
+}
+
 export interface EraIndex {
   eras: readonly Era[];
   /** The vector layer inside every archive. */
   layer: string;
+  /** Null when the index lacks them: the borders still draw, and a click opens no panel. */
+  row: RowFields | null;
 }
 
 function isInt(v: unknown): v is number {
@@ -32,10 +42,18 @@ function isPath(v: unknown): v is string {
   return typeof v === 'string' && /^[\w./-]+$/.test(v) && !v.startsWith('/') && !v.split('/').includes('..');
 }
 
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+
+function parseRowFields(doc: unknown): RowFields | null {
+  if (typeof doc !== 'object' || doc === null) return null;
+  const { status, ds, v } = doc as Record<string, unknown>;
+  return isText(status) && isText(ds) && isText(v) ? { status, ds, v } : null;
+}
+
 /** The index if `doc` has the documented shape, else null. Eras come back sorted by start. */
 export function parseEraIndex(doc: unknown): EraIndex | null {
   if (typeof doc !== 'object' || doc === null) return null;
-  const { eras, layer } = doc as { eras?: unknown; layer?: unknown };
+  const { eras, layer, row } = doc as { eras?: unknown; layer?: unknown; row?: unknown };
   if (!Array.isArray(eras) || typeof layer !== 'string' || layer === '') return null;
   const out: Era[] = [];
   for (const e of eras as unknown[]) {
@@ -46,7 +64,7 @@ export function parseEraIndex(doc: unknown): EraIndex | null {
     out.push({ start, end, rows, labels: DATA_ROOT + labels, tiles: tiles === undefined ? null : DATA_ROOT + tiles });
   }
   out.sort((a, b) => a.start - b.start);
-  return { eras: out, layer };
+  return { eras: out, layer, row: parseRowFields(row) };
 }
 
 /**

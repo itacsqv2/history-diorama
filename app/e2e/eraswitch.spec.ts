@@ -32,7 +32,7 @@ async function startFrames(page: Page): Promise<void> {
     type M = {
       getLayersOrder(): string[];
       getPaintProperty(id: string, p: string): unknown;
-      queryRenderedFeatures(g: undefined, o: object): { properties: { id: string } }[];
+      queryRenderedFeatures(g: undefined, o: object): { properties: { i?: number } }[];
     };
     const map = window.__map as unknown as M;
     const w = window as unknown as { __frames: Frame[]; __sampling: boolean };
@@ -41,7 +41,8 @@ async function startFrames(page: Page): Promise<void> {
     const tick = () => {
       if (!w.__sampling) return;
       const fills = map.getLayersOrder().filter((id) => id.startsWith('polity-fill@') && map.getPaintProperty(id, 'fill-opacity') === 1);
-      const ids = new Set(fills.length ? map.queryRenderedFeatures(undefined, { layers: fills }).map((f) => f.properties.id) : []);
+      // A fill row's `i` is its label point's position, one per row of the archive (#107).
+      const ids = new Set(fills.length ? map.queryRenderedFeatures(undefined, { layers: fills }).map((f) => f.properties.i) : []);
       w.__frames.push({ at: performance.now(), shown: fills.map((id) => parseInt(id.split('@')[1], 10)), count: ids.size });
       requestAnimationFrame(tick);
     };
