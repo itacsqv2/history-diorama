@@ -175,6 +175,10 @@ for (const lang of ['en', 'it'] as const) {
       // A dashed outline is a POLITY aggregate, with the six tile fields and a parenthesised name through
       // its label point, or a RELATION row, which carries only `agg`, `c`, `f` and `t` (#107, #108).
       for (const keys of await renderedKeys(page, [AGG])) expect([TILE_FIELDS.join(','), 'agg,c,f,t']).toContain(keys);
+      // Every outline with an `i` joins to its own label row: as many distinct row keys as positions, so the
+      // name check below cannot pass on an empty or half-joined list.
+      const positions = (await rendered(page, [AGG], 'i')).filter((i) => i !== 'undefined');
+      expect((await rendered(page, [AGG], 'rk')).filter((rk) => rk !== 'undefined')).toHaveLength(positions.length);
       expect((await rendered(page, [AGG], 'n')).filter((n) => n !== 'undefined').every((n) => n.startsWith('('))).toBe(true);
     });
   });
