@@ -1,7 +1,12 @@
-import { useCallback, useRef, useSyncExternalStore } from 'react';
+import { memo, useSyncExternalStore } from 'react';
 import { loadStatus, retryEvents, subscribeLoad, type LoadStatus } from '../data/eventLoad';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
+
+/** The live load status of the map's events (#59). */
+export function useEventLoad(): LoadStatus {
+  return useSyncExternalStore(subscribeLoad, loadStatus);
+}
 
 export interface LoadStateViewProps {
   status: LoadStatus;
@@ -14,7 +19,8 @@ export interface LoadStateViewProps {
  * What the panel says about the events of the focus window (#59, design 2 "Empty, failed and limited
  * states"). A failure shows the load notice with Retry, never the empty-data text (AC-24, INV-3); the
  * empty text shows only when every required chunk loaded in full and nothing matches; a cache that had
- * to drop events says "partial" (AC-28). It reuses #12's notice.
+ * to drop events says "partial" (AC-28). It reuses #12's notice. The notice is not a live region of its
+ * own: `LoadAnnouncer`, outside the panel body, announces the failure whether the panel is open or not.
  */
 export function LoadStateView({ status, onRetry, focusAfter }: LoadStateViewProps) {
   const { t } = useI18n();
@@ -26,6 +32,7 @@ export function LoadStateView({ status, onRetry, focusAfter }: LoadStateViewProp
         onRetry={onRetry}
         focusAfter={focusAfter}
         testId="events-notice"
+        live={false}
       />
       {status === 'empty' && <p className="panel-note" data-testid="events-empty">{t('events.empty')}</p>}
       {status === 'partial' && <p className="panel-note" data-testid="events-partial">{t('events.partial')}</p>}
@@ -33,14 +40,52 @@ export function LoadStateView({ status, onRetry, focusAfter }: LoadStateViewProp
   );
 }
 
-/** The live load state of the map's events, with Retry. Focus moves to the wrapper when Retry closes the notice. */
-export function LoadState() {
-  const status = useSyncExternalStore(subscribeLoad, loadStatus);
-  const box = useRef<HTMLDivElement>(null);
-  const focusAfter = useCallback(() => box.current?.focus(), []);
+/** The live load state of the map's events, with Retry. After a Retry that closes the notice, `focusAfter` runs. */
+export const LoadState = memo(function LoadState({ focusAfter }: { focusAfter?(): void }) {
+  const status = useEventLoad();
   return (
-    <div ref={box} tabIndex={-1} className="load-state" data-testid="events-load">
+    <div className="load-state" data-testid="events-load">
       <LoadStateView status={status} onRetry={retryEvents} focusAfter={focusAfter} />
     </div>
   );
+});
+
+/**
+ * The polite live region for event failures (#59). It sits outside the panel body, which is hidden while
+ * the panel is closed, so a failure is announced once, open or closed.
+ */
+export function LoadAnnouncerView({ status }: { status: LoadStatus }) {
+  const { t } = useI18n();
+  return (
+    <div role="status" aria-live="polite" className="visually-hidden" data-testid="events-announce">
+      {status === 'failed' ? t('events.failed') : ''}
+    </div>
+  );
 }
+
+export const LoadAnnouncer = memo(function LoadAnnouncer() {
+  return <LoadAnnouncerView status={useEventLoad()} />;
+});
+
+/** A glyph, not a word: the same in every language. */
+const MARK_GLYPH = '!';
+
+/**
+ * The mark on the panel handle while events failed (#59): a "!" glyph, not colour alone, and the failure
+ * text as its accessible name, so a closed panel never hides a failure (INV-3). The panel does not open
+ * by itself.
+ */
+export function LoadMarkView({ status }: { status: LoadStatus }) {
+  const { t } = useI18n();
+  if (status !== 'failed') return null;
+  return (
+    <span className="load-mark" data-testid="events-mark">
+      <span aria-hidden="true">{MARK_GLYPH}</span>
+      <span className="visually-hidden">{t('events.failed')}</span>
+    </span>
+  );
+}
+
+export const LoadMark = memo(function LoadMark() {
+  return <LoadMarkView status={useEventLoad()} />;
+});

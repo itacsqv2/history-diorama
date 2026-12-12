@@ -215,14 +215,23 @@ describe('EngineClient (#59): the panel\'s load state and Retry', () => {
 
   it('sends retry to the worker, and nothing once the worker failed', () => {
     const { worker, client } = setup();
-    client.retry();
+    expect(client.retry()).toBe(true);
     expect(worker.sent.at(-1)).toEqual({ type: 'retry' });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     worker.onerror?.(new ErrorEvent('error'));
     const count = worker.sent.length;
-    client.retry();
+    expect(client.retry()).toBe(false);
     expect(worker.sent.length).toBe(count);
     client.dispose();
+  });
+
+  it('reports a failed load when the worker fails, so the panel never says loading for ever (L1)', () => {
+    const { worker, client } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    worker.onerror?.(new ErrorEvent('error'));
+    expect(loadStatus()).toBe('failed');
+    client.dispose();
+    expect(loadStatus()).toBe('none');
   });
 });
 

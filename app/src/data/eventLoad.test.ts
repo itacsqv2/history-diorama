@@ -1,6 +1,6 @@
 import type { ChunkStatus } from '@diorama/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadStatus, nextLoad, NO_LOAD, reportReply, retryEvents, statusOf, subscribeLoad, withdrawLoad, type LoadSource } from './eventLoad';
+import { loadStatus, nextLoad, NO_LOAD, reportReply, reportWorkerFailed, retryEvents, statusOf, subscribeLoad, withdrawLoad, type LoadSource } from './eventLoad';
 import type { LoadOut, Reply } from './protocol';
 
 /** #59: the panel's load state of the map's events (design 2 "Empty, failed and limited states"; AC-24, AC-28). */
@@ -74,8 +74,8 @@ describe('the events load state (#59)', () => {
 
 describe('the events load store (#59)', () => {
   const sources: LoadSource[] = [];
-  const source = (): LoadSource & { retry: ReturnType<typeof vi.fn> } => {
-    const s = { retry: vi.fn() };
+  const source = (answers = true): LoadSource & { retry: ReturnType<typeof vi.fn> } => {
+    const s = { retry: vi.fn(() => answers) };
     sources.push(s);
     return s;
   };
@@ -101,9 +101,9 @@ describe('the events load store (#59)', () => {
     retryEvents();
     expect(a.retry).toHaveBeenCalledTimes(1);
     expect(loadStatus()).toBe('loading');
-    reportReply(a, reply(load([loading('1500-1550')])));
+    reportReply(a, reply(load([loading('1500-1550')], { retries: 1 })));
     expect(loadStatus()).toBe('loading');
-    reportReply(a, reply(load([failed('1500-1550')])));
+    reportReply(a, reply(load([failed('1500-1550')], { retries: 1 })));
     expect(loadStatus()).toBe('failed');
     expect(changes).toHaveBeenCalledTimes(3); // failed, loading, failed: no change is reported twice
     stop();
@@ -117,5 +117,29 @@ describe('the events load store (#59)', () => {
     expect(loadStatus()).toBe('shown');
     withdrawLoad(a); // the old client stopping late changes nothing
     expect(loadStatus()).toBe('shown');
+  });
+
+  it('ignores the failures of a reply posted before the worker handled Retry: no flicker back to failed', () => {
+    const a = source();
+    reportReply(a, reply(load([failed('1500-1550')])));
+    retryEvents();
+    // The worker posted this before it saw the Retry: its load.retries is still 0.
+    reportReply(a, reply(load([failed('1500-1550')])));
+    expect(loadStatus()).toBe('loading');
+    reportReply(a, reply(load([], { index: 'failed', ready: false, failed: true })));
+    expect(loadStatus()).toBe('loading');
+    // The answer after the Retry counts again.
+    reportReply(a, reply(load([loaded('1500-1550')], { retries: 1 }), 2));
+    expect(loadStatus()).toBe('shown');
+  });
+
+  it('says failed when the worker failed, and Retry does not leave it loading for ever', () => {
+    const a = source(false);
+    reportReply(a, reply(load([loading('1500-1550')])));
+    reportWorkerFailed(a);
+    expect(loadStatus()).toBe('failed');
+    retryEvents();
+    expect(a.retry).toHaveBeenCalledTimes(1);
+    expect(loadStatus()).toBe('failed');
   });
 });

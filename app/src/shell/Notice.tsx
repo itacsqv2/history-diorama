@@ -10,6 +10,11 @@ export interface NoticeProps {
   /** Where focus goes when the notice closes while Retry has focus, so it never drops to the page. */
   focusAfter?(): void;
   testId: string;
+  /**
+   * False when another live region outside the notice announces the message, as the panel's does for
+   * event failures while the panel is closed (#59). Defaults to true.
+   */
+  live?: boolean;
 }
 
 /**
@@ -19,7 +24,7 @@ export interface NoticeProps {
  * message when it appears. It is polite: a partial load does not interrupt the reader. Retry sits
  * outside the live region, so it is not read as part of the message.
  */
-export function Notice({ text, hatchLabel, retryLabel, onRetry, focusAfter, testId }: NoticeProps) {
+export function Notice({ text, hatchLabel, retryLabel, onRetry, focusAfter, testId, live = true }: NoticeProps) {
   // Chrome fires no blur when a focused element is removed, so this stays true as the notice closes.
   const retryFocused = useRef(false);
   const open = text !== null;
@@ -31,7 +36,7 @@ export function Notice({ text, hatchLabel, retryLabel, onRetry, focusAfter, test
 
   return (
     <div className={open ? 'data-notice' : undefined} data-testid={open ? testId : undefined}>
-      <div role="status" aria-live="polite" data-testid={`${testId}-message`}>
+      <div role={live ? 'status' : undefined} aria-live={live ? 'polite' : undefined} data-testid={`${testId}-message`}>
         {open && <p>{text}</p>}
         {open && hatchLabel !== undefined && (
           <p className="data-notice-legend">
