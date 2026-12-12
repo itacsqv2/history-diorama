@@ -16,7 +16,7 @@ export const SOURCES_URL = '/data/sources.json';
  */
 export const CHANGE_CODES = [
   'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras', 'tiled', 'simplified',
-  'titles_recased', 'fixture_cut',
+  'titles_recased', 'fixture_cut', 'area_extract',
 ] as const;
 export type ChangeCode = (typeof CHANGE_CODES)[number];
 

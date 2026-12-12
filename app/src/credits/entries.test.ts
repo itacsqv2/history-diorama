@@ -89,6 +89,31 @@ describe('credits (AC-15)', () => {
     });
   });
 
+  it('credits an OpenStreetMap extract with the ODbL 1.0 link and the area_extract text in EN and IT (#61, pending owner confirmation)', () => {
+    // A record shaped as PR A's lock entry will be; no such record ships until the owner confirms the licence handling.
+    const [record] = parseSources({
+      kind: 'Source',
+      records: [{
+        id: 'src:osm-protomaps',
+        title: 'OpenStreetMap, Protomaps basemap extract (Milan metropolitan area)',
+        url: 'https://build.protomaps.com/20261211.pmtiles',
+        license: 'ODbL-1.0',
+        attribution: '© OpenStreetMap contributors',
+        version: '20261211',
+        changes: ['area_extract'],
+      }],
+    });
+    const [osm] = creditEntries([record]).datasets;
+    expect(osm.licence).toEqual({ name: 'ODbL 1.0', url: 'https://opendatacommons.org/licenses/odbl/1-0/' });
+    expect(osm.attribution).toBe('© OpenStreetMap contributors');
+    expect(osm.changes).toEqual(['area_extract']);
+    expect(en['credits.change.area_extract']).toBe('Cut to one area and a range of zoom levels; the tiles are otherwise unchanged.');
+    expect(itCatalogue['credits.change.area_extract']).toBe(
+      "Ritagliato a un'area e a un intervallo di livelli di zoom; per il resto le tessere sono invariate.",
+    );
+    expect(INVENTORY.datasets.map((d) => d.id)).not.toContain('src:osm-protomaps');
+  });
+
   it('rejects a document that is not a Source document or has a record without a required field', () => {
     expect(() => parseSources(null)).toThrow();
     expect(() => parseSources({ kind: 'Media', records: [] })).toThrow(/not a Source document/);

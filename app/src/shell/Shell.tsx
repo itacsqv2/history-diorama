@@ -50,6 +50,8 @@ export function Shell() {
     linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null,
   );
   const [creditsOpen, setCreditsOpen] = useState(false);
+  // Whether the modern reference shows (#61): the map reports it, the attribution and the legend follow it.
+  const [reference, setReference] = useState(false);
   const [projection, setProjection] = useProjection();
   const politySelected = polity.state.selected;
   const itemSelected = item.state.selected;
@@ -74,9 +76,9 @@ export function Shell() {
       <ItemContext value={item}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={reference} onReference={setReference} />
           </main>
-          <MapAttribution onOpen={() => setCreditsOpen(true)} />
+          <MapAttribution reference={reference} onOpen={() => setCreditsOpen(true)} />
 
           <header className="topbar">
             <div className="wordmark">

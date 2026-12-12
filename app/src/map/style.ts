@@ -272,11 +272,21 @@ export function baseStyle(fontFaces: FontFacesSpecification): StyleSpecification
       // Land with no polity in the sources: stippled paper, never empty land (INV-3, AC-9).
       { id: 'land-unrecorded', type: 'fill', source: 'land', paint: { 'fill-pattern': STIPPLE } },
       { id: 'land-edge', type: 'line', source: 'land', paint: { 'line-color': '#9aa9a8', 'line-width': 0.6 } },
+      // Draws nothing. Polity fills go under it and the modern reference (#61, `reference.ts`) over it,
+      // so a fill added later for a new era never covers the reference streets.
+      { id: REFERENCE_SLOT, type: 'background', layout: { visibility: 'none' }, paint: {} },
       { id: 'lakes', type: 'fill', source: 'lakes', paint: { 'fill-color': SEA } },
       { id: 'rivers', type: 'line', source: 'rivers', minzoom: 3, paint: { 'line-color': '#a9bcbe', 'line-width': 0.7 } },
     ],
   };
 }
 
-/** Polity layers that sit below the lakes go before this layer; the others go on top. */
-export const POLITY_FILL_BEFORE = 'lakes';
+/**
+ * The empty marker layer between the polity fills and the lakes. Polity fills go before it, the modern
+ * reference layers (#61) after it and before the lakes. The other polity layers go on top.
+ */
+export const REFERENCE_SLOT = 'reference-slot';
+/** Polity layers that sit below the reference and the lakes go before this layer. */
+export const POLITY_FILL_BEFORE = REFERENCE_SLOT;
+/** The modern reference layers (#61) go before this layer: over the polity fills, under the lakes. */
+export const REFERENCE_BEFORE = 'lakes';

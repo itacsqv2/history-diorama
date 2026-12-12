@@ -50,7 +50,8 @@
           "tiled",
           "simplified",
           "titles_recased",
-          "fixture_cut"
+          "fixture_cut",
+          "area_extract"
         ]
       },
       "uniqueItems": true,

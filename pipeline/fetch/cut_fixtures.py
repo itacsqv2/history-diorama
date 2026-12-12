@@ -29,6 +29,10 @@ sample. The acceptance-criteria items always stay.
 `fixtures/raw/calendar/` is not cut from the snapshot: it holds the calendar evidence of issue #5
 with its own `calendar.lock.json`. A cut copies it over unchanged.
 
+`fixtures/raw/osm/` is not cut from the snapshot either: it holds the SYNTHETIC modern-reference archive of
+issue #61 (`synthetic_osm`), invented data and no OpenStreetMap data. A cut copies it over unchanged, and the
+fixtures lock does not list it.
+
 `fixtures/raw/wikidata/redirects/` is not cut from the snapshot either: it holds one real `props=info`
 reply for two merged QIDs, recorded for issue #69, whose targets are a fixture polity and a fixture event.
 A cut copies it over unchanged and lists it under `src:wikidata` in `fixtures.lock.json`.
@@ -65,6 +69,8 @@ NOAA_FILE = "noaa/earthquakes.jsonl.zip"
 LARGEST_LISTED = 8
 # Kept across cuts, never rewritten (design 3.2 calendar evidence; its own lock).
 CALENDAR_DIR = "calendar"
+# Kept across cuts, never rewritten: the synthetic modern-reference archive (#61), made by `synthetic_osm`.
+SYNTHETIC_DIR = "osm"
 # Kept across cuts, never rewritten, but listed in the fixtures lock (issue #69's recorded reply).
 REDIRECTS_DIR = "wikidata/redirects"
 
@@ -121,9 +127,11 @@ def cut_entity(entity: dict) -> dict:
 
 
 def keep_calendar(out: Path, tmp: Path) -> None:
-    """Copies `out/calendar/` into the new cut unchanged, so a re-cut never drops the calendar evidence."""
-    if (out / CALENDAR_DIR).is_dir():
-        shutil.copytree(out / CALENDAR_DIR, tmp / CALENDAR_DIR)
+    """Copies `out/calendar/` and `out/osm/` into the new cut unchanged, so a re-cut never drops the calendar
+    evidence or the synthetic reference archive."""
+    for kept in (CALENDAR_DIR, SYNTHETIC_DIR):
+        if (out / kept).is_dir():
+            shutil.copytree(out / kept, tmp / kept)
 
 
 def keep_redirects(out: Path, tmp: Path, record) -> None:
@@ -210,7 +218,7 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
 
 
 def swap_in(tmp: Path, out: Path) -> None:
-    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/`, under the 8.5 MB cap (decision B2)."""
+    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/` and `out/osm/`, under the 8.5 MB cap (decision B2)."""
     keep_calendar(out, tmp)
     sizes = sorted(((p.stat().st_size, p.relative_to(tmp).as_posix()) for p in tmp.rglob("*") if p.is_file()), reverse=True)
     total = sum(size for size, _ in sizes)

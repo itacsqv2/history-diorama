@@ -9,7 +9,8 @@ import { EVENT_LAYERS, useEvents, type EventMap } from './events';
 import { borderNotice } from './failures';
 import { MapControls } from './MapControls';
 import { usePlaces, type PlaceMap } from './places';
-import { projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
+import { useReference } from './reference';
+import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { usePolities } from './usePolities';
 import { useItemRing, usePolitySelection } from './selection';
 
@@ -23,6 +24,8 @@ export interface MapViewProps {
   title: string;
   projection: Projection;
   onProjection(p: Projection): void;
+  /** Told whether the modern reference shows (#61), for its attribution and legend entry. */
+  onReference(shown: boolean): void;
 }
 
 /**
@@ -34,8 +37,10 @@ export interface MapViewProps {
  * `useEvents` starts the event engine worker once the map has loaded and draws its markers (#56, `events.ts`);
  * a click, a tap or Enter on a marker opens its event, and `useItemRing` rings it (#57, `items.ts`).
  * `usePlaces` draws the place squares from zoom 11, filtered by date, under the event dots (#58, `places.ts`).
+ * `useReference` draws today's streets for the Milan area from zoom 10, under the borders, and reports when
+ * it shows, so the attribution credits OpenStreetMap only then (#61, `reference.ts`).
  */
-export default function MapView({ t, span, lang, title, projection, onProjection }: MapViewProps) {
+export default function MapView({ t, span, lang, title, projection, onProjection, onReference }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
   const map = useMapInstance(container, title, initial);
@@ -52,6 +57,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   useEvents(map as EventMap | null, t, span, lang);
   usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
   useItemRing(map);
+  useReference(map, lang, openArchive, onReference);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);

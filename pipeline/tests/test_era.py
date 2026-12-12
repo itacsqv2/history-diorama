@@ -212,7 +212,8 @@ def test_every_polity_change_code_is_in_the_schema():
     schema = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "json" / "Source.schema.json")
                         .read_text(encoding="utf-8"))
     codes = schema["properties"]["changes"]["items"]["enum"]
-    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES)] == list(era.CHANGES)
+    # `area_extract` marks the OpenStreetMap extract of #61, which PR A's refresh writes, not the polity build.
+    assert [c for c in codes if c not in ("fixture_cut", "area_extract", *noaa.CHANGES)] == list(era.CHANGES)
     assert set(noaa.CHANGES) <= set(codes)
 
 
