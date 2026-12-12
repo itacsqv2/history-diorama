@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { useI18n } from '../i18n/I18n';
@@ -7,6 +7,7 @@ import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
 import type { ReferenceView } from '../map/reference';
 import { EventSlot } from '../panels/event/EventSlot';
+import { setEventsShown } from '../data/eventLoad';
 import { LoadAnnouncer, LoadMark, LoadState } from '../panels/LoadState';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
@@ -64,6 +65,8 @@ export function Shell() {
   // The layers as the map last drew them (#62 review L1): with the requested ones, the credit covers every
   // frame that draws the reference (`referenceCredited`).
   const [drawn, setDrawn] = useState<Layers>(layers);
+  // Events off (#62): the #59 load notice, the handle mark and Retry say and do nothing about them.
+  useEffect(() => setEventsShown(layers.events), [layers.events]);
   const politySelected = polity.state.selected;
   const itemSelected = item.state.selected;
   useSelectionUrl(

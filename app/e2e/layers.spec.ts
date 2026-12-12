@@ -490,3 +490,30 @@ test('L7: on a 390 px phone in Italian the top bar holds its buttons on one row,
   await axe(page);
   await shot(page, info, 'layers-menu-open-it-390');
 });
+
+test('#59 with events off: no load notice, no handle mark and no Retry, and no event request; on again, a fresh reply decides', async ({ page, context }) => {
+  const requests: string[] = [];
+  await context.route('**/data/events/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    requests.push(path);
+    return path.endsWith('/events/index.json') ? route.abort('failed') : route.continue();
+  });
+  await open(page, 't=1500&s=200&lang=en');
+  await page.getByTestId('panel-toggle').click();
+  await expect(page.getByTestId('events-notice')).toContainText(en['events.failed'], { timeout: 30_000 });
+  await expect(page.getByTestId('events-mark')).toHaveCount(1);
+
+  await toggle(page, 'events');
+  await expect(page.getByTestId('events-notice')).toHaveCount(0);
+  await expect(page.getByTestId('events-notice-retry')).toHaveCount(0);
+  await expect(page.getByTestId('events-mark')).toHaveCount(0);
+  await expect(page.getByTestId('events-announce')).toHaveText('');
+  const before = requests.length;
+  await jump(page, [12, 43], 4);
+  expect(requests.length).toBe(before);
+
+  await toggle(page, 'events');
+  // The index still fails: the reply to the new query says so again.
+  await expect(page.getByTestId('events-notice')).toContainText(en['events.failed'], { timeout: 30_000 });
+  await expect(page.getByTestId('events-mark')).toHaveCount(1);
+});

@@ -1,6 +1,6 @@
 import type { ChunkStatus } from '@diorama/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadStatus, nextLoad, NO_LOAD, reportReply, reportWorkerFailed, retryEvents, statusOf, subscribeLoad, withdrawLoad, type LoadSource } from './eventLoad';
+import { loadStatus, nextLoad, NO_LOAD, reportReply, reportWorkerFailed, retryEvents, setEventsShown, statusOf, subscribeLoad, withdrawLoad, type LoadSource } from './eventLoad';
 import type { LoadOut, Reply } from './protocol';
 
 /** #59: the panel's load state of the map's events (design 2 "Empty, failed and limited states"; AC-24, AC-28). */
@@ -80,7 +80,34 @@ describe('the events load store (#59)', () => {
     return s;
   };
   afterEach(() => {
+    setEventsShown(true);
     for (const s of sources.splice(0)) withdrawLoad(s);
+  });
+
+  it('with events off (#62), shows no stale failure, ignores replies, and Retry sends nothing', () => {
+    const a = source();
+    reportReply(a, reply(load([failed('1500-1550')])));
+    expect(loadStatus()).toBe('failed');
+    setEventsShown(false);
+    expect(loadStatus()).toBe('none');
+    reportReply(a, reply(load([failed('1550-1600')])));
+    expect(loadStatus()).toBe('none');
+    retryEvents();
+    expect(a.retry).not.toHaveBeenCalled();
+    // On again: the old failures are forgotten; the next reply decides.
+    setEventsShown(true);
+    expect(loadStatus()).toBe('loading');
+    reportReply(a, reply(load([loaded('1500-1550')]), 3));
+    expect(loadStatus()).toBe('shown');
+  });
+
+  it('keeps a failed worker failed across events off and on (#62)', () => {
+    const a = source(false);
+    reportWorkerFailed(a);
+    setEventsShown(false);
+    expect(loadStatus()).toBe('none');
+    setEventsShown(true);
+    expect(loadStatus()).toBe('failed');
   });
 
   it('is none until a client reports, and none again once it stops', () => {
