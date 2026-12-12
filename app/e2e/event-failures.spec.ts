@@ -33,10 +33,11 @@ const markers = (page: Page) => page.evaluate(() => (window.__events?.markers ??
 const notice = (page: Page) => page.getByTestId('events-notice');
 const retry = (page: Page) => page.getByTestId('events-notice-retry');
 
-async function openAt(page: Page, hash: string): Promise<void> {
+async function openAt(page: Page, hash: string, openPanel = true): Promise<void> {
   await page.goto(`/#${hash}`);
   await mapIdle(page);
   await page.waitForFunction(() => !!window.__events, null, { timeout: 30_000 });
+  if (!openPanel) return;
   await page.getByTestId('panel-toggle').click();
   await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
 }
@@ -69,9 +70,12 @@ test('a blocked chunk shows "could not be loaded" with Retry, never the empty te
   await expect(retry(page)).toHaveText(en['events.retry']);
   await expect(page.getByTestId('events-empty')).toHaveCount(0);
   await expect(page.getByTestId('panel')).not.toContainText(en['events.empty']);
-  // #12's notice: the message in a polite live region, Retry outside it and at least 44 × 44 px.
-  const region = page.getByTestId('events-notice-message');
+  // One polite live region, outside the panel body, says it; #12's notice is not a second one. Retry is
+  // outside the region and at least 44 × 44 px.
+  const region = page.getByTestId('events-announce');
   await expect(region).toHaveAttribute('aria-live', 'polite');
+  await expect(region).toHaveText(en['events.failed']);
+  await expect(page.getByTestId('panel').locator('.panel-body [aria-live]')).toHaveCount(0);
   await expect(region.getByTestId('events-notice-retry')).toHaveCount(0);
   const box = (await retry(page).boundingBox())!;
   expect(box.width).toBeGreaterThanOrEqual(44);
@@ -94,10 +98,29 @@ test('a blocked chunk shows "could not be loaded" with Retry, never the empty te
   const before = requests.length;
   await retry(page).click();
   await expect(notice(page)).toHaveCount(0);
-  await expect(page.getByTestId('events-load')).toBeFocused();
+  await expect(page.getByTestId('panel-here')).toBeFocused();
   await expect.poll(async () => (await markers(page)).some((m) => failedIds.has(m.id)), { timeout: 30_000 }).toBe(true);
   expect(requests.slice(before)).toEqual([FAILED_PATH]);
   await expect(page.getByTestId('events-empty')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('with the panel closed a failure marks its handle; opening the panel shows the notice with Retry (INV-3)', async ({ page, context }, info) => {
+  const errors = pageErrors(page);
+  await watchEvents(context, new Set([FAILED_PATH]));
+  await openAt(page, 't=1550&s=200&lang=en', false);
+  const toggle = page.getByTestId('panel-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('events-mark')).toBeVisible();
+  // Its name carries the failure, and the mark is a glyph, not a colour alone.
+  await expect(toggle).toHaveAccessibleName(new RegExp(en['events.failed'].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  await expect(page.getByTestId('events-mark').locator('[aria-hidden="true"]')).toHaveText('!');
+  await expect(page.getByTestId('events-announce')).toHaveText(en['events.failed']);
+  await shot(page, info, 'event-failures-closed-en');
+
+  await toggle.click();
+  await expect(notice(page)).toContainText(en['events.failed']);
+  await expect(retry(page)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

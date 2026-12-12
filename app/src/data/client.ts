@@ -9,7 +9,7 @@
  */
 import { cacheLimitBytes } from '@diorama/engine';
 import type { Lang } from '@diorama/time';
-import { reportReply, withdrawLoad } from './eventLoad';
+import { reportReply, reportWorkerFailed, withdrawLoad } from './eventLoad';
 import { LOOKUP_TIMEOUT_MS, LookupTimeoutError, abortError, type LookupOptions } from './lookup';
 import type { EventQuery, FromWorker, LookupAnswer, LookupItem, Reply, ToWorker } from './protocol';
 
@@ -47,6 +47,7 @@ export class EngineClient {
       this.failed = true;
       console.error('DIORAMA: the event engine worker failed; no events are shown.', e);
       this.rejectLookups('the event engine worker failed');
+      reportWorkerFailed(this); // the panel says "could not be loaded", never "loading" for ever (#59)
     };
     worker.postMessage({ type: 'init', dataRoot, limitBytes });
   }
@@ -118,9 +119,14 @@ export class EngineClient {
     });
   }
 
-  /** Retry on the panel's load notice (#59): the worker reloads only what failed and answers again. */
-  retry(): void {
-    if (!this.failed) this.options.worker.postMessage({ type: 'retry' });
+  /**
+   * Retry on the panel's load notice (#59): the worker reloads only what failed and answers again.
+   * Returns false when the worker failed, so nothing will answer.
+   */
+  retry(): boolean {
+    if (this.failed) return false;
+    this.options.worker.postMessage({ type: 'retry' });
+    return true;
   }
 
   /** Lookups waiting for an answer. For tests. */

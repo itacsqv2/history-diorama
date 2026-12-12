@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LoadStateView } from './LoadState';
+import { LoadAnnouncerView, LoadMarkView, LoadStateView } from './LoadState';
 import { catalogues, markup } from './testing';
 
 /**
@@ -41,9 +41,25 @@ describe('the events load state in the panel', () => {
   });
 
   for (const status of ['none', 'loading', 'shown'] as const) {
-    it(`says nothing while ${status}, but keeps the live region in the page`, () => {
-      const html = markup('en', <LoadStateView status={status} onRetry={vi.fn()} />);
-      expect(html).toBe('<div><div role="status" aria-live="polite" data-testid="events-notice-message"></div></div>');
+    it(`says nothing while ${status}`, () => {
+      expect(markup('en', <LoadStateView status={status} onRetry={vi.fn()} />)).toBe('<div><div data-testid="events-notice-message"></div></div>');
+      expect(markup('en', <LoadMarkView status={status} />)).toBe('');
+      expect(markup('en', <LoadAnnouncerView status={status} />)).toBe('<div role="status" aria-live="polite" class="visually-hidden" data-testid="events-announce"></div>');
+    });
+  }
+
+  for (const lang of ['en', 'it'] as const) {
+    it(`marks the panel handle on a failure, with the failure text as its name, not colour alone (${lang})`, () => {
+      const t = catalogues[lang];
+      expect(markup(lang, <LoadMarkView status="failed" />)).toBe(
+        `<span class="load-mark" data-testid="events-mark"><span aria-hidden="true">!</span><span class="visually-hidden">${t['events.failed']}</span></span>`,
+      );
+    });
+
+    it(`announces a failure once, in one live region outside the panel body; the notice is not live (${lang})`, () => {
+      const t = catalogues[lang];
+      expect(markup(lang, <LoadAnnouncerView status="failed" />)).toContain(`data-testid="events-announce">${t['events.failed']}</div>`);
+      expect(markup(lang, <LoadStateView status="failed" onRetry={vi.fn()} />)).not.toContain('aria-live');
     });
   }
 });

@@ -510,7 +510,8 @@ describe('EngineHost (#59): Retry and the cache limit', () => {
     host.handle({ type: 'retry' });
     await settle();
     expect(calls.slice(before).map((c) => c.path).sort()).toEqual(['events/1450-1500.json', 'events/1500-1550.json']);
-    expect(last().load).toMatchObject({ failed: false, ready: true });
+    // The reply keeps its seq, and counts the Retry the worker handled.
+    expect(last().load).toMatchObject({ failed: false, ready: true, retries: 1 });
     expect(marker(last(), ITALIAN_WARS)).toBeDefined();
   });
 

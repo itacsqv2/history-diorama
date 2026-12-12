@@ -119,6 +119,11 @@ export interface LoadOut {
   partial: boolean;
   neighboursSkipped: boolean;
   chunks: readonly ChunkStatus[];
+  /**
+   * How many `retry` messages the worker had handled when it posted this reply (#59); absent means 0.
+   * A Retry does not change the query's `seq`, so the page tells a reply posted before its Retry by this count.
+   */
+  retries?: number;
 }
 
 export type FromWorker =

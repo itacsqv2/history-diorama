@@ -54,6 +54,8 @@ export class EngineHost {
   private drainScheduled = false;
   private fetchJson: FetchJson | null = null;
   private limitBytes = 0;
+  /** How many `retry` messages arrived; every reply carries it (#59). */
+  private retries = 0;
   /** The chunk index lookups read; rejects when it failed, until a lookup with `reload` fetches it again. */
   private chunkIndex: Promise<EventChunkIndex[]> | null = null;
   private chunkIndexFailed = false;
@@ -108,6 +110,7 @@ export class EngineHost {
    */
   private retry(): void {
     if (!this.fetchJson) return;
+    this.retries += 1;
     if (this.index === 'failed') this.loadIndex(true);
     else if (this.loader) this.loader.retry();
     this.scheduleDrain();
@@ -223,12 +226,12 @@ export class EngineHost {
     // `setFocus` aborts the loads the new focus window no longer wants, so it runs only when the window moves.
     const view = this.focus && sameInterval(this.focus, focus) ? this.loader.view() : this.loader.setFocus(t, span);
     this.focus = focus;
-    return { type: 'reply', seq, query, focus, markers: markersOut(view.engine.query(q), lang), load: loadOut(view) };
+    return { type: 'reply', seq, query, focus, markers: markersOut(view.engine.query(q), lang), load: loadOut(view, this.retries) };
   }
 
   private emptyLoad(): LoadOut {
     const failed = this.index === 'failed';
-    return { index: this.index, ready: false, failed, partial: false, neighboursSkipped: false, chunks: [] };
+    return { index: this.index, ready: false, failed, partial: false, neighboursSkipped: false, chunks: [], retries: this.retries };
   }
 }
 
@@ -364,7 +367,7 @@ function lookupOut(event: HistoricalEvent, lang: string): LookupOut {
   };
 }
 
-function loadOut(view: ChunkView): LoadOut {
+function loadOut(view: ChunkView, retries: number): LoadOut {
   return {
     index: 'loaded',
     ready: view.ready,
@@ -372,5 +375,6 @@ function loadOut(view: ChunkView): LoadOut {
     partial: view.partial,
     neighboursSkipped: view.neighboursSkipped,
     chunks: view.chunks,
+    retries,
   };
 }
