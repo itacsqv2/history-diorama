@@ -164,6 +164,22 @@ describe('the detail of a clicked shape', () => {
     expect(pickPolity([agg], [fill], { e: 'wd:Q12548', agg: true })).toBe(fill.properties);
   });
 
+  it('ignores a RELATION outline, which has no entity ID: the fill wins, or nothing is picked (#108)', () => {
+    // As the tiles carry it: no `e` key. An empty string, should a writer ever emit one, is no ID either.
+    const relation = { properties: { id: 'geo:r', agg: 1, n: '(Joseon nominally subject to Ming Dynasty)' } };
+    const blank = { properties: { ...relation.properties, e: '' } };
+    const joseon = { properties: { e: 'wd:Q28179', agg: 0, n: 'Joseon' } };
+    const hre = { properties: { e: 'wd:Q12548', agg: 1, n: '(Holy Roman Empire)' } };
+    for (const r of [relation, blank]) {
+      expect(pickPolity([r], [], null)).toBeNull(); // the selection clears, as on empty sea
+      expect(pickPolity([r], [joseon], null)).toBe(joseon.properties);
+      // Joseon is selected: a second click near the relation's outline stays on Joseon.
+      expect(pickPolity([r], [joseon], { e: 'wd:Q28179', agg: false })).toBe(joseon.properties);
+      // A real aggregate further down the hits still counts.
+      expect(pickPolity([r, hre], [], null)).toBe(hre.properties);
+    }
+  });
+
   it('gives a finger more room than a mouse to reach a dashed outline', () => {
     expect(AGG_HIT_PX.mouse).toBe(4);
     expect(AGG_HIT_PX.touch).toBe(12);
