@@ -911,22 +911,25 @@ def era_label_files(tmp_path_factory) -> list[Path]:
     folder = tmp_path_factory.mktemp("labels")
     rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
     for i, (a, b) in enumerate(era.eras()):
-        copies = [(r, f, t) for r in rows for j, f, t in era.cut(r.f, r.t) if j == i]
+        # As `era.publish`: a RELATION row has no label point (#108).
+        copies = [(r, f, t) for r in rows if not r.relation for j, f, t in era.cut(r.f, r.t) if j == i]
         feats = [era.label_feature(r, shapely.Point(0, 0), f, t, {}) for r, f, t in copies]
         canonical.write(folder / f"{a}_{b}.labels.json", {"type": "FeatureCollection", "features": feats})
     return sorted(folder.glob("*.labels.json"))
 
 
 def test_every_published_entity_is_in_the_polity_labels_or_counted_as_relation_only(fixture_details, era_label_files):
-    """Lead's requirement (b): each published entity ID appears in the polity label points, and each entity of
-    the label points without a record is counted in the report as a relation-only entity."""
+    """Lead's requirement (b): each published entity ID appears in the polity label points. Since #108 only
+    POLITY rows have label points, so the label points hold exactly the published entities, and the
+    relation-only entities, counted in the report, appear in none."""
     out, rep = fixture_details
     entities_ = {i for i, d in shard_records(out).items() if d["kind"] == "entity"}
     labelled = set()
     for path in era_label_files:
         labelled |= {f["properties"]["e"] for f in json.loads(path.read_text(encoding="utf-8"))["features"]}
-    assert entities_ <= labelled
-    assert len(labelled - entities_) == rep["relationOnlyEntities"] == 7  # the fixtures' relation-only entities
+    assert entities_ == labelled
+    relation_only = {r.entity for r in era.read_rows(FIXTURES / CLIOPATRIA_FILE)} - labelled
+    assert len(relation_only) == rep["relationOnlyEntities"] == 7  # the fixtures' relation-only entities
     assert rep["mixedEntities"] == 10 and rep["relationRows"] == 90
 
 

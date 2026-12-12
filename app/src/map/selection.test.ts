@@ -164,6 +164,22 @@ describe('the detail of a clicked shape', () => {
     expect(pickPolity([agg], [fill], { e: 'wd:Q12548', agg: true })).toBe(fill.properties);
   });
 
+  it('ignores a RELATION outline, which has no entity ID: the fill wins, or nothing is picked (#108)', () => {
+    // As the tiles carry it: no `e` key. An empty string, should a writer ever emit one, is no ID either.
+    const relation = { properties: { id: 'geo:r', agg: 1, n: '(Joseon nominally subject to Ming Dynasty)' } };
+    const blank = { properties: { ...relation.properties, e: '' } };
+    const joseon = { properties: { e: 'wd:Q28179', agg: 0, n: 'Joseon' } };
+    const hre = { properties: { e: 'wd:Q12548', agg: 1, n: '(Holy Roman Empire)' } };
+    for (const r of [relation, blank]) {
+      expect(pickPolity([r], [], null)).toBeNull(); // the selection clears, as on empty sea
+      expect(pickPolity([r], [joseon], null)).toBe(joseon.properties);
+      // Joseon is selected: a second click near the relation's outline stays on Joseon.
+      expect(pickPolity([r], [joseon], { e: 'wd:Q28179', agg: false })).toBe(joseon.properties);
+      // A real aggregate further down the hits still counts.
+      expect(pickPolity([r, hre], [], null)).toBe(hre.properties);
+    }
+  });
+
   it('gives a finger more room than a mouse to reach a dashed outline', () => {
     expect(AGG_HIT_PX.mouse).toBe(4);
     expect(AGG_HIT_PX.touch).toBe(12);
@@ -373,6 +389,17 @@ describe('a selection from a link (#15, design 3.3: entity plus year; AC-12, AC-
     expect(restoreSelection({ e: 'wd:Q0', agg: false }, rows, 1498, {})).toEqual({ kind: 'unresolved' });
     // A member row of the aggregate's entity is not the aggregate.
     expect(restoreSelection({ e: 'wd:Q153529', agg: true }, rows, 1498, {})).toEqual({ kind: 'unresolved' });
+  });
+
+  it('drops an old link to a RELATION row: the polity flagged as an aggregate has no such row any more (#108)', () => {
+    // Before #108, "(Alliance between Han Dynasty and Xiongnu)" was an aggregate row under Han's ID, so a
+    // link could hold wd:Q7209 with the aggregate flag. Only Han's own POLITY row is published now.
+    const han = parseLabelRows({
+      type: 'FeatureCollection',
+      features: [{ properties: { a: 5000000, agg: 0, c: 1, e: 'wd:Q7209', f: 43, id: 'geo:0000000000000001', n: 'Han Dynasty', t: 51 } }],
+    });
+    expect(restoreSelection({ e: 'wd:Q7209', agg: true }, han, 50, {})).toEqual({ kind: 'unresolved' }); // polity.unresolved
+    expect(restoreSelection({ e: 'wd:Q7209', agg: false }, han, 50, {})).toMatchObject({ kind: 'found', row: { n: 'Han Dynasty' } });
   });
 
   it('names a known entity that has no shape at the drawn year', () => {
