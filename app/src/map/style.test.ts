@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerSpecification } from 'maplibre-gl';
 import { createPropertyExpression, featureFilter, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import { NEUTRAL_FILL, POLITY_PALETTE, WATER_HUES } from './palette';
+import { MIN_SEA_DELTA_E, NEUTRAL_FILL, POLITY_PALETTE, WATER_HUES } from './palette';
 import { stipplePixels, STIPPLE_DOT, STIPPLE_PAPER } from './stipple';
 import { AGG_COLOUR, AGG_OPACITY, baseStyle, FALLBACK_MARKER, fillColour, labelFilter, labelText, minLabelArea, polityLayers, POLITY_LAYERS, SEA, STIPPLE, timeFilter } from './style';
 
@@ -10,6 +10,48 @@ const ARCHIVE = { tiles: '/data/polities/era_1000_1500.pmtiles', labels: '/data/
 function allLayers(lang: 'en' | 'it' = 'en'): LayerSpecification[] {
   const { below, above } = polityLayers(ARCHIVE, 1450, lang);
   return [...baseStyle({}).layers, ...below, ...above];
+}
+
+type Lab = [number, number, number];
+
+/** CIELAB (D65) of an sRGB hex colour. */
+function hexLab(hex: string): Lab {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+  const y = 0.2126729 * r + 0.7151522 * g + 0.072175 * b;
+  const z = (0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883;
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+}
+
+/** CIEDE2000 colour difference (Sharma, Wu and Dalal 2005). */
+function deltaE00([l1, a1, b1]: Lab, [l2, a2, b2]: Lab): number {
+  const rad = Math.PI / 180;
+  const cBar = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2;
+  const g = 0.5 * (1 - Math.sqrt(cBar ** 7 / (cBar ** 7 + 25 ** 7)));
+  const [a1p, a2p] = [(1 + g) * a1, (1 + g) * a2];
+  const [c1p, c2p] = [Math.hypot(a1p, b1), Math.hypot(a2p, b2)];
+  const hp = (b: number, a: number) => (b === 0 && a === 0 ? 0 : ((Math.atan2(b, a) / rad) % 360 + 360) % 360);
+  const [h1p, h2p] = [hp(b1, a1p), hp(b2, a2p)];
+  let dh = h2p - h1p;
+  if (c1p * c2p === 0) dh = 0;
+  else if (dh > 180) dh -= 360;
+  else if (dh < -180) dh += 360;
+  const dH = 2 * Math.sqrt(c1p * c2p) * Math.sin((dh / 2) * rad);
+  const lBar = (l1 + l2) / 2;
+  const cBarP = (c1p + c2p) / 2;
+  let hBar = h1p + h2p;
+  if (c1p * c2p !== 0) hBar = Math.abs(h1p - h2p) <= 180 ? hBar / 2 : hBar < 360 ? (hBar + 360) / 2 : (hBar - 360) / 2;
+  const t = 1 - 0.17 * Math.cos((hBar - 30) * rad) + 0.24 * Math.cos(2 * hBar * rad) + 0.32 * Math.cos((3 * hBar + 6) * rad) - 0.2 * Math.cos((4 * hBar - 63) * rad);
+  const sl = 1 + (0.015 * (lBar - 50) ** 2) / Math.sqrt(20 + (lBar - 50) ** 2);
+  const sc = 1 + 0.045 * cBarP;
+  const sh = 1 + 0.015 * cBarP * t;
+  const rt = -2 * Math.sqrt(cBarP ** 7 / (cBarP ** 7 + 25 ** 7)) * Math.sin(2 * 30 * Math.exp(-(((hBar - 275) / 25) ** 2)) * rad);
+  const [dl, dc] = [(l2 - l1) / sl, (c2p - c1p) / sc];
+  return Math.sqrt(dl ** 2 + dc ** 2 + (dH / sh) ** 2 + rt * dc * (dH / sh));
 }
 
 /** Every `[op, ...]` sub-expression of a value, depth first. */
@@ -224,10 +266,18 @@ describe('colours (INV-6): slot c to the 12-slot palette', () => {
       return h !== null && h >= WATER_HUES[0] && h <= WATER_HUES[1];
     };
     expect(inWater(SEA)).toBe(true);
-    // The old slots 1 and 8: in slate blue the Duchy of Milan read as sea at zoom 9.
+    // The old slots 1 and 8, slate blue and cornflower: in slate blue the Duchy of Milan read as sea at zoom 9.
     expect(['#8fa7b8', '#8e9cc4'].map(inWater)).toEqual([true, true]);
     expect(POLITY_PALETTE.filter(inWater)).toEqual([]);
     expect(inWater(NEUTRAL_FILL)).toBe(false);
+  });
+  it('keeps every tone at least MIN_SEA_DELTA_E (CIEDE2000) from the sea (#116)', () => {
+    // The removed slate blue (14.0) and grey teal (13.9) fail the floor; the sRGB, D65 conversion and the
+    // ΔE00 formula follow Sharma, Wu and Dalal (2005), whose test pair 1 gives 2.0425.
+    expect(deltaE00([50, 2.6772, -79.7751], [50, 0, -82.7485])).toBeCloseTo(2.0425, 4);
+    expect(['#8fa7b8', '#90b0a6'].map((c) => deltaE00(hexLab(c), hexLab(SEA)) < MIN_SEA_DELTA_E)).toEqual([true, true]);
+    const near = POLITY_PALETTE.map((c, slot) => ({ slot, d: deltaE00(hexLab(c), hexLab(SEA)) })).filter((x) => x.d < MIN_SEA_DELTA_E);
+    expect(near).toEqual([]);
   });
   it('falls back to the neutral fill when c is missing or out of range', () => {
     expect(colourOf(undefined)).toBe(NEUTRAL_FILL);
