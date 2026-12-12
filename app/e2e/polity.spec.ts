@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { shardKey } from '@diorama/schema';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import { cliopatriaRows, jump, mapIdle, pageErrors, politiesAt, setDate, shot, shownLayer } from './map-helpers';
@@ -428,4 +429,211 @@ test('the era swap draws no other aggregate above zoom 5 while one is selected: 
   expect(typeof frame!.opacity).not.toBe('number');
   expect(JSON.stringify(frame!.opacity)).toContain('wd:Q12548');
   await shot(page, info, 'polity-hre-swap-1499-zoom6-en');
+});
+
+/**
+ * #58 PR 3 (PRD-GEO-05): a polity's related events and the places of those events, on the fixture build.
+ *
+ * - The Duchy of Milan at 1500: its record lists 3 events (1447, 1494–1495 and 1526–1531), none in its
+ *   1497–1501 row, so both lists say so and the events count as "3 more in other periods".
+ * - The Principality of Wallachia at 1500: its 1422–1528 row holds 57 of its 129 events, in 2 of its 3
+ *   chunks, so the 50-row cap applies: 50 rows, "79 more in other periods", and 44 places, 12 named.
+ *   The 4-chunk cap is not reached on the fixture build; `related.test.tsx` proves it.
+ */
+
+const WALLACHIA = { id: 'geo:142d9636d3a42bf5', e: 'wd:Q389004', n: 'Principality of Wallachia', nIt: 'Principato di Valacchia' };
+/** The first row and the first place of Wallachia's 1500 lists: the 1438 founding of Coteana. */
+const COTEANA = { event: 'wd:Q5116973#P571', place: 'wd:Q5116973', name: 'Coteana' };
+
+/** Every /data/ request with the bytes its response carried. */
+function watchData(context: BrowserContext): { path: string; bytes: number }[] {
+  const seen: { path: string; bytes: number }[] = [];
+  context.on('requestfinished', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (!path.startsWith('/data/')) return;
+    void r.sizes().then((s) => seen.push({ path, bytes: s.responseBodySize + s.responseHeadersSize }), () => {});
+  });
+  return seen;
+}
+
+async function selValue(page: Page): Promise<string | null> {
+  const hash = await page.evaluate(() => window.location.hash);
+  for (const part of hash.replace(/^#/, '').split('&')) if (part.startsWith('sel=')) return decodeURIComponent(part.slice(4));
+  return null;
+}
+
+async function axePanel(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="panel"]').analyze();
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+}
+
+/** Selects the polity of row `id` at 1500 by a click or tap on its label point. */
+async function selectAt1500(page: Page, info: TestInfo, lang: Lang, row: { id: string; e: string }, center: [number, number]): Promise<void> {
+  // A fresh load: a second goto to a new hash only changes the hash, and the phone's open sheet would stay.
+  await page.goto('about:blank');
+  await page.goto(`/#lang=${lang}`);
+  await mapIdle(page);
+  await jump(page, center, 5.6);
+  await politiesAt(page, 1500);
+  await pick(page, info, await labelPoint(page, row.id));
+  await expect(page.getByTestId('polity-years')).toBeVisible();
+}
+
+/** Waits until no /data/ request is in flight for a moment, so a log holds what the step caused. */
+async function settleData(page: Page): Promise<void> {
+  await mapIdle(page);
+  await page.waitForTimeout(500);
+}
+
+for (const lang of ['en', 'it'] as const) {
+  const c = catalogues[lang];
+
+  test(`related (#58 PR 3): the Duchy of Milan at 1500 loads nothing until a list opens, then has none in its row (${lang})`, async ({ page, context }, info) => {
+    const errors = pageErrors(page);
+    const seen = watchData(context);
+    await selectAt1500(page, info, lang, MILAN, ITALY.center);
+    await expect(page.getByTestId('polity-name')).toHaveText(lang === 'it' ? MILAN.nIt : MILAN.n);
+    const events = page.getByTestId('polity-events-toggle');
+    const places = page.getByTestId('polity-places-toggle');
+    await expect(events).toHaveText(c['polity.related.events']);
+    await expect(places).toHaveText(c['polity.related.places']);
+    await expect(events).toHaveAttribute('aria-expanded', 'false');
+    await expect(places).toHaveAttribute('aria-expanded', 'false');
+    await settleData(page);
+    const shard = `/data/details/${shardKey(MILAN.e)}.json`;
+    expect(seen.map((s) => s.path)).not.toContain(shard); // nothing loads before a list opens
+
+    await events.click();
+    await expect(events).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('polity-events-empty')).toHaveText(fill(c['polity.related.empty'], { years: '1497 – 1501' }));
+    await expect(page.getByTestId('polity-events-more')).toHaveText(lang === 'it' ? 'altri 3 in altri periodi' : '3 more in other periods');
+    await places.click();
+    await expect(places).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('polity-places-empty')).toHaveText(c['polity.related.places.empty']);
+    // The facts are as before.
+    await expect(page.getByTestId('polity-years')).toHaveText('1497 – 1501');
+    await settleData(page);
+    expect(seen.filter((s) => s.path === shard)).toHaveLength(1);
+    await axePanel(page);
+    await shot(page, info, `polity-related-milan-1500-${lang}`);
+    expect(errors).toEqual([]);
+  });
+
+  test(`related (#58 PR 3): Wallachia at 1500 lists 50 events and their places; each row selects its item (${lang})`, async ({ page, context }, info) => {
+    const errors = pageErrors(page);
+    const seen = watchData(context);
+    const center: [number, number] = [24.39, 44.63];
+    await selectAt1500(page, info, lang, WALLACHIA, center);
+    await expect(page.getByTestId('polity-name')).toHaveText(lang === 'it' ? WALLACHIA.nIt : WALLACHIA.n);
+    await expect(page.getByTestId('polity-years')).toHaveText('1422 – 1528');
+    await settleData(page);
+    const before = seen.length;
+
+    await page.getByTestId('polity-events-toggle').click();
+    const rows = page.getByTestId('polity-event-row');
+    await expect(rows).toHaveCount(50);
+    await expect(rows.first()).toHaveAttribute('data-id', COTEANA.event);
+    await expect(rows.first().getByTestId('polity-event-when')).toHaveText('1438');
+    await expect(page.getByTestId('polity-events-more')).toHaveText(lang === 'it' ? 'altri 79 in altri periodi' : '79 more in other periods');
+    await page.getByTestId('polity-places-toggle').click();
+    const placeRows = page.getByTestId('polity-place-row');
+    await expect(placeRows).toHaveCount(12);
+    await expect(placeRows.first()).toHaveAttribute('data-id', COTEANA.place);
+    await expect(placeRows.first()).toHaveText(COTEANA.name);
+    await expect(page.getByTestId('polity-places-more')).toHaveText(lang === 'it' ? 'e altri 32' : 'and 32 more');
+    await axePanel(page);
+    await shot(page, info, `polity-related-wallachia-1500-${lang}`);
+
+    await settleData(page);
+    const opened = seen.slice(before);
+    const details = opened.filter((s) => s.path.startsWith('/data/details/'));
+    const chunks = opened.filter((s) => s.path.startsWith('/data/events/') && s.path !== '/data/events/index.json');
+    const bytes = (list: { bytes: number }[]) => list.reduce((n, s) => n + s.bytes, 0);
+    console.log(
+      `[polity ${info.project.name} ${lang}] ${WALLACHIA.e} lists opened: ${details.length} detail shard requests, ${bytes(details)} B; ` +
+        `${chunks.length} chunk requests, ${bytes(chunks)} B (${chunks.map((d) => d.path.slice(13)).join(' ')}); total ${opened.length} requests, ${bytes(opened)} B`,
+    );
+    // The entity's shard and at most 12 place shards; at most 4 chunks, which the map may already hold.
+    expect(details.map((d) => d.path)).toContain(`/data/details/${shardKey(WALLACHIA.e)}.json`);
+    expect(new Set(details.map((d) => d.path)).size).toBeLessThanOrEqual(1 + 12);
+    expect(new Set(chunks.map((d) => d.path)).size).toBeLessThanOrEqual(4);
+
+    // An event row selects its event, with focus on its title, and no redirect map is read.
+    await rows.first().click();
+    await expect(page.getByTestId('event-title')).toHaveText(COTEANA.name);
+    await expect(page.getByTestId('event-title')).toBeFocused();
+    await expect(page.getByTestId('event').getByRole('heading', { level: 2 })).toHaveText(c['event.heading']);
+    await expect(page.getByTestId('polity')).toHaveCount(0);
+    await expect.poll(() => selValue(page)).toBe(COTEANA.event);
+    await shot(page, info, `polity-related-event-opened-${lang}`);
+
+    // A place row selects its place.
+    await selectAt1500(page, info, lang, WALLACHIA, center);
+    await page.getByTestId('polity-places-toggle').click();
+    await page.getByTestId('polity-place-row').first().click();
+    await expect(page.getByTestId('event').getByRole('heading', { level: 2 })).toHaveText(c['place.heading']);
+    await expect(page.getByTestId('event-title')).toHaveText(COTEANA.name);
+    await expect(page.getByTestId('event-title')).toBeFocused();
+    await expect.poll(() => selValue(page)).toBe(COTEANA.place);
+    expect(seen.some((s) => s.path === '/data/redirects.json')).toBe(false);
+    await axePanel(page);
+    await shot(page, info, `polity-related-place-opened-${lang}`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('related (#58 PR 3): the keyboard reaches and opens every list and row; Escape gives focus back to the map', async ({ page }, info) => {
+  await selectAt1500(page, info, 'en', WALLACHIA, [24.39, 44.63]);
+  await page.getByTestId('polity-name').focus();
+  const events = page.getByTestId('polity-events-toggle');
+  for (let i = 0; i < 12 && !(await events.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(events).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(events).toHaveAttribute('aria-expanded', 'true');
+  await expect(events).toBeFocused(); // opening does not move focus
+  await expect(page.getByTestId('polity-event-row')).toHaveCount(50);
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('polity-event-row').first()).toBeFocused();
+  // Space closes and opens again.
+  await events.focus();
+  await page.keyboard.press(' ');
+  await expect(events).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('polity-event-row')).toHaveCount(0);
+  await page.keyboard.press(' ');
+  await expect(page.getByTestId('polity-event-row')).toHaveCount(50);
+  // The places' toggle comes after the 50 rows and the note; a place row is reached by Tab and opened by Enter.
+  const places = page.getByTestId('polity-places-toggle');
+  await places.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('polity-place-row')).toHaveCount(12);
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('polity-place-row').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('polity')).toHaveCount(0);
+  await expect(page.locator('.maplibregl-canvas')).toBeFocused();
+
+  // Enter on a row opens its item with focus on the title.
+  await selectAt1500(page, info, 'en', WALLACHIA, [24.39, 44.63]);
+  await places.click();
+  await page.getByTestId('polity-place-row').first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('event-title')).toHaveText(COTEANA.name);
+  await expect(page.getByTestId('event-title')).toBeFocused();
+});
+
+test('related (#58 PR 3): a failed entity shard says "could not be loaded" with Retry; Retry loads the lists', async ({ page, context }, info) => {
+  const errors = pageErrors(page);
+  let failing = true;
+  await context.route(`**/data/details/${shardKey(WALLACHIA.e)}.json`, (route) => (failing ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback()));
+  await selectAt1500(page, info, 'it', WALLACHIA, [24.39, 44.63]);
+  await page.getByTestId('polity-events-toggle').click();
+  await expect(page.getByTestId('polity-events-failed')).toHaveText(it['polity.related.failed']);
+  await expect(page.getByTestId('polity-years')).toHaveText('1422 – 1528'); // the facts stay
+  await axePanel(page);
+  await shot(page, info, 'polity-related-failed-it');
+  failing = false;
+  await page.getByTestId('polity-events-retry').click();
+  await expect(page.getByTestId('polity-event-row')).toHaveCount(50);
+  await expect(page.getByTestId('polity-events-box')).toBeFocused(); // Retry went; focus stayed in the block
+  expect(errors).toEqual([]);
 });

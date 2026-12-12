@@ -28,7 +28,7 @@ const PLACE = {
   relatedEvents: [{ id: 'wd:Q128910', chunks: ['1050-1500'] }, { id: 'wd:Q244952#P571', chunks: ['long-1000-1500', 'long-1500-1800'] }],
 } as unknown as Extract<DetailShard, { kind: 'place' }>;
 
-const SUPPER: LookupOut = { id: 'wd:Q128910', title: 'The Last Supper', titleLang: 'en', fallback: false, interval: { start: 1490, end: 1500 }, precisionYears: 10, personIds: ['wd:Q762'] };
+const SUPPER: LookupOut = { id: 'wd:Q128910', title: 'The Last Supper', titleLang: 'en', fallback: false, interval: { start: 1490, end: 1500 }, precisionYears: 10, personIds: ['wd:Q762'], placeId: 'wd:Q244952' };
 const BUILT: LookupOut = {
   id: 'wd:Q244952#P571',
   title: 'Santa Maria delle Grazie',
@@ -37,6 +37,7 @@ const BUILT: LookupOut = {
   interval: { start: 1401, end: 1501 },
   precisionYears: 100,
   personIds: ['wd:Q7793', 'wd:Q1394214', 'wd:Q3903340', 'wd:Q31033707'],
+  placeId: 'wd:Q244952',
 };
 
 const MILAN: PolityHere = {

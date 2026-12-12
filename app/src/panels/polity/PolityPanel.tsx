@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { yearLabel, type Lang } from '@diorama/time';
 import { creditEntries, type CreditEntry } from '../../credits/entries';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey, Translate } from '../../i18n/catalogue';
 import type { MessageVars } from '../../i18n/format';
+import { EventBoundary } from '../event/EventSlot';
 import { useItemStore, type ItemAnnouncement } from '../event/store';
 import { ExternalLink, useSources } from '../links';
 import { SourceText } from '../SourceText';
@@ -113,6 +114,9 @@ function Facts({ detail }: { detail: PolityDetail }) {
   );
 }
 
+/** The related events and places (#58 PR 3): a lazy chunk, so its code stays out of the initial JS. */
+const RelatedLists = lazy(() => import('./related').then((m) => ({ default: m.RelatedLists })));
+
 /**
  * The detail at the top of the panel. A keyboard selection moves focus to the name; Escape inside it
  * and the Clear button clear the selection and return focus to the map. When the date leaves the
@@ -171,6 +175,13 @@ export function PolityDetails() {
             </p>
           )}
           {selected.detail ? <Facts detail={selected.detail} /> : <p data-testid="polity-pending">{t('polity.pending')}</p>}
+          {selected.detail && (
+            <EventBoundary resetKey={selected.e} onError={() => {}} fallback={<p data-testid="polity-related-failed">{t('polity.related.failed')}</p>}>
+              <Suspense fallback={null}>
+                <RelatedLists key={selected.e} e={selected.e} years={selected.detail.years} />
+              </Suspense>
+            </EventBoundary>
+          )}
           <button type="button" className="polity-clear" onClick={clearAndReturn} data-testid="polity-clear">
             {t('polity.clear')}
           </button>

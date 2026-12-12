@@ -112,6 +112,7 @@ export class EngineClient {
       });
       const message: ToWorker = { type: 'lookup', seq, items, lang, reload: options.reload === true };
       if (options.window) message.window = options.window;
+      if (options.within) message.within = options.within;
       this.options.worker.postMessage(message);
     });
   }

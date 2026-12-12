@@ -35,6 +35,20 @@ export interface LookupWindow {
   take: number;
 }
 
+/**
+ * A polity's related events (#58 PR 3, Q3 of 12-12): only the selected row's years `[start, end)`. The
+ * worker reads at most `chunks` of the chunks that overlap those years, nearest the year `near` first,
+ * keeps the events whose interval overlaps them, and answers the `rows` nearest `near`. `more` counts
+ * every other item: in a farther chunk, outside the years, or past `rows`.
+ */
+export interface LookupWithin {
+  start: number;
+  end: number;
+  near: number;
+  chunks: number;
+  rows: number;
+}
+
 export type ToWorker =
   | { type: 'init'; dataRoot: string; limitBytes: number } // cacheLimitBytes() runs on the page: WorkerNavigator has no maxTouchPoints
   | { type: 'query'; seq: number; query: EventQuery }
@@ -42,7 +56,7 @@ export type ToWorker =
    * Titles and dates of related events (#57). Lookups have their own `seq`, apart from queries, so they
    * never move the query gate. `reload` fetches the chunks again past the HTTP cache, as Retry does.
    */
-  | { type: 'lookup'; seq: number; items: readonly LookupItem[]; lang: Lang; reload?: boolean; window?: LookupWindow };
+  | { type: 'lookup'; seq: number; items: readonly LookupItem[]; lang: Lang; reload?: boolean; window?: LookupWindow; within?: LookupWithin };
 
 export interface MarkerOut {
   id: string;
@@ -78,9 +92,14 @@ export interface LookupOut {
   precisionYears: number;
   /** The event's people as IDs (#58 Q2), so a place view names them without loading the event's shard. */
   personIds: readonly string[];
+  /** The event's place, or null (#58 PR 3): a polity's places are those of its events (Q1 of 12-12). */
+  placeId: string | null;
 }
 
-/** A lookup's answer: the events found, and how many items lie in later pages of its window (0 without one). */
+/**
+ * A lookup's answer: the events found, and how many items lie in later pages of its window, or outside
+ * its `within` (0 without either).
+ */
 export interface LookupAnswer {
   events: LookupOut[];
   more: number;

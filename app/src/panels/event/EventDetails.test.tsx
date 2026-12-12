@@ -169,8 +169,8 @@ describe('names and related events (#57 PR 2)', () => {
   it('shows related events as buttons with the looked-up title, its fallback marker and date, or "untitled"', () => {
     const enOnly = recordIn('events/1100-1400.json', 'wd:Q4187393#P571') as Rec & { title: Record<string, string>; interval: { start: number; end?: number }; precisionYears: number };
     const events = [
-      { id: enOnly.id, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears, personIds: [] },
-      { id: SMG.id, title: null, titleLang: null, fallback: false, interval: SMG.interval as { start: number }, precisionYears: SMG.precisionYears as number, personIds: [] },
+      { id: enOnly.id, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears, personIds: [], placeId: null },
+      { id: SMG.id, title: null, titleLang: null, fallback: false, interval: SMG.interval as { start: number }, precisionYears: SMG.precisionYears as number, personIds: [], placeId: 'wd:Q244952' },
     ];
     const html = markup('it', <RelatedItems events={events} onSelect={vi.fn()} onRetry={vi.fn()} />);
     expect(html.match(/<button type="button" class="event-related-button"/g)).toHaveLength(2);
