@@ -13,9 +13,15 @@ Outputs, under the build's data folder:
 
 Every row carries its polity's colour slot `c` (`colour.py`) in tiles and label points.
 
+The tiles carry only what the map draws, filters and outlines on, plus `i`, the row's position in the same
+era's label points (#107). The label point holds the rest of the row that the panel shows, and `index.json`
+holds the fields every row has in common (`ROW_FIELDS`). Written once per row instead of once in every tile
+a row touches, they no longer take two-thirds of the tile bytes.
+
 A RELATION row (`Row.relation`, such as "(Alliance between Han Dynasty and Xiongnu)") draws as a dashed
 outline like any aggregate, but it is not the polity whose QID it carries (#108). Its tile row has no
-entity ID `e`, and it has no label point, so neither a click nor a label lookup resolves it to that polity.
+entity ID `e` and no position `i`, and it has no label point, so neither a click nor a label lookup resolves it
+to that polity.
 """
 
 import dataclasses
@@ -58,7 +64,12 @@ TILE_LIMIT = 1_000_000
 LABEL_DIGITS = 4
 # Label points sit at the centre of the largest inscribed circle of the row's largest part, found to 0.01°.
 LABEL_TOLERANCE = 0.01
-TILE_FIELDS = ("id", "e", "n", "f", "t", "agg", "status", "ds", "v", "rk", "c")
+# What a tile feature carries (#107): `i`, the row's position in its era's label points (`label_order`); the
+# entity ID `e`, which the selection outline filters on; the cut validity `f`/`t` and `agg`, which the style
+# filters on; and the colour slot `c`. A RELATION row has no `i` and no `e`.
+TILE_FIELDS = ("i", "e", "f", "t", "agg", "c")
+# What every row has in common, written once in `polities/index.json` instead of in every tile (#107).
+ROW_FIELDS = {"status": STATUS, "ds": DATASET, "v": CLIOPATRIA_VERSION}
 # What `publish` does to Cliopatria's data, as `Source.changes` codes (design 3.4, issue #34), in the
 # order it does it. `publish` records each code when it runs the step and returns them in its report,
 # and `sources.json` carries the recorded codes, so a step that did not run is never credited.
@@ -204,19 +215,28 @@ def entity_of(row: Row) -> str | None:
     return None if row.relation else row.entity
 
 
+def label_order(rows) -> list[Row]:
+    """One era's POLITY rows in the order of its label points: largest area first, then ID. A tile row's `i`
+    is its position here (#107). RELATION rows have no label point, so they are left out."""
+    return sorted((r for r in rows if not r.relation), key=lambda r: (-r.area, r.id))
+
+
 def write_tiles(path: Path, copies: list[tuple[Row, int, int]]) -> None:
-    """One era archive. GDAL names the layer `polities` and orders features its own way (design 3.5).
-    A RELATION row's feature has no `e` key (`entity_of`)."""
+    """One era archive from all of that era's row copies. GDAL names the layer `polities` and orders features
+    its own way (design 3.5). A RELATION row's feature has no `e` key (`entity_of`) and no `i` key."""
+    position = {r.id: i for i, r in enumerate(label_order(r for r, _, _ in copies))}
     geometries = shapely.to_wkb(np.array([r.geometry for r, _, _ in copies], dtype=object))
     columns = {
-        "id": [r.id for r, _, _ in copies], "e": [entity_of(r) for r, _, _ in copies], "n": [r.name for r, _, _ in copies],
+        "i": [position.get(r.id, 0) for r, _, _ in copies], "e": [entity_of(r) for r, _, _ in copies],
         "f": [f for _, f, _ in copies], "t": [t for _, _, t in copies], "agg": [r.agg for r, _, _ in copies],
-        "status": [STATUS] * len(copies), "ds": [DATASET] * len(copies), "v": [CLIOPATRIA_VERSION] * len(copies),
-        "rk": [r.row_key for r, _, _ in copies], "c": [r.colour for r, _, _ in copies],
+        "c": [r.colour for r, _, _ in copies],
     }
-    fields = [np.array(columns[k], dtype=np.int32 if k in ("f", "t", "agg", "c") else object) for k in TILE_FIELDS]
+    fields = [np.array(columns[k], dtype=object if k == "e" else np.int32) for k in TILE_FIELDS]
+    # GDAL leaves a masked value out of the feature, as it does the None `e` of a RELATION row.
+    no_position = np.array([r.id not in position for r, _, _ in copies], dtype=bool)
+    masks = [no_position if k == "i" else None for k in TILE_FIELDS]
     path.parent.mkdir(parents=True, exist_ok=True)
-    write(str(path), geometries, fields, list(TILE_FIELDS), layer=LAYER, driver="PMTiles",
+    write(str(path), geometries, fields, list(TILE_FIELDS), field_mask=masks, layer=LAYER, driver="PMTiles",
           geometry_type="MultiPolygon", crs="EPSG:4326", encoding="UTF-8",
           dataset_options={"MINZOOM": str(MINZOOM), "MAXZOOM": str(MAXZOOM), "NAME": LAYER, **TILE_OPTIONS})
     check_tiles(path)
@@ -233,7 +253,7 @@ def check_tiles(path: Path) -> None:
 
 def label_feature(row: Row, point, f: int, t: int, italian: dict[str, str]) -> dict:
     props = {"id": row.id, "e": row.entity, "n": row.name, "a": row.area, "f": f, "t": t, "agg": row.agg,
-             "c": row.colour}
+             "c": row.colour, "rk": row.row_key}
     if row.qid in italian:
         props["n_it"] = italian[row.qid]
     coords = canonical.round_coordinates([shapely.get_x(point), shapely.get_y(point)], LABEL_DIGITS)
@@ -271,8 +291,9 @@ def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
         name = era_name(start, end)
         tiles, labels = f"{FOLDER}/{name}.pmtiles", f"{FOLDER}/{name}.labels.json"
         # A RELATION row has no label point: it would show the relation's name under a polity's ID (#108).
-        features = sorted((label_feature(r, p, f, t, italian) for r, p, f, t in copies if not r.relation),
-                          key=lambda x: (-x["properties"]["a"], x["properties"]["id"]))
+        # The order is `label_order`, so a tile row's `i` is its label point's position (#107).
+        point = {r.id: (p, f, t) for r, p, f, t in copies}
+        features = [label_feature(r, *point[r.id], italian) for r in label_order(r for r, *_ in copies)]
         (out / FOLDER).mkdir(parents=True, exist_ok=True)
         (out / labels).write_bytes(canonical.feature_lines(features))
         if features and "rounded" not in changes:
@@ -287,7 +308,7 @@ def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
                        "labelsBytes": (out / labels).stat().st_size})
     canonical.write(out / FOLDER / "index.json", {
         "boundaries": list(BOUNDARIES), "eras": index, "layer": LAYER, "maxzoom": MAXZOOM, "minzoom": MINZOOM,
-        "source": SOURCE_ID,
+        "row": ROW_FIELDS, "source": SOURCE_ID,
     })
     canonical.write(out / CHANGES_FILE, change_years(rows))
     entities = {r.entity: r.qid for r in rows}

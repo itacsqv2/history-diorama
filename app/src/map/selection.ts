@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useI18n } from '../i18n/I18n';
 import type { ExpressionSpecification, FilterSpecification, LngLat, Map as MapLibreMap, PointLike } from 'maplibre-gl';
 import { isId, resolveId } from '@diorama/schema';
+import type { RowFields } from './eras';
 import type { ArchiveYear } from './usePolities';
 import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Reopen, type Selected, type Via } from '../panels/polity/store';
 import { useItemStore, type ItemState, type ItemVia } from '../panels/event/store';
@@ -30,8 +31,9 @@ import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLIT
  * - When the drawn year changes, the panel follows the entity to its row at that year, read from the
  *   era's label points, which hold every row of the era wherever the map looks. When the entity has no
  *   row at that year, the selection is cleared and the reader is told.
- * - The panel shows only what the data carries: names, the source row's years, status, dataset and
- *   version from the tile, and the source record from `sources.json`.
+ * - The panel shows only what the data carries: names and the source row's years from the label point
+ *   the tile row's `i` names, status, dataset and version from the era index, and the source record from
+ *   `sources.json` (#107). A tile row whose label point is missing or is another row opens nothing.
  * - An event dot in reach wins over the polity under it (#57, `items.ts`). Selecting an event replaces
  *   the polity through the item store, and the reveal waits until the event's detail has loaded, so the
  *   panel it opens is laid out. An event selection does not follow the date.
@@ -93,6 +95,8 @@ export function shapeYears(f: number, t: number, rk: unknown): { start: number; 
 
 /** A label point's properties (`era.label_feature` in the pipeline). */
 export interface LabelRow {
+  /** The point's position in its label points document: a tile row's `i` (#107). */
+  i: number;
   id: string;
   e: string;
   n: string;
@@ -101,20 +105,27 @@ export interface LabelRow {
   t: number;
   agg: boolean;
   a: number;
+  /** The source row key `Name|FromYear|ToYear` (`parseRowKey`). */
+  rk?: string;
 }
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
 
-/** The rows of a label points document. Features without the fields a row needs are skipped. */
+/**
+ * The rows of a label points document, in its order. Features without the fields a row needs are
+ * skipped, and every row keeps its position in the document as `i`, so a skipped feature does not move
+ * the rows after it (#107).
+ */
 export function parseLabelRows(doc: unknown): LabelRow[] {
   const features = (doc as { features?: unknown } | null)?.features;
   if (!Array.isArray(features)) return [];
   const rows: LabelRow[] = [];
-  for (const feature of features as { properties?: Record<string, unknown> }[]) {
+  for (const [i, feature] of (features as ({ properties?: Record<string, unknown> } | null)[]).entries()) {
     const p = feature?.properties;
     if (!p || !isText(p.id) || !isText(p.e) || !isText(p.n) || !isInt(p.f) || !isInt(p.t)) continue;
     rows.push({
+      i,
       id: p.id,
       e: p.e,
       n: p.n,
@@ -123,9 +134,27 @@ export function parseLabelRows(doc: unknown): LabelRow[] {
       t: p.t,
       agg: p.agg === 1,
       a: typeof p.a === 'number' ? p.a : 0,
+      rk: isText(p.rk) ? p.rk : undefined,
     });
   }
   return rows;
+}
+
+/** The row at position `i` of its document, or null when that feature was skipped or is not there. */
+export function labelRowAt(rows: readonly LabelRow[], i: number): LabelRow | null {
+  if (!Number.isInteger(i) || i < 0) return null;
+  // Rows are in document order and every skipped feature only moves a row earlier, so the row at
+  // position `i` is at index `i` or before it.
+  if (rows[i]?.i === i) return rows[i];
+  let lo = 0;
+  let hi = Math.min(i, rows.length - 1);
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (rows[mid].i === i) return rows[mid];
+    if (rows[mid].i < i) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return null;
 }
 
 /**
@@ -184,11 +213,19 @@ export function showsTarget(shown: Shown | null, target: ArchiveYear | null): bo
   return !!shown && !!target && eraStartOf(shown.suffix) === target.start && shown.year === target.year;
 }
 
-/** A tile feature's properties as a detail, or null when a field the panel needs is missing. */
-export function detailFrom(p: Record<string, unknown>, nIt: string | undefined): PolityDetail | null {
-  const { id, e, n, f, t, agg, status, ds, v, rk } = p;
-  if (!isText(id) || !isText(e) || !isText(n) || !isInt(f) || !isInt(t) || !isText(status) || !isText(ds) || !isText(v)) return null;
-  return { id, e, agg: agg === 1, name: { n, nIt }, years: shapeYears(f, t, rk), status, ds, v };
+/**
+ * A tile feature's detail (#107). The tile row carries `i`, `e`, `f`, `t`, `agg` and `c`; its label row
+ * (`rows`, at position `i`) carries the ID, names and row key, and the era index the fields every row
+ * shares. Null when a field is missing, when there is no label row at `i`, or when that row's `e`, `f`,
+ * `t` or `agg` differ from the tile's: a broken join opens nothing rather than another row's data.
+ */
+export function detailFrom(p: Record<string, unknown>, rows: readonly LabelRow[], shared: RowFields | null): PolityDetail | null {
+  const { i, e, f, t, agg } = p;
+  if (!shared || !isInt(i) || !isText(e) || !isInt(f) || !isInt(t)) return null;
+  const row = labelRowAt(rows, i);
+  if (!row || row.e !== e || row.f !== f || row.t !== t || row.agg !== (agg === 1)) return null;
+  const { status, ds, v } = shared;
+  return { id: row.id, e, agg: row.agg, name: { n: row.n, nIt: row.nIt }, years: shapeYears(f, t, row.rk), status, ds, v };
 }
 
 // --- The shown archive -----------------------------------------------------------------------------------
@@ -585,14 +622,14 @@ function labelRows(map: MapLibreMap, sourceId: string): Promise<LabelRow[]> {
   return rows;
 }
 
-/** The tile feature of row `id` in the shown archive, if a loaded tile holds it. */
-function tileDetail(map: MapLibreMap, shown: Shown, id: string, nIt: string | undefined): PolityDetail | null {
+/** The detail of label row `row` from a tile feature of the shown archive, if a loaded tile holds it (#107). */
+function tileDetail(map: MapLibreMap, shown: Shown, row: LabelRow, rows: readonly LabelRow[], shared: RowFields | null): PolityDetail | null {
   const sourceLayer = (map.getLayer(shown.fill) as { sourceLayer?: string } | undefined)?.sourceLayer;
   if (!sourceLayer) return null;
-  const filter: FilterSpecification = ['==', ['get', 'id'], id];
+  const filter: FilterSpecification = ['==', ['get', 'i'], row.i];
   for (const f of map.querySourceFeatures(shown.source, { sourceLayer, filter })) {
-    const d = detailFrom(f.properties, nIt);
-    if (d) return d;
+    const d = detailFrom(f.properties, rows, shared);
+    if (d?.id === row.id) return d;
   }
   return null;
 }
@@ -659,16 +696,23 @@ function reducedMotion(): boolean {
 /**
  * Selection on the map: click, tap and keyboard, the outline, and following the date. `t` is the
  * timeline date, named when the selection is cleared because the polity has no shape then.
+ * `shared` are the era index's fields that every row shares, for the panel (#107).
  * `afterSwapRef` is set to a function that re-applies the outline; the crossing calls it in the turn of
  * an era swap (`usePolities`).
  */
-export function usePolitySelection(map: MapLibreMap | null, t: number, target: ArchiveYear | null, afterSwapRef?: RefObject<(() => void) | null>): void {
+export function usePolitySelection(
+  map: MapLibreMap | null,
+  t: number,
+  target: ArchiveYear | null,
+  shared: RowFields | null,
+  afterSwapRef?: RefObject<(() => void) | null>,
+): void {
   const store = usePolityStore();
   const items = useItemStore();
   const hint = useI18n().t('polity.keys');
-  const latest = useRef({ store, items, t, target });
+  const latest = useRef({ store, items, t, target, shared });
   useLayoutEffect(() => {
-    latest.current = { store, items, t, target };
+    latest.current = { store, items, t, target, shared };
   });
   const itemPending = items.state.pending;
   const sel = store.state.selected;
@@ -760,13 +804,13 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       const at = map.unproject(point);
       const finish = (rows: LabelRow[]) => {
         if (id !== seq) return;
-        const detail = detailFrom(props, rows.find((row) => row.id === props.id)?.nIt);
+        const detail = detailFrom(props, rows, latest.current.shared);
         if (!detail) return;
         lastShown = sigOf(shown);
         camera.hold(at);
         latest.current.store.select({ e: detail.e, agg: detail.agg, rowId: detail.id, name: detail.name, detail }, via);
       };
-      // Without the label points the name stays English, marked as such.
+      // Without the label points the tile row cannot be joined to its row: the click opens nothing (#107).
       labelRows(map, shown.labels).then(finish, () => finish([]));
     };
 
@@ -793,7 +837,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
           if (found.kind === 'unresolved') return now.drop(null);
           if (found.kind === 'absent') return now.drop({ name: found.name, year: Math.floor(date) });
           const { row } = found;
-          const detail = tileDetail(map, shown, row.id, row.nIt);
+          const detail = tileDetail(map, shown, row, rows, latest.current.shared);
           now.select({ e: found.e, agg: pending.agg, rowId: row.id, name: { n: row.n, nIt: row.nIt }, detail }, 'pointer');
         },
         // Without the label points the link's selection cannot be checked: it waits for the next archive.
@@ -827,7 +871,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
           }
           if (row.id === current.rowId && current.detail) return;
           const name = { n: row.n, nIt: row.nIt };
-          now.update({ e: current.e, agg: current.agg, rowId: row.id, name, detail: tileDetail(map, shown, row.id, row.nIt) });
+          now.update({ e: current.e, agg: current.agg, rowId: row.id, name, detail: tileDetail(map, shown, row, rows, latest.current.shared) });
         },
         // The label points failed: the selection stays as it is rather than be cleared on a guess.
         (error: unknown) => console.error('DIORAMA: the label points could not be read for the selection', error),
@@ -847,8 +891,17 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       const current = latest.current.store.state.selected;
       const shown = current && !current.detail ? shownArchive(map) : null;
       if (!current || !shown) return;
-      const detail = tileDetail(map, shown, current.rowId, current.name.nIt);
-      if (detail) latest.current.store.update({ ...current, detail });
+      // The label rows are cached once read, so this waits only for the first read of an archive's rows.
+      labelRows(map, shown.labels).then(
+        (rows) => {
+          const { store: now, shared } = latest.current;
+          if (now.state.selected !== current || sigOf(shownArchive(map)) !== sigOf(shown)) return;
+          const row = rows.find((r) => r.id === current.rowId);
+          const detail = row ? tileDetail(map, shown, row, rows, shared) : null;
+          if (detail) now.update({ ...current, detail });
+        },
+        () => {}, // the details stay missing; `follow` reports a failed read
+      );
     };
 
     const onClick = (e: { point: { x: number; y: number }; originalEvent?: unknown }) => {
@@ -889,7 +942,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
         const props = map.queryRenderedFeatures([x, y], { layers: [shown.fill] })[0]?.properties;
         if (!props) return { kind: 'none' };
         const rows = await labelRows(map, shown.labels).catch((): LabelRow[] => []);
-        const detail = detailFrom(props, rows.find((row) => row.id === props.id)?.nIt);
+        const detail = detailFrom(props, rows, latest.current.shared);
         if (!detail) return { kind: 'none' };
         return { kind: 'polity', selected: { e: detail.e, agg: detail.agg, rowId: detail.id, name: detail.name, detail } };
       },
