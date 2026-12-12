@@ -16,13 +16,13 @@ DIORAMA is under active development and **is not yet published**. The owner chec
 |---|---|---|
 | M0 Discovery | Product spec, design, data research, licence review, feasibility spike | Done and approved |
 | M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | Done |
-| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | In progress |
+| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | In progress: events, places and polity detail work; the timeline density strip, a Retry for events that fail to load, and layer toggles are next |
 | M3 Meanwhile, around the world | Contemporary events elsewhere, balanced across regions and domains, side-by-side comparison, search | Planned |
 | M4 Enrichment | More datasets, entity pages, sources and media with licences | Planned |
 | M5 Deep time | Cosmology, geology, paleogeography, evolution | Planned |
 | M6 Public release | Accessibility, security, performance, SEO, deployment | Planned |
 
-What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a procedure for a protected Vercel preview. Events on the map are the work of M2 and are not there yet. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
+What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a procedure for a protected Vercel preview. Events are the work of M2 and are partly there: about 12,000 events from Wikidata and the NOAA significant earthquake database (11,944 in the latest data snapshot) are ranked by relevance and drawn on the map, a few at world zoom and more as you zoom in, never more than 14 in a view. The ones hidden by that limit are counted in a halo around the nearest event. Select an event for its description, dates, precision and sources, and a link that restores it. From zoom 11 the map shows places (about 7,400) as hollow squares; select one for its history. Select a polity to see the events and places related to it. The Meanwhile view, search, the timeline density strip and layer toggles are not there yet. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
 
 ## The idea
 
@@ -46,7 +46,8 @@ DIORAMA uses real, licensed datasets and never invents borders, coordinates, eve
 |---|---|---|
 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Historical polities and borders, 3400 BCE to 2024 CE | CC BY 4.0 |
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Modern basemap | Public domain |
-| [Wikidata](https://www.wikidata.org/) | Names and labels in many languages (events are planned) | CC0 |
+| [Wikidata](https://www.wikidata.org/) | Events, places and names in many languages | CC0 |
+| NOAA NCEI Significant Earthquake Database | Earthquakes as events | Public domain |
 
 Cliopatria is described in Bennett et al. (2025), *Scientific Data* 12, 247, <https://doi.org/10.1038/s41597-025-04516-9>.
 
@@ -68,7 +69,7 @@ Raw data is published as a versioned, checksummed snapshot (a GitHub release tag
 | `app/` | The web application |
 | `packages/time` | The time model and its formatting |
 | `packages/schema` | Shared data records and identifiers (TypeScript and Python validation) |
-| `packages/engine` | The spatiotemporal engine (in progress) |
+| `packages/engine` | The spatiotemporal engine: time and area queries, ranking, density grid, the 14-marker limit |
 | `pipeline/` | The data pipeline (Python) |
 | `data/` | The lock file for the data snapshot |
 | `fixtures/` | Small real-data fixtures for offline tests |

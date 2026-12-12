@@ -16,13 +16,13 @@ DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Il proprietario ve
 |---|---|---|
 | M0 Discovery | Specifica di prodotto, progetto, ricerca sui dati, verifica delle licenze, prototipo di fattibilità | Completata e approvata |
 | M1 Fondamenta e confini | Modello del tempo, schema dati, snapshot dei dati bloccati, timeline, confini storici su mappa, crediti, URL condivisibile, italiano e inglese | Completata |
-| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | In corso |
+| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | In corso: eventi, luoghi e dettaglio degli stati funzionano; seguono la striscia di densità della timeline, un Riprova per gli eventi che non si caricano e l'attivazione dei livelli |
 | M3 Nel frattempo, nel resto del mondo | Eventi contemporanei altrove, bilanciati per regioni e domini, confronto affiancato, ricerca | Pianificata |
 | M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze | Pianificata |
 | M5 Tempo profondo | Cosmologia, geologia, paleogeografia, evoluzione | Pianificata |
 | M6 Pubblicazione | Accessibilità, sicurezza, prestazioni, SEO, deployment | Pianificata |
 
-Cosa esiste oggi: la timeline sempre visibile; i confini storici su globo o mappa piana, che cambiano con la data scelta; una vista crediti con tutte le fonti e le licenze; un URL condivisibile che ripristina data e vista; inglese e italiano; il modello del tempo e lo schema dei dati condivisi; una build riproducibile e offline dei dati completi a partire da snapshot bloccati; una procedura per un'anteprima Vercel protetta. Gli eventi sulla mappa sono il lavoro di M2 e non ci sono ancora. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
+Cosa esiste oggi: la timeline sempre visibile; i confini storici su globo o mappa piana, che cambiano con la data scelta; una vista crediti con tutte le fonti e le licenze; un URL condivisibile che ripristina data e vista; inglese e italiano; il modello del tempo e lo schema dei dati condivisi; una build riproducibile e offline dei dati completi a partire da snapshot bloccati; una procedura per un'anteprima Vercel protetta. Gli eventi sono il lavoro di M2 e ci sono in parte: circa 12.000 eventi da Wikidata e dal database NOAA dei terremoti significativi (11.944 nell'ultimo snapshot dei dati) sono ordinati per rilevanza e disegnati sulla mappa, pochi a zoom mondiale e più man mano che ingrandisci, mai più di 14 in una vista. Quelli nascosti da questo limite sono contati in un alone intorno all'evento più vicino. Seleziona un evento per vedere descrizione, date, precisione e fonti, e un link che lo ripristina. Da zoom 11 la mappa mostra i luoghi (circa 7.400) come quadratini vuoti; selezionane uno per vederne la storia. Seleziona uno stato per vedere gli eventi e i luoghi collegati. La vista Nel frattempo, la ricerca, la striscia di densità della timeline e l'attivazione dei livelli non ci sono ancora. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
 
 ## L'idea
 
@@ -46,7 +46,8 @@ DIORAMA usa dataset reali e con licenza, e non inventa mai confini, coordinate, 
 |---|---|---|
 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Stati storici e confini, dal 3400 a.C. al 2024 d.C. | CC BY 4.0 |
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Mappa di base moderna | Pubblico dominio |
-| [Wikidata](https://www.wikidata.org/) | Nomi ed etichette in molte lingue (gli eventi sono previsti) | CC0 |
+| [Wikidata](https://www.wikidata.org/) | Eventi, luoghi e nomi in molte lingue | CC0 |
+| NOAA NCEI Significant Earthquake Database | Terremoti come eventi | Pubblico dominio |
 
 Cliopatria è descritto in Bennett et al. (2025), *Scientific Data* 12, 247, <https://doi.org/10.1038/s41597-025-04516-9>.
 
@@ -68,7 +69,7 @@ I dati grezzi sono pubblicati come snapshot versionato e con checksum (una relea
 | `app/` | L'applicazione web |
 | `packages/time` | Il modello del tempo e la sua formattazione |
 | `packages/schema` | Record dati e identificatori condivisi (validazione in TypeScript e Python) |
-| `packages/engine` | Il motore spazio-temporale (in corso) |
+| `packages/engine` | Il motore spazio-temporale: query per tempo e area, ranking, griglia di densità, limite di 14 marcatori |
 | `pipeline/` | La pipeline dati (Python) |
 | `data/` | Il file di lock dello snapshot dei dati |
 | `fixtures/` | Piccole fixture di dati reali per i test offline |
