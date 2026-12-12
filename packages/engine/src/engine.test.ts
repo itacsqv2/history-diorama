@@ -331,13 +331,28 @@ describe('upper limit of 14 markers (AC-5, #115)', () => {
     expect(run(0.2, 0.3)).toEqual({ a: 0, b: 2 });
   });
 
-  it('later events of a folded cell follow its first event into the same halo', () => {
-    const far = WORLD_PLACES.slice(0, 13).map(([id, lon, lat], i) => point({ id, lon, lat, start: 1500, score: 0.9 - i * 0.01 }));
+  it('later events of a folded cell follow its first event into the same halo, even when nearer another kept marker', () => {
+    // 12 far-away kept markers, then `kept` and `other`: 14 markers at zoom 4.
+    const far = WORLD_PLACES.slice(0, 12).map(([id, lon, lat], i) => point({ id, lon, lat, start: 1500, score: 0.9 - i * 0.01 }));
     const kept = point({ id: 'kept', lon: -10, lat: 0, start: 1500, score: 0.5 });
-    // Three events in one cell near A at zoom 4; the cell's best is the one nearest A.
-    const cell = [0.4, 0.3, 0.2].map((score, i) => point({ id: `cell-${i}`, lon: -5 + i * 0.5, lat: 1, start: 1500, score }));
-    const r = new SpatiotemporalEngine([...far, kept, ...cell]).query({ t: 1500.5, span: 100, bbox: WORLD, zoom: 4 });
-    expect(r.markers.find((m) => m.event.id === 'test:kept')!.hidden).toBe(3);
+    const other = point({ id: 'other', lon: 2, lat: 4, start: 1500, score: 0.45 });
+    // Three events in one cell. Its best, cell-0, is nearest `kept`, so the cell folds there. cell-1 alone
+    // is nearer `other` (about 2.5° against 9.9°), but it follows the cell, not its own nearest marker.
+    const cell = [
+      point({ id: 'cell-0', lon: -5, lat: 1, start: 1500, score: 0.4 }),
+      point({ id: 'cell-1', lon: -0.5, lat: 4, start: 1500, score: 0.3 }),
+      point({ id: 'cell-2', lon: -4, lat: 2, start: 1500, score: 0.2 }),
+    ];
+    const across = cellsAcross(4);
+    const cellIds = new Set([...cell, kept, other].map((e) => {
+      const [lon, lat] = coords(e);
+      return cellOf(lon, mercatorY(lat), across);
+    }));
+    expect(cellIds.size).toBe(3);
+    const r = new SpatiotemporalEngine([...far, kept, other, ...cell]).query({ t: 1500.5, span: 100, bbox: WORLD, zoom: 4 });
+    expect(r.markers).toHaveLength(MAX_MARKERS);
+    const hidden = (id: string) => r.markers.find((m) => m.event.id === `test:${id}`)!.hidden;
+    expect({ kept: hidden('kept'), other: hidden('other') }).toEqual({ kept: 3, other: 0 });
   });
 
   it.each([2, 6, 12])('accounts for every disclosed event exactly once at zoom %s, flat and on the globe', (zoom) => {
