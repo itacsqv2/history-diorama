@@ -76,8 +76,18 @@ def detail_lines(rep: dict) -> list[str]:
         f"  entities: {rep['relationRows']:,} RELATION rows add nothing; {rep['mixedEntities']:,} entities with POLITY "
         f"and RELATION rows use their POLITY rows; relation-only entity: {rep['relationOnlyEntities']:,} without a "
         f"record, removed from {rep['relationOnlyEvents']:,} events",
+        *spatial_lines(rep),
         *place_lines(rep),
     ]
+
+
+def spatial_lines(rep: dict) -> list[str]:
+    """The spatial part of the summary (#125), when the report has it."""
+    if "spatial" not in rep:
+        return []
+    s = rep["spatial"]
+    return [f"  spatialEvents: {s['entries']:,} events in {s['entities']:,} entities, {s['ranges']:,} year ranges, "
+            f"{s['bytes']:,} B of details/**"]
 
 
 def place_lines(rep: dict) -> list[str]:

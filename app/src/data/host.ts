@@ -105,8 +105,9 @@ export class EngineHost {
       }
       if (within && 'inPeriod' in page) {
         // A polity's row (#58 PR 3): `more` counts what lies in the row's years but is not listed.
-        const kept = nearestInYears(found, within);
-        const events = kept.events.map((e) => lookupOut(e, lang));
+        const spatial = new Set(page.items.flatMap((i) => (i.spatial ? [i.id] : [])));
+        const kept = nearestInYears(found, within, spatial);
+        const events = kept.events.map((e) => lookupOut(e, lang, spatial.has(e.id)));
         this.options.post({ type: 'lookup', seq, events, more: page.inPeriod + kept.inPeriod, elsewhere: page.elsewhere + kept.elsewhere });
       } else {
         this.options.post({ type: 'lookup', seq, events: found.map((e) => lookupOut(e, lang)), more: 'more' in page ? page.more : 0 });
@@ -256,12 +257,14 @@ const overlaps = (start: number, end: number, within: LookupWithin) => start < w
 
 /**
  * The chunks a polity's lookup reads (#58 PR 3, Q3 of 12-12). Of the distinct chunks the items name, those
- * the index lists and whose interval overlaps the row's years are ordered nearest `near` first (then by
- * key), and the first `within.chunks` are read. An item joins the page with only its chunks among those.
+ * the index lists and whose interval overlaps the row's years are ordered: first those a linked (not
+ * `spatial`, #125) item names, so the cap never trades a linked item's chunk for a spatial one's; then
+ * nearest `near`; then by key. The first `within.chunks` are read. An item joins the page with only its
+ * chunks among those, and keeps its `spatial` mark.
  * An item with a listed chunk but none read is counted: in `inPeriod` when one of its chunks overlaps the
  * years (past the chunk cap: the chunk is not read, so the count follows the chunk, not the event), else in
- * `elsewhere`, other periods. An item with no listed chunk can never be found, so it is not counted, as in
- * `pageOf`.
+ * `elsewhere`, other periods, but only a linked item: a spatial one belongs to the row's years by
+ * definition. An item with no listed chunk can never be found, so it is not counted, as in `pageOf`.
  */
 export function withinPage(items: readonly LookupItem[], index: readonly EventChunkIndex[], within: LookupWithin): { items: LookupItem[]; inPeriod: number; elsewhere: number } {
   const byKey = new Map(index.map((c) => [c.key, c]));
@@ -270,7 +273,12 @@ export function withinPage(items: readonly LookupItem[], index: readonly EventCh
     return c !== undefined && overlaps(c.interval.start, c.interval.end, within);
   };
   const keys = [...new Set(items.flatMap((i) => i.chunks))].filter(overlapping);
-  keys.sort((a, b) => chunkDistance(byKey.get(a)!, within.near) - chunkDistance(byKey.get(b)!, within.near) || (a < b ? -1 : a > b ? 1 : 0));
+  const linked = new Set(items.flatMap((i) => (i.spatial ? [] : i.chunks)));
+  const spatialOnly = (k: string) => (linked.has(k) ? 0 : 1);
+  keys.sort((a, b) =>
+    spatialOnly(a) - spatialOnly(b) ||
+    chunkDistance(byKey.get(a)!, within.near) - chunkDistance(byKey.get(b)!, within.near) ||
+    (a < b ? -1 : a > b ? 1 : 0));
   const read = new Set(keys.slice(0, Math.max(0, within.chunks)));
   const page: LookupItem[] = [];
   let inPeriod = 0;
@@ -278,9 +286,9 @@ export function withinPage(items: readonly LookupItem[], index: readonly EventCh
   for (const item of items) {
     if (!item.chunks.some((k) => byKey.has(k))) continue;
     const chunks = item.chunks.filter((k) => read.has(k));
-    if (chunks.length > 0) page.push({ id: item.id, chunks });
+    if (chunks.length > 0) page.push(item.spatial ? { id: item.id, chunks, spatial: true } : { id: item.id, chunks });
     else if (item.chunks.some(overlapping)) inPeriod++;
-    else elsewhere++;
+    else if (!item.spatial) elsewhere++;
   }
   return { items: page, inPeriod, elsewhere };
 }
@@ -298,14 +306,22 @@ function eventDistance(e: HistoricalEvent, near: number): number {
 
 /**
  * The events found for a polity's row (#58 PR 3): those whose interval overlaps the row's years, at most
- * `within.rows`, nearest `near` first (then by start, then ID). `inPeriod` counts the events inside the
- * years past the cap, each farther from `near` than every row kept; `elsewhere` those outside the years.
+ * `within.rows`. Linked events come first, then those whose IDs are in `spatial` (#125); within each,
+ * nearest `near` first, then by start, then ID. `inPeriod` counts the events inside the years past the
+ * cap; `elsewhere` the linked events outside the years.
  */
-export function nearestInYears(found: readonly HistoricalEvent[], within: LookupWithin): { events: HistoricalEvent[]; inPeriod: number; elsewhere: number } {
+export function nearestInYears(found: readonly HistoricalEvent[], within: LookupWithin, spatial: ReadonlySet<string> = new Set()): { events: HistoricalEvent[]; inPeriod: number; elsewhere: number } {
   const inside = found.filter((e) => overlaps(e.interval.start, e.interval.end ?? Infinity, within));
-  inside.sort((a, b) => eventDistance(a, within.near) - eventDistance(b, within.near) || a.interval.start - b.interval.start || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const kind = (e: HistoricalEvent) => (spatial.has(e.id) ? 1 : 0);
+  inside.sort((a, b) =>
+    kind(a) - kind(b) ||
+    eventDistance(a, within.near) - eventDistance(b, within.near) ||
+    a.interval.start - b.interval.start ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const events = inside.slice(0, Math.max(0, within.rows));
-  return { events, inPeriod: inside.length - events.length, elsewhere: found.length - inside.length };
+  const held = new Set(inside);
+  const outside = found.filter((e) => !held.has(e) && !spatial.has(e.id)).length;
+  return { events, inPeriod: inside.length - events.length, elsewhere: outside };
 }
 
 /** An engine with no events: it checks a query and gives its focus window before any chunk is loaded. */
@@ -330,9 +346,10 @@ function markersOut(result: QueryResult, lang: string): MarkerOut[] {
   });
 }
 
-function lookupOut(event: HistoricalEvent, lang: string): LookupOut {
+function lookupOut(event: HistoricalEvent, lang: string, spatial = false): LookupOut {
   const picked = pickLabel(event.title, lang);
   return {
+    ...(spatial ? { spatial: true as const } : {}),
     id: event.id,
     title: picked?.text ?? null,
     titleLang: picked?.lang ?? null,

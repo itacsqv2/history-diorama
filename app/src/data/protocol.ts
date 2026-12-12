@@ -18,10 +18,15 @@ export interface EventQuery {
   lang: Lang;
 }
 
-/** A related event to look up (#57): its ID and the keys of the chunks that hold it, from a detail's `relatedEvents`. */
+/**
+ * A related event to look up (#57): its ID and the keys of the chunks that hold it, from a detail's
+ * `relatedEvents`. `spatial` marks an entry of a polity's `spatialEvents` (#125): an event inside the
+ * polity's borders in the row's years, which the data does not link to it.
+ */
 export interface LookupItem {
   id: string;
   chunks: readonly string[];
+  spatial?: true;
 }
 
 /**
@@ -39,7 +44,8 @@ export interface LookupWindow {
  * A polity's related events (#58 PR 3, Q3 of 12-12): only the selected row's years `[start, end)`. The
  * worker reads at most `chunks` of the chunks that overlap those years, nearest the year `near` first,
  * keeps the events whose interval overlaps them, and answers the `rows` nearest `near`. The answer counts
- * the rest apart: `more`, in the years but past a cap, and `elsewhere`, in other periods.
+ * the rest apart: `more`, in the years but past a cap, and `elsewhere`, in other periods. Linked items
+ * come before `spatial` ones (#125) for both caps, and `elsewhere` counts linked items only.
  */
 export interface LookupWithin {
   start: number;
@@ -94,6 +100,8 @@ export interface LookupOut {
   personIds: readonly string[];
   /** The event's place, or null (#58 PR 3): a polity's places are those of its events (Q1 of 12-12). */
   placeId: string | null;
+  /** Found from a `spatial` item (#125): inside the polity's borders, not linked to it by the data. */
+  spatial?: true;
 }
 
 /**

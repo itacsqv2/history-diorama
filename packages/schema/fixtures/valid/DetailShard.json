@@ -100,7 +100,21 @@
           }
         }
       ],
-      "relatedEvents": []
+      "relatedEvents": [],
+      "spatialEvents": [
+        {
+          "id": "test:event-point",
+          "chunks": [
+            "1450-1500"
+          ],
+          "years": [
+            {
+              "start": 1463,
+              "end": 1464
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "test:place-dated",

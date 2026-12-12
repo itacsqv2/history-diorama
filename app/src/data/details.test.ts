@@ -135,6 +135,24 @@ describe('the detail loader', () => {
     expect(checkShard(shard([detail, person]), 'd6')).toHaveLength(2);
   });
 
+  it("reads an entity's optional spatialEvents, and fails a shard whose entries the panel cannot read (#125)", () => {
+    const milan = {
+      id: 'wd:Q153529', kind: 'entity', record: { id: 'wd:Q153529', names: { en: 'Duchy of Milan' } }, relationships: [], relatedEvents: [],
+    };
+    const spatial = [{ id: 'wd:Q128910', chunks: ['1050-1500'], years: [{ start: 1490, end: 1500 }] }];
+    expect(checkShard(shard([milan]), '8d')).toEqual([milan]); // without the field, as an older build has it
+    expect(checkShard(shard([{ ...milan, spatialEvents: spatial }]), '8d')[0]).toMatchObject({ spatialEvents: spatial });
+    const bad = [
+      [{ id: 'wd:Q128910', chunks: ['1050-1500'] }], // no years
+      [{ id: 'wd:Q128910', chunks: ['1050-1500'], years: [] }],
+      [{ id: 'wd:Q128910', chunks: ['1050-1500'], years: [{ start: 1490 }] }],
+      [{ id: 'wd:Q128910', chunks: [], years: [{ start: 1490, end: 1500 }] }],
+      [{ chunks: ['1050-1500'], years: [{ start: 1490, end: 1500 }] }],
+      { id: 'wd:Q128910' },
+    ];
+    for (const spatialEvents of bad) expect(() => checkShard(shard([{ ...milan, spatialEvents }]), '8d')).toThrow(DetailFormatError);
+  });
+
   it('accepts a place with its names, point and type (#58 PR 2)', () => {
     expect(checkShard(shard([PLACE_DETAIL]), 'a4')).toHaveLength(1);
   });

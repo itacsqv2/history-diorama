@@ -355,18 +355,41 @@ export const DetailShardFieldsSchema = record('DetailShard', {
       properties: { id, chunks: { type: 'array', items: slug, minItems: 1, uniqueItems: true } },
     },
   },
+  /**
+   * Optional, on entity details only (#125): the events whose point lay inside the polity's shape while
+   * it held it, apart from those in `relatedEvents`. `years` are the merged `[start, end)` ranges of the
+   * match: sorted, disjoint and inside the event's interval, which the build checks.
+   */
+  spatialEvents: {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'object',
+      required: ['id', 'chunks', 'years'],
+      additionalProperties: false,
+      properties: {
+        id,
+        chunks: { type: 'array', items: slug, minItems: 1, uniqueItems: true },
+        years: { type: 'array', items: boundedInterval, minItems: 1 },
+      },
+    },
+  },
 }, ['id', 'kind', 'record', 'relationships', 'relatedEvents']);
 
 /**
  * One detail record in `details/<shardKey>.json` (design 3.5): the full record, its relationships, and
- * each related event with the keys of the chunks that hold it.
+ * each related event with the keys of the chunks that hold it. Only an entity's detail may carry
+ * `spatialEvents` (#125).
  */
 export const DetailShardSchema = {
   ...DetailShardFieldsSchema,
-  allOf: DETAIL_KINDS.map((k) => ({
-    if: { properties: { kind: { const: k } }, required: ['kind'] },
-    then: { properties: { record: inline(DETAIL_RECORD_SCHEMAS[k]) } },
-  })),
+  allOf: [
+    ...DETAIL_KINDS.map((k) => ({
+      if: { properties: { kind: { const: k } }, required: ['kind'] },
+      then: { properties: { record: inline(DETAIL_RECORD_SCHEMAS[k]) } },
+    })),
+    { if: { required: ['spatialEvents'] }, then: { properties: { kind: { const: 'entity' } } } },
+  ],
 } as const;
 
 /** Places archive (decision B4, design 3.5): a point PMTiles archive drawn from this zoom. */

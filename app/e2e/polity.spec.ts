@@ -503,15 +503,20 @@ test('the era swap draws no other aggregate above zoom 5 while one is selected: 
 /**
  * #58 PR 3 (PRD-GEO-05): a polity's related events and the places of those events, on the fixture build.
  *
- * - The Duchy of Milan at 1500: its record lists 3 events (1447, 1494–1495 and 1526–1531), none in its
- *   1497–1501 row, so both lists say so and the events count as "3 more in other periods".
- * - The Principality of Wallachia at 1500: its 1422–1528 row holds 57 of its 129 events, in 2 of its 3
- *   chunks, so the 50-row cap applies: 50 rows, "79 more in other periods", and 44 places, 12 named.
- *   The 4-chunk cap is not reached on the fixture build; `related.test.tsx` proves it.
+ * - The Duchy of Milan at 1500: its record links 3 events (1447, 1494–1495 and 1526–1531), none in its
+ *   1497–1501 row, so they count as "3 in other periods". Since #125 the list holds the events inside
+ *   its borders in those years: the founding of Santa Maria delle Grazie (1401–1501) and The Last Supper
+ *   (1490–1500), with the note that says so, and their one place, Santa Maria delle Grazie.
+ * - The Principality of Wallachia at 1500: its 1422–1528 row holds 57 of its 129 linked events, and 2
+ *   events inside its borders, so the 50-row cap applies to the linked ones first: 50 linked rows, no note,
+ *   "9 more in this period", "72 in other periods", and 44 places, 12 named. The 4-chunk cap is not
+ *   reached on the fixture build; `related.test.tsx` proves it.
  */
 
 const WALLACHIA = { id: 'geo:142d9636d3a42bf5', e: 'wd:Q389004', n: 'Principality of Wallachia', nIt: 'Principato di Valacchia' };
 /** The first row and the first place of Wallachia's 1500 lists: the 1438 founding of Coteana. */
+/** Milan's 1500 rows since #125, both inside its borders: Santa Maria delle Grazie's founding, then The Last Supper. */
+const MILAN_SPATIAL = { smg: 'wd:Q244952#P571', supper: 'wd:Q128910', place: 'wd:Q244952' };
 const COTEANA = { event: 'wd:Q5116973#P571', place: 'wd:Q5116973', name: 'Coteana' };
 
 /** Every /data/ request with the bytes its response carried. */
@@ -557,7 +562,7 @@ async function settleData(page: Page): Promise<void> {
 for (const lang of ['en', 'it'] as const) {
   const c = catalogues[lang];
 
-  test(`related (#58 PR 3): the Duchy of Milan at 1500 loads nothing until a list opens, then has none in its row (${lang})`, async ({ page, context }, info) => {
+  test(`related (#58 PR 3, #125): the Duchy of Milan at 1500 loads nothing until a list opens, then lists The Last Supper by space and time (${lang})`, async ({ page, context }, info) => {
     const errors = pageErrors(page);
     const seen = watchData(context);
     await selectAt1500(page, info, lang, MILAN, ITALY.center);
@@ -574,12 +579,25 @@ for (const lang of ['en', 'it'] as const) {
 
     await events.click();
     await expect(events).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByTestId('polity-events-empty')).toHaveText(fill(c['polity.related.empty'], { years: '1497 – 1501' }));
+    // #125: no linked event lies in the row, but two events lie inside Milan's borders then, The Last Supper among them.
+    const rows = page.getByTestId('polity-event-row');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toHaveAttribute('data-id', MILAN_SPATIAL.smg);
+    await expect(rows.nth(1)).toHaveAttribute('data-id', MILAN_SPATIAL.supper);
+    await expect(rows.nth(1)).toContainText(lang === 'it' ? 'Ultima Cena' : 'The Last Supper');
+    await expect(page.getByTestId('polity-events-empty')).toHaveCount(0);
+    // The note under the heading says these are events inside the borders, not links the data states.
+    const note = page.getByTestId('polity-events-spatial');
+    await expect(note).toHaveText(c['polity.related.spatial']);
+    expect(await note.evaluate((el) => el.nextElementSibling?.tagName)).toBe('UL'); // above the rows
     await expect(page.getByTestId('polity-events-elsewhere')).toHaveText(lang === 'it' ? '3 in altri periodi' : '3 in other periods');
     await expect(page.getByTestId('polity-events-more')).toHaveCount(0); // 0 in this period: not shown
     await places.click();
     await expect(places).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByTestId('polity-places-empty')).toHaveText(c['polity.related.places.empty']);
+    const placeRows = page.getByTestId('polity-place-row');
+    await expect(placeRows).toHaveCount(1);
+    await expect(placeRows.first()).toHaveAttribute('data-id', MILAN_SPATIAL.place);
+    await expect(page.getByTestId('polity-places-empty')).toHaveCount(0);
     // The facts are as before.
     await expect(page.getByTestId('polity-years')).toHaveText('1497 – 1501');
     await settleData(page);
@@ -604,7 +622,9 @@ for (const lang of ['en', 'it'] as const) {
     await expect(rows).toHaveCount(50);
     await expect(rows.first()).toHaveAttribute('data-id', COTEANA.event);
     await expect(rows.first().getByTestId('polity-event-when')).toHaveText('1438');
-    await expect(page.getByTestId('polity-events-more')).toHaveText(lang === 'it' ? '7 altri in questo periodo' : '7 more in this period');
+    // #125: the 2 events inside Wallachia's borders come after its 57 linked ones, so the cap leaves them out.
+    await expect(page.getByTestId('polity-events-spatial')).toHaveCount(0);
+    await expect(page.getByTestId('polity-events-more')).toHaveText(lang === 'it' ? '9 altri in questo periodo' : '9 more in this period');
     await expect(page.getByTestId('polity-events-elsewhere')).toHaveText(lang === 'it' ? '72 in altri periodi' : '72 in other periods');
     await page.getByTestId('polity-places-toggle').click();
     const placeRows = page.getByTestId('polity-place-row');

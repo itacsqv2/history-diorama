@@ -8,6 +8,7 @@ path runs. Synthetic events use `test:` IDs, never invented Wikidata QIDs. Every
 test compares two runs in one process.
 """
 
+import dataclasses
 import gzip
 import json
 import math
@@ -21,7 +22,7 @@ from pipeline import build, canonical, publish
 from pipeline.events import stage
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_fixtures_lock
 from pipeline.polities import era
-from pipeline.publish import budget, chunks, guard, histogram, select, shards
+from pipeline.publish import budget, chunks, guard, histogram, select, shards, spatial
 from pipeline.schema import shard_key, validate_document
 
 ITALIAN_WARS = "wd:Q273348"  # AC-23: P580 1494, P582 1559, so [1494, 1560)
@@ -965,3 +966,162 @@ def test_check_details_fails_on_each_tampered_shard_folder(fixture_details, tmp_
     with pytest.raises(guard.GuardError, match=match) as e:
         guard.check_details(copy)
     assert detail["id"] not in str(e.value)
+
+
+# --- #125: a polity's events by space and time ------------------------------------------------------
+
+MILAN = "wd:Q153529"  # the Duchy of Milan: on the full build no event lists it in entityIds
+SQUARE = shapely.MultiPolygon([shapely.box(0, 0, 10, 10)])
+
+
+def at(e: dict, lon: float, lat: float) -> dict:
+    return {**e, "geometry": {"type": "Point", "coordinates": [lon, lat]}}
+
+
+def square_row(name: str, f: int, t: int, geometry=SQUARE, **kw) -> era.Row:
+    """A Cliopatria row of the 10° square at the origin, unless `geometry` says otherwise."""
+    return dataclasses.replace(polity_row(name, f, t, **kw), geometry=geometry)
+
+
+def test_an_event_matches_a_row_when_the_shape_covers_its_point_during_the_rows_years():
+    """The #125 rule: a POLITY row's shape covers the point (the edge counts) and the event's interval meets the
+    row's validity. The years are that intersection; an ongoing event ends with the row; touching or overlapping
+    ranges of several rows merge, a gap stays. RELATION rows, Area events and points outside match nothing."""
+    rows = [square_row("Sq", 1400, 1450, entity="test:sq"), square_row("Sq", 1450, 1480, entity="test:sq"),
+            square_row("Sq", 1490, 1500, entity="test:sq"),
+            square_row("(Alliance of Sq)", 1000, 2000, entity="test:other", relation=True)]
+    events = [
+        at(event(1, 1440, 1495), 5, 5),     # three rows: [1440, 1480) merged, then [1490, 1495)
+        at(event(2, 1470, 1471), 10, 5),    # on the edge
+        at(event(3, 1470, 1471), 20, 5),    # outside the shape
+        at(event(4, 1300, 1400), 5, 5),     # ends where the first row starts: no common year
+        at(event(5, 1495), 5, 5),           # ongoing: ends with the row
+        {**event(6, 1470, 1471), "geometry": {"type": "Area", "areaId": "test:area"}},
+        at(event(7, 1450.5, 1450.75), 0, 0),  # a corner, a fraction of a year
+    ]
+    assert spatial.matches(rows, events) == {"test:sq": {
+        "test:e1": [(1440, 1480), (1490, 1495)],
+        "test:e2": [(1470, 1471)],
+        "test:e5": [(1495, 1500)],
+        "test:e7": [(1450.5, 1450.75)],
+    }}
+
+
+def test_spatial_matches_cover_a_polity_split_at_the_antimeridian():
+    """Rows such as the Russian Empire's lie on both sides of ±180°: an Aleutian point matches the eastern part."""
+    split = shapely.MultiPolygon([shapely.box(160, 50, 180, 70), shapely.box(-180, 50, -160, 70)])
+    rows = [square_row("Empire", 1800, 1900, geometry=split, entity="test:empire")]
+    events = [at(event(1, 1850, 1851), -175.5, 52.0), at(event(2, 1850, 1851), 170, 60), at(event(3, 1850, 1851), 0, 60)]
+    assert spatial.matches(rows, events) == {"test:empire": {"test:e1": [(1850, 1851)], "test:e2": [(1850, 1851)]}}
+
+
+def test_spatial_matches_do_not_depend_on_the_order_of_rows_or_events():
+    rows = [square_row("A", 1400, 1500, entity="test:a"), square_row("B", 1450, 1550, entity="test:b"),
+            square_row("A", 1600, 1700, entity="test:a")]
+    events = [at(event(n, 1300 + 37 * n, 1310 + 41 * n), n % 11, n % 7) for n in range(1, 12)]
+    first = spatial.matches(rows, events)
+    again = spatial.matches(list(reversed(rows)), list(reversed(events)))
+    assert canonical.dumps(first) == canonical.dumps(again) and first
+
+
+def test_an_entity_detail_lists_its_spatial_events_after_its_linked_ones(tmp_path):
+    """#125: `spatialEvents` holds the published events inside the polity's shape in its years, in ID order, with
+    their chunks and `{start, end}` years, and never one `relatedEvents` already lists. An entity without a match
+    has no field, and no other kind of detail has one."""
+    rows = [square_row("Sq", 1400, 1500, entity="test:sq"), square_row("Far", 1400, 1500, entity="test:far")]
+    rows[1] = dataclasses.replace(rows[1], geometry=shapely.MultiPolygon([shapely.box(50, 50, 51, 51)]))
+    linked = {**at(event(1, 1450, 1451), 5, 5), "entityIds": ["test:sq"]}  # linked and inside: listed once
+    events = [linked, at(event(3, 1420, 1600), 5, 5), at(event(2, 1490, 1491), 1, 1), at(event(4, 1450, 1451), 20, 20),
+              at(event(5, -4000, -3990), 5, 5)]  # before -3399: never published
+    out = tmp_path / "out"
+    rep = run_details(write_full_stage(tmp_path / "stage", events), out, rows=rows)
+    d = shard_records(out)
+    held = chunks_holding(out)
+    sq = d["test:sq"]
+    assert sq["relatedEvents"] == [{"id": "test:e1", "chunks": held["test:e1"]}]
+    assert sq["spatialEvents"] == [
+        {"id": "test:e2", "chunks": held["test:e2"], "years": [{"start": 1490, "end": 1491}]},
+        {"id": "test:e3", "chunks": held["test:e3"], "years": [{"start": 1420, "end": 1500}]},
+    ]
+    assert "spatialEvents" not in d["test:far"]
+    assert all("spatialEvents" not in x for x in d.values() if x["kind"] != "entity")
+    text = (out / shards.path_of(shard_key("test:sq"))).read_text(encoding="utf-8")
+    assert '"relationships":[],"spatialEvents":[{"chunks":' in text  # canonical key order, after relationships
+    assert rep["spatial"] == {"entities": 1, "entries": 2, "ranges": 2,
+                              "bytes": len(f',"spatialEvents":{canonical.dumps(sq["spatialEvents"])}')}
+
+
+def test_milan_at_1500_lists_the_last_supper_by_space_and_time(fixture_details):
+    """The #125 check case on the fixture build: none of the 3 events that list the Duchy of Milan lies in its
+    1497-1501 row, but The Last Supper, [1490, 1500) at Santa Maria delle Grazie, lies inside its shape then."""
+    out, rep = fixture_details
+    milan = shard_records(out)[MILAN]
+    assert len(milan["relatedEvents"]) == 3 and LAST_SUPPER not in {r["id"] for r in milan["relatedEvents"]}
+    supper = next(s for s in milan["spatialEvents"] if s["id"] == LAST_SUPPER)
+    assert supper["chunks"] == chunks_holding(out)[LAST_SUPPER]
+    assert any(y["start"] < 1502 and y["end"] > 1497 for y in supper["years"])
+    assert rep["spatial"]["entities"] > 0 and rep["spatial"]["bytes"] > 0
+
+
+def test_the_events_cap_counts_spatial_events(tmp_path):
+    """#125 adds bytes to details/**, which the events cap counts: a cap that the spatial field alone breaks
+    makes the publish step trim or drop until the output, field included, fits."""
+    rows = [square_row("Sq", 1400, 1600, entity="test:sq")]
+    events = [at(event(n, 1400 + n, 1401 + n, score=n / 100), 5, 5) for n in range(1, 60)]
+    stage_dir = write_full_stage(tmp_path / "stage", events)
+    without = run_details(stage_dir, tmp_path / "plain")
+    full = run_details(stage_dir, tmp_path / "full", rows=rows)
+    assert full["eventsBytes"] - without["eventsBytes"] >= full["spatial"]["bytes"] > 0
+    cap = full["eventsBytes"] - 1
+    capped = run_details(stage_dir, tmp_path / "capped", rows=rows, events_cap=cap)
+    assert capped["eventsBytes"] <= cap and capped["k"] > 0
+    budget.check(tmp_path / "capped", cap)
+
+
+@pytest.mark.parametrize("case, match", [
+    ("repeat", r"spatialEvents repeat an ID$"),
+    ("order", r"spatialEvents are not in ID order"),
+    ("linked", r"spatialEvents repeat an ID of relatedEvents"),
+    ("chunk", r"spatialEvents cite a chunk that events/index.json does not list"),
+    ("unknown", r"spatialEvents name an event no chunk holds"),
+    ("empty", r"is invalid: \d+ errors, the first interval-order"),
+    ("unmerged", r"spatialEvents hold years that are empty, unsorted or not merged"),
+    ("outside", r"spatialEvents hold years outside their event's interval"),
+    ("kind", r"is invalid: \d+ errors, the first schema"),
+])
+def test_check_details_fails_on_each_bad_spatial_events_field(tmp_path, case, match):
+    """#125: every spatialEvents failure path of check_details, on a tampered copy of a good output. Messages
+    give counts and file names, never IDs."""
+    rows = [square_row("Sq", 1400, 1600, entity="test:sq")]
+    events = [at(event(1, 1450, 1460), 5, 5), at(event(2, 1470, 1480), 5, 5), {**at(event(3, 1500, 1510), 5, 5), "entityIds": ["test:sq"]}]
+    out = tmp_path / "out"
+    run_details(write_full_stage(tmp_path / "stage", events), out, rows=rows)
+    path = out / shards.path_of(shard_key("test:sq"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    detail = next(x for x in doc["records"] if x["id"] == "test:sq")
+    entries = detail["spatialEvents"]
+    if case == "repeat":
+        entries.append(entries[0])
+    elif case == "order":
+        entries.reverse()
+    elif case == "linked":
+        entries.append({**entries[0], "id": "test:e3"})
+    elif case == "chunk":
+        entries[0]["chunks"] = ["no-such-chunk"]
+    elif case == "unknown":
+        entries.append({**entries[1], "id": "test:e9"})
+    elif case == "empty":
+        entries[0]["years"] = [{"start": 1455, "end": 1455}]
+    elif case == "unmerged":
+        entries[0]["years"] = [{"start": 1450, "end": 1455}, {"start": 1455, "end": 1460}]
+    elif case == "outside":
+        entries[0]["years"] = [{"start": 1449, "end": 1460}]
+    else:  # an event's detail with the field
+        canonical.write(path, doc)
+        path = out / shards.path_of(shard_key("test:e1"))
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        next(x for x in doc["records"] if x["id"] == "test:e1")["spatialEvents"] = entries
+    canonical.write(path, doc)
+    with pytest.raises(guard.GuardError, match=match) as e:
+        guard.check_details(out)
+    assert "test:" not in str(e.value)

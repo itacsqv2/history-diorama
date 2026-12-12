@@ -30,7 +30,7 @@ from pathlib import Path
 
 from pipeline.events.records import id_key
 
-from . import budget, chunks, entities, guard, places as place_tiles, report, select, shards
+from . import budget, chunks, entities, guard, places as place_tiles, report, select, shards, spatial
 
 
 def read_records(path: Path) -> list[dict]:
@@ -65,7 +65,8 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     protected = select.protected_ids(kept, manifest)
     floor = protected - select.protected_ids(kept)  # floor items that are not AC items
     enc = chunks.Encoded(kept)
-    details = shards.Details(kept, places, people, ents.records, read_records(stage / "relationships.json"))
+    matches = spatial.matches(list(rows), kept)  # once: each detail build keeps its published events (#125)
+    details = shards.Details(kept, places, people, ents.records, read_records(stage / "relationships.json"), matches)
 
     def publishable(dropped: set[str], trim: bool) -> tuple[chunks.Chunks, dict[str, bytes]]:
         result = chunks.build([e for e in kept if e["id"] not in dropped], protected, enc)
@@ -110,6 +111,7 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
         "mixedEntities": ents.mixed,
         "relationOnlyEntities": len(ents.relation_only),
         "relationOnlyEvents": relation_only_events,
+        "spatial": shards.spatial_counts(files),
         "placeTiles": place_report,
     })
     return rep
