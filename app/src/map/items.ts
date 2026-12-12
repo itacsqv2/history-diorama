@@ -2,11 +2,11 @@
  * Selecting an event or a place on the map (#57 PR 3, #58 PR 2, design 2 "Selecting", 3.6).
  *
  * - A click, a tap or Enter finds the nearest place square within its half-size plus 4 px, or 12 px for
- *   a finger, and the nearest event dot within its radius plus 4 px, or 12 px for a finger, leaving out
- *   the dots of that square's own events. Such a dot wins; else the square (Q1: a place wins over its
- *   own events, which its history lists); else the polity test runs (`selection.ts`), exactly as before.
- *   So an event drawn on another event's place stays clickable as its own dot (#58 M1), and where no
- *   square is in reach the result is the #57 one.
+ *   a finger, and the dot #105 picks within its radius plus 4 px, or 12 px for a finger. That dot wins,
+ *   unless it is the square's own event: then the place wins (Q1: its history lists it). With no dot in
+ *   reach the square wins; else the polity test runs (`selection.ts`), exactly as before. So an event
+ *   drawn on another place stays clickable as its own dot (#58 M1, D1), and where no square is in reach
+ *   the result is the #57 one.
  * - A ring marks the selected event or place at the point of its detail record, not of its marker, so it
  *   shows even where the map has not drawn the marker, at any date. A place's ring is wider, around its
  *   square. An event placed by an `Area` gets no ring. The ring has its own source and layer;
@@ -100,10 +100,12 @@ export type MapHit = { kind: 'place'; square: SquareHit } | { kind: 'event'; dot
 const NO_SQUARES = (): readonly SquareHit[] => [];
 
 /**
- * What a click, a tap or Enter at `point` selects. The nearest square in reach takes over the dots of its
- * own events (`placeId`), and only those. Of the other dots, the nearest in reach wins; else the square;
- * else whatever the polity test finds. `squaresIn` and `dotsIn` list the squares and dots drawn in a box
- * of canvas pixels. With no square in reach the answer is the dot-then-polity one of #57.
+ * What a click, a tap or Enter at `point` selects. The dot #105 would pick (`nearestDot` over every dot in
+ * reach) wins, unless it is one of the nearest square's own events (`placeId`): then the place wins. An
+ * exact distance tie between an own dot and a foreign one goes to the foreign dot, so an event drawn on a
+ * place's own point stays clickable. With no dot in reach the square wins; with neither, whatever the
+ * polity test finds. `squaresIn` and `dotsIn` list the squares and dots drawn in a box of canvas pixels.
+ * With no square in reach the answer is the dot-then-polity one of #57.
  */
 export function hitAt(
   point: readonly [number, number],
@@ -116,9 +118,12 @@ export function hitAt(
   const square = nearestSquare(point, squaresIn([[x - side, y - side], [x + side, y + side]]), side);
   const reach = dotReach(touch);
   const dots = dotsIn([[x - reach, y - reach], [x + reach, y + reach]]);
-  const dot = nearestDot(point, square ? dots.filter((d) => d.placeId !== square.id) : dots, reach);
-  if (dot) return { kind: 'event', dot };
-  return square ? { kind: 'place', square } : { kind: 'polity' };
+  const dot = nearestDot(point, dots, reach);
+  if (!dot) return square ? { kind: 'place', square } : { kind: 'polity' };
+  if (!square || dot.placeId !== square.id) return { kind: 'event', dot };
+  const foreign = nearestDot(point, dots.filter((d) => d.placeId !== square.id), reach);
+  const at = (d: DotHit) => Math.hypot(d.x - x, d.y - y);
+  return foreign && at(foreign) === at(dot) ? { kind: 'event', dot: foreign } : { kind: 'place', square };
 }
 
 // --- The ring -------------------------------------------------------------------------------------------

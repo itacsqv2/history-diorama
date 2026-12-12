@@ -201,10 +201,25 @@ describe('the hit order: a square over its own dots, then dots, then polity (#58
     expect(hitAt([100, 117], true, dots([PERU_DOT]).dotsIn, lima.squaresIn)).toEqual({ kind: 'place', square: LIMA });
   });
 
-  it('takes the own dots of the nearest square only: a foreign dot in reach beats it, its own dot does not', () => {
-    const both = dots([SUPPER_DOT, { ...PERU_DOT, x: 106, y: 100 }]);
-    expect(hitAt([100, 100], false, both.dotsIn, squares([SQUARE]).squaresIn)).toMatchObject({ kind: 'event', dot: { id: 'wd:Q211435' } });
+  it('lets the dot #105 picks win unless it is the square\'s own event (D1)', () => {
+    // The foreign dot is nearer than the own one: it wins, as in #105.
+    const near = dots([{ ...SUPPER_DOT, x: 106, y: 100 }, { ...PERU_DOT, x: 101, y: 100 }]);
+    expect(hitAt([100, 100], false, near.dotsIn, squares([SQUARE]).squaresIn)).toMatchObject({ kind: 'event', dot: { id: 'wd:Q211435' } });
+    // Own dot alone: the place.
     expect(hitAt([100, 100], false, dots([SUPPER_DOT]).dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE });
+  });
+
+  it('gives the place when its own dot is under the pointer and a foreign dot 6 px away (D1)', () => {
+    const both = dots([SUPPER_DOT, { ...PERU_DOT, x: 106, y: 100 }]);
+    expect(hitAt([100, 100], false, both.dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE });
+    expect(hitAt([100, 100], true, both.dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE });
+  });
+
+  it("breaks an exact tie towards the foreign dot: at Lima's point, Peru beats Lima's own dot (D1)", () => {
+    const limaOwn = { id: 'wd:Q2868#P571', x: 100, y: 100, rank: 0, placeId: LIMA.id };
+    const tie = dots([limaOwn, { ...PERU_DOT, rank: 5 }]);
+    expect(hitAt([100, 100], false, tie.dotsIn, squares([LIMA]).squaresIn)).toMatchObject({ kind: 'event', dot: { id: 'wd:Q211435' } });
+    expect(hitAt([100, 100], true, tie.dotsIn, squares([LIMA]).squaresIn)).toMatchObject({ kind: 'event', dot: { id: 'wd:Q211435' } });
   });
 
   it('with no square in reach, answers exactly as before: the dot test, then the polity (condition d)', () => {
