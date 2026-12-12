@@ -48,6 +48,7 @@
   "credits.change.clipped_to_eras": "Intervalli di date divisi ai confini tra le ere della mappa.",
   "credits.change.tiled": "Forme tagliate in tessere vettoriali: ritagliate ai bordi delle tessere e allineate alla loro griglia.",
   "credits.change.simplified": "Forme semplificate al massimo di mezzo pixel sotto lo zoom 7.",
+  "credits.change.titles_recased": "Nomi dei luoghi nei titoli degli eventi riscritti da tutto maiuscolo in maiuscole e minuscole, con gli spazi ripetuti ridotti a uno. Nessuna lettera aggiunta, tolta o cambiata.",
   "credits.change.fixture_cut": "Dati di prova ricavati dalla fonte, usati solo dai test automatici.",
   "credits.citation": "Come citare",
   "credits.loading": "Caricamento dei crediti dei dati…",

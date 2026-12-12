@@ -49,6 +49,7 @@
           "clipped_to_eras",
           "tiled",
           "simplified",
+          "titles_recased",
           "fixture_cut"
         ]
       },

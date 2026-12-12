@@ -48,6 +48,7 @@
   "credits.change.clipped_to_eras": "Date ranges split at the boundaries of the map's eras.",
   "credits.change.tiled": "Shapes cut into vector tiles: clipped at the tile edges and snapped to the tile grid.",
   "credits.change.simplified": "Shapes simplified by at most half a pixel below zoom 7.",
+  "credits.change.titles_recased": "Place names in event titles turned from capitals into upper and lower case, with repeated spaces reduced to one. No letter was added, removed or changed.",
   "credits.change.fixture_cut": "Test data cut from the source, used only by automated tests.",
   "credits.citation": "Cite as",
   "credits.loading": "Loading the data credits…",
