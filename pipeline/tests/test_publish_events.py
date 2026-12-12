@@ -19,7 +19,7 @@ import pytest
 import shapely
 
 from pipeline import build, canonical, publish
-from pipeline.events import stage
+from pipeline.events import report as report_of_stage, stage
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_fixtures_lock
 from pipeline.polities import era
 from pipeline.publish import budget, chunks, guard, histogram, select, shards, spatial
@@ -222,6 +222,34 @@ def test_a_build_over_the_total_cap_fails_and_keeps_the_previous_output(tmp_path
     with pytest.raises(budget.BudgetError, match="the 1,000 B cap leaves no room for events"):
         build.build(read_fixtures_lock(), FIXTURES, out, tmp_path / "stage")
     assert_previous_output(tmp_path, out)
+
+
+def test_the_region_century_table_counts_the_shipped_events_not_the_staged_ones(fixture_stage, fixture_events,
+                                                                                tmp_path):
+    """Design 3.10, #146: the Italian-title share per region and century is that of the events in
+    `events/*.json`. The cap drops events here, so the staged and shipped sets differ."""
+    rep = run_publish(fixture_stage[0], tmp_path, events_cap=1_000_000)
+    shipped = {r["id"]: r for records in published(tmp_path).values() for r in records}
+    staged = report_of_stage.by_region_century(fixture_events)
+    assert rep["dropped"] > 0 and len(shipped) < len(fixture_events)
+    assert rep["byRegionCentury"] == report_of_stage.by_region_century(sorted(shipped.values(),
+                                                                              key=lambda e: e["id"]))
+    assert sum(g["events"] for g in rep["byRegionCentury"]) == len(shipped) == rep["kept"]
+    # The cap changes the Italian share of at least one group, so a staged count would be wrong.
+    staged_share = {(g["region"], g["century"]): g["italianShare"] for g in staged}
+    assert any(g["italianShare"] != staged_share[g["region"], g["century"]] for g in rep["byRegionCentury"])
+    lines = publish.report.summary_lines(rep)
+    assert lines.count("  score per region and century (events; min q1 median q3 max; Italian titles):") == 1
+    assert sum(line.startswith("    ") for line in lines) == len(rep["byRegionCentury"])
+
+
+def test_an_event_before_minus_3399_is_not_in_the_region_century_table(tmp_path):
+    """#146: an Italian-titled event that is staged but not shipped does not raise the share."""
+    events = [event(1, -3500, -3499, title={"it": "a", "en": "a"}), event(2, 1500, 1501, title={"it": "b", "en": "b"}),
+              event(3, 1510, 1511), event(4, 1520, 1521)]
+    rep = run_publish(write_stage(tmp_path / "stage", events), tmp_path / "out")
+    assert [(g["region"], g["century"], g["events"], g["withIt"], g["italianShare"]) for g in rep["byRegionCentury"]] \
+        == [("europe", 1500, 3, 1, 0.3333)]
 
 
 # --- Done when: events before -3399, labels -------------------------------------------------------
