@@ -274,6 +274,70 @@ test('an aggregate is labelled as a grouping of polities, not an administration 
   await shot(page, info, 'polity-aggregate-hre-zoom6-en');
 });
 
+test('a RELATION outline is no click target: with Joseon selected, a click on "(Joseon nominally subject to Ming Dynasty)" stays on Joseon (#108)', async ({ page }, info) => {
+  const JOSEON = 'wd:Q28179';
+  const RELATION_RK = '(Joseon nominally subject to Ming Dynasty)|1395|1401';
+  await page.goto('/#lang=en&t=1398');
+  await mapIdle(page);
+  // Korea in the upper half of the map, which the phone's bottom sheet leaves uncovered.
+  await jump(page, [127.5, 33], 4);
+  await politiesAt(page, 1398);
+  const doc = (await (await page.request.get('/data/polities/era_1000_1500.labels.json')).json()) as {
+    features: { properties: { e: string; n: string; f: number; t: number }; geometry: { coordinates: [number, number] } }[];
+  };
+  const joseon = doc.features.find((x) => x.properties.e === JOSEON && x.properties.n === 'Joseon' && x.properties.f <= 1398 && x.properties.t > 1398);
+  if (!joseon) throw new Error('no Joseon label point in 1398');
+  await page.evaluate(() => {
+    const region = document.querySelector('[data-testid="polity-announcer"]')!;
+    const said: string[] = [];
+    (window as unknown as { __said: string[] }).__said = said;
+    new MutationObserver(() => said.push(region.textContent ?? '')).observe(region, { childList: true, subtree: true, characterData: true });
+  });
+  const said = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter((x) => x !== ''));
+  await pick(page, info, joseon.geometry.coordinates);
+  await expect(page.getByTestId('polity-name')).toHaveText('Joseon');
+  await mapIdle(page); // the panel opened and the map may have resized
+
+  const row = cliopatriaRows().find((r) => r.rk === RELATION_RK);
+  if (!row) throw new Error(`no fixture row ${RELATION_RK}`);
+  const [agg, fillLayer] = [await shownLayer(page, 'polity-agg'), await shownLayer(page, 'polity-fill')];
+  // A vertex of the relation's outline on the uncovered map, with Joseon's fill under it and the relation
+  // drawn within the app's reach (AGG_HIT_PX: 4 px, 12 px by touch). No other aggregate is in reach, so on
+  // main, where the relation carried Joseon's QID, this click opened the relation (pickPolity's second click).
+  const vertex = await page.evaluate(
+    ([vertices, ids, rk, e, reach]) => {
+      const map = window.__map as unknown as MapHandle;
+      const c = map.getCanvas();
+      const r = c.getBoundingClientRect();
+      const [aggId, fillId] = ids as [string, string];
+      const d = reach as number;
+      for (const v of vertices as [number, number][]) {
+        const p = map.project(v);
+        if (p.x < 40 || p.y < 80 || p.x > c.clientWidth - 40 || p.y > c.clientHeight - 40) continue;
+        if (document.elementFromPoint(r.left + p.x, r.top + p.y) !== c) continue;
+        if (map.queryRenderedFeatures([p.x, p.y], { layers: [fillId] })[0]?.properties.e !== e) continue;
+        const near = map.queryRenderedFeatures([[p.x - d, p.y - d], [p.x + d, p.y + d]], { layers: [aggId] });
+        if (near.some((f) => f.properties.rk === rk) && near.every((f) => f.properties.rk === rk || f.properties.e === undefined)) return v;
+      }
+      return null;
+    },
+    [row.polygons.flatMap((p) => p[0]), [agg, fillLayer], RELATION_RK, JOSEON, info.project.name === 'mobile' ? 12 : 4] as const,
+  );
+  if (!vertex) throw new Error('no vertex of the relation outline over Joseon on the uncovered map');
+  // Two taps on one spot within MapLibre's double-tap window (500 ms) zoom in instead of selecting twice.
+  await page.waitForTimeout(700);
+  await pick(page, info, vertex);
+  // The click selects what is under the outline, Joseon, again: a second announcement, of Joseon.
+  const words = fill(en['polity.announce.selected'], { name: 'Joseon' });
+  await expect.poll(said).toHaveLength(2);
+  expect(await said()).toEqual([words, words]);
+  await expect(page.getByTestId('polity-name')).toHaveText('Joseon');
+  await expect(page.getByTestId('polity-aggregate')).toHaveCount(0);
+  await shot(page, info, 'polity-relation-joseon-1398-en');
+  // The relation carried Joseon's QID and had label points of its own; it has neither now.
+  expect(doc.features.filter((x) => x.properties.n.startsWith('(Joseon nominally subject'))).toEqual([]);
+});
+
 test('the outline survives an archive that the crossing removes and adds again (review on #13)', async ({ page }, info) => {
   await page.goto('/#lang=en');
   await mapIdle(page);
