@@ -6,7 +6,7 @@ import { standin } from '../../data/standins';
 import type { Lang } from '../../state/lang';
 import { PolityContext, type PolityStore } from '../polity/store';
 import { catalogues, markup } from '../testing';
-import { EventDetails, WhereText, NameItems, RelatedItems, SourceLine } from './EventDetails';
+import { backRow, EventDetails, WhereText, NameItems, RelatedItems, SourceLine } from './EventDetails';
 import { EMPTY_ITEM, ItemContext, type ItemState, type ItemStore } from './store';
 
 /**
@@ -107,6 +107,25 @@ describe('the event panel', () => {
     expect(html).toMatch(new RegExp(`</h2><button type="button" class="polity-clear" data-testid="event-back">${catalogues.it['event.back']}</button><h3`));
     expect(render('en', selected(SMG))).not.toContain('data-testid="event-back"');
     expect(render('en', { ...selected({ id: 'wd:Q244952', names: SMG.title }, 'place'), back })).not.toContain('data-testid="event-back"');
+  });
+
+  it('offers Back to the polity on an event or a place its related list opened (#58 PR 3)', () => {
+    const milan = { e: 'wd:Q153529', agg: false, rowId: 'geo:11e481d4b5e5f4ae', name: { n: 'Duchy of Milan', nIt: 'Ducato di Milano' }, detail: null };
+    const back = { polity: milan, list: 'events' as const, row: 'wd:Q128910' };
+    for (const lang of ['en', 'it'] as const) {
+      const label = catalogues[lang]['event.back.polity'].replace("'", '&#x27;'); // React escapes the apostrophe
+      expect(render(lang, { ...selected(SMG), back })).toMatch(new RegExp(`</h2><button type="button" class="polity-clear" data-testid="event-back">${label}</button><h3`));
+      expect(render(lang, { ...selected({ id: 'wd:Q244952', names: SMG.title }, 'place'), back: { ...back, list: 'places', row: 'wd:Q244952' } })).toContain(`data-testid="event-back">${label}</button>`);
+    }
+  });
+
+  it('Back to a polity focuses the row while the date is in the saved row, else none (#58 PR 3)', () => {
+    const polity = { detail: { years: { start: 1422, last: 1528 } } };
+    expect(backRow({ polity, row: 'wd:Q5116973#P571' }, 1500)).toBe('wd:Q5116973#P571');
+    expect(backRow({ polity, row: 'wd:Q5116973#P571' }, 1528.9)).toBe('wd:Q5116973#P571');
+    expect(backRow({ polity, row: 'wd:Q5116973#P571' }, 1530)).toBeNull();
+    expect(backRow({ polity, row: 'wd:Q5116973#P571' }, 1380)).toBeNull();
+    expect(backRow({ polity: { detail: null }, row: 'wd:Q5116973#P571' }, 1500)).toBeNull();
   });
 
   it('makes "Where" a button that opens the place once it is named; the point until then (#58)', () => {

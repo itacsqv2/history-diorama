@@ -2,6 +2,7 @@ import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, u
 import type { DetailShard } from '@diorama/schema';
 import type { Restored } from '../../data/restore';
 import type { LangMap } from '../SourceText';
+import type { Reopen, Selected } from '../polity/store';
 
 /**
  * The selected event or place (#57, design 2 "Selecting", 3.8). The shell holds it next to the polity
@@ -29,13 +30,11 @@ export type ItemAnnouncement =
   | { kind: 'unresolved'; id: string };
 
 /**
- * Where Back returns (#58, Q7): the place whose history row opened the event, and that row's event ID.
- * One level only, and never in the URL.
+ * Where Back returns (#58, Q7), one level only and never in the URL: the place whose history row opened
+ * the event, with that row's event ID; or the polity whose related list opened the event or place
+ * (PR 3), with the row as it was selected, the list and the row's ID.
  */
-export interface BackTo {
-  place: string;
-  row: string;
-}
+export type BackTo = { place: string; row: string } | { polity: Selected; list: Reopen['list']; row: string };
 
 /** What a load carries besides its ID (#58): the Back it gives the event, or the history row to focus. */
 export interface LoadExtra {

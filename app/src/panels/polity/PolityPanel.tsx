@@ -115,7 +115,42 @@ function Facts({ detail }: { detail: PolityDetail }) {
 }
 
 /** The related events and places (#58 PR 3): a lazy chunk, so its code stays out of the initial JS. */
-const RelatedLists = lazy(() => import('./related').then((m) => ({ default: m.RelatedLists })));
+const lazyRelated = () => lazy(() => import('./related').then((m) => ({ default: m.RelatedLists })));
+
+/**
+ * The related lists' slot. A failed chunk import shows "could not be loaded" with Retry, which imports
+ * afresh (React caches a rejected `lazy`) and puts focus on the polity's name, since the button goes.
+ */
+function RelatedSlot({ e, years }: { e: string; years: PolityDetail['years'] }) {
+  const { t } = useI18n();
+  const [attempt, setAttempt] = useState(0);
+  const [slot, setSlot] = useState(() => ({ attempt, Lists: lazyRelated() }));
+  if (slot.attempt !== attempt) setSlot({ attempt, Lists: lazyRelated() });
+  const { Lists } = slot;
+  const fallback = (
+    <div className="event-related">
+      <p data-testid="polity-related-failed">{t('polity.related.failed')}</p>
+      <button
+        type="button"
+        className="polity-clear"
+        data-testid="polity-related-retry"
+        onClick={(ev) => {
+          ev.currentTarget.closest('section')?.querySelector<HTMLElement>('h3')?.focus();
+          setAttempt((n) => n + 1);
+        }}
+      >
+        {t('polity.related.retry')}
+      </button>
+    </div>
+  );
+  return (
+    <EventBoundary resetKey={`${e}:${attempt}`} onError={() => {}} fallback={fallback}>
+      <Suspense fallback={null}>
+        <Lists key={e} e={e} years={years} />
+      </Suspense>
+    </EventBoundary>
+  );
+}
 
 /**
  * The detail at the top of the panel. A keyboard selection moves focus to the name; Escape inside it
@@ -175,13 +210,7 @@ export function PolityDetails() {
             </p>
           )}
           {selected.detail ? <Facts detail={selected.detail} /> : <p data-testid="polity-pending">{t('polity.pending')}</p>}
-          {selected.detail && (
-            <EventBoundary resetKey={selected.e} onError={() => {}} fallback={<p data-testid="polity-related-failed">{t('polity.related.failed')}</p>}>
-              <Suspense fallback={null}>
-                <RelatedLists key={selected.e} e={selected.e} years={selected.detail.years} />
-              </Suspense>
-            </EventBoundary>
-          )}
+          {selected.detail && <RelatedSlot key={selected.e} e={selected.e} years={selected.detail.years} />}
           <button type="button" className="polity-clear" onClick={clearAndReturn} data-testid="polity-clear">
             {t('polity.clear')}
           </button>

@@ -60,6 +60,17 @@ export interface PendingSelection {
   agg: boolean;
 }
 
+/**
+ * A related list to open again when Back returns to the polity (#58 PR 3, Q7): the list, and the row
+ * whose event or place was opened from it, to focus once it shows. The row is null when the date has
+ * left the polity's saved row: the map then moves the selection to another row, whose list may not hold
+ * it, so focus stays on the polity's name.
+ */
+export interface Reopen {
+  list: 'events' | 'places';
+  row: string | null;
+}
+
 export interface PolityState {
   selected: Selected | null;
   /** Set when the date left the selected polity's years and the selection was cleared. */
@@ -72,12 +83,14 @@ export interface PolityState {
   announce: Announcement | null;
   /** Increases when a keyboard selection asks the panel to take focus. */
   focusRequest: number;
+  /** Set when Back selected this polity again: the related list to open and the row to focus (#58). */
+  reopen: Reopen | null;
 }
 
 export type Via = 'pointer' | 'keyboard';
 
 type Action =
-  | { type: 'select'; selected: Selected; via: Via }
+  | { type: 'select'; selected: Selected; via: Via; reopen?: Reopen }
   /** `lang` is the reader's language: only a change of the name shown in it is announced. */
   | { type: 'update'; selected: Selected; lang: Lang }
   | { type: 'clear' }
@@ -87,7 +100,7 @@ type Action =
   | { type: 'drop'; gone: { name: PolityName; year: number } | null }
   | { type: 'link'; pending: PendingSelection };
 
-export const EMPTY: PolityState = { selected: null, gone: null, pending: null, unresolved: null, announce: null, focusRequest: 0 };
+export const EMPTY: PolityState = { selected: null, gone: null, pending: null, unresolved: null, announce: null, focusRequest: 0, reopen: null };
 
 export function reduce(state: PolityState, action: Action): PolityState {
   switch (action.type) {
@@ -99,6 +112,7 @@ export function reduce(state: PolityState, action: Action): PolityState {
         unresolved: null,
         announce: { kind: 'selected', name: action.selected.name },
         focusRequest: action.via === 'keyboard' ? state.focusRequest + 1 : state.focusRequest,
+        reopen: action.reopen ?? null,
       };
     case 'update': {
       const s = state.selected;
@@ -113,10 +127,10 @@ export function reduce(state: PolityState, action: Action): PolityState {
     }
     case 'clear':
       if (!state.selected && !state.gone && !state.pending && !state.unresolved) return state;
-      return { ...state, selected: null, gone: null, pending: null, unresolved: null, announce: state.selected ? { kind: 'cleared' } : state.announce };
+      return { ...state, selected: null, gone: null, pending: null, unresolved: null, announce: state.selected ? { kind: 'cleared' } : state.announce, reopen: null };
     case 'replace':
       if (!state.selected && !state.gone && !state.pending && !state.unresolved) return state;
-      return { ...state, selected: null, gone: null, pending: null, unresolved: null };
+      return { ...state, selected: null, gone: null, pending: null, unresolved: null, reopen: null };
     case 'gone': {
       const s = state.selected;
       if (!s) return state;
@@ -143,7 +157,8 @@ export function reduce(state: PolityState, action: Action): PolityState {
 
 export interface PolityStore {
   state: PolityState;
-  select(selected: Selected, via: Via): void;
+  /** `reopen`, from Back (#58), opens that related list again and focuses its row once it shows. */
+  select(selected: Selected, via: Via, reopen?: Reopen): void;
   update(selected: Selected): void;
   clear(): void;
   /** An event or place is selected instead (#57): clear quietly, since that selection is announced. */
@@ -186,8 +201,8 @@ export function usePolityState(onSelect: () => void, pending: PendingSelection |
     opened.current = onSelect;
     langNow.current = lang;
   });
-  const select = useCallback((selected: Selected, via: Via) => {
-    dispatch({ type: 'select', selected, via });
+  const select = useCallback((selected: Selected, via: Via, reopen?: Reopen) => {
+    dispatch({ type: 'select', selected, via, reopen });
     opened.current();
   }, []);
   const update = useCallback((selected: Selected) => dispatch({ type: 'update', selected, lang: langNow.current }), []);

@@ -506,7 +506,8 @@ for (const lang of ['en', 'it'] as const) {
     await events.click();
     await expect(events).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('polity-events-empty')).toHaveText(fill(c['polity.related.empty'], { years: '1497 – 1501' }));
-    await expect(page.getByTestId('polity-events-more')).toHaveText(lang === 'it' ? 'altri 3 in altri periodi' : '3 more in other periods');
+    await expect(page.getByTestId('polity-events-elsewhere')).toHaveText(lang === 'it' ? '3 in altri periodi' : '3 in other periods');
+    await expect(page.getByTestId('polity-events-more')).toHaveCount(0); // 0 in this period: not shown
     await places.click();
     await expect(places).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('polity-places-empty')).toHaveText(c['polity.related.places.empty']);
@@ -534,7 +535,8 @@ for (const lang of ['en', 'it'] as const) {
     await expect(rows).toHaveCount(50);
     await expect(rows.first()).toHaveAttribute('data-id', COTEANA.event);
     await expect(rows.first().getByTestId('polity-event-when')).toHaveText('1438');
-    await expect(page.getByTestId('polity-events-more')).toHaveText(lang === 'it' ? 'altri 79 in altri periodi' : '79 more in other periods');
+    await expect(page.getByTestId('polity-events-more')).toHaveText(lang === 'it' ? '7 altri in questo periodo' : '7 more in this period');
+    await expect(page.getByTestId('polity-events-elsewhere')).toHaveText(lang === 'it' ? '72 in altri periodi' : '72 in other periods');
     await page.getByTestId('polity-places-toggle').click();
     const placeRows = page.getByTestId('polity-place-row');
     await expect(placeRows).toHaveCount(12);
@@ -559,25 +561,41 @@ for (const lang of ['en', 'it'] as const) {
     expect(new Set(chunks.map((d) => d.path)).size).toBeLessThanOrEqual(4);
 
     // An event row selects its event, with focus on its title, and no redirect map is read.
-    await rows.first().click();
-    await expect(page.getByTestId('event-title')).toHaveText(COTEANA.name);
+    const eventRow = rows.nth(3);
+    const eventId = (await eventRow.getAttribute('data-id'))!;
+    await eventRow.click();
     await expect(page.getByTestId('event-title')).toBeFocused();
     await expect(page.getByTestId('event').getByRole('heading', { level: 2 })).toHaveText(c['event.heading']);
     await expect(page.getByTestId('polity')).toHaveCount(0);
-    await expect.poll(() => selValue(page)).toBe(COTEANA.event);
+    await expect.poll(() => selValue(page)).toBe(eventId);
     await shot(page, info, `polity-related-event-opened-${lang}`);
 
-    // A place row selects its place.
-    await selectAt1500(page, info, lang, WALLACHIA, center);
+    // Back selects the polity again, opens the events list and focuses the row that opened the event.
+    const back = page.getByTestId('event-back');
+    await expect(back).toHaveText(c['event.back.polity']);
+    await back.click();
+    await expect(page.getByTestId('polity-name')).toHaveText(lang === 'it' ? WALLACHIA.nIt : WALLACHIA.n);
+    await expect(page.getByTestId('polity-events-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('polity-places-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator(`[data-testid="polity-event-row"][data-id="${eventId}"]`)).toBeFocused();
+    await expect(page.getByTestId('event')).toHaveCount(0);
+    await shot(page, info, `polity-related-back-events-${lang}`);
+
+    // A place row selects its place; Back returns to the places list and that row.
     await page.getByTestId('polity-places-toggle').click();
-    await page.getByTestId('polity-place-row').first().click();
+    const placeRow = page.getByTestId('polity-place-row').nth(2);
+    const placeId = (await placeRow.getAttribute('data-id'))!;
+    await placeRow.click();
     await expect(page.getByTestId('event').getByRole('heading', { level: 2 })).toHaveText(c['place.heading']);
-    await expect(page.getByTestId('event-title')).toHaveText(COTEANA.name);
     await expect(page.getByTestId('event-title')).toBeFocused();
-    await expect.poll(() => selValue(page)).toBe(COTEANA.place);
-    expect(seen.some((s) => s.path === '/data/redirects.json')).toBe(false);
+    await expect.poll(() => selValue(page)).toBe(placeId);
     await axePanel(page);
     await shot(page, info, `polity-related-place-opened-${lang}`);
+    await page.getByTestId('event-back').click();
+    await expect(page.getByTestId('polity-places-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator(`[data-testid="polity-place-row"][data-id="${placeId}"]`)).toBeFocused();
+    await expect(page.getByTestId('polity-years')).toHaveText('1422 – 1528');
+    expect(seen.some((s) => s.path === '/data/redirects.json')).toBe(false); // Back reads no redirect map
     expect(errors).toEqual([]);
   });
 }
@@ -612,13 +630,44 @@ test('related (#58 PR 3): the keyboard reaches and opens every list and row; Esc
   await expect(page.getByTestId('polity')).toHaveCount(0);
   await expect(page.locator('.maplibregl-canvas')).toBeFocused();
 
-  // Enter on a row opens its item with focus on the title.
+  // Enter on a row opens its item with focus on the title; Back, reached by Shift+Tab, returns to the row.
   await selectAt1500(page, info, 'en', WALLACHIA, [24.39, 44.63]);
   await places.click();
   await page.getByTestId('polity-place-row').first().focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('event-title')).toHaveText(COTEANA.name);
   await expect(page.getByTestId('event-title')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByTestId('event-back')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`[data-testid="polity-place-row"][data-id="${COTEANA.place}"]`)).toBeFocused();
+});
+
+test('related (#58 PR 3): Back after the date moved follows the polity to its row then, or says it has none', async ({ page }, info) => {
+  const errors = pageErrors(page);
+  await selectAt1500(page, info, 'en', WALLACHIA, [24.39, 44.63]);
+  await page.getByTestId('polity-events-toggle').click();
+  await page.getByTestId('polity-event-row').first().click();
+  await expect(page.getByTestId('event-title')).toHaveText(COTEANA.name);
+  // 1530: Wallachia's row is now 1529–1539. Back selects the saved 1422–1528 row, and the map follows it.
+  await setDate(page, '1530');
+  await politiesAt(page, 1530);
+  await page.getByTestId('event-back').click();
+  await expect(page.getByTestId('polity-years')).toHaveText('1529 – 1539');
+  await expect(page.getByTestId('polity-events-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('polity-event-row').first()).toBeVisible();
+  await expect(page.getByTestId('polity-name')).toBeFocused(); // the row that opened the event is not in this row's list
+  await shot(page, info, 'polity-related-back-moved-1530-en');
+
+  // 1380: Wallachia has no row (its first starts in 1395). Back says so, as when the date moves.
+  await page.getByTestId('polity-event-row').first().click();
+  await expect(page.getByTestId('event-back')).toBeVisible();
+  await setDate(page, '1380');
+  await politiesAt(page, 1380);
+  await page.getByTestId('event-back').click();
+  await expect(page.getByTestId('polity-gone')).toHaveText(fill(en['polity.gone'], { name: WALLACHIA.n, year: '1380' }));
+  await shot(page, info, 'polity-related-back-gone-1380-en');
+  expect(errors).toEqual([]);
 });
 
 test('related (#58 PR 3): a failed entity shard says "could not be loaded" with Retry; Retry loads the lists', async ({ page, context }, info) => {

@@ -653,6 +653,9 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
   const restoreNow = useRef<((pending: PendingSelection) => void) | null>(null);
   /** Tells the reveal that React committed, with the item store's load; set while the map is live. */
   const committedNow = useRef<((pending: ItemPending) => void) | null>(null);
+  /** Follows the selection to its row at the drawn year now; set while the map is live. */
+  const followNow = useRef<(() => void) | null>(null);
+  const selRow = sel?.rowId ?? null;
 
   // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
   useEffect(() => {
@@ -880,6 +883,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       // Until the archive the date asks for is on screen, `follow` restores it when that one appears.
       if (shown && showsTarget(shown, latest.current.target)) restore(shown, p);
     };
+    followNow.current = () => follow(shownArchive(map));
     map.on('click', onClick);
     map.on('render', onRender);
     map.on('idle', onIdle);
@@ -895,8 +899,20 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       focusMap.current = null;
       restoreNow.current = null;
       committedNow.current = null;
+      followNow.current = null;
     };
   }, [map]);
+
+  // A selection made with a row the date has since left: Back to a polity (#58 PR 3) selects the row
+  // saved when its related list opened an item. The map then follows it to the row at the drawn year,
+  // or clears it with the "no recorded shape" note, as it does when the date moves.
+  useEffect(() => {
+    const s = latest.current.store.state.selected;
+    if (!map || !s?.detail) return;
+    const year = Math.floor(latest.current.t);
+    if (year >= s.detail.years.start && year <= s.detail.years.last) return;
+    followNow.current?.();
+  }, [map, keyE, keyAgg, selRow]);
 
   // A click, tap or Enter selected a polity: keep it in view once the panel has opened (#65). After
   // every commit, not only one that changes the selection: a selection cleared before React rendered

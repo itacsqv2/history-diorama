@@ -317,7 +317,7 @@ describe('a place and Back (#58 PR 2)', () => {
     expect(h.now().focusRow).toBeNull();
     const before = h.now().focusRequest;
     // Back, as the event panel's button does it.
-    const back = h.now().back!;
+    const back = h.now().back as { place: string; row: string };
     applyLink(h.runner, h.dispatch, h.now(), back.place, 'panel', { focusRow: back.row });
     expect(h.calls[2]).toMatchObject({ id: place.id, redirect: false, reload: false });
     h.calls[2]!.resolve(place);

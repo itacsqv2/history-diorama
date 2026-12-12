@@ -103,9 +103,14 @@ export class EngineHost {
         const event = await this.findEvent(index, item, reload);
         if (event) found.push(event);
       }
-      const kept = within ? nearestInYears(found, within) : { events: found, more: 0 };
-      const events = kept.events.map((e) => lookupOut(e, lang));
-      this.options.post({ type: 'lookup', seq, events, more: page.more + kept.more });
+      if (within && 'inPeriod' in page) {
+        // A polity's row (#58 PR 3): `more` counts what lies in the row's years but is not listed.
+        const kept = nearestInYears(found, within);
+        const events = kept.events.map((e) => lookupOut(e, lang));
+        this.options.post({ type: 'lookup', seq, events, more: page.inPeriod + kept.inPeriod, elsewhere: page.elsewhere + kept.elsewhere });
+      } else {
+        this.options.post({ type: 'lookup', seq, events: found.map((e) => lookupOut(e, lang)), more: 'more' in page ? page.more : 0 });
+      }
     } catch (error) {
       this.options.post({ type: 'lookupError', seq, message: error instanceof Error ? error.message : String(error) });
     }
@@ -253,46 +258,54 @@ const overlaps = (start: number, end: number, within: LookupWithin) => start < w
  * The chunks a polity's lookup reads (#58 PR 3, Q3 of 12-12). Of the distinct chunks the items name, those
  * the index lists and whose interval overlaps the row's years are ordered nearest `near` first (then by
  * key), and the first `within.chunks` are read. An item joins the page with only its chunks among those.
- * `more` counts the items that have a listed chunk but none read: they lie in other periods. An item with
- * no listed chunk can never be found, so it is not counted, as in `pageOf`.
+ * An item with a listed chunk but none read is counted: in `inPeriod` when one of its chunks overlaps the
+ * years (past the chunk cap: the chunk is not read, so the count follows the chunk, not the event), else in
+ * `elsewhere`, other periods. An item with no listed chunk can never be found, so it is not counted, as in
+ * `pageOf`.
  */
-export function withinPage(items: readonly LookupItem[], index: readonly EventChunkIndex[], within: LookupWithin): { items: LookupItem[]; more: number } {
+export function withinPage(items: readonly LookupItem[], index: readonly EventChunkIndex[], within: LookupWithin): { items: LookupItem[]; inPeriod: number; elsewhere: number } {
   const byKey = new Map(index.map((c) => [c.key, c]));
-  const keys = [...new Set(items.flatMap((i) => i.chunks))].filter((k) => {
+  const overlapping = (k: string) => {
     const c = byKey.get(k);
     return c !== undefined && overlaps(c.interval.start, c.interval.end, within);
-  });
+  };
+  const keys = [...new Set(items.flatMap((i) => i.chunks))].filter(overlapping);
   keys.sort((a, b) => chunkDistance(byKey.get(a)!, within.near) - chunkDistance(byKey.get(b)!, within.near) || (a < b ? -1 : a > b ? 1 : 0));
   const read = new Set(keys.slice(0, Math.max(0, within.chunks)));
   const page: LookupItem[] = [];
-  let more = 0;
+  let inPeriod = 0;
+  let elsewhere = 0;
   for (const item of items) {
     if (!item.chunks.some((k) => byKey.has(k))) continue;
     const chunks = item.chunks.filter((k) => read.has(k));
-    if (chunks.length === 0) more++;
-    else page.push({ id: item.id, chunks });
+    if (chunks.length > 0) page.push({ id: item.id, chunks });
+    else if (item.chunks.some(overlapping)) inPeriod++;
+    else elsewhere++;
   }
-  return { items: page, more };
+  return { items: page, inPeriod, elsewhere };
 }
 
-/** How far an event's interval lies from the year `near`: 0 when it holds it, else the gap in years. */
+/**
+ * How far an event's interval lies from the year `near`: -1 when its half-open interval holds it, so it
+ * comes before one that ended exactly at `near`, else the gap in years.
+ */
 function eventDistance(e: HistoricalEvent, near: number): number {
   const end = e.interval.end ?? Infinity;
   if (near < e.interval.start) return e.interval.start - near;
   if (near >= end) return near - end;
-  return 0;
+  return -1;
 }
 
 /**
  * The events found for a polity's row (#58 PR 3): those whose interval overlaps the row's years, at most
- * `within.rows`, nearest `near` first (then by start, then ID). `more` counts the others: outside the
- * years, or past the cap and so farther from `near` than every row kept.
+ * `within.rows`, nearest `near` first (then by start, then ID). `inPeriod` counts the events inside the
+ * years past the cap, each farther from `near` than every row kept; `elsewhere` those outside the years.
  */
-export function nearestInYears(found: readonly HistoricalEvent[], within: LookupWithin): { events: HistoricalEvent[]; more: number } {
+export function nearestInYears(found: readonly HistoricalEvent[], within: LookupWithin): { events: HistoricalEvent[]; inPeriod: number; elsewhere: number } {
   const inside = found.filter((e) => overlaps(e.interval.start, e.interval.end ?? Infinity, within));
   inside.sort((a, b) => eventDistance(a, within.near) - eventDistance(b, within.near) || a.interval.start - b.interval.start || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const events = inside.slice(0, Math.max(0, within.rows));
-  return { events, more: found.length - events.length };
+  return { events, inPeriod: inside.length - events.length, elsewhere: found.length - inside.length };
 }
 
 /** An engine with no events: it checks a query and gives its focus window before any chunk is loaded. */
