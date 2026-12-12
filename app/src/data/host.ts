@@ -28,7 +28,7 @@ import {
 } from '@diorama/engine';
 import { pickLabel, type EventChunkIndex, type HistoricalEvent } from '@diorama/schema';
 import type { Interval, Lang } from '@diorama/time';
-import type { EventQuery, FromWorker, LoadOut, LookupItem, LookupOut, MarkerOut, ToWorker } from './protocol';
+import type { EventQuery, FromWorker, LoadOut, LookupItem, LookupOut, LookupWindow, MarkerOut, ToWorker } from './protocol';
 
 /** The most chunks the lookup cache keeps (#57, Q5). */
 export const LOOKUP_CHUNKS = 6;
@@ -66,7 +66,7 @@ export class EngineHost {
 
   handle(message: ToWorker): void {
     if (message.type === 'init') this.init(message.dataRoot, message.limitBytes);
-    else if (message.type === 'lookup') void this.lookup(message.seq, message.items, message.lang, message.reload === true);
+    else if (message.type === 'lookup') void this.lookup(message.seq, message.items, message.lang, message.reload === true, message.window);
     else {
       this.latest = { seq: message.seq, query: message.query };
       this.scheduleDrain();
@@ -94,15 +94,16 @@ export class EngineHost {
   }
 
   /** Answers the lookup `seq`; any failed load fails the whole lookup, and Retry asks again. */
-  private async lookup(seq: number, items: readonly LookupItem[], lang: Lang, reload: boolean): Promise<void> {
+  private async lookup(seq: number, items: readonly LookupItem[], lang: Lang, reload: boolean, window?: LookupWindow): Promise<void> {
     try {
       const index = await this.lookupIndex(reload);
+      const page = window ? pageOf(items, index, window) : { items, more: 0 };
       const events: LookupOut[] = [];
-      for (const item of items) {
+      for (const item of page.items) {
         const found = await this.findEvent(index, item, reload);
         if (found) events.push(lookupOut(found, lang));
       }
-      this.options.post({ type: 'lookup', seq, events });
+      this.options.post({ type: 'lookup', seq, events, more: page.more });
     } catch (error) {
       this.options.post({ type: 'lookupError', seq, message: error instanceof Error ? error.message : String(error) });
     }
@@ -204,6 +205,45 @@ export class EngineHost {
   }
 }
 
+/**
+ * How far chunk `c` lies from the year `near`: -1 when its half-open interval holds it, so it comes before
+ * a chunk that ends exactly at `near`, else the gap in years.
+ */
+function chunkDistance(c: EventChunkIndex, near: number): number {
+  if (near < c.interval.start) return c.interval.start - near;
+  if (near >= c.interval.end) return near - c.interval.end;
+  return -1;
+}
+
+/**
+ * The page `window` of `items` (#58, Q2 of 12-10). The distinct chunks the items name, among those the
+ * index lists, are ordered nearest `near` first (then by key, so the order is stable); the page holds the
+ * `take` chunks from position `skip`. An item belongs to the page of its nearest chunk and keeps only the
+ * chunks of that page, so the page reads at most `take` chunks. `more` counts the items of later pages.
+ * An item with no chunk the index lists can never be found, so it is in no page and not counted.
+ */
+export function pageOf(items: readonly LookupItem[], index: readonly EventChunkIndex[], window: LookupWindow): { items: LookupItem[]; more: number } {
+  const byKey = new Map(index.map((c) => [c.key, c]));
+  const keys = [...new Set(items.flatMap((i) => i.chunks))].filter((k) => byKey.has(k));
+  keys.sort((a, b) => chunkDistance(byKey.get(a)!, window.near) - chunkDistance(byKey.get(b)!, window.near) || (a < b ? -1 : a > b ? 1 : 0));
+  const rank = new Map(keys.map((k, i) => [k, i]));
+  const end = window.skip + window.take;
+  const page: LookupItem[] = [];
+  let more = 0;
+  for (const item of items) {
+    const ranks = item.chunks.flatMap((k) => (rank.has(k) ? [rank.get(k)!] : []));
+    if (ranks.length === 0) continue;
+    const best = Math.min(...ranks);
+    if (best < window.skip) continue;
+    if (best >= end) {
+      more++;
+      continue;
+    }
+    page.push({ id: item.id, chunks: item.chunks.filter((k) => rank.has(k) && rank.get(k)! >= window.skip && rank.get(k)! < end) });
+  }
+  return { items: page, more };
+}
+
 /** An engine with no events: it checks a query and gives its focus window before any chunk is loaded. */
 const NO_EVENTS = new SpatiotemporalEngine([]);
 
@@ -234,6 +274,7 @@ function lookupOut(event: HistoricalEvent, lang: string): LookupOut {
     fallback: picked?.fallback ?? false,
     interval: event.interval.end === undefined ? { start: event.interval.start } : { start: event.interval.start, end: event.interval.end },
     precisionYears: event.precisionYears,
+    personIds: [...event.personIds],
   };
 }
 

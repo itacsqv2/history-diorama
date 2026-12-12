@@ -25,6 +25,22 @@ function fake(answers: Record<string, () => unknown>) {
   return { fetchJson, calls };
 }
 
+/** Santa Maria delle Grazie as `details/a4.json` holds it on the fixture build. */
+const PLACE_DETAIL = {
+  id: 'wd:Q244952',
+  kind: 'place',
+  record: {
+    id: 'wd:Q244952',
+    names: { en: 'Santa Maria delle Grazie' },
+    point: { type: 'Point', coordinates: [9.1711111111111, 45.465833333333] },
+    placeType: 'religious-building',
+    interval: { start: 1401 },
+    eventIds: ['wd:Q128910', 'wd:Q244952#P571'],
+  },
+  relationships: [],
+  relatedEvents: [{ id: 'wd:Q128910', chunks: ['1050-1500'] }],
+};
+
 describe('the detail loader', () => {
   it('loads the shard named by shardKey and returns the record', async () => {
     expect(shardKey(SMG)).toBe('d6');
@@ -88,6 +104,11 @@ describe('the detail loader', () => {
       shard([{ ...detail, record: { ...record, geometry: { type: 'Point', coordinates: [9.17, Number.NaN] } } }]),
       shard([{ id: 'wd:Q244952', kind: 'place', record: { id: 'wd:Q244952' }, relationships: [], relatedEvents: [] }]),
       shard([{ id: 'wd:Q244952', kind: 'place', record: { id: 'wd:Q244952', names: { en: null } }, relationships: [], relatedEvents: [] }]),
+      // The fields the place view reads (#58 PR 2): its point and its type.
+      shard([{ ...PLACE_DETAIL, record: { ...PLACE_DETAIL.record, point: undefined } }]),
+      shard([{ ...PLACE_DETAIL, record: { ...PLACE_DETAIL.record, point: { type: 'Point', coordinates: [9.17, '45.47'] } } }]),
+      shard([{ ...PLACE_DETAIL, record: { ...PLACE_DETAIL.record, point: { type: 'Area', ref: 'wd:Q490' } } }]),
+      shard([{ ...PLACE_DETAIL, record: { ...PLACE_DETAIL.record, placeType: 7 } }]),
       // The fields PR 2 reads: the place, the people, the polities and the related events.
       shard([{ ...detail, record: { ...record, placeId: 244952 } }]),
       shard([{ ...detail, record: { ...record, personIds: undefined } }]),
@@ -112,6 +133,10 @@ describe('the detail loader', () => {
     // A bad name is "name not available" where it is read (names.ts), so the rest of its shard still loads.
     const person = { id: 'wd:Q762', kind: 'person', record: { id: 'wd:Q762', names: 7 }, relationships: [], relatedEvents: [] };
     expect(checkShard(shard([detail, person]), 'd6')).toHaveLength(2);
+  });
+
+  it('accepts a place with its names, point and type (#58 PR 2)', () => {
+    expect(checkShard(shard([PLACE_DETAIL]), 'a4')).toHaveLength(1);
   });
 
   it('accepts an Area geometry, which the panel shows without a point', async () => {

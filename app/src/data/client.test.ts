@@ -104,7 +104,7 @@ describe('EngineClient (#56): numbered queries and the stale-reply gate (design 
 
 describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
   const ITEM = { id: 'wd:Q273348', chunks: ['1500-1550'] };
-  const OUT = { id: 'wd:Q273348', title: 'Italian Wars', titleLang: 'en', fallback: false, interval: { start: 1494, end: 1560 }, precisionYears: 1 };
+  const OUT = { id: 'wd:Q273348', title: 'Italian Wars', titleLang: 'en', fallback: false, interval: { start: 1494, end: 1560 }, precisionYears: 1, personIds: [] };
 
   it('numbers lookups from 1 apart from queries, and settles each with the answer of its own seq', async () => {
     const { worker, client, applied } = setup();
@@ -117,10 +117,10 @@ describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
       { type: 'lookup', seq: 2, items: [ITEM], lang: 'en', reload: true },
     ]);
     // Answers in either order go to their own lookup, and never move the query gate.
-    worker.reply({ type: 'lookup', seq: 2, events: [] });
-    worker.reply({ type: 'lookup', seq: 1, events: [OUT] });
-    await expect(first).resolves.toEqual([OUT]);
-    await expect(second).resolves.toEqual([]);
+    worker.reply({ type: 'lookup', seq: 2, events: [], more: 0 });
+    worker.reply({ type: 'lookup', seq: 1, events: [OUT], more: 0 });
+    await expect(first).resolves.toEqual({ events: [OUT], more: 0 });
+    await expect(second).resolves.toEqual({ events: [], more: 0 });
     expect(client.lastApplied).toBe(0);
     expect(applied).toEqual([]);
     // The query gate is unchanged: a query reply with seq 1 still applies.
@@ -131,7 +131,7 @@ describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
   it('rejects a lookup the worker answers with an error, and ignores an answer to no lookup', async () => {
     const { worker, client } = setup();
     const pending = client.lookup([ITEM], 'en');
-    worker.reply({ type: 'lookup', seq: 9, events: [OUT] });
+    worker.reply({ type: 'lookup', seq: 9, events: [OUT], more: 0 });
     worker.reply({ type: 'lookupError', seq: 1, message: 'events/1500-1550.json: HTTP 500' });
     await expect(pending).rejects.toThrow('event lookup 1 failed: events/1500-1550.json: HTTP 500');
   });
@@ -162,7 +162,7 @@ describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
       await vi.advanceTimersByTimeAsync(1);
       await expect(pending).rejects.toBeInstanceOf(LookupTimeoutError);
       expect(client.pendingLookups).toBe(0);
-      expect(() => worker.reply({ type: 'lookup', seq: 1, events: [OUT] })).not.toThrow(); // a late answer settles nothing
+      expect(() => worker.reply({ type: 'lookup', seq: 1, events: [OUT], more: 0 })).not.toThrow(); // a late answer settles nothing
     } finally {
       vi.useRealTimers();
     }
@@ -179,7 +179,7 @@ describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
       await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
       expect(client.pendingLookups).toBe(0);
       expect(vi.getTimerCount()).toBe(0);
-      worker.reply({ type: 'lookup', seq: 1, events: [OUT] });
+      worker.reply({ type: 'lookup', seq: 1, events: [OUT], more: 0 });
       await expect(client.lookup([ITEM], 'en', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
       expect(worker.sent.filter((m) => m.type === 'lookup')).toHaveLength(1); // the pre-aborted one is never sent
     } finally {
@@ -192,8 +192,8 @@ describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
     try {
       const { worker, client } = setup();
       const pending = client.lookup([ITEM], 'en');
-      worker.reply({ type: 'lookup', seq: 1, events: [OUT] });
-      await expect(pending).resolves.toEqual([OUT]);
+      worker.reply({ type: 'lookup', seq: 1, events: [OUT], more: 0 });
+      await expect(pending).resolves.toEqual({ events: [OUT], more: 0 });
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();

@@ -2,15 +2,18 @@ import { describe, expect, it } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import { standin } from '../data/standins';
 import { DOT_RADIUS, EVENT_LAYERS, ITEM_LAYER, ITEM_SOURCE } from './events';
-import { DOT_SLOP_PX, dotReach, hitAt, ItemRing, nearestDot, ringData, ringLayer, ringPoint, type DotHit, type PixelBox, type RingMap } from './items';
+import { DOT_SLOP_PX, dotReach, hitAt, ItemRing, nearestDot, nearestSquare, RING_RADIUS, ringData, ringLayer, ringPoint, SQUARE_SLOP_PX, squareReach, type DotHit, type PixelBox, type RingMap, type SquareHit } from './items';
+import { SQUARE_HALF_PX } from './places';
 
 /**
  * #57 PR 3: a click, a tap or Enter on an event marker, and the ring at the selected event. The records
  * are the stand-in re-encodings of the committed Wikidata fixtures.
  */
 
-type Rec = Record<string, unknown> & { id: string; geometry: unknown };
+type Rec = Record<string, unknown> & { id: string; geometry?: unknown };
 const SMG = (standin('events/long-1000-1500.json') as { records: Rec[] }).records.find((r) => r.id === 'wd:Q244952#P571')!;
+/** Santa Maria delle Grazie as its place record has it on the fixture build. */
+const PLACE: Rec = { id: 'wd:Q244952', names: { en: 'Santa Maria delle Grazie' }, placeType: 'religious-building', point: { type: 'Point', coordinates: [9.1711111111111, 45.465833333333] } };
 const asDetail = (record: Rec, kind: 'event' | 'place' = 'event') =>
   ({ id: record.id, kind, record, relationships: [], relatedEvents: [] }) as unknown as DetailShard;
 
@@ -73,10 +76,19 @@ describe('the ring at the selected event', () => {
     ]);
   });
 
-  it('draws no ring for an Area event, a place, or no selection', () => {
+  it("marks a place at its own point, with the wider ring (#58)", () => {
+    expect(ringPoint(asDetail(PLACE, 'place'))).toEqual([9.1711111111111, 45.465833333333]);
+    expect(ringData([9.17, 45.46], true).features[0]!.properties).toEqual({ place: true });
+    // A place record without a usable point gets no ring, like an event placed by an Area.
+    expect(ringPoint(asDetail({ ...PLACE, point: { type: 'Point', coordinates: [9.17, Number.NaN] } }, 'place'))).toBeNull();
+    expect(ringPoint(asDetail({ ...PLACE, point: undefined }, 'place'))).toBeNull();
+  });
+
+  it('draws no ring for an Area event, a person, an entity, or no selection', () => {
     const area = { ...SMG, geometry: { type: 'Area', ref: 'wd:Q153529' } };
     expect(ringPoint(asDetail(area))).toBeNull();
-    expect(ringPoint(asDetail(SMG, 'place'))).toBeNull();
+    expect(ringPoint({ ...asDetail(PLACE, 'place'), kind: 'person' } as unknown as DetailShard)).toBeNull();
+    expect(ringPoint({ ...asDetail(PLACE, 'place'), kind: 'entity' } as unknown as DetailShard)).toBeNull();
     expect(ringPoint(null)).toBeNull();
     expect(ringData(null).features).toEqual([]);
   });
@@ -85,7 +97,9 @@ describe('the ring at the selected event', () => {
     const layer = ringLayer();
     expect(layer).toMatchObject({ id: ITEM_LAYER, type: 'circle', source: ITEM_SOURCE });
     const paint = (layer as { paint: Record<string, unknown> }).paint;
-    expect(paint['circle-radius']).toBeGreaterThan(DOT_RADIUS + 1.5); // outside the dot and its stroke
+    expect(paint['circle-radius']).toEqual(['case', ['has', 'place'], RING_RADIUS.place, RING_RADIUS.event]);
+    expect(RING_RADIUS.event).toBeGreaterThan(DOT_RADIUS + 1.5); // outside the dot and its stroke
+    expect(RING_RADIUS.place).toBeGreaterThan(SQUARE_HALF_PX * Math.SQRT2 + 1); // outside the square's corners and halo
     expect(paint['circle-color']).toBe('rgba(0, 0, 0, 0)');
   });
 
@@ -106,10 +120,82 @@ describe('the ring at the selected event', () => {
     ring.set(point);
     ring.set(point ? [point[0], point[1]] : null); // the same point again
     expect(sources.get(ITEM_SOURCE)).toEqual([ringData(point)]);
+    // The same point as a place: the wider ring, so new data.
+    ring.set(point, true);
+    expect(sources.get(ITEM_SOURCE)).toEqual([ringData(point), ringData(point, true)]);
     ring.set(null);
-    expect(sources.get(ITEM_SOURCE)).toHaveLength(2);
+    expect(sources.get(ITEM_SOURCE)).toHaveLength(3);
     ring.dispose();
     expect(layers).not.toContain(ITEM_LAYER);
     expect(sources.has(ITEM_SOURCE)).toBe(false);
+  });
+});
+
+/** Squares at canvas pixels around a click at (100, 100); `boxes` records what the hit test asked for. */
+function squares(list: SquareHit[]) {
+  const boxes: PixelBox[] = [];
+  const squaresIn = (box: PixelBox) => {
+    boxes.push(box);
+    const [[x0, y0], [x1, y1]] = box;
+    return list.filter((q) => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1);
+  };
+  return { boxes, squaresIn };
+}
+
+describe('the hit order: square, then dot, then polity (#58 PR 2, Q1)', () => {
+  const SQUARE = { id: 'wd:Q244952', x: 102, y: 101 };
+  const SUPPER_DOT = { id: 'wd:Q128910', x: 100, y: 100, rank: 0 };
+
+  it('reaches the square within its half-size plus 4 px with a mouse, plus 12 px with a finger', () => {
+    expect(SQUARE_SLOP_PX).toEqual({ mouse: 4, touch: 12 });
+    expect(squareReach(false)).toBe(SQUARE_HALF_PX + 4);
+    expect(squareReach(true)).toBe(SQUARE_HALF_PX + 12);
+  });
+
+  it('picks the place when its square and a dot are both in reach, even with the dot right under the pointer', () => {
+    const s = squares([SQUARE]);
+    expect(hitAt([100, 100], false, dots([SUPPER_DOT]).dotsIn, s.squaresIn)).toEqual({ kind: 'place', square: SQUARE });
+    const r = squareReach(false);
+    expect(s.boxes).toEqual([[[100 - r, 100 - r], [100 + r, 100 + r]]]);
+  });
+
+  it('measures the square as a box: its corner is in reach, a point just beyond its side is not', () => {
+    const r = squareReach(false);
+    expect(hitAt([100, 100], false, dots([]).dotsIn, squares([{ id: 'wd:Q1', x: 100 + r, y: 100 + r }]).squaresIn)).toMatchObject({ kind: 'place' });
+    expect(hitAt([100, 100], false, dots([]).dotsIn, squares([{ id: 'wd:Q1', x: 100 + r + 0.5, y: 100 }]).squaresIn)).toEqual({ kind: 'polity' });
+  });
+
+  it('gives a finger the touch slop on a square: 14 px away is missed by a mouse and reached by a tap', () => {
+    const at14 = squares([{ id: 'wd:Q1', x: 114, y: 100 }]);
+    expect(hitAt([100, 100], false, dots([]).dotsIn, at14.squaresIn)).toEqual({ kind: 'polity' });
+    expect(hitAt([100, 100], true, dots([]).dotsIn, at14.squaresIn)).toMatchObject({ kind: 'place', square: { id: 'wd:Q1' } });
+  });
+
+  it('picks the nearest square; at the same distance the lower ID, whatever the order listed', () => {
+    const a = { id: 'wd:Q2', x: 103, y: 100 };
+    const b = { id: 'wd:Q1', x: 97, y: 100 };
+    const near = { id: 'wd:Q9', x: 101, y: 100 };
+    expect(nearestSquare([100, 100], [a, near, b], 10)).toBe(near);
+    expect(nearestSquare([100, 100], [a, b], 10)).toBe(b);
+    expect(nearestSquare([100, 100], [b, a], 10)).toBe(b);
+    expect(nearestSquare([100, 100], [], 10)).toBeNull();
+  });
+
+  it('with no square in reach, answers exactly as before: the dot test, then the polity (condition d)', () => {
+    const far = squares([{ id: 'wd:Q244952', x: 100 + squareReach(true) + 1, y: 100 }]);
+    const cases: { dots: DotHit[]; touch: boolean }[] = [
+      { dots: [SUPPER_DOT], touch: false },
+      { dots: [{ id: SMG.id, x: 112, y: 100, rank: 0 }], touch: false },
+      { dots: [{ id: SMG.id, x: 112, y: 100, rank: 0 }], touch: true },
+      { dots: [{ id: SMG.id, x: 107, y: 107, rank: 0 }], touch: false },
+      { dots: [{ id: 'wd:Q1', x: 103, y: 100, rank: 4 }, { id: 'wd:Q2', x: 97, y: 100, rank: 2 }], touch: false },
+      { dots: [], touch: false },
+      { dots: [], touch: true },
+    ];
+    for (const c of cases) {
+      const before = hitAt([100, 100], c.touch, dots(c.dots).dotsIn);
+      expect(hitAt([100, 100], c.touch, dots(c.dots).dotsIn, far.squaresIn)).toEqual(before);
+      expect(hitAt([100, 100], c.touch, dots(c.dots).dotsIn, squares([]).squaresIn)).toEqual(before);
+    }
   });
 });

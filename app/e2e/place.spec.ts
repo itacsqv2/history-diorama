@@ -1,6 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { shardKey } from '@diorama/schema';
-import { FILL, mapIdle, pageErrors, politiesAt, rendered, setDate, shot } from './map-helpers';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+import { FILL, camera, mapIdle, pageErrors, politiesAt, rendered, setDate, shot } from './map-helpers';
 
 /**
  * Place squares from zoom 11, filtered by date (#58 PR 1; design 3.5 "Places archive"), on the fixture build.
@@ -16,7 +19,10 @@ const SQUARE = 'place-square';
 const NAME = 'place-label';
 
 type MapHandle = {
-  queryRenderedFeatures(g: unknown, o: { layers: string[] }): { properties: Record<string, unknown> }[];
+  queryRenderedFeatures(g: unknown, o: { layers: string[] }): { properties: Record<string, unknown>; geometry: { coordinates: [number, number] } }[];
+  project(ll: [number, number]): { x: number; y: number };
+  getCanvas(): HTMLCanvasElement;
+  easeTo(o: { center: [number, number]; zoom: number; offset: [number, number]; duration: number }): void;
   querySourceFeatures(source: string, o: { sourceLayer: string }): { properties: Record<string, unknown> }[];
   getLayersOrder(): string[];
   jumpTo(o: { zoom: number }): void;
@@ -135,4 +141,373 @@ test('with places.pmtiles failing (404), polities and events still draw, with no
   expect(await drawn(page, SQUARE)).toEqual([]);
   await shot(page, info, 'place-archive-404');
   expect(errors).toEqual([]);
+});
+
+// --- #58 PR 2: open a place and its history ---------------------------------------------------------------
+
+/**
+ * The place view on the real fixture build. Santa Maria delle Grazie's detail lists two events: its
+ * construction (`wd:Q244952#P571`, 15th century) and The Last Supper (`wd:Q128910`, 1490s). The panel
+ * steps run on desktop and mobile; desktop-gpu runs the budgets.
+ */
+
+const SUPPER = 'wd:Q128910';
+const BUILT = 'wd:Q244952#P571';
+const DUCHY = 'wd:Q153529'; // the Duchy of Milan, drawn under the church in 1500
+const catalogues = { en, it } as const;
+const NAMES = { en: 'Santa Maria delle Grazie', it: 'chiesa di Santa Maria delle Grazie' } as const;
+const SUPPER_TITLE = { en: 'The Last Supper', it: 'Ultima Cena' } as const;
+const CENTURY = { en: '15th century', it: 'XV secolo' } as const;
+
+const panelOnly = (info: TestInfo) => test.skip(info.project.name === 'desktop-gpu', 'the place view is proven on desktop and mobile; desktop-gpu runs the budgets');
+
+/** The value of `name` in the page's hash, as written. */
+async function hashKey(page: Page, name: string): Promise<string | null> {
+  const hash = await page.evaluate(() => window.location.hash);
+  for (const part of hash.replace(/^#/, '').split('&')) if (part.startsWith(`${name}=`)) return part.slice(name.length + 1);
+  return null;
+}
+
+/** Waits past the 150 ms URL writer. */
+const settle = (page: Page) => page.waitForTimeout(400);
+
+/** The history needs the engine worker, which starts once the map has loaded; the lookup fails after 10 s. */
+const HISTORY_TIMEOUT = 30_000;
+
+async function axe(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="panel"]').analyze();
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+}
+
+/** The ring's drawn features: their points and whether each is the wider place ring. */
+function ringFeatures(page: Page): Promise<{ at: [number, number]; place: boolean }[]> {
+  return page.evaluate(() =>
+    (window.__map as unknown as MapHandle).queryRenderedFeatures(undefined, { layers: ['selected-item'] }).map((f) => ({ at: f.geometry.coordinates, place: f.properties.place === true })),
+  );
+}
+
+/** Puts Santa Maria delle Grazie at the centre the panel leaves clear, at `zoom`. */
+async function centreOnSmg(page: Page, zoom: number): Promise<void> {
+  const point = await smgPoint(page);
+  const covered = await page.evaluate(() => {
+    const c = (window.__map as unknown as MapHandle).getCanvas().getBoundingClientRect();
+    const p = document.querySelector('[data-testid="panel"]')!.getBoundingClientRect();
+    const across = Math.min(c.right, p.right) - Math.max(c.left, p.left);
+    return across < c.width / 2 || p.top >= c.bottom || p.bottom <= c.top ? 0 : c.bottom - Math.max(p.top, c.top);
+  });
+  await page.evaluate(([c, z, off]) => (window.__map as unknown as MapHandle).easeTo({ center: c, zoom: z, offset: [0, -off / 2], duration: 0 }), [point, zoom, covered] as const);
+  await mapIdle(page);
+}
+
+/**
+ * Clicks, or taps on the phone, the church's square, once the map draws it. An event dot is drawn within
+ * a click's reach of that point (radius 4.2 plus 4 px), so the place winning is the hit order (Q1).
+ */
+async function pickSquare(page: Page, info: TestInfo): Promise<void> {
+  await expect.poll(() => drawn(page, SQUARE), { timeout: 30_000 }).toContain(SMG);
+  const point = await smgPoint(page);
+  const { x, y } = await page.evaluate((p) => (window.__map as unknown as MapHandle).project(p), point);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(([px, py]) => {
+          const map = window.__map as unknown as MapHandle;
+          const dots = map.queryRenderedFeatures(undefined, { layers: ['event-dot'] }).map((f) => map.project(f.geometry.coordinates));
+          return Math.min(Infinity, ...dots.map((d) => Math.hypot(d.x - px, d.y - py)));
+        }, [x, y] as const),
+      { timeout: 30_000 },
+    )
+    .toBeLessThan(4.2 + 4);
+  const box = (await page.getByTestId('map-canvas').boundingBox())!;
+  if (info.project.name === 'mobile') await page.touchscreen.tap(box.x + x, box.y + y);
+  else await page.mouse.click(box.x + x, box.y + y);
+}
+
+/** The place view of the church with its history loaded, in `lang`. */
+async function expectPlaceView(page: Page, lang: 'en' | 'it'): Promise<void> {
+  const c = catalogues[lang];
+  await expect(page.getByTestId('event').locator('h2')).toHaveText(c['place.heading']);
+  await expect(page.getByTestId('event-title')).toHaveText(NAMES[lang]);
+  await expect(page.getByTestId('place-type')).toHaveText(c['place.type.religious-building']);
+  const rows = page.getByTestId('place-history-row');
+  await expect(rows).toHaveCount(2, { timeout: HISTORY_TIMEOUT });
+  // Oldest first: the construction at the century, then The Last Supper.
+  await expect(rows.nth(0)).toHaveAttribute('data-id', BUILT);
+  await expect(rows.nth(0).getByTestId('place-history-when')).toHaveText(CENTURY[lang]);
+  await expect(rows.nth(1)).toHaveAttribute('data-id', SUPPER);
+  await expect(rows.nth(1)).toContainText(SUPPER_TITLE[lang]);
+  const item = page.getByTestId('place-sources').getByRole('link').last();
+  await expect(item).toHaveText('Q244952');
+  await expect(item).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q244952');
+  for (const link of await page.getByTestId('place-sources').getByRole('link').all()) {
+    await expect(link).toHaveAttribute('href', /^https:\/\/[^/]+/);
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  }
+  // The people of the history, by name from their own shards: never an ID.
+  await expect(page.getByTestId('place-people')).toBeVisible({ timeout: HISTORY_TIMEOUT });
+  await expect(page.getByTestId('place-people')).not.toContainText('wd:Q');
+  // The place's own interval (f 1401) is not printed (Q4).
+  await expect(page.getByTestId('event')).not.toContainText('1401');
+}
+
+for (const lang of ['en', 'it'] as const) {
+  test(`step 1: a click or tap on the church's square opens the place view with its history (${lang})`, async ({ page }, info) => {
+    panelOnly(info);
+    const errors = pageErrors(page);
+    await openMilan(page, 1500, 11, lang);
+    await politiesAt(page, 1500);
+    await placesAt(page, 1500);
+    await pickSquare(page, info);
+    await expectPlaceView(page, lang);
+    await expect(page.getByTestId('event-title')).not.toBeFocused(); // a pointer selection leaves focus where it was
+    await expect(page.getByTestId('polity-name')).toHaveCount(0); // the polity under the square is not selected
+    await expect(page.getByTestId('place-polity-button')).toHaveAttribute('data-id', DUCHY);
+    await expect(page.getByTestId('place-polity-button')).toContainText(lang === 'it' ? 'Ducato di Milano' : 'Duchy of Milan');
+    await settle(page);
+    expect(await hashKey(page, 'sel')).toBe(SMG);
+    await mapIdle(page);
+    const ring = await ringFeatures(page);
+    expect(ring.length).toBeGreaterThan(0);
+    const point = await smgPoint(page);
+    for (const f of ring) {
+      expect(f.place).toBe(true);
+      expect(f.at[0]).toBeCloseTo(point[0], 4);
+      expect(f.at[1]).toBeCloseTo(point[1], 4);
+    }
+    await axe(page);
+    await shot(page, info, `place-view-${lang}`);
+
+    // The selection does not follow the date: in 1350 the square hides, the view and the ring stay.
+    await setDate(page, '1350');
+    await placesAt(page, 1350);
+    expect(await drawn(page, SQUARE)).not.toContain(SMG);
+    await expect(page.getByTestId('event-title')).toHaveText(NAMES[lang]);
+    expect((await ringFeatures(page)).length).toBeGreaterThan(0);
+    await shot(page, info, `place-view-1350-${lang}`);
+    expect(errors).toEqual([]);
+  });
+
+  test(`step 2: a history row opens its event; Back returns to the place and focuses that row (${lang})`, async ({ page }, info) => {
+    panelOnly(info);
+    const errors = pageErrors(page);
+    await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${SMG}`);
+    await expectPlaceView(page, lang);
+    const row = page.locator(`[data-testid="place-history-row"][data-id="${SUPPER}"]`);
+    await row.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('event-title')).toHaveText(SUPPER_TITLE[lang]);
+    await expect(page.getByTestId('event-title')).toBeFocused(); // a panel selection focuses the title (#78)
+    await settle(page);
+    expect(await hashKey(page, 'sel')).toBe(SUPPER);
+    const back = page.getByTestId('event-back');
+    await expect(back).toHaveText(catalogues[lang]['event.back']);
+    await axe(page);
+    await shot(page, info, `place-row-event-${lang}`);
+    await back.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('event-title')).toHaveText(NAMES[lang]);
+    await expect(row).toBeFocused({ timeout: HISTORY_TIMEOUT });
+    await settle(page);
+    // Back is not in the URL: the hash names the place only.
+    expect(await hashKey(page, 'sel')).toBe(SMG);
+    expect(await page.evaluate(() => window.location.hash)).not.toMatch(/back/i);
+    await expect(page.getByTestId('event-back')).toHaveCount(0); // one level (Q7)
+    expect(errors).toEqual([]);
+  });
+}
+
+test('step 3: sel=wd:Q244952 opens the place at zoom 3 and moves neither the camera nor the date', async ({ page }, info) => {
+  panelOnly(info);
+  const errors = pageErrors(page);
+  const [lon, lat] = await smgPoint(page);
+  const c = `${lon.toFixed(5)},${lat.toFixed(5)}`;
+  await page.goto(`/#t=1500&s=200&c=${c}&z=3&lang=en&sel=${SMG}`);
+  await expectPlaceView(page, 'en');
+  await mapIdle(page);
+  const cam = await camera(page);
+  expect(cam.zoom).toBeCloseTo(3, 5);
+  expect(cam.lng).toBeCloseTo(Number(lon.toFixed(5)), 4);
+  expect(cam.lat).toBeCloseTo(Number(lat.toFixed(5)), 4);
+  await settle(page);
+  expect(await hashKey(page, 't')).toBe('1500');
+  expect(await hashKey(page, 'z')).toBe('3');
+  expect(await hashKey(page, 'sel')).toBe(SMG);
+  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  // No square below zoom 11, but the ring marks the place.
+  expect((await placesState(page))?.added).toBe(false);
+  // MapLibre's globe at zoom 3 draws the ring but does not report it to queryRenderedFeatures: read its source.
+  const ring = await page.evaluate(() => (window.__map as unknown as { getSource(id: string): { getData(): Promise<unknown> } }).getSource('selected-item').getData());
+  expect(ring).toEqual({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { place: true }, geometry: { type: 'Point', coordinates: [lon, lat] } }] });
+  await shot(page, info, 'place-link-z3');
+  expect(errors).toEqual([]);
+});
+
+test('step 3b: with the church off screen, the view says "not on the map now"', async ({ page }, info) => {
+  panelOnly(info);
+  await page.goto(`/#t=1500&s=200&c=139.69,35.69&z=3&p=flat&lang=it&sel=${SMG}`);
+  await expect(page.getByTestId('event-title')).toHaveText(NAMES.it);
+  await mapIdle(page);
+  await expect(page.getByTestId('place-polity-off')).toHaveText(it['place.polity.off']);
+  await shot(page, info, 'place-polity-off-it');
+});
+
+test('"In {polity}" selects the polity under the place; the place is replaced quietly', async ({ page }, info) => {
+  panelOnly(info);
+  const errors = pageErrors(page);
+  await openMilan(page, 1500, 11);
+  await politiesAt(page, 1500);
+  await page.evaluate((id) => {
+    window.location.hash = `${window.location.hash.replace(/&sel=[^&]*/, '')}&sel=${id}`;
+  }, SMG);
+  await expect(page.getByTestId('event-title')).toHaveText(NAMES.en);
+  const button = page.getByTestId('place-polity-button');
+  await expect(button).toHaveAttribute('data-id', DUCHY, { timeout: 30_000 });
+  await button.click();
+  await expect(page.getByTestId('polity-name')).toContainText('Duchy of Milan');
+  await expect(page.getByTestId('polity-name')).toBeFocused();
+  await expect(page.getByTestId('event')).toHaveCount(0);
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toMatch(/^wd:Q153529,\d+$/);
+  await mapIdle(page);
+  expect(await ringFeatures(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('step 4: Enter on the canvas opens the place at the clear centre and focuses its name; Escape gives focus back', async ({ page }, info) => {
+  panelOnly(info);
+  const errors = pageErrors(page);
+  await openMilan(page, 1500, 11);
+  await politiesAt(page, 1500);
+  await placesAt(page, 1500);
+  await centreOnSmg(page, 11);
+  const canvas = page.locator('.maplibregl-canvas');
+  await expect(canvas).toHaveAttribute('aria-description', en['polity.keys']);
+  expect(en['polity.keys']).toContain('the place, the event or the polity');
+  await canvas.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('event-title')).toHaveText(NAMES.en);
+  await expect(page.getByTestId('event-title')).toBeFocused();
+  await expect(page.getByTestId('polity-name')).toHaveCount(0);
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toBe(SMG);
+  await shot(page, info, 'place-enter');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('event')).toHaveCount(0);
+  await expect(canvas).toBeFocused();
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toBeNull();
+  await mapIdle(page);
+  expect(await ringFeatures(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('step 5: an event\'s "Where" is a button that opens its place', async ({ page }, info) => {
+  panelOnly(info);
+  const errors = pageErrors(page);
+  await page.goto(`/#t=1500&s=200&lang=it&sel=${SUPPER}`);
+  await expect(page.getByTestId('event-title')).toHaveText(SUPPER_TITLE.it);
+  const where = page.getByTestId('event-place-button');
+  await expect(where).toHaveText(NAMES.it, { timeout: HISTORY_TIMEOUT });
+  await expect(where).toHaveAttribute('data-id', SMG);
+  await where.click();
+  await expectPlaceView(page, 'it');
+  await expect(page.getByTestId('event-title')).toBeFocused();
+  await expect(page.getByTestId('event-back')).toHaveCount(0);
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toBe(SMG);
+  await axe(page);
+  await shot(page, info, 'place-from-where-it');
+  expect(errors).toEqual([]);
+});
+
+/** Everything the page and its worker request, with the bytes each response carried. */
+function watchData(context: BrowserContext): { path: string; bytes: number }[] {
+  const seen: { path: string; bytes: number }[] = [];
+  context.on('requestfinished', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (!path.startsWith('/data/')) return;
+    void r.sizes().then((s) => seen.push({ path, bytes: s.responseBodySize + s.responseHeadersSize }), () => {});
+  });
+  return seen;
+}
+
+test('step 7: a place selection reads 1 shard, at most 6 chunks and at most 12 person shards; requests and bytes are logged', async ({ page, context }, info) => {
+  panelOnly(info);
+  await openMilan(page, 1500, 11);
+  await politiesAt(page, 1500);
+  await placesAt(page, 1500);
+  await settle(page);
+  const seen = watchData(context);
+  await pickSquare(page, info);
+  await expectPlaceView(page, 'en');
+  await expect(page.getByTestId('place-people').locator('li')).not.toHaveCount(0);
+  await mapIdle(page);
+  await page.waitForTimeout(500);
+  const details = seen.filter((s) => s.path.startsWith('/data/details/'));
+  const chunks = seen.filter((s) => s.path.startsWith('/data/events/') && s.path !== '/data/events/index.json');
+  const tiles = seen.filter((s) => s.path === '/data/places.pmtiles');
+  const bytes = (list: { bytes: number }[]) => list.reduce((n, s) => n + s.bytes, 0);
+  console.log(
+    `[place ${info.project.name}] ${SMG}: ${details.length} detail shard requests, ${bytes(details)} B (${details.map((d) => d.path.slice(14)).join(' ')}); ` +
+      `${chunks.length} chunk requests, ${bytes(chunks)} B (${chunks.map((d) => d.path.slice(13)).join(' ')}); ` +
+      `${tiles.length} places.pmtiles requests, ${bytes(tiles)} B; total ${seen.length} requests, ${bytes(seen)} B`,
+  );
+  // The place's own shard, and its people's shards: 5 people, at most 12.
+  expect(details.map((d) => d.path)).toContain(`/data/details/${shardKey(SMG)}.json`);
+  expect(new Set(details.map((d) => d.path)).size).toBeLessThanOrEqual(1 + 12);
+  expect(new Set(chunks.map((d) => d.path)).size).toBeLessThanOrEqual(6);
+});
+
+test('step 8a: a failed place shard shows the load notice with Retry and keeps sel; Retry opens the place', async ({ page, context }, info) => {
+  panelOnly(info);
+  const errors = pageErrors(page);
+  let failing = true;
+  const shard = `**/data/details/${shardKey(SMG)}.json`;
+  await context.route(shard, (route) => (failing ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback()));
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${SMG}`);
+  await expect(page.getByTestId('event-failed')).toHaveText(en['event.failed']);
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toBe(SMG);
+  await shot(page, info, 'place-shard-failed');
+  failing = false;
+  await page.getByTestId('event-retry').click();
+  await expectPlaceView(page, 'en');
+  await expect(page.getByTestId('event-title')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('step 8b: a failed history lookup says "could not be loaded" with Retry; the name and sources stay', async ({ page, context }, info) => {
+  panelOnly(info);
+  const errors = pageErrors(page);
+  let failing = true;
+  // The chunks the church's history reads; at 1800 the map's own window does not need them.
+  const keys = ['1050-1500', 'long-1000-1500', 'long-1500-1800'];
+  await context.route('**/data/events/*.json', (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop()!.replace(/\.json$/, '');
+    return failing && keys.includes(name) ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback();
+  });
+  await page.goto(`/#t=1800&s=200&lang=it&sel=${SMG}`);
+  await expect(page.getByTestId('place-history-failed')).toHaveText(it['place.history.failed'], { timeout: HISTORY_TIMEOUT });
+  await expect(page.getByTestId('event-title')).toHaveText(NAMES.it);
+  await expect(page.getByTestId('place-sources').getByRole('link').last()).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q244952');
+  await axe(page);
+  await shot(page, info, 'place-history-failed-it');
+  failing = false;
+  await page.getByTestId('place-history-retry').click();
+  await expect(page.getByTestId('place-history-row')).toHaveCount(2, { timeout: HISTORY_TIMEOUT });
+  await expect(page.getByTestId('place-history')).toBeFocused(); // Retry went; focus stayed in the block
+  expect(errors).toEqual([]);
+});
+
+test('step 8c: a place with no dated items says so', async ({ page, context }, info) => {
+  panelOnly(info);
+  const key = shardKey(SMG);
+  const doc = (await (await page.request.get(`/data/details/${key}.json`)).json()) as { records: { id: string; relatedEvents: unknown[] }[] };
+  for (const r of doc.records) if (r.id === SMG) r.relatedEvents = [];
+  await context.route(`**/data/details/${key}.json`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(doc) }));
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${SMG}`);
+  await expect(page.getByTestId('place-history-empty')).toHaveText(en['place.history.empty']);
+  await expect(page.getByTestId('place-history-row')).toHaveCount(0);
+  await expect(page.getByTestId('place-people')).toHaveCount(0);
+  await shot(page, info, 'place-history-empty');
 });

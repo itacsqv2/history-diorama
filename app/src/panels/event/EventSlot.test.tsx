@@ -20,7 +20,7 @@ describe('the event panel boundary', () => {
 
   it('renders nothing without a selection, and does not import the panel then', () => {
     const load = vi.fn(() => new Promise<never>(() => {}));
-    const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn() };
+    const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), back: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
     expect(markup('en', <ItemContext value={store}><EventSlot load={load} /></ItemContext>)).toBe('');
     expect(load).not.toHaveBeenCalled();
   });
@@ -28,14 +28,14 @@ describe('the event panel boundary', () => {
   it('waits for the chunk inside its own Suspense, so the rest of the page renders', () => {
     const load = vi.fn(() => new Promise<never>(() => {}));
     const state: ItemState = { ...EMPTY_ITEM, pending: { id: 'wd:Q1', via: 'link', redirect: true } };
-    const store: ItemStore = { state, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn() };
+    const store: ItemStore = { state, link: vi.fn(), back: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
     const html = markup('en', <div data-testid="shell"><ItemContext value={store}><EventSlot load={load} /></ItemContext></div>);
     expect(html).toBe('<div data-testid="shell"><div class="event-slot"></div></div>');
     expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('shows the notice with a focusable note and Retry; the browser moves focus there and Escape clears (spec)', () => {
-    const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn() };
+    const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), back: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
     const polity = { focusMap: { current: null } } as unknown as PolityStore;
     const html = markup(
       'en',

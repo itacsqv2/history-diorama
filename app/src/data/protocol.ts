@@ -24,6 +24,17 @@ export interface LookupItem {
   chunks: readonly string[];
 }
 
+/**
+ * One page of a place's history (#58, Q2 of 12-10): the chunks its items name, nearest the date `near`
+ * first, and of those the `take` from position `skip`. Each item is looked up in the page of its nearest
+ * chunk only, so a page reads at most `take` chunks and no item shows twice.
+ */
+export interface LookupWindow {
+  near: number;
+  skip: number;
+  take: number;
+}
+
 export type ToWorker =
   | { type: 'init'; dataRoot: string; limitBytes: number } // cacheLimitBytes() runs on the page: WorkerNavigator has no maxTouchPoints
   | { type: 'query'; seq: number; query: EventQuery }
@@ -31,7 +42,7 @@ export type ToWorker =
    * Titles and dates of related events (#57). Lookups have their own `seq`, apart from queries, so they
    * never move the query gate. `reload` fetches the chunks again past the HTTP cache, as Retry does.
    */
-  | { type: 'lookup'; seq: number; items: readonly LookupItem[]; lang: Lang; reload?: boolean };
+  | { type: 'lookup'; seq: number; items: readonly LookupItem[]; lang: Lang; reload?: boolean; window?: LookupWindow };
 
 export interface MarkerOut {
   id: string;
@@ -60,6 +71,14 @@ export interface LookupOut {
   /** As the record has it: a missing `end` is "ongoing as of the snapshot" (design 3.3). */
   interval: { start: number; end?: number };
   precisionYears: number;
+  /** The event's people as IDs (#58 Q2), so a place view names them without loading the event's shard. */
+  personIds: readonly string[];
+}
+
+/** A lookup's answer: the events found, and how many items lie in later pages of its window (0 without one). */
+export interface LookupAnswer {
+  events: LookupOut[];
+  more: number;
 }
 
 export interface LoadOut {
@@ -75,7 +94,7 @@ export type FromWorker =
   | { type: 'reply'; seq: number; query: EventQuery; focus: Interval; markers: MarkerOut[]; load: LoadOut }
   | { type: 'error'; seq: number; message: string }
   /** The answer to the lookup `seq`, in the order asked. An ID none of its chunks holds is left out. */
-  | { type: 'lookup'; seq: number; events: LookupOut[] }
+  | { type: 'lookup'; seq: number; events: LookupOut[]; more: number }
   /** The lookup `seq` failed: the index or a chunk did not load. */
   | { type: 'lookupError'; seq: number; message: string };
 

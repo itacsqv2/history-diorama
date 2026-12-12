@@ -531,6 +531,14 @@ async function milanPoint(page: Page): Promise<[number, number]> {
   return doc.records.find((d) => d.id === SMG)!.record.geometry.coordinates;
 }
 
+/**
+ * The zoom of the marker steps. From zoom 11 Santa Maria delle Grazie has its own square in Milan, and a
+ * click within the square's reach opens the place (#58, Q1: the place first on overlap; `place.spec.ts`).
+ * Just below zoom 11 no square is drawn, so these steps prove the dot and polity behaviour of #105
+ * unchanged where no square is hit (#58 condition d).
+ */
+const DOT_ZOOM = 10.9;
+
 /** The app's reach for a dot (radius 4.2 plus 4 px, or 12 px by touch), as `app/src/map/items.ts` sets it. */
 const REACH = { mouse: 4.2 + 4, touch: 4.2 + 12 };
 
@@ -598,14 +606,14 @@ async function titleOf(page: Page, id: string): Promise<string> {
   return (await realDetail(page, id)).record.title!.en;
 }
 
-test('step 12: a click on the Milan marker at zoom 11 opens its event and rings it; no polity is selected; it stays at another date', async ({ page }, info) => {
+test('step 12: a click on the Milan marker at zoom 10.9 (no square) opens its event and rings it; no polity is selected; it stays at another date', async ({ page }, info) => {
   const errors = pageErrors(page);
   const requests: string[] = [];
   page.on('request', (r) => requests.push(new URL(r.url()).pathname));
   await page.goto('/#t=1500&s=200&lang=en');
   await mapIdle(page);
   const milan = await milanPoint(page);
-  const markers = await centreOn(page, milan, 11);
+  const markers = await centreOn(page, milan, DOT_ZOOM);
   await politiesAt(page, 1500);
   const { x, y } = await clearCentreOf(page);
   const { marker } = nearest(markers, { x, y });
@@ -653,7 +661,7 @@ test('a tap reaches a marker within the touch slop, beyond the mouse reach', asy
   test.skip(info.project.name !== 'mobile', 'the touch slop is a phone case');
   await page.goto('/#t=1500&s=200&lang=en');
   await mapIdle(page);
-  const markers = await centreOn(page, await milanPoint(page), 11);
+  const markers = await centreOn(page, await milanPoint(page), DOT_ZOOM);
   const { x, y } = await clearCentreOf(page);
   const { marker } = nearest(markers, { x, y });
   // 11 px above the marker: past a mouse's reach, within a finger's, and nearer this marker than any other.
@@ -675,7 +683,7 @@ test('step 9: Enter on the canvas opens the marker at the clear centre and focus
   const errors = pageErrors(page);
   await page.goto('/#t=1500&s=200&lang=en');
   await mapIdle(page);
-  const markers = await centreOn(page, await milanPoint(page), 11);
+  const markers = await centreOn(page, await milanPoint(page), DOT_ZOOM);
   await politiesAt(page, 1500);
   const { marker, d } = nearest(markers, await clearCentreOf(page));
   expect(d).toBeLessThan(REACH.mouse);
@@ -700,7 +708,7 @@ test('step 9: Enter on the canvas opens the marker at the clear centre and focus
 
   // Escape on the canvas itself clears an event selection too. The open panel may have narrowed the map,
   // so the marker is put back at the clear centre first.
-  const again = nearest(await centreOn(page, [marker.lon, marker.lat], 11), await clearCentreOf(page));
+  const again = nearest(await centreOn(page, [marker.lon, marker.lat], DOT_ZOOM), await clearCentreOf(page));
   expect(again.d).toBeLessThan(REACH.mouse);
   await canvas.focus();
   await page.keyboard.press('Enter');
@@ -718,7 +726,7 @@ test('step 11: a link selection made during a reveal drops the Enter waiting for
   const errors = pageErrors(page);
   await page.goto('/#t=1500&s=200&lang=en');
   await mapIdle(page);
-  const markers = await centreOn(page, await milanPoint(page), 11);
+  const markers = await centreOn(page, await milanPoint(page), DOT_ZOOM);
   await politiesAt(page, 1500);
   const { d } = nearest(markers, await clearCentreOf(page));
   expect(d).toBeLessThan(REACH.mouse);
@@ -764,7 +772,7 @@ test('a click on a marker whose detail fails shows the notice, and a later Enter
   const errors = pageErrors(page);
   await page.goto('/#t=1500&s=200&lang=en');
   await mapIdle(page);
-  const markers = await centreOn(page, await milanPoint(page), 11);
+  const markers = await centreOn(page, await milanPoint(page), DOT_ZOOM);
   await politiesAt(page, 1500);
   const { marker, d } = nearest(markers, await clearCentreOf(page));
   expect(d).toBeLessThan(REACH.mouse);
@@ -776,7 +784,7 @@ test('a click on a marker whose detail fails shows the notice, and a later Enter
   await expect(page.getByTestId('event-failed')).toHaveText(en['event.failed']);
   await context.unroute(route);
   // The failed load ended the hold: Enter on the marker at the clear centre selects it now.
-  const again = nearest(await centreOn(page, [marker.lon, marker.lat], 11), await clearCentreOf(page));
+  const again = nearest(await centreOn(page, [marker.lon, marker.lat], DOT_ZOOM), await clearCentreOf(page));
   expect(again.d).toBeLessThan(REACH.mouse);
   await page.locator('.maplibregl-canvas').focus();
   await page.keyboard.press('Enter');

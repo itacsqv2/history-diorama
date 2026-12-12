@@ -6,8 +6,10 @@ import type { ArchiveYear } from './usePolities';
 import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
 import { useItemStore, type ItemState, type ItemVia } from '../panels/event/store';
 import { loadRedirects, type RedirectMap } from '../data/redirects';
+import { providePolityProbe, withdrawPolityProbe, type PolityHere, type PolityProbe } from '../data/polityAt';
 import { EVENT_LAYERS } from './events';
-import { hitAt, ItemRing, ringPoint, type DotHit, type PixelBox, type RingMap } from './items';
+import { hitAt, ItemRing, ringPoint, type DotHit, type PixelBox, type RingMap, type SquareHit } from './items';
+import { PLACE_LAYERS } from './places';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
 
 /**
@@ -594,6 +596,19 @@ function dotsIn(map: MapLibreMap, box: PixelBox): DotHit[] {
   return dots;
 }
 
+/** The place squares drawn in a box of canvas pixels, with their centres. None below zoom 11. */
+function squaresIn(map: MapLibreMap, box: PixelBox): SquareHit[] {
+  if (!map.getLayer(PLACE_LAYERS.square)) return [];
+  const squares: SquareHit[] = [];
+  for (const f of map.queryRenderedFeatures(box, { layers: [PLACE_LAYERS.square] })) {
+    const id = f.properties.id;
+    if (typeof id !== 'string' || f.geometry.type !== 'Point') continue;
+    const { x, y } = map.project(f.geometry.coordinates as [number, number]);
+    squares.push({ id, x, y });
+  }
+  return squares;
+}
+
 /** True when the item store shows something Escape clears: a selection, a load, a failure or a note. */
 export function hasItem(s: ItemState): boolean {
   return !!s.selected || !!s.pending || !!s.failed || s.unresolved !== null;
@@ -679,16 +694,17 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     );
 
     const selectAt = (point: [number, number], via: Via, touch: boolean) => {
-      const hit = hitAt(point, touch, (box) => dotsIn(map, box));
-      if (hit.kind === 'event') {
+      const hit = hitAt(point, touch, (box) => dotsIn(map, box), (box) => squaresIn(map, box));
+      if (hit.kind === 'event' || hit.kind === 'place') {
+        const marker = hit.kind === 'event' ? hit.dot : hit.square;
         seq++; // a polity answer still on its way is dropped
         const { items: it } = latest.current;
-        // Already selected with nothing else loading: nothing to do. Picked again while another event
+        // Already selected with nothing else loading: nothing to do. Picked again while another item
         // loads: the store keeps it and drops that load.
-        if (it.state.selected?.id === hit.dot.id && !it.state.pending) return;
+        if (it.state.selected?.id === marker.id && !it.state.pending) return;
         // The reveal waits for the detail: the panel opens only once it has loaded.
-        camera.hold(map.unproject([hit.dot.x, hit.dot.y]));
-        it.link(hit.dot.id, via);
+        camera.hold(map.unproject([marker.x, marker.y]));
+        it.link(marker.id, via);
         return;
       }
       const shown = shownArchive(map);
@@ -823,6 +839,34 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       }
     };
 
+    /**
+     * The place view's "In {polity}" (#58, Q4): the polity whose shown fill is under a point on screen.
+     * Off screen, or with no archive shown, nothing is said.
+     */
+    const probe: PolityProbe = {
+      async polityAt([lon, lat]): Promise<PolityHere> {
+        const shown = shownArchive(map);
+        if (!shown) return { kind: 'off' };
+        const { x, y } = map.project([lon, lat]);
+        if (!(x >= 0 && y >= 0 && x <= canvas.clientWidth && y <= canvas.clientHeight)) return { kind: 'off' };
+        // On the globe a point on the far side projects inside the canvas too: the pixel then shows
+        // another place, so the point must come back from its own pixel.
+        const back = map.unproject([x, y]);
+        if (Math.abs(back.lat - lat) > 0.01 || Math.abs(((back.lng - lon + 540) % 360) - 180) > 0.01) return { kind: 'off' };
+        const props = map.queryRenderedFeatures([x, y], { layers: [shown.fill] })[0]?.properties;
+        if (!props) return { kind: 'none' };
+        const rows = await labelRows(map, shown.labels).catch((): LabelRow[] => []);
+        const detail = detailFrom(props, rows.find((row) => row.id === props.id)?.nIt);
+        if (!detail) return { kind: 'none' };
+        return { kind: 'polity', selected: { e: detail.e, agg: detail.agg, rowId: detail.id, name: detail.name, detail } };
+      },
+      onChange(listener) {
+        map.on('idle', listener);
+        return () => map.off('idle', listener);
+      },
+    };
+    providePolityProbe(probe);
+
     const focusMap = latest.current.store.focusMap;
     focusMap.current = () => canvas.focus();
     const reveal = itemReveal(camera);
@@ -844,6 +888,7 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
       map.off('render', onRender);
       map.off('idle', onIdle);
       canvas.removeEventListener('keydown', onKey);
+      withdrawPolityProbe(probe);
       focusMap.current = null;
       restoreNow.current = null;
       committedNow.current = null;
@@ -885,8 +930,9 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
 }
 
 /**
- * The ring at the selected event's point (#57, `items.ts`). It reads the detail record, so it shows at
- * any date and wherever the engine has not drawn the marker. It does not follow the date.
+ * The ring at the selected event's or place's point (#57, #58, `items.ts`). It reads the detail record,
+ * so it shows at any date and wherever the map has not drawn the marker. It does not follow the date: a
+ * place whose square the date hides keeps its ring.
  */
 export function useItemRing(map: MapLibreMap | null): void {
   const detail = useItemStore().state.selected?.detail ?? null;
@@ -903,7 +949,8 @@ export function useItemRing(map: MapLibreMap | null): void {
   const point = ringPoint(detail);
   const lon = point?.[0];
   const lat = point?.[1];
+  const place = detail?.kind === 'place';
   useEffect(() => {
-    ring.current?.set(lon === undefined || lat === undefined ? null : [lon, lat]);
-  }, [map, lon, lat]);
+    ring.current?.set(lon === undefined || lat === undefined ? null : [lon, lat], place);
+  }, [map, lon, lat, place]);
 }
