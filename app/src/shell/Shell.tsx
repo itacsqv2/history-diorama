@@ -6,6 +6,7 @@ import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
 import { EventSlot } from '../panels/event/EventSlot';
+import { LoadState } from '../panels/LoadState';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
 import { PolityContext, usePolityState } from '../panels/polity/store';
@@ -108,6 +109,7 @@ export function Shell() {
               <PolityDetails />
               <section className="panel-section">
                 <h2>{t('panel.here')}</h2>
+                <LoadState />
               </section>
               <section className="panel-section">
                 <h2>{t('panel.meanwhile')}</h2>
