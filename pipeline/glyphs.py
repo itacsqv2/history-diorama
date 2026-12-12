@@ -14,7 +14,11 @@ The app gives an event title with an uncovered character no map label (`coveredB
 `app/src/map/events.ts`); the panel still shows it with system fonts. So an uncovered event title is
 excluded, and only uncovered polity and place names are failures.
 
-Run `python -m pipeline.glyphs [public/data folder]` to print the report.
+The build runs `check_build` on its temporary output before the swap (`pipeline/build.py`, `check_output`), so a
+build with an uncovered polity or place name fails and keeps the previous output. Covered means inside a declared
+`unicode-range`: invisible format characters in those ranges, such as U+200E, pass.
+
+Run `python -m pipeline.glyphs [public/data folder]` to print the report with the labels.
 """
 
 import gzip
@@ -30,6 +34,7 @@ from pmtiles.reader import MmapSource, all_tiles
 
 from pipeline.events import labels
 from pipeline.fetch.sources import ROOT
+from pipeline.publish.guard import GuardError
 
 FONTS_TS = ROOT / "app" / "src" / "map" / "fonts.ts"
 DATA = ROOT / "app" / "public" / "data"
@@ -98,7 +103,7 @@ def event_labels(data: Path) -> list[Label]:
 
 def place_labels(data: Path) -> list[Label]:
     path = data / "places.pmtiles"
-    if not path.exists():
+    if not path.exists() or path.stat().st_size == 0:  # guard.check_places fails a missing or empty archive
         return []
     out = []
     with open(path, "rb") as fh:
@@ -138,6 +143,22 @@ def coverage(items: list[Label], ranges: list[tuple[int, int]]) -> Coverage:
 def check(data: Path, ranges: list[tuple[int, int]] | None = None) -> Coverage:
     items = polity_labels(data) + event_labels(data) + place_labels(data)
     return coverage(items, label_ranges() if ranges is None else ranges)
+
+
+class GlyphError(GuardError):
+    pass
+
+
+def check_build(data: Path) -> int:
+    """Fails when a polity or place name in `data` has a character no shipped label file covers (AC-35).
+    The message gives counts and code points, never an ID (decision B6). Returns the number of labels read."""
+    result = check(data)
+    if result.failures:
+        names = sum(len(set(v)) for v in result.failures.values())
+        points = ", ".join(f"U+{cp:04X}" for cp in sorted(result.failures))
+        raise GlyphError(f"{len(result.failures)} characters in polity or place names have no shipped label glyph "
+                         f"({names} label uses): {points}; run python -m pipeline.glyphs on the output to list them")
+    return result.labels
 
 
 def describe(uncovered: dict[int, list[Label]], limit: int = 3) -> list[str]:
