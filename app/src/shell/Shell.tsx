@@ -102,7 +102,9 @@ export function Shell() {
             </button>
             <SelectionAnnouncer />
             <div className="panel-body" id={bodyId}>
-              <EventSlot />
+              {/* The year the place squares are drawn in: `placeYear` in map/places.ts, not imported here so
+                  @diorama/schema stays out of the initial JS (design 3.9). */}
+              <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
               <section className="panel-section">
                 <h2>{t('panel.here')}</h2>

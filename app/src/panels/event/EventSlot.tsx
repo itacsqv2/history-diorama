@@ -10,7 +10,8 @@ import { useItemStore } from './store';
  * so the next selection, or Retry, starts a fresh import.
  */
 
-export const importEventPanel = (): Promise<{ EventDetails: ComponentType }> => import('./index');
+/** `year`: the year the map draws the place squares in (#123). */
+export const importEventPanel = (): Promise<{ EventDetails: ComponentType<{ year?: number | null }> }> => import('./index');
 
 /** The failure notice, remounting on `resetKey` (the next selection). */
 export class EventBoundary extends Component<{ resetKey: string; fallback: ReactNode; onError: () => void; children: ReactNode }, { failed: boolean; key: string }> {
@@ -66,7 +67,7 @@ export function SlotFailure({ onRetry, focusNote }: { onRetry: () => void; focus
 
 const lazyPanel = (load: typeof importEventPanel) => lazy(() => load().then((m) => ({ default: m.EventDetails })));
 
-export function EventSlot({ load = importEventPanel }: { load?: typeof importEventPanel }) {
+export function EventSlot({ load = importEventPanel, year = null }: { load?: typeof importEventPanel; year?: number | null }) {
   const { state, retry } = useItemStore();
   const [attempt, setAttempt] = useState(0);
   const selection = state.selected?.id ?? state.pending?.id ?? state.failed?.id ?? state.unresolved;
@@ -102,7 +103,7 @@ export function EventSlot({ load = importEventPanel }: { load?: typeof importEve
         }
       >
         <Suspense fallback={null}>
-          <Panel />
+          <Panel year={year} />
         </Suspense>
       </EventBoundary>
     </div>

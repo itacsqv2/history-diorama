@@ -9,7 +9,7 @@ import { loadRedirects, type RedirectMap } from '../data/redirects';
 import { providePolityProbe, withdrawPolityProbe, type PolityHere, type PolityProbe } from '../data/polityAt';
 import { EVENT_LAYERS } from './events';
 import { hitAt, ItemRing, ringPoint, type DotHit, type PixelBox, type RingMap, type SquareHit } from './items';
-import { PLACE_LAYERS, placeYear } from './places';
+import { PLACE_LAYERS } from './places';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
 
 /**
@@ -682,11 +682,6 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
   /** Follows the selection to its row at the drawn year now; set while the map is live. */
   const followNow = useRef<(() => void) | null>(null);
   const selRow = sel?.rowId ?? null;
-
-  // The panel's stack of places at one point follows the year the squares are drawn in (#123).
-  const drawnYear = placeYear(t);
-  const atYear = items.atYear;
-  useEffect(() => atYear(drawnYear), [atYear, drawnYear]);
 
   // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
   useEffect(() => {

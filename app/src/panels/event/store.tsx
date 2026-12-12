@@ -51,8 +51,8 @@ export interface PlaceStack {
 }
 
 /**
- * The stack as the map draws it in `year` (#123): only the places whose interval holds `year`, as
- * `placeFilter` draws them. Null when the selected place is hidden or fewer than 2 are left, so the panel
+ * The stack as the map draws it in `year` (#123), the shell's `Math.floor(t)` (`placeYear`): only the
+ * places whose interval holds `year`, as `placeFilter` draws them. Null when the selected place is hidden or fewer than 2 are left, so the panel
  * shows no count line and "Next place here" never opens a place the map does not draw. With no year yet
  * or no spans, the stack as it is.
  */
@@ -114,8 +114,6 @@ export interface ItemState {
   stack: PlaceStack | null;
   /** On `focusRequest`, "Next place here" takes focus instead of the title (#123). */
   focusStack: boolean;
-  /** The year the map draws the places in (`placeYear`), or null before the map reports it (#123). */
-  year: number | null;
 }
 
 export type ItemAction =
@@ -128,11 +126,9 @@ export type ItemAction =
   /** A polity took the selection's place: clear without announcing "cleared". */
   | { type: 'replace' }
   /** The reader picked the selected item again while another loaded: keep it, drop the load. */
-  | { type: 'keep'; via: ItemVia; stack?: PlaceStack }
-  /** The map draws the places in another year: the panel's stack follows it (#123). */
-  | { type: 'year'; year: number };
+  | { type: 'keep'; via: ItemVia; stack?: PlaceStack };
 
-export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0, back: null, focusRow: null, stack: null, focusStack: false, year: null };
+export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0, back: null, focusRow: null, stack: null, focusStack: false };
 
 /** The load of a request, with only the extras it carries. */
 function loadOf(a: { id: string; via: ItemVia; redirect: boolean } & LoadExtra): ItemLoad {
@@ -173,7 +169,6 @@ export function reduceItem(state: ItemState, action: ItemAction): ItemState {
         focusRow: p.focusRow ?? null,
         stack: p.stack ?? null,
         focusStack: focus && !!p.focusStack && !!p.stack,
-        year: state.year,
       };
     }
     case 'failed': {
@@ -192,8 +187,6 @@ export function reduceItem(state: ItemState, action: ItemAction): ItemState {
     case 'replace':
       if (isEmpty(state)) return state;
       return { ...state, selected: null, pending: null, failed: null, unresolved: null, back: null, focusRow: null, stack: null, focusStack: false };
-    case 'year':
-      return state.year === action.year ? state : { ...state, year: action.year };
     case 'keep': {
       if (!state.selected || !state.pending) return state;
       const focus = action.via === 'keyboard' || action.via === 'panel';
@@ -244,8 +237,6 @@ export interface ItemStore {
   clear(): void;
   /** A polity is selected instead: clear quietly. */
   replace(): void;
-  /** The map draws the places in `year` now (#123). */
-  atYear(year: number): void;
 }
 
 export const ItemContext = createContext<ItemStore | null>(null);
@@ -365,6 +356,5 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
     runner().cancel();
     dispatch({ type: 'replace' });
   }, [runner]);
-  const atYear = useCallback((year: number) => dispatch({ type: 'year', year }), []);
-  return useMemo(() => ({ state, link, retry, clear, replace, date, atYear }), [state, link, retry, clear, replace, date, atYear]);
+  return useMemo(() => ({ state, link, retry, clear, replace, date }), [state, link, retry, clear, replace, date]);
 }
