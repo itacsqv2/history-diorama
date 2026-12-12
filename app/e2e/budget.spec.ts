@@ -360,8 +360,11 @@ test.describe('place squares, recorded (#58)', () => {
     // logs its numbers (#58 lead condition 2). The fixture guard above stays at zoom 3.2, below any place tile.
     const samples = await scrubRun(page, 1400, 1600, { center: MILAN, zoom: 11 });
     expect(samples.length, 'border changes were timed').toBeGreaterThan(0);
-    const places = await page.evaluate(() => (window as unknown as { __places?: { added: boolean; year: number | null; failed: boolean } }).__places);
-    expect(places, 'the place layers are on the map at zoom 11').toMatchObject({ added: true, year: 1600, failed: false });
+    // The place filter follows the date through its own throttle: wait until it reaches 1600.
+    await page.waitForFunction(() => (window as unknown as { __places?: { year: number | null } }).__places?.year === 1600, null, { timeout: 30_000 });
+    await mapIdle(page);
+    const places = await page.evaluate(() => ({ ...(window as unknown as { __places: { added: boolean; year: number | null; failed: boolean } }).__places }));
+    expect(places, 'the place layers are on the map at zoom 11').toEqual({ added: true, year: 1600, failed: false });
     const squares = await page.evaluate(() => (window.__map as unknown as { queryRenderedFeatures(g: unknown, o: { layers: string[] }): unknown[] })
       .queryRenderedFeatures(undefined, { layers: ['place-square'] }).length);
     expect(squares, 'squares are drawn at the end of the scrub').toBeGreaterThan(0);
