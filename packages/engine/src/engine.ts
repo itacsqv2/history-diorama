@@ -24,6 +24,16 @@ export const MIN_MARKERS = 12;
  */
 export const MAX_MARKERS = 14;
 
+/**
+ * Below this zoom the world view balances its markers (design 3.7, AC-27, #126): no region holds more
+ * than `REGION_SHARE_PERCENT` of them and no domain more than `DOMAIN_SHARE_PERCENT`, rounded down and
+ * never below 1, when other regions or domains have candidates. Balance changes which events show,
+ * never how many.
+ */
+export const BALANCE_BELOW_ZOOM = 3;
+export const REGION_SHARE_PERCENT = 40;
+export const DOMAIN_SHARE_PERCENT = 30;
+
 /** Identical queries return the identical result while they are among the last this many distinct queries. */
 const MEMO_SIZE = 64;
 
@@ -67,7 +77,7 @@ export interface Marker {
   readonly event: HistoricalEvent;
   readonly lon: number;
   readonly lat: number;
-  /** Events this marker hides (PRD-EVT-04): the rest of its density cell, and every cell past `MAX_MARKERS` that folds into it. */
+  /** Events this marker hides (PRD-EVT-04): the rest of its density cell, and every cell past `MAX_MARKERS` or skipped by the world-view balance that folds into it. */
   readonly hidden: number;
 }
 
@@ -225,6 +235,7 @@ export class SpatiotemporalEngine {
       seen[i] === stamp && start[i] < focus.end && focus.start < end[i] && precision[i] <= maxPrecision;
 
     const across = cellsAcross(zoom);
+    if (zoom < BALANCE_BELOW_ZOOM) return this.balanced(visible, across, zoom);
     const cells = new Map<number, DraftMarker>();
     const markers: DraftMarker[] = [];
     /** `ranked` index of each marker in `markers`, for its unit vector. */
@@ -281,6 +292,104 @@ export class SpatiotemporalEngine {
     }
     // A filler can outrank a placed marker, so restore rank order.
     return markers.length === placed ? markers : markers.sort((x, y) => byRank(x.event, y.event));
+  }
+
+  /**
+   * The world view below `BALANCE_BELOW_ZOOM` (#126). It returns as many markers as the path above,
+   * from the same candidates: every disclosed cell's best event in rank order and, only when fewer than
+   * `MIN_MARKERS` cells are disclosed (when the fill to 12 runs), the best held event of every free cell
+   * in rank order. With 12 or more disclosed cells no event shows above its `minZoom`. Pass 1 keeps a candidate while its region and its domain are both
+   * under their caps; pass 2 fills any slot left with the skipped candidates in the same order, so a view
+   * with one region or one domain gives the rank-only result. Every disclosed cell not kept folds into
+   * the nearest kept marker, as past the 14-marker limit. Held events join no halo.
+   */
+  private balanced(visible: (i: number) => boolean, across: number, zoom: number): DraftMarker[] {
+    const { minZoom, lon, lat, mercY, ranked, ux, uy, uz } = this;
+    /** Pool position of each cell that has a candidate. */
+    const cellAt = new Map<number, number>();
+    /** Candidates as `ranked` indices, in pool order. */
+    const pool: number[] = [];
+    /** Disclosed events in each candidate's cell besides the candidate. */
+    const members: number[] = [];
+    let held = false;
+    for (let i = 0; i < ranked.length; i++) {
+      if (!visible(i)) continue;
+      if (minZoom[i] > zoom) {
+        held = true;
+        continue;
+      }
+      const cell = cellOf(lon[i], mercY[i], across);
+      const k = cellAt.get(cell);
+      if (k === undefined) {
+        cellAt.set(cell, pool.length);
+        pool.push(i);
+        members.push(0);
+      } else members[k]++;
+    }
+    const disclosed = pool.length;
+    // Held events are candidates only where the fill to 12 would show them, so this scan runs only then.
+    if (held && disclosed < MIN_MARKERS) {
+      for (let i = 0; i < ranked.length; i++) {
+        if (minZoom[i] <= zoom || !visible(i)) continue;
+        const cell = cellOf(lon[i], mercY[i], across);
+        if (cellAt.has(cell)) continue;
+        cellAt.set(cell, pool.length);
+        pool.push(i);
+        members.push(0);
+      }
+    }
+    // The count of the path above: the limit when 12 or more cells are disclosed, else the fill to 12.
+    const n = disclosed >= MIN_MARKERS ? Math.min(MAX_MARKERS, disclosed) : Math.min(MIN_MARKERS, pool.length);
+    if (n === 0) return [];
+    // Integer arithmetic, so 30% of 10 is exactly 3.
+    const regionCap = Math.max(1, Math.floor((n * REGION_SHARE_PERCENT) / 100));
+    const domainCap = Math.max(1, Math.floor((n * DOMAIN_SHARE_PERCENT) / 100));
+    const regions = new Map<string, number>();
+    const domains = new Map<string, number>();
+    const kept = new Uint8Array(pool.length);
+    let count = 0;
+    for (let k = 0; k < pool.length && count < n; k++) {
+      const { region, domain } = ranked[pool[k]];
+      const r = regions.get(region) ?? 0;
+      const d = domains.get(domain) ?? 0;
+      if (r >= regionCap || d >= domainCap) continue;
+      regions.set(region, r + 1);
+      domains.set(domain, d + 1);
+      kept[k] = 1;
+      count++;
+    }
+    for (let k = 0; k < pool.length && count < n; k++) {
+      if (kept[k]) continue;
+      kept[k] = 1;
+      count++;
+    }
+
+    // `ranked` order is rank order, so sorting the kept indices puts the markers in rank order.
+    const keep: number[] = [];
+    for (let k = 0; k < pool.length; k++) if (kept[k]) keep.push(k);
+    keep.sort((x, y) => pool[x] - pool[y]);
+    const markers: DraftMarker[] = keep.map((k) => {
+      const i = pool[k];
+      return { event: ranked[i], lon: lon[i], lat: lat[i], hidden: members[k] };
+    });
+    // Only disclosed cells fold. The tie rule is the one past the limit: kept markers are scanned in
+    // rank order and only a strictly larger dot product replaces the pick.
+    for (let k = 0; k < disclosed; k++) {
+      if (kept[k]) continue;
+      const i = pool[k];
+      let best = 0;
+      let bestDot = -Infinity;
+      for (let m = 0; m < keep.length; m++) {
+        const j = pool[keep[m]];
+        const dot = ux[i] * ux[j] + uy[i] * uy[j] + uz[i] * uz[j];
+        if (dot > bestDot) {
+          bestDot = dot;
+          best = m;
+        }
+      }
+      markers[best].hidden += 1 + members[k];
+    }
+    return markers;
   }
 }
 
