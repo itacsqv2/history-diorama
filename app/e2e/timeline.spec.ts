@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import changeYears from '../src/timeline/fixtures/polities.changes.json' with { type: 'json' };
+import { densityBars, densityPaths, parseDensity } from '../src/timeline/density';
 
 type Lang = 'en' | 'it';
 const catalogues: Record<Lang, Record<string, string>> = { en, it };
@@ -392,4 +393,106 @@ test('no era name sits under the window bracket or the needle (lead decision on 
   }
   await page.goto('/#lang=it');
   await page.getByTestId('timeline-overview').screenshot({ path: `test-results/shots/timeline-overview-it-${info.project.name}.png` });
+});
+
+/** The strip's geometry in `Timeline.tsx`: bars stand on y = 34 and are at most 20 px tall. */
+const DENSITY_BASE = 34;
+const DENSITY_H = 20;
+const DENSITY_URL = '**/data/events/density.json';
+
+/** The `d` of each band's path in the strip, low to high relevance; '' for a band not drawn. */
+async function stripPaths(page: Page): Promise<string[]> {
+  return page.getByTestId('timeline-density').evaluate((g) =>
+    [0, 1, 2].map((band) => g.querySelector(`path[data-band="${band}"]`)?.getAttribute('d') ?? ''),
+  );
+}
+
+/** The paths the strip should draw for the window around `t`, computed from the served histogram. */
+async function expectedPaths(page: Page, body: unknown, t: number, span: number): Promise<string[]> {
+  const buckets = parseDensity(body);
+  expect(buckets).not.toBeNull();
+  const width = Number(await page.locator('[data-testid="timeline-axis"] svg').getAttribute('width'));
+  expect(width).toBeGreaterThan(0);
+  return densityPaths(densityBars(buckets!, t - span / 2, t + span / 2, width, DENSITY_H), DENSITY_BASE);
+}
+
+test.describe('density strip (#60)', () => {
+  test('draws the histogram with no event chunk loaded, and zooming rescales it with no new request', async ({ page, context }, info) => {
+    // The map gets no chunk index, so it can load no chunk: whatever the strip draws comes from density.json.
+    await context.route('**/data/events/index.json', (route) => route.fulfill({ status: 404, body: 'not found' }));
+    const requests: string[] = [];
+    context.on('request', (r) => {
+      const m = /\/data\/(events\/[^?#]+)/.exec(r.url());
+      if (m) requests.push(m[1]);
+    });
+    const errors = pageErrors(page);
+    const response = page.waitForResponse((r) => r.url().endsWith('/data/events/density.json'));
+    await page.goto('/#t=1500&s=200&lang=en');
+    const body: unknown = await (await response).json();
+
+    // Bars in the 1400-1600 window, exactly as the bucket-to-pixel mapping draws them.
+    const at200 = await expectedPaths(page, body, 1500, 200);
+    expect(at200.join('')).not.toBe('');
+    await expect.poll(() => stripPaths(page)).toEqual(at200);
+    // Darker for more relevant bands.
+    const fills = await page.getByTestId('timeline-density').evaluate((g) =>
+      [0, 1, 2].map((band) => {
+        const probe = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        probe.setAttribute('class', `tl-density-${band}`);
+        g.appendChild(probe);
+        const alpha = Number(/rgba\([^)]*,\s*([\d.]+)\)/.exec(getComputedStyle(probe).fill)?.[1]);
+        probe.remove();
+        return alpha;
+      }),
+    );
+    expect(fills[0]).toBeLessThan(fills[1]);
+    expect(fills[1]).toBeLessThan(fills[2]);
+
+    // Decoration for sighted readers: hidden from assistive technology, with one short description.
+    await expect(page.getByTestId('timeline-density')).toHaveAttribute('aria-hidden', 'true');
+    await expect(slider(page)).toHaveAccessibleDescription(`${en['timeline.keys']} ${en['timeline.density']}`);
+    await expectNoSeriousA11yViolations(page);
+    await page.getByTestId('timeline-area').screenshot({ path: `test-results/shots/timeline-density-1500-${info.project.name}.png` });
+
+    // Zoom in and out by keyboard: the strip follows the window, from the same file.
+    await slider(page).focus();
+    await page.keyboard.press('+');
+    await expect.poll(() => stripPaths(page)).toEqual(await expectedPaths(page, body, 1500, 200 / 1.5));
+    await page.keyboard.press('-');
+    await page.keyboard.press('-');
+    await page.keyboard.press('-');
+    await expect.poll(() => stripPaths(page)).toEqual(await expectedPaths(page, body, 1500, 200 * 1.5 ** 2));
+    await page.getByTestId('timeline-area').screenshot({ path: `test-results/shots/timeline-density-zoomed-out-${info.project.name}.png` });
+    // Let any late request show up before reading the log.
+    await page.waitForTimeout(500);
+
+    console.log(`[density ${info.project.name}] events/ requests: ${requests.join(', ')}`);
+    expect(requests.filter((p) => p === 'events/density.json')).toHaveLength(1);
+    expect(requests.filter((p) => p !== 'events/density.json' && p !== 'events/index.json')).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  const failures: [string, Parameters<Page['route']>[1]][] = [
+    ['network error', (route) => route.abort()],
+    ['404', (route) => route.fulfill({ status: 404, body: 'not found' })],
+    ['HTML fallback', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>x</title>' })],
+    ['wrong shape', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"schemaVersion":1,"kind":"DensityHistogram","records":[{"start":1500,"years":5,"counts":[1,2]}]}' })],
+  ];
+  for (const [name, handler] of failures) {
+    test(`${name}: an empty strip, a warning, no crash, and the timeline still works`, async ({ page }) => {
+      const errors = pageErrors(page);
+      await page.route(DENSITY_URL, handler);
+      const warned = page.waitForEvent('console', (m) => m.type() === 'warning' && m.text().includes('event density histogram unavailable'));
+      await page.goto('/#lang=en');
+      await warned;
+      await expect(page.getByTestId('timeline-density').locator('path')).toHaveCount(0);
+      // No description for a strip that shows nothing.
+      await expect(slider(page)).toHaveAccessibleDescription(en['timeline.keys']);
+      await slider(page).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(slider(page)).toHaveAttribute('aria-valuetext', '1504');
+      await expect(page.getByTestId('timeline-density').locator('path')).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+  }
 });
