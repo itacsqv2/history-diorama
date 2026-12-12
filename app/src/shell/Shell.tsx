@@ -10,9 +10,11 @@ import { EventSlot } from '../panels/event/EventSlot';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
 import { PolityContext, usePolityState } from '../panels/polity/store';
+import { useLayers } from '../state/layers';
 import { useProjection, useSelectionUrl } from '../state/useView';
 import { selFromHash, type SelKey } from '../state/view';
 import { LanguageSwitch } from './LanguageSwitch';
+import { LayersMenu } from './Layers';
 
 
 /**
@@ -55,6 +57,9 @@ export function Shell() {
   // legend says where it is available while its archive exists and the zoom is at least 10 (B5).
   const [reference, setReference] = useState<ReferenceView>({ shown: false, legend: false });
   const [projection, setProjection] = useProjection();
+  // The layers the reader has on (#62), kept in the hash as `l`. A turned-off reference is neither
+  // credited nor named in the legend, since it does not show.
+  const [layers, toggleLayer] = useLayers();
   const politySelected = polity.state.selected;
   const itemSelected = item.state.selected;
   useSelectionUrl(
@@ -78,9 +83,9 @@ export function Shell() {
       <ItemContext value={item}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={reference.legend} onReference={setReference} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} layers={layers} />
           </main>
-          <MapAttribution reference={reference.shown} onOpen={() => setCreditsOpen(true)} />
+          <MapAttribution reference={layers.reference && reference.shown} onOpen={() => setCreditsOpen(true)} />
 
           <header className="topbar">
             <div className="wordmark">
@@ -91,6 +96,7 @@ export function Shell() {
             <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
               {t('credits.open')}
             </button>
+            <LayersMenu layers={layers} onToggle={toggleLayer} />
           </header>
 
           <aside ref={polity.panel} className={panelOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">

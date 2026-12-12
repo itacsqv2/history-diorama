@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { hashValue, hashWith } from './hash';
+import { DEFAULT_LAYERS, encodeLayers, LAYER_IDS, layersEdit, parseLayers, type Layers } from './layers';
+
+/** #62: the `l` key round trip (AC-12, layers part). Only layers that differ from the default are stored. */
+const off = (...ids: (typeof LAYER_IDS)[number][]): Layers => ({ ...DEFAULT_LAYERS, ...Object.fromEntries(ids.map((id) => [id, false])) });
+
+describe('layers in the hash (#62, design 3.8)', () => {
+  it('has the four layers, all on by default, and a default view writes no `l`', () => {
+    expect(LAYER_IDS).toEqual(['borders', 'events', 'places', 'reference']);
+    expect(Object.values(DEFAULT_LAYERS).every(Boolean)).toBe(true);
+    expect(encodeLayers(DEFAULT_LAYERS)).toBeNull();
+    expect(hashWith('#t=1500&s=200', { l: encodeLayers(DEFAULT_LAYERS) })).toBe('#t=1500&s=200');
+  });
+
+  it('round-trips every combination, in a fixed order, with only the layers turned off', () => {
+    expect(encodeLayers(off('events'))).toBe('-events');
+    expect(encodeLayers(off('reference', 'borders'))).toBe('-borders,-reference');
+    for (let mask = 0; mask < 2 ** LAYER_IDS.length; mask++) {
+      const layers = Object.fromEntries(LAYER_IDS.map((id, i) => [id, (mask & (1 << i)) === 0])) as unknown as Layers;
+      expect(parseLayers(encodeLayers(layers))).toEqual(layers);
+      expect(layersEdit('', `#t=1500&l=${encodeLayers(layers) ?? ''}`).layers ?? DEFAULT_LAYERS).toEqual(
+        encodeLayers(layers) === null ? DEFAULT_LAYERS : layers,
+      );
+    }
+  });
+
+  it('opens an old link with no `l` on the default, and one that names a default value on the default', () => {
+    expect(layersEdit('', '#t=1500&s=200&c=9.19,45.46&z=11')).toEqual({ layers: DEFAULT_LAYERS, remove: false });
+    expect(parseLayers('events,borders')).toEqual(DEFAULT_LAYERS);
+  });
+
+  it('ignores IDs it does not know, so a link from a later version still opens', () => {
+    expect(parseLayers('-terrain')).toEqual(DEFAULT_LAYERS);
+    expect(parseLayers('-events,-terrain,rivers')).toEqual(off('events'));
+    expect(layersEdit('', '#l=-places,-x-1')).toEqual({ layers: off('places'), remove: false });
+  });
+
+  it('falls back to the default for an invalid value, and removes it', () => {
+    for (const bad of ['', ',', '-events,', ',-events', '-', '--events', '-Events', 'events;', '-events,-events', '-events,events', '%2Devents', '1events', `-${'a'.repeat(40)}`]) {
+      expect(parseLayers(bad), bad).toBeNull();
+      expect(layersEdit('', `#t=1500&l=${bad}`), bad).toEqual({ layers: DEFAULT_LAYERS, remove: true });
+    }
+    expect(parseLayers(Array.from({ length: 33 }, (_, i) => `-x${i}`).join(','))).toBeNull();
+  });
+
+  it('on a hand edit, follows a changed `l` and leaves the layers alone when `l` did not change (INV-1)', () => {
+    expect(layersEdit('#t=1500&l=-events', '#t=1450&l=-events')).toEqual({ layers: null, remove: false });
+    expect(layersEdit('#t=1500', '#t=1450')).toEqual({ layers: null, remove: false });
+    expect(layersEdit('#t=1500&l=-events', '#t=1500&l=-borders')).toEqual({ layers: off('borders'), remove: false });
+    expect(layersEdit('#t=1500&l=-events', '#t=1500')).toEqual({ layers: DEFAULT_LAYERS, remove: false });
+    expect(layersEdit('#t=1500', '#t=1500&l=nope!')).toEqual({ layers: DEFAULT_LAYERS, remove: true });
+  });
+
+  it('a toggle writes only `l`: the date, window, centre, zoom and the other keys keep their exact text (INV-1)', () => {
+    const hash = '#t=1450.5&s=50&c=9.19012,45.46427&z=11.25&p=flat&lang=it&sel=wd:Q1';
+    const toggled = hashWith(hash, { l: encodeLayers(off('events')) });
+    expect(toggled).toBe(`${hash}&l=-events`);
+    const back = hashWith(toggled, { l: encodeLayers(DEFAULT_LAYERS) });
+    expect(back).toBe(hash);
+    for (const key of ['t', 's', 'c', 'z', 'p', 'lang', 'sel']) expect(hashValue(toggled, key)).toBe(hashValue(hash, key));
+  });
+});

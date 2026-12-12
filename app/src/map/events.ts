@@ -311,6 +311,8 @@ export interface EventLayerOptions {
   frame?: (fn: () => void) => () => void;
   /** Runs `fn` after `ms`; returns a cancel function. Defaults to `setTimeout`. */
   wait?: (fn: () => void, ms: number) => () => void;
+  /** False when the layer starts with events turned off (#62): it then sends no first query. */
+  enabled?: boolean;
 }
 
 /**
@@ -348,6 +350,8 @@ export class EventLayer {
   private cancelWait: (() => void) | null = null;
   private key = drawnKey([]);
   private disposed = false;
+  /** False while the reader has turned events off (#62): no query goes out and no reply is drawn. */
+  private enabled = true;
   last: Reply | null = null;
   draws = 0;
 
@@ -357,6 +361,7 @@ export class EventLayer {
     this.inputs = inputs;
     this.frame = options.frame ?? nextFrame;
     this.wait = options.wait ?? afterMs;
+    this.enabled = options.enabled ?? true;
     const throttle = options.throttle ?? ((apply: () => void) => throttleLatest<void>(apply));
     map.addSource(EVENT_SOURCE, eventSource());
     for (const layer of eventLayers()) map.addLayer(layer);
@@ -375,11 +380,35 @@ export class EventLayer {
 
   /** The date or the window changed. */
   timeChanged(): void {
-    this.throttled.push();
+    if (this.enabled) this.throttled.push();
   }
 
-  /** Sends a query for the camera and inputs as they are now. */
+  /**
+   * Turns the markers on or off (#62). Off empties the source and stops every query: camera moves, date
+   * changes and language changes send nothing, and a reply still on its way is not drawn. On sends one
+   * query for the camera and date as they are now, so the markers come back without anything moving
+   * (INV-1). The layers' own visibility is `visibility.ts`'s.
+   */
+  setEnabled(on: boolean): void {
+    if (on === this.enabled || this.disposed) return;
+    this.enabled = on;
+    if (on) {
+      this.send();
+      return;
+    }
+    this.throttled.cancel();
+    this.cancelFrame?.();
+    this.cancelFrame = null;
+    this.clearPending();
+    this.last = null;
+    const source = this.map.getSource(EVENT_SOURCE) as { setData(data: unknown): unknown } | undefined;
+    source?.setData(markerFeatures([]));
+    this.key = drawnKey([]);
+  }
+
+  /** Sends a query for the camera and inputs as they are now, or none while events are off (-1). */
   send(): number {
+    if (!this.enabled) return -1;
     const { t, span, lang } = this.inputs();
     const seq = this.client.query(cameraQuery(readCamera(this.map), t, span, lang));
     // A failed worker never replies, so its queries would never leave the map.
@@ -406,7 +435,7 @@ export class EventLayer {
    * markers that never freeze.
    */
   apply(reply: Reply): void {
-    if (this.disposed) return;
+    if (this.disposed || !this.enabled) return;
     this.last = reply;
     for (const seq of this.sentAt.keys()) if (seq < reply.seq) this.sentAt.delete(seq);
     if (drawnKey(reply.markers) === this.key) {
@@ -485,7 +514,7 @@ export class EventLayer {
   }
 
   private readonly onMove = (): void => {
-    if (this.cancelFrame !== null) return;
+    if (this.cancelFrame !== null || !this.enabled) return;
     this.cancelFrame = this.frame(() => {
       this.cancelFrame = null;
       if (!this.disposed) this.send();
@@ -515,13 +544,16 @@ export class EventLayer {
 
 /**
  * Starts the engine worker once the map has loaded, so its index request never competes with the first
- * map, and draws its markers (#56). Only the lazy map chunk imports this, so the worker adds nothing to
+ * map, and draws its markers (#56). With `on` false (#62) the worker still starts, since the panel's
+ * related events use it, but the map sends it no marker query. Only the lazy map chunk imports this, so the worker adds nothing to
  * the initial JS.
  */
-export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang): void {
+export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang, on = true): void {
   const inputs = useRef<EventInputs>({ t, span, lang });
+  const enabled = useRef(on);
   useLayoutEffect(() => {
     inputs.current = { t, span, lang };
+    enabled.current = on;
   });
   const layer = useRef<EventLayer | null>(null);
 
@@ -532,7 +564,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     const client = startEngine(DATA_ROOT, (reply) => events?.apply(reply));
     provideLookup(client); // the event panel's related events (#57)
     // The first query goes out here, before the test handles exist, so a test query always comes after it.
-    events = new EventLayer(map, client, () => inputs.current);
+    events = new EventLayer(map, client, () => inputs.current, { enabled: enabled.current });
     layer.current = events;
     const ev = events;
     const state = {
@@ -589,4 +621,8 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
   useEffect(() => {
     layer.current?.send();
   }, [lang]);
+
+  useEffect(() => {
+    layer.current?.setEnabled(on);
+  }, [on]);
 }

@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
+import type { Layers } from '../state/layers';
 import { useCameraUrl } from '../state/useView';
 import { mapFromHash, type Projection } from '../state/view';
 import { EVENT_LAYERS, useEvents, type EventMap } from './events';
@@ -12,6 +13,7 @@ import { usePlaces, type PlaceMap } from './places';
 import { useReference, type ReferenceView } from './reference';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { usePolities } from './usePolities';
+import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
 
 export interface MapViewProps {
@@ -26,6 +28,8 @@ export interface MapViewProps {
   onProjection(p: Projection): void;
   /** Told whether the modern reference shows and whether the legend names it (#61). */
   onReference(view: ReferenceView): void;
+  /** The layers the reader has on (#62). */
+  layers: Layers;
 }
 
 /**
@@ -39,8 +43,10 @@ export interface MapViewProps {
  * `usePlaces` draws the place squares from zoom 11, filtered by date, under the event dots (#58, `places.ts`).
  * `useReference` draws today's streets for the Milan area from zoom 10, under the borders, and reports when
  * it shows, so the attribution credits OpenStreetMap only then (#61, `reference.ts`).
+ * `useLayerVisibility` hides the layers the reader turned off, and `useEvents` stops querying while events
+ * are off (#62, `visibility.ts`).
  */
-export default function MapView({ t, span, lang, title, projection, onProjection, onReference }: MapViewProps) {
+export default function MapView({ t, span, lang, title, projection, onProjection, onReference, layers }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
   const map = useMapInstance(container, title, initial);
@@ -54,10 +60,11 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const afterSwapRef = useRef<(() => void) | null>(null);
   const borders = usePolities(map, t, span, lang, afterSwapRef);
   usePolitySelection(map, t, borders.target, afterSwapRef);
-  useEvents(map as EventMap | null, t, span, lang);
+  useEvents(map as EventMap | null, t, span, lang, layers.events);
   usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
   useItemRing(map);
   useReference(map, lang, openArchive, onReference);
+  useLayerVisibility(map, layers);
   const tr = useI18n().t;
   const notice = borderNotice(borders.load, t, lang, tr);
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);

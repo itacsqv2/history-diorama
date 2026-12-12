@@ -110,6 +110,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .topbar-button:hover { border-color: var(--accent); }
 
+/* Layer menu (shell/Layers.tsx, #62): a list under its top bar button, right-aligned so it stays on screen. */
+.layers { position: relative; }
+.topbar-button[aria-expanded='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.layers-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 5; min-width: 240px; margin: 0; padding: 4px 12px 8px;
+  display: grid; background: var(--paper); border: 1px solid var(--rule);
+}
+.layers-menu[hidden] { display: none; }
+.layers-menu legend {
+  float: left; width: 100%; padding: 6px 0 2px;
+  font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
+}
+.layers-menu label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; cursor: pointer; }
+.layers-menu input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+
 /* Compact attribution (issue #14): bottom left of the map, above the timeline. */
 .map-attribution {
   position: absolute; left: 16px; bottom: calc(var(--tl-h) + 8px); margin: 0; max-width: calc(100% - 32px);
