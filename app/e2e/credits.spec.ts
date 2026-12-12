@@ -97,7 +97,10 @@ for (const lang of ['en', 'it'] as const) {
     await expect(noaa.getByTestId('credit-citation')).toHaveText(NOAA_CITATION);
     await expect(noaa.getByRole('link', { name: 'Public domain' })).toHaveAttribute('href', NOAA_LICENCE);
     await expect(noaa).toContainText('NOAA makes no warranty, expressed or implied');
-    await expect(noaa.getByTestId('credit-changes').getByRole('listitem')).toHaveText([c['credits.change.fixture_cut']]);
+    // DIORAMA re-cases NOAA's place names (#117), so the record says so after the fixture code.
+    await expect(noaa.getByTestId('credit-changes').getByRole('listitem')).toHaveText([
+      c['credits.change.fixture_cut'], c['credits.change.titles_recased'],
+    ]);
     // Source text is never translated and is marked as English (WCAG 3.1.2).
     await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toHaveAttribute('lang', 'en');
 
