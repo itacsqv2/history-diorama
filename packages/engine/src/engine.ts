@@ -296,8 +296,9 @@ export class SpatiotemporalEngine {
 
   /**
    * The world view below `BALANCE_BELOW_ZOOM` (#126). It returns as many markers as the path above,
-   * from the same candidates: every disclosed cell's best event in rank order, then the best held event
-   * of every free cell in rank order. Pass 1 keeps a candidate while its region and its domain are both
+   * from the same candidates: every disclosed cell's best event in rank order and, only when fewer than
+   * `MIN_MARKERS` cells are disclosed (when the fill to 12 runs), the best held event of every free cell
+   * in rank order. With 12 or more disclosed cells no event shows above its `minZoom`. Pass 1 keeps a candidate while its region and its domain are both
    * under their caps; pass 2 fills any slot left with the skipped candidates in the same order, so a view
    * with one region or one domain gives the rank-only result. Every disclosed cell not kept folds into
    * the nearest kept marker, as past the 14-marker limit. Held events join no halo.
@@ -326,7 +327,8 @@ export class SpatiotemporalEngine {
       } else members[k]++;
     }
     const disclosed = pool.length;
-    if (held) {
+    // Held events are candidates only where the fill to 12 would show them, so this scan runs only then.
+    if (held && disclosed < MIN_MARKERS) {
       for (let i = 0; i < ranked.length; i++) {
         if (minZoom[i] <= zoom || !visible(i)) continue;
         const cell = cellOf(lon[i], mercY[i], across);
