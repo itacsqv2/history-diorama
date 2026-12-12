@@ -1,6 +1,7 @@
 import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { loadSources } from '../credits/entries';
 import { useI18n } from '../i18n/I18n';
+import type { Layers } from '../state/layers';
 import type { Projection } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import type { MapViewProps } from './MapView';
@@ -93,21 +94,29 @@ function MapError({ onRetry }: { onRetry: () => void }) {
 /** Phones start with the legend closed, so it covers no labels until the reader opens it. */
 export const LEGEND_OPEN_QUERY = '(min-width: 761px)';
 
-function Legend({ reference }: { reference: boolean }) {
+/**
+ * The legend names only what the map can draw: with borders off (#62) the stipple and the aggregate
+ * outline are gone, and with nothing left to name the legend is hidden, keeping its open state.
+ */
+function Legend({ borders, reference }: { borders: boolean; reference: boolean }) {
   const { t } = useI18n();
   const [open] = useState(() => window.matchMedia(LEGEND_OPEN_QUERY).matches);
   return (
-    <details className="map-legend" open={open} data-testid="map-legend">
+    <details className="map-legend" open={open} hidden={!borders && !reference} data-testid="map-legend">
       <summary data-testid="map-legend-toggle">{t('legend.label')}</summary>
       <div role="group" aria-label={t('legend.label')}>
-        <p>
-          <span className="legend-swatch legend-stipple" aria-hidden="true" />
-          {t('legend.unrecorded')}
-        </p>
-        <p>
-          <span className="legend-swatch legend-agg" aria-hidden="true" />
-          {t('legend.aggregate')}
-        </p>
+        {borders && (
+          <>
+            <p>
+              <span className="legend-swatch legend-stipple" aria-hidden="true" />
+              {t('legend.unrecorded')}
+            </p>
+            <p>
+              <span className="legend-swatch legend-agg" aria-hidden="true" />
+              {t('legend.aggregate')}
+            </p>
+          </>
+        )}
         {reference && (
           <p data-testid="legend-reference">
             <span className="legend-swatch legend-reference" aria-hidden="true" />
@@ -156,13 +165,17 @@ function NoWebGL() {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection, reference, onReference }: {
+export function MapArea({ view, projection, onProjection, reference, onReference, layers, onDrawn }: {
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
   /** Whether the legend names the modern reference (#61): its archive exists and the zoom is at least 10. */
   reference: boolean;
   onReference(view: ReferenceView): void;
+  /** The layers the reader has on (#62). */
+  layers: Layers;
+  /** Told the layers once the map has drawn a frame with them (#62). */
+  onDrawn(layers: Layers): void;
 }) {
   const { lang, t } = useI18n();
   const [webgl] = useState(hasWebGL2);
@@ -192,10 +205,10 @@ export function MapArea({ view, projection, onProjection, reference, onReference
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} />
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} layers={layers} onDrawn={onDrawn} />
         </MapBoundary>
       )}
-      <Legend reference={reference} />
+      <Legend borders={layers.borders} reference={reference} />
     </>
   );
 }

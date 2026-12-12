@@ -28,6 +28,7 @@ import { GRAYSCALE, layers as protomapsLayers, type Flavor } from '@protomaps/ba
 import type { ExpressionSpecification, LayerSpecification, VectorSourceSpecification } from 'maplibre-gl';
 import type { Lang } from '../state/lang';
 import { DATA_ROOT } from './eras';
+import { withVisibility } from './shown';
 import { LABEL_FONT, polityTileUrl, REFERENCE_BEFORE } from './style';
 
 export const REFERENCE_SOURCE = 'ref';
@@ -270,7 +271,7 @@ export class ReferenceLayer {
     this.lang = lang;
     this.map.addSource(REFERENCE_SOURCE, referenceSource(this.origin));
     const before = this.map.getLayer(REFERENCE_BEFORE) ? REFERENCE_BEFORE : undefined;
-    for (const layer of referenceLayers(lang)) this.map.addLayer(layer, before);
+    for (const layer of referenceLayers(lang)) this.map.addLayer(withVisibility(layer, 'reference'), before);
   }
 
   /** The language changed: only the label text follows it. */

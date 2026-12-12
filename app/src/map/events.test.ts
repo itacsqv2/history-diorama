@@ -224,7 +224,7 @@ function fakeMap(
   return { map, layers, moves, fire, draws, listeners, shownLabels, source, sources };
 }
 
-function harness(projection: 'globe' | 'mercator' = 'mercator') {
+function harness(projection: 'globe' | 'mercator' = 'mercator', enabled?: boolean) {
   const fake = fakeMap({ projection });
   const queries: EventQuery[] = [];
   const client = { query: (q: EventQuery) => queries.push(q), workerFailed: false };
@@ -243,6 +243,7 @@ function harness(projection: 'globe' | 'mercator' = 'mercator') {
       waits.push(w);
       return () => void (w.cancelled = true);
     },
+    enabled,
   });
   return {
     ...fake,
@@ -380,6 +381,96 @@ describe('EventLayer (#56): the source, the layers and the queries', () => {
     h.layer.apply(reply(9, [marker(SPAIN)]));
     expect(h.draws()).toEqual([]);
     expect(h.layer.last).toBe(last);
+  });
+});
+
+describe('EventLayer (#62): turning events off and on', () => {
+  const empty = { type: 'FeatureCollection', features: [] };
+
+  it('off empties the markers and sends no query for a camera move, a date change or a language change', () => {
+    const h = harness();
+    h.layer.apply(reply(1, [marker(SPAIN)]));
+    h.layer.setEnabled(false);
+    expect(h.draws().at(-1)).toEqual(empty);
+    h.fire('move');
+    h.flushFrame();
+    h.fire('projectiontransition');
+    h.flushFrame();
+    h.set({ t: 1550 });
+    h.layer.timeChanged();
+    h.flushThrottle();
+    expect(h.layer.send()).toBe(-1);
+    expect(h.queries).toHaveLength(1);
+  });
+
+  it('off drops a query waiting for its frame or the throttle, and a reply still on its way', () => {
+    const h = harness();
+    h.fire('move');
+    h.layer.timeChanged();
+    h.layer.apply(reply(1, [marker(SPAIN)]));
+    h.source.loaded = false;
+    h.layer.apply(reply(2, [marker(SPAIN), marker(ST_JOHNS)]));
+    expect(h.layer.waiting).toBe(true);
+    h.layer.setEnabled(false);
+    expect(h.layer.waiting).toBe(false);
+    expect(h.armed()).toEqual([]);
+    h.flushFrame();
+    h.flushThrottle();
+    h.layer.apply(reply(3, [marker(EN_ONLY)]));
+    h.source.loaded = true;
+    h.fire('sourcedata', { sourceId: EVENT_SOURCE });
+    expect(h.queries).toHaveLength(1);
+    expect(h.draws().at(-1)).toEqual(empty);
+    expect(h.layer.last).toBeNull();
+  });
+
+  it('on sends one query for the camera and date as they are now, and draws its reply', () => {
+    const h = harness();
+    h.layer.setEnabled(false);
+    h.set({ t: 1450, span: 50 });
+    h.layer.setEnabled(true);
+    expect(h.queries).toHaveLength(2);
+    expect(h.queries[1]).toEqual({ ...h.queries[0], t: 1450, span: 50 });
+    // The same markers as before the switch are drawn again: the source was emptied.
+    h.layer.apply(reply(2, [marker(SPAIN)]));
+    expect((h.draws().at(-1) as { features: unknown[] }).features).toHaveLength(1);
+    h.layer.setEnabled(true);
+    expect(h.queries).toHaveLength(2);
+  });
+
+  it('a layer that starts off (a link with `l=-events`) sends no first query', () => {
+    const h = harness('mercator', false);
+    expect(h.queries).toEqual([]);
+    h.fire('move');
+    h.flushFrame();
+    expect(h.queries).toEqual([]);
+    h.layer.setEnabled(true);
+    expect(h.queries).toHaveLength(1);
+  });
+
+  it('never moves the camera or changes the date (INV-1): a toggle only reads the map and empties the source', () => {
+    const h = harness();
+    const called: string[] = [];
+    const watched = new Proxy(h.map, {
+      get: (target, name, receiver) => {
+        const value: unknown = Reflect.get(target, name, receiver);
+        return typeof value === 'function' ? (...args: unknown[]) => (called.push(String(name)), (value as (...a: unknown[]) => unknown)(...args)) : value;
+      },
+    });
+    const queries: EventQuery[] = [];
+    const inputs = { t: 1500, span: 200, lang: 'en' as const };
+    const layer = new EventLayer(watched, { query: (q: EventQuery) => queries.push(q), workerFailed: false }, () => inputs, {
+      throttle: () => ({ push: () => {}, cancel: () => {} }),
+      frame: () => () => {},
+      wait: () => () => {},
+    });
+    called.length = 0;
+    layer.setEnabled(false);
+    layer.setEnabled(true);
+    const reads = new Set(['getSource', 'getBounds', 'getCenter', 'getZoom', 'getProjection', 'getCanvas', 'project', 'unproject']);
+    expect(called.filter((n) => !reads.has(n))).toEqual([]);
+    expect(inputs).toEqual({ t: 1500, span: 200, lang: 'en' });
+    expect(queries.at(-1)).toEqual(queries[0]);
   });
 });
 

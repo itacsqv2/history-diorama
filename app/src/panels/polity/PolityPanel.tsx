@@ -1,7 +1,8 @@
-import { Fragment, lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { yearLabel, type Lang } from '@diorama/time';
 import { creditEntries, type CreditEntry } from '../../credits/entries';
 import { useI18n } from '../../i18n/I18n';
+import { BordersContext } from '../../state/layers';
 import type { MessageKey, Translate } from '../../i18n/catalogue';
 import type { MessageVars } from '../../i18n/format';
 import { EventBoundary } from '../event/EventSlot';
@@ -153,6 +154,18 @@ function RelatedSlot({ e, years }: { e: string; years: PolityDetail['years'] }) 
 }
 
 /**
+ * What shows while a row's facts wait for a loaded tile (`selection.ts`). With borders hidden (#62 review
+ * S1) no polity tile loads, so the wait would never end: the panel says the borders are hidden, and the
+ * facts load once they are on again.
+ */
+export function PendingFacts() {
+  const { t } = useI18n();
+  const borders = useContext(BordersContext);
+  if (!borders) return <p data-testid="polity-borders-hidden">{t('layers.bordersHidden')}</p>;
+  return <p data-testid="polity-pending">{t('polity.pending')}</p>;
+}
+
+/**
  * The detail at the top of the panel. A keyboard selection moves focus to the name; Escape inside it
  * and the Clear button clear the selection and return focus to the map. When the date leaves the
  * polity's years, the detail gives way to a note saying so, and focus moves there if it was inside.
@@ -209,7 +222,7 @@ export function PolityDetails() {
               {t('polity.aggregate')}
             </p>
           )}
-          {selected.detail ? <Facts detail={selected.detail} /> : <p data-testid="polity-pending">{t('polity.pending')}</p>}
+          {selected.detail ? <Facts detail={selected.detail} /> : <PendingFacts />}
           {selected.detail && <RelatedSlot key={selected.e} e={selected.e} years={selected.detail.years} />}
           <button type="button" className="polity-clear" onClick={clearAndReturn} data-testid="polity-clear">
             {t('polity.clear')}

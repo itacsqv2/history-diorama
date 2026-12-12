@@ -24,6 +24,7 @@ import { PLACE_TILE_MIN_ZOOM } from '@diorama/schema';
 import type { Lang } from '../state/lang';
 import { DATA_ROOT } from './eras';
 import { FALLBACK_MARKER_COLOUR, LABEL_FONT, polityTileUrl } from './style';
+import { withVisibility } from './shown';
 import { throttleLatest, type Throttled } from './timing';
 
 export const PLACE_SOURCE = 'places';
@@ -238,7 +239,7 @@ export class PlaceLayer {
     if (!this.map.hasImage(PLACE_ICON)) this.map.addImage(PLACE_ICON, squareImage(), { sdf: true, pixelRatio: 1 });
     this.map.addSource(PLACE_SOURCE, placeSource(this.origin));
     const before = this.before && this.map.getLayer(this.before) ? this.before : undefined;
-    for (const layer of placeLayers(this.drawn.year, lang)) this.map.addLayer(layer, before);
+    for (const layer of placeLayers(this.drawn.year, lang)) this.map.addLayer(withVisibility(layer, 'places'), before);
   };
 
   private applyYear(): void {

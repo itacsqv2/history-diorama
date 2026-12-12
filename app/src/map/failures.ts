@@ -2,6 +2,7 @@ import { format, PRECISION } from '@diorama/time';
 import type { GeoJSONSourceSpecification, LayerSpecification, SourceSpecification } from 'maplibre-gl';
 import type { Translate } from '../i18n/catalogue';
 import type { Lang } from '../state/lang';
+import { withVisibility } from './shown';
 
 /**
  * Borders that failed to load (design 2 "Empty, failed and limited states", 3.6 "Failed tiles"; #12).
@@ -103,7 +104,7 @@ export class FailureOverlay {
     this.map = map;
     if (!map.hasImage(HATCH)) map.addImage(HATCH, hatchPixels());
     map.addSource(FAILED_SOURCE, failedSource());
-    map.addLayer(failedLayer(), map.getLayer(FAILED_BEFORE) ? FAILED_BEFORE : undefined);
+    map.addLayer(withVisibility(failedLayer(), 'borders'), map.getLayer(FAILED_BEFORE) ? FAILED_BEFORE : undefined);
   }
 
   show(boxes: readonly Box[]): void {
