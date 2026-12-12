@@ -13,6 +13,7 @@
   "timeline.keys": "Left and right or up and down arrows move the date, Page Up and Page Down move it faster, Home and End go to the start and end of time, plus and minus zoom the window, space plays or pauses.",
   "timeline.play": "Play",
   "timeline.pause": "Pause",
+  "timeline.density": "Bars under the axis show how many events fall in each period; darker shades mark more relevant events.",
   "timeline.dateHint": "Type a date, for example 1500, 44 BCE, 66 Ma or 4.5 Ga",
   "timeline.dateInput": "Go to date",
   "timeline.dateInvalid": "Not a date. Try 1500, 44 BCE, 66 Ma or 4.5 Ga.",

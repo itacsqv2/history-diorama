@@ -298,6 +298,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tl-axis:focus-visible { outline-offset: -2px; }
 .tl-axis-bg { fill: rgba(43, 38, 33, 0.035); }
 .tl-focus { fill: rgba(180, 71, 47, 0.12); }
+/* Density strip (#60): darker ink for more relevant bands. */
+.tl-density-0 { fill: rgba(43, 38, 33, 0.16); }
+.tl-density-1 { fill: rgba(43, 38, 33, 0.34); }
+.tl-density-2 { fill: rgba(43, 38, 33, 0.58); }
 .tl-change { stroke: var(--accent); stroke-width: 1.5; }
 .tl-tick { stroke: rgba(43, 38, 33, 0.35); }
 .tl-tick-label { font-size: 11px; fill: var(--ink-soft); }

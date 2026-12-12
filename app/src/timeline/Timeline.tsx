@@ -5,6 +5,7 @@ import { format, PRECISION } from '@diorama/time';
 import { useI18n } from '../i18n/I18n';
 import { changesInWindow, changeYearsOnce } from './changes';
 import { DateField } from './DateField';
+import { densityBars, densityOnce, densityPaths, type Bucket } from './density';
 import { eraNameShown } from './overview';
 import { startPlay } from './play';
 import {
@@ -33,6 +34,9 @@ const ZOOM_FACTOR = 1.5;
 /** Detail axis height in px, and the space each tick label needs. */
 const AXIS_H = 52;
 const TICK_PX = 150;
+/** The density strip stands on y = 34, above the tick lines, and is at most 20 px tall. */
+const DENSITY_BASE = 34;
+const DENSITY_H = 20;
 /** Approximate width of one era-name character (9 px uppercase with letter spacing, rounded down). */
 
 function useChangeYears(): readonly number[] {
@@ -45,6 +49,18 @@ function useChangeYears(): readonly number[] {
     };
   }, []);
   return years;
+}
+
+function useDensity(): readonly Bucket[] {
+  const [buckets, setBuckets] = useState<readonly Bucket[]>([]);
+  useEffect(() => {
+    let live = true;
+    densityOnce().then((b) => live && setBuckets(b));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return buckets;
 }
 
 function useWidth<T extends HTMLElement>() {
@@ -77,6 +93,8 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const keysId = useId();
   const dateHintId = useId();
   const years = useChangeYears();
+  const buckets = useDensity();
+  const densityId = useId();
 
   // Latest values for gesture and animation handlers, written after render.
   const live = useRef({ view, setT, setSpan });
@@ -209,6 +227,11 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
     return { ticks, changes, focusX: x(focus.start), focusW: x(focus.end) - x(focus.start) };
   }, [t, span, width, years, lang]);
 
+  const density = useMemo(() => {
+    const { start, end } = windowOf(t, span);
+    return densityPaths(densityBars(buckets, start, end, width, DENSITY_H), DENSITY_BASE);
+  }, [buckets, t, span, width]);
+
   const { start, end } = windowOf(t, span);
   const bracketL = overviewX(start, overviewWidth);
   const bracketR = overviewX(end, overviewWidth);
@@ -291,7 +314,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
         role="slider"
         tabIndex={0}
         aria-label={msg('timeline.slider')}
-        aria-describedby={keysId}
+        aria-describedby={buckets.length > 0 ? `${keysId} ${densityId}` : keysId}
         aria-orientation="horizontal"
         aria-valuemin={TIMELINE_START}
         aria-valuemax={TIMELINE_END}
@@ -303,10 +326,17 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
         <span id={keysId} className="visually-hidden">
           {msg('timeline.keys')}
         </span>
+        {buckets.length > 0 && (
+          <span id={densityId} className="visually-hidden">
+            {msg('timeline.density')}
+          </span>
+        )}
         <svg width={width} height={AXIS_H} aria-hidden="true">
           <rect className="tl-axis-bg" x={0} y={0} width={width} height={AXIS_H} />
-          {/* Event density strip: drawn empty until M2 fills it from the histogram. */}
-          <g className="tl-density" data-testid="timeline-density" />
+          {/* Event density strip from the precomputed histogram (#60): one path per relevance band, low to high. */}
+          <g className="tl-density" data-testid="timeline-density" aria-hidden="true">
+            {density.map((d, band) => (d ? <path key={band} className={`tl-density-${band}`} d={d} data-band={band} /> : null))}
+          </g>
           <rect className="tl-focus" x={axis.focusX} y={0} width={axis.focusW} height={AXIS_H} data-testid="timeline-focus" />
           <g data-testid="timeline-changes">
             {axis.changes.map((px) => (

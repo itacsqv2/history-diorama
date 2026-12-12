@@ -13,6 +13,7 @@
   "timeline.keys": "Le frecce sinistra e destra, o su e giù, spostano la data, Pagina su e Pagina giù la spostano più in fretta, Inizio e Fine vanno all'inizio e alla fine del tempo, più e meno cambiano l'ampiezza della finestra, lo spazio avvia o ferma la riproduzione.",
   "timeline.play": "Riproduci",
   "timeline.pause": "Pausa",
+  "timeline.density": "Le barre sotto l'asse mostrano quanti eventi cadono in ogni periodo; le tinte più scure indicano gli eventi più rilevanti.",
   "timeline.dateHint": "Scrivi una data, per esempio 1500, 44 a.C., 66 Ma o 4,5 Ga",
   "timeline.dateInput": "Vai alla data",
   "timeline.dateInvalid": "Data non riconosciuta. Prova 1500, 44 a.C., 66 Ma o 4,5 Ga.",
