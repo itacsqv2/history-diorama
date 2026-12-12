@@ -687,8 +687,9 @@ async function expectPlace(page: Page, id: string, lang: 'en' | 'it' = 'en'): Pr
 }
 
 /**
- * Resolves once the map has handled the next click or tap: its own handler, added after the selection's,
- * runs in the same dispatch, so the selection has already acted on it (a repeat that loads nothing).
+ * Arms a flag for the next click or tap the map handles. MapLibre runs `on` listeners before `once`
+ * listeners for the same event, whatever the order they were added in, so when the flag is set the
+ * selection's `on('click')` handler has already acted on that click (a repeat that loads nothing).
  */
 async function armClickSeen(page: Page): Promise<void> {
   await page.evaluate(() => {

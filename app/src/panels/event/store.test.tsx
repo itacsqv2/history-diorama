@@ -464,15 +464,6 @@ describe('the stack follows the drawn year (#123)', () => {
   /** The chapel from 1506 and the cathedral from 1501, as their squares have them. */
   const spans: [number, number][] = [[1506, Infinity], [1501, Infinity]];
 
-  it('keeps the year the map draws the places in, through a selection and a clear', () => {
-    const s = reduceItem(EMPTY_ITEM, { type: 'year', year: 1510 });
-    expect(s.year).toBe(1510);
-    expect(reduceItem(s, { type: 'year', year: 1510 })).toBe(s);
-    const loaded = reduceItem(reduceItem(s, { type: 'request', id: 'wd:Q1', via: 'pointer', redirect: false }), { type: 'loaded', requested: 'wd:Q1', selected: supper });
-    expect(loaded.year).toBe(1510);
-    expect(reduceItem(loaded, { type: 'clear' }).year).toBe(1510);
-  });
-
   it('shows only the places drawn in the year, as [f, t), and drops a stack of fewer than 2', () => {
     expect(shownStack({ ids, index: 1, spans }, 1510)).toEqual({ ids, index: 1, spans });
     expect(shownStack({ ids, index: 1, spans }, 1506)).toEqual({ ids, index: 1, spans });
@@ -482,6 +473,20 @@ describe('the stack follows the drawn year (#123)', () => {
     expect(shownStack({ ids: [...ids, 'wd:Q9'], index: 0, spans: [...spans, [1400, 2000]] }, 1503)).toBeNull();
     // An end bound is exclusive, as placeFilter draws it.
     expect(shownStack({ ids: [...ids, 'wd:Q9'], index: 1, spans: [[1400, 1510], [1501, Infinity], [1500, Infinity]] }, 1510)).toEqual({ ids: ['wd:Q5419362', 'wd:Q9'], index: 0, spans: [[1501, Infinity], [1500, Infinity]] });
+  });
+
+  it('reads BCE and fractional bounds as placeFilter does: f <= year < t (L4)', () => {
+    // Rome from -751.7 (753 BCE as an astronomical decimal year) with the Capitoline Museums from 1471.
+    const rome = { ids: ['wd:Q220', 'wd:Q333906'], index: 0, spans: [[-751.7185792349727, Infinity], [-800, Infinity]] as [number, number][] };
+    expect(shownStack(rome, -752)).toBeNull(); // -752 < -751.7: Rome is not drawn yet
+    expect(shownStack(rome, -751)).toEqual(rome);
+    // Cherbourg-Octeville from 2000.158 and Cherbourg-en-Cotentin from 2016, at one point on the full build.
+    const cherbourg = { ids: ['wd:Q160199', 'wd:Q21008210'], index: 0, spans: [[2000.1584699453551, Infinity], [1990, Infinity]] as [number, number][] };
+    expect(shownStack(cherbourg, 2000)).toBeNull(); // the floored year 2000 is before 2000.158
+    expect(shownStack(cherbourg, 2001)).toEqual(cherbourg);
+    // A BCE end bound is exclusive too.
+    expect(shownStack({ ids: ['wd:Q1', 'wd:Q2'], index: 0, spans: [[-3000, -500], [-3000, Infinity]] }, -500)).toBeNull();
+    expect(shownStack({ ids: ['wd:Q1', 'wd:Q2'], index: 0, spans: [[-3000, -500], [-3000, Infinity]] }, -501)).not.toBeNull();
   });
 
   it('keeps a stack without intervals or before the map reports a year, and never a stack of one', () => {

@@ -283,9 +283,18 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
 }
 
 /** What "Next place here" links: the next place by ID, wrapping, with the stack and focus kept on the button. */
-export function nextInStack(stack: PlaceStack): { id: string; extra: LoadExtra } {
-  const index = (stack.index + 1) % stack.ids.length;
-  return { id: stack.ids[index], extra: { stack: { ...stack, index }, focusStack: true } };
+export function nextInStack(stack: PlaceStack, full: PlaceStack = stack): { id: string; extra: LoadExtra } {
+  const id = stack.ids[(stack.index + 1) % stack.ids.length];
+  // The load keeps the full stack the map read, so a later date shows the places it hid again.
+  return { id, extra: { stack: { ...full, index: Math.max(0, full.ids.indexOf(id)) }, focusStack: true } };
+}
+
+/**
+ * True when "Next place here" had focus and its line has gone (the date hid a place, or the selection
+ * changed) with focus left on the page: the title then takes it, so focus never drops to the page (#78).
+ */
+export function refocusAfterLine(lineShown: boolean, hadFocus: boolean, active: Element | null, body: Element | null): boolean {
+  return !lineShown && hadFocus && (active === null || active === body);
 }
 
 /**
@@ -293,15 +302,15 @@ export function nextInStack(stack: PlaceStack): { id: string; extra: LoadExtra }
  * 2 or more squares that share a point. The button opens the next place by ID, wrapping, as a repeated
  * click on the point does; that place then shows the line again, with the button focused.
  */
-export function PlaceStackLine({ id, stack, link, ref }: { id: string; stack: PlaceStack | null; link: ItemStore['link']; ref?: Ref<HTMLButtonElement> }) {
+export function PlaceStackLine({ id, stack, full, link, ref, onFocusChange }: { id: string; stack: PlaceStack | null; full?: PlaceStack | null; link: ItemStore['link']; ref?: Ref<HTMLButtonElement>; onFocusChange?: (focused: boolean) => void }) {
   const { t } = useI18n();
   const countId = useId();
   if (!stack || stack.ids.length < 2 || stack.ids[stack.index] !== id) return null;
-  const next = nextInStack(stack);
+  const next = nextInStack(stack, full ?? stack);
   return (
     <div className="place-stack" data-testid="place-stack">
       <p id={countId} data-testid="place-stack-count">{t('place.stack.count', { index: stack.index + 1, count: stack.ids.length })}</p>
-      <button type="button" className="polity-clear" ref={ref} data-testid="place-stack-next" aria-describedby={countId} data-id={next.id} onClick={() => link(next.id, 'panel', next.extra)}>
+      <button type="button" className="polity-clear" ref={ref} data-testid="place-stack-next" aria-describedby={countId} data-id={next.id} onClick={() => link(next.id, 'panel', next.extra)} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)}>
         {t('place.stack.next')}
       </button>
     </div>
@@ -331,7 +340,7 @@ export const importPlaceView = (): Promise<{ PlaceDetails: PlaceView }> => impor
  * map. When the detail turns into the failure or unknown-ID note while focus was inside, focus moves to
  * the note.
  */
-export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: typeof importPlaceView }) {
+export function EventDetails({ loadPlace = importPlaceView, year = null }: { loadPlace?: typeof importPlaceView; year?: number | null }) {
   const { t } = useI18n();
   const { state, clear, retry, link, date } = useItemStore();
   const { focusMap, select } = usePolityStore();
@@ -359,6 +368,17 @@ export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: type
     else heading.current?.focus();
   }, [focusRequest]);
   const focusTitle = useCallback(() => heading.current?.focus(), []);
+
+  // The places at the selected place's point that the map draws in `year` (#123).
+  const stack = selected?.detail.kind === 'place' ? shownStack(state.stack, year) : null;
+  const lineShown = !!stack && stack.ids[stack.index] === selected?.id;
+  // Chrome fires no blur when the focused button is removed, so this stays true when the line goes.
+  const onNext = useRef(false);
+  useLayoutEffect(() => {
+    if (lineShown) return;
+    if (refocusAfterLine(lineShown, onNext.current, document.activeElement, document.body)) heading.current?.focus();
+    onNext.current = false;
+  }, [lineShown]);
 
   const noted = failed !== null || unresolved !== null;
   useEffect(() => {
@@ -414,7 +434,7 @@ export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: type
             text={record ? record.title : place?.names}
             empty={t('event.untitled')}
           />
-          {place && <PlaceStackLine id={selected.id} stack={shownStack(state.stack, state.year)} link={link} ref={nextHere} />}
+          {place && lineShown && <PlaceStackLine id={selected.id} stack={stack} full={state.stack} link={link} ref={nextHere} onFocusChange={(f) => (onNext.current = f)} />}
           {record && (
             <>
               <SourceText as="p" className="event-description" testId="event-description" text={record.description} />
