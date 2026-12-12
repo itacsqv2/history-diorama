@@ -16,7 +16,7 @@ DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Il proprietario ve
 |---|---|---|
 | M0 Discovery | Specifica di prodotto, progetto, ricerca sui dati, verifica delle licenze, prototipo di fattibilità | Completata e approvata |
 | M1 Fondamenta e confini | Modello del tempo, schema dati, snapshot dei dati bloccati, timeline, confini storici su mappa, crediti, URL condivisibile, italiano e inglese | Completata |
-| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | In corso: eventi, luoghi e dettaglio degli stati funzionano; seguono la striscia di densità della timeline, i messaggi di errore di caricamento e l'attivazione dei livelli |
+| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | In corso: eventi, luoghi e dettaglio degli stati funzionano; seguono la striscia di densità della timeline, un Riprova per gli eventi che non si caricano e l'attivazione dei livelli |
 | M3 Nel frattempo, nel resto del mondo | Eventi contemporanei altrove, bilanciati per regioni e domini, confronto affiancato, ricerca | Pianificata |
 | M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze | Pianificata |
 | M5 Tempo profondo | Cosmologia, geologia, paleogeografia, evoluzione | Pianificata |
