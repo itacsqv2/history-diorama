@@ -66,7 +66,7 @@ function deps(detail: DetailShard | null | Error, answer: LookupAnswer | Error =
   return { getDetail, lookup, deps: { getDetail, lookup } as RelatedDeps };
 }
 
-const ITEM_STORE: ItemStore = { state: EMPTY_ITEM, link: () => {}, retry: () => {}, clear: () => {}, replace: () => {}, date: () => 1500 };
+const ITEM_STORE: ItemStore = { state: EMPTY_ITEM, link: () => {}, retry: () => {}, clear: () => {}, replace: () => {}, date: () => 1500, atYear: () => {} };
 const POLITY_STORE = { state: EMPTY } as unknown as PolityStore;
 
 describe('related lists (#58 PR 3): nothing loads before a disclosure opens', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import { standin } from '../../data/standins';
 import type { Restored } from '../../data/restore';
-import { applyLink, createItemRunner, EMPTY_ITEM, retryFailed, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
+import { applyLink, createItemRunner, EMPTY_ITEM, shownStack, retryFailed, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
 
 /** #57: the event and place selection state the shell holds and the panel reads. */
 
@@ -456,5 +456,38 @@ describe('places that share a point (#123)', () => {
     expect(h.now().stack).toEqual({ ids, index: 0 });
     h.dispatch({ type: 'clear' });
     expect(h.now().stack).toBeNull();
+  });
+});
+
+describe('the stack follows the drawn year (#123)', () => {
+  const ids = ['wd:Q429192', 'wd:Q5419362'];
+  /** The chapel from 1506 and the cathedral from 1501, as their squares have them. */
+  const spans: [number, number][] = [[1506, Infinity], [1501, Infinity]];
+
+  it('keeps the year the map draws the places in, through a selection and a clear', () => {
+    const s = reduceItem(EMPTY_ITEM, { type: 'year', year: 1510 });
+    expect(s.year).toBe(1510);
+    expect(reduceItem(s, { type: 'year', year: 1510 })).toBe(s);
+    const loaded = reduceItem(reduceItem(s, { type: 'request', id: 'wd:Q1', via: 'pointer', redirect: false }), { type: 'loaded', requested: 'wd:Q1', selected: supper });
+    expect(loaded.year).toBe(1510);
+    expect(reduceItem(loaded, { type: 'clear' }).year).toBe(1510);
+  });
+
+  it('shows only the places drawn in the year, as [f, t), and drops a stack of fewer than 2', () => {
+    expect(shownStack({ ids, index: 1, spans }, 1510)).toEqual({ ids, index: 1, spans });
+    expect(shownStack({ ids, index: 1, spans }, 1506)).toEqual({ ids, index: 1, spans });
+    // 1503: only the cathedral is drawn, so the line goes; back in 1510 it returns.
+    expect(shownStack({ ids, index: 1, spans }, 1503)).toBeNull();
+    // The selected place itself hidden: no line, whatever else is drawn.
+    expect(shownStack({ ids: [...ids, 'wd:Q9'], index: 0, spans: [...spans, [1400, 2000]] }, 1503)).toBeNull();
+    // An end bound is exclusive, as placeFilter draws it.
+    expect(shownStack({ ids: [...ids, 'wd:Q9'], index: 1, spans: [[1400, 1510], [1501, Infinity], [1500, Infinity]] }, 1510)).toEqual({ ids: ['wd:Q5419362', 'wd:Q9'], index: 0, spans: [[1501, Infinity], [1500, Infinity]] });
+  });
+
+  it('keeps a stack without intervals or before the map reports a year, and never a stack of one', () => {
+    expect(shownStack({ ids, index: 0 }, 1503)).toEqual({ ids, index: 0 });
+    expect(shownStack({ ids, index: 0, spans }, null)).toEqual({ ids, index: 0, spans });
+    expect(shownStack({ ids: ['wd:Q1'], index: 0 }, null)).toBeNull();
+    expect(shownStack(null, 1500)).toBeNull();
   });
 });

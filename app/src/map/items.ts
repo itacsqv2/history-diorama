@@ -67,6 +67,9 @@ export interface SquareHit {
   id: string;
   x: number;
   y: number;
+  /** The place's interval bounds as its square has them (`f`, `t`); a missing one is open (#123). */
+  f?: number;
+  t?: number;
 }
 
 /** How far beyond the square's half-size (px) a click still reaches it: the same slop as a dot (#58 Q1). */
@@ -150,7 +153,8 @@ export function hitAt(
   const squares = nearestStack(point, squaresIn([[x - side, y - side], [x + side, y + side]]), side);
   const ids = squares.map((s) => s.id);
   const index = squares.length > 0 ? stackPick(ids, current) : -1;
-  const place = (): MapHit => ({ kind: 'place', square: squares[index], stack: { ids, index } });
+  const spans = squares.map((s): [number, number] => [s.f ?? -Infinity, s.t ?? Infinity]);
+  const place = (): MapHit => ({ kind: 'place', square: squares[index], stack: { ids, index, spans } });
   const reach = dotReach(touch);
   const dots = dotsIn([[x - reach, y - reach], [x + reach, y + reach]]);
   const dot = nearestDot(point, dots, reach);

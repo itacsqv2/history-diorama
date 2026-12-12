@@ -132,6 +132,9 @@ describe('the ring at the selected event', () => {
 });
 
 /** Squares at canvas pixels around a click at (100, 100); `boxes` records what the hit test asked for. */
+/** The interval of a square with no bounds: open on both sides. */
+const OPEN = [-Infinity, Infinity] as const;
+
 function squares(list: SquareHit[]) {
   const boxes: PixelBox[] = [];
   const squaresIn = (box: PixelBox) => {
@@ -158,7 +161,7 @@ describe('the hit order: a square over its own dots, then dots, then polity (#58
 
   it("picks the place over its own event's dot, even with the dot right under the pointer", () => {
     const s = squares([SQUARE]);
-    expect(hitAt([100, 100], false, dots([SUPPER_DOT]).dotsIn, s.squaresIn)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0 } });
+    expect(hitAt([100, 100], false, dots([SUPPER_DOT]).dotsIn, s.squaresIn)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0, spans: [OPEN] } });
     const r = squareReach(false);
     expect(s.boxes).toEqual([[[100 - r, 100 - r], [100 + r, 100 + r]]]);
   });
@@ -195,10 +198,10 @@ describe('the hit order: a square over its own dots, then dots, then polity (#58
     // From the square's edge, past the dot's reach and within the square's, the place: 9 px by mouse, 17 by touch.
     expect(9).toBeGreaterThan(dotReach(false));
     expect(9).toBeLessThanOrEqual(squareReach(false));
-    expect(hitAt([109, 100], false, dots([PERU_DOT]).dotsIn, lima.squaresIn)).toEqual({ kind: 'place', square: LIMA, stack: { ids: [LIMA.id], index: 0 } });
+    expect(hitAt([109, 100], false, dots([PERU_DOT]).dotsIn, lima.squaresIn)).toEqual({ kind: 'place', square: LIMA, stack: { ids: [LIMA.id], index: 0, spans: [OPEN] } });
     expect(17).toBeGreaterThan(dotReach(true));
     expect(17).toBeLessThanOrEqual(squareReach(true));
-    expect(hitAt([100, 117], true, dots([PERU_DOT]).dotsIn, lima.squaresIn)).toEqual({ kind: 'place', square: LIMA, stack: { ids: [LIMA.id], index: 0 } });
+    expect(hitAt([100, 117], true, dots([PERU_DOT]).dotsIn, lima.squaresIn)).toEqual({ kind: 'place', square: LIMA, stack: { ids: [LIMA.id], index: 0, spans: [OPEN] } });
   });
 
   it('lets the dot #105 picks win unless it is the square\'s own event (D1)', () => {
@@ -206,13 +209,13 @@ describe('the hit order: a square over its own dots, then dots, then polity (#58
     const near = dots([{ ...SUPPER_DOT, x: 106, y: 100 }, { ...PERU_DOT, x: 101, y: 100 }]);
     expect(hitAt([100, 100], false, near.dotsIn, squares([SQUARE]).squaresIn)).toMatchObject({ kind: 'event', dot: { id: 'wd:Q211435' } });
     // Own dot alone: the place.
-    expect(hitAt([100, 100], false, dots([SUPPER_DOT]).dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0 } });
+    expect(hitAt([100, 100], false, dots([SUPPER_DOT]).dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0, spans: [OPEN] } });
   });
 
   it('gives the place when its own dot is under the pointer and a foreign dot 6 px away (D1)', () => {
     const both = dots([SUPPER_DOT, { ...PERU_DOT, x: 106, y: 100 }]);
-    expect(hitAt([100, 100], false, both.dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0 } });
-    expect(hitAt([100, 100], true, both.dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0 } });
+    expect(hitAt([100, 100], false, both.dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0, spans: [OPEN] } });
+    expect(hitAt([100, 100], true, both.dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0, spans: [OPEN] } });
   });
 
   it("breaks an exact tie towards the foreign dot: at Lima's point, Peru beats Lima's own dot (D1)", () => {
@@ -224,7 +227,7 @@ describe('the hit order: a square over its own dots, then dots, then polity (#58
 
   it('keeps a lone place as today: a repeat on its point picks it again (#123)', () => {
     const s = squares([SQUARE]);
-    expect(hitAt([100, 100], false, dots([]).dotsIn, s.squaresIn, SQUARE.id)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0 } });
+    expect(hitAt([100, 100], false, dots([]).dotsIn, s.squaresIn, SQUARE.id)).toEqual({ kind: 'place', square: SQUARE, stack: { ids: [SQUARE.id], index: 0, spans: [OPEN] } });
   });
 
   it('with no square in reach, answers exactly as before: the dot test, then the polity (condition d)', () => {
@@ -271,9 +274,9 @@ describe('places that share a point take turns (#123)', () => {
   it('picks the first by ID, then the next on each repeat, and wraps (two places)', () => {
     for (const touch of [false, true]) {
       const first = pick([CATHEDRAL, CHAPEL], undefined, touch);
-      expect(first).toEqual({ kind: 'place', square: CHAPEL, stack: { ids: [CHAPEL.id, CATHEDRAL.id], index: 0 } });
+      expect(first).toEqual({ kind: 'place', square: CHAPEL, stack: { ids: [CHAPEL.id, CATHEDRAL.id], index: 0, spans: [OPEN, OPEN] } });
       const second = pick([CATHEDRAL, CHAPEL], CHAPEL.id, touch);
-      expect(second).toEqual({ kind: 'place', square: CATHEDRAL, stack: { ids: [CHAPEL.id, CATHEDRAL.id], index: 1 } });
+      expect(second).toEqual({ kind: 'place', square: CATHEDRAL, stack: { ids: [CHAPEL.id, CATHEDRAL.id], index: 1, spans: [OPEN, OPEN] } });
       expect(placeId(pick([CATHEDRAL, CHAPEL], CATHEDRAL.id, touch))).toBe(CHAPEL.id);
     }
   });
@@ -324,5 +327,13 @@ describe('places that share a point take turns (#123)', () => {
     expect(pick([CHAPEL, CATHEDRAL], CHAPEL.id, true, [own, foreign])).toEqual({ kind: 'event', dot: foreign });
     const nearer = { ...foreign, x: 101 };
     expect(pick([CHAPEL, CATHEDRAL], undefined, false, [{ ...own, x: 104 }, nearer])).toEqual({ kind: 'event', dot: nearer });
+  });
+});
+
+describe('the stack carries each place\'s interval (#123)', () => {
+  it('reads f and t from the squares, missing bounds open, in ID order', () => {
+    const list = [{ id: 'wd:Q5419362', x: 100, y: 100, f: 1501 }, { id: 'wd:Q429192', x: 100, y: 100, f: 1506, t: 1900 }];
+    const h = hitAt([100, 100], false, () => [], squares(list).squaresIn);
+    expect(h).toMatchObject({ kind: 'place', stack: { ids: ['wd:Q429192', 'wd:Q5419362'], spans: [[1506, 1900], [1501, Infinity]] } });
   });
 });

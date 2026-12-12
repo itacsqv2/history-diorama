@@ -11,7 +11,7 @@ import { SourceText } from '../SourceText';
 import { eventWhen, formatPoint } from './format';
 import { limited, useNames, type Named } from './names';
 import { uniqueRelated, useRelated } from './related';
-import { useItemStore, type ItemStore, type LoadExtra, type PlaceStack } from './store';
+import { shownStack, useItemStore, type ItemStore, type LoadExtra, type PlaceStack } from './store';
 
 /**
  * The selected event at the top of the panel (#57, design 2 "Selecting"): title, description, domain,
@@ -285,7 +285,7 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
 /** What "Next place here" links: the next place by ID, wrapping, with the stack and focus kept on the button. */
 export function nextInStack(stack: PlaceStack): { id: string; extra: LoadExtra } {
   const index = (stack.index + 1) % stack.ids.length;
-  return { id: stack.ids[index], extra: { stack: { ids: stack.ids, index }, focusStack: true } };
+  return { id: stack.ids[index], extra: { stack: { ...stack, index }, focusStack: true } };
 }
 
 /**
@@ -295,12 +295,13 @@ export function nextInStack(stack: PlaceStack): { id: string; extra: LoadExtra }
  */
 export function PlaceStackLine({ id, stack, link, ref }: { id: string; stack: PlaceStack | null; link: ItemStore['link']; ref?: Ref<HTMLButtonElement> }) {
   const { t } = useI18n();
+  const countId = useId();
   if (!stack || stack.ids.length < 2 || stack.ids[stack.index] !== id) return null;
   const next = nextInStack(stack);
   return (
     <div className="place-stack" data-testid="place-stack">
-      <p data-testid="place-stack-count">{t('place.stack.count', { index: stack.index + 1, count: stack.ids.length })}</p>
-      <button type="button" className="polity-clear" ref={ref} data-testid="place-stack-next" data-id={next.id} onClick={() => link(next.id, 'panel', next.extra)}>
+      <p id={countId} data-testid="place-stack-count">{t('place.stack.count', { index: stack.index + 1, count: stack.ids.length })}</p>
+      <button type="button" className="polity-clear" ref={ref} data-testid="place-stack-next" aria-describedby={countId} data-id={next.id} onClick={() => link(next.id, 'panel', next.extra)}>
         {t('place.stack.next')}
       </button>
     </div>
@@ -413,7 +414,7 @@ export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: type
             text={record ? record.title : place?.names}
             empty={t('event.untitled')}
           />
-          {place && <PlaceStackLine id={selected.id} stack={state.stack} link={link} ref={nextHere} />}
+          {place && <PlaceStackLine id={selected.id} stack={shownStack(state.stack, state.year)} link={link} ref={nextHere} />}
           {record && (
             <>
               <SourceText as="p" className="event-description" testId="event-description" text={record.description} />

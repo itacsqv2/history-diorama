@@ -22,7 +22,7 @@ const asDetail = (record: Rec, kind: 'event' | 'place' = 'event') =>
 
 const polity = { focusMap: { current: null }, state: {} } as unknown as PolityStore;
 function render(lang: Lang, state: Partial<ItemState>): string {
-  const store: ItemStore = { state: { ...EMPTY_ITEM, ...state }, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
+  const store: ItemStore = { state: { ...EMPTY_ITEM, ...state }, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500, atYear: vi.fn() };
   return markup(
     lang,
     <PolityContext value={polity}>
@@ -246,7 +246,7 @@ describe('places that share a point (#123)', () => {
     const en = render('en', { ...selected(CHAPEL, 'place'), stack: { ids, index: 0 } });
     expect(en).toContain(`data-testid="place-stack-count">${catalogues.en['place.stack.count'].replace('{index}', '1').replace('{count}', '2')}<`);
     expect(en).toContain('1 of 2 places at this point');
-    expect(en).toMatch(/<button type="button" class="polity-clear" data-testid="place-stack-next" data-id="wd:Q5419362">Next place here<\/button>/);
+    expect(en).toMatch(/<p id="([^"]+)" data-testid="place-stack-count">1 of 2 places at this point<\/p><button type="button" class="polity-clear" data-testid="place-stack-next" aria-describedby="\1" data-id="wd:Q5419362">Next place here<\/button>/);
     expect(en.indexOf('data-testid="event-title"')).toBeLessThan(en.indexOf('data-testid="place-stack"'));
     const it = render('it', { ...selected(CHAPEL, 'place'), stack: { ids, index: 0 } });
     expect(it).toContain('1 di 2 luoghi in questo punto');
@@ -257,7 +257,7 @@ describe('places that share a point (#123)', () => {
     const last = { ...CHAPEL, id: 'wd:Q5419362' };
     const html = render('en', { ...selected(last, 'place'), stack: { ids, index: 1 } });
     expect(html).toContain('2 of 2 places at this point');
-    expect(html).toContain('data-testid="place-stack-next" data-id="wd:Q429192"');
+    expect(html).toMatch(/data-testid="place-stack-next" aria-describedby="[^"]+" data-id="wd:Q429192"/);
   });
 
   it('shows nothing for a place alone at its point, with no stack, or with a stack of another place', () => {
@@ -266,6 +266,23 @@ describe('places that share a point (#123)', () => {
     }
     // An event never shows it.
     expect(render('en', { ...selected(SMG), stack: { ids: [SMG.id, 'wd:Q2'], index: 0 } })).not.toContain('place-stack');
+  });
+
+  it('follows the drawn year: drops the places the date hides, and the line when fewer than 2 are left', () => {
+    // The chapel from 1506, the cathedral from 1501, and a third place until 1505, all at one point.
+    const stack = { ids: [CHAPEL.id, 'wd:Q5419362', 'wd:Q9'], index: 1, spans: [[1506, Infinity], [1501, Infinity], [1400, 1505]] as [number, number][] };
+    const cathedral = { ...CHAPEL, id: 'wd:Q5419362' };
+    expect(render('en', { ...selected(cathedral, 'place'), stack, year: null })).toContain('2 of 3 places at this point');
+    // 1503: the chapel is hidden; the cathedral is 1 of 2, and the button offers the third place.
+    const at1503 = render('en', { ...selected(cathedral, 'place'), stack, year: 1503 });
+    expect(at1503).toContain('1 of 2 places at this point');
+    expect(at1503).toMatch(/data-testid="place-stack-next" aria-describedby="[^"]+" data-id="wd:Q9"/);
+    // 1510: the third place has ended; the cathedral is 2 of 2, and the button offers the chapel.
+    const at1510 = render('en', { ...selected(cathedral, 'place'), stack, year: 1510 });
+    expect(at1510).toContain('2 of 2 places at this point');
+    expect(at1510).toMatch(/data-id="wd:Q429192"/);
+    // 1505 hides the chapel and the third place: no line, no button.
+    expect(render('en', { ...selected(cathedral, 'place'), stack, year: 1505 })).not.toContain('place-stack');
   });
 
   it('"Next place here" links the next place by ID, wrapping, as a panel selection that keeps focus on the button', () => {
