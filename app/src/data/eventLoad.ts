@@ -70,13 +70,15 @@ let sticky: StickyLoad = NO_LOAD;
 /** Retries sent to the current source. */
 let retries = 0;
 let status: LoadStatus = 'none';
+/** False while the reader has turned events off (#62): the panel says nothing about them. */
+let shown = true;
 const listeners = new Set<() => void>();
 
 function set(next: StickyLoad, nextSource: LoadSource | null): void {
   if (nextSource !== source) retries = 0;
   sticky = next;
   source = nextSource;
-  const now = nextSource ? statusOf(next) : 'none';
+  const now = nextSource && shown ? statusOf(next) : 'none';
   if (now === status) return;
   status = now;
   for (const l of [...listeners]) l();
@@ -84,6 +86,8 @@ function set(next: StickyLoad, nextSource: LoadSource | null): void {
 
 /** The client applied `reply`. A reply from another client than the current one starts afresh. */
 export function reportReply(from: LoadSource, reply: Reply): void {
+  // Events off: a reply still on its way, or a test query, says nothing about markers the map does not draw.
+  if (!shown) return;
   const mine = from === source;
   set(nextLoad(mine ? sticky : NO_LOAD, reply.load, reply.markers.length, mine ? retries : 0), from);
 }
@@ -100,10 +104,23 @@ export function withdrawLoad(from: LoadSource): void {
 
 /** Retry: forgets every failure and asks the client to reload what failed. A failed worker stays failed. */
 export function retryEvents(): void {
+  if (!shown) return; // events off: nothing to retry, and no query goes out (#62)
   const s = source;
   if (!s || !s.retry()) return;
   retries += 1;
   set({ ...sticky, failed: new Set(), index: sticky.index === 'failed' ? 'loading' : sticky.index, ready: false }, s);
+}
+
+/**
+ * The reader turned events off or on (#62). Off, the status is `none`: no failure notice, no handle mark, no
+ * empty or partial text, and Retry does nothing. Every chunk failure is forgotten both ways, so turning
+ * events on never shows a stale one: the status is `loading` until the next reply. A failed worker stays
+ * failed, since nothing will answer.
+ */
+export function setEventsShown(on: boolean): void {
+  if (on === shown) return;
+  shown = on;
+  set({ ...NO_LOAD, workerFailed: sticky.workerFailed }, source);
 }
 
 export function loadStatus(): LoadStatus {

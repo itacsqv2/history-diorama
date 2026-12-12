@@ -2,6 +2,7 @@ import type { FilterSpecification, LayerSpecification, SourceSpecification } fro
 import type { Lang } from '../state/lang';
 import type { Era, EraIndex } from './eras';
 import { LOADED, tileKey, type BorderLoad, type TileKey } from './failures';
+import { withVisibility } from './shown';
 import { filterYear } from './timing';
 import {
   labelFilter,
@@ -338,11 +339,11 @@ export class EraCrossing {
     const archive = { tiles: era.tiles!, labels: era.labels, layer: this.layer };
     for (const [id, source] of Object.entries(politySources(archive, this.origin, ids))) this.map.addSource(id, source);
     const { below, above } = polityLayers(archive, year, this.lang, ids, false);
-    for (const l of below) this.map.addLayer(l, POLITY_FILL_BEFORE);
+    for (const l of below) this.map.addLayer(withVisibility(l, 'borders'), POLITY_FILL_BEFORE);
     // Under the shown labels: a hidden symbol still takes part in label collision, and the layer on
     // top places first, so hidden names never push shown ones off the map.
     const under = this.shownSlot()?.ids.label;
-    for (const l of above) this.map.addLayer(l, under);
+    for (const l of above) this.map.addLayer(withVisibility(l, 'borders'), under);
     const slot: Slot = { era, ids, year, lang: this.lang, shown: false, failed: false, retried: false, marks: new Map() };
     this.slots.set(era.start, slot);
     return slot;

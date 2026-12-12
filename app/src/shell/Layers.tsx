@@ -1,0 +1,68 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { useI18n } from '../i18n/I18n';
+import { LAYER_IDS, type LayerId, type Layers } from '../state/layers';
+
+/**
+ * The layer menu in the top bar (#62, PRD-GEO-06): a button that shows or hides a list of checkboxes,
+ * one per map layer. It is a disclosure, not a modal: focus stays on the button when it opens, and Tab
+ * goes on into the list. Escape closes it and returns focus to the button when focus was in it; a click
+ * or tap outside closes it and leaves focus where the reader put it.
+ */
+export function LayersMenu({ layers, onToggle }: { layers: Layers; onToggle(id: LayerId, on: boolean): void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const active = document.activeElement;
+      const inside = root.current?.contains(active) ?? false;
+      // Escape on the map clears its selection (`selection.ts`): the menu closes only for its own Escape.
+      if (!inside && active !== document.body && active !== null) return;
+      setOpen(false);
+      if (inside) button.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={root} className="layers">
+      <button
+        ref={button}
+        type="button"
+        className="topbar-button"
+        aria-expanded={open}
+        aria-controls={listId}
+        data-testid="layers-open"
+        onClick={() => setOpen((o) => !o)}
+      >
+        {/* Three stacked sheets. On phones the icon stands alone and the text stays the button's name (review L7). */}
+        <svg className="layers-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+          <path d="M10 2 18 6 10 10 2 6Z M2 10l8 4 8-4 M2 14l8 4 8-4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+        </svg>
+        <span className="layers-text">{t('layers.open')}</span>
+      </button>
+      <fieldset id={listId} className="layers-menu" hidden={!open} data-testid="layers-menu">
+        <legend>{t('layers.label')}</legend>
+        {LAYER_IDS.map((id) => (
+          <label key={id}>
+            <input type="checkbox" checked={layers[id]} data-testid={`layer-${id}`} onChange={(e) => onToggle(id, e.target.checked)} />
+            {t(`layers.${id}`)}
+          </label>
+        ))}
+      </fieldset>
+    </div>
+  );
+}

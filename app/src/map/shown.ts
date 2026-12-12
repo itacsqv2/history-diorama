@@ -1,0 +1,25 @@
+import type { LayerSpecification } from 'maplibre-gl';
+import { DEFAULT_LAYERS, type LayerId, type Layers } from '../state/layers';
+
+/**
+ * The layers the reader has on (#62), as `visibility.ts` last applied them to the map. Apart from
+ * `visibility.ts`, which imports the modules that add layers, so those modules can import this one.
+ */
+let current: Layers = DEFAULT_LAYERS;
+
+export function setShownLayers(layers: Layers): void {
+  current = layers;
+}
+
+export function shownLayers(): Layers {
+  return current;
+}
+
+/**
+ * `layer` as it must be added while `group` is on or off (#62 review L2): hidden from its first frame, so
+ * MapLibre requests no tile for it. A shown layer is returned unchanged.
+ */
+export function withVisibility<L extends LayerSpecification>(layer: L, group: LayerId): L {
+  if (current[group]) return layer;
+  return { ...layer, layout: { ...layer.layout, visibility: 'none' } };
+}

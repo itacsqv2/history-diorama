@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useContext, useEffect, useRef, useState, type Ref } from 'react';
 import type { DetailShard } from '@diorama/schema';
 import { creditEntries } from '../../credits/entries';
 import { usePolityAt, type PolityHere } from '../../data/polityAt';
 import type { LookupOut } from '../../data/protocol';
 import { useI18n } from '../../i18n/I18n';
+import { BordersContext } from '../../state/layers';
 import type { MessageKey } from '../../i18n/catalogue';
 import { NameItems, SourceLine } from '../event/EventDetails';
 import { useNames } from '../event/names';
@@ -53,6 +54,9 @@ function PlaceType({ slug }: { slug: string }) {
 /** "In {polity}" as a button that selects it, or why no polity can be named. Apart from its probe, for tests. */
 export function PolityLine({ here, onSelect }: { here: PolityHere | undefined; onSelect: (here: Extract<PolityHere, { kind: 'polity' }>) => void }) {
   const { t } = useI18n();
+  const borders = useContext(BordersContext);
+  // Hidden borders draw no fill to probe (#62 review S1): say so rather than "none" or "not on the map".
+  if (!borders) return <span data-testid="place-polity-hidden">{t('layers.bordersHidden')}</span>;
   if (here === undefined) return null;
   if (here.kind === 'off') return <span data-testid="place-polity-off">{t('place.polity.off')}</span>;
   if (here.kind === 'none') return <span data-testid="place-polity-none">{t('place.polity.none')}</span>;

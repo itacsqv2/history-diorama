@@ -3,6 +3,7 @@ import type { DetailShard } from '@diorama/schema';
 import type { PolityHere } from '../../data/polityAt';
 import type { LookupOut } from '../../data/protocol';
 import { EMPTY_ITEM, ItemContext, type ItemStore } from '../event/store';
+import { BordersContext } from '../../state/layers';
 import { PolityContext, type PolityStore } from '../polity/store';
 import { catalogues, markup } from '../testing';
 import { HISTORY_CHUNKS, historyNeedle, historyPeople, keepPeople, sortHistory } from './history';
@@ -125,6 +126,15 @@ describe('"In {polity}" (Q4)', () => {
     expect(markup('en', <PolityLine here={{ kind: 'off' }} onSelect={vi.fn()} />)).toBe(`<span data-testid="place-polity-off">${catalogues.en['place.polity.off']}</span>`);
     expect(markup('it', <PolityLine here={{ kind: 'none' }} onSelect={vi.fn()} />)).toBe(`<span data-testid="place-polity-none">${catalogues.it['place.polity.none']}</span>`);
     expect(markup('en', <PolityLine here={undefined} onSelect={vi.fn()} />)).toBe('');
+  });
+
+  it('says the borders are hidden, not "none" or "not on the map", while they are off (#62 review S1)', () => {
+    for (const lang of ['en', 'it'] as const) {
+      for (const here of [MILAN, { kind: 'none' } as const, { kind: 'off' } as const, undefined]) {
+        const html = markup(lang, <BordersContext value={false}><PolityLine here={here} onSelect={vi.fn()} /></BordersContext>);
+        expect(html).toBe(`<span data-testid="place-polity-hidden">${catalogues[lang]['layers.bordersHidden']}</span>`);
+      }
+    }
   });
 });
 
