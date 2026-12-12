@@ -13,9 +13,9 @@ import { FILL, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, serveStan
  *   by `python -m pipeline.standins`, with test values for `relevance`, `minZoom` and `domain`), served
  *   through a context route that also catches the worker's requests. They stay where the real build
  *   cannot prove the point: the worker's failure and staleness paths, which rewrite what the server
- *   answers; AC-5, which the real build does not meet (#56: 18 markers at 1500 on a 1440 px screen, no
- *   minZoom-10 item in Milan); a halo with a known hidden count; the EN and MUL fallback markers; and
- *   the globe horizon and layer order.
+ *   answers; AC-5's city items, which the real build cannot show (no minZoom-10 item in Milan); a halo
+ *   with a known hidden count; the EN and MUL fallback markers; and the globe horizon and layer order.
+ *   The real build does prove AC-5's upper limit of 14 markers (#115), below.
  * The worker tests send queries through `window.__engine`. The drawing tests let the map send its own
  * queries from the camera, the date and the language, and read `window.__events` and the rendered
  * event layers.
@@ -433,6 +433,26 @@ function expectedIds(events: HistoricalEvent[], q: Query): string[] {
   return result.markers.map((m) => m.event.id).sort();
 }
 
+/**
+ * The built events the map's query discloses, counted apart from the engine: unique IDs with a point
+ * inside the bbox, meeting the focus window (half-open), dated to at most half the window, with
+ * `minZoom` at most the zoom. Only for a flat query whose bbox does not cross the antimeridian.
+ */
+function disclosed(events: HistoricalEvent[], q: Query, focus: { start: number; end: number }): string[] {
+  const [w, s, e, n] = q.bbox;
+  expect(q.cap).toBeNull();
+  expect(w >= -180 && e <= 180 && w < e).toBe(true);
+  const out = new Set<string>();
+  for (const ev of events) {
+    if (ev.geometry.type !== 'Point') continue;
+    const [lon, lat] = ev.geometry.coordinates as [number, number];
+    const end = ev.interval.end ?? Infinity;
+    if (lon >= w && lon <= e && lat >= s && lat <= n && ev.interval.start < focus.end && focus.start < end
+      && ev.precisionYears <= q.span / 2 && ev.minZoom <= q.zoom) out.add(ev.id);
+  }
+  return [...out];
+}
+
 /** The English title of a built event, as the chunk holds it. */
 function builtTitle(events: HistoricalEvent[], id: string): string {
   const hit = events.find((e) => e.id === id);
@@ -466,6 +486,25 @@ test.describe('on the real fixture build (#56 PR 3)', () => {
     expect([...new Set(requests.filter((p) => p !== 'events/index.json'))].sort()).toEqual(wanted);
     expect(wide.load!.chunks.map((c) => `events/${c.key}.json`).sort()).toEqual(wanted);
     await shot(page, info, 'events-2-wide-window');
+  });
+
+  test('the desktop world view at 1500 holds at most 14 markers, each drawn, and the halos count every disclosed event (AC-5, #115)', async ({ page }, info) => {
+    // A phone's world view holds fewer 128 px cells, so it has fewer markers than the limit (#115 Q1).
+    test.skip(page.viewportSize()!.width < 1024, 'the desktop world view');
+    const { events } = await servedBuild(page);
+    const state = await openAt(page, 't=1500&s=200&p=flat&lang=en');
+    const q = state.query!;
+    expect(q.zoom).toBe(2);
+    console.log(`[events ${info.project.name}] world z2 at 1500 on the fixture build: ${state.markers.length} markers, ${state.markers.reduce((n, m) => n + m.hidden, 0)} hidden`);
+    // 18 before the limit (#56, #114).
+    expect(state.markers.length).toBeLessThanOrEqual(14);
+    expect(state.markers.length).toBeGreaterThanOrEqual(10);
+    expect(state.markers.map((m) => m.id).sort()).toEqual(expectedIds(events, q));
+    expect(ids(await drawn(page, LAYERS.dot))).toEqual(state.markers.map((m) => m.id).sort());
+    expect(ids(await drawn(page, LAYERS.halo))).toEqual(state.markers.filter((m) => m.hidden > 0).map((m) => m.id).sort());
+    // A dropped marker's events join a kept marker's halo, so markers plus hidden still count every disclosed event.
+    expect(state.markers.reduce((n, m) => n + 1 + m.hidden, 0)).toBe(disclosed(events, q, state.focus!).length);
+    await shot(page, info, 'events-limit-1500');
   });
 
   test("a title with an apostrophe reads ' on the map (AC-25)", async ({ page }, info) => {

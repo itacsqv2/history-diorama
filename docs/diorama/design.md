@@ -509,7 +509,8 @@ The product replaces all four with the rules below.
 - Time intersection uses half-open intervals.
 - Precision is at most half the window.
 - The bbox is split at the antimeridian. Below zoom 3, "here" is the centre's macro-region, not the bbox (section 2).
-- `minZoom` comes from relevance, and the best-ranked events fill at least 12 markers.
+- `minZoom` comes from relevance, and the best-ranked events fill at least 12 markers (`MIN_MARKERS`).
+- **At most 14 markers (#115, AC-5).** No view returns more than `MAX_MARKERS = 14` markers, at every zoom, on every screen, on the flat map and the globe. The engine places events in rank order (`byRank`), so the first 14 density cells placed keep their best event as a marker. Each later cell folds into the nearest kept marker on the sphere: the largest dot product of the unit vectors, with a tie going to the better-ranked marker. All of that cell's events add to the marker's hidden count, so the halos still count every disclosed event (PRD-EVT-04). The fill to 12 runs only below 12 markers, so it never passes 14; a unit test fails if `MAX_MARKERS` drops below `MIN_MARKERS`. On the globe the horizon cap applies first, so far-side events take no place and join no halo. A domain filter, when `EventQuery` gains one, applies before the limit: the 14 are chosen among the events that pass it. Until the world-view balance below exists (#126), the cut is by rank alone. On the full `data-2026-12-11` build the 1440 px world view at zoom 2 goes from 17 to 14 markers at 1500 and from 36 to 14 at 1914. A phone's world view can stay below 12, because its narrow map holds fewer 128 px cells; the limit cannot raise that number.
 - The grid density limit applies, then deduplication by ID, then the memoized query cache.
 
 **Relevance (INV-5)** is computed at build time and never uses page views. Each signal is normalised to 0..1 within its domain and century. The score is the weighted mean over the signals present for that item, with the weights renormalised over those signals. The record lists which signals were used.
@@ -868,3 +869,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.27
 
 - A polity's related events and places (#58 PR 3): two closed disclosures that load nothing until opened; the lookup's `within` for the selected row's years, 4 chunks and 50 rows, then "N more in this period" and "N in other periods"; places derived from the listed events' `placeId`s (Q1 of 12-12, amending the criterion); Back to the polity (Q7), which reopens the list and focuses the row (3.7, 3.8).
+
+### Revision 3.28
+
+- An upper limit of 14 event markers per view (#115, AC-5): the first 14 density cells in rank order keep a marker, and every later cell folds into the nearest kept marker's hidden count, at every zoom, after the globe cap and after a future domain filter (3.7).
