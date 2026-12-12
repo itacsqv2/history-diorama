@@ -7,7 +7,8 @@ A NOAA `id` that appears twice fails the build.
 `normalize` turns each kept row into one `HistoricalEvent` without `region`, `relevance` and `minZoom`,
 which `relevance.assign` adds (#51):
 
-- `id` `noaa-eq:<id>` (`local_id`); `title` `{"en": locationName}`, stored raw after `normalize_text`
+- `id` `noaa-eq:<id>` (`local_id`); `title` `{"en": display_title(locationName)}` (issue #117): the
+  raw text with only its letter case and whitespace changed, never a letter added, removed or replaced
   (decision 5); `geometry` a Point `[longitude, latitude]`; `domain` `environment`, `subdomain`
   `earthquake`; `sources` `[{sourceId: "src:noaa-ncei-earthquakes", locator: "<id>"}]`; `verification`
   `unreviewed`; `entityIds`, `personIds`, `relatedIds` and `mediaIds` empty.
@@ -25,6 +26,22 @@ A row is dropped, never repaired, for the first reason that applies (`DROP_REASO
 6. `noaa-no-coordinate`: a missing, non-numeric or out-of-range latitude or longitude. Nothing is
    geocoded from `locationName`.
 7. `noaa-no-title`: `locationName` is empty after `normalize_text`; the schema needs a title.
+
+`display_title` (issue #117, design 3.5 stage 1) runs `normalize_text`, turns every run of whitespace into
+one space, trims both ends, then re-cases each word, a maximal run of letters:
+
+- a word right after an apostrophe is lower case (`GEORGE'S` gives `George's`), unless the word before the
+  apostrophe is a lone `L` or `D` (`L'AQUILA` gives `L'Aquila`);
+- a compass abbreviation (`COMPASS`) or a country acronym (`ACRONYMS`: USA, UK, USSR) stays upper case
+  unless a hyphen touches it;
+- a small word (`SMALL_WORDS`), or a particle (`PARTICLES`) right after a space, is lower case unless it
+  starts a segment: the title's start, or after `:` `;` `,` `(` `[`;
+- a particle between two hyphens (`HYPHEN_PARTICLES`) is lower case (`PORT-AU-PRINCE`);
+- any other word gets an upper-case first letter and lower-case rest.
+
+So `title.lower()` equals the collapsed raw text's `lower()`, as the tests prove on the fixtures and the
+full `data-2026-12-11` build. Punctuation, spelling and a
+missing space after a comma stay as the source has them. `CHANGES` credits the step in `sources.json`.
 
 Magnitude (`eqMagnitude`) and deaths (`deathsTotal`, else `deaths`) feed only the relevance score
 (`Signals`); the record has no field for them (decision 4).
@@ -52,6 +69,21 @@ UNPUBLISHED, NO_YEAR, BCE = "noaa-unpublished", "noaa-no-year", "noaa-bce-unveri
 DAY_WITHOUT_MONTH, IMPOSSIBLE_DATE = "noaa-day-without-month", "noaa-impossible-date"
 NO_COORDINATE, NO_TITLE = "noaa-no-coordinate", "noaa-no-title"
 DROP_REASONS = (UNPUBLISHED, NO_YEAR, BCE, DAY_WITHOUT_MONTH, IMPOSSIBLE_DATE, NO_COORDINATE, NO_TITLE)
+
+
+# What this module does to NOAA's text, as `Source.changes` codes (design 3.4, issue #117).
+CHANGES = ("titles_recased",)
+
+COMPASS = frozenset("N S E W NE NW SE SW NNE NNW ENE ESE SSE SSW WNW WSW".split())
+# Country acronyms NOAA uses that stay upper case, like a compass abbreviation (review of #133).
+ACRONYMS = frozenset("USA UK USSR".split())
+SMALL_WORDS = frozenset("of off and the to in".split())
+PARTICLES = frozenset("de del la las los el da do di du le en des".split())
+HYPHEN_PARTICLES = frozenset("a au de du e i la le en des".split())
+SEGMENT_STARTS = frozenset(":;,([")
+APOSTROPHES = frozenset("'\u2019")
+WORD = re.compile(r"[^\W\d_]+")
+SPACES = re.compile(r"\s+")
 
 
 class NoaaError(Exception):
@@ -167,6 +199,48 @@ class Normalized:
     rows: int
 
 
+def _cased(ch: str, upper: bool) -> str:
+    """`ch` in the asked case, or `ch` itself when that case is not one letter of the same lower form
+    (`ß` would become `SS`): the rule never adds or changes a letter."""
+    mapped = ch.upper() if upper else ch.lower()
+    return mapped if len(mapped) == 1 and mapped.lower() == ch.lower() else ch
+
+
+def _word_case(word: str, text: str, start: int, end: int, prev_end: int, prev_word: str | None) -> str:
+    before = text[start - 1] if start else ""
+    after = text[end] if end < len(text) else ""
+    key = word.lower()
+    if before in APOSTROPHES:
+        if prev_word is not None and prev_end == start - 1 and prev_word.lower() in ("l", "d"):
+            return _title(word)
+        return "".join(_cased(c, False) for c in word)
+    if word.upper() in COMPASS | ACRONYMS and before != "-" and after != "-":
+        return "".join(_cased(c, True) for c in word)
+    segment_start = prev_word is None or any(c in SEGMENT_STARTS for c in text[prev_end:start])
+    if not segment_start and (key in SMALL_WORDS or (key in PARTICLES and before == " ")):
+        return "".join(_cased(c, False) for c in word)
+    if before == "-" and after == "-" and key in HYPHEN_PARTICLES:
+        return "".join(_cased(c, False) for c in word)
+    return _title(word)
+
+
+def _title(word: str) -> str:
+    return _cased(word[0], True) + "".join(_cased(c, False) for c in word[1:])
+
+
+def display_title(location_name: str) -> str:
+    """NOAA's `locationName` as a readable title (module docstring, issue #117): whitespace runs become one
+    space, both ends are trimmed and each word is re-cased. Only case and whitespace change."""
+    text = SPACES.sub(" ", normalize_text(location_name)).strip()
+    out, last, prev_end, prev_word = [], 0, 0, None
+    for m in WORD.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(_word_case(m.group(), text, m.start(), m.end(), prev_end, prev_word))
+        last, prev_end, prev_word = m.end(), m.end(), m.group()
+    out.append(text[last:])
+    return "".join(out)
+
+
 def drop_reason(row: dict) -> str | None:
     if row.get("publish") is False:
         return UNPUBLISHED
@@ -184,7 +258,7 @@ def event_record(row: dict, date: calendar.SourceDate) -> dict:
     lon, lat = coordinate(row)
     return {
         "id": event_id(row["id"]),
-        "title": {"en": normalize_text(row["locationName"])},
+        "title": {"en": display_title(row["locationName"])},
         **time_fields(date),
         "geometry": {"type": "Point", "coordinates": [lon, lat]},
         "entityIds": [],

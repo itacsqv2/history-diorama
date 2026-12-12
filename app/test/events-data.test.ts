@@ -52,6 +52,26 @@ describe('events/ from the pipeline (#53, #48 contracts)', () => {
   });
 });
 
+describe('NOAA titles from the pipeline (#117)', () => {
+  // Every NOAA-only event title, in the chunks and the detail shards, is re-cased with its space runs
+  // collapsed: no run of two spaces and at least one lower-case letter. Before #117 they were raw upper case.
+  it('has no NOAA title with two spaces in a row or all in capitals', () => {
+    const titles: [string, string][] = [];
+    for (const dir of ['events', 'details']) {
+      for (const name of readdirSync(join(DATA, dir)).filter((n) => n.endsWith('.json'))) {
+        const doc = read(`${dir}/${name}`) as { records?: { id?: string; title?: Record<string, string>; record?: { title?: Record<string, string> } }[] };
+        for (const r of doc.records ?? []) {
+          const title = r.title ?? r.record?.title;
+          if (r.id?.startsWith('noaa-eq:') && title) for (const text of Object.values(title)) titles.push([r.id, text]);
+        }
+      }
+    }
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.filter(([, text]) => text.includes('  ') || !/\p{Ll}/u.test(text))).toEqual([]);
+    expect(titles.filter(([id]) => id === 'noaa-eq:653').map(([, text]) => text)).toEqual(['Japan: Nankaido', 'Japan: Nankaido']);
+  });
+});
+
 describe('details/ from the pipeline (#53 PR 2, #48 DetailShard)', () => {
   // Reading and validating 256 files takes about half a second alone, but it exceeded Vitest's 5 s
   // default once under load (#56). This test gets 30 s instead, as places-data and names-data do.
