@@ -181,6 +181,18 @@ export function pageErrors(page: Page): string[] {
 const STANDINS = join(import.meta.dirname, 'fixtures', 'events');
 export const STANDIN_ROUTE = '**/data/events/**';
 
+/** The timeline's density histogram (#60). It sits under `events/`, but the page reads it, never the engine. */
+export const DENSITY_PATH = 'events/density.json';
+
+/**
+ * Whether a data path, with or without its leading `/data/`, is an event chunk: under `events/`, and
+ * neither the chunk index nor the density histogram.
+ */
+export function isChunkPath(path: string): boolean {
+  const p = path.replace(/^\/data\//, '');
+  return p.startsWith('events/') && p !== 'events/index.json' && p !== DENSITY_PATH;
+}
+
 /** A stand-in file, such as `index.json` or `1500-1550.json`. */
 export function standinFile(name: string): string {
   return readFileSync(join(STANDINS, name), 'utf8');
