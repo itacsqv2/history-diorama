@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { FILL, jump, mapIdle, pageErrors, politiesAt, rendered, shot, shownLayer } from './map-helpers';
+import { AGG, FILL, jump, mapIdle, pageErrors, politiesAt, rendered, renderedKeys, shot, shownLayer, TILE_FIELDS } from './map-helpers';
 
 /** Issue #10: the map's loading, failure and limit states, and how the filter follows the date. */
 
@@ -127,6 +127,10 @@ test('while the reader drags, the filter changes at most once per 120 ms and set
   // Only on change years: never two calls for the same year in a row.
   for (let i = 1; i < calls.length; i++) expect(calls[i].year).not.toBe(calls[i - 1].year);
   expect((await rendered(page, [FILL], 'rk')).length).toBeGreaterThan(0);
+  // The tiles carry only what the map draws and joins on (#107): every fill row has the six tile fields,
+  // and an outline is a POLITY row with all six or a RELATION row with neither `e` nor `i` (#108).
+  expect(await renderedKeys(page, [FILL])).toEqual([TILE_FIELDS.join(',')]);
+  for (const keys of await renderedKeys(page, [AGG])) expect([TILE_FIELDS.join(','), 'agg,c,f,t']).toContain(keys);
 });
 
 test('a step inside one change interval does not touch the filter', async ({ page }) => {

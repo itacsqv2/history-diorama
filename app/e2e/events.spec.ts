@@ -536,6 +536,8 @@ test.describe('event labels and polity names at world zoom (#56 review condition
       const labels = await drawn(page, LAYERS.label);
       await shot(page, info, `events-world-${year}-with`);
       console.log(`[events ${info.project.name}] ${year}: ${state.markers.length} markers, ${labels.length} event labels; polity names ${without.length} without, ${withEvents.length} with`);
+      // Label points carry their own names: an undefined one would make the comparison vacuous (#107 review).
+      expect([...without, ...withEvents].filter((n) => n === 'undefined')).toEqual([]);
       expect(withEvents).toEqual(without);
       // The map's markers are the engine's answer on the whole build, and each is drawn on the globe.
       expect(state.markers.map((m) => m.id).sort()).toEqual(expectedIds(events, state.query!));

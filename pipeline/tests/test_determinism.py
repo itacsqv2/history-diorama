@@ -81,8 +81,8 @@ def test_the_decoded_comparison_sees_a_one_property_change(tmp_path):
     a = decoded(tmp_path / "a.pmtiles")
     assert len(a) > 10 and {name for t in a.values() for name in t} == {era.LAYER}
     assert decoded(tmp_path / "b.pmtiles") == a
-    changed = [(dataclasses.replace(copies[0][0], name=copies[0][0].name + " (changed)"), copies[0][1], copies[0][2]),
-               *copies[1:]]
+    # The tiles carry no name since #107; the entity ID `e` is a tile property.
+    changed = [(dataclasses.replace(copies[0][0], entity="wd:Q1"), copies[0][1], copies[0][2]), *copies[1:]]
     era.write_tiles(tmp_path / "c.pmtiles", changed)
     assert decoded(tmp_path / "c.pmtiles") != a
     recoloured = [(dataclasses.replace(copies[0][0], colour=copies[0][0].colour + 1), copies[0][1], copies[0][2]),

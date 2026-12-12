@@ -3,7 +3,7 @@ import type { LayerSpecification } from 'maplibre-gl';
 import { createPropertyExpression, featureFilter, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { NEUTRAL_FILL, POLITY_PALETTE } from './palette';
 import { stipplePixels, STIPPLE_DOT, STIPPLE_PAPER } from './stipple';
-import { AGG_COLOUR, AGG_OPACITY, baseStyle, FALLBACK_MARKER, fillColour, labelFilter, labelText, minLabelArea, polityLayers, POLITY_LAYERS, STIPPLE, timeFilter } from './style';
+import { AGG_COLOUR, AGG_OPACITY, BASE_IDS, baseStyle, FALLBACK_MARKER, fillColour, labelFilter, labelText, minLabelArea, polityLayers, POLITY_LAYERS, STIPPLE, timeFilter } from './style';
 
 const ARCHIVE = { tiles: '/data/polities/era_1000_1500.pmtiles', labels: '/data/polities/era_1000_1500.labels.json', layer: 'polities' };
 
@@ -229,5 +229,15 @@ describe('no polity recorded (AC-9, INV-3)', () => {
     const colours = new Set<string>();
     for (let i = 0; i < width * height; i++) colours.add(data.slice(i * 4, i * 4 + 3).join(','));
     expect(colours).toEqual(new Set([STIPPLE_PAPER.join(','), STIPPLE_DOT.join(',')]));
+  });
+});
+
+describe('the fields the polity tile layers read (#107)', () => {
+  it('are only `f`, `t`, `agg` and `c`, which the tiles carry; names and areas come from the label points', () => {
+    const { below, above } = polityLayers(ARCHIVE, 1450, 'it');
+    const keysOf = (source: string) =>
+      [...new Set([...below, ...above].filter((l) => 'source' in l && l.source === source).flatMap((l) => expressions(l).filter((e) => e[0] === 'get' || e[0] === 'has').map((e) => e[1])))].sort();
+    expect(keysOf(BASE_IDS.source)).toEqual(['agg', 'c', 'f', 't']);
+    expect(keysOf(BASE_IDS.labels)).toEqual(['a', 'agg', 'f', 'n', 'n_it', 't']);
   });
 });

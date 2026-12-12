@@ -3,7 +3,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Lang } from '../state/lang';
 import { changeYearsOnce } from '../timeline/changes';
 import { EraCrossing, wantedAt, wantedKey, type CrossingMap } from './crossing';
-import { loadEraIndex, type EraIndex } from './eras';
+import { loadEraIndex, type EraIndex, type RowFields } from './eras';
 import { fadeControl } from './fades';
 import { FailureOverlay, hatchBoxes, LOADED, type BorderLoad, type OverlayMap, type TileKey } from './failures';
 import { throttleLatest, type Throttled } from './timing';
@@ -95,6 +95,7 @@ function useChangeYears(): readonly number[] {
  *   told; `retry` asks for the failed pieces again (`failures.ts`, #12).
  * - `afterSwapRef` runs in the same turn as an era swap, before MapLibre draws the swapped archives, so
  *   paint that depends on what is shown (the selection's outline, #65) is right in the swap frame.
+ * - `rowFields` are the fields every polity row shares, from the era index, for the selection's panel (#107).
  */
 /** The archive the date asks for: its era start, and the year its layers are filtered to. */
 export interface ArchiveYear {
@@ -108,7 +109,7 @@ export function usePolities(
   span: number,
   lang: Lang,
   afterSwapRef?: RefObject<(() => void) | null>,
-): { load: BorderLoad; retry: () => void; target: ArchiveYear | null } {
+): { load: BorderLoad; retry: () => void; target: ArchiveYear | null; rowFields: RowFields | null } {
   const [attempt, setAttempt] = useState(0);
   const loaded = useEraIndex(attempt);
   const index = loaded === 'failed' ? null : loaded;
@@ -197,5 +198,5 @@ export function usePolities(
   const targetStart = wanted?.target?.era.start ?? null;
   const targetYear = wanted?.target?.year ?? null;
   const target = useMemo(() => (targetStart === null || targetYear === null ? null : { start: targetStart, year: targetYear }), [targetStart, targetYear]);
-  return { load, retry, target };
+  return { load, retry, target, rowFields: index?.row ?? null };
 }
