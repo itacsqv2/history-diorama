@@ -455,6 +455,34 @@ describe('EngineHost (#58 PR 3): a polity row\'s related events', () => {
   });
 });
 
+describe('EngineHost (#125): spatial items of a polity row', () => {
+  const MILAN_1500 = { start: 1497, end: 1502, near: 1500, chunks: 4, rows: 50 };
+
+  it('marks the events found from spatial items, and lists them after the linked ones', async () => {
+    const { lookup, answer } = setup();
+    // The Italian Wars as a spatial item and Santa Maria's inception (1401-1501, long chunk) as a linked one.
+    const seq = lookup([
+      { id: ITALIAN_WARS, chunks: ['1450-1500'], spatial: true },
+      { id: 'wd:Q244952#P571', chunks: ['long-1000-1500'] },
+    ], 'en', false, undefined, MILAN_1500);
+    await settle();
+    const got = answer(seq) as Extract<FromWorker, { type: 'lookup' }>;
+    expect(got.events.map((e) => [e.id, e.spatial])).toEqual([['wd:Q244952#P571', undefined], [ITALIAN_WARS, true]]);
+    expect(got).toMatchObject({ more: 0, elsewhere: 0 });
+  });
+
+  it('never counts a spatial item in other periods', async () => {
+    const { lookup, answer } = setup();
+    // A row of 1300-1460 overlaps the 1450-1500 chunk but not the wars: linked, it counts elsewhere; spatial, not.
+    const row = { start: 1300, end: 1461, near: 1400, chunks: 4, rows: 50 };
+    const linked = lookup([{ id: ITALIAN_WARS, chunks: ['1450-1500'] }], 'en', false, undefined, row);
+    const spatial = lookup([{ id: ITALIAN_WARS, chunks: ['1450-1500'], spatial: true }], 'en', false, undefined, row);
+    await settle();
+    expect(answer(linked)).toMatchObject({ events: [], elsewhere: 1 });
+    expect(answer(spatial)).toMatchObject({ events: [], elsewhere: 0 });
+  });
+});
+
 describe('pageOf', () => {
   const index = (keys: [string, number, number][]) =>
     keys.map(([key, start, end]) => ({ key, interval: { start, end } })) as unknown as Parameters<typeof pageOf>[1];

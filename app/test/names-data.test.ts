@@ -8,6 +8,7 @@ import { checkShard, createDetailLoader } from '../src/data/details';
 import { EngineHost } from '../src/data/host';
 import type { FromWorker } from '../src/data/protocol';
 import { limited, loadNames } from '../src/panels/event/names';
+import { relatedItems, relatedOrder } from '../src/panels/polity/items';
 
 /**
  * #57 PR 2 on the real fixture build (`npm run data:fixtures`, run by verify before Vitest): the names
@@ -78,5 +79,27 @@ describe('related events on the real build (#57 PR 2)', () => {
     }
     // The place lists its own events, The Last Supper among them.
     expect(detailOf(SMG_PLACE).relatedEvents.map((r) => r.id)).toContain(SUPPER);
+  }, 30_000);
+});
+
+describe("a polity's events by space and time on the real build (#125)", () => {
+  it('lists The Last Supper for the Duchy of Milan at 1500, after its linked events, marked spatial', async () => {
+    const milan = detailOf('wd:Q153529');
+    if (milan.kind !== 'entity') throw new Error(`wd:Q153529 is a ${milan.kind} detail`);
+    const supper = milan.spatialEvents?.find((s) => s.id === SUPPER);
+    expect(supper?.years.some((y) => y.start < 1502 && y.end > 1497)).toBe(true);
+    // The lookup the panel sends for the 1497-1501 row at 1500 (`withinYears`), through the worker's own host.
+    const within = { start: 1497, end: 1502, near: 1500, chunks: 4, rows: 50 };
+    const posts: FromWorker[] = [];
+    const host = new EngineHost({ fetchFor: () => fsFetch, post: (m) => posts.push(structuredClone(m)) });
+    host.handle({ type: 'init', dataRoot: '/data/', limitBytes: DESKTOP_CACHE_BYTES });
+    host.handle({ type: 'lookup', seq: 1, items: relatedItems(milan, within), lang: 'en', within });
+    await expect.poll(() => posts.find((p) => p.type.startsWith('lookup') && p.seq === 1), { timeout: 20_000 }).toBeDefined();
+    const answer = posts.find((p) => p.type.startsWith('lookup') && p.seq === 1)!;
+    if (answer.type !== 'lookup') throw new Error(answer.type);
+    const rows = relatedOrder(answer.events);
+    expect(rows.map((e) => [e.id, e.spatial === true])).toContainEqual([SUPPER, true]);
+    expect(answer.elsewhere).toBe(3); // the three linked events, all outside the row
+    console.log(`[names-data] wd:Q153529 at 1500: ${rows.map((e) => `${e.id}${e.spatial ? ' (spatial)' : ''}`).join(', ')}`);
   }, 30_000);
 });

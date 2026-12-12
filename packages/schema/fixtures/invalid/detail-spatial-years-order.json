@@ -1,0 +1,61 @@
+{
+  "expect": [
+    "interval-order"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "DetailShard",
+    "records": [
+      {
+        "id": "test:entity-a",
+        "kind": "entity",
+        "record": {
+          "id": "test:entity-a",
+          "names": {
+            "en": "Polity A (fixture)",
+            "it": "Entità A (fixture)"
+          },
+          "interval": {
+            "start": 697,
+            "end": 1797
+          },
+          "type": "polity",
+          "parentIds": [],
+          "memberIds": [
+            "test:entity-b"
+          ],
+          "sources": [
+            {
+              "sourceId": "test:source-b"
+            }
+          ]
+        },
+        "relationships": [
+          {
+            "fromId": "test:entity-b",
+            "toId": "test:entity-a",
+            "type": "part-of",
+            "interval": {
+              "start": 1500
+            }
+          }
+        ],
+        "relatedEvents": [],
+        "spatialEvents": [
+          {
+            "id": "test:event-point",
+            "chunks": [
+              "1450-1500"
+            ],
+            "years": [
+              {
+                "start": 1464,
+                "end": 1463
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
