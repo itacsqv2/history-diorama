@@ -181,10 +181,11 @@ type MapHandle = {
 
 /**
  * Waits until the newest event query has a settled, loaded reply for date `t` and zoom `zoom`, and until
- * the map draws that reply's markers, and returns `window.__events`. Every marker is drawn as a dot and
- * nothing else is; no view holds more than 14 (AC-5, #115).
+ * the map draws that reply's markers, and returns `window.__events`. Every marker is drawn as a dot (on
+ * the flat map, nothing else is); no view holds more than 14 (AC-5, #115). A view holds at least one
+ * marker unless `mayBeEmpty`: at city zoom a date may have none.
  */
-async function eventsAt(page: Page, t: number, zoom: number): Promise<EventsState> {
+async function eventsAt(page: Page, t: number, zoom: number, opts: { mayBeEmpty?: boolean } = {}): Promise<EventsState> {
   await page.waitForFunction(
     ([y, z]) => {
       const e = window.__events as unknown as EventsState | undefined;
@@ -194,24 +195,75 @@ async function eventsAt(page: Page, t: number, zoom: number): Promise<EventsStat
     [t, zoom] as const,
     { timeout: 30_000 },
   );
-  // The reply is drawn once the event source has no load in flight, so the dots may trail it.
+  // The reply is drawn once the event source has no load in flight, so the dots may trail it. On the
+  // globe `queryRenderedFeatures` misses circles (events.spec.ts), so there the screenshot pixels are the
+  // proof; on the flat map, and on the globe once it has turned flat at city zoom, the rendered features are.
   let state: EventsState | null = null;
-  let dots: string[] = [];
+  let problem = '';
   for (let attempt = 0; attempt < 20; attempt++) {
     await mapIdle(page);
     state = await page.evaluate(() => JSON.parse(JSON.stringify(window.__events)) as EventsState);
-    dots = await drawnIds(page, 'event-dot');
-    if (JSON.stringify(dots) === JSON.stringify(ids(state.markers))) break;
+    const dots = await drawnIds(page, 'event-dot');
+    if (JSON.stringify(dots) === JSON.stringify(ids(state.markers))) {
+      problem = '';
+      break;
+    }
+    const undrawn = await undrawnDots(page, state.markers);
+    if (state.query!.cap && undrawn.length === 0) {
+      problem = '';
+      break;
+    }
+    problem = `rendered dots ${JSON.stringify(dots)}; markers ${JSON.stringify(ids(state.markers))}; no dot pixel for ${JSON.stringify(undrawn)}`;
     await page.waitForTimeout(500);
   }
-  const missing = await page.evaluate(
-    (ms) => ms.map((m) => ({ id: m.id, at: (window.__map as unknown as MapHandle).project([m.lon, m.lat]) })),
-    state!.markers.filter((m) => !dots.includes(m.id)),
-  );
-  expect(state!.markers.length).toBeGreaterThan(0);
+  if (!opts.mayBeEmpty) expect(state!.markers.length).toBeGreaterThan(0);
   expect(state!.markers.length).toBeLessThanOrEqual(14);
-  expect(dots, `markers not drawn: ${JSON.stringify(missing)}`).toEqual(ids(state!.markers));
+  expect(problem).toBe('');
   return state!;
+}
+
+/**
+ * The markers with no dark dot pixel at their projected point in a screenshot (as in events.spec.ts). The
+ * dot is ink (#2b2621) with a 4.2 px radius, so a 3 × 3 CSS px square at its centre holds a pixel darker
+ * than any map tone. A point the page covers with its own controls (the timeline, a panel) is left out.
+ */
+async function undrawnDots(page: Page, markers: Marker[]): Promise<string[]> {
+  const points = await page.evaluate((ms) => {
+    const map = window.__map as unknown as MapHandle & { getCanvas(): HTMLCanvasElement };
+    const canvas = map.getCanvas();
+    return ms
+      .map((m) => ({ id: m.id, ...map.project([m.lon, m.lat]) }))
+      .filter((p) => document.elementFromPoint(p.x + canvas.getBoundingClientRect().left, p.y + canvas.getBoundingClientRect().top) === canvas);
+  }, markers);
+  if (points.length === 0) return [];
+  const png = (await page.screenshot()).toString('base64');
+  const viewport = page.viewportSize()!;
+  // Decoded in a blank page, so the app's own content security policy plays no part.
+  const blank = await page.context().newPage();
+  try {
+    return await blank.evaluate(
+      async ([data, pts, width]) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${data}`;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        const scale = img.width / width;
+        const dark = (x: number, y: number) => {
+          const px = ctx.getImageData(Math.round((x - 1) * scale), Math.round((y - 1) * scale), Math.max(1, Math.round(3 * scale)), Math.max(1, Math.round(3 * scale))).data;
+          for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] < 3 * 70) return true;
+          return false;
+        };
+        return pts.filter((p) => !dark(p.x, p.y)).map((p) => p.id);
+      },
+      [png, points, viewport.width] as const,
+    );
+  } finally {
+    await blank.close();
+  }
 }
 
 /** The distinct IDs drawn on a map layer, sorted. */
@@ -468,7 +520,7 @@ for (const lang of ['en', 'it'] as const) {
       for (const [text, year] of [['1450', 1450], ['1500', 1500], ['1525', 1525], ['1550', 1550]] as const) {
         await setDate(page, text);
         await politiesAt(page, year);
-        const state = await eventsAt(page, year, before.zoom);
+        const state = await eventsAt(page, year, before.zoom, { mayBeEmpty: true });
         const after = await camera(page);
         expect(Math.abs(after.lng - before.lng)).toBeLessThan(1e-6);
         expect(Math.abs(after.lat - before.lat)).toBeLessThan(1e-6);
