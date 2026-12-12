@@ -17,6 +17,13 @@ export const FOCUS_FRACTION = 1 / 20;
 /** The best-ranked events in view fill at least this many markers, whatever their `minZoom` (design 3.7). */
 export const MIN_MARKERS = 12;
 
+/**
+ * No view returns more than this many markers, at any zoom and on any screen (design 3.7, AC-5, #115).
+ * The best-ranked 14 cells keep a marker; every later event folds into the nearest kept marker's
+ * hidden count. Never below `MIN_MARKERS`, so the fill cannot exceed it.
+ */
+export const MAX_MARKERS = 14;
+
 /** Identical queries return the identical result while they are among the last this many distinct queries. */
 const MEMO_SIZE = 64;
 
@@ -60,7 +67,7 @@ export interface Marker {
   readonly event: HistoricalEvent;
   readonly lon: number;
   readonly lat: number;
-  /** Events in the same density cell that this marker hides (PRD-EVT-04). */
+  /** Events this marker hides (PRD-EVT-04): the rest of its density cell, and every cell past `MAX_MARKERS` that folds into it. */
   readonly hidden: number;
 }
 
@@ -220,9 +227,13 @@ export class SpatiotemporalEngine {
     const across = cellsAcross(zoom);
     const cells = new Map<number, DraftMarker>();
     const markers: DraftMarker[] = [];
+    /** `ranked` index of each marker in `markers`, for its unit vector. */
+    const at: number[] = [];
     let held = false;
 
-    // `ranked` is in rank order, so the first event placed in a cell is the best one there.
+    // `ranked` is in rank order, so the first event placed in a cell is the best one there, and the
+    // first MAX_MARKERS cells placed are the best-ranked cell winners.
+    // A future domain filter belongs in `visible`, so the limit counts only events that pass it (#115).
     for (let i = 0; i < ranked.length; i++) {
       if (!visible(i)) continue;
       if (minZoom[i] > zoom) {
@@ -232,10 +243,28 @@ export class SpatiotemporalEngine {
       const cell = cellOf(lon[i], mercY[i], across);
       const m = cells.get(cell);
       if (m) m.hidden++;
-      else {
+      else if (markers.length < MAX_MARKERS) {
         const marker = { event: ranked[i], lon: lon[i], lat: lat[i], hidden: 0 };
         cells.set(cell, marker);
         markers.push(marker);
+        at.push(i);
+      } else {
+        // Past the limit, the cell folds into the nearest kept marker on the sphere: the largest dot
+        // product of unit vectors. Kept markers are scanned in rank order and only a strictly larger dot
+        // replaces the pick, so a tie goes to the better-ranked marker. Later events in the cell follow it.
+        let best = 0;
+        let bestDot = -Infinity;
+        for (let k = 0; k < markers.length; k++) {
+          const j = at[k];
+          const dot = ux[i] * ux[j] + uy[i] * uy[j] + uz[i] * uz[j];
+          if (dot > bestDot) {
+            bestDot = dot;
+            best = k;
+          }
+        }
+        const nearest = markers[best];
+        nearest.hidden++;
+        cells.set(cell, nearest);
       }
     }
 
