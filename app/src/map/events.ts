@@ -27,6 +27,7 @@ import { provideLookup, withdrawLookup } from '../data/lookup';
 import type { EventQuery, LoadOut, MarkerOut, Reply } from '../data/protocol';
 import { DATA_ROOT } from './eras';
 import { coveredByLabelFont } from './fonts';
+import { PLACE_LAYER_ORDER } from './places';
 import { EVENT_LABEL_FONT, FALLBACK_MARKER_COLOUR, POLITY_LAYERS } from './style';
 import { throttleLatest, type Throttled } from './timing';
 
@@ -490,18 +491,20 @@ export class EventLayer {
 
   /**
    * Keeps the layer order the file comment gives after any style change: the crossing adds the layers of a
-   * later archive on top (`crossing.ts`) and moves its labels when it swaps. The selected event's ring,
-   * when its layer is on the map, stays last, above the dots. Nothing moves when the order already holds.
+   * later archive on top (`crossing.ts`) and moves its labels when it swaps. The place squares and names
+   * (#58, `places.ts`), once on the map, sit directly under the halo. The selected item's ring, when its
+   * layer is on the map, stays last, above the dots. Nothing moves when the order already holds.
    */
   private readonly keepOnTop = (): void => {
     const map = this.map;
     const order = map.getLayersOrder();
     const shown = order.find((id) => id.startsWith(`${POLITY_LAYERS.label}@`) && map.getPaintProperty(id, 'text-opacity') === 1);
     const { halo, dot, label } = EVENT_LAYERS;
-    const tail = map.getLayer(ITEM_LAYER) ? [halo, dot, ITEM_LAYER] : [halo, dot];
+    const places = PLACE_LAYER_ORDER.filter((id) => map.getLayer(id));
+    const tail = [...places, halo, dot, ...(map.getLayer(ITEM_LAYER) ? [ITEM_LAYER] : [])];
     const tailOk = tail.every((id, i) => order.at(i - tail.length) === id);
     if (!tailOk) for (const id of tail) map.moveLayer(id);
-    const anchor = shown ?? halo;
+    const anchor = shown ?? tail[0];
     const now = tailOk ? order : map.getLayersOrder();
     if (now[now.indexOf(anchor) - 1] !== label) map.moveLayer(label, anchor);
   };

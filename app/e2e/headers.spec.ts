@@ -79,6 +79,28 @@ test('the policy blocks a blob: worker, so the map passing above uses none (cont
   await expect.poll(violations).toContainEqual(expect.stringMatching(/worker-src.*blob/));
 });
 
+test('Milan at zoom 11 loads the places archive and draws the SDF square with zero violations (#58)', async ({ page }, info) => {
+  const violations = await watchCsp(page);
+  const archive: number[] = [];
+  page.context().on('response', (r) => {
+    if (new URL(r.url()).pathname === '/data/places.pmtiles') archive.push(r.status());
+  });
+  // Santa Maria delle Grazie, wd:Q244952 (its detail record's point, rounded to the hash's 5 decimals).
+  await page.goto(`${staticUrl()}/#t=1500&s=200&c=9.17111,45.46583&z=11&lang=it`);
+  await mapIdle(page);
+  await page.waitForFunction(() => (window as unknown as { __places?: { year: number | null } }).__places?.year === 1500, null, { timeout: 30_000 });
+  await mapIdle(page);
+  const squares = () => page.evaluate(() => (window.__map as unknown as { queryRenderedFeatures(g: unknown, o: { layers: string[] }): { properties: { id: string } }[] })
+    .queryRenderedFeatures(undefined, { layers: ['place-square'] }).map((f) => f.properties.id));
+  await expect.poll(squares, { timeout: 60_000 }).toContain('wd:Q244952');
+  await page.waitForLoadState('networkidle');
+  // The archive is read by byte ranges under the policy's connect-src.
+  expect(archive.length).toBeGreaterThan(0);
+  expect(archive.every((s) => s === 200 || s === 206), archive.join(',')).toBe(true);
+  expect(await violations()).toEqual([]);
+  await page.screenshot({ path: `test-results/shots/headers-places-${info.project.name}.png` });
+});
+
 test('hashed assets are cached as immutable', async ({ page }) => {
   await page.goto(staticUrl());
   const src = await page.locator('script[src^="/assets/"]').first().getAttribute('src');
