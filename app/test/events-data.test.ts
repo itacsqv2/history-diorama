@@ -55,6 +55,7 @@ describe('events/ from the pipeline (#53, #48 contracts)', () => {
 describe('NOAA titles from the pipeline (#117)', () => {
   // Every NOAA-only event title, in the chunks and the detail shards, is re-cased with its space runs
   // collapsed: no run of two spaces and at least one lower-case letter. Before #117 they were raw upper case.
+  // It reads every chunk and all 256 detail shards, so it gets 30 s, as the details/ test below does.
   it('has no NOAA title with two spaces in a row or all in capitals', () => {
     const titles: [string, string][] = [];
     for (const dir of ['events', 'details']) {
@@ -69,7 +70,7 @@ describe('NOAA titles from the pipeline (#117)', () => {
     expect(titles.length).toBeGreaterThan(0);
     expect(titles.filter(([, text]) => text.includes('  ') || !/\p{Ll}/u.test(text))).toEqual([]);
     expect(titles.filter(([id]) => id === 'noaa-eq:653').map(([, text]) => text)).toEqual(['Japan: Nankaido', 'Japan: Nankaido']);
-  });
+  }, 30_000);
 });
 
 describe('details/ from the pipeline (#53 PR 2, #48 DetailShard)', () => {
