@@ -99,40 +99,69 @@ def test_every_year_matches_exactly_one_copy_of_each_valid_row(source_rows, labe
     assert sum(len(c) == 2 for c in copies.values()) > 100
 
 
-def relation_copies(rows: list[era.Row], start: int, end: int) -> set[tuple[str, int, int]]:
-    """`(id, f, t)` of the RELATION rows' copies in era `[start, end)`."""
+def relation_copies(rows: list[era.Row], start: int, end: int, slots: dict[str, int]) -> set[tuple[int, int, int]]:
+    """`(f, t, c)` of the RELATION rows' copies in era `[start, end)`. Their tile rows have no `i` (#107) and
+    no `e` (#108), so these are all that tells them apart."""
     i = era.eras().index((start, end))
-    return {(r.id, f, t) for r in rows if r.relation for j, f, t in era.cut(r.f, r.t) if j == i}
+    return {(f, t, slots[r.entity]) for r in rows if r.relation for j, f, t in era.cut(r.f, r.t) if j == i}
 
 
-def test_tiles_hold_the_label_points_copies_and_the_relation_rows_with_every_row_field(out, index, labels):
+def row_of(p: dict, features: list[dict]) -> dict:
+    """The label point properties a tile row's `i` points at (#107)."""
+    assert type(p["i"]) is int and 0 <= p["i"] < len(features), p
+    return features[p["i"]]["properties"]
+
+
+def test_tiles_hold_the_label_points_copies_and_the_relation_rows(out, index, labels):
     rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    slots = colour.assign(rows).slots
     for e in index["eras"]:
         features = labels[(e["start"], e["end"])]
-        relations = relation_copies(rows, e["start"], e["end"])
-        assert e["rows"] == len(features) + len(relations)  # `rows` counts tile rows
+        relations = relation_copies(rows, e["start"], e["end"], slots)
+        here = era.eras().index((e["start"], e["end"]))
+        # `rows` counts tile rows: the label points' rows and the RELATION copies.
+        assert e["rows"] == len(features) + sum(j == here for r in rows if r.relation for j, _, _ in era.cut(r.f, r.t))
         if not e["rows"]:
             assert "tiles" not in e  # GDAL cannot write an archive without features
             continue
         tiles = decoded(out / e["tiles"])
-        props = [json.loads(f)["p"] for t in tiles.values() for f in t[era.LAYER]]
-        at_maxzoom = {json.loads(f)["p"]["id"] for (z, _, _), t in tiles.items() if z == era.MAXZOOM
-                      for f in t[era.LAYER]}
-        expected = {(f["properties"]["id"], f["properties"]["f"], f["properties"]["t"]) for f in features} | relations
-        assert {(p["id"], p["f"], p["t"]) for p in props} == expected
-        assert at_maxzoom == {k for k, _, _ in expected}  # no row lost at the deepest zoom
-        at_zoom_0 = {json.loads(f)["p"]["id"] for (z, _, _), t in tiles.items() if z == 0 for f in t[era.LAYER]}
+
+        def drawn(zoom=None) -> tuple[set, set]:
+            """`(label positions, relation (f, t, c))` of the rows in the tiles, at one zoom or all."""
+            props = [json.loads(f)["p"] for (z, _, _), t in tiles.items() if zoom is None or z == zoom
+                     for f in t[era.LAYER]]
+            return {p["i"] for p in props if "i" in p}, {(p["f"], p["t"], p["c"]) for p in props if "i" not in p}
+
+        assert drawn() == (set(range(len(features))), relations)
+        assert drawn(era.MAXZOOM) == drawn()  # no row lost at the deepest zoom
         # Nor at the world view, where GDAL's default tile-size cap dropped rows. (On the full snapshot two
         # sub-pixel rows of 167 and 308 km² vanish there by simplification; the fixtures have none.)
-        assert at_zoom_0 == at_maxzoom
-        relation_ids = {k for k, _, _ in relations}
+        assert drawn(0) == drawn()
+
+
+def test_tile_rows_carry_only_the_drawn_fields_and_point_at_their_own_label_row(out, index, labels, tile_props):
+    """Fails before #107: every tile row carried `id`, `n`, `status`, `ds`, `v` and `rk`, which only the panel
+    reads, in every tile it touches. Now a POLITY row carries exactly `i`, `e`, `f`, `t`, `agg` and `c`, and the
+    label point at position `i` is the same row: the same `e`, `f`, `t`, `agg` and `c`. A RELATION row carries
+    neither `i` nor `e`. The fields every row shares are in `index.json` once."""
+    assert era.TILE_FIELDS == ("i", "e", "f", "t", "agg", "c")
+    assert index["row"] == {"status": "approximate", "ds": "cliopatria", "v": "v0.2.2"}
+    polity = relation = 0
+    for key, props in tile_props.items():
+        features = labels[key]
         for p in props:
-            # A RELATION row's feature has every field but `e` (#108).
-            assert set(p) == set(era.TILE_FIELDS) - ({"e"} if p["id"] in relation_ids else set())
-            assert is_geo_id(p["id"]) and (p["id"] in relation_ids or is_id(p["e"]))
-            assert p["status"] == "approximate" and p["ds"] == "cliopatria" and p["v"] == "v0.2.2"
-            assert p["rk"].startswith(p["n"] + "|")
-            assert p["agg"] == int(p["n"].startswith("(") and p["n"].endswith(")"))
+            if "i" not in p:
+                assert set(p) == {"f", "t", "agg", "c"} and p["agg"] == 1, p
+                relation += 1
+                continue
+            assert set(p) == set(era.TILE_FIELDS), p
+            row = row_of(p, features)
+            assert (p["e"], p["f"], p["t"], p["agg"], p["c"]) == (row["e"], row["f"], row["t"], row["agg"], row["c"])
+            assert is_id(p["e"]) and is_geo_id(row["id"])
+            assert row["rk"].startswith(row["n"] + "|")
+            assert row["agg"] == int(row["n"].startswith("(") and row["n"].endswith(")"))
+            polity += 1
+    assert polity > 1000 and relation > 0
 
 
 # --- Label points (design 3.6, 3.10) ---
@@ -189,6 +218,7 @@ def test_change_years_are_every_row_start_and_end_ascending(out, source_rows):
 def test_index_lists_every_era_with_its_files(out, index):
     assert [(e["start"], e["end"]) for e in index["eras"]] == list(zip(era.BOUNDARIES, era.BOUNDARIES[1:]))
     assert index["layer"] == "polities" and index["maxzoom"] == era.MAXZOOM and index["source"] == "src:cliopatria"
+    assert index["row"] == era.ROW_FIELDS
     for e in index["eras"]:
         for key in ("labels", "tiles"):
             if key in e:
@@ -290,8 +320,9 @@ def test_every_copy_of_a_polity_carries_its_one_slot_in_tiles_and_labels(tile_pr
                 assert p["c"] == slot[p["e"]], p["id"]
 
 
-def test_tile_rows_validate_as_temporal_geometry_records(out, index):
-    """Tile rows are a projection of `TemporalGeometry` (design 3.3) without `resolution` or `license`.
+def test_tile_rows_validate_as_temporal_geometry_records(out, index, labels):
+    """Tile rows, joined to their label row by `i` and to the era fields of `index.json` (#107), are a
+    projection of `TemporalGeometry` (design 3.3) without `resolution` or `license`.
     The record takes the source's licence and a placeholder `resolution` of 0: tile geometry is snapped
     to the grid and simplified below zoom 7, so it has no single tolerance. This checks the other fields."""
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]
@@ -306,10 +337,11 @@ def test_tile_rows_validate_as_temporal_geometry_records(out, index):
                     p = json.loads(f)["p"]
                     if "e" not in p:  # a RELATION row: not a geometry of any entity (#108)
                         continue
-                    records[p["id"]] = {
-                        "id": p["id"], "entityId": p["e"], "validity": {"start": p["f"], "end": p["t"]},
-                        "status": p["status"], "resolution": 0, "license": licence, "colour": p["c"],
-                        "provenance": {"dataset": p["ds"], "version": p["v"], "rowKey": p["rk"]},
+                    row, common = row_of(p, labels[(e["start"], e["end"])]), index["row"]
+                    records[row["id"]] = {
+                        "id": row["id"], "entityId": p["e"], "validity": {"start": p["f"], "end": p["t"]},
+                        "status": common["status"], "resolution": 0, "license": licence, "colour": p["c"],
+                        "provenance": {"dataset": common["ds"], "version": common["v"], "rowKey": row["rk"]},
                     }
             doc = {"schemaVersion": 1, "kind": "TemporalGeometry", "records": [records[k] for k in sorted(records)]}
             assert validate_document(doc) == [], e["tiles"]
@@ -327,17 +359,14 @@ def test_relation_rows_have_no_entity_id_in_the_tiles_and_no_label_point(tile_pr
     relations = {r.row_key: r for r in rows if r.relation}
     slots = colour.assign(rows).slots
     assert len(relations) == 90
-    tiled = defaultdict(set)
+    assert sum(len(era.cut(r.f, r.t)) for r in relations.values()) == 94  # four rows cross an era boundary
     for (start, end), props in tile_props.items():
-        for p in props:
-            if p["rk"] in relations:
-                r = relations[p["rk"]]
-                assert "e" not in p, p
-                # Still a dashed unfilled outline, as aggregates are; its tile row keeps `c` (AC-29 unchanged).
-                assert (p["id"], p["n"], p["agg"], p["c"]) == (r.id, r.name, 1, slots[r.entity])
-                tiled[r.row_key].add((p["f"], p["t"]))
-    assert tiled.keys() == relations.keys()  # every relation row is still drawn
-    assert sum(len(c) for c in tiled.values()) == 94  # its copies: four rows cross an era boundary
+        # A tile row without `i` is a RELATION row (#107), and it has no `e` either. Each relation copy is
+        # still drawn as a dashed unfilled outline, as aggregates are, and keeps `c` (AC-29 unchanged).
+        expected = relation_copies(rows, start, end, slots)
+        outlines = [p for p in props if "i" not in p]
+        assert all("e" not in p and p["agg"] == 1 for p in outlines)
+        assert {(p["f"], p["t"], p["c"]) for p in outlines} == expected
     relation_ids = {r.id for r in relations.values()}
     points = [f["properties"] for fs in labels.values() for f in fs]
     assert not [p for p in points if p["id"] in relation_ids]
@@ -346,23 +375,25 @@ def test_relation_rows_have_no_entity_id_in_the_tiles_and_no_label_point(tile_pr
 
 def test_polity_rows_keep_their_tile_fields_colour_and_label_point(tile_props, labels):
     """POLITY rows are unchanged by #108, parenthesised aggregates such as "(Holy Roman Empire)" included:
-    each copy's tile `e`, `c`, `n` and `rk` and its one label point per era are what `read_rows` and
-    `colour.assign` give. Joseon keeps its rows beside the relation rows that carried its QID."""
+    each copy's tile `e`, `c` and `agg`, and the `n` and `rk` of the label point its `i` names (#107), and its
+    one label point per era are what `read_rows` and `colour.assign` give. Joseon keeps its rows beside the
+    relation rows that carried its QID."""
     rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
     slots = colour.assign(rows).slots
     polities = {r.id: r for r in rows if not r.relation}
     expected = {(r.id, f, t) for r in polities.values() for _, f, t in era.cut(r.f, r.t)}
     tiled, pointed = set(), set()
-    for props in tile_props.values():
+    for key, props in tile_props.items():
         for p in props:
-            if p["id"] in polities:
-                r = polities[p["id"]]
-                assert (p["e"], p["c"], p["n"], p["rk"], p["agg"]) == (r.entity, slots[r.entity], r.name, r.row_key, r.agg)
-                tiled.add((p["id"], p["f"], p["t"]))
+            if "i" in p:
+                row = row_of(p, labels[key])
+                r = polities[row["id"]]
+                assert (p["e"], p["c"], row["n"], row["rk"], p["agg"]) == (r.entity, slots[r.entity], r.name, r.row_key, r.agg)
+                tiled.add((row["id"], p["f"], p["t"]))
     for fs in labels.values():
         for f in fs:
             p, r = f["properties"], polities[f["properties"]["id"]]
-            assert (p["e"], p["c"], p["n"], p["agg"]) == (r.entity, slots[r.entity], r.name, r.agg)
+            assert (p["e"], p["c"], p["n"], p["rk"], p["agg"]) == (r.entity, slots[r.entity], r.name, r.row_key, r.agg)
             pointed.add((p["id"], p["f"], p["t"]))
     assert tiled == expected and pointed == expected
     parenthesised = {i for i, r in polities.items() if r.agg}
