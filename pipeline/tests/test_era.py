@@ -331,7 +331,7 @@ def test_relation_rows_have_no_entity_id_in_the_tiles_and_no_label_point(tile_pr
             if p["rk"] in relations:
                 r = relations[p["rk"]]
                 assert "e" not in p, p
-                # Still a dashed, unfilled outline in its polity's colour slot (AC-29 unchanged).
+                # Still a dashed unfilled outline, as aggregates are; its tile row keeps `c` (AC-29 unchanged).
                 assert (p["id"], p["n"], p["agg"], p["c"]) == (r.id, r.name, 1, slots[r.entity])
                 tiled[r.row_key].add((p["f"], p["t"]))
     assert tiled.keys() == relations.keys()  # every relation row is still drawn

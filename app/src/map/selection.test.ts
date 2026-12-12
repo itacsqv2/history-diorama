@@ -391,6 +391,17 @@ describe('a selection from a link (#15, design 3.3: entity plus year; AC-12, AC-
     expect(restoreSelection({ e: 'wd:Q153529', agg: true }, rows, 1498, {})).toEqual({ kind: 'unresolved' });
   });
 
+  it('drops an old link to a RELATION row: the polity flagged as an aggregate has no such row any more (#108)', () => {
+    // Before #108, "(Alliance between Han Dynasty and Xiongnu)" was an aggregate row under Han's ID, so a
+    // link could hold wd:Q7209 with the aggregate flag. Only Han's own POLITY row is published now.
+    const han = parseLabelRows({
+      type: 'FeatureCollection',
+      features: [{ properties: { a: 5000000, agg: 0, c: 1, e: 'wd:Q7209', f: 43, id: 'geo:0000000000000001', n: 'Han Dynasty', t: 51 } }],
+    });
+    expect(restoreSelection({ e: 'wd:Q7209', agg: true }, han, 50, {})).toEqual({ kind: 'unresolved' }); // polity.unresolved
+    expect(restoreSelection({ e: 'wd:Q7209', agg: false }, han, 50, {})).toMatchObject({ kind: 'found', row: { n: 'Han Dynasty' } });
+  });
+
   it('names a known entity that has no shape at the drawn year', () => {
     expect(restoreSelection({ e: 'wd:Q153529', agg: false }, rows, 1500, {})).toEqual({ kind: 'absent', name: { n: 'Duchy of Milan', nIt: 'Ducato di Milano' } });
   });
