@@ -1,6 +1,6 @@
 import { DESKTOP_CACHE_BYTES, type Bbox } from '@diorama/engine';
 import { describe, expect, it } from 'vitest';
-import { EngineHost, LOOKUP_CHUNKS, pageOf } from './host';
+import { chunkDistance, EngineHost, LOOKUP_CHUNKS, pageOf } from './host';
 import type { EventQuery, FromWorker, LookupItem, LookupWindow, MarkerOut, Reply } from './protocol';
 import { STANDINS, standin } from './standins';
 
@@ -207,7 +207,7 @@ describe('EngineHost (#56): the worker protocol', () => {
     const { send, last } = setup();
     send(query(1500));
     await settle();
-    for (const m of last().markers) expect(Object.keys(m).sort()).toEqual(['fallback', 'hidden', 'id', 'lat', 'lon', 'title', 'titleLang']);
+    for (const m of last().markers) expect(Object.keys(m).sort()).toEqual(['fallback', 'hidden', 'id', 'lat', 'lon', 'placeId', 'title', 'titleLang']);
     const text = JSON.stringify(last());
     for (const field of ['relevance', 'interval', 'precisionYears', 'sources', 'minZoom']) expect(text).not.toContain(`"${field}"`);
   });
@@ -445,6 +445,17 @@ describe('pageOf', () => {
     // 1500 is the start of f and the end of e: f holds it.
     expect(pageOf(ITEMS, IDX, { near: 1500, skip: 0, take: 1 }).items.map((i) => i.id)).toEqual(['wd:f']);
     expect(pageOf(ITEMS, IDX, { near: 1450, skip: 6, take: 6 })).toEqual({ items: [{ id: 'wd:a', chunks: ['a'] }, { id: 'wd:h', chunks: ['h'] }], more: 0 });
+  });
+
+  it('measures distance in years before 0 too (half-open, inside first)', () => {
+    const bc = index([['p', -3000, -2000], ['q', -2000, -1000], ['r', 0, 1000]]);
+    expect(chunkDistance(bc[0]!, -2500)).toBe(-1);
+    expect(chunkDistance(bc[0]!, -2000)).toBe(0); // the end is open
+    expect(chunkDistance(bc[1]!, -2000)).toBe(-1);
+    expect(chunkDistance(bc[2]!, -500)).toBe(500);
+    const items: LookupItem[] = ['p', 'q', 'r'].map((k) => ({ id: `wd:${k}`, chunks: [k] }));
+    expect(pageOf(items, bc, { near: -2000, skip: 0, take: 2 })).toEqual({ items: [{ id: 'wd:p', chunks: ['p'] }, { id: 'wd:q', chunks: ['q'] }], more: 1 });
+    expect(pageOf(items, bc, { near: -2000, skip: 0, take: 1 }).items.map((i) => i.id)).toEqual(['wd:q']);
   });
 
   it('puts an item in the page of its nearest chunk only, keeping only that page\'s chunks; drops unlisted keys', () => {

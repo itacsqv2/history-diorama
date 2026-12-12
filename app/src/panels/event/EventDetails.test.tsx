@@ -22,7 +22,7 @@ const asDetail = (record: Rec, kind: 'event' | 'place' = 'event') =>
 
 const polity = { focusMap: { current: null }, state: {} } as unknown as PolityStore;
 function render(lang: Lang, state: Partial<ItemState>): string {
-  const store: ItemStore = { state: { ...EMPTY_ITEM, ...state }, link: vi.fn(), back: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
+  const store: ItemStore = { state: { ...EMPTY_ITEM, ...state }, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
   return markup(
     lang,
     <PolityContext value={polity}>

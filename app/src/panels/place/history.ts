@@ -4,7 +4,7 @@ import type { Lang } from '@diorama/time';
 import { lookupAnswer } from '../../data/lookup';
 import type { LookupAnswer, LookupItem, LookupOut } from '../../data/protocol';
 import { uniqueRelated } from '../event/related';
-import { limited } from '../event/names';
+import { limited, NAME_LIMIT } from '../event/names';
 
 /**
  * A place's history (#58 PR 2, design 3.5 "A place's history"): the events its detail lists in
@@ -26,9 +26,30 @@ export function sortHistory(events: readonly LookupOut[]): LookupOut[] {
 
 /** The people of the rows, each once, in row order: the first `NAME_LIMIT` to name and the count of the rest. */
 export function historyPeople(events: readonly LookupOut[]): { shown: string[]; more: number } {
+  return limited(distinctPeople(events));
+}
+
+function distinctPeople(events: readonly LookupOut[]): string[] {
   const seen = new Set<string>();
   for (const e of events) for (const p of e.personIds) seen.add(p);
-  return limited([...seen]);
+  return [...seen];
+}
+
+/**
+ * The people to name once more rows have come: the IDs `kept` from before stay, in their order, and new
+ * ones join only while fewer than `NAME_LIMIT` are named, so a selection never names, and never loads
+ * the shards of, more than `NAME_LIMIT` people. `more` counts the people of the rows not named.
+ */
+export function keepPeople(kept: readonly string[], events: readonly LookupOut[]): { shown: string[]; more: number } {
+  const all = distinctPeople(events);
+  const shown = [...kept];
+  for (const p of all) if (shown.length < NAME_LIMIT && !shown.includes(p)) shown.push(p);
+  return { shown, more: all.filter((p) => !shown.includes(p)).length };
+}
+
+/** The year a history pages from: the timeline date, or 0 when the store has none (a test, or no shell). */
+export function historyNeedle(date: number): number {
+  return Number.isFinite(date) ? date : 0;
 }
 
 export interface History {

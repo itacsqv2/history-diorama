@@ -200,8 +200,9 @@ async function centreOnSmg(page: Page, zoom: number): Promise<void> {
 }
 
 /**
- * Clicks, or taps on the phone, the church's square, once the map draws it. An event dot is drawn within
- * a click's reach of that point (radius 4.2 plus 4 px), so the place winning is the hit order (Q1).
+ * Clicks, or taps on the phone, the church's square, once the map draws it. A dot of one of the church's
+ * own events is drawn within a click's reach of that point (radius 4.2 plus 4 px), so the place winning
+ * is the hit order (Q1: a square wins over its own events' dots, M1).
  */
 async function pickSquare(page: Page, info: TestInfo): Promise<void> {
   await expect.poll(() => drawn(page, SQUARE), { timeout: 30_000 }).toContain(SMG);
@@ -212,7 +213,8 @@ async function pickSquare(page: Page, info: TestInfo): Promise<void> {
       () =>
         page.evaluate(([px, py]) => {
           const map = window.__map as unknown as MapHandle;
-          const dots = map.queryRenderedFeatures(undefined, { layers: ['event-dot'] }).map((f) => map.project(f.geometry.coordinates));
+          const own = map.queryRenderedFeatures(undefined, { layers: ['event-dot'] }).filter((f) => f.properties.placeId === 'wd:Q244952');
+          const dots = own.map((f) => map.project(f.geometry.coordinates));
           return Math.min(Infinity, ...dots.map((d) => Math.hypot(d.x - px, d.y - py)));
         }, [x, y] as const),
       { timeout: 30_000 },
@@ -303,10 +305,26 @@ for (const lang of ['en', 'it'] as const) {
     await expect(back).toHaveText(catalogues[lang]['event.back']);
     await axe(page);
     await shot(page, info, `place-row-event-${lang}`);
+    // Focus never drops to the page between Back and the row (m2): sample it on every frame.
+    await page.evaluate(() => {
+      const w = window as unknown as { __onBody: boolean; __sampling: boolean };
+      w.__onBody = false;
+      w.__sampling = true;
+      const tick = () => {
+        if (document.activeElement === document.body || document.activeElement === null) w.__onBody = true;
+        if (w.__sampling) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
     await back.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('event-title')).toHaveText(NAMES[lang]);
     await expect(row).toBeFocused({ timeout: HISTORY_TIMEOUT });
+    expect(await page.evaluate(() => {
+      const w = window as unknown as { __onBody: boolean; __sampling: boolean };
+      w.__sampling = false;
+      return w.__onBody;
+    })).toBe(false);
     await settle(page);
     // Back is not in the URL: the hash names the place only.
     expect(await hashKey(page, 'sel')).toBe(SMG);
@@ -431,7 +449,12 @@ function watchData(context: BrowserContext): { path: string; bytes: number }[] {
   return seen;
 }
 
-test('step 7: a place selection reads 1 shard, at most 6 chunks and at most 12 person shards; requests and bytes are logged', async ({ page, context }, info) => {
+/**
+ * Step 7 is a log, not the proof of the bound: the church lists 2 events in 3 chunks and 5 people, far
+ * under the caps. The 6-chunk page is proven by `pageOf` and the lookup window in `app/src/data/host.test.ts`,
+ * the 12-person cap by `keepPeople` in `app/src/panels/place/PlaceDetails.test.tsx`.
+ */
+test('step 7 (log): the requests and bytes of one place selection', async ({ page, context }, info) => {
   panelOnly(info);
   await openMilan(page, 1500, 11);
   await politiesAt(page, 1500);
@@ -510,4 +533,114 @@ test('step 8c: a place with no dated items says so', async ({ page, context }, i
   await expect(page.getByTestId('place-history-row')).toHaveCount(0);
   await expect(page.getByTestId('place-people')).toHaveCount(0);
   await shot(page, info, 'place-history-empty');
+});
+
+// --- #58 M1: a square wins only over its own events' dots ------------------------------------------------
+
+/** Viceroyalty of Peru (1542) stands on Lima's point in the fixture build, with no `placeId`: a foreign dot. */
+const PERU = 'wd:Q211435';
+const LIMA = 'wd:Q2868';
+
+/** The point of a place record on the served build. */
+async function placePoint(page: Page, id: string): Promise<[number, number]> {
+  const doc = (await (await page.request.get(`/data/details/${shardKey(id)}.json`)).json()) as { records: { id: string; record: { point: { coordinates: [number, number] } } }[] };
+  return doc.records.find((d) => d.id === id)!.record.point.coordinates;
+}
+
+/** Clicks, or taps on the phone, a canvas pixel. */
+async function pick(page: Page, info: TestInfo, x: number, y: number): Promise<void> {
+  const box = (await page.getByTestId('map-canvas').boundingBox())!;
+  if (info.project.name === 'mobile') await page.touchscreen.tap(box.x + x, box.y + y);
+  else await page.mouse.click(box.x + x, box.y + y);
+}
+
+type Drawn = { id: string; placeId: string | null; x: number; y: number };
+/** The squares and dots drawn, at their canvas pixels. */
+function drawnAt(page: Page): Promise<{ squares: Drawn[]; dots: Drawn[] }> {
+  return page.evaluate(() => {
+    const map = window.__map as unknown as MapHandle;
+    const at = (layer: string) =>
+      map.queryRenderedFeatures(undefined, { layers: [layer] }).map((f) => ({ id: String(f.properties.id), placeId: (f.properties.placeId as string | undefined) ?? null, ...map.project(f.geometry.coordinates) }));
+    return { squares: at('place-square'), dots: at('event-dot') };
+  });
+}
+
+test('M1: Viceroyalty of Peru on Lima\'s square opens as its own dot at the shared point; the square opens Lima from its edge', async ({ page }, info) => {
+  panelOnly(info);
+  const errors = pageErrors(page);
+  const [lon, lat] = await placePoint(page, LIMA);
+  await page.goto('about:blank');
+  await page.goto(`/#t=1542&s=200&c=${lon.toFixed(5)},${lat.toFixed(5)}&z=11&lang=en`);
+  await mapIdle(page);
+  await placesAt(page, 1542);
+  await expect.poll(async () => (await drawnAt(page)).squares.map((s) => s.id), { timeout: 30_000 }).toContain(LIMA);
+  await expect.poll(async () => (await drawnAt(page)).dots.map((d) => d.id), { timeout: 30_000 }).toContain(PERU);
+  const { squares, dots } = await drawnAt(page);
+  const lima = squares.find((s) => s.id === LIMA)!;
+  const peru = dots.find((d) => d.id === PERU)!;
+  expect(peru.placeId).toBeNull(); // not Lima's own event
+  expect(Math.hypot(peru.x - lima.x, peru.y - lima.y)).toBeLessThan(1); // the same point
+  await shot(page, info, 'place-m1-lima-1542');
+
+  // At the shared point the foreign dot wins: the event opens, not Lima.
+  await pick(page, info, lima.x, lima.y);
+  await expect(page.getByTestId('event-title')).toHaveText('Viceroyalty of Peru');
+  await expect(page.getByTestId('event').locator('h2')).toHaveText(en['event.heading']);
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toBe(PERU);
+  await page.getByTestId('event-clear').click();
+  await expect(page.getByTestId('event')).toHaveCount(0);
+
+  // From the square's edge, past the dot's reach (8.2 px, 16.2 by touch) and within the square's
+  // (9.5 px, 17.5 by touch): Lima opens. No other marker is that near.
+  await mapIdle(page);
+  const now = await drawnAt(page);
+  const sq = now.squares.find((s) => s.id === LIMA)!;
+  // Browsers report whole pixels, so the candidates are rounded, and the one farthest from every dot is
+  // taken: the gap between the two reaches is only 1.3 px.
+  const touch = info.project.name === 'mobile';
+  const [dotReach, squareReach] = touch ? [16.2, 17.5] : [8.2, 9.5];
+  const off = touch ? 17 : 9;
+  const candidates = [[off, 0], [-off, 0], [0, off], [0, -off]].map(([dx, dy]) => ({ x: Math.round(sq.x + dx), y: Math.round(sq.y + dy) }));
+  const gap = (p: { x: number; y: number }) => Math.min(...now.dots.map((d) => Math.hypot(d.x - p.x, d.y - p.y)));
+  const edge = candidates.filter((p) => Math.abs(p.x - sq.x) <= squareReach && Math.abs(p.y - sq.y) <= squareReach).sort((a, b) => gap(b) - gap(a))[0]!;
+  expect(gap(edge)).toBeGreaterThan(dotReach);
+  await pick(page, info, edge.x, edge.y);
+  await expect(page.getByTestId('event-title')).toHaveText('Lima');
+  await expect(page.getByTestId('event').locator('h2')).toHaveText(en['place.heading']);
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toBe(LIMA);
+  await shot(page, info, 'place-m1-lima-edge');
+  expect(errors).toEqual([]);
+});
+
+test('M1: at zoom 11 a dot outside every square\'s reach opens its event, as in #105', async ({ page }, info) => {
+  panelOnly(info);
+  const errors = pageErrors(page);
+  await openMilan(page, 1500, 11);
+  await politiesAt(page, 1500);
+  await placesAt(page, 1500);
+  await expect.poll(async () => (await drawnAt(page)).squares.length, { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await drawnAt(page)).dots.length, { timeout: 30_000 }).toBeGreaterThan(1);
+  const { squares, dots } = await drawnAt(page);
+  const canvas = (await page.getByTestId('map-canvas').boundingBox())!;
+  const reach = 5.5 + 12; // a square's reach by touch, the wider one
+  const free = dots.find(
+    (d) =>
+      d.x > 20 && d.y > 20 && d.x < canvas.width - 20 && d.y < canvas.height / 2 &&
+      squares.every((s) => Math.abs(s.x - d.x) > reach || Math.abs(s.y - d.y) > reach) &&
+      dots.every((o) => o === d || Math.hypot(o.x - d.x, o.y - d.y) > 16.2),
+  );
+  expect(free, 'a Milan dot away from every square').toBeDefined();
+  const markers = await page.evaluate(() => JSON.parse(JSON.stringify((window.__events as unknown as { markers: { id: string; title: string | null }[] }).markers)) as { id: string; title: string | null }[]);
+  const title = markers.find((m) => m.id === free!.id)!.title!;
+  await pick(page, info, free!.x, free!.y);
+  await expect(page.getByTestId('event-title')).toHaveText(title);
+  await expect(page.getByTestId('event').locator('h2')).toHaveText(en['event.heading']);
+  await expect(page.getByTestId('polity-name')).toHaveCount(0);
+  await settle(page);
+  expect(await hashKey(page, 'sel')).toBe(free!.id.replace('#', '%23'));
+  console.log(`[place ${info.project.name}] M1 free dot at zoom 11: ${free!.id} "${title}"`);
+  await shot(page, info, 'place-m1-free-dot');
+  expect(errors).toEqual([]);
 });

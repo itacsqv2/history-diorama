@@ -56,6 +56,11 @@ export interface MarkerOut {
   titleLang: string | null;
   /** True when `titleLang` is not the reader's language. */
   fallback: boolean;
+  /**
+   * The event's place, or null (#58 M1): a place's square wins a click only over the dots of its own
+   * events, so another event drawn on that square stays clickable as its own dot.
+   */
+  placeId: string | null;
 }
 
 /**

@@ -54,6 +54,7 @@ const marker = (id: string, extra: Partial<MarkerOut> = {}): MarkerOut => ({
   title: titleOf(id).en ?? null,
   titleLang: 'en',
   fallback: false,
+  placeId: null,
   ...extra,
 });
 
@@ -62,6 +63,13 @@ const LOAD = { index: 'loaded', ready: true, failed: false, partial: false, neig
 const reply = (seq: number, markers: MarkerOut[]): Reply => ({ type: 'reply', seq, query: QUERY, focus: { start: 1495, end: 1505 }, markers, load: LOAD });
 
 describe('markerFeatures (#56, design 3.10): what each marker draws', () => {
+  it("carries the event's place, so a square wins only over its own events' dots (#58 M1)", () => {
+    const [own, none] = markerFeatures([marker(ST_JOHNS, { placeId: 'wd:Q244952' }), marker(SPAIN)]).features;
+    expect(own.properties.placeId).toBe('wd:Q244952');
+    expect('placeId' in none.properties).toBe(false);
+    expect(drawnKey([marker(SPAIN)])).not.toBe(drawnKey([marker(SPAIN, { placeId: 'wd:Q1' })]));
+  });
+
   it('keeps the title raw: an apostrophe stays an apostrophe (AC-25)', () => {
     const title = titleOf(ST_JOHNS).en;
     expect(title).toContain("'");

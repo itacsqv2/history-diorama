@@ -142,9 +142,13 @@ function squares(list: SquareHit[]) {
   return { boxes, squaresIn };
 }
 
-describe('the hit order: square, then dot, then polity (#58 PR 2, Q1)', () => {
+describe('the hit order: a square over its own dots, then dots, then polity (#58 PR 2, Q1, M1)', () => {
   const SQUARE = { id: 'wd:Q244952', x: 102, y: 101 };
-  const SUPPER_DOT = { id: 'wd:Q128910', x: 100, y: 100, rank: 0 };
+  /** The Last Supper, whose place is the church (`placeId` on the fixture build). */
+  const SUPPER_DOT = { id: 'wd:Q128910', x: 100, y: 100, rank: 0, placeId: 'wd:Q244952' };
+  /** Viceroyalty of Peru (1542) and Lima on the fixture build: the same point, and no `placeId` on the event. */
+  const LIMA = { id: 'wd:Q2868', x: 100, y: 100 };
+  const PERU_DOT = { id: 'wd:Q211435', x: 100, y: 100, rank: 0 };
 
   it('reaches the square within its half-size plus 4 px with a mouse, plus 12 px with a finger', () => {
     expect(SQUARE_SLOP_PX).toEqual({ mouse: 4, touch: 12 });
@@ -152,7 +156,7 @@ describe('the hit order: square, then dot, then polity (#58 PR 2, Q1)', () => {
     expect(squareReach(true)).toBe(SQUARE_HALF_PX + 12);
   });
 
-  it('picks the place when its square and a dot are both in reach, even with the dot right under the pointer', () => {
+  it("picks the place over its own event's dot, even with the dot right under the pointer", () => {
     const s = squares([SQUARE]);
     expect(hitAt([100, 100], false, dots([SUPPER_DOT]).dotsIn, s.squaresIn)).toEqual({ kind: 'place', square: SQUARE });
     const r = squareReach(false);
@@ -179,6 +183,28 @@ describe('the hit order: square, then dot, then polity (#58 PR 2, Q1)', () => {
     expect(nearestSquare([100, 100], [a, b], 10)).toBe(b);
     expect(nearestSquare([100, 100], [b, a], 10)).toBe(b);
     expect(nearestSquare([100, 100], [], 10)).toBeNull();
+  });
+
+  it('lets a dot that is not the square\'s own win at the shared point; the square is reached from its edge (M1)', () => {
+    const lima = squares([LIMA]);
+    expect(hitAt([100, 100], false, dots([PERU_DOT]).dotsIn, lima.squaresIn)).toEqual({ kind: 'event', dot: PERU_DOT });
+    expect(hitAt([100, 100], true, dots([PERU_DOT]).dotsIn, lima.squaresIn)).toEqual({ kind: 'event', dot: PERU_DOT });
+    // A dot of another place's event is foreign too.
+    const other = { ...PERU_DOT, placeId: 'wd:Q1' };
+    expect(hitAt([100, 100], false, dots([other]).dotsIn, lima.squaresIn)).toEqual({ kind: 'event', dot: other });
+    // From the square's edge, past the dot's reach and within the square's, the place: 9 px by mouse, 17 by touch.
+    expect(9).toBeGreaterThan(dotReach(false));
+    expect(9).toBeLessThanOrEqual(squareReach(false));
+    expect(hitAt([109, 100], false, dots([PERU_DOT]).dotsIn, lima.squaresIn)).toEqual({ kind: 'place', square: LIMA });
+    expect(17).toBeGreaterThan(dotReach(true));
+    expect(17).toBeLessThanOrEqual(squareReach(true));
+    expect(hitAt([100, 117], true, dots([PERU_DOT]).dotsIn, lima.squaresIn)).toEqual({ kind: 'place', square: LIMA });
+  });
+
+  it('takes the own dots of the nearest square only: a foreign dot in reach beats it, its own dot does not', () => {
+    const both = dots([SUPPER_DOT, { ...PERU_DOT, x: 106, y: 100 }]);
+    expect(hitAt([100, 100], false, both.dotsIn, squares([SQUARE]).squaresIn)).toMatchObject({ kind: 'event', dot: { id: 'wd:Q211435' } });
+    expect(hitAt([100, 100], false, dots([SUPPER_DOT]).dotsIn, squares([SQUARE]).squaresIn)).toEqual({ kind: 'place', square: SQUARE });
   });
 
   it('with no square in reach, answers exactly as before: the dot test, then the polity (condition d)', () => {

@@ -5,7 +5,7 @@ import type { LookupOut } from '../../data/protocol';
 import { EMPTY_ITEM, ItemContext, type ItemStore } from '../event/store';
 import { PolityContext, type PolityStore } from '../polity/store';
 import { catalogues, markup } from '../testing';
-import { HISTORY_CHUNKS, historyPeople, sortHistory } from './history';
+import { HISTORY_CHUNKS, historyNeedle, historyPeople, keepPeople, sortHistory } from './history';
 import { HistoryItems, PLACE_TYPES, PlaceDetails, PolityLine, placeQid } from './PlaceDetails';
 
 /**
@@ -51,7 +51,7 @@ const MILAN: PolityHere = {
 };
 
 function renderPlace(lang: 'en' | 'it'): string {
-  const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), back: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
+  const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
   const polity = { select: vi.fn(), focusMap: { current: null }, state: {} } as unknown as PolityStore;
   return markup(
     lang,
@@ -94,7 +94,7 @@ describe('the place view', () => {
       expect(catalogues.it[`place.type.${slug}`]).toBeTruthy();
     }
     const odd = { ...PLACE, record: { ...PLACE.record, placeType: 'lighthouse' } } as typeof PLACE;
-    const store = { state: EMPTY_ITEM, link: vi.fn(), back: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 } as ItemStore;
+    const store = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 } as ItemStore;
     const html = markup(
       'it',
       <PolityContext value={{ select: vi.fn() } as unknown as PolityStore}>
@@ -103,7 +103,8 @@ describe('the place view', () => {
         </ItemContext>
       </PolityContext>,
     );
-    expect(html).toContain('data-testid="place-type"><span lang="en">lighthouse</span></dd>');
+    // Through SourceText: the English slug carries its language and the marker for an Italian reader.
+    expect(html).toContain('data-testid="place-type"><span><span dir="auto" lang="en">lighthouse</span><span class="lang-marker" aria-hidden="true">EN</span>');
   });
 
   it('links only a checked QID', () => {
@@ -170,5 +171,25 @@ describe('the history', () => {
     expect(historyPeople(sortHistory([SUPPER, BUILT]))).toEqual({ shown: [...BUILT.personIds, 'wd:Q762'], more: 0 });
     const many = Array.from({ length: 15 }, (_, i) => `wd:Q${i + 1}`);
     expect(historyPeople([{ ...SUPPER, personIds: many }, { ...BUILT, personIds: ['wd:Q1', 'wd:Q99'] }])).toEqual({ shown: many.slice(0, 12), more: 4 });
+  });
+
+  it('never names more than 12 people per selection: names once shown stay as "Load more" adds rows (m5)', () => {
+    const first = keepPeople([], [BUILT, SUPPER]);
+    expect(first).toEqual({ shown: [...BUILT.personIds, 'wd:Q762'], more: 0 });
+    // A later page brings an older row with 10 new people: they join only up to 12, after the ones shown.
+    const older = { ...SUPPER, id: 'wd:Q1', interval: { start: 1300 }, personIds: Array.from({ length: 10 }, (_, i) => `wd:Q${100 + i}`) };
+    const next = keepPeople(first.shown, sortHistory([older, BUILT, SUPPER]));
+    expect(next.shown.slice(0, 5)).toEqual(first.shown);
+    expect(next.shown).toHaveLength(12);
+    expect(next.more).toBe(3);
+    // Another page changes nothing once 12 are named: no new person shard loads.
+    expect(keepPeople(next.shown, [{ ...older, personIds: ['wd:Q999'] }, BUILT, SUPPER]).shown).toEqual(next.shown);
+  });
+
+  it('pages from the timeline date, or from year 0 when the store gives no date', () => {
+    expect(historyNeedle(1500)).toBe(1500);
+    expect(historyNeedle(-3000.5)).toBe(-3000.5);
+    expect(historyNeedle(Number.NaN)).toBe(0);
+    expect(historyNeedle(Infinity)).toBe(0);
   });
 });

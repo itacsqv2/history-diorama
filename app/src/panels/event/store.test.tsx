@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import { standin } from '../../data/standins';
 import type { Restored } from '../../data/restore';
-import { applyLink, createItemRunner, EMPTY_ITEM, goBack, retryFailed, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
+import { applyLink, createItemRunner, EMPTY_ITEM, retryFailed, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
 
 /** #57: the event and place selection state the shell holds and the panel reads. */
 
@@ -316,7 +316,9 @@ describe('a place and Back (#58 PR 2)', () => {
     expect(h.now().back).toEqual({ place: place.id, row: 'wd:Q128910' });
     expect(h.now().focusRow).toBeNull();
     const before = h.now().focusRequest;
-    goBack(h.runner, h.now());
+    // Back, as the event panel's button does it.
+    const back = h.now().back!;
+    applyLink(h.runner, h.dispatch, h.now(), back.place, 'panel', { focusRow: back.row });
     expect(h.calls[2]).toMatchObject({ id: place.id, redirect: false, reload: false });
     h.calls[2]!.resolve(place);
     await flush();
@@ -324,9 +326,25 @@ describe('a place and Back (#58 PR 2)', () => {
     expect(h.now().focusRow).toBe('wd:Q128910');
     expect(h.now().focusRequest).toBe(before + 1);
     expect(h.now().back).toBeNull(); // one level (Q7)
-    // Back with no Back to go to does nothing.
-    goBack(h.runner, h.now());
-    expect(h.calls).toHaveLength(3);
+  });
+
+  it('drops the row Back named once the place is picked afresh: Enter on it then focuses the title (m3, #78)', async () => {
+    const h = harness();
+    h.runner.run(place.id, 'panel', false, false, { focusRow: 'wd:Q128910' });
+    h.calls[0]!.resolve(place);
+    await flush();
+    expect(h.now().focusRow).toBe('wd:Q128910');
+    // A click on another marker starts a load; Enter on the church's square keeps the place.
+    applyLink(h.runner, h.dispatch, h.now(), 'wd:Q128910', 'pointer');
+    const before = h.now().focusRequest;
+    expect(applyLink(h.runner, h.dispatch, h.now(), place.id, 'keyboard')).toBe('keep');
+    expect(h.now().focusRequest).toBe(before + 1);
+    expect(h.now().focusRow).toBeNull(); // the title takes focus, not the old row
+    // A new selection never inherits it either.
+    applyLink(h.runner, h.dispatch, h.now(), 'wd:Q128910', 'keyboard');
+    h.calls.at(-1)!.resolve(supperEvent);
+    await flush();
+    expect(h.now().focusRow).toBeNull();
   });
 
   it('keeps Back and the row through a failed load, so Retry returns the same way', async () => {
