@@ -1,7 +1,7 @@
 import { DESKTOP_CACHE_BYTES, type Bbox } from '@diorama/engine';
 import { describe, expect, it } from 'vitest';
 import { chunkDistance, EngineHost, LOOKUP_CHUNKS, pageOf } from './host';
-import type { EventQuery, FromWorker, LookupItem, LookupWindow, MarkerOut, Reply } from './protocol';
+import type { EventQuery, FromWorker, LookupItem, LookupWindow, LookupWithin, MarkerOut, Reply } from './protocol';
 import { STANDINS, standin } from './standins';
 
 /**
@@ -48,8 +48,8 @@ function setup(handlers: Record<string, Handler> = {}) {
     return r;
   };
   let lookupSeq = 0;
-  const lookup = (items: LookupItem[], lang: 'en' | 'it' = 'en', reload = false, window?: LookupWindow) => {
-    host.handle({ type: 'lookup', seq: ++lookupSeq, items, lang, reload, ...(window ? { window } : {}) });
+  const lookup = (items: LookupItem[], lang: 'en' | 'it' = 'en', reload = false, window?: LookupWindow, within?: LookupWithin) => {
+    host.handle({ type: 'lookup', seq: ++lookupSeq, items, lang, reload, ...(window ? { window } : {}), ...(within ? { within } : {}) });
     return lookupSeq;
   };
   const answer = (seq: number) => posts.find((p) => (p.type === 'lookup' || p.type === 'lookupError') && p.seq === seq);
@@ -253,7 +253,7 @@ describe('EngineHost (#56): titles with pickLabel (design 3.10)', () => {
 });
 
 /** A stand-in event record, read from the files, never typed in. */
-function eventOf(id: string): { id: string; title: Record<string, string>; interval: { start: number; end?: number }; precisionYears: number; personIds: string[] } {
+function eventOf(id: string): { id: string; title: Record<string, string>; interval: { start: number; end?: number }; precisionYears: number; personIds: string[]; placeId?: string } {
   for (const [path, doc] of Object.entries(STANDINS)) {
     if (path === 'events/index.json') continue;
     const hit = (doc as { records: ReturnType<typeof eventOf>[] }).records.find((r) => r.id === id);
@@ -279,8 +279,8 @@ describe('EngineHost (#57 PR 2): related events by lookup', () => {
       type: 'lookup',
       seq,
       events: [
-        { id: ITALIAN_WARS, title: wars.title.it, titleLang: 'it', fallback: false, interval: wars.interval, precisionYears: wars.precisionYears, personIds: wars.personIds },
-        { id: EN_ONLY, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears, personIds: enOnly.personIds },
+        { id: ITALIAN_WARS, title: wars.title.it, titleLang: 'it', fallback: false, interval: wars.interval, precisionYears: wars.precisionYears, personIds: wars.personIds, placeId: wars.placeId ?? null },
+        { id: EN_ONLY, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears, personIds: enOnly.personIds, placeId: enOnly.placeId ?? null },
       ],
       more: 0,
     });
@@ -429,6 +429,29 @@ describe('EngineHost (#58 PR 2): a place history page and its people', () => {
     const second = lookup(items, 'en', false, { near: 1520, skip: 1, take: 3 });
     await settle();
     expect(answer(second)).toMatchObject({ events: [{ id: EN_ONLY }], more: 0 });
+  });
+});
+
+describe('EngineHost (#58 PR 3): a polity row\'s related events', () => {
+  it('reads only chunks that overlap the row years, keeps events inside them and counts the rest as `more`', async () => {
+    const { lookup, answer, calls } = setup();
+    const items: LookupItem[] = [
+      { id: EN_ONLY, chunks: ['1100-1400'] },
+      { id: ITALIAN_WARS, chunks: ['1450-1500', '1500-1550', '1550-1600'] },
+    ];
+    // The Duchy of Milan's 1497-1501 row: 1100-1400 lies outside it and is never read.
+    const seq = lookup(items, 'en', false, undefined, { start: 1497, end: 1502, near: 1500, chunks: 4, rows: 50 });
+    await settle();
+    expect(answer(seq)).toMatchObject({ type: 'lookup', events: [{ id: ITALIAN_WARS, placeId: null }], more: 1 });
+    expect(calls.map((c) => c.path).filter((p) => p !== 'events/index.json')).not.toContain('events/1100-1400.json');
+  });
+
+  it('counts an event outside the row years as `more`, though its chunk overlaps them', async () => {
+    const { lookup, answer } = setup();
+    // The wars run 1494-1559; a row of 1300-1460 overlaps the 1450-1500 chunk but not the wars.
+    const seq = lookup([{ id: ITALIAN_WARS, chunks: ['1450-1500'] }], 'en', false, undefined, { start: 1300, end: 1461, near: 1400, chunks: 4, rows: 50 });
+    await settle();
+    expect(answer(seq)).toMatchObject({ type: 'lookup', events: [], more: 1 });
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Lang } from '@diorama/time';
-import type { LookupAnswer, LookupItem, LookupOut, LookupWindow } from './protocol';
+import type { LookupAnswer, LookupItem, LookupOut, LookupWindow, LookupWithin } from './protocol';
 
 /**
  * Where the event panel reaches the engine worker for related events (#57). The map starts the worker
@@ -31,6 +31,8 @@ export interface LookupOptions {
   signal?: AbortSignal;
   /** One page of a place's history: at most `take` chunks, nearest the date first (#58). */
   window?: LookupWindow;
+  /** A polity's related events: only a row's years, with chunk and row caps (#58 PR 3). */
+  within?: LookupWithin;
 }
 
 export interface LookupClient {
@@ -76,7 +78,7 @@ export function lookupEvents(items: readonly LookupItem[], lang: Lang, options: 
   return lookupAnswer(items, lang, options).then((answer) => answer.events);
 }
 
-/** As `lookupEvents`, with the count of items in later pages when `options.window` is set (#58). */
+/** As `lookupEvents`, with the count of items not answered when `options.window` or `options.within` is set (#58). */
 export function lookupAnswer(items: readonly LookupItem[], lang: Lang, options: LookupOptions = {}): Promise<LookupAnswer> {
   const { signal } = options;
   if (signal?.aborted) return Promise.reject(abortError());

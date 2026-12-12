@@ -198,6 +198,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .polity-clear { min-height: 44px; padding: 0 16px; border: 1px solid var(--rule); }
 .polity-clear:hover { border-color: var(--accent); }
 .polity-gone { margin: 8px 0 0; line-height: 1.45; }
+/* A polity's related events and places (#58 PR 3): two disclosures under its facts. */
+.polity-related { margin: 12px 0; }
+.polity-related-heading { margin: 0; }
+.polity-disclosure { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 4px; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); text-align: start; background: transparent; border: 0; border-top: 1px solid var(--rule); cursor: pointer; }
+.polity-disclosure::before { content: ''; flex: none; border-left: 6px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.polity-disclosure[aria-expanded="true"]::before { transform: rotate(90deg); }
+.polity-disclosure:hover { color: var(--accent); }
+.polity-disclosure:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* The selected event or place (#57): at the top of the panel, laid out as the polity. */
 .event-slot { display: contents; }

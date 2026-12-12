@@ -28,7 +28,7 @@ import {
 } from '@diorama/engine';
 import { pickLabel, type EventChunkIndex, type HistoricalEvent } from '@diorama/schema';
 import type { Interval, Lang } from '@diorama/time';
-import type { EventQuery, FromWorker, LoadOut, LookupItem, LookupOut, LookupWindow, MarkerOut, ToWorker } from './protocol';
+import type { EventQuery, FromWorker, LoadOut, LookupItem, LookupOut, LookupWindow, LookupWithin, MarkerOut, ToWorker } from './protocol';
 
 /** The most chunks the lookup cache keeps (#57, Q5). */
 export const LOOKUP_CHUNKS = 6;
@@ -66,7 +66,7 @@ export class EngineHost {
 
   handle(message: ToWorker): void {
     if (message.type === 'init') this.init(message.dataRoot, message.limitBytes);
-    else if (message.type === 'lookup') void this.lookup(message.seq, message.items, message.lang, message.reload === true, message.window);
+    else if (message.type === 'lookup') void this.lookup(message.seq, message.items, message.lang, message.reload === true, message.window, message.within);
     else {
       this.latest = { seq: message.seq, query: message.query };
       this.scheduleDrain();
@@ -94,16 +94,18 @@ export class EngineHost {
   }
 
   /** Answers the lookup `seq`; any failed load fails the whole lookup, and Retry asks again. */
-  private async lookup(seq: number, items: readonly LookupItem[], lang: Lang, reload: boolean, window?: LookupWindow): Promise<void> {
+  private async lookup(seq: number, items: readonly LookupItem[], lang: Lang, reload: boolean, window?: LookupWindow, within?: LookupWithin): Promise<void> {
     try {
       const index = await this.lookupIndex(reload);
-      const page = window ? pageOf(items, index, window) : { items, more: 0 };
-      const events: LookupOut[] = [];
+      const page = within ? withinPage(items, index, within) : window ? pageOf(items, index, window) : { items, more: 0 };
+      const found: HistoricalEvent[] = [];
       for (const item of page.items) {
-        const found = await this.findEvent(index, item, reload);
-        if (found) events.push(lookupOut(found, lang));
+        const event = await this.findEvent(index, item, reload);
+        if (event) found.push(event);
       }
-      this.options.post({ type: 'lookup', seq, events, more: page.more });
+      const kept = within ? nearestInYears(found, within) : { events: found, more: 0 };
+      const events = kept.events.map((e) => lookupOut(e, lang));
+      this.options.post({ type: 'lookup', seq, events, more: page.more + kept.more });
     } catch (error) {
       this.options.post({ type: 'lookupError', seq, message: error instanceof Error ? error.message : String(error) });
     }
@@ -244,6 +246,55 @@ export function pageOf(items: readonly LookupItem[], index: readonly EventChunkI
   return { items: page, more };
 }
 
+/** True when the half-open interval `[start, end)` overlaps the polity row's years `within`. */
+const overlaps = (start: number, end: number, within: LookupWithin) => start < within.end && end > within.start;
+
+/**
+ * The chunks a polity's lookup reads (#58 PR 3, Q3 of 12-12). Of the distinct chunks the items name, those
+ * the index lists and whose interval overlaps the row's years are ordered nearest `near` first (then by
+ * key), and the first `within.chunks` are read. An item joins the page with only its chunks among those.
+ * `more` counts the items that have a listed chunk but none read: they lie in other periods. An item with
+ * no listed chunk can never be found, so it is not counted, as in `pageOf`.
+ */
+export function withinPage(items: readonly LookupItem[], index: readonly EventChunkIndex[], within: LookupWithin): { items: LookupItem[]; more: number } {
+  const byKey = new Map(index.map((c) => [c.key, c]));
+  const keys = [...new Set(items.flatMap((i) => i.chunks))].filter((k) => {
+    const c = byKey.get(k);
+    return c !== undefined && overlaps(c.interval.start, c.interval.end, within);
+  });
+  keys.sort((a, b) => chunkDistance(byKey.get(a)!, within.near) - chunkDistance(byKey.get(b)!, within.near) || (a < b ? -1 : a > b ? 1 : 0));
+  const read = new Set(keys.slice(0, Math.max(0, within.chunks)));
+  const page: LookupItem[] = [];
+  let more = 0;
+  for (const item of items) {
+    if (!item.chunks.some((k) => byKey.has(k))) continue;
+    const chunks = item.chunks.filter((k) => read.has(k));
+    if (chunks.length === 0) more++;
+    else page.push({ id: item.id, chunks });
+  }
+  return { items: page, more };
+}
+
+/** How far an event's interval lies from the year `near`: 0 when it holds it, else the gap in years. */
+function eventDistance(e: HistoricalEvent, near: number): number {
+  const end = e.interval.end ?? Infinity;
+  if (near < e.interval.start) return e.interval.start - near;
+  if (near >= end) return near - end;
+  return 0;
+}
+
+/**
+ * The events found for a polity's row (#58 PR 3): those whose interval overlaps the row's years, at most
+ * `within.rows`, nearest `near` first (then by start, then ID). `more` counts the others: outside the
+ * years, or past the cap and so farther from `near` than every row kept.
+ */
+export function nearestInYears(found: readonly HistoricalEvent[], within: LookupWithin): { events: HistoricalEvent[]; more: number } {
+  const inside = found.filter((e) => overlaps(e.interval.start, e.interval.end ?? Infinity, within));
+  inside.sort((a, b) => eventDistance(a, within.near) - eventDistance(b, within.near) || a.interval.start - b.interval.start || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const events = inside.slice(0, Math.max(0, within.rows));
+  return { events, more: found.length - events.length };
+}
+
 /** An engine with no events: it checks a query and gives its focus window before any chunk is loaded. */
 const NO_EVENTS = new SpatiotemporalEngine([]);
 
@@ -276,6 +327,7 @@ function lookupOut(event: HistoricalEvent, lang: string): LookupOut {
     interval: event.interval.end === undefined ? { start: event.interval.start } : { start: event.interval.start, end: event.interval.end },
     precisionYears: event.precisionYears,
     personIds: [...event.personIds],
+    placeId: event.placeId ?? null,
   };
 }
 

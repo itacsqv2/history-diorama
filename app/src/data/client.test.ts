@@ -104,7 +104,7 @@ describe('EngineClient (#56): numbered queries and the stale-reply gate (design 
 
 describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
   const ITEM = { id: 'wd:Q273348', chunks: ['1500-1550'] };
-  const OUT = { id: 'wd:Q273348', title: 'Italian Wars', titleLang: 'en', fallback: false, interval: { start: 1494, end: 1560 }, precisionYears: 1, personIds: [] };
+  const OUT = { id: 'wd:Q273348', title: 'Italian Wars', titleLang: 'en', fallback: false, interval: { start: 1494, end: 1560 }, precisionYears: 1, personIds: [], placeId: null };
 
   it('numbers lookups from 1 apart from queries, and settles each with the answer of its own seq', async () => {
     const { worker, client, applied } = setup();

@@ -6,7 +6,6 @@ import type { LookupOut } from '../../data/protocol';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey } from '../../i18n/catalogue';
 import { NameItems, SourceLine } from '../event/EventDetails';
-import { eventWhen } from '../event/format';
 import { useNames } from '../event/names';
 import { useItemStore } from '../event/store';
 import { useSources } from '../links';
@@ -14,6 +13,7 @@ import { fill, Name as PolityNameText } from '../polity/PolityPanel';
 import { usePolityStore } from '../polity/store';
 import { SourceText } from '../SourceText';
 import { historyNeedle, keepPeople, useHistory, type History } from './history';
+import { EventRows } from './rows';
 
 /**
  * The place view (#58 PR 2, design 2 "Selecting", 3.8): under the place's name (the event panel's `h3`),
@@ -69,7 +69,7 @@ export function PolityLine({ here, onSelect }: { here: PolityHere | undefined; o
  * which stays while its content changes.
  */
 export function HistoryItems({ history, onOpen, ref }: { history: Pick<History, 'events' | 'loading' | 'failed' | 'more' | 'loadMore' | 'retry'>; onOpen: (id: string) => void; ref?: Ref<HTMLDivElement> }) {
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const box = useRef<HTMLDivElement | null>(null);
   const { events, loading, failed, more } = history;
   const keepFocus = (act: () => void) => () => {
@@ -83,7 +83,7 @@ export function HistoryItems({ history, onOpen, ref }: { history: Pick<History, 
   };
   return (
     <div className="event-related" ref={setRef} tabIndex={-1} data-testid="place-history">
-      {events && events.length > 0 && <HistoryRows events={events} lang={lang} onOpen={onOpen} />}
+      {events && events.length > 0 && <EventRows events={events} onOpen={onOpen} testId="place-history-row" whenTestId="place-history-when" />}
       {events && events.length === 0 && !loading && !failed && more === 0 && <p data-testid="place-history-empty">{t('place.history.empty')}</p>}
       {loading && <p data-testid="place-history-loading">{t('place.history.loading')}</p>}
       {failed && (
@@ -100,22 +100,6 @@ export function HistoryItems({ history, onOpen, ref }: { history: Pick<History, 
         </button>
       )}
     </div>
-  );
-}
-
-function HistoryRows({ events, lang, onOpen }: { events: readonly LookupOut[]; lang: Parameters<typeof eventWhen>[1]; onOpen: (id: string) => void }) {
-  const { t } = useI18n();
-  return (
-    <ul className="event-related-list">
-      {events.map((e) => (
-        <li key={e.id}>
-          <button type="button" className="event-related-button" data-testid="place-history-row" data-id={e.id} onClick={() => onOpen(e.id)}>
-            <span className="event-note" data-testid="place-history-when">{eventWhen(e, lang, t).text}</span>
-            {e.title !== null && e.titleLang !== null ? <SourceText text={{ [e.titleLang]: e.title }} /> : t('event.untitled')}
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
 
