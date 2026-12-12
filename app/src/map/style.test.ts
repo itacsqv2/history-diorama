@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerSpecification } from 'maplibre-gl';
 import { createPropertyExpression, featureFilter, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import { NEUTRAL_FILL, POLITY_PALETTE } from './palette';
+import { NEUTRAL_FILL, POLITY_PALETTE, WATER_HUES } from './palette';
 import { stipplePixels, STIPPLE_DOT, STIPPLE_PAPER } from './stipple';
-import { AGG_COLOUR, AGG_OPACITY, baseStyle, FALLBACK_MARKER, fillColour, labelFilter, labelText, minLabelArea, polityLayers, POLITY_LAYERS, STIPPLE, timeFilter } from './style';
+import { AGG_COLOUR, AGG_OPACITY, baseStyle, FALLBACK_MARKER, fillColour, labelFilter, labelText, minLabelArea, polityLayers, POLITY_LAYERS, SEA, STIPPLE, timeFilter } from './style';
 
 const ARCHIVE = { tiles: '/data/polities/era_1000_1500.pmtiles', labels: '/data/polities/era_1000_1500.labels.json', layer: 'polities' };
 
@@ -209,6 +209,25 @@ describe('colours (INV-6): slot c to the 12-slot palette', () => {
     expect(POLITY_PALETTE).toHaveLength(12);
     expect(new Set(POLITY_PALETTE).size).toBe(12);
     for (let c = 0; c < 12; c++) expect(colourOf(c)).toBe(POLITY_PALETTE[c]);
+  });
+  it('has no tone in the water hues, so a polity that fills the screen never reads as sea (#116)', () => {
+    const hue = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const max = Math.max(r, g, b);
+      const d = max - Math.min(r, g, b);
+      if (d === 0) return null;
+      const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return (h * 60 + 360) % 360;
+    };
+    const inWater = (hex: string) => {
+      const h = hue(hex);
+      return h !== null && h >= WATER_HUES[0] && h <= WATER_HUES[1];
+    };
+    expect(inWater(SEA)).toBe(true);
+    // The old slots 1 and 8: in slate blue the Duchy of Milan read as sea at zoom 9.
+    expect(['#8fa7b8', '#8e9cc4'].map(inWater)).toEqual([true, true]);
+    expect(POLITY_PALETTE.filter(inWater)).toEqual([]);
+    expect(inWater(NEUTRAL_FILL)).toBe(false);
   });
   it('falls back to the neutral fill when c is missing or out of range', () => {
     expect(colourOf(undefined)).toBe(NEUTRAL_FILL);
