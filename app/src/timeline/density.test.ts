@@ -118,15 +118,28 @@ describe('bucket to pixel', () => {
   });
 
   it('gives a cell the window cuts its own rate, not its whole count', () => {
-    // The window starts 20 years into a 25-year cell of 50 events: 2 a year, as in the whole cells after it.
-    const buckets = [bucket(1375, 25, [50, 0, 0]), bucket(1400, 25, [50, 0, 0]), bucket(1425, 25, [50, 0, 0])];
-    const bars = densityBars(buckets, 1395, 1450, 550, 20);
+    // The window starts 20 years into a 25-year cell of 50 events: 2 a year, as in the 5-year cells of
+    // 10 events after it. By raw count the cut cell would tower over them.
+    const fives = Array.from({ length: 5 }, (_, i) => bucket(1400 + 5 * i, 5, [10, 0, 0]));
+    const bars = densityBars([bucket(1375, 25, [50, 0, 0]), ...fives], 1395, 1425, 300, 20);
     expect(bars.map(({ x, w }) => [x, w])).toEqual([
       [0, 50],
-      [50, 250],
-      [300, 250],
+      [50, 50],
+      [100, 50],
+      [150, 50],
+      [200, 50],
+      [250, 50],
     ]);
-    expect(bars.map(total)).toEqual([20, 20, 20]);
+    expect(bars.map(total)).toEqual([20, 20, 20, 20, 20, 20]);
+  });
+
+  it('weights a cut cell by its share when it merges into a pixel with other cells', () => {
+    // 10 years a pixel. The first pixel holds the last 3 years of a 25-year cell (6 of its 50 events)
+    // and two 5-year cells of 10: 26 events in 13 years, 2 a year like every other pixel.
+    const fives = Array.from({ length: 20 }, (_, i) => bucket(1400 + 5 * i, 5, [10, 0, 0]));
+    const bars = densityBars([bucket(1375, 25, [50, 0, 0]), ...fives], 1397, 1497, 10, 20);
+    expect(bars).toHaveLength(10);
+    for (const b of bars) expect(total(b)).toBeCloseTo(20);
   });
 
   it('gives a cell an era boundary cuts short its rate over its own years', () => {
