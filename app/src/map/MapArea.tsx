@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/I18n';
 import type { Projection } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import type { MapViewProps } from './MapView';
+import type { ReferenceView } from './reference';
 
 /** MapLibre and the map code are one lazy chunk, outside the initial JS (design 3.9). */
 const importMapView = () => import('./MapView');
@@ -92,7 +93,7 @@ function MapError({ onRetry }: { onRetry: () => void }) {
 /** Phones start with the legend closed, so it covers no labels until the reader opens it. */
 export const LEGEND_OPEN_QUERY = '(min-width: 761px)';
 
-function Legend() {
+function Legend({ reference }: { reference: boolean }) {
   const { t } = useI18n();
   const [open] = useState(() => window.matchMedia(LEGEND_OPEN_QUERY).matches);
   return (
@@ -107,6 +108,12 @@ function Legend() {
           <span className="legend-swatch legend-agg" aria-hidden="true" />
           {t('legend.aggregate')}
         </p>
+        {reference && (
+          <p data-testid="legend-reference">
+            <span className="legend-swatch legend-reference" aria-hidden="true" />
+            {t('legend.reference')}
+          </p>
+        )}
       </div>
     </details>
   );
@@ -149,7 +156,14 @@ function NoWebGL() {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection }: { view: TimeView; projection: Projection; onProjection(p: Projection): void }) {
+export function MapArea({ view, projection, onProjection, reference, onReference }: {
+  view: TimeView;
+  projection: Projection;
+  onProjection(p: Projection): void;
+  /** Whether the legend names the modern reference (#61): its archive exists and the zoom is at least 10. */
+  reference: boolean;
+  onReference(view: ReferenceView): void;
+}) {
   const { lang, t } = useI18n();
   const [webgl] = useState(hasWebGL2);
   const [load, retry] = useMapChunk(webgl);
@@ -178,10 +192,10 @@ export function MapArea({ view, projection, onProjection }: { view: TimeView; pr
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} />
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} />
         </MapBoundary>
       )}
-      <Legend />
+      <Legend reference={reference} />
     </>
   );
 }

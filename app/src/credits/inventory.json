@@ -25,6 +25,13 @@
     "allowed": ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0"],
     "cut": { "vite": "# Licenses of bundled dependencies" },
     "texts": {
+      "@protomaps/basemaps": {
+        "version": "5.7.2",
+        "file": "app/src/credits/licence-texts/protomaps-basemaps.txt",
+        "fact": "The npm package ships no LICENSE; package.json says BSD-3-Clause. The repository LICENSE.md at the commit that set the styles package to 5.7.2 (2026-03-10) gives BSD-3-Clause for the code, CC0 for the visual design and MIT for the Tilezen tile schema. DIORAMA uses no icons from it.",
+        "url": "https://github.com/protomaps/basemaps/blob/3ea8293a28131c3dc63f1bb20827bdb8a76df06f/LICENSE.md",
+        "checked": "2026-12-12"
+      },
       "murmurhash-js": {
         "version": "1.0.0",
         "file": "app/src/credits/licence-texts/murmurhash-js.txt",

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { FILL, LABEL, mapIdle, rendered } from './map-helpers';
+import { FILL, LABEL, mapIdle, rendered, serveReference } from './map-helpers';
 
 /**
  * Issue #16: the build served with the vercel.json header rules by scripts/serve-static.mjs.
@@ -99,6 +99,30 @@ test('Milan at zoom 11 loads the places archive and draws the SDF square with ze
   expect(archive.every((s) => s === 200 || s === 206), archive.join(',')).toBe(true);
   expect(await violations()).toEqual([]);
   await page.screenshot({ path: `test-results/shots/headers-places-${info.project.name}.png` });
+});
+
+test('Milan at zoom 13 draws the modern reference with zero violations and still one engine worker (#61)', async ({ page, context }, info) => {
+  // The SYNTHETIC reference archive (not OpenStreetMap data), routed in: no build publishes an extract yet.
+  const served = await serveReference(context);
+  const violations = await watchCsp(page);
+  const workers: string[] = [];
+  page.on('worker', (w) => workers.push(w.url()));
+  await page.goto(`${staticUrl()}/#t=1500&s=200&c=9.19,45.4642&z=13&lang=en`);
+  await mapIdle(page);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __reference?: { shown: boolean } }).__reference?.shown), { timeout: 30_000 }).toBe(true);
+  await mapIdle(page);
+  const drawn = await page.evaluate(() => {
+    const map = window.__map as unknown as { getStyle(): { layers: { id: string }[] }; queryRenderedFeatures(g: unknown, o: { layers: string[] }): unknown[] };
+    return map.queryRenderedFeatures(undefined, { layers: map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith('ref-')) }).length;
+  });
+  expect(drawn).toBeGreaterThan(0);
+  await expect(page.getByTestId('attribution-reference')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(served.ranges.length).toBeGreaterThan(0);
+  const engine = new RegExp(`^${staticUrl()}/assets/engine\\.worker-[\\w-]+\\.js$`);
+  await expect.poll(() => workers.filter((url) => engine.test(url)).length).toBe(1);
+  expect(await violations()).toEqual([]);
+  await page.screenshot({ path: `test-results/shots/headers-reference-${info.project.name}.png` });
 });
 
 test('hashed assets are cached as immutable', async ({ page }) => {

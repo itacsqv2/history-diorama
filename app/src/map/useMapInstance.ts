@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { PMTiles, Protocol } from 'pmtiles';
+import { PMTiles, Protocol, TileType } from 'pmtiles';
 import { LABEL_FONT_FACES } from './fonts';
 import { stipplePixels } from './stipple';
 import type { MapHashView, Projection } from '../state/view';
@@ -16,6 +16,18 @@ const pmtiles = new Protocol();
  */
 export function reloadArchive(url: string): void {
   pmtiles.add(new PMTiles(url));
+}
+
+/**
+ * Reads the header of the archive at `url` (an absolute http URL) and, when it is a vector PMTiles
+ * archive, registers it so a `pmtiles://` source reuses the header. Rejects when the file is missing or
+ * is not one. The modern reference (#61, `reference.ts`) uses it to stay absent, silently, without one.
+ */
+export async function openArchive(url: string): Promise<void> {
+  const archive = new PMTiles(url);
+  const header = await archive.getHeader();
+  if (header.tileType !== TileType.Mvt) throw new Error(`${url} is not a vector tile archive`);
+  pmtiles.add(archive);
 }
 
 /**

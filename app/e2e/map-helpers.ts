@@ -245,6 +245,52 @@ export async function serveStandins(context: BrowserContext, override?: (path: s
   return served;
 }
 
+// --- The modern reference (#61) ------------------------------------------------------------------
+
+/**
+ * The SYNTHETIC reference archive (`python -m pipeline.fetch.synthetic_osm`): invented streets near Milan in
+ * the Protomaps schema, not OpenStreetMap data. The build never publishes it: until the owner confirms the
+ * licence handling there is no real extract, so `/data/osm/milan.pmtiles` is missing from every build.
+ */
+export const REFERENCE_FIXTURE = join(import.meta.dirname, '..', '..', 'fixtures', 'raw', 'osm', 'milan.pmtiles');
+export const REFERENCE_ROUTE = '**/data/osm/milan.pmtiles';
+
+/** The byte ranges asked for the reference archive, in order (`all` for a request without a Range header). */
+export interface ReferenceRequests {
+  ranges: string[];
+  /** The ranges that read tile data: past the header, directories and metadata, or the whole file. */
+  tiles(): string[];
+}
+
+/**
+ * Serves the synthetic reference archive at `/data/osm/milan.pmtiles` for every page of the context, with
+ * byte ranges as a static host serves them, and records each request.
+ */
+export async function serveReference(context: BrowserContext): Promise<ReferenceRequests> {
+  const bytes = readFileSync(REFERENCE_FIXTURE);
+  // PMTiles v3 header: the tile data offset is the little-endian uint64 at byte 56.
+  const tileData = Number(bytes.readBigUInt64LE(56));
+  const served: ReferenceRequests = {
+    ranges: [],
+    tiles: () => served.ranges.filter((r) => r === 'all' || Number(/^bytes=(\d+)/.exec(r)![1]) >= tileData),
+  };
+  await context.route(REFERENCE_ROUTE, async (route) => {
+    const range = /^bytes=(\d+)-(\d*)$/.exec((await route.request().headerValue('range')) ?? '');
+    served.ranges.push(range ? range[0] : 'all');
+    const headers = { 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes' };
+    if (!range) return route.fulfill({ status: 200, headers, body: bytes });
+    const start = Number(range[1]);
+    const end = Math.min(range[2] ? Number(range[2]) : bytes.length - 1, bytes.length - 1);
+    if (start >= bytes.length) return route.fulfill({ status: 416, headers: { 'Content-Range': `bytes */${bytes.length}` } });
+    await route.fulfill({
+      status: 206,
+      headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${bytes.length}` },
+      body: bytes.subarray(start, end + 1),
+    });
+  });
+  return served;
+}
+
 // --- The raw Cliopatria fixture, read independently of the pipeline and the tiles ------------------
 
 export interface Box {
