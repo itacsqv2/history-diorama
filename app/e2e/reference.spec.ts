@@ -81,39 +81,47 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('legend-reference')).toHaveText(c['legend.reference']);
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="map-attribution"]').analyze();
     expect(violations.map((v) => v.id)).toEqual([]);
-    expect(served.ranges.length).toBeGreaterThan(0);
+    expect(served.tiles().length).toBeGreaterThan(0);
     await shot(page, info, `reference-milan-z13-${lang}`);
 
-    // Out of the zoom range the layer stops and so does its credit, with no new request.
+    // Out of the zoom range the layer, its credit and its legend entry stop, with no new request.
     const before = served.ranges.length;
     await jump(page, MILAN, 9.5);
     await expect(credit).toHaveCount(0);
     await expect(page.getByTestId('legend-reference')).toHaveCount(0);
     expect((await drawn(page)).names).toEqual([]);
+    // Outside the area at city zoom: no credit, and the legend says where the layer is available (B5).
     await jump(page, ROME, 13);
     await expect(credit).toHaveCount(0);
+    await expect(page.getByTestId('legend-reference')).toHaveText(c['legend.reference']);
     expect(served.ranges.length).toBe(before);
     expect(errors).toEqual([]);
   });
 }
 
-test('below zoom 10 and outside the Milan area nothing is requested or credited', async ({ page, context }) => {
+test('below zoom 10 nothing is requested; outside the Milan area only the header is read and nothing is credited', async ({ page, context }) => {
   const errors = pageErrors(page);
   const served = await serveReference(context);
   await open(page, `t=1500&s=200&c=${MILAN.join(',')}&z=9.9&lang=en`);
   await politiesAt(page, 1500);
-  await jump(page, ROME, 13);
-  await jump(page, ROME, 15);
+  await jump(page, ROME, 9.9);
   expect(await reference(page)).toEqual({ state: 'idle', shown: false });
   expect(served.ranges).toEqual([]);
-  expect((await drawn(page)).layers).toEqual([]);
-  expect(await page.evaluate(() => Object.keys((window.__map as unknown as MapHandle).getStyle().sources))).not.toContain('ref');
-  await expect(page.getByTestId('attribution-reference')).toHaveCount(0);
   await expect(page.getByTestId('legend-reference')).toHaveCount(0);
-  // Zoom 10 over Milan is the first view that loads it.
+  // Zoom 10 anywhere reads the header once, so the legend can say where the layer is available (B5).
+  await jump(page, ROME, 13);
+  await expect.poll(() => reference(page), { timeout: 30_000 }).toEqual({ state: 'ready', shown: false });
+  await jump(page, ROME, 15);
+  await mapIdle(page);
+  expect(served.ranges.length).toBeGreaterThan(0);
+  expect(served.tiles(), 'no tile outside the area').toEqual([]);
+  expect((await drawn(page)).names).toEqual([]);
+  await expect(page.getByTestId('attribution-reference')).toHaveCount(0);
+  await expect(page.getByTestId('legend-reference')).toHaveText(en['legend.reference']);
+  // Milan at zoom 10 draws it and credits it.
   await jump(page, MILAN, 10);
   await expect.poll(() => reference(page), { timeout: 30_000 }).toEqual({ state: 'ready', shown: true });
-  expect(served.ranges.length).toBeGreaterThan(0);
+  await expect(page.getByTestId('attribution-reference')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

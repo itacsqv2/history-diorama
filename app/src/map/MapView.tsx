@@ -9,7 +9,7 @@ import { EVENT_LAYERS, useEvents, type EventMap } from './events';
 import { borderNotice } from './failures';
 import { MapControls } from './MapControls';
 import { usePlaces, type PlaceMap } from './places';
-import { useReference } from './reference';
+import { useReference, type ReferenceView } from './reference';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { usePolities } from './usePolities';
 import { useItemRing, usePolitySelection } from './selection';
@@ -24,8 +24,8 @@ export interface MapViewProps {
   title: string;
   projection: Projection;
   onProjection(p: Projection): void;
-  /** Told whether the modern reference shows (#61), for its attribution and legend entry. */
-  onReference(shown: boolean): void;
+  /** Told whether the modern reference shows and whether the legend names it (#61). */
+  onReference(view: ReferenceView): void;
 }
 
 /**

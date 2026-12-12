@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/I18n';
 import type { Projection } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import type { MapViewProps } from './MapView';
+import type { ReferenceView } from './reference';
 
 /** MapLibre and the map code are one lazy chunk, outside the initial JS (design 3.9). */
 const importMapView = () => import('./MapView');
@@ -159,9 +160,9 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
-  /** Whether the modern reference shows (#61): its legend entry shows with it. */
+  /** Whether the legend names the modern reference (#61): its archive exists and the zoom is at least 10. */
   reference: boolean;
-  onReference(shown: boolean): void;
+  onReference(view: ReferenceView): void;
 }) {
   const { lang, t } = useI18n();
   const [webgl] = useState(hasWebGL2);

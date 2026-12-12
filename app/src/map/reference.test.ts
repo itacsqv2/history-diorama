@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import {
-  KEPT_LAYERS, LABEL_LAYERS, REFERENCE_ARCHIVE, REFERENCE_AREA, REFERENCE_MIN_ZOOM, REFERENCE_OPACITY, REFERENCE_PREFIX,
-  REFERENCE_SOURCE, ReferenceLayer, referenceLabel, referenceLayers, referenceSource, referenceVisible, refId, type ReferenceMap,
+  CREDIT_AREA, KEPT_LAYERS, LABEL_LAYERS, REFERENCE_ARCHIVE, REFERENCE_AREA, REFERENCE_MIN_ZOOM, REFERENCE_OPACITY, REFERENCE_PREFIX,
+  REFERENCE_SOURCE, ReferenceLayer, referenceLabel, referenceLayers, referenceSource, referenceVisible, refId, type ReferenceMap, type ReferenceView,
 } from './reference';
 import { baseStyle, LABEL_FONT, POLITY_FILL_BEFORE, REFERENCE_BEFORE, REFERENCE_SLOT } from './style';
 
@@ -87,7 +87,7 @@ describe('reference style: layers and zoom range', () => {
   });
 });
 
-describe('referenceVisible: zoom 10 and up, and a view that meets the B5 rectangle', () => {
+describe('referenceVisible: zoom 10 and up, and a view that meets B5 padded by one zoom-10 tile', () => {
   it('needs zoom 10', () => {
     expect(referenceVisible(9.99, MILAN)).toBe(false);
     expect(referenceVisible(10, MILAN)).toBe(true);
@@ -95,14 +95,41 @@ describe('referenceVisible: zoom 10 and up, and a view that meets the B5 rectang
     expect(referenceVisible(18, MILAN)).toBe(true); // overzoomed above 15
   });
 
-  it('needs the view to meet the rectangle; an edge counts', () => {
+  it('pads B5 by one zoom-10 tile, computed: about 0.35° of longitude and 0.25° of latitude at Milan', () => {
     const [west, south, east, north] = REFERENCE_AREA;
+    const [pw, ps, pe, pn] = CREDIT_AREA;
+    expect(west - pw).toBeCloseTo(360 / 1024, 10);
+    expect(pe - east).toBeCloseTo(360 / 1024, 10);
+    expect(south - ps).toBeGreaterThan(0.24);
+    expect(south - ps).toBeLessThan(0.26);
+    expect(pn - north).toBeGreaterThan(0.24);
+    expect(pn - north).toBeLessThan(0.26);
+  });
+
+  it('needs the view to meet the padded rectangle; an edge counts', () => {
+    const [west, south, east, north] = CREDIT_AREA;
+    const lat = { south: 45.3, north: 45.5 };
+    const lon = { west: 9.1, east: 9.2 };
     expect(referenceVisible(13, ROME)).toBe(false);
-    expect(referenceVisible(13, { west: east + 0.01, south, east: east + 0.1, north })).toBe(false);
-    expect(referenceVisible(13, { west: east - 0.01, south, east: east + 0.1, north })).toBe(true);
-    expect(referenceVisible(13, { west: west - 0.1, south: north, east: west, north: north + 0.1 })).toBe(true);
-    expect(referenceVisible(13, { west: west - 0.1, south: north + 0.001, east, north: north + 0.1 })).toBe(false);
+    // Just inside and just outside each padded edge.
+    expect(referenceVisible(13, { ...lat, west: east - 0.001, east: east + 0.1 })).toBe(true);
+    expect(referenceVisible(13, { ...lat, west: east + 0.001, east: east + 0.1 })).toBe(false);
+    expect(referenceVisible(13, { ...lat, west: west - 0.1, east: west + 0.001 })).toBe(true);
+    expect(referenceVisible(13, { ...lat, west: west - 0.1, east: west - 0.001 })).toBe(false);
+    expect(referenceVisible(13, { ...lon, south: north - 0.001, north: north + 0.1 })).toBe(true);
+    expect(referenceVisible(13, { ...lon, south: north + 0.001, north: north + 0.1 })).toBe(false);
+    expect(referenceVisible(13, { ...lon, south: south - 0.1, north: south + 0.001 })).toBe(true);
+    expect(referenceVisible(13, { ...lon, south: south - 0.1, north: south - 0.001 })).toBe(false);
+    // Between B5 and the padded edge the extract may still hold tiles: the credit shows.
+    expect(referenceVisible(13, { ...lat, west: REFERENCE_AREA[2] + 0.1, east: REFERENCE_AREA[2] + 0.2 })).toBe(true);
     expect(referenceVisible(13, { west: west - 1, south: south - 1, east: east + 1, north: north + 1 })).toBe(true);
+  });
+
+  it('reads longitudes in any world copy (getBounds may run past ±180)', () => {
+    expect(referenceVisible(13, { west: MILAN.west + 360, south: MILAN.south, east: MILAN.east + 360, north: MILAN.north })).toBe(true);
+    expect(referenceVisible(13, { west: MILAN.west - 360, south: MILAN.south, east: MILAN.east - 360, north: MILAN.north })).toBe(true);
+    expect(referenceVisible(13, { west: ROME.west + 360, south: MILAN.south, east: ROME.east + 360, north: MILAN.north })).toBe(false);
+    expect(referenceVisible(10, { west: -200, south: 45, east: 200, north: 46 })).toBe(true);
   });
 });
 
@@ -147,17 +174,17 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 
 function setup(zoom: number, view = MILAN, probe = vi.fn(async (_url: string) => {})) {
   const fake = fakeMap(zoom, view);
-  const shown: boolean[] = [];
+  const views: ReferenceView[] = [];
   let lang: 'en' | 'it' = 'en';
   const layer = new ReferenceLayer(fake.map, 'http://localhost:4244', {
     probe,
     lang: () => lang,
-    onShown: (s) => shown.push(s),
+    onChange: (v) => views.push({ ...v }),
   });
-  return { ...fake, layer, probe, shown, setLang: (l: 'en' | 'it') => (lang = l) };
+  return { ...fake, layer, probe, views, setLang: (l: 'en' | 'it') => (lang = l) };
 }
 
-describe('ReferenceLayer: lazy loading only while visible', () => {
+describe('ReferenceLayer: lazy loading from zoom 10', () => {
   it('requests nothing below zoom 10, even over Milan', async () => {
     const h = setup(9.5);
     await settle();
@@ -166,16 +193,18 @@ describe('ReferenceLayer: lazy loading only while visible', () => {
     expect(h.probe).not.toHaveBeenCalled();
     expect(h.sources.size).toBe(0);
     expect(h.layer.state).toBe('idle');
-    expect(h.shown).toEqual([]);
+    expect(h.views).toEqual([]);
   });
 
-  it('requests nothing at city zoom outside the Milan area', async () => {
+  it('outside the area at city zoom reads only the header: the legend says where it is, the credit stays off', async () => {
     const h = setup(13, ROME);
     await settle();
     h.move(15, ROME);
     await settle();
-    expect(h.probe).not.toHaveBeenCalled();
-    expect(h.sources.size).toBe(0);
+    expect(h.probe).toHaveBeenCalledTimes(1);
+    expect(h.views).toEqual([{ shown: false, legend: true }]);
+    h.move(9, ROME);
+    expect(h.views.at(-1)).toEqual({ shown: false, legend: false });
   });
 
   it('reads the header the first time it is visible, then adds the source and layers between the fills and the lakes', async () => {
@@ -184,7 +213,7 @@ describe('ReferenceLayer: lazy loading only while visible', () => {
     expect(h.probe).toHaveBeenCalledTimes(1);
     expect(h.probe).toHaveBeenCalledWith(`http://localhost:4244${REFERENCE_ARCHIVE}`);
     expect(h.layer.state).toBe('loading');
-    expect(h.shown).toEqual([]);
+    expect(h.views).toEqual([]);
     await settle();
     expect(h.layer.state).toBe('ready');
     expect(h.sources.get(REFERENCE_SOURCE)).toEqual(referenceSource('http://localhost:4244'));
@@ -193,7 +222,7 @@ describe('ReferenceLayer: lazy loading only while visible', () => {
     const at = (id: string) => h.order.indexOf(id);
     expect(at(REFERENCE_SLOT)).toBeLessThan(at(refs[0]));
     expect(at(refs.at(-1)!)).toBeLessThan(at('lakes'));
-    expect(h.shown).toEqual([true]);
+    expect(h.views).toEqual([{ shown: true, legend: true }]);
     expect(h.layer.shown).toBe(true);
   });
 
@@ -213,7 +242,12 @@ describe('ReferenceLayer: lazy loading only while visible', () => {
     h.move(14, MILAN);
     await settle();
     expect(h.probe).toHaveBeenCalledTimes(1);
-    expect(h.shown).toEqual([true, false, true]);
+    expect(h.views).toEqual([
+      { shown: true, legend: true },
+      { shown: false, legend: false },
+      { shown: false, legend: true },
+      { shown: true, legend: true },
+    ]);
   });
 
   it('does not report shown when the camera left before the header loaded', async () => {
@@ -221,7 +255,7 @@ describe('ReferenceLayer: lazy loading only while visible', () => {
     h.move(8);
     await settle();
     expect(h.layer.state).toBe('ready');
-    expect(h.shown).toEqual([]);
+    expect(h.views).toEqual([]);
   });
 });
 
@@ -239,7 +273,7 @@ describe('ReferenceLayer: a missing archive degrades silently', () => {
     expect(h.probe).toHaveBeenCalledTimes(1);
     expect(h.sources.size).toBe(0);
     expect(h.order.filter((id) => id.startsWith(REFERENCE_PREFIX))).toEqual([]);
-    expect(h.shown).toEqual([]);
+    expect(h.views).toEqual([]);
     expect(error).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
     error.mockRestore();
@@ -253,7 +287,7 @@ describe('ReferenceLayer: a missing archive degrades silently', () => {
     resolve();
     await settle();
     expect(h.sources.size).toBe(0);
-    expect(h.shown).toEqual([]);
+    expect(h.views).toEqual([]);
   });
 });
 
@@ -274,6 +308,6 @@ describe('ReferenceLayer: language and dispose', () => {
     expect(h.order).toEqual(baseStyle({}).layers.map((l) => l.id));
     expect(h.sources.size).toBe(0);
     expect(h.listeners.get('moveend')?.size).toBe(0);
-    expect(h.shown).toEqual([true, false]);
+    expect(h.views).toEqual([{ shown: true, legend: true }, { shown: false, legend: false }]);
   });
 });

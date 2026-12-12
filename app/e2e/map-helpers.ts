@@ -237,6 +237,8 @@ export const REFERENCE_ROUTE = '**/data/osm/milan.pmtiles';
 /** The byte ranges asked for the reference archive, in order (`all` for a request without a Range header). */
 export interface ReferenceRequests {
   ranges: string[];
+  /** The ranges that read tile data: past the header, directories and metadata, or the whole file. */
+  tiles(): string[];
 }
 
 /**
@@ -245,7 +247,12 @@ export interface ReferenceRequests {
  */
 export async function serveReference(context: BrowserContext): Promise<ReferenceRequests> {
   const bytes = readFileSync(REFERENCE_FIXTURE);
-  const served: ReferenceRequests = { ranges: [] };
+  // PMTiles v3 header: the tile data offset is the little-endian uint64 at byte 56.
+  const tileData = Number(bytes.readBigUInt64LE(56));
+  const served: ReferenceRequests = {
+    ranges: [],
+    tiles: () => served.ranges.filter((r) => r === 'all' || Number(/^bytes=(\d+)/.exec(r)![1]) >= tileData),
+  };
   await context.route(REFERENCE_ROUTE, async (route) => {
     const range = /^bytes=(\d+)-(\d*)$/.exec((await route.request().headerValue('range')) ?? '');
     served.ranges.push(range ? range[0] : 'all');

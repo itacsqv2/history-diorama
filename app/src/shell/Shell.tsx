@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/I18n';
 import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
+import type { ReferenceView } from '../map/reference';
 import { EventSlot } from '../panels/event/EventSlot';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
@@ -50,8 +51,9 @@ export function Shell() {
     linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null,
   );
   const [creditsOpen, setCreditsOpen] = useState(false);
-  // Whether the modern reference shows (#61): the map reports it, the attribution and the legend follow it.
-  const [reference, setReference] = useState(false);
+  // The modern reference (#61): the map reports it; the attribution credits it while it shows, and the
+  // legend says where it is available while its archive exists and the zoom is at least 10 (B5).
+  const [reference, setReference] = useState<ReferenceView>({ shown: false, legend: false });
   const [projection, setProjection] = useProjection();
   const politySelected = polity.state.selected;
   const itemSelected = item.state.selected;
@@ -76,9 +78,9 @@ export function Shell() {
       <ItemContext value={item}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={reference} onReference={setReference} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={reference.legend} onReference={setReference} />
           </main>
-          <MapAttribution reference={reference} onOpen={() => setCreditsOpen(true)} />
+          <MapAttribution reference={reference.shown} onOpen={() => setCreditsOpen(true)} />
 
           <header className="topbar">
             <div className="wordmark">
