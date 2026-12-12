@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page, type TestInfo } from '@pl
 import { shardKey } from '@diorama/schema';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { cliopatriaRows, jump, mapIdle, pageErrors, politiesAt, setDate, shot, shownLayer } from './map-helpers';
+import { cliopatriaRows, isChunkPath, jump, mapIdle, pageErrors, politiesAt, setDate, shot, shownLayer } from './map-helpers';
 
 /**
  * Issue #13: select a polity to see its name, years and source. Runs on desktop and mobile, in
@@ -613,7 +613,7 @@ for (const lang of ['en', 'it'] as const) {
     await settleData(page);
     const opened = seen.slice(before);
     const details = opened.filter((s) => s.path.startsWith('/data/details/'));
-    const chunks = opened.filter((s) => s.path.startsWith('/data/events/') && s.path !== '/data/events/index.json');
+    const chunks = opened.filter((s) => isChunkPath(s.path));
     const bytes = (list: { bytes: number }[]) => list.reduce((n, s) => n + s.bytes, 0);
     console.log(
       `[polity ${info.project.name} ${lang}] ${WALLACHIA.e} lists opened: ${details.length} detail shard requests, ${bytes(details)} B; ` +
