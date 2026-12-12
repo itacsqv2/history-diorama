@@ -128,9 +128,9 @@ export async function camera(page: Page): Promise<{ lng: number; lat: number; zo
 
 /**
  * Distinct `properties[key]` of the features drawn on the shown archive's `layers` (base IDs), optionally
- * inside a lng/lat box. A key the tiles do not carry, such as the row key `rk`, is read from the shown
- * archive's label point at the feature's `i`, as the app joins them (#107); a feature whose join fails
- * reads as "undefined".
+ * inside a lng/lat box. A feature that carries `key` gives its own value: label points carry `n` and
+ * `n_it`. A tile feature that lacks it, such as the row key `rk`, gives the value of the shown archive's
+ * label point at its `i`, as the app joins them (#107). A feature with neither reads as "undefined".
  */
 export async function rendered(page: Page, bases: string[], key: string, box?: Box): Promise<string[]> {
   if ((await shownEra(page)) === null) return [];
@@ -157,7 +157,7 @@ export async function rendered(page: Page, bases: string[], key: string, box?: B
       }
       const features = geometry ? map.queryRenderedFeatures(geometry, { layers: ls }) : map.queryRenderedFeatures(undefined, { layers: ls });
       const rows = labelSource ? (await map.getSource(labelSource)!.getData()).features : null;
-      const value = (p: Record<string, unknown>) => (rows ? (typeof p.i === 'number' ? rows[p.i]?.properties?.[k] : undefined) : p[k]);
+      const value = (p: Record<string, unknown>) => (k in p ? p[k] : rows && typeof p.i === 'number' ? rows[p.i]?.properties?.[k] : undefined);
       return [...new Set(features.map((f) => String(value(f.properties))))].sort();
     },
     [layers, key, box ?? null, labels] as const,
