@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { selectChunks, SpatiotemporalEngine, type Bbox } from '@diorama/engine';
 import type { HistoricalEvent } from '@diorama/schema';
-import { FILL, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, serveStandins, setDate, shot, shownEra, STANDIN_ROUTE, standinFile } from './map-helpers';
+import { DENSITY_PATH, FILL, isChunkPath, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, serveStandins, setDate, shot, shownEra, STANDIN_ROUTE, standinFile } from './map-helpers';
 
 /**
  * Issue #56: the engine runs in a same-origin module worker that answers numbered queries (design 3.7,
@@ -77,8 +77,9 @@ test('the engine worker starts from the map chunk and answers a query (#56)', as
   expect(reply.load).toMatchObject({ index: 'loaded', ready: true, failed: false });
   expect(reply.markers.length).toBeGreaterThan(0);
   expect(reply.markers.every((m) => typeof m.title === 'string' && !m.title.startsWith('wd:'))).toBe(true);
-  // The worker's requests went through the route: the stand-ins answered them.
-  const paths = served.requests.map((r) => r.path);
+  // The worker's requests went through the route: the stand-ins answered them. The timeline's density
+  // strip reads `events/density.json` from the page (#60); it is not an engine request.
+  const paths = served.requests.map((r) => r.path).filter((p) => p !== DENSITY_PATH);
   expect(paths[0]).toBe('events/index.json');
   expect(paths).toContain('events/1500-1550.json');
   expect(errors).toEqual([]);
@@ -483,7 +484,7 @@ test.describe('on the real fixture build (#56 PR 3)', () => {
     const wanted = [...sel.focus, ...sel.long, ...sel.neighbours].map((c) => c.path).sort();
     const far = index.map((c) => c.path).filter((p) => !wanted.includes(p));
     expect(far.length).toBeGreaterThan(0);
-    expect([...new Set(requests.filter((p) => p !== 'events/index.json'))].sort()).toEqual(wanted);
+    expect([...new Set(requests.filter(isChunkPath))].sort()).toEqual(wanted);
     expect(wide.load!.chunks.map((c) => `events/${c.key}.json`).sort()).toEqual(wanted);
     await shot(page, info, 'events-2-wide-window');
   });

@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page, type TestInfo } from '@pl
 import { shardKey } from '@diorama/schema';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { FILL, camera, mapIdle, pageErrors, politiesAt, rendered, setDate, shot } from './map-helpers';
+import { FILL, camera, isChunkPath, mapIdle, pageErrors, politiesAt, rendered, setDate, shot } from './map-helpers';
 
 /**
  * Place squares from zoom 11, filtered by date (#58 PR 1; design 3.5 "Places archive"), on the fixture build.
@@ -467,7 +467,7 @@ test('step 7 (log): the requests and bytes of one place selection', async ({ pag
   await mapIdle(page);
   await page.waitForTimeout(500);
   const details = seen.filter((s) => s.path.startsWith('/data/details/'));
-  const chunks = seen.filter((s) => s.path.startsWith('/data/events/') && s.path !== '/data/events/index.json');
+  const chunks = seen.filter((s) => isChunkPath(s.path));
   const tiles = seen.filter((s) => s.path === '/data/places.pmtiles');
   const bytes = (list: { bytes: number }[]) => list.reduce((n, s) => n + s.bytes, 0);
   console.log(
