@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import { FALLBACK_MARKER, labelText } from '../src/map/style';
-import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, politiesAt, rendered, rowsIn, setDate, shot, shownLayer, type Box } from './map-helpers';
+import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, politiesAt, rendered, renderedKeys, rowsIn, setDate, shot, shownLayer, TILE_FIELDS, type Box } from './map-helpers';
 
 /**
  * PRODUCT.md primary journey, steps 1, 3 and 6, on the fixture build (issue #10). Each step runs in
@@ -172,7 +172,14 @@ for (const lang of ['en', 'it'] as const) {
       expect(sets[1450]).not.toEqual(sets[1550]);
       // Aggregates are drawn as outlines only: never on the fill layer, always on the dashed layer.
       expect((await rendered(page, [FILL], 'n')).some((n) => n.startsWith('('))).toBe(false);
-      expect((await rendered(page, [AGG], 'n')).every((n) => n.startsWith('('))).toBe(true);
+      // A dashed outline is a POLITY aggregate, with the six tile fields and a parenthesised name through
+      // its label point, or a RELATION row, which carries only `agg`, `c`, `f` and `t` (#107, #108).
+      for (const keys of await renderedKeys(page, [AGG])) expect([TILE_FIELDS.join(','), 'agg,c,f,t']).toContain(keys);
+      // Every outline with an `i` joins to its own label row: as many distinct row keys as positions, so the
+      // name check below cannot pass on an empty or half-joined list.
+      const positions = (await rendered(page, [AGG], 'i')).filter((i) => i !== 'undefined');
+      expect((await rendered(page, [AGG], 'rk')).filter((rk) => rk !== 'undefined')).toHaveLength(positions.length);
+      expect((await rendered(page, [AGG], 'n')).filter((n) => n !== 'undefined').every((n) => n.startsWith('('))).toBe(true);
     });
   });
 }

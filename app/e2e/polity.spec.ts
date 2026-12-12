@@ -304,8 +304,11 @@ test('a RELATION outline is no click target: with Joseon selected, a click on "(
   // A vertex of the relation's outline on the uncovered map, with Joseon's fill under it and the relation
   // drawn within the app's reach (AGG_HIT_PX: 4 px, 12 px by touch). No other aggregate is in reach, so on
   // main, where the relation carried Joseon's QID, this click opened the relation (pickPolity's second click).
+  // A relation's tile row has neither `e` nor `i` (#107, #108): it is found by its cut years `f`/`t`
+  // (astronomical, here the same as Cliopatria's CE years).
+  const years = [Math.max(row.from, 1000), Math.min(row.to + 1, 1500)];
   const vertex = await page.evaluate(
-    ([vertices, ids, rk, e, reach]) => {
+    ([vertices, ids, ft, e, reach]) => {
       const map = window.__map as unknown as MapHandle;
       const c = map.getCanvas();
       const r = c.getBoundingClientRect();
@@ -317,11 +320,13 @@ test('a RELATION outline is no click target: with Joseon selected, a click on "(
         if (document.elementFromPoint(r.left + p.x, r.top + p.y) !== c) continue;
         if (map.queryRenderedFeatures([p.x, p.y], { layers: [fillId] })[0]?.properties.e !== e) continue;
         const near = map.queryRenderedFeatures([[p.x - d, p.y - d], [p.x + d, p.y + d]], { layers: [aggId] });
-        if (near.some((f) => f.properties.rk === rk) && near.every((f) => f.properties.rk === rk || f.properties.e === undefined)) return v;
+        const [f, t] = ft as number[];
+        const isRelation = (p: Record<string, unknown>) => p.e === undefined && p.i === undefined;
+        if (near.some((x) => isRelation(x.properties) && x.properties.f === f && x.properties.t === t) && near.every((x) => isRelation(x.properties))) return v;
       }
       return null;
     },
-    [row.polygons.flatMap((p) => p[0]), [agg, fillLayer], RELATION_RK, JOSEON, info.project.name === 'mobile' ? 12 : 4] as const,
+    [row.polygons.flatMap((p) => p[0]), [agg, fillLayer], years, JOSEON, info.project.name === 'mobile' ? 12 : 4] as const,
   );
   if (!vertex) throw new Error('no vertex of the relation outline over Joseon on the uncovered map');
   // Two taps on one spot within MapLibre's double-tap window (500 ms) zoom in instead of selecting twice.
