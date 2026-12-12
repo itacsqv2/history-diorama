@@ -22,6 +22,15 @@ Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works local
 
 A PR whose diff touches only `pipeline/`, `fixtures/raw/`, Markdown docs (`docs/` and root `*.md`) or `.gitignore` lines that ignore build output folders (such as `data/stage/`), never `app/`, `packages/` or `vercel.json`, and whose `npm run data:fixtures` output in `app/public/data` is byte-identical to main's, may skip the Playwright steps. It runs lint, typecheck, `data:fixtures`, Vitest, pytest and build, and states the hash equality in the PR. To compare, hash each file of `app/public/data` on the PR branch and on main, then hash the sorted list of `<relative path> <sha256>` lines; the two hashes must be equal.
 
+### Scoped verify for a PR, full verify at milestone close
+
+Decision of the owner, 2026-12-12, to shorten the queue: the full gate takes about an hour on the shared machine and runs one PR at a time.
+
+- **A PR** runs lint, typecheck, `data:fixtures`, Vitest, pytest and build, and Playwright only for the spec files that cover the code it touches, plus three smoke specs (`map.spec.ts`, `timeline.spec.ts`, `headers.spec.ts`), on `desktop` and `mobile`. The `desktop-gpu` profile and the perf measurements run only when the PR touches `app/src/map/`, `packages/engine/` or a budget. The PR body lists the specs it ran and the commit SHA.
+- **The full `npm run verify`** runs (1) once at the close of each milestone, on main, and (2) before merging a PR that changes `packages/engine/`, `packages/schema/`, the shape of published data, `vercel.json` or `playwright.config.ts`.
+- A failure found at milestone close gets its own fix PR, which runs the scoped verify plus the failing spec. It does not reopen merged PRs.
+- The audit before a merge follows the same scope.
+
 When main is merged into a PR whose files main did not touch, re-run only lint, typecheck, `data:fixtures`, Vitest, pytest and build. Re-run e2e as well if the merged main changed `app/`, `packages/` or `vercel.json`.
 
 ## Python
