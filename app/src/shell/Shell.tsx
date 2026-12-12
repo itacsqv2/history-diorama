@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { useI18n } from '../i18n/I18n';
@@ -7,6 +7,7 @@ import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
 import type { ReferenceView } from '../map/reference';
 import { EventSlot } from '../panels/event/EventSlot';
+import { LoadAnnouncer, LoadMark, LoadState } from '../panels/LoadState';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
 import { PolityContext, usePolityState } from '../panels/polity/store';
@@ -80,6 +81,9 @@ export function Shell() {
     },
   );
   const bodyId = useId();
+  // After a Retry that closes the events notice, focus goes to the section heading, never to the page (#59).
+  const hereHeading = useRef<HTMLHeadingElement>(null);
+  const focusHere = useCallback(() => hereHeading.current?.focus(), []);
 
   return (
     <PolityContext value={polity}>
@@ -112,16 +116,23 @@ export function Shell() {
               data-testid="panel-toggle"
               onClick={() => setPanelOpen((open) => !open)}
             >
-              {t('panel.handle')}
+              <span>
+                {t('panel.handle')}
+                <LoadMark />
+              </span>
             </button>
             <SelectionAnnouncer />
+            <LoadAnnouncer />
             <div className="panel-body" id={bodyId}>
               {/* The year the place squares are drawn in: `placeYear` in map/places.ts, not imported here so
                   @diorama/schema stays out of the initial JS (design 3.9). */}
               <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
               <section className="panel-section">
-                <h2>{t('panel.here')}</h2>
+                <h2 ref={hereHeading} tabIndex={-1} data-testid="panel-here">
+                  {t('panel.here')}
+                </h2>
+                <LoadState focusAfter={focusHere} />
               </section>
               <section className="panel-section">
                 <h2>{t('panel.meanwhile')}</h2>

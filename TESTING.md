@@ -105,6 +105,8 @@ A PR is mergeable only with a green run on its head commit. Paste the summary li
   - `window.__places`, read-only: `added` (the place layers are on the map), `year` (the year they are filtered to) and `failed` (the places archive did not load). It lives in `app/src/map/places.ts`.
   - `window.__reference`, read-only: `state` (`idle`, `loading`, `ready` or `missing`) and `shown` (the modern reference is on the map and in view). It lives in `app/src/map/reference.ts` (#61).
 
+  - `window.__dioramaCacheLimit`, write-only and test only: a chunk cache limit in bytes, set with `page.addInitScript` before the page loads (AC-28, #59). `deviceCacheLimit()` in `app/src/data/client.ts` reads it only when `navigator.webdriver` is true, so a reader's browser never does.
+
   `__engine` and `__events` live in `app/src/map/events.ts`. They never reach into React state. `app/e2e/map-helpers.ts` holds the shared waits (`mapIdle`, `politiesAt`), serves the stand-in event chunks (`serveStandins`) and reads the raw Cliopatria fixture for AC-4.
 - `app/e2e/budget.spec.ts` also records the event markers while scrubbing 1400–1600 (#56): a `[perf ...] event markers ms` line for query → drawn and drawn → `idle` (`window.__eventsPerf`), information only, since design 3.9 sets no marker budget. On fixtures it runs on `desktop-gpu` with the stand-in chunks routed in. In full mode every border test also fails when the map drew no event marker.
 - `app/e2e/budget.spec.ts` also records one scrub of 1400–1600 at Milan zoom 11 with the place squares drawn (#58): a `[perf ...] scrub step ms, 1400-1600 at Milan zoom 11` line, never enforced and never compared with `fixtures/baseline.json`.

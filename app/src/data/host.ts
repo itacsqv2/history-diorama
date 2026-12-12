@@ -53,6 +53,9 @@ export class EngineHost {
   private focus: Interval | null = null;
   private drainScheduled = false;
   private fetchJson: FetchJson | null = null;
+  private limitBytes = 0;
+  /** How many `retry` messages arrived; every reply carries it (#59). */
+  private retries = 0;
   /** The chunk index lookups read; rejects when it failed, until a lookup with `reload` fetches it again. */
   private chunkIndex: Promise<EventChunkIndex[]> | null = null;
   private chunkIndexFailed = false;
@@ -66,6 +69,7 @@ export class EngineHost {
 
   handle(message: ToWorker): void {
     if (message.type === 'init') this.init(message.dataRoot, message.limitBytes);
+    else if (message.type === 'retry') this.retry();
     else if (message.type === 'lookup') void this.lookup(message.seq, message.items, message.lang, message.reload === true, message.window, message.within);
     else {
       this.latest = { seq: message.seq, query: message.query };
@@ -74,23 +78,42 @@ export class EngineHost {
   }
 
   private init(dataRoot: string, limitBytes: number): void {
-    const fetchJson = this.options.fetchFor(dataRoot);
-    this.fetchJson = fetchJson;
+    this.fetchJson = this.options.fetchFor(dataRoot);
+    this.limitBytes = limitBytes;
+    this.loadIndex(false);
+  }
+
+  /** Loads the chunk index for the map's loader; `reload` fetches it past the HTTP cache, as Retry does. */
+  private loadIndex(reload: boolean): void {
+    const fetchJson = this.fetchJson!;
+    this.index = 'loading';
     // The page ends the worker with `terminate()`, which stops every load, so nothing here aborts the index.
-    this.chunkIndex = this.watchIndex(loadChunkIndex(fetchJson, new AbortController().signal));
-    this.chunkIndex.then(
+    const chunkIndex = this.watchIndex(loadChunkIndex(fetchJson, new AbortController().signal, { reload }));
+    this.chunkIndex = chunkIndex;
+    chunkIndex.then(
       (index) => {
-        this.loader = new ChunkLoader({ index, fetchJson, limitBytes, onChange: () => this.scheduleDrain() });
+        this.loader = new ChunkLoader({ index, fetchJson, limitBytes: this.limitBytes, onChange: () => this.scheduleDrain() });
         this.index = 'loaded';
         this.scheduleDrain();
       },
       (error: unknown) => {
-        // Until #53 publishes `events/`, every build lands here: the map simply shows no events.
         console.warn('DIORAMA: the event chunk index could not load; no events are shown.', error);
         this.index = 'failed';
         this.scheduleDrain();
       },
     );
+  }
+
+  /**
+   * Retry (#59, design 2 "Load failure"): a failed index is fetched again past the HTTP cache; otherwise
+   * the loader reloads only its failed chunks. Either way the newest query is answered again.
+   */
+  private retry(): void {
+    if (!this.fetchJson) return;
+    this.retries += 1;
+    if (this.index === 'failed') this.loadIndex(true);
+    else if (this.loader) this.loader.retry();
+    this.scheduleDrain();
   }
 
   /** Answers the lookup `seq`; any failed load fails the whole lookup, and Retry asks again. */
@@ -203,12 +226,12 @@ export class EngineHost {
     // `setFocus` aborts the loads the new focus window no longer wants, so it runs only when the window moves.
     const view = this.focus && sameInterval(this.focus, focus) ? this.loader.view() : this.loader.setFocus(t, span);
     this.focus = focus;
-    return { type: 'reply', seq, query, focus, markers: markersOut(view.engine.query(q), lang), load: loadOut(view) };
+    return { type: 'reply', seq, query, focus, markers: markersOut(view.engine.query(q), lang), load: loadOut(view, this.retries) };
   }
 
   private emptyLoad(): LoadOut {
     const failed = this.index === 'failed';
-    return { index: this.index, ready: false, failed, partial: false, neighboursSkipped: false, chunks: [] };
+    return { index: this.index, ready: false, failed, partial: false, neighboursSkipped: false, chunks: [], retries: this.retries };
   }
 }
 
@@ -344,7 +367,7 @@ function lookupOut(event: HistoricalEvent, lang: string): LookupOut {
   };
 }
 
-function loadOut(view: ChunkView): LoadOut {
+function loadOut(view: ChunkView, retries: number): LoadOut {
   return {
     index: 'loaded',
     ready: view.ready,
@@ -352,5 +375,6 @@ function loadOut(view: ChunkView): LoadOut {
     partial: view.partial,
     neighboursSkipped: view.neighboursSkipped,
     chunks: view.chunks,
+    retries,
   };
 }
