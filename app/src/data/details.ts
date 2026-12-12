@@ -51,8 +51,9 @@ function readableEvent(r: Record<string, unknown>): boolean {
   );
 }
 
-/** A place's names, the only field the panel reads of it until the place view (#58). */
-const readablePlace = (r: Record<string, unknown>): boolean => isLangMap(r.names);
+/** The fields of a place the place view reads (#58): its names, its point and its type. */
+const readablePlace = (r: Record<string, unknown>): boolean =>
+  isLangMap(r.names) && isObject(r.point) && r.point.type === 'Point' && readableGeometry(r.point) && typeof r.placeType === 'string';
 
 /** Throws `DetailFormatError` unless `doc` is a `DetailShard` envelope whose records the panel can read. */
 export function checkShard(doc: unknown, key: string): DetailShard[] {

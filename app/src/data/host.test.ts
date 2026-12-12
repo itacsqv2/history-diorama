@@ -1,7 +1,7 @@
 import { DESKTOP_CACHE_BYTES, type Bbox } from '@diorama/engine';
 import { describe, expect, it } from 'vitest';
-import { EngineHost, LOOKUP_CHUNKS } from './host';
-import type { EventQuery, FromWorker, LookupItem, MarkerOut, Reply } from './protocol';
+import { EngineHost, LOOKUP_CHUNKS, pageOf } from './host';
+import type { EventQuery, FromWorker, LookupItem, LookupWindow, MarkerOut, Reply } from './protocol';
 import { STANDINS, standin } from './standins';
 
 /**
@@ -48,8 +48,8 @@ function setup(handlers: Record<string, Handler> = {}) {
     return r;
   };
   let lookupSeq = 0;
-  const lookup = (items: LookupItem[], lang: 'en' | 'it' = 'en', reload = false) => {
-    host.handle({ type: 'lookup', seq: ++lookupSeq, items, lang, reload });
+  const lookup = (items: LookupItem[], lang: 'en' | 'it' = 'en', reload = false, window?: LookupWindow) => {
+    host.handle({ type: 'lookup', seq: ++lookupSeq, items, lang, reload, ...(window ? { window } : {}) });
     return lookupSeq;
   };
   const answer = (seq: number) => posts.find((p) => (p.type === 'lookup' || p.type === 'lookupError') && p.seq === seq);
@@ -253,7 +253,7 @@ describe('EngineHost (#56): titles with pickLabel (design 3.10)', () => {
 });
 
 /** A stand-in event record, read from the files, never typed in. */
-function eventOf(id: string): { id: string; title: Record<string, string>; interval: { start: number; end?: number }; precisionYears: number } {
+function eventOf(id: string): { id: string; title: Record<string, string>; interval: { start: number; end?: number }; precisionYears: number; personIds: string[] } {
   for (const [path, doc] of Object.entries(STANDINS)) {
     if (path === 'events/index.json') continue;
     const hit = (doc as { records: ReturnType<typeof eventOf>[] }).records.find((r) => r.id === id);
@@ -279,9 +279,10 @@ describe('EngineHost (#57 PR 2): related events by lookup', () => {
       type: 'lookup',
       seq,
       events: [
-        { id: ITALIAN_WARS, title: wars.title.it, titleLang: 'it', fallback: false, interval: wars.interval, precisionYears: wars.precisionYears },
-        { id: EN_ONLY, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears },
+        { id: ITALIAN_WARS, title: wars.title.it, titleLang: 'it', fallback: false, interval: wars.interval, precisionYears: wars.precisionYears, personIds: wars.personIds },
+        { id: EN_ONLY, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears, personIds: enOnly.personIds },
       ],
+      more: 0,
     });
     const text = JSON.stringify(answer(seq));
     for (const field of ['relevance', 'sources', 'minZoom', 'geometry', 'description']) expect(text).not.toContain(`"${field}"`);
@@ -391,5 +392,64 @@ describe('EngineHost (#57 PR 2): related events by lookup', () => {
     await settle();
     expect(reads()).toBe(before + 1);
     expect(host.lookupKeys).toHaveLength(LOOKUP_CHUNKS);
+  });
+});
+
+describe('EngineHost (#58 PR 2): a place history page and its people', () => {
+  const SMG_BUILT = 'wd:Q244952#P571';
+
+  it("answers each event's personIds, so a place names its people without loading the event's shard (Q2)", async () => {
+    // The stand-ins carry no people, so this chunk gives the church the four of the fixture build.
+    const people = ['wd:Q7793', 'wd:Q1394214', 'wd:Q3903340', 'wd:Q31033707'];
+    const withPeople = async () => {
+      const doc = structuredClone(standin('events/long-1000-1500.json')) as { records: { id: string; personIds: string[] }[] };
+      doc.records.find((r) => r.id === SMG_BUILT)!.personIds = people;
+      return doc;
+    };
+    const { lookup, answer, calls } = setup({ 'events/long-1000-1500.json': withPeople });
+    const seq = lookup([{ id: SMG_BUILT, chunks: ['long-1000-1500', 'long-1500-1800'] }]);
+    await settle();
+    expect(answer(seq)).toMatchObject({ type: 'lookup', events: [{ id: SMG_BUILT, personIds: people }], more: 0 });
+    expect(calls.some((c) => c.path.startsWith('details/'))).toBe(false);
+  });
+
+  it('orders the chunks nearest the date first and reads at most `take` of them; `more` counts later items', async () => {
+    const { lookup, answer, calls } = setup();
+    const items: LookupItem[] = [
+      { id: EN_ONLY, chunks: ['1100-1400'] },
+      { id: ITALIAN_WARS, chunks: ['1450-1500', '1500-1550', '1550-1600'] },
+    ];
+    // At 1520 the nearest chunk is 1500-1550: the Italian Wars are on the first page of one chunk.
+    const first = lookup(items, 'en', false, { near: 1520, skip: 0, take: 1 });
+    await settle();
+    expect(answer(first)).toMatchObject({ type: 'lookup', events: [{ id: ITALIAN_WARS }], more: 1 });
+    expect(calls.map((c) => c.path).filter((p) => p !== 'events/index.json')).toEqual(['events/1500-1550.json']);
+    // "Load more": the next chunks in order are 1450-1500, 1550-1600, then 1100-1400. The wars' item is
+    // on page one only; 1100-1400 at position 3 holds the English-only event.
+    const second = lookup(items, 'en', false, { near: 1520, skip: 1, take: 3 });
+    await settle();
+    expect(answer(second)).toMatchObject({ events: [{ id: EN_ONLY }], more: 0 });
+  });
+});
+
+describe('pageOf', () => {
+  const index = (keys: [string, number, number][]) =>
+    keys.map(([key, start, end]) => ({ key, interval: { start, end } })) as unknown as Parameters<typeof pageOf>[1];
+  const IDX = index([['a', 1000, 1100], ['b', 1100, 1200], ['c', 1200, 1300], ['d', 1300, 1400], ['e', 1400, 1500], ['f', 1500, 1600], ['g', 1600, 1700], ['h', 1700, 1800]]);
+  const ITEMS: LookupItem[] = 'abcdefgh'.split('').map((k) => ({ id: `wd:${k}`, chunks: [k] }));
+
+  it('takes the 6 chunks nearest the date, inside first (half-open), then by distance and key', () => {
+    const page = pageOf(ITEMS, IDX, { near: 1450, skip: 0, take: 6 });
+    expect(page.items.map((i) => i.id)).toEqual(['wd:b', 'wd:c', 'wd:d', 'wd:e', 'wd:f', 'wd:g']);
+    expect(page.more).toBe(2);
+    // 1500 is the start of f and the end of e: f holds it.
+    expect(pageOf(ITEMS, IDX, { near: 1500, skip: 0, take: 1 }).items.map((i) => i.id)).toEqual(['wd:f']);
+    expect(pageOf(ITEMS, IDX, { near: 1450, skip: 6, take: 6 })).toEqual({ items: [{ id: 'wd:a', chunks: ['a'] }, { id: 'wd:h', chunks: ['h'] }], more: 0 });
+  });
+
+  it('puts an item in the page of its nearest chunk only, keeping only that page\'s chunks; drops unlisted keys', () => {
+    const items: LookupItem[] = [{ id: 'wd:x', chunks: ['a', 'e', 'zz'] }, { id: 'wd:y', chunks: ['zz'] }];
+    expect(pageOf(items, IDX, { near: 1450, skip: 0, take: 1 })).toEqual({ items: [{ id: 'wd:x', chunks: ['e'] }], more: 0 });
+    expect(pageOf(items, IDX, { near: 1450, skip: 1, take: 6 })).toEqual({ items: [], more: 0 });
   });
 });

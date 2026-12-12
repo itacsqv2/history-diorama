@@ -29,7 +29,7 @@ function useSource(ds: string | null): CreditEntry | null {
  * A name in the reader's language, or in English with a marker (AC-32). Only the name carries
  * `lang="en"` (WCAG 3.1.2): the marker and the hidden note are in the reader's language.
  */
-function Name({ name }: { name: PolityName }) {
+export function Name({ name }: { name: PolityName }) {
   const { lang, t } = useI18n();
   const shown = nameIn(name, lang);
   if (!shown.fallback) return <span data-testid="polity-name-text">{shown.text}</span>;

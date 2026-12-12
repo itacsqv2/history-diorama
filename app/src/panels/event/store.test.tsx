@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DetailShard } from '@diorama/schema';
 import { standin } from '../../data/standins';
 import type { Restored } from '../../data/restore';
-import { applyLink, createItemRunner, EMPTY_ITEM, retryFailed, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
+import { applyLink, createItemRunner, EMPTY_ITEM, goBack, retryFailed, itemLabel, linkPlan, reduceItem, type ItemAction, type ItemSelected, type ItemState, type ItemVia } from './store';
 
 /** #57: the event and place selection state the shell holds and the panel reads. */
 
@@ -271,5 +271,92 @@ describe('the item runner (the loads behind the store)', () => {
     expect(h.callbacks.onEntity).toHaveBeenCalledWith('wd:Q153529');
     expect(h.now().pending).toBeNull();
     expect(h.now().announce).toBeNull();
+  });
+});
+
+describe('a place and Back (#58 PR 2)', () => {
+  /** Santa Maria delle Grazie as its detail shard has it on the fixture build (`details/a4.json`). */
+  const placeDetail = {
+    id: 'wd:Q244952',
+    kind: 'place',
+    record: {
+      id: 'wd:Q244952',
+      names: { en: 'Santa Maria delle Grazie', it: 'chiesa di Santa Maria delle Grazie' },
+      point: { type: 'Point', coordinates: [9.1711111111111, 45.465833333333] },
+      placeType: 'religious-building',
+      interval: { start: 1401 },
+      eventIds: ['wd:Q128910', 'wd:Q244952#P571'],
+    },
+    relationships: [],
+    relatedEvents: [{ id: 'wd:Q128910', chunks: ['1050-1500'] }, { id: 'wd:Q244952#P571', chunks: ['long-1000-1500', 'long-1500-1800'] }],
+  } as unknown as DetailShard;
+  const place = { kind: 'place' as const, id: 'wd:Q244952', detail: placeDetail };
+  const supperEvent = { kind: 'event' as const, id: 'wd:Q128910', detail: { ...supper.detail, id: 'wd:Q128910' } as DetailShard };
+
+  it('holds a place as the one selection, labelled by its names', async () => {
+    const h = harness();
+    h.runner.run(place.id, 'pointer', false);
+    h.calls[0]!.resolve(place);
+    await flush();
+    expect(h.now().selected).toEqual({ id: place.id, kind: 'place', detail: placeDetail });
+    expect(h.now().announce).toEqual({ kind: 'selected', title: (placeDetail.record as { names: unknown }).names });
+    expect(h.callbacks.onRequest).toHaveBeenCalledTimes(1); // the polity is replaced in the same step
+  });
+
+  it('gives an event a history row opened a Back to its place, and Back focuses that row, not the title', async () => {
+    const h = harness();
+    h.runner.run(place.id, 'pointer', false);
+    h.calls[0]!.resolve(place);
+    await flush();
+    // A history row: a panel selection carrying where Back returns.
+    applyLink(h.runner, h.dispatch, h.now(), 'wd:Q128910', 'panel', { back: { place: place.id, row: 'wd:Q128910' } });
+    expect(h.calls[1]).toMatchObject({ id: 'wd:Q128910', redirect: false });
+    h.calls[1]!.resolve(supperEvent);
+    await flush();
+    expect(h.now().back).toEqual({ place: place.id, row: 'wd:Q128910' });
+    expect(h.now().focusRow).toBeNull();
+    const before = h.now().focusRequest;
+    goBack(h.runner, h.now());
+    expect(h.calls[2]).toMatchObject({ id: place.id, redirect: false, reload: false });
+    h.calls[2]!.resolve(place);
+    await flush();
+    expect(h.now().selected?.id).toBe(place.id);
+    expect(h.now().focusRow).toBe('wd:Q128910');
+    expect(h.now().focusRequest).toBe(before + 1);
+    expect(h.now().back).toBeNull(); // one level (Q7)
+    // Back with no Back to go to does nothing.
+    goBack(h.runner, h.now());
+    expect(h.calls).toHaveLength(3);
+  });
+
+  it('keeps Back and the row through a failed load, so Retry returns the same way', async () => {
+    const h = harness();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.runner.run('wd:Q128910', 'panel', false, false, { back: { place: place.id, row: 'wd:Q128910' } });
+    h.calls[0]!.reject(new Error('HTTP 500'));
+    await flush();
+    expect(h.now().failed).toEqual({ id: 'wd:Q128910', via: 'panel', redirect: false, back: { place: place.id, row: 'wd:Q128910' } });
+    expect(h.now().back).toBeNull();
+    retryFailed(h.runner, h.now());
+    h.calls[1]!.resolve(supperEvent);
+    await flush();
+    expect(h.now().back).toEqual({ place: place.id, row: 'wd:Q128910' });
+    error.mockRestore();
+  });
+
+  it('drops Back on any other selection, a clear and a polity replacing the item', async () => {
+    const h = harness();
+    h.runner.run('wd:Q128910', 'panel', false, false, { back: { place: place.id, row: 'wd:Q128910' } });
+    h.calls[0]!.resolve(supperEvent);
+    await flush();
+    const withBack = h.now();
+    expect(reduceItem(withBack, { type: 'clear' }).back).toBeNull();
+    expect(reduceItem(withBack, { type: 'replace' }).back).toBeNull();
+    // "Where" or a related event: a panel selection with no Back.
+    applyLink(h.runner, h.dispatch, h.now(), place.id, 'panel');
+    h.calls[1]!.resolve(place);
+    await flush();
+    expect(h.now().back).toBeNull();
+    expect(h.now().focusRow).toBeNull();
   });
 });

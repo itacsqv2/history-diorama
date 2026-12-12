@@ -1,5 +1,5 @@
 import type { Lang } from '@diorama/time';
-import type { LookupItem, LookupOut } from './protocol';
+import type { LookupAnswer, LookupItem, LookupOut, LookupWindow } from './protocol';
 
 /**
  * Where the event panel reaches the engine worker for related events (#57). The map starts the worker
@@ -29,10 +29,12 @@ export interface LookupOptions {
   reload?: boolean;
   /** Aborting drops the lookup: its timer stops and its answer is ignored. */
   signal?: AbortSignal;
+  /** One page of a place's history: at most `take` chunks, nearest the date first (#58). */
+  window?: LookupWindow;
 }
 
 export interface LookupClient {
-  lookup(items: readonly LookupItem[], lang: Lang, options?: LookupOptions): Promise<LookupOut[]>;
+  lookup(items: readonly LookupItem[], lang: Lang, options?: LookupOptions): Promise<LookupAnswer>;
 }
 
 /** The error an aborted lookup rejects with. */
@@ -71,6 +73,11 @@ export function mapUnavailable(down: boolean): void {
 
 /** Looks up related events through the map's engine worker, once there is one. */
 export function lookupEvents(items: readonly LookupItem[], lang: Lang, options: LookupOptions = {}): Promise<LookupOut[]> {
+  return lookupAnswer(items, lang, options).then((answer) => answer.events);
+}
+
+/** As `lookupEvents`, with the count of items in later pages when `options.window` is set (#58). */
+export function lookupAnswer(items: readonly LookupItem[], lang: Lang, options: LookupOptions = {}): Promise<LookupAnswer> {
   const { signal } = options;
   if (signal?.aborted) return Promise.reject(abortError());
   if (current) return current.lookup(items, lang, options);

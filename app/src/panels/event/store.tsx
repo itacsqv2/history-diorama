@@ -29,11 +29,29 @@ export type ItemAnnouncement =
   | { kind: 'unresolved'; id: string };
 
 /**
+ * Where Back returns (#58, Q7): the place whose history row opened the event, and that row's event ID.
+ * One level only, and never in the URL.
+ */
+export interface BackTo {
+  place: string;
+  row: string;
+}
+
+/** What a load carries besides its ID (#58): the Back it gives the event, or the history row to focus. */
+export interface LoadExtra {
+  /** Set when a place's history row opens an event: the event view then offers Back. */
+  back?: BackTo;
+  /** Set when Back opens the place again: that history row takes focus, not the title. */
+  focusRow?: string;
+}
+
+/**
  * A load: the ID, how it was selected, and `redirect`, true when it came from a link's `sel`. Only such a load
  * follows the redirect map (#69): an ID from a click, a key or a panel button comes from the current
- * data, so it is never a merged ID. The flag stays through a failure, so Retry still follows the map.
+ * data, so it is never a merged ID. The flag stays through a failure, so Retry still follows the map,
+ * and so do `back` and `focusRow`.
  */
-export interface ItemLoad {
+export interface ItemLoad extends LoadExtra {
   id: string;
   via: ItemVia;
   redirect: boolean;
@@ -51,10 +69,14 @@ export interface ItemState {
   announce: ItemAnnouncement | null;
   /** Increases when a selection asks the panel to take focus. */
   focusRequest: number;
+  /** Where the selected event's Back returns (#58), or null. */
+  back: BackTo | null;
+  /** The history row of the selected place that takes focus on `focusRequest` in place of its title (#58). */
+  focusRow: string | null;
 }
 
 export type ItemAction =
-  | { type: 'request'; id: string; via: ItemVia; redirect: boolean }
+  | ({ type: 'request'; id: string; via: ItemVia; redirect: boolean } & LoadExtra)
   /** `requested` is the ID the link named; `selected.id` is where the redirect map led. */
   | { type: 'loaded'; requested: string; selected: ItemSelected }
   | { type: 'failed'; id: string }
@@ -65,7 +87,15 @@ export type ItemAction =
   /** The reader picked the selected item again while another loaded: keep it, drop the load. */
   | { type: 'keep'; via: ItemVia };
 
-export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0 };
+export const EMPTY_ITEM: ItemState = { selected: null, pending: null, failed: null, unresolved: null, announce: null, focusRequest: 0, back: null, focusRow: null };
+
+/** The load of a request, with only the extras it carries. */
+function loadOf(a: { id: string; via: ItemVia; redirect: boolean } & LoadExtra): ItemLoad {
+  const load: ItemLoad = { id: a.id, via: a.via, redirect: a.redirect };
+  if (a.back) load.back = a.back;
+  if (a.focusRow !== undefined) load.focusRow = a.focusRow;
+  return load;
+}
 
 /** The title of an event, or the names of a place, as the detail carries them. */
 export function itemLabel(detail: DetailShard): LangMap | null {
@@ -79,7 +109,7 @@ const isEmpty = (s: ItemState) => !s.selected && !s.pending && !s.failed && s.un
 export function reduceItem(state: ItemState, action: ItemAction): ItemState {
   switch (action.type) {
     case 'request':
-      return { ...state, pending: { id: action.id, via: action.via, redirect: action.redirect }, failed: null, unresolved: null };
+      return { ...state, pending: loadOf(action), failed: null, unresolved: null };
     case 'loaded': {
       // Only the answer for the ID being loaded: a later selection replaced it otherwise.
       const p = state.pending;
@@ -92,24 +122,26 @@ export function reduceItem(state: ItemState, action: ItemAction): ItemState {
         unresolved: null,
         announce: { kind: 'selected', title: itemLabel(action.selected.detail) },
         focusRequest: focus ? state.focusRequest + 1 : state.focusRequest,
+        back: p.back ?? null,
+        focusRow: p.focusRow ?? null,
       };
     }
     case 'failed': {
       const p = state.pending;
       if (!p || p.id !== action.id) return state;
-      return { ...state, selected: null, pending: null, failed: p };
+      return { ...state, selected: null, pending: null, failed: p, back: null, focusRow: null };
     }
     case 'unknown': {
       const p = state.pending;
       if (!p || p.id !== action.id) return state;
-      return { ...state, selected: null, pending: null, unresolved: p.id, announce: { kind: 'unresolved', id: p.id } };
+      return { ...state, selected: null, pending: null, unresolved: p.id, announce: { kind: 'unresolved', id: p.id }, back: null, focusRow: null };
     }
     case 'clear':
       if (isEmpty(state)) return state;
-      return { ...state, selected: null, pending: null, failed: null, unresolved: null, announce: state.selected ? { kind: 'cleared' } : state.announce };
+      return { ...state, selected: null, pending: null, failed: null, unresolved: null, announce: state.selected ? { kind: 'cleared' } : state.announce, back: null, focusRow: null };
     case 'replace':
       if (isEmpty(state)) return state;
-      return { ...state, selected: null, pending: null, failed: null, unresolved: null };
+      return { ...state, selected: null, pending: null, failed: null, unresolved: null, back: null, focusRow: null };
     case 'keep': {
       if (!state.selected || !state.pending) return state;
       const focus = action.via === 'keyboard' || action.via === 'panel';
@@ -133,9 +165,9 @@ export function linkPlan(state: ItemState, id: string): 'none' | 'keep' | 'run' 
  * `link(id)` on a runner: loads `id`, or keeps the selected item and drops the load in flight (`keep`
  * cancels the runner, so no late answer, an entity hand-over included, lands over it). Returns the plan.
  */
-export function applyLink(runner: ItemRunner, dispatch: (action: ItemAction) => void, state: ItemState, id: string, via: ItemVia): 'none' | 'keep' | 'run' {
+export function applyLink(runner: ItemRunner, dispatch: (action: ItemAction) => void, state: ItemState, id: string, via: ItemVia, extra: LoadExtra = {}): 'none' | 'keep' | 'run' {
   const plan = linkPlan(state, id);
-  if (plan === 'run') runner.run(id, via, false);
+  if (plan === 'run') runner.run(id, via, false, via === 'link', extra);
   else if (plan === 'keep') {
     runner.cancel();
     dispatch({ type: 'keep', via });
@@ -145,8 +177,12 @@ export function applyLink(runner: ItemRunner, dispatch: (action: ItemAction) => 
 
 export interface ItemStore {
   state: ItemState;
-  /** Selects the event or place `id`: loads its detail, then shows it. */
-  link(id: string, via: ItemVia): void;
+  /** Selects the event or place `id`: loads its detail, then shows it. `extra.back` gives the event a Back (#58). */
+  link(id: string, via: ItemVia, extra?: LoadExtra): void;
+  /** Back from an event a place's history opened: the place again, focus on that row (#58). */
+  back(): void;
+  /** The timeline date now, as a decimal year: a place's history loads the chunks nearest it first (#58). */
+  date(): number;
   /** Loads the failed ID again, past the HTTP cache. */
   retry(): void;
   clear(): void;
@@ -169,6 +205,8 @@ export interface ItemCallbacks {
   onEntity: (id: string) => void;
   /** A new event or place is requested: the shell clears the polity in the same batch. */
   onRequest: () => void;
+  /** The timeline date now. */
+  date?: () => number;
 }
 
 /** What `restoreItem` in `data/restore.ts` answers, kept here as a type so the store does not import it. */
@@ -179,9 +217,9 @@ const restoreLazily: Restore = (id, options) => import('../../data/restore').the
 export interface ItemRunner {
   /**
    * Requests `id` and dispatches its answer, unless a later `run` or `cancel` came first. `redirect`
-   * (by default, a link's load) follows the redirect map.
+   * (by default, a link's load) follows the redirect map. `extra` rides on the load (#58).
    */
-  run(id: string, via: ItemVia, reload: boolean, redirect?: boolean): void;
+  run(id: string, via: ItemVia, reload: boolean, redirect?: boolean, extra?: LoadExtra): void;
   /** Drops the answer of the load on its way: a clear or a replace. */
   cancel(): void;
 }
@@ -193,9 +231,9 @@ export interface ItemRunner {
 export function createItemRunner(dispatch: (action: ItemAction) => void, callbacks: () => ItemCallbacks, restore: Restore = restoreLazily): ItemRunner {
   let seq = 0;
   return {
-    run(id, via, reload, redirect = via === 'link') {
+    run(id, via, reload, redirect = via === 'link', extra = {}) {
       const n = ++seq;
-      dispatch({ type: 'request', id, via, redirect });
+      dispatch({ type: 'request', id, via, redirect, ...extra });
       callbacks().onRequest();
       restore(id, { reload, redirect }).then(
         (found) => {
@@ -231,7 +269,13 @@ export function createItemRunner(dispatch: (action: ItemAction) => void, callbac
  */
 export function retryFailed(runner: ItemRunner, state: ItemState): void {
   const f = state.failed;
-  if (f) runner.run(f.id, 'panel', true, f.redirect);
+  if (f) runner.run(f.id, 'panel', true, f.redirect, { back: f.back, focusRow: f.focusRow });
+}
+
+/** Back on the selected event: its place as a panel selection, the row that opened the event taking focus. */
+export function goBack(runner: ItemRunner, state: ItemState): void {
+  const b = state.back;
+  if (b && state.selected) runner.run(b.place, 'panel', false, false, { focusRow: b.row });
 }
 
 /**
@@ -254,9 +298,11 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
   }, [linked, runner]);
 
   const link = useCallback(
-    (id: string, via: ItemVia) => void applyLink(runner(), dispatch, latest.current.state, id, via),
+    (id: string, via: ItemVia, extra?: LoadExtra) => void applyLink(runner(), dispatch, latest.current.state, id, via, extra),
     [runner],
   );
+  const back = useCallback(() => goBack(runner(), latest.current.state), [runner]);
+  const date = useCallback(() => latest.current.callbacks.date?.() ?? Number.NaN, []);
   // Retry is a panel button: its result takes focus, so focus never drops to the page when the button goes (#78).
   const retry = useCallback(() => retryFailed(runner(), latest.current.state), [runner]);
   const clear = useCallback(() => {
@@ -267,5 +313,5 @@ export function useItemState(callbacks: ItemCallbacks, initial: string | null = 
     runner().cancel();
     dispatch({ type: 'replace' });
   }, [runner]);
-  return useMemo(() => ({ state, link, retry, clear, replace }), [state, link, retry, clear, replace]);
+  return useMemo(() => ({ state, link, back, retry, clear, replace, date }), [state, link, back, retry, clear, replace, date]);
 }

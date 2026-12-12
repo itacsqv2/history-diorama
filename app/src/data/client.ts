@@ -10,7 +10,7 @@
 import { cacheLimitBytes } from '@diorama/engine';
 import type { Lang } from '@diorama/time';
 import { LOOKUP_TIMEOUT_MS, LookupTimeoutError, abortError, type LookupOptions } from './lookup';
-import type { EventQuery, FromWorker, LookupItem, LookupOut, Reply, ToWorker } from './protocol';
+import type { EventQuery, FromWorker, LookupAnswer, LookupItem, Reply, ToWorker } from './protocol';
 
 /** The part of `Worker` the client uses, so tests can pass a fake. */
 export interface WorkerLike {
@@ -35,7 +35,7 @@ export class EngineClient {
   private applied = 0;
   private failed = false;
   private lookupSeq = 0;
-  private readonly lookups = new Map<number, { resolve(events: LookupOut[]): void; reject(error: Error): void }>();
+  private readonly lookups = new Map<number, { resolve(answer: LookupAnswer): void; reject(error: Error): void }>();
 
   constructor(options: ClientOptions) {
     this.options = options;
@@ -73,12 +73,13 @@ export class EngineClient {
   }
 
   /**
-   * The titles and dates of related events (#57), picked in `lang`. Rejects when the worker failed, a
+   * The titles and dates of related events (#57), picked in `lang`, and with `options.window` one page of
+   * a place's history and the count of later items (#58). Rejects when the worker failed, a
    * chunk did not load, or the worker has not answered within `LOOKUP_TIMEOUT_MS`; rejects with an
    * `AbortError` when `signal` aborts. A lookup that settles any of these ways is dropped, so a late
    * answer finds nothing to settle.
    */
-  lookup(items: readonly LookupItem[], lang: Lang, options: LookupOptions = {}): Promise<LookupOut[]> {
+  lookup(items: readonly LookupItem[], lang: Lang, options: LookupOptions = {}): Promise<LookupAnswer> {
     const { signal } = options;
     if (this.failed) return Promise.reject(new Error('the event engine worker failed'));
     if (signal?.aborted) return Promise.reject(abortError());
@@ -100,16 +101,18 @@ export class EngineClient {
       };
       signal?.addEventListener('abort', onAbort, { once: true });
       this.lookups.set(seq, {
-        resolve: (events) => {
+        resolve: (answer) => {
           settle();
-          resolve(events);
+          resolve(answer);
         },
         reject: (error) => {
           settle();
           reject(error);
         },
       });
-      this.options.worker.postMessage({ type: 'lookup', seq, items, lang, reload: options.reload === true });
+      const message: ToWorker = { type: 'lookup', seq, items, lang, reload: options.reload === true };
+      if (options.window) message.window = options.window;
+      this.options.worker.postMessage(message);
     });
   }
 
@@ -135,7 +138,7 @@ export class EngineClient {
       const waiting = this.lookups.get(message.seq);
       if (!waiting) return;
       this.lookups.delete(message.seq);
-      if (message.type === 'lookup') waiting.resolve(message.events);
+      if (message.type === 'lookup') waiting.resolve({ events: message.events, more: message.more });
       else waiting.reject(new Error(`event lookup ${message.seq} failed: ${message.message}`));
       return;
     }

@@ -6,7 +6,7 @@ import { standin } from '../../data/standins';
 import type { Lang } from '../../state/lang';
 import { PolityContext, type PolityStore } from '../polity/store';
 import { catalogues, markup } from '../testing';
-import { EventDetails, NameItems, RelatedItems, SourceLine } from './EventDetails';
+import { EventDetails, WhereText, NameItems, RelatedItems, SourceLine } from './EventDetails';
 import { EMPTY_ITEM, ItemContext, type ItemState, type ItemStore } from './store';
 
 /**
@@ -22,7 +22,7 @@ const asDetail = (record: Rec, kind: 'event' | 'place' = 'event') =>
 
 const polity = { focusMap: { current: null }, state: {} } as unknown as PolityStore;
 function render(lang: Lang, state: Partial<ItemState>): string {
-  const store: ItemStore = { state: { ...EMPTY_ITEM, ...state }, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn() };
+  const store: ItemStore = { state: { ...EMPTY_ITEM, ...state }, link: vi.fn(), back: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
   return markup(
     lang,
     <PolityContext value={polity}>
@@ -90,12 +90,31 @@ describe('the event panel', () => {
     expect(html).not.toContain('>wd:Q244952#P571<');
   });
 
-  it('shows a place by its name only, until the place view (#58)', () => {
+  it('shows a place by its name as the h3, and its view from a lazy chunk of its own (#58)', () => {
     const place = { id: 'wd:Q244952', names: SMG.title };
     const html = render('en', selected(place, 'place'));
     expect(html).toContain(`>${catalogues.en['place.heading']}</h2>`);
-    expect(html).toContain('>Santa Maria delle Grazie</span>');
+    expect(html).toContain('<h3 class="event-title" tabindex="-1" data-testid="event-title"><span dir="auto" data-testid="event-title-text">Santa Maria delle Grazie</span></h3>');
     expect(html).not.toContain('event-when');
+    // The place chunk has not loaded in a first render: the panel waits for it in its own Suspense.
+    expect(html).toContain(`data-testid="place-loading">${catalogues.en['event.loading']}<`);
+    expect(html).not.toContain('data-testid="event-back"');
+  });
+
+  it('offers Back on an event a place history row opened, before the title; never on a place (#58)', () => {
+    const back = { place: 'wd:Q244952', row: 'wd:Q128910' };
+    const html = render('it', { ...selected(SMG), back });
+    expect(html).toMatch(new RegExp(`</h2><button type="button" class="polity-clear" data-testid="event-back">${catalogues.it['event.back']}</button><h3`));
+    expect(render('en', selected(SMG))).not.toContain('data-testid="event-back"');
+    expect(render('en', { ...selected({ id: 'wd:Q244952', names: SMG.title }, 'place'), back })).not.toContain('data-testid="event-back"');
+  });
+
+  it('makes "Where" a button that opens the place once it is named; the point until then (#58)', () => {
+    const onOpen = vi.fn();
+    const named = markup('it', <WhereText point="45° N, 9° E" named={{ id: 'wd:Q244952', names: SMG.title as Record<string, string> }} onOpen={onOpen} />);
+    expect(named).toBe('<button type="button" class="event-related-button" data-testid="event-place-button" data-id="wd:Q244952"><span data-testid="event-place"><span dir="auto" data-testid="event-place-text">chiesa di Santa Maria delle Grazie</span></span></button>');
+    expect(markup('en', <WhereText point="45° N, 9° E" named={undefined} onOpen={onOpen} />)).toBe('45° N, 9° E');
+    expect(markup('en', <WhereText point="45° N, 9° E" named={{ id: 'wd:Q244952', names: null }} onOpen={onOpen} />)).toContain('data-testid="event-place-missing"');
   });
 
   it('shows the loading text, the load failure with Retry, and the unknown-ID note with the ID as text', () => {
@@ -150,8 +169,8 @@ describe('names and related events (#57 PR 2)', () => {
   it('shows related events as buttons with the looked-up title, its fallback marker and date, or "untitled"', () => {
     const enOnly = recordIn('events/1100-1400.json', 'wd:Q4187393#P571') as Rec & { title: Record<string, string>; interval: { start: number; end?: number }; precisionYears: number };
     const events = [
-      { id: enOnly.id, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears },
-      { id: SMG.id, title: null, titleLang: null, fallback: false, interval: SMG.interval as { start: number }, precisionYears: SMG.precisionYears as number },
+      { id: enOnly.id, title: enOnly.title.en, titleLang: 'en', fallback: true, interval: enOnly.interval, precisionYears: enOnly.precisionYears, personIds: [] },
+      { id: SMG.id, title: null, titleLang: null, fallback: false, interval: SMG.interval as { start: number }, precisionYears: SMG.precisionYears as number, personIds: [] },
     ];
     const html = markup('it', <RelatedItems events={events} onSelect={vi.fn()} onRetry={vi.fn()} />);
     expect(html.match(/<button type="button" class="event-related-button"/g)).toHaveLength(2);

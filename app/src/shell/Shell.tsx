@@ -27,6 +27,7 @@ export function Shell() {
   // handle; the content tasks (M2, M3) open it when it has something to show, as selecting a polity does.
   const [panelOpen, setPanelOpen] = useState(false);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
+  const time = useTimeView();
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
   // batch: a polity selection clears the event or place, and a new event or place request the polity.
   // Neither announces "cleared", since the new selection is announced.
@@ -36,6 +37,8 @@ export function Shell() {
       // A one-part `sel` whose detail is a polity entity becomes a polity link (Q2).
       onEntity: (e) => polity.link({ e, agg: false }),
       onRequest: () => polity.replace(),
+      // A place's history loads the chunks nearest the timeline date first (#58).
+      date: () => time.view.t,
     },
     linkSel?.kind === 'item' ? linkSel.id : null,
   );
@@ -47,7 +50,6 @@ export function Shell() {
     linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null,
   );
   const [creditsOpen, setCreditsOpen] = useState(false);
-  const time = useTimeView();
   const [projection, setProjection] = useProjection();
   const politySelected = polity.state.selected;
   const itemSelected = item.state.selected;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, type Ref } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
 import { DOMAINS, REGIONS, type DetailRecordOf, type DetailShard, type SourceRef } from '@diorama/schema';
 import { creditEntries, type CreditEntry } from '../../credits/entries';
 import type { LookupOut } from '../../data/protocol';
@@ -18,7 +18,9 @@ import { useItemStore } from './store';
  * region, "When" at the source's precision with its note and original calendar, "Where" with the
  * place's name, the people and polities by name, the related events as buttons that select them, the
  * sources with links, and the verification mark. Every string from the data goes through `SourceText`, as React
- * text, never HTML (design 3.11, AC-25). A place shows its name only until the place view (#58).
+ * text, never HTML (design 3.11, AC-25). A place shows its name here and the place view below it, a lazy
+ * chunk of its own (#58). "Where" is a button to the event's place, and an event a place's history
+ * opened offers Back to that place (one level, Q7).
  *
  * The panel is a lazy chunk, loaded on the first event or place selection (design 3.9).
  */
@@ -110,14 +112,30 @@ function NameList({ ids, testId }: { ids: readonly string[]; testId: string }) {
   return <NameItems names={useNames(shown)} more={more} testId={testId} />;
 }
 
-/** The place's name when the event has a place; else, and while it loads, the point or the area. */
+/**
+ * The place's name, as a button that opens the place view, when the event has a place (#58); else, and
+ * while it loads, the point or the area.
+ */
 function Where({ record }: { record: EventRecord }) {
   const { lang, t } = useI18n();
+  const { link } = useItemStore();
   const g = record.geometry;
   const point = g.type === 'Point' ? formatPoint(g.coordinates as [number, number], lang, t) : t('event.where.area');
   const place = useNames(record.placeId === undefined ? [] : [record.placeId]);
-  const named = place?.[0];
-  if (named?.names) return <SourceText text={named.names} testId="event-place" />;
+  return <WhereText point={point} named={place?.[0]} onOpen={(id) => link(id, 'panel')} />;
+}
+
+/** "Where" from its parts: a button with the place's name, else the point and, for a missing name, a note. For tests. */
+export function WhereText({ point, named, onOpen }: { point: string; named: Named | undefined; onOpen: (id: string) => void }) {
+  const { t } = useI18n();
+  if (named?.names) {
+    const id = named.id;
+    return (
+      <button type="button" className="event-related-button" data-testid="event-place-button" data-id={id} onClick={() => onOpen(id)}>
+        <SourceText text={named.names} testId="event-place" />
+      </button>
+    );
+  }
   return (
     <>
       {point}
@@ -264,26 +282,39 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
   );
 }
 
+type PlaceView = ComponentType<{ detail: Extract<DetailShard, { kind: 'place' }>; focusRow: string | null; focusRequest: number; focusTitle: () => void }>;
+
+/** The place view's chunk (#58). */
+export const importPlaceView = (): Promise<{ PlaceDetails: PlaceView }> => import('../place/index');
+
 /**
- * Focus (design 3.6, #78): a keyboard or panel selection, Retry included, focuses the title. Escape
+ * Focus (design 3.6, #78): a keyboard or panel selection, Retry included, focuses the title. Back focuses
+ * the history row that opened the event instead (#58). Escape
  * inside the section, in any state, and the Clear button clear the selection and return focus to the
  * map. When the detail turns into the failure or unknown-ID note while focus was inside, focus moves to
  * the note.
  */
-export function EventDetails() {
+export function EventDetails({ loadPlace = importPlaceView }: { loadPlace?: typeof importPlaceView }) {
   const { t } = useI18n();
-  const { state, clear, retry } = useItemStore();
+  const { state, clear, retry, back } = useItemStore();
   const { focusMap } = usePolityStore();
-  const { selected, pending, failed, unresolved, focusRequest } = state;
+  const { selected, pending, failed, unresolved, focusRequest, focusRow } = state;
+  // A lazy of its own per mount: after a failed import the slot remounts this panel, so Retry imports afresh.
+  const [Place] = useState(() => lazy(() => loadPlace().then((m) => ({ default: m.PlaceDetails }))));
+  const rowFocus = selected?.kind === 'place' && focusRow !== null;
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const note = useRef<HTMLParagraphElement>(null);
   // Chrome fires no blur when a focused element is removed, so this stays true when the detail goes.
   const focusInside = useRef(false);
 
+  // Only a new request moves focus. Back to a place: its view focuses the history row instead.
+  const handledFocus = useRef(0);
   useEffect(() => {
-    if (focusRequest > 0) heading.current?.focus();
-  }, [focusRequest]);
+    if (focusRequest === handledFocus.current) return;
+    handledFocus.current = focusRequest;
+    if (!rowFocus) heading.current?.focus();
+  }, [focusRequest, rowFocus]);
   const focusTitle = useCallback(() => heading.current?.focus(), []);
 
   const noted = failed !== null || unresolved !== null;
@@ -321,6 +352,11 @@ export function EventDetails() {
       <h2 id={headingId}>{t(place ? 'place.heading' : 'event.heading')}</h2>
       {selected ? (
         <>
+          {record && state.back && (
+            <button type="button" className="polity-clear" data-testid="event-back" onClick={back}>
+              {t('event.back')}
+            </button>
+          )}
           <SourceText
             as="h3"
             className="event-title"
@@ -335,6 +371,11 @@ export function EventDetails() {
               <SourceText as="p" className="event-description" testId="event-description" text={record.description} />
               <EventFacts record={record} related={selected.detail.relatedEvents} focusTitle={focusTitle} />
             </>
+          )}
+          {selected.detail.kind === 'place' && (
+            <Suspense fallback={<p data-testid="place-loading">{t('event.loading')}</p>}>
+              <Place key={selected.id} detail={selected.detail} focusRow={focusRow} focusRequest={focusRequest} focusTitle={focusTitle} />
+            </Suspense>
           )}
           <button type="button" className="polity-clear" onClick={clearAndReturn} data-testid="event-clear">
             {t('event.clear')}

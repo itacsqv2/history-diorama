@@ -16,7 +16,7 @@
  * smaller, lighter language marker; English shows `n`, with the marker when `n` is not English (`n_lang`).
  *
  * A failed archive draws no squares, sets `__places.failed` and raises no page error; the crossing's
- * `error` listener logs it (`crossing.ts`). Selecting a place is #58 PR 2.
+ * `error` listener logs it (`crossing.ts`). A click, a tap or Enter on a square opens the place view (#58 PR 2, `items.ts`).
  */
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification, VectorSourceSpecification } from 'maplibre-gl';
