@@ -16,6 +16,7 @@ import {
   RelatedLists,
   relatedPlaces,
   relatedRequest,
+  rowHolds,
   Status,
   withinYears,
   type RelatedDeps,
@@ -72,6 +73,17 @@ describe('related lists (#58 PR 3): nothing loads before a disclosure opens', ()
   it('asks for nothing until a list is opened', () => {
     expect(relatedRequest(false, MILAN.id, MILAN_ROW, 'en', 0)).toBeNull();
     expect(relatedRequest(true, MILAN.id, MILAN_ROW, 'en', 0)).toEqual({ e: MILAN.id, start: 1497, last: 1501, lang: 'en', attempt: 0 });
+  });
+
+  it('holds the lookup while the date lies outside the row: Back after the date moved never looks up the stale row', () => {
+    expect(relatedRequest(true, MILAN.id, MILAN_ROW, 'en', 0, 1500.5)).not.toBeNull();
+    expect(relatedRequest(true, MILAN.id, MILAN_ROW, 'en', 0, 1497)).not.toBeNull();
+    expect(relatedRequest(true, MILAN.id, MILAN_ROW, 'en', 0, 1501.99)).not.toBeNull();
+    expect(relatedRequest(true, MILAN.id, MILAN_ROW, 'en', 0, 1502)).toBeNull();
+    expect(relatedRequest(true, MILAN.id, MILAN_ROW, 'en', 0, 1496.5)).toBeNull();
+    expect(rowHolds({ start: -509, last: -28 }, -27.5)).toBe(true); // floor(-27.5) is -28
+    expect(rowHolds({ start: -509, last: -28 }, -27)).toBe(false);
+    expect(rowHolds(MILAN_ROW, Number.NaN)).toBe(true);
   });
 
   it('renders two closed disclosures with aria-expanded and aria-controls, and calls no loader', () => {

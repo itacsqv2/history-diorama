@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createPropertyExpression, latest } from '@maplibre/maplibre-gl-style-spec';
 import {
   astronomical,
+  backLeftRow,
   borderKind,
   detailFrom,
   emphasise,
@@ -808,5 +809,32 @@ describe('no frame shows other aggregates when the era swaps with an aggregate s
     expect(flashes(m, 'polity-agg@1800')).toBe(false);
     expect(JSON.stringify(m.layers.get('polity-agg@1800')!.paint['line-opacity'])).toContain('wd:Q12548');
     expect(m.layers.get('polity-agg@1500')!.paint['line-opacity']).toBe(0);
+  });
+});
+
+describe('Back to a polity (#58 PR 3): the map follows only a Back selection whose row the date has left', () => {
+  const wallachia = {
+    e: 'wd:Q389004',
+    agg: false,
+    rowId: 'geo:142d9636d3a42bf5',
+    name: { n: 'Principality of Wallachia', nIt: 'Principato di Valacchia' },
+    detail: { id: 'geo:142d9636d3a42bf5', e: 'wd:Q389004', agg: false, name: { n: 'Principality of Wallachia' }, years: { start: 1422, last: 1528 }, status: 'approximate', ds: 'cliopatria', v: 'v0.2.2' },
+  };
+  const reopen = { list: 'events' as const, row: null };
+
+  it('follows a Back selection once the date has left its row', () => {
+    expect(backLeftRow(wallachia, reopen, 1530)).toBe(true);
+    expect(backLeftRow(wallachia, reopen, 1380)).toBe(true);
+  });
+
+  it('leaves a Back selection alone while its row holds the date', () => {
+    expect(backLeftRow(wallachia, reopen, 1500)).toBe(false);
+    expect(backLeftRow(wallachia, reopen, 1528.9)).toBe(false);
+  });
+
+  it('never acts on a plain selection (no reopen), a selection without a detail, or none', () => {
+    expect(backLeftRow(wallachia, null, 1530)).toBe(false);
+    expect(backLeftRow({ ...wallachia, detail: null }, reopen, 1530)).toBe(false);
+    expect(backLeftRow(null, reopen, 1530)).toBe(false);
   });
 });

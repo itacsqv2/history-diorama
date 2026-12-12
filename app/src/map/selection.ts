@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/I18n';
 import type { ExpressionSpecification, FilterSpecification, LngLat, Map as MapLibreMap, PointLike } from 'maplibre-gl';
 import { isId, resolveId } from '@diorama/schema';
 import type { ArchiveYear } from './usePolities';
-import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Via } from '../panels/polity/store';
+import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Reopen, type Selected, type Via } from '../panels/polity/store';
 import { useItemStore, type ItemState, type ItemVia } from '../panels/event/store';
 import { loadRedirects, type RedirectMap } from '../data/redirects';
 import { providePolityProbe, withdrawPolityProbe, type PolityHere, type PolityProbe } from '../data/polityAt';
@@ -60,6 +60,17 @@ export function parseRowKey(rk: unknown): { from: number; to: number } | null {
   // Cliopatria has no year 0 as a start (design 3.6): such a key is not one of its rows.
   if (f === 0 || t < f) return null;
   return { from: f, to: t };
+}
+
+/**
+ * True when Back to a polity (#58 PR 3), which sets `reopen`, selected a saved row that the date `t` has
+ * left: the map must then follow the selection to the row at the drawn year. Any other selection, or a
+ * row whose years still hold `t`, is left alone.
+ */
+export function backLeftRow(selected: Selected | null, reopen: Reopen | null, t: number): boolean {
+  if (!reopen || !selected?.detail) return false;
+  const year = Math.floor(t);
+  return year < selected.detail.years.start || year > selected.detail.years.last;
 }
 
 /**
@@ -903,15 +914,13 @@ export function usePolitySelection(map: MapLibreMap | null, t: number, target: A
     };
   }, [map]);
 
-  // A selection made with a row the date has since left: Back to a polity (#58 PR 3) selects the row
-  // saved when its related list opened an item. The map then follows it to the row at the drawn year,
-  // or clears it with the "no recorded shape" note, as it does when the date moves.
+  // Back to a polity (#58 PR 3) selects the row saved when its related list opened an item. If the date
+  // has left that row, the map follows it to the row at the drawn year, or clears it with the "no
+  // recorded shape" note, as it does when the date moves. Only a Back selection, which carries `reopen`:
+  // every other selection is the row the map drew, and keeps its behaviour.
   useEffect(() => {
-    const s = latest.current.store.state.selected;
-    if (!map || !s?.detail) return;
-    const year = Math.floor(latest.current.t);
-    if (year >= s.detail.years.start && year <= s.detail.years.last) return;
-    followNow.current?.();
+    const { store: s, t: now } = latest.current;
+    if (map && backLeftRow(s.state.selected, s.state.reopen, now)) followNow.current?.();
   }, [map, keyE, keyAgg, selRow]);
 
   // A click, tap or Enter selected a polity: keep it in view once the panel has opened (#65). After

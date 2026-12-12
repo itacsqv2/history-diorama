@@ -98,7 +98,9 @@ type Action =
   | { type: 'replace' }
   | { type: 'gone'; year: number }
   | { type: 'drop'; gone: { name: PolityName; year: number } | null }
-  | { type: 'link'; pending: PendingSelection };
+  | { type: 'link'; pending: PendingSelection }
+  /** The related lists opened the list Back named: a later mount of them opens nothing again (#58 PR 3). */
+  | { type: 'reopened' };
 
 export const EMPTY: PolityState = { selected: null, gone: null, pending: null, unresolved: null, announce: null, focusRequest: 0, reopen: null };
 
@@ -145,6 +147,8 @@ export function reduce(state: PolityState, action: Action): PolityState {
       if (p && p.e === pending.e && p.agg === pending.agg) return state;
       return { ...state, selected: null, gone: null, unresolved: null, pending };
     }
+    case 'reopened':
+      return state.reopen === null ? state : { ...state, reopen: null };
     case 'drop': {
       const p = state.pending;
       if (!p) return state;
@@ -172,6 +176,8 @@ export interface PolityStore {
   drop(gone: { name: PolityName; year: number } | null): void;
   /** A hand-edited or pasted hash names a polity: look it up as a link's selection. */
   link(pending: PendingSelection): void;
+  /** The related lists used `reopen` (#58 PR 3): clear it, so a remount does not open the list again. */
+  reopened(): void;
   /** Focuses the map canvas; the map sets it once it exists. */
   focusMap: RefObject<(() => void) | null>;
   /** The panel, a bottom sheet on phones; the shell sets it. The map keeps a selection clear of it. */
@@ -214,5 +220,6 @@ export function usePolityState(onSelect: () => void, pending: PendingSelection |
     opened.current();
   }, []);
   const link = useCallback((pending: PendingSelection) => dispatch({ type: 'link', pending }), []);
-  return useMemo(() => ({ state, select, update, clear, replace, gone, drop, link, focusMap, panel }), [state, select, update, clear, replace, gone, drop, link]);
+  const reopened = useCallback(() => dispatch({ type: 'reopened' }), []);
+  return useMemo(() => ({ state, select, update, clear, replace, gone, drop, link, reopened, focusMap, panel }), [state, select, update, clear, replace, gone, drop, link, reopened]);
 }

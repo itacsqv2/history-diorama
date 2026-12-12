@@ -18,6 +18,16 @@ describe('Back to a polity (#58 PR 3, Q7)', () => {
     expect(reduce(back, { type: 'replace' }).reopen).toBeNull();
     expect(EMPTY.reopen).toBeNull();
   });
+
+  it('is used once: after the related lists open its list, `reopened` clears it and keeps the rest', () => {
+    const back = reduce(EMPTY, { type: 'select', selected: milan, via: 'keyboard', reopen: { list: 'events', row: 'wd:Q1355145' } });
+    const used = reduce(back, { type: 'reopened' });
+    expect(used.reopen).toBeNull();
+    expect(used.selected).toBe(back.selected);
+    expect(used.announce).toBe(back.announce);
+    expect(used.focusRequest).toBe(back.focusRequest);
+    expect(reduce(used, { type: 'reopened' })).toBe(used); // nothing to clear: the same state
+  });
 });
 
 describe('polity selection state', () => {
