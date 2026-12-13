@@ -173,9 +173,10 @@ export function run(input: { dataDir: string; views: ProbeView[] }): ProbeOutput
  * Text that looks like a record ID, replaced in the one error line (#118: errors carry counts, never IDs): any
  * `prefix:value` token with the value characters `ID_PATTERN` in `packages/schema` allows (and `#` for a `#P`
  * suffix), and a bare QID. The first group keeps
- * what only looks like one: `http(s):` and `file:` URLs and file positions such as `engine.ts:12:5`.
+ * what only looks like one: `file:` URLs and source file positions such as `engine.ts:12:5`. An `http(s)` URL can
+ * only come from the data, so it is redacted like the rest.
  */
-const ID_TEXT = /(https?:\/\/[^\s,;]+|file:[^\s,;]+|\.\w+:\d+(?::\d+)?)|\b[a-z][a-z0-9-]*:[A-Za-z0-9._~#%-]+|\bQ[1-9]\d*/g;
+const ID_TEXT = /(file:[^\s,;]+|\.(?:[cm]?[jt]sx?|json|py):\d+(?::\d+)?)|\b[a-z][a-z0-9-]*:[A-Za-z0-9._~#%-]+|\bQ[1-9]\d*/g;
 
 export function redact(message: string): string {
   return message.replace(ID_TEXT, (_match: string, keep: string | undefined) => keep ?? '<id>');

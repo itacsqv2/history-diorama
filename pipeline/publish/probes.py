@@ -89,9 +89,9 @@ class ProbeError(Exception):
 
 # Text shaped like a record ID: any `prefix:value` token, with the value characters `ID_PATTERN` in `packages/schema`
 # allows (and `#` for a `#P` suffix), and a bare
-# QID. The first group keeps what only looks like one: `http(s):` and `file:` URLs and file positions such as
-# `engine.ts:12:5`. Node replaces IDs in its error line already; this is the second guard (#118).
-ID_TEXT = re.compile(r"(https?:\/\/[^\s,;]+|file:[^\s,;]+|\.\w+:\d+(?::\d+)?)|\b[a-z][a-z0-9-]*:[A-Za-z0-9._~#%-]+|\bQ[1-9]\d*")
+# QID. The first group keeps what only looks like one: `file:` URLs and source file positions such as
+# `engine.ts:12:5`. An `http(s)` URL can only come from the data, so it is redacted like the rest. Node replaces IDs in its error line already; this is the second guard (#118).
+ID_TEXT = re.compile(r"(file:[^\s,;]+|\.(?:[cm]?[jt]sx?|json|py):\d+(?::\d+)?)|\b[a-z][a-z0-9-]*:[A-Za-z0-9._~#%-]+|\bQ[1-9]\d*")
 
 
 def redact(text: str) -> str:

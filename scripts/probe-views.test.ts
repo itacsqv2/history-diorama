@@ -83,11 +83,16 @@ describe('probe-views measure (#153)', () => {
   });
 
   it('replaces ID-shaped text in its error line', () => {
+    const noId = /wd:|noaa-eq:|cliopatria:|test:|Q[0-9]/;
     expect(redact('events/x.json: wd:Q1#P571 has no title; test:eu0, Q42')).toBe('events/x.json: <id> has no title; <id>, <id>');
+    expect(redact('see https://www.wikidata.org/wiki/Q5, x.test:1, geo:0123456789abcdef')).not.toMatch(noId);
     expect(redact('geo:0123456789abcdef and noaa-eq:12;cliopatria:x')).toBe('<id> and <id>;<id>');
     expect(redact('probe-views: Error: ENOENT, open C:\\data\\events\\index.json')).toBe('probe-views: Error: ENOENT, open C:\\data\\events\\index.json');
-    // URLs and file positions only look like IDs, and stay.
-    expect(redact('at run (file:///C:/repo/scripts/probe-views.ts:120:5) see https://example.org/x and engine.ts:12:5, wd:Q1'))
-      .toBe('at run (file:///C:/repo/scripts/probe-views.ts:120:5) see https://example.org/x and engine.ts:12:5, <id>');
+    // `file:` URLs and source file positions only look like IDs, and stay.
+    expect(redact('at run (file:///C:/repo/scripts/probe-views.ts:120:5) and engine.ts:12:5, regions.json:3, wd:Q1'))
+      .toBe('at run (file:///C:/repo/scripts/probe-views.ts:120:5) and engine.ts:12:5, regions.json:3, <id>');
+    // An http(s) URL can only come from the data, and a non-source extension is no file position.
+    expect(redact('see https://www.wikidata.org/wiki/Q5 now')).toBe('see https://www.wikidata.org/wiki/<id> now');
+    expect(redact('x.test:1 and x.geo:0123456789')).toBe('x.<id> and x.<id>');
   });
 });

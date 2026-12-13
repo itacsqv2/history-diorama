@@ -387,14 +387,19 @@ def test_the_real_node_step_on_a_folder_without_events_fails_with_its_cause(tmp_
     ("geo:0123456789abcdef at geo:fedcba9876543210,", "<id> at <id>,"),
     ("probe-views: Error: ENOENT, open C:\\data\\events\\index.json", "probe-views: Error: ENOENT, open C:\\data\\events\\index.json"),
     ("probe step: Node exited 1: no message", "probe step: Node exited 1: no message"),
-    # URLs and file positions only look like IDs, and stay; an ID beside them goes.
+    # `file:` URLs and source file positions only look like IDs, and stay; an ID beside them goes.
     ("at run (file:///C:/repo/scripts/probe-views.ts:120:5) wd:Q1",
      "at run (file:///C:/repo/scripts/probe-views.ts:120:5) <id>"),
-    ("see https://example.org/a:b and http://localhost:4173/x, test:9", "see https://example.org/a:b and http://localhost:4173/x, <id>"),
-    ("engine.ts:12:5 and chunks.ts:40 and Q42", "engine.ts:12:5 and chunks.ts:40 and <id>"),
+    ("engine.ts:12:5, chunks.ts:40, regions.json:3, build.py:12, hooks.mjs:1:2 and Q42",
+     "engine.ts:12:5, chunks.ts:40, regions.json:3, build.py:12, hooks.mjs:1:2 and <id>"),
+    # An http(s) URL can only come from the data: its QID goes.
+    ("see https://www.wikidata.org/wiki/Q5 now", "see https://www.wikidata.org/wiki/<id> now"),
+    # Not a source extension: the ID after the dot goes.
+    ("x.test:1 and x.geo:0123456789", "x.<id> and x.<id>"),
 ])
 def test_redaction_replaces_every_id_shaped_token(text, redacted):
     assert probes.redact(text) == redacted
+    assert_no_id(probes.redact(text))
 
 
 def test_the_node_redaction_is_the_same_pattern():
