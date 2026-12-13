@@ -144,8 +144,8 @@ for (const lang of ['en', 'it'] as const) {
     const id = await first.getAttribute('data-id');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('event-title')).toBeFocused({ timeout: 30_000 });
-    // The URL writer adds `sel` up to 150 ms later, and after the reveal's ease on a phone.
-    await expect.poll(() => page.evaluate(() => decodeURIComponent(window.location.hash)), { timeout: 10_000 }).toContain(`sel=${id}`);
+    // `sel` is queued when the detail has loaded (the commit that focuses the title) and written by the URL writer's timer, at most 150 ms later.
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(window.location.hash)), { timeout: 5_000 }).toContain(`sel=${id}`);
   });
 
   test(`with events turned off the lists say so and name no area (${lang})`, async ({ page }) => {
