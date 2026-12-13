@@ -163,4 +163,25 @@ describe('a link pasted into the open page (review minor 2)', () => {
     // The aggregate of the same entity is another polity.
     expect(reduce(shown, { type: 'link', pending: { e: milan.e, agg: true } }).pending).toEqual({ e: milan.e, agg: true });
   });
+
+  it('keeps a search pick\'s reveal on the pending selection, so the map reveals the row it selects (#155, D5)', () => {
+    const s = reduce(EMPTY, { type: 'link', pending: { e: milan.e, agg: false, reveal: { x: [9.19, 45.46] } } });
+    expect(s.pending).toEqual({ e: milan.e, agg: false, reveal: { x: [9.19, 45.46] } });
+    expect(s.focusRequest).toBe(0);
+    // The map then selects it as a keyboard selection, so the name takes focus (D9).
+    expect(reduce(s, { type: 'select', selected: milan, via: 'keyboard' }).focusRequest).toBe(1);
+  });
+
+  it('a search pick of the polity already pending adds its reveal; a plain link to it changes nothing (#155 review)', () => {
+    const waiting = { ...EMPTY, pending: { e: milan.e, agg: false } };
+    expect(reduce(waiting, { type: 'link', pending: { e: milan.e, agg: false, reveal: { x: [9.19, 45.46] } } }).pending).toEqual({ e: milan.e, agg: false, reveal: { x: [9.19, 45.46] } });
+    const revealing = { ...EMPTY, pending: { e: milan.e, agg: false, reveal: {} } };
+    expect(reduce(revealing, { type: 'link', pending: { e: milan.e, agg: false } })).toBe(revealing);
+  });
+
+  it('a search pick of the polity already selected is looked up again after a replace (#155 review)', () => {
+    const shown = reduce(EMPTY, { type: 'select', selected: milan, via: 'pointer' });
+    const again = reduce(reduce(shown, { type: 'replace' }), { type: 'link', pending: { e: milan.e, agg: false, reveal: {} } });
+    expect(again).toMatchObject({ selected: null, pending: { e: milan.e, agg: false, reveal: {} } });
+  });
 });

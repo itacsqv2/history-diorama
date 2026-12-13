@@ -614,6 +614,14 @@ Because sparse Wikidata coverage of non-Western items lowers their raw signals, 
 
 View state is one object `{t, span, center, zoom, projection, layers, selected, compare, lang}`. It is mirrored in the URL hash with `replaceState`, at most once per 150 ms. Search uses a prebuilt static index of names, split by the first letter of each word, `search/<bucket>.json` (3.5, #150). The app loads one bucket per first letter, when that letter is typed. Three limits of the index matter to the search UI (#155): a later single-letter word that is not a stopword adds no bucket, so "X" alone does not find "Malcolm X", nor "S" "J. S. Bach", nor "V" "Henry V" (their first words do); a query whose words are all stopwords keeps them and looks in the bucket of its first, so while the reader types "the de" on the way to "the Delhi Sultanate", the half-typed word "de" is still a stopword and the query looks in `t`, where only names starting with "the" are found; and a query that starts with a digit looks only in bucket `0`, where the names that start with a digit are (196 records on the `data-2026-12-11` build, such as "1556 Shaanxi earthquake"), so the date parser must not swallow a query like "1556 sh": the search still reads bucket `0`.
 
+**The search UI** (#155, `app/src/search/`). A combobox in the top bar; on a phone, a 44 px Search button that opens the field over the top bar, whose other items are inert meanwhile. Only the box is in the initial JS: the client, `@diorama/schema`'s folding and a dedicated module worker, `search.worker.ts`, load with `import()` on the first typed text. The page fetches the bucket of the query's first word (none on focus) and transfers its bytes to the worker, which checks the envelope, folds every name once and keeps the bucket in an LRU bounded at 2,000,000 B raw that never evicts the current query's bucket (3.9). A name matches when a run of its words equals the query's words, the last as a prefix; results rank by match class (the whole name, past its leading stopwords; a run at its start; a run at a later word), then the name's language (the reader's, `en`, `mul`, any other, `alt`), then the folded name's length, then `id`, and the popup shows the top 20. Each query carries a sequence number and an older answer is dropped; there is no debounce, and the result count is announced after 500 ms without typing. A query the date parser reads lists "Go to <date>" first, which sets only the date; the index's names follow it. Picking a result:
+- an event sets the date to its start, and widens the window to twice its precision when the precision is more than half the window;
+- a person sets the date to the death (the birth with no death);
+- a polity, being a span, keeps the date inside its life and otherwise goes to the nearest year inside (its first whole year, or the last year before its end);
+- a place keeps the date.
+
+The selection then goes through the item store as a panel row (focus on the title), or, for a polity, as a link that the map selects at the drawn year and reveals at that row's label point, focusing its name. The reveal (#154's `data/reveal.ts`) keeps the zoom and moves the map only to bring the point into view; a person with no point leaves the map. `sel` follows the selection as for any other. A failed bucket shows the load notice with Retry inside the popup, never the empty text; Retry fetches it past the HTTP cache. A worker that fails (an error, or a message the page cannot read) is ended, every bucket it held counts as failed, and Retry starts a new one; a search chunk that fails to import shows the same notice, and Retry imports it again. Results carry the query they answer: until the answer for the current text arrives the list is busy and Enter picks no older result. Loading and the result count are announced in a polite status after 500 ms without typing. A bucket already loaded keeps answering offline.
+
 **URL hash.** The hash is `key=value` segments joined by `&`, for example `#t=1500&s=200&c=10.25,45.25&z=5.6&p=flat&lang=it&sel=wd:Q153529,1500`. M1 has these keys:
 
 | Key | Value | Default when missing or invalid |
@@ -662,6 +670,7 @@ View state is one object `{t, span, center, zoom, projection, layers, selected, 
 - **Initial JS:** under 450 KB gzipped, with MapLibre in its own chunk. `npm run build` fails above it (`scripts/check-initial-js.mjs`, which counts the scripts and module preloads in the built `index.html`).
 - **Engine.** One query on a fixed seeded fixture of 50,000 events, all in view, takes under 8 ms in a Vitest benchmark. This includes the "meanwhile" scan.
 - **Place squares (#58).** No budget. `budget.spec.ts` records one scrub of 1400 to 1600 at Milan zoom 11 with the squares drawn, and never enforces it; the fixture regression guard stays at zoom 3.2, below any place tile, and `fixtures/baseline.json` has no entry for it.
+- **Search worker (#155).** Not a budget; measured in Node on a synthetic bucket shaped like `c` (1,256,111 B raw, 8,931 entries): parsing, checking and folding take 51 to 76 ms per bucket, which is why they run in the search worker, not on the main thread; one query on the folded bucket takes about 1 ms. A folded bucket takes about 7 times its raw size in the heap (about 8.9 MB for that bucket). The lead set the cache bound to 2,000,000 B raw, about 14 MB of heap (`SEARCH_CACHE_MAX_BYTES`, `app/src/search/cache.ts`). The current query's bucket is never evicted, so a single bucket larger than the bound is held over it; the largest on `data-2026-12-11`, `c`, is 1,136,817 B raw.
 - **Mobile.** The Pixel 7 profile renders in software, so its numbers are recorded in the PR but not enforced. The spike measured a 358 ms p50 scrub step there (3.6). The real-phone check (section 5, question 7) gates M1.
 
 ### 3.10 Languages (PRD-I18N)
@@ -998,6 +1007,10 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.42
 
 - Static search index (#150, PRD-SRC-01, SRC-02): `search/<bucket>.json`, a `SearchEntry` envelope per first letter of each word, written after the selection from the published details, with its folding, bucket and check rules (3.5); the search reserve in the events cap, measured plus 15% (3.5); the client loads one bucket per first letter when it is typed (3.8); what the index holds (3.10). `schemaVersion` stays 1.
+
+### Revision 3.43
+
+- Search UI (#155, PRD-SRC-01, SRC-02): the combobox, the search worker and its cache, ranking, the date option, and what a pick does to the date, the window, the camera and `sel` (3.8). Number to be renumbered at merge.
 
 ### Revision 3.45
 
