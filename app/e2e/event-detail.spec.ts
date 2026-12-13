@@ -269,8 +269,8 @@ test('step 8: a link with a merged NOAA ID opens the Wikidata earthquake and rew
   await settle(page);
   expect(await sel(page)).toBe(MEIO);
   expect(requests).toContain('/data/redirects.json');
-  // The NOAA ID's own shard is never asked for: the map resolves it first.
-  if (shardKey(MERGED_NOAA) !== shardKey(MEIO)) expect(requests).not.toContain(`/data/details/${shardKey(MERGED_NOAA)}.json`);
+  // The NOAA ID's own shard (ef) is never asked for: the map resolves it first to Meiō's (d2).
+  expect(requests).not.toContain(`/data/details/${shardKey(MERGED_NOAA)}.json`);
   await shot(page, info, 'event-merged-noaa');
   expect(errors).toEqual([]);
 });

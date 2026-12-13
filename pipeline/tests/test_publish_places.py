@@ -308,7 +308,7 @@ def test_the_build_publishes_the_recorded_redirects_and_prints_the_total_against
     assert "against the 80,000,000 B cap; places.pmtiles 0 B of its 1,500,000 B reserve" in line
     assert f"redirects.json {(tmp_path / 'data' / redirects.PATH).stat().st_size} B with 5 redirects; " in line
     assert line.endswith(f"regions.json {(tmp_path / 'data' / 'regions.json').stat().st_size:,} B")
-    # Both targets are records of the build: the polity's entity and the event in the stage.
+    # Both Wikidata targets are records of the build: the polity's entity and the event in the stage.
     staged = {r["id"].partition("#")[0] for r in publish.read_records(tmp_path / "stage" / "events.json")}
     assert "wd:Q273348" in staged and "wd:Q12560" in set(stage.cliopatria(FIXTURES)[1])
 
