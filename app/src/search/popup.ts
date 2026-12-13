@@ -57,3 +57,28 @@ export function onSearchKey(s: PopupState, key: string, alt = false): KeyEffect 
       return { handled: false };
   }
 }
+
+/** What the search box knows when a key comes: the popup, its options by kind, and the state of the answer. */
+export interface BoxState {
+  open: boolean;
+  active: number;
+  /** The kind of each option the box lists, shown or not: a closed popup keeps them for Down to reopen. */
+  options: readonly ('date' | 'result')[];
+  text: boolean;
+  expanded: boolean;
+  /** True when the results answer the text now in the field. */
+  fresh: boolean;
+  /** True while the failed notice shows: Tab then goes on to Retry, and the popup stays open. */
+  failed: boolean;
+}
+
+/**
+ * The search box's key rule: `onSearchKey` over every option the box holds, so Down on a closed popup
+ * reopens it on the first option, plus two rules of the box. Enter never picks a result of an older query
+ * while the answer for the current text is on its way; with the failed notice shown, Tab goes on to Retry.
+ */
+export function onBoxKey(s: BoxState, key: string, alt = false): KeyEffect {
+  if (key === 'Tab' && s.failed) return { handled: false };
+  if (key === 'Enter' && !s.fresh && s.options[s.active] === 'result') return { handled: true };
+  return onSearchKey({ open: s.open, active: s.active, count: s.options.length, text: s.text, expanded: s.expanded }, key, alt);
+}
