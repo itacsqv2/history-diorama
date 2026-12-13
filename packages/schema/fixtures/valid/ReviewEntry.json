@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "kind": "ReviewEntry",
+  "records": [
+    {
+      "id": "test:event-point",
+      "date": "2026-12-14",
+      "basis": "https://example.org/review-basis",
+      "role": "owner",
+      "digest": "0123456789abcdef"
+    },
+    {
+      "id": "test:event-merged",
+      "date": "2024-02-29",
+      "basis": "https://example.org/review-basis",
+      "role": "subject-expert",
+      "digest": "0123456789abcdef"
+    }
+  ]
+}

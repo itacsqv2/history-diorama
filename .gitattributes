@@ -2,3 +2,6 @@
 fixtures/raw/** -text
 # The stand-in event chunks are compared byte for byte with a fresh run (pipeline/tests/test_standins.py).
 app/e2e/fixtures/events/*.json -text
+# The review files must be byte-for-byte their canonical form (pipeline/review.py, #152): no line-end rewrite.
+data/review/*.json -text
+fixtures/review/*.json -text

@@ -29,7 +29,8 @@
         "DetailShard",
         "Redirect",
         "RegionGrid",
-        "SearchEntry"
+        "SearchEntry",
+        "ReviewEntry"
       ]
     },
     "records": {
