@@ -107,6 +107,8 @@ Altri comandi utili:
 | `npm run data:refresh` | Scarica fonti aggiornate e prepara un nuovo snapshot (di default non lo pubblica) |
 | `npm run schema:emit` | Rigenera gli schemi JSON usati da Python |
 
+La build dei dati richiede Node oltre a Python: l'ultimo passo esegue il motore in Node su viste campione fisse per il rapporto di bilanciamento (#153). Senza Node la build fallisce e lascia l'output precedente.
+
 ## Qualità
 
 Non c'è una CI ospitata. Il gate è `npm run verify`, gira in locale e deve essere verde prima di unire una modifica. Esegue lint (i warning sono errori), controllo dei tipi, test unitari e di contratto (Vitest, pytest), test nel browser (Playwright su profili desktop, mobile e con GPU reale, inclusi controlli di accessibilità) e la build di produzione. Vedi [`TESTING.md`](TESTING.md).
