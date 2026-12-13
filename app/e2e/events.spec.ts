@@ -39,6 +39,14 @@ async function open(page: Page): Promise<string[]> {
   await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await page.waitForFunction(() => !!window.__engine, null, { timeout: 30_000 });
+  // #154's first-idle region grid load sends one query; wait for it, so a test's burst starts on a quiet engine.
+  const zoom = await page.evaluate(() => (window.__map as unknown as { getZoom(): number }).getZoom());
+  expect(zoom, 'the grid query carries a region only below zoom 3').toBeLessThan(3);
+  await page.waitForFunction(
+    () => !!(window.__engine as unknown as { reply: { query: { region?: string | null } } | null }).reply?.query.region,
+    null,
+    { timeout: 10_000 },
+  );
   return workers;
 }
 
