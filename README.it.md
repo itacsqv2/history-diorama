@@ -16,20 +16,26 @@ DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Il proprietario ve
 |---|---|---|
 | M0 Discovery | Specifica di prodotto, progetto, ricerca sui dati, verifica delle licenze, prototipo di fattibilità | Completata e approvata |
 | M1 Fondamenta e confini | Modello del tempo, schema dati, snapshot dei dati bloccati, timeline, confini storici su mappa, crediti, URL condivisibile, italiano e inglese | Completata |
-| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | In corso: eventi, luoghi e dettaglio degli stati funzionano; seguono la striscia di densità della timeline, un Riprova per gli eventi che non si caricano e l'attivazione dei livelli |
+| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | In corso: funzionano eventi, luoghi, dettaglio delle entità politiche, la striscia di densità della timeline, un Riprova per gli eventi che non si caricano e l'attivazione dei livelli |
 | M3 Nel frattempo, nel resto del mondo | Eventi contemporanei altrove, bilanciati per regioni e domini, confronto affiancato, ricerca | Pianificata |
 | M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze | Pianificata |
 | M5 Tempo profondo | Cosmologia, geologia, paleogeografia, evoluzione | Pianificata |
 | M6 Pubblicazione | Accessibilità, sicurezza, prestazioni, SEO, deployment | Pianificata |
 
-Cosa esiste oggi: la timeline sempre visibile; i confini storici su globo o mappa piana, che cambiano con la data scelta; una vista crediti con tutte le fonti e le licenze; un URL condivisibile che ripristina data e vista; inglese e italiano; il modello del tempo e lo schema dei dati condivisi; una build riproducibile e offline dei dati completi a partire da snapshot bloccati; una procedura per un'anteprima Vercel protetta. Gli eventi sono il lavoro di M2 e ci sono in parte: circa 12.000 eventi da Wikidata e dal database NOAA dei terremoti significativi (11.944 nell'ultimo snapshot dei dati) sono ordinati per rilevanza e disegnati sulla mappa, pochi a zoom mondiale e più man mano che ingrandisci, mai più di 14 in una vista. Quelli nascosti da questo limite sono contati in un alone intorno all'evento più vicino. Seleziona un evento per vedere descrizione, date, precisione e fonti, e un link che lo ripristina. Da zoom 11 la mappa mostra i luoghi (circa 7.400) come quadratini vuoti; selezionane uno per vederne la storia. Seleziona uno stato per vedere gli eventi e i luoghi collegati. La vista Nel frattempo, la ricerca, la striscia di densità della timeline e l'attivazione dei livelli non ci sono ancora. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
+Cosa esiste oggi: la timeline sempre visibile; i confini storici su globo o mappa piana, che cambiano con la data scelta; una vista crediti con tutte le fonti e le licenze; un URL condivisibile che ripristina data e vista; inglese e italiano; il modello del tempo e lo schema dei dati condivisi; una build riproducibile e offline dei dati completi a partire da snapshot bloccati; una procedura per un'anteprima Vercel protetta.
+
+Gli eventi sono il lavoro di M2: circa 17.700 eventi da Wikidata e dal database NOAA dei terremoti significativi sono ordinati per rilevanza e disegnati sulla mappa, pochi a zoom mondiale e più man mano che ingrandisci, mai più di 14 in una vista. Quelli nascosti da questo limite sono contati in un alone intorno all'evento più vicino. Seleziona un evento per vedere descrizione, date, precisione e fonti, e un link che lo ripristina. Una striscia sotto la timeline mostra quanti eventi cadono in ogni periodo; le tinte più scure indicano eventi più rilevanti. Quando alcuni dati degli eventi non si caricano, la pagina lo dice e offre Riprova. Da zoom 11 la mappa mostra i luoghi (più di 11.000) come quadratini vuoti; selezionane uno per vederne la storia. Quando più luoghi condividono lo stesso punto, la scheda del luogo dice quanti sono, e un altro clic o tocco sul punto, o "Luogo successivo qui", apre il successivo. Seleziona un'entità politica per vedere gli eventi e i luoghi collegati: prima gli eventi che i dati le collegano, poi quelli situati entro i suoi confini in quegli anni.
+
+Il menu Livelli attiva e disattiva confini, eventi, luoghi e il riferimento moderno, dove disponibile, e l'URL conserva la scelta. Il riferimento moderno disegna strade e acque di oggi sotto i confini da zoom 10, solo per l'area di Milano. Nessuna build lo distribuisce ancora. I test nel browser usano un archivio sintetico di strade inventate, e un estratto reale di OpenStreetMap aspetta che il proprietario confermi come rispettarne la licenza ODbL.
+
+La vista Nel frattempo e la ricerca non ci sono ancora. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
 
 ## L'idea
 
 Questa sezione descrive il prodotto finito. La sezione Stato qui sopra dice cosa esiste oggi.
 
 - **Prima la mappa.** La mappa occupa quasi tutto lo schermo. I pannelli sono discreti e secondari.
-- **Il tempo come dimensione.** Una timeline va da miliardi di anni fa a oggi. Confini, stati ed eventi seguono la data selezionata.
+- **Il tempo come dimensione.** Una timeline va da miliardi di anni fa a oggi. Confini, entità politiche ed eventi seguono la data selezionata.
 - **Doppio zoom semantico.** Lo zoom geografico va dal pianeta al continente, alla regione, alla città, al singolo luogo. Lo zoom temporale va da miliardi di anni agli anni, fino ai giorni dove le fonti lo permettono. Nessuno dei due modifica l'altro.
 - **Cosa succede qui, e nel frattempo nel mondo.** Per ogni data, due letture: gli eventi nell'area che stai guardando e ciò che accadeva nello stesso momento altrove, in politica, scienza, filosofia, religione, arte, economia, medicina, tecnologia, ambiente e storia sociale. L'equilibrio tra le regioni del mondo è una regola scritta e misurabile, non un caso.
 - **Storia onesta.** I confini ricostruiti non sono mai disegnati come certi. Le aree senza dati non sono mai disegnate come vuote. Ogni affermazione mostra la fonte, la precisione della data e il grado di certezza.
@@ -44,7 +50,7 @@ DIORAMA usa dataset reali e con licenza, e non inventa mai confini, coordinate, 
 
 | Fonte | Uso | Licenza |
 |---|---|---|
-| [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Stati storici e confini, dal 3400 a.C. al 2024 d.C. | CC BY 4.0 |
+| [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Entità politiche storiche e confini, dal 3400 a.C. al 2024 d.C. | CC BY 4.0 |
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Mappa di base moderna | Pubblico dominio |
 | [Wikidata](https://www.wikidata.org/) | Eventi, luoghi e nomi in molte lingue | CC0 |
 | NOAA NCEI Significant Earthquake Database | Terremoti come eventi | Pubblico dominio |

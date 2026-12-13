@@ -1,27 +1,104 @@
-import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { shardKey } from '@diorama/schema';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import { FALLBACK_MARKER, labelText } from '../src/map/style';
-import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, politiesAt, rendered, renderedKeys, rowsIn, setDate, shot, shownLayer, TILE_FIELDS, type Box } from './map-helpers';
+import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, renderedKeys, rowsIn, serveReference, setDate, shot, shownLayer, TILE_FIELDS, type Box } from './map-helpers';
 
 /**
- * PRODUCT.md primary journey, steps 1, 3 and 6, on the fixture build (issue #10). Each step runs in
- * English and Italian on desktop and mobile, with screenshots in test-results/shots/. In Italian, each
+ * PRODUCT.md primary journey with events, places and the modern reference (issues #10 and #64), in the
+ * step numbers of design section 4: 1 the world at 1500, 2 Europe, 3 Italy, 4 Milan at city zoom, 5 Santa
+ * Maria delle Grazie, 6 from 1450 to 1550 with the map fixed. Step 7, Meanwhile, is M3. Each step runs
+ * in English and Italian on desktop and mobile, with screenshots in test-results/shots/. In Italian, each
  * step also checks that no English catalogue text is on the page (AC-30, issue #15).
+ *
+ * The events and places are the build's own (`app/public/data/`), with no route, so the spec runs on the
+ * fixture build and on a full `npm run data` build alike. The steps read markers through
+ * `window.__events` and drawn features through `window.__map`, never React state (TESTING.md).
+ *
+ * Step 4's modern reference is the SYNTHETIC archive `fixtures/raw/osm/milan.pmtiles` (#61), routed in:
+ * invented streets, not OpenStreetMap data. No build publishes a real extract until the owner confirms the
+ * licence handling. The screenshots of steps 4 to 6 show it, so their names start `SYNTHETIC-fixture-not-OSM_`.
  */
 
 /**
- * The English catalogue text a page in Italian must not show: each English value that differs from
- * its Italian one, cut at its `{variables}`. Pieces shorter than 4 characters, or also found in an
- * Italian value (a name such as "Wikidata"), cannot tell the languages apart and are left out.
+ * The literal text of an ICU message: the text outside `{arguments}`, and the text of each branch of a
+ * `{n, plural, …}` or `{x, select, …}` argument, with `#` removed. "{count, plural, one {# more} other
+ * {# more}} here" gives "more" and "here".
+ */
+function icuFragments(message: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  let buf = '';
+  const flush = () => {
+    if (buf.trim()) out.push(buf.trim());
+    buf = '';
+  };
+  const text = (): void => {
+    while (i < message.length && message[i] !== '}') {
+      const ch = message[i];
+      if (ch === '{') {
+        flush();
+        i++;
+        argument();
+      } else if (ch === '#') {
+        flush();
+        i++;
+      } else {
+        buf += ch;
+        i++;
+      }
+    }
+  };
+  const upTo = (stops: string): void => {
+    while (i < message.length && !stops.includes(message[i])) i++;
+  };
+  const argument = (): void => {
+    upTo(',}');
+    if (message[i++] === '}') return; // {name}
+    upTo(',}');
+    if (message[i++] === '}') return; // {n, number}
+    for (;;) {
+      while (i < message.length && /\s/.test(message[i])) i++;
+      if (i >= message.length) return;
+      if (message[i] === '}') {
+        i++;
+        return;
+      }
+      upTo('{'); // the branch key: one, other, =0, a select value
+      i++;
+      text();
+      flush();
+      i++; // the branch's closing brace
+    }
+  };
+  text();
+  flush();
+  return out;
+}
+
+/** Whether `piece` is in `text` as whole words, ignoring case (Unicode letters and digits bound a word). */
+function hasWords(text: string, piece: string): boolean {
+  const escaped = piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+}
+
+/**
+ * The English catalogue text a page in Italian must not show: the literal fragments of each English
+ * value (`icuFragments`). A fragment with fewer than 3 letters, the same as a fragment of the key's
+ * Italian value, or found as words in any Italian value (a name such as "Wikidata") cannot tell the
+ * languages apart and is left out.
  */
 const ENGLISH_ONLY: string[] = (() => {
-  const itValues = Object.values(it as Record<string, string>);
-  const pieces = Object.entries(en as Record<string, string>)
-    .filter(([k, v]) => (it as Record<string, string>)[k] !== v)
-    .flatMap(([, v]) => v.split(/\{\w+\}/))
-    .map((piece) => piece.trim())
-    .filter((piece) => piece.length >= 4 && !itValues.some((v) => v.includes(piece)));
+  const itCatalogue = it as Record<string, string>;
+  const itValues = Object.values(itCatalogue);
+  const pieces = Object.entries(en as Record<string, string>).flatMap(([k, v]) => {
+    const itFragments = new Set(icuFragments(itCatalogue[k] ?? '').map((f) => f.toLowerCase()));
+    return icuFragments(v).filter(
+      (piece) => (piece.match(/\p{L}/gu) ?? []).length >= 3 && !itFragments.has(piece.toLowerCase()) && !itValues.some((iv) => hasWords(iv, piece)),
+    );
+  });
   return [...new Set(pieces)];
 })();
 
@@ -33,6 +110,7 @@ async function noEnglish(page: Page, lang: 'en' | 'it'): Promise<void> {
   // label) is data, not catalogue text, so it is taken out before the check. The marked elements are
   // hidden while the text is read, so their own text goes, not the first copy of the same words.
   // The exemption trusts the lang="en" markup: catalogue text wrongly marked so would pass unseen.
+  // `innerText` applies `text-transform`, so the match ignores case.
   const text = await page.evaluate(() => {
     const marked = Array.from(document.body.querySelectorAll<HTMLElement>('[lang="en"]'));
     const before = marked.map((el) => el.style.display);
@@ -44,19 +122,36 @@ async function noEnglish(page: Page, lang: 'en' | 'it'): Promise<void> {
     }
   });
   expect(ENGLISH_ONLY.length).toBeGreaterThan(50);
-  expect(ENGLISH_ONLY.filter((piece) => text.includes(piece))).toEqual([]);
+  expect(ENGLISH_ONLY.filter((piece) => hasWords(text, piece))).toEqual([]);
 }
 
 /** North Italy, well inside the Italy view at zoom 5.6 on both viewports. */
 const NORTH_ITALY: Box = { w: 8.0, s: 44.5, e: 12.5, n: 46.0 };
 const ITALY: { center: [number, number]; zoom: number } = { center: [10.25, 45.25], zoom: 5.6 };
 const EUROPE: { center: [number, number]; zoom: number } = { center: [14, 48], zoom: 3.2 };
+const EUROPE_BOX: Box = { w: -10, s: 35, e: 40, n: 62 };
+const ITALY_BOX: Box = { w: 6, s: 36, e: 19, n: 47.5 };
+const MILAN_BOX: Box = { w: 9.1, s: 45.42, e: 9.26, n: 45.52 };
+/** City zoom of step 4: the modern reference shows from zoom 10, place squares from zoom 11. */
+const CITY_ZOOM = 13;
 /**
  * Tolerance of the AC-4 comparison, in degrees. Tiles are clipped and simplified below zoom 7, and the
  * query box is the pixel box around the projected corners. So the rendered set must contain every row
  * that meets the box shrunk by this much, and nothing that misses the box grown by this much.
  */
 const EDGE = 0.15;
+
+// IDs of the build. Santa Maria delle Grazie, its construction (15th century) and The Last Supper (1490s)
+// are acceptance items of every cut, so the fixture build and the full build both hold them.
+const SMG = 'wd:Q244952';
+const BUILT = 'wd:Q244952#P571';
+const SUPPER = 'wd:Q128910';
+const SMG_TITLE = { en: 'Santa Maria delle Grazie', it: 'chiesa di Santa Maria delle Grazie' } as const;
+const SUPPER_TITLE = { en: 'The Last Supper', it: 'Ultima Cena' } as const;
+const CENTURY = { en: '15th century', it: 'XV secolo' } as const;
+const catalogues = { en, it } as const;
+/** The synthetic reference archive is in view: name the screenshot so nobody takes it for OpenStreetMap. */
+const SYNTHETIC = 'SYNTHETIC-fixture-not-OSM_';
 
 async function northItaly(page: Page, year: number) {
   const fills = await rendered(page, [FILL], 'rk', NORTH_ITALY);
@@ -65,12 +160,195 @@ async function northItaly(page: Page, year: number) {
   return { fills, inner, outer };
 }
 
+// --- Events, places and the reference, read through window.__events, __places, __reference and __map ---
+
+type Marker = { id: string; lon: number; lat: number; hidden: number; placeId: string | null };
+type Query = { t: number; span: number; zoom: number; bbox: [number, number, number, number]; cap: { lon: number; lat: number; radius: number } | null };
+type EventsState = {
+  seq: number;
+  sent: number;
+  query: Query | null;
+  focus: { start: number; end: number } | null;
+  markers: Marker[];
+  load: { index: string; ready: boolean; failed: boolean; chunks: { key: string; state: string }[] } | null;
+};
+type Built = { id: string; geometry: { type: string; coordinates: unknown }; interval: { start: number; end: number | null }; precisionYears: number; minZoom: number };
+type MapHandle = {
+  queryRenderedFeatures(g: unknown, o: { layers: string[] }): { properties: Record<string, unknown>; geometry: { coordinates: [number, number] } }[];
+  project(ll: [number, number]): { x: number; y: number };
+  getStyle(): { layers: { id: string }[] };
+};
+
+/**
+ * Waits until the newest event query has a settled, loaded reply for date `t` and zoom `zoom`, and until
+ * the map draws that reply's markers, and returns `window.__events`. Every marker is drawn as a dot (on
+ * the flat map, nothing else is); no view holds more than 14 (AC-5, #115). A view holds at least one
+ * marker unless `mayBeEmpty`: at city zoom a date may have none. On the globe at least `pixelShare` of the
+ * markers must stand where the page's controls leave the map visible, so the pixel proof cannot pass empty.
+ */
+async function eventsAt(page: Page, t: number, zoom: number, opts: { mayBeEmpty?: boolean; pixelShare?: number } = {}): Promise<EventsState> {
+  await page.waitForFunction(
+    ([y, z]) => {
+      const e = window.__events as unknown as EventsState | undefined;
+      if (!e || !e.load || !e.query || e.seq !== e.sent) return false;
+      return e.load.ready && !e.load.failed && e.query.t === y && Math.abs(e.query.zoom - z) < 1e-3;
+    },
+    [t, zoom] as const,
+    { timeout: 30_000 },
+  );
+  // The reply is drawn once the event source has no load in flight, so the dots may trail it. On the
+  // globe `queryRenderedFeatures` misses circles (events.spec.ts), so there the screenshot pixels are the
+  // proof; on the flat map, and on the globe once it has turned flat at city zoom, the rendered features are.
+  let state: EventsState | null = null;
+  let problem = '';
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await mapIdle(page);
+    state = await page.evaluate(() => JSON.parse(JSON.stringify(window.__events)) as EventsState);
+    const dots = await drawnIds(page, 'event-dot');
+    if (JSON.stringify(dots) === JSON.stringify(ids(state.markers))) {
+      problem = '';
+      break;
+    }
+    const { checked, undrawn } = await undrawnDots(page, state.markers);
+    if (state.query!.cap && undrawn.length === 0 && checked >= (opts.pixelShare ?? 0) * state.markers.length) {
+      problem = '';
+      break;
+    }
+    problem = `rendered dots ${JSON.stringify(dots)}; markers ${JSON.stringify(ids(state.markers))}; no dot pixel for ${JSON.stringify(undrawn)}; ${checked} points checked`;
+    await page.waitForTimeout(500);
+  }
+  if (!opts.mayBeEmpty) expect(state!.markers.length).toBeGreaterThan(0);
+  expect(state!.markers.length).toBeLessThanOrEqual(14);
+  expect(problem).toBe('');
+  return state!;
+}
+
+/**
+ * The markers with no dark dot pixel at their projected point in a screenshot (as in events.spec.ts). The
+ * dot is ink (#2b2621) with a 4.2 px radius, so a 3 × 3 CSS px square at its centre holds a pixel darker
+ * than any map tone. A point the page covers with its own controls (the timeline, a panel) is left out;
+ * `checked` counts the points looked at.
+ */
+async function undrawnDots(page: Page, markers: Marker[]): Promise<{ checked: number; undrawn: string[] }> {
+  const points = await page.evaluate((ms) => {
+    const map = window.__map as unknown as MapHandle & { getCanvas(): HTMLCanvasElement };
+    const canvas = map.getCanvas();
+    return ms
+      .map((m) => ({ id: m.id, ...map.project([m.lon, m.lat]) }))
+      .filter((p) => document.elementFromPoint(p.x + canvas.getBoundingClientRect().left, p.y + canvas.getBoundingClientRect().top) === canvas);
+  }, markers);
+  if (points.length === 0) return { checked: 0, undrawn: [] };
+  const png = (await page.screenshot()).toString('base64');
+  const viewport = page.viewportSize()!;
+  // Decoded in a blank page, so the app's own content security policy plays no part.
+  const blank = await page.context().newPage();
+  try {
+    const undrawn = await blank.evaluate(
+      async ([data, pts, width]) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${data}`;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        const scale = img.width / width;
+        const dark = (x: number, y: number) => {
+          const px = ctx.getImageData(Math.round((x - 1) * scale), Math.round((y - 1) * scale), Math.max(1, Math.round(3 * scale)), Math.max(1, Math.round(3 * scale))).data;
+          for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] < 3 * 70) return true;
+          return false;
+        };
+        return pts.filter((p) => !dark(p.x, p.y)).map((p) => p.id);
+      },
+      [png, points, viewport.width] as const,
+    );
+    return { checked: points.length, undrawn };
+  } finally {
+    await blank.close();
+  }
+}
+
+/** The distinct IDs drawn on a map layer, sorted. */
+function drawnIds(page: Page, layer: string): Promise<string[]> {
+  return page.evaluate((l) => [...new Set((window.__map as unknown as MapHandle).queryRenderedFeatures(undefined, { layers: [l] }).map((f) => String(f.properties.id)))].sort(), layer);
+}
+
+const ids = (markers: Marker[]) => [...new Set(markers.map((m) => m.id))].sort();
+const inBox = (b: Box) => (m: Marker) => m.lon >= b.w && m.lon <= b.e && m.lat >= b.s && m.lat <= b.n;
+const count = (markers: Marker[], b: Box) => markers.filter(inBox(b)).length;
+
+/** The great-circle distance between two points, in degrees of arc. */
+function arc(a: { lon: number; lat: number }, b: { lon: number; lat: number }): number {
+  const r = Math.PI / 180;
+  const cos = Math.sin(a.lat * r) * Math.sin(b.lat * r) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) / r;
+}
+
+/**
+ * The IDs of the events a reply discloses, as markers or in their halos, counted apart from the engine
+ * from the chunks it loaded: a point inside the bbox (and the globe's cap), meeting the focus window
+ * (half-open), dated to at most half the window, with `minZoom` at most the zoom.
+ */
+async function disclosedIds(page: Page, state: EventsState): Promise<string[]> {
+  const q = state.query!;
+  const focus = state.focus!;
+  const [w, s, e, n] = q.bbox;
+  expect(w < e).toBe(true);
+  const out = new Set<string>();
+  for (const chunk of state.load!.chunks) {
+    const res = await page.request.get(`/data/events/${chunk.key}.json`);
+    expect(res.status(), chunk.key).toBe(200);
+    for (const ev of ((await res.json()) as { records: Built[] }).records) {
+      if (ev.geometry.type !== 'Point') continue;
+      const [lon, lat] = ev.geometry.coordinates as [number, number];
+      const end = ev.interval.end ?? Infinity;
+      if (lon < w || lon > e || lat < s || lat > n) continue;
+      if (q.cap && arc(q.cap, { lon, lat }) > q.cap.radius) continue;
+      if (ev.interval.start < focus.end && focus.start < end && ev.precisionYears <= q.span / 2 && ev.minZoom <= q.zoom) out.add(ev.id);
+    }
+  }
+  return [...out].sort();
+}
+
+/** Where Santa Maria delle Grazie stands: its own detail record. */
+async function smgPoint(page: Page): Promise<[number, number]> {
+  const doc = (await (await page.request.get(`/data/details/${shardKey(SMG)}.json`)).json()) as { records: { id: string; record: { point: { coordinates: [number, number] } } }[] };
+  return doc.records.find((d) => d.id === SMG)!.record.point.coordinates;
+}
+
+/** Waits until the place layers are filtered to `year` and the map has drawn them. */
+async function placesAt(page: Page, year: number): Promise<void> {
+  await page.waitForFunction((y) => (window as unknown as { __places?: { year: number | null } }).__places?.year === y, year, { timeout: 30_000 });
+  await mapIdle(page);
+}
+
+/** Clicks, or taps on the phone, the church's square once the map draws it. A square wins over its own events' dots (#58 M1). */
+async function pickSmg(page: Page, info: TestInfo): Promise<void> {
+  await expect.poll(() => drawnIds(page, 'place-square'), { timeout: 30_000 }).toContain(SMG);
+  const { x, y } = await page.evaluate((p) => (window.__map as unknown as MapHandle).project(p), await smgPoint(page));
+  const box = (await page.getByTestId('map-canvas').boundingBox())!;
+  if (info.project.name === 'mobile') await page.touchscreen.tap(box.x + x, box.y + y);
+  else await page.mouse.click(box.x + x, box.y + y);
+}
+
+/** The reference layers on the map, and how many features they draw. */
+function referenceDrawn(page: Page): Promise<{ layers: number; features: number }> {
+  return page.evaluate(() => {
+    const map = window.__map as unknown as MapHandle;
+    const layers = map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith('ref-'));
+    return { layers: layers.length, features: layers.length ? map.queryRenderedFeatures(undefined, { layers }).length : 0 };
+  });
+}
+
 for (const lang of ['en', 'it'] as const) {
   test.describe(`journey (${lang})`, () => {
-    test(`step 1: the world at 1500 shows real polities on stippled land (AC-3, AC-9) (${lang})`, async ({ page }, info) => {
+    test(`steps 1 and 2: the world at 1500 shows real polities on stippled land and events; Europe shows more events (AC-1, AC-3, AC-5, AC-9) (${lang})`, async ({ page }, info) => {
+      const errors = pageErrors(page);
       await page.goto(`/#lang=${lang}`);
       await mapIdle(page);
       await politiesAt(page, 1500);
+      await expect(page.getByTestId('timeline-date')).toHaveText('1500');
       const names = await rendered(page, [FILL], 'n');
       expect(names.length, names.join(', ')).toBeGreaterThan(20);
       // Every drawn fill is a non-aggregate row valid in 1500.
@@ -82,17 +360,30 @@ for (const lang of ['en', 'it'] as const) {
       // The legend names the stipple, so unrecorded land never reads as empty land.
       const legend = page.getByTestId('map-legend');
       await expect(legend).toContainText(lang === 'en' ? 'No polity recorded in the sources' : 'Nessuna entità politica registrata nelle fonti');
+      // World events at 1500, each one drawn, at most 14 (AC-5, #115).
+      const zoom0 = (await camera(page)).zoom;
+      const world = await eventsAt(page, 1500, zoom0, { pixelShare: 0.5 });
       await noEnglish(page, lang);
       await shot(page, info, `journey-1-world-1500-${lang}`);
+      console.log(`[journey ${info.project.name} ${lang}] world 1500: ${world.markers.length} markers`);
 
+      // Step 2: Europe. More of its events show than the world view showed there; the date stays (AC-1).
       await jump(page, EUROPE.center, EUROPE.zoom);
+      await expect(page.getByTestId('timeline-date')).toHaveText('1500');
       expect((await rendered(page, [LABEL], 'n')).length).toBeGreaterThan(5);
-      await shot(page, info, `journey-1-europe-1500-${lang}`);
+      const europe = await eventsAt(page, 1500, EUROPE.zoom, { pixelShare: 0.5 });
+      expect(count(europe.markers, EUROPE_BOX)).toBeGreaterThan(count(world.markers, EUROPE_BOX));
+      await noEnglish(page, lang);
+      await shot(page, info, `journey-2-europe-1500-${lang}`);
+      console.log(`[journey ${info.project.name} ${lang}] Europe 1500: ${count(europe.markers, EUROPE_BOX)} markers in Europe, ${count(world.markers, EUROPE_BOX)} on the world view`);
+      expect(errors).toEqual([]);
     });
 
-    test(`step 3: Italy at zoom 5.6 shows the Duchy of Milan and the Republic of Venice (AC-3) (${lang})`, async ({ page }, info) => {
+    test(`step 3: Italy at zoom 5.6 shows the Duchy of Milan, the Republic of Venice and more events; the Duchy lists The Last Supper (AC-3, AC-5, #125) (${lang})`, async ({ page }, info) => {
       await page.goto(`/#lang=${lang}`);
       await mapIdle(page);
+      await jump(page, EUROPE.center, EUROPE.zoom);
+      const europe = await eventsAt(page, 1500, EUROPE.zoom, { pixelShare: 0.5 });
       await jump(page, ITALY.center, ITALY.zoom);
       await politiesAt(page, 1500);
       const names = await rendered(page, [FILL], 'n');
@@ -103,6 +394,10 @@ for (const lang of ['en', 'it'] as const) {
       );
       const field = await page.evaluate((id) => (window.__map as unknown as { getLayoutProperty(l: string, p: string): unknown }).getLayoutProperty(id, 'text-field'), await shownLayer(page, LABEL));
       expect(field).toEqual(labelText(lang));
+      // Local events: more markers in Italy than the Europe view had there, each one drawn.
+      const italy = await eventsAt(page, 1500, ITALY.zoom);
+      expect(count(italy.markers, ITALY_BOX)).toBeGreaterThan(count(europe.markers, ITALY_BOX));
+      console.log(`[journey ${info.project.name} ${lang}] Italy 1500: ${count(italy.markers, ITALY_BOX)} markers in Italy, ${count(europe.markers, ITALY_BOX)} on the Europe view`);
       await noEnglish(page, lang);
       await shot(page, info, `journey-3-italy-1500-${lang}`);
       // The panel, open, with the Duchy of Milan selected from the keyboard at the centre of the map the
@@ -123,10 +418,17 @@ for (const lang of ['en', 'it'] as const) {
       await expect(page.getByTestId('timeline-date')).toHaveText('1500');
       await noEnglish(page, lang);
       await shot(page, info, `journey-3-milan-panel-1500-${lang}`);
+      // The Duchy's related events include The Last Supper, an event inside its borders at 1500 (#125).
+      await page.getByTestId('polity-events-toggle').click();
+      const supperRow = page.locator(`[data-testid="polity-event-row"][data-id="${SUPPER}"]`);
+      await expect(supperRow).toContainText(SUPPER_TITLE[lang], { timeout: 30_000 });
+      await expect(page.getByTestId('polity-events-spatial')).toHaveText(catalogues[lang]['polity.related.spatial']);
+      await noEnglish(page, lang);
+      await shot(page, info, `journey-3-milan-related-1500-${lang}`);
     });
 
     test(`step 3b: a name without an Italian label is marked EN in Italian, never shown silently (design 3.10) (${lang})`, async ({ page }, info) => {
-      // The Kingdom of Hungary (wd:Q16056854) has no Italian label in the fixture build at 1500.
+      // The Kingdom of Hungary (wd:Q16056854) has no Italian label in the snapshot at 1500.
       await page.goto(`/#lang=${lang}`);
       await mapIdle(page);
       await jump(page, [19.5, 47], 5);
@@ -143,6 +445,106 @@ for (const lang of ['en', 'it'] as const) {
       expect(field).toEqual(labelText(lang));
       expect(JSON.stringify(field).includes(FALLBACK_MARKER)).toBe(lang === 'it');
       await shot(page, info, `journey-3b-hungary-1500-${lang}`);
+    });
+
+    test(`steps 4 to 6: Milan at zoom 13 with the reference, Santa Maria delle Grazie's place view, then 1450 to 1550 with the map fixed (AC-2, AC-5, AC-6, AC-18, AC-30) (${lang})`, async ({ page, context }, info) => {
+      test.skip(info.project.name === 'desktop-gpu', 'the journey is proven on desktop and mobile; desktop-gpu runs the budgets');
+      const errors = pageErrors(page);
+      const reference = await serveReference(context);
+      const c = catalogues[lang];
+      const point = await smgPoint(page);
+      // The world view's markers, to compare Milan's with (AC-5).
+      await page.goto(`/#lang=${lang}`);
+      await mapIdle(page);
+      const world = await eventsAt(page, 1500, (await camera(page)).zoom, { pixelShare: 0.5 });
+
+      // Step 4: Milan at city zoom, centred on the church.
+      await jump(page, point, CITY_ZOOM);
+      await politiesAt(page, 1500);
+      await placesAt(page, 1500);
+      await expect.poll(() => page.evaluate(() => {
+        const r = (window as unknown as { __reference?: { state: string; shown: boolean } }).__reference;
+        return r ? { state: r.state, shown: r.shown } : null;
+      }), { timeout: 30_000 }).toEqual({ state: 'ready', shown: true });
+      await mapIdle(page);
+      const ref = await referenceDrawn(page);
+      expect(ref.layers).toBeGreaterThan(0);
+      expect(ref.features).toBeGreaterThan(0);
+      expect(reference.tiles().length).toBeGreaterThan(0);
+      await expect(page.getByTestId('attribution-reference')).toBeVisible();
+      const milan = await eventsAt(page, 1500, CITY_ZOOM);
+      // AC-5: more markers inside Milan than the world view shows there.
+      expect(count(milan.markers, MILAN_BOX)).toBeGreaterThan(count(world.markers, MILAN_BOX));
+      // The halos: markers plus hidden events count every event the view discloses, and those include the
+      // church's construction and The Last Supper. Both stand at the church, so one is its marker and the
+      // other is in that marker's halo, or both are markers.
+      const disclosed = await disclosedIds(page, milan);
+      expect(disclosed).toEqual(expect.arrayContaining([BUILT, SUPPER]));
+      expect(milan.markers.reduce((n, m) => n + 1 + m.hidden, 0)).toBe(disclosed.length);
+      const own = milan.markers.filter((m) => m.placeId === SMG);
+      expect(own.length, JSON.stringify(milan.markers.map((m) => m.id))).toBeGreaterThan(0);
+      for (const m of own) expect(disclosed).toContain(m.id);
+      const shownOwn = own.filter((m) => m.id === BUILT || m.id === SUPPER).length;
+      expect(shownOwn + own.reduce((n, m) => n + m.hidden, 0)).toBeGreaterThanOrEqual(2);
+      // Historical places: the church's square and name.
+      expect(await drawnIds(page, 'place-square')).toContain(SMG);
+      expect(await drawnIds(page, 'place-label')).toContain(SMG);
+      console.log(`[journey ${info.project.name} ${lang}] Milan z13 1500: ${milan.markers.length} markers (${count(milan.markers, MILAN_BOX)} in Milan, ${count(world.markers, MILAN_BOX)} there on the world view; ${disclosed.length} disclosed); ${ref.features} reference features`);
+      await noEnglish(page, lang);
+      await shot(page, info, `${SYNTHETIC}journey-4-milan-z13-1500-${lang}`);
+
+      // Step 5: select Santa Maria delle Grazie. Its history, the works made there, the people, the sources.
+      await pickSmg(page, info);
+      await expect(page.getByTestId('event').locator('h2')).toHaveText(c['place.heading']);
+      await expect(page.getByTestId('event-title')).toHaveText(SMG_TITLE[lang]);
+      await expect(page.getByTestId('place-type')).toHaveText(c['place.type.religious-building']);
+      const built = page.locator(`[data-testid="place-history-row"][data-id="${BUILT}"]`);
+      const supper = page.locator(`[data-testid="place-history-row"][data-id="${SUPPER}"]`);
+      await expect(built.getByTestId('place-history-when')).toHaveText(CENTURY[lang], { timeout: 30_000 });
+      await expect(supper).toContainText(SUPPER_TITLE[lang]);
+      await expect(page.getByTestId('place-people')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('place-people')).not.toContainText('wd:Q');
+      const item = page.getByTestId('place-sources').getByRole('link').last();
+      await expect(item).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q244952');
+      await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+      // On the map, the selection ring is the place ring, at the church's point.
+      await mapIdle(page);
+      const ring = await page.evaluate(() =>
+        (window.__map as unknown as MapHandle).queryRenderedFeatures(undefined, { layers: ['selected-item'] }).map((f) => ({ at: f.geometry.coordinates, place: f.properties.place === true })),
+      );
+      expect(ring.length).toBeGreaterThan(0);
+      for (const f of ring) {
+        expect(f.place).toBe(true);
+        expect(f.at[0]).toBeCloseTo(point[0], 4);
+        expect(f.at[1]).toBeCloseTo(point[1], 4);
+      }
+      // AC-30: axe's page-language rules hold in both languages.
+      const { violations } = await new AxeBuilder({ page }).withRules(['html-has-lang', 'html-lang-valid', 'valid-lang']).analyze();
+      expect(violations.map((v) => v.id)).toEqual([]);
+      const before = await camera(page);
+      await noEnglish(page, lang);
+      await shot(page, info, `${SYNTHETIC}journey-5-place-view-1500-${lang}`);
+
+      // Step 6: 1450 to 1550, the map fixed. The events follow the date; the place view stays open.
+      const seen: Record<number, string[]> = {};
+      for (const [text, year] of [['1450', 1450], ['1500', 1500], ['1525', 1525], ['1550', 1550]] as const) {
+        await setDate(page, text);
+        await politiesAt(page, year);
+        const state = await eventsAt(page, year, before.zoom, { mayBeEmpty: true });
+        const after = await camera(page);
+        expect(Math.abs(after.lng - before.lng)).toBeLessThan(1e-6);
+        expect(Math.abs(after.lat - before.lat)).toBeLessThan(1e-6);
+        expect(Math.abs(after.zoom - before.zoom)).toBeLessThan(1e-6);
+        await expect(page.getByTestId('event-title')).toHaveText(SMG_TITLE[lang]);
+        seen[year] = ids(state.markers);
+        if (year === 1450 || year === 1550) {
+          await noEnglish(page, lang);
+          await shot(page, info, `${SYNTHETIC}journey-6-milan-${year}-${lang}`);
+        }
+      }
+      console.log(`[journey ${info.project.name} ${lang}] Milan z13 markers: ${Object.entries(seen).map(([y, m]) => `${y} ${m.length}`).join(', ')}`);
+      expect(seen[1450]).not.toEqual(seen[1550]);
+      expect(errors).toEqual([]);
     });
 
     test(`step 6: North Italy follows the date and the map stays put (AC-2, AC-4) (${lang})`, async ({ page }, info) => {
@@ -295,7 +697,10 @@ test.describe('perf, information only (design 3.9)', () => {
         const bytes = nav.transferSize + resources.reduce((sum, r) => sum + r.transferSize, 0);
         return { firstMapMs: Math.round(first), criticalKB: Math.round(bytes / 1000), requests: resources.length + 1 };
       });
-      report(`first map${throttled ? ' (10 Mbit/s, 40 ms)' : ''} (fixtures, vite preview)`, result);
+      // Which build was measured, from its own events index: the fixture build and a full build differ by far.
+      const index = (await (await page.request.get('/data/events/index.json')).json()) as { records: { count: number }[] };
+      const build = `${index.records.length} event chunks, ${index.records.reduce((n, r) => n + r.count, 0)} chunk records`;
+      report(`first map${throttled ? ' (10 Mbit/s, 40 ms)' : ''} (${build}, vite preview)`, result);
     });
   }
 });
