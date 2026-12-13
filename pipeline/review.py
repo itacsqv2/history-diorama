@@ -15,7 +15,7 @@ Only the owner adds entries, with this module's command line, never by hand and 
 `report.json` says it came from a snapshot (`"snapshot": true`), because a verify leaves the fixture stage
 there; `--events` names another file explicitly. It refuses an ID that is not a staged event or that is
 `disputed`, a basis on a Wikidata host, and a basis holding a QID other than the event's own in any
-spelling (`q1`, `%51 1`), which keeps a barred value (decision B6) out of git history. It computes the
+spelling (`q1`, `%511`), which keeps a barred value (decision B6) out of git history. It computes the
 digest, replaces an entry with the same ID, and writes the file in its canonical form.
 
 The event stage (`pipeline.events.stage`) reads the file with `read` and applies it with `apply`. Failures
@@ -24,7 +24,8 @@ raise `ReviewError` with counts and list positions, never an ID:
 - the file is missing (an empty `records` list is fine), not JSON, invalid against the schema, holds a
   date that is not a calendar day, is not in ID order, or is not byte-for-byte its canonical form;
 - the file's bytes hold a barred value, in any case or percent-encoding (count only);
-- a basis is on a Wikidata host: a review cites a source other than the one the event came from;
+- a basis is on a Wikidata host: the host rule keeps a review's source independent of the event's own;
+  barred QIDs are caught by the QID check on every basis, whatever its host;
 - an entry names no staged event, or a `disputed` one.
 
 An entry whose digest differs from the staged event is stale: the event keeps its pipeline status
@@ -249,7 +250,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("id")
     a.add_argument("--basis", required=True,
                    help="the https URL the review checked against. It must be a source independent of the event's "
-                        "own: a wikidata.org or *.wikidata.org host is refused, which also keeps barred QIDs out")
+                        "own: a wikidata.org or *.wikidata.org host is refused. The host rule keeps a review's source "
+                        "independent; barred QIDs are caught by the QID check on every basis")
     a.add_argument("--role", required=True, choices=REVIEW_ROLES, help="the reviewer's role, never a name")
     a.add_argument("--date", default=datetime.date.today().isoformat(), help="the review day (default: today)")
     a.add_argument("--events", type=Path, default=None,
