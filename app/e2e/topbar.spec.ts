@@ -1,0 +1,161 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+
+/**
+ * The top bar and the bottom of the map on phones (#183, PRD-NAV-01). Every top-bar control is fully on
+ * screen, at least 44 px each way and clear of the others, at 360, 390 and 430 px in English and Italian,
+ * with its accessible name and tab order kept. The compact attribution line never covers the legend or
+ * the map controls, also with the longer credit that names NOAA NCEI (#178).
+ */
+
+type Lang = 'en' | 'it';
+const catalogues: Record<Lang, Record<string, string>> = { en, it };
+const WIDTHS = [360, 390, 430] as const;
+const HEIGHT = 800;
+/** The credit #178 adds to the compact attribution line. */
+const NOAA = 'NOAA NCEI';
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * The top-bar controls in tab order, each with the accessible name it must keep. A phone shows the Search
+ * button (#155, D8), a desktop the search field.
+ */
+function controls(c: Record<string, string>, phone: boolean): { id: string; selector: string; name: string | null }[] {
+  return [
+    { id: 'wordmark', selector: '.wordmark h1', name: null },
+    phone
+      ? { id: 'search', selector: '[data-testid="search-toggle"]', name: c['search.open'] }
+      : { id: 'search', selector: '[data-testid="search-input"]', name: c['search.label'] },
+    { id: 'english', selector: '[data-testid="lang-en"]', name: c['lang.en'] },
+    { id: 'italiano', selector: '[data-testid="lang-it"]', name: c['lang.it'] },
+    { id: 'credits', selector: '[data-testid="credits-open"]', name: c['credits.open'] },
+    { id: 'layers', selector: '[data-testid="layers-open"]', name: c['layers.open'] },
+  ];
+}
+
+/** The box `selector` draws in; the wordmark's is its whole card. */
+async function box(page: Page, selector: string): Promise<Box> {
+  const target = selector === '.wordmark h1' ? '.wordmark' : selector;
+  const b = await page.locator(target).boundingBox();
+  expect(b, `${target} is drawn`).not.toBeNull();
+  return b!;
+}
+
+/** Rounded to 1/100 px, so a sub-pixel layout rounding is not read as a miss. */
+const px = (n: number) => Math.round(n * 100) / 100;
+
+function overlap(a: Box, b: Box): boolean {
+  return px(a.x) < px(b.x + b.width) && px(b.x) < px(a.x + a.width) && px(a.y) < px(b.y + b.height) && px(b.y) < px(a.y + a.height);
+}
+
+async function axe(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } }).analyze();
+  const serious = violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+  expect(serious).toEqual([]);
+}
+
+async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
+  await page.screenshot({ path: `test-results/shots/${name}-${info.project.name}.png` });
+}
+
+/** Opens the page in `lang` and waits for the fonts and the map controls, which ship with the map. */
+async function open(page: Page, lang: Lang): Promise<void> {
+  await page.goto('about:blank');
+  await page.goto(`/#t=1500&lang=${lang}`);
+  await expect(page.getByTestId('map-controls')).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+/** Every control inside the viewport, at least 44 px each way, clear of the others, with its name. */
+async function expectTopBar(page: Page, lang: Lang, phone: boolean): Promise<void> {
+  const { width, height } = page.viewportSize()!;
+  const list = controls(catalogues[lang], phone);
+  const boxes: Record<string, Box> = {};
+  for (const control of list) {
+    const b = await box(page, control.selector);
+    boxes[control.id] = b;
+    expect(px(b.x), `${control.id} left edge`).toBeGreaterThanOrEqual(0);
+    expect(px(b.y), `${control.id} top edge`).toBeGreaterThanOrEqual(0);
+    expect(px(b.x + b.width), `${control.id} right edge`).toBeLessThanOrEqual(width);
+    expect(px(b.y + b.height), `${control.id} bottom edge`).toBeLessThanOrEqual(height);
+    expect(px(b.width), `${control.id} width`).toBeGreaterThanOrEqual(44);
+    expect(px(b.height), `${control.id} height`).toBeGreaterThanOrEqual(44);
+    if (control.name !== null) await expect(page.locator(control.selector)).toHaveAccessibleName(control.name);
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogues[lang]['app.name']);
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      expect(overlap(boxes[list[i].id], boxes[list[j].id]), `${list[i].id} and ${list[j].id} overlap`).toBe(false);
+    }
+  }
+  console.log(`[topbar ${lang} ${width}x${height}] ${list.map((c) => `${c.id} ${JSON.stringify(boxes[c.id])}`).join('; ')}`);
+}
+
+/** Tab goes Search, English, Italiano, Credits, Layers, as in the DOM. */
+async function expectTabOrder(page: Page, phone: boolean): Promise<void> {
+  const order = [phone ? 'search-toggle' : 'search-input', 'lang-en', 'lang-it', 'credits-open', 'layers-open'];
+  await page.getByTestId(order[0]).focus();
+  for (const id of order.slice(1)) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId(id)).toBeFocused();
+  }
+}
+
+/**
+ * Gives the attribution line the #178 credit, NOAA NCEI, unless it already has it, so the check holds
+ * before and after that change. The line's height is read again by its ResizeObserver.
+ */
+async function longAttribution(page: Page): Promise<void> {
+  await page.getByTestId('map-attribution').locator('span').first().evaluate((span, noaa) => {
+    if (!span.textContent!.endsWith(noaa)) span.textContent = `${span.textContent}, ${noaa}`;
+  }, NOAA);
+}
+
+/** The attribution line touches neither the legend nor any map control. */
+async function expectAttributionClear(page: Page): Promise<void> {
+  const others = ['[data-testid="map-legend"]', '[data-testid="fullscreen"]', ...['globe', 'flat'].map((p) => `[data-testid="projection-${p}"]`)];
+  await expect
+    .poll(async () => {
+      const line = await page.getByTestId('map-attribution').boundingBox();
+      const hits: string[] = [];
+      for (const selector of others) {
+        const b = await page.locator(selector).boundingBox();
+        if (line && b && overlap(line, b)) hits.push(selector);
+      }
+      return hits;
+    }, { message: 'the attribution line overlaps' })
+    .toEqual([]);
+}
+
+for (const lang of ['en', 'it'] as const) {
+  for (const width of WIDTHS) {
+    test(`phone top bar at ${width} px in ${lang}: every control on screen, 44 px, apart, named and in order`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'mobile', 'phone layout');
+      await page.setViewportSize({ width, height: HEIGHT });
+      await open(page, lang);
+      await expectTopBar(page, lang, true);
+      await expectTabOrder(page, true);
+      await longAttribution(page);
+      await expectAttributionClear(page);
+      await expect(page.getByTestId('map-attribution')).toContainText(NOAA);
+      await axe(page);
+      await shot(page, info, `topbar-${lang}-${width}`);
+    });
+  }
+
+  test(`desktop top bar in ${lang}: every control on screen, 44 px, apart, and the attribution clear`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'desktop layout');
+    await open(page, lang);
+    await expectTopBar(page, lang, false);
+    await expectTabOrder(page, false);
+    await longAttribution(page);
+    await expectAttributionClear(page);
+    await axe(page);
+    await shot(page, info, `topbar-${lang}`);
+  });
+}
