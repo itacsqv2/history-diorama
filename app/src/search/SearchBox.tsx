@@ -202,7 +202,9 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
     onPick(option.result.record);
   };
 
-  const empty = fresh && view.status === 'results' && view.total === 0 && year === null;
+  // An empty answer stays shown while the next one comes from the same folded bucket, so "No results" does
+  // not flash "Loading names…" on every key.
+  const empty = view.status === 'results' && view.total === 0 && year === null;
   const showPopup = open && hasText && (options.length > 0 || status === 'loading' || status === 'failed' || empty);
   const listed = showPopup && options.length > 0;
   const activeId = listed && active >= 0 ? `${id}-opt-${active}` : undefined;
@@ -300,7 +302,7 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
             </ul>
           )}
           {/* Only while a bucket loads: an answer from a bucket already folded takes about a millisecond, and the list says aria-busy meanwhile. */}
-          {(view.status === 'loading' || (status === 'loading' && options.length === 0)) && <p className="search-note" data-testid="search-loading">{t('search.loading')}</p>}
+          {(view.status === 'loading' || (status === 'loading' && options.length === 0 && !empty)) && <p className="search-note" data-testid="search-loading">{t('search.loading')}</p>}
           {empty && <p className="search-note" data-testid="search-empty">{t('search.empty', { query: text.trim() })}</p>}
           {fresh && view.status === 'results' && view.total > view.results.length && (
             <p className="search-note" data-testid="search-more">{t('search.more', { shown: view.results.length, count: view.total })}</p>
