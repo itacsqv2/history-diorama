@@ -43,9 +43,9 @@ export function findDuplicateIds(records: readonly { id?: unknown }[]): Duplicat
 }
 
 /**
- * Follows the Wikidata redirect map from a merged ID to its current target (AC-21, INV-7).
- * Returns `null` on a cycle, after more than `MAX_REDIRECT_HOPS` redirects, or when `exists` is given
- * and rejects the final ID. An ID with no redirect resolves to itself.
+ * Follows the redirect map (merged Wikidata QIDs and NOAA rows, #118) from a merged ID to its current
+ * target (AC-21, INV-7). Returns `null` on a cycle, after more than `MAX_REDIRECT_HOPS` redirects, or
+ * when `exists` is given and rejects the final ID. An ID with no redirect resolves to itself.
  */
 export function resolveId(
   id: string,

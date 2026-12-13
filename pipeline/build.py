@@ -14,7 +14,7 @@ under `events/`, the 256 detail shards under `details/`, and the places archive 
 report goes to `publish-report.json` in the parent of the stage folder (`data/stage/`), never under the
 output: it holds the Italian-title share per region and century of the shipped events (#146). The
 redirect map `redirects.json` comes from the snapshot's stored redirect replies (#69), kept only for targets
-that are records of this build (`redirect_targets`); without replies it is empty. The macro-region grid
+that are records of this build (`redirect_targets`), and from the NOAA rows merged into staged events (#118). The macro-region grid
 `regions.json` (#148, `pipeline.publish.regions`) comes from the same admin-0 countries as the event regions.
 The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
 from the published details.
@@ -176,7 +176,8 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         events_report, barred = event_stage.run(raw, stage_dir)
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
         canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
-        redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir))
+        redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir),
+                                            publish.read_records(stage_dir / "events.json"))
         grid_counts = region_grid.publish(raw, tmp)  # before the events cap, so it counts as not events
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
