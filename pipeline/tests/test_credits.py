@@ -229,6 +229,15 @@ def test_a_data_file_in_no_artifact_or_in_two_is_reported():
     assert unmapped_data_files(files, inventory) == ["osm/milan.pmtiles", "events/index.json"]
 
 
+def test_the_review_file_is_in_no_artifact_and_credited_to_no_source():
+    """Issue #157 with #152: the review file is a build input, never published. Were a copy of it written under
+    `public/data`, it would be in no artifact, so the artifact check would fail before any credit."""
+    inventory = load_inventory()
+    files = ["review/reviewed.json", "reviewed.json", "data/review/reviewed.json"]
+    assert unmapped_data_files(files, inventory) == files
+    assert uncovered_data_files(files, inventory) == files
+
+
 def test_every_artifact_has_published_files(fixture_build):
     """Issue #157: an artifact whose patterns match nothing the build writes is stale."""
     _, written = fixture_build
