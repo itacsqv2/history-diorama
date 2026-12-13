@@ -47,6 +47,7 @@ def test_two_fixture_builds_with_different_hash_seeds_give_identical_outputs(tmp
     tiles = [name for name in a if name.endswith(".pmtiles")]
     assert len(tiles) >= 3 and any(name.endswith(".labels.json") for name in a) and "polities.changes.json" in a
     assert "places.pmtiles" in tiles and "redirects.json" in a  # #53 PR 3: place tiles compare decoded too
+    assert "regions.json" in a  # #148: the region grid compares byte for byte
     # Colour slots (design 3.6) are part of both comparisons: every label and tile row carries `c`.
     assert b'"c":' in a["polities/era_1000_1500.labels.json"]
     for name in a:

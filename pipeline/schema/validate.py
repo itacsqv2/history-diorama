@@ -123,6 +123,47 @@ def check_records(kind: str, records: list) -> list[dict]:
         errors.append(_error("duplicate-id", f"/records/{d['second']}/id", f"{d['id']} also at /records/{d['first']}"))
     if kind == "Redirect":
         errors += check_redirects(records)
+    if kind == "RegionGrid":
+        errors += check_region_grid(records)
+    return errors
+
+
+@cache
+def region_grid_shape() -> tuple[int, int]:
+    """`(len(REGIONS), REGION_GRID.columns)`, read from the emitted `RegionGrid` schema's constants."""
+    props = json.loads((SCHEMA_DIR / "RegionGrid.schema.json").read_text(encoding="utf-8"))["properties"]
+    return len(props["regions"]["const"]), props["columns"]["const"]
+
+
+def check_region_grid(records: list) -> list[dict]:
+    """The macro-region grid's rules (#148), as in TypeScript, all `region-grid`: exactly one record, and in
+    each row of `runs` an even length, region indices below the region count, counts of at least 1,
+    neighbouring runs with different indices, and counts summing to the column count. Rows that are not
+    lists of integers are left to the schema. `720.0` counts as an integer, as in JavaScript."""
+    errors: list[dict] = []
+    region_count, columns = region_grid_shape()
+    if len(records) != 1:
+        errors.append(_error("region-grid", "/records", f"a region grid holds exactly one record, not {len(records)}"))
+    for i, record in enumerate(records):
+        if not isinstance(record, Mapping) or not isinstance(record.get("runs"), list):
+            continue
+        for j, row in enumerate(record["runs"]):
+            path = f"/records/{i}/runs/{j}"
+            if not isinstance(row, list) or not all(_finite(v) and float(v).is_integer() for v in row):
+                continue
+            if len(row) % 2:
+                errors.append(_error("region-grid", path, f"{len(row)} values is not a list of [regionIndex, count] pairs"))
+                continue
+            for k in range(0, len(row), 2):
+                if row[k] >= region_count:
+                    errors.append(_error("region-grid", f"{path}/{k}", f"region index {row[k]} is not below {region_count}"))
+                if row[k + 1] < 1:
+                    errors.append(_error("region-grid", f"{path}/{k + 1}", f"run count {row[k + 1]} is below 1"))
+                if k > 0 and row[k] == row[k - 2]:
+                    errors.append(_error("region-grid", f"{path}/{k}", f"region index {row[k]} repeats the run before it"))
+            total = sum(row[1::2])
+            if total != columns:
+                errors.append(_error("region-grid", path, f"the counts sum to {total}, not {columns}"))
     return errors
 
 

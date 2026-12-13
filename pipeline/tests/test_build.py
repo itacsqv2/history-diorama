@@ -40,7 +40,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [w for w in written if not w.startswith(("events/", "details/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "places.pmtiles", *polities,
-        "polities.changes.json", "redirects.json", "sources.json"]
+        "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # The event files, places archive and redirect map of #53 (test_publish_events.py and test_publish_places.py
     # check their contents).
     assert {"events/index.json", "events/density.json"} < {w for w in written if w.startswith("events/")}

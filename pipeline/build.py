@@ -12,7 +12,8 @@ NCEI earthquake rows of the same raw folder and merges each that matches a Wikid
 (`pipeline.publish`, issue #53) then writes the event chunks, their index and the density histogram
 under `events/`, the 256 detail shards under `details/`, and the places archive `places.pmtiles`. The
 redirect map `redirects.json` comes from the snapshot's stored redirect replies (#69), kept only for targets
-that are records of this build (`redirect_targets`); without replies it is empty.
+that are records of this build (`redirect_targets`); without replies it is empty. The macro-region grid
+`regions.json` (#148, `pipeline.publish.regions`) comes from the same admin-0 countries as the event regions.
 
 Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the B6 byte scan (pmtiles
 metadata and tiles decompressed), the event and detail files against the contracts, the places archive and
@@ -47,6 +48,7 @@ from pipeline.events.stage import StageError
 from pipeline.events.validate import StageValidationError
 from pipeline.polities import era
 from pipeline.publish import budget, guard, redirects
+from pipeline.publish import regions as region_grid
 from pipeline.publish.chunks import ChunkError
 from pipeline.publish.places import PlacesError
 from pipeline.schema import validate_document
@@ -135,7 +137,8 @@ def size_line(tmp: Path, redirect_count: int) -> str:
     sizes = budget.sizes(tmp)
     return (f"public/data: {sum(sizes.values()):,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
             f"{budget.PLACES_PATH} {sizes.get(budget.PLACES_PATH, 0):,} B of its {budget.PLACES_RESERVE:,} B reserve; "
-            f"{redirects.PATH} {sizes.get(redirects.PATH, 0):,} B with {redirect_count:,} redirects")
+            f"{redirects.PATH} {sizes.get(redirects.PATH, 0):,} B with {redirect_count:,} redirects; "
+            f"{region_grid.PATH} {sizes.get(region_grid.PATH, 0):,} B")
 
 
 def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> list[Path]:
@@ -159,6 +162,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
         canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
         redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir))
+        grid_counts = region_grid.publish(raw, tmp)  # before the events cap, so it counts as not events
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
@@ -166,6 +170,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         print("\n".join(event_stage.report.summary_lines(events_report)))
         print("\n".join(publish.report.summary_lines(publish_report)))
         print(redirects.report_line(redirect_counts))
+        print(region_grid.report_line(grid_counts))
         print(size_line(tmp, redirect_counts["redirects"]))
         check_output(tmp, stage_dir, barred, events_cap, publish_report["published"]["places"])
     except BaseException:
