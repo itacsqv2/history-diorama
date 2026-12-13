@@ -66,7 +66,12 @@ async function key(page: Page, name: string): Promise<string | null> {
 }
 const sel = (page: Page) => key(page, 'sel');
 
-/** Waits past the 150 ms URL writer. */
+/**
+ * Waits a fixed 400 ms, past the 150 ms URL writer: for example, for a check that a value already in the
+ * hash stays there, or to let requests finish. To wait for a value the writer must still put there, poll
+ * `sel` instead: under load the writer's timer fires
+ * late (661–950 ms seen, #172), well past this wait.
+ */
 const settle = (page: Page) => page.waitForTimeout(400);
 
 async function axe(page: Page): Promise<void> {
@@ -101,7 +106,10 @@ for (const lang of ['en', 'it'] as const) {
     const item = page.getByTestId('event-source-item').getByRole('link');
     await expect(item).toHaveText('Q244952');
     await expect(item).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q244952');
-    // Every link in the panel is https, opens a new tab, and carries rel (design 3.11).
+    // Every link in the panel is https, opens a new tab, and carries rel (design 3.11). Until sources.json
+    // loads, a source line shows its raw key (`src:wikidata`) and only the item is a link, so wait for the
+    // dataset's own links before taking the list.
+    await expect(panel.getByTestId('event-sources')).not.toContainText('src:');
     const links = await panel.getByRole('link').all();
     expect(links.length).toBeGreaterThan(1);
     for (const link of links) {
@@ -121,8 +129,7 @@ for (const lang of ['en', 'it'] as const) {
     await page.getByTestId('event-clear').click();
     await expect(panel).toHaveCount(0);
     await expect(page.locator('.maplibregl-canvas')).toBeFocused();
-    await settle(page);
-    expect(await sel(page)).toBeNull();
+    await expect.poll(() => sel(page), { timeout: 5_000 }).toBeNull();
     expect(errors).toEqual([]);
   });
 
@@ -230,8 +237,7 @@ test('an ID not in the data is dropped with a note, and sel is removed (AC-12)',
   await page.goto(`/#t=1500&lang=en&sel=${ENCODED(missing)}`);
   await expect(page.getByTestId('event-unresolved')).toHaveText(fill(en['event.unresolved'], { id: missing }));
   await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
-  await settle(page);
-  expect(await sel(page)).toBeNull();
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBeNull();
   await shot(page, info, 'event-unknown');
 });
 
@@ -267,8 +273,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('event-when-text')).toHaveText('1494 – 1559');
     await expect(page.getByTestId('event-unresolved')).toHaveCount(0);
     await titleAboveTimeline(page, info);
-    await settle(page);
-    expect(await sel(page)).toBe(ITALIAN_WARS);
+    await expect.poll(() => sel(page), { timeout: 5_000 }).toBe(ITALIAN_WARS);
     expect(requests).toContain('/data/redirects.json');
     // The merged ID's own shard is never asked for: the map resolves it first.
     if (shardKey(MERGED_EVENT) !== shardKey(ITALIAN_WARS)) expect(requests).not.toContain(`/data/details/${shardKey(MERGED_EVENT)}.json`);
@@ -290,8 +295,7 @@ test('step 8: a link with a merged NOAA ID opens the Wikidata earthquake and rew
   await expect(page.getByTestId('event-title')).toHaveText(title.en);
   await expect(page.getByTestId('event-unresolved')).toHaveCount(0);
   await titleAboveTimeline(page, info);
-  await settle(page);
-  expect(await sel(page)).toBe(MEIO);
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBe(MEIO);
   expect(requests).toContain('/data/redirects.json');
   // The NOAA ID's own shard (ef) is never asked for: the map resolves it first to Meiō's (d2).
   expect(requests).not.toContain(`/data/details/${shardKey(MERGED_NOAA)}.json`);
@@ -327,8 +331,7 @@ test('Escape clears the failure notice and the unknown-ID note, and returns focu
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('event')).toHaveCount(0);
   await expect(page.locator('.maplibregl-canvas')).toBeFocused();
-  await settle(page);
-  expect(await sel(page)).toBeNull();
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBeNull();
 
   await page.evaluate(() => (window.location.hash = '#t=1500&lang=en&sel=wd:Q244952%23P999'));
   await page.getByTestId('event-unresolved').focus();
@@ -370,8 +373,7 @@ test('a polity and an event replace each other, by link and by hand edit (Q2)', 
   await mapIdle(page);
   await expect(page.getByTestId('polity-name')).toHaveText('Duchy of Milan');
   await expect(page.getByTestId('event')).toHaveCount(0);
-  await settle(page);
-  expect(await sel(page)).toBe('wd:Q153529,1500');
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBe('wd:Q153529,1500');
 
   await page.evaluate((s) => (window.location.hash = `#t=1500&s=100&c=10.25,45.25&z=5.6&lang=en&sel=${s}`), ENCODED(SMG));
   await expect(page.getByTestId('event-title')).toHaveText('Santa Maria delle Grazie');
@@ -434,8 +436,7 @@ test('a related event is a button that selects it, and focus moves to its title 
   await buttons.first().click();
   await expect(page.getByTestId('event-title')).toHaveText(title);
   await expect(page.getByTestId('event-title')).toBeFocused(); // the button went; focus did not drop to the page
-  await settle(page);
-  expect(await sel(page)).toBe(ENCODED(first));
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBe(ENCODED(first));
   await shot(page, info, 'event-related-selected');
   expect(errors).toEqual([]);
 });
@@ -692,8 +693,7 @@ test('step 12: a click on the Milan marker at zoom 10.9 (no square) opens its ev
   const point = (await realDetail(page, marker.id)) as unknown as { record: { geometry: { coordinates: [number, number] } } };
   await mapIdle(page);
   expectRingAt(await ring(page), point.record.geometry.coordinates);
-  await settle(page);
-  expect(await sel(page)).toBe(ENCODED(marker.id));
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBe(ENCODED(marker.id));
   await axe(page);
   await shot(page, info, 'event-marker-ring');
   // A click is not a link: its ID comes from the current data, so the redirect map is never asked for (#69).
@@ -752,15 +752,13 @@ test('step 9: Enter on the canvas opens the marker at the clear centre and focus
   await expect(page.getByTestId('event-title')).toHaveText(await titleOf(page, marker.id));
   await expect(page.getByTestId('event-title')).toBeFocused();
   await expect(page.getByTestId('polity-name')).toHaveCount(0);
-  await settle(page);
-  expect(await sel(page)).toBe(ENCODED(marker.id));
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBe(ENCODED(marker.id));
   await shot(page, info, 'event-marker-enter');
 
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('event')).toHaveCount(0);
   await expect(canvas).toBeFocused();
-  await settle(page);
-  expect(await sel(page)).toBeNull();
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBeNull();
   await mapIdle(page);
   expect((await ring(page)).points).toEqual([]);
 
@@ -775,8 +773,7 @@ test('step 9: Enter on the canvas opens the marker at the clear centre and focus
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('event')).toHaveCount(0);
   await expect(canvas).toBeFocused();
-  await settle(page);
-  expect(await sel(page)).toBeNull();
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBeNull();
   expect(errors).toEqual([]);
 });
 

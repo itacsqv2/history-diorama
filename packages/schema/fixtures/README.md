@@ -11,7 +11,7 @@ Every record here is synthetic unless listed under "Real records". Synthetic rec
 
 `geo:` keys are computed from synthetic dataset and name values (`Polity A (fixture)`, `test-dataset`). They do not claim a Cliopatria row exists. `example.org` URLs are placeholders.
 
-The `wd:` IDs in `ids.json` (`validIds`, `invalidIds`, `wd`) and `shards.json` test ID shapes and hashes only. They carry no data. Chunk keys, paths, histogram counts and byte sizes in the `EventChunkIndex`, `DensityHistogram` and `DetailShard` fixtures are test values. The `RegionGrid` fixtures hold a synthetic grid (the west half of every row in one region, the east half in another), not geography. The `SearchEntry` fixtures (#150) are synthetic names, dates and points.
+The `wd:` IDs in `ids.json` (`validIds`, `invalidIds`, `wd`) and `shards.json` test ID shapes and hashes only. They carry no data. Chunk keys, paths, histogram counts and byte sizes in the `EventChunkIndex`, `DensityHistogram` and `DetailShard` fixtures are test values. The `RegionGrid` fixtures hold a synthetic grid (the west half of every row in one region, the east half in another), not geography. The `SearchEntry` fixtures (#150) are synthetic names, dates and points. The `ReviewEntry` fixtures (#152) are synthetic: no person reviewed `test:` events, and their digests are test values.
 
 ## Real records
 

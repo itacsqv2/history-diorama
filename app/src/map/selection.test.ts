@@ -105,6 +105,20 @@ describe('the row a selection follows to at each year', () => {
     expect(parseLabelRows({ features: 'x' })).toEqual([]);
   });
 
+  it('keeps a Point label position, where a search pick reveals the row (#155)', () => {
+    const props = { id: 'geo:1', e: 'wd:Q153529', n: 'Duchy of Milan', f: 1497, t: 1500 };
+    const [withPoint, noGeometry, badPoint, notPoint] = parseLabelRows({
+      features: [
+        { properties: props, geometry: { type: 'Point', coordinates: [9.19, 45.46] } },
+        { properties: props },
+        { properties: props, geometry: { type: 'Point', coordinates: [9.19, 'x'] } },
+        { properties: props, geometry: { type: 'LineString', coordinates: [[0, 0], [1, 1]] } },
+      ],
+    });
+    expect(withPoint.x).toEqual([9.19, 45.46]);
+    expect([noGeometry.x, badPoint.x, notPoint.x]).toEqual([undefined, undefined, undefined]);
+  });
+
   it('follows the entity to its row valid in the year, half-open [f, t)', () => {
     expect(rowAt(rows, 'wd:Q153529', false, 1495)?.id).toBe('geo:a242c2c20518fc6c');
     expect(rowAt(rows, 'wd:Q153529', false, 1497)?.id).toBe('geo:11e481d4b5e5f4ae');

@@ -127,6 +127,35 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .layers-menu label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; cursor: pointer; }
 .layers-menu input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
 
+/*
+ * Search (search/SearchBox.tsx, #155): a field in the top bar with its results below. On a phone the field is
+ * behind a 44 px Search button and opens over the whole top bar (D8); the rest of the bar is inert meanwhile.
+ */
+.topbar-rest { display: contents; }
+.search { position: relative; }
+.search-toggle { display: none; width: 44px; padding: 0; place-items: center; }
+.search-field { position: relative; display: flex; }
+.search-field input {
+  width: 280px; height: 44px; padding: 0 12px; font: inherit; color: var(--ink);
+  background: var(--paper-glass); backdrop-filter: blur(6px); border: 1px solid var(--rule); border-radius: 0;
+}
+.search-field input::placeholder { color: var(--ink-soft); }
+.search-field input:hover { border-color: var(--accent); }
+.search-close { display: none; }
+.search-popup {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 6; width: 420px; max-width: calc(100vw - 32px);
+  max-height: 60vh; overflow-y: auto; background: var(--paper); border: 1px solid var(--rule);
+}
+.search-popup[hidden] { display: none; }
+.search-list { margin: 0; padding: 4px 0; list-style: none; }
+.search-option { display: grid; gap: 2px; min-height: 44px; padding: 7px 12px; cursor: pointer; line-height: 1.35; }
+.search-option.active { background: rgba(180, 71, 47, 0.1); box-shadow: inset 3px 0 0 var(--accent); }
+.search-option-meta { display: flex; flex-wrap: wrap; gap: 0 6px; color: var(--ink-soft); font-size: 12.5px; }
+.search-option-meta > span + span::before { content: '\00b7'; margin-right: 6px; }
+.search-option-matched { color: var(--ink-soft); font-size: 12.5px; }
+.search-note { margin: 0; padding: 10px 12px; color: var(--ink-soft); line-height: 1.4; }
+.search-popup .data-notice { position: static; transform: none; width: auto; margin: 6px; }
+
 /* Compact attribution (issue #14): bottom left of the map, above the timeline. */
 .map-attribution {
   position: absolute; left: 16px; bottom: calc(var(--tl-h) + 8px); margin: 0; max-width: calc(100% - 32px);
@@ -167,7 +196,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .credit-changes { margin: 0; padding-left: 1.1em; }
 .credit a { color: var(--ink); text-decoration-color: var(--accent); }
 .credit a:hover { color: var(--accent); }
-.credits-software { margin: 10px 0 0; line-height: 1.5; }
+.credits-software, .credits-note { margin: 10px 0 0; line-height: 1.5; }
 .credits-software a { color: var(--ink); text-decoration-color: var(--accent); overflow-wrap: anywhere; }
 .credits-software a:hover { color: var(--accent); }
 
@@ -369,6 +398,19 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .lang-switch { gap: 4px; }
   /* The layer button is its icon alone, 44 px square; its text stays its accessible name (#62 review L7). */
   .layers > .topbar-button { width: 44px; padding: 0; justify-content: center; }
+  /* Search (#155, D8): the Search button; once pressed, the field covers the top bar. */
+  .search { position: static; }
+  .search-toggle { display: grid; }
+  .search-field { display: none; }
+  .search.expanded .search-toggle { visibility: hidden; }
+  .search.expanded .search-field { display: flex; position: absolute; inset: 0 0 auto 0; z-index: 6; }
+  .search.expanded .search-field input { flex: 1 1 auto; width: auto; min-width: 0; background: var(--paper); }
+  .search.expanded .search-close {
+    display: grid; place-items: center; flex: none; width: 44px; height: 44px; font-size: 22px;
+    background: var(--paper); border: 1px solid var(--rule); border-left: 0;
+  }
+  .topbar.search-expanded .wordmark, .topbar.search-expanded .topbar-rest > * { visibility: hidden; }
+  .search-popup { width: 100%; max-width: none; max-height: calc(100dvh - var(--tl-h) - 72px); }
   .layers-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .map-attribution { left: 8px; max-width: calc(100% - 16px); bottom: calc(var(--tl-h) + 6px + 44px + 6px); }
   .map-legend { left: 8px; bottom: calc(6px + 44px + 6px + 34px); padding: 2px 8px 4px; font-size: 10px; }
