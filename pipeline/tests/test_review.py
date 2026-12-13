@@ -502,10 +502,13 @@ def test_the_build_publishes_reviewed_and_changes_nothing_else(stub_tiles, tmp_p
     files = sorted(p.relative_to(plain).as_posix() for p in plain.rglob("*") if p.is_file())
     assert files == sorted(p.relative_to(reviewed).as_posix() for p in reviewed.rglob("*") if p.is_file())
     differ = {f for f in files if (plain / f).read_bytes() != (reviewed / f).read_bytes()}
-    # The chunk index records each chunk's gzipped size, so the reviewed chunk's entry changes there, and
-    # only its `gzBytes`. Every other file, the detail shards' own data included, is byte-identical.
-    assert differ == {p for p, _ in copies} | {"events/index.json"}
-    chunk = next(p for p, _ in copies if p.startswith("events/"))
+    # The event can sit in several chunks (chunks are assigned by overlap; the Italian Wars span two) and in
+    # its detail shard. Those files change, and the chunk index, which records each chunk's gzipped size,
+    # changes only the `gzBytes` of those chunks. Every other file is byte-identical.
+    chunks = {p for p, _ in copies if p.startswith("events/")}
+    shards = {p for p, _ in copies if p.startswith("details/")}
+    assert chunks and shards
+    assert differ == chunks | shards | {"events/index.json"}
     index = {name: json.loads((root / "events" / "index.json").read_text(encoding="utf-8"))
              for name, root in (("plain", plain), ("reviewed", reviewed))}
     assert {k: v for k, v in index["plain"].items() if k != "records"} == \
@@ -513,7 +516,7 @@ def test_the_build_publishes_reviewed_and_changes_nothing_else(stub_tiles, tmp_p
     assert len(index["plain"]["records"]) == len(index["reviewed"]["records"])
     for before, after in zip(index["plain"]["records"], index["reviewed"]["records"]):
         same = {k: v for k, v in before.items() if k != "gzBytes"} == {k: v for k, v in after.items() if k != "gzBytes"}
-        assert same and (before["gzBytes"] == after["gzBytes"]) == (before["path"] != chunk), before["path"]
+        assert same and (before["gzBytes"] == after["gzBytes"]) == (before["path"] not in chunks), before["path"]
     assert not (reviewed / "review").exists() and not any("reviewed.json" in f for f in files)
 
 
