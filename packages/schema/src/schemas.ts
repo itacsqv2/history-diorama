@@ -498,6 +498,26 @@ export const SearchEntrySchema = {
   ],
 } as const;
 
+/** The roles a reviewer may record (#152, design 3.3). Never a person's name. */
+export const REVIEW_ROLES = ['owner', 'editor', 'subject-expert'] as const;
+
+/**
+ * One entry of the review file `data/review/reviewed.json` (#152, design 3.3, PRD-TRU-04): a build input,
+ * never published. It sets `verification: "reviewed"` on the staged event `id`.
+ * - `date`: the review day, `YYYY-MM-DD`; the pipeline also checks it is a real calendar date.
+ * - `basis`: the https URL the reviewer checked against (checked in code, `url-not-https`).
+ * - `role`: one of `REVIEW_ROLES`. The file holds no free text, so no name.
+ * - `digest`: the first 16 hex characters of SHA-256 over the event's `interval`, `precisionYears` and
+ *   `geometry` when it was reviewed; an event whose digest differs keeps its pipeline status (stale).
+ */
+export const ReviewEntrySchema = record('ReviewEntry', {
+  id,
+  date: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+  basis: url,
+  role: { enum: REVIEW_ROLES },
+  digest: { type: 'string', pattern: '^[0-9a-f]{16}$' },
+}, ['id', 'date', 'basis', 'role', 'digest']);
+
 /** Every record schema, keyed by the `kind` of the envelope that carries it. */
 export const RECORD_SCHEMAS = {
   HistoricalEvent: HistoricalEventSchema,
@@ -515,17 +535,19 @@ export const RECORD_SCHEMAS = {
   Redirect: RedirectSchema,
   RegionGrid: RegionGridSchema,
   SearchEntry: SearchEntrySchema,
+  ReviewEntry: ReviewEntrySchema,
 } as const;
 export const KINDS = [
   'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
   'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
   'EventChunkIndex', 'DensityHistogram', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
+  'ReviewEntry',
 ] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
 export type Kind = (typeof KINDS)[number];
 
 export const SCHEMA_VERSION = 1;
 
-/** Every published file: `{ schemaVersion: 1, kind, records }`. Records are checked by the schema of their kind. */
+/** Every published file, and the review file (#152, never published): `{ schemaVersion: 1, kind, records }`. Records are checked by the schema of their kind. */
 export const EnvelopeSchema = {
   $schema: DIALECT,
   $id: `${BASE}Envelope.schema.json`,

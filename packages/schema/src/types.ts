@@ -16,6 +16,7 @@ export type DensityHistogram = FromSchema<typeof S.DensityHistogramSchema>;
 export type Redirect = FromSchema<typeof S.RedirectSchema>;
 export type RegionGrid = FromSchema<typeof S.RegionGridSchema>;
 export type SearchEntry = FromSchema<typeof S.SearchEntrySchema>;
+export type ReviewEntry = FromSchema<typeof S.ReviewEntrySchema>;
 export type PlaceTileProperties = FromSchema<typeof S.PlaceTilePropertiesSchema>;
 
 export type DetailKind = (typeof S.DETAIL_KINDS)[number];
@@ -47,6 +48,7 @@ export type RecordOf = {
   Redirect: Redirect;
   RegionGrid: RegionGrid;
   SearchEntry: SearchEntry;
+  ReviewEntry: ReviewEntry;
 };
 
 /** A published file: `{ schemaVersion: 1, kind, records }`. */
