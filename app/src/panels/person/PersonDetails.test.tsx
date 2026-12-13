@@ -104,7 +104,17 @@ describe('a life date', () => {
 
 describe('the events block', () => {
   const row: LookupOut = { id: 'test:event-a', title: 'Synthetic Event', titleLang: 'en', fallback: false, interval: { start: 1490, end: 1500 }, precisionYears: 10, personIds: ['test:person-day'], placeId: null };
-  const history = (events: LookupOut[] | undefined) => ({ events, loading: false, failed: false, more: 0, loadMore: vi.fn(), retry: vi.fn() });
+  const history = (events: LookupOut[] | undefined, extra: Partial<{ more: number; failed: boolean }> = {}) => ({ events, loading: false, failed: false, more: 0, loadMore: vi.fn(), retry: vi.fn(), ...extra });
+
+  it('offers "Load more" with the count, and Retry after a failed page, under the person\'s test IDs', () => {
+    const more = markup('en', <HistoryItems history={history([row], { more: 3 })} onOpen={vi.fn()} testId="person-events" emptyKey="person.history.empty" />);
+    expect(more).toContain('data-testid="person-events-more">Load more (3 more items)</button>');
+    expect(more).not.toContain('place-history');
+    const failed = markup('it', <HistoryItems history={history([row], { failed: true })} onOpen={vi.fn()} testId="person-events" emptyKey="person.history.empty" />);
+    expect(failed).toContain(`data-testid="person-events-failed">${catalogues.it['place.history.failed']}<`);
+    expect(failed).toContain(`data-testid="person-events-retry">${catalogues.it['place.history.retry']}</button>`);
+    expect(failed).not.toContain('person-events-more');
+  });
 
   it('shows rows and the person\'s "No dated items" under its own test IDs; the place view keeps its own', () => {
     const rows = markup('en', <HistoryItems history={history([row])} onOpen={vi.fn()} testId="person-events" emptyKey="person.history.empty" />);

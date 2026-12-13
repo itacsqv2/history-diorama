@@ -72,4 +72,16 @@ describe('the event panel on the real fixture details (#57)', () => {
     const leaks = jsonFiles(DATA).filter((file) => /"test:/.test(readFileSync(file, 'utf8')));
     expect(leaks.map((f) => relative(DATA, f))).toEqual([]);
   }, 30_000);
+
+  it('publishes nothing of the excluded living person: no record, and no event lists them in personIds (B6, #151)', () => {
+    const EXCLUDED = 'wd:Q468883';
+    const records = readdirSync(join(DATA, 'details')).flatMap(
+      (n) => (JSON.parse(readFileSync(join(DATA, 'details', n), 'utf8')) as { records: { id: string; kind: string; record: { personIds?: string[] } }[] }).records,
+    );
+    const events = records.filter((d) => d.kind === 'event');
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.some((d) => (d.record.personIds ?? []).length > 0)).toBe(true); // the check reads real person lists
+    expect(records.filter((d) => d.id === EXCLUDED).map((d) => d.id)).toEqual([]);
+    expect(events.filter((d) => (d.record.personIds ?? []).includes(EXCLUDED)).map((d) => d.id)).toEqual([]);
+  }, 30_000);
 });

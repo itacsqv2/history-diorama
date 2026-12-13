@@ -13,8 +13,8 @@ import { jump, mapIdle, pageErrors, politiesAt, shot } from './map-helpers';
  * against. Screenshots go to test-results/shots/.
  *
  * An interaction is one click, or one tap on the phone, on the map or in the panel. The audit counts
- * every one the test makes from a map with nothing selected. Moving the camera to the item, and scrolling
- * the panel, are not counted: they bring the item or its sources into view, they do not open anything.
+ * every one the test makes from a map with nothing selected. Moving the camera to the item is not
+ * counted. The panel is never scrolled: the first source link must be on screen as the panel opens.
  */
 
 type Lang = 'en' | 'it';
@@ -154,11 +154,15 @@ async function openMilanEvent(page: Page, act: Interactions, lang: Lang = 'en'):
   expect([SMG_EVENT, SUPPER]).toContain(await sel(page));
 }
 
-/** The sources block `testId` is shown and links its Wikidata item or dataset over https, in a new tab. */
+/**
+ * The sources block is shown and on screen as the panel opened, with no scroll, and links its Wikidata
+ * item or dataset over https, in a new tab.
+ */
 async function expectSources(sources: Locator): Promise<void> {
   await expect(sources).toBeVisible();
   const links = sources.getByRole('link');
   await expect(links.first()).toBeVisible();
+  await expect(links.first(), 'the first source link is on screen without scrolling').toBeInViewport();
   for (const link of await links.all()) {
     await expect(link).toHaveAttribute('href', /^https:\/\/[^/]+/);
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');

@@ -12,8 +12,8 @@ import { HistoryItems, WikidataSources } from '../place/PlaceDetails';
 /**
  * The person view (#151, PRD-TRU-01, PRD-TRU-02): under the person's name (the event panel's `h3`),
  * birth and death at the source's precision with the precision note, each with its place as a button
- * that opens the place, the person's events as buttons (the place history's block and its pages), and
- * the Wikidata item with the `src:wikidata` record. A person record carries no `sources` of its own: it
+ * that opens the place, the Wikidata item with the `src:wikidata` record, then the person's events as
+ * buttons (the place history's block and its pages). A person record carries no `sources` of its own: it
  * is a Wikidata item, as a place is. Every string from the data goes through `SourceText`.
  *
  * A lazy chunk of its own (design 3.9), loaded on the first person selection.
@@ -88,9 +88,10 @@ export function PersonDetails({ detail }: { detail: PersonDetail }) {
         <dt>{t('person.died')}</dt>
         <dd data-testid="person-died"><LifeDate date={record.death} testId="person-died" place={deathPlace} onOpen={open} /></dd>
       </dl>
+      {/* The sources sit above the events, so a long list never pushes them out of view (PRD-TRU-01). */}
+      <WikidataSources id={detail.id} testId="person-sources" heading="person.sources" />
       <h4 className="event-sources-heading">{t('person.events')}</h4>
       <HistoryItems history={history} onOpen={open} testId="person-events" emptyKey="person.history.empty" />
-      <WikidataSources id={detail.id} testId="person-sources" heading="person.sources" />
     </>
   );
 }
