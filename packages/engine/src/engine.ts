@@ -1,13 +1,14 @@
 /**
  * The spatiotemporal query core (design 3.7). Pure: no DOM, no MapLibre, no JS Date (INV-2).
  *
- * Given the needle, the timeline window, the map bbox, the map zoom and, on the globe, the
- * horizon cap, it returns the event markers to draw. Each marker carries the number of events
- * the density limit hides behind it.
+ * Given the needle, the timeline window, the map bbox, the map zoom, on the globe the horizon cap,
+ * and the macro-region under the map centre, it returns the event markers to draw and the "here"
+ * and "meanwhile" lists (#149). Each marker carries the number of events the density limit hides
+ * behind it.
  * Time inputs decide only the time filter and map inputs only the spatial filter (INV-1).
  */
 import Flatbush from 'flatbush';
-import { intervalEnd, type HistoricalEvent } from '@diorama/schema';
+import { DOMAINS, REGIONS, intervalEnd, type HistoricalEvent } from '@diorama/schema';
 import type { Interval, Year } from '@diorama/time';
 import { cellOf, cellsAcross, mercatorY, splitBbox, type Bbox } from './view';
 
@@ -34,6 +35,27 @@ export const BALANCE_BELOW_ZOOM = 3;
 export const REGION_SHARE_PERCENT = 40;
 export const DOMAIN_SHARE_PERCENT = 30;
 
+/** The "here" and "meanwhile" lists hold at most this many rows each (design 3.7, #149). */
+export const LIST_ROWS = 10;
+
+/** No region holds more than this many "meanwhile" rows: half of `LIST_ROWS`, rounded up (AC-7). */
+export const LIST_REGION_CAP = Math.ceil(LIST_ROWS / 2);
+
+/** Each list keeps at least `min(LIST_MIN_DOMAINS, available)` domains when its candidates allow (PRD-MWA-03). */
+export const LIST_MIN_DOMAINS = 5;
+
+/**
+ * Below this zoom the area of interest is the macro-region under the map centre, in either projection;
+ * from it, the view (design 2 "Meanwhile", AC-19). The same value as `BALANCE_BELOW_ZOOM`, another rule.
+ */
+export const REGION_AREA_BELOW_ZOOM = 3;
+
+/** One of the ten macro-regions (design 3.7), as the pipeline publishes it on each event. */
+export type Region = HistoricalEvent['region'];
+
+const REGION_INDEX = new Map<string, number>(REGIONS.map((r, k) => [r, k]));
+const DOMAIN_INDEX = new Map<string, number>(DOMAINS.map((d, k) => [d, k]));
+
 /** Identical queries return the identical result while they are among the last this many distinct queries. */
 const MEMO_SIZE = 64;
 
@@ -52,6 +74,11 @@ export interface ViewQuery {
    * flat map: the result is then the bbox-only result.
    */
   cap?: Cap;
+  /**
+   * The macro-region under the map centre, from `regionAt` (#148). Read only below
+   * `REGION_AREA_BELOW_ZOOM`; there, without it, both lists are empty and `area` is null.
+   */
+  region?: Region | null;
 }
 
 /** A spherical cap: every point within `radius` degrees of arc of the centre, the boundary included. */
@@ -89,6 +116,16 @@ type PointEvent = HistoricalEvent & { geometry: Extract<HistoricalEvent['geometr
 
 const isPoint = (e: HistoricalEvent): e is PointEvent => e.geometry.type === 'Point';
 
+/** A row of the "here" or "meanwhile" list. */
+export interface ListRow {
+  readonly event: HistoricalEvent;
+  readonly lon: number;
+  readonly lat: number;
+}
+
+/** Where "here" is: the centre's macro-region below `REGION_AREA_BELOW_ZOOM`, else the view (bbox, and cap on the globe). */
+export type AreaOfInterest = { readonly kind: 'region'; readonly region: Region } | { readonly kind: 'view' };
+
 export interface QueryResult {
   /** The slice of time whose events are on the map. Depends only on `t` and `span`. */
   focus: Interval;
@@ -96,6 +133,12 @@ export interface QueryResult {
   view: readonly Bbox[];
   /** Markers in rank order, best first. */
   markers: readonly Marker[];
+  /** Null only below `REGION_AREA_BELOW_ZOOM` when the query gives no region. */
+  area: AreaOfInterest | null;
+  /** Events in the area of interest: at most `LIST_ROWS`, in rank order. They ignore `minZoom` and the marker limits. */
+  here: readonly ListRow[];
+  /** Events outside it: at most `LIST_ROWS`, at most `LIST_REGION_CAP` per region, in rank order. */
+  meanwhile: readonly ListRow[];
 }
 
 /** The focus window around the needle: `span / 20` wide, centred on `t`. */
@@ -137,6 +180,9 @@ export class SpatiotemporalEngine {
   private readonly ux: Float64Array;
   private readonly uy: Float64Array;
   private readonly uz: Float64Array;
+  /** Position of each event's region in `REGIONS` and of its domain in `DOMAINS`, for the lists. */
+  private readonly regionIx: Uint8Array;
+  private readonly domainIx: Uint8Array;
   private readonly index: Flatbush | null;
   /** `seen[i] === stamp` marks event i as inside the current query's view. */
   private readonly seen: Uint32Array;
@@ -162,6 +208,8 @@ export class SpatiotemporalEngine {
     this.ux = new Float64Array(n);
     this.uy = new Float64Array(n);
     this.uz = new Float64Array(n);
+    this.regionIx = new Uint8Array(n);
+    this.domainIx = new Uint8Array(n);
     this.seen = new Uint32Array(n);
     this.index = n > 0 ? new Flatbush(n) : null;
     for (let i = 0; i < n; i++) {
@@ -175,6 +223,8 @@ export class SpatiotemporalEngine {
       this.lon[i] = lon;
       this.lat[i] = lat;
       this.mercY[i] = mercatorY(lat);
+      this.regionIx[i] = REGION_INDEX.get(e.region) ?? 0;
+      this.domainIx[i] = DOMAIN_INDEX.get(e.domain) ?? 0;
       [this.ux[i], this.uy[i], this.uz[i]] = unitVector(lon, lat);
       this.index?.add(lon, lat, lon, lat);
     }
@@ -189,30 +239,48 @@ export class SpatiotemporalEngine {
   query(q: ViewQuery): QueryResult {
     checkQuery(q);
     const cap = q.cap ? `${q.cap.lon},${q.cap.lat},${q.cap.radius}` : '-';
-    const key = `${q.t}|${q.span}|${q.bbox.join(',')}|${q.zoom}|${cap}`;
+    // From zoom 3 the region plays no part, so it stays out of the key and a region change still hits the memo.
+    const byRegion = q.zoom < REGION_AREA_BELOW_ZOOM;
+    const region = byRegion ? (q.region ?? null) : null;
+    const key = `${q.t}|${q.span}|${q.bbox.join(',')}|${q.zoom}|${cap}|${byRegion ? (region ?? 'none') : '-'}`;
     const hit = this.memo.get(key);
     if (hit) return hit;
 
     const focus = focusWindow(q.t, q.span);
     const view = splitBbox(q.bbox);
-    const markers = this.markers(focus, q.span / 2, view, q.zoom, q.cap);
+    const area: AreaOfInterest | null = byRegion ? (region ? { kind: 'region', region } : null) : { kind: 'view' };
+    let markers: DraftMarker[] = [];
+    let lists: { here: ListRow[]; meanwhile: ListRow[] } = { here: [], meanwhile: [] };
+    if (this.index) {
+      const stamp = this.markView(this.index, view, q.cap);
+      const passes = this.passes(focus, q.span / 2);
+      markers = this.markers(passes, stamp, q.zoom);
+      if (area) lists = this.lists(passes, stamp, area);
+    }
 
     // A memoized result is shared by every caller that asks the same query, so no part of it can change.
     for (const m of markers) Object.freeze(m);
+    for (const row of lists.here) Object.freeze(row);
+    for (const row of lists.meanwhile) Object.freeze(row);
     const result: QueryResult = Object.freeze({
       focus: Object.freeze(focus),
       view: Object.freeze(view.map((b) => Object.freeze(b))),
       markers: Object.freeze(markers),
+      area: area && Object.freeze(area),
+      here: Object.freeze(lists.here),
+      meanwhile: Object.freeze(lists.meanwhile),
     });
     if (this.memo.size >= MEMO_SIZE) this.memo.delete(this.memo.keys().next().value as string);
     this.memo.set(key, result);
     return result;
   }
 
-  private markers(focus: Interval, maxPrecision: number, view: Bbox[], zoom: number, cap: Cap | undefined): Marker[] {
-    const index = this.index;
-    if (!index) return [];
-    const { seen, start, end, precision, minZoom, lon, lat, mercY, ranked, ux, uy, uz } = this;
+  /**
+   * Marks every event inside the view (the bbox and, on the globe, the cap) with a new stamp and
+   * returns it: `seen[i] === stamp` then means event i is in view.
+   */
+  private markView(index: Flatbush, view: Bbox[], cap: Cap | undefined): number {
+    const { seen, ux, uy, uz } = this;
     const stamp = ++this.stamp;
     // The filter marks each hit and rejects it, so a world view does not build a 50,000-item result array.
     // With a cap, only hits inside it are marked, so `visible` below never sees the far side of the globe.
@@ -229,10 +297,23 @@ export class SpatiotemporalEngine {
       };
     }
     for (const [w, s, e, n] of view) index.search(w, s, e, n, mark);
+    return stamp;
+  }
 
-    /** In view (bbox and cap), meets the focus window (half-open), and dated at most to half the window (PRD-EVT-03). */
-    const visible = (i: number) =>
-      seen[i] === stamp && start[i] < focus.end && focus.start < end[i] && precision[i] <= maxPrecision;
+  /**
+   * The test every marker and every list row passes, wherever it is: it meets the focus window
+   * (half-open) and is dated at most to half the window (PRD-EVT-03). A layer filter such as
+   * "verified only" (#156) belongs here, so it applies before the marker limits and before both lists.
+   */
+  private passes(focus: Interval, maxPrecision: number): (i: number) => boolean {
+    const { start, end, precision } = this;
+    return (i) => start[i] < focus.end && focus.start < end[i] && precision[i] <= maxPrecision;
+  }
+
+  private markers(passes: (i: number) => boolean, stamp: number, zoom: number): DraftMarker[] {
+    const { seen, minZoom, lon, lat, mercY, ranked, ux, uy, uz } = this;
+    /** In view (bbox and cap) and passes the time and precision test. */
+    const visible = (i: number) => seen[i] === stamp && passes(i);
 
     const across = cellsAcross(zoom);
     if (zoom < BALANCE_BELOW_ZOOM) return this.balanced(visible, across, zoom);
@@ -244,7 +325,7 @@ export class SpatiotemporalEngine {
 
     // `ranked` is in rank order, so the first event placed in a cell is the best one there, and the
     // first MAX_MARKERS cells placed are the best-ranked cell winners.
-    // A future domain filter belongs in `visible`, so the limit counts only events that pass it (#115).
+    // A future domain filter belongs in `passes`, so the limit counts only events that pass it (#115).
     for (let i = 0; i < ranked.length; i++) {
       if (!visible(i)) continue;
       if (minZoom[i] > zoom) {
@@ -391,6 +472,125 @@ export class SpatiotemporalEngine {
     }
     return markers;
   }
+
+  /**
+   * The "here" and "meanwhile" lists (design 3.7, #149). A candidate passes the time and precision test;
+   * `minZoom`, the density grid and the marker limits play no part. "Here" takes the candidates in the
+   * area of interest, "meanwhile" every other one, anywhere on Earth.
+   * - Here: the first `LIST_ROWS` in rank order.
+   * - Meanwhile: round-robin over the regions. Round k takes each region's k-th best candidate, the round in
+   *   rank order, until `LIST_ROWS` rows; at most `LIST_REGION_CAP` rounds, so no region holds more rows.
+   * Then each list runs the domain pass (`domainPass`), and is returned in rank order.
+   * One pass over `ranked` reads typed arrays only and keeps bounded buffers: the first rows of "here",
+   * the best `LIST_REGION_CAP` candidates of each region, and the best candidate of each domain ("here")
+   * or of each region and domain ("meanwhile") for the swaps. The best one is enough: a swap brings in a
+   * domain the list lacks, and among candidates of one region and domain the better-ranked one always wins.
+   */
+  private lists(passes: (i: number) => boolean, stamp: number, area: AreaOfInterest): { here: ListRow[]; meanwhile: ListRow[] } {
+    const { ranked, seen, regionIx, domainIx } = this;
+    const regionCount = REGIONS.length;
+    const domainCount = DOMAINS.length;
+    const centre = area.kind === 'region' ? (REGION_INDEX.get(area.region) as number) : -1;
+    const here: number[] = [];
+    const hereSwaps = new Int32Array(domainCount).fill(-1);
+    let hereDomains = 0;
+    const buckets: number[][] = Array.from({ length: regionCount }, () => []);
+    const awaySwaps = new Int32Array(regionCount * domainCount).fill(-1);
+    let awayDomains = 0;
+    for (let i = 0; i < ranked.length; i++) {
+      if (!passes(i)) continue;
+      const r = regionIx[i];
+      const d = domainIx[i];
+      if (centre >= 0 ? r === centre : seen[i] === stamp) {
+        if (here.length < LIST_ROWS) here.push(i);
+        if (hereSwaps[d] < 0) {
+          hereSwaps[d] = i;
+          hereDomains |= 1 << d;
+        }
+      } else {
+        const bucket = buckets[r];
+        if (bucket.length < LIST_REGION_CAP) bucket.push(i);
+        const slot = r * domainCount + d;
+        if (awaySwaps[slot] < 0) {
+          awaySwaps[slot] = i;
+          awayDomains |= 1 << d;
+        }
+      }
+    }
+
+    const away: number[] = [];
+    for (let k = 0; k < LIST_REGION_CAP && away.length < LIST_ROWS; k++) {
+      const round: number[] = [];
+      for (const bucket of buckets) if (k < bucket.length) round.push(bucket[k]);
+      // `ranked` order is rank order, so sorting indices sorts by rank.
+      round.sort((x, y) => x - y);
+      for (const i of round) {
+        if (away.length >= LIST_ROWS) break;
+        away.push(i);
+      }
+    }
+
+    domainPass(here, swapsOf(hereSwaps), Math.min(LIST_MIN_DOMAINS, bitCount(hereDomains)), domainIx, null);
+    domainPass(away, swapsOf(awaySwaps), Math.min(LIST_MIN_DOMAINS, bitCount(awayDomains)), domainIx, regionIx);
+    const row = (i: number): ListRow => ({ event: ranked[i], lon: this.lon[i], lat: this.lat[i] });
+    return { here: here.sort((x, y) => x - y).map(row), meanwhile: away.sort((x, y) => x - y).map(row) };
+  }
+}
+
+/** The swap candidates that are set, best rank first. */
+function swapsOf(slots: Int32Array): number[] {
+  const out: number[] = [];
+  for (const i of slots) if (i >= 0) out.push(i);
+  return out.sort((x, y) => x - y);
+}
+
+function bitCount(mask: number): number {
+  let n = 0;
+  for (let m = mask; m; m &= m - 1) n++;
+  return n;
+}
+
+/**
+ * The domain pass of a list (design 3.7, PRD-MWA-03). While the list holds fewer than `target` domains,
+ * the best-ranked swap candidate of a missing domain replaces the lowest-ranked row whose domain the list
+ * holds twice or more. With `regionIx` ("meanwhile"), a swap also keeps every region at `LIST_REGION_CAP`
+ * rows or fewer and never takes a region's last row. Each swap adds one domain and removes none, so the
+ * pass ends; it stops early when no pair qualifies. `list` and `swaps` are `ranked` indices.
+ */
+function domainPass(list: number[], swaps: readonly number[], target: number, domainIx: Uint8Array, regionIx: Uint8Array | null): void {
+  const perDomain = new Uint8Array(DOMAINS.length);
+  const perRegion = new Uint8Array(REGIONS.length);
+  let domains = 0;
+  for (const i of list) {
+    if (perDomain[domainIx[i]]++ === 0) domains++;
+    if (regionIx) perRegion[regionIx[i]]++;
+  }
+  while (domains < target) {
+    let swapped = false;
+    for (const c of swaps) {
+      if (perDomain[domainIx[c]] > 0) continue;
+      let out = -1;
+      for (let k = 0; k < list.length; k++) {
+        const o = list[k];
+        if (perDomain[domainIx[o]] < 2) continue;
+        if (regionIx && regionIx[o] !== regionIx[c] && (perRegion[regionIx[o]] < 2 || perRegion[regionIx[c]] >= LIST_REGION_CAP)) continue;
+        if (out < 0 || o > list[out]) out = k;
+      }
+      if (out < 0) continue;
+      const o = list[out];
+      perDomain[domainIx[o]]--;
+      perDomain[domainIx[c]]++;
+      if (regionIx) {
+        perRegion[regionIx[o]]--;
+        perRegion[regionIx[c]]++;
+      }
+      list[out] = c;
+      domains++;
+      swapped = true;
+      break;
+    }
+    if (!swapped) break;
+  }
 }
 
 /** The point on the unit sphere at a longitude and latitude in degrees. */
@@ -399,7 +599,7 @@ function unitVector(lon: number, lat: number): [number, number, number] {
   return [cosLat * Math.cos(lon * RAD), cosLat * Math.sin(lon * RAD), Math.sin(lat * RAD)];
 }
 
-function checkQuery({ t, span, bbox, zoom, cap }: ViewQuery): void {
+function checkQuery({ t, span, bbox, zoom, cap, region }: ViewQuery): void {
   if (!Number.isFinite(t)) throw new RangeError(`Query needle must be finite: ${t}`);
   if (!Number.isFinite(span) || span <= 0) throw new RangeError(`Query window must be finite and positive: ${span}`);
   if (!Number.isFinite(zoom) || zoom < 0) throw new RangeError(`Query zoom must be finite and not negative: ${zoom}`);
@@ -409,4 +609,5 @@ function checkQuery({ t, span, bbox, zoom, cap }: ViewQuery): void {
   if (cap && !(Number.isFinite(cap.lon) && Math.abs(cap.lat) <= 90 && cap.radius >= 0 && cap.radius <= 180)) {
     throw new RangeError(`Query cap must have a finite centre, latitude -90..90 and radius 0..180: ${cap.lon},${cap.lat},${cap.radius}`);
   }
+  if (region != null && !REGION_INDEX.has(region)) throw new RangeError(`Query region must be a macro-region slug: ${String(region)}`);
 }
