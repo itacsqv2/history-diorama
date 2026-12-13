@@ -73,6 +73,18 @@ function Entry({ entry }: { entry: CreditEntry }) {
             <dd lang="en">{entry.attribution}</dd>
           </>
         )}
+        {entry.via && (
+          <>
+            <dt>{t('credits.via')}</dt>
+            <dd lang="en">{entry.via}</dd>
+          </>
+        )}
+        {entry.how && (
+          <>
+            <dt>{t('credits.how')}</dt>
+            <dd data-testid="credit-how">{t(entry.how)}</dd>
+          </>
+        )}
         {entry.uses && (
           <>
             <dt>{t('credits.uses')}</dt>

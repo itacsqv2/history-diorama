@@ -122,7 +122,10 @@ for (const lang of ['en', 'it'] as const) {
       const entry = signals.getByTestId(`credit-signal:${s.id}`);
       await expect(entry.getByRole('link')).toHaveCount(2);
       await expect(entry.getByRole('link', { name: s.url })).toHaveAttribute('href', s.url);
-      await expect(entry.getByTestId('credit-uses')).toHaveText(c[`credits.signal.${s.id}`]);
+      await expect(entry.getByTestId('credit-how')).toHaveText(c[`credits.signal.${s.id}`]);
+      await expect(entry.getByText(c['credits.via'], { exact: true })).toBeVisible();
+      await expect(entry.getByText(s.viaName, { exact: true })).toHaveAttribute('lang', 'en');
+      await expect(entry.getByTestId('credit-uses')).toHaveCount(0);
     }
     await expect(signals.getByTestId('credit-signal:P1435').getByRole('link', { name: 'CC0 1.0' })).toBeVisible();
     // No build ships the OpenStreetMap extract until the owner confirms its licence handling (#61 PR A), so

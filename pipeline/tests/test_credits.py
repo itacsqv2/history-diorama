@@ -6,7 +6,11 @@ where each fact was checked. The credits view reads it with `sources.json`. Thes
 - a file the data build writes under `app/public/data` is in no artifact of the inventory, or in two, or in
   an artifact no shipped dataset feeds (#157);
 - a published file cites a source (a `sourceId`, a record ID's prefix, a region grid's `sources`) that is not
-  a shipped dataset feeding the file's artifact, so data from an unlisted source cannot ship (#157);
+  a shipped dataset feeding the file's artifact (#157). An unknown source ID or ID prefix fails, which keeps out
+  records from OpenStreetMap or GVP. Aligned Cliopatria would share Cliopatria's `geo:` and `cliopatria:`
+  prefixes, so this check cannot see it: the lock checks keep it out (`test_lock.py`,
+  `test_only_the_four_licensed_sources_are_locked`, and `test_no_lock_holds_aligned_cliopatria` below). The check
+  reads only the sources a file names; a file that names none is covered by the artifact checks alone;
 - an artifact has no published file or no shipped dataset, or a shipped dataset feeds no artifact (#157);
 - the curated ranking signals differ from the curated lists `pipeline/events/relevance.py` reads (#157);
 - the app imports a font package, or holds a font file, that no shipped font entry covers;
@@ -43,7 +47,8 @@ CSS_URL = re.compile(r"url\(\s*['\"]?\./files/([^'\")]+)['\"]?\s*\)")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LICENCE_FILE = re.compile(r"^(licen[sc]e|copying)(\.|-|$)", re.IGNORECASE)
 # The source of a record by its ID prefix (issue #157). `geo:` keys are Cliopatria geometry rows (`ids.geo_key`).
-# A prefix not listed here fails the provenance guard, so a record from a new source cannot ship uncredited.
+# A prefix not listed here fails the provenance guard, so a record with a new prefix cannot ship uncredited. A
+# source that reuses these prefixes, such as Aligned Cliopatria, is kept out by the lock checks instead.
 ID_SOURCES = {"wd": "src:wikidata", "geo": "src:cliopatria", "cliopatria": "src:cliopatria", "noaa-eq": NOAA_ID}
 
 
@@ -112,9 +117,15 @@ def _source_ids(value, found: set[str]) -> None:
             _source_ids(v, found)
 
 
+NO_PREFIX = "an ID with no prefix"
+
+
 def id_source(record_id: str) -> str:
-    """The source a record ID comes from, by its prefix; `prefix <p>:` for a prefix no source owns."""
-    prefix = record_id.partition(":")[0]
+    """The source a record ID comes from, by its prefix; `prefix <p>:` for a prefix no source owns, and
+    `NO_PREFIX` for an ID without one, so a message never holds a whole ID."""
+    prefix, colon, _ = record_id.partition(":")
+    if not colon:
+        return NO_PREFIX
     return ID_SOURCES.get(prefix, f"prefix {prefix}:")
 
 
@@ -304,6 +315,21 @@ def test_a_source_cited_where_it_is_not_credited_is_reported_by_artifact():
     ]
 
 
+def test_an_id_is_mapped_to_its_source_without_leaking_into_messages():
+    assert [id_source(i) for i in ("wd:Q1#P585", "geo:0123456789abcdef", "noaa-eq:7", "test:x", "Q1")] == [
+        "src:wikidata", "src:cliopatria", NOAA_ID, "prefix test:", NO_PREFIX]
+    assert uncredited({"events/a.json": {id_source("Q1")}}, load_inventory()) == [
+        "an ID with no prefix is cited by files it is not credited for: events (1 file)"]
+
+
+@pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
+def test_no_lock_holds_aligned_cliopatria(lock_path):
+    """Issue #157: Aligned Cliopatria would share Cliopatria's ID prefixes, so the provenance check cannot see it.
+    The locks are what keep it out until its terms are confirmed (design 3.4, open question 2)."""
+    text = lock_path.read_text(encoding="utf-8").lower()
+    assert "aligned" not in text
+
+
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
 def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
@@ -455,6 +481,8 @@ def test_the_signals_are_the_curated_lists_relevance_reads():
     shipped = {d["id"] for d in inventory["datasets"] if d["status"] == "shipped"}
     for s in signals:
         assert s["via"] in shipped and s["license"] == lock[s["via"]]["license"], s["id"]
+        # The shown name is the source's own words: in its lock title or attribution.
+        assert s["viaName"] in lock[s["via"]]["title"] + " " + lock[s["via"]]["attribution"], s["id"]
         assert s["title"].strip() and s["url"].startswith("https://"), s["id"]
         assert s["evidence"], s["id"]
         for ev in s["evidence"]:

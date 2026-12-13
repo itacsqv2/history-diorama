@@ -156,6 +156,7 @@
       "id": "P1343",
       "title": "described by source (P1343)",
       "via": "src:wikidata",
+      "viaName": "Wikidata",
       "license": "CC0-1.0",
       "url": "https://www.wikidata.org/wiki/Property:P1343",
       "evidence": [
@@ -170,6 +171,7 @@
       "id": "P1435",
       "title": "heritage designation (P1435)",
       "via": "src:wikidata",
+      "viaName": "Wikidata",
       "license": "CC0-1.0",
       "url": "https://www.wikidata.org/wiki/Property:P1435",
       "evidence": [
@@ -184,6 +186,7 @@
       "id": "noaa-significant",
       "title": "NCEI/WDS Global Significant Earthquake Database",
       "via": "src:noaa-ncei-earthquakes",
+      "viaName": "NOAA National Centers for Environmental Information",
       "license": "LicenseRef-PublicDomain",
       "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
       "evidence": [

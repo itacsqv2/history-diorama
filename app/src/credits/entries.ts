@@ -55,7 +55,7 @@ interface Inventory {
    */
   datasets: readonly { id: string; licenseUrl?: string; artifacts: readonly string[]; notes?: readonly string[] }[];
   /** The curated lists that raise an event's rank (design 3.7, issue #157); the use is `credits.signal.<id>`. */
-  signals: readonly { id: string; title: string; via: string; license: string; url: string }[];
+  signals: readonly { id: string; title: string; via: string; viaName: string; license: string; url: string }[];
   software: { file: string };
   fonts: readonly {
     id: string;
@@ -92,6 +92,9 @@ export interface CreditEntry {
   citation?: string;
   /** The catalogue keys of what DIORAMA uses the entry for, in the interface language (issue #157). */
   uses?: MessageKey[];
+  /** A curated signal only: the source it comes through, as the source names itself, and how DIORAMA uses it (#157). */
+  via?: string;
+  how?: MessageKey;
 }
 
 export interface Credits {
@@ -186,7 +189,8 @@ export function creditEntries(records: readonly SourceRecord[], inventory: Inven
       name: s.title,
       url: safeUrl(s.url),
       licence: licenceOf(s.license, inventory, inventory.datasets.find((d) => d.id === s.via)?.licenseUrl),
-      uses: [`credits.signal.${s.id}` as MessageKey],
+      via: s.viaName,
+      how: `credits.signal.${s.id}` as MessageKey,
     })),
     fonts: inventory.fonts
       .filter((f) => f.status === 'shipped')

@@ -126,7 +126,10 @@ describe('credits (AC-15)', () => {
     expect(signals[0].licence).toEqual({ name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' });
     expect(signals[2].licence.url).toBe(
       'https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf');
-    expect(signals.every((s) => s.attribution === undefined && s.uses?.length === 1 && s.url?.startsWith('https://'))).toBe(true);
+    expect(signals.map((s) => [s.via, s.how])).toEqual([
+      ['Wikidata', 'credits.signal.P1343'], ['Wikidata', 'credits.signal.P1435'],
+      ['NOAA National Centers for Environmental Information', 'credits.signal.noaa-significant']]);
+    expect(signals.every((s) => s.attribution === undefined && s.uses === undefined && s.url?.startsWith('https://'))).toBe(true);
   });
 
   it('has a key in both catalogues for every artifact, note and signal of the inventory (#157)', () => {
@@ -134,7 +137,7 @@ describe('credits (AC-15)', () => {
       ...INVENTORY.artifacts.map((a) => `credits.artifact.${a.id}`),
       ...INVENTORY.datasets.flatMap((d) => (d.notes ?? []).map((code) => `credits.note.${code}`)),
       ...INVENTORY.signals.map((s) => `credits.signal.${s.id}`),
-      'credits.uses', 'credits.signals', 'credits.signalsIntro',
+      'credits.uses', 'credits.signals', 'credits.signalsIntro', 'credits.via', 'credits.how',
     ];
     expect(keys.length).toBeGreaterThan(12);
     for (const [lang, catalogue] of [['en', en], ['it', itCatalogue]] as const) {
