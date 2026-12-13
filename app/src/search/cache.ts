@@ -4,8 +4,13 @@
  * but never the bucket named `keep` (the current query's), so the reader's own results stay.
  */
 
-/** The cache bound: the raw bytes of the buckets held. The six largest of `data-2026-12-11` total 3.98 MB. */
-export const SEARCH_CACHE_MAX_BYTES = 4_000_000;
+/**
+ * The cache bound: the raw bytes of the buckets held (lead's ruling, design 3.9). A folded bucket takes
+ * about 7 times its raw size in the worker's heap, so 2 MB raw is about 14 MB. The current query's bucket
+ * is never evicted, so one bucket larger than the bound (`c` is 1.14 MB raw on `data-2026-12-11`, well
+ * inside) would still be held, over the bound.
+ */
+export const SEARCH_CACHE_MAX_BYTES = 2_000_000;
 
 export class ByteLru<V> {
   private readonly entries = new Map<string, { value: V; bytes: number }>();
