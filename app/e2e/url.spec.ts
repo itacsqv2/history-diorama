@@ -77,13 +77,14 @@ test('each invalid field falls back to its own default and the valid ones stay (
   expect(await projection(page)).toBe('globe');
   await expect(page.getByTestId('projection-globe')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('polity')).toHaveCount(0);
-  await page.waitForTimeout(SETTLE_MS);
-  // A malformed selection is removed; the other keys keep the reader's text until they change.
-  const hash = await hashOf(page);
-  expect(key(hash, 'sel')).toBeNull();
-  expect(key(hash, 't')).toBe('abc');
-  // An invalid p is the default, written back so the link says what the page shows.
-  expect(key(hash, 'p')).toBe('globe');
+  // A malformed selection is removed; the other keys keep the reader's text until they change. An invalid
+  // p is the default, written back so the link says what the page shows.
+  await expect
+    .poll(async () => {
+      const hash = await hashOf(page);
+      return { sel: key(hash, 'sel'), t: key(hash, 't'), p: key(hash, 'p') };
+    }, { timeout: 5_000 })
+    .toEqual({ sel: null, t: 'abc', p: 'globe' });
   await shot(page, info, 'url-invalid-en');
 });
 
@@ -96,8 +97,7 @@ for (const lang of ['en', 'it'] as const) {
     const note = page.getByTestId('polity-unresolved');
     await expect(note).toHaveText(c['polity.unresolved'].replace('{id}', 'wd:Q999999999'));
     await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
-    await page.waitForTimeout(SETTLE_MS);
-    expect(key(await hashOf(page), 'sel')).toBeNull();
+    await expect.poll(async () => key(await hashOf(page), 'sel'), { timeout: 5_000 }).toBeNull();
     await shot(page, info, `url-unresolved-${lang}`);
   });
 }
@@ -116,8 +116,7 @@ for (const lang of ['en', 'it'] as const) {
     await politiesAt(page, 1500);
     await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText(lang === 'it' ? 'Impero ottomano' : 'Ottoman Empire');
     await expect(page.getByTestId('polity-unresolved')).toHaveCount(0);
-    await page.waitForTimeout(SETTLE_MS);
-    expect(key(await hashOf(page), 'sel')).toBe(`${OTTOMAN},1500`);
+    await expect.poll(async () => key(await hashOf(page), 'sel'), { timeout: 5_000 }).toBe(`${OTTOMAN},1500`);
     await shot(page, info, `url-merged-polity-${lang}`);
     expect(errors).toEqual([]);
   });
@@ -131,8 +130,7 @@ test('a merged polity ID at a date where its target has no row is dropped with t
   await expect(note).toContainText('Ottoman Empire');
   await expect(note).toContainText('1700');
   await expect(page.getByTestId('polity-name')).toHaveCount(0);
-  await page.waitForTimeout(SETTLE_MS);
-  expect(key(await hashOf(page), 'sel')).toBeNull();
+  await expect.poll(async () => key(await hashOf(page), 'sel'), { timeout: 5_000 }).toBeNull();
   await shot(page, info, 'url-merged-polity-gone');
 });
 
@@ -146,8 +144,7 @@ test('a redirect cycle drops a polity link with the notice (#69)', async ({ page
   await mapIdle(page);
   await politiesAt(page, 1500);
   await expect(page.getByTestId('polity-unresolved')).toHaveText(en['polity.unresolved'].replace('{id}', MERGED_POLITY));
-  await page.waitForTimeout(SETTLE_MS);
-  expect(key(await hashOf(page), 'sel')).toBeNull();
+  await expect.poll(async () => key(await hashOf(page), 'sel'), { timeout: 5_000 }).toBeNull();
   await shot(page, info, 'url-merged-polity-cycle');
 });
 
