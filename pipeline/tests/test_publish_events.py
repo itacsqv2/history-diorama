@@ -25,6 +25,8 @@ from pipeline.polities import era
 from pipeline.publish import budget, chunks, guard, histogram, select, shards, spatial
 from pipeline.schema import shard_key, validate_document
 
+# The files of the data-2026-12-11 full build that are not events, places.pmtiles or search/ (#150 PR).
+OTHER_2026_12_11 = 0
 ITALIAN_WARS = "wd:Q273348"  # AC-23: P580 1494, P582 1559, so [1494, 1560)
 CATANAUAN = "wd:Q103872#P571"  # AC-32: inception 1686, title {mul, zh}
 
@@ -187,16 +189,21 @@ def test_the_events_cap_counts_detail_shards():
 
 def test_the_events_cap_is_what_the_total_cap_leaves_and_never_above_35_mb():
     """Lead's decision of 2026-12-11: total 80 MB; events get the total less the other files, the 3 MB app
-    build reserve and the places reserve, never more than 35 MB, and the build fails when nothing is left.
-    PR 3 replaced PR 2's 5 MB places estimate with 1.5 MB, from the measured 886,572 B archive."""
+    build reserve, the places reserve and (#150) the search reserve, never more than 35 MB, and the build
+    fails when nothing is left. PR 3 replaced PR 2's 5 MB places estimate with 1.5 MB, from the measured
+    886,572 B archive."""
     assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (80_000_000, 3_000_000, 1_500_000)
-    assert budget.events_cap(52_465_870) == 23_034_130  # the 2026-12-10 snapshot's other files
+    reserves = budget.APP_BUILD_RESERVE + budget.PLACES_RESERVE + budget.SEARCH_RESERVE
+    ceiling = budget.TOTAL_CAP - reserves - budget.EVENTS_CAP  # the most other files that keep the 35 MB cap
     assert budget.events_cap(0) == budget.EVENTS_CAP == 35_000_000  # the ceiling
-    assert budget.events_cap(40_500_000) == 35_000_000  # exactly at the ceiling
-    assert budget.events_cap(40_500_001) == 34_999_999
-    assert budget.events_cap(75_499_999) == 1
+    assert budget.events_cap(ceiling) == 35_000_000  # exactly at the ceiling
+    assert budget.events_cap(ceiling + 1) == 34_999_999
+    assert budget.events_cap(budget.TOTAL_CAP - reserves - 1) == 1
     with pytest.raises(budget.BudgetError, match="the 80,000,000 B cap leaves no room for events"):
-        budget.events_cap(75_500_000)
+        budget.events_cap(budget.TOTAL_CAP - reserves)
+    # The search reserve must not cut the events cap of the data-2026-12-11 build (lead's condition on #150):
+    # its files that are not events, without places.pmtiles, take OTHER_2026_12_11 B.
+    assert budget.events_cap(OTHER_2026_12_11) == 35_000_000
 
 
 def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_tiles, monkeypatch):
@@ -213,7 +220,8 @@ def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_t
     (cap, other), = seen
     # Every file but the events and the places archive was already written; the stub writes empty archives.
     assert other == budget.other_bytes(tmp_path / "data") > 0
-    assert cap == 40_000_000 - other - budget.APP_BUILD_RESERVE - budget.PLACES_RESERVE < budget.EVENTS_CAP
+    assert cap == (40_000_000 - other - budget.APP_BUILD_RESERVE - budget.PLACES_RESERVE - budget.SEARCH_RESERVE
+                   < budget.EVENTS_CAP)
 
 
 def test_a_build_over_the_total_cap_fails_and_keeps_the_previous_output(tmp_path, stub_tiles, monkeypatch):

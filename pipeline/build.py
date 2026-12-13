@@ -16,6 +16,8 @@ output: it holds the Italian-title share per region and century of the shipped e
 redirect map `redirects.json` comes from the snapshot's stored redirect replies (#69), kept only for targets
 that are records of this build (`redirect_targets`); without replies it is empty. The macro-region grid
 `regions.json` (#148, `pipeline.publish.regions`) comes from the same admin-0 countries as the event regions.
+The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
+from the published details.
 
 Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the B6 byte scan (pmtiles
 metadata and tiles decompressed), the event and detail files against the contracts, the places archive and
@@ -51,6 +53,7 @@ from pipeline.events.validate import StageValidationError
 from pipeline.polities import era
 from pipeline.publish import budget, guard, redirects
 from pipeline.publish import regions as region_grid
+from pipeline.publish import search
 from pipeline.publish.chunks import ChunkError
 from pipeline.publish.places import PlacesError
 from pipeline.schema import validate_document
@@ -117,12 +120,13 @@ def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int |
                  places: int | None = None) -> None:
     """The checks on the temporary output before it replaces the previous one (#53): the B6 byte scan
     first, then the event files, the B6 allowlist against the stage's people, the detail files, the places
-    archive (holding `places` places), the label glyphs (#63), and the size caps."""
+    archive (holding `places` places), the search index (#150), the label glyphs (#63), and the size caps."""
     guard.scan_barred(tmp, barred)
     guard.check_events(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
     guard.check_details(tmp)
     guard.check_places(tmp, places)
+    guard.check_search(tmp)
     glyphs.check_build(tmp)
     budget.check(tmp, events_cap)
 
@@ -141,6 +145,8 @@ def size_line(tmp: Path, redirect_count: int) -> str:
     sizes = budget.sizes(tmp)
     return (f"public/data: {sum(sizes.values()):,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
             f"{budget.PLACES_PATH} {sizes.get(budget.PLACES_PATH, 0):,} B of its {budget.PLACES_RESERVE:,} B reserve; "
+            f"{search.FOLDER}/ {sum(b for p, b in sizes.items() if p.startswith(budget.SEARCH_PREFIX)):,} B of its "
+            f"{budget.SEARCH_RESERVE:,} B reserve; "
             f"{redirects.PATH} {sizes.get(redirects.PATH, 0):,} B with {redirect_count:,} redirects; "
             f"{region_grid.PATH} {sizes.get(region_grid.PATH, 0):,} B")
 
@@ -174,12 +180,15 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         grid_counts = region_grid.publish(raw, tmp)  # before the events cap, so it counts as not events
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
+        # After the selection, because it indexes the published records only (#150); its reserve is in the cap.
+        search_counts = search.publish(tmp, publish.read_records(stage_dir / "places.json"), rows)
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
         print("\n".join(era.report_lines(report)))
         print("\n".join(event_stage.report.summary_lines(events_report)))
         print("\n".join(publish.report.summary_lines(publish_report)))
         print(redirects.report_line(redirect_counts))
         print(region_grid.report_line(grid_counts))
+        print(search.report_line(search_counts))
         print(size_line(tmp, redirect_counts["redirects"]))
         write_publish_report(stage_dir.parent / PUBLISH_REPORT_FILE, publish_report)
         check_output(tmp, stage_dir, barred, events_cap, publish_report["published"]["places"])
@@ -222,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError) as e:
+            PlacesError, redirects.RedirectError, NoaaError, search.SearchError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")

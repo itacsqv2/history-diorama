@@ -15,6 +15,7 @@ export type EventChunkIndex = FromSchema<typeof S.EventChunkIndexSchema>;
 export type DensityHistogram = FromSchema<typeof S.DensityHistogramSchema>;
 export type Redirect = FromSchema<typeof S.RedirectSchema>;
 export type RegionGrid = FromSchema<typeof S.RegionGridSchema>;
+export type SearchEntry = FromSchema<typeof S.SearchEntrySchema>;
 export type PlaceTileProperties = FromSchema<typeof S.PlaceTilePropertiesSchema>;
 
 export type DetailKind = (typeof S.DETAIL_KINDS)[number];
@@ -45,6 +46,7 @@ export type RecordOf = {
   DetailShard: DetailShard;
   Redirect: Redirect;
   RegionGrid: RegionGrid;
+  SearchEntry: SearchEntry;
 };
 
 /** A published file: `{ schemaVersion: 1, kind, records }`. */
