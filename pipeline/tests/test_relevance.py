@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from pipeline import publish
 from pipeline.events import dates, read, region, relevance, report, stage
 from pipeline.fetch import regions, sparql
 from pipeline.fetch.sources import FIXTURES
@@ -260,10 +261,27 @@ def test_no_signal_reads_page_views(lookup):
 # The stage on the fixtures.
 
 @pytest.fixture(scope="module")
-def fixture_stage(tmp_path_factory) -> tuple[list[dict], dict]:
+def fixture_stage_run(tmp_path_factory) -> tuple[Path, dict]:
     out = tmp_path_factory.mktemp("stage") / "wikidata"
     rep, _ = stage.run(FIXTURES, out)
+    return out, rep
+
+
+@pytest.fixture(scope="module")
+def fixture_stage(fixture_stage_run) -> tuple[list[dict], dict]:
+    out, rep = fixture_stage_run
     return json.loads((out / "events.json").read_text(encoding="utf-8"))["records"], rep
+
+
+@pytest.fixture(scope="module")
+def fixture_published(fixture_stage_run, fixture_stage, tmp_path_factory) -> tuple[list[dict], dict]:
+    """`(shipped events, publish report)`: the publish step on the fixture stage, with the real caps. The
+    table per region and century is in the publish report (#146)."""
+    events, _ = fixture_stage
+    rep = publish.run(fixture_stage_run[0], tmp_path_factory.mktemp("published"))
+    shipped, _ = publish.select.split_early(events)
+    assert rep["kept"] == len(shipped) and rep["dropped"] == 0  # nothing dropped by the cap on the fixtures
+    return shipped, rep
 
 
 def test_every_fixture_event_has_a_region_a_score_and_a_min_zoom(fixture_stage):
@@ -281,14 +299,16 @@ def test_every_fixture_event_has_a_region_a_score_and_a_min_zoom(fixture_stage):
     assert byid["wd:Q4549898"]["region"] == "east-asia"  # the Meio earthquake, Japan
 
 
-def test_the_report_per_region_and_century(fixture_stage):
-    """Issue #51: per macro-region and century, counts, score quartiles and the Italian-title share; and
-    the per-region shares."""
+def test_the_report_per_region_and_century(fixture_stage, fixture_published):
+    """Issue #51: per macro-region and century, counts, score quartiles and the Italian-title share of the
+    shipped events (#146); and the per-region shares."""
     events, rep = fixture_stage
     assert list(rep["regions"]) == list(regions.REGIONS)
     assert sum(v["events"] for v in rep["regions"].values()) == len(events)
-    groups = rep["relevance"]["byRegionCentury"]
-    assert sum(g["events"] for g in groups) == len(events)
+    assert "byRegionCentury" not in rep["relevance"]
+    shipped, pub = fixture_published
+    groups = pub["byRegionCentury"]
+    assert sum(g["events"] for g in groups) == len(shipped)
     for g in groups:
         s = g["score"]
         assert s["min"] <= s["q1"] <= s["median"] <= s["q3"] <= s["max"]
@@ -298,8 +318,8 @@ def test_the_report_per_region_and_century(fixture_stage):
     assert present["evidence-quality"] == len(events)
     # NOAA-only events have no sitelinks and no curated inclusion (#52)
     assert present["language-breadth"] == present["curated-inclusion"] == len(wikidata) < len(events)
-    lines = report.summary_lines(rep)
-    assert any(line.startswith("  regions: europe") for line in lines)
+    assert any(line.startswith("  regions: europe") for line in report.summary_lines(rep))
+    lines = publish.report.summary_lines(pub)
     assert sum(line.startswith("    ") for line in lines) == len(groups)
 
 
@@ -309,9 +329,9 @@ def test_the_report_per_region_and_century(fixture_stage):
     ("northern-america", 1100, 1, 0, 0.0, ["wd:Q4187393"]),
 ])
 def test_the_fixture_report_gives_the_exact_italian_share_per_region_and_century(
-        fixture_stage, region_, century_, events_, with_it, italian_share, without_it):
-    events, rep = fixture_stage
-    (group,) = [g for g in rep["relevance"]["byRegionCentury"]
+        fixture_published, region_, century_, events_, with_it, italian_share, without_it):
+    events, rep = fixture_published
+    (group,) = [g for g in rep["byRegionCentury"]
                 if (g["region"], g["century"]) == (region_, century_)]
     assert (group["events"], group["withIt"], group["italianShare"]) == (events_, with_it, italian_share)
     members = [e for e in events if (e["region"], relevance.century(e)) == (region_, century_)]

@@ -25,10 +25,9 @@ The report counts what the stage read, wrote and dropped:
   and per century (`interval.start` floored to the century); titles by the label-cut step that
   supplied them;
 - `regions` (issue #51): events and share per macro-region, all ten listed;
-- `relevance` (issue #51): how many events have each signal; the ignored P2046 units by unit QID; and
-  `byRegionCentury`, per macro-region and century (of `interval.start`, so an event spanning centuries
-  counts once): events, score min, quartiles (`statistics.quantiles`, n=4, inclusive) and max, and the
-  share with an `it` title;
+- `relevance` (issue #51): how many events have each signal, and the ignored P2046 units by unit QID.
+  The table per macro-region and century (`by_region_century`) is in the publish report instead
+  (`pipeline.publish.report`, #146): design 3.10 asks for the Italian-title share of the events that ship;
 - `noaa` (issue #52, added by `stage.build`): the NOAA rows read, the NOAA events shipped on their own,
   the dropped rows with their reasons, the Wikidata earthquake candidates, the merged pairs, and the
   `ambiguous`, `doubleListings` and `nearMisses` lists of `dedupe`, for a person to review.
@@ -83,6 +82,9 @@ def score_spread(scores: list[float]) -> dict:
 
 
 def by_region_century(events: list[dict]) -> list[dict]:
+    """Per macro-region and century (of `interval.start`, so an event spanning centuries counts once): events,
+    score min, quartiles (`statistics.quantiles`, n=4, inclusive) and max, and the share with an `it` title.
+    The publish step passes the events it ships (#146)."""
     groups: dict[tuple[str, int], list[dict]] = {}
     for e in events:
         groups.setdefault((e["region"], relevance.century(e)), []).append(e)
@@ -132,7 +134,6 @@ def build_report(a: Assembled, items_read: int, classifier: Classifier, class_la
         "relevance": {
             "signalsPresent": {s: stats.present[s] for s in relevance.WEIGHTS},
             "unknownAreaUnits": dict(stats.unknown_area_units),
-            "byRegionCentury": by_region_century(a.events),
         },
     }
 
@@ -151,7 +152,7 @@ def summary_lines(report: dict) -> list[str]:
                                   sorted(report["domains"].items(), key=lambda kv: (-kv[1]["events"], kv[0]))),
         "  largest domain rules: " + ", ".join(f"{r['label']} ({r['class']}, {r['domain']}) {r['events']}"
                                                for r in report["eventsByRule"][:TOP_RULES]),
-        f"  Italian titles: {report['italianTitles']['withIt']} of {report['italianTitles']['events']} "
+        f"  Italian titles (staged): {report['italianTitles']['withIt']} of {report['italianTitles']['events']} "
         f"({report['italianTitles']['share']:.1%})",
         "  regions: " + ", ".join(f"{r} {v['events']} ({v['share']:.1%})" for r, v in report["regions"].items()),
         "  signals present: " + ", ".join(f"{s} {n}" for s, n in report["relevance"]["signalsPresent"].items()),
@@ -163,8 +164,13 @@ def summary_lines(report: dict) -> list[str]:
                      f"{len(n['ambiguous'])} ambiguous; {len(n['doubleListings'])} possible double listings; "
                      f"{len(n['nearMisses'])} near misses; dropped: "
                      + ", ".join(f"{k} {v}" for k, v in n["dropped"]["counts"].items()))
-    lines.append("  score per region and century (events; min q1 median q3 max; Italian titles):")
-    for g in report["relevance"]["byRegionCentury"]:
+    return lines
+
+
+def region_century_lines(groups: list[dict]) -> list[str]:
+    """The printed `by_region_century` table."""
+    lines = ["  score per region and century (events; min q1 median q3 max; Italian titles):"]
+    for g in groups:
         sc = g["score"]
         lines.append(f"    {g['region']} {g['century']}: {g['events']}; {sc['min']:.2f} {sc['q1']:.2f} "
                      f"{sc['median']:.2f} {sc['q3']:.2f} {sc['max']:.2f}; it {g['italianShare']:.0%}")
