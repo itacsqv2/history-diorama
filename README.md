@@ -107,7 +107,7 @@ Other useful commands:
 | `npm run data:refresh` | Fetches fresh sources and prepares a new snapshot (does not publish by default) |
 | `npm run schema:emit` | Regenerates the JSON schemas used by Python |
 
-The data build needs Node as well as Python: its last step runs the engine in Node on fixed probe views for the balance report (#153). Without Node the build fails and keeps the previous output.
+The data build needs Node 24 or 25 (engines >=24 <26) as well as Python: its last step runs the engine in Node on fixed probe views for the balance report (#153). Without Node the build fails and keeps the previous output.
 
 ## Quality
 

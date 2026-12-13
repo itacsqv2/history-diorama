@@ -37,8 +37,9 @@ def measured_view(view: dict, **overrides) -> dict:
         "here": counts(europe=10),
         "meanwhile": counts(**{"east-asia": 5, "south-asia": 5}),
         "italian": {"shown": 23, "withItalian": 20},
-        "candidates": {"europe": {"count": 10, "best": 0.9}, "east-asia": {"count": 10, "best": 0.8},
-                       "south-asia": {"count": 7, "best": 0.7}},
+        "candidates": {"europe": {"count": 10, "best": 0.9, "inView": 10},
+                       "east-asia": {"count": 10, "best": 0.8, "inView": 10},
+                       "south-asia": {"count": 7, "best": 0.7, "inView": 7}},
     }
     m.update(overrides)
     return m
@@ -46,7 +47,7 @@ def measured_view(view: dict, **overrides) -> dict:
 
 def measurement(**by_name) -> dict:
     """A clean measurement of every probe view; `by_name` replaces the overrides of named views."""
-    return {"listRegionCap": 5, "listRows": 10, "maxMarkers": 14, "events": 3052,
+    return {**probes.ENGINE_LIMITS, "events": 3052,
             "views": [measured_view(v, **by_name.get(v["name"], {})) for v in probes.views()]}
 
 
@@ -95,9 +96,17 @@ def test_the_journey_views_use_the_centres_and_zooms_of_the_journey():
 
 
 def test_the_engine_limits_here_are_the_engines():
+    # The Node step also reports the engine's values and the step fails on a difference; this pins them at rest.
     text = (ROOT / "packages" / "engine" / "src" / "engine.ts").read_text(encoding="utf-8")
     assert f"export const LIST_ROWS = {probes.LIST_ROWS};" in text
     assert f"export const MAX_MARKERS = {probes.MAX_MARKERS};" in text
+    assert f"export const REGION_AREA_BELOW_ZOOM = {probes.REGION_AREA_BELOW_ZOOM};" in text
+    assert f"export const BALANCE_BELOW_ZOOM = {probes.BALANCE_BELOW_ZOOM};" in text
+    assert f"export const REGION_SHARE_PERCENT = {probes.REGION_SHARE_PERCENT};" in text
+    assert f"export const DOMAIN_SHARE_PERCENT = {probes.DOMAIN_SHARE_PERCENT};" in text
+    script = (ROOT / "scripts" / "probe-views.ts").read_text(encoding="utf-8")
+    for key in probes.ENGINE_LIMITS:
+        assert f"{key}: " in script, key
     assert "export const LIST_REGION_CAP = Math.ceil(LIST_ROWS / 2);" in text
     assert probes.LIST_REGION_CAP == -(-probes.LIST_ROWS // 2)
 
@@ -111,7 +120,8 @@ def test_a_clean_measurement_passes_with_no_warning():
     probes.check(section)
     first = only(section, "world-1000-flat")
     assert first["projection"] == "flat" and only(section, "world-1000-globe")["projection"] == "globe"
-    assert first["candidates"]["europe"] == {"count": 10, "best": 0.9}
+    assert first["candidates"]["europe"] == {"count": "10+", "best": 0.9, "inView": 10}
+    assert first["candidates"]["south-asia"] == {"count": 7, "best": 0.7, "inView": 7}
     assert first["markers"]["balanceCapsMet"] is True
     assert only(section, "journey-3-italy")["markers"]["balanceCapsMet"] is None  # zoom 5.6: not a world view
     assert section["worldBalanceCapsMet"] == {"met": 82, "of": 82}
@@ -149,6 +159,18 @@ def test_a_strong_region_without_a_marker_warns_and_passes():
     assert_no_id(json.dumps(section))
 
 
+def test_a_strong_region_with_no_candidate_in_view_does_not_warn_for_markers():
+    # On the globe the far side holds no marker: a region whose candidates all lie there is not skipped.
+    markers = {"count": 2, "byRegion": {"south-asia": 2}, "byDomain": {"politics": 1, "art": 1}}
+    candidates = {"europe": {"count": 10, "best": 0.9, "inView": 0}, "east-asia": {"count": 10, "best": 0.8, "inView": 10},
+                  "south-asia": {"count": 7, "best": 0.7, "inView": 7}}
+    section = probes.evaluate(probes.views(), measurement(**{"world-1500-globe": {"markers": markers, "candidates": candidates}}))
+    assert section["warnings"] == 0
+    candidates["europe"]["inView"] = 1
+    section = probes.evaluate(probes.views(), measurement(**{"world-1500-globe": {"markers": markers, "candidates": candidates}}))
+    assert section["warningsBySurface"]["markers"] == 1
+
+
 def test_a_marker_skip_outside_world_views_is_not_checked():
     markers = {"count": 1, "byRegion": {"south-asia": 1}, "byDomain": {"art": 1}}
     section = probes.evaluate(probes.views(), measurement(**{"journey-3-italy": {"markers": markers}}))
@@ -164,7 +186,7 @@ def test_a_strong_region_in_neither_list_warns():
 
 
 def test_a_best_score_equal_to_the_median_is_not_strong():
-    candidates = {"europe": {"count": 1, "best": 0.5}, "east-asia": {"count": 1, "best": 0.5}}
+    candidates = {"europe": {"count": 1, "best": 0.5, "inView": 1}, "east-asia": {"count": 1, "best": 0.5, "inView": 1}}
     assert probes.strong_regions(candidates) == ([], 0.5)
     markers = {"count": 0, "byRegion": {}, "byDomain": {}}
     section = probes.evaluate(probes.views(), measurement(**{"world-1000-flat": {
@@ -174,7 +196,7 @@ def test_a_best_score_equal_to_the_median_is_not_strong():
 
 
 def test_one_region_with_candidates_never_warns():
-    one = {"candidates": {"oceania": {"count": 2, "best": 0.3}}, "markers": {"count": 0, "byRegion": {}, "byDomain": {}},
+    one = {"candidates": {"oceania": {"count": 2, "best": 0.3, "inView": 2}}, "markers": {"count": 0, "byRegion": {}, "byDomain": {}},
            "here": counts(), "meanwhile": counts(), "region": "oceania"}
     section = probes.evaluate(probes.views(), measurement(**{"world-1000-flat": one}))
     assert section["warnings"] == 0
@@ -201,10 +223,12 @@ def test_the_summary_lines_carry_counts():
 # --- measure: the Node step and its failures --------------------------------------------------------------
 
 
-def fake_node(monkeypatch, returncode=0, stdout="", stderr=""):
+def fake_node(monkeypatch, returncode=0, stdout="", stderr="", version="v25.8.1"):
     monkeypatch.setenv(probes.NODE_ENV, "node-under-test")
 
     def run(command, **kwargs):
+        if command == ["node-under-test", "--version"]:
+            return subprocess.CompletedProcess(command, 0, f"{version}\n", "")
         assert command[0] == "node-under-test" and command[1:] == ["--import", probes.HOOKS, probes.SCRIPT]
         assert json.loads(kwargs["input"])["views"] == probes.views()
         return subprocess.CompletedProcess(command, returncode, stdout, stderr)
@@ -216,20 +240,60 @@ def test_measure_returns_a_well_formed_node_output(monkeypatch, tmp_path):
     assert probes.measure(tmp_path, probes.views()) == measurement()
 
 
+def bad_view(**fields) -> str:
+    out = measurement()
+    out["views"][3] = {**out["views"][3], **fields}
+    return json.dumps(out)
+
+
 @pytest.mark.parametrize("returncode,stdout,stderr,match", [
     (1, "", "probe-views: ChunkFormatError: events/1500.json: wd:Q244952 has no title\n", "Node exited 1"),
+    # Node may end with its version line: the cause is the probe-views line, or the first line naming an error.
+    (1, "", "probe-views: ChunkFormatError: events/1500.json: wd:Q244952 has no title\nNode.js v22.0.0\n",
+     r"Node exited 1: probe-views: ChunkFormatError: events/1500\.json: <id> has no title$"),
+    (1, "", "node:internal/modules/run_main:123\n    throw err;\nError [ERR_MODULE_NOT_FOUND]: no module geo:0123456789abcdef\n"
+            "    at x (file.js:1:1)\nNode.js v22.0.0\n",
+     r"Node exited 1: Error \[ERR_MODULE_NOT_FOUND\]: no module <id>$"),
+    (1, "", "", "Node exited 1: no message"),
     (0, "not json", "", "not JSON"),
     (0, json.dumps({"views": "no"}), "", "not a probe report"),
     (0, json.dumps({**measurement(), "views": measurement()["views"][:-1]}), "", "88 results for 89 views"),
     (0, json.dumps({**measurement(), "listRegionCap": 6}), "", "listRegionCap is 6"),
+    (0, json.dumps({**measurement(), "regionSharePercent": 50}), "", "regionSharePercent is 50"),
     (0, json.dumps({**measurement(), "views": [{**v, "candidates": None} for v in measurement()["views"]]}), "",
-     "has no candidates"),
+     "has no valid candidates"),
+    (0, bad_view(region=3), "", "world-1025-globe has no valid region"),
+    (0, bad_view(meanwhile={"rows": "6", "byRegion": {}, "domains": 0}), "", "has no valid meanwhile"),
+    (0, bad_view(here={"rows": 1, "byRegion": {"europe": -1}, "domains": 1}), "", "has no valid here"),
+    (0, bad_view(markers={"count": 1, "byRegion": [], "byDomain": {}}), "", "has no valid markers"),
+    (0, bad_view(candidates={"europe": {"count": 1, "best": "high", "inView": 1}}), "", "has no valid candidates"),
+    (0, bad_view(candidates={"europe": {"count": 1, "best": 0.5}}), "", "has no valid candidates"),
 ])
 def test_a_step_that_cannot_run_or_answers_wrongly_raises(monkeypatch, tmp_path, returncode, stdout, stderr, match):
     fake_node(monkeypatch, returncode, stdout, stderr)
     with pytest.raises(probes.ProbeError, match=match) as e:
         probes.measure(tmp_path, probes.views())
     assert_no_id(str(e.value))
+
+
+@pytest.mark.parametrize("version", ["v22.0.0", "v26.0.0", "v8", "", "Node.js wd:Q1"])
+def test_a_node_outside_the_engines_range_raises(monkeypatch, tmp_path, version):
+    fake_node(monkeypatch, stdout=json.dumps(measurement()), version=version)
+    with pytest.raises(probes.ProbeError, match=r"Node 24 or 25 required \(engines >=24 <26\), found") as e:
+        probes.measure(tmp_path, probes.views())
+    assert_no_id(str(e.value))
+
+
+@pytest.mark.parametrize("version", ["v24.0.0", "v25.8.1"])
+def test_node_24_and_25_are_accepted(monkeypatch, tmp_path, version):
+    fake_node(monkeypatch, stdout=json.dumps(measurement()), version=version)
+    assert probes.measure(tmp_path, probes.views())["events"] == 3052
+
+
+def test_a_shape_check_miss_in_evaluate_is_a_probe_error_not_a_traceback(monkeypatch, tmp_path):
+    monkeypatch.setattr(probes, "measure", lambda data_dir, views: {**measurement(), "views": [{}] * 89})
+    with pytest.raises(probes.ProbeError, match="does not have the expected shape"):
+        probes.run(tmp_path)
 
 
 def test_node_missing_raises_a_clear_error(monkeypatch, tmp_path):
@@ -250,10 +314,20 @@ def test_the_real_node_step_on_a_folder_without_events_fails_with_its_cause(tmp_
     assert_no_id(str(e.value))
 
 
-def test_both_redactions_replace_id_shaped_text():
-    assert probes.redact("wd:Q1#P571 and noaa-eq:12, cliopatria:x, test:1, Q42") == "<id> and <id> <id> <id> <id>"
+@pytest.mark.parametrize("text,redacted", [
+    ("wd:Q1#P571 and noaa-eq:12, cliopatria:x; test:1, Q42", "<id> and <id>, <id>; <id>, <id>"),
+    ("geo:0123456789abcdef at geo:fedcba9876543210,", "<id> at <id>,"),
+    ("probe-views: Error: ENOENT, open C:\\data\\events\\index.json", "probe-views: Error: ENOENT, open C:\\data\\events\\index.json"),
+    ("probe step: Node exited 1: no message", "probe step: Node exited 1: no message"),
+])
+def test_redaction_replaces_every_id_shaped_token(text, redacted):
+    assert probes.redact(text) == redacted
+    assert_no_id(probes.redact(text))
+
+
+def test_the_node_redaction_is_the_same_pattern():
     script = (ROOT / "scripts" / "probe-views.ts").read_text(encoding="utf-8")
-    assert r"const ID_TEXT = /(?:wd|noaa-eq|cliopatria|test):\S*|Q[0-9]\S*/g;" in script
+    assert f"const ID_TEXT = /{probes.ID_TEXT.pattern}/g;" in script
 
 
 # --- the build ------------------------------------------------------------------------------------------
@@ -288,11 +362,16 @@ def test_a_breach_fails_the_build_keeps_the_old_output_and_writes_the_report(tmp
 def test_a_missing_node_fails_the_build_and_keeps_the_old_output(tmp_path, stub_tiles, monkeypatch, capsys):
     monkeypatch.setenv(probes.NODE_ENV, str(tmp_path / "no-node.exe"))
     out, stage = previous_output(tmp_path), tmp_path / "stage"
+    (stage).mkdir()
+    (stage / build.PUBLISH_REPORT_FILE).write_text('{"probes": {"views": 89}}', encoding="utf-8")  # an earlier build's
     assert run_main(out, stage) == 1
     assert "data:fixtures FAILED: probe step: Node not found" in capsys.readouterr().err
     assert (out / "basemap" / "land.geojson").read_text(encoding="utf-8") == "previous"
     assert sorted(p.name for p in out.iterdir()) == ["basemap"]
     assert not (tmp_path / ".data.build").exists()
+    report = json.loads((stage / build.PUBLISH_REPORT_FILE).read_text(encoding="utf-8"))
+    assert report["probes"] == {"error": f"probe step: {probes.NOT_FOUND}"}
+    assert report["kept"] > 0  # the rest of this build's report, not the stale one
 
 
 def test_the_fixture_build_reports_every_probe_view_with_no_failure(fixture_publish_report):

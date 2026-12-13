@@ -14,8 +14,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  CHUNK_INDEX_PATH, LIST_REGION_CAP, LIST_ROWS, MAX_MARKERS, REGION_AREA_BELOW_ZOOM, SpatiotemporalEngine, checkChunk,
-  checkChunkIndex, type Bbox, type Cap, type QueryResult,
+  BALANCE_BELOW_ZOOM, CHUNK_INDEX_PATH, DOMAIN_SHARE_PERCENT, LIST_REGION_CAP, LIST_ROWS, MAX_MARKERS,
+  REGION_AREA_BELOW_ZOOM, REGION_SHARE_PERCENT, SpatiotemporalEngine, checkChunk, checkChunkIndex, type Bbox, type Cap,
+  type ListRow, type QueryResult,
 } from '@diorama/engine';
 import { REGIONS, decodeRegionGrid, regionAt, type HistoricalEvent, type Region, type RegionLookup } from '@diorama/schema';
 
@@ -45,14 +46,21 @@ export interface ViewMeasure {
   meanwhile: ListCounts;
   /** Distinct events shown (markers and both lists), and how many of them have an Italian title. */
   italian: { shown: number; withItalian: number };
-  /** Per region with candidates: how many (at most `LIST_ROWS`) and the best score, from a region-mode query. */
-  candidates: Record<string, { count: number; best: number }>;
+  /**
+   * Per region with candidates: how many (at most `LIST_ROWS`) and the best score, from a region-mode query
+   * (world-wide), and how many of those lie inside this view (the bbox, and the cap on the globe).
+   */
+  candidates: Record<string, { count: number; best: number; inView: number }>;
 }
 
 export interface ProbeOutput {
   listRegionCap: number;
   listRows: number;
   maxMarkers: number;
+  regionAreaBelowZoom: number;
+  balanceBelowZoom: number;
+  regionSharePercent: number;
+  domainSharePercent: number;
   events: number;
   views: ViewMeasure[];
 }
@@ -76,19 +84,40 @@ function listCounts(rows: QueryResult['here']): ListCounts {
   };
 }
 
-/** Runs every view on one engine. Candidates are computed once per `t` and `span`. */
+const RAD = Math.PI / 180;
+
+/** Whether a point is inside the view: the bbox (west may exceed east across the antimeridian) and the cap. */
+export function inView(lon: number, lat: number, bbox: Bbox, cap: Cap | null): boolean {
+  const [w, s, e, n] = bbox;
+  if (lat < s || lat > n) return false;
+  if (w <= e ? lon < w || lon > e : lon < w && lon > e) return false;
+  if (!cap) return true;
+  const cosDistance = Math.sin(lat * RAD) * Math.sin(cap.lat * RAD)
+    + Math.cos(lat * RAD) * Math.cos(cap.lat * RAD) * Math.cos((lon - cap.lon) * RAD);
+  return cosDistance >= Math.cos(cap.radius * RAD) - 1e-12;
+}
+
+/** Runs every view on one engine. The candidate rows are computed once per `t` and `span`. */
 export function measure(engine: SpatiotemporalEngine, grid: RegionLookup, views: readonly ProbeView[]): ViewMeasure[] {
-  const candidateMemo = new Map<string, ViewMeasure['candidates']>();
-  const candidatesAt = (t: number, span: number): ViewMeasure['candidates'] => {
-    const key = `${t}|${span}`;
-    let found = candidateMemo.get(key);
-    if (!found) {
-      found = {};
+  const candidateMemo = new Map<string, Map<Region, readonly ListRow[]>>();
+  const candidatesFor = (v: ProbeView): ViewMeasure['candidates'] => {
+    const key = `${v.t}|${v.span}`;
+    let rows = candidateMemo.get(key);
+    if (!rows) {
+      rows = new Map();
       for (const region of REGIONS) {
-        const { here } = engine.query({ t, span, bbox: WORLD, zoom: CANDIDATE_ZOOM, region });
-        if (here.length > 0) found[region] = { count: here.length, best: here[0].event.relevance.score };
+        const { here } = engine.query({ t: v.t, span: v.span, bbox: WORLD, zoom: CANDIDATE_ZOOM, region });
+        if (here.length > 0) rows.set(region, here);
       }
-      candidateMemo.set(key, found);
+      candidateMemo.set(key, rows);
+    }
+    const found: ViewMeasure['candidates'] = {};
+    for (const [region, here] of rows) {
+      found[region] = {
+        count: here.length,
+        best: here[0].event.relevance.score,
+        inView: here.filter((r) => inView(r.lon, r.lat, v.bbox, v.cap)).length,
+      };
     }
     return found;
   };
@@ -110,7 +139,7 @@ export function measure(engine: SpatiotemporalEngine, grid: RegionLookup, views:
       here: listCounts(result.here),
       meanwhile: listCounts(result.meanwhile),
       italian: { shown: shown.size, withItalian: [...shown.values()].filter((e) => typeof e.title.it === 'string').length },
-      candidates: candidatesAt(v.t, v.span),
+      candidates: candidatesFor(v),
     };
   });
 }
@@ -129,11 +158,18 @@ export function run(input: { dataDir: string; views: ProbeView[] }): ProbeOutput
   const grid = decodeRegionGrid(JSON.parse(readFileSync(join(input.dataDir, 'regions.json'), 'utf8')));
   const views = measure(engine, grid, input.views);
   const events = new Set(loaded.map((e) => e.id)).size;
-  return { listRegionCap: LIST_REGION_CAP, listRows: LIST_ROWS, maxMarkers: MAX_MARKERS, events, views };
+  return {
+    listRegionCap: LIST_REGION_CAP, listRows: LIST_ROWS, maxMarkers: MAX_MARKERS, regionAreaBelowZoom: REGION_AREA_BELOW_ZOOM,
+    balanceBelowZoom: BALANCE_BELOW_ZOOM, regionSharePercent: REGION_SHARE_PERCENT, domainSharePercent: DOMAIN_SHARE_PERCENT,
+    events, views,
+  };
 }
 
-/** Text that looks like a record ID, replaced in the one error line (#118: errors carry counts, never IDs). */
-const ID_TEXT = /(?:wd|noaa-eq|cliopatria|test):\S*|Q[0-9]\S*/g;
+/**
+ * Text that looks like a record ID, replaced in the one error line (#118: errors carry counts, never IDs): any
+ * `prefix:value` token, as `ID_PATTERN` in `packages/schema` allows, and a bare QID.
+ */
+const ID_TEXT = /\b[a-z][a-z0-9-]*:[^\s,;]+|\bQ[1-9]\d*/g;
 
 export function redact(message: string): string {
   return message.replace(ID_TEXT, '<id>');

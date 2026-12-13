@@ -21,7 +21,8 @@ Thresholds:
   what was asked for, or when the engine's cap is not the one here.
 - **warn**: a strong region is skipped. A region is strong in a probe when its best candidate scores
   strictly above the median of the best scores of the regions that have candidates; it is skipped from
-  the markers (world probes) or from both lists together. Also: an empty "meanwhile" in a region-mode
+  the markers (world probes, and only when one of its top candidates lies inside the view) or from both
+  lists together. Also: an empty "meanwhile" in a region-mode
   view while other regions have candidates, a list over `LIST_ROWS` rows, more than `MAX_MARKERS` markers.
 
 Every message carries view names, region slugs, counts and scores, never a record ID (#118).
@@ -43,11 +44,16 @@ from pipeline.fetch.sources import ROOT
 LIST_REGION_CAP = 5
 LIST_ROWS = 10
 MAX_MARKERS = 14
-REGION_AREA_BELOW_ZOOM = 3  # also BALANCE_BELOW_ZOOM
+REGION_AREA_BELOW_ZOOM = 3
+BALANCE_BELOW_ZOOM = 3
 REGION_SHARE_PERCENT = 40
 DOMAIN_SHARE_PERCENT = 30
+ENGINE_LIMITS = {"listRegionCap": LIST_REGION_CAP, "listRows": LIST_ROWS, "maxMarkers": MAX_MARKERS,
+                 "regionAreaBelowZoom": REGION_AREA_BELOW_ZOOM, "balanceBelowZoom": BALANCE_BELOW_ZOOM,
+                 "regionSharePercent": REGION_SHARE_PERCENT, "domainSharePercent": DOMAIN_SHARE_PERCENT}
 
 NODE_ENV = "DIORAMA_NODE"
+NODE_MAJORS = (24, 25)  # package.json engines: >=24 <26
 HOOKS = "./scripts/ts-hooks.mjs"
 SCRIPT = "scripts/probe-views.ts"
 TIMEOUT_SECONDS = 900
@@ -78,8 +84,9 @@ class ProbeError(Exception):
     pass
 
 
-# Text shaped like a record ID. Node replaces it in its error line already; this is the second guard (#118).
-ID_TEXT = re.compile(r"(?:wd|noaa-eq|cliopatria|test):\S*|Q[0-9]\S*")
+# Text shaped like a record ID: any `prefix:value` token, as `ID_PATTERN` in `packages/schema` allows, and a bare
+# QID. Node replaces it in its error line already; this is the second guard (#118).
+ID_TEXT = re.compile(r"\b[a-z][a-z0-9-]*:[^\s,;]+|\bQ[1-9]\d*")
 
 
 def redact(text: str) -> str:
@@ -114,12 +121,35 @@ def views() -> list[dict]:
     return out
 
 
+NOT_FOUND = f"Node not found at the configured path; the data build needs Node on PATH, or {NODE_ENV} set to it"
+
+
 def node_command() -> list[str]:
+    """The Node command, after checking that its version is one `package.json` allows."""
     node = os.environ.get(NODE_ENV) or os.environ.get("npm_node_execpath") or shutil.which("node")
     if not node:
         raise ProbeError(f"probe step: Node not found; the data build needs Node on PATH, or {NODE_ENV} set "
                          f"(TESTING.md, \"Python\")")
+    try:
+        version = subprocess.run([node, "--version"], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    except (FileNotFoundError, PermissionError, OSError):
+        raise ProbeError(f"probe step: {NOT_FOUND}") from None
+    except subprocess.TimeoutExpired:
+        raise ProbeError("probe step: `node --version` did not answer in 60 s") from None
+    found = (version.stdout or "").strip()
+    major = re.fullmatch(r"v(\d+)\.\d+\.\d+", found)
+    if version.returncode != 0 or not major or int(major.group(1)) not in NODE_MAJORS:
+        raise ProbeError(f"probe step: Node 24 or 25 required (engines >=24 <26), found {redact(found)[:40] or 'no version'}")
     return [node, "--import", HOOKS, SCRIPT]
+
+
+def error_line(stderr: str) -> str:
+    """The cause in Node's stderr: the last `probe-views:` line, else the first line naming an error. Node may
+    end its output with a line such as `Node.js v25.8.1`, which says nothing about the cause."""
+    lines = [line.strip() for line in (stderr or "").splitlines() if line.strip()]
+    ours = [line for line in lines if line.startswith("probe-views:")]
+    cause = ours[-1] if ours else next((line for line in lines if "Error" in line), lines[-1] if lines else "no message")
+    return redact(cause)
 
 
 def measure(data_dir: Path, probe_views: list[dict]) -> dict:
@@ -130,13 +160,11 @@ def measure(data_dir: Path, probe_views: list[dict]) -> dict:
         done = subprocess.run(command, cwd=ROOT, input=request, capture_output=True, text=True, encoding="utf-8",
                               timeout=TIMEOUT_SECONDS)
     except FileNotFoundError:
-        raise ProbeError(f"probe step: Node not found at the configured path; the data build needs Node on PATH, "
-                         f"or {NODE_ENV} set to it") from None
+        raise ProbeError(f"probe step: {NOT_FOUND}") from None
     except subprocess.TimeoutExpired:
         raise ProbeError(f"probe step: Node did not finish in {TIMEOUT_SECONDS} s") from None
     if done.returncode != 0:
-        last = (done.stderr or "").strip().splitlines()[-1:] or ["no message"]
-        raise ProbeError(f"probe step: Node exited {done.returncode}: {redact(last[0])}")
+        raise ProbeError(f"probe step: Node exited {done.returncode}: {error_line(done.stderr)}")
     try:
         measured = json.loads(done.stdout)
     except json.JSONDecodeError:
@@ -145,20 +173,58 @@ def measure(data_dir: Path, probe_views: list[dict]) -> dict:
     return measured
 
 
+def is_count(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def is_score(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def is_tally(value) -> bool:
+    return isinstance(value, dict) and all(isinstance(k, str) and is_count(n) for k, n in value.items())
+
+
+def view_problem(v: dict) -> str | None:
+    """What is wrong with one measured view, or None."""
+    if not (v.get("region") is None or isinstance(v.get("region"), str)):
+        return "region"
+    markers = v.get("markers")
+    if not (isinstance(markers, dict) and is_count(markers.get("count")) and is_tally(markers.get("byRegion"))
+            and is_tally(markers.get("byDomain"))):
+        return "markers"
+    for key in ("here", "meanwhile"):
+        lst = v.get(key)
+        if not (isinstance(lst, dict) and is_count(lst.get("rows")) and is_tally(lst.get("byRegion"))
+                and is_count(lst.get("domains"))):
+            return key
+    italian = v.get("italian")
+    if not (isinstance(italian, dict) and is_count(italian.get("shown")) and is_count(italian.get("withItalian"))):
+        return "italian"
+    candidates = v.get("candidates")
+    if not (isinstance(candidates, dict) and all(
+            isinstance(r, str) and isinstance(c, dict) and is_count(c.get("count")) and is_score(c.get("best"))
+            and is_count(c.get("inView")) for r, c in candidates.items())):
+        return "candidates"
+    return None
+
+
 def check_shape(measured, probe_views: list[dict]) -> None:
+    """Raises `ProbeError` unless `measured` answers `probe_views` with the fields `evaluate` reads."""
     if not isinstance(measured, dict) or not isinstance(measured.get("views"), list):
         raise ProbeError("probe step: the output is not a probe report")
-    limits = {"listRegionCap": LIST_REGION_CAP, "listRows": LIST_ROWS, "maxMarkers": MAX_MARKERS}
-    for key, ours in limits.items():
+    for key, ours in ENGINE_LIMITS.items():
         if measured.get(key) != ours:
             raise ProbeError(f"probe step: the engine's {key} is {measured.get(key)!r}, this report checks {ours}")
+    if not is_count(measured.get("events")):
+        raise ProbeError("probe step: the output has no event count")
     got = [v.get("name") if isinstance(v, dict) else None for v in measured["views"]]
     if got != [v["name"] for v in probe_views]:
         raise ProbeError(f"probe step: {len(got)} results for {len(probe_views)} views, or not in order")
     for v in measured["views"]:
-        for key in ("markers", "here", "meanwhile", "italian", "candidates"):
-            if not isinstance(v.get(key), dict):
-                raise ProbeError(f"probe step: view {v['name']} has no {key}")
+        problem = view_problem(v)
+        if problem:
+            raise ProbeError(f"probe step: view {v['name']} has no valid {problem}")
 
 
 def largest(counts: dict[str, int]) -> int:
@@ -188,7 +254,8 @@ def evaluate(probe_views: list[dict], measured: dict) -> dict:
         listed = set(here["byRegion"]) | set(meanwhile["byRegion"])
         for region in strong:
             best = m["candidates"][region]["best"]
-            if world_view and region not in markers["byRegion"]:
+            # Only a region with a candidate inside the view can have a marker in it (the globe hides the far side).
+            if world_view and m["candidates"][region]["inView"] > 0 and region not in markers["byRegion"]:
                 warnings.append(f"probe {name}: no marker of {region} (best {best:.4f}, median {median:.4f})")
                 warnings_by_surface["markers"] += 1
                 skipped_by_region[region] = skipped_by_region.get(region, 0) + 1
@@ -207,7 +274,7 @@ def evaluate(probe_views: list[dict], measured: dict) -> dict:
                 warnings_by_surface["limits"] += 1
         # The world-view marker caps (AC-27) apply below zoom 3 only; information, never a warning.
         n = markers["count"]
-        caps_met = None if view["zoom"] >= REGION_AREA_BELOW_ZOOM else (
+        caps_met = None if view["zoom"] >= BALANCE_BELOW_ZOOM else (
             n > 0 and largest(markers["byRegion"]) <= max(1, n * REGION_SHARE_PERCENT // 100)
             and largest(markers["byDomain"]) <= max(1, n * DOMAIN_SHARE_PERCENT // 100))
         if world_view:
@@ -220,7 +287,10 @@ def evaluate(probe_views: list[dict], measured: dict) -> dict:
                         "largestDomain": largest(markers["byDomain"]), "balanceCapsMet": caps_met},
             "here": here, "meanwhile": {**meanwhile, "largestRegion": largest(meanwhile["byRegion"])},
             "italian": m["italian"],
-            "candidates": {r: {"count": c["count"], "best": round(c["best"], 4)} for r, c in sorted(m["candidates"].items())},
+            # A region-mode list stops at LIST_ROWS, so a full one means "at least that many".
+            "candidates": {r: {"count": f"{LIST_ROWS}+" if c["count"] >= LIST_ROWS else c["count"],
+                               "best": round(c["best"], 4), "inView": c["inView"]}
+                           for r, c in sorted(m["candidates"].items())},
             "warnings": warnings, "failures": failures,
         })
     return {
@@ -239,7 +309,11 @@ def run(data_dir: Path) -> dict:
     """Measures and evaluates the probe views on the built folder `data_dir`. Raises `ProbeError` only when
     the step could not run; a threshold failure is in the section, for `check` to raise after the report."""
     probe_views = views()
-    return evaluate(probe_views, measure(data_dir, probe_views))
+    measured = measure(data_dir, probe_views)
+    try:
+        return evaluate(probe_views, measured)
+    except (KeyError, TypeError, ValueError, AttributeError) as e:  # check_shape should have caught it
+        raise ProbeError(f"probe step: the output does not have the expected shape ({type(e).__name__})") from None
 
 
 def check(section: dict) -> None:

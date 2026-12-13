@@ -107,7 +107,7 @@ Altri comandi utili:
 | `npm run data:refresh` | Scarica fonti aggiornate e prepara un nuovo snapshot (di default non lo pubblica) |
 | `npm run schema:emit` | Rigenera gli schemi JSON usati da Python |
 
-La build dei dati richiede Node oltre a Python: l'ultimo passo esegue il motore in Node su viste campione fisse per il rapporto di bilanciamento (#153). Senza Node la build fallisce e lascia l'output precedente.
+La build dei dati richiede Node 24 o 25 (engines >=24 <26) oltre a Python: l'ultimo passo esegue il motore in Node su viste campione fisse per il rapporto di bilanciamento (#153). Senza Node la build fallisce e lascia l'output precedente.
 
 ## Qualità
 
