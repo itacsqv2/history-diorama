@@ -44,7 +44,11 @@
         }
       ],
       "mediaIds": [],
-      "verification": "unreviewed"
+      "verification": "unreviewed",
+      "earthquake": {
+        "magnitude": 6.4,
+        "deaths": 120
+      }
     },
     {
       "id": "test:event-text",
@@ -93,7 +97,10 @@
       "mediaIds": [
         "test:media-a"
       ],
-      "verification": "cross-checked"
+      "verification": "cross-checked",
+      "earthquake": {
+        "deaths": 0
+      }
     },
     {
       "id": "test:event-area-ongoing",
@@ -128,7 +135,8 @@
         }
       ],
       "mediaIds": [],
-      "verification": "disputed"
+      "verification": "disputed",
+      "earthquake": {}
     }
   ]
 }

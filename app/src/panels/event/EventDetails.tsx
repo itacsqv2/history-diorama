@@ -3,7 +3,7 @@ import { DOMAINS, REGIONS, type DetailRecordOf, type DetailShard, type SourceRef
 import { creditEntries, type CreditEntry } from '../../credits/entries';
 import type { LookupOut } from '../../data/protocol';
 import { useI18n } from '../../i18n/I18n';
-import type { MessageKey } from '../../i18n/catalogue';
+import type { MessageKey, Translate } from '../../i18n/catalogue';
 import { ExternalLink, SafeLink, useSources, wikidataItemUrl } from '../links';
 import { fill } from '../polity/PolityPanel';
 import { usePolityStore } from '../polity/store';
@@ -17,7 +17,8 @@ import { shownStack, useItemStore, type ItemStore, type LoadExtra, type PlaceSta
  * The selected event at the top of the panel (#57, design 2 "Selecting"): title, description, domain,
  * region, "When" at the source's precision with its note and original calendar, "Where" with the
  * place's name, the people and polities by name, the related events as buttons that select them, the
- * sources with links, and the verification mark. Every string from the data goes through `SourceText`, as React
+ * sources with links, and the verification mark. An earthquake NOAA lists shows its magnitude and deaths
+ * (#120). Every string from the data goes through `SourceText`, as React
  * text, never HTML (design 3.11, AC-25). A place shows its name here and the place view below it, a lazy
  * chunk of its own (#58). "Where" is a button to the event's place, and an event a place's history
  * opened offers Back to that place (one level, Q7).
@@ -267,6 +268,12 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
         </dd>
         <dt>{t('event.where')}</dt>
         <dd data-testid="event-where"><Where record={record} /></dd>
+        {typeof record.earthquake === 'object' && record.earthquake !== null && (
+          <>
+            <dt>{t('event.earthquake')}</dt>
+            <dd data-testid="event-earthquake">{earthquakeLine(record.earthquake, t)}</dd>
+          </>
+        )}
         {record.personIds.length > 0 && (
           <>
             <dt>{t('event.people')}</dt>
@@ -290,6 +297,23 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
       <Sources cites={record.sources} />
     </>
   );
+}
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * "Magnitude 8.3 · 5,000 deaths" (#120), numbers written for the language. A missing value, or one that
+ * is not a finite number (deaths also not negative), is "unknown", never "NaN". The app does not validate
+ * data at runtime (design 3.3), so this reads the field defensively.
+ */
+export function earthquakeLine(quake: { magnitude?: unknown; deaths?: unknown }, t: Translate): string {
+  const magnitude = finite(quake.magnitude)
+    ? t('event.earthquake.magnitude', { value: quake.magnitude })
+    : t('event.earthquake.magnitude.unknown');
+  const deaths = finite(quake.deaths) && quake.deaths >= 0
+    ? t('event.earthquake.deaths', { count: quake.deaths })
+    : t('event.earthquake.deaths.unknown');
+  return t('event.earthquake.line', { magnitude, deaths });
 }
 
 /** What "Next place here" links: the next place by ID, wrapping, with the stack and focus kept on the button. */

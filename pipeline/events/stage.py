@@ -134,6 +134,7 @@ def with_noaa(assembled: records.Assembled, stores: read.Stores, normalized: dat
         "rows": found.rows,
         "events": len(found.events) - len(merged),
         "dropped": {"counts": counts, "records": found.dropped},
+        "fractionalDeaths": found.fractional_deaths,
         "candidates": len(candidates),
         "merged": [{"wikidata": w, "noaa": n} for w, n in result.pairs],
         "ambiguous": result.ambiguous,

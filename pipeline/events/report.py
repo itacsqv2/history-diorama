@@ -29,7 +29,8 @@ The report counts what the stage read, wrote and dropped:
   The table per macro-region and century (`by_region_century`) is in the publish report instead
   (`pipeline.publish.report`, #146): design 3.10 asks for the Italian-title share of the events that ship;
 - `noaa` (issue #52, added by `stage.build`): the NOAA rows read, the NOAA events shipped on their own,
-  the dropped rows with their reasons, the Wikidata earthquake candidates, the merged pairs, and the
+  the dropped rows with their reasons, `fractionalDeaths` (the events whose NOAA death count had a fraction
+  and so ships no `deaths`, #120), the Wikidata earthquake candidates, the merged pairs, and the
   `ambiguous`, `doubleListings` and `nearMisses` lists of `dedupe`, for a person to review.
 """
 
@@ -162,7 +163,8 @@ def summary_lines(report: dict) -> list[str]:
         lines.append(f"  NOAA: {n['rows']} rows; {n['events']} events on their own; {len(n['merged'])} merged into "
                      f"Wikidata earthquakes ({n['candidates']} candidates); "
                      f"{len(n['ambiguous'])} ambiguous; {len(n['doubleListings'])} possible double listings; "
-                     f"{len(n['nearMisses'])} near misses; dropped: "
+                     f"{len(n['nearMisses'])} near misses; {len(n['fractionalDeaths'])} death counts with a fraction "
+                     "left out; dropped: "
                      + ", ".join(f"{k} {v}" for k, v in n["dropped"]["counts"].items()))
     return lines
 

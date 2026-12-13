@@ -47,7 +47,10 @@
           }
         ],
         "mediaIds": [],
-        "verification": "unreviewed"
+        "verification": "unreviewed",
+        "earthquake": {
+          "magnitude": 6.4
+        }
       },
       "relationships": [
         {
