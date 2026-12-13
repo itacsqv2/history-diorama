@@ -61,9 +61,16 @@ test('the collapsed handle names a long area and keeps its height, clear of the 
   const handle = await page.getByTestId('panel-toggle').boundingBox();
   const credits = await page.locator('.map-attribution > button').boundingBox();
   expect(handle && credits, 'the handle and the Credits button are on screen').toBeTruthy();
-  // The handle keeps its 44 px (#62's layout), and the Credits button sits wholly above it.
+  // The handle keeps its 44 px (#62's layout) and never covers the Credits button: on a phone the
+  // attribution sits just above the handle, on a desktop the panel is top right and the attribution
+  // bottom left.
   expect(handle!.height).toBeLessThanOrEqual(45);
-  expect(credits!.y + credits!.height).toBeLessThanOrEqual(handle!.y);
+  const apart =
+    credits!.y + credits!.height <= handle!.y ||
+    handle!.y + handle!.height <= credits!.y ||
+    credits!.x + credits!.width <= handle!.x ||
+    handle!.x + handle!.width <= credits!.x;
+  expect(apart, 'the handle and the Credits button do not overlap').toBe(true);
   // The full name stays the button's accessible name, even where a phone clips it with an ellipsis.
   await expect(page.getByTestId('panel-toggle')).toContainText(it['region.west-asia-north-africa']);
   if (info.project.name === 'mobile') {
