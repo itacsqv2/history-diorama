@@ -22,6 +22,8 @@ const NOAA_CITATION = new RegExp('^National Geophysical Data Center / World Data
   + '\\(accessed \\d{4}-\\d{2}-\\d{2}\\)$');
 const NOAA_LICENCE = 'https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf';
 const FONTS = ['Cormorant Garamond', 'Inter'];
+/** The curated ranking signals (#157), from the bundled inventory. */
+const SIGNALS = inventory.signals.map((s) => s.title);
 /** What the fixture build changed in Cliopatria, in order (issue #34; `era.CHANGES` after the fixture cut). */
 const CLIOPATRIA_CHANGES = ['fixture_cut', 'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras',
   'tiled', 'simplified'];
@@ -62,7 +64,7 @@ for (const lang of ['en', 'it'] as const) {
     for (const name of [...DATASETS, ...FONTS]) {
       await expect(dialog.getByRole('heading', { name, level: 4 })).toBeVisible();
     }
-    await expect(dialog.getByRole('heading', { level: 4 })).toHaveCount(DATASETS.length + FONTS.length);
+    await expect(dialog.getByRole('heading', { level: 4 })).toHaveCount(DATASETS.length + SIGNALS.length + FONTS.length);
 
     // Every entry links to its licence and its source; every link is https and opens safely.
     for (const id of ['src:cliopatria', 'src:naturalearth', 'src:wikidata', 'src:noaa-ncei-earthquakes', 'font:cormorant-garamond',
@@ -101,6 +103,28 @@ for (const lang of ['en', 'it'] as const) {
     await expect(noaa.getByTestId('credit-changes').getByRole('listitem')).toHaveText([
       c['credits.change.fixture_cut'], c['credits.change.titles_recased'],
     ]);
+    // What each source is used for (#157), in the interface language; NOAA feeds four artifacts.
+    const uses = (id: string) => dialog.getByTestId(`credit-${id}`).getByTestId('credit-uses').getByRole('listitem');
+    await expect(uses('src:noaa-ncei-earthquakes')).toHaveText(
+      ['events', 'details', 'search', 'redirects'].map((a) => c[`credits.artifact.${a}`]));
+    await expect(uses('src:naturalearth')).toHaveText([c['credits.artifact.basemap'], c['credits.artifact.regions']]);
+    await expect(uses('src:cliopatria')).toHaveText(
+      ['borders', 'details', 'search'].map((a) => c[`credits.artifact.${a}`]));
+    await expect(uses('src:wikidata')).toHaveCount(7);
+    await expect(uses('src:wikidata').last()).toHaveText(c['credits.note.wikipediaRevisions']);
+    await expect(dialog.getByTestId('credit-uses').first()).not.toHaveAttribute('lang');
+    // The curated ranking signals (#157): each with its licence, its page and what it changes, in the interface language.
+    const signals = dialog.getByTestId('credits-signals');
+    await expect(signals.getByRole('heading', { name: c['credits.signals'], level: 3 })).toBeVisible();
+    await expect(signals.getByText(c['credits.signalsIntro'], { exact: true })).toBeVisible();
+    await expect(signals.getByRole('heading', { level: 4 })).toHaveText(SIGNALS);
+    for (const s of inventory.signals) {
+      const entry = signals.getByTestId(`credit-signal:${s.id}`);
+      await expect(entry.getByRole('link')).toHaveCount(2);
+      await expect(entry.getByRole('link', { name: s.url })).toHaveAttribute('href', s.url);
+      await expect(entry.getByTestId('credit-uses')).toHaveText(c[`credits.signal.${s.id}`]);
+    }
+    await expect(signals.getByTestId('credit-signal:P1435').getByRole('link', { name: 'CC0 1.0' })).toBeVisible();
     // No build ships the OpenStreetMap extract until the owner confirms its licence handling (#61 PR A), so
     // the credits list no OpenStreetMap source yet; the map credits it only while the reference shows.
     await expect(dialog.getByTestId('credit-src:osm-protomaps')).toHaveCount(0);
@@ -114,6 +138,8 @@ for (const lang of ['en', 'it'] as const) {
     await shot(page, info, `${lang}-changes`);
     await noaa.scrollIntoViewIfNeeded();
     await shot(page, info, `${lang}-noaa`);
+    await signals.scrollIntoViewIfNeeded();
+    await shot(page, info, `${lang}-signals`);
 
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -179,6 +205,7 @@ test('the compact attribution line names Cliopatria and opens the credits', asyn
   const line = page.getByTestId('map-attribution');
   await expect(line).toBeVisible();
   await expect(line).toContainText('Cliopatria (CC BY 4.0)');
+  await expect(line).toContainText('NOAA NCEI'); // #157, D3
   await expectNoSeriousA11yViolations(page, '[data-testid="map-attribution"]');
   await shot(page, info, 'attribution-en');
   await line.getByRole('button', { name: en['credits.open'] }).click();
@@ -206,6 +233,8 @@ test('when sources.json cannot load, the fonts stay listed and Retry loads the d
 
   await expect(dialog.getByRole('alert')).toContainText(it['credits.error']);
   await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toBeVisible();
+  // The ranking signals come from the bundled inventory too, so they stay listed (#157).
+  await expect(dialog.getByTestId('credits-signals').getByRole('heading', { level: 4 })).toHaveText(SIGNALS);
   await expect(dialog.getByRole('heading', { name: DATASETS[0], level: 4 })).toHaveCount(0);
   await shot(page, info, 'it-load-failed');
 

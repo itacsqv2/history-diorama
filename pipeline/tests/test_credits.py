@@ -1,11 +1,14 @@
 """The licence inventory matches what the build ships (AC-15, M1 part; issue #14).
 
-`app/src/credits/inventory.json` lists, per source and font, its licence, attribution, bundled files and
+`app/src/credits/inventory.json` lists, per source and font, its licence, attribution, the artifacts it feeds and
 where each fact was checked. The credits view reads it with `sources.json`. These tests fail when:
 
-- a file the data build writes under `app/public/data` matches no shipped dataset of the inventory;
-- a published file cites a source (a `sourceId`, a record ID's prefix, a region grid's `sources`) that the
-  inventory does not credit for that file, or a shipped dataset is credited for no published file (#157);
+- a file the data build writes under `app/public/data` is in no artifact of the inventory, or in two, or in
+  an artifact no shipped dataset feeds (#157);
+- a published file cites a source (a `sourceId`, a record ID's prefix, a region grid's `sources`) that is not
+  a shipped dataset feeding the file's artifact, so data from an unlisted source cannot ship (#157);
+- an artifact has no published file or no shipped dataset, or a shipped dataset feeds no artifact (#157);
+- the curated ranking signals differ from the curated lists `pipeline/events/relevance.py` reads (#157);
 - the app imports a font package, or holds a font file, that no shipped font entry covers;
 - the inventory and `data/sources.lock.json` (or the fixtures lock) disagree on the dataset sources;
 - a licence in a lock has no name and link in the inventory;
@@ -56,10 +59,20 @@ def matches(path: str, pattern: str) -> bool:
     return len(parts) == len(globs) and all(fnmatchcase(p, g) for p, g in zip(parts, globs))
 
 
+def artifacts_of(path: str, inventory: dict) -> list[str]:
+    """The IDs of the inventory artifacts whose file patterns match `path` (issue #157)."""
+    return [a["id"] for a in inventory["artifacts"] if any(matches(path, p) for p in a["files"])]
+
+
+def unmapped_data_files(files: list[str], inventory: dict) -> list[str]:
+    """Data files, other than the build's own, that match no artifact or more than one."""
+    return [f for f in files if f not in inventory["ownFiles"] and len(artifacts_of(f, inventory)) != 1]
+
+
 def uncovered_data_files(files: list[str], inventory: dict) -> list[str]:
-    """Data files that are neither the build's own files nor bundled by a shipped dataset."""
-    patterns = [p for d in inventory["datasets"] if d["status"] == "shipped" for p in d["files"]]
-    return [f for f in files if f not in inventory["ownFiles"] and not any(matches(f, p) for p in patterns)]
+    """Data files that are neither the build's own files nor part of an artifact a shipped dataset feeds."""
+    fed = {a for d in inventory["datasets"] if d["status"] == "shipped" for a in d["artifacts"]}
+    return [f for f in files if f not in inventory["ownFiles"] and not set(artifacts_of(f, inventory)) & fed]
 
 
 def imported_font_css(src: Path = APP_SRC) -> dict[str, set[str]]:
@@ -148,22 +161,24 @@ def cited_sources(folder: Path, files: list[str]) -> dict[str, set[str]]:
     return out
 
 
-def artifact_of(path: str) -> str:
-    """The artifact a published file belongs to, for messages: its top folder, or the file itself."""
-    return path.split("/")[0]
+def artifact_of(path: str, inventory: dict) -> str:
+    """The artifact a published file belongs to, for messages; its top folder when it matches none."""
+    found = artifacts_of(path, inventory)
+    return found[0] if found else path.split("/")[0]
 
 
 def uncredited(cited: dict[str, set[str]], inventory: dict) -> list[str]:
     """One line per source that files cite without the inventory crediting it for them: a source that is not
-    a shipped dataset, or one whose `files` do not match the file. Grouped by artifact with file counts,
+    a shipped dataset, or one that does not list the file's artifact. Grouped by artifact with file counts,
     never a record ID."""
     shipped = {d["id"]: d for d in inventory["datasets"] if d["status"] == "shipped"}
     missing: dict[str, dict[str, int]] = {}
     for f, sources in cited.items():
+        artifact = artifact_of(f, inventory)
         for s in sources:
-            if s not in shipped or not any(matches(f, p) for p in shipped[s]["files"]):
+            if s not in shipped or artifact not in shipped[s]["artifacts"]:
                 counts = missing.setdefault(s, {})
-                counts[artifact_of(f)] = counts.get(artifact_of(f), 0) + 1
+                counts[artifact] = counts.get(artifact, 0) + 1
     return [f"{s} is cited by files it is not credited for: "
             + ", ".join(f"{a} ({n} {'file' if n == 1 else 'files'})" for a, n in sorted(counts.items()))
             for s, counts in sorted(missing.items())]
@@ -190,6 +205,45 @@ def test_a_data_file_without_a_source_is_reported():
     assert uncovered_data_files(files, load_inventory()) == ["mystery/new-layer.json", "basemap/deeper/x.geojson"]
 
 
+def test_every_published_data_file_is_in_exactly_one_artifact(fixture_build):
+    """Issue #157: each file has one artifact, so the view can say what each source is used for."""
+    _, written = fixture_build
+    assert unmapped_data_files(written, load_inventory()) == []
+
+
+def test_a_data_file_in_no_artifact_or_in_two_is_reported():
+    inventory = load_inventory()
+    inventory["artifacts"].append({"id": "twice", "files": ["events/**"]})
+    files = ["sources.json", "regions.json", "osm/milan.pmtiles", "events/index.json"]
+    assert unmapped_data_files(files, inventory) == ["osm/milan.pmtiles", "events/index.json"]
+
+
+def test_every_artifact_has_published_files(fixture_build):
+    """Issue #157: an artifact whose patterns match nothing the build writes is stale."""
+    _, written = fixture_build
+    inventory = load_inventory()
+    found = {a for f in written for a in artifacts_of(f, inventory)}
+    assert [a["id"] for a in inventory["artifacts"] if a["id"] not in found] == []
+
+
+def test_artifacts_and_the_datasets_feeding_them_agree():
+    """Issue #157: every artifact has a shipped dataset, every shipped dataset feeds an artifact, and a dataset
+    names only known artifacts, each once. A planned dataset feeds none."""
+    inventory = load_inventory()
+    ids = [a["id"] for a in inventory["artifacts"]]
+    assert len(set(ids)) == len(ids)
+    fed = set()
+    for d in inventory["datasets"]:
+        assert set(d["artifacts"]) <= set(ids), d["id"]
+        assert len(set(d["artifacts"])) == len(d["artifacts"]), d["id"]
+        if d["status"] == "shipped":
+            assert d["artifacts"], f"{d['id']} is shipped but feeds no artifact"
+            fed |= set(d["artifacts"])
+        else:
+            assert d["artifacts"] == [], f"{d['id']} is planned but feeds artifacts"
+    assert fed == set(ids)
+
+
 def test_a_planned_source_does_not_cover_files():
     inventory = load_inventory()
     for d in inventory["datasets"]:
@@ -203,17 +257,10 @@ def test_every_source_a_published_file_cites_is_credited_for_that_file(fixture_b
     source. NOAA feeds events, details, search and the redirect map."""
     out, written = fixture_build
     cited = cited_sources(out, written)
-    noaa_artifacts = {artifact_of(f) for f, sources in cited.items() if NOAA_ID in sources}
-    assert noaa_artifacts >= {"events", "details", "search", "redirects.json"}, "the fixture build ships no NOAA record"
-    assert uncredited(cited, load_inventory()) == []
-
-
-def test_every_shipped_dataset_covers_a_published_file(fixture_build):
-    """Issue #157: a shipped dataset with no published file is credited for nothing in the view."""
-    _, written = fixture_build
-    idle = [d["id"] for d in load_inventory()["datasets"]
-            if d["status"] == "shipped" and not any(matches(f, p) for f in written for p in d["files"])]
-    assert idle == []
+    inventory = load_inventory()
+    noaa_artifacts = {artifact_of(f, inventory) for f, sources in cited.items() if NOAA_ID in sources}
+    assert noaa_artifacts == {"events", "details", "search", "redirects"}, "the fixture build ships no NOAA record"
+    assert uncredited(cited, inventory) == []
 
 
 def _write(folder: Path, rel: str, doc) -> None:
@@ -247,13 +294,13 @@ def test_a_source_cited_where_it_is_not_credited_is_reported_by_artifact():
     inventory = load_inventory()
     for d in inventory["datasets"]:
         if d["id"] == "src:wikidata":
-            d["files"] = [p for p in d["files"] if p != "redirects.json"]
+            d["artifacts"].remove("redirects")
     cited = {"redirects.json": {"src:wikidata"}, "events/a.json": {"src:wikidata"}, "polities/x.pmtiles": {"src:cliopatria"},
              "events/b.json": {"src:osm-protomaps"}, "events/c.json": {"src:osm-protomaps", "prefix test:"}}
     assert uncredited(cited, inventory) == [
         "prefix test: is cited by files it is not credited for: events (1 file)",
         "src:osm-protomaps is cited by files it is not credited for: events (2 files)",
-        "src:wikidata is cited by files it is not credited for: redirects.json (1 file)",
+        "src:wikidata is cited by files it is not credited for: redirects (1 file)",
     ]
 
 
@@ -387,13 +434,31 @@ def test_every_entry_says_where_its_facts_come_from():
         for ev in e["evidence"]:
             assert ev["fact"].strip() and ev["url"].startswith("https://") and DATE.match(ev["checked"]), e["id"]
         if e["status"] == "planned":
-            assert e["files"] == [], f"{e['id']} is planned but lists bundled files"
+            assert e.get("files", e.get("artifacts")) == [], f"{e['id']} is planned but lists bundled files"
         if "license" not in e:  # a shipped dataset: its licence and attribution come from the lock
             assert e["status"] == "shipped" and e["id"].startswith("src:"), e["id"]
         elif e["license"] is not None:
             assert e["license"] in inventory["licences"] and e["attribution"].strip(), e["id"]
         else:
             assert e.get("licenseNote", "").strip(), f"{e['id']} has no licence and no note saying why"
+
+
+def test_the_signals_are_the_curated_lists_relevance_reads():
+    """Issue #157: the view lists every curated-inclusion input of `relevance` (design 3.7): each property in
+    `CURATED_PROPERTIES` and NOAA's significant list. A new curated property fails here until it is credited.
+    Each signal takes its licence from the lock source it comes through."""
+    from pipeline.events.relevance import CURATED_PROPERTIES
+    inventory = load_inventory()
+    signals = inventory["signals"]
+    assert [s["id"] for s in signals] == [*CURATED_PROPERTIES, "noaa-significant"]
+    lock = {s["id"]: s for s in json.loads(LOCK.read_text(encoding="utf-8"))["sources"]}
+    shipped = {d["id"] for d in inventory["datasets"] if d["status"] == "shipped"}
+    for s in signals:
+        assert s["via"] in shipped and s["license"] == lock[s["via"]]["license"], s["id"]
+        assert s["title"].strip() and s["url"].startswith("https://"), s["id"]
+        assert s["evidence"], s["id"]
+        for ev in s["evidence"]:
+            assert ev["fact"].strip() and ev["url"].startswith("https://") and DATE.match(ev["checked"]), s["id"]
 
 
 def test_noaa_is_credited_with_its_licence_citation_and_own_terms(fixture_build):
@@ -407,5 +472,6 @@ def test_noaa_is_credited_with_its_licence_citation_and_own_terms(fixture_build)
     assert noaa["title"] == "NCEI/WDS Global Significant Earthquake Database"
     entry = next(d for d in load_inventory()["datasets"] if d["id"] == NOAA_ID)
     assert entry["status"] == "shipped"
+    assert entry["artifacts"] == ["events", "details", "search", "redirects"]  # #157
     assert entry["licenseUrl"] == SOURCES[NOAA_ID]["licenseUrl"]
     assert "licenseUrl" not in next(d for d in load_inventory()["datasets"] if d["id"] == "src:naturalearth")

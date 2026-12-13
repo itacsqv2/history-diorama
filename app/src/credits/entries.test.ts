@@ -101,4 +101,51 @@ describe('credits (AC-15)', () => {
     await expect(loadSources('/x', reply(404, {}))).rejects.toThrow(/404/);
     await expect(loadSources('/x', reply(200, withCitation))).resolves.toHaveLength(3);
   });
+
+  it('says what each dataset is used for, in artifact order, with its notes last (#157)', () => {
+    const [clio, naturalEarth, wikidata] = parseSources(withoutCitation);
+    const noaa = { ...naturalEarth, id: 'src:noaa-ncei-earthquakes', title: 'NCEI/WDS Global Significant Earthquake Database' };
+    const uses = Object.fromEntries(creditEntries([clio, naturalEarth, wikidata, noaa]).datasets.map((d) => [d.id, d.uses]));
+    expect(uses).toEqual({
+      'src:cliopatria': ['credits.artifact.borders', 'credits.artifact.details', 'credits.artifact.search'],
+      'src:naturalearth': ['credits.artifact.basemap', 'credits.artifact.regions'],
+      'src:wikidata': ['credits.artifact.borders', 'credits.artifact.events', 'credits.artifact.details',
+        'credits.artifact.search', 'credits.artifact.places', 'credits.artifact.redirects', 'credits.note.wikipediaRevisions'],
+      'src:noaa-ncei-earthquakes': ['credits.artifact.events', 'credits.artifact.details', 'credits.artifact.search',
+        'credits.artifact.redirects'],
+    });
+    // A dataset the inventory does not list is still shown, without a use line.
+    expect(creditEntries([{ ...clio, id: 'src:other' }]).datasets[0].uses).toBeUndefined();
+  });
+
+  it('lists the curated ranking signals from the inventory, even without sources.json (#157)', () => {
+    const { signals } = creditEntries([]);
+    expect(signals.map((s) => s.id)).toEqual(['signal:P1343', 'signal:P1435', 'signal:noaa-significant']);
+    expect(signals.map((s) => s.name)).toEqual(['described by source (P1343)', 'heritage designation (P1435)',
+      'NCEI/WDS Global Significant Earthquake Database']);
+    expect(signals[0].licence).toEqual({ name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' });
+    expect(signals[2].licence.url).toBe(
+      'https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf');
+    expect(signals.every((s) => s.attribution === undefined && s.uses?.length === 1 && s.url?.startsWith('https://'))).toBe(true);
+  });
+
+  it('has a key in both catalogues for every artifact, note and signal of the inventory (#157)', () => {
+    const keys = [
+      ...INVENTORY.artifacts.map((a) => `credits.artifact.${a.id}`),
+      ...INVENTORY.datasets.flatMap((d) => (d.notes ?? []).map((code) => `credits.note.${code}`)),
+      ...INVENTORY.signals.map((s) => `credits.signal.${s.id}`),
+      'credits.uses', 'credits.signals', 'credits.signalsIntro',
+    ];
+    expect(keys.length).toBeGreaterThan(12);
+    for (const [lang, catalogue] of [['en', en], ['it', itCatalogue]] as const) {
+      expect(keys.filter((key) => !(key in catalogue)), `${lang}.json`).toEqual([]);
+    }
+  });
+
+  it('names Cliopatria with its licence, and NOAA NCEI, in the compact map line of both languages (#157)', () => {
+    for (const catalogue of [en, itCatalogue]) {
+      expect(catalogue['attribution.compact']).toContain('Cliopatria (CC BY 4.0)');
+      expect(catalogue['attribution.compact']).toContain('NOAA NCEI');
+    }
+  });
 });
