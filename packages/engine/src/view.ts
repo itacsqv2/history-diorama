@@ -28,8 +28,13 @@ export function splitBbox([w, s, e, n]: Bbox): Bbox[] {
   ];
 }
 
-/** Wrap a longitude into -180..180. 180 stays 180, so a box ending on the antimeridian does not flip. */
+/**
+ * Wrap a longitude into -180..180. 180 stays 180, so a box ending on the antimeridian does not flip.
+ * A longitude already in range is returned as it is: the modulo arithmetic would move 9.19 to
+ * 9.190000000000055 and drop an event lying exactly on that edge (#149 review).
+ */
 export function wrapLon(lon: number): number {
+  if (lon >= -180 && lon <= 180) return lon;
   const x = ((((lon + 180) % 360) + 360) % 360) - 180;
   return x === -180 && lon > 0 ? 180 : x;
 }

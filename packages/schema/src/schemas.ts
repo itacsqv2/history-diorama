@@ -285,6 +285,36 @@ export const HistoricalRelationshipSchema = record('HistoricalRelationship', {
 const redirect = record('Redirect', { from: id, to: id }, ['from', 'to']);
 export const RedirectSchema = redirect;
 
+/**
+ * The macro-region grid's fixed shape (#148, design 3.7): 0.5° cells from the west edge at −180° and the
+ * north edge at 90°, 720 columns by 360 rows.
+ */
+export const REGION_GRID = { cellDegrees: 0.5, west: -180, north: 90, columns: 720, rows: 360 } as const;
+
+/**
+ * The macro-region grid, `regions.json` (#148, design 3.5, 3.7). The envelope holds exactly one record.
+ * Each cell holds the region `pipeline/fetch/regions.py` assigns to the cell centre, sea rule included.
+ * `runs` has one array per row, north to south, each a flat `[regionIndex, count, ...]` run list from west
+ * to east; `regionIndex` indexes `regions`, which must equal `REGIONS`. Checked in code (`region-grid`):
+ * one record, run lists of even length, indices below 10, counts of at least 1, neighbouring runs with
+ * different indices, and every row summing to `columns`.
+ */
+export const RegionGridSchema = record('RegionGrid', {
+  cellDegrees: { const: REGION_GRID.cellDegrees },
+  west: { const: REGION_GRID.west },
+  north: { const: REGION_GRID.north },
+  columns: { const: REGION_GRID.columns },
+  rows: { const: REGION_GRID.rows },
+  regions: { const: REGIONS },
+  runs: {
+    type: 'array',
+    minItems: REGION_GRID.rows,
+    maxItems: REGION_GRID.rows,
+    items: { type: 'array', minItems: 2, items: { type: 'integer', minimum: 0, maximum: REGION_GRID.columns } },
+  },
+  sources: { ...ids, minItems: 1 },
+}, ['cellDegrees', 'west', 'north', 'columns', 'rows', 'regions', 'runs', 'sources']);
+
 /** Event chunk caps (design 3.7): at most 1,500 events and 300 KB gzipped per chunk. */
 export const CHUNK_MAX_EVENTS = 1500;
 export const CHUNK_MAX_GZ_BYTES = 300_000;
@@ -432,11 +462,12 @@ export const RECORD_SCHEMAS = {
   DensityHistogram: DensityHistogramSchema,
   DetailShard: DetailShardSchema,
   Redirect: RedirectSchema,
+  RegionGrid: RegionGridSchema,
 } as const;
 export const KINDS = [
   'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
   'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
-  'EventChunkIndex', 'DensityHistogram', 'DetailShard', 'Redirect',
+  'EventChunkIndex', 'DensityHistogram', 'DetailShard', 'Redirect', 'RegionGrid',
 ] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
 export type Kind = (typeof KINDS)[number];
 

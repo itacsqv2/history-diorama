@@ -14,6 +14,7 @@ export type HistoricalRelationship = FromSchema<typeof S.HistoricalRelationshipS
 export type EventChunkIndex = FromSchema<typeof S.EventChunkIndexSchema>;
 export type DensityHistogram = FromSchema<typeof S.DensityHistogramSchema>;
 export type Redirect = FromSchema<typeof S.RedirectSchema>;
+export type RegionGrid = FromSchema<typeof S.RegionGridSchema>;
 export type PlaceTileProperties = FromSchema<typeof S.PlaceTilePropertiesSchema>;
 
 export type DetailKind = (typeof S.DETAIL_KINDS)[number];
@@ -43,6 +44,7 @@ export type RecordOf = {
   DensityHistogram: DensityHistogram;
   DetailShard: DetailShard;
   Redirect: Redirect;
+  RegionGrid: RegionGrid;
 };
 
 /** A published file: `{ schemaVersion: 1, kind, records }`. */
