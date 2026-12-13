@@ -8,7 +8,7 @@
  * Time inputs decide only the time filter and map inputs only the spatial filter (INV-1).
  */
 import Flatbush from 'flatbush';
-import { DOMAINS, REGIONS, intervalEnd, type HistoricalEvent } from '@diorama/schema';
+import { DOMAINS, REGIONS, intervalEnd, type HistoricalEvent, type Region } from '@diorama/schema';
 import type { Interval, Year } from '@diorama/time';
 import { cellOf, cellsAcross, mercatorY, splitBbox, type Bbox } from './view';
 
@@ -50,8 +50,7 @@ export const LIST_MIN_DOMAINS = 5;
  */
 export const REGION_AREA_BELOW_ZOOM = 3;
 
-/** One of the ten macro-regions (design 3.7), as the pipeline publishes it on each event. */
-export type Region = HistoricalEvent['region'];
+export type { Region };
 
 const REGION_INDEX = new Map<string, number>(REGIONS.map((r, k) => [r, k]));
 const DOMAIN_INDEX = new Map<string, number>(DOMAINS.map((d, k) => [d, k]));
@@ -223,8 +222,8 @@ export class SpatiotemporalEngine {
       this.lon[i] = lon;
       this.lat[i] = lat;
       this.mercY[i] = mercatorY(lat);
-      this.regionIx[i] = REGION_INDEX.get(e.region) ?? 0;
-      this.domainIx[i] = DOMAIN_INDEX.get(e.domain) ?? 0;
+      this.regionIx[i] = indexOf(REGION_INDEX, e.region, 'region', e.id);
+      this.domainIx[i] = indexOf(DOMAIN_INDEX, e.domain, 'domain', e.id);
       [this.ux[i], this.uy[i], this.uz[i]] = unitVector(lon, lat);
       this.index?.add(lon, lat, lon, lat);
     }
@@ -304,6 +303,7 @@ export class SpatiotemporalEngine {
    * The test every marker and every list row passes, wherever it is: it meets the focus window
    * (half-open) and is dated at most to half the window (PRD-EVT-03). A layer filter such as
    * "verified only" (#156) belongs here, so it applies before the marker limits and before both lists.
+   * Such a filter changes the result, so its flag must also join the memo key in `query`.
    */
   private passes(focus: Interval, maxPrecision: number): (i: number) => boolean {
     const { start, end, precision } = this;
@@ -535,6 +535,13 @@ export class SpatiotemporalEngine {
     const row = (i: number): ListRow => ({ event: ranked[i], lon: this.lon[i], lat: this.lat[i] });
     return { here: here.sort((x, y) => x - y).map(row), meanwhile: away.sort((x, y) => x - y).map(row) };
   }
+}
+
+/** The position of an event's region or domain; an unknown slug is a data error, never a silent default. */
+function indexOf(table: Map<string, number>, slug: string, what: string, id: string): number {
+  const k = table.get(slug);
+  if (k === undefined) throw new RangeError(`Event ${id} has an unknown ${what}: ${slug}`);
+  return k;
 }
 
 /** The swap candidates that are set, best rank first. */
