@@ -11,12 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import build, review
+from pipeline import atomic, build, review
 from pipeline.events import stage
+from pipeline.fetch import events as fetch_events
 from pipeline.fetch.sources import FIXTURES, read_fixtures_lock
+from pipeline.publish import guard
+from pipeline.tests.test_credits import load_inventory, uncovered_data_files
 
 ID_TEXT = re.compile(r"wd:|noaa-eq:|cliopatria:|test:|Q[0-9]")
-SANDBOX = "Q4115189"  # the Wikidata sandbox item: a stand-in for a barred value, never a person
+SANDBOX = "Q4115189"  # the Wikidata sandbox item: a placeholder barred value, passed in the barred set
+# The same placeholder in other spellings a URL can carry: lower case, percent-encoded `Q`, encoded twice.
+SPELLINGS = ["q4115189", "%514115189", "%25514115189"]
 ITALIAN_WARS = "wd:Q273348"  # AC-23, unreviewed in the fixture stage
 MEIO = "wd:Q4549898"  # AC-26, cross-checked against NOAA 7383 in the fixture stage
 
@@ -132,6 +137,48 @@ def test_a_barred_value_fails_with_the_count_only(where):
     assert "position" not in str(e.value)
 
 
+@pytest.mark.parametrize("spelling", SPELLINGS)
+def test_a_barred_value_in_another_spelling_fails_too(spelling):
+    rec = entry(event("test:a"), basis=f"https://example.org/wiki/{spelling}")
+    with pytest.raises(review.ReviewError, match="holds 1 link values without a linked-humans row") as e:
+        review.check(review.canonical_bytes([rec]), {SANDBOX})
+    assert_no_id(str(e.value))
+
+
+@pytest.mark.parametrize("host", ["www.wikidata.org", "wikidata.org", "m.WIKIDATA.org"])
+def test_a_basis_on_wikidata_fails(host):
+    data = review.canonical_bytes([entry(event("test:a"), basis=f"https://{host}/wiki/Special:Search")])
+    with pytest.raises(review.ReviewError, match=r"1 review entries cite a Wikidata page as their basis \(positions 0\)") as e:
+        review.check(data)
+    assert_no_id(str(e.value))
+
+
+def test_a_failed_write_leaves_no_temporary_file_and_the_old_file(tmp_path, monkeypatch):
+    file = write_file(tmp_path / "reviewed.json", [])
+    before = file.read_bytes()
+
+    def fail(src, dest):
+        raise PermissionError("held")
+    monkeypatch.setattr(atomic, "replace", fail)
+    with pytest.raises(PermissionError):
+        review.write(file, [entry(event("test:a"))])
+    assert file.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["reviewed.json"]
+
+
+def test_a_published_review_file_fails_the_guard_and_the_credits_check(tmp_path):
+    (tmp_path / "review").mkdir()
+    write_file(tmp_path / "review" / "reviewed.json", [])
+    with pytest.raises(guard.GuardError, match="1 files hold a kind that is never published: review/reviewed.json"):
+        guard.check_unpublished(tmp_path)
+    assert uncovered_data_files(["review/reviewed.json"], load_inventory()) == ["review/reviewed.json"]
+
+
+def test_the_guard_passes_published_kinds(tmp_path):
+    (tmp_path / "redirects.json").write_text('{"kind":"Redirect","records":[],"schemaVersion":1}', encoding="utf-8")
+    guard.check_unpublished(tmp_path)
+
+
 # Applying it
 
 
@@ -233,7 +280,9 @@ def test_add_inserts_in_order_replaces_and_remove_deletes(tmp_path, staged, caps
     (["wd:Q2", "--basis", f"https://example.org/{SANDBOX}", "--role", "owner"], "1 QIDs other than the event's own"),
     (["wd:Q2", "--basis", "http://example.org/x", "--role", "owner"], "https"),
     (["wd:Q2", "--basis", "https://example.org/x", "--role", "owner", "--date", "2026-13-01"], "calendar day"),
-    (["wd:Q2", "--basis", "https://example.org/x", "--role", "historian"], "kinds schema"),
+    (["wd:Q2", "--basis", "https://www.wikidata.org/wiki/Q2", "--role", "owner"], "Wikidata page"),
+    *[(["wd:Q2", "--basis", f"https://example.org/wiki/{s}", "--role", "owner"], "1 QIDs other than the event's own")
+      for s in SPELLINGS],
 ])
 def test_add_refuses_and_leaves_the_file_alone(tmp_path, staged, capsys, args, message):
     file = write_file(tmp_path / "reviewed.json", [])
@@ -243,6 +292,41 @@ def test_add_refuses_and_leaves_the_file_alone(tmp_path, staged, capsys, args, m
     assert message in err
     assert_no_id(err)
     assert file.read_bytes() == before
+
+
+def test_add_refuses_a_role_outside_the_list(tmp_path, staged, capsys):
+    file = write_file(tmp_path / "reviewed.json", [])
+    with pytest.raises(SystemExit) as e:
+        cli(file, "add", "wd:Q2", "--basis", "https://example.org/x", "--role", "historian", "--events", str(staged))
+    assert e.value.code == 2 and "invalid choice" in capsys.readouterr().err
+    assert review.read(file) == []
+
+
+def test_the_own_qid_in_any_spelling_is_allowed(tmp_path, staged):
+    file = write_file(tmp_path / "reviewed.json", [])
+    assert cli(file, "add", "wd:Q2", "--basis", "https://example.org/wiki/q2", "--role", "owner",
+               "--events", str(staged)) == 0
+
+
+@pytest.mark.parametrize("report", [None, {"snapshot": False}, {"other": 1}])
+def test_add_without_events_refuses_a_stage_not_from_a_snapshot(tmp_path, staged, monkeypatch, capsys, report):
+    monkeypatch.setattr(review, "STAGE_EVENTS", staged)
+    if report is not None:
+        (staged.parent / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    file = write_file(tmp_path / "reviewed.json", [])
+    assert cli(file, "add", "wd:Q2", "--basis", "https://example.org/x", "--role", "owner") == 1
+    err = capsys.readouterr().err
+    assert "not from a snapshot" in err
+    assert_no_id(err)
+    assert review.read(file) == []
+
+
+def test_add_without_events_reads_a_snapshot_stage(tmp_path, staged, monkeypatch):
+    monkeypatch.setattr(review, "STAGE_EVENTS", staged)
+    (staged.parent / "report.json").write_text(json.dumps({"snapshot": True}), encoding="utf-8")
+    file = write_file(tmp_path / "reviewed.json", [])
+    assert cli(file, "add", "wd:Q2", "--basis", "https://example.org/x", "--role", "owner") == 0
+    assert [r["id"] for r in review.read(file)] == ["wd:Q2"]
 
 
 def test_add_and_remove_need_the_file(tmp_path, staged, capsys):
@@ -292,6 +376,21 @@ def test_the_stage_applies_reviews_and_counts_stale_ones(plain_stage, tmp_path):
     assert changed == {ITALIAN_WARS, MEIO}
     for name in ("places.json", "people.json", "relationships.json"):
         assert (out / name).read_bytes() == (folder / name).read_bytes()
+
+
+def test_the_stage_with_reviews_is_deterministic(plain_stage, tmp_path):
+    folder, plain_report = plain_stage
+    assert plain_report["snapshot"] is False
+    before = staged_events(folder)
+    stale_id = next(i for i in sorted(before) if before[i]["verification"] == "unreviewed" and i != ITALIAN_WARS)
+    entries = sorted([entry(before[ITALIAN_WARS]), entry(before[MEIO]), entry(before[stale_id], digest="0" * 16)],
+                     key=lambda r: review.id_key(r["id"]))
+    file = write_file(tmp_path / "reviewed.json", entries)
+    one, two = tmp_path / "one" / "wikidata", tmp_path / "two" / "wikidata"
+    stage.run(FIXTURES, one, file)
+    stage.run(FIXTURES, two, file)
+    for name in ("events.json", "report.json"):
+        assert (one / name).read_bytes() == (two / name).read_bytes()
 
 
 def test_the_stage_with_the_shipped_empty_file_writes_the_same_bytes(plain_stage, tmp_path):
@@ -362,6 +461,14 @@ def test_the_build_fails_on_a_missing_review_file(stub_tiles, tmp_path, capsys):
     assert not out.exists()
 
 
-def test_the_fixture_build_reads_the_fixture_file():
+def test_the_default_review_file_follows_the_snapshot_manifest(tmp_path):
+    """The fixtures and any copy of them read the fixture file; only an extracted snapshot reads the real one,
+    so a test that copies the fixtures never meets the owner's reviews."""
     assert build.review_file(FIXTURES) == review.FIXTURES_PATH
-    assert build.review_file(Path("data/raw")) == review.PATH
+    copy = tmp_path / "copy"
+    (copy / "wikidata").mkdir(parents=True)  # a copied fixture folder: no event manifest
+    assert build.review_file(copy) == review.FIXTURES_PATH
+    snapshot = tmp_path / "snapshot"
+    (snapshot / fetch_events.MANIFEST_FILE).parent.mkdir(parents=True)
+    (snapshot / fetch_events.MANIFEST_FILE).write_text("{}", encoding="utf-8")
+    assert build.review_file(snapshot) == review.PATH

@@ -11,9 +11,11 @@ Only the owner adds entries, with this module's command line, never by hand and 
     python -m pipeline.review add <event id> --basis <https URL> --role <role> [--date YYYY-MM-DD]
     python -m pipeline.review remove <event id>
 
-`add` reads the staged events (`data/stage/wikidata/events.json` by default, from the last full build),
-refuses an ID that is not a staged event or that is `disputed`, and refuses a basis URL holding a QID other
-than the event's own, which keeps a barred value (decision B6) out of git history. It computes the
+`add` reads the staged events: by default `data/stage/wikidata/events.json`, and only when that stage's
+`report.json` says it came from a snapshot (`"snapshot": true`), because a verify leaves the fixture stage
+there; `--events` names another file explicitly. It refuses an ID that is not a staged event or that is
+`disputed`, a basis on a Wikidata host, and a basis holding a QID other than the event's own in any
+spelling (`q1`, `%51 1`), which keeps a barred value (decision B6) out of git history. It computes the
 digest, replaces an entry with the same ID, and writes the file in its canonical form.
 
 The event stage (`pipeline.events.stage`) reads the file with `read` and applies it with `apply`. Failures
@@ -21,7 +23,8 @@ raise `ReviewError` with counts and list positions, never an ID:
 
 - the file is missing (an empty `records` list is fine), not JSON, invalid against the schema, holds a
   date that is not a calendar day, is not in ID order, or is not byte-for-byte its canonical form;
-- the file's bytes hold a barred value (count only);
+- the file's bytes hold a barred value, in any case or percent-encoding (count only);
+- a basis is on a Wikidata host: a review cites a source other than the one the event came from;
 - an entry names no staged event, or a `disputed` one.
 
 An entry whose digest differs from the staged event is stale: the event keeps its pipeline status
@@ -36,12 +39,14 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from pipeline import atomic, canonical
 from pipeline.events.records import id_key
 from pipeline.fetch.sources import FIXTURES, ROOT
 from pipeline.schema import validate_document
 from pipeline.schema.validate import HTTPS_URL
+from pipeline.schema.validate import SCHEMA_DIR
 
 PATH = ROOT / "data" / "review" / "reviewed.json"
 FIXTURES_PATH = FIXTURES.parent / "review" / "reviewed.json"
@@ -49,8 +54,10 @@ STAGE_EVENTS = ROOT / "data" / "stage" / "wikidata" / "events.json"
 KIND = "ReviewEntry"
 REVIEWED, DISPUTED = "reviewed", "disputed"
 DIGEST_KEYS = ("interval", "precisionYears", "geometry")
-QID_TEXT = re.compile(r"Q[1-9][0-9]*")
+QID_TEXT = re.compile(r"[Qq][1-9][0-9]*")
 POSITIONS_SHOWN = 5
+REVIEW_ROLES = tuple(json.loads((SCHEMA_DIR / "ReviewEntry.schema.json").read_text(encoding="utf-8"))
+                     ["properties"]["role"]["enum"])
 
 
 class ReviewError(Exception):
@@ -61,6 +68,22 @@ def positions(found: list[int]) -> str:
     """The first `POSITIONS_SHOWN` list positions, for an error message: indexes, never IDs."""
     shown = ", ".join(str(i) for i in found[:POSITIONS_SHOWN])
     return f"positions {shown}" + (", ..." if len(found) > POSITIONS_SHOWN else "")
+
+
+def qids(text: str) -> set[str]:
+    """Every QID in `text`, upper-cased, after undoing percent-encoding until it is stable: `q1`, `%511` and
+    `%25511` all give `Q1`."""
+    for _ in range(5):
+        decoded = unquote(text)
+        if decoded == text:
+            break
+        text = decoded
+    return {m.group().upper() for m in QID_TEXT.finditer(text)}
+
+
+def on_wikidata(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return host == "wikidata.org" or host.endswith(".wikidata.org")
 
 
 def digest(event: dict) -> str:
@@ -90,7 +113,7 @@ def is_calendar_date(value) -> bool:
 
 def check(data: bytes, barred: set[str] = frozenset()) -> list[dict]:
     """The records of a review file's bytes, or `ReviewError` (counts and positions only)."""
-    found = {m.group() for m in QID_TEXT.finditer(data.decode("utf-8", errors="replace"))} & barred
+    found = qids(data.decode("utf-8", errors="replace")) & barred
     if found:  # the count only: naming the QID, or where it sits, would point at it
         raise ReviewError(f"the review file holds {len(found)} link values without a linked-humans row (decision B6)")
     try:
@@ -105,6 +128,9 @@ def check(data: bytes, barred: set[str] = frozenset()) -> list[dict]:
         kinds = ", ".join(sorted({e["kind"] for e in errors}))
         raise ReviewError(f"the review file has {len(errors)} errors of kinds {kinds}" + (f" at {positions(at)}" if at else ""))
     records = doc["records"]
+    wikidata = [i for i, r in enumerate(records) if on_wikidata(r["basis"])]
+    if wikidata:
+        raise ReviewError(f"{len(wikidata)} review entries cite a Wikidata page as their basis ({positions(wikidata)})")
     bad_dates = [i for i, r in enumerate(records) if not is_calendar_date(r["date"])]
     if bad_dates:
         raise ReviewError(f"{len(bad_dates)} review entries carry a date that is not a calendar day ({positions(bad_dates)})")
@@ -153,8 +179,25 @@ def write(path: Path, records: list[dict]) -> None:
     data = canonical_bytes(records)
     check(data)  # never write a file the build would refuse
     tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_bytes(data)
-    atomic.replace(tmp, path)
+    try:
+        tmp.write_bytes(data)
+        atomic.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def snapshot_events(events_path: Path) -> Path:
+    """`events_path` when its stage's report says it came from a snapshot, else `ReviewError`."""
+    from pipeline.events.stage import REPORT_FILE  # here: the stage imports this module
+    report = events_path.with_name(REPORT_FILE)
+    try:
+        from_snapshot = json.loads(report.read_text(encoding="utf-8")).get("snapshot") is True
+    except (OSError, json.JSONDecodeError):
+        from_snapshot = False
+    if not from_snapshot:
+        raise ReviewError("the default stage is not from a snapshot (a verify leaves the fixture stage there); "
+                          "run the full build first, or name the staged events with --events")
+    return events_path
 
 
 def add(path: Path, events_path: Path, event_id: str, basis: str, role: str, date: str) -> list[dict]:
@@ -167,7 +210,9 @@ def add(path: Path, events_path: Path, event_id: str, basis: str, role: str, dat
         raise ReviewError("the event is disputed; a review cannot overwrite a dispute")
     if not HTTPS_URL.search(basis):
         raise ReviewError("the basis must be an https:// URL with a host")
-    foreign = {m.group() for m in QID_TEXT.finditer(basis)} - {own_qid(event_id)}
+    if on_wikidata(basis):
+        raise ReviewError("the basis is a Wikidata page; cite the source the review checked against")
+    foreign = qids(basis) - {own_qid(event_id)}
     if foreign:
         raise ReviewError(f"the basis holds {len(foreign)} QIDs other than the event's own; cite the source, not Wikidata items")
     if not is_calendar_date(date):
@@ -194,15 +239,17 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("add", help="add or replace the review of one staged event")
     a.add_argument("id")
     a.add_argument("--basis", required=True, help="the https URL the review checked against")
-    a.add_argument("--role", required=True, help="the reviewer's role, never a name")
+    a.add_argument("--role", required=True, choices=REVIEW_ROLES, help="the reviewer's role, never a name")
     a.add_argument("--date", default=datetime.date.today().isoformat(), help="the review day (default: today)")
-    a.add_argument("--events", type=Path, default=STAGE_EVENTS, help="staged events (default: data/stage/wikidata/events.json)")
+    a.add_argument("--events", type=Path, default=None,
+                   help="staged events (default: data/stage/wikidata/events.json, only when that stage is from a snapshot)")
     r = sub.add_parser("remove", help="remove the review of one event")
     r.add_argument("id")
     args = parser.parse_args(argv)
     try:
         if args.command == "add":
-            records = add(args.file, args.events, args.id, args.basis, args.role, args.date)
+            events = args.events if args.events is not None else snapshot_events(STAGE_EVENTS)
+            records = add(args.file, events, args.id, args.basis, args.role, args.date)
             print(f"review: added; the file holds {len(records):,} entries. Basis: {args.basis}")
         else:
             records = remove(args.file, args.id)

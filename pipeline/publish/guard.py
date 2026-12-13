@@ -266,6 +266,17 @@ def check_search(folder: Path) -> int:
     return len(entries)
 
 
+# Kinds that are build inputs, never published: the review file (#152).
+UNPUBLISHED_KINDS = ("ReviewEntry",)
+
+
+def check_unpublished(folder: Path) -> None:
+    """Fails when the output holds an envelope of a kind that is never published, such as the review file."""
+    found = [name for name, doc in envelopes(folder) if doc["kind"] in UNPUBLISHED_KINDS]
+    if found:
+        raise GuardError(f"{len(found)} files hold a kind that is never published: {', '.join(found[:3])}")
+
+
 def envelopes(folder: Path):
     """`(relative path, envelope)` for every JSON envelope under `folder`."""
     for path in sorted(folder.rglob("*.json")):

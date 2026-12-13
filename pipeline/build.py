@@ -17,8 +17,8 @@ redirect map `redirects.json` comes from the snapshot's stored redirect replies 
 that are records of this build (`redirect_targets`), and from the NOAA rows merged into staged events (#118). The macro-region grid
 `regions.json` (#148, `pipeline.publish.regions`) comes from the same admin-0 countries as the event regions.
 The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
-from the published details. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for the
-snapshot and `fixtures/review/reviewed.json` for the fixtures (`--review` for another), goes into the
+from the published details. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
+snapshot and `fixtures/review/reviewed.json` for any other folder (`--review` for another), goes into the
 event stage, which marks each reviewed event `reviewed`; the file itself is never published. A missing
 file fails the build.
 
@@ -123,13 +123,15 @@ def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int |
                  places: int | None = None) -> None:
     """The checks on the temporary output before it replaces the previous one (#53): the B6 byte scan
     first, then the event files, the B6 allowlist against the stage's people, the detail files, the places
-    archive (holding `places` places), the search index (#150), the label glyphs (#63), and the size caps."""
+    archive (holding `places` places), the search index (#150), no envelope of a kind never published such as
+    the review file (#152), the label glyphs (#63), and the size caps."""
     guard.scan_barred(tmp, barred)
     guard.check_events(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
     guard.check_details(tmp)
     guard.check_places(tmp, places)
     guard.check_search(tmp)
+    guard.check_unpublished(tmp)
     glyphs.check_build(tmp)
     budget.check(tmp, events_cap)
 
@@ -160,8 +162,9 @@ def write_publish_report(path: Path, rep: dict) -> None:
 
 
 def review_file(raw: Path) -> Path:
-    """The default review file (#152): the fixtures' own for the fixture folder, else `data/review/reviewed.json`."""
-    return review.FIXTURES_PATH if raw.resolve() == FIXTURES.resolve() else review.PATH
+    """The default review file (#152): `data/review/reviewed.json` for an extracted snapshot (it has an event
+    manifest), else the fixtures' own, so a copy of the fixtures never reads the real reviews."""
+    return review.PATH if event_stage.is_snapshot(raw) else review.FIXTURES_PATH
 
 
 def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, review_path: Path | None = None) -> list[Path]:

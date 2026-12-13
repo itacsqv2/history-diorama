@@ -27,8 +27,8 @@ has no linked-humans row appears in it as a QID (decision B6).
 
 The review file (#152, `pipeline.review`) is applied after relevance, so a review never changes which
 events ship: each entry whose digest still matches its event sets `verification: "reviewed"`. The report
-gains `review: {entries, applied, stale}`. `run` without a review path applies none; the build always
-passes one.
+gains `review: {entries, applied, stale}`, and `snapshot`, true when `raw` is an extracted snapshot. `run`
+without a review path applies none; the build always passes one.
 """
 
 import re
@@ -209,7 +209,8 @@ def run(raw: Path, out: Path = STAGE, review_path: Path | None = None) -> tuple[
     barred = barred_values(stores)
     reviews = review.read(review_path, barred) if review_path is not None else []
     envelopes, report_doc = build(stores, clio, entity_ids, region.load(raw), noaa.read_rows(raw), reviews)
-    if is_snapshot(raw):
+    report_doc["snapshot"] = is_snapshot(raw)  # `pipeline.review add` reads only a snapshot's stage by default
+    if report_doc["snapshot"]:
         check_domain_shares(report_doc)
     write(envelopes, report_doc, out, barred)
     return report_doc, barred
