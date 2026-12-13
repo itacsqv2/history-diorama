@@ -64,7 +64,7 @@
     {
       "id": "src:naturalearth",
       "status": "shipped",
-      "files": ["basemap/*.geojson"],
+      "files": ["basemap/*.geojson", "regions.json"],
       "evidence": [
         {
           "fact": "Public domain; credit not required; suggested text \"Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.\"",

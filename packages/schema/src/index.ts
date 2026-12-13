@@ -12,3 +12,4 @@ export * from './text';
 export * from './labels';
 export * from './shard';
 export * from './checks';
+export * from './regionGrid';

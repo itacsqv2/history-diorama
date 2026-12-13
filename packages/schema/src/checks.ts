@@ -1,4 +1,5 @@
 import { findDuplicateIds } from './ids';
+import { REGION_GRID, REGIONS } from './schemas';
 import { hasForbiddenChars } from './text';
 
 /**
@@ -8,7 +9,7 @@ import { hasForbiddenChars } from './text';
 export type ErrorKind =
   | 'schema' | 'interval-order' | 'coordinate-range' | 'url-not-https'
   | 'licence-missing' | 'forbidden-character' | 'duplicate-id' | 'detail-id-mismatch'
-  | 'redirect-self' | 'redirect-chain';
+  | 'redirect-self' | 'redirect-chain' | 'region-grid';
 export type ValidationError = { kind: ErrorKind; path: string; message: string };
 
 /** Fields that hold a link a reader may follow (design 3.11). */
@@ -76,6 +77,40 @@ export function checkRecords(kind: string, records: readonly unknown[]): Validat
   const withIds = records.map((r) => (isObject(r) ? r : {}));
   for (const d of findDuplicateIds(withIds)) add('duplicate-id', `/records/${d.second}/id`, `${d.id} also at /records/${d.first}`);
   if (kind === 'Redirect') errors.push(...checkRedirects(records));
+  if (kind === 'RegionGrid') errors.push(...checkRegionGrid(records));
+  return errors;
+}
+
+/**
+ * The macro-region grid's rules (#148), all `region-grid`: exactly one record, and in each row of `runs`
+ * an even length, region indices below `REGIONS.length`, counts of at least 1, neighbouring runs with
+ * different indices, and counts summing to `REGION_GRID.columns`. Rows that are not arrays of integers
+ * are left to the schema.
+ */
+function checkRegionGrid(records: readonly unknown[]): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const add = (path: string, message: string) => errors.push({ kind: 'region-grid', path, message });
+  if (records.length !== 1) add('/records', `a region grid holds exactly one record, not ${records.length}`);
+  records.forEach((r, i) => {
+    if (!isObject(r) || !Array.isArray(r.runs)) return;
+    r.runs.forEach((row: unknown, j) => {
+      const path = `/records/${i}/runs/${j}`;
+      if (!Array.isArray(row) || !row.every((v) => Number.isInteger(v))) return;
+      const runs = row as number[];
+      if (runs.length % 2 !== 0) {
+        add(path, `${runs.length} values is not a list of [regionIndex, count] pairs`);
+        return;
+      }
+      let sum = 0;
+      for (let k = 0; k < runs.length; k += 2) {
+        if (runs[k] >= REGIONS.length) add(`${path}/${k}`, `region index ${runs[k]} is not below ${REGIONS.length}`);
+        if (runs[k + 1] < 1) add(`${path}/${k + 1}`, `run count ${runs[k + 1]} is below 1`);
+        if (k > 0 && runs[k] === runs[k - 2]) add(`${path}/${k}`, `region index ${runs[k]} repeats the run before it`);
+        sum += runs[k + 1];
+      }
+      if (sum !== REGION_GRID.columns) add(path, `the counts sum to ${sum}, not ${REGION_GRID.columns}`);
+    });
+  });
   return errors;
 }
 

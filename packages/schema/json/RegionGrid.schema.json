@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/RegionGrid.schema.json",
+  "title": "RegionGrid",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "cellDegrees",
+    "west",
+    "north",
+    "columns",
+    "rows",
+    "regions",
+    "runs",
+    "sources"
+  ],
+  "properties": {
+    "cellDegrees": {
+      "const": 0.5
+    },
+    "west": {
+      "const": -180
+    },
+    "north": {
+      "const": 90
+    },
+    "columns": {
+      "const": 720
+    },
+    "rows": {
+      "const": 360
+    },
+    "regions": {
+      "const": [
+        "europe",
+        "west-asia-north-africa",
+        "sub-saharan-africa",
+        "central-asia",
+        "south-asia",
+        "east-asia",
+        "southeast-asia",
+        "northern-america",
+        "latin-america-caribbean",
+        "oceania"
+      ]
+    },
+    "runs": {
+      "type": "array",
+      "minItems": 360,
+      "maxItems": 360,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 720
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    }
+  }
+}

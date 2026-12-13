@@ -27,7 +27,8 @@
         "EventChunkIndex",
         "DensityHistogram",
         "DetailShard",
-        "Redirect"
+        "Redirect",
+        "RegionGrid"
       ]
     },
     "records": {
