@@ -999,6 +999,6 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 - Static search index (#150, PRD-SRC-01, SRC-02): `search/<bucket>.json`, a `SearchEntry` envelope per first letter of each word, written after the selection from the published details, with its folding, bucket and check rules (3.5); the search reserve in the events cap, measured plus 15% (3.5); the client loads one bucket per first letter when it is typed (3.8); what the index holds (3.10). `schemaVersion` stays 1.
 
-### Revision 3.43
+### Revision 3.45
 
 - Review file (#152, PRD-TRU-04): `data/review/reviewed.json`, a `ReviewEntry` envelope (`id`, `date`, `basis`, `role`, `digest`), never published, applied by the event stage after relevance; a matching digest sets `reviewed`, a stale one leaves the pipeline status and is counted; a missing file, a schema or form error, a barred value, an unknown or a `disputed` event fail the build with counts and positions only; the owner writes it with `python -m pipeline.review`, agents never do; this PR ships the tooling and empty files only, no real entry (3.3). `schemaVersion` stays 1; no published file changes while the file is empty.
