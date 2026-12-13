@@ -14,7 +14,7 @@
  * - Only pane `a` moves the loader's focus window. Pane `b` is answered from the chunks loaded for it,
  *   so it never aborts or evicts pane `a`'s loads. Both panes share the date and window, so pane `b`
  *   normally asks for that same window; when it does not (a query sent between two date changes), its
- *   reply is marked `partial`, never empty, until pane `a` catches up. One worker and one chunk cache serve
+ *   reply is marked `partial`, not failed, until pane `a` catches up. One worker and one chunk cache serve
  *   compare mode. A drain answers pane `a` first, then pane `b`.
  * - `release` forgets a pane's query, so a closed map is answered no more.
  *

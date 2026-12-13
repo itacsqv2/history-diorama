@@ -340,6 +340,19 @@ describe('EngineClient (#158): one gate per pane on one worker', () => {
     expect(client.appliedFor('b')).toBe(3);
   });
 
+  it('throws on a query or release for no valid pane, sending nothing and writing onto no prototype', () => {
+    const { worker, client } = setup();
+    const sent = worker.sent.length;
+    for (const pane of ['__proto__', 'constructor', 'c', '', null]) {
+      expect(() => client.query(QUERY, pane as unknown as Pane)).toThrow(RangeError);
+      expect(() => client.release(pane as unknown as Pane)).toThrow(RangeError);
+    }
+    expect(worker.sent.length).toBe(sent);
+    expect([client.sentFor('a'), client.sentFor('b')]).toEqual([0, 0]);
+    expect(({} as Record<string, unknown>).seq).toBeUndefined();
+    expect(({} as Record<string, unknown>).released).toBeUndefined();
+  });
+
   it('drops a reply that names no valid pane, and never writes onto a prototype', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { worker, client, applied } = setup();

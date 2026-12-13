@@ -824,7 +824,7 @@ describe('EngineHost (#158): one query slot per pane', () => {
     expect(a.load.chunks.every((c) => c.state === 'loaded')).toBe(true);
     expect(a.markers).toEqual(alone.markers);
     expect(calls.map((c) => c.path).sort()).toEqual(single);
-    // Pane b gets what is loaded, marked partial, never an empty "nothing happened".
+    // Pane b gets what is loaded, marked partial, not failed.
     const b = repliesOf(posts, 'b').at(-1)!;
     expect(b.focus).toEqual({ start: 1295, end: 1305 });
     expect(b.load.partial).toBe(true);

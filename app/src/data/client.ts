@@ -96,6 +96,7 @@ export class EngineClient {
    * are dropped. A later query opens the pane again.
    */
   release(pane: Pane): void {
+    if (pane !== 'a' && pane !== 'b') throw new RangeError(`not a pane: ${String(pane)}`);
     const gate = this.gates[pane];
     gate.released = gate.seq;
     this.options.worker.postMessage({ type: 'release', pane });
@@ -103,6 +104,7 @@ export class EngineClient {
 
   /** Sends `query` for `pane` and returns its `seq`, numbered within that pane. */
   query(query: EventQuery, pane: Pane = 'a'): number {
+    if (pane !== 'a' && pane !== 'b') throw new RangeError(`not a pane: ${String(pane)}`);
     const gate = this.gates[pane];
     gate.seq += 1;
     this.options.worker.postMessage(pane === 'a' ? { type: 'query', seq: gate.seq, query } : { type: 'query', seq: gate.seq, query, pane });

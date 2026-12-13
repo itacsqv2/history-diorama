@@ -177,6 +177,11 @@ export interface LoadOut {
   index: 'loading' | 'loaded' | 'failed';
   ready: boolean;
   failed: boolean;
+  /**
+   * Pane `a`: the cache limit dropped events from the focus chunks (design 3.7, "Cache"). Pane `b` (#158):
+   * also set when its date lags pane `a`'s, so it was answered from chunks loaded for another focus window.
+   * That is a date lag, not the cache limit: compare mode must not show the cache notice for it.
+   */
   partial: boolean;
   neighboursSkipped: boolean;
   chunks: readonly ChunkStatus[];
