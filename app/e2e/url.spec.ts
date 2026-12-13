@@ -286,10 +286,15 @@ test('a URL made by moving around opens on the same view (round trip)', async ({
   await setDate(page, '1525');
   await page.getByTestId('projection-flat').click();
   await politiesAt(page, 1525);
-  await page.waitForTimeout(SETTLE_MS);
+  // Wait for the writer to put the date and the projection in the URL before it is copied. The camera
+  // moved first, so the write that carries t and p carries its c and z too.
+  await expect
+    .poll(async () => {
+      const hash = await hashOf(page);
+      return { t: key(hash, 't'), p: key(hash, 'p') };
+    }, { timeout: 5_000 })
+    .toEqual({ t: '1525', p: 'flat' });
   const url = page.url();
-  const hash = await hashOf(page);
-  expect(key(hash, 'p')).toBe('flat');
 
   const other = await context.newPage();
   await other.goto(url);

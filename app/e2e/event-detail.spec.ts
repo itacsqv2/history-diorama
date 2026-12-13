@@ -67,8 +67,9 @@ async function key(page: Page, name: string): Promise<string | null> {
 const sel = (page: Page) => key(page, 'sel');
 
 /**
- * Waits past the 150 ms URL writer, for a check that a value already in the hash stays there. To wait
- * for a value the writer must still put there, poll `sel` instead: under load the writer's timer fires
+ * Waits a fixed 400 ms, past the 150 ms URL writer: for example, for a check that a value already in the
+ * hash stays there, or to let requests finish. To wait for a value the writer must still put there, poll
+ * `sel` instead: under load the writer's timer fires
  * late (661–950 ms seen, #172), well past this wait.
  */
 const settle = (page: Page) => page.waitForTimeout(400);
