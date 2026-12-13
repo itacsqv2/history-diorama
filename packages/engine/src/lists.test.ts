@@ -1,12 +1,12 @@
 /** The "here" and "meanwhile" lists (design 3.7, #149; AC-7, AC-19, PRD-MWA-03, PRD-MWA-04). */
 import { describe, expect, it } from 'vitest';
-import { REGIONS, intervalEnd, type HistoricalEvent } from '@diorama/schema';
+import { DOMAINS, REGIONS, intervalEnd, type HistoricalEvent } from '@diorama/schema';
 import {
   SpatiotemporalEngine, LIST_REGION_CAP, LIST_ROWS, REGION_AREA_BELOW_ZOOM, byRank, dedupe, focusWindow,
   type Cap, type QueryResult, type Region, type ViewQuery,
 } from './engine';
 import { mixedEvents, point, seeded, type PointSpec } from './fixtures';
-import { splitBbox, type Bbox } from './view';
+import { splitBbox, wrapLon, type Bbox } from './view';
 
 const WORLD: Bbox = [-180, -85, 180, 85];
 const GLOBE: Bbox = [-180, -90, 180, 90];
@@ -150,6 +150,18 @@ describe('view rule from zoom 3 (AC-19)', () => {
     }
   });
 
+  it('counts an event exactly on the bbox edge as in view, in the lists and on the map (fails before the wrapLon fix)', () => {
+    // Milan lies on the west and north edges, Rome on the south and east edges.
+    const r = engine.query({ t: 1500.5, span: 100, bbox: [9.19, 41.9, 12.5, 45.46], zoom: 5 });
+    expect(hereIds(r)).toEqual(t('milan', 'rome'));
+    expect(awayIds(r)).toEqual(t('paris', 'cairo', 'fiji-east', 'samoa-west'));
+    expect(r.markers.map((m) => m.event.id)).toEqual(t('milan', 'rome'));
+    expect(wrapLon(9.19)).toBe(9.19);
+    expect(wrapLon(369.19)).toBeCloseTo(9.19, 12);
+    expect(wrapLon(-180)).toBe(-180);
+    expect(wrapLon(540)).toBe(180);
+  });
+
   it('reads a bbox across the antimeridian', () => {
     const r = engine.query({ t: 1500.5, span: 100, bbox: [170, -10, -170, 10], zoom: 5 });
     expect(hereIds(r)).toEqual(t('fiji-east', 'samoa-west'));
@@ -280,13 +292,22 @@ describe('lists and the memo', () => {
   it('rejects a region that is not a macro-region slug', () => {
     expect(() => engine.query({ ...q, region: 'atlantis' as Region })).toThrow(RangeError);
   });
+
+  it('rejects an event whose region or domain is unknown, instead of filing it under another', () => {
+    expect(() => new SpatiotemporalEngine([{ ...ev('x', 'europe', 0.5), region: 'atlantis' as Region }])).toThrow(RangeError);
+    expect(() => new SpatiotemporalEngine([{ ...ev('x', 'europe', 0.5), domain: 'alchemy' as HistoricalEvent['domain'] }])).toThrow(RangeError);
+  });
 });
 
 /**
  * The rules of design 3.7 written plainly: full sorts, every candidate kept, no buffers. The engine
  * must give the same lists.
  */
-function reference(events: HistoricalEvent[], q: ViewQuery): { area: string; here: string[]; meanwhile: string[] } {
+function reference(
+  events: HistoricalEvent[],
+  q: ViewQuery,
+  swaps = { here: 0, meanwhile: 0 },
+): { area: string; here: string[]; meanwhile: string[] } {
   const byRegion = q.zoom < REGION_AREA_BELOW_ZOOM;
   if (byRegion && !q.region) return { area: 'none', here: [], meanwhile: [] };
   const focus = focusWindow(q.t, q.span);
@@ -330,6 +351,8 @@ function reference(events: HistoricalEvent[], q: ViewQuery): { area: string; her
         const out = outs.at(-1);
         if (!out) continue;
         list[list.indexOf(out)] = c;
+        if (capped) swaps.meanwhile++;
+        else swaps.here++;
         done = true;
         break;
       }
@@ -340,11 +363,30 @@ function reference(events: HistoricalEvent[], q: ViewQuery): { area: string; her
   return { area: byRegion ? `region:${q.region}` : 'view', here: pass(here, hereC, false), meanwhile: pass(away, awayC, true) };
 }
 
+/**
+ * `mixedEvents` skewed as the real data is: about 60% Europe, 20% East Asia and 15% South Asia, then any
+ * region; about 85% politics and 5% war, then any domain; 30% of scores equal. Uniform regions and domains
+ * rarely reach a swap or the region cap, so they would leave the domain pass untested.
+ */
+function skewedEvents(count: number, seed: number): HistoricalEvent[] {
+  const rand = seeded(seed * 31);
+  return mixedEvents(count, seed).map((e) => {
+    const x = rand();
+    const region = x < 0.6 ? 'europe' : x < 0.8 ? 'east-asia' : x < 0.95 ? 'south-asia' : REGIONS[Math.floor(rand() * REGIONS.length)];
+    const y = rand();
+    const domain = y < 0.85 ? 'politics' : y < 0.9 ? 'war' : DOMAINS[Math.floor(rand() * DOMAINS.length)];
+    const score = rand() < 0.3 ? 0.5 : e.relevance.score;
+    return { ...e, region, domain, relevance: { ...e.relevance, score } };
+  });
+}
+
 describe('naive reference', () => {
-  it('gives the same lists as the engine on 200 seeded views', () => {
-    const events = mixedEvents(3000, 149);
+  it('gives the same lists as the engine on 200 seeded views, and reaches the domain pass and the region cap', () => {
+    const events = skewedEvents(3000, 149);
     const engine = new SpatiotemporalEngine(events);
     const rand = seeded(149);
+    const swaps = { here: 0, meanwhile: 0 };
+    let capped = 0;
     let listed = 0;
     for (let k = 0; k < 200; k++) {
       const w = rand() * 400 - 200;
@@ -360,27 +402,35 @@ describe('naive reference', () => {
       };
       const r = engine.query(q);
       const got = { area: r.area ? (r.area.kind === 'region' ? `region:${r.area.region}` : 'view') : 'none', here: hereIds(r), meanwhile: awayIds(r) };
-      expect(got, `view ${k}`).toEqual(reference(events, q));
+      expect(got, `view ${k}`).toEqual(reference(events, q, swaps));
       listed += r.here.length + r.meanwhile.length;
+      if ([...perRegion(r.meanwhile).values()].includes(LIST_REGION_CAP)) capped++;
     }
-    // The views are not all empty.
+    process.stdout.write(`[lists reference] 200 views: ${listed} rows, ${swaps.here} here swaps, ${swaps.meanwhile} meanwhile swaps, ${capped} views with a region at ${LIST_REGION_CAP}\n`);
+    // Floors, so the fixture cannot quietly stop exercising the rules it is here to check.
     expect(listed).toBeGreaterThan(1000);
+    expect(swaps.here).toBeGreaterThanOrEqual(20);
+    expect(swaps.meanwhile).toBeGreaterThanOrEqual(50);
+    expect(capped).toBeGreaterThanOrEqual(20);
   });
 });
 
 describe('determinism', () => {
-  it('gives the same lists whatever the input order', () => {
-    const events = mixedEvents(2000, 7);
-    const shuffled = [...events];
+  it('gives the same lists whatever the input order, with ties and repeated IDs deciding rows', () => {
+    const events = skewedEvents(2000, 7);
+    // 300 copies at one top score, so the first rows of each list rest on the tie rules (precision, then ID).
+    const ties = events.slice(0, 300).map((e) => ({ ...e, id: `${e.id}-tie`, relevance: { ...e.relevance, score: 0.999 } }));
+    // Lower-ranked repeats of the same IDs, as chunks repeat an event: dedupe must keep the best copy in either order.
+    const repeats = ties.map((e) => ({ ...e, relevance: { ...e.relevance, score: 0.001 } }));
+    const forward = [...events, ...ties, ...repeats];
+    const shuffled = [...forward];
     const rand = seeded(7);
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
-    // Equal scores, so the order rests on the tie rules.
-    const ties = events.slice(0, 300).map((e) => ({ ...e, relevance: { ...e.relevance, score: 0.5 } }));
-    const a = new SpatiotemporalEngine([...events, ...ties.map((e) => ({ ...e, id: `${e.id}-tie` }))]);
-    const b = new SpatiotemporalEngine([...shuffled, ...ties.reverse().map((e) => ({ ...e, id: `${e.id}-tie` }))]);
+    const a = new SpatiotemporalEngine(forward);
+    const b = new SpatiotemporalEngine(shuffled);
     for (const q of [
       { t: 1500, span: 400, bbox: WORLD, zoom: 2, region: 'europe' as const },
       { t: 1450, span: 100, bbox: GLOBE, zoom: 1, region: 'east-asia' as const, cap: { lon: 100, lat: 30, radius: 90 } },
@@ -389,7 +439,10 @@ describe('determinism', () => {
       const [x, y] = [a.query(q), b.query(q)];
       expect(hereIds(y)).toEqual(hereIds(x));
       expect(awayIds(y)).toEqual(awayIds(x));
-      expect(x.here.length + x.meanwhile.length).toBeGreaterThan(0);
+      for (const list of [x.here, x.meanwhile]) {
+        expect(list.some((row) => row.event.id.endsWith('-tie'))).toBe(true);
+        expect(list.every((row) => row.event.relevance.score !== 0.001)).toBe(true);
+      }
     }
   });
 });

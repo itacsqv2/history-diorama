@@ -931,3 +931,4 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.35
 
 - "Here" and "Meanwhile" lists in the engine (#149, AC-7, AC-19): 10 rows each in rank order; the centre's macro-region below zoom 3, given with the query, else the view; round-robin by region with a fixed cap of 5 in 10 rows (replacing "half the list, rounded up"); the domain pass for both lists; precision rule kept, `minZoom` ignored (2, 3.7, AC-7).
+- A view's bbox keeps an in-range longitude exactly, so an event on the bbox edge counts as in view for the markers and the lists (#149 review; `wrapLon` had moved 9.19 to 9.190000000000055).
