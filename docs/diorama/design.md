@@ -202,6 +202,18 @@ These entities are TypeScript types and JSON Schemas in `packages/schema`. The p
 - `reviewed`: a person checked it, recorded in a versioned review file.
 - `disputed`: sources disagree; the item is shown with both values.
 
+**The review file** (#152, PRD-TRU-04, `pipeline/review.py`). `data/review/reviewed.json` is a `ReviewEntry` envelope, a build input that is never published. Only events carry `verification`, so only events can be reviewed. Each entry is closed and holds no name and no free text:
+
+- `id`: a staged event ID;
+- `date`: the review day, `YYYY-MM-DD`, a real calendar day;
+- `basis`: the https URL the reviewer checked against;
+- `role`: `owner`, `editor` or `subject-expert` (`REVIEW_ROLES`), never a person's name;
+- `digest`: the first 16 hex characters of SHA-256 over the canonical JSON of the event's `interval`, `precisionYears` and `geometry` at review time.
+
+Records are in ID order (`id_key`), one per line, and the file must be byte-for-byte that canonical form. The owner adds and removes entries with `python -m pipeline.review add <id> --basis <url> --role <role>` and `remove <id>`. The script reads the staged events of the last full build, refuses an ID that is not staged or is `disputed`, refuses a basis holding a QID other than the event's own, computes the digest and writes the file. Agents never add or change entries: a review is a person's act, so a change to `data/review/` is supervised. #152 shipped the tooling with an empty file; real reviews come later, from the owner.
+
+The event stage applies the file after relevance, so a review never changes which events ship. An entry whose digest matches sets `reviewed`, over `unreviewed` or `cross-checked`. A stale entry, whose event's date or point has changed since the review, leaves the pipeline status; the stage report (`review: {entries, applied, stale}`) and the build line count it, and the build goes on. The build fails, with counts and list positions and never an ID, when the file is missing (an empty `records` list is fine), breaks the schema or its form, holds a barred value (count only, decision B6), or names an event that is not staged or is `disputed`. A dropped or merged ID is therefore fixed in the refresh PR that drops it. The fixture build reads its own file, `fixtures/review/reviewed.json`, also empty: real entries name full-snapshot events the fixture cut lacks.
+
 Nothing is hidden by default. A "reviewed only" filter exists in the layer menu.
 
 ### 3.4 Sources and licences
@@ -341,6 +353,7 @@ Build stages:
    - **Accepted double ship.** A Wikidata item about an earthquake that is not typed as one (P31 neither `Q7944` nor a subclass within depth 4) is never a candidate. It ships next to the NOAA event for the same quake. This is accepted because a merge without the class would rest on date and place alone, which can join two different quakes. The report's near-miss and double-listing lists stay the place where a person reviews such cases; nothing is merged silently. In the 1400 to 1600 fixtures, all three Wikidata earthquakes merge: Meiō with 7383, Shaanxi 1556 (`Q191293`) with 732 (10 days, 0 km) and Constantinople 1509 (`Q1188930`) with 670 (4 days, 0 km).
 4. **Classify** domain by deterministic rules on Wikidata classes. Unknown classes are reported, not guessed. An LLM may propose rules offline; a person accepts them, and the rule file is versioned.
 5. **Score and balance** (3.7).
+   - **Review** (#152, `pipeline/review.py`). After scoring, the event stage applies the review file (3.3): `data/review/reviewed.json` for the snapshot, `fixtures/review/reviewed.json` for the fixtures, or `pipeline.build --review <path>`. The build prints `review: N entries, A applied, S stale`.
 6. **Colour** polities (3.6).
 7. **Publish** to `public/data/`:
    - polity PMTiles per era, plus label points per era;
@@ -985,3 +998,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.42
 
 - Static search index (#150, PRD-SRC-01, SRC-02): `search/<bucket>.json`, a `SearchEntry` envelope per first letter of each word, written after the selection from the published details, with its folding, bucket and check rules (3.5); the search reserve in the events cap, measured plus 15% (3.5); the client loads one bucket per first letter when it is typed (3.8); what the index holds (3.10). `schemaVersion` stays 1.
+
+### Revision 3.43
+
+- Review file (#152, PRD-TRU-04): `data/review/reviewed.json`, a `ReviewEntry` envelope (`id`, `date`, `basis`, `role`, `digest`), never published, applied by the event stage after relevance; a matching digest sets `reviewed`, a stale one leaves the pipeline status and is counted; a missing file, a schema or form error, a barred value, an unknown or a `disputed` event fail the build with counts and positions only; the owner writes it with `python -m pipeline.review`, agents never do; this PR ships the tooling and empty files only, no real entry (3.3). `schemaVersion` stays 1; no published file changes while the file is empty.
