@@ -248,11 +248,22 @@ for (const lang of ['en', 'it'] as const) {
 
 test('a search chunk that fails to load shows the failed notice, and Retry imports it again (#155 review)', async ({ page }, info) => {
   let fail = true;
-  await page.route(/\/assets\/client-[^/]+\.js$/, (route) => (fail ? route.abort() : route.fallback()));
+  const hits: string[] = [];
+  // Only the search client chunk: the one that starts the search worker.
+  await page.route(/\/assets\/[^/]+\.js$/, async (route) => {
+    if (!fail) return route.fallback();
+    const response = await route.fetch();
+    const body = await response.text();
+    if (!body.includes('search.worker')) return route.fulfill({ response, body });
+    hits.push(new URL(route.request().url()).pathname);
+    return route.abort();
+  });
   await open(page, 'lang=en');
   const input = await field(page, info);
   await input.pressSequentially('firenze', { delay: 40 });
   await expect(page.getByTestId('search-notice')).toContainText(en['search.failed']);
+  console.log(`[search ${info.project.name}] aborted chunk: ${hits.join(', ')}`);
+  expect(hits.length).toBeGreaterThan(0);
   fail = false;
   await page.getByTestId('search-notice-retry').click();
   await answered(page);
