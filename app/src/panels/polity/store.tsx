@@ -58,6 +58,11 @@ export type Announcement =
 export interface PendingSelection {
   e: string;
   agg: boolean;
+  /**
+   * Set when a search result picked the polity (#155, D5): the map reveals the row it selects, at its
+   * label point (else at `x`), and focuses the name. A link from the URL has none: its camera wins.
+   */
+  reveal?: { x?: readonly [number, number] };
 }
 
 /**

@@ -163,4 +163,12 @@ describe('a link pasted into the open page (review minor 2)', () => {
     // The aggregate of the same entity is another polity.
     expect(reduce(shown, { type: 'link', pending: { e: milan.e, agg: true } }).pending).toEqual({ e: milan.e, agg: true });
   });
+
+  it('keeps a search pick\'s reveal on the pending selection, so the map reveals the row it selects (#155, D5)', () => {
+    const s = reduce(EMPTY, { type: 'link', pending: { e: milan.e, agg: false, reveal: { x: [9.19, 45.46] } } });
+    expect(s.pending).toEqual({ e: milan.e, agg: false, reveal: { x: [9.19, 45.46] } });
+    expect(s.focusRequest).toBe(0);
+    // The map then selects it as a keyboard selection, so the name takes focus (D9).
+    expect(reduce(s, { type: 'select', selected: milan, via: 'keyboard' }).focusRequest).toBe(1);
+  });
 });

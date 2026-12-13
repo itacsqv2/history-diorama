@@ -108,6 +108,8 @@ export interface LabelRow {
   a: number;
   /** The source row key `Name|FromYear|ToYear` (`parseRowKey`). */
   rk?: string;
+  /** The label point `[lon, lat]`, where a search pick reveals the row (#155, D5). */
+  x?: readonly [number, number];
 }
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
@@ -122,8 +124,9 @@ export function parseLabelRows(doc: unknown): LabelRow[] {
   const features = (doc as { features?: unknown } | null)?.features;
   if (!Array.isArray(features)) return [];
   const rows: LabelRow[] = [];
-  for (const [i, feature] of (features as ({ properties?: Record<string, unknown> } | null)[]).entries()) {
+  for (const [i, feature] of (features as ({ properties?: Record<string, unknown>; geometry?: { type?: unknown; coordinates?: unknown } } | null)[]).entries()) {
     const p = feature?.properties;
+    const g = feature?.geometry;
     if (!p || !isText(p.id) || !isText(p.e) || !isText(p.n) || !isInt(p.f) || !isInt(p.t)) continue;
     rows.push({
       i,
@@ -136,6 +139,9 @@ export function parseLabelRows(doc: unknown): LabelRow[] {
       agg: p.agg === 1,
       a: typeof p.a === 'number' ? p.a : 0,
       rk: isText(p.rk) ? p.rk : undefined,
+      x: g?.type === 'Point' && Array.isArray(g.coordinates) && g.coordinates.length >= 2 && g.coordinates.slice(0, 2).every((v) => typeof v === 'number' && Number.isFinite(v))
+        ? [g.coordinates[0] as number, g.coordinates[1] as number]
+        : undefined,
     });
   }
   return rows;
@@ -858,7 +864,8 @@ export function usePolitySelection(
      * then dropped with the usual note, with no Retry (#69 Q5).
      */
     const restore = (shown: Shown, pending: PendingSelection) => {
-      camera.cancel(); // the link's camera wins (AC-12)
+      // The link's camera wins (AC-12); a search pick (#155) asks for the reveal instead.
+      if (!pending.reveal) camera.cancel();
       const id = ++seq;
       const redirects = loadRedirects().catch((error: unknown): RedirectMap => {
         console.warn('DIORAMA: the redirect map could not be loaded; the polity is tried as written.', error);
@@ -876,7 +883,11 @@ export function usePolitySelection(
           if (found.kind === 'absent') return now.drop({ name: found.name, year: Math.floor(date) });
           const { row } = found;
           const detail = tileDetail(map, shown, row, rows, latest.current.shared);
-          now.select({ e: found.e, agg: pending.agg, rowId: row.id, name: { n: row.n, nIt: row.nIt }, detail }, 'pointer');
+          // A search pick (#155, D5): reveal the selected row at its label point (else the index's point)
+          // once the panel has opened, and focus the name, as a panel selection does (D9).
+          const at = pending.reveal ? (row.x ?? pending.reveal.x ?? null) : null;
+          if (at) camera.hold({ lng: at[0], lat: at[1] } as LngLat);
+          now.select({ e: found.e, agg: pending.agg, rowId: row.id, name: { n: row.n, nIt: row.nIt }, detail }, pending.reveal ? 'keyboard' : 'pointer');
         },
         // Without the label points the link's selection cannot be checked: it waits for the next archive.
         (error: unknown) => console.error('DIORAMA: the label points could not be read for the selection', error),
@@ -996,7 +1007,8 @@ export function usePolitySelection(
     const reveal = itemReveal(camera);
     committedNow.current = reveal.committed;
     restoreNow.current = (p) => {
-      camera.cancel(); // a link names the selection now: the link's camera wins (AC-12)
+      // A link names the selection now: the link's camera wins (AC-12). A search pick reveals it (#155).
+      if (!p.reveal) camera.cancel();
       const shown = shownArchive(map);
       // Until the archive the date asks for is on screen, `follow` restores it when that one appears.
       if (shown && showsTarget(shown, latest.current.target)) restore(shown, p);

@@ -17,6 +17,10 @@ import { PolityContext, usePolityState } from '../panels/polity/store';
 import { BordersContext, referenceCredited, useLayers, type Layers } from '../state/layers';
 import { useProjection, useSelectionUrl } from '../state/useView';
 import { selFromHash, type SelKey } from '../state/view';
+import { revealAt } from '../data/reveal';
+import { SearchBox } from '../search/SearchBox';
+import type { SearchRecord } from '../search/match';
+import { pickPlan } from '../search/pick';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
 
@@ -89,6 +93,33 @@ export function Shell() {
     },
   );
   const bodyId = useId();
+  // The phone's search field, open over the top bar (#155, D8): the rest of the bar is inert meanwhile.
+  const [searchExpanded, setSearchExpanded] = useState(false);
+  /**
+   * A search result was picked (#155, `search/pick.ts`): set the date and the window the plan asks for,
+   * then select the item as a panel row does, with the reveal moving the map to its point (zoom kept). A
+   * polity goes to the polity store as a link that the map reveals at the row it selects.
+   */
+  const onSearchPick = (record: SearchRecord) => {
+    const plan = pickPlan(record, time.view);
+    if (!plan) return;
+    if (plan.t !== null) time.setT(plan.t);
+    if (plan.span !== null) time.setSpan(plan.span);
+    if (plan.select.kind === 'polity') {
+      const { e } = plan.select;
+      const current = polity.state.selected;
+      // Already selected: the link would change nothing, so only the map moves.
+      if (current && current.e === e && !current.agg) {
+        if (plan.reveal) revealAt(plan.reveal, e);
+        return;
+      }
+      item.replace();
+      polity.link({ e, agg: false, reveal: plan.reveal ? { x: plan.reveal } : {} });
+      return;
+    }
+    if (plan.reveal) revealAt(plan.reveal, plan.select.id);
+    item.link(plan.select.id, 'panel');
+  };
 
   return (
     <PolityContext value={polity}>
@@ -100,16 +131,19 @@ export function Shell() {
           </main>
           <MapAttribution reference={referenceCredited(layers, drawn, reference.shown)} onOpen={() => setCreditsOpen(true)} />
 
-          <header className="topbar">
-            <div className="wordmark">
+          <header className={searchExpanded ? 'topbar search-expanded' : 'topbar'}>
+            <div className="wordmark" inert={searchExpanded}>
               <h1>{t('app.name')}</h1>
               <p>{t('app.tagline')}</p>
             </div>
-            <LanguageSwitch />
-            <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
-              {t('credits.open')}
-            </button>
-            <LayersMenu layers={layers} onToggle={toggleLayer} />
+            <SearchBox onPick={onSearchPick} onDate={time.setT} expanded={searchExpanded} onExpanded={setSearchExpanded} />
+            <div className="topbar-rest" inert={searchExpanded}>
+              <LanguageSwitch />
+              <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
+                {t('credits.open')}
+              </button>
+              <LayersMenu layers={layers} onToggle={toggleLayer} />
+            </div>
           </header>
 
           <aside ref={polity.panel} className={panelOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">
