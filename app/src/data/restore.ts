@@ -13,9 +13,9 @@ import { loadRedirects, type RedirectMap } from './redirects';
 const PROPERTY_EVENT = /^(wd:Q[1-9]\d*)(#P[1-9]\d*)$/;
 
 /**
- * The ID `id` resolves to through `map`, or null on a cycle or a chain that is too long. The map is
- * keyed by `wd:Q…` only (Q3): a property event `wd:Q…#P…` is looked up whole first, then by its item,
- * and keeps its property suffix on the target.
+ * The ID `id` resolves to through `map`, or null on a cycle or a chain that is too long. The whole ID is
+ * looked up first, so a merged NOAA ID `noaa-eq:…` (#118) resolves as a merged `wd:Q…` does. A property
+ * event `wd:Q…#P…` is then looked up by its item (Q3) and keeps its property suffix on the target.
  */
 export function resolveItemId(id: string, map: Readonly<Record<string, string>>): string | null {
   if (Object.hasOwn(map, id)) return resolveId(id, map);

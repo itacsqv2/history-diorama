@@ -23,11 +23,14 @@ function loader(known: Record<string, DetailShard>, fail = false): DetailLoader 
   };
 }
 
-describe('resolveItemId (Q3: the map is keyed by wd:Q only)', () => {
-  const map = { 'wd:Q1001': 'wd:Q244952', 'wd:Q7': 'wd:Q8', 'wd:Q8': 'wd:Q7' };
+describe('resolveItemId (Q3: whole ID first, then a property event by its item)', () => {
+  const map = { 'wd:Q1001': 'wd:Q244952', 'wd:Q7': 'wd:Q8', 'wd:Q8': 'wd:Q7', 'noaa-eq:7383': 'wd:Q4549898' };
   it('keeps an ID with no redirect', () => {
     expect(resolveItemId('wd:Q244952#P571', map)).toBe('wd:Q244952#P571');
     expect(resolveItemId('noaa-eq:644', map)).toBe('noaa-eq:644');
+  });
+  it('resolves a merged NOAA ID by its whole ID (#118)', () => {
+    expect(resolveItemId('noaa-eq:7383', map)).toBe('wd:Q4549898');
   });
   it('resolves an item, and a property event by its item, keeping the suffix', () => {
     expect(resolveItemId('wd:Q1001', map)).toBe('wd:Q244952');
@@ -61,6 +64,14 @@ describe('restoreItem', () => {
     const found = await restoreItem('wd:Q25487388', {}, { loader: l, redirectMap: async () => ({ 'wd:Q25487388': 'wd:Q273348' }) });
     expect(found).toMatchObject({ kind: 'event', id: 'wd:Q273348' });
     expect(l.asked).toEqual(['wd:Q273348']);
+  });
+
+  it('opens a merged NOAA row at the Wikidata earthquake it merged into (#118)', async () => {
+    // The fixture build merges NOAA 7383 into the 1498 Meiō earthquake (AC-26).
+    const l = loader({ 'wd:Q4549898': detail('wd:Q4549898', 'event') });
+    const found = await restoreItem('noaa-eq:7383', {}, { loader: l, redirectMap: async () => ({ 'noaa-eq:7383': 'wd:Q4549898' }) });
+    expect(found).toMatchObject({ kind: 'event', id: 'wd:Q4549898' });
+    expect(l.asked).toEqual(['wd:Q4549898']);
   });
 
   it("loads the app's redirect map when no other is given (#69)", async () => {
