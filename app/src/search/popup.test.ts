@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { onSearchKey, type PopupState } from './popup';
+import { onBoxKey, onSearchKey, type BoxState, type PopupState } from './popup';
 
 const open: PopupState = { open: true, active: 0, count: 3, text: true, expanded: false };
 
@@ -37,5 +37,25 @@ describe('the search box keyboard model (#155, APG combobox)', () => {
 
   it('leaves other keys, Home and End included, to the field', () => {
     for (const key of ['Home', 'End', 'a', 'ArrowLeft']) expect(onSearchKey(open, key)).toEqual({ handled: false });
+  });
+});
+
+describe('the search box\'s key rule (#155 e2e finding)', () => {
+  const box: BoxState = { open: false, active: -1, options: ['result', 'result', 'result'], text: true, expanded: false, fresh: true, failed: false };
+
+  it('Down on a popup that Tab closed reopens it on the first option, and Enter then picks it', () => {
+    expect(onBoxKey(box, 'ArrowDown')).toEqual({ handled: true, open: true, active: 0 });
+    expect(onBoxKey({ ...box, open: true, active: 0 }, 'Enter')).toEqual({ handled: true, pick: 0 });
+  });
+
+  it('reopened over options that do not answer the current text yet, Enter picks nothing', () => {
+    expect(onBoxKey({ ...box, fresh: false }, 'ArrowDown')).toEqual({ handled: true, open: true, active: 0 });
+    expect(onBoxKey({ ...box, open: true, active: 0, fresh: false }, 'Enter')).toEqual({ handled: true });
+    // The date option is computed from the current text, so it is never stale.
+    expect(onBoxKey({ ...box, options: ['date', 'result'], open: true, active: 0, fresh: false }, 'Enter')).toEqual({ handled: true, pick: 0 });
+  });
+
+  it('with the failed notice shown, Tab goes on to Retry and the popup stays open', () => {
+    expect(onBoxKey({ ...box, open: true, options: [], failed: true }, 'Tab')).toEqual({ handled: false });
   });
 });

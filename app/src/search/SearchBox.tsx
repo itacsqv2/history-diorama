@@ -9,7 +9,7 @@ import { Notice } from '../shell/Notice';
 import type { SearchClient, SearchView } from './client';
 import type { SearchRecord, SearchResult } from './match';
 import { kindOf, type SearchKind } from './pick';
-import { onSearchKey } from './popup';
+import { onBoxKey } from './popup';
 
 /**
  * The search box in the top bar (#155, PRD-SRC-01, SRC-02, design 3.8): an ARIA combobox with a listbox of
@@ -255,14 +255,8 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
             setOpen(true);
           }}
           onKeyDown={(e) => {
-            // With the failed notice shown, Tab goes on to Retry: the popup stays open.
-            if (e.key === 'Tab' && status === 'failed') return;
-            // An answer for the current text is on its way: Enter never picks a result of an older query.
-            if (e.key === 'Enter' && !fresh && options[active]?.kind === 'result') {
-              e.preventDefault();
-              return;
-            }
-            const effect = onSearchKey({ open: showPopup, active, count: listed ? options.length : 0, text: hasText, expanded }, e.key, e.altKey);
+            const kinds = options.map((o) => o.kind);
+            const effect = onBoxKey({ open: showPopup, active, options: kinds, text: hasText, expanded, fresh, failed: status === 'failed' }, e.key, e.altKey);
             if (effect.handled) e.preventDefault();
             if (effect.open !== undefined) setOpen(effect.open);
             if (effect.active !== undefined) setActive(effect.active);
