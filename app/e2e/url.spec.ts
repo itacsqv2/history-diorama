@@ -366,8 +366,7 @@ test('a hand edit that removes p keeps the projection and writes it back; a link
   expect(await projection(page)).toBe('mercator');
   await page.evaluate(() => (window.location.hash = '#t=1450&lang=en'));
   await expect(page.getByTestId('timeline-date')).toHaveText('1450');
-  await page.waitForTimeout(SETTLE_MS);
-  expect(key(await hashOf(page), 'p')).toBe('flat');
+  await expect.poll(async () => key(await hashOf(page), 'p'), { timeout: 5_000 }).toBe('flat');
   expect(await projection(page)).toBe('mercator');
   await expect(page.getByTestId('projection-flat')).toHaveAttribute('aria-pressed', 'true');
 
@@ -412,8 +411,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect.poll(() => projection(page)).toBe('mercator');
     await expect(page.getByTestId('projection-flat')).toHaveAttribute('aria-pressed', 'true');
     await mapIdle(page);
-    await page.waitForTimeout(SETTLE_MS);
-    expect(key(await hashOf(page), 'p')).toBe('flat');
+    await expect.poll(async () => key(await hashOf(page), 'p'), { timeout: 5_000 }).toBe('flat');
     const flat = await camera(page);
     expect(Math.abs(flat.lng - before.lng)).toBeLessThan(1e-6);
     expect(Math.abs(flat.lat - before.lat)).toBeLessThan(1e-6);
@@ -424,8 +422,7 @@ for (const lang of ['en', 'it'] as const) {
     await page.keyboard.press('Space');
     await expect.poll(() => projection(page)).toBe('globe');
     // Back to the value the page opened with: the link must say so too (review important 1).
-    await page.waitForTimeout(SETTLE_MS);
-    expect(key(await hashOf(page), 'p')).toBe('globe');
+    await expect.poll(async () => key(await hashOf(page), 'p'), { timeout: 5_000 }).toBe('globe');
 
     await tabTo(page, 'fullscreen');
     await expect(page.getByTestId('fullscreen')).toHaveText(c['map.fullscreen.enter']);
