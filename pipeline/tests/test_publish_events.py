@@ -236,10 +236,12 @@ def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_t
     monkeypatch.setattr(budget, "TOTAL_CAP", 40_000_000)  # so the room left is under the 35 MB ceiling
     build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data", tmp_path / "stage")
     (cap, other), = seen
-    # Every file but the events and the places archive was already written; the stub writes empty archives.
-    assert other == budget.other_bytes(tmp_path / "data") > 0
-    assert cap == (40_000_000 - other - budget.APP_BUILD_RESERVE - budget.PLACES_RESERVE - budget.SEARCH_RESERVE
-                   < budget.EVENTS_CAP)
+    # Every file but the events, the places archive and the search index (#150, written after the selection)
+    # was already written; the stub writes empty archives.
+    search = sum(budget.sizes(tmp_path / "data" / "search").values())
+    assert search > 0 and other == budget.other_bytes(tmp_path / "data") - search > 0
+    reserves = budget.APP_BUILD_RESERVE + budget.PLACES_RESERVE + budget.SEARCH_RESERVE
+    assert cap == 40_000_000 - other - reserves < budget.EVENTS_CAP
 
 
 def test_a_build_over_the_total_cap_fails_and_keeps_the_previous_output(tmp_path, stub_tiles, monkeypatch):
