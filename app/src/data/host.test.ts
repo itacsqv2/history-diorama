@@ -203,13 +203,77 @@ describe('EngineHost (#56): the worker protocol', () => {
     expect(marker(last(), FAR_SIDE)).toBeUndefined();
   });
 
-  it('never posts a HistoricalEvent: a marker carries only what the map draws', async () => {
+  it('never posts a HistoricalEvent: a marker carries only what the map draws, a list row only what the panel shows', async () => {
     const { send, last } = setup();
-    send(query(1500));
+    send(query(1500, { zoom: 1, region: 'europe' }));
     await settle();
-    for (const m of last().markers) expect(Object.keys(m).sort()).toEqual(['fallback', 'hidden', 'id', 'lat', 'lon', 'placeId', 'title', 'titleLang']);
-    const text = JSON.stringify(last());
-    for (const field of ['relevance', 'interval', 'precisionYears', 'sources', 'minZoom']) expect(text).not.toContain(`"${field}"`);
+    const r = last();
+    for (const m of r.markers) expect(Object.keys(m).sort()).toEqual(['fallback', 'hidden', 'id', 'lat', 'lon', 'placeId', 'title', 'titleLang']);
+    const rows = [...r.here, ...r.meanwhile];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(Object.keys(row).sort()).toEqual(['domain', 'fallback', 'id', 'interval', 'lat', 'lon', 'precisionYears', 'region', 'title', 'titleLang', 'verification']);
+    }
+    const text = JSON.stringify(r);
+    for (const field of ['relevance', 'sources', 'minZoom', 'entityIds', 'personIds', 'geometry', 'description', 'relatedIds']) expect(text).not.toContain(`"${field}"`);
+  });
+});
+
+describe('EngineHost (#154): the "here" and "meanwhile" lists', () => {
+  it('passes the region to the engine below zoom 3: "here" is that region, "meanwhile" the others (AC-19)', async () => {
+    const { send, last } = setup();
+    send(query(1500, { zoom: 1, region: 'europe' }));
+    await settle();
+    const r = last();
+    expect(r.area).toEqual({ kind: 'region', region: 'europe' });
+    expect(r.here.length).toBeGreaterThan(0);
+    for (const row of r.here) expect(row.region).toBe('europe');
+    expect(r.meanwhile.length).toBeGreaterThan(0);
+    for (const row of r.meanwhile) expect(row.region).not.toBe('europe');
+  });
+
+  it('answers empty lists and no area below zoom 3 without a region: never a guess', async () => {
+    const { send, last } = setup();
+    send(query(1500, { zoom: 1 }));
+    await settle();
+    expect(last().markers.length).toBeGreaterThan(0);
+    expect(last().area).toBeNull();
+    expect(last().here).toEqual([]);
+    expect(last().meanwhile).toEqual([]);
+  });
+
+  it('uses the view from zoom 3 and ignores the region', async () => {
+    const { send, last } = setup();
+    send(query(1500, { ...ITALY, region: 'east-asia' }));
+    await settle();
+    const r = last();
+    expect(r.area).toEqual({ kind: 'view' });
+    const [w, s, e, n] = ITALY.bbox;
+    for (const row of r.here) expect(row.lon >= w && row.lon <= e && row.lat >= s && row.lat <= n).toBe(true);
+    for (const row of r.meanwhile) expect(row.lon >= w && row.lon <= e && row.lat >= s && row.lat <= n).toBe(false);
+  });
+
+  it('answers empty lists before the index has loaded', async () => {
+    const { send, posts } = setup({ 'events/index.json': () => new Promise(() => {}) });
+    send(query(1500, { zoom: 1, region: 'europe' }));
+    await settle();
+    const r = posts.find((p): p is Reply => p.type === 'reply')!;
+    expect(r.area).toEqual({ kind: 'region', region: 'europe' });
+    expect(r.here).toEqual([]);
+    expect(r.meanwhile).toEqual([]);
+  });
+
+  it('picks each row\'s title as a marker\'s, with its fallback, and gives its date, region, domain and verification', async () => {
+    const { send, last } = setup();
+    send(query(1130, { span: 2000, zoom: 1, region: 'europe', lang: 'it' }));
+    await settle();
+    const rows = [...last().here, ...last().meanwhile];
+    const row = rows.find((x) => x.id === EN_ONLY);
+    expect(row, 'the English-only stand-in is listed').toBeDefined();
+    expect(row).toMatchObject({ title: titleOf(EN_ONLY).en, titleLang: 'en', fallback: true });
+    expect(row!.interval.start).toBeLessThanOrEqual(1131);
+    expect(typeof row!.precisionYears).toBe('number');
+    expect(['unreviewed', 'cross-checked', 'reviewed', 'disputed']).toContain(row!.verification);
   });
 });
 

@@ -125,6 +125,24 @@ def check_records(kind: str, records: list) -> list[dict]:
         errors += check_redirects(records)
     if kind == "RegionGrid":
         errors += check_region_grid(records)
+    if kind == "SearchEntry":
+        errors += check_search_entries(records)
+    return errors
+
+
+def check_search_entries(records: list) -> list[dict]:
+    """A search entry's rules (#150), as in TypeScript: `f < t` (`interval-order`) and `x` inside ±180, ±90
+    (`coordinate-range`). Non-finite numbers are reported by the walk in `check_records`."""
+    errors: list[dict] = []
+    for i, r in enumerate(records):
+        if not isinstance(r, Mapping):
+            continue
+        f, t, x = r.get("f"), r.get("t"), r.get("x")
+        if _finite(f) and _finite(t) and not f < t:
+            errors.append(_error("interval-order", f"/records/{i}", f"f {f} is not before t {t}"))
+        if isinstance(x, list) and len(x) >= 2 and _finite(x[0]) and _finite(x[1]):
+            if x[0] < -180 or x[0] > 180 or x[1] < -90 or x[1] > 90:
+                errors.append(_error("coordinate-range", f"/records/{i}/x", f"[{x[0]}, {x[1]}] is outside ±180, ±90"))
     return errors
 
 

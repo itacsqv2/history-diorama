@@ -24,11 +24,12 @@ import {
   loadChunkIndex,
   type ChunkView,
   type FetchJson,
+  type ListRow,
   type QueryResult,
 } from '@diorama/engine';
 import { pickLabel, type EventChunkIndex, type HistoricalEvent } from '@diorama/schema';
 import type { Interval, Lang } from '@diorama/time';
-import type { EventQuery, FromWorker, LoadOut, LookupItem, LookupOut, LookupWindow, LookupWithin, MarkerOut, ToWorker } from './protocol';
+import type { EventQuery, FromWorker, LoadOut, LookupItem, LookupOut, LookupWindow, LookupWithin, MarkerOut, RowOut, ToWorker } from './protocol';
 
 /** The most chunks the lookup cache keeps (#57, Q5). */
 export const LOOKUP_CHUNKS = 6;
@@ -219,15 +220,26 @@ export class EngineHost {
   }
 
   private answer(seq: number, query: EventQuery): FromWorker {
-    const { t, span, bbox, zoom, cap, lang } = query;
-    const q = { t, span, bbox, zoom, cap: cap ?? undefined };
+    const { t, span, bbox, zoom, cap, lang, region } = query;
+    const q = { t, span, bbox, zoom, cap: cap ?? undefined, region: region ?? null };
     // The engine's own checks reject a bad query before it can move the loader's focus window.
-    const { focus } = NO_EVENTS.query(q);
-    if (!this.loader) return { type: 'reply', seq, query, focus, markers: [], load: this.emptyLoad() };
+    const { focus, area } = NO_EVENTS.query(q);
+    if (!this.loader) return { type: 'reply', seq, query, focus, markers: [], load: this.emptyLoad(), area, here: [], meanwhile: [] };
     // `setFocus` aborts the loads the new focus window no longer wants, so it runs only when the window moves.
     const view = this.focus && sameInterval(this.focus, focus) ? this.loader.view() : this.loader.setFocus(t, span);
     this.focus = focus;
-    return { type: 'reply', seq, query, focus, markers: markersOut(view.engine.query(q), lang), load: loadOut(view, this.retries) };
+    const result = view.engine.query(q);
+    return {
+      type: 'reply',
+      seq,
+      query,
+      focus,
+      markers: markersOut(result, lang),
+      load: loadOut(view, this.retries),
+      area: result.area,
+      here: result.here.map((r) => rowOut(r, lang)),
+      meanwhile: result.meanwhile.map((r) => rowOut(r, lang)),
+    };
   }
 
   private emptyLoad(): LoadOut {
@@ -367,6 +379,25 @@ function markersOut(result: QueryResult, lang: string): MarkerOut[] {
       placeId: m.event.placeId ?? null,
     };
   });
+}
+
+/** A list row as the panel shows it (#154): the picked title and the fields of its second line. */
+function rowOut(row: ListRow, lang: string): RowOut {
+  const { event } = row;
+  const picked = pickLabel(event.title, lang);
+  return {
+    id: event.id,
+    lon: row.lon,
+    lat: row.lat,
+    title: picked?.text ?? null,
+    titleLang: picked?.lang ?? null,
+    fallback: picked?.fallback ?? false,
+    interval: event.interval.end === undefined ? { start: event.interval.start } : { start: event.interval.start, end: event.interval.end },
+    precisionYears: event.precisionYears,
+    region: event.region,
+    domain: event.domain,
+    verification: event.verification,
+  };
 }
 
 function lookupOut(event: HistoricalEvent, lang: string, spatial = false): LookupOut {

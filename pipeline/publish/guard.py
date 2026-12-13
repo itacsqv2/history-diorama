@@ -13,8 +13,11 @@
   ID order, name only events a chunk holds, and give each sorted, disjoint `years` inside its event's interval.
 - **Places archive** (decision B4). `places.pmtiles` exists, has tiles at zoom 11 only and one layer,
   `places`, of points whose properties pass the tile validator, and holds every published place.
-- **B6 allowlist.** Every person record and every `personIds` entry is in the stage's `people.json`, and
-  every relationship `toId` is a published record or an allowed person.
+- **Search index** (#150). The 28 bucket files exist, no other file sits in `search/`, each passes the
+  validator and the bucket limit, records are in `id_key` order, each entry sits in exactly the buckets its
+  names give (`search.entry_buckets`) and is the same in each, and the index IDs equal the detail IDs.
+- **B6 allowlist.** Every person record, every person search entry and every `personIds` entry is in the
+  stage's `people.json`, and every relationship `toId` is a published record or an allowed person.
 - **B6 byte scan.** No file holds a barred QID (a human-link value without a linked-humans row) as text.
   The scan is recursive. For a `.pmtiles` archive it reads the metadata and every tile decompressed, and
   it fails on a compression other than none or gzip, which it could not read. Messages give counts and
@@ -34,7 +37,7 @@ from pipeline.events.records import id_key
 from pipeline.events.stage import QID_TEXT
 from pipeline.schema import interval_end, shard_key, validate_document, validate_place_tile_properties
 
-from . import places, shards
+from . import places, search, shards
 from .chunks import DENSITY_PATH, INDEX_PATH
 
 LABEL_FIELDS = ("title", "description", "names")
@@ -224,6 +227,45 @@ def check_places(folder: Path, expected: int | None = None) -> int:
 # --- B6 -------------------------------------------------------------------------------------------
 
 
+def check_search(folder: Path) -> int:
+    """The search index against the published details (#150). Returns the number of indexed records. Messages
+    give counts, bucket files and error kinds, never a record ID (the #118 rule, for decision B6)."""
+    expected = {search.path_of(b) for b in search.BUCKETS}
+    found = {p.relative_to(folder).as_posix() for p in (folder / search.FOLDER).glob("*") if p.is_file()}
+    if found != expected:
+        raise GuardError(f"{search.FOLDER}/: missing {sorted(expected - found)[:5]}, unexpected {sorted(found - expected)[:5]}")
+    where: dict[str, list[str]] = {}
+    entries: dict[str, dict] = {}
+    for bucket in search.BUCKETS:
+        path = search.path_of(bucket)
+        data = (folder / path).read_bytes()
+        if search.gz_bytes(data) > search.MAX_GZ_BYTES:
+            raise GuardError(f"{path} is over the {search.MAX_GZ_BYTES:,} B gzipped bucket limit")
+        doc = json.loads(data)
+        errors = validate_document(doc)
+        if errors or doc["kind"] != "SearchEntry":
+            kinds = sorted({e["kind"] for e in errors}) or ["kind"]
+            raise GuardError(f"{path} is not a valid SearchEntry file: {len(errors)} errors of kinds {kinds}")
+        ids = [r["id"] for r in doc["records"]]
+        if ids != sorted(ids, key=id_key):
+            raise GuardError(f"{path}: records are not in ID order")
+        for r in doc["records"]:
+            if entries.setdefault(r["id"], r) != r:
+                raise GuardError(f"{path}: an entry differs from its copy in another bucket")
+            where.setdefault(r["id"], []).append(bucket)
+    misplaced = sorted(i for i, b in where.items() if sorted(b) != search.entry_buckets(entries[i]))
+    if misplaced:
+        raise GuardError(f"{len(misplaced)} search entries are not in exactly the buckets of their names")
+    details = {d["id"]: d["kind"] for d in search.read_details(folder)}
+    if set(where) != set(details):
+        raise GuardError(f"the search index and the details differ: {len(set(details) - set(where))} published records "
+                         f"not indexed, {len(set(where) - set(details))} indexed records not published")
+    wrong_kind = sorted(i for i, e in entries.items() if search.KINDS[e["k"]] != details[i])
+    if wrong_kind:
+        raise GuardError(f"{len(wrong_kind)} search entries carry another kind than their detail")
+    return len(entries)
+
+
 def envelopes(folder: Path):
     """`(relative path, envelope)` for every JSON envelope under `folder`."""
     for path in sorted(folder.rglob("*.json")):
@@ -236,6 +278,9 @@ def flatten(doc: dict) -> list[tuple[str, dict]]:
     """`(kind, record)` pairs, a detail shard's records and relationships unpacked."""
     kinds = {"event": "HistoricalEvent", "person": "HistoricalPerson", "place": "HistoricalPlace",
              "entity": "HistoricalEntity"}
+    if doc["kind"] == "SearchEntry":  # a person entry is checked like a person record
+        return [("HistoricalPerson" if r.get("k") == search.KINDS.index("person") else "SearchEntry", r)
+                for r in doc["records"]]
     if doc["kind"] != "DetailShard":
         return [(doc["kind"], r) for r in doc["records"]]
     out = []

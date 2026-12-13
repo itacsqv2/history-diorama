@@ -1,0 +1,20 @@
+{
+  "expect": [
+    "interval-order"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "SearchEntry",
+    "records": [
+      {
+        "id": "test:event-point",
+        "k": 0,
+        "n": {
+          "en": "x"
+        },
+        "f": 1500,
+        "t": 1500
+      }
+    ]
+  }
+}

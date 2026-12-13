@@ -13,6 +13,7 @@ import {
   REVEAL_MARGIN_PX,
   revealOffset,
   revealCamera,
+  facesCamera,
   REVEAL_HOLD_MS,
   type Frames,
   type RevealMap,
@@ -536,6 +537,16 @@ describe('the selection stays in view of the panel (#65, design 3.6 "Selection")
   });
 });
 
+describe('facesCamera (#154): a far-side point does not come back from its pixel', () => {
+  it('is true when the pixel unprojects to the point, across the antimeridian too', () => {
+    expect(facesCamera({ lng: 10, lat: 45 }, { lng: 10.001, lat: 45.001 })).toBe(true);
+    expect(facesCamera({ lng: 179.999, lat: 0 }, { lng: -179.999, lat: 0 })).toBe(true);
+  });
+  it('is false when the pixel shows another place', () => {
+    expect(facesCamera({ lng: -160, lat: -30 }, { lng: 20, lat: 30 })).toBe(false);
+  });
+});
+
 describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the selection in view")', () => {
   // Pixel 7 with the sheet open, as above. A map position is a page row: the camera shifts it by `top`.
   const OPEN = { width: 412, height: 689, covered: 358 };
@@ -615,6 +626,24 @@ describe('an Enter during the reveal waits for it (#78, design 3.6 "Keeping the 
     };
     return { map, frames, focus, camera, select, frame2 };
   }
+
+  it('moves the camera to a point on the far side of the globe, though it projects inside the canvas (#154)', () => {
+    const map = fakeMap();
+    const frames = manualFrames();
+    // 200 projects to y 200, inside the clear map: in view, unless it faces away from the camera.
+    const camera = revealCamera(map, () => OPEN, () => false, { frames, facing: (at) => at !== 200 });
+    camera.hold(200);
+    camera.committed();
+    frames.flush();
+    frames.flush();
+    expect(map.eases).toEqual([{ center: 200, offset: [0, -179], animate: true }]);
+    map.end();
+    camera.hold(150); // facing and in view: the camera stays
+    camera.committed();
+    frames.flush();
+    frames.flush();
+    expect(map.eases).toHaveLength(1);
+  });
 
   it('applies an Enter at once when no reveal is in progress', () => {
     const { camera } = setup();

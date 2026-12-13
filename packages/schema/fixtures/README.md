@@ -11,7 +11,7 @@ Every record here is synthetic unless listed under "Real records". Synthetic rec
 
 `geo:` keys are computed from synthetic dataset and name values (`Polity A (fixture)`, `test-dataset`). They do not claim a Cliopatria row exists. `example.org` URLs are placeholders.
 
-The `wd:` IDs in `ids.json` (`validIds`, `invalidIds`, `wd`) and `shards.json` test ID shapes and hashes only. They carry no data. Chunk keys, paths, histogram counts and byte sizes in the `EventChunkIndex`, `DensityHistogram` and `DetailShard` fixtures are test values. The `RegionGrid` fixtures hold a synthetic grid (the west half of every row in one region, the east half in another), not geography.
+The `wd:` IDs in `ids.json` (`validIds`, `invalidIds`, `wd`) and `shards.json` test ID shapes and hashes only. They carry no data. Chunk keys, paths, histogram counts and byte sizes in the `EventChunkIndex`, `DensityHistogram` and `DetailShard` fixtures are test values. The `RegionGrid` fixtures hold a synthetic grid (the west half of every row in one region, the east half in another), not geography. The `SearchEntry` fixtures (#150) are synthetic names, dates and points.
 
 ## Real records
 
@@ -31,6 +31,7 @@ Wikidata stores both dates in the Julian calendar (calendar model Q1985786): 15 
 - `shards.json`: `keys`, IDs with their detail shard key (computed by `shard_key` in Python, checked against Node `crypto` in Vitest), and `invalid`, values that are not record IDs, which both `shardKey` and `shard_key` reject.
 - `text.json`: `normalizeText` inputs and outputs.
 - `region-grid-points.json` (#148): 500 seeded points uniform on the sphere plus the mid-Atlantic centre (`sample`), and named points and edge cases (`named`). Each has its grid cell, `cellRegion` (the region `pipeline/fetch/regions.py` assigns to the cell centre, which `regionAt` must return) and `exactRegion` (`region_of` at the exact point). `python -m pipeline.publish.regions --write-table` writes it from the fixture admin-0 file; `pipeline/tests/test_region_grid.py` fails while it is stale, and `app/test/region-grid-data.test.ts` checks `regionAt` against it.
+- `search-fold.json` (#150): the search folding cases, `{in, fold, tokens, queryBucket, nameBuckets}` each, with the bucket and stopword lists. The fixed cases come first, then every distinct non-ASCII character of the fixture build's indexed names. `python -m pipeline.publish.search --write-table` writes it after `npm run data:fixtures`; `pipeline/tests/test_search.py` fails while it is stale, and `packages/schema/src/search.test.ts` checks `foldSearch`, `searchTokens`, `searchQueryBucket` and `searchNameBuckets` against it.
 - `ids.json`: pinned `geo:` keys (computed by `geo_key` in Python, cross-checked once with Node `crypto`), local-ID percent-encoding cases for `local_id`, and valid and invalid ID shapes.
 
 Python reads `NaN` and `Infinity`, which standard JSON forbids, so the non-finite cases are Python unit tests, not fixtures.

@@ -78,6 +78,27 @@ export function checkRecords(kind: string, records: readonly unknown[]): Validat
   for (const d of findDuplicateIds(withIds)) add('duplicate-id', `/records/${d.second}/id`, `${d.id} also at /records/${d.first}`);
   if (kind === 'Redirect') errors.push(...checkRedirects(records));
   if (kind === 'RegionGrid') errors.push(...checkRegionGrid(records));
+  if (kind === 'SearchEntry') errors.push(...checkSearchEntries(records));
+  return errors;
+}
+
+/**
+ * A search entry's rules (#150): `f < t` (`interval-order`) and `x` inside ±180, ±90 (`coordinate-range`).
+ * Non-finite numbers are reported by the walk in `checkRecords`.
+ */
+function checkSearchEntries(records: readonly unknown[]): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const finite = (v: unknown): v is number => isNumber(v) && Number.isFinite(v);
+  records.forEach((r, i) => {
+    if (!isObject(r)) return;
+    const { f, t, x } = r;
+    if (finite(f) && finite(t) && !(f < t)) {
+      errors.push({ kind: 'interval-order', path: `/records/${i}`, message: `f ${f} is not before t ${t}` });
+    }
+    if (Array.isArray(x) && finite(x[0]) && finite(x[1]) && (x[0] < -180 || x[0] > 180 || x[1] < -90 || x[1] > 90)) {
+      errors.push({ kind: 'coordinate-range', path: `/records/${i}/x`, message: `[${x[0]}, ${x[1]}] is outside ±180, ±90` });
+    }
+  });
   return errors;
 }
 
