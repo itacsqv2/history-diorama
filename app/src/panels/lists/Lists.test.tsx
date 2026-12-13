@@ -4,7 +4,7 @@ import { reportLists, reportRegionGrid, withdrawLists, type ListsView } from '..
 import type { EventQuery, LoadOut, Reply, RowOut } from '../../data/protocol';
 import { ItemContext, type ItemStore } from '../event/store';
 import { catalogues, markup } from '../testing';
-import { areaText, HandleArea, ListSections, listShows } from './Lists';
+import { areaText, HandleArea, ListSections, listShows, Row } from './Lists';
 
 /**
  * #154: the "here" and "meanwhile" sections. `react-dom/server` runs no effect and no click, so a click,
@@ -150,8 +150,8 @@ describe('the list sections re-render only for what they show (#154)', () => {
   // The shell re-renders on every date change and passes only `eventsOn`. Without a DOM in Vitest, this
   // checks the mechanism: the sections are memoised with React's default shallow compare, so the same
   // `eventsOn` skips them. The browser proves the behaviour (lists.spec, budget.spec's panel-open scrub).
-  it('wraps ListSections and HandleArea in memo with the default compare', () => {
-    for (const c of [ListSections, HandleArea] as unknown as { $$typeof: symbol; compare: unknown }[]) {
+  it('wraps ListSections, Row and HandleArea in memo with the default compare', () => {
+    for (const c of [ListSections, Row, HandleArea] as unknown as { $$typeof: symbol; compare: unknown }[]) {
       expect(c.$$typeof).toBe(Symbol.for('react.memo'));
       expect(c.compare).toBeNull();
     }

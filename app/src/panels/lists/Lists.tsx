@@ -100,7 +100,7 @@ export const HandleArea = memo(function HandleArea({ eventsOn }: { eventsOn: boo
 });
 
 /** A row. Memoised: the shell re-renders on every date change, and a row whose props did not change stays. */
-const Row = memo(function Row({ row, onFocus, onBlur }: { row: RowOut; onFocus(id: string): void; onBlur(id: string, connected: boolean): void }) {
+export const Row = memo(function Row({ row, onFocus, onBlur }: { row: RowOut; onFocus(id: string): void; onBlur(id: string, connected: boolean): void }) {
   const { lang, t } = useI18n();
   const { link } = useItemStore();
   const verificationKey = VERIFICATION_KEYS[row.verification];
