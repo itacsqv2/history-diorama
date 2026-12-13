@@ -26,9 +26,10 @@ APP_BUILD_RESERVE = 3_000_000  # the app build next to the data in the same uplo
 # places.pmtiles, measured on 2026-12-11 (#53 PR 3): 886,572 B for the 6,760 places of the PR 2 cut of the
 # 2026-12-10 snapshot. The reserve replaces PR 2's 5 MB estimate. Its margin covers the extra places that
 # come with the larger events cap this smaller reserve leaves. `check` fails when the archive outgrows it.
-# Raised from 1,500,000 B to 1,600,000 B on 2026-12-13 (#145, lead-approved; owner to confirm): the archive
-# measured 1,456,290 B on `data-2026-12-11` after #143 and #144, 2.9% under the old reserve. The new reserve
-# leaves 143,710 B (9.0%). The events cap stays at its 35 MB ceiling on that snapshot.
+# Raised from 1,500,000 B to 1,600,000 B on 2026-12-13 (#145, approved by the lead under the owner's
+# delegation; owner to review (FYI)): the archive measured 1,456,290 B on `data-2026-12-11` after #143 and
+# #144, 2.9% under the old reserve. The new reserve leaves 143,710 B (9.0%). The events cap stays at its
+# 35 MB ceiling on that snapshot.
 PLACES_RESERVE = 1_600_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
