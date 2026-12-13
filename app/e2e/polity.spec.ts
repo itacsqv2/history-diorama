@@ -65,8 +65,8 @@ async function pick(page: Page, info: TestInfo, ll: [number, number]): Promise<v
   await expect
     .poll(onMap, { timeout: UNCOVERED_MS })
     .toBe(true)
-    .catch(() => {
-      throw new Error(`the map is covered at ${ll.join(', ')} (${Math.round(at.x)}, ${Math.round(at.y)})`);
+    .catch((e: unknown) => {
+      throw new Error(`the map is covered at ${ll.join(', ')} (${Math.round(at.x)}, ${Math.round(at.y)})`, { cause: e });
     });
   if (info.project.name === 'mobile') await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.click(at.x, at.y);
@@ -74,12 +74,15 @@ async function pick(page: Page, info: TestInfo, ll: [number, number]): Promise<v
 }
 
 /**
- * Waits until the page clock is past the double-tap window since the last `pick`. Two taps on one spot
- * within MapLibre's window (500 ms) zoom in instead of selecting twice; Chrome's double click is the
- * same on the desktop. The margin keeps the second pick clear of it.
+ * Waits until the page clock is 700 ms past the last `pick` on this page. Two taps on one spot within
+ * MapLibre's double-tap window (500 ms) zoom in instead of selecting twice; the margin keeps the second
+ * tap clear of it. The desktop's clicks each carry a click count of 1, so they need no wait, but the
+ * tests share one path.
  */
 async function pastDoubleTap(page: Page): Promise<void> {
-  await page.waitForFunction(() => performance.now() - (window as unknown as { __pickedAt: number }).__pickedAt > 700);
+  const picked = await page.evaluate(() => (window as unknown as { __pickedAt?: number }).__pickedAt);
+  if (picked === undefined) throw new Error('pastDoubleTap: no pick on this page yet');
+  await page.waitForFunction((t) => performance.now() - t > 700, picked);
 }
 
 /** The shown border layer's colour expression, which names the outlined entity. */
@@ -605,13 +608,15 @@ async function selectAt1500(page: Page, info: TestInfo, lang: Lang, row: { id: s
 const DATA_QUIET_MS = 500;
 
 /**
- * Waits until the map is idle and no /data/ request has been open for `DATA_QUIET_MS`, so `log` holds
- * every load the step caused, sizes included. A request that starts in the window starts it again.
+ * Waits until the map is idle and then no /data/ request has been open for `DATA_QUIET_MS`, so `log`
+ * holds every load the step caused, sizes included. A request that starts in the window starts it again.
  */
 async function settleData(page: Page, log: DataLog): Promise<void> {
   await mapIdle(page);
+  // The window starts at idle at the earliest, so it is never shorter than main's 500 ms sleep after idle.
+  const since = Date.now();
   await expect
-    .poll(() => (log.open === 0 ? Date.now() - log.changed : -1), { timeout: 30_000, intervals: [100], message: 'a /data/ request stays open' })
+    .poll(() => (log.open === 0 ? Date.now() - Math.max(log.changed, since) : -1), { timeout: 30_000, intervals: [100], message: 'a /data/ request stays open' })
     .toBeGreaterThanOrEqual(DATA_QUIET_MS);
 }
 
