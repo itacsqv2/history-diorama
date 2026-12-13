@@ -1,7 +1,10 @@
 """The publish report (issue #53): what the selection kept and dropped, so a reader can see the cut is
-balanced by region and century and not a plain global top-N. `build.py` prints `summary_lines`."""
+balanced by region and century and not a plain global top-N, and the score spread and Italian-title share
+per region and century of the events that ship (design 3.10, #146). `build.py` prints `summary_lines`."""
 
 from collections import Counter
+
+from pipeline.events import report as stage_report
 
 from . import select
 
@@ -34,6 +37,7 @@ def build_report(staged: int, early: list[dict], kept: list[dict], dropped: list
         "keptByRegion": by(kept, lambda e: e["region"]),
         "keptByCentury": by(kept, select.century),
         "minKeptScore": dict(sorted(min_score.items())),
+        "byRegionCentury": stage_report.by_region_century(kept),
         "chunks": sum(not c["long"] for c in chunks_.index),
         "longChunks": sum(c["long"] for c in chunks_.index),
         "longDropped": {key: len(ids) for key, ids in sorted(chunks_.long_drops.items())},
@@ -58,6 +62,7 @@ def summary_lines(rep: dict) -> list[str]:
         f"  dropped by century: {counts(rep['droppedByCentury'])}",
         f"  minimum kept score per region:century group: "
         f"{counts({g: f'{v:.4f}' for g, v in rep['minKeptScore'].items()})}",
+        *stage_report.region_century_lines(rep["byRegionCentury"]),
         *detail_lines(rep),
     ]
 
