@@ -12,10 +12,11 @@ type Lang = 'en' | 'it';
 const catalogues: Record<Lang, Record<string, string>> = { en, it };
 const SOURCES_URL = '**/data/sources.json';
 const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9';
+/** In `sources.json` order, by source ID. */
 const DATASETS = ['Cliopatria, Seshat Global History Databank',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
-  'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items',
-  'NCEI/WDS Global Significant Earthquake Database'];
+  'NCEI/WDS Global Significant Earthquake Database',
+  'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items'];
 /** NCEI's requested citation (design 3.2), dated with the snapshot's retrieval date (#52). */
 const NOAA_CITATION = new RegExp('^National Geophysical Data Center / World Data Service \\(NGDC/WDS\\): NCEI/WDS Global '
   + 'Significant Earthquake Database\\. NOAA National Centers for Environmental Information\\. doi:10\\.7289/V5TD9V7K '
@@ -61,9 +62,12 @@ for (const lang of ['en', 'it'] as const) {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading', { name: c['credits.data'], level: 3 })).toBeVisible();
     await expect(dialog.getByRole('heading', { name: c['credits.fonts'], level: 3 })).toBeVisible();
-    for (const name of [...DATASETS, ...FONTS]) {
-      await expect(dialog.getByRole('heading', { name, level: 4 })).toBeVisible();
-    }
+    // Each section is a region named by its h3, so the NOAA dataset and the NOAA signal, which share a title,
+    // sit under different headings (#157).
+    const data = dialog.getByRole('region', { name: c['credits.data'] });
+    const fonts = dialog.getByRole('region', { name: c['credits.fonts'] });
+    await expect(data.getByRole('heading', { level: 4 })).toHaveText(DATASETS);
+    await expect(fonts.getByRole('heading', { level: 4 })).toHaveText(FONTS);
     await expect(dialog.getByRole('heading', { level: 4 })).toHaveCount(DATASETS.length + SIGNALS.length + FONTS.length);
 
     // Every entry links to its licence and its source; every link is https and opens safely.
@@ -114,8 +118,13 @@ for (const lang of ['en', 'it'] as const) {
     await expect(uses('src:wikidata').last()).toHaveText(c['credits.note.wikipediaRevisions']);
     await expect(dialog.getByTestId('credit-uses').first()).not.toHaveAttribute('lang');
     // The curated ranking signals (#157): each with its licence, its page and what it changes, in the interface language.
-    const signals = dialog.getByTestId('credits-signals');
+    const signals = dialog.getByRole('region', { name: c['credits.signals'] });
+    await expect(signals).toHaveAttribute('data-testid', 'credits-signals');
     await expect(signals.getByRole('heading', { name: c['credits.signals'], level: 3 })).toBeVisible();
+    // The same NOAA title under two headings: Data for the source, Ranking signals for the signal.
+    const noaaTitle = 'NCEI/WDS Global Significant Earthquake Database';
+    await expect(data.getByRole('heading', { name: noaaTitle, level: 4 })).toHaveCount(1);
+    await expect(signals.getByRole('heading', { name: noaaTitle, level: 4 })).toHaveCount(1);
     await expect(signals.getByText(c['credits.signalsIntro'], { exact: true })).toBeVisible();
     await expect(signals.getByRole('heading', { level: 4 })).toHaveText(SIGNALS);
     for (const s of inventory.signals) {
