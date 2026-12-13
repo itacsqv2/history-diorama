@@ -157,7 +157,10 @@ test('a failure stays shown while the date moves off the failed chunk, until Ret
   expect(errors).toEqual([]);
 });
 
-test('with every chunk loaded and nothing in view, the panel shows the empty-data text', async ({ page, context }, info) => {
+test('with every chunk loaded and nothing in view, "Here" says it has nothing, in the gap-in-the-data words, while "Meanwhile" lists the rest (#154)', async ({ page, context }, info) => {
+  // Before #154 this view showed the shared empty-data text, because no marker was drawn. The panel now
+  // lists the window's events off screen under "Meanwhile", so the window is not empty: the shared text
+  // needs no marker and both lists empty (design 2, the approved #154 plan), and "Here" says its own.
   const errors = pageErrors(page);
   const requests = await watchEvents(context, new Set());
   await openAt(page, 't=1550&s=200&lang=en');
@@ -168,6 +171,30 @@ test('with every chunk loaded and nothing in view, the panel shows the empty-dat
     return !!l && l.ready && !l.partial && (await markers(page)).length === 0;
   }, { timeout: 30_000 }).toBe(true);
   expect(requests).toContain(FAILED_PATH);
+  // TRU-04: the text says the gap is in the data, never that nothing happened.
+  expect(en['lists.here.empty']).toContain('That is a gap in the data, not proof that nothing happened.');
+  expect(it['lists.here.empty']).toContain('È una lacuna nei dati, non la prova che non sia successo nulla.');
+  await shotsEnIt(
+    page,
+    info,
+    'event-failures-here-empty',
+    () => expect(page.getByTestId('list-here-empty')).toHaveText(en['lists.here.empty']),
+    () => expect(page.getByTestId('list-here-empty')).toHaveText(it['lists.here.empty']),
+  );
+  await expect(page.getByTestId('list-meanwhile').getByTestId('list-row').first()).toBeVisible();
+  await expect(page.getByTestId('events-empty')).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('with every chunk loaded and no event anywhere in the window, the panel shows the shared empty-data text', async ({ page }, info) => {
+  const errors = pageErrors(page);
+  // 1000 BCE: no chunk of the fixture build holds that year, so no marker and neither list has a row.
+  await openAt(page, 't=-1000&s=200&lang=en&c=10,48&z=4');
+  await expect.poll(async () => {
+    const l = await load(page);
+    return !!l && l.ready && !l.partial && (await markers(page)).length === 0;
+  }, { timeout: 30_000 }).toBe(true);
   await shotsEnIt(
     page,
     info,
@@ -175,6 +202,8 @@ test('with every chunk loaded and nothing in view, the panel shows the empty-dat
     () => expect(page.getByTestId('events-empty')).toHaveText(en['events.empty']),
     () => expect(page.getByTestId('events-empty')).toHaveText(it['events.empty']),
   );
+  await expect(page.getByTestId('list-row')).toHaveCount(0);
+  await expect(page.getByTestId('list-here-empty')).toHaveCount(0);
   await expect(notice(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });

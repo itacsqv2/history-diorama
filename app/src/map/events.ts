@@ -20,10 +20,15 @@
  */
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ExpressionSpecification, GeoJSONSourceSpecification, LayerSpecification } from 'maplibre-gl';
+import { REGION_AREA_BELOW_ZOOM } from '@diorama/engine';
+import { regionAt, type RegionLookup } from '@diorama/schema';
 import type { Interval } from '@diorama/time';
 import type { Lang } from '../state/lang';
 import { startEngine, type EngineClient } from '../data/client';
+import { provideRegionRetry } from '../data/eventLoad';
+import { reportRegionGrid } from '../data/lists';
 import { provideLookup, withdrawLookup } from '../data/lookup';
+import { loadRegionGrid } from '../data/regionGrid';
 import type { EventQuery, LoadOut, MarkerOut, Reply } from '../data/protocol';
 import { DATA_ROOT } from './eras';
 import { coveredByLabelFont } from './fonts';
@@ -170,21 +175,24 @@ const clampLat = (lat: number) => Math.max(-90, Math.min(90, lat));
 
 /**
  * The engine query for a camera, a date and a language.
+ * - The region (#154, design 3.7): below `REGION_AREA_BELOW_ZOOM`, the macro-region under the centre from
+ *   `grid` (#148); null from that zoom, where the engine ignores it, and null without a grid. Never a guess.
  * - Flat: the bounds, and no cap.
  * - Globe: the visible disc as the cap (`horizon`, else the hemisphere facing the camera), so the far
  *   side never takes a cell or a filler slot, and no title is drawn past the limb. A pole on screen
  *   widens the bbox to every longitude and to ±90°, so events above 85.05°, which the engine indexes in
  *   plain longitude and latitude, are found.
  */
-export function cameraQuery(view: CameraView, t: number, span: number, lang: Lang): EventQuery {
+export function cameraQuery(view: CameraView, t: number, span: number, lang: Lang, grid: RegionLookup | null = null): EventQuery {
   let [w, s, e, n] = view.bounds;
   s = clampLat(s);
   n = clampLat(n);
   const zoom = Math.max(0, view.zoom);
-  if (view.projection !== 'globe') return { t, span, bbox: [w, s, e, n], zoom, cap: null, lang };
+  const region = grid && zoom < REGION_AREA_BELOW_ZOOM ? regionAt(grid, view.center.lng, clampLat(view.center.lat)) : null;
+  if (view.projection !== 'globe') return { t, span, bbox: [w, s, e, n], zoom, cap: null, lang, region };
   if (view.poles?.north) [w, e, n] = [-180, 180, 90];
   if (view.poles?.south) [w, e, s] = [-180, 180, -90];
-  return { t, span, bbox: [w, s, e, n], zoom, cap: { lon: view.center.lng, lat: clampLat(view.center.lat), radius: view.horizon ?? HORIZON_DEG }, lang };
+  return { t, span, bbox: [w, s, e, n], zoom, cap: { lon: view.center.lng, lat: clampLat(view.center.lat), radius: view.horizon ?? HORIZON_DEG }, lang, region };
 }
 
 /** The part of the MapLibre map the event layer uses, so tests can pass a fake. */
@@ -353,6 +361,8 @@ export class EventLayer {
   private disposed = false;
   /** False while the reader has turned events off (#62): no query goes out and no reply is drawn. */
   private enabled = true;
+  /** The macro-region grid (#148), once loaded: below zoom 3 each query carries the centre's region. */
+  private grid: RegionLookup | null = null;
   last: Reply | null = null;
   draws = 0;
 
@@ -411,10 +421,17 @@ export class EventLayer {
   send(): number {
     if (!this.enabled) return -1;
     const { t, span, lang } = this.inputs();
-    const seq = this.client.query(cameraQuery(readCamera(this.map), t, span, lang));
+    const seq = this.client.query(cameraQuery(readCamera(this.map), t, span, lang, this.grid));
     // A failed worker never replies, so its queries would never leave the map.
     if (!this.client.workerFailed) this.sentAt.set(seq, performance.now());
     return seq;
+  }
+
+  /** The region grid loaded (#154): the lists get the centre's region from the next query, sent now. */
+  setRegionGrid(grid: RegionLookup): void {
+    if (this.disposed) return;
+    this.grid = grid;
+    this.send();
   }
 
   /** True while a reply waits for the event source to finish loading. */
@@ -605,7 +622,30 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     };
     Object.defineProperty(window, '__events', { value: state, configurable: true, writable: false });
     Object.defineProperty(window, '__engine', { value: engine, configurable: true, writable: false });
+    // The region grid (#148, #154) loads after the first idle, so it is never critical data. A failed load
+    // is reported; Retry on the panel loads it again (`provideRegionRetry`).
+    let stopped = false;
+    const loadGrid = () => {
+      reportRegionGrid('loading');
+      loadRegionGrid().then(
+        (grid) => {
+          if (stopped) return;
+          reportRegionGrid('loaded');
+          ev.setRegionGrid(grid);
+        },
+        (error: unknown) => {
+          if (stopped) return;
+          console.warn('DIORAMA: the region grid could not load; below zoom 3 the lists have no region.', error);
+          reportRegionGrid('failed');
+        },
+      );
+    };
+    map.once('idle', loadGrid);
+    provideRegionRetry(loadGrid);
     return () => {
+      stopped = true;
+      map.off('idle', loadGrid);
+      provideRegionRetry(null);
       if (window.__events === state) Reflect.deleteProperty(window, '__events');
       if (window.__engine === engine) Reflect.deleteProperty(window, '__engine');
       ev.dispose();

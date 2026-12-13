@@ -1,0 +1,91 @@
+/**
+ * The "here" and "meanwhile" lists as the panel shows them (#154, design 2 "Meanwhile", 3.7). The engine
+ * client reports each reply it applies here, as it does to `eventLoad.ts`; the map reports the state of
+ * the region grid (#148). The panel reads both through `subscribeLists` and `listsSnapshot`. Like
+ * `eventLoad.ts`, this module bridges the lazy map chunk and the panel without React.
+ *
+ * A reply replaces the snapshot only when what the panel shows changes: the area, the language or a row's
+ * ID. Most scrub steps and camera frames therefore notify nobody and re-render nothing.
+ *
+ * Below zoom 3 without a region grid, the engine answers `area: null` and empty lists. While the grid
+ * loads, the panel says "loading", never "empty", since nothing was computed; when it failed, `eventLoad` counts it as a failure (the notice with
+ * Retry, the handle mark, the announcer), so a missing region never looks like a gap in history (INV-3).
+ */
+import type { AreaOfInterest } from '@diorama/engine';
+import { reportRegionGap } from './eventLoad';
+import type { Reply, RowOut } from './protocol';
+
+/** The region grid's load: `loading` until the first answer, and again during a Retry. */
+export type GridState = 'loading' | 'loaded' | 'failed';
+
+export interface ListsView {
+  /** False until a reply arrives, and again while events are off or no engine answers. */
+  readonly replied: boolean;
+  /** Null below zoom 3 when the query had no region (the grid has not loaded). */
+  readonly area: AreaOfInterest | null;
+  readonly here: readonly RowOut[];
+  readonly meanwhile: readonly RowOut[];
+  readonly grid: GridState;
+}
+
+const NOTHING: ListsView = { replied: false, area: null, here: [], meanwhile: [], grid: 'loading' };
+
+let view: ListsView = NOTHING;
+let key = '';
+let source: object | null = null;
+let shown = true;
+const listeners = new Set<() => void>();
+
+const ids = (rows: readonly RowOut[]) => rows.map((r) => r.id).join('\n');
+const areaKey = (area: AreaOfInterest | null) => (area === null ? '-' : area.kind === 'view' ? 'view' : `region:${area.region}`);
+
+function publish(next: ListsView): void {
+  view = next;
+  reportRegionGap(!next.replied || next.area !== null ? 'none' : next.grid === 'failed' ? 'failed' : 'loading');
+  for (const l of [...listeners]) l();
+}
+
+/** The engine client applied `reply`. A reply that changes nothing the panel shows notifies nobody. */
+export function reportLists(from: object, reply: Reply): void {
+  if (!shown) return;
+  source = from;
+  const nextKey = `${reply.query.lang}|${areaKey(reply.area)}|${ids(reply.here)}|${ids(reply.meanwhile)}`;
+  if (view.replied && nextKey === key) return;
+  key = nextKey;
+  publish({ replied: true, area: reply.area, here: reply.here, meanwhile: reply.meanwhile, grid: view.grid });
+}
+
+/** The client stopped: the lists say nothing about events it no longer has. */
+export function withdrawLists(from: object): void {
+  if (from !== source) return;
+  source = null;
+  key = '';
+  publish({ ...NOTHING, grid: view.grid });
+}
+
+/** The map reports the region grid's load (#148): `loading`, `loaded` or `failed`. */
+export function reportRegionGrid(grid: GridState): void {
+  if (grid === view.grid) return;
+  publish({ ...view, grid });
+}
+
+/**
+ * The reader turned events off or on (#62). Off, the lists are emptied: the map sends no query, so they
+ * would only go stale. On, they stay empty until the next reply.
+ */
+export function setListsShown(on: boolean): void {
+  if (on === shown) return;
+  shown = on;
+  key = '';
+  publish({ ...NOTHING, grid: view.grid });
+}
+
+export function listsSnapshot(): ListsView {
+  return view;
+}
+
+/** For `useSyncExternalStore`: `listener` runs whenever the snapshot changes. */
+export function subscribeLists(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}

@@ -161,9 +161,10 @@ async function changes(page: Page): Promise<number[]> {
  * a crossing swaps in is already filtered to the new year, so a crossing adds no sample here: these
  * samples are border changes inside one archive.
  */
-async function scrubRun(page: Page, from: number, to: number, view: View = EUROPE_VIEW): Promise<number[]> {
+async function scrubRun(page: Page, from: number, to: number, view: View = EUROPE_VIEW, setup?: () => Promise<void>): Promise<number[]> {
   const years = await changes(page);
   await open(page, `t=${from}&s=50`, view);
+  await setup?.();
   const n0 = (await perf(page)).filterSamples.length;
   await page.getByTestId('timeline-axis').focus();
   for (let y = from + 1; y <= to; y++) {
@@ -371,6 +372,20 @@ test.describe('place squares, recorded (#58)', () => {
       .queryRenderedFeatures(undefined, { layers: ['place-square'] }).length);
     expect(squares, 'squares are drawn at the end of the scrub').toBeGreaterThan(0);
     report('scrub step ms, 1400-1600 at Milan zoom 11 with place squares (filter change -> idle), 1 run, recorded only', { ...quantiles(samples), squares });
+  });
+});
+
+test.describe('"Here" and "Meanwhile" panels open, recorded (#154)', () => {
+  test('scrub step 1400-1600 with the panel open and both lists filled: recorded, never enforced', async ({ page }) => {
+    // Lead's ruling D5 on #154: no new budget; this run logs the scrub with the lists rendering beside it.
+    const samples = await scrubRun(page, 1400, 1600, EUROPE_VIEW, async () => {
+      await page.getByTestId('panel-toggle').click();
+      await expect(page.getByTestId('list-row').first()).toBeVisible({ timeout: 30_000 });
+    });
+    const rows = await page.getByTestId('list-row').count();
+    expect(samples.length, 'border changes were timed').toBeGreaterThan(0);
+    expect(rows, 'the lists show rows at the end of the scrub').toBeGreaterThan(0);
+    report('scrub step ms, 1400-1600 with the panel open (filter change -> idle), 1 run, recorded only', { ...quantiles(samples), rows });
   });
 });
 

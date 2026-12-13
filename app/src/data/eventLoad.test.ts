@@ -1,6 +1,6 @@
 import type { ChunkStatus } from '@diorama/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadStatus, nextLoad, NO_LOAD, reportReply, reportWorkerFailed, retryEvents, setEventsShown, statusOf, subscribeLoad, withdrawLoad, type LoadSource } from './eventLoad';
+import { loadStatus, nextLoad, NO_LOAD, provideRegionRetry, reportRegionGap, reportReply, reportWorkerFailed, retryEvents, setEventsShown, statusOf, subscribeLoad, withdrawLoad, type LoadSource } from './eventLoad';
 import type { LoadOut, Reply } from './protocol';
 
 /** #59: the panel's load state of the map's events (design 2 "Empty, failed and limited states"; AC-24, AC-28). */
@@ -18,13 +18,18 @@ const loaded = (key: string, role: ChunkStatus['role'] = 'focus'): ChunkStatus =
 const failed = (key: string, role: ChunkStatus['role'] = 'focus'): ChunkStatus => ({ key, role, state: 'failed', reason: 'fetch' });
 const loading = (key: string, role: ChunkStatus['role'] = 'focus'): ChunkStatus => ({ key, role, state: 'loading' });
 
-const reply = (l: LoadOut, markers = 0): Reply => ({
+const ROW = { id: 'wd:Q1', lon: 0, lat: 0, title: 'x', titleLang: 'en', fallback: false, interval: { start: 1500 }, precisionYears: 1, region: 'europe', domain: 'art', verification: 'unreviewed' } as const;
+
+const reply = (l: LoadOut, markers = 0, rows = 0): Reply => ({
   type: 'reply',
   seq: 1,
   query: { t: 1500, span: 200, bbox: [-180, -85, 180, 85], zoom: 0, cap: null, lang: 'en' },
   focus: { start: 1495, end: 1505 },
   markers: Array.from({ length: markers }, (_, i) => ({ id: `wd:Q${i + 1}`, lon: 0, lat: 0, hidden: 0, title: 'x', titleLang: 'en', fallback: false, placeId: null })),
   load: l,
+  area: null,
+  here: [],
+  meanwhile: Array.from({ length: rows }, (_, i) => ({ ...ROW, id: `wd:Q${100 + i}` })),
 });
 
 const status = (...steps: [LoadOut, number][]) => statusOf(steps.reduce((s, [l, m]) => nextLoad(s, l, m), NO_LOAD));
@@ -81,7 +86,67 @@ describe('the events load store (#59)', () => {
   };
   afterEach(() => {
     setEventsShown(true);
+    reportRegionGap('none');
+    provideRegionRetry(null);
     for (const s of sources.splice(0)) withdrawLoad(s);
+  });
+
+  it('says empty only when there is neither a marker nor a list row (#154): a listed event may have no marker', () => {
+    const a = source();
+    reportReply(a, reply(load([loaded('1500-1550')]), 0, 1));
+    expect(loadStatus()).toBe('shown');
+    reportReply(a, reply(load([loaded('1500-1550')]), 0, 0));
+    expect(loadStatus()).toBe('empty');
+  });
+
+  it('says failed while the lists lack a region because the grid failed, and Retry reloads the grid too (#154, D7)', () => {
+    const a = source();
+    const grid = vi.fn();
+    provideRegionRetry(grid);
+    reportReply(a, reply(load([loaded('1500-1550')]), 3));
+    expect(loadStatus()).toBe('shown');
+    reportRegionGap('failed');
+    expect(loadStatus()).toBe('failed');
+    retryEvents();
+    expect(grid).toHaveBeenCalledTimes(1);
+    expect(a.retry).toHaveBeenCalledTimes(1);
+    reportRegionGap('none');
+    reportReply(a, reply(load([loaded('1500-1550')], { retries: 1 }), 3));
+    expect(loadStatus()).toBe('shown');
+  });
+
+  it('says loading, not empty, while the region grid loads and nothing shows (#154, INV-3)', () => {
+    const a = source();
+    reportReply(a, reply(load([loaded('1500-1550')]), 0, 0));
+    reportRegionGap('loading');
+    expect(loadStatus()).toBe('loading');
+    reportRegionGap('none');
+    expect(loadStatus()).toBe('empty');
+    // Something shows: the markers are complete, and the lists say "Loading" themselves.
+    reportReply(a, reply(load([loaded('1500-1550')]), 2, 0));
+    reportRegionGap('loading');
+    expect(loadStatus()).toBe('shown');
+  });
+
+  it('does not reload the grid on Retry when it did not fail', () => {
+    const a = source();
+    const grid = vi.fn();
+    provideRegionRetry(grid);
+    reportReply(a, reply(load([failed('1500-1550')])));
+    reportRegionGap('loading');
+    retryEvents();
+    expect(grid).not.toHaveBeenCalled();
+    expect(a.retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reload the grid on Retry when it was never missing', () => {
+    const a = source();
+    const grid = vi.fn();
+    provideRegionRetry(grid);
+    reportReply(a, reply(load([failed('1500-1550')])));
+    retryEvents();
+    expect(grid).not.toHaveBeenCalled();
+    expect(a.retry).toHaveBeenCalledTimes(1);
   });
 
   it('with events off (#62), shows no stale failure, ignores replies, and Retry sends nothing', () => {

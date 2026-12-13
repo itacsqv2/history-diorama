@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeRegionGrid, REGION_GRID, REGIONS } from '@diorama/schema';
 import type { LayerSpecification } from 'maplibre-gl';
 import { createPropertyExpression, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import type { EventQuery, MarkerOut, Reply } from '../data/protocol';
@@ -60,7 +61,7 @@ const marker = (id: string, extra: Partial<MarkerOut> = {}): MarkerOut => ({
 
 const QUERY: EventQuery = { t: 1500, span: 200, bbox: [-180, -85, 180, 85], zoom: 1, cap: null, lang: 'en' };
 const LOAD = { index: 'loaded', ready: true, failed: false, partial: false, neighboursSkipped: false, chunks: [] } as const;
-const reply = (seq: number, markers: MarkerOut[]): Reply => ({ type: 'reply', seq, query: QUERY, focus: { start: 1495, end: 1505 }, markers, load: LOAD });
+const reply = (seq: number, markers: MarkerOut[]): Reply => ({ type: 'reply', seq, query: QUERY, focus: { start: 1495, end: 1505 }, markers, load: LOAD, area: null, here: [], meanwhile: [] });
 
 describe('markerFeatures (#56, design 3.10): what each marker draws', () => {
   it("carries the event's place, so a square wins only over its own events' dots (#58 M1)", () => {
@@ -154,7 +155,7 @@ describe('cameraQuery (#56): the camera becomes a query', () => {
 
   it('on the flat map, sends the bounds and no cap', () => {
     const q = cameraQuery({ projection: 'mercator', bounds: [-30, 20, 50, 60], center, zoom: 3.2 }, 1500, 200, 'it');
-    expect(q).toEqual({ t: 1500, span: 200, bbox: [-30, 20, 50, 60], zoom: 3.2, cap: null, lang: 'it' });
+    expect(q).toEqual({ t: 1500, span: 200, bbox: [-30, 20, 50, 60], zoom: 3.2, cap: null, lang: 'it', region: null });
   });
 
   it('on the globe, sends the hemisphere facing the camera as the cap', () => {
@@ -168,6 +169,34 @@ describe('cameraQuery (#56): the camera becomes a query', () => {
     expect(north.bbox).toEqual([-180, 10, 180, 90]);
     const south = cameraQuery({ projection: 'globe', bounds: [-70, -84, 110, 10], center: { lng: 20, lat: -60 }, zoom: 1.4, poles: { north: false, south: true } }, 1500, 200, 'en');
     expect(south.bbox).toEqual([-180, -90, 180, 10]);
+  });
+
+  // #154: a synthetic grid, west half `northern-america`, east half `europe` (as regionGrid.test.ts).
+  const grid = decodeRegionGrid({
+    schemaVersion: 1,
+    kind: 'RegionGrid',
+    records: [{ ...REGION_GRID, regions: [...REGIONS], runs: Array.from({ length: 360 }, () => [7, 360, 0, 360]), sources: ['test:region-grid'] }],
+  });
+
+  it('sends the centre\'s region below zoom 3, on both projections (#154, AC-19)', () => {
+    const flat = cameraQuery({ projection: 'mercator', bounds: [-180, -85, 180, 85], center: { lng: -40, lat: 30 }, zoom: 2 }, 1500, 200, 'en', grid);
+    expect(flat.region).toBe('northern-america');
+    const globe = cameraQuery({ projection: 'globe', bounds: [-180, -85, 180, 85], center: { lng: 10, lat: 45 }, zoom: 2.99 }, 1500, 200, 'en', grid);
+    expect(globe.region).toBe('europe');
+  });
+
+  it('sends no region from zoom 3, where the engine uses the view, nor without a grid: never a guess (#154)', () => {
+    const view = { projection: 'mercator' as const, bounds: [-30, 20, 50, 60] as const, center: { lng: 10, lat: 45 } };
+    expect(cameraQuery({ ...view, zoom: 3 }, 1500, 200, 'en', grid).region).toBeNull();
+    expect(cameraQuery({ ...view, zoom: 5 }, 1500, 200, 'en', grid).region).toBeNull();
+    expect(cameraQuery({ ...view, zoom: 1 }, 1500, 200, 'en', null).region).toBeNull();
+    expect(cameraQuery({ ...view, zoom: 1 }, 1500, 200, 'en').region).toBeNull();
+  });
+
+  it('wraps a flat-map centre past the antimeridian into its region (#154)', () => {
+    // 320° E is 40° W: the west half.
+    const q = cameraQuery({ projection: 'mercator', bounds: [200, -85, 440, 85], center: { lng: 320, lat: 30 }, zoom: 1 }, 1500, 200, 'en', grid);
+    expect(q.region).toBe('northern-america');
   });
 
   it('keeps latitudes within ±90 and the zoom at 0 or more', () => {
@@ -262,10 +291,23 @@ function harness(projection: 'globe' | 'mercator' = 'mercator', enabled?: boolea
 }
 
 describe('EventLayer (#56): the source, the layers and the queries', () => {
+  it('sends a query at once when the region grid loads, so the lists fill without a camera move (#154)', () => {
+    const h = harness();
+    const grid = decodeRegionGrid({
+      schemaVersion: 1,
+      kind: 'RegionGrid',
+      records: [{ ...REGION_GRID, regions: [...REGIONS], runs: Array.from({ length: 360 }, () => [0, 720]), sources: ['test:region-grid'] }],
+    });
+    h.layer.setRegionGrid(grid);
+    expect(h.queries).toHaveLength(2);
+    // The fake camera is at zoom 3.2: from zoom 3 the engine uses the view, so no region is sent.
+    expect(h.queries[1].region).toBeNull();
+  });
+
   it('adds the source and its layers last, the title under the halo, and sends the first query at once', () => {
     const h = harness();
     expect(h.layers.slice(-3)).toEqual([EVENT_LAYERS.label, EVENT_LAYERS.halo, EVENT_LAYERS.dot]);
-    expect(h.queries).toEqual([{ t: 1500, span: 200, bbox: [-30, 20, 50, 60], zoom: 3.2, cap: null, lang: 'en' }]);
+    expect(h.queries).toEqual([{ t: 1500, span: 200, bbox: [-30, 20, 50, 60], zoom: 3.2, cap: null, lang: 'en', region: null }]);
   });
 
   it('hands MapLibre the markers only when the drawn list changes', () => {
