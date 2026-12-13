@@ -14,6 +14,8 @@ type Lang = 'en' | 'it';
 const catalogues: Record<Lang, Record<string, string>> = { en, it };
 const WIDTHS = [360, 390, 430] as const;
 const HEIGHT = 800;
+/** Rows the phone top bar takes: the right-hand group wraps whole at 360 px, in both languages. */
+const ROWS: Record<(typeof WIDTHS)[number], number> = { 360: 2, 390: 1, 430: 1 };
 /** The credit #178 adds to the compact attribution line. */
 const NOAA = 'NOAA NCEI';
 
@@ -64,15 +66,18 @@ async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
 }
 
 /** Opens the page in `lang` and waits for the fonts and the map controls, which ship with the map. */
-async function open(page: Page, lang: Lang): Promise<void> {
+async function open(page: Page, lang: Lang, hash = 't=1500'): Promise<void> {
   await page.goto('about:blank');
-  await page.goto(`/#t=1500&lang=${lang}`);
+  await page.goto(`/#${hash}&lang=${lang}`);
   await expect(page.getByTestId('map-controls')).toBeVisible({ timeout: 60_000 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
-/** Every control inside the viewport, at least 44 px each way, clear of the others, with its name. */
-async function expectTopBar(page: Page, lang: Lang, phone: boolean): Promise<void> {
+/**
+ * Every control inside the viewport, at least 44 px each way, clear of the others, with its name.
+ * Returns how many rows the controls take.
+ */
+async function expectTopBar(page: Page, lang: Lang, phone: boolean): Promise<number> {
   const { width, height } = page.viewportSize()!;
   const list = controls(catalogues[lang], phone);
   const boxes: Record<string, Box> = {};
@@ -94,6 +99,7 @@ async function expectTopBar(page: Page, lang: Lang, phone: boolean): Promise<voi
     }
   }
   console.log(`[topbar ${lang} ${width}x${height}] ${list.map((c) => `${c.id} ${JSON.stringify(boxes[c.id])}`).join('; ')}`);
+  return new Set(Object.values(boxes).map((b) => Math.round(b.y))).size;
 }
 
 /** Tab goes Search, English, Italiano, Credits, Layers, as in the DOM. */
@@ -107,8 +113,9 @@ async function expectTabOrder(page: Page, phone: boolean): Promise<void> {
 }
 
 /**
- * Gives the attribution line the #178 credit, NOAA NCEI, unless it already has it, so the check holds
- * before and after that change. The line's height is read again by its ResizeObserver.
+ * Makes sure the attribution line carries the #178 credit, NOAA NCEI. The catalogue has it since #178;
+ * the guard keeps the check meaningful if the text ever drops it. The line's ResizeObserver reads its
+ * height again after a change.
  */
 async function longAttribution(page: Page): Promise<void> {
   await page.getByTestId('map-attribution').locator('span').first().evaluate((span, noaa) => {
@@ -138,7 +145,7 @@ for (const lang of ['en', 'it'] as const) {
       test.skip(info.project.name !== 'mobile', 'phone layout');
       await page.setViewportSize({ width, height: HEIGHT });
       await open(page, lang);
-      await expectTopBar(page, lang, true);
+      expect(await expectTopBar(page, lang, true), 'top bar rows').toBe(ROWS[width]);
       await expectTabOrder(page, true);
       await longAttribution(page);
       await expectAttributionClear(page);
@@ -157,5 +164,24 @@ for (const lang of ['en', 'it'] as const) {
     await expectAttributionClear(page);
     await axe(page);
     await shot(page, info, `topbar-${lang}`);
+  });
+}
+
+for (const width of [360, 390] as const) {
+  test(`phone border notice at ${width} px sits 8 px below the top bar, on one row or two`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'phone layout');
+    await page.setViewportSize({ width, height: HEIGHT });
+    // The era archive of 1450 fails, so the border notice shows (as in layers.spec.ts L3).
+    await page.route(/era_1000_1500\.pmtiles/, (route) => route.abort('failed'));
+    await open(page, 'en', 't=1450&s=200');
+    const notice = page.getByTestId('border-notice');
+    await expect(notice).toContainText(en['map.partial.hatch'], { timeout: 30_000 });
+    const bar = await page.getByRole('banner').boundingBox();
+    const card = await notice.boundingBox();
+    expect(bar && card, 'the top bar and the notice are drawn').toBeTruthy();
+    const gap = card!.y - (bar!.y + bar!.height);
+    console.log(`[topbar notice ${width}] bar bottom ${bar!.y + bar!.height}, notice top ${card!.y}, gap ${gap}`);
+    expect(Math.abs(gap - 8), `gap ${gap} px`).toBeLessThanOrEqual(2);
+    await shot(page, info, `topbar-notice-en-${width}`);
   });
 }
