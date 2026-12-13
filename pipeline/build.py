@@ -10,7 +10,9 @@ Wikidata event stage (`pipeline.events.stage`, issue #50), which writes validate
 people, relationships and a report to `data/stage/wikidata/` (`--stage`). The stage also reads the NOAA
 NCEI earthquake rows of the same raw folder and merges each that matches a Wikidata earthquake (#52). The publish step
 (`pipeline.publish`, issue #53) then writes the event chunks, their index and the density histogram
-under `events/`, the 256 detail shards under `details/`, and the places archive `places.pmtiles`. The
+under `events/`, the 256 detail shards under `details/`, and the places archive `places.pmtiles`. Its
+report goes to `publish-report.json` in the parent of the stage folder (`data/stage/`), never under the
+output: it holds the Italian-title share per region and century of the shipped events (#146). The
 redirect map `redirects.json` comes from the snapshot's stored redirect replies (#69), kept only for targets
 that are records of this build (`redirect_targets`); without replies it is empty. The macro-region grid
 `regions.json` (#148, `pipeline.publish.regions`) comes from the same admin-0 countries as the event regions.
@@ -55,6 +57,8 @@ from pipeline.schema import validate_document
 
 OUT = ROOT / "app" / "public" / "data"
 COORDINATE_DIGITS = 5
+PUBLISH_REPORT_FILE = "publish-report.json"
+UNSTABLE_REPORT_KEYS = ("spatialSeconds",)  # a timing: left out of the file so two builds write the same bytes
 BASEMAP_NAMES = {"ne_50m_land": "land", "ne_50m_lakes": "lakes", "ne_50m_rivers_lake_centerlines": "rivers"}
 BASEMAP_PROPERTIES = ("min_zoom", "scalerank")
 
@@ -141,6 +145,11 @@ def size_line(tmp: Path, redirect_count: int) -> str:
             f"{region_grid.PATH} {sizes.get(region_grid.PATH, 0):,} B")
 
 
+def write_publish_report(path: Path, rep: dict) -> None:
+    """Writes the publish report without its timings, so the file is byte-identical across builds."""
+    canonical.write(path, {k: v for k, v in rep.items() if k not in UNSTABLE_REPORT_KEYS})
+
+
 def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> list[Path]:
     """Builds from `raw` into `out`, and the event stage into `stage_out` (default `event_stage.STAGE`).
     Returns the written files, relative to `out`."""
@@ -172,6 +181,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         print(redirects.report_line(redirect_counts))
         print(region_grid.report_line(grid_counts))
         print(size_line(tmp, redirect_counts["redirects"]))
+        write_publish_report(stage_dir.parent / PUBLISH_REPORT_FILE, publish_report)
         check_output(tmp, stage_dir, barred, events_cap, publish_report["published"]["places"])
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)

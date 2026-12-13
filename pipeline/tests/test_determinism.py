@@ -32,7 +32,9 @@ def test_two_fixture_builds_with_different_hash_seeds_give_identical_outputs(tmp
         out, stage = tmp_path / f"out-{seed}", tmp_path / f"stage-{seed}"
         env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         # Both builds run at once; each takes about a minute, mostly GDAL writing tiles.
-        command = [sys.executable, "-m", "pipeline.build", "--fixtures", "--out", str(out), "--stage", str(stage)]
+        # The stage folder is `stage/wikidata`, so `stage/publish-report.json` is compared too (#146).
+        command = [sys.executable, "-m", "pipeline.build", "--fixtures", "--out", str(out),
+                   "--stage", str(stage / "wikidata")]
         runs.append((out, stage, subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE,
                                                   stderr=subprocess.PIPE, text=True)))
     outputs, stages = [], []
@@ -41,7 +43,8 @@ def test_two_fixture_builds_with_different_hash_seeds_give_identical_outputs(tmp
         assert proc.returncode == 0, stderr
         outputs.append(files(out))
         stages.append(files(stage))
-    assert stages[0] == stages[1] and "events.json" in stages[0] and "report.json" in stages[0]
+    assert stages[0] == stages[1] and "wikidata/events.json" in stages[0] and "wikidata/report.json" in stages[0]
+    assert "publish-report.json" in stages[0]
     a, b = outputs
     assert a.keys() == b.keys()
     tiles = [name for name in a if name.endswith(".pmtiles")]
