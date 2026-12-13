@@ -12,9 +12,12 @@ import { jump, mapIdle, pageErrors, politiesAt, shot } from './map-helpers';
  * (`npm run data:fixtures`); every record is the pipeline's own, read from the server the test runs
  * against. Screenshots go to test-results/shots/.
  *
- * An interaction is one click, or one tap on the phone, on the map or in the panel. The audit counts
- * every one the test makes from a map with nothing selected. Moving the camera to the item is not
- * counted. The panel is never scrolled: the first source link must be on screen as the panel opens.
+ * An interaction is one click, or one tap on the phone, on the map or in the panel, or one scroll of
+ * the phone's sheet to the sources. The audit counts every one the test makes from a map with nothing
+ * selected, and asserts the exact count per kind and project (`EXPECTED`). Moving the camera to the item
+ * is not counted. On the phone the event panel and the place view list their sources below the sheet's
+ * fold, so they take one counted scroll (decision on #151); everywhere else the first source link must
+ * be on screen as the panel opens, with no scroll.
  */
 
 type Lang = 'en' | 'it';
@@ -31,6 +34,17 @@ const MILAN_ROW = 'geo:11e481d4b5e5f4ae'; // the Duchy of Milan's 1500 row (poli
 
 /** The most interactions an item may take to show its sources (PRD-TRU-01). */
 const MAX_INTERACTIONS = 2;
+
+type Kind = 'event' | 'place' | 'polity' | 'person';
+
+/** The exact interactions each kind takes to show its sources, per project. */
+const EXPECTED: Record<string, Record<Kind, number>> = {
+  desktop: { event: 1, place: 1, polity: 1, person: 2 },
+  mobile: { event: 2, place: 2, polity: 1, person: 2 },
+};
+
+/** The kinds whose sources sit below the phone sheet's fold, so they take one counted scroll. */
+const SCROLLED: Record<string, readonly Kind[]> = { desktop: [], mobile: ['event', 'place'] };
 
 /** The person's events wait for the map's engine worker; 30 s covers its start and the 10 s lookup timeout. */
 const LOOKUP_TIMEOUT = 30_000;
@@ -106,6 +120,11 @@ class Interactions {
     if (this.touch) await target.tap();
     else await target.click();
   }
+  /** One scroll of the panel that brings `target` on screen. */
+  async scrollTo(target: Locator): Promise<void> {
+    this.n++;
+    await target.scrollIntoViewIfNeeded();
+  }
 }
 
 type MapHandle = {
@@ -155,31 +174,42 @@ async function openMilanEvent(page: Page, act: Interactions, lang: Lang = 'en'):
 }
 
 /**
- * The sources block is shown and on screen as the panel opened, with no scroll, and links its Wikidata
- * item or dataset over https, in a new tab.
+ * The sources block is shown and links its Wikidata item or dataset over https, in a new tab. Its first
+ * link is on screen as the panel opened; or, with `scroll`, it is off screen until one counted scroll
+ * brings it on screen.
  */
-async function expectSources(sources: Locator): Promise<void> {
+async function expectSources(sources: Locator, scroll?: Interactions): Promise<void> {
   await expect(sources).toBeVisible();
   const links = sources.getByRole('link');
   await expect(links.first()).toBeVisible();
-  await expect(links.first(), 'the first source link is on screen without scrolling').toBeInViewport();
+  if (scroll) {
+    await expect(links.first(), 'the first source link is below the fold before the scroll').not.toBeInViewport();
+    await scroll.scrollTo(links.first());
+  }
+  await expect(links.first(), scroll ? 'the first source link is on screen after one scroll' : 'the first source link is on screen without scrolling').toBeInViewport();
   for (const link of await links.all()) {
     await expect(link).toHaveAttribute('href', /^https:\/\/[^/]+/);
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   }
 }
 
-function report(info: TestInfo, kind: string, n: number): void {
+/** The counted scroll of `kind` on this project, if its sources sit below the fold. */
+function scrollFor(info: TestInfo, kind: Kind, act: Interactions): Interactions | undefined {
+  return SCROLLED[info.project.name]?.includes(kind) ? act : undefined;
+}
+
+function report(info: TestInfo, kind: Kind, n: number): void {
   console.log(`[trust ${info.project.name}] ${kind}: sources after ${n} interaction${n === 1 ? '' : 's'}`);
   expect(n, `${kind} reaches its sources within ${MAX_INTERACTIONS} interactions`).toBeLessThanOrEqual(MAX_INTERACTIONS);
+  expect(n, `${kind} takes exactly the expected interactions on ${info.project.name}`).toBe(EXPECTED[info.project.name]?.[kind]);
 }
 
 test.describe('trust audit: every kind reaches its sources within two interactions (PRD-TRU-01)', () => {
-  test('an event: one click on its marker', async ({ page }, info) => {
+  test('an event: one click on its marker, and on the phone one scroll', async ({ page }, info) => {
     const errors = pageErrors(page);
     const act = new Interactions(page, info);
     await openMilanEvent(page, act);
-    await expectSources(page.getByTestId('event-sources'));
+    await expectSources(page.getByTestId('event-sources'), scrollFor(info, 'event', act));
     // The event's own citation: its Wikidata item.
     const id = (await sel(page))!;
     await expect(page.getByTestId('event-sources').getByTestId('event-source-item').getByRole('link')).toHaveText(id.replace(/^wd:|#P\d+$/g, ''));
@@ -187,7 +217,7 @@ test.describe('trust audit: every kind reaches its sources within two interactio
     expect(errors).toEqual([]);
   });
 
-  test('a place: one click on its square', async ({ page }, info) => {
+  test('a place: one click on its square, and on the phone one scroll', async ({ page }, info) => {
     const errors = pageErrors(page);
     const act = new Interactions(page, info);
     const point = (await realDetail(page, SMG_PLACE)).record.point!.coordinates;
@@ -199,7 +229,7 @@ test.describe('trust audit: every kind reaches its sources within two interactio
     const { x, y } = await pixel(page, point);
     await act.onMap(x, y);
     await expect(page.getByTestId('event').locator('h2')).toHaveText(en['place.heading']);
-    await expectSources(page.getByTestId('place-sources'));
+    await expectSources(page.getByTestId('place-sources'), scrollFor(info, 'place', act));
     await expect(page.getByTestId('place-sources').getByRole('link').last()).toHaveText('Q244952');
     report(info, 'place', act.n);
     expect(errors).toEqual([]);
@@ -219,7 +249,7 @@ test.describe('trust audit: every kind reaches its sources within two interactio
     const { x, y } = await pixel(page, label);
     await act.onMap(x, y);
     await expect(page.getByTestId('polity-name')).toHaveText('Duchy of Milan');
-    await expectSources(page.getByTestId('polity-source'));
+    await expectSources(page.getByTestId('polity-source'), scrollFor(info, 'polity', act));
     await expect(page.getByTestId('polity-wikidata').getByRole('link')).toHaveText('Q153529');
     report(info, 'polity', act.n);
     expect(errors).toEqual([]);
@@ -234,7 +264,7 @@ test.describe('trust audit: every kind reaches its sources within two interactio
     const id = (await person.getAttribute('data-id'))!;
     await act.on(person);
     await expect(page.getByTestId('event').locator('h2')).toHaveText(en['person.heading']);
-    await expectSources(page.getByTestId('person-sources'));
+    await expectSources(page.getByTestId('person-sources'), scrollFor(info, 'person', act));
     await expect(page.getByTestId('person-sources').getByRole('link').last()).toHaveText(id.replace(/^wd:/, ''));
     expect(await sel(page)).toBe(id);
     report(info, 'person', act.n);
