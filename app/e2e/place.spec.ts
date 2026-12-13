@@ -168,7 +168,11 @@ async function hashKey(page: Page, name: string): Promise<string | null> {
   return null;
 }
 
-/** Waits past the 150 ms URL writer. */
+/**
+ * Waits past the 150 ms URL writer, for a check that a value already in the hash stays there. To wait
+ * for a value the writer must still put there, poll `sel` instead: under load the writer's timer fires
+ * late (661–950 ms seen, #172), well past this wait.
+ */
 const settle = (page: Page) => page.waitForTimeout(400);
 
 /** The history needs the engine worker, which starts once the map has loaded; the lookup fails after 10 s. */
@@ -265,8 +269,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('polity-name')).toHaveCount(0); // the polity under the square is not selected
     await expect(page.getByTestId('place-polity-button')).toHaveAttribute('data-id', DUCHY);
     await expect(page.getByTestId('place-polity-button')).toContainText(lang === 'it' ? 'Ducato di Milano' : 'Duchy of Milan');
-    await settle(page);
-    expect(await hashKey(page, 'sel')).toBe(SMG);
+    await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toBe(SMG);
     await mapIdle(page);
     const ring = await ringFeatures(page);
     expect(ring.length).toBeGreaterThan(0);
@@ -299,8 +302,7 @@ for (const lang of ['en', 'it'] as const) {
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('event-title')).toHaveText(SUPPER_TITLE[lang]);
     await expect(page.getByTestId('event-title')).toBeFocused(); // a panel selection focuses the title (#78)
-    await settle(page);
-    expect(await hashKey(page, 'sel')).toBe(SUPPER);
+    await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toBe(SUPPER);
     const back = page.getByTestId('event-back');
     await expect(back).toHaveText(catalogues[lang]['event.back']);
     await axe(page);
@@ -325,9 +327,8 @@ for (const lang of ['en', 'it'] as const) {
       w.__sampling = false;
       return w.__onBody;
     })).toBe(false);
-    await settle(page);
     // Back is not in the URL: the hash names the place only.
-    expect(await hashKey(page, 'sel')).toBe(SMG);
+    await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toBe(SMG);
     expect(await page.evaluate(() => window.location.hash)).not.toMatch(/back/i);
     await expect(page.getByTestId('event-back')).toHaveCount(0); // one level (Q7)
     expect(errors).toEqual([]);
@@ -384,8 +385,7 @@ test('"In {polity}" selects the polity under the place; the place is replaced qu
   await expect(page.getByTestId('polity-name')).toContainText('Duchy of Milan');
   await expect(page.getByTestId('polity-name')).toBeFocused();
   await expect(page.getByTestId('event')).toHaveCount(0);
-  await settle(page);
-  expect(await hashKey(page, 'sel')).toMatch(/^wd:Q153529,\d+$/);
+  await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toMatch(/^wd:Q153529,\d+$/);
   await mapIdle(page);
   expect(await ringFeatures(page)).toEqual([]);
   expect(errors).toEqual([]);
@@ -406,14 +406,12 @@ test('step 4: Enter on the canvas opens the place at the clear centre and focuse
   await expect(page.getByTestId('event-title')).toHaveText(NAMES.en);
   await expect(page.getByTestId('event-title')).toBeFocused();
   await expect(page.getByTestId('polity-name')).toHaveCount(0);
-  await settle(page);
-  expect(await hashKey(page, 'sel')).toBe(SMG);
+  await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toBe(SMG);
   await shot(page, info, 'place-enter');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('event')).toHaveCount(0);
   await expect(canvas).toBeFocused();
-  await settle(page);
-  expect(await hashKey(page, 'sel')).toBeNull();
+  await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toBeNull();
   await mapIdle(page);
   expect(await ringFeatures(page)).toEqual([]);
   expect(errors).toEqual([]);
@@ -431,8 +429,7 @@ test('step 5: an event\'s "Where" is a button that opens its place', async ({ pa
   await expectPlaceView(page, 'it');
   await expect(page.getByTestId('event-title')).toBeFocused();
   await expect(page.getByTestId('event-back')).toHaveCount(0);
-  await settle(page);
-  expect(await hashKey(page, 'sel')).toBe(SMG);
+  await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toBe(SMG);
   await axe(page);
   await shot(page, info, 'place-from-where-it');
   expect(errors).toEqual([]);
@@ -586,8 +583,7 @@ test('M1: Viceroyalty of Peru on Lima\'s square opens as its own dot at the shar
   await pick(page, info, lima.x, lima.y);
   await expect(page.getByTestId('event-title')).toHaveText('Viceroyalty of Peru');
   await expect(page.getByTestId('event').locator('h2')).toHaveText(en['event.heading']);
-  await settle(page);
-  expect(await hashKey(page, 'sel')).toBe(PERU);
+  await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toBe(PERU);
   await page.getByTestId('event-clear').click();
   await expect(page.getByTestId('event')).toHaveCount(0);
 
@@ -608,8 +604,7 @@ test('M1: Viceroyalty of Peru on Lima\'s square opens as its own dot at the shar
   await pick(page, info, edge.x, edge.y);
   await expect(page.getByTestId('event-title')).toHaveText('Lima');
   await expect(page.getByTestId('event').locator('h2')).toHaveText(en['place.heading']);
-  await settle(page);
-  expect(await hashKey(page, 'sel')).toBe(LIMA);
+  await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toBe(LIMA);
   await shot(page, info, 'place-m1-lima-edge');
   expect(errors).toEqual([]);
 });
@@ -638,8 +633,7 @@ test('M1: at zoom 11 a dot outside every square\'s reach opens its event, as in 
   await expect(page.getByTestId('event-title')).toHaveText(title);
   await expect(page.getByTestId('event').locator('h2')).toHaveText(en['event.heading']);
   await expect(page.getByTestId('polity-name')).toHaveCount(0);
-  await settle(page);
-  expect(await hashKey(page, 'sel')).toBe(free!.id.replace('#', '%23'));
+  await expect.poll(() => hashKey(page, 'sel'), { timeout: 5_000 }).toBe(free!.id.replace('#', '%23'));
   console.log(`[place ${info.project.name}] M1 free dot at zoom 11: ${free!.id} "${title}"`);
   await shot(page, info, 'place-m1-free-dot');
   expect(errors).toEqual([]);
