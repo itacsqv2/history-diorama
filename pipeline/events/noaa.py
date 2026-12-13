@@ -45,8 +45,9 @@ missing space after a comma stay as the source has them. `CHANGES` credits the s
 
 Magnitude (`eqMagnitude`) and deaths (`deathsTotal`, else `deaths`) feed the relevance score (`Signals`).
 Since #120 the record also carries them as `earthquake: {magnitude?, deaths?}` (`earthquake_field`), from the
-same `Signals`, so the panel and the score never disagree. `deaths` is written as an integer: a value with a
-fraction drops `deaths`, never rounds it, and `Normalized.fractional_deaths` lists the event. A missing value
+same `Signals`, so the panel shows the values the score reads, with one exception. `deaths` is written as an
+integer: a value with a fraction drops `deaths`, never rounds it, while the score still reads it, and
+`Normalized.fractional_deaths` lists the event. The `data-2026-12-11` build has no such count. A missing value
 leaves its key out, never 0. `dedupe.merge` carries the field onto a merged Wikidata record, and the chunks
 omit it (`pipeline.publish.chunks`).
 """
