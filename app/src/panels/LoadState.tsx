@@ -5,7 +5,7 @@ import { Notice } from '../shell/Notice';
 
 /** The live load status of the map's events (#59). */
 export function useEventLoad(): LoadStatus {
-  return useSyncExternalStore(subscribeLoad, loadStatus);
+  return useSyncExternalStore(subscribeLoad, loadStatus, loadStatus);
 }
 
 export interface LoadStateViewProps {

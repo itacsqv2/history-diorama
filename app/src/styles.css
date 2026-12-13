@@ -273,6 +273,24 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .verification-cross-checked, .verification-reviewed { background: var(--ink-soft); }
 .verification-disputed { border-style: dashed; }
 
+/* "Here" and "Meanwhile" (#154): the area each list covers, and its rows as buttons with a second line. */
+.panel-area { flex: 1; text-align: end; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-soft); }
+.list-area { margin: 4px 0 0; color: var(--ink-soft); font-size: 13px; }
+.list-partial {
+  margin-left: 8px; padding: 1px 6px; border: 1px solid var(--accent); color: var(--accent);
+  font-size: 10px; letter-spacing: 0.08em; vertical-align: middle;
+}
+.list-rows { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.list-row {
+  display: block; width: 100%; min-height: 44px; padding: 6px 10px; text-align: start; font: inherit; color: var(--ink);
+  background: transparent; border: 1px solid var(--rule); cursor: pointer; overflow-wrap: anywhere;
+}
+.list-row:hover { border-color: var(--accent); }
+.list-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.list-row-title { display: block; line-height: 1.35; }
+.list-row-meta { display: flex; flex-wrap: wrap; gap: 0 6px; margin-top: 2px; color: var(--ink-soft); font-size: 12.5px; line-height: 1.4; }
+.list-row-meta > span + span::before { content: '\00b7'; margin-right: 6px; }
+
 /* Timeline area: always visible, full width (design 2, "Timeline"). */
 .timeline {
   position: absolute; left: 0; right: 0; bottom: 0; height: var(--tl-h);
@@ -363,6 +381,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .panel.open { height: 42vh; bottom: calc(var(--tl-h) + 6px); }
   .panel-handle { flex-direction: column; justify-content: center; gap: 6px; padding: 8px 12px 10px; }
   .panel-handle::after { content: none; }
+  .panel-area { flex: none; text-align: center; }
   .panel-handle::before { content: ''; width: 36px; height: 4px; border-radius: 2px; background: var(--ink-soft); }
   .tl { padding: 2px 8px 4px; gap: 3px; }
   .tl-head { height: 36px; gap: 8px; }

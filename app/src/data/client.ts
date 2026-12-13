@@ -10,6 +10,7 @@
 import { cacheLimitBytes } from '@diorama/engine';
 import type { Lang } from '@diorama/time';
 import { reportReply, reportWorkerFailed, withdrawLoad } from './eventLoad';
+import { reportLists, withdrawLists } from './lists';
 import { LOOKUP_TIMEOUT_MS, LookupTimeoutError, abortError, type LookupOptions } from './lookup';
 import type { EventQuery, FromWorker, LookupAnswer, LookupItem, Reply, ToWorker } from './protocol';
 
@@ -136,6 +137,7 @@ export class EngineClient {
 
   dispose(): void {
     withdrawLoad(this);
+    withdrawLists(this);
     this.rejectLookups('the event engine stopped');
     const { worker } = this.options;
     worker.onmessage = null;
@@ -167,6 +169,7 @@ export class EngineClient {
     this.applied = message.seq;
     this.options.onReply(message);
     reportReply(this, message); // the panel's load state (#59)
+    reportLists(this, message); // the "here" and "meanwhile" lists (#154)
   }
 }
 

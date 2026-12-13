@@ -2,7 +2,8 @@
  * Messages between the page and the engine worker (#56, design 3.7 "Latest reply only"). The worker
  * never sends a whole `HistoricalEvent` to the page: a marker carries only what the map draws.
  */
-import type { Bbox, ChunkStatus } from '@diorama/engine';
+import type { AreaOfInterest, Bbox, ChunkStatus } from '@diorama/engine';
+import type { Domain, Region, Verification } from '@diorama/schema';
 import type { Interval, Lang } from '@diorama/time';
 
 /** The globe hemisphere facing the camera: centre and angular radius, in degrees. */
@@ -16,6 +17,12 @@ export interface EventQuery {
   /** On the globe, the part facing the camera; null on the flat map. */
   cap: Cap | null;
   lang: Lang;
+  /**
+   * The macro-region under the map centre, from `regionAt` (#148, #154). Sent only below the engine's
+   * `REGION_AREA_BELOW_ZOOM` and only once the region grid has loaded; null or absent otherwise. The app
+   * never guesses it.
+   */
+  region?: Region | null;
 }
 
 /**
@@ -89,6 +96,27 @@ export interface MarkerOut {
 }
 
 /**
+ * One row of the "here" or "meanwhile" list (#154, design 2 "Meanwhile", 3.7): what the panel shows (the
+ * picked title, the date at its precision, the region, the domain and the verification mark) and where a
+ * pick moves the map. Never a whole `HistoricalEvent`.
+ */
+export interface RowOut {
+  id: string;
+  lon: number;
+  lat: number;
+  /** `pickLabel(event.title, lang)?.text`; null only when no label exists. Never a QID. */
+  title: string | null;
+  titleLang: string | null;
+  fallback: boolean;
+  /** As the record has it: a missing `end` is "ongoing as of the snapshot" (design 3.3). */
+  interval: { start: number; end?: number };
+  precisionYears: number;
+  region: Region;
+  domain: Domain;
+  verification: Verification;
+}
+
+/**
  * One related event as the panel shows it (#57): the title picked as a marker's is, and the date. Never
  * a whole `HistoricalEvent`.
  */
@@ -135,7 +163,11 @@ export interface LoadOut {
 }
 
 export type FromWorker =
-  | { type: 'reply'; seq: number; query: EventQuery; focus: Interval; markers: MarkerOut[]; load: LoadOut }
+  /**
+   * `area`, `here` and `meanwhile` are the engine's lists (#149, #154): at most `LIST_ROWS` rows each.
+   * `area` is null only below zoom 3 when the query gave no region.
+   */
+  | { type: 'reply'; seq: number; query: EventQuery; focus: Interval; markers: MarkerOut[]; load: LoadOut; area: AreaOfInterest | null; here: RowOut[]; meanwhile: RowOut[] }
   | { type: 'error'; seq: number; message: string }
   /** The answer to the lookup `seq`, in the order asked. An ID none of its chunks holds is left out. */
   | { type: 'lookup'; seq: number; events: LookupOut[]; more: number; elsewhere?: number }

@@ -1,0 +1,212 @@
+import { memo, useCallback, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
+import type { AreaOfInterest } from '@diorama/engine';
+import type { Domain, Region, Verification } from '@diorama/schema';
+import type { LoadStatus } from '../../data/eventLoad';
+import { listsSnapshot, subscribeLists, type ListsView } from '../../data/lists';
+import type { RowOut } from '../../data/protocol';
+import { revealAt } from '../../data/reveal';
+import type { MessageKey } from '../../i18n/catalogue';
+import { useI18n } from '../../i18n/I18n';
+import { eventWhen } from '../event/format';
+import { useItemStore } from '../event/store';
+import { LoadState, useEventLoad } from '../LoadState';
+import { SourceText } from '../SourceText';
+
+/**
+ * The "What is happening here" and "Meanwhile, around the world" sections of the panel (#154, design 2
+ * "Meanwhile", PRD-MWA-01, 02, 05, TRU-02, 04). Each row is a button: the title with its fallback marker,
+ * then the date at the source's precision, the region, the domain and the verification mark. A row opens
+ * its event as a panel selection and moves the map to it; the zoom and the date stay (INV-1).
+ *
+ * The keys below are spelled out, so `@diorama/schema`'s lists stay out of the initial JS.
+ */
+
+const REGION_KEYS: Record<Region, MessageKey> = {
+  europe: 'region.europe',
+  'west-asia-north-africa': 'region.west-asia-north-africa',
+  'sub-saharan-africa': 'region.sub-saharan-africa',
+  'central-asia': 'region.central-asia',
+  'south-asia': 'region.south-asia',
+  'east-asia': 'region.east-asia',
+  'southeast-asia': 'region.southeast-asia',
+  'northern-america': 'region.northern-america',
+  'latin-america-caribbean': 'region.latin-america-caribbean',
+  oceania: 'region.oceania',
+};
+
+const DOMAIN_KEYS: Record<Domain, MessageKey> = {
+  politics: 'domain.politics',
+  war: 'domain.war',
+  science: 'domain.science',
+  philosophy: 'domain.philosophy',
+  religion: 'domain.religion',
+  art: 'domain.art',
+  economy: 'domain.economy',
+  medicine: 'domain.medicine',
+  technology: 'domain.technology',
+  environment: 'domain.environment',
+  'social-history': 'domain.social-history',
+};
+
+const VERIFICATION_KEYS: Record<Verification, MessageKey> = {
+  unreviewed: 'lists.verification.unreviewed',
+  'cross-checked': 'lists.verification.cross-checked',
+  reviewed: 'lists.verification.reviewed',
+  disputed: 'lists.verification.disputed',
+};
+
+export type ListName = 'here' | 'meanwhile';
+
+/**
+ * What a list shows besides its rows:
+ * - `off`: events are turned off (#62);
+ * - `rows`: its rows, also during a failure or a partial load, which the notice and the mark state;
+ * - `loading`: the index, a required chunk or (below zoom 3) the region grid is loading;
+ * - `empty`: everything loaded and this list has no row, while something else in the window does;
+ * - `none`: nothing more, because the shared notice or note under "Here" already says it.
+ */
+export type ListShows = 'off' | 'rows' | 'loading' | 'empty' | 'none';
+
+export function listShows(name: ListName, status: LoadStatus, view: ListsView, eventsOn: boolean): ListShows {
+  if (!eventsOn) return 'off';
+  if (view[name].length > 0) return 'rows';
+  if (status === 'failed' || status === 'none' || status === 'empty' || status === 'partial') return 'none';
+  if (status === 'loading') return 'loading';
+  if (view.area === null) return view.grid === 'failed' ? 'none' : 'loading';
+  return 'empty';
+}
+
+/** The line naming the area of a list: the centre's region or "On screen" for "Here"; the rest for "Meanwhile". */
+export function areaText(name: ListName, area: AreaOfInterest | null, t: (key: MessageKey) => string): string | null {
+  if (area === null) return null;
+  if (name === 'here') return area.kind === 'region' ? t(REGION_KEYS[area.region]) : t('lists.area.view');
+  return area.kind === 'region' ? t('lists.area.otherRegions') : t('lists.area.offView');
+}
+
+export function useLists(): ListsView {
+  return useSyncExternalStore(subscribeLists, listsSnapshot, listsSnapshot);
+}
+
+/**
+ * The area on the panel handle (lead's condition on D4): the panel starts collapsed, and the handle names
+ * the area its lists cover, so a reader sees there is content without opening it.
+ */
+export const HandleArea = memo(function HandleArea({ eventsOn }: { eventsOn: boolean }) {
+  const { t } = useI18n();
+  const { area } = useLists();
+  const text = eventsOn ? areaText('here', area, t) : null;
+  if (text === null) return null;
+  return <span className="panel-area" data-testid="panel-area">{text}</span>;
+});
+
+function Row({ row, onFocus, onBlur }: { row: RowOut; onFocus(id: string): void; onBlur(id: string, connected: boolean): void }) {
+  const { lang, t } = useI18n();
+  const { link } = useItemStore();
+  const verificationKey = VERIFICATION_KEYS[row.verification];
+  return (
+    <li>
+      <button
+        type="button"
+        className="list-row"
+        data-testid="list-row"
+        data-id={row.id}
+        data-region={row.region}
+        data-domain={row.domain}
+        data-verification={row.verification}
+        onClick={() => {
+          revealAt([row.lon, row.lat], row.id);
+          link(row.id, 'panel');
+        }}
+        onFocus={() => onFocus(row.id)}
+        onBlur={(e) => onBlur(row.id, e.currentTarget.isConnected)}
+      >
+        <span className="list-row-title">
+          {row.title !== null && row.titleLang !== null ? <SourceText text={{ [row.titleLang]: row.title }} /> : t('event.untitled')}
+        </span>
+        <span className="list-row-meta">
+          <span data-testid="list-row-when">{eventWhen(row, lang, t).text}</span>
+          <span data-testid="list-row-region">{REGION_KEYS[row.region] ? t(REGION_KEYS[row.region]) : row.region}</span>
+          <span data-testid="list-row-domain">{DOMAIN_KEYS[row.domain] ? t(DOMAIN_KEYS[row.domain]) : row.domain}</span>
+          <span data-testid="list-row-verification">
+            <span className={`verification-mark verification-${verificationKey ? row.verification : 'unknown'}`} aria-hidden="true" />
+            {verificationKey ? t(verificationKey) : row.verification}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * A list's rows. When the row that has focus leaves the list (the date or the camera moved), focus goes to
+ * the list's heading, never to the page.
+ */
+function Rows({ name, rows, heading }: { name: ListName; rows: readonly RowOut[]; heading: RefObject<HTMLHeadingElement | null> }) {
+  const focused = useRef<string | null>(null);
+  const onFocus = useCallback((id: string) => {
+    focused.current = id;
+  }, []);
+  // A row still on the page lost focus to something else; a removed row keeps its claim for the check below.
+  const onBlur = useCallback((id: string, connected: boolean) => {
+    if (connected && focused.current === id) focused.current = null;
+  }, []);
+  useLayoutEffect(() => {
+    const id = focused.current;
+    if (id === null || rows.some((r) => r.id === id)) return;
+    focused.current = null;
+    const active = document.activeElement;
+    if (!active || active === document.body) heading.current?.focus();
+  });
+  return (
+    <ul className="list-rows" data-testid={`list-${name}`}>
+      {rows.map((row) => <Row key={row.id} row={row} onFocus={onFocus} onBlur={onBlur} />)}
+    </ul>
+  );
+}
+
+function ListBody({ name, shows, rows, heading }: { name: ListName; shows: ListShows; rows: readonly RowOut[]; heading: RefObject<HTMLHeadingElement | null> }) {
+  const { t } = useI18n();
+  if (shows === 'off') return <p className="panel-note" data-testid={`list-${name}-off`}>{t('lists.eventsOff')}</p>;
+  if (shows === 'loading') return <p className="panel-note" data-testid={`list-${name}-loading`}>{t('lists.loading')}</p>;
+  if (shows === 'empty') return <p className="panel-note" data-testid={`list-${name}-empty`}>{t(name === 'here' ? 'lists.here.empty' : 'lists.meanwhile.empty')}</p>;
+  if (shows === 'rows') return <Rows name={name} rows={rows} heading={heading} />;
+  return null;
+}
+
+/**
+ * Both sections. The events' load notice with Retry stays under "Here" (#59), and its one Retry reloads
+ * whatever failed, the region grid included (D7). "Meanwhile" carries a "Partial" mark while data failed or
+ * the cache dropped events (design 2, "Load failure").
+ */
+export function ListSections({ eventsOn }: { eventsOn: boolean }) {
+  const { t } = useI18n();
+  const view = useLists();
+  const status = useEventLoad();
+  const hereHeading = useRef<HTMLHeadingElement>(null);
+  const meanwhileHeading = useRef<HTMLHeadingElement>(null);
+  // After a Retry that closes the events notice, focus goes to the section heading, never to the page (#59).
+  const focusHere = useCallback(() => hereHeading.current?.focus(), []);
+  const hereArea = eventsOn ? areaText('here', view.area, t) : null;
+  const meanwhileArea = eventsOn ? areaText('meanwhile', view.area, t) : null;
+  const partial = eventsOn && (status === 'failed' || status === 'partial');
+  return (
+    <>
+      <section className="panel-section" aria-labelledby="list-here-heading">
+        <h2 ref={hereHeading} id="list-here-heading" tabIndex={-1} data-testid="panel-here">
+          {t('panel.here')}
+        </h2>
+        {hereArea !== null && <p className="list-area" data-testid="list-here-area">{hereArea}</p>}
+        <LoadState focusAfter={focusHere} />
+        <ListBody name="here" shows={listShows('here', status, view, eventsOn)} rows={view.here} heading={hereHeading} />
+      </section>
+      <section className="panel-section" aria-labelledby="list-meanwhile-heading">
+        <h2 ref={meanwhileHeading} id="list-meanwhile-heading" tabIndex={-1} data-testid="panel-meanwhile">
+          {t('panel.meanwhile')}
+          {partial && <span className="list-partial" data-testid="list-meanwhile-partial">{t('lists.partial')}</span>}
+        </h2>
+        {meanwhileArea !== null && <p className="list-area" data-testid="list-meanwhile-area">{meanwhileArea}</p>}
+        <ListBody name="meanwhile" shows={listShows('meanwhile', status, view, eventsOn)} rows={view.meanwhile} heading={meanwhileHeading} />
+      </section>
+    </>
+  );
+}

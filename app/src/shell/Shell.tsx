@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { useI18n } from '../i18n/I18n';
@@ -8,7 +8,9 @@ import { MapArea } from '../map/MapArea';
 import type { ReferenceView } from '../map/reference';
 import { EventSlot } from '../panels/event/EventSlot';
 import { setEventsShown } from '../data/eventLoad';
-import { LoadAnnouncer, LoadMark, LoadState } from '../panels/LoadState';
+import { setListsShown } from '../data/lists';
+import { LoadAnnouncer, LoadMark } from '../panels/LoadState';
+import { HandleArea, ListSections } from '../panels/lists/Lists';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
 import { PolityContext, usePolityState } from '../panels/polity/store';
@@ -66,7 +68,10 @@ export function Shell() {
   // frame that draws the reference (`referenceCredited`).
   const [drawn, setDrawn] = useState<Layers>(layers);
   // Events off (#62): the #59 load notice, the handle mark and Retry say and do nothing about them.
-  useEffect(() => setEventsShown(layers.events), [layers.events]);
+  useEffect(() => {
+    setEventsShown(layers.events);
+    setListsShown(layers.events);
+  }, [layers.events]);
   const politySelected = polity.state.selected;
   const itemSelected = item.state.selected;
   useSelectionUrl(
@@ -84,9 +89,6 @@ export function Shell() {
     },
   );
   const bodyId = useId();
-  // After a Retry that closes the events notice, focus goes to the section heading, never to the page (#59).
-  const hereHeading = useRef<HTMLHeadingElement>(null);
-  const focusHere = useCallback(() => hereHeading.current?.focus(), []);
 
   return (
     <PolityContext value={polity}>
@@ -123,6 +125,7 @@ export function Shell() {
                 {t('panel.handle')}
                 <LoadMark />
               </span>
+              <HandleArea eventsOn={layers.events} />
             </button>
             <SelectionAnnouncer />
             <LoadAnnouncer />
@@ -131,15 +134,7 @@ export function Shell() {
                   @diorama/schema stays out of the initial JS (design 3.9). */}
               <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
-              <section className="panel-section">
-                <h2 ref={hereHeading} tabIndex={-1} data-testid="panel-here">
-                  {t('panel.here')}
-                </h2>
-                <LoadState focusAfter={focusHere} />
-              </section>
-              <section className="panel-section">
-                <h2>{t('panel.meanwhile')}</h2>
-              </section>
+              <ListSections eventsOn={layers.events} />
             </div>
           </aside>
 

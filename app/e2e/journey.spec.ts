@@ -4,12 +4,13 @@ import { shardKey } from '@diorama/schema';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import { FALLBACK_MARKER, labelText } from '../src/map/style';
+import { axePanel, hashKey, listsFilled, onScreen, openPanel, regionCounts, replyLists, shownRows } from './lists-helpers';
 import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, renderedKeys, rowsIn, serveReference, setDate, shot, shownLayer, TILE_FIELDS, type Box } from './map-helpers';
 
 /**
  * PRODUCT.md primary journey with events, places and the modern reference (issues #10 and #64), in the
  * step numbers of design section 4: 1 the world at 1500, 2 Europe, 3 Italy, 4 Milan at city zoom, 5 Santa
- * Maria delle Grazie, 6 from 1450 to 1550 with the map fixed. Step 7, Meanwhile, is M3. Each step runs
+ * Maria delle Grazie, 6 from 1450 to 1550 with the map fixed, 7 Meanwhile (#154). Each step runs
  * in English and Italian on desktop and mobile, with screenshots in test-results/shots/. In Italian, each
  * step also checks that no English catalogue text is on the page (AC-30, issue #15).
  *
@@ -582,6 +583,62 @@ for (const lang of ['en', 'it'] as const) {
       const positions = (await rendered(page, [AGG], 'i')).filter((i) => i !== 'undefined');
       expect((await rendered(page, [AGG], 'rk')).filter((rk) => rk !== 'undefined')).toHaveLength(positions.length);
       expect((await rendered(page, [AGG], 'n')).filter((n) => n !== 'undefined').every((n) => n.startsWith('('))).toBe(true);
+    });
+
+    test(`step 7: Meanwhile at 1500 is balanced, and a pick flies to the event and keeps the date (AC-2, AC-7, PRD-MWA-05) (${lang})`, async ({ page }, info) => {
+      test.skip(info.project.name === 'desktop-gpu', 'the journey is proven on desktop and mobile; desktop-gpu runs the budgets');
+      const errors = pageErrors(page);
+      await page.goto(`/#lang=${lang}`);
+      await mapIdle(page);
+      // Europe below zoom 3: "here" is the centre's macro-region, so most other regions lie beyond the view.
+      await jump(page, [10, 48], 2.5);
+      // The panel starts collapsed; its handle names the area, so the reader sees there is content (D4).
+      await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByTestId('panel-area')).toHaveText(lang === 'en' ? 'Europe' : 'Europa');
+      await shot(page, info, `journey-7-collapsed-${lang}`);
+      await openPanel(page);
+      await listsFilled(page);
+      const here = await shownRows(page, 'here');
+      const meanwhile = await shownRows(page, 'meanwhile');
+      expect(here.length).toBeLessThanOrEqual(10);
+      expect(meanwhile.length).toBeLessThanOrEqual(10);
+      for (const r of here) expect(r.region, r.id).toBe('europe');
+      for (const r of meanwhile) expect(r.region, r.id).not.toBe('europe');
+      // AC-7: no region holds more than 5 of the 10 rows, and several regions share the list.
+      const counts = regionCounts(meanwhile);
+      expect(Math.max(...Object.values(counts))).toBeLessThanOrEqual(5);
+      expect(Object.keys(counts).length).toBeGreaterThan(1);
+      await noEnglish(page, lang);
+      await axePanel(page);
+      await shot(page, info, `journey-7-meanwhile-1500-${lang}`);
+      console.log(`[journey ${info.project.name} ${lang}] step 7: here ${here.length}, meanwhile ${meanwhile.length} over ${JSON.stringify(counts)}`);
+
+      // Pick the first "meanwhile" row whose event is off screen or on the far side of the globe.
+      const { meanwhile: wire } = await replyLists(page);
+      let target: (typeof wire)[number] | undefined;
+      for (const row of wire) if (!(await onScreen(page, row.lon, row.lat))) { target = row; break; }
+      expect(target, 'a "meanwhile" event lies beyond the view').toBeDefined();
+      const before = await camera(page);
+      const t = await hashKey(page, 't');
+      const s = await hashKey(page, 's');
+      const date = await page.getByTestId('timeline-date').textContent();
+      await page.locator(`[data-testid="list-row"][data-id="${target!.id}"]`).click();
+      // The event opens as a panel selection: its title takes focus.
+      await expect(page.getByTestId('event-title')).toBeFocused({ timeout: 30_000 });
+      // The map eases there (PRD-MWA-05): the event is on screen once the camera rests.
+      await expect.poll(async () => onScreen(page, target!.lon, target!.lat), { timeout: 15_000 }).toBe(true);
+      await mapIdle(page);
+      const after = await camera(page);
+      expect(Math.hypot(after.lng - before.lng, after.lat - before.lat)).toBeGreaterThan(1);
+      // AC-2 after the fly: the date and the window stay, and so does the zoom (D1).
+      await page.waitForTimeout(400); // past the 150 ms URL writer
+      expect(await hashKey(page, 't')).toBe(t);
+      expect(await hashKey(page, 's')).toBe(s);
+      await expect(page.getByTestId('timeline-date')).toHaveText(date ?? '');
+      expect(Math.abs(after.zoom - before.zoom)).toBeLessThan(1e-6);
+      await noEnglish(page, lang);
+      await shot(page, info, `journey-7-after-fly-${lang}`);
+      expect(errors).toEqual([]);
     });
   });
 }

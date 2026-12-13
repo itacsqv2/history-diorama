@@ -28,6 +28,9 @@ const reply = (seq: number, t = QUERY.t): Reply => ({
   seq,
   query: { ...QUERY, t },
   focus: { start: t - 5, end: t + 5 },
+  area: null,
+  here: [],
+  meanwhile: [],
   markers: [],
   load: { index: 'loaded', ready: true, failed: false, partial: false, neighboursSkipped: false, chunks: [] },
 });

@@ -11,6 +11,9 @@
  *
  * After a Retry, a reply the worker posted before it handled the Retry still carries the old failures.
  * Its `load.retries` is below the number of Retries sent, so its failures are not counted.
+ *
+ * The region grid (#148, #154) counts too: below zoom 3 the lists need it, so a failed grid there is a
+ * failure like a failed chunk (`reportRegionGap`, from `lists.ts`). The one Retry reloads both (D7).
  */
 import type { LoadOut, Reply } from './protocol';
 
@@ -18,7 +21,7 @@ import type { LoadOut, Reply } from './protocol';
  * - `none`: no engine answers (before the map starts, or after it stops);
  * - `loading`: the index or a required chunk is still loading;
  * - `failed`: the index or a required chunk failed, or the worker did: "Some data could not be loaded", with Retry;
- * - `empty`: every required chunk loaded in full and nothing matches: the empty-data text;
+ * - `empty`: every required chunk loaded in full and nothing matches, neither a marker nor a list row: the empty-data text;
  * - `partial`: every required chunk loaded, but the cache limit dropped events (AC-28);
  * - `shown`: markers are drawn from complete data.
  */
@@ -30,6 +33,7 @@ export interface StickyLoad {
   readonly index: LoadOut['index'];
   readonly ready: boolean;
   readonly partial: boolean;
+  /** What the reply shows: its markers plus its "here" and "meanwhile" rows (#154). */
   readonly markers: number;
   /** The engine worker failed: nothing will answer, and Retry cannot restart it. */
   readonly workerFailed: boolean;
@@ -53,8 +57,8 @@ export function nextLoad(prev: StickyLoad, load: LoadOut, markers: number, retri
 }
 
 /** What the panel says for a sticky state. A failure always wins over the empty text (INV-3). */
-export function statusOf(s: StickyLoad): Exclude<LoadStatus, 'none'> {
-  if (s.workerFailed || s.index === 'failed' || s.failed.size > 0) return 'failed';
+export function statusOf(s: StickyLoad, regionGap = false): Exclude<LoadStatus, 'none'> {
+  if (s.workerFailed || s.index === 'failed' || s.failed.size > 0 || regionGap) return 'failed';
   if (s.index !== 'loaded' || !s.ready) return 'loading';
   if (s.partial) return 'partial';
   return s.markers === 0 ? 'empty' : 'shown';
@@ -72,13 +76,17 @@ let retries = 0;
 let status: LoadStatus = 'none';
 /** False while the reader has turned events off (#62): the panel says nothing about them. */
 let shown = true;
+/** Below zoom 3 the region grid failed, so the lists have no region (#154). */
+let regionGap = false;
+/** What Retry calls to load the region grid again; the map provides it. */
+let regionRetry: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
 function set(next: StickyLoad, nextSource: LoadSource | null): void {
   if (nextSource !== source) retries = 0;
   sticky = next;
   source = nextSource;
-  const now = nextSource && shown ? statusOf(next) : 'none';
+  const now = nextSource && shown ? statusOf(next, regionGap) : 'none';
   if (now === status) return;
   status = now;
   for (const l of [...listeners]) l();
@@ -89,7 +97,8 @@ export function reportReply(from: LoadSource, reply: Reply): void {
   // Events off: a reply still on its way, or a test query, says nothing about markers the map does not draw.
   if (!shown) return;
   const mine = from === source;
-  set(nextLoad(mine ? sticky : NO_LOAD, reply.load, reply.markers.length, mine ? retries : 0), from);
+  const shows = reply.markers.length + reply.here.length + reply.meanwhile.length;
+  set(nextLoad(mine ? sticky : NO_LOAD, reply.load, shows, mine ? retries : 0), from);
 }
 
 /** The client's worker failed: the panel says "could not be loaded" until the map starts a new one. */
@@ -105,6 +114,7 @@ export function withdrawLoad(from: LoadSource): void {
 /** Retry: forgets every failure and asks the client to reload what failed. A failed worker stays failed. */
 export function retryEvents(): void {
   if (!shown) return; // events off: nothing to retry, and no query goes out (#62)
+  if (regionGap) regionRetry?.();
   const s = source;
   if (!s || !s.retry()) return;
   retries += 1;
@@ -121,6 +131,21 @@ export function setEventsShown(on: boolean): void {
   if (on === shown) return;
   shown = on;
   set({ ...NO_LOAD, workerFailed: sticky.workerFailed }, source);
+}
+
+/**
+ * `lists.ts` reports whether the lists lack a region because the grid failed (#154): below zoom 3, after
+ * a reply with no area. The status is then `failed` until the gap closes.
+ */
+export function reportRegionGap(gap: boolean): void {
+  if (gap === regionGap) return;
+  regionGap = gap;
+  set(sticky, source);
+}
+
+/** The map provides how Retry loads the region grid again, and withdraws it (null) when it stops. */
+export function provideRegionRetry(retry: (() => void) | null): void {
+  regionRetry = retry;
 }
 
 export function loadStatus(): LoadStatus {

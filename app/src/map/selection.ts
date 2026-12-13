@@ -8,6 +8,7 @@ import { usePolityStore, type PendingSelection, type PolityDetail, type PolityNa
 import { useItemStore, type ItemState, type ItemVia } from '../panels/event/store';
 import { loadRedirects, type RedirectMap } from '../data/redirects';
 import { providePolityProbe, withdrawPolityProbe, type PolityHere, type PolityProbe } from '../data/polityAt';
+import { provideReveal, withdrawReveal, type Reveal } from '../data/reveal';
 import { EVENT_LAYERS } from './events';
 import { hitAt, ItemRing, ringPoint, type DotHit, type PixelBox, type RingMap, type SquareHit } from './items';
 import { PLACE_LAYERS } from './places';
@@ -436,6 +437,20 @@ export function revealOffset(p: { x: number; y: number }, width: number, height:
   return [0, covered > 0 ? -covered / 2 : 0];
 }
 
+/** The `easeTo` offset that puts a point at the centre of the clear map, as `revealOffset` does. */
+export function clearOffset(covered: number): [number, number] {
+  return [0, covered > 0 ? -covered / 2 : 0];
+}
+
+/**
+ * True when the point `at` comes back from the pixel it projects to (#154): false on the far side of the
+ * globe, whose points project inside the canvas too. `back` is that pixel unprojected. As `polityAt`
+ * checks, to 0.01°.
+ */
+export function facesCamera(at: { lng: number; lat: number }, back: { lng: number; lat: number }): boolean {
+  return Math.abs(back.lat - at.lat) <= 0.01 && Math.abs(((back.lng - at.lng + 540) % 360) - 180) <= 0.01;
+}
+
 /** The centre of the part of the map the panel leaves clear, in canvas pixels. */
 export function clearCentre(width: number, height: number, covered: number): [number, number] {
   return [width / 2, Math.max(0, height - covered) / 2];
@@ -477,6 +492,11 @@ export const REVEAL_HOLD_MS = 1000;
 
 export interface RevealOptions {
   frames?: Frames;
+  /**
+   * False when the point lies on the far side of the globe (#154): it projects inside the canvas, but the
+   * reader cannot see it, so the camera moves. Defaults to true, as on the flat map.
+   */
+  facing?: (at: unknown) => boolean;
   /** False when the reader has moved the focus away from the map: an Enter that waited is then dropped. */
   focused?: () => boolean;
 }
@@ -497,6 +517,7 @@ export interface RevealOptions {
 export function revealCamera<P>(map: RevealMap<P>, measure: RevealMeasure, reducedMotion: () => boolean, options: RevealOptions = {}) {
   const frames = options.frames ?? animationFrames;
   const focused = options.focused ?? (() => true);
+  const facing = options.facing ?? (() => true);
   let frame = 0;
   let timer = 0;
   let count = 0;
@@ -525,7 +546,7 @@ export function revealCamera<P>(map: RevealMap<P>, measure: RevealMeasure, reduc
       frame = frames.request(() => {
         frame = 0;
         const { width, height, covered } = measure();
-        const offset = revealOffset(map.project(at), width, height, covered);
+        const offset = facing(at) ? revealOffset(map.project(at), width, height, covered) : clearOffset(covered);
         if (offset) {
           // The zoom is given: on the globe, easeTo otherwise rescales it with the latitude.
           map.easeTo({ center: at, zoom: map.getZoom(), offset, animate: !reducedMotion() });
@@ -766,8 +787,26 @@ export function usePolitySelection(
           const panel = latest.current.store.panel.current;
           return !active || active === document.body || active === canvas || !!panel?.contains(active);
         },
+        facing: (at) => {
+          const point = at as LngLat;
+          const { x, y } = map.project(point);
+          return facesCamera(point, map.unproject([x, y]));
+        },
       },
     );
+
+    /**
+     * A "here" or "meanwhile" row (#154) opens its event as a panel selection and moves the map to it: the
+     * same reveal as a click on a marker, after the detail has loaded, with the zoom and the date kept. The
+     * event already shown with nothing loading opens nothing new, so its reveal runs at once.
+     */
+    const revealRow: Reveal = ([lon, lat], id) => {
+      // MapLibre's `project` and `easeTo` take any `{ lng, lat }` (LngLatLike), so no LngLat is built.
+      camera.hold({ lng: lon, lat } as LngLat);
+      const { items: it } = latest.current;
+      if (it.state.selected?.id === id && !it.state.pending) camera.committed();
+    };
+    provideReveal(revealRow);
 
     const selectAt = (point: [number, number], via: Via, touch: boolean) => {
       const { items: it } = latest.current;
@@ -976,6 +1015,7 @@ export function usePolitySelection(
       map.off('idle', onIdle);
       canvas.removeEventListener('keydown', onKey);
       withdrawPolityProbe(probe);
+      withdrawReveal(revealRow);
       focusMap.current = null;
       restoreNow.current = null;
       committedNow.current = null;
