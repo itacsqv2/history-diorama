@@ -152,7 +152,7 @@ def summary_lines(report: dict) -> list[str]:
                                   sorted(report["domains"].items(), key=lambda kv: (-kv[1]["events"], kv[0]))),
         "  largest domain rules: " + ", ".join(f"{r['label']} ({r['class']}, {r['domain']}) {r['events']}"
                                                for r in report["eventsByRule"][:TOP_RULES]),
-        f"  Italian titles: {report['italianTitles']['withIt']} of {report['italianTitles']['events']} "
+        f"  Italian titles (staged): {report['italianTitles']['withIt']} of {report['italianTitles']['events']} "
         f"({report['italianTitles']['share']:.1%})",
         "  regions: " + ", ".join(f"{r} {v['events']} ({v['share']:.1%})" for r, v in report["regions"].items()),
         "  signals present: " + ", ".join(f"{s} {n}" for s, n in report["relevance"]["signalsPresent"].items()),
