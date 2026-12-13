@@ -17,12 +17,14 @@ below zoom 3, as the app does. The views:
 Thresholds:
 
 - **fail**: a probe's "meanwhile" list holds more than `LIST_REGION_CAP` rows of one region. That would
-  be an engine bug. The step itself also fails when Node is missing or fails, when its output is not
-  what was asked for, or when the engine's cap is not the one here.
+  be an engine bug. The step itself also fails when Node is missing, not 24 or 25, or fails, when its
+  output is not what was asked for, or when the engine's region cap is not the one here.
 - **warn**: a strong region is skipped. A region is strong in a probe when its best candidate scores
   strictly above the median of the best scores of the regions that have candidates; it is skipped from
-  the markers (world probes, and only when one of its top candidates lies inside the view) or from both
-  lists together. Also: an empty "meanwhile" in a region-mode
+  the markers or from both lists together. For the markers (world probes) only the regions with one of
+  their top 10 candidates inside the view count, and strength compares their best in-view scores; for
+  the lists, strength compares the world-wide best scores. Only the top 10 per region are seen. A
+  drift in an engine limit other than the region cap is also a warning. Also: an empty "meanwhile" in a region-mode
   view while other regions have candidates, a list over `LIST_ROWS` rows, more than `MAX_MARKERS` markers.
 
 Every message carries view names, region slugs, counts and scores, never a record ID (#118).
@@ -48,6 +50,7 @@ REGION_AREA_BELOW_ZOOM = 3
 BALANCE_BELOW_ZOOM = 3
 REGION_SHARE_PERCENT = 40
 DOMAIN_SHARE_PERCENT = 30
+# Only LIST_REGION_CAP decides a failure (D6), so only its drift fails the step; any other drift is a warning.
 ENGINE_LIMITS = {"listRegionCap": LIST_REGION_CAP, "listRows": LIST_ROWS, "maxMarkers": MAX_MARKERS,
                  "regionAreaBelowZoom": REGION_AREA_BELOW_ZOOM, "balanceBelowZoom": BALANCE_BELOW_ZOOM,
                  "regionSharePercent": REGION_SHARE_PERCENT, "domainSharePercent": DOMAIN_SHARE_PERCENT}
@@ -84,13 +87,15 @@ class ProbeError(Exception):
     pass
 
 
-# Text shaped like a record ID: any `prefix:value` token, as `ID_PATTERN` in `packages/schema` allows, and a bare
-# QID. Node replaces it in its error line already; this is the second guard (#118).
-ID_TEXT = re.compile(r"\b[a-z][a-z0-9-]*:[^\s,;]+|\bQ[1-9]\d*")
+# Text shaped like a record ID: any `prefix:value` token, with the value characters `ID_PATTERN` in `packages/schema`
+# allows (and `#` for a `#P` suffix), and a bare
+# QID. The first group keeps what only looks like one: `http(s):` and `file:` URLs and file positions such as
+# `engine.ts:12:5`. Node replaces IDs in its error line already; this is the second guard (#118).
+ID_TEXT = re.compile(r"(https?:\/\/[^\s,;]+|file:[^\s,;]+|\.\w+:\d+(?::\d+)?)|\b[a-z][a-z0-9-]*:[A-Za-z0-9._~#%-]+|\bQ[1-9]\d*")
 
 
 def redact(text: str) -> str:
-    return ID_TEXT.sub("<id>", text)
+    return ID_TEXT.sub(lambda m: m.group(1) or "<id>", text)
 
 
 def mercator_bbox(centre: tuple[float, float], zoom: float, size: tuple[int, int] = VIEWPORT) -> list[float]:
@@ -143,12 +148,16 @@ def node_command() -> list[str]:
     return [node, "--import", HOOKS, SCRIPT]
 
 
+ERROR_LINE = re.compile(r"^\s*\w*Error\b")  # `SyntaxError: ...`, `Error [ERR_...]: ...`
+
+
 def error_line(stderr: str) -> str:
     """The cause in Node's stderr: the last `probe-views:` line, else the first line naming an error. Node may
     end its output with a line such as `Node.js v25.8.1`, which says nothing about the cause."""
     lines = [line.strip() for line in (stderr or "").splitlines() if line.strip()]
     ours = [line for line in lines if line.startswith("probe-views:")]
-    cause = ours[-1] if ours else next((line for line in lines if "Error" in line), lines[-1] if lines else "no message")
+    cause = ours[-1] if ours else next((line for line in lines if ERROR_LINE.match(line)),
+                                         lines[-1] if lines else "no message")
     return redact(cause)
 
 
@@ -204,7 +213,9 @@ def view_problem(v: dict) -> str | None:
     candidates = v.get("candidates")
     if not (isinstance(candidates, dict) and all(
             isinstance(r, str) and isinstance(c, dict) and is_count(c.get("count")) and is_score(c.get("best"))
-            and is_count(c.get("inView")) for r, c in candidates.items())):
+            and is_count(c.get("inView")) and (c.get("bestInView") is None if c.get("inView") == 0
+                                               else is_score(c.get("bestInView")))
+            for r, c in candidates.items())):
         return "candidates"
     return None
 
@@ -213,9 +224,9 @@ def check_shape(measured, probe_views: list[dict]) -> None:
     """Raises `ProbeError` unless `measured` answers `probe_views` with the fields `evaluate` reads."""
     if not isinstance(measured, dict) or not isinstance(measured.get("views"), list):
         raise ProbeError("probe step: the output is not a probe report")
-    for key, ours in ENGINE_LIMITS.items():
-        if measured.get(key) != ours:
-            raise ProbeError(f"probe step: the engine's {key} is {measured.get(key)!r}, this report checks {ours}")
+    if measured.get("listRegionCap") != LIST_REGION_CAP:
+        raise ProbeError(f"probe step: the engine's listRegionCap is {redact(repr(measured.get('listRegionCap')))}, "
+                         f"this report checks {LIST_REGION_CAP}")
     if not is_count(measured.get("events")):
         raise ProbeError("probe step: the output has no event count")
     got = [v.get("name") if isinstance(v, dict) else None for v in measured["views"]]
@@ -239,9 +250,17 @@ def strong_regions(candidates: dict[str, dict]) -> tuple[list[str], float | None
     return sorted(r for r, c in candidates.items() if c["best"] > median), median
 
 
+def engine_warnings(measured: dict) -> list[str]:
+    """The engine limits other than the region cap that differ from this report's: warnings, not failures (D6)."""
+    return [f"engine {key} is {redact(repr(measured.get(key)))}, this report assumes {ours}"
+            for key, ours in ENGINE_LIMITS.items() if key != "listRegionCap" and measured.get(key) != ours]
+
+
 def evaluate(probe_views: list[dict], measured: dict) -> dict:
     """The `probes` section: per view its counts, warnings and failures, and the totals."""
-    probes, warnings_by_surface, skipped_by_region = [], {"markers": 0, "lists": 0, "limits": 0}, {}
+    probes, skipped_by_region = [], {}
+    drift = engine_warnings(measured)
+    warnings_by_surface = {"markers": 0, "lists": 0, "limits": 0, "engine": len(drift)}
     world, world_caps_met = 0, 0
     for view, m in zip(probe_views, measured["views"]):
         name, world_view = view["name"], view["name"].startswith("world-")
@@ -250,15 +269,22 @@ def evaluate(probe_views: list[dict], measured: dict) -> dict:
         for region, rows in sorted(meanwhile["byRegion"].items()):
             if rows > LIST_REGION_CAP:
                 failures.append(f"probe {name}: meanwhile holds {rows} rows of {region}, cap {LIST_REGION_CAP}")
+        # Markers: only a region with a candidate inside the view can have a marker in it (the globe hides the
+        # far side), so strength compares the best in-view scores of the regions that have one.
+        if world_view:
+            seen = {r: {"best": c["bestInView"]} for r, c in m["candidates"].items() if c["inView"] > 0}
+            strong_seen, median_seen = strong_regions(seen)
+            for region in strong_seen:
+                if region not in markers["byRegion"]:
+                    warnings.append(f"probe {name}: no marker of {region} (best in view {seen[region]['best']:.4f}, "
+                                    f"median {median_seen:.4f})")
+                    warnings_by_surface["markers"] += 1
+                    skipped_by_region[region] = skipped_by_region.get(region, 0) + 1
+        # Lists: they take candidates anywhere on Earth, so strength compares the world-wide best scores.
         strong, median = strong_regions(m["candidates"])
         listed = set(here["byRegion"]) | set(meanwhile["byRegion"])
         for region in strong:
             best = m["candidates"][region]["best"]
-            # Only a region with a candidate inside the view can have a marker in it (the globe hides the far side).
-            if world_view and m["candidates"][region]["inView"] > 0 and region not in markers["byRegion"]:
-                warnings.append(f"probe {name}: no marker of {region} (best {best:.4f}, median {median:.4f})")
-                warnings_by_surface["markers"] += 1
-                skipped_by_region[region] = skipped_by_region.get(region, 0) + 1
             if region not in listed:
                 warnings.append(f"probe {name}: no row of {region} (best {best:.4f}, median {median:.4f})")
                 warnings_by_surface["lists"] += 1
@@ -289,7 +315,8 @@ def evaluate(probe_views: list[dict], measured: dict) -> dict:
             "italian": m["italian"],
             # A region-mode list stops at LIST_ROWS, so a full one means "at least that many".
             "candidates": {r: {"count": f"{LIST_ROWS}+" if c["count"] >= LIST_ROWS else c["count"],
-                               "best": round(c["best"], 4), "inView": c["inView"]}
+                               "best": round(c["best"], 4), "inView": c["inView"],
+                               "bestInView": None if c["bestInView"] is None else round(c["bestInView"], 4)}
                            for r, c in sorted(m["candidates"].items())},
             "warnings": warnings, "failures": failures,
         })
@@ -297,7 +324,8 @@ def evaluate(probe_views: list[dict], measured: dict) -> dict:
         "views": len(probes),
         "events": measured.get("events", 0),
         "failed": sum(len(p["failures"]) for p in probes),
-        "warnings": sum(len(p["warnings"]) for p in probes),
+        "warnings": len(drift) + sum(len(p["warnings"]) for p in probes),
+        "engineWarnings": drift,
         "warningsBySurface": warnings_by_surface,
         "skippedByRegion": dict(sorted(skipped_by_region.items())),
         "worldBalanceCapsMet": {"met": world_caps_met, "of": world},
@@ -329,6 +357,7 @@ def report_lines(section: dict) -> list[str]:
     skipped = ", ".join(f"{r} {n}" for r, n in sorted(section["skippedByRegion"].items(), key=lambda kv: (-kv[1], kv[0])))
     caps = section["worldBalanceCapsMet"]
     return [f"probes: {section['views']} views over {section['events']:,} events, {section['failed']} failed, "
-            f"{section['warnings']} warnings (markers {s['markers']}, lists {s['lists']}, limits {s['limits']}); "
+            f"{section['warnings']} warnings (markers {s['markers']}, lists {s['lists']}, limits {s['limits']}, "
+            f"engine {s['engine']}); "
             f"world views meeting the 40%/30% marker caps: {caps['met']} of {caps['of']}",
             f"  strong regions skipped: {skipped or 'none'}"]

@@ -601,14 +601,17 @@ Because sparse Wikidata coverage of non-Western items lowers their raw signals, 
     - 7 journey views, flat: Europe at zoom 3.2, Italy at 5.6 and Milan at 13, all at 1500; Italy at 1450, 1525 and 1550; and step 7's zoom 2.5 view.
   - **Region.** Below zoom 3 the Node step reads the centre's region from the build's `regions.json` with `regionAt`, as the app does.
   - **How it runs.** `scripts/probe-views.ts` loads every chunk into one engine, runs each view, and measures only. `scripts/ts-hooks.mjs` lets plain Node resolve the packages' imports that have no extension.
-  - **Candidates.** For each date, a region-mode query per region gives that region's top 10 candidates. They give the candidate count (written "10+" when the list is full), the best score and how many lie inside the view, without repeating the engine's filters.
+  - **Candidates.** For each date, a region-mode query per region gives that region's top 10 candidates. They give the candidate count (written "10+" when the list is full), the best score, how many lie inside the view and the best score among those, without repeating the engine's filters. Only the top 10 of each region are seen, so a region whose in-view candidates all rank below its world-wide top 10 counts as having none in view.
   - **Thresholds.** `probes.py` applies them:
-    - Fail: more than 5 "meanwhile" rows of one region. The step also fails when Node is missing or fails, when its output does not answer the views asked, or when the engine's limits (rows, caps, zooms and shares) differ from the report's.
-    - Warn: a strong region is skipped. A region is strong when its best candidate scores strictly above the median of the regions' best scores in that view. It is skipped when it has no marker or no row in either list. The marker check runs on world views only, and only for a region that has one of its top 10 candidates inside the view (the bbox, and the cap on the globe). Without that rule, a region on the far side of the globe would warn on every globe view.
+    - Fail: more than 5 "meanwhile" rows of one region. The step also fails when Node is missing, is not 24 or 25, or fails, when its output does not answer the views asked, or when the engine's region cap (`LIST_REGION_CAP`) differs from the report's.
+    - Warn: a strong region is skipped.
+      - Lists: a region is strong when its world-wide best candidate scores strictly above the median of the regions' best scores. It is skipped when it has no row in either list.
+      - Markers, on world views only: only the regions with one of their top 10 candidates inside the view (the bbox, and the cap on the globe) count. A region is strong when its best in-view score is strictly above the median of those regions' best in-view scores. It is skipped when it has no marker. Without this rule, a region on the far side of the globe would warn on every globe view.
+    - Warn: any other engine limit (list rows, marker limit, zoom thresholds, the 40% and 30% shares) differs from the report's. Only the region cap decides a failure, so only its drift fails the step.
     - Warn: an empty "meanwhile" in a region-mode view while other regions have candidates, a list over 10 rows, or more than 14 markers.
     - Information only: the AC-27 marker caps below zoom 3, and the share of shown events with an Italian title.
-  - **Output.** The result is the `probes` section of `data/stage/publish-report.json`, which is never published. It holds counts, region slugs, domains and scores, never a record ID. Both Node and Python replace any `prefix:value` token and any bare QID in an error line. A failing build writes the report first, then fails and keeps the previous output.
-  - **Size.** On the fixtures the step reads 3,052 events and takes about 1 s.
+  - **Output.** The result is the `probes` section of `data/stage/publish-report.json`, which is never published. It holds counts, region slugs, domains and scores, never a record ID. Both Node and Python replace any `prefix:value` token and any bare QID in an error line. They keep `http(s):` and `file:` URLs and file positions such as `engine.ts:12:5`. Python takes the cause from the last `probe-views:` line of Node's stderr, else from the first line that starts with an error name. A failing build writes the report first, then fails and keeps the previous output.
+  - **Size.** On the fixtures the step reads 3,052 events and takes about 1 s (pending: to be re-measured on this branch's fixture build).
 
 ### 3.8 App structure
 

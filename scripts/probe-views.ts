@@ -48,9 +48,10 @@ export interface ViewMeasure {
   italian: { shown: number; withItalian: number };
   /**
    * Per region with candidates: how many (at most `LIST_ROWS`) and the best score, from a region-mode query
-   * (world-wide), and how many of those lie inside this view (the bbox, and the cap on the globe).
+   * (world-wide), how many of those top candidates lie inside this view (the bbox, and the cap on the globe),
+   * and the best score among those, or null. Only the top `LIST_ROWS` of each region are seen.
    */
-  candidates: Record<string, { count: number; best: number; inView: number }>;
+  candidates: Record<string, { count: number; best: number; inView: number; bestInView: number | null }>;
 }
 
 export interface ProbeOutput {
@@ -113,10 +114,13 @@ export function measure(engine: SpatiotemporalEngine, grid: RegionLookup, views:
     }
     const found: ViewMeasure['candidates'] = {};
     for (const [region, here] of rows) {
+      // Rank order: the first row in view is the best in view.
+      const seen = here.filter((r) => inView(r.lon, r.lat, v.bbox, v.cap));
       found[region] = {
         count: here.length,
         best: here[0].event.relevance.score,
-        inView: here.filter((r) => inView(r.lon, r.lat, v.bbox, v.cap)).length,
+        inView: seen.length,
+        bestInView: seen.length > 0 ? seen[0].event.relevance.score : null,
       };
     }
     return found;
@@ -167,12 +171,14 @@ export function run(input: { dataDir: string; views: ProbeView[] }): ProbeOutput
 
 /**
  * Text that looks like a record ID, replaced in the one error line (#118: errors carry counts, never IDs): any
- * `prefix:value` token, as `ID_PATTERN` in `packages/schema` allows, and a bare QID.
+ * `prefix:value` token with the value characters `ID_PATTERN` in `packages/schema` allows (and `#` for a `#P`
+ * suffix), and a bare QID. The first group keeps
+ * what only looks like one: `http(s):` and `file:` URLs and file positions such as `engine.ts:12:5`.
  */
-const ID_TEXT = /\b[a-z][a-z0-9-]*:[^\s,;]+|\bQ[1-9]\d*/g;
+const ID_TEXT = /(https?:\/\/[^\s,;]+|file:[^\s,;]+|\.\w+:\d+(?::\d+)?)|\b[a-z][a-z0-9-]*:[A-Za-z0-9._~#%-]+|\bQ[1-9]\d*/g;
 
 export function redact(message: string): string {
-  return message.replace(ID_TEXT, '<id>');
+  return message.replace(ID_TEXT, (_match: string, keep: string | undefined) => keep ?? '<id>');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

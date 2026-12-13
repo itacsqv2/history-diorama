@@ -37,9 +37,9 @@ def measured_view(view: dict, **overrides) -> dict:
         "here": counts(europe=10),
         "meanwhile": counts(**{"east-asia": 5, "south-asia": 5}),
         "italian": {"shown": 23, "withItalian": 20},
-        "candidates": {"europe": {"count": 10, "best": 0.9, "inView": 10},
-                       "east-asia": {"count": 10, "best": 0.8, "inView": 10},
-                       "south-asia": {"count": 7, "best": 0.7, "inView": 7}},
+        "candidates": {"europe": {"count": 10, "best": 0.9, "inView": 10, "bestInView": 0.9},
+                       "east-asia": {"count": 10, "best": 0.8, "inView": 10, "bestInView": 0.8},
+                       "south-asia": {"count": 7, "best": 0.7, "inView": 7, "bestInView": 0.7}},
     }
     m.update(overrides)
     return m
@@ -120,8 +120,9 @@ def test_a_clean_measurement_passes_with_no_warning():
     probes.check(section)
     first = only(section, "world-1000-flat")
     assert first["projection"] == "flat" and only(section, "world-1000-globe")["projection"] == "globe"
-    assert first["candidates"]["europe"] == {"count": "10+", "best": 0.9, "inView": 10}
-    assert first["candidates"]["south-asia"] == {"count": 7, "best": 0.7, "inView": 7}
+    assert first["candidates"]["europe"] == {"count": "10+", "best": 0.9, "inView": 10, "bestInView": 0.9}
+    assert first["candidates"]["south-asia"] == {"count": 7, "best": 0.7, "inView": 7, "bestInView": 0.7}
+    assert section["engineWarnings"] == []
     assert first["markers"]["balanceCapsMet"] is True
     assert only(section, "journey-3-italy")["markers"]["balanceCapsMet"] is None  # zoom 5.6: not a world view
     assert section["worldBalanceCapsMet"] == {"met": 82, "of": 82}
@@ -153,7 +154,7 @@ def test_a_strong_region_without_a_marker_warns_and_passes():
     markers = {"count": 2, "byRegion": {"south-asia": 2}, "byDomain": {"politics": 1, "art": 1}}
     section = probes.evaluate(probes.views(), measurement(**{"world-1500-globe": {"markers": markers}}))
     view = only(section, "world-1500-globe")
-    assert view["warnings"] == ["probe world-1500-globe: no marker of europe (best 0.9000, median 0.8000)"]
+    assert view["warnings"] == ["probe world-1500-globe: no marker of europe (best in view 0.9000, median 0.8000)"]
     assert (section["failed"], section["warningsBySurface"]["markers"], section["skippedByRegion"]) == (0, 1, {"europe": 1})
     probes.check(section)
     assert_no_id(json.dumps(section))
@@ -161,14 +162,46 @@ def test_a_strong_region_without_a_marker_warns_and_passes():
 
 def test_a_strong_region_with_no_candidate_in_view_does_not_warn_for_markers():
     # On the globe the far side holds no marker: a region whose candidates all lie there is not skipped.
-    markers = {"count": 2, "byRegion": {"south-asia": 2}, "byDomain": {"politics": 1, "art": 1}}
-    candidates = {"europe": {"count": 10, "best": 0.9, "inView": 0}, "east-asia": {"count": 10, "best": 0.8, "inView": 10},
-                  "south-asia": {"count": 7, "best": 0.7, "inView": 7}}
+    markers = {"count": 2, "byRegion": {"east-asia": 1, "south-asia": 1}, "byDomain": {"politics": 1, "art": 1}}
+    candidates = {"europe": {"count": 10, "best": 0.9, "inView": 0, "bestInView": None},
+                  "east-asia": {"count": 10, "best": 0.8, "inView": 10, "bestInView": 0.8},
+                  "south-asia": {"count": 7, "best": 0.7, "inView": 7, "bestInView": 0.7}}
     section = probes.evaluate(probes.views(), measurement(**{"world-1500-globe": {"markers": markers, "candidates": candidates}}))
     assert section["warnings"] == 0
-    candidates["europe"]["inView"] = 1
+    candidates["europe"].update(inView=1, bestInView=0.9)
     section = probes.evaluate(probes.views(), measurement(**{"world-1500-globe": {"markers": markers, "candidates": candidates}}))
-    assert section["warningsBySurface"]["markers"] == 1
+    assert only(section, "world-1500-globe")["warnings"] == [
+        "probe world-1500-globe: no marker of europe (best in view 0.9000, median 0.8000)"]
+
+
+def test_marker_strength_compares_the_best_in_view_scores_of_the_regions_in_view():
+    # Europe's best is world-wide the highest, but its best in view (0.6) is below the in-view median (0.7):
+    # not strong for the markers. East Asia (0.8 in view) is strong and has a marker.
+    markers = {"count": 2, "byRegion": {"east-asia": 1, "south-asia": 1}, "byDomain": {"politics": 1, "art": 1}}
+    candidates = {"europe": {"count": 10, "best": 0.9, "inView": 1, "bestInView": 0.6},
+                  "east-asia": {"count": 10, "best": 0.8, "inView": 10, "bestInView": 0.8},
+                  "south-asia": {"count": 7, "best": 0.7, "inView": 7, "bestInView": 0.7},
+                  "oceania": {"count": 3, "best": 0.95, "inView": 0, "bestInView": None}}
+    lists = {"meanwhile": counts(**{"east-asia": 5, "south-asia": 4, "oceania": 1})}
+    section = probes.evaluate(probes.views(), measurement(**{"world-1500-globe": {"markers": markers, "candidates": candidates, **lists}}))
+    assert only(section, "world-1500-globe")["warnings"] == []
+    assert only(section, "world-1500-globe")["candidates"]["oceania"]["bestInView"] is None
+    markers["byRegion"] = {"south-asia": 2}
+    section = probes.evaluate(probes.views(), measurement(**{"world-1500-globe": {"markers": markers, "candidates": candidates, **lists}}))
+    assert only(section, "world-1500-globe")["warnings"] == [
+        "probe world-1500-globe: no marker of east-asia (best in view 0.8000, median 0.7000)"]
+
+
+@pytest.mark.parametrize("key", [k for k in probes.ENGINE_LIMITS if k != "listRegionCap"])
+def test_a_drift_in_any_other_engine_limit_is_a_warning_not_a_failure(monkeypatch, tmp_path, key):
+    drifted = {**measurement(), key: 99}
+    fake_node(monkeypatch, stdout=json.dumps(drifted))
+    measured = probes.measure(tmp_path, probes.views())
+    section = probes.evaluate(probes.views(), measured)
+    assert section["engineWarnings"] == [f"engine {key} is 99, this report assumes {probes.ENGINE_LIMITS[key]}"]
+    assert (section["failed"], section["warnings"], section["warningsBySurface"]["engine"]) == (0, 1, 1)
+    probes.check(section)
+    assert "engine 1)" in probes.report_lines(section)[0]
 
 
 def test_a_marker_skip_outside_world_views_is_not_checked():
@@ -186,7 +219,8 @@ def test_a_strong_region_in_neither_list_warns():
 
 
 def test_a_best_score_equal_to_the_median_is_not_strong():
-    candidates = {"europe": {"count": 1, "best": 0.5, "inView": 1}, "east-asia": {"count": 1, "best": 0.5, "inView": 1}}
+    candidates = {"europe": {"count": 1, "best": 0.5, "inView": 1, "bestInView": 0.5},
+                  "east-asia": {"count": 1, "best": 0.5, "inView": 1, "bestInView": 0.5}}
     assert probes.strong_regions(candidates) == ([], 0.5)
     markers = {"count": 0, "byRegion": {}, "byDomain": {}}
     section = probes.evaluate(probes.views(), measurement(**{"world-1000-flat": {
@@ -196,7 +230,7 @@ def test_a_best_score_equal_to_the_median_is_not_strong():
 
 
 def test_one_region_with_candidates_never_warns():
-    one = {"candidates": {"oceania": {"count": 2, "best": 0.3, "inView": 2}}, "markers": {"count": 0, "byRegion": {}, "byDomain": {}},
+    one = {"candidates": {"oceania": {"count": 2, "best": 0.3, "inView": 2, "bestInView": 0.3}}, "markers": {"count": 0, "byRegion": {}, "byDomain": {}},
            "here": counts(), "meanwhile": counts(), "region": "oceania"}
     section = probes.evaluate(probes.views(), measurement(**{"world-1000-flat": one}))
     assert section["warnings"] == 0
@@ -216,7 +250,7 @@ def test_the_summary_lines_carry_counts():
     markers = {"count": 2, "byRegion": {"south-asia": 2}, "byDomain": {"politics": 1, "art": 1}}
     section = probes.evaluate(probes.views(), measurement(**{"world-1500-flat": {"markers": markers}}))
     lines = probes.report_lines(section)
-    assert lines[0].startswith("probes: 89 views over 3,052 events, 0 failed, 1 warnings (markers 1, lists 0, limits 0)")
+    assert lines[0].startswith("probes: 89 views over 3,052 events, 0 failed, 1 warnings (markers 1, lists 0, limits 0, engine 0)")
     assert lines[1] == "  strong regions skipped: europe 1"
 
 
@@ -224,10 +258,13 @@ def test_the_summary_lines_carry_counts():
 
 
 def fake_node(monkeypatch, returncode=0, stdout="", stderr="", version="v25.8.1"):
+    """Fakes Node. `version` is the `node --version` output, or a callable that answers that call itself."""
     monkeypatch.setenv(probes.NODE_ENV, "node-under-test")
 
     def run(command, **kwargs):
         if command == ["node-under-test", "--version"]:
+            if callable(version):
+                return version(command, **kwargs)
             return subprocess.CompletedProcess(command, 0, f"{version}\n", "")
         assert command[0] == "node-under-test" and command[1:] == ["--import", probes.HOOKS, probes.SCRIPT]
         assert json.loads(kwargs["input"])["views"] == probes.views()
@@ -255,11 +292,16 @@ def bad_view(**fields) -> str:
             "    at x (file.js:1:1)\nNode.js v22.0.0\n",
      r"Node exited 1: Error \[ERR_MODULE_NOT_FOUND\]: no module <id>$"),
     (1, "", "", "Node exited 1: no message"),
+    # A source excerpt mentions Error but is not the error line: the first line that starts with an error name is.
+    (1, "", "file:///C:/repo/scripts/probe-views.ts:120\n  throw new Error(`bad ${x}`);\n  ^\n\n"
+            "SyntaxError: Unexpected token in noaa-eq:12\n    at run (file:///C:/repo/scripts/probe-views.ts:120:5)\n"
+            "Node.js v25.8.1\n",
+     r"Node exited 1: SyntaxError: Unexpected token in <id>$"),
     (0, "not json", "", "not JSON"),
     (0, json.dumps({"views": "no"}), "", "not a probe report"),
     (0, json.dumps({**measurement(), "views": measurement()["views"][:-1]}), "", "88 results for 89 views"),
     (0, json.dumps({**measurement(), "listRegionCap": 6}), "", "listRegionCap is 6"),
-    (0, json.dumps({**measurement(), "regionSharePercent": 50}), "", "regionSharePercent is 50"),
+    (0, json.dumps({**measurement(), "listRegionCap": "wd:Q1"}), "", "listRegionCap is '<id>',"),
     (0, json.dumps({**measurement(), "views": [{**v, "candidates": None} for v in measurement()["views"]]}), "",
      "has no valid candidates"),
     (0, bad_view(region=3), "", "world-1025-globe has no valid region"),
@@ -268,6 +310,10 @@ def bad_view(**fields) -> str:
     (0, bad_view(markers={"count": 1, "byRegion": [], "byDomain": {}}), "", "has no valid markers"),
     (0, bad_view(candidates={"europe": {"count": 1, "best": "high", "inView": 1}}), "", "has no valid candidates"),
     (0, bad_view(candidates={"europe": {"count": 1, "best": 0.5}}), "", "has no valid candidates"),
+    (0, bad_view(candidates={"europe": {"count": 1, "best": 0.5, "inView": 0, "bestInView": 0.5}}), "",
+     "has no valid candidates"),
+    (0, bad_view(candidates={"europe": {"count": 1, "best": 0.5, "inView": 1, "bestInView": None}}), "",
+     "has no valid candidates"),
 ])
 def test_a_step_that_cannot_run_or_answers_wrongly_raises(monkeypatch, tmp_path, returncode, stdout, stderr, match):
     fake_node(monkeypatch, returncode, stdout, stderr)
@@ -282,6 +328,28 @@ def test_a_node_outside_the_engines_range_raises(monkeypatch, tmp_path, version)
     with pytest.raises(probes.ProbeError, match=r"Node 24 or 25 required \(engines >=24 <26\), found") as e:
         probes.measure(tmp_path, probes.views())
     assert_no_id(str(e.value))
+
+
+def test_node_version_timing_out_raises(monkeypatch, tmp_path):
+    def hang(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+    fake_node(monkeypatch, version=hang)
+    with pytest.raises(probes.ProbeError, match=r"`node --version` did not answer in 60 s"):
+        probes.measure(tmp_path, probes.views())
+
+
+def test_node_version_failing_to_start_raises(monkeypatch, tmp_path):
+    def denied(command, **kwargs):
+        raise OSError("[WinError 5] Access is denied")
+    fake_node(monkeypatch, version=denied)
+    with pytest.raises(probes.ProbeError, match="Node not found at the configured path"):
+        probes.measure(tmp_path, probes.views())
+
+
+def test_node_version_exiting_non_zero_raises(monkeypatch, tmp_path):
+    fake_node(monkeypatch, version=lambda command, **kwargs: subprocess.CompletedProcess(command, 3, "v25.8.1\n", "bad"))
+    with pytest.raises(probes.ProbeError, match=r"Node 24 or 25 required \(engines >=24 <26\), found v25\.8\.1"):
+        probes.measure(tmp_path, probes.views())
 
 
 @pytest.mark.parametrize("version", ["v24.0.0", "v25.8.1"])
@@ -319,10 +387,14 @@ def test_the_real_node_step_on_a_folder_without_events_fails_with_its_cause(tmp_
     ("geo:0123456789abcdef at geo:fedcba9876543210,", "<id> at <id>,"),
     ("probe-views: Error: ENOENT, open C:\\data\\events\\index.json", "probe-views: Error: ENOENT, open C:\\data\\events\\index.json"),
     ("probe step: Node exited 1: no message", "probe step: Node exited 1: no message"),
+    # URLs and file positions only look like IDs, and stay; an ID beside them goes.
+    ("at run (file:///C:/repo/scripts/probe-views.ts:120:5) wd:Q1",
+     "at run (file:///C:/repo/scripts/probe-views.ts:120:5) <id>"),
+    ("see https://example.org/a:b and http://localhost:4173/x, test:9", "see https://example.org/a:b and http://localhost:4173/x, <id>"),
+    ("engine.ts:12:5 and chunks.ts:40 and Q42", "engine.ts:12:5 and chunks.ts:40 and <id>"),
 ])
 def test_redaction_replaces_every_id_shaped_token(text, redacted):
     assert probes.redact(text) == redacted
-    assert_no_id(probes.redact(text))
 
 
 def test_the_node_redaction_is_the_same_pattern():

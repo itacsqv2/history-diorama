@@ -29,8 +29,8 @@ describe('probe-views measure (#153)', () => {
     // Half-list cap: the best 5 of the 10 Europe events and the one Africa event.
     expect(m.meanwhile).toEqual({ rows: 6, byRegion: { europe: 5, 'sub-saharan-africa': 1 }, domains: 2 });
     expect(m.candidates).toEqual({
-      europe: { count: 10, best: 0.9, inView: 10 }, 'east-asia': { count: 1, best: 0.5, inView: 1 },
-      'sub-saharan-africa': { count: 1, best: 0.1, inView: 1 },
+      europe: { count: 10, best: 0.9, inView: 10, bestInView: 0.9 }, 'east-asia': { count: 1, best: 0.5, inView: 1, bestInView: 0.5 },
+      'sub-saharan-africa': { count: 1, best: 0.1, inView: 1, bestInView: 0.1 },
     });
     expect(m.markers.count).toBeGreaterThan(0);
     expect(Object.values(m.markers.byRegion).reduce((a, b) => a + b, 0)).toBe(m.markers.count);
@@ -49,17 +49,20 @@ describe('probe-views measure (#153)', () => {
   it('reads the centre region from the grid, and the candidates follow the date', () => {
     const [a, b] = measure(engine(), gridOf('europe'), [world, { ...world, name: 'world-1900-flat', t: 1900 }]);
     expect(a.region).toBe('europe');
-    expect(b.candidates).toEqual({ europe: { count: 1, best: 1, inView: 1 } });
+    expect(b.candidates).toEqual({ europe: { count: 1, best: 1, inView: 1, bestInView: 1 } });
   });
 
   it('counts only the candidates inside the view, so a region beyond the globe\'s horizon has none in view', () => {
     // The hemisphere facing 150° W holds neither Paris, Nairobi nor Beijing.
     const globe: ProbeView = { ...world, name: 'world-1500-globe', bbox: [-180, -90, 180, 90], cap: { lon: -150, lat: 0, radius: 90 } };
     const [m] = measure(engine(), gridOf('europe'), [globe]);
-    expect(m.candidates.europe).toEqual({ count: 10, best: 0.9, inView: 0 });
+    expect(m.candidates.europe).toEqual({ count: 10, best: 0.9, inView: 0, bestInView: null });
     expect(m.candidates['east-asia'].inView).toBe(0);
     const [italy] = measure(engine(), gridOf('europe'), [{ ...world, bbox: [0, 40, 20, 50], zoom: 5.6 }]);
     expect(italy.candidates.europe.inView).toBe(10);
+    // Only part of Europe's top 10 in view: the best in view is the best of that part.
+    const [west] = measure(engine(), gridOf('europe'), [{ ...world, bbox: [2.45, 40, 20, 50], zoom: 5.6 }]);
+    expect(west.candidates.europe).toEqual({ count: 10, best: 0.9, inView: 5, bestInView: 0.85 });
     expect(italy.candidates['east-asia'].inView).toBe(0);
   });
 
@@ -83,5 +86,8 @@ describe('probe-views measure (#153)', () => {
     expect(redact('events/x.json: wd:Q1#P571 has no title; test:eu0, Q42')).toBe('events/x.json: <id> has no title; <id>, <id>');
     expect(redact('geo:0123456789abcdef and noaa-eq:12;cliopatria:x')).toBe('<id> and <id>;<id>');
     expect(redact('probe-views: Error: ENOENT, open C:\\data\\events\\index.json')).toBe('probe-views: Error: ENOENT, open C:\\data\\events\\index.json');
+    // URLs and file positions only look like IDs, and stay.
+    expect(redact('at run (file:///C:/repo/scripts/probe-views.ts:120:5) see https://example.org/x and engine.ts:12:5, wd:Q1'))
+      .toBe('at run (file:///C:/repo/scripts/probe-views.ts:120:5) see https://example.org/x and engine.ts:12:5, <id>');
   });
 });
