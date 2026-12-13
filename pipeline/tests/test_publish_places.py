@@ -177,7 +177,7 @@ def test_the_places_archive_counts_against_its_reserve(fixture_published, tmp_pa
     out, _, _ = fixture_published
     assert 0 < (out / places.PATH).stat().st_size <= budget.PLACES_RESERVE
     (tmp_path / places.PATH).write_bytes(b"x" * (budget.PLACES_RESERVE + 1))
-    with pytest.raises(budget.BudgetError, match=r"places.pmtiles is 1,500,001 B, over its 1,500,000 B reserve"):
+    with pytest.raises(budget.BudgetError, match=r"places.pmtiles is 1,600,001 B, over its 1,600,000 B reserve"):
         budget.check(tmp_path)
 
 
@@ -301,7 +301,7 @@ def test_the_build_publishes_the_recorded_redirects_and_prints_the_total_against
     assert ("redirects.json: 2 redirects from 2 notes; 0 chains collapsed; dropped 0 in cycles, 0 whose source is a "
             "record, 0 whose target is not") in out
     line = next(l for l in out if l.startswith("public/data: "))
-    assert "against the 80,000,000 B cap; places.pmtiles 0 B of its 1,500,000 B reserve" in line
+    assert "against the 80,000,000 B cap; places.pmtiles 0 B of its 1,600,000 B reserve" in line
     assert f"redirects.json {(tmp_path / 'data' / redirects.PATH).stat().st_size} B with 2 redirects; " in line
     assert line.endswith(f"regions.json {(tmp_path / 'data' / 'regions.json').stat().st_size:,} B")
     # Both targets are records of the build: the polity's entity and the event in the stage.

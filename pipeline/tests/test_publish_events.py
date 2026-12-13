@@ -188,15 +188,16 @@ def test_the_events_cap_counts_detail_shards():
 def test_the_events_cap_is_what_the_total_cap_leaves_and_never_above_35_mb():
     """Lead's decision of 2026-12-11: total 80 MB; events get the total less the other files, the 3 MB app
     build reserve and the places reserve, never more than 35 MB, and the build fails when nothing is left.
-    PR 3 replaced PR 2's 5 MB places estimate with 1.5 MB, from the measured 886,572 B archive."""
-    assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (80_000_000, 3_000_000, 1_500_000)
-    assert budget.events_cap(52_465_870) == 23_034_130  # the 2026-12-10 snapshot's other files
+    PR 3 replaced PR 2's 5 MB places estimate with 1.5 MB, from the measured 886,572 B archive. #145 raised it
+    to 1.6 MB when the archive reached 1,456,290 B on the `data-2026-12-11` snapshot."""
+    assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (80_000_000, 3_000_000, 1_600_000)
+    assert budget.events_cap(52_465_870) == 22_934_130  # the 2026-12-10 snapshot's other files
     assert budget.events_cap(0) == budget.EVENTS_CAP == 35_000_000  # the ceiling
-    assert budget.events_cap(40_500_000) == 35_000_000  # exactly at the ceiling
-    assert budget.events_cap(40_500_001) == 34_999_999
-    assert budget.events_cap(75_499_999) == 1
+    assert budget.events_cap(40_400_000) == 35_000_000  # exactly at the ceiling
+    assert budget.events_cap(40_400_001) == 34_999_999
+    assert budget.events_cap(75_399_999) == 1
     with pytest.raises(budget.BudgetError, match="the 80,000,000 B cap leaves no room for events"):
-        budget.events_cap(75_500_000)
+        budget.events_cap(75_400_000)
 
 
 def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_tiles, monkeypatch):
