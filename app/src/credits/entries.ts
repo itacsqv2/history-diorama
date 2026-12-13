@@ -1,3 +1,4 @@
+import type { MessageKey } from '../i18n/catalogue';
 import inventoryJson from './inventory.json';
 
 /**
@@ -45,8 +46,16 @@ export interface Licence {
 
 interface Inventory {
   licences: Record<string, Licence>;
-  /** `licenseUrl` points one dataset's licence link at its own terms, for a licence ID that several sources share. */
-  datasets: readonly { id: string; licenseUrl?: string }[];
+  /** The published artifacts (issue #157), in the order the view lists a dataset's uses. */
+  artifacts: readonly { id: string }[];
+  /**
+   * `licenseUrl` points one dataset's licence link at its own terms, for a licence ID that several sources share.
+   * `artifacts` are the artifacts the dataset feeds and `notes` extra lines about its use, both as codes the
+   * view translates (`credits.artifact.<id>`, `credits.note.<code>`; issue #157).
+   */
+  datasets: readonly { id: string; licenseUrl?: string; artifacts: readonly string[]; notes?: readonly string[] }[];
+  /** The curated lists that raise an event's rank (design 3.7, issue #157); the use is `credits.signal.<id>`. */
+  signals: readonly { id: string; title: string; via: string; viaName: string; license: string; url: string }[];
   software: { file: string };
   fonts: readonly {
     id: string;
@@ -74,17 +83,37 @@ export interface CreditEntry {
   url?: string;
   /** The SPDX ID when the inventory has no name or link for it. */
   licence: { name: string; url?: string };
-  attribution: string;
+  /** Absent on a curated signal, which is credited through the source it comes from (issue #157). */
+  attribution?: string;
   /** What DIORAMA changed, as codes the view translates. */
   changes?: ChangeCode[];
   /** Legacy English note, only when there are no `changes`. */
   modified?: string;
   citation?: string;
+  /** The catalogue keys of what DIORAMA uses the entry for, in the interface language (issue #157). */
+  uses?: MessageKey[];
+  /** A curated signal only: the source it comes through, as the source names itself, and how DIORAMA uses it (#157). */
+  via?: string;
+  how?: MessageKey;
 }
 
 export interface Credits {
   datasets: CreditEntry[];
+  signals: CreditEntry[];
   fonts: CreditEntry[];
+}
+
+/**
+ * The catalogue keys of a dataset's uses: its artifacts in the inventory's artifact order, then its notes
+ * (issue #157). Undefined for a dataset the inventory does not list, which the view still shows.
+ */
+function usesOf(id: string, inventory: Inventory): MessageKey[] | undefined {
+  const d = inventory.datasets.find((entry) => entry.id === id);
+  if (!d) return undefined;
+  // `entries.test.ts` checks that every artifact, note and signal of the inventory has its key in both catalogues.
+  const artifacts = inventory.artifacts.filter((a) => d.artifacts.includes(a.id)).map((a) => `credits.artifact.${a.id}` as MessageKey);
+  const uses = [...artifacts, ...(d.notes ?? []).map((code) => `credits.note.${code}` as MessageKey)];
+  return uses.length > 0 ? uses : undefined;
 }
 
 /** `value` when it is an `https:` URL with a host, else undefined. */
@@ -137,7 +166,10 @@ function licenceOf(spdx: string | null, inventory: Inventory, ownUrl?: string): 
   return known ? { name: known.name, url: safeUrl(ownUrl ?? known.url) } : { name: spdx ?? '' };
 }
 
-/** The entries the credits view shows: every dataset in `sources.json`, then every shipped font. */
+/**
+ * The entries the credits view shows: every dataset in `sources.json`, the curated ranking signals, and every
+ * shipped font. Signals and fonts come from the bundled inventory, so they show when `sources.json` fails.
+ */
 export function creditEntries(records: readonly SourceRecord[], inventory: Inventory = INVENTORY): Credits {
   return {
     datasets: records.map((r) => ({
@@ -150,6 +182,15 @@ export function creditEntries(records: readonly SourceRecord[], inventory: Inven
       changes: r.changes,
       modified: r.changes ? undefined : r.modified,
       citation: r.citation,
+      uses: usesOf(r.id, inventory),
+    })),
+    signals: inventory.signals.map((s) => ({
+      id: `signal:${s.id}`,
+      name: s.title,
+      url: safeUrl(s.url),
+      licence: licenceOf(s.license, inventory, inventory.datasets.find((d) => d.id === s.via)?.licenseUrl),
+      via: s.viaName,
+      how: `credits.signal.${s.id}` as MessageKey,
     })),
     fonts: inventory.fonts
       .filter((f) => f.status === 'shipped')
