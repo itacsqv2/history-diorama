@@ -11,7 +11,8 @@ import { describe, expect, it } from 'vitest';
  * floor is 495 of the 501 sample points.
  */
 
-// `npm run data:fixtures` (run by verify before Vitest) writes the pipeline's output here.
+// `npm run data:fixtures` (run by verify before Vitest) writes the pipeline's output here. The test reads
+// whatever grid is there, the fixture's or, after `npm run data`, the snapshot's; both pass the table.
 const DATA = join(import.meta.dirname, '..', 'public', 'data');
 const TABLE = join(import.meta.dirname, '..', '..', 'packages', 'schema', 'fixtures', 'region-grid-points.json');
 const EXACT_FLOOR = 495;

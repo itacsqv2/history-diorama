@@ -6,8 +6,8 @@ import { fetchJsonFrom } from './fetchJson';
 /**
  * The macro-region grid loader (#148, design 3.7, AC-19). `regions.json` (about 13 KB, 4 KB gzipped) lets
  * the main thread find the macro-region of the map centre with `regionAt`, for the "here" and "meanwhile"
- * lists below zoom 3 (#149). It is not critical data: the list code calls this after the first map idle,
- * and it stays out of the initial JS.
+ * lists below zoom 3. It is not critical data: #154 will call it after the first map idle, from the panel
+ * side, so it stays out of the initial JS.
  *
  * A successful load is kept for the page's life; a failed one (network, HTTP status, not JSON, or an
  * envelope `decodeRegionGrid` rejects) is not, so the next call, a Retry, fetches again. While there is no

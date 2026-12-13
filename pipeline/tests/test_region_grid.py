@@ -17,8 +17,6 @@ from pipeline.fetch.sources import FIXTURES
 from pipeline.publish import regions as region_grid
 from pipeline.schema import validate_document
 
-# The lead's floor for the 501 sample points (#148, D1): at least 495 must equal region_of at the exact point.
-EXACT_FLOOR = 495
 
 
 @pytest.fixture(scope="module")
@@ -39,7 +37,8 @@ def cells(features) -> list[str]:
 def test_every_sampled_cell_holds_region_of_at_its_centre(index, cells):
     lon, lat = region_grid.centres()
     picked = sorted(set(random.Random(148).sample(range(len(cells)), 5000))
-                    | {region_grid.cell_of(x, y) for x, y in region_grid.sample_points()})
+                    | {region_grid.cell_of(x, y) for x, y in region_grid.sample_points()}
+                    | {region_grid.cell_of(x, y) for _, x, y in region_grid.NAMED})  # poles, antimeridian, Tonga
     differ = [c for c in picked if index.region_of(float(lon[c]), float(lat[c])) != cells[c]]
     assert differ == []
     assert len(picked) > 5000
@@ -65,7 +64,7 @@ def test_the_sample_meets_the_exact_point_floor_and_the_mid_atlantic_centre_take
     sample = region_grid.table(index, cells)["sample"]
     assert len(sample) == 501
     same = sum(p["cellRegion"] == p["exactRegion"] for p in sample)
-    assert same >= EXACT_FLOOR
+    assert same >= region_grid.EXACT_FLOOR
     # The mid-Atlantic is more than 500 km from any country: it takes the nearest region (AC-19).
     assert sample[-1] == {"lon": -40.0, "lat": 30.0, "cell": region_grid.cell_of(-40.0, 30.0),
                           "cellRegion": "northern-america", "exactRegion": "northern-america"}
@@ -109,6 +108,23 @@ def test_the_validator_rejects_two_records(cells):
     doc = region_grid.document(cells)
     doc["records"].append(doc["records"][0])
     assert {e["kind"] for e in validate_document(doc)} == {"region-grid"}
+
+
+def test_check_all_reports_the_cells_and_the_sample(monkeypatch, cells):
+    """`--check-all` on the real grid takes about a minute, so this runs it on the cached grid."""
+    monkeypatch.setattr(region_grid, "grid", lambda features: cells)
+    lines = region_grid.check_all(FIXTURES)
+    assert lines[0].endswith("259,200 of 259,200 cells equal region_of at their centre")
+    assert lines[1] == "499 of 501 sample points equal region_of at the exact point (floor 495)"
+    assert len(lines) == 5 and lines[-1] == "ok"
+
+
+def test_check_all_fails_on_a_cell_that_differs(monkeypatch, cells):
+    changed = list(cells)
+    changed[0] = "oceania" if changed[0] != "oceania" else "europe"
+    monkeypatch.setattr(region_grid, "grid", lambda features: changed)
+    lines = region_grid.check_all(FIXTURES)
+    assert "first differing cells [0]" in lines[0] and lines[-1] == "FAILED"
 
 
 def test_a_failed_validation_fails_the_writer(monkeypatch, cells):

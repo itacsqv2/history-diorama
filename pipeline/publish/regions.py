@@ -21,6 +21,12 @@ two runs give the same bytes.
 `python -m pipeline.publish.regions --write-table` rewrites the shared test table
 `packages/schema/fixtures/region-grid-points.json` from the fixture admin-0 file. pytest fails while the
 committed table is stale, and Vitest checks `regionAt` against it.
+
+`python -m pipeline.publish.regions --check-all <raw folder>` is the opt-in full check, too slow for
+verify (about 50 s on the fixtures, over 2 minutes on a snapshot): it compares every cell of `grid` with
+`region_of` at its centre, and prints how many of the 501 table points agree with `region_of` at the
+exact point, listing the misses. It exits 1 on any cell that differs or a count below `EXACT_FLOOR`.
+`<raw folder>` is `fixtures/raw` or an extracted snapshot such as `data/raw/diorama-raw-2026-12-11`.
 """
 
 import argparse
@@ -49,6 +55,7 @@ WORKERS = 8
 
 TABLE = ROOT / "packages" / "schema" / "fixtures" / "region-grid-points.json"
 TABLE_SEED = 148
+EXACT_FLOOR = 495  # of the 501 sample points, the lead's floor for agreement at the exact point (#148, D1)
 TABLE_SAMPLE = 500
 MID_ATLANTIC = (-40.0, 30.0)
 NAMED = [  # (name, lon, lat): fixed places and the edges of the cell rule
@@ -132,16 +139,18 @@ def _nearest(index: regions.RegionIndex, points: np.ndarray) -> list[str]:
 
 
 _worker_index: regions.RegionIndex | None = None
+_worker_centres: tuple[np.ndarray, np.ndarray] | None = None
 
 
 def _start_worker(features: list[dict]) -> None:
-    global _worker_index
+    global _worker_index, _worker_centres
     offline.install()
     _worker_index = regions.RegionIndex(features)
+    _worker_centres = centres()
 
 
 def _sea_block(cells: np.ndarray) -> list[str]:
-    lon, lat = centres()
+    lon, lat = _worker_centres
     return _nearest(_worker_index, shapely.points(lon[cells], lat[cells]))
 
 
@@ -245,13 +254,34 @@ def fixture_table() -> str:
     return table_text(table(regions.RegionIndex(features), grid(features)))
 
 
+def check_all(raw: Path) -> list[str]:
+    """The full check on the admin-0 file in `raw`: every cell against `region_of` at its centre, then the
+    501 sample points at the exact point. Returns the report lines; the last line is `ok` or `FAILED`."""
+    features = features_of(raw)
+    cells, index = grid(features), regions.RegionIndex(features)
+    lon, lat = centres()
+    differ = [c for c in range(len(cells)) if index.region_of(float(lon[c]), float(lat[c])) != cells[c]]
+    sample = table(index, cells)["sample"]
+    misses = [p for p in sample if p["cellRegion"] != p["exactRegion"]]
+    lines = [f"{raw}: {len(cells) - len(differ):,} of {len(cells):,} cells equal region_of at their centre"
+             + (f"; first differing cells {differ[:10]}" if differ else ""),
+             f"{len(sample) - len(misses)} of {len(sample)} sample points equal region_of at the exact point "
+             f"(floor {EXACT_FLOOR})"]
+    lines += [f"  miss ({p['lon']}, {p['lat']}): cell {p['cellRegion']}, point {p['exactRegion']}" for p in misses]
+    ok = not differ and len(sample) - len(misses) >= EXACT_FLOOR
+    return [*lines, "ok" if ok else "FAILED"]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pipeline.publish.regions", description=__doc__.split("\n\n")[0])
-    parser.add_argument("--write-table", action="store_true", help=f"rewrite {TABLE.relative_to(ROOT).as_posix()}")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--write-table", action="store_true", help=f"rewrite {TABLE.relative_to(ROOT).as_posix()}")
+    mode.add_argument("--check-all", type=Path, metavar="RAW", help="check every cell against region_of (slow)")
     args = parser.parse_args(argv)
-    if not args.write_table:
-        parser.print_help()
-        return 2
+    if args.check_all:
+        lines = check_all(args.check_all)
+        print("\n".join(lines))
+        return 0 if lines[-1] == "ok" else 1
     TABLE.write_bytes(fixture_table().encode("utf-8"))
     print(f"wrote {TABLE}")
     return 0
