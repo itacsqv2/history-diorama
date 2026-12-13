@@ -474,7 +474,8 @@ test('L7: on a 390 px phone in Italian the top bar holds its buttons on one row,
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, 't=1500&s=200&lang=it');
   const boxes = await page.locator('.topbar > *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: r.top, right: r.right, left: r.left })));
-  expect(boxes.length).toBe(4);
+  // The wordmark, Search, and the group of the languages, Credits and Layers (#155, #183).
+  expect(boxes.length).toBe(3);
   for (const b of boxes) {
     expect(b.left).toBeGreaterThanOrEqual(0);
     expect(b.right).toBeLessThanOrEqual(390);
