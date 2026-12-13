@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/SearchEntry.schema.json",
+  "title": "SearchEntry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "k",
+    "n"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+    },
+    "k": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "n": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minProperties": 1
+    },
+    "alt": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "f": {
+      "type": "number"
+    },
+    "t": {
+      "type": "number"
+    },
+    "p": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "x": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "alt"
+        ]
+      },
+      "then": {
+        "properties": {
+          "k": {
+            "const": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "k": {
+            "const": 3
+          }
+        },
+        "required": [
+          "k"
+        ]
+      },
+      "then": {
+        "required": [
+          "t"
+        ]
+      }
+    }
+  ]
+}

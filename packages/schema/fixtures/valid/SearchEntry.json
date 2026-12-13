@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "kind": "SearchEntry",
+  "records": [
+    {
+      "id": "test:event-point",
+      "k": 0,
+      "n": {
+        "it": "Evento di prova",
+        "en": "Test event"
+      },
+      "f": 1494,
+      "t": 1560,
+      "p": 1,
+      "x": [
+        9.1708,
+        45.466
+      ]
+    },
+    {
+      "id": "test:entity",
+      "k": 1,
+      "n": {
+        "en": "Polity A (fixture)"
+      },
+      "alt": [
+        "Polity A Kingdom (fixture)"
+      ],
+      "f": 1400,
+      "t": 1600,
+      "x": [
+        10.0,
+        44.0
+      ]
+    },
+    {
+      "id": "test:place-dated",
+      "k": 2,
+      "n": {
+        "mul": "Place"
+      },
+      "x": [
+        -0.1,
+        51.5
+      ]
+    },
+    {
+      "id": "test:person",
+      "k": 3,
+      "n": {
+        "ru": "Тест"
+      },
+      "t": 1500.5,
+      "p": 0.0027
+    }
+  ]
+}

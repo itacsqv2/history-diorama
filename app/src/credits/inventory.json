@@ -52,7 +52,7 @@
     {
       "id": "src:cliopatria",
       "status": "shipped",
-      "files": ["polities/**", "polities.changes.json", "details/**"],
+      "files": ["polities/**", "polities.changes.json", "details/**", "search/**"],
       "evidence": [
         {
           "fact": "Licence CC BY 4.0; credit, a link to the licence and a note of changes are required",
@@ -76,7 +76,7 @@
     {
       "id": "src:wikidata",
       "status": "shipped",
-      "files": ["polities/*.labels.json", "events/**", "details/**", "places.pmtiles", "redirects.json"],
+      "files": ["polities/*.labels.json", "events/**", "details/**", "search/**", "places.pmtiles", "redirects.json"],
       "evidence": [
         {
           "fact": "Structured data released under CC0 1.0",

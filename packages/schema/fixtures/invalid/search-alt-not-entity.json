@@ -1,0 +1,21 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "SearchEntry",
+    "records": [
+      {
+        "id": "test:place-dated",
+        "k": 2,
+        "n": {
+          "en": "x"
+        },
+        "alt": [
+          "y"
+        ]
+      }
+    ]
+  }
+}

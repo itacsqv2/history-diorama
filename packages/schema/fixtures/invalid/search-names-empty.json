@@ -1,0 +1,16 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "SearchEntry",
+    "records": [
+      {
+        "id": "test:person",
+        "k": 2,
+        "n": {}
+      }
+    ]
+  }
+}
