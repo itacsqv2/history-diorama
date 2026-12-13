@@ -86,7 +86,7 @@
   "credits.artifact.redirects": "Collegamenti a voci che sono state unite",
   "credits.note.wikipediaRevisions": "Wikipedia serve solo a scegliere le etichette: DIORAMA legge le date delle prime modifiche delle voci collegate. Nessun testo di Wikipedia viene pubblicato.",
   "credits.signals": "Segnali di rilevanza",
-  "credits.signalsIntro": "Un evento sale di rango quando lo includono elenchi curati indipendenti. Questi elenchi cambiano solo l'ordine. Degli elenchi di Wikidata DIORAMA legge solo le dichiarazioni, mai le opere o gli enti che nominano. Il database NOAA è citato anche sopra come fonte di dati.",
+  "credits.signalsIntro": "Un evento sale di rango quando lo includono elenchi curati indipendenti. Questi elenchi cambiano solo l'ordine. Degli elenchi di Wikidata, DIORAMA legge solo le dichiarazioni, mai le opere o gli enti che nominano. Il database NOAA è citato anche sopra come fonte di dati.",
   "credits.via": "Tramite",
   "credits.how": "Come viene usato",
   "credits.signal.P1343": "Conta le opere distinte, come le enciclopedie, che secondo Wikidata descrivono un evento. Letto dalle dichiarazioni di Wikidata.",
