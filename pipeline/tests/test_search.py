@@ -8,6 +8,7 @@ file holds Q468883), the size line, the bucket limit and the reserve, and determ
 
 import json
 import random
+import re
 import shutil
 from pathlib import Path
 
@@ -24,6 +25,14 @@ FLORENCE_REPUBLIC = "wd:Q148540"  # it "Repubblica di Firenze"
 FLORENCE_DUCHY = "wd:Q2252973"  # it "Ducato di Firenze", published as an event
 MILAN_DUCHY = "wd:Q153529"  # it "Ducato di Milano"
 EXCLUDED = "Q468883"  # the living person decision B6 keeps out (#49)
+
+
+ID_TEXT = re.compile(r"wd:|noaa-eq:|cliopatria:|test:|Q[0-9]")
+
+
+def assert_no_id(message: str) -> None:
+    """The #118 rule, for decision B6: an error names counts, never a record ID."""
+    assert not ID_TEXT.search(message), message
 
 
 def bucket(out: Path, key: str) -> list[dict]:
@@ -234,9 +243,9 @@ def test_a_person_entry_outside_the_allowed_people_fails_the_allowlist(fixture_b
     ("unindexed", r"1 published records not indexed, 0 indexed records not published"),
     ("misplaced", r"1 search entries are not in exactly the buckets of their names"),
     ("order", r"search/f.json: records are not in ID order"),
-    ("differs", r"differs from its entry in another bucket"),
+    ("differs", r"an entry differs from its copy in another bucket"),
     ("kind", r"1 search entries carry another kind than their detail"),
-    ("invalid", r"search/f.json is not a valid SearchEntry file"),
+    ("invalid", r"search/f.json is not a valid SearchEntry file: 1 errors of kinds \['coordinate-range'\]"),
 ])
 def test_the_search_guard_fails_on_a_broken_index(fixture_build, tmp_path, change, message):
     out = copy_build(fixture_build[0], tmp_path)
@@ -263,8 +272,9 @@ def test_the_search_guard_fails_on_a_broken_index(fixture_build, tmp_path, chang
             rewrite(out, key, [{**r, "k": 2} if r["id"] == FLORENCE_REPUBLIC else r for r in bucket(out, key)])
     elif change == "invalid":
         rewrite(out, "f", [{**r, "x": [200, 0]} if r is republic else r for r in f])
-    with pytest.raises(guard.GuardError, match=message):
+    with pytest.raises(guard.GuardError, match=message) as e:
         guard.check_search(out)
+    assert_no_id(str(e.value))
 
 
 def test_the_search_guard_fails_on_a_bucket_over_the_limit(fixture_build, tmp_path, monkeypatch):
@@ -279,15 +289,17 @@ def test_the_search_guard_fails_on_a_bucket_over_the_limit(fixture_build, tmp_pa
 
 def test_a_record_with_no_word_to_index_fails():
     entries = [{"id": "wd:Q1", "k": 2, "n": {"en": "Rome"}}, {"id": "wd:Q2", "k": 2, "n": {"en": "–"}}]
-    with pytest.raises(search.SearchError, match=r"1 published records have no name .* first \['wd:Q2'\]"):
+    with pytest.raises(search.SearchError, match=r"^1 published records have no name with a letter or digit to index$") as e:
         search.documents(entries)
+    assert_no_id(str(e.value))
 
 
 def test_a_rounding_that_breaks_from_before_to_fails():
     event = {"kind": "event", "record": {"id": "wd:Q1", "title": {"en": "x"}, "interval": {"start": 1500.00001, "end": 1500.00003},
                                          "precisionYears": 1, "geometry": {"type": "Area", "ref": "wd:Q2"}}}
-    with pytest.raises(search.SearchError, match="wd:Q1: from 1500.0 is not before to 1500.0"):
+    with pytest.raises(search.SearchError, match="a search entry of kind event: from 1500.0 is not before to 1500.0") as e:
         search.entry(event, {}, {}, {})
+    assert_no_id(str(e.value))
 
 
 def test_a_bucket_over_the_limit_fails_the_build_and_keeps_the_previous_output(tmp_path, stub_tiles, monkeypatch):

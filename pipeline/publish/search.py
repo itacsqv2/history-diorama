@@ -78,7 +78,8 @@ FIXED_CASES = [
 
 
 class SearchError(Exception):
-    pass
+    """A search index the build must not publish. Messages give counts, kinds and buckets, never a record ID
+    (the #118 rule, for decision B6)."""
 
 
 def fold(text: str) -> str:
@@ -244,9 +245,10 @@ def entry(detail: dict, place_points: dict[str, list], polity_points: dict[str, 
         if r["id"] in polity_points:
             e["x"] = polity_points[r["id"]]
     if "f" in e and "t" in e and not e["f"] < e["t"]:
-        raise SearchError(f"{e['id']}: from {e['f']} is not before to {e['t']} after rounding to {DIGITS} decimals")
+        raise SearchError(f"a search entry of kind {kind}: from {e['f']} is not before to {e['t']} after rounding to "
+                          f"{DIGITS} decimals")
     if "p" in e and not e["p"] > 0:
-        raise SearchError(f"{e['id']}: precision {e['p']} rounds to 0 at {DIGITS} decimals")
+        raise SearchError(f"a search entry of kind {kind}: precision {e['p']} rounds to 0 at {DIGITS} decimals")
     return e
 
 
@@ -270,8 +272,7 @@ def documents(entries: list[dict]) -> dict[str, dict]:
         for b in found:
             buckets[b].append(e)
     if nameless:
-        raise SearchError(f"{len(nameless)} published records have no name with a letter or digit to index, "
-                          f"first {nameless[:5]}")
+        raise SearchError(f"{len(nameless)} published records have no name with a letter or digit to index")
     return {b: {"schemaVersion": 1, "kind": "SearchEntry", "records": records} for b, records in buckets.items()}
 
 
@@ -292,7 +293,8 @@ def publish(out: Path, stage_places: list[dict], rows=()) -> dict:
     for bucket, doc in documents(entries).items():
         errors = validate_document(doc)
         if errors:
-            raise SearchError(f"{path_of(bucket)} is invalid: {errors[:3]}")
+            raise SearchError(f"{path_of(bucket)} is invalid: {len(errors)} errors of kinds "
+                              f"{sorted({x['kind'] for x in errors})}")
         data = (canonical.dumps(doc) + "\n").encode("utf-8")
         gz = gz_bytes(data)
         if gz > MAX_GZ_BYTES:

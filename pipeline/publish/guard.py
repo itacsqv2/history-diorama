@@ -228,7 +228,8 @@ def check_places(folder: Path, expected: int | None = None) -> int:
 
 
 def check_search(folder: Path) -> int:
-    """The search index against the published details (#150). Returns the number of indexed records."""
+    """The search index against the published details (#150). Returns the number of indexed records. Messages
+    give counts, bucket files and error kinds, never a record ID (the #118 rule, for decision B6)."""
     expected = {search.path_of(b) for b in search.BUCKETS}
     found = {p.relative_to(folder).as_posix() for p in (folder / search.FOLDER).glob("*") if p.is_file()}
     if found != expected:
@@ -243,24 +244,25 @@ def check_search(folder: Path) -> int:
         doc = json.loads(data)
         errors = validate_document(doc)
         if errors or doc["kind"] != "SearchEntry":
-            raise GuardError(f"{path} is not a valid SearchEntry file: {errors[:3]}")
+            kinds = sorted({e["kind"] for e in errors}) or ["kind"]
+            raise GuardError(f"{path} is not a valid SearchEntry file: {len(errors)} errors of kinds {kinds}")
         ids = [r["id"] for r in doc["records"]]
         if ids != sorted(ids, key=id_key):
             raise GuardError(f"{path}: records are not in ID order")
         for r in doc["records"]:
             if entries.setdefault(r["id"], r) != r:
-                raise GuardError(f"{path}: {r['id']} differs from its entry in another bucket")
+                raise GuardError(f"{path}: an entry differs from its copy in another bucket")
             where.setdefault(r["id"], []).append(bucket)
     misplaced = sorted(i for i, b in where.items() if sorted(b) != search.entry_buckets(entries[i]))
     if misplaced:
-        raise GuardError(f"{len(misplaced)} search entries are not in exactly the buckets of their names, first {misplaced[:5]}")
+        raise GuardError(f"{len(misplaced)} search entries are not in exactly the buckets of their names")
     details = {d["id"]: d["kind"] for d in search.read_details(folder)}
     if set(where) != set(details):
         raise GuardError(f"the search index and the details differ: {len(set(details) - set(where))} published records "
                          f"not indexed, {len(set(where) - set(details))} indexed records not published")
     wrong_kind = sorted(i for i, e in entries.items() if search.KINDS[e["k"]] != details[i])
     if wrong_kind:
-        raise GuardError(f"{len(wrong_kind)} search entries carry another kind than their detail, first {wrong_kind[:5]}")
+        raise GuardError(f"{len(wrong_kind)} search entries carry another kind than their detail")
     return len(entries)
 
 
