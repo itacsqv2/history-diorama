@@ -13,8 +13,8 @@ export type Reveal = (point: readonly [number, number], id: string) => void;
 
 let current: Reveal | null = null;
 
-/** The map provides its reveal, or withdraws it (null). */
-export function provideReveal(reveal: Reveal | null): void {
+/** The map provides its reveal; `withdrawReveal` takes it back. */
+export function provideReveal(reveal: Reveal): void {
   current = reveal;
 }
 

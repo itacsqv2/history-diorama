@@ -83,4 +83,25 @@ describe('the lists store (#154)', () => {
     reportRegionGrid('loading');
     expect(loadStatus()).toBe('shown');
   });
+
+  it('never says empty below zoom 3 while the grid loads: nothing was computed yet (INV-3)', () => {
+    // No marker, no area, both lists empty: what the engine answers before the grid arrives.
+    const early = reply({ area: null, here: [], meanwhile: [] });
+    reportReply(source, early);
+    reportLists(client, early);
+    expect(listsSnapshot().grid).toBe('loading');
+    expect(loadStatus()).toBe('loading');
+    // The grid failed: the notice with Retry, still never the empty text.
+    reportRegionGrid('failed');
+    expect(loadStatus()).toBe('failed');
+    // Retry reloads it; while it loads, the status is loading again.
+    reportRegionGrid('loading');
+    expect(loadStatus()).toBe('loading');
+    // The grid loaded and the next reply has a region with nothing in it: now the window is empty.
+    reportRegionGrid('loaded');
+    const done = reply({ seq: 2, here: [], meanwhile: [] });
+    reportReply(source, done);
+    reportLists(client, done);
+    expect(loadStatus()).toBe('empty');
+  });
 });

@@ -8,7 +8,7 @@
  * ID. Most scrub steps and camera frames therefore notify nobody and re-render nothing.
  *
  * Below zoom 3 without a region grid, the engine answers `area: null` and empty lists. While the grid
- * loads, the panel says "loading"; when it failed, `eventLoad` counts it as a failure (the notice with
+ * loads, the panel says "loading", never "empty", since nothing was computed; when it failed, `eventLoad` counts it as a failure (the notice with
  * Retry, the handle mark, the announcer), so a missing region never looks like a gap in history (INV-3).
  */
 import type { AreaOfInterest } from '@diorama/engine';
@@ -41,7 +41,7 @@ const areaKey = (area: AreaOfInterest | null) => (area === null ? '-' : area.kin
 
 function publish(next: ListsView): void {
   view = next;
-  reportRegionGap(next.replied && next.area === null && next.grid === 'failed');
+  reportRegionGap(!next.replied || next.area !== null ? 'none' : next.grid === 'failed' ? 'failed' : 'loading');
   for (const l of [...listeners]) l();
 }
 

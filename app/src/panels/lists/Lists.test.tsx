@@ -114,7 +114,16 @@ describe('the list sections (#154)', () => {
       expect(html).toContain('data-testid="list-row"');
     });
 
-    it(`says loading below zoom 3 while the grid loads, and the shared empty text when nothing shows (${lang})`, () => {
+    it(`says loading below zoom 3 while the grid loads, never empty, even with no marker (${lang}, INV-3)`, () => {
+      const html = show(lang, reply({ area: null }));
+      expect(html).toContain(`data-testid="list-here-loading">${c['lists.loading']}</p>`);
+      expect(html).toContain(`data-testid="list-meanwhile-loading">${c['lists.loading']}</p>`);
+      expect(html).not.toContain(c['events.empty']);
+      expect(html).not.toContain('list-here-empty');
+      expect(html).not.toContain('panel-area');
+    });
+
+    it(`says loading below zoom 3 while the grid loads with markers drawn, and the shared empty text when nothing shows (${lang})`, () => {
       let html = show(lang, reply({ area: null, markers: [{ id: 'wd:Q1', lon: 0, lat: 0, hidden: 0, title: 'x', titleLang: 'en', fallback: false, placeId: null }] }));
       expect(html).toContain(`data-testid="list-here-loading">${c['lists.loading']}</p>`);
       expect(html).not.toContain('panel-area');
@@ -135,4 +144,16 @@ describe('the list sections (#154)', () => {
       expect(html).not.toContain('panel-area');
     });
   }
+});
+
+describe('the list sections re-render only for what they show (#154)', () => {
+  // The shell re-renders on every date change and passes only `eventsOn`. Without a DOM in Vitest, this
+  // checks the mechanism: the sections are memoised with React's default shallow compare, so the same
+  // `eventsOn` skips them. The browser proves the behaviour (lists.spec, budget.spec's panel-open scrub).
+  it('wraps ListSections and HandleArea in memo with the default compare', () => {
+    for (const c of [ListSections, HandleArea] as unknown as { $$typeof: symbol; compare: unknown }[]) {
+      expect(c.$$typeof).toBe(Symbol.for('react.memo'));
+      expect(c.compare).toBeNull();
+    }
+  });
 });

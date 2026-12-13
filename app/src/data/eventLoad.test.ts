@@ -86,7 +86,7 @@ describe('the events load store (#59)', () => {
   };
   afterEach(() => {
     setEventsShown(true);
-    reportRegionGap(false);
+    reportRegionGap('none');
     provideRegionRetry(null);
     for (const s of sources.splice(0)) withdrawLoad(s);
   });
@@ -105,17 +105,41 @@ describe('the events load store (#59)', () => {
     provideRegionRetry(grid);
     reportReply(a, reply(load([loaded('1500-1550')]), 3));
     expect(loadStatus()).toBe('shown');
-    reportRegionGap(true);
+    reportRegionGap('failed');
     expect(loadStatus()).toBe('failed');
     retryEvents();
     expect(grid).toHaveBeenCalledTimes(1);
     expect(a.retry).toHaveBeenCalledTimes(1);
-    reportRegionGap(false);
+    reportRegionGap('none');
     reportReply(a, reply(load([loaded('1500-1550')], { retries: 1 }), 3));
     expect(loadStatus()).toBe('shown');
   });
 
+  it('says loading, not empty, while the region grid loads and nothing shows (#154, INV-3)', () => {
+    const a = source();
+    reportReply(a, reply(load([loaded('1500-1550')]), 0, 0));
+    reportRegionGap('loading');
+    expect(loadStatus()).toBe('loading');
+    reportRegionGap('none');
+    expect(loadStatus()).toBe('empty');
+    // Something shows: the markers are complete, and the lists say "Loading" themselves.
+    reportReply(a, reply(load([loaded('1500-1550')]), 2, 0));
+    reportRegionGap('loading');
+    expect(loadStatus()).toBe('shown');
+  });
+
   it('does not reload the grid on Retry when it did not fail', () => {
+    const a = source();
+    const grid = vi.fn();
+    provideRegionRetry(grid);
+    reportReply(a, reply(load([failed('1500-1550')])));
+    reportRegionGap('loading');
+    retryEvents();
+    expect(grid).not.toHaveBeenCalled();
+    expect(a.retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reload the grid on Retry when it was never missing', () => {
     const a = source();
     const grid = vi.fn();
     provideRegionRetry(grid);

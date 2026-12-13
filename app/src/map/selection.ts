@@ -434,10 +434,10 @@ export const REVEAL_MARGIN_PX = 24;
 export function revealOffset(p: { x: number; y: number }, width: number, height: number, covered: number): [number, number] | null {
   const m = REVEAL_MARGIN_PX;
   if (p.x >= m && p.x <= width - m && p.y >= m && p.y <= height - covered - m) return null;
-  return [0, covered > 0 ? -covered / 2 : 0];
+  return clearOffset(covered);
 }
 
-/** The `easeTo` offset that puts a point at the centre of the clear map, as `revealOffset` does. */
+/** The `easeTo` offset that puts a point at the centre of the clear map. */
 export function clearOffset(covered: number): [number, number] {
   return [0, covered > 0 ? -covered / 2 : 0];
 }
@@ -490,13 +490,13 @@ const animationFrames: Frames = {
  */
 export const REVEAL_HOLD_MS = 1000;
 
-export interface RevealOptions {
+export interface RevealOptions<P> {
   frames?: Frames;
   /**
    * False when the point lies on the far side of the globe (#154): it projects inside the canvas, but the
    * reader cannot see it, so the camera moves. Defaults to true, as on the flat map.
    */
-  facing?: (at: unknown) => boolean;
+  facing?: (at: P) => boolean;
   /** False when the reader has moved the focus away from the map: an Enter that waited is then dropped. */
   focused?: () => boolean;
 }
@@ -514,7 +514,7 @@ export interface RevealOptions {
  * keys come, the map ends in the same place. A link's selection cancels it (`cancel`): the link's camera
  * wins (AC-12).
  */
-export function revealCamera<P>(map: RevealMap<P>, measure: RevealMeasure, reducedMotion: () => boolean, options: RevealOptions = {}) {
+export function revealCamera<P>(map: RevealMap<P>, measure: RevealMeasure, reducedMotion: () => boolean, options: RevealOptions<P> = {}) {
   const frames = options.frames ?? animationFrames;
   const focused = options.focused ?? (() => true);
   const facing = options.facing ?? (() => true);
@@ -788,9 +788,8 @@ export function usePolitySelection(
           return !active || active === document.body || active === canvas || !!panel?.contains(active);
         },
         facing: (at) => {
-          const point = at as LngLat;
-          const { x, y } = map.project(point);
-          return facesCamera(point, map.unproject([x, y]));
+          const { x, y } = map.project(at);
+          return facesCamera(at, map.unproject([x, y]));
         },
       },
     );

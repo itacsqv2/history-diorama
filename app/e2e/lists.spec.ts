@@ -72,7 +72,7 @@ test('the collapsed handle names a long area and keeps its height, clear of the 
     handle!.x + handle!.width <= credits!.x;
   expect(apart, 'the handle and the Credits button do not overlap').toBe(true);
   // The full name stays the button's accessible name, even where a phone clips it with an ellipsis.
-  await expect(page.getByTestId('panel-toggle')).toContainText(it['region.west-asia-north-africa']);
+  await expect(page.getByTestId('panel-toggle')).toHaveAccessibleName(new RegExp(it['region.west-asia-north-africa']));
   if (info.project.name === 'mobile') {
     const clipped = await area.evaluate((el) => el.scrollWidth > el.clientWidth);
     console.log(`[lists ${info.project.name}] long area clipped: ${clipped}`);
@@ -98,6 +98,39 @@ test('crossing zoom 3 switches "here" from the centre\'s region to the view, and
   await jump(page, [10, 48], 2.9);
   await replyAtZoom(page, true);
   await expect(page.getByTestId('list-here-area')).toHaveText(en['region.europe']);
+});
+
+test('when the focused row leaves its list, focus goes to the list heading, never the page, also when the list empties', async ({ page }) => {
+  const errors = pageErrors(page);
+  const focusedId = () => page.evaluate(() => document.activeElement?.getAttribute('data-id') ?? null);
+  await page.goto('/#lang=en&p=flat&t=1550&s=200&c=10,48&z=4');
+  await mapIdle(page);
+  await openPanel(page);
+  await listsFilled(page);
+
+  // A "meanwhile" row leaves its list while the list keeps rows: the camera moves onto the row's own
+  // point, so the row becomes a "here" row.
+  const first = page.getByTestId('list-meanwhile').getByTestId('list-row').first();
+  const id = await first.getAttribute('data-id');
+  const wire = (await replyLists(page)).meanwhile.find((r) => r.id === id);
+  expect(wire, 'the focused row is in the reply').toBeTruthy();
+  await first.focus();
+  expect(await focusedId()).toBe(id);
+  await jump(page, [wire!.lon, wire!.lat], 5);
+  await expect.poll(async () => (await shownRows(page, 'meanwhile')).some((r) => r.id === id), { timeout: 30_000 }).toBe(false);
+  await expect(page.getByTestId('list-meanwhile').getByTestId('list-row').first()).toBeVisible();
+  await expect(page.getByTestId('panel-meanwhile')).toBeFocused();
+
+  // A "here" row leaves and its list empties: mid-Pacific, where the fixture build has no event.
+  await jump(page, [10, 48], 4);
+  const here = page.getByTestId('list-here').getByTestId('list-row').first();
+  await expect(here).toBeVisible({ timeout: 30_000 });
+  await here.focus();
+  await jump(page, [-140, -20], 5);
+  await expect(page.getByTestId('list-here-empty')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('list-here')).toHaveCount(0);
+  await expect(page.getByTestId('panel-here')).toBeFocused();
+  expect(errors).toEqual([]);
 });
 
 for (const lang of ['en', 'it'] as const) {
