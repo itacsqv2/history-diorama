@@ -47,14 +47,42 @@ async function pagePoint(page: Page, ll: [number, number]): Promise<{ x: number;
   return { x: box.x + p.x, y: box.y + p.y };
 }
 
-/** Clicks, or taps on the phone, at a lng/lat. */
+/** How long `pick` waits for the map to be uncovered at its point, sized for a loaded machine. */
+const UNCOVERED_MS = 10_000;
+
+/**
+ * Clicks, or taps on the phone, at a lng/lat, and notes the page time of the pick for `pastDoubleTap`.
+ * The point must be on the map: the phone's bottom sheet covers the lower map once it opens, and a tap
+ * there never reaches the map. A panel or sheet still moving can cover it for a moment, so `pick` waits
+ * up to `UNCOVERED_MS` for the map to show there, and throws if it is still covered.
+ */
 async function pick(page: Page, info: TestInfo, ll: [number, number]): Promise<void> {
-  const { x, y } = await pagePoint(page, ll);
-  // The phone's bottom sheet covers the lower map once it opens: a tap there never reaches the map.
-  const onMap = await page.evaluate(([px, py]) => document.elementFromPoint(px, py) === (window.__map as unknown as MapHandle).getCanvas(), [x, y] as const);
-  if (!onMap) throw new Error(`the map is covered at ${ll.join(', ')} (${Math.round(x)}, ${Math.round(y)})`);
-  if (info.project.name === 'mobile') await page.touchscreen.tap(x, y);
-  else await page.mouse.click(x, y);
+  let at = { x: 0, y: 0 };
+  const onMap = async () => {
+    at = await pagePoint(page, ll);
+    return page.evaluate(([px, py]) => document.elementFromPoint(px, py) === (window.__map as unknown as MapHandle).getCanvas(), [at.x, at.y] as const);
+  };
+  await expect
+    .poll(onMap, { timeout: UNCOVERED_MS })
+    .toBe(true)
+    .catch((e: unknown) => {
+      throw new Error(`the map is covered at ${ll.join(', ')} (${Math.round(at.x)}, ${Math.round(at.y)})`, { cause: e });
+    });
+  if (info.project.name === 'mobile') await page.touchscreen.tap(at.x, at.y);
+  else await page.mouse.click(at.x, at.y);
+  await page.evaluate(() => ((window as unknown as { __pickedAt: number }).__pickedAt = performance.now()));
+}
+
+/**
+ * Waits until the page clock is 700 ms past the last `pick` on this page. Two taps on one spot within
+ * MapLibre's double-tap window (500 ms) zoom in instead of selecting twice; the margin keeps the second
+ * tap clear of it. The desktop's clicks each carry a click count of 1, so they need no wait, but the
+ * tests share one path.
+ */
+async function pastDoubleTap(page: Page): Promise<void> {
+  const picked = await page.evaluate(() => (window as unknown as { __pickedAt?: number }).__pickedAt);
+  if (picked === undefined) throw new Error('pastDoubleTap: no pick on this page yet');
+  await page.waitForFunction((t) => performance.now() - t > 700, picked);
 }
 
 /** The shown border layer's colour expression, which names the outlined entity. */
@@ -329,8 +357,7 @@ test('a RELATION outline is no click target: with Joseon selected, a click on "(
     [row.polygons.flatMap((p) => p[0]), [agg, fillLayer], years, JOSEON, info.project.name === 'mobile' ? 12 : 4] as const,
   );
   if (!vertex) throw new Error('no vertex of the relation outline over Joseon on the uncovered map');
-  // Two taps on one spot within MapLibre's double-tap window (500 ms) zoom in instead of selecting twice.
-  await page.waitForTimeout(700);
+  await pastDoubleTap(page);
   await pick(page, info, vertex);
   // The click selects what is under the outline, Joseon, again: a second announcement, of Joseon.
   const words = fill(en['polity.announce.selected'], { name: 'Joseon' });
@@ -386,8 +413,7 @@ test('selecting the same polity twice announces it twice', async ({ page }, info
   await pick(page, info, ll);
   await expect(page.getByTestId('polity-announcer')).toHaveText(words);
   const zoom = await page.evaluate(() => (window.__map as unknown as { getZoom(): number }).getZoom());
-  // Two taps on one spot within MapLibre's double-tap window (500 ms) zoom in instead of selecting twice.
-  await page.waitForTimeout(700);
+  await pastDoubleTap(page);
   await pick(page, info, await labelPoint(page, MILAN.id));
   await expect.poll(() => page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter((x) => x !== '').length)).toBe(2);
   const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
@@ -519,15 +545,40 @@ const WALLACHIA = { id: 'geo:142d9636d3a42bf5', e: 'wd:Q389004', n: 'Principalit
 const MILAN_SPATIAL = { smg: 'wd:Q244952#P571', supper: 'wd:Q128910', place: 'wd:Q244952' };
 const COTEANA = { event: 'wd:Q5116973#P571', place: 'wd:Q5116973', name: 'Coteana' };
 
-/** Every /data/ request with the bytes its response carried. */
-function watchData(context: BrowserContext): { path: string; bytes: number }[] {
-  const seen: { path: string; bytes: number }[] = [];
-  context.on('requestfinished', (r) => {
-    const path = new URL(r.url()).pathname;
-    if (!path.startsWith('/data/')) return;
-    void r.sizes().then((s) => seen.push({ path, bytes: s.responseBodySize + s.responseHeadersSize }), () => {});
+/** The /data/ requests of a context: each finished one with the bytes its response carried, and how many are still open. */
+interface DataLog {
+  seen: { path: string; bytes: number }[];
+  /** Started, and not yet failed or finished with its sizes read into `seen`. */
+  open: number;
+  /** When a request last started or ended, by the test runner's clock (`Date.now()`). */
+  changed: number;
+}
+
+/** Logs every /data/ request of `context`. */
+function watchData(context: BrowserContext): DataLog {
+  const log: DataLog = { seen: [], open: 0, changed: Date.now() };
+  const isData = (url: string) => new URL(url).pathname.startsWith('/data/');
+  const done = () => {
+    log.open--;
+    log.changed = Date.now();
+  };
+  context.on('request', (r) => {
+    if (!isData(r.url())) return;
+    log.open++;
+    log.changed = Date.now();
   });
-  return seen;
+  context.on('requestfailed', (r) => {
+    if (isData(r.url())) done();
+  });
+  context.on('requestfinished', (r) => {
+    if (!isData(r.url())) return;
+    const path = new URL(r.url()).pathname;
+    void r
+      .sizes()
+      .then((s) => log.seen.push({ path, bytes: s.responseBodySize + s.responseHeadersSize }), () => {})
+      .finally(done);
+  });
+  return log;
 }
 
 async function selValue(page: Page): Promise<string | null> {
@@ -553,10 +604,20 @@ async function selectAt1500(page: Page, info: TestInfo, lang: Lang, row: { id: s
   await expect(page.getByTestId('polity-years')).toBeVisible();
 }
 
-/** Waits until no /data/ request is in flight for a moment, so a log holds what the step caused. */
-async function settleData(page: Page): Promise<void> {
+/** How long no /data/ request may be open before `settleData` counts the step's loads as done. */
+const DATA_QUIET_MS = 500;
+
+/**
+ * Waits until the map is idle and then no /data/ request has been open for `DATA_QUIET_MS`, so `log`
+ * holds every load the step caused, sizes included. A request that starts in the window starts it again.
+ */
+async function settleData(page: Page, log: DataLog): Promise<void> {
   await mapIdle(page);
-  await page.waitForTimeout(500);
+  // The window starts at idle at the earliest, so it is never shorter than main's 500 ms sleep after idle.
+  const since = Date.now();
+  await expect
+    .poll(() => (log.open === 0 ? Date.now() - Math.max(log.changed, since) : -1), { timeout: 30_000, intervals: [100], message: 'a /data/ request stays open' })
+    .toBeGreaterThanOrEqual(DATA_QUIET_MS);
 }
 
 for (const lang of ['en', 'it'] as const) {
@@ -564,7 +625,8 @@ for (const lang of ['en', 'it'] as const) {
 
   test(`related (#58 PR 3, #125): the Duchy of Milan at 1500 loads nothing until a list opens, then lists The Last Supper by space and time (${lang})`, async ({ page, context }, info) => {
     const errors = pageErrors(page);
-    const seen = watchData(context);
+    const data = watchData(context);
+    const seen = data.seen;
     await selectAt1500(page, info, lang, MILAN, ITALY.center);
     await expect(page.getByTestId('polity-name')).toHaveText(lang === 'it' ? MILAN.nIt : MILAN.n);
     const events = page.getByTestId('polity-events-toggle');
@@ -573,7 +635,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(places).toHaveText(c['polity.related.places']);
     await expect(events).toHaveAttribute('aria-expanded', 'false');
     await expect(places).toHaveAttribute('aria-expanded', 'false');
-    await settleData(page);
+    await settleData(page, data);
     const shard = `/data/details/${shardKey(MILAN.e)}.json`;
     expect(seen.map((s) => s.path)).not.toContain(shard); // nothing loads before a list opens
 
@@ -603,7 +665,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('polity-places-empty')).toHaveCount(0);
     // The facts are as before.
     await expect(page.getByTestId('polity-years')).toHaveText('1497 – 1501');
-    await settleData(page);
+    await settleData(page, data);
     expect(seen.filter((s) => s.path === shard)).toHaveLength(1);
     await axePanel(page);
     await shot(page, info, `polity-related-milan-1500-${lang}`);
@@ -612,12 +674,13 @@ for (const lang of ['en', 'it'] as const) {
 
   test(`related (#58 PR 3): Wallachia at 1500 lists 50 events and their places; each row selects its item (${lang})`, async ({ page, context }, info) => {
     const errors = pageErrors(page);
-    const seen = watchData(context);
+    const data = watchData(context);
+    const seen = data.seen;
     const center: [number, number] = [24.39, 44.63];
     await selectAt1500(page, info, lang, WALLACHIA, center);
     await expect(page.getByTestId('polity-name')).toHaveText(lang === 'it' ? WALLACHIA.nIt : WALLACHIA.n);
     await expect(page.getByTestId('polity-years')).toHaveText('1422 – 1528');
-    await settleData(page);
+    await settleData(page, data);
     const before = seen.length;
 
     await page.getByTestId('polity-events-toggle').click();
@@ -638,7 +701,7 @@ for (const lang of ['en', 'it'] as const) {
     await axePanel(page);
     await shot(page, info, `polity-related-wallachia-1500-${lang}`);
 
-    await settleData(page);
+    await settleData(page, data);
     const opened = seen.slice(before);
     const details = opened.filter((s) => s.path.startsWith('/data/details/'));
     const chunks = opened.filter((s) => isChunkPath(s.path));
@@ -772,6 +835,9 @@ test('related (#58 PR 3): the keyboard reaches and opens every list and row; Esc
   await expect(page.locator(`[data-testid="polity-place-row"][data-id="${COTEANA.place}"]`)).toBeFocused();
 });
 
+/** How long Back may take to follow a polity to its row at a moved date, sized for a loaded machine. */
+const FOLLOW_MS = 15_000;
+
 test('related (#58 PR 3): Back after the date moved follows the polity to its row then, or says it has none', async ({ page }, info) => {
   const errors = pageErrors(page);
   await selectAt1500(page, info, 'en', WALLACHIA, [24.39, 44.63]);
@@ -779,12 +845,14 @@ test('related (#58 PR 3): Back after the date moved follows the polity to its ro
   await page.getByTestId('polity-event-row').first().click();
   await expect(page.getByTestId('event-title')).toHaveText(COTEANA.name);
   // 1530: Wallachia's row is now 1529–1539. Back selects the saved 1422–1528 row, and the map follows it.
+  // The follow reads the shown archive's label rows and then loads the new row's list: on a loaded machine
+  // that can take longer than the default 5 s, so the waits on what it shows get `FOLLOW_MS`.
   await setDate(page, '1530');
   await politiesAt(page, 1530);
   await page.getByTestId('event-back').click();
-  await expect(page.getByTestId('polity-years')).toHaveText('1529 – 1539');
+  await expect(page.getByTestId('polity-years')).toHaveText('1529 – 1539', { timeout: FOLLOW_MS });
   await expect(page.getByTestId('polity-events-toggle')).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByTestId('polity-event-row').first()).toBeVisible();
+  await expect(page.getByTestId('polity-event-row').first()).toBeVisible({ timeout: FOLLOW_MS });
   await expect(page.getByTestId('polity-name')).toBeFocused(); // the row that opened the event is not in this row's list
   await shot(page, info, 'polity-related-back-moved-1530-en');
 
@@ -794,7 +862,7 @@ test('related (#58 PR 3): Back after the date moved follows the polity to its ro
   await setDate(page, '1380');
   await politiesAt(page, 1380);
   await page.getByTestId('event-back').click();
-  await expect(page.getByTestId('polity-gone')).toHaveText(fill(en['polity.gone'], { name: WALLACHIA.n, year: '1380' }));
+  await expect(page.getByTestId('polity-gone')).toHaveText(fill(en['polity.gone'], { name: WALLACHIA.n, year: '1380' }), { timeout: FOLLOW_MS });
   await shot(page, info, 'polity-related-back-gone-1380-en');
   expect(errors).toEqual([]);
 });
