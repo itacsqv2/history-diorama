@@ -56,6 +56,7 @@ REVIEWED, DISPUTED = "reviewed", "disputed"
 DIGEST_KEYS = ("interval", "precisionYears", "geometry")
 QID_TEXT = re.compile(r"[Qq][1-9][0-9]*")
 POSITIONS_SHOWN = 5
+DECODE_ROUNDS = 20
 REVIEW_ROLES = tuple(json.loads((SCHEMA_DIR / "ReviewEntry.schema.json").read_text(encoding="utf-8"))
                      ["properties"]["role"]["enum"])
 
@@ -71,20 +72,26 @@ def positions(found: list[int]) -> str:
 
 
 def qids(text: str) -> set[str]:
-    """Every QID in `text`, upper-cased, after undoing percent-encoding until it is stable: `q1`, `%511` and
-    `%25511` all give `Q1`."""
-    for _ in range(5):
+    """Every QID in `text`, upper-cased, after undoing percent-encoding until the text stops changing: `q1`,
+    `%511` and `%25511` all give `Q1`. Text that still changes after `DECODE_ROUNDS` rounds, or still holds
+    `%25`, is refused with a count and never echoed."""
+    for _ in range(DECODE_ROUNDS):
         decoded = unquote(text)
         if decoded == text:
             break
         text = decoded
+    else:
+        if unquote(text) != text:
+            raise ReviewError(f"1 value is percent-encoded more than {DECODE_ROUNDS} levels deep; it cannot be checked for QIDs")
+    if "%25" in text:
+        raise ReviewError("1 value still holds an encoded percent sign after decoding; it cannot be checked for QIDs")
     return {m.group().upper() for m in QID_TEXT.finditer(text)}
 
 
 def on_wikidata(url: str) -> bool:
     """True for a URL whose parsed host is `wikidata.org` or ends in `.wikidata.org`, in any case; a lookalike
     such as `notwikidata.org` or `wikidata.org.example.com` is another site, and its QIDs are checked as usual."""
-    host = (urlsplit(url).hostname or "").lower()
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")  # `www.wikidata.org.` is the same host
     return host == "wikidata.org" or host.endswith(".wikidata.org")
 
 

@@ -145,7 +145,8 @@ def test_a_barred_value_in_another_spelling_fails_too(spelling):
     assert_no_id(str(e.value))
 
 
-WIKIDATA_HOSTS = ["wikidata.org", "www.wikidata.org", "m.wikidata.org", "WikiData.org", "M.WIKIDATA.ORG"]
+WIKIDATA_HOSTS = ["wikidata.org", "www.wikidata.org", "m.wikidata.org", "WikiData.org", "M.WIKIDATA.ORG",
+                  "www.wikidata.org.", "wikidata.org."]  # a trailing dot names the same host
 LOOKALIKE_HOSTS = ["notwikidata.org", "wikidata.org.example.com", "wikidata.org-mirror.example.com"]
 
 
@@ -164,6 +165,30 @@ def test_a_lookalike_host_is_another_site(host):
     assert review.check(review.canonical_bytes([entry(event("test:a"), basis=f"https://{host}/page")]))
     with pytest.raises(review.ReviewError, match="holds 1 link values"):
         review.check(review.canonical_bytes([entry(event("test:a"), basis=f"https://{host}/{SANDBOX}")]), {SANDBOX})
+
+
+def encoded(text: str, depth: int) -> str:
+    """`text` with its `Q` percent-encoded once, then the `%` encoded `depth - 1` more times."""
+    out = text.replace("Q", "%51", 1)
+    for _ in range(depth - 1):
+        out = out.replace("%", "%25")
+    return out
+
+
+def test_a_barred_value_encoded_seven_deep_is_found():
+    basis = f"https://example.org/wiki/{encoded(SANDBOX, 7)}"
+    assert "%25252525252551" in basis
+    with pytest.raises(review.ReviewError, match="holds 1 link values") as e:
+        review.check(review.canonical_bytes([entry(event("test:a"), basis=basis)]), {SANDBOX})
+    assert_no_id(str(e.value))
+
+
+def test_text_encoded_past_the_cap_is_refused_without_echo():
+    basis = f"https://example.org/wiki/{encoded(SANDBOX, review.DECODE_ROUNDS + 2)}"
+    with pytest.raises(review.ReviewError, match="cannot be checked for QIDs") as e:
+        review.check(review.canonical_bytes([entry(event("test:a"), basis=basis)]), {SANDBOX})
+    assert_no_id(str(e.value))
+    assert "%" not in str(e.value)
 
 
 def test_a_failed_write_leaves_no_temporary_file_and_the_old_file(tmp_path, monkeypatch):
@@ -296,6 +321,10 @@ def test_add_inserts_in_order_replaces_and_remove_deletes(tmp_path, staged, caps
     *[(["wd:Q2", "--basis", f"https://{h}/wiki/Q2", "--role", "owner"], "Wikidata page") for h in WIKIDATA_HOSTS],
     *[(["wd:Q2", "--basis", f"https://example.org/wiki/{s}", "--role", "owner"], "1 QIDs other than the event's own")
       for s in SPELLINGS],
+    (["wd:Q2", "--basis", f"https://example.org/wiki/{encoded(SANDBOX, 7)}", "--role", "owner"],
+     "1 QIDs other than the event's own"),
+    (["wd:Q2", "--basis", f"https://example.org/wiki/{encoded(SANDBOX, 22)}", "--role", "owner"],
+     "cannot be checked for QIDs"),
 ])
 def test_add_refuses_and_leaves_the_file_alone(tmp_path, staged, capsys, args, message):
     file = write_file(tmp_path / "reviewed.json", [])
