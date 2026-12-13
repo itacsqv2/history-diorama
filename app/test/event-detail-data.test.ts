@@ -51,14 +51,15 @@ describe('the event panel on the real fixture details (#57)', () => {
     expect(record.sources).toContainEqual({ sourceId: 'src:wikidata', locator: 'Q244952' });
   });
 
-  it('opens the place, drops an ID not in the data, and drops a person (Q2)', async () => {
+  it('opens the place and a person (#151), and drops an ID not in the data', async () => {
     const loader = createDetailLoader(fetchJson);
     await expect(restoreItem('wd:Q244952', {}, { loader, redirectMap })).resolves.toMatchObject({ kind: 'place' });
     await expect(restoreItem('wd:Q244952#P999', {}, { loader, redirectMap })).resolves.toEqual({ kind: 'unknown' });
     const person = readdirSync(join(DATA, 'details'))
       .flatMap((n) => (JSON.parse(readFileSync(join(DATA, 'details', n), 'utf8')) as { records: { id: string; kind: string }[] }).records)
       .find((d) => d.kind === 'person');
-    if (person) await expect(restoreItem(person.id, {}, { loader, redirectMap })).resolves.toEqual({ kind: 'unknown' });
+    expect(person, 'the fixture build publishes people').toBeDefined();
+    await expect(restoreItem(person!.id, {}, { loader, redirectMap })).resolves.toMatchObject({ kind: 'person', id: person!.id });
   }, 30_000);
 
   it('opens a merged event ID at its target through the built redirect map (#69, #57 PR 4)', async () => {
@@ -70,5 +71,17 @@ describe('the event panel on the real fixture details (#57)', () => {
   it('never publishes a test: record: the AC-25 probe exists only in tests (Q4)', () => {
     const leaks = jsonFiles(DATA).filter((file) => /"test:/.test(readFileSync(file, 'utf8')));
     expect(leaks.map((f) => relative(DATA, f))).toEqual([]);
+  }, 30_000);
+
+  it('publishes nothing of the excluded living person: no record, and no event lists them in personIds (B6, #151)', () => {
+    const EXCLUDED = 'wd:Q468883';
+    const records = readdirSync(join(DATA, 'details')).flatMap(
+      (n) => (JSON.parse(readFileSync(join(DATA, 'details', n), 'utf8')) as { records: { id: string; kind: string; record: { personIds?: string[] } }[] }).records,
+    );
+    const events = records.filter((d) => d.kind === 'event');
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.some((d) => (d.record.personIds ?? []).length > 0)).toBe(true); // the check reads real person lists
+    expect(records.filter((d) => d.id === EXCLUDED).map((d) => d.id)).toEqual([]);
+    expect(events.filter((d) => (d.record.personIds ?? []).includes(EXCLUDED)).map((d) => d.id)).toEqual([]);
   }, 30_000);
 });
