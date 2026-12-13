@@ -1,7 +1,8 @@
 """The redirect map, `redirects.json` (issue #53, PR 3; design 3.3, 3.5; AC-21; #48 `Redirect`).
 
-The map sends a merged Wikidata ID to the ID that replaced it, so old links keep working. Its source is
-`pipeline/fetch/redirect_source.py` (#69): the snapshot's `wbgetentities` replies for the QIDs a previous
+The map sends a merged ID to the ID that replaced it, so old links keep working. It has two parts.
+
+Wikidata merges. Their source is `pipeline/fetch/redirect_source.py` (#69): the snapshot's `wbgetentities` replies for the QIDs a previous
 snapshot may have published and the new one lacks, stored under `wikidata/redirects/*.json`. A merged QID
 comes back under its own key with a `redirects: {from, to}` note. This writer reads those notes. Without
 the folder it writes an empty map, so `redirects.json` always exists.
@@ -15,7 +16,15 @@ Before writing, the notes are resolved against the records of this build (`resol
 
 The report gives the dropped and collapsed pairs as counts.
 
-Records are `{from, to}` with `wd:` IDs, in `from` order, each pair once. The writer fails, with counts
+NOAA merges (#118). When `dedupe` merges a NOAA row into a Wikidata earthquake, the row's own ID
+`noaa-eq:<id>` is not staged, but an earlier build may have shipped it alone. `noaa_pairs` reads this
+build's staged events: every event that is not a NOAA record and carries a NOAA source gives
+`noaa-eq:<locator>` -> the event's full ID (`wd:Q1` or `wd:Q1#P585`). It needs no stored state: the pair
+is emitted for every merged row, shipped before or not. A row that stops matching ships alone again and
+gets no pair. The writer fails, with counts only, when an event carries two NOAA sources, a locator is not
+a NOAA row number, two events carry one NOAA ID, or a NOAA ID is both a staged record and merged.
+
+Records are `{from, to}`, in `from` order, each pair once. The writer fails, with counts
 and never an ID, when a source has two targets or the map breaks a rule the validators check.
 """
 
@@ -24,7 +33,9 @@ from collections import Counter
 from pathlib import Path
 
 from pipeline import canonical
+from pipeline.events import noaa
 from pipeline.events.records import id_key
+from pipeline.fetch.sources import NOAA_ID
 from pipeline.schema import validate_document, wd_id
 
 PATH = "redirects.json"
@@ -89,6 +100,40 @@ def resolve(pairs: list[dict], targets: set[str]) -> tuple[list[dict], dict]:
     return out, counts
 
 
+def noaa_pairs(events: list[dict]) -> list[dict]:
+    """`{from: noaa-eq:<id>, to: <event ID>}` for every staged event a NOAA row merged into. Fails with counts,
+    never an ID, on two NOAA sources on one event, a locator that is not a row number, one NOAA ID merged into
+    two events, or a NOAA ID that is both merged and staged as its own record."""
+    staged = {e["id"] for e in events}
+    out, mapping = [], {}
+    twice = bad = 0
+    for e in events:
+        if e["id"].startswith(f"{noaa.SOURCE_KEY}:"):
+            continue
+        locators = [s["locator"] for s in e["sources"] if s["sourceId"] == NOAA_ID]
+        if not locators:
+            continue
+        if len(locators) > 1:
+            twice += 1
+            continue
+        if not (isinstance(locators[0], str) and locators[0].isascii() and locators[0].isdigit()):
+            bad += 1
+            continue
+        source = noaa.event_id(int(locators[0]))
+        mapping.setdefault(source, []).append(e["id"])
+    collisions = sum(len(targets) > 1 for targets in mapping.values())
+    unmerged = sum(source in staged for source in mapping)
+    problems = [f"{n} {what}" for n, what in ((twice, "merged events with two NOAA sources"),
+                                              (bad, "NOAA locators that are not a row number"),
+                                              (collisions, "NOAA IDs merged into two events"),
+                                              (unmerged, "NOAA IDs both merged and staged alone")) if n]
+    if problems:
+        raise RedirectError(f"{PATH}: {'; '.join(problems)}")
+    for source in sorted(mapping, key=id_key):
+        out.append({"from": source, "to": mapping[source][0]})
+    return out
+
+
 def document(redirects: list[dict]) -> dict:
     """The `Redirect` envelope: each pair once, in `from` then `to` order. Fails on any validator error,
     naming the counts per error kind only (decision B6)."""
@@ -101,17 +146,19 @@ def document(redirects: list[dict]) -> dict:
     return doc
 
 
-def publish(raw: Path, out: Path, targets: set[str]) -> dict:
-    """Writes `out/redirects.json` from the replies under `raw`, resolved against `targets`. Returns the
-    counts of `resolve` with `redirects`, the number written."""
+def publish(raw: Path, out: Path, targets: set[str], events: list[dict]) -> dict:
+    """Writes `out/redirects.json` from the replies under `raw`, resolved against `targets`, and the NOAA
+    merges of the staged `events`. Returns the counts of `resolve` with `noaa`, the NOAA pairs, and
+    `redirects`, the number written. `document` fails the whole map on a chain or a repeated source."""
     records, counts = resolve(read_replies(raw), targets)
-    doc = document(records)
+    merged = noaa_pairs(events)
+    doc = document(records + merged)
     canonical.write(out / PATH, doc)
-    return {**counts, "redirects": len(doc["records"])}
+    return {**counts, "noaa": len(merged), "redirects": len(doc["records"])}
 
 
 def report_line(counts: dict) -> str:
     """The redirect counts for the build log: never an ID."""
     return (f"{PATH}: {counts['redirects']:,} redirects from {counts['notes']:,} notes; {counts['collapsed']:,} chains "
             f"collapsed; dropped {counts['cycles']:,} in cycles, {counts['sourceIsRecord']:,} whose source is a record, "
-            f"{counts['targetNotRecord']:,} whose target is not")
+            f"{counts['targetNotRecord']:,} whose target is not; {counts['noaa']:,} from NOAA merges")

@@ -212,7 +212,7 @@ def write_reply(raw: Path, name: str, entities: dict) -> None:
 
 
 def test_without_the_redirect_source_the_map_is_empty(tmp_path):
-    assert redirects.publish(tmp_path / "raw", tmp_path / "out", set())["redirects"] == 0
+    assert redirects.publish(tmp_path / "raw", tmp_path / "out", set(), [])["redirects"] == 0
     assert json.loads((tmp_path / "out" / redirects.PATH).read_text(encoding="utf-8")) == {
         "kind": "Redirect", "records": [], "schemaVersion": 1}
 
@@ -224,7 +224,7 @@ def test_the_redirect_map_reads_the_redirect_notes_of_the_stored_replies(tmp_pat
     write_reply(raw, "b.json", {"Q30": {"id": "Q20", "redirects": {"from": "Q30", "to": "Q20"}}})
     write_reply(raw, "a.json", {"Q4": {"id": "Q2", "redirects": {"from": "Q4", "to": "Q2"}},
                                 "Q5": {"id": "Q5"}, "Q6": {"id": "Q6", "missing": ""}})
-    assert redirects.publish(raw, tmp_path / "out", {"wd:Q2", "wd:Q20"})["redirects"] == 2
+    assert redirects.publish(raw, tmp_path / "out", {"wd:Q2", "wd:Q20"}, [])["redirects"] == 2
     doc = json.loads((tmp_path / "out" / redirects.PATH).read_text(encoding="utf-8"))
     assert doc["records"] == [{"from": "wd:Q4", "to": "wd:Q2"}, {"from": "wd:Q30", "to": "wd:Q20"}]
     write_reply(raw, "c.json", {"Q7": {"id": "Q7", "redirects": {"from": "Q7"}}})
@@ -278,9 +278,9 @@ def test_only_pairs_into_a_record_of_this_build_are_kept():
         pairs(("wd:Q1", "wd:Q2"), ("wd:Q3", "wd:Q4"), ("wd:Q5", "wd:Q2")), {"wd:Q2", "wd:Q5"})
     assert records == pairs(("wd:Q1", "wd:Q2"))
     assert counts == {"notes": 3, "collapsed": 0, "cycles": 0, "sourceIsRecord": 1, "targetNotRecord": 1}
-    line = redirects.report_line({**counts, "redirects": len(records)})
-    assert line == ("redirects.json: 1 redirects from 3 notes; 0 chains collapsed; dropped 0 in cycles, "
-                    "1 whose source is a record, 1 whose target is not")
+    line = redirects.report_line({**counts, "noaa": 2, "redirects": len(records) + 2})
+    assert line == ("redirects.json: 3 redirects from 3 notes; 0 chains collapsed; dropped 0 in cycles, "
+                    "1 whose source is a record, 1 whose target is not; 2 from NOAA merges")
 
 
 def test_a_merged_id_with_two_targets_fails_with_a_count():
@@ -289,8 +289,12 @@ def test_a_merged_id_with_two_targets_fails_with_a_count():
 
 
 # The recorded reply (#69, Q7): real merged QIDs whose targets are a fixture polity and the AC-23 event.
+# Then the three fixture NOAA rows `dedupe` merges (#52, #118): Istanbul, Shaanxi and Meio (AC-26).
 FIXTURE_REDIRECTS = [{"from": "wd:Q19701754", "to": "wd:Q12560"},  # Ottoman Empire, a Cliopatria entity
-                     {"from": "wd:Q25487388", "to": "wd:Q273348"}]  # Italian Wars, AC-23
+                     {"from": "wd:Q25487388", "to": "wd:Q273348"},  # Italian Wars, AC-23
+                     {"from": "noaa-eq:670", "to": "wd:Q1188930"},
+                     {"from": "noaa-eq:732", "to": "wd:Q191293"},
+                     {"from": "noaa-eq:7383", "to": "wd:Q4549898"}]
 
 
 def test_the_build_publishes_the_recorded_redirects_and_prints_the_total_against_the_cap(tmp_path, stub_tiles, capsys):
@@ -298,13 +302,13 @@ def test_the_build_publishes_the_recorded_redirects_and_prints_the_total_against
     assert Path(redirects.PATH) in written and Path(places.PATH) in written
     assert json.loads((tmp_path / "data" / redirects.PATH).read_text(encoding="utf-8"))["records"] == FIXTURE_REDIRECTS
     out = capsys.readouterr().out.splitlines()
-    assert ("redirects.json: 2 redirects from 2 notes; 0 chains collapsed; dropped 0 in cycles, 0 whose source is a "
-            "record, 0 whose target is not") in out
+    assert ("redirects.json: 5 redirects from 2 notes; 0 chains collapsed; dropped 0 in cycles, 0 whose source is a "
+            "record, 0 whose target is not; 3 from NOAA merges") in out
     line = next(l for l in out if l.startswith("public/data: "))
     assert "against the 80,000,000 B cap; places.pmtiles 0 B of its 1,500,000 B reserve" in line
-    assert f"redirects.json {(tmp_path / 'data' / redirects.PATH).stat().st_size} B with 2 redirects; " in line
+    assert f"redirects.json {(tmp_path / 'data' / redirects.PATH).stat().st_size} B with 5 redirects; " in line
     assert line.endswith(f"regions.json {(tmp_path / 'data' / 'regions.json').stat().st_size:,} B")
-    # Both targets are records of the build: the polity's entity and the event in the stage.
+    # Both Wikidata targets are records of the build: the polity's entity and the event in the stage.
     staged = {r["id"].partition("#")[0] for r in publish.read_records(tmp_path / "stage" / "events.json")}
     assert "wd:Q273348" in staged and "wd:Q12560" in set(stage.cliopatria(FIXTURES)[1])
 
