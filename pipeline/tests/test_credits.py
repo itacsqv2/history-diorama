@@ -137,14 +137,20 @@ def tile_feature_ids(path: Path) -> set[str]:
             for f in layer["features"] if isinstance(f["properties"].get("id"), str)}
 
 
-def cited_sources(folder: Path, files: list[str]) -> dict[str, set[str]]:
+def cited_sources(folder: Path, files: list[str], own: list[str] | None = None) -> dict[str, set[str]]:
     """`{file: sources}`: the sources each published file cites (issue #157). A file cites
     - every `sourceId` it holds (event and detail records);
     - the `sources` of a `RegionGrid` record;
     - the source of every record's own ID, by prefix (`ID_SOURCES`): an envelope record's `id`, a redirect's
       `from` and `to`, a GeoJSON or tile feature's `id` property;
     - for a search entry, the sources its detail record cites.
-    IDs a record only points at (`entityIds`, `relatedIds` and the like) cite nothing."""
+    IDs a record only points at (`entityIds`, `relatedIds` and the like) cite nothing.
+
+    The build's own files (`own`, default the inventory's `ownFiles`) are skipped. `ownFiles` holds only
+    `sources.json`, the credit list itself: its `Source` records carry `src:` IDs that name sources rather than
+    cite them (`test_own_files_are_only_the_credit_list` pins this). A file added to `ownFiles` must not carry
+    records from a source, or this skip would hide them."""
+    own = load_inventory()["ownFiles"] if own is None else own
     details: dict[str, set[str]] = {}
     for f in files:
         if f.startswith("details/"):
@@ -152,6 +158,8 @@ def cited_sources(folder: Path, files: list[str]) -> dict[str, set[str]]:
                 _source_ids(d["record"], details.setdefault(d["record"]["id"], set()))
     out: dict[str, set[str]] = {}
     for f in files:
+        if f in own:
+            continue
         path, found = folder / f, set()
         if path.suffix == ".pmtiles":
             found |= {id_source(i) for i in tile_feature_ids(path)}
@@ -308,6 +316,22 @@ def test_the_provenance_scan_reads_source_ids_id_prefixes_and_search_details(tmp
         "regions.json": {"src:naturalearth"},
         "polities/era_0_1000.labels.json": {"src:cliopatria"},
     }
+
+
+def test_own_files_are_only_the_credit_list():
+    """`cited_sources` skips `ownFiles`; that is safe only while it holds `sources.json` alone (#157)."""
+    assert load_inventory()["ownFiles"] == ["sources.json"]
+
+
+def test_the_credit_list_cites_nothing_but_a_src_id_elsewhere_still_fails(tmp_path):
+    """#157: `sources.json` names every source by its `src:` ID, so it is skipped. The same record anywhere else
+    is an unknown `src:` prefix and fails."""
+    doc = {"schemaVersion": 1, "kind": "Source", "records": [{"id": "src:cliopatria", "title": "Cliopatria"}]}
+    _write(tmp_path, "sources.json", doc)
+    _write(tmp_path, "events/x.json", doc)
+    cited = cited_sources(tmp_path, ["sources.json", "events/x.json"])
+    assert cited == {"events/x.json": {"prefix src:"}}
+    assert uncredited(cited, load_inventory()) == ["prefix src: is cited by files it is not credited for: events (1 file)"]
 
 
 def test_a_source_cited_where_it_is_not_credited_is_reported_by_artifact():
