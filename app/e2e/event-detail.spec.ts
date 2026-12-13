@@ -252,6 +252,29 @@ for (const lang of ['en', 'it'] as const) {
   });
 }
 
+// #118: the fixture build merges NOAA row 7383 into the 1498 Meiō earthquake (AC-26), so the old
+// `noaa-eq:7383` link follows the map to the Wikidata event.
+const MERGED_NOAA = 'noaa-eq:7383';
+const MEIO = 'wd:Q4549898';
+
+test('step 8: a link with a merged NOAA ID opens the Wikidata earthquake and rewrites sel (#118)', async ({ page }, info) => {
+  const errors = pageErrors(page);
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(new URL(r.url()).pathname));
+  await page.goto(`/#t=1498&s=200&lang=en&sel=${MERGED_NOAA}`);
+  const title = (await realDetail(page, MEIO)).record.title ?? {};
+  await expect(page.getByTestId('event-title')).toHaveText(title.en);
+  await expect(page.getByTestId('event-unresolved')).toHaveCount(0);
+  await titleAboveTimeline(page, info);
+  await settle(page);
+  expect(await sel(page)).toBe(MEIO);
+  expect(requests).toContain('/data/redirects.json');
+  // The NOAA ID's own shard (ef) is never asked for: the map resolves it first to Meiō's (d2).
+  expect(requests).not.toContain(`/data/details/${shardKey(MERGED_NOAA)}.json`);
+  await shot(page, info, 'event-merged-noaa');
+  expect(errors).toEqual([]);
+});
+
 test('step 8: with redirects.json failing, a merged event ID shows the load notice with Retry, and Retry recovers', async ({ page, context }, info) => {
   let failing = true;
   await context.route('**/data/redirects.json', (route) => (failing ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback()));
