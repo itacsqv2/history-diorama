@@ -15,11 +15,14 @@ export interface PointSpec {
   domain?: HistoricalEvent['domain'];
   /** Defaults to `europe`. */
   region?: HistoricalEvent['region'];
+  /** Defaults to `unreviewed`. */
+  verification?: HistoricalEvent['verification'];
 }
 
 /** A valid `HistoricalEvent` with a point geometry. Only the fields the engine reads vary. */
 export function point({
   id, lon, lat, start, end, precisionYears = 1, score = 0.5, minZoom = 0, domain = 'politics', region = 'europe',
+  verification = 'unreviewed',
 }: PointSpec): HistoricalEvent {
   const interval = end === null ? { start } : { start, end: end ?? start + 1 };
   return {
@@ -37,7 +40,7 @@ export function point({
     relatedIds: [],
     sources: [{ sourceId: 'test:source-a' }],
     mediaIds: [],
-    verification: 'unreviewed',
+    verification,
   };
 }
 

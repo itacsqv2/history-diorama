@@ -220,8 +220,8 @@ export class EngineHost {
   }
 
   private answer(seq: number, query: EventQuery): FromWorker {
-    const { t, span, bbox, zoom, cap, lang, region } = query;
-    const q = { t, span, bbox, zoom, cap: cap ?? undefined, region: region ?? null };
+    const { t, span, bbox, zoom, cap, lang, region, verified } = query;
+    const q = { t, span, bbox, zoom, cap: cap ?? undefined, region: region ?? null, verified: verified === true };
     // The engine's own checks reject a bad query before it can move the loader's focus window.
     const { focus, area } = NO_EVENTS.query(q);
     if (!this.loader) return { type: 'reply', seq, query, focus, markers: [], load: this.emptyLoad(), area, here: [], meanwhile: [] };

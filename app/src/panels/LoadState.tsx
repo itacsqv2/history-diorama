@@ -1,5 +1,6 @@
 import { memo, useSyncExternalStore } from 'react';
 import { loadStatus, retryEvents, subscribeLoad, type LoadStatus } from '../data/eventLoad';
+import { listsSnapshot, subscribeLists } from '../data/lists';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
 
@@ -13,6 +14,11 @@ export interface LoadStateViewProps {
   onRetry(): void;
   /** Where focus goes when the notice closes while Retry has focus. */
   focusAfter?(): void;
+  /**
+   * The reply came from a "verified only" query (#156): an empty window then says the filter left nothing
+   * and how to turn it off, not that the data has a gap (INV-3).
+   */
+  verified?: boolean;
 }
 
 /**
@@ -22,7 +28,7 @@ export interface LoadStateViewProps {
  * to drop events says "partial" (AC-28). It reuses #12's notice. The notice is not a live region of its
  * own: `LoadAnnouncer`, outside the panel body, announces the failure whether the panel is open or not.
  */
-export function LoadStateView({ status, onRetry, focusAfter }: LoadStateViewProps) {
+export function LoadStateView({ status, onRetry, focusAfter, verified = false }: LoadStateViewProps) {
   const { t } = useI18n();
   return (
     <>
@@ -34,7 +40,7 @@ export function LoadStateView({ status, onRetry, focusAfter }: LoadStateViewProp
         testId="events-notice"
         live={false}
       />
-      {status === 'empty' && <p className="panel-note" data-testid="events-empty">{t('events.empty')}</p>}
+      {status === 'empty' && <p className="panel-note" data-testid="events-empty">{t(verified ? 'events.emptyVerified' : 'events.empty')}</p>}
       {status === 'partial' && <p className="panel-note" data-testid="events-partial">{t('events.partial')}</p>}
     </>
   );
@@ -43,9 +49,10 @@ export function LoadStateView({ status, onRetry, focusAfter }: LoadStateViewProp
 /** The live load state of the map's events, with Retry. After a Retry that closes the notice, `focusAfter` runs. */
 export const LoadState = memo(function LoadState({ focusAfter }: { focusAfter?(): void }) {
   const status = useEventLoad();
+  const verified = useSyncExternalStore(subscribeLists, () => listsSnapshot().verified, () => listsSnapshot().verified);
   return (
     <div className="load-state" data-testid="events-load">
-      <LoadStateView status={status} onRetry={retryEvents} focusAfter={focusAfter} />
+      <LoadStateView status={status} onRetry={retryEvents} focusAfter={focusAfter} verified={verified} />
     </div>
   );
 });

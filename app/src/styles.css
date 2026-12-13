@@ -126,6 +126,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .layers-menu label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; cursor: pointer; }
 .layers-menu input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+/* "Verified only" (#156): what the filter keeps, under its checkbox. */
+.layers-hint { margin: -6px 0 4px 28px; max-width: 30ch; font-size: 12px; line-height: 1.35; color: var(--ink-soft); }
 
 /* Compact attribution (issue #14): bottom left of the map, above the timeline. */
 .map-attribution {

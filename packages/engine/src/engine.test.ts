@@ -815,3 +815,80 @@ describe('globe horizon cap (#56)', () => {
     expect(() => new SpatiotemporalEngine([]).query({ t: 1500, span: 100, bbox: GLOBE, zoom: 2, cap })).toThrow(RangeError);
   });
 });
+
+describe('"verified only" filter (#156, design 3.3, 3.7)', () => {
+  const total = (r: { markers: readonly { hidden: number }[] }) => r.markers.reduce((n, m) => n + 1 + m.hidden, 0);
+  /** 20 points in 20 different cells from zoom 2: 10 columns, 2 rows. */
+  const GRID: [number, number][] = Array.from({ length: 20 }, (_, i) => [-168.75 + 22.5 * (i % 10), i < 10 ? 5 : -35]);
+  type Status = HistoricalEvent['verification'];
+  /** 20 events in rank order, one per GRID cell; the status of each comes from `status`. */
+  const grid = (status: (i: number) => Status, minZoom = 0) =>
+    GRID.map(([lon, lat], i) =>
+      point({ id: `v${String(i).padStart(2, '0')}`, lon, lat, start: 1500, score: 0.9 - i * 0.01, minZoom, region: REGIONS[i % 10], verification: status(i) }));
+  /** The three lowest-ranked of the 20 are verified; one more is disputed. */
+  const lastThree = (i: number): Status => (i === 17 ? 'reviewed' : i >= 18 ? 'cross-checked' : i === 5 ? 'disputed' : 'unreviewed');
+  const query = (zoom: number, verified?: boolean): ViewQuery => ({ t: 1500.5, span: 100, bbox: WORLD, zoom, verified });
+
+  it.each([4, 2])('applies before the 14-marker limit (zoom %d): the 3 verified events ranked 18th to 20th become the markers', (zoom) => {
+    const events = grid(lastThree);
+    const engine = new SpatiotemporalEngine(events);
+    const off = engine.query(query(zoom));
+    expect(off.markers).toHaveLength(MAX_MARKERS);
+    expect(total(off)).toBe(20);
+    const on = engine.query(query(zoom, true));
+    expect(ids(on)).toEqual(['test:v17', 'test:v18', 'test:v19']);
+    expect(on.markers.map((m) => m.hidden)).toEqual([0, 0, 0]);
+  });
+
+  it('keeps reviewed and cross-checked, never unreviewed or disputed', () => {
+    const statuses: Status[] = ['unreviewed', 'cross-checked', 'reviewed', 'disputed'];
+    const engine = new SpatiotemporalEngine(grid((i) => statuses[i % 4]));
+    const on = engine.query(query(4, true));
+    expect(new Set(on.markers.map((m) => m.event.verification))).toEqual(new Set(['cross-checked', 'reviewed']));
+    expect(total(on)).toBe(10);
+  });
+
+  it('counts in a halo only the events that pass the filter', () => {
+    const at = (id: string, score: number, verification: Status) => point({ id, ...MILAN, start: 1500, score, verification });
+    const engine = new SpatiotemporalEngine([
+      at('a', 0.9, 'unreviewed'), at('b', 0.8, 'reviewed'), at('c', 0.7, 'unreviewed'), at('d', 0.6, 'cross-checked'),
+    ]);
+    expect(engine.query(query(4)).markers.map((m) => [m.event.id, m.hidden])).toEqual([['test:a', 3]]);
+    expect(engine.query(query(4, true)).markers.map((m) => [m.event.id, m.hidden])).toEqual([['test:b', 1]]);
+  });
+
+  it('fills to 12 only with verified held events', () => {
+    // Every event is held (minZoom 10 at zoom 4), so only the fill to 12 places markers.
+    const engine = new SpatiotemporalEngine(grid((i) => (i % 5 === 0 ? 'reviewed' : 'unreviewed'), 10));
+    expect(engine.query(query(4)).markers).toHaveLength(MIN_MARKERS);
+    expect(ids(engine.query(query(4, true)))).toEqual(['test:v00', 'test:v05', 'test:v10', 'test:v15']);
+  });
+
+  it('applies before both lists', () => {
+    const engine = new SpatiotemporalEngine(grid(lastThree));
+    const off = engine.query({ ...query(2), region: 'europe' });
+    expect(off.here.length + off.meanwhile.length).toBeGreaterThan(3);
+    const on = engine.query({ ...query(2, true), region: REGIONS[7] });
+    expect(on.here.map((r) => r.event.id)).toEqual(['test:v17']);
+    expect(on.meanwhile.map((r) => r.event.id)).toEqual(['test:v18', 'test:v19']);
+  });
+
+  it('keeps the flag in the memo key; off and absent are the same query', () => {
+    const engine = new SpatiotemporalEngine(grid(lastThree));
+    const absent = engine.query(query(4));
+    expect(engine.query(query(4, false))).toBe(absent);
+    const on = engine.query(query(4, true));
+    expect(on).not.toBe(absent);
+    expect(engine.query(query(4, true))).toBe(on);
+    expect(engine.query(query(4))).toBe(absent);
+  });
+
+  it('leaves no marker and no row when nothing passes', () => {
+    const engine = new SpatiotemporalEngine(grid(() => 'unreviewed'));
+    const on = engine.query({ ...query(2, true), region: 'europe' });
+    expect(on.markers).toEqual([]);
+    expect(on.here).toEqual([]);
+    expect(on.meanwhile).toEqual([]);
+    expect(on.area).toEqual({ kind: 'region', region: 'europe' });
+  });
+});

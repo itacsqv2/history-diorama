@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { reportReply, setEventsShown, withdrawLoad } from '../../data/eventLoad';
-import { reportLists, reportRegionGrid, withdrawLists, type ListsView } from '../../data/lists';
+import { reportLists, reportRegionGrid, setListsShown, withdrawLists, type ListsView } from '../../data/lists';
 import type { EventQuery, LoadOut, Reply, RowOut } from '../../data/protocol';
 import { ItemContext, type ItemStore } from '../event/store';
 import { catalogues, markup } from '../testing';
@@ -11,7 +11,7 @@ import { areaText, HandleArea, ListSections, listShows, Row } from './Lists';
  * the map's move and focus are proven in the browser (`app/e2e/lists.spec.ts`).
  */
 
-const view = (extra: Partial<ListsView> = {}): ListsView => ({ replied: true, area: { kind: 'region', region: 'europe' }, here: [], meanwhile: [], grid: 'loaded', ...extra });
+const view = (extra: Partial<ListsView> = {}): ListsView => ({ replied: true, area: { kind: 'region', region: 'europe' }, here: [], meanwhile: [], grid: 'loaded', verified: false, ...extra });
 const row = (id: string, extra: Partial<RowOut> = {}): RowOut => ({
   id, lon: 9, lat: 45, title: `Title ${id}`, titleLang: 'en', fallback: false, interval: { start: 1498 }, precisionYears: 1,
   region: 'europe', domain: 'art', verification: 'reviewed', ...extra,
@@ -135,6 +135,51 @@ describe('the list sections (#154)', () => {
     it(`says a list is empty in its own words when the other one has rows (${lang})`, () => {
       const html = show(lang, reply({ here: [row('wd:Q1')] }));
       expect(html).toContain(`data-testid="list-meanwhile-empty">${c['lists.meanwhile.empty']}</p>`);
+    });
+
+    it(`says "verified only" under each heading and on the handle, from the reply (${lang}, #156)`, () => {
+      let html = show(lang, reply({ query: { ...QUERY, verified: true }, here: [row('wd:Q1')], meanwhile: [row('wd:Q2', { verification: 'cross-checked' })] }));
+      expect(html).toContain(`data-testid="list-here-verified">${c['lists.verifiedOnly']}</p>`);
+      expect(html).toContain(`data-testid="list-meanwhile-verified">${c['lists.verifiedOnly']}</p>`);
+      expect(html).toContain(`data-testid="panel-area">${c['region.europe']} · ${c['lists.verifiedOnly']}</span>`);
+      html = show(lang, reply({ seq: 2, here: [row('wd:Q1')] }));
+      expect(html).not.toContain('list-here-verified');
+      expect(html).toContain(`data-testid="panel-area">${c['region.europe']}</span>`);
+    });
+
+    it(`says the filter, not the data, left a list or the window empty, and how to undo it (${lang}, #156, INV-3)`, () => {
+      const verified = { ...QUERY, verified: true };
+      let html = show(lang, reply({ query: verified, here: [row('wd:Q1')] }));
+      expect(html).toContain(`data-testid="list-meanwhile-empty">${c['lists.meanwhile.emptyVerified']}</p>`);
+      html = show(lang, reply({ seq: 2, query: verified, meanwhile: [row('wd:Q2')] }));
+      expect(html).toContain(`data-testid="list-here-empty">${c['lists.here.emptyVerified']}</p>`);
+      html = show(lang, reply({ seq: 3, query: verified }));
+      expect(html).toContain(`data-testid="events-empty">${c['events.emptyVerified']}</p>`);
+      expect(html).not.toContain(c['events.empty']);
+    });
+
+    it(`keeps a failure, "Partial", loading and events off ahead of the filter's empty text (${lang}, #156)`, () => {
+      const verified = { ...QUERY, verified: true };
+      let html = show(lang, reply({ query: verified, load: { ...LOAD, index: 'failed', ready: false, failed: true } }));
+      expect(html).toContain('events-notice-retry');
+      expect(html).not.toContain(c['events.emptyVerified']);
+      html = show(lang, reply({ seq: 2, query: verified, load: { ...LOAD, partial: true } }));
+      expect(html).toContain(`data-testid="events-partial">${c['events.partial']}</p>`);
+      expect(html).not.toContain(c['events.emptyVerified']);
+      html = show(lang, reply({ seq: 3, query: verified, area: null }));
+      expect(html).toContain(`data-testid="list-here-loading">${c['lists.loading']}</p>`);
+      expect(html).not.toContain(c['events.emptyVerified']);
+      // Events off, as the shell turns them off (#62): the load and the lists say nothing about events.
+      setEventsShown(false);
+      setListsShown(false);
+      try {
+        html = show(lang, reply({ seq: 4, query: verified }), false);
+        expect(html).toContain(`data-testid="list-here-off">${c['lists.eventsOff']}</p>`);
+        expect(html).not.toContain('list-here-verified');
+        expect(html).not.toContain(c['events.emptyVerified']);
+      } finally {
+        setListsShown(true);
+      }
     });
 
     it(`says events are off, and no area, while events are turned off (${lang}, D3)`, () => {

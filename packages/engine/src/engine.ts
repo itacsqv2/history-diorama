@@ -78,7 +78,17 @@ export interface ViewQuery {
    * `REGION_AREA_BELOW_ZOOM`; there, without it, both lists are empty and `area` is null.
    */
   region?: Region | null;
+  /**
+   * "Verified only" (#156, design 3.3): keep only events whose `verification` is `reviewed` or
+   * `cross-checked`. The filter is part of the test every marker and list row passes, so it applies before
+   * the density grid, the marker limits, the world-view balance, the fill to 12 and both lists, and halos
+   * count only events that pass it. Absent or false: every event.
+   */
+  verified?: boolean;
 }
+
+/** The statuses "verified only" keeps (#156): a person reviewed the event, or a second source matched it. */
+export const VERIFIED_STATUSES: readonly HistoricalEvent['verification'][] = ['reviewed', 'cross-checked'];
 
 /** A spherical cap: every point within `radius` degrees of arc of the centre, the boundary included. */
 export interface Cap {
@@ -182,6 +192,8 @@ export class SpatiotemporalEngine {
   /** Position of each event's region in `REGIONS` and of its domain in `DOMAINS`, for the lists. */
   private readonly regionIx: Uint8Array;
   private readonly domainIx: Uint8Array;
+  /** 1 when the event passes "verified only" (#156), else 0. */
+  private readonly verified: Uint8Array;
   private readonly index: Flatbush | null;
   /** `seen[i] === stamp` marks event i as inside the current query's view. */
   private readonly seen: Uint32Array;
@@ -209,6 +221,7 @@ export class SpatiotemporalEngine {
     this.uz = new Float64Array(n);
     this.regionIx = new Uint8Array(n);
     this.domainIx = new Uint8Array(n);
+    this.verified = new Uint8Array(n);
     this.seen = new Uint32Array(n);
     this.index = n > 0 ? new Flatbush(n) : null;
     for (let i = 0; i < n; i++) {
@@ -224,6 +237,7 @@ export class SpatiotemporalEngine {
       this.mercY[i] = mercatorY(lat);
       this.regionIx[i] = indexOf(REGION_INDEX, e.region, 'region', e.id);
       this.domainIx[i] = indexOf(DOMAIN_INDEX, e.domain, 'domain', e.id);
+      this.verified[i] = VERIFIED_STATUSES.includes(e.verification) ? 1 : 0;
       [this.ux[i], this.uy[i], this.uz[i]] = unitVector(lon, lat);
       this.index?.add(lon, lat, lon, lat);
     }
@@ -241,7 +255,8 @@ export class SpatiotemporalEngine {
     // From zoom 3 the region plays no part, so it stays out of the key and a region change still hits the memo.
     const byRegion = q.zoom < REGION_AREA_BELOW_ZOOM;
     const region = byRegion ? (q.region ?? null) : null;
-    const key = `${q.t}|${q.span}|${q.bbox.join(',')}|${q.zoom}|${cap}|${byRegion ? (region ?? 'none') : '-'}`;
+    const verified = q.verified === true;
+    const key = `${q.t}|${q.span}|${q.bbox.join(',')}|${q.zoom}|${cap}|${byRegion ? (region ?? 'none') : '-'}|${verified ? 'v' : '-'}`;
     const hit = this.memo.get(key);
     if (hit) return hit;
 
@@ -252,7 +267,7 @@ export class SpatiotemporalEngine {
     let lists: { here: ListRow[]; meanwhile: ListRow[] } = { here: [], meanwhile: [] };
     if (this.index) {
       const stamp = this.markView(this.index, view, q.cap);
-      const passes = this.passes(focus, q.span / 2);
+      const passes = this.passes(focus, q.span / 2, verified);
       markers = this.markers(passes, stamp, q.zoom);
       if (area) lists = this.lists(passes, stamp, area);
     }
@@ -301,12 +316,13 @@ export class SpatiotemporalEngine {
 
   /**
    * The test every marker and every list row passes, wherever it is: it meets the focus window
-   * (half-open) and is dated at most to half the window (PRD-EVT-03). A layer filter such as
-   * "verified only" (#156) belongs here, so it applies before the marker limits and before both lists.
-   * Such a filter changes the result, so its flag must also join the memo key in `query`.
+   * (half-open), is dated at most to half the window (PRD-EVT-03) and, with "verified only" (#156), is
+   * `reviewed` or `cross-checked`. The filter lives here, so it applies before the marker limits and before
+   * both lists; its flag joins the memo key in `query`. Off, the test is the unfiltered one, unchanged.
    */
-  private passes(focus: Interval, maxPrecision: number): (i: number) => boolean {
-    const { start, end, precision } = this;
+  private passes(focus: Interval, maxPrecision: number, verifiedOnly: boolean): (i: number) => boolean {
+    const { start, end, precision, verified } = this;
+    if (verifiedOnly) return (i) => verified[i] === 1 && start[i] < focus.end && focus.start < end[i] && precision[i] <= maxPrecision;
     return (i) => start[i] < focus.end && focus.start < end[i] && precision[i] <= maxPrecision;
   }
 
@@ -325,7 +341,7 @@ export class SpatiotemporalEngine {
 
     // `ranked` is in rank order, so the first event placed in a cell is the best one there, and the
     // first MAX_MARKERS cells placed are the best-ranked cell winners.
-    // A future domain filter belongs in `passes`, so the limit counts only events that pass it (#115).
+    // Layer filters ("verified only", #156; a future domain filter) live in `passes`, so the limit counts only events that pass them (#115).
     for (let i = 0; i < ranked.length; i++) {
       if (!visible(i)) continue;
       if (minZoom[i] > zoom) {
