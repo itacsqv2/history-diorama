@@ -166,8 +166,7 @@ def test_entities_carry_their_other_cliopatria_names_and_a_label_point(fixture_b
     assert all("x" in e for e in polities) and all("alt" not in e for e in entries.values() if e["k"] != 1)
 
 
-def test_a_person_flies_to_the_death_place_else_the_birth_place(fixture_build, tmp_path):
-    out = fixture_build[0]
+def test_a_person_flies_to_the_death_place_else_the_birth_place():
     places = {"test:pd": {"id": "test:pd", "point": {"coordinates": [10.123456, 45.0]}},
               "test:pb": {"id": "test:pb", "point": {"coordinates": [1.0, 2.0]}}}
     points = {k: search._point(v["point"]["coordinates"]) for k, v in places.items()}
