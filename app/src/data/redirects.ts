@@ -4,10 +4,11 @@ import { DATA_ROOT } from '../map/eras';
 import { fetchJsonFrom } from './fetchJson';
 
 /**
- * The redirect map loader (#69, design 3.3, 3.8, AC-21). `redirects.json` sends a merged Wikidata ID to
- * the ID that replaced it, so an old link still opens its target. Only a link that carries `sel` needs
- * it: `data/restore.ts` (an event or a place) and the map's link restore (a polity) call it, so it never
- * loads for a reader who did not open such a link, and it stays out of the initial JS.
+ * The redirect map loader (#69, design 3.3, 3.8, AC-21). `redirects.json` sends a merged Wikidata ID, or a
+ * NOAA ID merged into a Wikidata earthquake (#118), to the ID that replaced it, so an old link still opens
+ * its target. Only a link that carries `sel` needs it: `data/restore.ts` (an event or a place) and the
+ * map's link restore (a polity) call it, so it never loads for a reader who did not open such a link, and
+ * it stays out of the initial JS.
  *
  * The app does not validate with ajv (the CSP forbids its compile, design 3.3). It checks the envelope
  * and that every `from` and `to` is a record ID; anything else is a failed load. Resolution (cycles, the
