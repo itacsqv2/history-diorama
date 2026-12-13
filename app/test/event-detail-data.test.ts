@@ -51,14 +51,15 @@ describe('the event panel on the real fixture details (#57)', () => {
     expect(record.sources).toContainEqual({ sourceId: 'src:wikidata', locator: 'Q244952' });
   });
 
-  it('opens the place, drops an ID not in the data, and drops a person (Q2)', async () => {
+  it('opens the place and a person (#151), and drops an ID not in the data', async () => {
     const loader = createDetailLoader(fetchJson);
     await expect(restoreItem('wd:Q244952', {}, { loader, redirectMap })).resolves.toMatchObject({ kind: 'place' });
     await expect(restoreItem('wd:Q244952#P999', {}, { loader, redirectMap })).resolves.toEqual({ kind: 'unknown' });
     const person = readdirSync(join(DATA, 'details'))
       .flatMap((n) => (JSON.parse(readFileSync(join(DATA, 'details', n), 'utf8')) as { records: { id: string; kind: string }[] }).records)
       .find((d) => d.kind === 'person');
-    if (person) await expect(restoreItem(person.id, {}, { loader, redirectMap })).resolves.toEqual({ kind: 'unknown' });
+    expect(person, 'the fixture build publishes people').toBeDefined();
+    await expect(restoreItem(person!.id, {}, { loader, redirectMap })).resolves.toMatchObject({ kind: 'person', id: person!.id });
   }, 30_000);
 
   it('opens a merged event ID at its target through the built redirect map (#69, #57 PR 4)', async () => {
