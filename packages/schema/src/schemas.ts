@@ -164,6 +164,19 @@ export const HistoricalEventSchema = record('HistoricalEvent', {
   sources: sourceRefs,
   mediaIds: ids,
   verification: { enum: VERIFICATION },
+  /**
+   * An earthquake's NOAA values (#120), in the detail shard only: chunk records omit it. `magnitude` is
+   * NOAA's `eqMagnitude` as given, with no range; `deaths` is `deathsTotal`, else `deaths`. A missing value
+   * leaves its key out, so `{}` means NOAA lists the quake with neither value.
+   */
+  earthquake: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      magnitude: { type: 'number' },
+      deaths: { type: 'integer', minimum: 0 },
+    },
+  },
 }, [
   'id', 'title', 'interval', 'precisionYears', 'geometry', 'entityIds', 'personIds', 'domain', 'region',
   'relevance', 'minZoom', 'relatedIds', 'sources', 'mediaIds', 'verification',

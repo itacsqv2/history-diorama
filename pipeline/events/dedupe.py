@@ -217,6 +217,8 @@ def double_listings(noaa: list[Dated]) -> list[dict]:
 
 
 def merge(event: dict, noaa_event: dict) -> dict:
-    """The Wikidata event with the NOAA source added, `cross-checked`. Title, date and point stay Wikidata's."""
+    """The Wikidata event with the NOAA source and the NOAA `earthquake` values added (#120), `cross-checked`.
+    Title, date and point stay Wikidata's."""
     noaa_sources = [s for s in noaa_event["sources"] if s["sourceId"] == NOAA_ID]
-    return {**event, "sources": [*event["sources"], *noaa_sources], "verification": CROSS_CHECKED}
+    quake = {"earthquake": noaa_event["earthquake"]} if "earthquake" in noaa_event else {}
+    return {**event, "sources": [*event["sources"], *noaa_sources], "verification": CROSS_CHECKED, **quake}

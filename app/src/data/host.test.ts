@@ -285,7 +285,7 @@ describe('EngineHost (#57 PR 2): related events by lookup', () => {
       more: 0,
     });
     const text = JSON.stringify(answer(seq));
-    for (const field of ['relevance', 'sources', 'minZoom', 'geometry', 'description']) expect(text).not.toContain(`"${field}"`);
+    for (const field of ['relevance', 'sources', 'minZoom', 'geometry', 'description', 'earthquake']) expect(text).not.toContain(`"${field}"`);
     // A lookup is no query: it posts no reply and leaves the query slot alone.
     expect(replies()).toEqual([]);
   });
