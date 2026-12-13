@@ -980,7 +980,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 ### Revision 3.41
 
-- Earthquake magnitude and deaths (#120): `HistoricalEvent` gains the optional, closed `earthquake: {magnitude?, deaths?}` (3.3), filled from NOAA's signals on NOAA events and on merged Wikidata events, in the detail shards only (3.5); the panel line with "unknown" for a missing value (2). `schemaVersion` stays 1. The field's bytes count in the events cap: on the `data-2026-12-11` lock it publishes FULLBUILD_EVENTS events, FULLBUILD_DELTA against 17,665.
+- Earthquake magnitude and deaths (#120): `HistoricalEvent` gains the optional, closed `earthquake: {magnitude?, deaths?}` (3.3), filled from NOAA's signals on NOAA events and on merged Wikidata events, in the detail shards only (3.5); the panel line with "unknown" for a missing value (2). `schemaVersion` stays 1. The field's bytes count in the events cap: on the `data-2026-12-11` lock it publishes 17,627 events, 38 fewer than the 17,665 without it (K = 38,205); `details/**` grows by 24,495 B to 23,479,980 B, and 2,072 published events carry the field.
 
 ### Revision 3.42
 
