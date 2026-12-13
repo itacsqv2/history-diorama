@@ -269,21 +269,32 @@ describe('EngineClient (#158): one gate per pane on one worker', () => {
     const { worker, client, applied } = setup();
     for (let i = 0; i < 5; i++) client.query(QUERY);
     client.query(QUERY, 'b');
-    worker.reply(reply(5));
     worker.reply(replyB(1));
-    expect(applied.map((r) => [r.pane ?? 'a', r.seq])).toEqual([['a', 5], ['b', 1]]);
+    worker.reply(reply(5));
+    expect(applied.map((r) => r.seq)).toEqual([5]);
     expect([client.lastApplied, client.appliedFor('a'), client.appliedFor('b')]).toEqual([5, 5, 1]);
   });
 
   it('drops a stale reply within its own pane only', () => {
-    const { worker, client, applied } = setup();
+    const { worker, client } = setup();
     client.query(QUERY, 'b');
     client.query(QUERY, 'b');
+    client.query(QUERY);
     worker.reply(replyB(2, 1520));
     worker.reply(replyB(1, 1510));
-    worker.reply(reply(1));
-    expect(applied.map((r) => [r.pane ?? 'a', r.seq])).toEqual([['b', 2], ['a', 1]]);
     expect(client.appliedFor('b')).toBe(2);
+    worker.reply(reply(1));
+    expect(client.appliedFor('a')).toBe(1);
+  });
+
+  it('calls onReply for pane a only, until compare mode adds a callback for pane b', () => {
+    const { worker, client, applied } = setup();
+    client.query(QUERY);
+    client.query(QUERY, 'b');
+    worker.reply(replyB(1));
+    expect(applied).toEqual([]);
+    worker.reply(reply(1));
+    expect(applied.map((r) => r.seq)).toEqual([1]);
   });
 
   it('feeds the panel only from pane a: a pane b reply moves neither the load state nor the lists', () => {
@@ -311,8 +322,35 @@ describe('EngineClient (#158): one gate per pane on one worker', () => {
     client.query(QUERY, 'b');
     worker.reply(reply(1));
     worker.reply({ type: 'error', seq: 1, message: 'Query zoom must be finite', pane: 'b' });
-    expect(applied.map((r) => r.pane ?? 'a')).toEqual(['a']);
+    expect(applied.map((r) => r.seq)).toEqual([1]);
     expect(error).toHaveBeenCalledWith(expect.stringContaining('of pane b'));
     expect(client.appliedFor('b')).toBe(0);
+  });
+
+  it('release tells the worker and drops the replies to queries sent before it; a later query opens the pane again', () => {
+    const { worker, client } = setup();
+    client.query(QUERY, 'b');
+    client.query(QUERY, 'b');
+    client.release('b');
+    expect(worker.sent.at(-1)).toEqual({ type: 'release', pane: 'b' });
+    worker.reply(replyB(2));
+    expect(client.appliedFor('b')).toBe(0);
+    expect(client.query(QUERY, 'b')).toBe(3);
+    worker.reply(replyB(3));
+    expect(client.appliedFor('b')).toBe(3);
+  });
+
+  it('drops a reply that names no valid pane, and never writes onto a prototype', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { worker, client, applied } = setup();
+    client.query(QUERY);
+    for (const pane of ['__proto__', 'constructor', 'c', '', null]) {
+      worker.reply({ ...reply(1), pane } as unknown as FromWorker);
+      worker.reply({ type: 'error', seq: 1, message: 'boom', pane } as unknown as FromWorker);
+    }
+    expect(applied).toEqual([]);
+    expect(error).not.toHaveBeenCalled();
+    expect([client.appliedFor('a'), client.appliedFor('b')]).toEqual([0, 0]);
+    expect(({} as Record<string, unknown>).applied).toBeUndefined();
   });
 });

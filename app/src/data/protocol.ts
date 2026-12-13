@@ -72,10 +72,24 @@ export type Pane = 'a' | 'b';
 /** Every pane, in the order the worker answers them. */
 export const PANES: readonly Pane[] = ['a', 'b'];
 
+/**
+ * The pane a message names: a missing `pane` is `a`. Any other value is not a pane, and the message is
+ * dropped, so a malformed message can never write into another pane's slot or onto an object's prototype.
+ */
+export function paneOf(value: unknown): Pane | null {
+  if (value === undefined || value === 'a') return 'a';
+  return value === 'b' ? 'b' : null;
+}
+
 export type ToWorker =
   | { type: 'init'; dataRoot: string; limitBytes: number } // cacheLimitBytes() runs on the page: WorkerNavigator has no maxTouchPoints
   /** `pane` is set only for pane `b` (#158). */
   | { type: 'query'; seq: number; query: EventQuery; pane?: Pane }
+  /**
+   * The pane's map has closed (#158): the worker forgets its newest query and answers it no more. Pane `b`
+   * sends it when compare mode closes.
+   */
+  | { type: 'release'; pane: Pane }
   /**
    * Retry on the panel's load notice (#59, design 2): reloads only the failed chunks, or the index when it
    * failed, and answers the newest query again.

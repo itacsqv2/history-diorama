@@ -8,15 +8,17 @@
  * of its own `seq`. The event panel drops the answer of a lookup a newer selection overtook.
  *
  * Compare mode (#158) has two panes, `a` and `b`, on one worker. Each pane numbers its own queries and
- * has its own gate, so a reply for one pane never moves or blocks the other. Only pane `a`'s replies feed
- * the panel's load state and lists; every reply reaches `onReply` with its `pane` (absent for `a`).
+ * has its own gate, so a reply for one pane never moves or blocks the other. Only pane `a`'s replies reach
+ * `onReply` and feed the panel's load state and lists; compare mode adds a pane-aware callback for pane
+ * `b`. `release` closes a pane: the worker forgets its query, and replies already on their way are dropped.
+ * A reply naming no valid pane is dropped.
  */
 import { cacheLimitBytes } from '@diorama/engine';
 import type { Lang } from '@diorama/time';
 import { reportReply, reportWorkerFailed, withdrawLoad } from './eventLoad';
 import { reportLists, withdrawLists } from './lists';
 import { LOOKUP_TIMEOUT_MS, LookupTimeoutError, abortError, type LookupOptions } from './lookup';
-import type { EventQuery, FromWorker, LookupAnswer, LookupItem, Pane, Reply, ToWorker } from './protocol';
+import { paneOf, type EventQuery, type FromWorker, type LookupAnswer, type LookupItem, type Pane, type Reply, type ToWorker } from './protocol';
 
 /** The part of `Worker` the client uses, so tests can pass a fake. */
 export interface WorkerLike {
@@ -32,13 +34,20 @@ export interface ClientOptions {
   dataRoot: string;
   /** The chunk cache limit, from `cacheLimitBytes` on the page. */
   limitBytes: number;
+  /** Pane `a`'s applied replies only (#158); pane `b` gets a callback of its own with compare mode. */
   onReply(reply: Reply): void;
 }
 
 export class EngineClient {
   private readonly options: ClientOptions;
-  /** Per pane: the `seq` of the newest query sent and of the last reply applied. */
-  private readonly gates: Record<Pane, { seq: number; applied: number }> = { a: { seq: 0, applied: 0 }, b: { seq: 0, applied: 0 } };
+  /**
+   * Per pane: the `seq` of the newest query sent and of the last reply applied, and `released`, the newest
+   * `seq` sent before the pane was released: replies up to it are dropped.
+   */
+  private readonly gates: Record<Pane, { seq: number; applied: number; released: number }> = {
+    a: { seq: 0, applied: 0, released: 0 },
+    b: { seq: 0, applied: 0, released: 0 },
+  };
   private failed = false;
   private lookupSeq = 0;
   private readonly lookups = new Map<number, { resolve(answer: LookupAnswer): void; reject(error: Error): void }>();
@@ -80,6 +89,16 @@ export class EngineClient {
   /** True after the worker reported an error of its own. */
   get workerFailed(): boolean {
     return this.failed;
+  }
+
+  /**
+   * `pane`'s map has closed (#158): the worker forgets its query, and replies to queries sent before now
+   * are dropped. A later query opens the pane again.
+   */
+  release(pane: Pane): void {
+    const gate = this.gates[pane];
+    gate.released = gate.seq;
+    this.options.worker.postMessage({ type: 'release', pane });
   }
 
   /** Sends `query` for `pane` and returns its `seq`, numbered within that pane. */
@@ -176,16 +195,17 @@ export class EngineClient {
       else waiting.reject(new Error(`event lookup ${message.seq} failed: ${message.message}`));
       return;
     }
-    const pane = message.pane ?? 'a';
+    const pane = paneOf(message.pane);
+    if (!pane) return; // not a pane: dropped
     const gate = this.gates[pane];
-    if (message.seq < gate.applied) return;
+    if (message.seq < gate.applied || message.seq <= gate.released) return;
     if (message.type === 'error') {
       console.error(`DIORAMA: event query ${message.seq}${pane === 'a' ? '' : ` of pane ${pane}`} failed: ${message.message}`);
       return;
     }
     gate.applied = message.seq;
+    if (pane !== 'a') return; // compare mode adds pane `b`'s callback
     this.options.onReply(message);
-    if (pane !== 'a') return;
     reportReply(this, message); // the panel's load state (#59)
     reportLists(this, message); // the "here" and "meanwhile" lists (#154)
   }
