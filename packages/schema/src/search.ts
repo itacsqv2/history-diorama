@@ -5,8 +5,8 @@ import { SEARCH_BUCKETS } from './schemas';
  * repeats them; `fixtures/search-fold.json` holds cases both must agree on, and pytest fails while it is
  * stale. This file is browser-safe.
  *
- * Folding, in this order: Unicode NFKD; remove every mark (`\p{M}`); lower case; then `SEARCH_FOLD_MAP`, the
- * letters NFKD does not split. A word ("token") is a maximal run of letters and digits (`\p{L}\p{N}`), so
+ * Folding, in this order: Unicode NFKD; remove every mark (`\p{M}`) and every `SEARCH_APOSTROPHES`
+ * character; lower case; then `SEARCH_FOLD_MAP`, the letters NFKD does not split. A word ("token") is a maximal run of letters and digits (`\p{L}\p{N}`), so
  * spaces, apostrophes, hyphens and punctuation split words: `L'Aquila` gives `l` and `aquila`.
  */
 
@@ -30,9 +30,17 @@ export const SEARCH_STOPWORDS: readonly string[] = [
 ];
 const STOP = new Set(SEARCH_STOPWORDS);
 
-/** `text` folded for search: NFKD, marks removed, lower case, then `SEARCH_FOLD_MAP`. */
+/**
+ * Modifier letters used as apostrophes, primes and stress marks in transliterations: U+02B9 to U+02BF and
+ * U+02C8. They are letters (Lm) with no NFKD decomposition, so they would stay inside a word ("ʿOrābī",
+ * "Adolʹfovich"); folding deletes them, so "orabi" finds "Aḥmad ʿOrābī".
+ */
+export const SEARCH_APOSTROPHES = '\u02B9\u02BA\u02BB\u02BC\u02BD\u02BE\u02BF\u02C8';
+const APOSTROPHE = new RegExp(`[${SEARCH_APOSTROPHES}]`, 'gu');
+
+/** `text` folded for search: NFKD, marks and `SEARCH_APOSTROPHES` removed, lower case, then `SEARCH_FOLD_MAP`. */
 export function foldSearch(text: string): string {
-  const lower = text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+  const lower = text.normalize('NFKD').replace(/\p{M}/gu, '').replace(APOSTROPHE, '').toLowerCase();
   return Array.from(lower, (c) => SEARCH_FOLD_MAP[c] ?? c).join('');
 }
 

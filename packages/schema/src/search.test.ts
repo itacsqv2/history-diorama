@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  DETAIL_KINDS, foldSearch, SEARCH_BUCKETS, SEARCH_STOPWORDS, searchNameBuckets, searchQueryBucket, searchQueryTokens,
+  DETAIL_KINDS, foldSearch, SEARCH_APOSTROPHES, SEARCH_BUCKETS, SEARCH_FOLD_MAP, SEARCH_MAX_GZ_BYTES, SEARCH_STOPWORDS, searchNameBuckets, searchQueryBucket, searchQueryTokens,
   searchTokenBucket, searchTokens,
 } from './index';
 
@@ -12,13 +12,19 @@ type Case = { in: string; fold: string; tokens: string[]; queryBucket: string | 
 const table = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'search-fold.json'), 'utf8')) as {
   buckets: string[];
   stopwords: string[];
+  foldMap: Record<string, string>;
+  apostrophes: string;
+  maxGzBytes: number;
   cases: Case[];
 };
 
 describe('search folding agrees with the pipeline (#150)', () => {
-  it('uses the same buckets and stopwords', () => {
+  it('uses the same buckets, stopwords, fold map, apostrophes and bucket limit', () => {
     expect(table.buckets).toEqual([...SEARCH_BUCKETS]);
     expect(table.stopwords).toEqual([...SEARCH_STOPWORDS]);
+    expect(table.foldMap).toEqual(SEARCH_FOLD_MAP);
+    expect(table.apostrophes).toBe(SEARCH_APOSTROPHES);
+    expect(table.maxGzBytes).toBe(SEARCH_MAX_GZ_BYTES);
     expect(DETAIL_KINDS).toEqual(['event', 'entity', 'place', 'person']); // `k` indexes this list
   });
 
@@ -46,6 +52,12 @@ describe('search rules (#150)', () => {
     expect(searchQueryTokens('la')).toEqual(['la']);
     expect(searchQueryBucket('Firenze')).toBe('f');
     expect(searchQueryBucket(' - ')).toBeNull();
+  });
+
+  it('modifier-letter apostrophes do not split or start a word (#150 review)', () => {
+    expect(searchTokens('Aḥmad ʿOrābī')).toEqual(['ahmad', 'orabi']);
+    expect(searchNameBuckets('ʿAyn Temūshent')).toEqual(['a', 't']);
+    expect(searchTokens('Adolʹfovich')).toEqual(['adolfovich']);
   });
 
   it('Italian names put a record into the bucket of each word that is not a stopword', () => {

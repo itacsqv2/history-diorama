@@ -67,6 +67,11 @@ def rewrite(out: Path, key: str, records: list[dict]) -> None:
     ("ΣΟΦΟΚΛΗΣ", "σοφοκλησ", ["σοφοκλησ"]),
     ("東京", "東京", ["東京"]),
     ("ﬁnale", "finale", ["finale"]),
+    ("Aḥmad ʿOrābī", "ahmad orabi", ["ahmad", "orabi"]),  # U+02BF is a letter (Lm): folding deletes it
+    ("ʿAyn Temūshent", "ayn temushent", ["ayn", "temushent"]),
+    ("Adolʹfovich", "adolfovich", ["adolfovich"]),
+    ("ĳssel", "ijssel", ["ijssel"]),
+    ("١٩٤٥", "١٩٤٥", ["١٩٤٥"]),
 ])
 def test_folding_removes_accents_and_case_and_splits_words(text, folded, words):
     assert search.fold(text) == folded and search.tokens(text) == words
@@ -86,6 +91,17 @@ def test_a_query_drops_its_leading_stopwords_unless_it_is_only_stopwords():
     assert search.query_bucket("la scala") == "s" and search.query_bucket("L'Aquila") == "a"
     assert search.query_bucket("la") == "l" and search.query_bucket("the") == "t"
     assert search.query_bucket("  ") is None and search.query_bucket("") is None
+
+
+def test_orabi_finds_ahmad_orabi_through_the_fold_and_query_path():
+    """#150 review: a modifier-letter apostrophe (U+02BF) must not stay inside the word, or start it."""
+    entry = {"id": "wd:Q1", "k": 3, "n": {"en": "Aḥmad ʿOrābī"}, "t": 1911}
+    docs = search.documents([entry])
+    assert search.query_bucket("orabi") == "o" and [r["id"] for r in docs["o"]["records"]] == ["wd:Q1"]
+    assert search.matches(docs["o"]["records"][0], "orabi") and search.matches(entry, "Ahmad Orabi")
+    ayn = {"id": "wd:Q2", "k": 2, "n": {"en": "ʿAyn Temūshent"}}
+    assert search.entry_buckets(ayn) == ["a", "t"] and search.matches(ayn, "ayn")
+    assert search.matches({"n": {"en": "Adolʹfovich"}}, "adolfovich")
 
 
 def test_the_reference_matcher_takes_a_run_of_words_with_a_prefix_last():
@@ -304,21 +320,21 @@ def test_the_build_prints_the_index_size(fixture_build, capsys, tmp_path, stub_t
 # --- Determinism ------------------------------------------------------------------------------------
 
 
-def test_the_writer_gives_the_same_bytes_twice_and_from_any_input_order(fixture_build, tmp_path):
-    out = copy_build(fixture_build[0], tmp_path)
-    (out / "polities").mkdir()
-    for p in (fixture_build[0] / "polities").glob("*.labels.json"):
-        shutil.copy(p, out / "polities" / p.name)
-    before = {b: (fixture_build[0] / search.path_of(b)).read_bytes() for b in search.BUCKETS}
-    from pipeline.events import stage
+def test_the_writer_gives_the_same_bytes_twice_and_from_any_input_order(fixture_build, tmp_path, stub_tiles):
+    """A build of its own, with its own stage folder, so no other test's stage is read. The tiles are stubbed;
+    the label points the polity points come from are still written."""
+    out, stage_dir = tmp_path / "data", tmp_path / "stage" / "wikidata"
+    build.build(read_fixtures_lock(), FIXTURES, out, stage_dir)
+    before = {b: (out / search.path_of(b)).read_bytes() for b in search.BUCKETS}
+    assert before == {b: (fixture_build[0] / search.path_of(b)).read_bytes() for b in search.BUCKETS}
     from pipeline.polities import era
     from pipeline.fetch.sources import CLIOPATRIA_FILE, find_file
     rows = era.read_rows(find_file(FIXTURES, CLIOPATRIA_FILE))
-    places = json.loads((stage.STAGE / "places.json").read_text(encoding="utf-8"))["records"]
+    places = json.loads((stage_dir / "places.json").read_text(encoding="utf-8"))["records"]
     shutil.rmtree(out / search.FOLDER)
     search.publish(out, places, rows)
     assert {b: (out / search.path_of(b)).read_bytes() for b in search.BUCKETS} == before
-    entries = [e for e in index(out).values()]
+    entries = list(index(out).values())
     shuffled = entries[:]
     random.Random(150).shuffle(shuffled)
     assert search.documents(shuffled) == search.documents(entries)

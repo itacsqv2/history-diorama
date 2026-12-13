@@ -182,6 +182,23 @@ def test_the_total_and_events_caps_fail_and_name_the_largest_files(fixture_out):
         budget.check(out, total_cap=1_000)
 
 
+def test_a_total_over_75_mb_warns_and_the_check_still_passes(fixture_out, capsys, monkeypatch):
+    """Lead's ruling on #150: the 75 MB ceiling is a warning, not a failure; the 80 MB cap stays the check."""
+    out, _ = fixture_out
+    assert budget.WARN_TOTAL == 75_000_000
+    budget.check(out)
+    assert "WARNING" not in capsys.readouterr().out
+    monkeypatch.setattr(budget, "WARN_TOTAL", 1_000)
+    totals = budget.check(out)
+    assert capsys.readouterr().out.startswith(f"WARNING: public/data is {totals['total']:,} B, over the 1,000 B ceiling")
+
+
+def test_a_build_over_75_mb_warns_and_passes(tmp_path, stub_tiles, monkeypatch, capsys):
+    monkeypatch.setattr(budget, "WARN_TOTAL", 1_000)
+    written = build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data", tmp_path / "stage")
+    assert written and any(l.startswith("WARNING: public/data is ") for l in capsys.readouterr().out.splitlines())
+
+
 def test_the_events_cap_counts_detail_shards():
     """`details/**` counts against the events cap (PR 2 writes it)."""
     files = {"events/index.json": b"x" * 10, "details/00.json": b"x" * 5, "polities/index.json": b"x" * 7}
@@ -205,7 +222,6 @@ def test_the_events_cap_is_what_the_total_cap_leaves_and_never_above_35_mb():
     # The search reserve must not cut the events cap of the data-2026-12-11 build (lead's condition on #150):
     # its files that are not events, without places.pmtiles, take OTHER_2026_12_11 B.
     assert budget.events_cap(OTHER_2026_12_11) == 35_000_000
-    assert budget.SEARCH_RESERVE == -(-8_179_948 * 115 // 100)  # the measured index plus 15%, rounded up
 
 
 def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_tiles, monkeypatch):

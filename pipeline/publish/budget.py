@@ -35,6 +35,9 @@ PLACES_RESERVE = 1_500_000
 # (lead's condition on #150). The build's other files leave the events cap at 35 MB with it. `check` fails above it.
 SEARCH_RESERVE = 9_406_941
 SEARCH_PREFIX = "search/"
+# The lead's 75 MB ceiling for #150: checked once at merge on data-2026-12-11 (74,438,424 B). Above it the
+# build prints a warning and still passes; the enforced cap and any hard check are the owner's to set.
+WARN_TOTAL = 75_000_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -92,4 +95,7 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
                           "the events cap was computed with less room than it takes")
     if totals["total"] > total_cap:
         raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(s)}")
+    if totals["total"] > WARN_TOTAL:
+        print(f"WARNING: public/data is {totals['total']:,} B, over the {WARN_TOTAL:,} B ceiling checked for #150 "
+              f"(not enforced; the {total_cap:,} B cap is); largest: {largest(s)}")
     return totals

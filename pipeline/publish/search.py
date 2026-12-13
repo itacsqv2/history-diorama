@@ -60,6 +60,10 @@ STOPWORDS = (  # SEARCH_STOPWORDS
     "de", "du", "des", "d", "von", "van", "der", "den", "y", "el", "los", "las", "et",
 )
 STOP = frozenset(STOPWORDS)
+# SEARCH_APOSTROPHES: modifier letters (category Lm, no NFKD decomposition) used as apostrophes, primes and
+# stress marks in transliterations, U+02B9 to U+02BF and U+02C8. They would stay inside a word ("ʿOrābī",
+# "Adolʹfovich"), so folding deletes them: "orabi" finds "Aḥmad ʿOrābī" (#150 review).
+APOSTROPHES = frozenset([*map(chr, range(0x02B9, 0x02C0)), "\u02c8"])
 
 TABLE = ROOT / "packages" / "schema" / "fixtures" / "search-fold.json"
 FIXED_CASES = [
@@ -68,6 +72,8 @@ FIXED_CASES = [
     "Łódź", "Ærø", "Œuvre", "Søren", "Đại Việt", "Þingvellir", "Ħamrun", "İstanbul", "ΣΟΦΟΚΛΗΣ", "Σοφοκλής",
     "東京", "Москва", "القاهرة", "1556 Shaanxi earthquake", "Ⅻ", "ﬁnale", "Ŀlívia", "ǅemal", "ŋ", "J. S. Bach",
     "  ", "-", "",
+    "Aḥmad ʿOrābī", "ʿAyn Temūshent", "Adolʹfovich", "Adolʼfovich", "ˈstress", "ʻOkina", "ʾAlif",
+    "ð", "Ð", "ẞ", "æ", "Æ", "ĳ", "a\u0300", "\u00e0", "٣", "١٩٤٥",
 ]
 
 
@@ -76,8 +82,9 @@ class SearchError(Exception):
 
 
 def fold(text: str) -> str:
-    """`foldSearch`: NFKD, every mark removed, lower case, then `FOLD_MAP`."""
-    text = "".join(c for c in unicodedata.normalize("NFKD", text) if unicodedata.category(c)[0] != "M").lower()
+    """`foldSearch`: NFKD, every mark and `APOSTROPHES` character removed, lower case, then `FOLD_MAP`."""
+    text = "".join(c for c in unicodedata.normalize("NFKD", text)
+                   if unicodedata.category(c)[0] != "M" and c not in APOSTROPHES).lower()
     return "".join(FOLD_MAP.get(c, c) for c in text)
 
 
@@ -318,7 +325,8 @@ def table(names: list[str]) -> dict:
     return {
         "note": "Written by `python -m pipeline.publish.search --write-table` (#150): fixed cases, then every "
                 "distinct non-ASCII character of the fixture build's indexed names.",
-        "buckets": list(BUCKETS), "stopwords": list(STOPWORDS),
+        "buckets": list(BUCKETS), "stopwords": list(STOPWORDS), "foldMap": FOLD_MAP,
+        "apostrophes": "".join(sorted(APOSTROPHES)), "maxGzBytes": MAX_GZ_BYTES,
         "cases": [case(t) for t in FIXED_CASES] + [case(c) for c in chars],
     }
 
