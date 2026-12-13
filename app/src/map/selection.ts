@@ -887,6 +887,8 @@ export function usePolitySelection(
           // once the panel has opened, and focus the name, as a panel selection does (D9).
           const at = pending.reveal ? (row.x ?? pending.reveal.x ?? null) : null;
           if (at) camera.hold({ lng: at[0], lat: at[1] } as LngLat);
+          // A search pick with no point to reveal: no older reveal may move the camera either.
+          else if (pending.reveal) camera.cancel();
           now.select({ e: found.e, agg: pending.agg, rowId: row.id, name: { n: row.n, nIt: row.nIt }, detail }, pending.reveal ? 'keyboard' : 'pointer');
         },
         // Without the label points the link's selection cannot be checked: it waits for the next archive.

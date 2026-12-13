@@ -15,13 +15,20 @@ const M = [{ id: 'wd:Q153529', k: 1, n: { it: 'Ducato di Milano', en: 'Duchy of 
 function harness(files: Record<string, unknown[] | 'fail' | 'garbage'>, maxBytes?: number) {
   const toWorker: ToSearchWorker[] = [];
   const fromWorker: FromSearchWorker[] = [];
-  const host = createSearchHost((m) => fromWorker.push(m), { maxBytes, now: () => 0 });
-  const port: SearchPort = { postMessage: (m) => void toWorker.push(m), onmessage: null };
+  let host = createSearchHost((m) => fromWorker.push(m), { maxBytes, now: () => 0 });
+  const ports: (SearchPort & { terminated: boolean })[] = [];
+  const createPort = () => {
+    // A new worker starts with an empty cache.
+    host = createSearchHost((m) => fromWorker.push(m), { maxBytes, now: () => 0 });
+    const port = { postMessage: (m: ToSearchWorker) => void toWorker.push(m), onmessage: null, terminated: false, terminate() { this.terminated = true; } } as SearchPort & { terminated: boolean };
+    ports.push(port);
+    return port;
+  };
   const fetched: { bucket: string; reload: boolean }[] = [];
   const views: SearchView[] = [];
   const pendingFetches: (() => void)[] = [];
   const client = createSearchClientWith({
-    port,
+    createPort,
     fetchBucket: (bucket, reload) => {
       fetched.push({ bucket, reload });
       return new Promise((resolve, reject) => {
@@ -44,12 +51,12 @@ function harness(files: Record<string, unknown[] | 'fail' | 'garbage'>, maxBytes
       const messages = toWorker.splice(0);
       for (const m of messages) host.handle(m);
       const answers = fromWorker.splice(0);
-      for (const a of answers) port.onmessage?.({ data: a });
+      for (const a of answers) ports.at(-1)?.onmessage?.({ data: a });
       if (!fetches.length && !messages.length && !answers.length) return;
     }
   };
   const last = () => views[views.length - 1];
-  return { client, fetched, views, last, flush, toWorker };
+  return { client, fetched, views, last, flush, toWorker, ports };
 }
 
 const resultIds = (v: SearchView | undefined) => (v?.status === 'results' ? v.results.map((r) => r.record.id) : null);
@@ -132,11 +139,63 @@ describe('the search client (#155)', () => {
     expect(resultIds(h.last())).toEqual(['wd:Q2252973', 'wd:Q148540']);
   });
 
+  it('tags results with the query they answer', async () => {
+    const h = harness({ f: F });
+    h.client.query('firenze', 'it');
+    await h.flush();
+    expect(h.last()).toMatchObject({ status: 'results', text: 'firenze', lang: 'it' });
+  });
+
+  it('a worker that fails is ended: its buckets fail, and Retry starts a new worker', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = harness({ f: F, m: M });
+    h.client.query('milano', 'it');
+    await h.flush();
+    h.client.query('firenze', 'it');
+    await h.flush();
+    expect(h.ports).toHaveLength(1);
+    h.client.query('firenz', 'it'); // a query in flight when the worker dies
+    h.toWorker.splice(0);
+    h.ports[0].onerror?.(new Event('error'));
+    expect(h.ports[0].terminated).toBe(true);
+    expect(h.last()).toEqual({ status: 'failed', bucket: 'f' });
+    // A bucket the dead worker held is failed too, until its own Retry.
+    h.client.query('milano', 'it');
+    expect(h.last()).toEqual({ status: 'failed', bucket: 'm' });
+    h.client.query('firenze', 'it');
+    h.client.retry();
+    await h.flush();
+    expect(h.ports).toHaveLength(2);
+    expect(resultIds(h.last())).toEqual(['wd:Q2252973', 'wd:Q148540']);
+    expect(h.fetched.at(-1)).toEqual({ bucket: 'f', reload: true });
+    warn.mockRestore();
+  });
+
+  it('a message the page cannot read ends the worker as an error does', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = harness({ f: F });
+    h.client.query('firenze', 'it');
+    await h.flush();
+    h.ports[0].onmessageerror?.(new Event('messageerror'));
+    expect(h.ports[0].terminated).toBe(true);
+    expect(h.last()).toEqual({ status: 'failed', bucket: 'f' });
+    warn.mockRestore();
+  });
+
+  it('warns with the URL of a failed bucket, never an ID', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = harness({ f: 'fail' });
+    h.client.query('firenze', 'it');
+    await h.flush();
+    expect(warn).toHaveBeenCalledWith('DIORAMA: /data/search/f.json could not be loaded.', 'HTTP 404');
+    warn.mockRestore();
+  });
+
   it('reports each load with its bytes and the cache size', async () => {
     const onLoad = vi.fn();
     const host = createSearchHost((m) => port.onmessage?.({ data: m }), { now: () => 0 });
     const port: SearchPort = { postMessage: (m) => host.handle(m), onmessage: null };
-    const client = createSearchClientWith({ port, fetchBucket: async () => bucketBytes(F), onView: () => {}, onLoad });
+    const client = createSearchClientWith({ createPort: () => port, fetchBucket: async () => bucketBytes(F), onView: () => {}, onLoad });
     client.query('firenze', 'en');
     await new Promise((r) => setTimeout(r, 0));
     const bytes = bucketBytes(F).byteLength;

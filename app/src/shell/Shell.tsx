@@ -106,15 +106,11 @@ export function Shell() {
     if (plan.t !== null) time.setT(plan.t);
     if (plan.span !== null) time.setSpan(plan.span);
     if (plan.select.kind === 'polity') {
-      const { e } = plan.select;
-      const current = polity.state.selected;
-      // Already selected: the link would change nothing, so only the map moves.
-      if (current && current.e === e && !current.agg) {
-        if (plan.reveal) revealAt(plan.reveal, e);
-        return;
-      }
+      // Cleared first, so a pick of the polity already selected is looked up again: the map then reveals
+      // the row it selects at its label point and focuses the name (D5, D9), as for any other pick.
       item.replace();
-      polity.link({ e, agg: false, reveal: plan.reveal ? { x: plan.reveal } : {} });
+      polity.replace();
+      polity.link({ e: plan.select.e, agg: false, reveal: plan.reveal ? { x: plan.reveal } : {} });
       return;
     }
     if (plan.reveal) revealAt(plan.reveal, plan.select.id);
