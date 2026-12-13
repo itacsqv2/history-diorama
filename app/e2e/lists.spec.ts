@@ -144,7 +144,8 @@ for (const lang of ['en', 'it'] as const) {
     const id = await first.getAttribute('data-id');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('event-title')).toBeFocused({ timeout: 30_000 });
-    expect(await page.evaluate(() => decodeURIComponent(window.location.hash))).toContain(`sel=${id}`);
+    // The URL writer adds `sel` up to 150 ms later, and after the reveal's ease on a phone.
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(window.location.hash)), { timeout: 10_000 }).toContain(`sel=${id}`);
   });
 
   test(`with events turned off the lists say so and name no area (${lang})`, async ({ page }) => {
