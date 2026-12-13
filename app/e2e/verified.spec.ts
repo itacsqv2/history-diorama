@@ -16,7 +16,7 @@ const CONSTANTINOPLE = 'wd:Q1188930'; // 1509 earthquake, merged with NOAA 670
 const CROSS_CHECKED = [CONSTANTINOPLE, 'wd:Q191293', 'wd:Q4549898'];
 const VERIFIED = ['reviewed', 'cross-checked'];
 
-type Reply = { query: { verified?: boolean }; markers: { id: string }[]; here: { id: string; verification: string }[]; meanwhile: { id: string; verification: string }[] };
+type Reply = { query: { verified?: boolean }; load: { ready: boolean; failed: boolean }; markers: { id: string }[]; here: { id: string; verification: string }[]; meanwhile: { id: string; verification: string }[] };
 
 async function open(page: Page, hash: string): Promise<void> {
   await page.goto('about:blank');
@@ -28,9 +28,13 @@ function reply(page: Page): Promise<Reply | null> {
   return page.evaluate(() => (window as unknown as { __engine?: { reply: unknown } }).__engine?.reply as never);
 }
 
-/** Waits for a reply to a query with the flag as given, and returns it. */
+/**
+ * Waits for a real reply to a query with the flag as given, its data loaded and not failed, and returns
+ * it. A missing reply, or one sent before the data loaded, never counts as "off" (review of 8e1c973).
+ */
 async function replyWith(page: Page, verified: boolean): Promise<Reply> {
-  await expect.poll(async () => (await reply(page))?.query.verified === true, { timeout: 30_000 }).toBe(verified);
+  const settled = (r: Reply | null) => r !== null && r !== undefined && (r.query.verified === true) === verified && r.load.ready && !r.load.failed;
+  await expect.poll(async () => settled(await reply(page)), { timeout: 30_000 }).toBe(true);
   return (await reply(page))!;
 }
 
@@ -118,6 +122,8 @@ for (const lang of ['en', 'it'] as const) {
     await openPanel(page);
     await expect(page.getByTestId('events-empty')).toHaveText(c['events.emptyVerified']);
     await expect(page.getByTestId('panel')).not.toContainText(c['events.empty']);
+    // The live region outside the panel body says it too, so a closed panel is not silent.
+    await expect(page.getByTestId('events-announce')).toHaveText(c['events.emptyVerified']);
     await axePanel(page);
     await shot(page, info, `verified-empty-${lang}`);
     expect(errors).toEqual([]);

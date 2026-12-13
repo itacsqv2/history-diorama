@@ -56,6 +56,17 @@ describe('the events load state in the panel', () => {
       );
     });
 
+    it(`announces an empty window only when "verified only" emptied it, so a closed panel is not silent (${lang}, #156)`, () => {
+      const t = catalogues[lang];
+      expect(markup(lang, <LoadAnnouncerView status="empty" verified />)).toContain(`data-testid="events-announce">${t['events.emptyVerified']}</div>`);
+      expect(markup(lang, <LoadAnnouncerView status="empty" />)).toContain('data-testid="events-announce"></div>');
+      // A failure still wins, and a filtered view with events announces nothing.
+      expect(markup(lang, <LoadAnnouncerView status="failed" verified />)).toContain(`data-testid="events-announce">${t['events.failed']}</div>`);
+      for (const status of ['shown', 'loading', 'partial', 'none'] as const) {
+        expect(markup(lang, <LoadAnnouncerView status={status} verified />)).toContain('data-testid="events-announce"></div>');
+      }
+    });
+
     it(`announces a failure once, in one live region outside the panel body; the notice is not live (${lang})`, () => {
       const t = catalogues[lang];
       expect(markup(lang, <LoadAnnouncerView status="failed" />)).toContain(`data-testid="events-announce">${t['events.failed']}</div>`);
