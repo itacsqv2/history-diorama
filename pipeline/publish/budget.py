@@ -10,6 +10,10 @@ cannot count as a file that is not events when the cap is computed. It gets a re
 the snapshot, and `check` fails when the archive outgrows it. `redirects.json` is written before the cap
 is computed, so it counts with its real size.
 
+The search index (#150) holds only the published records, so it is also written after the selection. It
+gets its own reserve, `SEARCH_RESERVE`, the index measured on the full build plus 15% (lead's condition
+on #150), and `check` fails when `search/**` outgrows it.
+
 On the 2026-12-10 snapshot the files that are not events (polity tiles and labels, basemap, change
 years, sources) take 52,465,870 B.
 """
@@ -31,6 +35,13 @@ APP_BUILD_RESERVE = 3_000_000  # the app build next to the data in the same uplo
 # #144, 2.9% under the old reserve. The new reserve leaves 143,710 B (9.0%). The events cap stays at its
 # 35 MB ceiling on that snapshot.
 PLACES_RESERVE = 1_600_000
+# search/** (#150): 8,179,948 B measured on the data-2026-12-11 full build (17,665 events), plus 15%, rounded up
+# (lead's condition on #150). The build's other files leave the events cap at 35 MB with it. `check` fails above it.
+SEARCH_RESERVE = 9_406_941
+SEARCH_PREFIX = "search/"
+# The lead's 75 MB ceiling for #150: checked once at merge on data-2026-12-11 (74,438,424 B). Above it the
+# build prints a warning and still passes; the enforced cap and any hard check are the owner's to set.
+WARN_TOTAL = 75_000_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -41,11 +52,12 @@ class BudgetError(Exception):
 
 def events_cap(other_bytes: int) -> int:
     """The events cap of a build whose files that are not events take `other_bytes`: what the total cap
-    leaves after them and both reserves, never above `EVENTS_CAP`. Fails when nothing is left."""
-    room = TOTAL_CAP - other_bytes - APP_BUILD_RESERVE - PLACES_RESERVE
+    leaves after them and the three reserves, never above `EVENTS_CAP`. Fails when nothing is left."""
+    room = TOTAL_CAP - other_bytes - APP_BUILD_RESERVE - PLACES_RESERVE - SEARCH_RESERVE
     if room <= 0:
         raise BudgetError(f"the files that are not events take {other_bytes:,} B; with the {APP_BUILD_RESERVE:,} B app "
-                          f"build and {PLACES_RESERVE:,} B places reserves, the {TOTAL_CAP:,} B cap leaves no room for events")
+                          f"build, {PLACES_RESERVE:,} B places and {SEARCH_RESERVE:,} B search reserves, the "
+                          f"{TOTAL_CAP:,} B cap leaves no room for events")
     return min(EVENTS_CAP, room)
 
 
@@ -81,6 +93,13 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     if s.get(PLACES_PATH, 0) > PLACES_RESERVE:
         raise BudgetError(f"{PLACES_PATH} is {s[PLACES_PATH]:,} B, over its {PLACES_RESERVE:,} B reserve "
                           "(budget.PLACES_RESERVE): the events cap was computed with less room than it takes")
+    search = sum(b for p, b in s.items() if p.startswith(SEARCH_PREFIX))
+    if search > SEARCH_RESERVE:
+        raise BudgetError(f"search/ is {search:,} B, over its {SEARCH_RESERVE:,} B reserve (budget.SEARCH_RESERVE): "
+                          "the events cap was computed with less room than it takes")
     if totals["total"] > total_cap:
         raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(s)}")
+    if totals["total"] > WARN_TOTAL:
+        print(f"WARNING: public/data is {totals['total']:,} B, over the {WARN_TOTAL:,} B ceiling checked for #150 "
+              f"(not enforced; the {total_cap:,} B cap is); largest: {largest(s)}")
     return totals

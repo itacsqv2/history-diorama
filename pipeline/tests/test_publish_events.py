@@ -25,6 +25,10 @@ from pipeline.polities import era
 from pipeline.publish import budget, chunks, guard, histogram, select, shards, spatial
 from pipeline.schema import shard_key, validate_document
 
+# The files of the data-2026-12-11 full build that are not events, places.pmtiles or search/: 29,803,010 B
+# measured by the #150 full build (public/data 74,438,424 B; places.pmtiles 1,456,290 B; search/ 8,179,948 B),
+# plus the 4,898 B #168's NOAA redirects add to redirects.json (51 B to 4,949 B, measured on its full build).
+OTHER_2026_12_11 = 29_807_908
 ITALIAN_WARS = "wd:Q273348"  # AC-23: P580 1494, P582 1559, so [1494, 1560)
 CATANAUAN = "wd:Q103872#P571"  # AC-32: inception 1686, title {mul, zh}
 
@@ -179,6 +183,23 @@ def test_the_total_and_events_caps_fail_and_name_the_largest_files(fixture_out):
         budget.check(out, total_cap=1_000)
 
 
+def test_a_total_over_75_mb_warns_and_the_check_still_passes(fixture_out, capsys, monkeypatch):
+    """Lead's ruling on #150: the 75 MB ceiling is a warning, not a failure; the 80 MB cap stays the check."""
+    out, _ = fixture_out
+    assert budget.WARN_TOTAL == 75_000_000
+    budget.check(out)
+    assert "WARNING" not in capsys.readouterr().out
+    monkeypatch.setattr(budget, "WARN_TOTAL", 1_000)
+    totals = budget.check(out)
+    assert capsys.readouterr().out.startswith(f"WARNING: public/data is {totals['total']:,} B, over the 1,000 B ceiling")
+
+
+def test_a_build_over_75_mb_warns_and_passes(tmp_path, stub_tiles, monkeypatch, capsys):
+    monkeypatch.setattr(budget, "WARN_TOTAL", 1_000)
+    written = build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data", tmp_path / "stage")
+    assert written and any(l.startswith("WARNING: public/data is ") for l in capsys.readouterr().out.splitlines())
+
+
 def test_the_events_cap_counts_detail_shards():
     """`details/**` counts against the events cap (PR 2 writes it)."""
     files = {"events/index.json": b"x" * 10, "details/00.json": b"x" * 5, "polities/index.json": b"x" * 7}
@@ -187,17 +208,24 @@ def test_the_events_cap_counts_detail_shards():
 
 def test_the_events_cap_is_what_the_total_cap_leaves_and_never_above_35_mb():
     """Lead's decision of 2026-12-11: total 80 MB; events get the total less the other files, the 3 MB app
-    build reserve and the places reserve, never more than 35 MB, and the build fails when nothing is left.
-    PR 3 replaced PR 2's 5 MB places estimate with 1.5 MB, from the measured 886,572 B archive. #145 raised it
-    to 1.6 MB when the archive reached 1,456,290 B on the `data-2026-12-11` snapshot."""
+    build reserve, the places reserve and (#150) the search reserve, never more than 35 MB, and the build
+    fails when nothing is left. PR 3 replaced PR 2's 5 MB places estimate with 1.5 MB, from the measured
+    886,572 B archive. #145 raised it to 1.6 MB when the archive reached 1,456,290 B on the `data-2026-12-11`
+    snapshot. #150 added the search reserve, the measured index plus 15%."""
     assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (80_000_000, 3_000_000, 1_600_000)
-    assert budget.events_cap(52_465_870) == 22_934_130  # the 2026-12-10 snapshot's other files
+    assert budget.SEARCH_RESERVE == 9_406_941
+    assert budget.events_cap(52_465_870) == 13_527_189  # the 2026-12-10 snapshot's other files
     assert budget.events_cap(0) == budget.EVENTS_CAP == 35_000_000  # the ceiling
-    assert budget.events_cap(40_400_000) == 35_000_000  # exactly at the ceiling
-    assert budget.events_cap(40_400_001) == 34_999_999
-    assert budget.events_cap(75_399_999) == 1
+    assert budget.events_cap(30_993_059) == 35_000_000  # exactly at the ceiling
+    assert budget.events_cap(30_993_060) == 34_999_999
+    assert budget.events_cap(65_993_058) == 1
     with pytest.raises(budget.BudgetError, match="the 80,000,000 B cap leaves no room for events"):
-        budget.events_cap(75_400_000)
+        budget.events_cap(65_993_059)
+    # The search reserve must not cut the events cap of the data-2026-12-11 build (lead's condition on #150):
+    # its files that are not events, without places.pmtiles and search/, take OTHER_2026_12_11 B, which
+    # leaves 36,185,151 B of room, 1,185,151 B above the ceiling.
+    assert budget.TOTAL_CAP - OTHER_2026_12_11 - 3_000_000 - 1_600_000 - 9_406_941 == 36_185_151
+    assert budget.events_cap(OTHER_2026_12_11) == 35_000_000
 
 
 def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_tiles, monkeypatch):
@@ -212,9 +240,12 @@ def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_t
     monkeypatch.setattr(budget, "TOTAL_CAP", 40_000_000)  # so the room left is under the 35 MB ceiling
     build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data", tmp_path / "stage")
     (cap, other), = seen
-    # Every file but the events and the places archive was already written; the stub writes empty archives.
-    assert other == budget.other_bytes(tmp_path / "data") > 0
-    assert cap == 40_000_000 - other - budget.APP_BUILD_RESERVE - budget.PLACES_RESERVE < budget.EVENTS_CAP
+    # Every file but the events, the places archive and the search index (#150, written after the selection)
+    # was already written; the stub writes empty archives.
+    search = sum(budget.sizes(tmp_path / "data" / "search").values())
+    assert search > 0 and other == budget.other_bytes(tmp_path / "data") - search > 0
+    reserves = budget.APP_BUILD_RESERVE + budget.PLACES_RESERVE + budget.SEARCH_RESERVE
+    assert cap == 40_000_000 - other - reserves < budget.EVENTS_CAP
 
 
 def test_a_build_over_the_total_cap_fails_and_keeps_the_previous_output(tmp_path, stub_tiles, monkeypatch):

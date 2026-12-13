@@ -447,6 +447,44 @@ export const PlaceTilePropertiesSchema = {
   dependentRequired: { t: ['f'] },
 } as const;
 
+/**
+ * The search buckets (#150, design 3.5): `search/<bucket>.json` for `a` to `z`, `0` for a word that starts
+ * with an ASCII digit, and `_` for any other first character. All are always published, an empty one with
+ * `records: []`. `search.ts` folds text and picks the buckets.
+ */
+export const SEARCH_BUCKETS = [...'abcdefghijklmnopqrstuvwxyz', '0', '_'] as const;
+/** The largest a search bucket may be, gzipped at level 9, as `CHUNK_MAX_GZ_BYTES` measures a chunk. */
+export const SEARCH_MAX_GZ_BYTES = 300_000;
+
+/**
+ * One entry of the static search index, `search/<bucket>.json` (#150, design 3.5, PRD-SRC-01, SRC-02).
+ * Keys are short because an entry repeats in every bucket its words start in.
+ * - `id`: the published record; `k`: its kind, an index into `DETAIL_KINDS` (0 event, 1 entity, 2 place,
+ *   3 person).
+ * - `n`: the record's `it`, `en` and `mul` names, `mul` left out when it equals `en`; a record with none of
+ *   the three keeps its one published label. `alt`: an entity's other Cliopatria row names.
+ * - `f`, `t`: from and to, as in the place tiles: an event's or entity's interval, a place's when it has
+ *   one, a person's birth (when known and before the death) and death. No `t` on an event, place or entity means ongoing.
+ * - `p`: an event's `precisionYears`, or a person's death precision. `x`: `[lon, lat]` to fly to.
+ * Checked in code: `f < t` (`interval-order`) and the range of `x` (`coordinate-range`).
+ */
+export const SearchEntrySchema = {
+  ...record('SearchEntry', {
+    id,
+    k: { type: 'integer', minimum: 0, maximum: 3 },
+    n: langMap,
+    alt: { type: 'array', items: text, minItems: 1, uniqueItems: true },
+    f: { type: 'number' },
+    t: { type: 'number' },
+    p: { type: 'number', exclusiveMinimum: 0 },
+    x: { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }], minItems: 2, maxItems: 2 },
+  }, ['id', 'k', 'n']),
+  allOf: [
+    { if: { required: ['alt'] }, then: { properties: { k: { const: 1 } } } },
+    { if: { properties: { k: { const: 3 } }, required: ['k'] }, then: { required: ['t'] } },
+  ],
+} as const;
+
 /** Every record schema, keyed by the `kind` of the envelope that carries it. */
 export const RECORD_SCHEMAS = {
   HistoricalEvent: HistoricalEventSchema,
@@ -463,11 +501,12 @@ export const RECORD_SCHEMAS = {
   DetailShard: DetailShardSchema,
   Redirect: RedirectSchema,
   RegionGrid: RegionGridSchema,
+  SearchEntry: SearchEntrySchema,
 } as const;
 export const KINDS = [
   'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
   'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
-  'EventChunkIndex', 'DensityHistogram', 'DetailShard', 'Redirect', 'RegionGrid',
+  'EventChunkIndex', 'DensityHistogram', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
 ] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
 export type Kind = (typeof KINDS)[number];
 
