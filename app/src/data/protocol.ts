@@ -62,9 +62,20 @@ export interface LookupWithin {
   rows: number;
 }
 
+/**
+ * Which map a query is for (#158): `a` is the main map, `b` the second map of compare mode. The worker
+ * keeps the newest query of each pane, and each pane numbers its own queries. A message without `pane` is
+ * pane `a`, so a page with one map sends and receives exactly the messages it did before.
+ */
+export type Pane = 'a' | 'b';
+
+/** Every pane, in the order the worker answers them. */
+export const PANES: readonly Pane[] = ['a', 'b'];
+
 export type ToWorker =
   | { type: 'init'; dataRoot: string; limitBytes: number } // cacheLimitBytes() runs on the page: WorkerNavigator has no maxTouchPoints
-  | { type: 'query'; seq: number; query: EventQuery }
+  /** `pane` is set only for pane `b` (#158). */
+  | { type: 'query'; seq: number; query: EventQuery; pane?: Pane }
   /**
    * Retry on the panel's load notice (#59, design 2): reloads only the failed chunks, or the index when it
    * failed, and answers the newest query again.
@@ -165,10 +176,11 @@ export interface LoadOut {
 export type FromWorker =
   /**
    * `area`, `here` and `meanwhile` are the engine's lists (#149, #154): at most `LIST_ROWS` rows each.
-   * `area` is null only below zoom 3 when the query gave no region.
+   * `area` is null only below zoom 3 when the query gave no region. `pane` echoes the query's, and is set
+   * only for pane `b` (#158).
    */
-  | { type: 'reply'; seq: number; query: EventQuery; focus: Interval; markers: MarkerOut[]; load: LoadOut; area: AreaOfInterest | null; here: RowOut[]; meanwhile: RowOut[] }
-  | { type: 'error'; seq: number; message: string }
+  | { type: 'reply'; seq: number; query: EventQuery; focus: Interval; markers: MarkerOut[]; load: LoadOut; area: AreaOfInterest | null; here: RowOut[]; meanwhile: RowOut[]; pane?: Pane }
+  | { type: 'error'; seq: number; message: string; pane?: Pane }
   /** The answer to the lookup `seq`, in the order asked. An ID none of its chunks holds is left out. */
   | { type: 'lookup'; seq: number; events: LookupOut[]; more: number; elsewhere?: number }
   /** The lookup `seq` failed: the index or a chunk did not load. */

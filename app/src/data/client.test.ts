@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineClient, testCacheLimit, type WorkerLike } from './client';
 import { loadStatus } from './eventLoad';
 import { LOOKUP_TIMEOUT_MS, LookupTimeoutError } from './lookup';
-import type { EventQuery, FromWorker, Reply, ToWorker } from './protocol';
+import { listsSnapshot } from './lists';
+import type { EventQuery, FromWorker, Pane, Reply, ToWorker } from './protocol';
 
 const QUERY: EventQuery = { t: 1500, span: 200, bbox: [-180, -85, 180, 85], zoom: 0, cap: null, lang: 'en' };
 
@@ -245,5 +246,73 @@ describe('the test-only cache limit (#59, AC-28)', () => {
     expect(testCacheLimit({}, { __dioramaCacheLimit: 1024 * 1024 })).toBeNull();
     expect(testCacheLimit({ webdriver: true }, {})).toBeNull();
     for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(testCacheLimit({ webdriver: true }, { __dioramaCacheLimit: bad })).toBeNull();
+  });
+});
+
+describe('EngineClient (#158): one gate per pane on one worker', () => {
+  const replyB = (seq: number, t = QUERY.t): Reply => ({ ...reply(seq, t), pane: 'b' as Pane });
+
+  it('sends pane a queries exactly as before, and tags only pane b, each pane numbering its own', () => {
+    const { worker, client } = setup();
+    expect(client.query(QUERY)).toBe(1);
+    expect(client.query(QUERY, 'b')).toBe(1);
+    expect(client.query(QUERY, 'a')).toBe(2);
+    expect(worker.sent.slice(1)).toEqual([
+      { type: 'query', seq: 1, query: QUERY },
+      { type: 'query', seq: 1, query: QUERY, pane: 'b' },
+      { type: 'query', seq: 2, query: QUERY },
+    ]);
+    expect([client.sent, client.sentFor('a'), client.sentFor('b')]).toEqual([2, 2, 1]);
+  });
+
+  it('gates each pane on its own seq: a newer reply in one pane never drops the other', () => {
+    const { worker, client, applied } = setup();
+    for (let i = 0; i < 5; i++) client.query(QUERY);
+    client.query(QUERY, 'b');
+    worker.reply(reply(5));
+    worker.reply(replyB(1));
+    expect(applied.map((r) => [r.pane ?? 'a', r.seq])).toEqual([['a', 5], ['b', 1]]);
+    expect([client.lastApplied, client.appliedFor('a'), client.appliedFor('b')]).toEqual([5, 5, 1]);
+  });
+
+  it('drops a stale reply within its own pane only', () => {
+    const { worker, client, applied } = setup();
+    client.query(QUERY, 'b');
+    client.query(QUERY, 'b');
+    worker.reply(replyB(2, 1520));
+    worker.reply(replyB(1, 1510));
+    worker.reply(reply(1));
+    expect(applied.map((r) => [r.pane ?? 'a', r.seq])).toEqual([['b', 2], ['a', 1]]);
+    expect(client.appliedFor('b')).toBe(2);
+  });
+
+  it('feeds the panel only from pane a: a pane b reply moves neither the load state nor the lists', () => {
+    const { worker, client } = setup();
+    client.query(QUERY);
+    client.query(QUERY, 'b');
+    worker.reply(reply(1));
+    expect(loadStatus()).not.toBe('failed');
+    const lists = listsSnapshot();
+    const failed = replyB(1);
+    worker.reply({
+      ...failed,
+      load: { ...failed.load, ready: false, failed: true, chunks: [{ key: '1500-1585', role: 'focus', state: 'failed', reason: 'fetch' }] },
+      area: { kind: 'view' },
+    });
+    expect(loadStatus()).not.toBe('failed');
+    expect(listsSnapshot()).toBe(lists);
+    client.dispose();
+  });
+
+  it('logs a pane b error under pane b and leaves pane a applied', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { worker, client, applied } = setup();
+    client.query(QUERY);
+    client.query(QUERY, 'b');
+    worker.reply(reply(1));
+    worker.reply({ type: 'error', seq: 1, message: 'Query zoom must be finite', pane: 'b' });
+    expect(applied.map((r) => r.pane ?? 'a')).toEqual(['a']);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('of pane b'));
+    expect(client.appliedFor('b')).toBe(0);
   });
 });

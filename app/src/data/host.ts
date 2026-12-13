@@ -7,10 +7,12 @@
  * `HistoricalEvent`.
  *
  * Latest reply only:
- * - one slot holds the newest query, and a burst of queries schedules one drain on a macrotask, so only
- *   the newest of them runs;
- * - when a load settles, the newest query runs again and the reply keeps its `seq`. The page applies a
- *   reply whose `seq` is at least the last one it applied (`client.ts`).
+ * - one slot per pane (#158) holds that pane's newest query, and a burst of queries schedules one drain on
+ *   a macrotask, so only the newest of each pane runs;
+ * - when a load settles, each pane's newest query runs again and its reply keeps its `seq`. The page
+ *   applies a reply whose `seq` is at least the last one it applied for that pane (`client.ts`).
+ * - Both panes share the date and window, so they share the loader's focus window and its chunks: one
+ *   worker and one chunk cache serve compare mode. A drain answers pane `a` first, then pane `b`.
  *
  * Lookups (#57) answer the event panel's related events: the title, picked as a marker's is, and the
  * date of each. They have their own `seq`, so they never touch the query slot. The chunks they read sit
@@ -29,7 +31,7 @@ import {
 } from '@diorama/engine';
 import { pickLabel, type EventChunkIndex, type HistoricalEvent } from '@diorama/schema';
 import type { Interval, Lang } from '@diorama/time';
-import type { EventQuery, FromWorker, LoadOut, LookupItem, LookupOut, LookupWindow, LookupWithin, MarkerOut, RowOut, ToWorker } from './protocol';
+import { PANES, type EventQuery, type FromWorker, type LoadOut, type LookupItem, type LookupOut, type LookupWindow, type LookupWithin, type MarkerOut, type Pane, type Reply, type RowOut, type ToWorker } from './protocol';
 
 /** The most chunks the lookup cache keeps (#57, Q5). */
 export const LOOKUP_CHUNKS = 6;
@@ -49,8 +51,8 @@ export class EngineHost {
   private readonly schedule: (fn: () => void) => void;
   private index: IndexState = 'loading';
   private loader: ChunkLoader | null = null;
-  /** The newest query. It stays after its reply, so a settled load can answer it again. */
-  private latest: { seq: number; query: EventQuery } | null = null;
+  /** The newest query of each pane. It stays after its reply, so a settled load can answer it again. */
+  private readonly latest = new Map<Pane, { seq: number; query: EventQuery }>();
   private focus: Interval | null = null;
   private drainScheduled = false;
   private fetchJson: FetchJson | null = null;
@@ -73,7 +75,7 @@ export class EngineHost {
     else if (message.type === 'retry') this.retry();
     else if (message.type === 'lookup') void this.lookup(message.seq, message.items, message.lang, message.reload === true, message.window, message.within);
     else {
-      this.latest = { seq: message.seq, query: message.query };
+      this.latest.set(message.pane ?? 'a', { seq: message.seq, query: message.query });
       this.scheduleDrain();
     }
   }
@@ -198,7 +200,7 @@ export class EngineHost {
   }
 
   private scheduleDrain(): void {
-    if (this.drainScheduled || this.latest === null) return;
+    if (this.drainScheduled || this.latest.size === 0) return;
     this.drainScheduled = true;
     this.schedule(() => {
       this.drainScheduled = false;
@@ -207,19 +209,23 @@ export class EngineHost {
   }
 
   private drain(): void {
-    const latest = this.latest;
-    if (!latest) return;
-    const { seq, query } = latest;
-    try {
-      this.options.post(this.answer(seq, query));
-    } catch (error) {
-      // A query the engine rejects (a non-finite zoom, a bad bbox) is answered once; the next query works.
-      this.latest = null;
-      this.options.post({ type: 'error', seq, message: error instanceof Error ? error.message : String(error) });
+    for (const pane of PANES) {
+      const latest = this.latest.get(pane);
+      if (!latest) continue;
+      const { seq, query } = latest;
+      const tag = pane === 'a' ? {} : { pane };
+      try {
+        this.options.post({ ...this.answer(seq, query), ...tag });
+      } catch (error) {
+        // A query the engine rejects (a non-finite zoom, a bad bbox) is answered once; the next query works.
+        // Only its own pane's slot is cleared: the other pane is still answered.
+        this.latest.delete(pane);
+        this.options.post({ type: 'error', seq, message: error instanceof Error ? error.message : String(error), ...tag });
+      }
     }
   }
 
-  private answer(seq: number, query: EventQuery): FromWorker {
+  private answer(seq: number, query: EventQuery): Reply {
     const { t, span, bbox, zoom, cap, lang, region } = query;
     const q = { t, span, bbox, zoom, cap: cap ?? undefined, region: region ?? null };
     // The engine's own checks reject a bad query before it can move the loader's focus window.

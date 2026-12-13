@@ -1,7 +1,7 @@
 import { DESKTOP_CACHE_BYTES, type Bbox } from '@diorama/engine';
 import { describe, expect, it } from 'vitest';
 import { chunkDistance, EngineHost, LOOKUP_CHUNKS, pageOf } from './host';
-import type { EventQuery, FromWorker, LookupItem, LookupWindow, LookupWithin, MarkerOut, Reply } from './protocol';
+import type { EventQuery, FromWorker, LookupItem, LookupWindow, LookupWithin, MarkerOut, Pane, Reply } from './protocol';
 import { STANDINS, standin } from './standins';
 
 /**
@@ -41,6 +41,9 @@ function setup(handlers: Record<string, Handler> = {}, limitBytes = DESKTOP_CACH
   host.handle({ type: 'init', dataRoot: '/data/', limitBytes });
   let seq = 0;
   const send = (q: EventQuery) => host.handle({ type: 'query', seq: ++seq, query: q });
+  // Compare mode (#158): pane `b` numbers its own queries.
+  let seqB = 0;
+  const sendB = (q: EventQuery) => host.handle({ type: 'query', seq: ++seqB, query: q, pane: 'b' });
   const replies = () => posts.filter((p): p is Reply => p.type === 'reply');
   const last = () => {
     const r = replies().at(-1);
@@ -53,7 +56,7 @@ function setup(handlers: Record<string, Handler> = {}, limitBytes = DESKTOP_CACH
     return lookupSeq;
   };
   const answer = (seq: number) => posts.find((p) => (p.type === 'lookup' || p.type === 'lookupError') && p.seq === seq);
-  return { host, calls, posts, roots, send, replies, last, lookup, answer };
+  return { host, calls, posts, roots, send, sendB, replies, last, lookup, answer };
 }
 
 /** Lets fetches, load callbacks and scheduled drains run. */
@@ -647,5 +650,117 @@ describe('EngineHost (#59): Retry and the cache limit', () => {
     send(query(1500));
     await settle();
     expect(last().load).toMatchObject({ ready: true, failed: false, partial: true });
+  });
+});
+
+describe('EngineHost (#158): one query slot per pane', () => {
+  const paneOf = (m: FromWorker): Pane => ('pane' in m && m.pane) || 'a';
+  const repliesOf = (posts: FromWorker[], pane: Pane) => posts.filter((p): p is Reply => p.type === 'reply' && paneOf(p) === pane);
+  /** Eastern China at zoom 5: far from the Italian Wars, so a marker there would be cross-talk. */
+  const EAST = { bbox: [100, 20, 125, 45] as Bbox, zoom: 5 };
+
+  it('with one map, posts replies and errors without a `pane` key, as before compare mode existed', async () => {
+    const { send, posts } = setup();
+    send(query(1500));
+    await settle();
+    send(query(1500, { zoom: Number.NaN }));
+    await settle();
+    expect(posts.length).toBeGreaterThan(1);
+    for (const p of posts) expect(p).not.toHaveProperty('pane');
+  });
+
+  it('keeps the newest query of each pane: a burst in one turn answers only the newest of each', async () => {
+    const { send, sendB, posts } = setup();
+    await settle();
+    send(query(1450));
+    sendB(query(1450, EAST));
+    send(query(1500, ITALY));
+    sendB(query(1500, EAST));
+    await settle();
+    const a = repliesOf(posts, 'a');
+    const b = repliesOf(posts, 'b');
+    expect(a.length).toBeGreaterThan(0);
+    expect(b.length).toBeGreaterThan(0);
+    expect(new Set(a.map((r) => r.seq))).toEqual(new Set([2]));
+    expect(new Set(b.map((r) => r.seq))).toEqual(new Set([2]));
+    expect(a.every((r) => r.query.bbox.join() === ITALY.bbox.join())).toBe(true);
+    expect(b.every((r) => r.query.bbox.join() === EAST.bbox.join())).toBe(true);
+  });
+
+  it('answers each pane with its own markers: no cross-talk between the two areas', async () => {
+    const one = setup();
+    one.send(query(1500, ITALY));
+    await settle();
+    const alone = one.last().markers.map((m) => m.id);
+
+    const { send, sendB, posts } = setup();
+    send(query(1500, ITALY));
+    sendB(query(1500, EAST));
+    await settle();
+    const a = repliesOf(posts, 'a').at(-1)!;
+    const b = repliesOf(posts, 'b').at(-1)!;
+    expect(a.markers.map((m) => m.id)).toEqual(alone);
+    expect(marker(a, ITALIAN_WARS)).toBeDefined();
+    expect(marker(b, ITALIAN_WARS)).toBeUndefined();
+  });
+
+  it('answers both panes again when a load settles, and fetches each chunk once for both', async () => {
+    const one = setup();
+    one.send(query(1500));
+    await settle();
+    const single = one.calls.map((c) => c.path).sort();
+
+    const { send, sendB, posts, calls } = setup();
+    send(query(1500));
+    sendB(query(1500, EAST));
+    await settle();
+    const a = repliesOf(posts, 'a');
+    const b = repliesOf(posts, 'b');
+    expect(a.length).toBeGreaterThan(1);
+    expect(b.length).toBeGreaterThan(1);
+    expect(a[0].load.ready).toBe(false);
+    expect(a.at(-1)!.load.ready).toBe(true);
+    expect(b.at(-1)!.load.ready).toBe(true);
+    expect(calls.map((c) => c.path).sort()).toEqual(single);
+  });
+
+  it('answers pane a before pane b in each drain', async () => {
+    const { send, sendB, posts } = setup();
+    await settle();
+    const before = posts.length;
+    sendB(query(1500, EAST));
+    send(query(1500));
+    await settle();
+    expect(posts.slice(before).map(paneOf).slice(0, 2)).toEqual(['a', 'b']);
+  });
+
+  it('an error in one pane clears only its slot: the other pane is still answered', async () => {
+    const { send, sendB, posts } = setup();
+    await settle();
+    send(query(1500));
+    sendB(query(1500, { zoom: Number.NaN }));
+    await settle();
+    expect(posts).toContainEqual({ type: 'error', seq: 1, message: expect.stringContaining('zoom'), pane: 'b' });
+    expect(posts.filter((p) => p.type === 'error' && paneOf(p) === 'a')).toEqual([]);
+    const errors = posts.filter((p) => p.type === 'error').length;
+    expect(repliesOf(posts, 'a').at(-1)!.markers.length).toBeGreaterThan(0);
+    send(query(1510));
+    await settle();
+    // Pane b's rejected query is never answered again.
+    expect(posts.filter((p) => p.type === 'error').length).toBe(errors);
+    expect(repliesOf(posts, 'a').at(-1)!.seq).toBe(2);
+  });
+
+  it('Retry answers both panes again', async () => {
+    const { send, sendB, posts, host } = setup();
+    send(query(1500));
+    sendB(query(1500, EAST));
+    await settle();
+    const before = posts.length;
+    host.handle({ type: 'retry' });
+    await settle();
+    const after = posts.slice(before).filter((p): p is Reply => p.type === 'reply');
+    expect(after.map(paneOf)).toEqual(['a', 'b']);
+    expect(after.every((r) => r.load.retries === 1)).toBe(true);
   });
 });
