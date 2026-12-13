@@ -5,7 +5,7 @@ import type { LangMap } from '../SourceText';
 import type { Reopen, Selected } from '../polity/store';
 
 /**
- * The selected event or place (#57, design 2 "Selecting", 3.8). The shell holds it next to the polity
+ * The selected event, place or person (#57, #151, design 2 "Selecting", 3.8). The shell holds it next to the polity
  * store; only one of the two has a selection at a time. A selection is a record ID. It loads its own
  * detail shard, so a link opens it at any date with no event chunk loaded. While the shard loads the
  * ID is `pending`; a failed load keeps it in `failed` for Retry; an ID not in the data ends in
@@ -20,7 +20,7 @@ export type ItemVia = 'link' | 'pointer' | 'keyboard' | 'panel';
 
 export interface ItemSelected {
   id: string;
-  kind: 'event' | 'place';
+  kind: 'event' | 'place' | 'person';
   detail: DetailShard;
 }
 
@@ -140,7 +140,7 @@ function loadOf(a: { id: string; via: ItemVia; redirect: boolean } & LoadExtra):
   return load;
 }
 
-/** The title of an event, or the names of a place, as the detail carries them. */
+/** The title of an event, or the names of a place or person, as the detail carries them. */
 export function itemLabel(detail: DetailShard): LangMap | null {
   if (detail.kind === 'event') return detail.record.title;
   if (detail.kind === 'place' || detail.kind === 'entity' || detail.kind === 'person') return detail.record.names ?? null;

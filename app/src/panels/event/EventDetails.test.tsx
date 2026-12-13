@@ -17,7 +17,7 @@ import { EMPTY_ITEM, ItemContext, type ItemState, type ItemStore } from './store
 
 type Rec = Record<string, unknown> & { id: string };
 const recordIn = (path: string, id: string): Rec => (standin(path) as { records: Rec[] }).records.find((r) => r.id === id)!;
-const asDetail = (record: Rec, kind: 'event' | 'place' = 'event') =>
+const asDetail = (record: Rec, kind: 'event' | 'place' | 'person' = 'event') =>
   ({ id: record.id, kind, record, relationships: [], relatedEvents: [] }) as unknown as DetailShard;
 
 const polity = { focusMap: { current: null }, state: {} } as unknown as PolityStore;
@@ -32,7 +32,7 @@ function render(lang: Lang, state: Partial<ItemState>, year: number | null = nul
     </PolityContext>,
   );
 }
-const selected = (record: Rec, kind: 'event' | 'place' = 'event') => ({ selected: { id: record.id, kind, detail: asDetail(record, kind) } });
+const selected = (record: Rec, kind: 'event' | 'place' | 'person' = 'event') => ({ selected: { id: record.id, kind, detail: asDetail(record, kind) } });
 
 const SMG = recordIn('events/long-1000-1500.json', 'wd:Q244952#P571');
 
@@ -99,6 +99,19 @@ describe('the event panel', () => {
     // The place chunk has not loaded in a first render: the panel waits for it in its own Suspense.
     expect(html).toContain(`data-testid="place-loading">${catalogues.en['event.loading']}<`);
     expect(html).not.toContain('data-testid="event-back"');
+  });
+
+  it('shows a person by name as the h3 under "Selected person", and the view from a lazy chunk of its own (#151)', () => {
+    const person = { id: 'test:person-a', names: { en: 'Synthetic Person', it: 'Persona Sintetica' } };
+    const en = render('en', selected(person, 'person'));
+    expect(en).toContain(`>${catalogues.en['person.heading']}</h2>`);
+    expect(en).toContain('<h3 class="event-title" tabindex="-1" data-testid="event-title"><span dir="auto" data-testid="event-title-text">Synthetic Person</span></h3>');
+    expect(en).toContain(`data-testid="person-loading">${catalogues.en['event.loading']}<`);
+    expect(en).not.toContain('event-when');
+    expect(en).not.toContain('place-loading');
+    const it = render('it', selected(person, 'person'));
+    expect(it).toContain(`>${catalogues.it['person.heading']}</h2>`);
+    expect(it).toContain('>Persona Sintetica</span></h3>');
   });
 
   it('offers Back on an event a place history row opened, before the title; never on a place (#58)', () => {
@@ -228,6 +241,16 @@ describe('names and related events (#57 PR 2)', () => {
     expect(it).toContain('data-testid="event-people-more">e un altro</li>');
     expect(markup('it', <NameItems names={[]} more={4} testId="x" />)).toContain('>e altri 4</li>');
     expect(markup('en', <NameItems names={null} more={0} testId="x" />)).toBe(`<span data-testid="x-loading">${catalogues.en['event.names.loading']}</span>`);
+  });
+
+  it('makes each shown name a button that opens its record when asked to; a missing name stays text (#151)', () => {
+    const names = [{ id: 'test:person-a', names: { en: 'Synthetic Person' } }, { id: 'test:person-b', names: null }];
+    const onOpen = vi.fn();
+    const html = markup('en', <NameItems names={names} more={0} testId="event-people" onOpen={onOpen} />);
+    expect(html.match(/<button /g)).toHaveLength(1);
+    expect(html).toContain('<button type="button" class="event-related-button" data-testid="event-people-button" data-id="test:person-a"><span data-testid="event-name"><span dir="auto" data-testid="event-name-text">Synthetic Person</span></span></button>');
+    expect(html).toContain(`<li><span class="event-name-missing" data-testid="event-name-missing">${catalogues.en['event.name.missing']}</span></li>`);
+    expect(markup('en', <NameItems names={names} more={0} testId="event-polities" />)).not.toContain('<button');
   });
 
   it('shows related events as buttons with the looked-up title, its fallback marker and date, or "untitled"', () => {

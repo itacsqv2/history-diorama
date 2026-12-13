@@ -292,8 +292,9 @@ test('step 8: with redirects.json failing, a merged event ID shows the load noti
   const title = (await realDetail(page, ITALIAN_WARS)).record.title ?? {};
   await expect(page.getByTestId('event-title')).toHaveText(title.en);
   await expect(page.getByTestId('event-title')).toBeFocused();
-  await settle(page);
-  expect(await sel(page)).toBe(ITALIAN_WARS);
+  // The hash follows within one writer interval (150 ms) once the page's main thread is free; right after
+  // Retry it can be busy for most of a second, so wait for the write instead of a fixed settle.
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBe(ITALIAN_WARS);
 });
 
 test('Escape clears the failure notice and the unknown-ID note, and returns focus to the map', async ({ page, context }) => {

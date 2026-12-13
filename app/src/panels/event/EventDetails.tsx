@@ -91,15 +91,24 @@ function Name({ named }: { named: Named }) {
   return <span className="event-name-missing" data-testid="event-name-missing">{t('event.name.missing')}</span>;
 }
 
-/** A list of names, then "and N more"; null while they load. Apart from its loader, for tests. */
-export function NameItems({ names, more, testId }: { names: readonly Named[] | null; more: number; testId: string }) {
+/**
+ * A list of names, then "and N more"; null while they load. With `onOpen`, each name that shows is a
+ * button that opens its record (#151: a person opens from an event or a place). Apart from its loader, for tests.
+ */
+export function NameItems({ names, more, testId, onOpen }: { names: readonly Named[] | null; more: number; testId: string; onOpen?: (id: string) => void }) {
   const { t } = useI18n();
   if (!names) return <span data-testid={`${testId}-loading`}>{t('event.names.loading')}</span>;
   return (
     <ul className="event-names" data-testid={testId}>
       {names.map((n) => (
         <li key={n.id}>
-          <Name named={n} />
+          {onOpen && n.names ? (
+            <button type="button" className="event-related-button" data-testid={`${testId}-button`} data-id={n.id} onClick={() => onOpen(n.id)}>
+              <Name named={n} />
+            </button>
+          ) : (
+            <Name named={n} />
+          )}
         </li>
       ))}
       {more > 0 && <li data-testid={`${testId}-more`}>{t('event.names.more', { count: more })}</li>}
@@ -108,9 +117,9 @@ export function NameItems({ names, more, testId }: { names: readonly Named[] | n
 }
 
 /** The people or polities of an event by name: at most `NAME_LIMIT`, then "and N more". */
-function NameList({ ids, testId }: { ids: readonly string[]; testId: string }) {
+function NameList({ ids, testId, onOpen }: { ids: readonly string[]; testId: string; onOpen?: (id: string) => void }) {
   const { shown, more } = limited(ids);
-  return <NameItems names={useNames(shown)} more={more} testId={testId} />;
+  return <NameItems names={useNames(shown)} more={more} testId={testId} onOpen={onOpen} />;
 }
 
 /**
@@ -234,6 +243,7 @@ export function RelatedItems({ events, onSelect, onRetry, onFocusInside, ref }: 
 
 function EventFacts({ record, related, focusTitle }: { record: EventRecord; related: DetailShard['relatedEvents']; focusTitle: () => void }) {
   const { lang, t } = useI18n();
+  const { link } = useItemStore();
   const when = eventWhen(record, lang, t);
   const calendarKey = record.calendarNote === undefined ? undefined : CALENDAR_KEYS[record.calendarNote];
   const verificationKey = VERIFICATION_KEYS[record.verification];
@@ -267,7 +277,7 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
         {record.personIds.length > 0 && (
           <>
             <dt>{t('event.people')}</dt>
-            <dd><NameList ids={record.personIds} testId="event-people" /></dd>
+            <dd><NameList ids={record.personIds} testId="event-people" onOpen={(id) => link(id, 'panel')} /></dd>
           </>
         )}
         {record.entityIds.length > 0 && (
@@ -356,6 +366,11 @@ export function backRow(back: { polity: { detail: { years: { start: number; last
 /** The place view's chunk (#58). */
 export const importPlaceView = (): Promise<{ PlaceDetails: PlaceView }> => import('../place/index');
 
+type PersonView = ComponentType<{ detail: Extract<DetailShard, { kind: 'person' }> }>;
+
+/** The person view's chunk (#151). */
+export const importPersonView = (): Promise<{ PersonDetails: PersonView }> => import('../person/index');
+
 /**
  * Focus (design 3.6, #78): a keyboard or panel selection, Retry included, focuses the title. After Back
  * the place view then moves focus to the history row that opened the event (#58); Back to a polity
@@ -364,13 +379,14 @@ export const importPlaceView = (): Promise<{ PlaceDetails: PlaceView }> => impor
  * map. When the detail turns into the failure or unknown-ID note while focus was inside, focus moves to
  * the note.
  */
-export function EventDetails({ loadPlace = importPlaceView, year = null }: { loadPlace?: typeof importPlaceView; year?: number | null }) {
+export function EventDetails({ loadPlace = importPlaceView, loadPerson = importPersonView, year = null }: { loadPlace?: typeof importPlaceView; loadPerson?: typeof importPersonView; year?: number | null }) {
   const { t } = useI18n();
   const { state, clear, retry, link, date } = useItemStore();
   const { focusMap, select } = usePolityStore();
   const { selected, pending, failed, unresolved, focusRequest, focusRow, back, focusStack } = state;
   // A lazy of its own per mount: after a failed import the slot remounts this panel, so Retry imports afresh.
   const [Place] = useState(() => lazy(() => loadPlace().then((m) => ({ default: m.PlaceDetails }))));
+  const [Person] = useState(() => lazy(() => loadPerson().then((m) => ({ default: m.PersonDetails }))));
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const note = useRef<HTMLParagraphElement>(null);
@@ -419,6 +435,7 @@ export function EventDetails({ loadPlace = importPlaceView, year = null }: { loa
 
   const record = selected?.detail.kind === 'event' ? selected.detail.record : null;
   const place = selected?.detail.kind === 'place' ? selected.detail.record : null;
+  const person = selected?.detail.kind === 'person' ? selected.detail.record : null;
 
   return (
     <section
@@ -436,7 +453,7 @@ export function EventDetails({ loadPlace = importPlaceView, year = null }: { loa
         clearAndReturn();
       }}
     >
-      <h2 id={headingId}>{t(place ? 'place.heading' : 'event.heading')}</h2>
+      <h2 id={headingId}>{t(place ? 'place.heading' : person ? 'person.heading' : 'event.heading')}</h2>
       {selected ? (
         <>
           {back && ('polity' in back || record) && (
@@ -455,7 +472,7 @@ export function EventDetails({ loadPlace = importPlaceView, year = null }: { loa
             ref={heading}
             tabIndex={-1}
             testId="event-title"
-            text={record ? record.title : place?.names}
+            text={record ? record.title : (place ?? person)?.names}
             empty={t('event.untitled')}
           />
           {place && lineShown && <PlaceStackLine id={selected.id} stack={stack} full={state.stack} link={link} ref={nextHere} onFocusChange={(f) => (onNext.current = f)} />}
@@ -468,6 +485,11 @@ export function EventDetails({ loadPlace = importPlaceView, year = null }: { loa
           {selected.detail.kind === 'place' && (
             <Suspense fallback={<p data-testid="place-loading">{t('event.loading')}</p>}>
               <Place key={selected.id} detail={selected.detail} focusRow={focusRow} focusRequest={focusRequest} focusTitle={focusTitle} />
+            </Suspense>
+          )}
+          {selected.detail.kind === 'person' && (
+            <Suspense fallback={<p data-testid="person-loading">{t('event.loading')}</p>}>
+              <Person key={selected.id} detail={selected.detail} />
             </Suspense>
           )}
           <button type="button" className="polity-clear" onClick={clearAndReturn} data-testid="event-clear">

@@ -97,7 +97,7 @@ export function useHistory(detail: DetailShard, lang: Lang, near: number): Histo
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        console.warn('DIORAMA: the history of the place could not be loaded', error);
+        console.warn('DIORAMA: the history could not be loaded', error);
         add(null);
       },
     );
