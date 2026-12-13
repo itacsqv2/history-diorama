@@ -2,8 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { ByteLru, SEARCH_CACHE_MAX_BYTES } from './cache';
 
 describe('the search bucket cache (#155, D6)', () => {
-  it('is bounded by 4,000,000 raw bytes', () => {
-    expect(SEARCH_CACHE_MAX_BYTES).toBe(4_000_000);
+  it('is bounded by 2,000,000 raw bytes (lead\'s ruling)', () => {
+    expect(SEARCH_CACHE_MAX_BYTES).toBe(2_000_000);
+  });
+
+  it('holds the current bucket even when it alone is over the bound', () => {
+    const lru = new ByteLru<string>(SEARCH_CACHE_MAX_BYTES);
+    lru.set('a', 'A', 1_200_000, null);
+    lru.set('c', 'C', 2_500_000, 'c');
+    expect(lru.keys()).toEqual(['c']);
+    expect(lru.bytes()).toBe(2_500_000);
   });
 
   it('evicts the least recent buckets while over the bound', () => {
