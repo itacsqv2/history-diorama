@@ -230,8 +230,9 @@ def test_the_region_century_table_counts_the_shipped_events_not_the_staged_ones(
     `events/*.json`. The cap drops events here, so the staged and shipped sets differ."""
     rep = run_publish(fixture_stage[0], tmp_path, events_cap=1_000_000)
     shipped = {r["id"]: r for records in published(tmp_path).values() for r in records}
-    staged = report_of_stage.by_region_century(fixture_events)
-    assert rep["dropped"] > 0 and len(shipped) < len(fixture_events)
+    # From -3399 on, so the difference below comes from the cap only.
+    staged = report_of_stage.by_region_century(select.split_early(fixture_events)[0])
+    assert rep["dropped"] > 0 and len(shipped) < len(select.split_early(fixture_events)[0])
     assert rep["byRegionCentury"] == report_of_stage.by_region_century(sorted(shipped.values(),
                                                                               key=lambda e: e["id"]))
     assert sum(g["events"] for g in rep["byRegionCentury"]) == len(shipped) == rep["kept"]
@@ -241,6 +242,20 @@ def test_the_region_century_table_counts_the_shipped_events_not_the_staged_ones(
     lines = publish.report.summary_lines(rep)
     assert lines.count("  score per region and century (events; min q1 median q3 max; Italian titles):") == 1
     assert sum(line.startswith("    ") for line in lines) == len(rep["byRegionCentury"])
+
+
+def test_the_build_writes_the_publish_report_next_to_the_stage_and_not_in_the_output(tmp_path, stub_tiles):
+    """#146: `data/stage/publish-report.json` keeps the 4-digit shares the console rounds; the timing is
+    left out, so the file is deterministic."""
+    out, stage_dir = tmp_path / "data", tmp_path / "stage" / "wikidata"
+    build.build(read_fixtures_lock(), FIXTURES, out, stage_dir)
+    path = tmp_path / "stage" / build.PUBLISH_REPORT_FILE
+    rep = json.loads(path.read_text(encoding="utf-8"))
+    shipped = {r["id"]: r for records in published(out).values() for r in records}
+    assert rep["byRegionCentury"] == report_of_stage.by_region_century(sorted(shipped.values(),
+                                                                              key=lambda e: e["id"]))
+    assert rep["kept"] == len(shipped) and "spatialSeconds" not in rep
+    assert not list(out.rglob(build.PUBLISH_REPORT_FILE))
 
 
 def test_an_event_before_minus_3399_is_not_in_the_region_century_table(tmp_path):
