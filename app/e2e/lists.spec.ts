@@ -52,6 +52,27 @@ for (const projection of ['globe', 'flat'] as const) {
   });
 }
 
+test('the collapsed handle names a long area and keeps its height, clear of the map attribution (#154, D4)', async ({ page }, info) => {
+  // Libya at zoom 2: "Asia occidentale e Nord Africa", the longest Italian region name.
+  await page.goto('/#lang=it&p=flat&c=15,25&z=2');
+  await mapIdle(page);
+  const area = page.getByTestId('panel-area');
+  await expect(area).toHaveText(it['region.west-asia-north-africa'], { timeout: 30_000 });
+  const handle = await page.getByTestId('panel-toggle').boundingBox();
+  const credits = await page.locator('.map-attribution > button').boundingBox();
+  expect(handle && credits, 'the handle and the Credits button are on screen').toBeTruthy();
+  // The handle keeps its 44 px (#62's layout), and the Credits button sits wholly above it.
+  expect(handle!.height).toBeLessThanOrEqual(45);
+  expect(credits!.y + credits!.height).toBeLessThanOrEqual(handle!.y);
+  // The full name stays the button's accessible name, even where a phone clips it with an ellipsis.
+  await expect(page.getByTestId('panel-toggle')).toContainText(it['region.west-asia-north-africa']);
+  if (info.project.name === 'mobile') {
+    const clipped = await area.evaluate((el) => el.scrollWidth > el.clientWidth);
+    console.log(`[lists ${info.project.name}] long area clipped: ${clipped}`);
+  }
+  await shot(page, info, 'lists-handle-long-area-it');
+});
+
 test('crossing zoom 3 switches "here" from the centre\'s region to the view, and back', async ({ page }) => {
   await page.goto('/#lang=en&p=flat&c=10,48&z=2.9');
   await mapIdle(page);

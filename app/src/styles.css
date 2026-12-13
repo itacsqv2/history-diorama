@@ -381,7 +381,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .panel.open { height: 42vh; bottom: calc(var(--tl-h) + 6px); }
   .panel-handle { flex-direction: column; justify-content: center; gap: 6px; padding: 8px 12px 10px; }
   .panel-handle::after { content: none; }
-  .panel-area { flex: none; text-align: center; }
+  /*
+   * The collapsed handle stays 44 px tall (#154), so the map attribution above it keeps its place: the grip
+   * on its own row, then the label and the area on one row, the area clipped with an ellipsis when it does
+   * not fit. Its full text stays the button's name and shows under "Here" when the panel opens.
+   */
+  .panel-handle { display: grid; grid-template-columns: auto minmax(0, auto); justify-content: center; align-items: center; column-gap: 8px; row-gap: 6px; }
+  .panel-handle::before { grid-column: 1 / -1; justify-self: center; }
+  .panel-handle > span:first-child { white-space: nowrap; }
+  .panel-area { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
   .panel-handle::before { content: ''; width: 36px; height: 4px; border-radius: 2px; background: var(--ink-soft); }
   .tl { padding: 2px 8px 4px; gap: 3px; }
   .tl-head { height: 36px; gap: 8px; }
