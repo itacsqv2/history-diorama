@@ -25,8 +25,9 @@ from pipeline.polities import era
 from pipeline.publish import budget, chunks, guard, histogram, select, shards, spatial
 from pipeline.schema import shard_key, validate_document
 
-# The files of the data-2026-12-11 full build that are not events, places.pmtiles or search/ (#150 PR).
-OTHER_2026_12_11 = 0
+# The files of the data-2026-12-11 full build that are not events, places.pmtiles or search/, measured by the
+# #150 full build (public/data 74,438,424 B; places.pmtiles 1,456,290 B; search/ 8,179,948 B).
+OTHER_2026_12_11 = 29_803_010
 ITALIAN_WARS = "wd:Q273348"  # AC-23: P580 1494, P582 1559, so [1494, 1560)
 CATANAUAN = "wd:Q103872#P571"  # AC-32: inception 1686, title {mul, zh}
 
@@ -204,6 +205,7 @@ def test_the_events_cap_is_what_the_total_cap_leaves_and_never_above_35_mb():
     # The search reserve must not cut the events cap of the data-2026-12-11 build (lead's condition on #150):
     # its files that are not events, without places.pmtiles, take OTHER_2026_12_11 B.
     assert budget.events_cap(OTHER_2026_12_11) == 35_000_000
+    assert budget.SEARCH_RESERVE == -(-8_179_948 * 115 // 100)  # the measured index plus 15%, rounded up
 
 
 def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_tiles, monkeypatch):

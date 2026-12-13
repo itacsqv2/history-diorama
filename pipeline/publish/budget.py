@@ -31,8 +31,9 @@ APP_BUILD_RESERVE = 3_000_000  # the app build next to the data in the same uplo
 # 2026-12-10 snapshot. The reserve replaces PR 2's 5 MB estimate. Its margin covers the extra places that
 # come with the larger events cap this smaller reserve leaves. `check` fails when the archive outgrows it.
 PLACES_RESERVE = 1_500_000
-# search/** (#150): measured on the data-2026-12-11 full build, plus 15%. `check` fails above it.
-SEARCH_RESERVE = 10_000_000
+# search/** (#150): 8,179,948 B measured on the data-2026-12-11 full build (17,665 events), plus 15%, rounded up
+# (lead's condition on #150). The build's other files leave the events cap at 35 MB with it. `check` fails above it.
+SEARCH_RESERVE = 9_406_941
 SEARCH_PREFIX = "search/"
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
