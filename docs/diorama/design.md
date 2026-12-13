@@ -986,6 +986,6 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 - Static search index (#150, PRD-SRC-01, SRC-02): `search/<bucket>.json`, a `SearchEntry` envelope per first letter of each word, written after the selection from the published details, with its folding, bucket and check rules (3.5); the search reserve in the events cap, measured plus 15% (3.5); the client loads one bucket per first letter when it is typed (3.8); what the index holds (3.10). `schemaVersion` stays 1.
 
-### Revision 3.43
+### Revision 3.44 (renumber at merge)
 
 - Engine query slots per pane (#158 PR 1): the worker keeps the newest query of each map pane and the client gates replies per pane; one worker and one chunk cache serve compare mode, and a page with one map sends the same messages as before (3.7).
