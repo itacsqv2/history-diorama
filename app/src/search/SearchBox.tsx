@@ -97,8 +97,10 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<SearchView>({ status: 'idle' });
-  /** The answer whose count the live region reads, set once the typing pauses. */
-  const [announced, setAnnounced] = useState<SearchView | null>(null);
+  /** The state the live region reads, set once the typing pauses. */
+  const [announced, setAnnounced] = useState<{ view: SearchView; text: string } | null>(null);
+  /** The search chunk could not be loaded: the box shows the failed notice, and Retry imports it again. */
+  const [importFailed, setImportFailed] = useState(false);
   /** The option the reader made active, for the options it was chosen among. */
   const [chosen, setChosen] = useState<{ options: readonly unknown[]; index: number } | null>(null);
   const client = useRef<Promise<SearchClient> | null>(null);
@@ -110,20 +112,40 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
   const hintId = `${id}-hint`;
   const fieldId = `${id}-field`;
 
-  const getClient = useCallback(() => (client.current ??= import('./client').then((m) => m.createSearchClient(setView))), []);
+  const getClient = useCallback(() => {
+    const loading = (client.current ??= import('./client').then((m) => m.createSearchClient(setView)));
+    // A failed import is forgotten, so the next use or Retry imports again.
+    loading.catch(() => {
+      if (client.current === loading) client.current = null;
+      setImportFailed(true);
+    });
+    return loading;
+  }, []);
 
   // Every change of the text or the language asks again. The answer for the latest query wins (`client.ts`).
   const hasText = text.trim() !== '';
   useEffect(() => {
     if (!hasText && client.current === null) return;
     let live = true;
-    getClient().then((c) => {
-      if (live) c.query(text, lang);
-    });
+    getClient().then(
+      (c) => {
+        setImportFailed(false);
+        if (live) c.query(text, lang);
+      },
+      () => {},
+    );
     return () => {
       live = false;
     };
   }, [text, lang, hasText, getClient]);
+
+  /**
+   * What the popup shows. Results answer the query they were asked for (`text`, `lang`); until the answer
+   * for the current text arrives they stay on screen, but the query counts as loading, and Enter does not
+   * pick one of them.
+   */
+  const fresh = view.status === 'results' && view.text === text && view.lang === lang;
+  const status: SearchView['status'] = importFailed ? 'failed' : view.status === 'results' && !fresh ? 'loading' : view.status;
 
   const year = useMemo(() => (hasText ? parse(text, lang) : null), [text, lang, hasText]);
   const options = useMemo<SearchOption[]>(() => {
@@ -136,13 +158,15 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
   const active = chosen?.options === options ? chosen.index : options.length ? 0 : -1;
   const setActive = (index: number) => setChosen({ options, index });
 
-  // The result count, once the typing pauses, so a screen reader is not read every key.
+  // Loading, then the result count, once the typing pauses, so a screen reader is not read every key.
+  // A failure is announced by the notice's own live region.
   useEffect(() => {
-    if (view.status !== 'results' || !hasText) return;
-    const timer = setTimeout(() => setAnnounced(view), ANNOUNCE_DELAY_MS);
+    if (!hasText) return;
+    const timer = setTimeout(() => setAnnounced({ view, text }), ANNOUNCE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [view, hasText]);
-  const announce = announced === view && view.status === 'results' && hasText ? t('search.count', { count: view.total }) : '';
+  }, [view, text, hasText]);
+  const settled = hasText && announced?.view === view && announced.text === text;
+  const announce = !settled ? '' : status === 'loading' ? t('search.loading') : status === 'results' && view.status === 'results' ? t('search.count', { count: view.total }) : '';
 
   // A pointer outside closes the popup and leaves focus where the reader put it.
   useEffect(() => {
@@ -178,8 +202,8 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
     onPick(option.result.record);
   };
 
-  const empty = view.status === 'results' && view.total === 0 && year === null;
-  const showPopup = open && hasText && (options.length > 0 || view.status === 'loading' || view.status === 'failed' || empty);
+  const empty = fresh && view.status === 'results' && view.total === 0 && year === null;
+  const showPopup = open && hasText && (options.length > 0 || status === 'loading' || status === 'failed' || empty);
   const listed = showPopup && options.length > 0;
   const activeId = listed && active >= 0 ? `${id}-opt-${active}` : undefined;
 
@@ -230,7 +254,12 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
           }}
           onKeyDown={(e) => {
             // With the failed notice shown, Tab goes on to Retry: the popup stays open.
-            if (e.key === 'Tab' && view.status === 'failed') return;
+            if (e.key === 'Tab' && status === 'failed') return;
+            // An answer for the current text is on its way: Enter never picks a result of an older query.
+            if (e.key === 'Enter' && !fresh && options[active]?.kind === 'result') {
+              e.preventDefault();
+              return;
+            }
             const effect = onSearchKey({ open: showPopup, active, count: listed ? options.length : 0, text: hasText, expanded }, e.key, e.altKey);
             if (effect.handled) e.preventDefault();
             if (effect.open !== undefined) setOpen(effect.open);
@@ -243,14 +272,11 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
             if (effect.pick !== undefined) pick(effect.pick);
           }}
         />
-        <button type="button" className="search-close" aria-label={t('search.close')} data-testid="search-close" onClick={() => collapse(true)}>
-          <span aria-hidden="true">{CLOSE_GLYPH}</span>
-        </button>
         <span id={hintId} className="visually-hidden">{t('search.hint')}</span>
         <div role="status" aria-live="polite" className="visually-hidden" data-testid="search-announce">{announce}</div>
         <div className="search-popup" hidden={!showPopup} data-testid="search-popup">
           {listed && (
-            <ul id={listId} role="listbox" aria-label={t('search.results')} aria-busy={view.status === 'loading'} className="search-list" data-testid="search-list">
+            <ul id={listId} role="listbox" aria-label={t('search.results')} aria-busy={status === 'loading'} className="search-list" data-testid="search-list">
               {options.map((option, i) => (
                 <li
                   key={option.kind === 'date' ? 'date' : option.result.record.id}
@@ -273,19 +299,30 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
               ))}
             </ul>
           )}
-          {view.status === 'loading' && <p className="search-note" data-testid="search-loading">{t('search.loading')}</p>}
+          {/* Only while a bucket loads: an answer from a bucket already folded takes about a millisecond, and the list says aria-busy meanwhile. */}
+          {(view.status === 'loading' || (status === 'loading' && options.length === 0)) && <p className="search-note" data-testid="search-loading">{t('search.loading')}</p>}
           {empty && <p className="search-note" data-testid="search-empty">{t('search.empty', { query: text.trim() })}</p>}
-          {view.status === 'results' && view.total > view.results.length && (
+          {fresh && view.status === 'results' && view.total > view.results.length && (
             <p className="search-note" data-testid="search-more">{t('search.more', { shown: view.results.length, count: view.total })}</p>
           )}
           <Notice
-            text={showPopup && view.status === 'failed' ? t('search.failed') : null}
+            text={showPopup && status === 'failed' ? t('search.failed') : null}
             retryLabel={t('search.retry')}
-            onRetry={() => void getClient().then((c) => c.retry())}
+            onRetry={() => {
+              // The chunk failed: import it again and ask anew. Otherwise the client fetches the failed bucket again.
+              if (importFailed) {
+                setImportFailed(false);
+                void getClient().then((c) => c.query(text, lang), () => {});
+              } else void getClient().then((c) => c.retry(), () => {});
+            }}
             focusAfter={() => input.current?.focus()}
             testId="search-notice"
           />
         </div>
+        {/* After the popup, so on the phone Tab reaches Retry before Close. */}
+        <button type="button" className="search-close" aria-label={t('search.close')} data-testid="search-close" onClick={() => collapse(true)}>
+          <span aria-hidden="true">{CLOSE_GLYPH}</span>
+        </button>
       </div>
     </div>
   );

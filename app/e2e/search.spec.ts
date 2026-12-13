@@ -81,6 +81,11 @@ async function open(page: Page, hash: string) {
   await mapIdle(page);
 }
 
+/** Waits until the options answer the text now in the field (the list is no longer busy). */
+async function answered(page: Page): Promise<void> {
+  await expect(page.getByTestId('search-list')).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+}
+
 const optionIds = (page: Page) => page.getByTestId('search-option').evaluateAll((els) => els.map((el) => el.getAttribute('data-id')));
 
 /** No axe violation in the search box and its popup. */
@@ -107,7 +112,7 @@ for (const lang of ['en', 'it'] as const) {
     await page.waitForTimeout(300);
     expect(requests).toEqual([]);
     await input.pressSequentially('Firenze', { delay: 40 });
-    await expect(page.getByTestId('search-option').first()).toBeVisible();
+    await answered(page);
     const ids = await optionIds(page);
     expect(ids).toEqual(expect.arrayContaining(['wd:Q148540', 'wd:Q2252973']));
     expect(requests).toEqual(['f']);
@@ -126,7 +131,9 @@ for (const lang of ['en', 'it'] as const) {
 test('"Milano" far from its years: the pick moves the date inside them, keeps the zoom and selects the polity (#155, D2 polity rule, D5)', async ({ page }, info) => {
   const milan = (await bucket(page, 'm')).find((e) => e.id === 'wd:Q153529');
   expect(milan, 'the fixture index holds the Duchy of Milan').toBeTruthy();
-  await open(page, 'lang=it&t=1900&z=3&c=10,45');
+  // Start on the far side of the globe, so the reveal has to move the map (D5).
+  await open(page, `lang=it&t=1900&z=3&c=${antipode(9.19)},-45.46`);
+  expect(await onScreen(page, 9.19, 45.46)).toBe(false);
   const before = await camera(page);
   const input = await field(page, info);
   await input.pressSequentially('Milano', { delay: 40 });
@@ -140,6 +147,7 @@ test('"Milano" far from its years: the pick moves the date inside them, keeps th
   await expect.poll(() => hashKey(page, 'sel'), { timeout: 30_000 }).toBe(`wd:Q153529,${year}`);
   await expect(page.getByTestId('polity-name')).toBeFocused();
   await expect(page.getByTestId('polity-name')).toContainText('Ducato di Milano');
+  await expect.poll(() => onScreen(page, 9.19, 45.46), { timeout: 15_000 }).toBe(true);
   await mapIdle(page);
   expect((await camera(page)).zoom).toBeCloseTo(before.zoom, 2);
   await shot(page, info, 'search-milano-it');
@@ -230,13 +238,26 @@ for (const lang of ['en', 'it'] as const) {
     await shot(page, info, `search-failed-${lang}`);
     // Tab goes on to Retry: the popup stays open.
     await input.press('Tab');
-    if (!isMobile(info)) await expect(page.getByTestId('search-notice-retry')).toBeFocused();
+    await expect(page.getByTestId('search-notice-retry')).toBeFocused();
     fail = false;
     await page.getByTestId('search-notice-retry').click();
     await expect(page.getByTestId('search-option').first()).toBeVisible();
     await expect(input).toBeFocused();
   });
 }
+
+test('a search chunk that fails to load shows the failed notice, and Retry imports it again (#155 review)', async ({ page }, info) => {
+  let fail = true;
+  await page.route(/\/assets\/client-[^/]+\.js$/, (route) => (fail ? route.abort() : route.fallback()));
+  await open(page, 'lang=en');
+  const input = await field(page, info);
+  await input.pressSequentially('firenze', { delay: 40 });
+  await expect(page.getByTestId('search-notice')).toContainText(en['search.failed']);
+  fail = false;
+  await page.getByTestId('search-notice-retry').click();
+  await answered(page);
+  expect(await optionIds(page)).toEqual(expect.arrayContaining(['wd:Q148540', 'wd:Q2252973']));
+});
 
 test('offline: a bucket already loaded still answers; a new one fails with Retry, which works once back online', async ({ page, context }, info) => {
   await open(page, 'lang=it');
@@ -257,6 +278,7 @@ test('keyboard: Down and Up move, Escape closes then clears (then folds the phon
   await open(page, 'lang=en');
   const input = await field(page, info);
   await input.pressSequentially('firenze', { delay: 40 });
+  await answered(page);
   const options = page.getByRole('option');
   await expect(options.first()).toHaveAttribute('aria-selected', 'true');
   await input.press('ArrowDown');
@@ -280,7 +302,7 @@ test('keyboard: Down and Up move, Escape closes then clears (then folds the phon
     await page.getByTestId('search-toggle').click();
   }
   await input.pressSequentially('firenze', { delay: 40 });
-  await expect(options.first()).toBeVisible();
+  await answered(page);
   await input.press('Tab');
   await expect(page.getByTestId('search-popup')).toBeHidden();
   await input.focus();

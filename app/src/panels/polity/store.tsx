@@ -149,7 +149,8 @@ export function reduce(state: PolityState, action: Action): PolityState {
       const s = state.selected;
       if (s && s.e === pending.e && s.agg === pending.agg) return state;
       const p = state.pending;
-      if (p && p.e === pending.e && p.agg === pending.agg) return state;
+      // The same polity is already pending: a search pick's reveal joins it, so the map still reveals it.
+      if (p && p.e === pending.e && p.agg === pending.agg) return pending.reveal && !p.reveal ? { ...state, pending: { ...p, reveal: pending.reveal } } : state;
       return { ...state, selected: null, gone: null, unresolved: null, pending };
     }
     case 'reopened':
