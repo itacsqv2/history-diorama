@@ -178,15 +178,24 @@ export function SearchBox({ onPick, onDate, expanded, onExpanded }: SearchBoxPro
     return () => document.removeEventListener('pointerdown', onPointer);
   }, [open]);
 
-  // The phone's field takes focus when it opens.
+  /** Set by Escape or Close: once the field has folded, the Search button takes focus back. */
+  const refocusToggle = useRef(false);
+
+  // The phone's field takes focus when it opens. When Escape or Close folded it, the Search button takes
+  // focus after the commit: before it, the button is still hidden and cannot take focus. Any other fold
+  // (a pick, which focuses the panel) leaves focus alone.
   useEffect(() => {
     if (expanded) input.current?.focus();
+    else if (refocusToggle.current) {
+      refocusToggle.current = false;
+      toggle.current?.focus();
+    }
   }, [expanded]);
 
   const collapse = (focusToggle: boolean) => {
     setOpen(false);
+    refocusToggle.current = focusToggle;
     onExpanded(false);
-    if (focusToggle) toggle.current?.focus();
   };
 
   const pick = (i: number) => {
