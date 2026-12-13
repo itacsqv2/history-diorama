@@ -3,11 +3,11 @@ import { details, type DetailLoader } from './details';
 import { loadRedirects, type RedirectMap } from './redirects';
 
 /**
- * Restoring an event or place from a link's `sel` (#57, design 2 "Shared URLs", 3.8, AC-12).
+ * Restoring an event, place or person from a link's `sel` (#57, design 2 "Shared URLs", 3.8, AC-12).
  *
  * The ID follows the redirect map (`redirects.ts`, #69), then loads its detail shard. The detail's `kind`
  * decides what opens: an event or a place opens in the panel, an entity becomes a polity link (Q2: the
- * date wins, as for any polity link), and a person, which has no view in M2, is dropped as unknown.
+ * date wins, as for any polity link), and a person opens the person view (#151).
  */
 
 const PROPERTY_EVENT = /^(wd:Q[1-9]\d*)(#P[1-9]\d*)$/;
@@ -26,10 +26,10 @@ export function resolveItemId(id: string, map: Readonly<Record<string, string>>)
 }
 
 export type Restored =
-  | { kind: 'event' | 'place'; id: string; detail: DetailShard }
+  | { kind: 'event' | 'place' | 'person'; id: string; detail: DetailShard }
   /** A polity entity: the caller hands it to the polity store as a link (Q2). */
   | { kind: 'entity'; id: string }
-  /** Not a record ID, not in the data, a person, or a broken redirect chain. */
+  /** Not a record ID, not in the data, or a broken redirect chain. */
   | { kind: 'unknown' };
 
 export interface RestoreDeps {
@@ -64,7 +64,6 @@ export async function restoreItem(id: string, options: { reload?: boolean; redir
     if (map === null) throw new Error(`${id} is not in its shard, and the redirect map did not load`);
     return { kind: 'unknown' };
   }
-  if (detail.kind === 'event' || detail.kind === 'place') return { kind: detail.kind, id: resolved, detail };
   if (detail.kind === 'entity') return { kind: 'entity', id: resolved };
-  return { kind: 'unknown' };
+  return { kind: detail.kind, id: resolved, detail };
 }

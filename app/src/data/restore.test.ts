@@ -52,10 +52,10 @@ describe('restoreItem', () => {
     await expect(restoreItem('wd:Q244952', {}, { loader: l })).resolves.toMatchObject({ kind: 'place', id: 'wd:Q244952' });
   });
 
-  it('turns an entity into a polity link and drops a person as unknown (Q2)', async () => {
+  it('turns an entity into a polity link (Q2) and opens a person in the person view (#151)', async () => {
     const l = loader({ 'wd:Q153529': detail('wd:Q153529', 'entity'), 'test:person': detail('test:person', 'person') });
     await expect(restoreItem('wd:Q153529', {}, { loader: l })).resolves.toEqual({ kind: 'entity', id: 'wd:Q153529' });
-    await expect(restoreItem('test:person', {}, { loader: l })).resolves.toEqual({ kind: 'unknown' });
+    await expect(restoreItem('test:person', {}, { loader: l })).resolves.toMatchObject({ kind: 'person', id: 'test:person' });
   });
 
   it("opens a merged item at its target, with the fixture build's pair (#69, #57 PR 4)", async () => {

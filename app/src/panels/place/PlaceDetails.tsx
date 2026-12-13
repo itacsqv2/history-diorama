@@ -70,9 +70,16 @@ export function PolityLine({ here, onSelect }: { here: PolityHere | undefined; o
 /**
  * The history block: loading, the rows as buttons (oldest first), "Load more", a failed page with Retry,
  * or "No dated items". Apart from its lookup, for tests. Retry and "Load more" keep focus in the block,
- * which stays while its content changes.
+ * which stays while its content changes. The person view shows its events with it (#151): `testId`
+ * prefixes every test ID, and `emptyKey` is the "No dated items" line.
  */
-export function HistoryItems({ history, onOpen, ref }: { history: Pick<History, 'events' | 'loading' | 'failed' | 'more' | 'loadMore' | 'retry'>; onOpen: (id: string) => void; ref?: Ref<HTMLDivElement> }) {
+export function HistoryItems({ history, onOpen, ref, testId: tid = 'place-history', emptyKey = 'place.history.empty' }: {
+  history: Pick<History, 'events' | 'loading' | 'failed' | 'more' | 'loadMore' | 'retry'>;
+  onOpen: (id: string) => void;
+  ref?: Ref<HTMLDivElement>;
+  testId?: string;
+  emptyKey?: MessageKey;
+}) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement | null>(null);
   const { events, loading, failed, more } = history;
@@ -86,20 +93,20 @@ export function HistoryItems({ history, onOpen, ref }: { history: Pick<History, 
     else if (ref) ref.current = el;
   };
   return (
-    <div className="event-related" ref={setRef} tabIndex={-1} data-testid="place-history">
-      {events && events.length > 0 && <EventRows events={events} onOpen={onOpen} testId="place-history-row" whenTestId="place-history-when" />}
-      {events && events.length === 0 && !loading && !failed && more === 0 && <p data-testid="place-history-empty">{t('place.history.empty')}</p>}
-      {loading && <p data-testid="place-history-loading">{t('place.history.loading')}</p>}
+    <div className="event-related" ref={setRef} tabIndex={-1} data-testid={tid}>
+      {events && events.length > 0 && <EventRows events={events} onOpen={onOpen} testId={`${tid}-row`} whenTestId={`${tid}-when`} />}
+      {events && events.length === 0 && !loading && !failed && more === 0 && <p data-testid={`${tid}-empty`}>{t(emptyKey)}</p>}
+      {loading && <p data-testid={`${tid}-loading`}>{t('place.history.loading')}</p>}
       {failed && (
         <>
-          <p data-testid="place-history-failed">{t('place.history.failed')}</p>
-          <button type="button" className="polity-clear" data-testid="place-history-retry" onClick={keepFocus(history.retry)}>
+          <p data-testid={`${tid}-failed`}>{t('place.history.failed')}</p>
+          <button type="button" className="polity-clear" data-testid={`${tid}-retry`} onClick={keepFocus(history.retry)}>
             {t('place.history.retry')}
           </button>
         </>
       )}
       {!loading && !failed && more > 0 && (
-        <button type="button" className="polity-clear" data-testid="place-history-more" onClick={keepFocus(history.loadMore)}>
+        <button type="button" className="polity-clear" data-testid={`${tid}-more`} onClick={keepFocus(history.loadMore)}>
           {t('place.history.more', { count: more })}
         </button>
       )}
@@ -113,6 +120,7 @@ export function HistoryItems({ history, onOpen, ref }: { history: Pick<History, 
  */
 function People({ events }: { events: readonly LookupOut[] }) {
   const { t } = useI18n();
+  const { link } = useItemStore();
   const [kept, setKept] = useState<readonly string[]>([]);
   const { shown, more } = keepPeople(kept, events);
   if (shown.length !== kept.length) setKept(shown);
@@ -122,21 +130,25 @@ function People({ events }: { events: readonly LookupOut[] }) {
     <>
       <h4 className="event-sources-heading">{t('place.people')}</h4>
       <div className="place-people">
-        <NameItems names={names} more={more} testId="place-people" />
+        <NameItems names={names} more={more} testId="place-people" onOpen={(id) => link(id, 'panel')} />
       </div>
     </>
   );
 }
 
-function Sources({ id }: { id: string }) {
+/**
+ * The Wikidata item of a `wd:Q…` record with the `src:wikidata` record: the source of a place, and of a
+ * person (#151), whose records carry no `sources` of their own.
+ */
+export function WikidataSources({ id, testId, heading }: { id: string; testId: string; heading: MessageKey }) {
   const { t } = useI18n();
   const records = useSources(true);
   const entry = records ? (creditEntries(records).datasets.find((d) => d.id === 'src:wikidata') ?? null) : null;
   const qid = placeQid(id);
   return (
     <>
-      <h4 className="event-sources-heading">{t('place.sources')}</h4>
-      <ul className="event-sources" data-testid="place-sources">
+      <h4 className="event-sources-heading">{t(heading)}</h4>
+      <ul className="event-sources" data-testid={testId}>
         <SourceLine cite={qid ? { sourceId: 'src:wikidata', locator: qid } : { sourceId: 'src:wikidata' }} entry={entry} />
       </ul>
     </>
@@ -189,7 +201,7 @@ export function PlaceDetails({ detail, focusRow, focusRequest, focusTitle }: { d
       <h4 className="event-sources-heading">{t('place.history')}</h4>
       <HistoryItems ref={box} history={history} onOpen={(id) => link(id, 'panel', { back: { place: detail.id, row: id } })} />
       {events && <People events={events} />}
-      <Sources id={detail.id} />
+      <WikidataSources id={detail.id} testId="place-sources" heading="place.sources" />
     </>
   );
 }
