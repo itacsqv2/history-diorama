@@ -12,7 +12,7 @@
 - An event goes to every chunk its half-open interval overlaps. The last era has no end here: events
   after 2025 go to it (design 3.5).
 - **Keys** are `<start>-<end>`, with `m<abs>` for a negative year: `1494-1500`, `m500-m400`,
-  `long-m3399-0`. Chunk records omit `description` (decision 1); the detail shards carry it.
+  `long-m3399-0`. Chunk records omit `description` (decision 1) and `earthquake` (#120); the detail shards carry both.
 - **`events/density.json`** counts the events written to at least one chunk, so an event dropped from
   every full long-items chunk it belongs to is not counted.
 - **`gzBytes`** is gzip level 9 with mtime 0 over the canonical bytes. It depends on the zlib version,
@@ -58,8 +58,12 @@ def end_of(e: dict) -> float:
     return e["interval"].get("end", math.inf)
 
 
+# Fields only the detail shard carries (decision 1; #120).
+DETAIL_ONLY = frozenset({"description", "earthquake"})
+
+
 def chunk_record(e: dict) -> dict:
-    return {k: v for k, v in e.items() if k != "description"}
+    return {k: v for k, v in e.items() if k not in DETAIL_ONLY}
 
 
 def slug(year: int) -> str:

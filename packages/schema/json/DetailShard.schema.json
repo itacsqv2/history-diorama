@@ -418,6 +418,19 @@
                   "reviewed",
                   "disputed"
                 ]
+              },
+              "earthquake": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "magnitude": {
+                    "type": "number"
+                  },
+                  "deaths": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
               }
             }
           }

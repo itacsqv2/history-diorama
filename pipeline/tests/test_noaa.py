@@ -21,6 +21,7 @@ from pipeline.events import dedupe, read, relevance, stage
 from pipeline.events import noaa as noaa_events
 from pipeline.fetch import archive, noaa, refresh
 from pipeline.fetch.event_sample import iter_zip_lines
+from pipeline.publish import chunks, shards
 from pipeline.schema import normalize_text
 from pipeline.fetch.http import USER_AGENT, FetchError, RequestCap, sha256_file
 from pipeline.fetch.sources import (
@@ -412,11 +413,40 @@ def test_meio_653_and_7383_become_two_events_with_every_field_the_plan_names(fix
         "domain": "environment", "subdomain": "earthquake",
         "sources": [{"sourceId": NOAA_ID, "locator": "7383"}],
         "verification": "unreviewed",
+        "earthquake": {"magnitude": 8.3, "deaths": 5000},  # eqMagnitude 8.3, deathsTotal 5000 (#120)
     }
     assert events["noaa-eq:653"]["title"] == {"en": "Japan: Nankaido"}
     assert events["noaa-eq:653"]["geometry"]["coordinates"] == [135.2, 33.5]
     assert found.signals["noaa-eq:7383"] == noaa_events.Signals(deaths=5000.0, magnitude=8.3)
     assert found.signals["noaa-eq:653"] == noaa_events.Signals(deaths=None, magnitude=7.5)
+
+
+def test_653_has_a_magnitude_and_no_death_count(fixture_rows):
+    """NOAA 653 has `eqMagnitude` 7.5 and no deaths: the key is left out, never 0 (#120)."""
+    found = noaa_events.normalize([row(fixture_rows, 653)])
+    assert found.events[0]["earthquake"] == {"magnitude": 7.5} and found.fractional_deaths == []
+
+
+@pytest.mark.parametrize("change, quake", [
+    ({"eqMagnitude": None, "deathsTotal": None, "deaths": None}, {}),
+    ({"deathsTotal": None, "deaths": 12}, {"magnitude": 8.3, "deaths": 12}),
+    ({"deathsTotal": 0}, {"magnitude": 8.3, "deaths": 0}),
+    ({"deathsTotal": -3, "deaths": None}, {"magnitude": 8.3}),
+    ({"eqMagnitude": 7}, {"magnitude": 7.0, "deaths": 5000}),
+], ids=["neither", "deaths-only", "zero-deaths", "negative-deaths", "integer-magnitude"])
+def test_the_earthquake_field_follows_the_signals(fixture_rows, change, quake):
+    """Each case changes the real row 7383. `deaths` is `deathsTotal`, else `deaths`; a missing or negative
+    count leaves its key out (#120)."""
+    found = noaa_events.normalize([{**row(fixture_rows, 7383), **change}])
+    assert found.events[0]["earthquake"] == quake
+    assert type(found.events[0]["earthquake"].get("deaths", 0)) is int
+
+
+def test_a_death_count_with_a_fraction_is_left_out_never_rounded(fixture_rows):
+    found = noaa_events.normalize([{**row(fixture_rows, 7383), "deathsTotal": 5000.5}])
+    assert found.events[0]["earthquake"] == {"magnitude": 8.3}
+    assert found.fractional_deaths == ["noaa-eq:7383"]
+    assert found.signals["noaa-eq:7383"].deaths == 5000.5  # the score still reads it
 
 
 def test_a_year_only_row_gets_a_one_year_interval():
@@ -587,6 +617,8 @@ def test_meio_matches_7383_and_ships_once_cross_checked(noaa_stage):
     assert meio["title"]["en"] == "1498 Meiō earthquake"
     assert "noaa-eq:7383" not in events
     assert events["noaa-eq:653"]["verification"] == "unreviewed"
+    assert meio["earthquake"] == {"magnitude": 8.3, "deaths": 5000}  # NOAA 7383's values (#120)
+    assert events["noaa-eq:653"]["earthquake"] == {"magnitude": 7.5}
     assert {"wikidata": "wd:Q4549898", "noaa": "noaa-eq:7383"} in rep["noaa"]["merged"]
     assert rep["noaa"]["nearMisses"] == [
         {"wikidata": "wd:Q4549898", "noaa": "noaa-eq:653", "dayGap": 9, "km": 264.8, "boundKm": 19.5}]
@@ -608,7 +640,28 @@ def test_shaanxi_1556_and_constantinople_1509_as_the_data_shows(noaa_stage):
                                      {"wikidata": "wd:Q1188930", "noaa": "noaa-eq:670"},
                                      {"wikidata": "wd:Q4549898", "noaa": "noaa-eq:7383"}]
     assert rep["noaa"]["candidates"] == 3 and rep["noaa"]["ambiguous"] == []
+    assert rep["noaa"]["fractionalDeaths"] == []
     assert rep["noaa"]["events"] == 268 - 10 - 3
+
+
+def test_only_noaa_events_carry_the_earthquake_field(noaa_stage):
+    """A Wikidata event gains `earthquake` only from a merged NOAA row; every NOAA event has it (#120)."""
+    events, rep = noaa_stage
+    merged = {m["wikidata"] for m in rep["noaa"]["merged"]}
+    assert {i for i, e in events.items() if i.startswith("wd:") and "earthquake" in e} == merged
+    assert all("earthquake" in e for i, e in events.items() if i.startswith("noaa-eq:"))
+
+
+def test_the_chunk_record_omits_the_earthquake_field_and_the_shard_keeps_it(noaa_stage):
+    meio = noaa_stage[0]["wd:Q4549898"]
+    assert "earthquake" not in chunks.chunk_record(meio)
+    assert shards.trimmed(meio)["earthquake"] == {"magnitude": 8.3, "deaths": 5000}
+
+
+def test_merge_adds_no_earthquake_field_when_the_noaa_event_has_none():
+    wd_event = {"id": "wd:Q1", "sources": [{"sourceId": "src:wikidata", "locator": "Q1"}]}
+    noaa_event = {"id": "noaa-eq:1", "sources": [{"sourceId": NOAA_ID, "locator": "1"}]}
+    assert "earthquake" not in dedupe.merge(wd_event, noaa_event)
 
 
 def wd(rid: str, date, lon: float = 138.0, lat: float = 34.0) -> dedupe.Dated:

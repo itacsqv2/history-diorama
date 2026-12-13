@@ -43,14 +43,19 @@ So `title.lower()` equals the collapsed raw text's `lower()`, as the tests prove
 full `data-2026-12-11` build. Punctuation, spelling and a
 missing space after a comma stay as the source has them. `CHANGES` credits the step in `sources.json`.
 
-Magnitude (`eqMagnitude`) and deaths (`deathsTotal`, else `deaths`) feed only the relevance score
-(`Signals`); the record has no field for them (decision 4).
+Magnitude (`eqMagnitude`) and deaths (`deathsTotal`, else `deaths`) feed the relevance score (`Signals`).
+Since #120 the record also carries them as `earthquake: {magnitude?, deaths?}` (`earthquake_field`), from the
+same `Signals`, so the panel shows the values the score reads, with one exception. `deaths` is written as an
+integer: a value with a fraction drops `deaths`, never rounds it, while the score still reads it, and
+`Normalized.fractional_deaths` lists the event. The `data-2026-12-11` build has no such count. A missing value
+leaves its key out, never 0. `dedupe.merge` carries the field onto a merged Wikidata record, and the chunks
+omit it (`pipeline.publish.chunks`).
 """
 
 import json
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pipeline import calendar
@@ -189,6 +194,16 @@ def signals(row: dict) -> Signals:
     return Signals(deaths if deaths is not None and deaths >= 0 else None, magnitude)
 
 
+def earthquake_field(found: Signals) -> tuple[dict, bool]:
+    """The record's `earthquake` from its signals, and True when a death count with a fraction was left out."""
+    out = {} if found.magnitude is None else {"magnitude": found.magnitude}
+    if found.deaths is None:
+        return out, False
+    if not found.deaths.is_integer():
+        return out, True
+    return {**out, "deaths": int(found.deaths)}, False
+
+
 @dataclass
 class Normalized:
     """`normalize`'s output: events in NOAA id order, their dates, their signals and the dropped rows."""
@@ -197,6 +212,7 @@ class Normalized:
     signals: dict[str, Signals]
     dropped: list[dict]  # {id, reason}, in DROP_REASONS order, then NOAA id order
     rows: int
+    fractional_deaths: list[str] = field(default_factory=list)  # event ids whose death count had a fraction
 
 
 def _cased(ch: str, upper: bool) -> str:
@@ -254,7 +270,7 @@ def drop_reason(row: dict) -> str | None:
     return None
 
 
-def event_record(row: dict, date: calendar.SourceDate) -> dict:
+def event_record(row: dict, date: calendar.SourceDate, quake: dict) -> dict:
     lon, lat = coordinate(row)
     return {
         "id": event_id(row["id"]),
@@ -269,23 +285,28 @@ def event_record(row: dict, date: calendar.SourceDate) -> dict:
         "sources": [{"sourceId": NOAA_ID, "locator": str(row["id"])}],
         "mediaIds": [],
         "verification": "unreviewed",
+        "earthquake": quake,
     }
 
 
 def normalize(rows: list[dict]) -> Normalized:
     """One event per kept row, in NOAA id order (module docstring). Fails on a repeated id."""
     check_unique(rows)
-    events, found_dates, found_signals, dropped = [], {}, {}, []
+    events, found_dates, found_signals, dropped, fractional = [], {}, {}, [], []
     for row in sorted(rows, key=lambda r: r["id"]):
         reason = drop_reason(row)
         if reason:
             dropped.append({"id": event_id(row["id"]), "reason": reason})
             continue
         date, _ = source_date(row)
-        record = event_record(row, date)
+        found = signals(row)
+        quake, fraction = earthquake_field(found)
+        record = event_record(row, date, quake)
         events.append(record)
         found_dates[record["id"]] = date
-        found_signals[record["id"]] = signals(row)
+        found_signals[record["id"]] = found
+        if fraction:
+            fractional.append(record["id"])
     order = {r: i for i, r in enumerate(DROP_REASONS)}
     dropped.sort(key=lambda d: (order[d["reason"]], id_number(d["id"])))
-    return Normalized(events, found_dates, found_signals, dropped, len(rows))
+    return Normalized(events, found_dates, found_signals, dropped, len(rows), fractional)

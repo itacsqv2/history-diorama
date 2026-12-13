@@ -160,6 +160,51 @@ describe('the event panel', () => {
   });
 });
 
+describe('an earthquake\'s magnitude and deaths (#120)', () => {
+  // The Meiō earthquake of 1498 as its detail shard carries it: the stand-in chunk record plus the values of
+  // NOAA 7383, which the pipeline merges into it (pipeline/tests/test_noaa.py). Chunks omit `earthquake`.
+  const MEIO = recordIn('events/1450-1500.json', 'wd:Q4549898');
+  const quake = (earthquake: unknown) => ({ ...MEIO, earthquake });
+  const line = (lang: Lang, record: Rec) => render(lang, selected(record)).match(/data-testid="event-earthquake">([^<]*)</)?.[1];
+
+  it('shows "Magnitude 8.3 · 5,000 deaths" under its row label, after "Where"', () => {
+    const html = render('en', selected(quake({ magnitude: 8.3, deaths: 5000 })));
+    expect(html).toContain(`<dt>${catalogues.en['event.earthquake']}</dt><dd data-testid="event-earthquake">Magnitude 8.3 · 5,000 deaths</dd>`);
+    expect(html.indexOf('data-testid="event-where"')).toBeLessThan(html.indexOf('data-testid="event-earthquake"'));
+  });
+
+  it('writes the numbers for Italian: "Magnitudo 8,3 · 5000 morti", 31.000 grouped', () => {
+    expect(line('it', quake({ magnitude: 8.3, deaths: 5000 }))).toBe('Magnitudo 8,3 · 5000 morti');
+    expect(line('it', quake({ magnitude: 7.9, deaths: 31000 }))).toBe('Magnitudo 7,9 · 31.000 morti');
+    expect(line('en', quake({ magnitude: 7.9, deaths: 31000 }))).toBe('Magnitude 7.9 · 31,000 deaths');
+    expect(render('it', selected(quake({}))).includes(`<dt>${catalogues.it['event.earthquake']}</dt>`)).toBe(true);
+  });
+
+  it('says "unknown" for a missing value: NOAA 653 has a magnitude only; {} has neither', () => {
+    expect(line('en', quake({ magnitude: 7.5 }))).toBe('Magnitude 7.5 · deaths unknown');
+    expect(line('it', quake({ magnitude: 7.5 }))).toBe('Magnitudo 7,5 · numero di morti sconosciuto');
+    expect(line('en', quake({}))).toBe('Magnitude unknown · deaths unknown');
+    expect(line('it', quake({ deaths: 1 }))).toBe('Magnitudo sconosciuta · 1 morto');
+  });
+
+  it('uses the plural forms, zero included', () => {
+    expect(line('en', quake({ magnitude: 6, deaths: 0 }))).toBe('Magnitude 6 · no deaths');
+    expect(line('en', quake({ magnitude: 6, deaths: 1 }))).toBe('Magnitude 6 · 1 death');
+    expect(line('it', quake({ magnitude: 6, deaths: 0 }))).toBe('Magnitudo 6 · nessun morto');
+  });
+
+  it('treats a value that is not a finite number as unknown, never NaN', () => {
+    expect(line('en', quake({ magnitude: '8.3', deaths: -1 }))).toBe('Magnitude unknown · deaths unknown');
+    expect(line('en', quake({ magnitude: Number.NaN, deaths: Number.POSITIVE_INFINITY }))).toBe('Magnitude unknown · deaths unknown');
+  });
+
+  it('shows no row for a record without the field (a Wikidata-only quake) or with a non-object', () => {
+    expect(render('en', selected(MEIO))).not.toContain('event-earthquake');
+    expect(render('en', selected(quake('8.3')))).not.toContain('event-earthquake');
+    expect(render('en', selected(quake(null)))).not.toContain('event-earthquake');
+  });
+});
+
 describe('names and related events (#57 PR 2)', () => {
   const SUPPER = recordIn('events/1450-1500.json', 'wd:Q128910#P571');
   const smgNames = SMG.title as Record<string, string>;

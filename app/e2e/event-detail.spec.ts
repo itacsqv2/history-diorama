@@ -28,6 +28,7 @@ const SMG_PLACE = 'wd:Q244952'; // the place of both AC-6 events
 // related-event scenarios use the Battle of Marignano, part of (P361) the War of the League of Cambrai.
 const MARIGNANO = 'wd:Q330';
 const NANKAIDO = 'noaa-eq:653'; // a NOAA-only earthquake, 1498 (#117)
+const MEIO = 'wd:Q4549898'; // the Meiō earthquake of 1498, merged with NOAA 7383 (#52, #120)
 
 interface RealDetail {
   id: string;
@@ -143,6 +144,30 @@ for (const lang of ['en', 'it'] as const) {
     await axe(page);
     await shot(page, info, `event-supper-${lang}`);
   });
+
+  test(`an earthquake shows its NOAA magnitude and deaths, "unknown" for a missing one (#120, ${lang})`, async ({ page }, info) => {
+    const errors = pageErrors(page);
+    await page.goto(`/#t=1498&s=200&lang=${lang}&sel=${MEIO}`);
+    await expect(page.getByTestId('event-title')).toHaveText(lang === 'it' ? 'terremoto di Nankai del 1498' : '1498 Meiō earthquake');
+    const line = page.getByTestId('event-earthquake');
+    // Intl.NumberFormat: Italian groups only from five digits, so 5000 stays ungrouped.
+    await expect(line).toHaveText(lang === 'it' ? 'Magnitudo 8,3 · 5000 morti' : 'Magnitude 8.3 · 5,000 deaths');
+    await expect(page.getByTestId('event').locator('dt', { hasText: c['event.earthquake'] })).toHaveCount(1);
+    await titleAboveTimeline(page, info);
+    await mapIdle(page);
+    await axe(page);
+    await shot(page, info, `event-earthquake-${lang}`);
+
+    await page.evaluate((id) => (window.location.hash = `#t=1498&s=200&lang=${document.documentElement.lang}&sel=${id}`), NANKAIDO);
+    await expect(page.getByTestId('event-title-text')).toHaveText('Japan: Nankaido');
+    await expect(line).toHaveText(lang === 'it' ? 'Magnitudo 7,5 · numero di morti sconosciuto' : 'Magnitude 7.5 · deaths unknown');
+
+    // An event that is not a NOAA earthquake has no row.
+    await page.evaluate((id) => (window.location.hash = `#t=1500&s=200&lang=${document.documentElement.lang}&sel=${id}`), SUPPER);
+    await expect(page.getByTestId('event-title')).toHaveText(lang === 'it' ? 'Ultima Cena' : 'The Last Supper');
+    await expect(line).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
 }
 
 test('an English-only title is marked for an Italian reader (AC-32)', async ({ page }, info) => {
@@ -255,7 +280,6 @@ for (const lang of ['en', 'it'] as const) {
 // #118: the fixture build merges NOAA row 7383 into the 1498 Meiō earthquake (AC-26), so the old
 // `noaa-eq:7383` link follows the map to the Wikidata event.
 const MERGED_NOAA = 'noaa-eq:7383';
-const MEIO = 'wd:Q4549898';
 
 test('step 8: a link with a merged NOAA ID opens the Wikidata earthquake and rewrites sel (#118)', async ({ page }, info) => {
   const errors = pageErrors(page);
