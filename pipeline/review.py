@@ -82,6 +82,8 @@ def qids(text: str) -> set[str]:
 
 
 def on_wikidata(url: str) -> bool:
+    """True for a URL whose parsed host is `wikidata.org` or ends in `.wikidata.org`, in any case; a lookalike
+    such as `notwikidata.org` or `wikidata.org.example.com` is another site, and its QIDs are checked as usual."""
     host = (urlsplit(url).hostname or "").lower()
     return host == "wikidata.org" or host.endswith(".wikidata.org")
 
@@ -238,7 +240,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     a = sub.add_parser("add", help="add or replace the review of one staged event")
     a.add_argument("id")
-    a.add_argument("--basis", required=True, help="the https URL the review checked against")
+    a.add_argument("--basis", required=True,
+                   help="the https URL the review checked against. It must be a source independent of the event's "
+                        "own: a wikidata.org or *.wikidata.org host is refused, which also keeps barred QIDs out")
     a.add_argument("--role", required=True, choices=REVIEW_ROLES, help="the reviewer's role, never a name")
     a.add_argument("--date", default=datetime.date.today().isoformat(), help="the review day (default: today)")
     a.add_argument("--events", type=Path, default=None,

@@ -145,12 +145,25 @@ def test_a_barred_value_in_another_spelling_fails_too(spelling):
     assert_no_id(str(e.value))
 
 
-@pytest.mark.parametrize("host", ["www.wikidata.org", "wikidata.org", "m.WIKIDATA.org"])
+WIKIDATA_HOSTS = ["wikidata.org", "www.wikidata.org", "m.wikidata.org", "WikiData.org", "M.WIKIDATA.ORG"]
+LOOKALIKE_HOSTS = ["notwikidata.org", "wikidata.org.example.com", "wikidata.org-mirror.example.com"]
+
+
+@pytest.mark.parametrize("host", WIKIDATA_HOSTS)
 def test_a_basis_on_wikidata_fails(host):
     data = review.canonical_bytes([entry(event("test:a"), basis=f"https://{host}/wiki/Special:Search")])
     with pytest.raises(review.ReviewError, match=r"1 review entries cite a Wikidata page as their basis \(positions 0\)") as e:
         review.check(data)
     assert_no_id(str(e.value))
+
+
+@pytest.mark.parametrize("host", LOOKALIKE_HOSTS)
+def test_a_lookalike_host_is_another_site(host):
+    """The host check matches the parsed host name, not a substring: a lookalike is a separate site, allowed
+    like any other, and its QIDs still go through the barred scan."""
+    assert review.check(review.canonical_bytes([entry(event("test:a"), basis=f"https://{host}/page")]))
+    with pytest.raises(review.ReviewError, match="holds 1 link values"):
+        review.check(review.canonical_bytes([entry(event("test:a"), basis=f"https://{host}/{SANDBOX}")]), {SANDBOX})
 
 
 def test_a_failed_write_leaves_no_temporary_file_and_the_old_file(tmp_path, monkeypatch):
@@ -280,7 +293,7 @@ def test_add_inserts_in_order_replaces_and_remove_deletes(tmp_path, staged, caps
     (["wd:Q2", "--basis", f"https://example.org/{SANDBOX}", "--role", "owner"], "1 QIDs other than the event's own"),
     (["wd:Q2", "--basis", "http://example.org/x", "--role", "owner"], "https"),
     (["wd:Q2", "--basis", "https://example.org/x", "--role", "owner", "--date", "2026-13-01"], "calendar day"),
-    (["wd:Q2", "--basis", "https://www.wikidata.org/wiki/Q2", "--role", "owner"], "Wikidata page"),
+    *[(["wd:Q2", "--basis", f"https://{h}/wiki/Q2", "--role", "owner"], "Wikidata page") for h in WIKIDATA_HOSTS],
     *[(["wd:Q2", "--basis", f"https://example.org/wiki/{s}", "--role", "owner"], "1 QIDs other than the event's own")
       for s in SPELLINGS],
 ])
@@ -292,6 +305,20 @@ def test_add_refuses_and_leaves_the_file_alone(tmp_path, staged, capsys, args, m
     assert message in err
     assert_no_id(err)
     assert file.read_bytes() == before
+
+
+@pytest.mark.parametrize("host", LOOKALIKE_HOSTS)
+def test_add_accepts_a_lookalike_host(tmp_path, staged, host):
+    file = write_file(tmp_path / "reviewed.json", [])
+    assert cli(file, "add", "wd:Q2", "--basis", f"https://{host}/page", "--role", "owner", "--events", str(staged)) == 0
+    assert review.read(file)[0]["basis"] == f"https://{host}/page"
+
+
+def test_the_basis_help_gives_the_rule_and_its_reason(capsys):
+    with pytest.raises(SystemExit):
+        review.main(["add", "--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "independent of the event's own" in out and "*.wikidata.org host is refused" in out
 
 
 def test_add_refuses_a_role_outside_the_list(tmp_path, staged, capsys):
