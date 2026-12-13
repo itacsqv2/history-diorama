@@ -1,0 +1,18 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "ReviewEntry",
+    "records": [
+      {
+        "id": "test:event-point",
+        "date": "2026-12-14",
+        "basis": "https://example.org/review-basis",
+        "role": "owner",
+        "digest": "0123456789ABCDEF"
+      }
+    ]
+  }
+}
