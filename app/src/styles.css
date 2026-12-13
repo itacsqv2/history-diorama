@@ -420,7 +420,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     background: var(--paper); border: 1px solid var(--rule); border-left: 0;
   }
   .topbar.search-expanded .wordmark, .topbar.search-expanded .topbar-rest > * { visibility: hidden; }
-  .search-popup { width: 100%; max-width: none; max-height: calc(100dvh - var(--tl-h) - 120px); }
+  .search-popup { width: 100%; max-width: none; max-height: calc(100dvh - var(--tl-h) - 72px); }
   .layers-text, .lang-name { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .map-attribution { left: 8px; max-width: calc(100% - 16px); bottom: calc(var(--tl-h) + 6px + 44px + 6px); }
   /*
@@ -430,8 +430,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
    */
   .map-legend { left: 8px; bottom: calc(56px + var(--attribution-h, 30px) + 4px); padding: 2px 8px 4px; font-size: 10px; }
   .map-legend summary { min-height: 36px; }
-  /* Below the top bar's second row, where it wraps (#183). */
-  .data-notice { top: 108px; width: calc(100% - 16px); }
+  /* 8 px below the top bar, one row or two; Shell publishes its bottom edge as --topbar-h (#183). */
+  .data-notice { top: calc(var(--topbar-h, 52px) + 8px); width: calc(100% - 16px); }
   .credits { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0 16px 16px; border: 0; }
   .credit dl { grid-template-columns: 1fr; gap: 0; }
   .credit dd { margin-bottom: 6px; }

@@ -23,6 +23,7 @@ import type { SearchRecord } from '../search/match';
 import { pickPlan } from '../search/pick';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
+import { useHeightVar } from './useHeightVar';
 
 
 /**
@@ -95,6 +96,8 @@ export function Shell() {
   const bodyId = useId();
   // The phone's search field, open over the top bar (#155, D8): the rest of the bar is inert meanwhile.
   const [searchExpanded, setSearchExpanded] = useState(false);
+  // The top bar's bottom edge, which wraps to a second row on a narrow phone: the border notice sits below it (#183).
+  const topbar = useHeightVar<HTMLElement>('--topbar-h', 'bottom');
   /**
    * A search result was picked (#155, `search/pick.ts`): set the date and the window the plan asks for,
    * then select the item as a panel row does, with the reveal moving the map to its point (zoom kept). A
@@ -127,7 +130,7 @@ export function Shell() {
           </main>
           <MapAttribution reference={referenceCredited(layers, drawn, reference.shown)} onOpen={() => setCreditsOpen(true)} />
 
-          <header className={searchExpanded ? 'topbar search-expanded' : 'topbar'}>
+          <header ref={topbar} className={searchExpanded ? 'topbar search-expanded' : 'topbar'}>
             <div className="wordmark" inert={searchExpanded}>
               <h1>{t('app.name')}</h1>
               <p>{t('app.tagline')}</p>
