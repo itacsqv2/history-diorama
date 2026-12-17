@@ -314,6 +314,22 @@ describe('EngineHost: "verified only" (#156)', () => {
     expect(last().markers.map((m) => m.id)).toEqual(all);
   });
 
+  it('applies the flag to each pane on its own query (#158)', async () => {
+    const { send, sendB, replies } = setup(reviewed);
+    const q = query(1550, { span: 2000 });
+    send({ ...q, verified: true });
+    sendB(q);
+    await settle();
+    const pane = (b: boolean) => replies().filter((r) => ('pane' in r) === b).at(-1)!;
+    expect(pane(false).query.verified).toBe(true);
+    expect(pane(false).markers.map((m) => m.id)).toEqual([ITALIAN_WARS]);
+    expect(pane(true).markers.length).toBeGreaterThan(1);
+    sendB({ ...q, verified: true });
+    await settle();
+    expect(pane(true).markers.map((m) => m.id)).toEqual([ITALIAN_WARS]);
+    expect([...pane(true).here, ...pane(true).meanwhile].every((r) => r.verification === 'reviewed')).toBe(true);
+  });
+
   it('answers no marker and no row when nothing is verified', async () => {
     const { send, last } = setup();
     send(query(1550, { span: 2000, verified: true }));
