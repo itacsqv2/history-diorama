@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 · **main:** `9f8a589`
+**Aggiornato:** 2026-12-17 · **main:** `c3e6065`
 
 ## Chi fa cosa
 
@@ -17,7 +17,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 | Milestone | Stato |
 |---|---|
 | M1, M2 | Chiuse. Di M2 restano #61 (dati OSM per Milano) e #128 (flake in polity.spec), spostate fuori dal percorso critico. |
-| **M3 Meanwhile, search, trust** | **In chiusura.** Restano 2 PR, #147 e la verifica completa di chiusura. |
+| **M3 Meanwhile, search, trust** | **In chiusura.** Restano 1 PR, #147 e la verifica completa di chiusura. |
 | M4 Enrichment | Aperta, 10 issue. Parte dopo la chiusura di M3. |
 | M5, M6 | Vuote. |
 
@@ -28,8 +28,8 @@ Un job pesante alla volta, perché la macchina ha poca RAM. L'ordine è questo:
 | # | Lavoro | PR | Chi | Stato |
 |---|---|---|---|---|
 | 1 | Engine: uno slot di query per pannello mappa (#158, parte 1) | #176 | Sonnet | **Mergiata** il 2026-12-17 (`9f8a589`). Vitest 1819, e2e desktop 84 e mobile 83 verdi |
-| 2 | Filtro "Solo verificati" (#156) | #180 | Sonnet | **In corso:** merge di main (conflitto atteso con #176 in host.ts) e test |
-| 3 | Report di bilanciamento sulle viste sonda (#153) | #182 | Sonnet | In attesa. Review Approve; va allineata a main |
+| 2 | Filtro "Solo verificati" (#156) | #180 | Sonnet | **Mergiata** il 2026-12-17 (`c3e6065`). Vitest 1845, e2e desktop 105 e mobile 105 verdi, screenshot visti dal coordinatore |
+| 3 | Report di bilanciamento sulle viste sonda (#153) | #182 | Sonnet | **In corso:** merge di main, nuove misure per la sezione 3.7 del design, test |
 | 4 | Indagine sul calo GPU "across 1500" (#147) | — | da decidere | Non iniziata. Decide se la modalità confronto resta in M3 |
 | 5 | Modalità confronto, parte 2 (#158) | — | — | Solo se #147 lascia margine GPU (scrub p50 ≤ 150 ms, p95 ≤ 250 ms). Altrimenti passa a M4 |
 | 6 | Chiusura M3 (#159): verifica completa, passo di ricerca nel journey, tabella dei criteri di accettazione | — | Coordinatore + Sonnet | Dopo i punti 1–5 |
@@ -52,6 +52,6 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 
 ## Debiti noti
 
-- `budget.spec` su desktop-gpu non gira per #176 e #180 finché #147 non è chiuso.
+- `budget.spec` su desktop-gpu non gira per #176 e #180 (già mergiate) finché #147 non è chiuso.
 - Spazio dati quasi esaurito: `public/data` occupa 74.44 MB su un tetto di 80 MB, con circa 1.2 MB di margine per gli eventi. Va deciso prima della prossima release dati.
 - I titoli dei segnali (P1343, P1435) appaiono solo in inglese nell'interfaccia italiana.
