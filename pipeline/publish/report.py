@@ -38,6 +38,8 @@ def build_report(staged: int, early: list[dict], kept: list[dict], dropped: list
         "keptByCentury": by(kept, select.century),
         "minKeptScore": dict(sorted(min_score.items())),
         "byRegionCentury": stage_report.by_region_century(kept),
+        # The events that ship, overall and per century (#161). The stage report's `italianTitles` counts the staged events.
+        "italianTitles": stage_report.italian_titles(kept),
         "chunks": sum(not c["long"] for c in chunks_.index),
         "longChunks": sum(c["long"] for c in chunks_.index),
         "longDropped": {key: len(ids) for key, ids in sorted(chunks_.long_drops.items())},
@@ -60,6 +62,8 @@ def summary_lines(rep: dict) -> list[str]:
         f"{counts(rep['longDropped'])}; dropped from every chunk they belong to: {rep['droppedFromLongChunks']:,}",
         f"  dropped by region: {counts(rep['droppedByRegion'])}",
         f"  dropped by century: {counts(rep['droppedByCentury'])}",
+        f"  Italian titles (published): {rep['italianTitles']['withIt']:,} of {rep['italianTitles']['events']:,} "
+        f"({rep['italianTitles']['share']:.1%})",
         f"  minimum kept score per region:century group: "
         f"{counts({g: f'{v:.4f}' for g, v in rep['minKeptScore'].items()})}",
         *stage_report.region_century_lines(rep["byRegionCentury"]),
