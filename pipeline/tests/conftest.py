@@ -7,6 +7,7 @@ The determinism test keeps its own two real builds. Every build a test runs writ
 into a temporary folder (`_event_stage`), never into the repository's `data/stage/`.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,8 @@ def _event_stage(tmp_path_factory):
 
 # The polity report of the shared fixture build, which `build.build` prints but does not return.
 _REPORTS: list[dict] = []
+# The publish report of the shared fixture build, read at once: later builds of the session share its folder.
+_PUBLISH_REPORTS: list[dict] = []
 
 
 @pytest.fixture(scope="session")
@@ -54,6 +57,8 @@ def fixture_build(tmp_path_factory) -> tuple[Path, list[str]]:
         written = build.build(read_fixtures_lock(), FIXTURES, out)
     finally:
         era.publish = publish
+    report = event_stage.STAGE.parent / build.PUBLISH_REPORT_FILE
+    _PUBLISH_REPORTS.append(json.loads(report.read_text(encoding="utf-8")))
     return out, [p.as_posix() for p in written]
 
 
@@ -62,6 +67,13 @@ def fixture_report(fixture_build) -> dict:
     """The `era.publish` report of the shared fixture build: what the polity build ran."""
     assert len(_REPORTS) == 1
     return _REPORTS[0]
+
+
+@pytest.fixture(scope="session")
+def fixture_publish_report(fixture_build) -> dict:
+    """`publish-report.json` of the shared fixture build."""
+    assert len(_PUBLISH_REPORTS) == 1
+    return _PUBLISH_REPORTS[0]
 
 
 @pytest.fixture

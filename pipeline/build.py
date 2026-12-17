@@ -22,6 +22,12 @@ snapshot and `fixtures/review/reviewed.json` for any other folder (`--review` fo
 event stage, which marks each reviewed event `reviewed`; the file itself is never published. A missing
 file fails the build.
 
+The probe step (#153, `pipeline.publish.probes`) then runs the engine in Node (`scripts/probe-views.ts`) on
+a fixed list of probe views over the temporary folder, and puts what each view displays in the `probes`
+section of the publish report. Node 24 or 25 is therefore a build dependency. A probe whose "meanwhile" list
+breaks the 5-row region cap fails the build after the report is written; a missing, wrong or failing Node
+fails it too, and the report then holds `"probes": {"error": ...}`.
+
 Before the swap, `pipeline.publish.guard` checks the whole temporary folder: the B6 byte scan (pmtiles
 metadata and tiles decompressed), the event and detail files against the contracts, the places archive and
 the B6 allowlist, the label glyphs (`pipeline.glyphs`, #63), then the size caps of `pipeline.publish.budget`. The events cap is computed once every
@@ -35,6 +41,7 @@ leaves the previous output in place. Every failure exits 1 with its cause.
 import argparse
 import shutil
 import sys
+import time
 from pathlib import Path
 
 from pipeline import atomic, canonical, glyphs, offline, publish, review
@@ -54,7 +61,7 @@ from pipeline.events.read import ReadError
 from pipeline.events.stage import StageError
 from pipeline.events.validate import StageValidationError
 from pipeline.polities import era
-from pipeline.publish import budget, guard, redirects
+from pipeline.publish import budget, guard, probes, redirects
 from pipeline.publish import regions as region_grid
 from pipeline.publish import search
 from pipeline.publish.chunks import ChunkError
@@ -64,7 +71,7 @@ from pipeline.schema import validate_document
 OUT = ROOT / "app" / "public" / "data"
 COORDINATE_DIGITS = 5
 PUBLISH_REPORT_FILE = "publish-report.json"
-UNSTABLE_REPORT_KEYS = ("spatialSeconds",)  # a timing: left out of the file so two builds write the same bytes
+UNSTABLE_REPORT_KEYS = ("spatialSeconds", "probeSeconds")  # a timing: left out of the file so two builds write the same bytes
 BASEMAP_NAMES = {"ne_50m_land": "land", "ne_50m_lakes": "lakes", "ne_50m_rivers_lake_centerlines": "rivers"}
 BASEMAP_PROPERTIES = ("min_zoom", "scalerank")
 
@@ -203,7 +210,21 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         print(region_grid.report_line(grid_counts))
         print(search.report_line(search_counts))
         print(size_line(tmp, redirect_counts["redirects"]))
+        # The probe step reads the finished folder. A step that cannot run still writes the report, with its
+        # cause, so no stale report from an earlier build is left beside a failed one.
+        started = time.perf_counter()
+        try:
+            publish_report["probes"] = probes.run(tmp)
+        except probes.ProbeError as e:
+            publish_report["probes"] = {"error": probes.redact(str(e))}
+            write_publish_report(stage_dir.parent / PUBLISH_REPORT_FILE, publish_report)
+            raise
+        publish_report["probeSeconds"] = time.perf_counter() - started
+        probe_lines = probes.report_lines(publish_report["probes"])
+        probe_lines[0] += f"; {publish_report['probeSeconds']:.1f} s"
+        print("\n".join(probe_lines))
         write_publish_report(stage_dir.parent / PUBLISH_REPORT_FILE, publish_report)
+        probes.check(publish_report["probes"])  # after the report, so a failing build still shows its probes
         check_output(tmp, stage_dir, barred, events_cap, publish_report["published"]["places"])
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -246,7 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage, args.review)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError, search.SearchError, review.ReviewError) as e:
+            PlacesError, redirects.RedirectError, NoaaError, search.SearchError, review.ReviewError,
+            probes.ProbeError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")
