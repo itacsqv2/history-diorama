@@ -6,6 +6,8 @@ import { useI18n } from '../i18n/I18n';
 import { changesInWindow, changeYearsOnce } from './changes';
 import { DateField } from './DateField';
 import { densityBars, densityOnce, densityPaths, type Bucket } from './density';
+import { GeologicBar } from './GeologicBar';
+import { geologicOnce, type GeoInterval } from './geologic';
 import { eraNameShown } from './overview';
 import { startPlay } from './play';
 import {
@@ -63,6 +65,18 @@ function useDensity(): readonly Bucket[] {
   return buckets;
 }
 
+function useGeologic(): readonly GeoInterval[] {
+  const [intervals, setIntervals] = useState<readonly GeoInterval[]>([]);
+  useEffect(() => {
+    let live = true;
+    geologicOnce().then((i) => live && setIntervals(i));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return intervals;
+}
+
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(0);
@@ -94,6 +108,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const dateHintId = useId();
   const years = useChangeYears();
   const buckets = useDensity();
+  const geologic = useGeologic();
   const densityId = useId();
 
   // Latest values for gesture and animation handlers, written after render.
@@ -356,6 +371,18 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
           <line className="tl-needle" x1={width / 2} x2={width / 2} y1={0} y2={AXIS_H} />
         </svg>
       </div>
+
+      <GeologicBar
+        intervals={geologic}
+        t={t}
+        span={span}
+        width={width}
+        onJump={(view) => {
+          setPlaying(false);
+          setT(view.t);
+          setSpan(view.span);
+        }}
+      />
     </div>
   );
 }

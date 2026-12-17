@@ -14,6 +14,8 @@ const SOURCES_URL = '**/data/sources.json';
 const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9';
 /** In `sources.json` order, by source ID. */
 const DATASETS = ['Cliopatria, Seshat Global History Databank',
+  'ICS International Chronostratigraphic Chart',
+  'Macrostrat geologic time scale intervals (international eons, eras, periods, epochs, ages)',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
   'NCEI/WDS Global Significant Earthquake Database',
   'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items'];
@@ -72,11 +74,12 @@ for (const lang of ['en', 'it'] as const) {
     await expect(dialog.getByRole('heading', { level: 4 })).toHaveCount(DATASETS.length + SIGNALS.length + FONTS.length);
 
     // Every entry links to its licence and its source; every link is https and opens safely.
-    for (const id of ['src:cliopatria', 'src:naturalearth', 'src:wikidata', 'src:noaa-ncei-earthquakes', 'font:cormorant-garamond',
+    for (const id of ['src:cliopatria', 'src:naturalearth', 'src:wikidata', 'src:noaa-ncei-earthquakes', 'src:macrostrat-intervals',
+      'src:ics-chart', 'font:cormorant-garamond',
       'font:inter']) {
       await expect(dialog.getByTestId(`credit-${id}`).getByRole('link')).toHaveCount(2);
     }
-    await expect(dialog.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+    await expect(dialog.getByRole('link', { name: 'CC BY 4.0' }).first()).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
     // External links are https; the one same-origin link is the third-party licences file (#38).
     const software = dialog.getByTestId('credits-software-link');
     await expect(software).toHaveAttribute('href', `/${inventory.software.file}`);
@@ -143,7 +146,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(dialog.getByTestId('credit-src:osm-protomaps')).toHaveCount(0);
     await expect(dialog).not.toContainText('OpenStreetMap');
     // Source text is never translated and is marked as English (WCAG 3.1.2).
-    await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toHaveAttribute('lang', 'en');
+    await expect(dialog.getByRole('heading', { name: 'Inter', level: 4, exact: true })).toHaveAttribute('lang', 'en');
 
     await expectNoSeriousA11yViolations(page, '[data-testid="credits"]');
     await shot(page, info, lang);
@@ -245,7 +248,7 @@ test('when sources.json cannot load, the fonts stay listed and Retry loads the d
   const dialog = page.getByRole('dialog', { name: it['credits.title'] });
 
   await expect(dialog.getByRole('alert')).toContainText(it['credits.error']);
-  await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Inter', level: 4, exact: true })).toBeVisible();
   // The ranking signals come from the bundled inventory too, so they stay listed (#157).
   await expect(dialog.getByTestId('credits-signals').getByRole('heading', { level: 4 })).toHaveText(SIGNALS);
   await expect(dialog.getByRole('heading', { name: DATASETS[0], level: 4 })).toHaveCount(0);

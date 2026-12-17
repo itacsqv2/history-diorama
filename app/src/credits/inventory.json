@@ -31,7 +31,8 @@
     { "id": "details", "files": ["details/**"] },
     { "id": "search", "files": ["search/**"] },
     { "id": "places", "files": ["places.pmtiles"] },
-    { "id": "redirects", "files": ["redirects.json"] }
+    { "id": "redirects", "files": ["redirects.json"] },
+    { "id": "geologic", "files": ["geologic-scale.json"] }
   ],
   "software": {
     "about": "Third-party npm code in the build (issue #38, design 3.4). scripts/third-party-licences.mjs writes `file` at the root of the build from the modules the build bundled. It fails the build on a licence outside `allowed` (OFL-1.1 is allowed only for the shipped font packages below) or on a package with no licence text. `texts` holds the licence of a package that ships no licence file, pinned to the version it was checked for. `cut` keeps a licence text only up to a marker: Vite's LICENSE.md goes on with the licences of its Node dependencies, which never reach the browser.",
@@ -128,12 +129,12 @@
     },
     {
       "id": "src:macrostrat-intervals",
-      "status": "planned",
+      "status": "shipped",
       "title": "Macrostrat geologic time scale intervals",
       "license": "CC-BY-4.0",
       "attribution": "Macrostrat (https://macrostrat.org), geologic time scale intervals, licensed under a Creative Commons Attribution 4.0 International License (the API reports \"CC-BY 4.0\").",
       "url": "https://macrostrat.org/api/v2/defs/intervals",
-      "artifacts": [],
+      "artifacts": ["geologic"],
       "evidence": [
         {
           "fact": "Every answer of /api/v2/defs/intervals carries \"license\":\"CC-BY 4.0\"; pipeline.geologic fails the build when it is missing (issue #197). The eons, eras, periods, epochs and ages were fetched once, 5 requests, and committed as the fixture fixtures/raw/geologic/",
@@ -149,12 +150,12 @@
     },
     {
       "id": "src:ics-chart",
-      "status": "planned",
+      "status": "shipped",
       "title": "ICS International Chronostratigraphic Chart",
       "license": "LicenseRef-AllRightsReserved",
       "attribution": "International Commission on Stratigraphy, International Chronostratigraphic Chart v2026/06 (https://stratigraphy.org/chart). The chart is copyrighted by the ICS and is not redistributed: DIORAMA cites it and uses its boundary ages and colours as facts, for the Hadean and as the check on the Macrostrat values.",
       "url": "https://stratigraphy.org/chart",
-      "artifacts": [],
+      "artifacts": ["geologic"],
       "evidence": [
         {
           "fact": "Hadean: rank Eon, 4567 to 4031 Ma (margin of 3 Ma on the top), colour #AE027E; chart version 2026-06 (owl:versionInfo) in the chart's machine-readable form, which states no licence. The chart itself is all rights reserved, so only these facts and a citation are used (research-events-deeptime 6.3)",
