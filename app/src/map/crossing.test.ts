@@ -242,7 +242,7 @@ describe('EraCrossing (design 3.6 "Rendering", AC-22, INV-9)', () => {
     expect(f.order().indexOf('polity-label@1000')).toBeLessThan(f.order().indexOf('polity-label@1500'));
   });
 
-  it('moves the event titles under the new shown name in the swap itself, so keepOnTop has nothing to move (#186)', () => {
+  it('moves the event titles directly under the new shown name in the swap turn, the order keepOnTop wants (#186)', () => {
     const { f, settle } = setup();
     settle(1490);
     f.map.addLayer({ id: 'event-label', type: 'symbol', source: 'events' } as never, 'polity-label@1000');
@@ -254,7 +254,7 @@ describe('EraCrossing (design 3.6 "Rendering", AC-22, INV-9)', () => {
     expect(order[order.indexOf('polity-label@1500') - 1]).toBe('event-label');
   });
 
-  it('swaps without an event title layer on the map', () => {
+  it('swaps without error when no event title layer is on the map', () => {
     const { f, settle } = setup();
     settle(1490);
     f.load(1500);
