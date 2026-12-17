@@ -196,7 +196,7 @@ The runs of `dc254d8` and `d351643` ran on their own fixture builds (15 files be
 
 **Drag.** The drag p50 also reads higher than its 22 ms baseline, and it is noisy: main gave 57 (in a full run, which failed the limit of 55.4), 48, 48 and 40; `d351643` gave 30, 32, 33; `dc254d8` gave 27, 30, 50. This is recorded, not explained: main's fixtures carry events and the commits before it do not. It needs its own look if it fails again.
 
-**Follow-up.** The decision on a fix or a new baseline is in the issue is #186. This section changes no baseline and no budget.
+**Follow-up.** The decision on a fix or a new baseline is in #186. This section changes no baseline and no budget.
 
 ### Reference machine
 
