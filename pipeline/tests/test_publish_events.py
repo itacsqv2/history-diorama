@@ -240,10 +240,11 @@ def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_t
     monkeypatch.setattr(budget, "TOTAL_CAP", 40_000_000)  # so the room left is under the 35 MB ceiling
     build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data", tmp_path / "stage")
     (cap, other), = seen
-    # Every file but the events, the places archive and the search index (#150, written after the selection)
-    # was already written; the stub writes empty archives.
+    # Every file but the events, the places archive, the search index (#150) and the cosmology folder (#196),
+    # which are written after the selection, was already written; the stub writes empty archives.
     search = sum(budget.sizes(tmp_path / "data" / "search").values())
-    assert search > 0 and other == budget.other_bytes(tmp_path / "data") - search > 0
+    cosmology = sum(budget.sizes(tmp_path / "data" / "cosmos").values())
+    assert search > 0 and cosmology > 0 and other == budget.other_bytes(tmp_path / "data") - search - cosmology > 0
     reserves = budget.APP_BUILD_RESERVE + budget.PLACES_RESERVE + budget.SEARCH_RESERVE
     assert cap == 40_000_000 - other - reserves < budget.EVENTS_CAP
 

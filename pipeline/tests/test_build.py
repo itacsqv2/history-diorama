@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from pipeline import build, canonical
+from pipeline import build, canonical, cosmos
 from pipeline.events import stage as event_stage
 from pipeline.fetch.sources import (
     FIXTURES, LOCK, SOURCES, LockError, noaa_citation, read_fixtures_lock, read_lock, sha256_file, write_json,
@@ -39,7 +39,8 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [w for w in written if not w.startswith(("events/", "details/", "search/"))] == [
-        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "places.pmtiles", *polities,
+        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
+        "cosmos/img/hudf-2004.webp", "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     assert len([w for w in written if w.startswith("search/")]) == 28  # #150: test_search.py checks them
     # The event files, places archive and redirect map of #53 (test_publish_events.py and test_publish_places.py
@@ -48,8 +49,9 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
-    assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes",
-                                                     "src:wikidata"]
+    assert [r["id"] for r in sources["records"]] == [
+        "src:cliopatria", "src:img-hudf-2004", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:planck-2018-vi",
+        "src:wikidata"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
@@ -67,7 +69,10 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
     assert [e.get("citation") for e in flock["sources"]] == [SOURCES["src:cliopatria"]["citation"], None, None, noaa_cited]
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
-    assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited}
+    # The cosmology snapshot (#196) has its own lock; its Planck record carries the paper's citation.
+    assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited,
+                         "src:planck-2018-vi": next(r["citation"] for r in cosmos.source_records(cosmos.read_lock())
+                                                    if r["id"] == "src:planck-2018-vi")}
 
 
 def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_build):
@@ -97,7 +102,7 @@ def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkey
 def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the_fixtures():
     # Issue #34, conditions 1, 2 and 4: the snapshot lock adds no codes of its own, so Cliopatria carries
     # exactly the polity steps (label point rounding included), and no fixture wording or code ships.
-    doc = build.sources_document(read_lock(LOCK)["sources"])
+    doc = build.sources_document(read_lock(LOCK)["sources"])  # without the cosmology records (#196)
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": None, "src:wikidata": None,
                        "src:noaa-ncei-earthquakes": ["titles_recased"]}
