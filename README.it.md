@@ -16,9 +16,9 @@ DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Il proprietario ve
 |---|---|---|
 | M0 Discovery | Specifica di prodotto, progetto, ricerca sui dati, verifica delle licenze, prototipo di fattibilità | Completata e approvata |
 | M1 Fondamenta e confini | Modello del tempo, schema dati, snapshot dei dati bloccati, timeline, confini storici su mappa, crediti, URL condivisibile, italiano e inglese | Completata |
-| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | In corso: funzionano eventi, luoghi, dettaglio delle entità politiche, la striscia di densità della timeline, un Riprova per gli eventi che non si caricano e l'attivazione dei livelli |
-| M3 Nel frattempo, nel resto del mondo | Eventi contemporanei altrove, bilanciati per regioni e domini, confronto affiancato, ricerca | Pianificata |
-| M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze | Pianificata |
+| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | Fatta: funzionano eventi, luoghi, dettaglio delle entità politiche, la striscia di densità della timeline, un Riprova per gli eventi che non si caricano e l'attivazione dei livelli |
+| M3 Nel frattempo, nel resto del mondo | Eventi contemporanei altrove, bilanciati per regioni e domini, ricerca, una vista di fiducia | Fatta: funzionano i pannelli Qui e Nel frattempo, la ricerca, la vista della persona, un filtro "Solo verificati" e i crediti completi |
+| M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze, confronto affiancato di due date | Pianificata |
 | M5 Tempo profondo | Cosmologia, geologia, paleogeografia, evoluzione | Pianificata |
 | M6 Pubblicazione | Accessibilità, sicurezza, prestazioni, SEO, deployment | Pianificata |
 
@@ -28,7 +28,7 @@ Gli eventi sono il lavoro di M2: circa 17.700 eventi da Wikidata e dal database 
 
 Il menu Livelli attiva e disattiva confini, eventi, luoghi e il riferimento moderno, dove disponibile, e l'URL conserva la scelta. Il riferimento moderno disegna strade e acque di oggi sotto i confini da zoom 10, solo per l'area di Milano. Nessuna build lo distribuisce ancora. I test nel browser usano un archivio sintetico di strade inventate, e un estratto reale di OpenStreetMap aspetta che il proprietario confermi come rispettarne la licenza ODbL.
 
-La vista Nel frattempo e la ricerca non ci sono ancora. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
+M3 aggiunge ciò che accadeva altrove nello stesso momento. Un pannello sotto la mappa, chiuso all'inizio, mostra due elenchi per l'area sullo schermo: "Cosa succede qui" e "Nel frattempo, nel mondo". Sotto zoom 3 "qui" è la macroregione al centro della vista, e "nel frattempo" contiene eventi delle altre regioni, senza che una regione occupi più della metà delle righe. Scegli una riga e la mappa vola all'evento e tiene la data. Il campo di ricerca trova luoghi, entità politiche, eventi e persone per nome, e una data scritta lì sposta la timeline; una scelta sposta data e mappa come richiede il tipo di elemento, e mantiene il tuo zoom. Una persona ha una vista propria, con le persone e i luoghi collegati. Un terremoto mostra magnitudo e numero di morti. Il menu Livelli ha un filtro "Solo verificati" che tiene gli eventi rivisti da una persona o confermati da una seconda fonte; nessun evento è ancora rivisto a mano, quindi per ora tiene solo i terremoti trovati sia in Wikidata sia in NOAA. La vista crediti elenca ogni dataset, font e file che l'app distribuisce. Il confronto affiancato di due date passa a M4. Un prototipo usa e getta in [`spike/`](spike/) ha dimostrato che l'interazione principale funziona su dati reali.
 
 ## L'idea
 
