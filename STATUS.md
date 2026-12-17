@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `ac3fcf6`
+**Aggiornato:** 2026-12-17 sera · **main:** `c56fc8a`
 
 ## Chi fa cosa
 
@@ -57,8 +57,12 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 
 | Corsia | Chi | Lavoro |
 |---|---|---|
-| 1 | Sonnet (sessione) | #181 → #161 → #128 |
-| 2 | Agente Sonnet | Piani di #164, #119, #23, #130 (supervised: solo piano, poi approvazione) |
+| 1 | Sonnet (sessione) | #181 chiusa (#215), #128 chiusa (nessun flake da #165) #161 chiusa (#217) → #130 misura della copertura delle foto → #206 |
+| 2 | Agente Sonnet | Fatto: piani di #164, #119, #23, #130 pubblicati e decisi |
+| 8 | Agente Sonnet | #164 Nota del calendario giuliano per le date delle persone (approvata) |
+| 9 | Agente Sonnet | Fatto: #23 chiavi stabili per le righe senza anno di fine (#216) |
+| 10 | Agente Sonnet | Piani di #200 (paleogeografia, percorso critico di M5) e #196 (cosmologia) |
+| 11 | Agente Sonnet | #208 SEO e riga "nessun tracciamento" nei crediti (M6) |
 | 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
 | 4 | Agente Sonnet | #40 Nomi italiani delle polity, poi #39 Contorni degli aggregati |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
@@ -74,7 +78,7 @@ Un job pesante alla volta. Prima le prestazioni, perché sbloccano la modalità 
 |---|---|---|---|
 | 1 | #191 Regressione dello scorrimento sui dati veri (81 → 106 ms) | supervised | **Chiusa.** ~21 ms ambiente, ~9 ms codice. Baseline fixture rimisurata e regola dell'"anchor run" in TESTING.md (#192) |
 | 2 | #190 Link NOAA verso eventi non pubblicati | supervised | **Chiusa** (#193). La build toglie i redirect verso eventi non pubblicati: 36 → 0. Eventi e dati invariati |
-| 3 | #181, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | **In corso:** #181 (flake di url.spec), poi #161 (report italianTitles) |
+| 3 | #181, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | **Chiuse** #181 (#215) e #128; #161 (#217) |
 | — | #185 Controlli sovrapposti alla top bar su telefono in orizzontale | auto | **Chiusa** (#194): un blocco CSS, test con bounding box |
 | — | #174 "event near America" per il terremoto Meiō | auto | **Chiusa, non nostra:** è la descrizione inglese su Wikidata. La correzione si fa lì (azione pubblica, a scelta dell'owner) |
 | 4 | #158 Modalità confronto (due mappe) | supervised | Solo se #191 libera margine GPU |
@@ -99,6 +103,10 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | Passaggio dei modelli a 250 Ma | Un modello per intervallo, con il cambio dichiarato a schermo | 2026-12-17 |
 | Hosting | Vercel Hobby non commerciale va bene: è una demo | 2026-12-17 |
 | Fuori scope per M6 | Pagine SEO per era, analytics, dominio custom. Una riga "nessun tracciamento, nessun cookie" nei crediti | 2026-12-17 |
+| #164 Nota giuliana | Solo per le date al giorno che sono state convertite | 2026-12-17 |
+| #23 Chiavi aperte | `dataset|Name|FromYear|open`; quando la riga ottiene un anno di fine, nuova chiave con redirect | 2026-12-17 |
+| #119 Anno 0 NOAA | Le 49 righe restano escluse: nessuna fonte autorevole lo definisce. Bloccata finché non c'è una citazione | 2026-12-17 |
+| #130 Foto | Nessun hotlinking: privacy e self-hosting restano come nel design. Prima si misura la copertura, poi un piccolo set ospitato da noi | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner

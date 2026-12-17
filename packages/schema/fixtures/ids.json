@@ -43,6 +43,32 @@
       "key": "geo:8428c8816aa999c6"
     }
   ],
+  "geoOpen": [
+    {
+      "dataset": "cliopatria",
+      "name": "Polity C (fixture)",
+      "fromYear": 1700,
+      "key": "geo:34c260cc72b3ccd4"
+    },
+    {
+      "dataset": "test-dataset",
+      "name": "Đại Việt (fixture)",
+      "fromYear": 1428,
+      "key": "geo:faf7c960bc3f1fd3"
+    },
+    {
+      "dataset": "test-dataset",
+      "name": "Città (fixture)",
+      "fromYear": -2334,
+      "key": "geo:bb5578384fd70862"
+    },
+    {
+      "dataset": "test-dataset",
+      "name": "Bidi‮ (fixture)",
+      "fromYear": 1,
+      "key": "geo:634d14fcc45cfc85"
+    }
+  ],
   "geoSameKey": [
     [
       "Città (fixture)",
