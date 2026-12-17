@@ -119,6 +119,7 @@
   "map.partial.stale": "Some data could not be loaded. The borders shown are those of {shown}, not of {date}.",
   "map.partial.none": "Some data could not be loaded. No borders are shown.",
   "map.partial.hatch": "Hatched: not loaded",
+  "map.prehistory.note": "The sources record no political borders for this period. The coastlines are today's, shown for orientation.",
   "legend.label": "Legend",
   "legend.unrecorded": "No polity recorded in the sources",
   "legend.aggregate": "Grouping of polities (outline only)",

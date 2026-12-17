@@ -1076,6 +1076,10 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 - Era registry (#195, PRD-DTM-04). `app/src/map/renderers.ts` holds one table of five time ranges, each mapped to a renderer id, and `MapView` asks it which renderer runs for the date. The boundaries come from the timeline's `ERA_BANDS`, so the overview strip and the map share them: Cosmos from the Big Bang to Earth's formation (4.54 Ga), Precambrian to 538.8 Ma, Phanerozoic (the strip's two bands, Paleozoic-Mesozoic and Cenozoic, joined) to 300 ka, Prehistory to 3400 BCE, History after. Ranges are half-open: a boundary date belongs to the later range. Only `political` exists, for History; every other range uses `placeholder`, which runs the same hooks and shows what the map showed before, so nothing changes for the reader. Later renderers (#198, #201, #204) change one `renderer` value in the table. The map canvas carries `data-renderer` so a browser test can name the active renderer. No data, schema or budget changes.
 
+### Revision 3.54
+
+- Prehistory view (#204, PRD-DTM-03). The `prehistory` range of the era registry (3.53) gets its own renderer id. From 300 ka (the strip's Prehistory band; the design text above says 3 Ma, and the registry keeps the band the timeline already draws) to 3400 BCE the map shows modern coastlines and no polity layer, because no archive covers those years, and a card says "The sources record no political borders for this period. The coastlines are today's, shown for orientation." (`map.prehistory.note`, Italian too). The stipple of land with no polity stays under the borders toggle, as in every unrecorded place. The note does not depend on the toggles, which keep working. No data, schema or budget changes.
+
 ### Revision 3.56
 
 - A person's Julian birth or death shows its original calendar (#164). `datedValue` gains an optional `calendarNote`; `schemaVersion` stays 1. `links._person_date` writes `julian` only at day precision, where the date was converted; a year-precision Julian date gets none. 3.2 and 3.3 and the person view say so; they no longer say the note applies to events only.
