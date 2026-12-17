@@ -73,6 +73,8 @@
   "credits.modified": "Changed by DIORAMA",
   "credits.change.bce_to_astronomical": "Years converted from the source's numbering (1 BCE = -1) to astronomical years (1 BCE = 0).",
   "credits.change.make_valid": "Invalid shapes repaired with GEOS make_valid, keeping only their areas.",
+  "credits.change.duplicate_aggregates_dropped": "Dashed group outlines left out where they repeated the border of a polity with the same entity and dates.",
+  "credits.change.aggregates_dissolved": "Group outlines drawn as one shape: members' shared borders merged.",
   "credits.change.label_points": "One label point per polity shape, at the centre of the largest circle that fits inside its largest part.",
   "credits.change.rounded": "Label point coordinates rounded to 4 decimal places (about 11 metres).",
   "credits.change.clipped_to_eras": "Date ranges split at the boundaries of the map's eras.",

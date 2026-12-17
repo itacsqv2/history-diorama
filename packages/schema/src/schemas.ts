@@ -118,7 +118,8 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  */
 export const SOURCE_CHANGES = [
-  'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras', 'tiled', 'simplified',
+  'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
+  'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'fixture_cut',
 ] as const;
 /**
