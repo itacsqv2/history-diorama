@@ -11,12 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import canonical, publish
+from pipeline import build, canonical, publish
 from pipeline.events import read, region, stage
 from pipeline.events import noaa as noaa_events
-from pipeline.fetch.sources import FIXTURES, NOAA_ID
+from pipeline.fetch.sources import FIXTURES, NOAA_ID, read_fixtures_lock
+from pipeline.publish import budget
 from pipeline.publish import guard, redirects
-from pipeline.tests.test_publish_events import ids_in, write_eras
+from pipeline.tests.test_publish_events import ids_in, outputs, write_eras
 
 MEIO = "wd:Q4549898"  # AC-26: the 1498 Meio earthquake, which NOAA 7383 merges into
 
@@ -113,7 +114,10 @@ def test_a_target_is_published_by_its_exact_id_or_its_item():
     items = {i.partition("#")[0] for i in ids}
     published = lambda t: redirects.target_published(t, ids, items)  # noqa: E731
     assert published("wd:Q2") and published("wd:Q1#P585")
-    assert published("wd:Q3")  # an item-level target holds when a property record of the item is published
+    # A bare target serves two links: `sel=wd:Q9` asks for `wd:Q3` and `sel=wd:Q9#P580` asks for `wd:Q3#P580`
+    # (`resolveItemId` keeps the suffix). When only `wd:Q3#P580` is published, the second link works, so the
+    # pair stays; pruning it would break a link that works today.
+    assert published("wd:Q3")
     assert not published("wd:Q1#P580")  # a suffixed target must be that exact record
     assert not published("wd:Q9") and not published("wd:Q2#P585")
 
@@ -139,18 +143,47 @@ def test_the_report_line_counts_the_pairs_pruned_after_the_cap():
     assert "0 whose target is not staged and 36 whose target is not published; 112 from NOAA merges" in line
 
 
-def test_a_redirect_to_an_event_the_cap_dropped_is_pruned_and_the_guard_catches_it(tmp_path):
-    """Over a small events cap the selection drops events. A NOAA merge into a dropped event must not ship a
-    redirect; a merge into a kept event must (#190)."""
+def test_a_bare_target_with_only_its_property_record_published_keeps_the_pair_for_the_suffixed_link(tmp_path):
+    """`wd:Q9 -> wd:Q3`, and only `wd:Q3#P580` is published. The link `wd:Q9#P580` resolves to `wd:Q3#P580`, which
+    exists; the link `wd:Q9` resolves to `wd:Q3`, which does not (the app shows the unknown-ID note, as it would
+    with no pair). Pruning the pair would break the first link, so `prune` keeps it."""
+    write_map(tmp_path, [("wd:Q9", "wd:Q3"), ("noaa-eq:1", "wd:Q4#P585")])
+    assert redirects.prune(tmp_path, {"wd:Q3#P580", "wd:Q4#P580"}) == 1
+    doc = json.loads((tmp_path / redirects.PATH).read_text(encoding="utf-8"))
+    assert doc["records"] == [{"from": "wd:Q9", "to": "wd:Q3"}]  # `wd:Q4#P585` is not published: pruned
+
+
+def test_pruning_every_pair_leaves_a_valid_empty_map(tmp_path):
+    """The file is still written, as `{records: []}`: `loadRedirects` reads it on every `sel` link."""
+    write_map(tmp_path, [("noaa-eq:1", "wd:Q1"), ("noaa-eq:2", "wd:Q2")])
+    assert redirects.prune(tmp_path, set()) == 2
+    doc = json.loads((tmp_path / redirects.PATH).read_text(encoding="utf-8"))
+    assert doc == {"kind": "Redirect", "records": [], "schemaVersion": 1}
+    assert redirects.document([]) == doc
+    guard_ok = guard.published_ids  # noqa: F841 - the guard reads the shards; an empty map has nothing to check
+    assert redirects.prune(tmp_path, set()) == 0
+
+
+def small_cap_stage(tmp_path):
+    """The fixture stage published twice into one folder each: with the real cap and with a cap that drops
+    events. Returns `(small output, ids the cap dropped)`."""
     folder = tmp_path / "stage" / "wikidata"
     stage.run(FIXTURES, folder)
-    out = tmp_path / "out"
-    write_eras(out)
-    events = publish.read_records(folder / "events.json")
-    publish.run(folder, out, events_cap=1_000_000)
-    kept_ids = ids_in(out)
-    dropped = next(e["id"] for e in events if e["id"] not in kept_ids and "#" not in e["id"])
-    kept = next(i for i in sorted(kept_ids) if "#" not in i and i.startswith("wd:"))
+    big, small = tmp_path / "big", tmp_path / "small"
+    for out, cap in ((big, None), (small, 1_000_000)):
+        write_eras(out)
+        publish.run(folder, out, events_cap=cap)
+    dropped = ids_in(big) - ids_in(small)
+    assert dropped, "the small cap must drop at least one event"
+    return small, dropped
+
+
+def test_a_redirect_to_an_event_the_cap_dropped_is_pruned_and_the_guard_catches_it(tmp_path):
+    """A NOAA merge into an event that the events cap drops (it is published under the real cap, not under the
+    small one) must not ship a redirect; a merge into a kept event must (#190)."""
+    out, dropped_ids = small_cap_stage(tmp_path)
+    dropped = sorted(i for i in dropped_ids if "#" not in i)[0]
+    kept = next(i for i in sorted(ids_in(out)) if "#" not in i and i.startswith("wd:"))
     write_map(out, [("noaa-eq:900001", dropped), ("noaa-eq:900002", kept)])
     with pytest.raises(guard.GuardError, match=r"^redirects.json: 1 of 2 redirects point at a record that is not published$") as e:
         guard.check_redirects(out)
@@ -158,3 +191,29 @@ def test_a_redirect_to_an_event_the_cap_dropped_is_pruned_and_the_guard_catches_
     assert redirects.prune(out, guard.published_ids(out)) == 1
     assert json.loads((out / redirects.PATH).read_text(encoding="utf-8"))["records"] == [{"from": "noaa-eq:900002", "to": kept}]
     guard.check_redirects(out)
+
+
+def test_the_build_prunes_after_the_selection_so_only_redirects_json_differs(tmp_path, monkeypatch):
+    """#190: `prune` runs after `publish.run`. The events cap reads the size of the files written so far,
+    `redirects.json` included, so a prune before the selection would change the cap and the events. Two real
+    builds under a cap that drops events, one with `prune` and one with it replaced by a no-op, publish the same
+    bytes in every file except `redirects.json`, whose pruned map is a strict subset. The guard is replaced too in
+    the second build, because it fails a build that kept a redirect to an unpublished record."""
+    monkeypatch.setattr(budget, "events_cap", lambda other_bytes: 1_000_000)
+    # The fixtures' three NOAA merges point at protected events the cap keeps, so add a pair to every staged
+    # Wikidata event: the cap drops some of those targets, and the pruned build must lose exactly their pairs.
+    real_pairs = redirects.noaa_pairs
+    monkeypatch.setattr(redirects, "noaa_pairs", lambda events: real_pairs(events) + [
+        {"from": f"noaa-eq:9{i:05d}", "to": e["id"]} for i, e in enumerate(events) if e["id"].startswith("wd:")])
+    pruned = build.build(read_fixtures_lock(), FIXTURES, tmp_path / "pruned", tmp_path / "stage1")
+    with monkeypatch.context() as m:
+        m.setattr(redirects, "prune", lambda out, ids: 0)
+        m.setattr(guard, "check_redirects", lambda folder: None)  # the tripwire would fail the unpruned build
+        unpruned = build.build(read_fixtures_lock(), FIXTURES, tmp_path / "unpruned", tmp_path / "stage2")
+    assert pruned == unpruned
+    a, b = outputs(tmp_path / "pruned"), outputs(tmp_path / "unpruned")
+    assert {p for p in a if a[p] != b[p]} == {redirects.PATH}
+    kept = {(r["from"], r["to"]) for r in json.loads(a[redirects.PATH])["records"]}
+    full = {(r["from"], r["to"]) for r in json.loads(b[redirects.PATH])["records"]}
+    assert kept < full  # a strict subset: the cap dropped at least one merge target
+    guard.check_redirects(tmp_path / "pruned")

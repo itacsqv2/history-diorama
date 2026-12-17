@@ -8,7 +8,8 @@ MB is 1,000,000 bytes. The build fails above either cap and names the largest fi
 The places archive holds the places of the published events, so it is written after the selection and
 cannot count as a file that is not events when the cap is computed. It gets a reserve instead, measured on
 the snapshot, and `check` fails when the archive outgrows it. `redirects.json` is written before the cap
-is computed, so it counts with its real size.
+is computed, so it counts with its real size. `redirects.prune` (#190) then trims it after the selection, which
+leaves the cap input, and so the selection, unchanged.
 
 The search index (#150) holds only the published records, so it is also written after the selection. It
 gets its own reserve, `SEARCH_RESERVE`, the index measured on the full build plus 15% (lead's condition
