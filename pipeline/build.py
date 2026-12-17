@@ -131,11 +131,12 @@ def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int |
     """The checks on the temporary output before it replaces the previous one (#53): the B6 byte scan
     first, then the event files, the B6 allowlist against the stage's people, the detail files, the places
     archive (holding `places` places), the search index (#150), no envelope of a kind never published such as
-    the review file (#152), the label glyphs (#63), and the size caps."""
+    the review file (#152), the redirect targets (#190), the label glyphs (#63), and the size caps."""
     guard.scan_barred(tmp, barred)
     guard.check_events(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
     guard.check_details(tmp)
+    guard.check_redirects(tmp)
     guard.check_places(tmp, places)
     guard.check_search(tmp)
     guard.check_unpublished(tmp)
@@ -199,6 +200,9 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         grid_counts = region_grid.publish(raw, tmp)  # before the events cap, so it counts as not events
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
+        # After the selection, so the cap input is unchanged: it drops the pairs whose target the cap did not publish (#190).
+        pruned = redirects.prune(tmp, guard.published_ids(tmp))
+        redirect_counts = {**redirect_counts, "targetNotPublished": pruned, "redirects": redirect_counts["redirects"] - pruned}
         # After the selection, because it indexes the published records only (#150); its reserve is in the cap.
         search_counts = search.publish(tmp, publish.read_records(stage_dir / "places.json"), rows)
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.

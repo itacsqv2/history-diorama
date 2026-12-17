@@ -11,6 +11,7 @@
   `shard_key` shard; `relatedEvents` never repeats an ID and cites only listed chunks. An entity's
   `spatialEvents` (#125) also cite only listed chunks, never repeat an ID or one of `relatedEvents`, are in
   ID order, name only events a chunk holds, and give each sorted, disjoint `years` inside its event's interval.
+- **Redirect map** (#190). Every redirect target is a published detail.
 - **Places archive** (decision B4). `places.pmtiles` exists, has tiles at zoom 11 only and one layer,
   `places`, of points whose properties pass the tile validator, and holds every published place.
 - **Search index** (#150). The 28 bucket files exist, no other file sits in `search/`, each passes the
@@ -37,7 +38,7 @@ from pipeline.events.records import id_key
 from pipeline.events.stage import QID_TEXT
 from pipeline.schema import interval_end, shard_key, validate_document, validate_place_tile_properties
 
-from . import places, search, shards
+from . import places, redirects, search, shards
 from .chunks import DENSITY_PATH, INDEX_PATH
 
 LABEL_FIELDS = ("title", "description", "names")
@@ -153,6 +154,22 @@ def check_details(folder: Path) -> None:
             problem = next((p for d in spatial if (p := spatial_problem(d, keys, intervals))), None)
             if problem:
                 raise GuardError(f"{name}: spatialEvents {problem}")
+
+
+def published_ids(folder: Path) -> set[str]:
+    """The ID of every detail in the 256 shards: what the app's loader can open (#190)."""
+    return {d["id"] for key in shards.SHARD_KEYS for d in read_json(folder, shards.path_of(key))["records"]}
+
+
+def check_redirects(folder: Path) -> None:
+    """Every redirect target is a published detail (#190): an old link never maps to a record the data lacks.
+    Counts only (decision B6)."""
+    ids = published_ids(folder)
+    items = {i.partition("#")[0] for i in ids}
+    pairs = read_json(folder, redirects.PATH)["records"]
+    missing = sum(not redirects.target_published(r["to"], ids, items) for r in pairs)
+    if missing:
+        raise GuardError(f"{redirects.PATH}: {missing} of {len(pairs)} redirects point at a record that is not published")
 
 
 def event_intervals(folder: Path) -> dict[str, dict]:

@@ -69,7 +69,8 @@ describe('the event panel on the real fixture details (#57)', () => {
     const map = await redirectMap();
     if (servesFullData(DATA)) {
       // The Wikidata merges below exist only in the synthetic fixtures. The full build carries the NOAA merges:
-      // the map is not empty, a published target opens, and the unpublished ones stay under a cap (#190).
+      // the map is not empty and every target is a published record, because the build prunes the pairs whose
+      // target the events cap dropped (#190).
       const pairs = Object.entries(map);
       expect(pairs.length).toBeGreaterThan(0);
       const shards = new Map<string, Set<string>>();
@@ -79,13 +80,13 @@ describe('the event panel on the real fixture details (#57)', () => {
           const doc = JSON.parse(readFileSync(join(DATA, 'details', `${key}.json`), 'utf8')) as { records: { id: string }[] };
           shards.set(key, new Set(doc.records.map((r) => r.id)));
         }
-        return shards.get(key)!.has(to);
+        const ids = shards.get(key)!;
+        return ids.has(to) || (!to.includes('#') && [...ids].some((id) => id.startsWith(`${to}#`)));
       };
-      // #190: the build keeps redirects to events the cap drops. 36 of 112 on data-2026-12-11; this fails if it grows.
       const unpublished = pairs.filter(([, to]) => !published(to));
       console.log(`[event-detail-data] redirect targets not published: ${unpublished.length} of ${pairs.length}`);
-      expect(unpublished.length).toBeLessThanOrEqual(36);
-      const [from, to] = pairs.find(([, t]) => published(t))!;
+      expect(unpublished.length).toBe(0);
+      const [from, to] = pairs[0]!;
       await expect(restoreItem(from, {}, { loader, redirectMap })).resolves.toMatchObject({ kind: 'event', id: to });
       return;
     }
