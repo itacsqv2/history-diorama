@@ -58,7 +58,9 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | Corsia | Chi | Lavoro |
 |---|---|---|
 | 1 | Sonnet (sessione) | #181 → #161 → #128 |
-| 2 | Agente Sonnet | Piani di #164, #119, #23, #130 (supervised: solo piano, poi approvazione) |
+| 2 | Agente Sonnet | Fatto: piani di #164, #119, #23, #130 pubblicati e decisi |
+| 8 | Agente Sonnet | #164 Nota del calendario giuliano per le date delle persone (approvata) |
+| 9 | Agente Sonnet | #23 Chiavi stabili per le righe senza anno di fine (approvata) |
 | 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
 | 4 | Agente Sonnet | #40 Nomi italiani delle polity, poi #39 Contorni degli aggregati |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
@@ -99,6 +101,10 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | Passaggio dei modelli a 250 Ma | Un modello per intervallo, con il cambio dichiarato a schermo | 2026-12-17 |
 | Hosting | Vercel Hobby non commerciale va bene: è una demo | 2026-12-17 |
 | Fuori scope per M6 | Pagine SEO per era, analytics, dominio custom. Una riga "nessun tracciamento, nessun cookie" nei crediti | 2026-12-17 |
+| #164 Nota giuliana | Solo per le date al giorno che sono state convertite | 2026-12-17 |
+| #23 Chiavi aperte | `dataset|Name|FromYear|open`; quando la riga ottiene un anno di fine, nuova chiave con redirect | 2026-12-17 |
+| #119 Anno 0 NOAA | Le 49 righe restano escluse: nessuna fonte autorevole lo definisce. Bloccata finché non c'è una citazione | 2026-12-17 |
+| #130 Foto | Nessun hotlinking: privacy e self-hosting restano come nel design. Prima si misura la copertura, poi un piccolo set ospitato da noi | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
