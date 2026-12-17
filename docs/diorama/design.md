@@ -1068,6 +1068,6 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 - Redirects point only at published records (#190). The build wrote 112 NOAA redirects on `data-2026-12-11`, and 36 of them pointed at events the events cap left out, so the log line "0 whose target is not" counted the staged set, not the published one. `redirects.prune` now runs after the selection (before it, the cap would read a different file size and change the selection) and drops the 36 pairs; `redirects.json` goes from 112 to 76 pairs and 4,949 to 3,368 B. No manifest or hash stores the size or the digest of `redirects.json`; the build log reads the size after the prune. Events, details and every other file are unchanged. The log counts "whose target is not staged" and "whose target is not published" apart. The reader sees the same unknown-ID note as before, because a link to an unpublished event already ended there.
 
-### Revision 3.52
+### Revision 3.56
 
 - A person's Julian birth or death shows its original calendar (#164). `datedValue` gains an optional `calendarNote`; `schemaVersion` stays 1. `links._person_date` writes `julian` only at day precision, where the date was converted; a year-precision Julian date gets none. 3.2 and 3.3 and the person view say so; they no longer say the note applies to events only.
