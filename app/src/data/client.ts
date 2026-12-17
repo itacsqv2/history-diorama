@@ -6,13 +6,19 @@
  *
  * Lookups (#57) are numbered apart from queries and never move that gate: each reply settles the promise
  * of its own `seq`. The event panel drops the answer of a lookup a newer selection overtook.
+ *
+ * Compare mode (#158) has two panes, `a` and `b`, on one worker. Each pane numbers its own queries and
+ * has its own gate, so a reply for one pane never moves or blocks the other. Only pane `a`'s replies reach
+ * `onReply` and feed the panel's load state and lists; compare mode adds a pane-aware callback for pane
+ * `b`. `release` closes a pane: the worker forgets its query, and replies already on their way are dropped.
+ * A reply naming no valid pane is dropped.
  */
 import { cacheLimitBytes } from '@diorama/engine';
 import type { Lang } from '@diorama/time';
 import { reportReply, reportWorkerFailed, withdrawLoad } from './eventLoad';
 import { reportLists, withdrawLists } from './lists';
 import { LOOKUP_TIMEOUT_MS, LookupTimeoutError, abortError, type LookupOptions } from './lookup';
-import type { EventQuery, FromWorker, LookupAnswer, LookupItem, Reply, ToWorker } from './protocol';
+import { paneOf, type EventQuery, type FromWorker, type LookupAnswer, type LookupItem, type Pane, type Reply, type ToWorker } from './protocol';
 
 /** The part of `Worker` the client uses, so tests can pass a fake. */
 export interface WorkerLike {
@@ -28,13 +34,20 @@ export interface ClientOptions {
   dataRoot: string;
   /** The chunk cache limit, from `cacheLimitBytes` on the page. */
   limitBytes: number;
+  /** Pane `a`'s applied replies only (#158); pane `b` gets a callback of its own with compare mode. */
   onReply(reply: Reply): void;
 }
 
 export class EngineClient {
   private readonly options: ClientOptions;
-  private seq = 0;
-  private applied = 0;
+  /**
+   * Per pane: the `seq` of the newest query sent and of the last reply applied, and `released`, the newest
+   * `seq` sent before the pane was released: replies up to it are dropped.
+   */
+  private readonly gates: Record<Pane, { seq: number; applied: number; released: number }> = {
+    a: { seq: 0, applied: 0, released: 0 },
+    b: { seq: 0, applied: 0, released: 0 },
+  };
   private failed = false;
   private lookupSeq = 0;
   private readonly lookups = new Map<number, { resolve(answer: LookupAnswer): void; reject(error: Error): void }>();
@@ -53,14 +66,24 @@ export class EngineClient {
     worker.postMessage({ type: 'init', dataRoot, limitBytes });
   }
 
-  /** The `seq` of the newest query sent; 0 before the first. */
+  /** The `seq` of pane `a`'s newest query sent; 0 before the first. */
   get sent(): number {
-    return this.seq;
+    return this.gates.a.seq;
   }
 
-  /** The `seq` of the last reply applied; 0 before the first. */
+  /** The `seq` of pane `a`'s last reply applied; 0 before the first. */
   get lastApplied(): number {
-    return this.applied;
+    return this.gates.a.applied;
+  }
+
+  /** The `seq` of `pane`'s newest query sent; 0 before the first. */
+  sentFor(pane: Pane): number {
+    return this.gates[pane].seq;
+  }
+
+  /** The `seq` of `pane`'s last reply applied; 0 before the first. */
+  appliedFor(pane: Pane): number {
+    return this.gates[pane].applied;
   }
 
   /** True after the worker reported an error of its own. */
@@ -68,11 +91,24 @@ export class EngineClient {
     return this.failed;
   }
 
-  /** Sends `query` and returns its `seq`. */
-  query(query: EventQuery): number {
-    this.seq += 1;
-    this.options.worker.postMessage({ type: 'query', seq: this.seq, query });
-    return this.seq;
+  /**
+   * `pane`'s map has closed (#158): the worker forgets its query, and replies to queries sent before now
+   * are dropped. A later query opens the pane again.
+   */
+  release(pane: Pane): void {
+    if (pane !== 'a' && pane !== 'b') throw new RangeError(`not a pane: ${String(pane)}`);
+    const gate = this.gates[pane];
+    gate.released = gate.seq;
+    this.options.worker.postMessage({ type: 'release', pane });
+  }
+
+  /** Sends `query` for `pane` and returns its `seq`, numbered within that pane. */
+  query(query: EventQuery, pane: Pane = 'a'): number {
+    if (pane !== 'a' && pane !== 'b') throw new RangeError(`not a pane: ${String(pane)}`);
+    const gate = this.gates[pane];
+    gate.seq += 1;
+    this.options.worker.postMessage(pane === 'a' ? { type: 'query', seq: gate.seq, query } : { type: 'query', seq: gate.seq, query, pane });
+    return gate.seq;
   }
 
   /**
@@ -161,12 +197,16 @@ export class EngineClient {
       else waiting.reject(new Error(`event lookup ${message.seq} failed: ${message.message}`));
       return;
     }
-    if (message.seq < this.applied) return;
+    const pane = paneOf(message.pane);
+    if (!pane) return; // not a pane: dropped
+    const gate = this.gates[pane];
+    if (message.seq < gate.applied || message.seq <= gate.released) return;
     if (message.type === 'error') {
-      console.error(`DIORAMA: event query ${message.seq} failed: ${message.message}`);
+      console.error(`DIORAMA: event query ${message.seq}${pane === 'a' ? '' : ` of pane ${pane}`} failed: ${message.message}`);
       return;
     }
-    this.applied = message.seq;
+    gate.applied = message.seq;
+    if (pane !== 'a') return; // compare mode adds pane `b`'s callback
     this.options.onReply(message);
     reportReply(this, message); // the panel's load state (#59)
     reportLists(this, message); // the "here" and "meanwhile" lists (#154)

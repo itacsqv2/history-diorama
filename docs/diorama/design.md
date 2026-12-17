@@ -505,7 +505,7 @@ The map side is built (#61 map PR B, `app/src/map/reference.ts`); the data, `/da
 
 - **Input:** instant, window, bbox, map zoom, centre, projection, layers and domains.
 - **Output:** markers with cluster counts, "here", "meanwhile", and the load state of the data it used.
-- **Latest reply only.** Each query carries a sequence number. The worker drops a queued query when a newer one arrives, and the app ignores replies older than the last one it applied.
+- **Latest reply only.** Each query carries a sequence number. The worker drops a queued query when a newer one arrives, and the app ignores replies older than the last one it applied. Compare mode (#158) has two maps, panes `a` and `b`, on one worker. The worker keeps the newest query of each pane, and the app numbers and gates each pane's queries on its own, so a reply for one pane never moves or blocks the other. Only pane `a` moves the focus window. Pane `b` is answered from the chunks loaded for pane `a`, so it never aborts or evicts them; both panes share the date and window, and when pane `b` asks for another window its reply is marked partial, not failed. One chunk cache serves both. When pane `b`'s map closes, the app sends `release`: the worker forgets that pane's query, and the app drops replies to queries sent before it. A message without `pane` is pane `a`, and a message naming any other value is dropped. A page with one map sends and receives exactly the messages it did before. Only pane `a`'s replies reach the map's callback and the panel's load state and lists, until compare mode adds pane `b`'s (`app/src/data/host.ts`, `client.ts`).
 
 The spike implementation and its 21 tests are the starting point (`spike/app/src/engine`).
 
@@ -1015,6 +1015,10 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.43
 
 - Search UI (#155, PRD-SRC-01, SRC-02): the combobox, the search worker and its cache, ranking, the date option, and what a pick does to the date, the window, the camera and `sel` (3.8). Number to be renumbered at merge.
+
+### Revision 3.44
+
+- Engine query slots per pane (#158 PR 1): the worker keeps the newest query of each map pane, only pane `a` moves the focus window, `release` closes a pane, and the client gates replies per pane; one worker and one chunk cache serve compare mode, and a page with one map sends the same messages as before (3.7).
 
 ### Revision 3.45
 
