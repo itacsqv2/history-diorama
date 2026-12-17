@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `bab5422`
+**Aggiornato:** 2026-12-17 sera · **main:** `34a7623`
 
 ## Chi fa cosa
 
@@ -60,7 +60,9 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 1 | Sonnet (sessione) | #181 chiusa (#215), #128 chiusa (nessun flake da #165) → #161 → #130 misura della copertura delle foto → #206 |
 | 2 | Agente Sonnet | Fatto: piani di #164, #119, #23, #130 pubblicati e decisi |
 | 8 | Agente Sonnet | #164 Nota del calendario giuliano per le date delle persone (approvata) |
-| 9 | Agente Sonnet | #23 Chiavi stabili per le righe senza anno di fine (approvata) |
+| 9 | Agente Sonnet | Fatto: #23 chiavi stabili per le righe senza anno di fine (#216) |
+| 10 | Agente Sonnet | Piani di #200 (paleogeografia, percorso critico di M5) e #196 (cosmologia) |
+| 11 | Agente Sonnet | #208 SEO e riga "nessun tracciamento" nei crediti (M6) |
 | 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
 | 4 | Agente Sonnet | #40 Nomi italiani delle polity, poi #39 Contorni degli aggregati |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
