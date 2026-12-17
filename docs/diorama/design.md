@@ -75,7 +75,7 @@ Clicking a polity outlines it. The panel shows its name, the years this shape is
 - Clicking an item, in either list, flies there and keeps the date. The map eases the event to the clear part of the map, as the reveal of a marker click does (3.6), and keeps its zoom: a listed event may have no marker at that zoom, and the ring marks it. The event opens at the top of the panel and its title takes focus (#154).
 - While events are turned off (#62), both lists say "Events are turned off in Layers" and the handle names no area.
 - "Verified only" in the Layers menu (#156, 3.3) keeps only `reviewed` and `cross-checked` events on the map and in both lists. A line under each heading says "Verified events only", and the collapsed handle adds the same words after the area, so a reader with the panel closed knows why the map is sparse. An empty list, or an empty window, says "No verified events here in this window. Turn off "Verified only" in Layers to see every event." instead of the data-gap text, because the gap comes from the filter (INV-3); a failure, "Partial", "Loading" and events off keep priority over it. The load announcer, the polite live region outside the panel body, also reads the filter's empty-window text, so a reader with the panel closed hears why the map emptied; the plain data-gap text stays unannounced.
-- Compare mode (M3) splits the screen into two or more synchronised maps that share one timeline.
+- Compare mode (M4; the engine side shipped in M3 with #176) splits the screen into two or more synchronised maps that share one timeline.
 
 **Deep time.**
 
@@ -793,7 +793,7 @@ Screenshots of every journey step go to `test-results/shots/` and are attached t
 | AC-27 | World view markers below zoom 3: no region above 40% and no domain above 30% of markers (rounded down) when others have candidates; where the candidates cannot meet the caps, as on most phone world views, the marker count stays and the rest go by rank | Vitest `world view balance below zoom 3` in `packages/engine/src/engine.test.ts`; `app/test/balance-data.test.ts` on the desktop world view at 1500 |
 | AC-28 | When the cache cannot hold the required set, the panel is marked "partial" and nothing crashes | Vitest cache test with a 1 MB limit |
 | AC-29 | The colour build fails, listing the rows, when more than 12 slots are needed | Pipeline test on a synthetic 13-clique |
-| AC-30 | The whole primary journey runs in Italian: with `lang=it`, no English catalogue value appears in the page text, dates read "XV secolo" and "1500", Santa Maria delle Grazie shows its Italian Wikidata title, and `<html lang>` is `it` | Playwright journey run a second time with `lang=it`, comparing page text with English catalogue values that differ from their Italian counterparts at each step; axe page-language check; screenshots in both languages |
+| AC-30 | The whole primary journey runs in Italian: with `lang=it`, no English catalogue value appears in the page text, dates read "XV secolo" and "1500", Santa Maria delle Grazie shows its Italian Wikidata title, and `<html lang>` is `it` | Playwright journey run a second time with `lang=it`, comparing page text with English catalogue values that differ from their Italian counterparts at each step; axe page-language check; screenshots in both languages. Steps 7 (Meanwhile) and 8 (search, #159) run in both languages too |
 | AC-31 | The English and Italian catalogues have the same keys, and no component renders literal UI text | Vitest catalogue test; oxlint `react/jsx-no-literals` in verify |
 | AC-32 | A missing Italian label falls back through the chain with a marker naming the language used and a matching `lang` attribute; an item with no Italian or English label is still shipped; no text is machine-translated | Pipeline: the event stage ships Smaradahana (`wd:Q4187393`, English its only chain label) with title `{en}` and Catanauan (`wd:Q103872`, no Italian or English label) with `{mul, zh}`, and every string of every stage record equals the entity's label or description in that language (`pipeline/tests/test_events.py`). App: Vitest on the same two items for the marker and `lang` |
 | AC-33 | Language follows the URL, else `navigator.language`; switching language keeps date, window, centre and zoom (INV-1) | Playwright with locale `it-IT` and `en-US`, and a switch mid-journey |
@@ -1034,19 +1034,19 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 
 ### Revision 3.43
 
-- Search UI (#155, PRD-SRC-01, SRC-02): the combobox, the search worker and its cache, ranking, the date option, and what a pick does to the date, the window, the camera and `sel` (3.8). Number to be renumbered at merge.
+- Search UI (#155, PRD-SRC-01, SRC-02): the combobox, the search worker and its cache, ranking, the date option, and what a pick does to the date, the window, the camera and `sel` (3.8).
 
 ### Revision 3.44
 
-- Engine query slots per pane (#158 PR 1): the worker keeps the newest query of each map pane, only pane `a` moves the focus window, `release` closes a pane, and the client gates replies per pane; one worker and one chunk cache serve compare mode, and a page with one map sends the same messages as before (3.7).
+- Review file (#152, PRD-TRU-04): `data/review/reviewed.json`, a `ReviewEntry` envelope (`id`, `date`, `basis`, `role`, `digest`), never published, applied by the event stage after relevance; a matching digest sets `reviewed`, a stale one leaves the pipeline status and is counted; a missing file, a schema or form error, a barred value in any case or percent-encoding, a basis on Wikidata, an unknown or a `disputed` event fail the build with counts and positions only; the default file follows `stage.is_snapshot`; the publish guard refuses a `ReviewEntry` in the output; the owner writes it with `python -m pipeline.review`, agents never do; this PR ships the tooling and empty files only, no real entry (3.3). `schemaVersion` stays 1; no published file changes while the file is empty.
 
 ### Revision 3.45
 
-- Review file (#152, PRD-TRU-04): `data/review/reviewed.json`, a `ReviewEntry` envelope (`id`, `date`, `basis`, `role`, `digest`), never published, applied by the event stage after relevance; a matching digest sets `reviewed`, a stale one leaves the pipeline status and is counted; a missing file, a schema or form error, a barred value in any case or percent-encoding, a basis on Wikidata, an unknown or a `disputed` event fail the build with counts and positions only; the default file follows `stage.is_snapshot`; the publish guard refuses a `ReviewEntry` in the output; the owner writes it with `python -m pipeline.review`, agents never do; this PR ships the tooling and empty files only, no real entry (3.3). `schemaVersion` stays 1; no published file changes while the file is empty.
+- Complete attributions view for M3 (#157, AC-15): the inventory's `artifacts` and the datasets that feed them, NOAA credited for events, details, search and the redirect map, a "Used for" line per dataset, the Wikipedia note, the "Ranking signals" section, NOAA NCEI in the compact map line, and the provenance guard (3.4). The UNESCO row cites P1435, the property `relevance` reads, instead of "P757/P1435" (3.4). The lead ruled O1 to O4 under the owner's delegation; O1 to O3 are owner to confirm. AC-15's check names the new guard (4).
 
 ### Revision 3.46
 
-- Complete attributions view for M3 (#157, AC-15): the inventory's `artifacts` and the datasets that feed them, NOAA credited for events, details, search and the redirect map, a "Used for" line per dataset, the Wikipedia note, the "Ranking signals" section, NOAA NCEI in the compact map line, and the provenance guard (3.4). The UNESCO row cites P1435, the property `relevance` reads, instead of "P757/P1435" (3.4). The lead ruled O1 to O4 under the owner's delegation; O1 to O3 are owner to confirm. AC-15's check names the new guard (4).
+- Engine query slots per pane (#158 PR 1): the worker keeps the newest query of each map pane, only pane `a` moves the focus window, `release` closes a pane, and the client gates replies per pane; one worker and one chunk cache serve compare mode, and a page with one map sends the same messages as before (3.7).
 
 ### Revision 3.47
 
@@ -1055,3 +1055,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.48
 
 - Balance report on probe views (#153, AC-11). Every data build runs the engine in Node on 89 fixed probe views (82 world, 7 journey) and records what each displays in the `probes` section of the unpublished `publish-report.json`. It fails when a "meanwhile" list breaks the 5-row region cap, or when the step cannot run. It warns when a strong region is skipped (3.7). Node becomes a build dependency (3.5). Nothing is published, so the budgets do not change, and `schemaVersion` stays 1.
+
+### Revision 3.49
+
+- M3 close (#159). The M3 revisions 3.43 to 3.48 are renumbered in merge order: search UI (#175), review file (#177), attributions (#178), engine query slots per pane (#176), "verified only" (#180), probe views (#182). Compare mode moves to M4: the engine side (the slots of 3.46) stays in main, and the second map waits for a GPU budget (#186). The journey gains step 8, search (AC-30 in both languages). No schema, published file or budget changes. The full-build figures for AC-7, AC-11, AC-14, AC-15, AC-19 and AC-27 are recorded in the close PR, not here. Two results are open at the close: the full-data scrub misses the 100 ms p50 (112 and 128 ms; 106 ms with markers off, 81 ms at M1) and is tracked in #191 with an owner waiver for M3; 36 of the 112 NOAA redirects point at events the cap leaves out, tracked in #190.

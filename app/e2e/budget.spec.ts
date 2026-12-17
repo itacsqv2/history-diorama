@@ -173,7 +173,9 @@ async function scrubRun(page: Page, from: number, to: number, view: View = EUROP
     if (years.includes(y)) await politiesAt(page, y);
   }
   await politiesAt(page, to);
-  await markersDrawn(page);
+  // A city view can hold no event in the last year of the run (Milan at zoom 11 in 1600 holds none on the full
+  // data), so only the Europe view must show markers; the other views record without imposing it.
+  if (view === EUROPE_VIEW) await markersDrawn(page);
   return (await perf(page)).filterSamples.slice(n0);
 }
 
