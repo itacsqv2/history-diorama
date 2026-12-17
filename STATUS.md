@@ -62,7 +62,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 8 | Agente Sonnet | #164 Nota del calendario giuliano per le date delle persone (approvata) |
 | 9 | Agente Sonnet | Fatto: #23 chiavi stabili per le righe senza anno di fine (#216) |
 | 10 | Agente Sonnet | Piani di #200 e #196 approvati → ora implementa **#200** paleogeografia (percorso critico di M5) |
-| 12 | Agente Sonnet | #196 Tabella delle epoche cosmologiche (approvata) |
+| 12 | Agente Sonnet | #196 Cosmologia: PR #226 approvata, verify completo dopo il merge di #222 (toccano entrambe lo schema) |
 | 11 | Agente Sonnet | Fatto: #208 SEO e riga "nessun tracciamento" (#219) → ora #207 verify offline |
 | 3 | Agente Sonnet | Fatto: #167 fonti visibili senza scorrere su telefono (#223) |
 | 4 | Agente Sonnet | #39 Contorni degli aggregati: PR #222 approvata, verify completo in corso (tocca lo schema). #40 rinviata a M6 |
@@ -112,6 +112,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | #196 Cosmologia | Planck 2018. Tempi derivati ammessi solo se marcati come tali, con formula e fonti. Immagini solo pubblico dominio, CC0 o CC BY 4.0. Niente immagine Planck CMB (licenza ambigua) | 2026-12-17 |
 | Colori della scala geologica | Quelli di Macrostrat, fonte con licenza CC BY. Il colore ICS solo per l'Adeano, che Macrostrat non ha | 2026-12-17 |
 | #40 Nomi italiani delle polity | Rinviata a M6, con la prossima release dei dati. La snapshot attuale non ha i collegamenti Wikidata delle polity, quindi non c'è niente da seguire | 2026-12-17 |
+| #196 Fonti della cosmologia | Valori Planck 2018 letti dalla copia arXiv dello stesso articolo (A&A blocca gli accessi automatici), citazione col DOI di A&A. Immagine WMAP esclusa: la pagina NASA non dichiara una licenza chiara. Spedita solo l'immagine Hubble Ultra Deep Field (CC BY 4.0, 83 KB) | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
