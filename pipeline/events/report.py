@@ -64,6 +64,8 @@ def event_form(event_id: str) -> str:
 
 
 def italian_titles(events: list[dict]) -> dict:
+    """The events with an `it` title, overall and per century of `interval.start`. The stage report passes the staged
+    events; the publish report passes the ones that ship (#161)."""
     by_century: dict[int, list[int]] = {}
     for e in events:
         century = math.floor(e["interval"]["start"] / 100) * 100
