@@ -60,6 +60,7 @@ for (const lang of ['en', 'it'] as const) {
 
     const dialog = page.getByRole('dialog', { name: c['credits.title'] });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('credits-privacy')).toHaveText(c['credits.privacy']);
     await expect(dialog.getByRole('heading', { name: c['credits.data'], level: 3 })).toBeVisible();
     await expect(dialog.getByRole('heading', { name: c['credits.fonts'], level: 3 })).toBeVisible();
     // Each section is a region named by its h3, so the NOAA dataset and the NOAA signal, which share a title,

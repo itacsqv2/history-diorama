@@ -1,6 +1,7 @@
 {
   "app.name": "DIORAMA",
   "app.tagline": "La mappa del mondo con una quarta dimensione: il tempo",
+  "app.description": "DIORAMA è una mappa del mondo con il tempo come quarta dimensione. Muovi la linea del tempo e guarda cambiare i confini storici, scopri gli eventi mentre ingrandisci e vedi cosa succedeva altrove nello stesso momento.",
   "lang.switch": "Lingua",
   "lang.en": "English",
   "lang.it": "Italiano",
@@ -64,6 +65,7 @@
   "layers.bordersHidden": "I confini sono nascosti. Riattivali da Livelli per vedere questo dato.",
   "credits.title": "Crediti e licenze",
   "credits.intro": "DIORAMA è costruito con dati e caratteri aperti. Ognuno mantiene la propria licenza. Nomi delle fonti e attribuzioni sono riportati come li hanno scritti gli autori.",
+  "credits.privacy": "Nessun tracciamento, nessun cookie: DIORAMA non misura né segue chi lo visita.",
   "credits.data": "Dati",
   "credits.fonts": "Caratteri",
   "credits.version": "Versione",

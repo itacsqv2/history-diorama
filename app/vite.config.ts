@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import seoFiles from '../scripts/seo-files.mjs';
 import thirdPartyLicences from '../scripts/third-party-licences.mjs';
 
 /**
@@ -13,7 +14,7 @@ const AXIS_END_YEAR = new Date().getUTCFullYear() + 1;
 const licences = thirdPartyLicences();
 
 export default defineConfig({
-  plugins: [react(), licences],
+  plugins: [react(), licences, seoFiles()],
   define: { __AXIS_END_YEAR__: JSON.stringify(AXIS_END_YEAR) },
   // The lazy map chunk (MapLibre) is about 1.1 MB minified by design; the initial JS has its own
   // gzipped budget, checked by scripts/check-initial-js.mjs (design 3.9).
