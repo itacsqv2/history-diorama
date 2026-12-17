@@ -57,7 +57,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 
 | Corsia | Chi | Lavoro |
 |---|---|---|
-| 1 | Sonnet (sessione) | #181 chiusa (#215), #128 chiusa (nessun flake da #165) #161 chiusa (#217) → #130 misura della copertura delle foto → #206 |
+| 1 | Sonnet (sessione) | #181 chiusa (#215), #128 chiusa (nessun flake da #165) #161 chiusa (#217) → #130 misura fatta → #206 accessibilità → #130 implementazione |
 | 2 | Agente Sonnet | Fatto: piani di #164, #119, #23, #130 pubblicati e decisi |
 | 8 | Agente Sonnet | #164 Nota del calendario giuliano per le date delle persone (approvata) |
 | 9 | Agente Sonnet | Fatto: #23 chiavi stabili per le righe senza anno di fine (#216) |
@@ -107,7 +107,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | #164 Nota giuliana | Solo per le date al giorno che sono state convertite | 2026-12-17 |
 | #23 Chiavi aperte | `dataset|Name|FromYear|open`; quando la riga ottiene un anno di fine, nuova chiave con redirect | 2026-12-17 |
 | #119 Anno 0 NOAA | Le 49 righe restano escluse: nessuna fonte autorevole lo definisce. Bloccata finché non c'è una citazione | 2026-12-17 |
-| #130 Foto | Nessun hotlinking: privacy e self-hosting restano come nel design. Prima si misura la copertura, poi un piccolo set ospitato da noi | 2026-12-17 |
+| #130 Foto | Nessun hotlinking. Misura fatta: l'80% degli eventi e il 99% dei luoghi hanno una foto, ma 7.698 "eventi" sono fondazioni con la foto dell'entità, quindi esclusi. Ammesse CC0, PD, CC BY/BY-SA (tutte le versioni) con autore. Budget fisso di 2 MB, ~150–200 miniature scelte per importanza, ospitate da noi | 2026-12-17 |
 | #200 Paleogeografia | Tetto dati 92 MB (dati + app ≤ 95 MB). pyGPlates nella build (strumento GPL, non distribuito). 126 slice, semplificazione 0,35° (8,85 MB misurati). A schermo va detto che sono coste attuali spostate dal modello delle placche, non coste antiche | 2026-12-17 |
 | #196 Cosmologia | Planck 2018. Tempi derivati ammessi solo se marcati come tali, con formula e fonti. Immagini solo pubblico dominio, CC0 o CC BY 4.0. Niente immagine Planck CMB (licenza ambigua) | 2026-12-17 |
 | Colori della scala geologica | Quelli di Macrostrat, fonte con licenza CC BY. Il colore ICS solo per l'Adeano, che Macrostrat non ha | 2026-12-17 |
