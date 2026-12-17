@@ -38,6 +38,10 @@
         "precisionYears": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "calendarNote": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },
@@ -55,6 +59,10 @@
         "precisionYears": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "calendarNote": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

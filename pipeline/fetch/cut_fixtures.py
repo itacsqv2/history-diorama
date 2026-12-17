@@ -70,6 +70,9 @@ NOAA_FILE = "noaa/earthquakes.jsonl.zip"
 LARGEST_LISTED = 8
 # Kept across cuts, never rewritten (design 3.2 calendar evidence; its own lock).
 CALENDAR_DIR = "calendar"
+# Kept across cuts, never rewritten (issue #197): the geologic time scale inputs, fetched by `pipeline.fetch.geologic`
+# and locked by `geologic.lock.json`. They join the snapshot lock with the next snapshot release.
+GEOLOGIC_DIR = "geologic"
 # Kept across cuts, never rewritten: the synthetic modern-reference archive (#61), made by `synthetic_osm`.
 SYNTHETIC_DIR = "osm"
 # Kept across cuts, never rewritten, but listed in the fixtures lock (issue #69's recorded reply).
@@ -181,9 +184,9 @@ def paleo_folder(source_id: str) -> str:
 
 
 def keep_calendar(out: Path, tmp: Path) -> None:
-    """Copies `out/calendar/` and `out/osm/` into the new cut unchanged, so a re-cut never drops the calendar
-    evidence or the synthetic reference archive."""
-    for kept in (CALENDAR_DIR, SYNTHETIC_DIR):
+    """Copies `out/calendar/`, `out/geologic/` and `out/osm/` into the new cut unchanged, so a re-cut never drops
+    the calendar evidence, the geologic time scale inputs or the synthetic reference archive."""
+    for kept in (CALENDAR_DIR, GEOLOGIC_DIR, SYNTHETIC_DIR):
         if (out / kept).is_dir():
             shutil.copytree(out / kept, tmp / kept)
 

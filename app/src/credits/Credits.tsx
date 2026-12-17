@@ -160,6 +160,7 @@ export function Credits({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       <p className="credits-intro">{t('credits.intro')}</p>
+      <p className="credits-note" data-testid="credits-privacy">{t('credits.privacy')}</p>
 
       <section aria-labelledby={`${titleId}-data`}>
         <h3 id={`${titleId}-data`}>{t('credits.data')}</h3>

@@ -49,12 +49,15 @@ const interval = {
   properties: { start: { type: 'number' }, end: { type: 'number' } },
 } as const;
 
-/** One instant with its precision as a span in years (design 3.2). */
+/**
+ * One instant with its precision as a span in years (design 3.2). `calendarNote` names the original calendar
+ * of a day-precision date converted to Gregorian; the pipeline writes `julian` only (design 3.2).
+ */
 const datedValue = {
   type: 'object',
   required: ['value', 'precisionYears'],
   additionalProperties: false,
-  properties: { value: { type: 'number' }, precisionYears: { type: 'number', exclusiveMinimum: 0 } },
+  properties: { value: { type: 'number' }, precisionYears: { type: 'number', exclusiveMinimum: 0 }, calendarNote: text },
 } as const;
 
 /** GeoJSON point, `[longitude, latitude]`. The range is checked in code. */

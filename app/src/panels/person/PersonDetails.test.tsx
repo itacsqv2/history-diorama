@@ -102,6 +102,27 @@ describe('a life date', () => {
   });
 });
 
+describe('the calendar note of a life date', () => {
+  const place = undefined;
+  const julian = { value: 1452.311475409836, precisionYears: DAY, calendarNote: 'julian' };
+  const born = (lang: 'en' | 'it', date: unknown) => markup(lang, <LifeDate date={date} testId="person-born" place={place} onOpen={vi.fn()} />);
+
+  it('shows the Julian note in English and Italian, beside the date it belongs to', () => {
+    expect(born('en', julian)).toContain(`<span class="event-note" data-testid="person-born-calendar">${catalogues.en['event.calendar.julian']}</span>`);
+    expect(born('it', julian)).toContain(`<span class="event-note" data-testid="person-born-calendar">${catalogues.it['event.calendar.julian']}</span>`);
+    expect(catalogues.en['event.calendar.julian']).not.toBe(catalogues.it['event.calendar.julian']);
+  });
+
+  it('shows no note without the field, for an unknown note, or for a date it cannot write', () => {
+    expect(born('en', { ...julian, calendarNote: undefined })).not.toContain('person-born-calendar');
+    expect(born('en', { ...julian, calendarNote: 'mayan' })).not.toContain('person-born-calendar');
+    expect(born('en', { ...julian, calendarNote: 1 })).not.toContain('person-born-calendar');
+    expect(born('en', { ...julian, precisionYears: 0 })).toContain(`data-testid="person-born-missing">${catalogues.en['person.date.missing']}<`);
+    expect(born('en', { ...julian, precisionYears: 0 })).not.toContain('person-born-calendar');
+    expect(usableDate(julian)).toEqual(julian);
+  });
+});
+
 describe('the events block', () => {
   const row: LookupOut = { id: 'test:event-a', title: 'Synthetic Event', titleLang: 'en', fallback: false, interval: { start: 1490, end: 1500 }, precisionYears: 10, personIds: ['test:person-day'], placeId: null };
   const history = (events: LookupOut[] | undefined, extra: Partial<{ more: number; failed: boolean }> = {}) => ({ events, loading: false, failed: false, more: 0, loadMore: vi.fn(), retry: vi.fn(), ...extra });

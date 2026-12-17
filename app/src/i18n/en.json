@@ -1,6 +1,7 @@
 {
   "app.name": "DIORAMA",
   "app.tagline": "The world map with a fourth dimension: time",
+  "app.description": "DIORAMA is a world map with time as a fourth dimension. Move a timeline and watch historical borders change, see events appear as you zoom, and find out what was happening elsewhere at the same moment.",
   "lang.switch": "Language",
   "lang.en": "English",
   "lang.it": "Italiano",
@@ -64,6 +65,7 @@
   "layers.bordersHidden": "Borders are hidden. Turn them on under Layers to see this.",
   "credits.title": "Credits and licences",
   "credits.intro": "DIORAMA is built from open data and open fonts. Each keeps its own licence. Source names and attributions are shown as their authors wrote them.",
+  "credits.privacy": "No tracking, no cookies: DIORAMA does not measure or follow its visitors.",
   "credits.data": "Data",
   "credits.fonts": "Fonts",
   "credits.version": "Version",
