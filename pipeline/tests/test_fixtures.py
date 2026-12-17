@@ -10,7 +10,7 @@ import pytest
 from pipeline.fetch import event_sample, events, regions, sparql, wikidata
 from pipeline.fetch.bodies import BodyStore
 from pipeline.fetch.cut_fixtures import (
-    CALENDAR_DIR, FROM_YEAR_MAX, MAX_BYTES, NOAA_FILE, NOAA_YEARS, SYNTHETIC_DIR, TO_YEAR_MIN, noaa_lines, swap_in,
+    CALENDAR_DIR, FROM_YEAR_MAX, GEOLOGIC_DIR, MAX_BYTES, NOAA_FILE, NOAA_YEARS, SYNTHETIC_DIR, TO_YEAR_MIN, noaa_lines, swap_in,
 )
 from pipeline.fetch.http import FetchError, sha256_file
 from pipeline.fetch.refresh import cliopatria_qids
@@ -43,7 +43,7 @@ def test_under_8_5_mb():
 def test_fixture_checksums_match_the_fixtures_lock(flock):
     verify_files(FIXTURES, flock["sources"])
     on_disk = sorted(p.relative_to(FIXTURES).as_posix() for p in FIXTURES.rglob("*")
-                     if p.is_file() and p.relative_to(FIXTURES).parts[0] not in (CALENDAR_DIR, SYNTHETIC_DIR))
+                     if p.is_file() and p.relative_to(FIXTURES).parts[0] not in (CALENDAR_DIR, GEOLOGIC_DIR, SYNTHETIC_DIR))
     assert on_disk == sorted([*locked_files(flock), "fixtures.lock.json"])
 
 
@@ -62,6 +62,18 @@ def test_calendar_fixtures_match_their_own_lock():
         assert s["license"] in ("CC0-1.0", "LicenseRef-PublicDomain") and s["licenseUrl"].startswith("https://"), s["id"]
     noaa = next(s for s in lock["sources"] if s["id"] == "src:noaa-ncei-earthquakes")
     assert any("public domain" in e["quote"] for e in noaa["licenseEvidence"])
+
+
+def test_geologic_fixtures_match_their_own_lock():
+    """`fixtures/raw/geologic/` (issue #197) is locked by `geologic.lock.json`, not cut from the snapshot."""
+    root = FIXTURES / GEOLOGIC_DIR
+    lock = json.loads((root / "geologic.lock.json").read_text(encoding="utf-8"))
+    files = {f["path"]: f for s in lock["sources"] for f in s["files"]}
+    on_disk = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
+    assert on_disk == sorted([*files, "geologic.lock.json"])
+    for rel, f in files.items():
+        assert (root / rel).stat().st_size == f["bytes"], rel
+        assert sha256_file(root / rel) == f["sha256"], rel
 
 
 def make_trees(tmp_path):
