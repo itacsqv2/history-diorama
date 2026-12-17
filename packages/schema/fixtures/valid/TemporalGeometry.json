@@ -60,6 +60,22 @@
       },
       "license": "CC0-1.0",
       "colour": 11
+    },
+    {
+      "id": "geo:34c260cc72b3ccd4",
+      "entityId": "test:entity-c",
+      "validity": {
+        "start": 1700
+      },
+      "status": "approximate",
+      "resolution": 0.01,
+      "provenance": {
+        "dataset": "cliopatria",
+        "version": "fixture",
+        "rowKey": "Polity C (fixture)|1700|open"
+      },
+      "license": "CC-BY-4.0",
+      "colour": 5
     }
   ]
 }

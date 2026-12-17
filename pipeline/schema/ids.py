@@ -45,8 +45,12 @@ def is_geo_id(value: str) -> bool:
     return _GEO.fullmatch(value) is not None
 
 
-def geo_key(dataset: str, name: str, from_year: int, to_year: int) -> str:
+def geo_key(dataset: str, name: str, from_year: int, to_year: int | None) -> str:
     """`geo:` plus the first 16 hex characters of SHA-256 over `dataset|Name|FromYear|ToYear` (UTF-8).
+
+    A row with no end year (`to_year` is `None`) hashes `dataset|Name|FromYear|open` instead. `open` is a
+    word, not a year, so it invents no date (design 3.3) and cannot equal a closed row's text, which ends
+    in an integer.
 
     `dataset` must be a slug, as in `provenance.dataset`. The name is hashed after `normalize_text`
     (forbidden characters removed, NFC), so two spellings of one stored name give one key. Years must
@@ -55,10 +59,50 @@ def geo_key(dataset: str, name: str, from_year: int, to_year: int) -> str:
     if not isinstance(dataset, str) or not _SLUG.fullmatch(dataset):
         raise ValueError(f"dataset must be a slug, got {dataset!r}")
     for year in (from_year, to_year):
-        if type(year) is not int:
+        if year is not None and type(year) is not int:
             raise TypeError(f"year must be an int, got {year!r}")
-    text = f"{dataset}|{normalize_text(name)}|{from_year}|{to_year}"
+    if type(from_year) is not int:
+        raise TypeError(f"from year must be an int, got {from_year!r}")
+    end = "open" if to_year is None else to_year
+    text = f"{dataset}|{normalize_text(name)}|{from_year}|{end}"
     return "geo:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _row_key(row: Mapping) -> str:
+    return geo_key(row["dataset"], row["name"], row["fromYear"], row.get("toYear"))
+
+
+def open_key_redirects(previous_open: Iterable[Mapping], rows: Iterable[Mapping],
+                       earlier: Iterable[Mapping] = ()) -> list[dict]:
+    """The redirects for open rows that gained an end year (design 3.3). Pure; no file is read.
+
+    `previous_open` lists the open keys of the last build, each `{key, dataset, name, fromYear}`. `rows` are
+    the current source rows, `{dataset, name, fromYear, toYear}` with `toYear` `None` or absent while open.
+    A previous open key whose row now has an end year maps to that row's closed key. A row that is still
+    open, or gone from the source, gives none (see `vanished_open_keys`). `earlier` is the redirect map so
+    far, `{from, to}` pairs; one whose target is now a source is rewritten to the new target, so no chain
+    remains (`redirect-chain`). The result is `earlier` and the new pairs, sorted by `from`.
+    """
+    closed = {}
+    for row in rows:
+        if row.get("toYear") is not None:
+            closed[(row["dataset"], normalize_text(row["name"]), row["fromYear"])] = _row_key(row)
+    new: dict[str, str] = {}
+    for prev in previous_open:
+        target = closed.get((prev["dataset"], normalize_text(prev["name"]), prev["fromYear"]))
+        if target is not None and target != prev["key"]:
+            new[prev["key"]] = target
+    merged = {r["from"]: new.get(r["to"], r["to"]) for r in earlier}
+    merged.update(new)
+    return [{"from": k, "to": merged[k]} for k in sorted(merged)]
+
+
+def vanished_open_keys(previous_open: Iterable[Mapping], rows: Iterable[Mapping]) -> list[str]:
+    """Previous open keys whose `(dataset, name, fromYear)` no source row has any more, sorted. They get no
+    redirect: the stage report counts them as unresolved."""
+    present = {(r["dataset"], normalize_text(r["name"]), r["fromYear"]) for r in rows}
+    return sorted(p["key"] for p in previous_open
+                  if (p["dataset"], normalize_text(p["name"]), p["fromYear"]) not in present)
 
 
 def shard_key(record_id: str) -> str:

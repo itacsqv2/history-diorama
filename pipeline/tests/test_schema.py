@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from pipeline.schema import (
-    find_duplicate_ids, geo_key, has_forbidden_chars, interval_end, intervals_intersect, is_geo_id, is_id,
+    find_duplicate_ids, geo_key, open_key_redirects, vanished_open_keys, has_forbidden_chars, interval_end, intervals_intersect, is_geo_id, is_id,
     local_id, normalize_text, shard_key, validate_document, validate_place_tile_properties, wd_id, wd_property_id,
 )
 from pipeline.schema.validate import SCHEMA_DIR
@@ -218,3 +218,84 @@ def test_duplicate_ids_report_every_colliding_pair():
         {"id": "a:2", "first": 1, "second": 5},
     ]
     assert find_duplicate_ids([{"id": "a:1"}, {"id": "a:2"}]) == []
+
+
+# --- Open geometry keys (#23, design 3.3) ---
+
+def _hash(text):
+    import hashlib
+    return "geo:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def test_closed_cliopatria_keys_are_byte_identical():
+    # Pinned literals, written before the open form existed: the closed form must never move.
+    assert geo_key("cliopatria", "Polity A (fixture)", 1400, 1500) == "geo:2f31886bfc96c11e"
+    assert geo_key("cliopatria", "Polity B (fixture)", 1500, 1600) == "geo:bb609ae1eeb2fb3c"
+    assert geo_key("test-dataset", "Città (fixture)", -2334, -2154) == "geo:3d0121577b5c6205"
+
+
+@pytest.mark.parametrize("case", IDS["geoOpen"], ids=lambda c: c["key"])
+def test_open_geometry_keys_are_pinned(case):
+    key = geo_key(case["dataset"], case["name"], case["fromYear"], None)
+    assert key == case["key"]
+    assert key == _hash(f"{case['dataset']}|{normalize_text(case['name'])}|{case['fromYear']}|open")
+    assert is_geo_id(key) and is_id(key)
+
+
+def test_open_key_differs_from_every_closed_key_of_the_same_row():
+    open_key = geo_key("cliopatria", "Polity A (fixture)", 1400, None)
+    assert open_key != geo_key("cliopatria", "Polity A (fixture)", 1400, 1500)
+    assert open_key != geo_key("cliopatria", "Polity A (fixture)", 1400, 9999)
+
+
+def test_open_key_normalises_the_name():
+    assert geo_key("test-dataset", "Bidi (fixture)", 1, None) == geo_key("test-dataset", "Bidi\u202e (fixture)", 1, None)
+
+
+@pytest.mark.parametrize("args", [
+    ("cliopatria", "A", 1400, 1500.0), ("cliopatria", "A", 1400, True), ("cliopatria", "A", 1400, "open"),
+    ("cliopatria", "A", 1400.0, None), ("cliopatria", "A", True, None), ("cliopatria", "A", None, None),
+    ("cliopatria", "A", None, 1500),
+])
+def test_geometry_key_rejects_bad_years(args):
+    with pytest.raises(TypeError):
+        geo_key(*args)
+
+
+def _prev(name, year, dataset="ohm"):
+    return {"key": geo_key(dataset, name, year, None), "dataset": dataset, "name": name, "fromYear": year}
+
+
+def _row(name, year, end=None, dataset="ohm"):
+    return {"dataset": dataset, "name": name, "fromYear": year, "toYear": end}
+
+
+def test_a_row_that_gained_an_end_year_redirects_to_its_closed_key():
+    out = open_key_redirects([_prev("Realm", 1200)], [_row("Realm", 1200, 1300)])
+    assert out == [{"from": geo_key("ohm", "Realm", 1200, None), "to": geo_key("ohm", "Realm", 1200, 1300)}]
+
+
+def test_a_row_still_open_or_gone_gives_no_redirect():
+    prev = [_prev("Realm", 1200), _prev("Gone", 1000)]
+    rows = [_row("Realm", 1200)]
+    assert open_key_redirects(prev, rows) == []
+    assert vanished_open_keys(prev, rows) == [geo_key("ohm", "Gone", 1000, None)]
+    assert vanished_open_keys(prev, rows + [_row("Gone", 1000, 1100)]) == []
+
+
+def test_earlier_redirects_are_flattened():
+    k1 = geo_key("ohm", "Realm", 1200, None)
+    k2 = "geo:" + "0" * 16
+    k3 = geo_key("ohm", "Realm", 1200, 1300)
+    out = open_key_redirects([_prev("Realm", 1200)], [_row("Realm", 1200, 1300)], earlier=[{"from": k2, "to": k1}])
+    assert out == sorted([{"from": k1, "to": k3}, {"from": k2, "to": k3}], key=lambda r: r["from"])
+
+
+def test_redirects_are_sorted_deterministic_and_valid():
+    prev = [_prev(n, 1000 + i) for i, n in enumerate("DCBA")]
+    rows = [_row(n, 1000 + i, 1500) for i, n in enumerate("DCBA")]
+    out = open_key_redirects(prev, rows)
+    assert out == open_key_redirects(list(reversed(prev)), list(reversed(rows)))
+    assert [r["from"] for r in out] == sorted(r["from"] for r in out) and len(out) == 4
+    doc = {"schemaVersion": 1, "kind": "Redirect", "records": out}
+    assert validate_document(doc) == []
