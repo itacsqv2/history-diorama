@@ -168,17 +168,30 @@ How the spec measures:
 
 ### Regression guard
 
-On fixtures a p50 fails when it is above max(baseline × 1.25, baseline + floor). The floor is two 60 Hz frames (33.4 ms), or the spread of the five baseline runs when that is wider. On fixtures the p50s are small: a drag settles in about 22 ms, so 25% alone is 5 ms, under one frame, and a noisy run would fail verify. The baseline is the median of five fixture runs on `desktop-gpu` (each run itself the median of 3), measured on 2026-12-10:
+On fixtures a p50 fails when it is above max(baseline × 1.25, baseline + floor). The floor is two 60 Hz frames (33.4 ms), or the spread of the five baseline runs when that is wider. On fixtures the p50s are small: a drag settles in about 22 ms, so 25% alone is 5 ms, under one frame, and a noisy run would fail verify. The baseline is the median of five fixture runs on `desktop-gpu` (each run itself the median of 3), measured on 2026-12-17 on main `94016da` (#191; the first baseline, of 2026-12-10, is in the history of `fixtures/baseline.json`):
 
 | Scenario | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 | Baseline (median) | Spread | Floor | Fails above |
 |---|---|---|---|---|---|---|---|---|---|
-| Scrub 1400–1600 | 81 | 80 | 80 | 79 | 81 | 80 ms | 2 ms | 33.4 ms | 113.4 ms |
-| Across 1500 | 48 | 41 | 41 | 42 | 40 | 41 ms | 8 ms | 33.4 ms | 74.4 ms |
-| Drag 1440–1560 | 22 | 21 | 21 | 23 | 22 | 22 ms | 2 ms | 33.4 ms | 55.4 ms |
+| Scrub 1400–1600 | 108 | 110 | 109 | 108 | 108 | 108 ms | 2 ms | 33.4 ms | 141.4 ms |
+| Across 1500 | 39 | 40 | 39 | 40 | 40 | 40 ms | 1 ms | 33.4 ms | 73.4 ms |
+| Drag 1440–1560 | 49 | 67 | 26 | 31 | 27 | 31 ms | 41 ms | 41 ms | 72 ms |
 
-No spread is wider than two frames, so every floor is 33.4 ms. The fixture scrub limit (113.4 ms) is above the 100 ms full-data budget, so only the full-data run catches a breach of the budget. `fixtures/baseline.json` also stores the WebGL renderer the baseline was measured on. The spec prints a mismatch next to each regression result; it does not fail on it.
+Only the drag spread is wider than two frames (41 ms, runs 26 to 67), so its floor is the spread. The environment of the measurement is stored in `fixtures/baseline.json`: Playwright 1.65.2, Chromium 159.0.8154.6, Radeon 780M driver 32.0.22024.17002, Windows 11 Pro 10.0.26300, Node v25.8.1. The fixture scrub limit (141.4 ms) is above the 100 ms full-data budget, so only the full-data run catches a breach of the budget. `fixtures/baseline.json` also stores the WebGL renderer the baseline was measured on. The spec prints a mismatch next to each regression result; it does not fail on it.
 
 Update `fixtures/baseline.json` only in a PR that explains why the numbers moved. Measure it with five fixture runs on the reference machine. A budget never changes without the owner's approval.
+
+### Anchor run: compare against the baseline only after re-measuring the anchor
+
+The same commit can read differently on another day. On 2026-12-17 `9c659de`, where the first baseline was recorded, read 100 ms on the scrub (80 ms recorded), 41 on across 1500 (41) and 27 on the drag (22), with the same Playwright, the same Chromium and the same renderer string. The environment added about 21 ms to the scrub and nothing to the crossing, and no version in the repository or in the browser explains it (#191).
+
+Rule: before you call a fixture or full-data difference a regression, re-measure the anchor in the same session.
+
+1. Check out `anchor.commit` of `fixtures/baseline.json` (`9c659de`) in a scratch worktree, run `npm run data:fixtures` there and `npx playwright test --project=desktop-gpu app/e2e/budget.spec.ts` once, with that commit's own build and spec.
+2. Compare its p50s with `anchor.p50` in the file. A difference of more than 5 ms per scenario means the environment moved.
+3. When it moved, subtract the anchor's shift (anchor today minus `anchor.p50`) from the measure you are judging before you compare it with the baseline or a budget. State both numbers in the PR.
+4. When the shift lasts, re-measure the baseline in its own PR, as #191 did, and keep `anchor.p50` in step.
+
+The 100 ms and 250 ms budgets do not change: they are the product target. A full-data run on a moved environment records the shift next to the result; it does not move the budget. On 2026-12-17 the environment adds about 21 ms to the fixture scrub on this PC.
 
 ### Across 1500 since the baseline (#147)
 
