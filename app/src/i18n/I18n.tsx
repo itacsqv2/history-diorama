@@ -1,5 +1,6 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { langFromHash, writeLangToUrl, type Lang } from '../state/lang';
+import { applyHeadMeta, headMeta } from './headMeta';
 import { loadCatalogue, translator, type Catalogue, type Translate } from './catalogue';
 
 interface I18n {
@@ -17,10 +18,10 @@ export function useI18n(): I18n {
   return value;
 }
 
-/** Applies the language to the document: `<html lang>` (WCAG 3.1.1) and the tab title. */
+/** Applies the language to the document: `<html lang>` (WCAG 3.1.1) the tab title and the search and sharing tags. */
 function applyToDocument(lang: Lang, t: Translate): void {
   document.documentElement.lang = lang;
-  document.title = t('app.name');
+  applyHeadMeta(document, headMeta(lang, t));
 }
 
 interface Props {

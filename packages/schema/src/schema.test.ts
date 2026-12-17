@@ -140,6 +140,16 @@ describe('border status (D1, design 3.3)', () => {
 });
 
 describe('open intervals (design 3.3)', () => {
+  it('an open-ended geometry row validates and has the pinned open key (#23)', () => {
+    const ids = read<{ geoOpen: { key: string }[] }>('fixtures', 'ids.json');
+    const rows = read<Envelope<'TemporalGeometry'>>('fixtures/valid', 'TemporalGeometry.json').records;
+    const open = rows.filter((r) => r.validity.end === undefined);
+    expect(open.map((r) => r.id)).toEqual([ids.geoOpen[0]!.key]);
+    expect(open[0]!.provenance.rowKey).toMatch(/\|open$/);
+    expect(validateDocument({ schemaVersion: 1, kind: 'TemporalGeometry', records: open })).toEqual([]);
+    expect(intervalEnd(open[0]!.validity)).toBe(Infinity);
+  });
+
   it('a missing end is ongoing and counts as +∞', () => {
     expect(intervalEnd({ start: 1463 })).toBe(Infinity);
     expect(intervalEnd({ start: 1463, end: 1464 })).toBe(1464);
@@ -189,6 +199,7 @@ describe('text is stored raw (AC-25)', () => {
 describe('identifiers (AC-21, INV-7)', () => {
   const ids = read<{
     geo: { key: string }[];
+    geoOpen: { key: string }[];
     wd: { qid: string; property?: string; id: string }[];
     wdInvalid: { qid: string; property?: string }[];
     local: { id: string }[];
@@ -204,6 +215,11 @@ describe('identifiers (AC-21, INV-7)', () => {
 
   it('accepts the pinned geometry keys by shape only (the pipeline computes them)', () => {
     for (const { key } of ids.geo) expect(isGeoId(key) && isId(key)).toBe(true);
+  });
+
+  it('accepts the pinned open geometry keys by shape only (#23)', () => {
+    expect(ids.geoOpen.length).toBeGreaterThanOrEqual(4);
+    for (const { key } of ids.geoOpen) expect(isGeoId(key) && isId(key)).toBe(true);
   });
 
   it('accepts the percent-encoded local IDs that the pipeline builds', () => {

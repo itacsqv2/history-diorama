@@ -276,6 +276,23 @@ def test_the_region_century_table_counts_the_shipped_events_not_the_staged_ones(
     assert sum(line.startswith("    ") for line in lines) == len(rep["byRegionCentury"])
 
 
+def test_the_publish_report_counts_italian_titles_of_the_events_that_ship(fixture_stage, fixture_events, tmp_path):
+    """#161: `italianTitles` of the publish report is over the shipped events, overall and per century. Under a cap
+    that drops events, the staged count (the stage report's `italianTitles`) is a different set."""
+    rep = run_publish(fixture_stage[0], tmp_path, events_cap=1_000_000)
+    # A long item sits in several chunks: one record per ID.
+    shipped = sorted({r["id"]: r for records in published(tmp_path).values() for r in records}.values(), key=lambda e: e["id"])
+    staged = report_of_stage.italian_titles(select.split_early(fixture_events)[0])
+    assert rep["dropped"] > 0 and rep["kept"] == len(shipped) < staged["events"]
+    assert rep["italianTitles"] == report_of_stage.italian_titles(shipped)
+    assert rep["italianTitles"] != staged
+    assert rep["italianTitles"]["events"] == rep["kept"]
+    assert sum(c["events"] for c in rep["italianTitles"]["byCentury"]) == rep["kept"]
+    assert sum(c["withIt"] for c in rep["italianTitles"]["byCentury"]) == rep["italianTitles"]["withIt"]
+    it = rep["italianTitles"]
+    assert f"  Italian titles (published): {it['withIt']:,} of {it['events']:,} ({it['share']:.1%})" in publish.report.summary_lines(rep)
+
+
 def test_the_build_writes_the_publish_report_next_to_the_stage_and_not_in_the_output(tmp_path, stub_tiles):
     """#146: `data/stage/publish-report.json` keeps the 4-digit shares the console rounds; the timing is
     left out, so the file is deterministic."""
