@@ -1,5 +1,5 @@
 {
-  "about": "Licence inventory (issue #14, design 3.4, AC-15). Dataset titles, licences and attributions come from data/sources.lock.json through sources.json; this file adds licence links, fonts, the files each entry bundles under app/public/data, planned entries, and where each fact was checked. pipeline/tests/test_credits.py keeps it in step with the lock, the build output and the fonts the app imports.",
+  "about": "Licence inventory (issue #14, design 3.4, AC-15). Dataset titles, licences and attributions come from data/sources.lock.json through sources.json; this file adds licence links, fonts, the published artifacts and the datasets each one draws on (issue #157), the curated ranking signals, planned entries, and where each fact was checked. pipeline/tests/test_credits.py keeps it in step with the lock, the build output and the fonts the app imports.",
   "licences": {
     "CC-BY-4.0": {
       "name": "CC BY 4.0",
@@ -19,6 +19,16 @@
     }
   },
   "ownFiles": ["sources.json"],
+  "artifacts": [
+    { "id": "borders", "files": ["polities/**", "polities.changes.json"] },
+    { "id": "basemap", "files": ["basemap/*.geojson"] },
+    { "id": "regions", "files": ["regions.json"] },
+    { "id": "events", "files": ["events/**"] },
+    { "id": "details", "files": ["details/**"] },
+    { "id": "search", "files": ["search/**"] },
+    { "id": "places", "files": ["places.pmtiles"] },
+    { "id": "redirects", "files": ["redirects.json"] }
+  ],
   "software": {
     "about": "Third-party npm code in the build (issue #38, design 3.4). scripts/third-party-licences.mjs writes `file` at the root of the build from the modules the build bundled. It fails the build on a licence outside `allowed` (OFL-1.1 is allowed only for the shipped font packages below) or on a package with no licence text. `texts` holds the licence of a package that ships no licence file, pinned to the version it was checked for. `cut` keeps a licence text only up to a marker: Vite's LICENSE.md goes on with the licences of its Node dependencies, which never reach the browser.",
     "file": "third-party-licenses.txt",
@@ -52,7 +62,7 @@
     {
       "id": "src:cliopatria",
       "status": "shipped",
-      "files": ["polities/**", "polities.changes.json", "details/**", "search/**"],
+      "artifacts": ["borders", "details", "search"],
       "evidence": [
         {
           "fact": "Licence CC BY 4.0; credit, a link to the licence and a note of changes are required",
@@ -64,7 +74,7 @@
     {
       "id": "src:naturalearth",
       "status": "shipped",
-      "files": ["basemap/*.geojson", "regions.json"],
+      "artifacts": ["basemap", "regions"],
       "evidence": [
         {
           "fact": "Public domain; credit not required; suggested text \"Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.\"",
@@ -76,12 +86,18 @@
     {
       "id": "src:wikidata",
       "status": "shipped",
-      "files": ["polities/*.labels.json", "events/**", "details/**", "search/**", "places.pmtiles", "redirects.json"],
+      "artifacts": ["borders", "events", "details", "search", "places", "redirects"],
+      "notes": ["wikipediaRevisions"],
       "evidence": [
         {
           "fact": "Structured data released under CC0 1.0",
           "url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
           "checked": "2026-12-09"
+        },
+        {
+          "fact": "Note wikipediaRevisions: the lock's `origins` for src:wikidata records only the first-revision timestamps of Wikipedia sitelinks, read to choose a place's earliest-edition label (design 3.10). No Wikipedia text is published, so no CC BY-SA licence is claimed (lead's ruling on #157, owner to confirm)",
+          "url": "https://www.mediawiki.org/wiki/API:Revisions",
+          "checked": "2026-12-13"
         }
       ]
     },
@@ -92,7 +108,7 @@
       "license": "CC-BY-4.0",
       "attribution": "Müller, R. D., Zahirovic, S., Williams, S. E., Cannon, J., Seton, M., Bower, D. J., Tetley, M. G., Heine, C., Le Breton, E., Liu, S., Russell, S. H. J., Yang, T., Leonard, J., & Gurnis, M. (2019). A Global Plate Model Including Lithospheric Deformation Along Major Rifts and Orogens Since the Triassic. Tectonics, 38(6), 1884–1907. https://doi.org/10.1029/2018tc005462",
       "url": "https://www.earthbyte.org/webdav/ftp/Data_Collections/Muller_etal_2019_Tectonics/",
-      "files": [],
+      "artifacts": [],
       "evidence": [
         {
           "fact": "Licence CC BY 4.0 (License.txt of the data collection)",
@@ -110,7 +126,7 @@
       "id": "src:noaa-ncei-earthquakes",
       "status": "shipped",
       "licenseUrl": "https://www.ncei.noaa.gov/sites/default/files/2023-12/NCEI%20PD-10-2-02%20-%20Open%20Data%20Policy%20Signed.pdf",
-      "files": [],
+      "artifacts": ["events", "details", "search", "redirects"],
       "evidence": [
         {
           "fact": "Public domain: \"Environmental data and information produced by NOAA or any Federal agency ... are in the public domain in the United States\" (NCEI Open Data Policy PD-10-2-02, section 4.a; design 3.2 and 3.4, issue #47). The dataset pages state no licence of their own",
@@ -131,6 +147,53 @@
           "fact": "\"Cite as\" text; Use Constraints give a disclaimer, not a licence",
           "url": "https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.hazards:G012153",
           "checked": "2026-12-09"
+        }
+      ]
+    }
+  ],
+  "signals": [
+    {
+      "id": "P1343",
+      "title": "described by source (P1343)",
+      "via": "src:wikidata",
+      "viaName": "Wikidata",
+      "license": "CC0-1.0",
+      "url": "https://www.wikidata.org/wiki/Property:P1343",
+      "evidence": [
+        {
+          "fact": "English label \"described by source\" (wbgetentities, props=labels). DIORAMA reads only the Wikidata statements, which are CC0 1.0, and counts the distinct works; nothing from the works is fetched or published (pipeline/events/relevance.py, CURATED_PROPERTIES)",
+          "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=P1343&props=labels&languages=en",
+          "checked": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "id": "P1435",
+      "title": "heritage designation (P1435)",
+      "via": "src:wikidata",
+      "viaName": "Wikidata",
+      "license": "CC0-1.0",
+      "url": "https://www.wikidata.org/wiki/Property:P1435",
+      "evidence": [
+        {
+          "fact": "English label \"heritage designation\" (wbgetentities, props=labels). Its values include UNESCO World Heritage inscriptions. DIORAMA reads only the Wikidata statements, which are CC0 1.0; no UNESCO file is fetched and no UNESCO terms are claimed (lead's ruling on #157, owner to confirm)",
+          "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=P1435&props=labels&languages=en",
+          "checked": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "id": "noaa-significant",
+      "title": "NCEI/WDS Global Significant Earthquake Database",
+      "via": "src:noaa-ncei-earthquakes",
+      "viaName": "NOAA National Centers for Environmental Information",
+      "license": "LicenseRef-PublicDomain",
+      "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
+      "evidence": [
+        {
+          "fact": "A Wikidata earthquake merged with a row of this database gains one curated inclusion for NOAA's significant-event status (design 3.7, issue #52). The rows are the src:noaa-ncei-earthquakes source, in the public domain",
+          "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
+          "checked": "2026-12-13"
         }
       ]
     }

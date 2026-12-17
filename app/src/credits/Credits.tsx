@@ -40,9 +40,10 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
 }
 
 /**
- * One dataset or font. Names, attributions, legacy `modified` notes and citations are source text in
- * English and are never translated (issue #14), so they carry `lang="en"` (WCAG 3.1.2). DIORAMA's own
- * changes are codes, shown in the interface language (issue #34). All of it renders as text.
+ * One dataset, curated signal or font. Names, attributions, legacy `modified` notes and citations are source
+ * text in English and are never translated (issue #14), so they carry `lang="en"` (WCAG 3.1.2). DIORAMA's own
+ * changes (issue #34) and what it uses the entry for (issue #157) are codes, shown in the interface language.
+ * All of it renders as text.
  */
 function Entry({ entry }: { entry: CreditEntry }) {
   const { t } = useI18n();
@@ -66,8 +67,38 @@ function Entry({ entry }: { entry: CreditEntry }) {
             </dd>
           </>
         )}
-        <dt>{t('credits.attribution')}</dt>
-        <dd lang="en">{entry.attribution}</dd>
+        {entry.attribution && (
+          <>
+            <dt>{t('credits.attribution')}</dt>
+            <dd lang="en">{entry.attribution}</dd>
+          </>
+        )}
+        {entry.via && (
+          <>
+            <dt>{t('credits.via')}</dt>
+            <dd lang="en">{entry.via}</dd>
+          </>
+        )}
+        {entry.how && (
+          <>
+            <dt>{t('credits.how')}</dt>
+            <dd data-testid="credit-how">{t(entry.how)}</dd>
+          </>
+        )}
+        {entry.uses && (
+          <>
+            <dt>{t('credits.uses')}</dt>
+            <dd data-testid="credit-uses">
+              <ul className="credit-changes">
+                {entry.uses.map((key) => (
+                  <li key={key} data-use={key}>
+                    {t(key)}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        )}
         {entry.changes && (
           <>
             <dt>{t('credits.modified')}</dt>
@@ -100,8 +131,9 @@ function Entry({ entry }: { entry: CreditEntry }) {
 }
 
 /**
- * The credits view (issue #14, AC-15): a modal dialog listing every dataset of `sources.json` and every
- * shipped font, with licence, source link, attribution, what DIORAMA changed and, when present, citation.
+ * The credits view (issue #14, AC-15): a modal dialog listing every dataset of `sources.json` with what DIORAMA
+ * uses it for (#157), the curated lists that raise an event's rank (#157), and every shipped font, with licence,
+ * source link, attribution, what DIORAMA changed and, when present, citation.
  * It ends with a link to the licences of the third-party software in the build (issue #38).
  * The shell mounts it while it is open, so each opening starts fresh. The native `<dialog>` keeps focus inside,
  * closes on Escape and returns focus to the opener; `onClose` then unmounts it.
@@ -117,7 +149,7 @@ export function Credits({ onClose }: { onClose: () => void }) {
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
 
-  const { datasets, fonts } = creditEntries(load.status === 'ready' ? load.records : []);
+  const { datasets, signals, fonts } = creditEntries(load.status === 'ready' ? load.records : []);
 
   return (
     <dialog ref={ref} className="credits" aria-labelledby={titleId} onClose={onClose} data-testid="credits">
@@ -147,6 +179,16 @@ export function Credits({ onClose }: { onClose: () => void }) {
             ))}
           </ul>
         )}
+      </section>
+
+      <section aria-labelledby={`${titleId}-signals`} data-testid="credits-signals">
+        <h3 id={`${titleId}-signals`}>{t('credits.signals')}</h3>
+        <p className="credits-note">{t('credits.signalsIntro')}</p>
+        <ul className="credits-list">
+          {signals.map((entry) => (
+            <Entry key={entry.id} entry={entry} />
+          ))}
+        </ul>
       </section>
 
       <section aria-labelledby={`${titleId}-fonts`}>

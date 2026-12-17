@@ -17,8 +17,13 @@ import { PolityContext, usePolityState } from '../panels/polity/store';
 import { BordersContext, referenceCredited, useLayers, type Layers } from '../state/layers';
 import { useProjection, useSelectionUrl } from '../state/useView';
 import { selFromHash, type SelKey } from '../state/view';
+import { revealAt } from '../data/reveal';
+import { SearchBox } from '../search/SearchBox';
+import type { SearchRecord } from '../search/match';
+import { pickPlan } from '../search/pick';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
+import { useHeightVar } from './useHeightVar';
 
 
 /**
@@ -89,6 +94,31 @@ export function Shell() {
     },
   );
   const bodyId = useId();
+  // The phone's search field, open over the top bar (#155, D8): the rest of the bar is inert meanwhile.
+  const [searchExpanded, setSearchExpanded] = useState(false);
+  // The top bar's bottom edge, which wraps to a second row on a narrow phone: the border notice sits below it (#183).
+  const topbar = useHeightVar<HTMLElement>('--topbar-h', 'bottom');
+  /**
+   * A search result was picked (#155, `search/pick.ts`): set the date and the window the plan asks for,
+   * then select the item as a panel row does, with the reveal moving the map to its point (zoom kept). A
+   * polity goes to the polity store as a link that the map reveals at the row it selects.
+   */
+  const onSearchPick = (record: SearchRecord) => {
+    const plan = pickPlan(record, time.view);
+    if (!plan) return;
+    if (plan.t !== null) time.setT(plan.t);
+    if (plan.span !== null) time.setSpan(plan.span);
+    if (plan.select.kind === 'polity') {
+      // Cleared first, so a pick of the polity already selected is looked up again: the map then reveals
+      // the row it selects at its label point and focuses the name (D5, D9), as for any other pick.
+      item.replace();
+      polity.replace();
+      polity.link({ e: plan.select.e, agg: false, reveal: plan.reveal ? { x: plan.reveal } : {} });
+      return;
+    }
+    if (plan.reveal) revealAt(plan.reveal, plan.select.id);
+    item.link(plan.select.id, 'panel');
+  };
 
   return (
     <PolityContext value={polity}>
@@ -100,16 +130,19 @@ export function Shell() {
           </main>
           <MapAttribution reference={referenceCredited(layers, drawn, reference.shown)} onOpen={() => setCreditsOpen(true)} />
 
-          <header className="topbar">
-            <div className="wordmark">
+          <header ref={topbar} className={searchExpanded ? 'topbar search-expanded' : 'topbar'}>
+            <div className="wordmark" inert={searchExpanded}>
               <h1>{t('app.name')}</h1>
               <p>{t('app.tagline')}</p>
             </div>
-            <LanguageSwitch />
-            <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
-              {t('credits.open')}
-            </button>
-            <LayersMenu layers={layers} onToggle={toggleLayer} />
+            <SearchBox onPick={onSearchPick} onDate={time.setT} expanded={searchExpanded} onExpanded={setSearchExpanded} />
+            <div className="topbar-rest" inert={searchExpanded}>
+              <LanguageSwitch />
+              <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
+                {t('credits.open')}
+              </button>
+              <LayersMenu layers={layers} onToggle={toggleLayer} />
+            </div>
           </header>
 
           <aside ref={polity.panel} className={panelOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">

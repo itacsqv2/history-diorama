@@ -1,9 +1,18 @@
 """The licence inventory matches what the build ships (AC-15, M1 part; issue #14).
 
-`app/src/credits/inventory.json` lists, per source and font, its licence, attribution, bundled files and
+`app/src/credits/inventory.json` lists, per source and font, its licence, attribution, the artifacts it feeds and
 where each fact was checked. The credits view reads it with `sources.json`. These tests fail when:
 
-- a file the data build writes under `app/public/data` matches no shipped dataset of the inventory;
+- a file the data build writes under `app/public/data` is in no artifact of the inventory, or in two, or in
+  an artifact no shipped dataset feeds (#157);
+- a published file cites a source (a `sourceId`, a record ID's prefix, a region grid's `sources`) that is not
+  a shipped dataset feeding the file's artifact (#157). An unknown source ID or ID prefix fails, which keeps out
+  records from OpenStreetMap or GVP. Aligned Cliopatria would share Cliopatria's `geo:` and `cliopatria:`
+  prefixes, so this check cannot see it: the lock checks keep it out (`test_lock.py`,
+  `test_only_the_four_licensed_sources_are_locked`, and `test_no_lock_holds_aligned_cliopatria` below). The check
+  reads only the sources a file names; a file that names none is covered by the artifact checks alone;
+- an artifact has no published file or no shipped dataset, or a shipped dataset feeds no artifact (#157);
+- the curated ranking signals differ from the curated lists `pipeline/events/relevance.py` reads (#157);
 - the app imports a font package, or holds a font file, that no shipped font entry covers;
 - the inventory and `data/sources.lock.json` (or the fixtures lock) disagree on the dataset sources;
 - a licence in a lock has no name and link in the inventory;
@@ -19,7 +28,10 @@ from pathlib import Path
 
 import pytest
 
-from pipeline.fetch.sources import FIXTURES, LOCK, ROOT
+import mapbox_vector_tile
+
+from pipeline.fetch.sources import FIXTURES, LOCK, NOAA_ID, ROOT
+from pipeline.publish import guard
 
 INVENTORY = ROOT / "app" / "src" / "credits" / "inventory.json"
 APP_SRC = ROOT / "app" / "src"
@@ -34,6 +46,10 @@ FONTSOURCE_IMPORT = re.compile(
 CSS_URL = re.compile(r"url\(\s*['\"]?\./files/([^'\")]+)['\"]?\s*\)")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LICENCE_FILE = re.compile(r"^(licen[sc]e|copying)(\.|-|$)", re.IGNORECASE)
+# The source of a record by its ID prefix (issue #157). `geo:` keys are Cliopatria geometry rows (`ids.geo_key`).
+# A prefix not listed here fails the provenance guard, so a record with a new prefix cannot ship uncredited. A
+# source that reuses these prefixes, such as Aligned Cliopatria, is kept out by the lock checks instead.
+ID_SOURCES = {"wd": "src:wikidata", "geo": "src:cliopatria", "cliopatria": "src:cliopatria", "noaa-eq": NOAA_ID}
 
 
 def load_inventory() -> dict:
@@ -48,10 +64,20 @@ def matches(path: str, pattern: str) -> bool:
     return len(parts) == len(globs) and all(fnmatchcase(p, g) for p, g in zip(parts, globs))
 
 
+def artifacts_of(path: str, inventory: dict) -> list[str]:
+    """The IDs of the inventory artifacts whose file patterns match `path` (issue #157)."""
+    return [a["id"] for a in inventory["artifacts"] if any(matches(path, p) for p in a["files"])]
+
+
+def unmapped_data_files(files: list[str], inventory: dict) -> list[str]:
+    """Data files, other than the build's own, that match no artifact or more than one."""
+    return [f for f in files if f not in inventory["ownFiles"] and len(artifacts_of(f, inventory)) != 1]
+
+
 def uncovered_data_files(files: list[str], inventory: dict) -> list[str]:
-    """Data files that are neither the build's own files nor bundled by a shipped dataset."""
-    patterns = [p for d in inventory["datasets"] if d["status"] == "shipped" for p in d["files"]]
-    return [f for f in files if f not in inventory["ownFiles"] and not any(matches(f, p) for p in patterns)]
+    """Data files that are neither the build's own files nor part of an artifact a shipped dataset feeds."""
+    fed = {a for d in inventory["datasets"] if d["status"] == "shipped" for a in d["artifacts"]}
+    return [f for f in files if f not in inventory["ownFiles"] and not set(artifacts_of(f, inventory)) & fed]
 
 
 def imported_font_css(src: Path = APP_SRC) -> dict[str, set[str]]:
@@ -79,6 +105,104 @@ def uncovered_fonts(imports: dict[str, set[str]], font_files: list[str], invento
     return missing
 
 
+def _source_ids(value, found: set[str]) -> None:
+    """Adds every `sourceId` under `value`, at any depth."""
+    if isinstance(value, dict):
+        if isinstance(value.get("sourceId"), str):
+            found.add(value["sourceId"])
+        for v in value.values():
+            _source_ids(v, found)
+    elif isinstance(value, list):
+        for v in value:
+            _source_ids(v, found)
+
+
+NO_PREFIX = "an ID with no prefix"
+
+
+def id_source(record_id: str) -> str:
+    """The source a record ID comes from, by its prefix; `prefix <p>:` for a prefix no source owns, and
+    `NO_PREFIX` for an ID without one, so a message never holds a whole ID."""
+    prefix, colon, _ = record_id.partition(":")
+    if not colon:
+        return NO_PREFIX
+    return ID_SOURCES.get(prefix, f"prefix {prefix}:")
+
+
+def tile_feature_ids(path: Path) -> set[str]:
+    """The `id` property of every feature in every tile of a `.pmtiles` archive."""
+    texts = guard.file_texts(path)
+    next(texts, None)  # the metadata
+    return {f["properties"]["id"] for data in texts for layer in mapbox_vector_tile.decode(data).values()
+            for f in layer["features"] if isinstance(f["properties"].get("id"), str)}
+
+
+def cited_sources(folder: Path, files: list[str], own: list[str] | None = None) -> dict[str, set[str]]:
+    """`{file: sources}`: the sources each published file cites (issue #157). A file cites
+    - every `sourceId` it holds (event and detail records);
+    - the `sources` of a `RegionGrid` record;
+    - the source of every record's own ID, by prefix (`ID_SOURCES`): an envelope record's `id`, a redirect's
+      `from` and `to`, a GeoJSON or tile feature's `id` property;
+    - for a search entry, the sources its detail record cites.
+    IDs a record only points at (`entityIds`, `relatedIds` and the like) cite nothing.
+
+    The build's own files (`own`, default the inventory's `ownFiles`) are skipped. `ownFiles` holds only
+    `sources.json`, the credit list itself: its `Source` records carry `src:` IDs that name sources rather than
+    cite them (`test_own_files_are_only_the_credit_list` pins this). A file added to `ownFiles` must not carry
+    records from a source, or this skip would hide them."""
+    own = load_inventory()["ownFiles"] if own is None else own
+    details: dict[str, set[str]] = {}
+    for f in files:
+        if f.startswith("details/"):
+            for d in json.loads((folder / f).read_text(encoding="utf-8"))["records"]:
+                _source_ids(d["record"], details.setdefault(d["record"]["id"], set()))
+    out: dict[str, set[str]] = {}
+    for f in files:
+        if f in own:
+            continue
+        path, found = folder / f, set()
+        if path.suffix == ".pmtiles":
+            found |= {id_source(i) for i in tile_feature_ids(path)}
+        elif path.suffix in {".json", ".geojson"}:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            _source_ids(doc, found)
+            if isinstance(doc, dict) and doc.get("type") == "FeatureCollection":
+                found |= {id_source(ft["properties"]["id"]) for ft in doc["features"]
+                          if isinstance((ft.get("properties") or {}).get("id"), str)}
+            elif isinstance(doc, dict) and "kind" in doc and isinstance(doc.get("records"), list):
+                for _, r in guard.flatten(doc):
+                    found |= {id_source(r[k]) for k in ("id", "from", "to") if isinstance(r.get(k), str)}
+                    if doc["kind"] == "RegionGrid":
+                        found |= set(r["sources"])
+                    if doc["kind"] == "SearchEntry":
+                        found |= details.get(r["id"], set())
+        out[f] = found
+    return out
+
+
+def artifact_of(path: str, inventory: dict) -> str:
+    """The artifact a published file belongs to, for messages; its top folder when it matches none."""
+    found = artifacts_of(path, inventory)
+    return found[0] if found else path.split("/")[0]
+
+
+def uncredited(cited: dict[str, set[str]], inventory: dict) -> list[str]:
+    """One line per source that files cite without the inventory crediting it for them: a source that is not
+    a shipped dataset, or one that does not list the file's artifact. Grouped by artifact with file counts,
+    never a record ID."""
+    shipped = {d["id"]: d for d in inventory["datasets"] if d["status"] == "shipped"}
+    missing: dict[str, dict[str, int]] = {}
+    for f, sources in cited.items():
+        artifact = artifact_of(f, inventory)
+        for s in sources:
+            if s not in shipped or artifact not in shipped[s]["artifacts"]:
+                counts = missing.setdefault(s, {})
+                counts[artifact] = counts.get(artifact, 0) + 1
+    return [f"{s} is cited by files it is not credited for: "
+            + ", ".join(f"{a} ({n} {'file' if n == 1 else 'files'})" for a, n in sorted(counts.items()))
+            for s, counts in sorted(missing.items())]
+
+
 def font_files_in_app() -> list[str]:
     """Font or glyph files kept in the app's own sources or public folder (none in M1)."""
     roots = [APP_SRC, APP_PUBLIC]
@@ -100,12 +224,143 @@ def test_a_data_file_without_a_source_is_reported():
     assert uncovered_data_files(files, load_inventory()) == ["mystery/new-layer.json", "basemap/deeper/x.geojson"]
 
 
+def test_every_published_data_file_is_in_exactly_one_artifact(fixture_build):
+    """Issue #157: each file has one artifact, so the view can say what each source is used for."""
+    _, written = fixture_build
+    assert unmapped_data_files(written, load_inventory()) == []
+
+
+def test_a_data_file_in_no_artifact_or_in_two_is_reported():
+    inventory = load_inventory()
+    inventory["artifacts"].append({"id": "twice", "files": ["events/**"]})
+    files = ["sources.json", "regions.json", "osm/milan.pmtiles", "events/index.json"]
+    assert unmapped_data_files(files, inventory) == ["osm/milan.pmtiles", "events/index.json"]
+
+
+def test_the_review_file_is_in_no_artifact_and_credited_to_no_source():
+    """Issue #157 with #152: the review file is a build input, never published. Were a copy of it written under
+    `public/data`, it would be in no artifact, so the artifact check would fail before any credit."""
+    inventory = load_inventory()
+    files = ["review/reviewed.json", "reviewed.json", "data/review/reviewed.json"]
+    assert unmapped_data_files(files, inventory) == files
+    assert uncovered_data_files(files, inventory) == files
+
+
+def test_every_artifact_has_published_files(fixture_build):
+    """Issue #157: an artifact whose patterns match nothing the build writes is stale."""
+    _, written = fixture_build
+    inventory = load_inventory()
+    found = {a for f in written for a in artifacts_of(f, inventory)}
+    assert [a["id"] for a in inventory["artifacts"] if a["id"] not in found] == []
+
+
+def test_artifacts_and_the_datasets_feeding_them_agree():
+    """Issue #157: every artifact has a shipped dataset, every shipped dataset feeds an artifact, and a dataset
+    names only known artifacts, each once. A planned dataset feeds none."""
+    inventory = load_inventory()
+    ids = [a["id"] for a in inventory["artifacts"]]
+    assert len(set(ids)) == len(ids)
+    fed = set()
+    for d in inventory["datasets"]:
+        assert set(d["artifacts"]) <= set(ids), d["id"]
+        assert len(set(d["artifacts"])) == len(d["artifacts"]), d["id"]
+        if d["status"] == "shipped":
+            assert d["artifacts"], f"{d['id']} is shipped but feeds no artifact"
+            fed |= set(d["artifacts"])
+        else:
+            assert d["artifacts"] == [], f"{d['id']} is planned but feeds artifacts"
+    assert fed == set(ids)
+
+
 def test_a_planned_source_does_not_cover_files():
     inventory = load_inventory()
     for d in inventory["datasets"]:
         if d["id"] == "src:naturalearth":
             d["status"] = "planned"
     assert uncovered_data_files(["basemap/land.geojson"], inventory) == ["basemap/land.geojson"]
+
+
+def test_every_source_a_published_file_cites_is_credited_for_that_file(fixture_build):
+    """Issue #157, AC-15 complete for M3: a source that feeds a file must be credited for it, not only some
+    source. NOAA feeds events, details, search and the redirect map."""
+    out, written = fixture_build
+    cited = cited_sources(out, written)
+    inventory = load_inventory()
+    noaa_artifacts = {artifact_of(f, inventory) for f, sources in cited.items() if NOAA_ID in sources}
+    assert noaa_artifacts == {"events", "details", "search", "redirects"}, "the fixture build ships no NOAA record"
+    assert uncredited(cited, inventory) == []
+
+
+def _write(folder: Path, rel: str, doc) -> None:
+    (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+    (folder / rel).write_text(json.dumps(doc), encoding="utf-8")
+
+
+def test_the_provenance_scan_reads_source_ids_id_prefixes_and_search_details(tmp_path):
+    event = {"id": "noaa-eq:1", "entityIds": ["cliopatria:Pointed%20At"], "sources": [{"sourceId": NOAA_ID, "locator": "1"}]}
+    _write(tmp_path, "events/1500-1550.json", {"kind": "HistoricalEvent", "records": [event]})
+    _write(tmp_path, "details/00.json", {"kind": "DetailShard", "records": [
+        {"kind": "entity", "record": {"id": "wd:Q1", "sources": [{"sourceId": "src:cliopatria"}]}}]})
+    _write(tmp_path, "search/q.json", {"kind": "SearchEntry", "records": [{"id": "wd:Q1", "k": 1, "n": {"en": "X"}}]})
+    _write(tmp_path, "redirects.json", {"kind": "Redirect", "records": [{"from": "noaa-eq:2", "to": "wd:Q2#P585"}]})
+    _write(tmp_path, "regions.json", {"kind": "RegionGrid", "records": [{"sources": ["src:naturalearth"]}]})
+    _write(tmp_path, "polities/era_0_1000.labels.json", {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"id": "geo:0123456789abcdef", "e": "wd:Q3"}}]})
+    files = ["events/1500-1550.json", "details/00.json", "search/q.json", "redirects.json", "regions.json",
+             "polities/era_0_1000.labels.json"]
+    assert cited_sources(tmp_path, files) == {
+        "events/1500-1550.json": {NOAA_ID},  # the entity it points at cites nothing
+        "details/00.json": {"src:cliopatria", "src:wikidata"},
+        "search/q.json": {"src:cliopatria", "src:wikidata"},
+        "redirects.json": {NOAA_ID, "src:wikidata"},
+        "regions.json": {"src:naturalearth"},
+        "polities/era_0_1000.labels.json": {"src:cliopatria"},
+    }
+
+
+def test_own_files_are_only_the_credit_list():
+    """`cited_sources` skips `ownFiles`; that is safe only while it holds `sources.json` alone (#157)."""
+    assert load_inventory()["ownFiles"] == ["sources.json"]
+
+
+def test_the_credit_list_cites_nothing_but_a_src_id_elsewhere_still_fails(tmp_path):
+    """#157: `sources.json` names every source by its `src:` ID, so it is skipped. The same record anywhere else
+    is an unknown `src:` prefix and fails."""
+    doc = {"schemaVersion": 1, "kind": "Source", "records": [{"id": "src:cliopatria", "title": "Cliopatria"}]}
+    _write(tmp_path, "sources.json", doc)
+    _write(tmp_path, "events/x.json", doc)
+    cited = cited_sources(tmp_path, ["sources.json", "events/x.json"])
+    assert cited == {"events/x.json": {"prefix src:"}}
+    assert uncredited(cited, load_inventory()) == ["prefix src: is cited by files it is not credited for: events (1 file)"]
+
+
+def test_a_source_cited_where_it_is_not_credited_is_reported_by_artifact():
+    inventory = load_inventory()
+    for d in inventory["datasets"]:
+        if d["id"] == "src:wikidata":
+            d["artifacts"].remove("redirects")
+    cited = {"redirects.json": {"src:wikidata"}, "events/a.json": {"src:wikidata"}, "polities/x.pmtiles": {"src:cliopatria"},
+             "events/b.json": {"src:osm-protomaps"}, "events/c.json": {"src:osm-protomaps", "prefix test:"}}
+    assert uncredited(cited, inventory) == [
+        "prefix test: is cited by files it is not credited for: events (1 file)",
+        "src:osm-protomaps is cited by files it is not credited for: events (2 files)",
+        "src:wikidata is cited by files it is not credited for: redirects (1 file)",
+    ]
+
+
+def test_an_id_is_mapped_to_its_source_without_leaking_into_messages():
+    assert [id_source(i) for i in ("wd:Q1#P585", "geo:0123456789abcdef", "noaa-eq:7", "test:x", "Q1")] == [
+        "src:wikidata", "src:cliopatria", NOAA_ID, "prefix test:", NO_PREFIX]
+    assert uncredited({"events/a.json": {id_source("Q1")}}, load_inventory()) == [
+        "an ID with no prefix is cited by files it is not credited for: events (1 file)"]
+
+
+@pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
+def test_no_lock_holds_aligned_cliopatria(lock_path):
+    """Issue #157: Aligned Cliopatria would share Cliopatria's ID prefixes, so the provenance check cannot see it.
+    The locks are what keep it out until its terms are confirmed (design 3.4, open question 2)."""
+    text = lock_path.read_text(encoding="utf-8").lower()
+    assert "aligned" not in text
 
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
@@ -238,13 +493,33 @@ def test_every_entry_says_where_its_facts_come_from():
         for ev in e["evidence"]:
             assert ev["fact"].strip() and ev["url"].startswith("https://") and DATE.match(ev["checked"]), e["id"]
         if e["status"] == "planned":
-            assert e["files"] == [], f"{e['id']} is planned but lists bundled files"
+            assert e.get("files", e.get("artifacts")) == [], f"{e['id']} is planned but lists bundled files"
         if "license" not in e:  # a shipped dataset: its licence and attribution come from the lock
             assert e["status"] == "shipped" and e["id"].startswith("src:"), e["id"]
         elif e["license"] is not None:
             assert e["license"] in inventory["licences"] and e["attribution"].strip(), e["id"]
         else:
             assert e.get("licenseNote", "").strip(), f"{e['id']} has no licence and no note saying why"
+
+
+def test_the_signals_are_the_curated_lists_relevance_reads():
+    """Issue #157: the view lists every curated-inclusion input of `relevance` (design 3.7): each property in
+    `CURATED_PROPERTIES` and NOAA's significant list. A new curated property fails here until it is credited.
+    Each signal takes its licence from the lock source it comes through."""
+    from pipeline.events.relevance import CURATED_PROPERTIES
+    inventory = load_inventory()
+    signals = inventory["signals"]
+    assert [s["id"] for s in signals] == [*CURATED_PROPERTIES, "noaa-significant"]
+    lock = {s["id"]: s for s in json.loads(LOCK.read_text(encoding="utf-8"))["sources"]}
+    shipped = {d["id"] for d in inventory["datasets"] if d["status"] == "shipped"}
+    for s in signals:
+        assert s["via"] in shipped and s["license"] == lock[s["via"]]["license"], s["id"]
+        # The shown name is the source's own words: in its lock title or attribution.
+        assert s["viaName"] in lock[s["via"]]["title"] + " " + lock[s["via"]]["attribution"], s["id"]
+        assert s["title"].strip() and s["url"].startswith("https://"), s["id"]
+        assert s["evidence"], s["id"]
+        for ev in s["evidence"]:
+            assert ev["fact"].strip() and ev["url"].startswith("https://") and DATE.match(ev["checked"]), s["id"]
 
 
 def test_noaa_is_credited_with_its_licence_citation_and_own_terms(fixture_build):
@@ -258,5 +533,6 @@ def test_noaa_is_credited_with_its_licence_citation_and_own_terms(fixture_build)
     assert noaa["title"] == "NCEI/WDS Global Significant Earthquake Database"
     entry = next(d for d in load_inventory()["datasets"] if d["id"] == NOAA_ID)
     assert entry["status"] == "shipped"
+    assert entry["artifacts"] == ["events", "details", "search", "redirects"]  # #157
     assert entry["licenseUrl"] == SOURCES[NOAA_ID]["licenseUrl"]
     assert "licenseUrl" not in next(d for d in load_inventory()["datasets"] if d["id"] == "src:naturalearth")

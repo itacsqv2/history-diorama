@@ -81,9 +81,11 @@ async function realDetail(page: Page, id: string): Promise<RealDetail> {
   return found;
 }
 
-/** The value of `sel` in the page's hash, decoded, once the 150 ms URL writer has run. */
+/**
+ * The value of `sel` in the page's hash, decoded, as it is now. The URL writer runs on a 150 ms timer that
+ * fires late under load (#172), so poll this to wait for a selection to reach the hash.
+ */
 async function sel(page: Page): Promise<string | null> {
-  await page.waitForTimeout(400);
   const hash = await page.evaluate(() => window.location.hash);
   const part = hash.replace(/^#/, '').split('&').find((p) => p.startsWith('sel='));
   return part ? decodeURIComponent(part.slice(4)) : null;
@@ -170,6 +172,7 @@ async function openMilanEvent(page: Page, act: Interactions, lang: Lang = 'en'):
   expect(near.d).toBeLessThan(4.2 + 4);
   await act.onMap(near.m.x, near.m.y);
   await expect(page.getByTestId('event-title')).toBeVisible();
+  await expect.poll(() => sel(page), { timeout: 5_000 }).not.toBeNull();
   expect([SMG_EVENT, SUPPER]).toContain(await sel(page));
 }
 
@@ -266,7 +269,7 @@ test.describe('trust audit: every kind reaches its sources within two interactio
     await expect(page.getByTestId('event').locator('h2')).toHaveText(en['person.heading']);
     await expectSources(page.getByTestId('person-sources'), scrollFor(info, 'person', act));
     await expect(page.getByTestId('person-sources').getByRole('link').last()).toHaveText(id.replace(/^wd:/, ''));
-    expect(await sel(page)).toBe(id);
+    await expect.poll(() => sel(page), { timeout: 5_000 }).toBe(id);
     report(info, 'person', act.n);
     expect(errors).toEqual([]);
   });
@@ -295,7 +298,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('event').locator('h2')).toHaveText(c['person.heading']);
     await expect(page.getByTestId('event-title')).toHaveText(leonardo.record.names![lang] ?? leonardo.record.names!.en);
     await expect(page.getByTestId('event-title')).toBeFocused();
-    expect(await sel(page)).toBe(LEONARDO);
+    await expect.poll(() => sel(page), { timeout: 5_000 }).toBe(LEONARDO);
 
     // Dates at the source's precision: the day, so no precision note.
     await expect(page.getByTestId('person-born-text')).toHaveText(format(birth.value, birth.precisionYears, lang));

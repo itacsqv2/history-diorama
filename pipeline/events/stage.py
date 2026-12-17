@@ -24,13 +24,18 @@ design (municipal inceptions), which the lead accepted with the plan; with the 2
 on their own (#52) the share is 59.4%.
 Before the swap, `check_barred` reads every written file back and fails if any human-link value that
 has no linked-humans row appears in it as a QID (decision B6).
+
+The review file (#152, `pipeline.review`) is applied after relevance, so a review never changes which
+events ship: each entry whose digest still matches its event sets `verification: "reviewed"`. The report
+gains `review: {entries, applied, stale}`, and `snapshot`, true when `raw` is an extracted snapshot. `run`
+without a review path applies none; the build always passes one.
 """
 
 import re
 import shutil
 from pathlib import Path
 
-from pipeline import atomic, canonical
+from pipeline import atomic, canonical, review
 from pipeline.fetch import events, regions, sparql
 from pipeline.fetch.sources import CLIOPATRIA_FILE, ROOT, find_file, natural_earth_file, read_geojson
 from pipeline.polities.era import DATASET
@@ -145,18 +150,20 @@ def with_noaa(assembled: records.Assembled, stores: read.Stores, normalized: dat
 
 
 def build(stores: read.Stores, clio: dict, entity_ids: list[str], region_index: region.Regions,
-          noaa_rows: list[dict] | tuple = ()) -> tuple[dict[str, dict], dict]:
-    """Stages 2 to 7 on read stores and the NOAA rows: `({file stem: envelope}, report)`. Raises on an invalid record."""
+          noaa_rows: list[dict] | tuple = (), reviews: list[dict] | tuple = ()) -> tuple[dict[str, dict], dict]:
+    """Stages 2 to 7 on read stores and the NOAA rows, then the review entries (#152): `({file stem:
+    envelope}, report)`. Raises on an invalid record, and `review.ReviewError` on an entry `review.apply` refuses."""
     normalized = dates.normalize(stores)
     classifier = classify.classifier(stores.classes, clio)
     assembled = records.assemble(stores, normalized, classifier, clio)
     signals, noaa_section = with_noaa(assembled, stores, normalized, classifier, list(noaa_rows))
     stats = relevance.assign(assembled.events, assembled.places, stores, normalized, region_index, signals)
+    assembled.events, review_counts = review.apply(assembled.events, list(reviews))
     envelopes = {name: {"schemaVersion": 1, "kind": kind, "records": getattr(assembled, name)}
                  for name, kind in KINDS.items()}
     validate.check(envelopes, entity_ids)
     rep = report.build_report(assembled, len(stores.items), classifier, stores.class_labels, stats)
-    return envelopes, rep | {"noaa": noaa_section}
+    return envelopes, rep | {"noaa": noaa_section, "review": review_counts}
 
 
 def check_domain_shares(report_doc: dict) -> None:
@@ -193,14 +200,17 @@ def write(envelopes: dict[str, dict], report_doc: dict, out: Path, barred: set[s
     shutil.rmtree(old, ignore_errors=True)
 
 
-def run(raw: Path, out: Path = STAGE) -> tuple[dict, set[str]]:
-    """Reads `raw`, writes the stage into `out` and returns `(report, barred values)`. The publish step
-    (`pipeline.publish`, #53) scans its own output for the same barred values."""
+def run(raw: Path, out: Path = STAGE, review_path: Path | None = None) -> tuple[dict, set[str]]:
+    """Reads `raw` and the review file at `review_path` (#152; `None` applies no review), writes the stage
+    into `out` and returns `(report, barred values)`. The publish step (`pipeline.publish`, #53) scans its
+    own output for the same barred values."""
     stores = read_stores(raw)
     clio, entity_ids = cliopatria(raw)
-    envelopes, report_doc = build(stores, clio, entity_ids, region.load(raw), noaa.read_rows(raw))
-    if is_snapshot(raw):
-        check_domain_shares(report_doc)
     barred = barred_values(stores)
+    reviews = review.read(review_path, barred) if review_path is not None else []
+    envelopes, report_doc = build(stores, clio, entity_ids, region.load(raw), noaa.read_rows(raw), reviews)
+    report_doc["snapshot"] = is_snapshot(raw)  # `pipeline.review add` reads only a snapshot's stage by default
+    if report_doc["snapshot"]:
+        check_domain_shares(report_doc)
     write(envelopes, report_doc, out, barred)
     return report_doc, barred

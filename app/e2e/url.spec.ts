@@ -77,13 +77,14 @@ test('each invalid field falls back to its own default and the valid ones stay (
   expect(await projection(page)).toBe('globe');
   await expect(page.getByTestId('projection-globe')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('polity')).toHaveCount(0);
-  await page.waitForTimeout(SETTLE_MS);
-  // A malformed selection is removed; the other keys keep the reader's text until they change.
-  const hash = await hashOf(page);
-  expect(key(hash, 'sel')).toBeNull();
-  expect(key(hash, 't')).toBe('abc');
-  // An invalid p is the default, written back so the link says what the page shows.
-  expect(key(hash, 'p')).toBe('globe');
+  // A malformed selection is removed; the other keys keep the reader's text until they change. An invalid
+  // p is the default, written back so the link says what the page shows.
+  await expect
+    .poll(async () => {
+      const hash = await hashOf(page);
+      return { sel: key(hash, 'sel'), t: key(hash, 't'), p: key(hash, 'p') };
+    }, { timeout: 5_000 })
+    .toEqual({ sel: null, t: 'abc', p: 'globe' });
   await shot(page, info, 'url-invalid-en');
 });
 
@@ -96,8 +97,7 @@ for (const lang of ['en', 'it'] as const) {
     const note = page.getByTestId('polity-unresolved');
     await expect(note).toHaveText(c['polity.unresolved'].replace('{id}', 'wd:Q999999999'));
     await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
-    await page.waitForTimeout(SETTLE_MS);
-    expect(key(await hashOf(page), 'sel')).toBeNull();
+    await expect.poll(async () => key(await hashOf(page), 'sel'), { timeout: 5_000 }).toBeNull();
     await shot(page, info, `url-unresolved-${lang}`);
   });
 }
@@ -116,8 +116,7 @@ for (const lang of ['en', 'it'] as const) {
     await politiesAt(page, 1500);
     await expect(page.getByTestId('polity-name').getByTestId('polity-name-text')).toHaveText(lang === 'it' ? 'Impero ottomano' : 'Ottoman Empire');
     await expect(page.getByTestId('polity-unresolved')).toHaveCount(0);
-    await page.waitForTimeout(SETTLE_MS);
-    expect(key(await hashOf(page), 'sel')).toBe(`${OTTOMAN},1500`);
+    await expect.poll(async () => key(await hashOf(page), 'sel'), { timeout: 5_000 }).toBe(`${OTTOMAN},1500`);
     await shot(page, info, `url-merged-polity-${lang}`);
     expect(errors).toEqual([]);
   });
@@ -131,8 +130,7 @@ test('a merged polity ID at a date where its target has no row is dropped with t
   await expect(note).toContainText('Ottoman Empire');
   await expect(note).toContainText('1700');
   await expect(page.getByTestId('polity-name')).toHaveCount(0);
-  await page.waitForTimeout(SETTLE_MS);
-  expect(key(await hashOf(page), 'sel')).toBeNull();
+  await expect.poll(async () => key(await hashOf(page), 'sel'), { timeout: 5_000 }).toBeNull();
   await shot(page, info, 'url-merged-polity-gone');
 });
 
@@ -146,8 +144,7 @@ test('a redirect cycle drops a polity link with the notice (#69)', async ({ page
   await mapIdle(page);
   await politiesAt(page, 1500);
   await expect(page.getByTestId('polity-unresolved')).toHaveText(en['polity.unresolved'].replace('{id}', MERGED_POLITY));
-  await page.waitForTimeout(SETTLE_MS);
-  expect(key(await hashOf(page), 'sel')).toBeNull();
+  await expect.poll(async () => key(await hashOf(page), 'sel'), { timeout: 5_000 }).toBeNull();
   await shot(page, info, 'url-merged-polity-cycle');
 });
 
@@ -289,10 +286,15 @@ test('a URL made by moving around opens on the same view (round trip)', async ({
   await setDate(page, '1525');
   await page.getByTestId('projection-flat').click();
   await politiesAt(page, 1525);
-  await page.waitForTimeout(SETTLE_MS);
+  // Wait for the writer to put the date and the projection in the URL before it is copied. The camera
+  // moved first, so the write that carries t and p carries its c and z too.
+  await expect
+    .poll(async () => {
+      const hash = await hashOf(page);
+      return { t: key(hash, 't'), p: key(hash, 'p') };
+    }, { timeout: 5_000 })
+    .toEqual({ t: '1525', p: 'flat' });
   const url = page.url();
-  const hash = await hashOf(page);
-  expect(key(hash, 'p')).toBe('flat');
 
   const other = await context.newPage();
   await other.goto(url);
@@ -369,8 +371,7 @@ test('a hand edit that removes p keeps the projection and writes it back; a link
   expect(await projection(page)).toBe('mercator');
   await page.evaluate(() => (window.location.hash = '#t=1450&lang=en'));
   await expect(page.getByTestId('timeline-date')).toHaveText('1450');
-  await page.waitForTimeout(SETTLE_MS);
-  expect(key(await hashOf(page), 'p')).toBe('flat');
+  await expect.poll(async () => key(await hashOf(page), 'p'), { timeout: 5_000 }).toBe('flat');
   expect(await projection(page)).toBe('mercator');
   await expect(page.getByTestId('projection-flat')).toHaveAttribute('aria-pressed', 'true');
 
@@ -415,8 +416,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect.poll(() => projection(page)).toBe('mercator');
     await expect(page.getByTestId('projection-flat')).toHaveAttribute('aria-pressed', 'true');
     await mapIdle(page);
-    await page.waitForTimeout(SETTLE_MS);
-    expect(key(await hashOf(page), 'p')).toBe('flat');
+    await expect.poll(async () => key(await hashOf(page), 'p'), { timeout: 5_000 }).toBe('flat');
     const flat = await camera(page);
     expect(Math.abs(flat.lng - before.lng)).toBeLessThan(1e-6);
     expect(Math.abs(flat.lat - before.lat)).toBeLessThan(1e-6);
@@ -427,8 +427,7 @@ for (const lang of ['en', 'it'] as const) {
     await page.keyboard.press('Space');
     await expect.poll(() => projection(page)).toBe('globe');
     // Back to the value the page opened with: the link must say so too (review important 1).
-    await page.waitForTimeout(SETTLE_MS);
-    expect(key(await hashOf(page), 'p')).toBe('globe');
+    await expect.poll(async () => key(await hashOf(page), 'p'), { timeout: 5_000 }).toBe('globe');
 
     await tabTo(page, 'fullscreen');
     await expect(page.getByTestId('fullscreen')).toHaveText(c['map.fullscreen.enter']);
