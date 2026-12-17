@@ -121,6 +121,8 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 
 ## Debiti noti
 
+- 2026-12-17 sera: i worktree collegavano l'intera `node_modules` a quella di main, quindi `@diorama/schema`, `engine`, `time` e `app` puntavano al codice di main. Una PR che cambiava `packages/` veniva testata in parte contro il codice vecchio. Lo ha scoperto #164. Da ora ogni worktree usa `diorama-worktree-modules.py` (cartella dei progetti), che punta `@diorama/*` al worktree stesso. Le PR già mergiate con modifiche in `packages/` sono coperte dai verify fatti sul checkout di main (chiusura M3); la prossima chiusura di milestone rifà il verify completo su main.
+
 - 2026-12-17: #193 aveva lasciato 3 test pytest rossi su main (`test_publish_places.py`), perché la sua prova non faceva girare quel file. Li ha trovati l'agente di #197 nel pytest completo; il coordinatore li ha corretti in #221. Lezione: una PR che cambia un conteggio del report fa girare tutti i test che lo leggono.
 
 - Spazio dati quasi esaurito: 74.4 MB su un tetto di 80, con 577 KB sotto la soglia di avviso di 75. Va deciso prima della prossima release dati.
