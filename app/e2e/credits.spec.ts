@@ -14,6 +14,8 @@ const SOURCES_URL = '**/data/sources.json';
 const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9';
 /** In `sources.json` order, by source ID. */
 const DATASETS = ['Cliopatria, Seshat Global History Databank',
+  'GPlates plate model of Merdith et al. (2021), global coastlines and rotations',
+  'GPlates plate model of Müller et al. (2019), global coastlines and rotations',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
   'NCEI/WDS Global Significant Earthquake Database',
   'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items'];
@@ -75,7 +77,7 @@ for (const lang of ['en', 'it'] as const) {
       'font:inter']) {
       await expect(dialog.getByTestId(`credit-${id}`).getByRole('link')).toHaveCount(2);
     }
-    await expect(dialog.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+    await expect(dialog.getByRole('link', { name: 'CC BY 4.0' }).first()).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
     // External links are https; the one same-origin link is the third-party licences file (#38).
     const software = dialog.getByTestId('credits-software-link');
     await expect(software).toHaveAttribute('href', `/${inventory.software.file}`);

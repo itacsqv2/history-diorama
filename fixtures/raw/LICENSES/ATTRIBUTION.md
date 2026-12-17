@@ -1,4 +1,4 @@
-# Test fixtures cut from diorama-raw-2026-12-11
+# Test fixtures cut from diorama-raw-2026-12-17
 
 These test fixtures are subsets of the snapshot's files, changed as each Modified line says. Each keeps its source's licence.
 
@@ -12,6 +12,28 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 - Modified: Test fixture: rows with FromYear <= 1600 and ToYear >= 1400, all columns; geometry simplified to 0.01 degrees (topology preserved) and rounded to 4 decimals; zipped, one feature per line.
 - Files: cliopatria/cliopatria.geojson.zip
 - Citation: Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9
+
+## GPlates plate model of Merdith et al. (2021), global coastlines and rotations
+
+- Licence: CC BY 4.0 (CC-BY-4.0), https://creativecommons.org/licenses/by/4.0/
+- Version: v1.2.4
+- Retrieved: 2026-12-17
+- Source: https://doi.org/10.5281/zenodo.13635864
+- Attribution: Merdith, A. S., Williams, S. E., Collins, A. S., Tetley, M. G., Mulder, J. A., Blades, M. L., Young, A., Armistead, S. E., Cannon, J., Zahirovic, S., & Müller, R. D. (2021). Extending full-plate tectonic models into deep time: Linking the Neoproterozoic and the Phanerozoic. Earth-Science Reviews, 214, 103477. https://doi.org/10.1016/j.earscirev.2020.103477. Data: Zenodo https://doi.org/10.5281/zenodo.13635864, version 1.2.4, licensed under a Creative Commons Attribution 4.0 International License.
+- Modified: Test fixture: the coastline features of plates 101 and 701 only, and the rotation lines of those plates and the plates they are fixed to; a two-slice schedule (260 and 270 Ma) beside them.
+- Files: paleo/merdith2021/coastlines.gpmlz, paleo/merdith2021/rotations.rot, paleo/merdith2021/schedule.json
+- Citation: Merdith et al. (2021), Earth-Science Reviews 214, 103477, https://doi.org/10.1016/j.earscirev.2020.103477
+
+## GPlates plate model of Müller et al. (2019), global coastlines and rotations
+
+- Licence: CC BY 4.0 (CC-BY-4.0), https://creativecommons.org/licenses/by/4.0/
+- Version: v3.0
+- Retrieved: 2026-12-17
+- Source: https://doi.org/10.5281/zenodo.11601026
+- Attribution: Müller, R. D., Zahirovic, S., Williams, S. E., Cannon, J., Seton, M., Bower, D. J., Tetley, M. G., Heine, C., Le Breton, E., Liu, S., Russell, S. H. J., Yang, T., Leonard, J., & Gurnis, M. (2019). A global plate model including lithospheric deformation along major rifts and orogens since the Triassic. Tectonics, 38(6), 1884-1907. https://doi.org/10.1029/2018TC005462. Data: Zenodo https://doi.org/10.5281/zenodo.11601026, version 3.0, licensed under a Creative Commons Attribution 4.0 International License.
+- Modified: Test fixture: the coastline features of plates 101 and 701 only, and the rotation lines of those plates and the plates they are fixed to; a three-slice schedule (0, 5 and 10 Ma) beside them.
+- Files: paleo/muller2019/coastlines.gpmlz, paleo/muller2019/rotations.rot, paleo/muller2019/schedule.json, paleo/muller2019/LICENSE.txt
+- Citation: Müller et al. (2019), Tectonics 38(6), 1884-1907, https://doi.org/10.1029/2018TC005462
 
 ## Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries
 

@@ -1,4 +1,4 @@
-"""The four sources of the snapshot, and the lock that records them (design 3.4, 3.5).
+"""The six sources of the snapshot, and the lock that records them (design 3.4, 3.5).
 
 Cliopatria, Natural Earth, Wikidata and the NOAA NCEI earthquakes (issue #52) are fetched. Every lock entry is a `Source` record plus
 `files[]`, and the build validates it against the shared schema before using any file.
@@ -33,6 +33,11 @@ NATURAL_EARTH_BASE = f"https://raw.githubusercontent.com/nvkelso/natural-earth-v
 CLIOPATRIA_FILE = "cliopatria/cliopatria.geojson.zip"
 NOTICE_FILE = "LICENSES/ATTRIBUTION.md"
 NOAA_ID = "src:noaa-ncei-earthquakes"
+# The two plate models of the paleogeography slices (issue #200, design 3.4). Each is a Zenodo record; the snapshot
+# keeps the four members the slices need (`pipeline/fetch/paleo.py`).
+MULLER_ID = "src:gplates-muller2019"
+MERDITH_ID = "src:gplates-merdith2021"
+PALEO_IDS = (MULLER_ID, MERDITH_ID)
 
 
 def natural_earth_file(layer: str) -> str:
@@ -85,10 +90,40 @@ SOURCES = {
                         "Information. NOAA makes no warranty, expressed or implied, nor does the fact of distribution "
                         "constitute such a warranty."),
     },
+    MULLER_ID: {
+        "title": "GPlates plate model of Müller et al. (2019), global coastlines and rotations",
+        "url": "https://doi.org/10.5281/zenodo.11601026",
+        "license": "CC-BY-4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attribution": ("Müller, R. D., Zahirovic, S., Williams, S. E., Cannon, J., Seton, M., Bower, D. J., Tetley, "
+                        "M. G., Heine, C., Le Breton, E., Liu, S., Russell, S. H. J., Yang, T., Leonard, J., & Gurnis, "
+                        "M. (2019). A global plate model including lithospheric deformation along major rifts and "
+                        "orogens since the Triassic. Tectonics, 38(6), 1884-1907. https://doi.org/10.1029/2018TC005462. "
+                        "Data: Zenodo https://doi.org/10.5281/zenodo.11601026, version 3.0, licensed under a Creative "
+                        "Commons Attribution 4.0 International License."),
+        "citation": "Müller et al. (2019), Tectonics 38(6), 1884-1907, https://doi.org/10.1029/2018TC005462",
+        "version": "v3.0",
+    },
+    MERDITH_ID: {
+        "title": "GPlates plate model of Merdith et al. (2021), global coastlines and rotations",
+        "url": "https://doi.org/10.5281/zenodo.13635864",
+        "license": "CC-BY-4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attribution": ("Merdith, A. S., Williams, S. E., Collins, A. S., Tetley, M. G., Mulder, J. A., Blades, M. L., "
+                        "Young, A., Armistead, S. E., Cannon, J., Zahirovic, S., & Müller, R. D. (2021). Extending "
+                        "full-plate tectonic models into deep time: Linking the Neoproterozoic and the Phanerozoic. "
+                        "Earth-Science Reviews, 214, 103477. https://doi.org/10.1016/j.earscirev.2020.103477. Data: "
+                        "Zenodo https://doi.org/10.5281/zenodo.13635864, version 1.2.4, licensed under a Creative "
+                        "Commons Attribution 4.0 International License."),
+        "citation": "Merdith et al. (2021), Earth-Science Reviews 214, 103477, https://doi.org/10.1016/j.earscirev.2020.103477",
+        "version": "v1.2.4",
+    },
 }
 
 # The lock entries a `--carry-from` refresh keeps from an earlier snapshot (issue #52, decision 6).
 CARRIED_SOURCES = ("src:cliopatria", "src:naturalearth", "src:wikidata")
+# The four sources of every snapshot before the plate models (#200): a `--carry-from` lock may still hold only these.
+LEGACY_IDS = (*CARRIED_SOURCES, NOAA_ID)
 NOAA_CITATION = ("National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant "
                  "Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K "
                  "[access date]")
@@ -234,7 +269,7 @@ def _files_line(files: list[dict]) -> str:
     return f"{len(files)} files under {', '.join(folder + '/' for folder in folders)}"
 
 
-SNAPSHOT_INTRO = "This snapshot holds raw files from four sources, unchanged. Each keeps its own licence."
+SNAPSHOT_INTRO = "This snapshot holds raw files from six sources, unchanged. Each keeps its own licence."
 
 
 def with_citations(entries: list[dict]) -> list[dict]:

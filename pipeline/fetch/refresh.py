@@ -3,7 +3,7 @@
     npm run data:refresh                 # fetch, build the archive, write the lock, print the release command
     npm run data:refresh -- --resume     # continue a stopped refresh of the same --date
     npm run data:refresh -- --publish    # also create the release, upload, and check the uploaded bytes
-    npm run data:refresh -- --carry-from data/sources.lock.json   # keep that snapshot's files, fetch NOAA only
+    npm run data:refresh -- --carry-from data/sources.lock.json   # keep that snapshot's files, fetch what it lacks
 
 Steps: download Cliopatria and Natural Earth, fetch Wikidata for every Cliopatria QID, fetch the
 Wikidata events, places and people (`events`, issue #49), ask which records of the previous lock's
@@ -15,8 +15,9 @@ asset downloads back with the same sha256.
 
 With `--carry-from <lock>` (issue #52, decision 6) the refresh takes the Cliopatria, Natural Earth and
 Wikidata files from that lock's archive instead: the archive is downloaded (or reused from `--cache`)
-and checked by its sha256, each member is checked against the lock as it is extracted, and the three
-lock entries are kept as they are, with their own `retrieved` dates. Only NOAA is fetched: the redirect
+and checked by its sha256, each member is checked against the lock as it is extracted, and its lock
+entries (the three, or those and NOAA) are kept as they are, with their own `retrieved` dates. NOAA, when the
+lock lacks it, and the two plate models (#200) are fetched: the redirect
 source does not run, so no API request is made, and the carried redirect replies are kept as they are.
 The new snapshot must have another date than the carried one, so the two never share a release tag.
 
@@ -36,11 +37,11 @@ from urllib.parse import urlencode
 
 from pipeline import atomic, canonical
 
-from . import archive, events, noaa, redirect_source, regions, snapshot, wikidata
+from . import archive, events, noaa, paleo, redirect_source, regions, snapshot, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
 from .wikidata import cliopatria_qids
 from .sources import (
-    CARRIED_SOURCES, CLIOPATRIA_FILE, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
+    CARRIED_SOURCES, CLIOPATRIA_FILE, LEGACY_IDS, MERDITH_ID, MULLER_ID, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
     NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, REPO,
     ROOT, SOURCES, LockError, check_sources, locked_files, natural_earth_file, noaa_citation, notice_text,
     read_geojson, read_lock, snapshot_names, verify_files, write_json,
@@ -93,8 +94,9 @@ def release_notes(entries: list[dict], snap: dict, skipped: list[dict] | None = 
     carried_lines = [] if carried is None else [
         "## Carried sources",
         "",
-        f"Cliopatria, Natural Earth and Wikidata are carried unchanged from {carried['id']} (sha256 "
-        f"{carried['sha256']}), with their own retrieval dates. Only NOAA was fetched for this snapshot.",
+        f"Cliopatria, Natural Earth and Wikidata (and NOAA, when the carried lock holds it) are carried unchanged "
+        f"from {carried['id']} (sha256 {carried['sha256']}), with their own retrieval dates. The other sources "
+        f"were fetched for this snapshot.",
         "",
     ]
     return "\n".join([
@@ -179,9 +181,19 @@ def fetch_noaa(raw: Path, client: PoliteClient, retrieved: str, log=print, *, st
     return entry
 
 
+def fetch_paleo(raw: Path, work: Path, retrieved: str, log=print) -> list[dict]:
+    """The lock entries of the two plate models (issue #200), with each model's four members written under `raw`."""
+    return [source_entry(source_id, retrieved, paleo.fetch_model(raw, source_id, work, log))
+            for source_id in (MULLER_ID, MERDITH_ID)]
+
+
 def read_carried(path: Path) -> dict:
-    """The lock a `--carry-from` refresh keeps files from: exactly the Cliopatria, Natural Earth and Wikidata entries."""
-    return read_lock(path, CARRIED_SOURCES)
+    """The lock a `--carry-from` refresh keeps files from: exactly the Cliopatria, Natural Earth and Wikidata
+    entries, or those and NOAA (a lock from before the plate models, #200). A refresh fetches what the lock lacks."""
+    try:
+        return read_lock(path, CARRIED_SOURCES)
+    except LockError:
+        return read_lock(path, LEGACY_IDS)
 
 
 def carry(raw: Path, carried: dict, cache: Path, log=print, *, state: dict | None = None,
@@ -243,6 +255,7 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
         source_entry("src:naturalearth", retrieved, ne),
         wikidata_entry,
         fetch_noaa(raw, noaa_client or noaa.client(), retrieved, log, state=state, save=save, resume=resume),
+        *fetch_paleo(raw, raw.parent / "paleo-zips", retrieved, log),
     ]
 
 
@@ -262,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="continue a stopped refresh of the same --date, reusing every stored response")
     parser.add_argument("--carry-from", type=Path, metavar="LOCK",
                         help="keep the Cliopatria, Natural Earth and Wikidata files of this lock's archive "
-                             "(checked by its sha256) and fetch NOAA only")
+                             "(checked by its sha256) and fetch what that lock lacks (NOAA, the plate models)")
     args = parser.parse_args(argv)
     names = snapshot_names(args.date)
     work = args.cache / f"refresh-{args.date}"
@@ -291,8 +304,10 @@ def main(argv: list[str] | None = None) -> int:
             atomic.replace(part, state_path)
 
         if carried:
-            entries = [*carry(raw, carried, args.cache, state=state, save=save),
-                       fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]
+            kept = carry(raw, carried, args.cache, state=state, save=save)
+            fresh = [] if NOAA_ID in {e["id"] for e in kept} else [
+                fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]
+            entries = [*kept, *fresh, *fetch_paleo(raw, work / "paleo-zips", args.date)]
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
                                 snapshot_date=args.date, noaa_client=noaa_client, previous_lock=args.lock,

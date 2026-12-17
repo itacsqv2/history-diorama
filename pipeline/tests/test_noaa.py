@@ -25,7 +25,7 @@ from pipeline.publish import chunks, shards
 from pipeline.schema import normalize_text
 from pipeline.fetch.http import USER_AGENT, FetchError, RequestCap, sha256_file
 from pipeline.fetch.sources import (
-    FIXTURES, NOAA_CITATION, NOAA_ID, SOURCES, LockError, locked_files, noaa_citation, read_lock, snapshot_names,
+    FIXTURES, NOAA_CITATION, NOAA_ID, PALEO_IDS, SOURCES, LockError, locked_files, noaa_citation, read_lock, snapshot_names,
     write_json,
 )
 from pipeline.tests.loopback import Loopback
@@ -262,7 +262,7 @@ CARRIED_DATE = "2026-12-30"
 def carried(tmp_path):
     """A small carried snapshot: the fixtures' Cliopatria, Natural Earth and Wikidata files, archived and locked."""
     entries = [e for e in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]
-               if e["id"] != NOAA_ID]
+               if e["id"] != NOAA_ID and e["id"] not in PALEO_IDS]
     raw = tmp_path / "carried-raw"
     for e in entries:
         for f in e["files"]:
@@ -300,7 +300,7 @@ def carry_run(tmp_path, carried_lock, cache, new_lock, date="2026-12-31", *extra
                          "--cache", str(cache), *extra])
 
 
-def test_carry_from_keeps_three_entries_and_their_bytes_and_fetches_noaa_only(tmp_path, carried, noaa_server, capsys):
+def test_carry_from_keeps_three_entries_and_their_bytes_and_fetches_noaa_and_the_plate_models(tmp_path, carried, noaa_server, capsys):
     carried_lock, cache = carried
     new_lock = tmp_path / "sources.lock.json"
     assert carry_run(tmp_path, carried_lock, cache, new_lock) == 0
@@ -321,7 +321,7 @@ def test_carry_from_keeps_three_entries_and_their_bytes_and_fetches_noaa_only(tm
         for f in e["files"]:
             assert (out / f["path"]).read_bytes() == (tmp_path / "carried-raw" / f["path"]).read_bytes(), f["path"]
     notice = (out / "LICENSES" / "ATTRIBUTION.md").read_text(encoding="utf-8")
-    assert "from four sources" in notice and "NCEI/WDS Global Significant Earthquake Database" in notice
+    assert "from six sources" in notice and "NCEI/WDS Global Significant Earthquake Database" in notice
     assert all(r["path"] == PATH for r in noaa_server.requests) and len(noaa_server.requests) == 2
     notes = (cache / "refresh-2026-12-31" / "release-notes.md").read_text(encoding="utf-8")
     assert f"carried unchanged from diorama-raw-{CARRIED_DATE}" in notes
@@ -364,6 +364,21 @@ def test_carry_from_needs_exactly_the_three_carried_sources(tmp_path, carried):
     write_json(carried_lock, lock)
     with pytest.raises(LockError, match="expected"):
         refresh.read_carried(carried_lock)
+
+
+def test_carry_from_also_reads_a_lock_with_noaa_but_without_the_plate_models(tmp_path):
+    """#200: the lock of every snapshot before the plate models holds four sources, and a refresh carries all four."""
+    lock = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))
+    path = tmp_path / "legacy.lock.json"
+    lock["snapshot"] = {**snapshot_names("2026-12-11"), "sha256": "0" * 64, "bytes": 1}
+    lock["sources"] = [e for e in lock["sources"] if e["id"] not in PALEO_IDS]
+    write_json(path, lock)
+    assert [e["id"] for e in refresh.read_carried(path)["sources"]] == [
+        "src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:wikidata"]
+    lock["sources"] = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]
+    write_json(path, lock)
+    with pytest.raises(LockError, match="expected"):
+        refresh.read_carried(path)  # a lock with the plate models has nothing left to fetch for them
 
 
 def test_a_failed_noaa_fetch_keeps_the_old_lock(tmp_path, carried, monkeypatch, capsys):
