@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `01c264f`
+**Aggiornato:** 2026-12-17 sera · **main:** `1844157`
 
 ## Chi fa cosa
 
@@ -63,7 +63,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 9 | Agente Sonnet | Fatto: #23 chiavi stabili per le righe senza anno di fine (#216) |
 | 10 | Agente Sonnet | Piani di #200 e #196 approvati → ora implementa **#200** paleogeografia (percorso critico di M5) |
 | 12 | Agente Sonnet | #196 Tabella delle epoche cosmologiche (approvata) |
-| 11 | Agente Sonnet | #208 SEO e riga "nessun tracciamento" nei crediti (M6) |
+| 11 | Agente Sonnet | Fatto: #208 SEO e riga "nessun tracciamento" (#219) → ora #207 verify offline |
 | 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
 | 4 | Agente Sonnet | #40 Nomi italiani delle polity, poi #39 Contorni degli aggregati |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
