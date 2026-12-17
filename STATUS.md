@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `b05ac5c`
+**Aggiornato:** 2026-12-17 sera · **main:** `7ac0823`
 
 ## Chi fa cosa
 
@@ -18,7 +18,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 |---|---|
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
-| **M4 Enrichment** | **Prossima.** 14 issue. Si parte da #191. |
+| **M4 Enrichment** | **In corso.** #191 chiusa. Ora #190. |
 | M5 Deep time, M6 Public release | Vuote: da pianificare. |
 
 ## Chiusura di M3: cosa è stato provato
@@ -36,7 +36,7 @@ Verifica completa su fixture e sui dati veri (snapshot `data-2026-12-11`).
 
 **Criteri non pieni, con deroga dell'owner:**
 
-- **AC-14, prestazioni sui dati veri: FALLITO.** Lo scorrimento del tempo ha un p50 di 112 ms (1400–1600) e 128 ms (1800–2025), contro un budget di 100. La causa sono i confini, non gli eventi: alla chiusura di M1 lo stesso test dava 81 ms. Indagine in #191.
+- **AC-14, prestazioni sui dati veri: FALLITO.** Lo scorrimento del tempo ha un p50 di 112 ms (1400–1600) e 128 ms (1800–2025), contro un budget di 100. L'indagine #191 ha separato le cause: circa 21 ms sono deriva dell'ambiente di questo PC (lo stesso codice del 10 dicembre oggi misura 100 invece di 80, con versioni identiche di Playwright e Chromium) e circa 9 ms sono codice di M2 e M3. Il target di 100 ms non cambia.
 - **AC-21, link degli eventi unificati: PARZIALE.** 36 vecchi link NOAA su 112 puntano a eventi rimasti fuori dai dati per il tetto di spazio. Issue #190.
 
 ## Lavoro di oggi (2026-12-17)
@@ -56,8 +56,8 @@ Un job pesante alla volta. Prima le prestazioni, perché sbloccano la modalità 
 
 | # | Issue | Tipo | Stato |
 |---|---|---|---|
-| 1 | #191 Regressione dello scorrimento sui dati veri (81 → 106 ms) | supervised | Prossima: piano e confronto tra M1, M2 e main |
-| 2 | #190 Link NOAA verso eventi non pubblicati | supervised | In attesa |
+| 1 | #191 Regressione dello scorrimento sui dati veri (81 → 106 ms) | supervised | **Chiusa.** ~21 ms ambiente, ~9 ms codice. Baseline fixture rimisurata e regola dell'"anchor run" in TESTING.md (#192) |
+| 2 | #190 Link NOAA verso eventi non pubblicati | supervised | **In corso:** piano. Inclinazione dell'owner: togliere i redirect verso eventi non pubblicati |
 | 3 | #185, #181, #174, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | In attesa |
 | 4 | #158 Modalità confronto (due mappe) | supervised | Solo se #191 libera margine GPU |
 | 5 | #164, #119, #23, #130 Calendario giuliano, anno 0 NOAA, chiavi stabili, foto | supervised | Da pianificare |
@@ -75,6 +75,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | Modalità confronto (#158) | Spostata in M4: due mappe non stanno nei limiti GPU attuali. | 2026-12-17 |
 | #161 (etichetta del report italianTitles) | Spostata in M4: non blocca la chiusura. | 2026-12-17 |
 | Chiusura M3 con AC-14 fallito e AC-21 parziale | Deroga concessa. I due problemi sono le prime issue di M4 (#191, #190). | 2026-12-17 |
+| Ribaselinatura fixture (#192) | Approvata: lo stesso codice misura +20 ms oggi. Il target sui dati veri (100 ms) non cambia. Da ora ogni confronto parte da un "anchor run". | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
@@ -84,6 +85,6 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 ## Debiti noti
 
 - Spazio dati quasi esaurito: 74.4 MB su un tetto di 80, con 577 KB sotto la soglia di avviso di 75. Va deciso prima della prossima release dati.
-- Il budget di scorrimento su fixture è vicino al limite (109 contro 113.4 ms): è lo stesso effetto di #191.
+- Il limite fixture dello scorrimento ora è 141.4 ms: protegge dalle regressioni grosse, non dal target di 100. Il target lo controlla solo la verifica sui dati veri a fine milestone.
 - Il picco di memoria dello step probe-views sui dati veri non è misurato. Il processo Python principale arriva a 3.4 GB.
 - I titoli dei segnali (P1343, P1435) appaiono solo in inglese nell'interfaccia italiana.
