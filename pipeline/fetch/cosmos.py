@@ -2,6 +2,9 @@
 
     python -m pipeline.fetch.cosmos     # needs the network and Pillow; run by hand, never by verify
 
+The fetch is manual and needs Pillow (13.0.0 wrote the committed images), which is why `requirements.txt` does not list it:
+the build and verify never import it. `pip install pillow` before a refresh; the lock records the version used.
+
 The folder is committed (about 150 KB) and the build reads it offline. A run:
 
 1. reads the arXiv HTML copy of the paper (ar5iv) and checks that every quoted value is in its Table 2,
@@ -205,7 +208,7 @@ def build_lock(images: dict, pillow: str) -> dict:
             "citation": "Aghanim et al. (2020), A&A 641, A6, doi:10.1051/0004-6361/201833910, arXiv:1807.06209",
             "changes": ["cosmic_time_derived"],
             "retrieved": today,
-            "version": "A&A 641, A6 (2020), Table 2, TT,TE,EE+lowE+lensing",
+            "version": "A&A 641, A6 (2020), Table 2, TT,TE,EE+lowE+lensing; values read in the arXiv:1807.06209 HTML copy",
             "files": [file_entry("values.json", "The quoted values with their table and column."),
                       file_entry("evidence/planck-table-2.txt", "The five table cells as read in the arXiv HTML copy."),
                       file_entry("evidence/edp-copyright-and-licensing.txt", "The publisher's licensing page.")],
