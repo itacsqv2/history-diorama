@@ -180,6 +180,24 @@ No spread is wider than two frames, so every floor is 33.4 ms. The fixture scrub
 
 Update `fixtures/baseline.json` only in a PR that explains why the numbers moved. Measure it with five fixture runs on the reference machine. A budget never changes without the owner's approval.
 
+### Across 1500 since the baseline (#147)
+
+"Across 1500" stepped from 41 ms to about 62 ms with `d351643` (#56 PR 2, the event markers) and has stayed there. It did not drift. The cause is the code, not the machine. All runs are `desktop-gpu` on fixtures, each run the median of 3 page loads as `budget.spec.ts` reports it, one Playwright call per run, nothing else running, renderer "as baseline" (Radeon 780M) on every run, 2026-12-17.
+
+| Commit | What it is | Runs (p50, ms) | Median |
+|---|---|---|---|
+| `dc254d8` | parent of `d351643`, before the markers | 39, 41, 42, 41 (a fifth run produced no result and is not counted) | 41 |
+| `d351643` | #56 PR 2, halos, dots and titles | 64, 59, 57, 64, 62 | 62 |
+| `fef133c` | main after #182 | 61, 70, 64, 61, 63 | 63 |
+
+The runs of `dc254d8` and `d351643` ran on their own fixture builds (15 files before the markers, as then), those of `fef133c` on today's (313 files). The commits sit on the two sides of one step, and main equals the step, so the data does not explain it.
+
+**Cause.** `EventLayer.keepOnTop` (`app/src/map/events.ts`, added in `d351643`) runs on every `styledata` event. At the era swap the polity label layers change opacity, which fires `styledata`; `keepOnTop` then calls `moveLayer` to keep the event title layer just under the polity name that is shown. The move fires a second `styledata` and a second render. A scratch probe on `d351643` (never committed) counted per swap step 5 renders, 2 `styledata` and 2 `moveLayer` calls, against 4, 1 and 1 with `keepOnTop` disabled, and the swap-to-idle time fell from 50.5 ms to about 33.7 ms (probe totals 65.3 ms against 42.9 and 47.3 ms in two runs). The other additions of `d351643` (the halo, dot and label layers, the Inter italic faces) cost the remaining few ms. The fixture build served no events at that commit, so no marker was drawn: the cost is the layer move, not the markers.
+
+**Drag.** The drag p50 also reads higher than its 22 ms baseline, and it is noisy: main gave 57 (in a full run, which failed the limit of 55.4), 48, 48 and 40; `d351643` gave 30, 32, 33; `dc254d8` gave 27, 30, 50. This is recorded, not explained: main's fixtures carry events and the commits before it do not. It needs its own look if it fails again.
+
+**Follow-up.** The decision on a fix or a new baseline is in the issue is #186. This section changes no baseline and no budget.
+
 ### Reference machine
 
 | | |
