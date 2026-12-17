@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `1844157`
+**Aggiornato:** 2026-12-17 sera · **main:** `65e65e3`
 
 ## Chi fa cosa
 
@@ -19,7 +19,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
-| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). In corso: #197 (scala geologica), #204 (preistoria), piani di #200 e #196. |
+| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). In corso: #199 (barra della scala), #204 (preistoria), piani di #200 e #196. |
 | M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214). Parte dopo M5, tranne #206, #207 e #208 che sono indipendenti. |
 
 ## Chiusura di M3: cosa è stato provato
@@ -65,10 +65,10 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 12 | Agente Sonnet | #196 Tabella delle epoche cosmologiche (approvata) |
 | 11 | Agente Sonnet | Fatto: #208 SEO e riga "nessun tracciamento" (#219) → ora #207 verify offline |
 | 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
-| 4 | Agente Sonnet | #40 Nomi italiani delle polity, poi #39 Contorni degli aggregati |
+| 4 | Agente Sonnet | #39 Contorni degli aggregati: PR #222 approvata, verify completo in corso (tocca lo schema). #40 rinviata a M6 |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
 | 6 | Agente Sonnet | Fatto: #195 registro delle ere (#218) → ora #204 vista della preistoria |
-| 7 | Agente Sonnet | #197 Scala geologica da Macrostrat e ICS (M5) |
+| 7 | Agente Sonnet | Fatto: #197 scala geologica (#220) → ora #199 barra della scala e bande delle ere |
 | — | Coordinatore (Opus) | Review, merge, approvazioni, decisioni da owner, questa pagina |
 
 ## M4: ordine di lavoro
@@ -110,6 +110,8 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | #130 Foto | Nessun hotlinking: privacy e self-hosting restano come nel design. Prima si misura la copertura, poi un piccolo set ospitato da noi | 2026-12-17 |
 | #200 Paleogeografia | Tetto dati 92 MB (dati + app ≤ 95 MB). pyGPlates nella build (strumento GPL, non distribuito). 126 slice, semplificazione 0,35° (8,85 MB misurati). A schermo va detto che sono coste attuali spostate dal modello delle placche, non coste antiche | 2026-12-17 |
 | #196 Cosmologia | Planck 2018. Tempi derivati ammessi solo se marcati come tali, con formula e fonti. Immagini solo pubblico dominio, CC0 o CC BY 4.0. Niente immagine Planck CMB (licenza ambigua) | 2026-12-17 |
+| Colori della scala geologica | Quelli di Macrostrat, fonte con licenza CC BY. Il colore ICS solo per l'Adeano, che Macrostrat non ha | 2026-12-17 |
+| #40 Nomi italiani delle polity | Rinviata a M6, con la prossima release dei dati. La snapshot attuale non ha i collegamenti Wikidata delle polity, quindi non c'è niente da seguire | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
@@ -118,6 +120,8 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 - Facoltativo: correggere su Wikidata la descrizione inglese di wd:Q4549898 (oggi "event near America" per un terremoto in Giappone).
 
 ## Debiti noti
+
+- 2026-12-17: #193 aveva lasciato 3 test pytest rossi su main (`test_publish_places.py`), perché la sua prova non faceva girare quel file. Li ha trovati l'agente di #197 nel pytest completo; il coordinatore li ha corretti in #221. Lezione: una PR che cambia un conteggio del report fa girare tutti i test che lo leggono.
 
 - Spazio dati quasi esaurito: 74.4 MB su un tetto di 80, con 577 KB sotto la soglia di avviso di 75. Va deciso prima della prossima release dati.
 - Il limite fixture dello scorrimento ora è 141.4 ms: protegge dalle regressioni grosse, non dal target di 100. Il target lo controlla solo la verifica sui dati veri a fine milestone.

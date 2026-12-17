@@ -1,0 +1,158 @@
+{
+  "success": {
+    "v": 2,
+    "license": "CC-BY 4.0",
+    "data": [
+      {
+        "int_id": 1,
+        "name": "Cenozoic",
+        "abbrev": "Cz",
+        "t_age": 0,
+        "b_age": 66,
+        "int_type": "era",
+        "color": "#F2F91D",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      },
+      {
+        "int_id": 32,
+        "name": "Mesozoic",
+        "abbrev": "Mz",
+        "t_age": 66,
+        "b_age": 251.902,
+        "int_type": "era",
+        "color": "#67C5CA",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      },
+      {
+        "int_id": 74,
+        "name": "Paleozoic",
+        "abbrev": "Pz",
+        "t_age": 251.902,
+        "b_age": 538.8,
+        "int_type": "era",
+        "color": "#99C08D",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      },
+      {
+        "int_id": 257,
+        "name": "Neoproterozoic",
+        "abbrev": "Nptz",
+        "t_age": 538.8,
+        "b_age": 1000,
+        "int_type": "era",
+        "color": "#FF9BCD",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      },
+      {
+        "int_id": 258,
+        "name": "Mesoproterozoic",
+        "abbrev": "Mptz",
+        "t_age": 1000,
+        "b_age": 1600,
+        "int_type": "era",
+        "color": "#FF7EBF",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      },
+      {
+        "int_id": 259,
+        "name": "Paleoproterozoic",
+        "abbrev": "Pptz",
+        "t_age": 1600,
+        "b_age": 2500,
+        "int_type": "era",
+        "color": "#E665A6",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      },
+      {
+        "int_id": 260,
+        "name": "Neoarchean",
+        "abbrev": "Narc",
+        "t_age": 2500,
+        "b_age": 2800,
+        "int_type": "era",
+        "color": "#FF5CAD",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      },
+      {
+        "int_id": 261,
+        "name": "Mesoarchean",
+        "abbrev": "Marc",
+        "t_age": 2800,
+        "b_age": 3200,
+        "int_type": "era",
+        "color": "#E62E8A",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      },
+      {
+        "int_id": 262,
+        "name": "Paleoarchean",
+        "abbrev": "Parc",
+        "t_age": 3200,
+        "b_age": 3600,
+        "int_type": "era",
+        "color": "#CC297A",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      },
+      {
+        "int_id": 274,
+        "name": "Eoarchean",
+        "abbrev": "Earc",
+        "t_age": 3600,
+        "b_age": 4031,
+        "int_type": "era",
+        "color": "#B2246B",
+        "timescales": [
+          {
+            "timescale_id": 13,
+            "name": "international eras"
+          }
+        ]
+      }
+    ]
+  }
+}
