@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `65e65e3`
+**Aggiornato:** 2026-12-17 sera · **main:** `ad706fd`
 
 ## Chi fa cosa
 
@@ -53,7 +53,7 @@ Verifica completa su fixture e sui dati veri (snapshot `data-2026-12-11`).
 
 ## Corsie di lavoro in parallelo (dal 2026-12-17 sera)
 
-L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani girano in parallelo. I job pesanti (Playwright, build completa, pytest intero, misure GPU) passano uno alla volta da un lock condiviso, perché la macchina non ne regge di più. Le regole comuni sono in `DIORAMA-PARALLEL-BRIEF.md`, nella cartella dei progetti, fuori dal repository.
+L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani girano in parallelo. I job pesanti (Playwright, build completa, pytest intero, misure GPU) passano uno alla volta da un lock condiviso, perché la macchina non ne regge di più. Le regole comuni sono in `DIORAMA-PARALLEL-BRIEF.md`, nella cartella dei progetti, fuori dal repository. Dalle 22:20 il lock è una coda in ordine di arrivo (`diorama-lock.sh`), perché con il vecchio sistema #167 ha aspettato 80 minuti. Il collo di bottiglia ora è la coda: un solo job pesante alla volta.
 
 | Corsia | Chi | Lavoro |
 |---|---|---|
@@ -64,7 +64,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 10 | Agente Sonnet | Piani di #200 e #196 approvati → ora implementa **#200** paleogeografia (percorso critico di M5) |
 | 12 | Agente Sonnet | #196 Tabella delle epoche cosmologiche (approvata) |
 | 11 | Agente Sonnet | Fatto: #208 SEO e riga "nessun tracciamento" (#219) → ora #207 verify offline |
-| 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
+| 3 | Agente Sonnet | Fatto: #167 fonti visibili senza scorrere su telefono (#223) |
 | 4 | Agente Sonnet | #39 Contorni degli aggregati: PR #222 approvata, verify completo in corso (tocca lo schema). #40 rinviata a M6 |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
 | 6 | Agente Sonnet | Fatto: #195 registro delle ere (#218) → ora #204 vista della preistoria |
