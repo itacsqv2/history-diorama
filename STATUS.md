@@ -65,7 +65,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 12 | Agente Sonnet | #196 Tabella delle epoche cosmologiche (approvata) |
 | 11 | Agente Sonnet | Fatto: #208 SEO e riga "nessun tracciamento" (#219) → ora #207 verify offline |
 | 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
-| 4 | Agente Sonnet | #40 Nomi italiani delle polity, poi #39 Contorni degli aggregati |
+| 4 | Agente Sonnet | #39 Contorni degli aggregati: PR #222 approvata, verify completo in corso (tocca lo schema). #40 rinviata a M6 |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
 | 6 | Agente Sonnet | Fatto: #195 registro delle ere (#218) → ora #204 vista della preistoria |
 | 7 | Agente Sonnet | Fatto: #197 scala geologica (#220) → ora #199 barra della scala e bande delle ere |
@@ -111,6 +111,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | #200 Paleogeografia | Tetto dati 92 MB (dati + app ≤ 95 MB). pyGPlates nella build (strumento GPL, non distribuito). 126 slice, semplificazione 0,35° (8,85 MB misurati). A schermo va detto che sono coste attuali spostate dal modello delle placche, non coste antiche | 2026-12-17 |
 | #196 Cosmologia | Planck 2018. Tempi derivati ammessi solo se marcati come tali, con formula e fonti. Immagini solo pubblico dominio, CC0 o CC BY 4.0. Niente immagine Planck CMB (licenza ambigua) | 2026-12-17 |
 | Colori della scala geologica | Quelli di Macrostrat, fonte con licenza CC BY. Il colore ICS solo per l'Adeano, che Macrostrat non ha | 2026-12-17 |
+| #40 Nomi italiani delle polity | Rinviata a M6, con la prossima release dei dati. La snapshot attuale non ha i collegamenti Wikidata delle polity, quindi non c'è niente da seguire | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
