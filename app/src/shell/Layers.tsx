@@ -4,7 +4,8 @@ import { LAYER_IDS, type LayerId, type Layers } from '../state/layers';
 
 /**
  * The layer menu in the top bar (#62, PRD-GEO-06): a button that shows or hides a list of checkboxes,
- * one per map layer. It is a disclosure, not a modal: focus stays on the button when it opens, and Tab
+ * one per map layer, then "Verified only" (#156) with a line, tied by `aria-describedby`, saying what it
+ * keeps. It is a disclosure, not a modal: focus stays on the button when it opens, and Tab
  * goes on into the list. Escape closes it and returns focus to the button when focus was in it; a click
  * or tap outside closes it and leaves focus where the reader put it.
  */
@@ -14,6 +15,7 @@ export function LayersMenu({ layers, onToggle }: { layers: Layers; onToggle(id: 
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
+  const hintId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -58,10 +60,17 @@ export function LayersMenu({ layers, onToggle }: { layers: Layers; onToggle(id: 
         <legend>{t('layers.label')}</legend>
         {LAYER_IDS.map((id) => (
           <label key={id}>
-            <input type="checkbox" checked={layers[id]} data-testid={`layer-${id}`} onChange={(e) => onToggle(id, e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={layers[id]}
+              data-testid={`layer-${id}`}
+              aria-describedby={id === 'verified' ? hintId : undefined}
+              onChange={(e) => onToggle(id, e.target.checked)}
+            />
             {t(`layers.${id}`)}
           </label>
         ))}
+        <p id={hintId} className="layers-hint" data-testid="layer-verified-hint">{t('layers.verifiedHint')}</p>
       </fieldset>
     </div>
   );

@@ -183,16 +183,18 @@ const clampLat = (lat: number) => Math.max(-90, Math.min(90, lat));
  *   widens the bbox to every longitude and to ±90°, so events above 85.05°, which the engine indexes in
  *   plain longitude and latitude, are found.
  */
-export function cameraQuery(view: CameraView, t: number, span: number, lang: Lang, grid: RegionLookup | null = null): EventQuery {
+export function cameraQuery(view: CameraView, t: number, span: number, lang: Lang, grid: RegionLookup | null = null, verified = false): EventQuery {
   let [w, s, e, n] = view.bounds;
   s = clampLat(s);
   n = clampLat(n);
   const zoom = Math.max(0, view.zoom);
   const region = grid && zoom < REGION_AREA_BELOW_ZOOM ? regionAt(grid, view.center.lng, clampLat(view.center.lat)) : null;
-  if (view.projection !== 'globe') return { t, span, bbox: [w, s, e, n], zoom, cap: null, lang, region };
+  // "Verified only" (#156) is sent only when on, so the default query is the one sent before it existed.
+  const filter = verified ? { verified: true } : {};
+  if (view.projection !== 'globe') return { t, span, bbox: [w, s, e, n], zoom, cap: null, lang, region, ...filter };
   if (view.poles?.north) [w, e, n] = [-180, 180, 90];
   if (view.poles?.south) [w, e, s] = [-180, 180, -90];
-  return { t, span, bbox: [w, s, e, n], zoom, cap: { lon: view.center.lng, lat: clampLat(view.center.lat), radius: view.horizon ?? HORIZON_DEG }, lang, region };
+  return { t, span, bbox: [w, s, e, n], zoom, cap: { lon: view.center.lng, lat: clampLat(view.center.lat), radius: view.horizon ?? HORIZON_DEG }, lang, region, ...filter };
 }
 
 /** The part of the MapLibre map the event layer uses, so tests can pass a fake. */
@@ -311,6 +313,8 @@ export interface EventInputs {
   t: number;
   span: number;
   lang: Lang;
+  /** "Verified only" (#156). Absent is off. */
+  verified?: boolean;
 }
 
 export interface EventLayerOptions {
@@ -420,8 +424,8 @@ export class EventLayer {
   /** Sends a query for the camera and inputs as they are now, or none while events are off (-1). */
   send(): number {
     if (!this.enabled) return -1;
-    const { t, span, lang } = this.inputs();
-    const seq = this.client.query(cameraQuery(readCamera(this.map), t, span, lang, this.grid));
+    const { t, span, lang, verified = false } = this.inputs();
+    const seq = this.client.query(cameraQuery(readCamera(this.map), t, span, lang, this.grid, verified));
     // A failed worker never replies, so its queries would never leave the map.
     if (!this.client.workerFailed) this.sentAt.set(seq, performance.now());
     return seq;
@@ -566,11 +570,11 @@ export class EventLayer {
  * related events use it, but the map sends it no marker query. Only the lazy map chunk imports this, so the worker adds nothing to
  * the initial JS.
  */
-export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang, on = true): void {
-  const inputs = useRef<EventInputs>({ t, span, lang });
+export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang, on = true, verified = false): void {
+  const inputs = useRef<EventInputs>({ t, span, lang, verified });
   const enabled = useRef(on);
   useLayoutEffect(() => {
-    inputs.current = { t, span, lang };
+    inputs.current = { t, span, lang, verified };
     enabled.current = on;
   });
   const layer = useRef<EventLayer | null>(null);
@@ -662,6 +666,11 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
   useEffect(() => {
     layer.current?.send();
   }, [lang]);
+
+  // "Verified only" (#156): one query for the unchanged camera and date, as a language change sends (INV-1).
+  useEffect(() => {
+    layer.current?.send();
+  }, [verified]);
 
   useEffect(() => {
     layer.current?.setEnabled(on);

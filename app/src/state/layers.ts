@@ -3,22 +3,30 @@ import { hashValue } from './hash';
 import { changesOnly, urlWriter } from './writer';
 
 /**
- * The map layers the reader turns on and off (#62, design 3.8): the `layers` part of the view state,
- * kept in the hash as `l`.
+ * The map layers the reader turns on and off (#62, design 3.8), and the "verified only" filter (#156): the
+ * `layers` part of the view state, kept in the hash as `l`.
  *
  * - `l` lists only the layers that differ from the default: `-<id>` turns a layer off, `<id>` turns on a
- *   layer whose default is off. Every layer is on by default, so a default view writes no `l`, and a link
- *   made before a layer existed still opens with that layer at its default.
+ *   layer whose default is off. Every map layer is on by default and `verified` is off, so a default view
+ *   writes no `l`, and a link made before a layer existed still opens with that layer at its default.
  * - An ID this version does not know is ignored, so a link from a later version still opens.
  * - A malformed value (bad syntax, an empty entry, an ID named twice) is invalid as a whole: the page
  *   shows the default and removes `l`, as it removes a malformed `sel`.
  */
 
-export const LAYER_IDS = ['borders', 'events', 'places', 'reference'] as const;
+/** The toggles that show or hide MapLibre layers (`map/visibility.ts`). */
+export const MAP_LAYER_IDS = ['borders', 'events', 'places', 'reference'] as const;
+export type MapLayerId = (typeof MAP_LAYER_IDS)[number];
+
+/**
+ * Every entry of the menu and of `l`: the map layers, then `verified` (#156, design 3.3), which hides no
+ * MapLibre layer but keeps only `reviewed` and `cross-checked` events on the map and in both lists.
+ */
+export const LAYER_IDS = [...MAP_LAYER_IDS, 'verified'] as const;
 export type LayerId = (typeof LAYER_IDS)[number];
 export type Layers = Readonly<Record<LayerId, boolean>>;
 
-export const DEFAULT_LAYERS: Layers = { borders: true, events: true, places: true, reference: true };
+export const DEFAULT_LAYERS: Layers = { borders: true, events: true, places: true, reference: true, verified: false };
 
 /**
  * Whether the borders are on, for the panels (#62 review S1). With borders hidden the map loads no polity

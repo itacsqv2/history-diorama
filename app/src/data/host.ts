@@ -7,10 +7,16 @@
  * `HistoricalEvent`.
  *
  * Latest reply only:
- * - one slot holds the newest query, and a burst of queries schedules one drain on a macrotask, so only
- *   the newest of them runs;
- * - when a load settles, the newest query runs again and the reply keeps its `seq`. The page applies a
- *   reply whose `seq` is at least the last one it applied (`client.ts`).
+ * - one slot per pane (#158) holds that pane's newest query, and a burst of queries schedules one drain on
+ *   a macrotask, so only the newest of each pane runs;
+ * - when a load settles, each pane's newest query runs again and its reply keeps its `seq`. The page
+ *   applies a reply whose `seq` is at least the last one it applied for that pane (`client.ts`).
+ * - Only pane `a` moves the loader's focus window. Pane `b` is answered from the chunks loaded for it,
+ *   so it never aborts or evicts pane `a`'s loads. Both panes share the date and window, so pane `b`
+ *   normally asks for that same window; when it does not (a query sent between two date changes), its
+ *   reply is marked `partial`, not failed, until pane `a` catches up. One worker and one chunk cache serve
+ *   compare mode. A drain answers pane `a` first, then pane `b`.
+ * - `release` forgets a pane's query, so a closed map is answered no more.
  *
  * Lookups (#57) answer the event panel's related events: the title, picked as a marker's is, and the
  * date of each. They have their own `seq`, so they never touch the query slot. The chunks they read sit
@@ -29,7 +35,7 @@ import {
 } from '@diorama/engine';
 import { pickLabel, type EventChunkIndex, type HistoricalEvent } from '@diorama/schema';
 import type { Interval, Lang } from '@diorama/time';
-import type { EventQuery, FromWorker, LoadOut, LookupItem, LookupOut, LookupWindow, LookupWithin, MarkerOut, RowOut, ToWorker } from './protocol';
+import { PANES, paneOf, type EventQuery, type FromWorker, type LoadOut, type LookupItem, type LookupOut, type LookupWindow, type LookupWithin, type MarkerOut, type Pane, type Reply, type RowOut, type ToWorker } from './protocol';
 
 /** The most chunks the lookup cache keeps (#57, Q5). */
 export const LOOKUP_CHUNKS = 6;
@@ -49,8 +55,8 @@ export class EngineHost {
   private readonly schedule: (fn: () => void) => void;
   private index: IndexState = 'loading';
   private loader: ChunkLoader | null = null;
-  /** The newest query. It stays after its reply, so a settled load can answer it again. */
-  private latest: { seq: number; query: EventQuery } | null = null;
+  /** The newest query of each pane. It stays after its reply, so a settled load can answer it again. */
+  private readonly latest = new Map<Pane, { seq: number; query: EventQuery }>();
   private focus: Interval | null = null;
   private drainScheduled = false;
   private fetchJson: FetchJson | null = null;
@@ -72,8 +78,13 @@ export class EngineHost {
     if (message.type === 'init') this.init(message.dataRoot, message.limitBytes);
     else if (message.type === 'retry') this.retry();
     else if (message.type === 'lookup') void this.lookup(message.seq, message.items, message.lang, message.reload === true, message.window, message.within);
-    else {
-      this.latest = { seq: message.seq, query: message.query };
+    else if (message.type === 'release') {
+      const pane = paneOf(message.pane);
+      if (pane) this.latest.delete(pane);
+    } else {
+      const pane = paneOf(message.pane);
+      if (!pane) return; // not a pane: dropped
+      this.latest.set(pane, { seq: message.seq, query: message.query });
       this.scheduleDrain();
     }
   }
@@ -198,7 +209,7 @@ export class EngineHost {
   }
 
   private scheduleDrain(): void {
-    if (this.drainScheduled || this.latest === null) return;
+    if (this.drainScheduled || this.latest.size === 0) return;
     this.drainScheduled = true;
     this.schedule(() => {
       this.drainScheduled = false;
@@ -207,35 +218,48 @@ export class EngineHost {
   }
 
   private drain(): void {
-    const latest = this.latest;
-    if (!latest) return;
-    const { seq, query } = latest;
-    try {
-      this.options.post(this.answer(seq, query));
-    } catch (error) {
-      // A query the engine rejects (a non-finite zoom, a bad bbox) is answered once; the next query works.
-      this.latest = null;
-      this.options.post({ type: 'error', seq, message: error instanceof Error ? error.message : String(error) });
+    for (const pane of PANES) {
+      const latest = this.latest.get(pane);
+      if (!latest) continue;
+      const { seq, query } = latest;
+      const tag = pane === 'a' ? {} : { pane };
+      try {
+        this.options.post({ ...this.answer(seq, query, pane), ...tag });
+      } catch (error) {
+        // A query the engine rejects (a non-finite zoom, a bad bbox) is answered once; the next query works.
+        // Only its own pane's slot is cleared: the other pane is still answered.
+        this.latest.delete(pane);
+        this.options.post({ type: 'error', seq, message: error instanceof Error ? error.message : String(error), ...tag });
+      }
     }
   }
 
-  private answer(seq: number, query: EventQuery): FromWorker {
-    const { t, span, bbox, zoom, cap, lang, region } = query;
-    const q = { t, span, bbox, zoom, cap: cap ?? undefined, region: region ?? null };
+  private answer(seq: number, query: EventQuery, pane: Pane): Reply {
+    const { t, span, bbox, zoom, cap, lang, region, verified } = query;
+    const q = { t, span, bbox, zoom, cap: cap ?? undefined, region: region ?? null, verified: verified === true };
     // The engine's own checks reject a bad query before it can move the loader's focus window.
     const { focus, area } = NO_EVENTS.query(q);
     if (!this.loader) return { type: 'reply', seq, query, focus, markers: [], load: this.emptyLoad(), area, here: [], meanwhile: [] };
-    // `setFocus` aborts the loads the new focus window no longer wants, so it runs only when the window moves.
-    const view = this.focus && sameInterval(this.focus, focus) ? this.loader.view() : this.loader.setFocus(t, span);
-    this.focus = focus;
+    const same = this.focus !== null && sameInterval(this.focus, focus);
+    let view: ChunkView;
+    if (pane === 'a') {
+      // `setFocus` aborts the loads the new focus window no longer wants, so it runs only when the window moves.
+      view = same ? this.loader.view() : this.loader.setFocus(t, span);
+      this.focus = focus;
+    } else {
+      view = this.loader.view(); // pane `b` never moves the focus window (#158)
+    }
     const result = view.engine.query(q);
+    const load = loadOut(view, this.retries);
+    // Pane `b` asking for another window than the loaded one gets what is loaded, marked partial.
+    if (pane !== 'a' && !same) load.partial = true;
     return {
       type: 'reply',
       seq,
       query,
       focus,
       markers: markersOut(result, lang),
-      load: loadOut(view, this.retries),
+      load,
       area: result.area,
       here: result.here.map((r) => rowOut(r, lang)),
       meanwhile: result.meanwhile.map((r) => rowOut(r, lang)),

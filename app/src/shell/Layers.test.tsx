@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { catalogues, markup } from '../panels/testing';
-import { DEFAULT_LAYERS, LAYER_IDS } from '../state/layers';
+import { DEFAULT_LAYERS, MAP_LAYER_IDS } from '../state/layers';
 import { LayersMenu } from './Layers';
 
-/** #62: the menu lists the four layers with a checkbox each, in both languages, closed at first. */
+/** #62: the menu lists the four layers with a checkbox each, then "Verified only" (#156), in both languages, closed at first. */
 describe('layer menu', () => {
   const toggle = () => {};
 
@@ -16,9 +16,13 @@ describe('layer menu', () => {
       expect(html).toMatch(/<svg class="layers-icon"[^>]*aria-hidden="true"/);
       expect(html).toMatch(/<fieldset id="[^"]+" class="layers-menu" hidden=""/);
       expect(html).toContain(`<legend>${c['layers.label']}</legend>`);
-      for (const id of LAYER_IDS) {
+      for (const id of MAP_LAYER_IDS) {
         expect(html).toContain(`<input type="checkbox" data-testid="layer-${id}" checked=""/>${c[`layers.${id}`]}`);
       }
+      // "Verified only" is off, and its checkbox is described by the line saying what it keeps.
+      const hint = html.match(/<p id="([^"]+)" class="layers-hint" data-testid="layer-verified-hint">([^<]+)<\/p>/);
+      expect(hint?.[2]).toBe(c['layers.verifiedHint']);
+      expect(html).toContain(`<input type="checkbox" data-testid="layer-verified" aria-describedby="${hint?.[1]}"/>${c['layers.verified']}`);
     });
   }
 
@@ -26,5 +30,10 @@ describe('layer menu', () => {
     const html = markup('en', <LayersMenu layers={{ ...DEFAULT_LAYERS, events: false }} onToggle={toggle} />);
     expect(html).toContain('<input type="checkbox" data-testid="layer-events"/>Events');
     expect(html).toContain('<input type="checkbox" data-testid="layer-borders" checked=""/>Borders');
+  });
+
+  it('shows "Verified only" checked when it is on (#156)', () => {
+    const html = markup('en', <LayersMenu layers={{ ...DEFAULT_LAYERS, verified: true }} onToggle={toggle} />);
+    expect(html).toMatch(/<input type="checkbox" data-testid="layer-verified" aria-describedby="[^"]+" checked=""\/>Verified only/);
   });
 });

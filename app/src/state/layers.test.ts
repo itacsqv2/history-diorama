@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { hashValue, hashWith } from './hash';
-import { DEFAULT_LAYERS, encodeLayers, LAYER_IDS, layersEdit, parseLayers, referenceCredited, type Layers } from './layers';
+import { DEFAULT_LAYERS, encodeLayers, LAYER_IDS, layersEdit, MAP_LAYER_IDS, parseLayers, referenceCredited, type Layers } from './layers';
 
 /** #62: the `l` key round trip (AC-12, layers part). Only layers that differ from the default are stored. */
 const off = (...ids: (typeof LAYER_IDS)[number][]): Layers => ({ ...DEFAULT_LAYERS, ...Object.fromEntries(ids.map((id) => [id, false])) });
 
 describe('layers in the hash (#62, design 3.8)', () => {
-  it('has the four layers, all on by default, and a default view writes no `l`', () => {
-    expect(LAYER_IDS).toEqual(['borders', 'events', 'places', 'reference']);
-    expect(Object.values(DEFAULT_LAYERS).every(Boolean)).toBe(true);
+  it('has the four map layers on and "verified only" off by default, and a default view writes no `l`', () => {
+    expect(LAYER_IDS).toEqual(['borders', 'events', 'places', 'reference', 'verified']);
+    expect(MAP_LAYER_IDS.every((id) => DEFAULT_LAYERS[id])).toBe(true);
+    expect(DEFAULT_LAYERS.verified).toBe(false);
     expect(encodeLayers(DEFAULT_LAYERS)).toBeNull();
     expect(hashWith('#t=1500&s=200', { l: encodeLayers(DEFAULT_LAYERS) })).toBe('#t=1500&s=200');
   });
@@ -50,6 +51,24 @@ describe('layers in the hash (#62, design 3.8)', () => {
     expect(layersEdit('#t=1500&l=-events', '#t=1500&l=-borders')).toEqual({ layers: off('borders'), remove: false });
     expect(layersEdit('#t=1500&l=-events', '#t=1500')).toEqual({ layers: DEFAULT_LAYERS, remove: false });
     expect(layersEdit('#t=1500', '#t=1500&l=nope!')).toEqual({ layers: DEFAULT_LAYERS, remove: true });
+  });
+
+  it('keeps "verified only" as `verified` in `l`, so old links open unfiltered and a hand edit turns it on or off (#156)', () => {
+    const verified: Layers = { ...DEFAULT_LAYERS, verified: true };
+    expect(encodeLayers(verified)).toBe('verified');
+    expect(encodeLayers({ ...verified, borders: false })).toBe('-borders,verified');
+    expect(parseLayers('verified')).toEqual(verified);
+    expect(parseLayers('verified,-events')).toEqual({ ...verified, events: false });
+    // `-verified` names the default: valid, and the filter stays off.
+    expect(parseLayers('-verified')).toEqual(DEFAULT_LAYERS);
+    // A link made before #156, with or without `l`, opens unfiltered.
+    expect(layersEdit('', '#t=1500&l=-borders')).toEqual({ layers: off('borders'), remove: false });
+    expect(layersEdit('', '#t=1500')).toEqual({ layers: DEFAULT_LAYERS, remove: false });
+    // An unknown ID next to it is ignored; the same ID twice is invalid as a whole.
+    expect(parseLayers('verified,-terrain')).toEqual(verified);
+    expect(layersEdit('', '#l=verified,-verified')).toEqual({ layers: DEFAULT_LAYERS, remove: true });
+    expect(layersEdit('#t=1500', '#t=1500&l=verified')).toEqual({ layers: verified, remove: false });
+    expect(layersEdit('#t=1500&l=verified', '#t=1500')).toEqual({ layers: DEFAULT_LAYERS, remove: false });
   });
 
   it('credits the reference from the request on and until the map has drawn without it (review L1)', () => {

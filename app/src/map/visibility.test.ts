@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LAYERS, LAYER_IDS, type LayerId, type Layers } from '../state/layers';
+import { DEFAULT_LAYERS, MAP_LAYER_IDS, type Layers, type MapLayerId } from '../state/layers';
 import { eventLayers } from './events';
 import { failedLayer } from './failures';
 import { ringLayer } from './items';
@@ -30,7 +30,7 @@ function styleIds(): string[] {
 }
 
 /** The layers each toggle owns. Written out, so a renamed layer fails here instead of staying on screen. */
-const EXPECTED: Record<LayerId, (id: string) => boolean> = {
+const EXPECTED: Record<MapLayerId, (id: string) => boolean> = {
   borders: (id) => /^polity-(fill|line|agg|label)@\d+(~\d+)?$/.test(id) || id === 'land-unrecorded' || id === 'not-loaded',
   events: (id) => ['event-halo', 'event-dot', 'event-label'].includes(id),
   places: (id) => ['place-square', 'place-label'].includes(id),
@@ -62,13 +62,13 @@ describe('layer toggles on the map (#62)', () => {
 
   it('sorts every layer of the style into its toggle, and leaves the basemap and the ring to none', () => {
     for (const id of ids) {
-      const owner = LAYER_IDS.filter((g) => EXPECTED[g](id));
+      const owner = MAP_LAYER_IDS.filter((g) => EXPECTED[g](id));
       expect(owner.length, id).toBeLessThanOrEqual(1);
       expect(layerGroup(id), id).toBe(owner[0] ?? null);
     }
     for (const id of ['sea', 'land-edge', 'lakes', 'rivers', 'reference-slot', 'selected-item']) expect(layerGroup(id), id).toBeNull();
     // Every toggle owns at least one layer of the real style.
-    for (const g of LAYER_IDS) expect(ids.some((id) => layerGroup(id) === g), g).toBe(true);
+    for (const g of MAP_LAYER_IDS) expect(ids.some((id) => layerGroup(id) === g), g).toBe(true);
   });
 
   it('hides fills, outlines, aggregates, names, the stipple and the hatch of every archive together', () => {
@@ -78,7 +78,7 @@ describe('layer toggles on the map (#62)', () => {
     expect(f.hidden()).toEqual(expect.arrayContaining(['land-unrecorded', 'polity-fill@1500', 'polity-line@1000', 'polity-agg@1500', 'polity-label@1000', 'polity-fill@1500~1', 'not-loaded']));
   });
 
-  for (const g of LAYER_IDS) {
+  for (const g of MAP_LAYER_IDS) {
     it(`turning ${g} off hides its layers only, and turning it on shows them again`, () => {
       const f = fakeMap(ids);
       const layers: Layers = { ...DEFAULT_LAYERS, [g]: false };

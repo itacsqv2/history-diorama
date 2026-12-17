@@ -546,8 +546,8 @@ def test_the_b6_byte_scan_runs_on_the_temporary_output_and_a_failure_keeps_the_p
     """A barred value that reaches a published chunk fails the build before the swap."""
     run = stage.run
 
-    def barring_the_italian_wars(raw, out):
-        report, barred = run(raw, out)  # the stage's own scan passed
+    def barring_the_italian_wars(raw, out, review_path=None):
+        report, barred = run(raw, out, review_path)  # the stage's own scan passed
         return report, barred | {"Q273348"}
 
     monkeypatch.setattr(stage, "run", barring_the_italian_wars)
@@ -563,8 +563,8 @@ def test_the_b6_allowlist_runs_on_the_temporary_output_and_a_failure_keeps_the_p
     """An event naming a person outside the stage's people fails the build before the swap."""
     run = stage.run
 
-    def without_people(raw, out):
-        result = run(raw, out)
+    def without_people(raw, out, review_path=None):
+        result = run(raw, out, review_path)
         canonical.write(out / "people.json", {"schemaVersion": 1, "kind": "HistoricalPerson", "records": []})
         return result
 
@@ -880,8 +880,8 @@ def test_the_b6_allowlist_covers_detail_shards_and_a_failure_keeps_the_previous_
     relationship to an unpublished record, in `details/` fails the build and keeps the previous output."""
     run = stage.run
 
-    def without_people(raw, out):
-        result = run(raw, out)
+    def without_people(raw, out, review_path=None):
+        result = run(raw, out, review_path)
         canonical.write(out / "people.json", {"schemaVersion": 1, "kind": "HistoricalPerson", "records": []})
         return result
 

@@ -17,7 +17,10 @@ redirect map `redirects.json` comes from the snapshot's stored redirect replies 
 that are records of this build (`redirect_targets`), and from the NOAA rows merged into staged events (#118). The macro-region grid
 `regions.json` (#148, `pipeline.publish.regions`) comes from the same admin-0 countries as the event regions.
 The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
-from the published details.
+from the published details. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
+snapshot and `fixtures/review/reviewed.json` for any other folder (`--review` for another), goes into the
+event stage, which marks each reviewed event `reviewed`; the file itself is never published. A missing
+file fails the build.
 
 The probe step (#153, `pipeline.publish.probes`) then runs the engine in Node (`scripts/probe-views.ts`) on
 a fixed list of probe views over the temporary folder, and puts what each view displays in the `probes`
@@ -41,7 +44,7 @@ import sys
 import time
 from pathlib import Path
 
-from pipeline import atomic, canonical, glyphs, offline, publish
+from pipeline import atomic, canonical, glyphs, offline, publish, review
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -127,13 +130,15 @@ def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int |
                  places: int | None = None) -> None:
     """The checks on the temporary output before it replaces the previous one (#53): the B6 byte scan
     first, then the event files, the B6 allowlist against the stage's people, the detail files, the places
-    archive (holding `places` places), the search index (#150), the label glyphs (#63), and the size caps."""
+    archive (holding `places` places), the search index (#150), no envelope of a kind never published such as
+    the review file (#152), the label glyphs (#63), and the size caps."""
     guard.scan_barred(tmp, barred)
     guard.check_events(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
     guard.check_details(tmp)
     guard.check_places(tmp, places)
     guard.check_search(tmp)
+    guard.check_unpublished(tmp)
     glyphs.check_build(tmp)
     budget.check(tmp, events_cap)
 
@@ -163,9 +168,15 @@ def write_publish_report(path: Path, rep: dict) -> None:
     canonical.write(path, {k: v for k, v in rep.items() if k not in UNSTABLE_REPORT_KEYS})
 
 
-def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> list[Path]:
-    """Builds from `raw` into `out`, and the event stage into `stage_out` (default `event_stage.STAGE`).
-    Returns the written files, relative to `out`."""
+def review_file(raw: Path) -> Path:
+    """The default review file (#152): `data/review/reviewed.json` for an extracted snapshot (it has an event
+    manifest), else the fixtures' own, so a copy of the fixtures never reads the real reviews."""
+    return review.PATH if event_stage.is_snapshot(raw) else review.FIXTURES_PATH
+
+
+def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, review_path: Path | None = None) -> list[Path]:
+    """Builds from `raw` into `out`, and the event stage into `stage_out` (default `event_stage.STAGE`),
+    with the review file at `review_path` (default `review_file(raw)`). Returns the written files, relative to `out`."""
     verify_files(raw, lock["sources"])
     tmp = out.with_name(f".{out.name}.build")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -180,7 +191,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         rows, italian = era.read_rows(find_file(raw, CLIOPATRIA_FILE)), era.italian_labels(raw, lock)
         report = era.publish(raw, lock, tmp, rows, italian)
         stage_dir = stage_out or event_stage.STAGE
-        events_report, barred = event_stage.run(raw, stage_dir)
+        events_report, barred = event_stage.run(raw, stage_dir, review_path or review_file(raw))
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
         canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
         redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir),
@@ -193,6 +204,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None) -> li
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
         print("\n".join(era.report_lines(report)))
         print("\n".join(event_stage.report.summary_lines(events_report)))
+        print(review.report_line(events_report["review"]))
         print("\n".join(publish.report.summary_lines(publish_report)))
         print(redirects.report_line(redirect_counts))
         print(region_grid.report_line(grid_counts))
@@ -238,6 +250,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache", type=Path, default=snapshot.CACHE)
     parser.add_argument("--raw", type=Path, default=snapshot.RAW)
     parser.add_argument("--stage", type=Path, default=None, help="event stage folder (default: data/stage/wikidata)")
+    parser.add_argument("--review", type=Path, default=None,
+                        help="review file (default: fixtures/review/reviewed.json or data/review/reviewed.json)")
     args = parser.parse_args(argv)
     label = "data:fixtures" if args.fixtures else "data"
     try:
@@ -250,10 +264,11 @@ def main(argv: list[str] | None = None) -> int:
             archive = snapshot.fetch(lock, args.cache)
             raw = snapshot.extract(lock, archive, args.raw)
             offline.install()
-        written = build(lock, raw, args.out, args.stage)
+        written = build(lock, raw, args.out, args.stage, args.review)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError, search.SearchError, probes.ProbeError) as e:
+            PlacesError, redirects.RedirectError, NoaaError, search.SearchError, review.ReviewError,
+            probes.ProbeError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")
