@@ -630,7 +630,7 @@ Because sparse Wikidata coverage of non-Western items lowers their raw signals, 
     - Warn: an empty "meanwhile" in a region-mode view while other regions have candidates, a list over 10 rows, or more than 14 markers.
     - Information only: the AC-27 marker caps below zoom 3, and the share of shown events with an Italian title.
   - **Output.** The result is the `probes` section of `data/stage/publish-report.json`, which is never published. It holds counts, region slugs, domains and scores, never a record ID. Both Node and Python replace any `prefix:value` token and any bare QID in an error line. They keep `file:` URLs and source file positions such as `engine.ts:12:5`; an `http(s)` URL can only come from the data, so it is redacted too. Python takes the cause from the last `probe-views:` line of Node's stderr, else from the first line that starts with an error name. A failing build writes the report first, then fails and keeps the previous output.
-  - **Size.** On the fixtures the step reads 3,052 events and takes about 1 s (pending: to be re-measured on this branch's fixture build).
+  - **Size.** On the fixtures the step reads 3,052 events and takes about 0.7 s, with a peak working set of 89 MiB for the Node process. It gives 0 failures and 4 marker warnings (three strong regions skipped: west-asia-north-africa 2, latin-america-caribbean 1, southeast-asia 1), and 29 of the 82 world views meet the 40% and 30% marker caps. The full build's figures are recorded at the M3 close (#159).
 
 ### 3.8 App structure
 
