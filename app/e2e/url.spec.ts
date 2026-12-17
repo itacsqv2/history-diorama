@@ -20,6 +20,18 @@ const SETTLE_MS = 400;
 type MapHandle = { getProjection(): { type: string } | undefined };
 
 const hashOf = (page: Page) => page.evaluate(() => window.location.hash);
+
+/**
+ * Whether the link's `c` and `z` match the camera, within the rounding of the hash (5 decimals, 3 for the zoom).
+ * The hash writer runs on a 150 ms timer, so a test that expects a new value polls this (#181); a test that
+ * checks that nothing changed still waits `SETTLE_MS` first.
+ */
+async function linkAtCamera(page: Page): Promise<boolean> {
+  const hash = await hashOf(page);
+  const cam = await camera(page);
+  const [lng, lat] = (key(hash, 'c') ?? '').split(',').map(Number);
+  return Math.abs(lng - cam.lng) <= 5e-6 && Math.abs(lat - cam.lat) <= 5e-6 && Math.abs(Number(key(hash, 'z')) - cam.zoom) <= 5e-4;
+}
 const key = (hash: string, k: string) => new URLSearchParams(hash.slice(1)).get(k);
 const projection = (page: Page) => page.evaluate(() => (window.__map as unknown as MapHandle).getProjection()?.type ?? 'globe');
 
@@ -204,12 +216,8 @@ test('panning and zooming the map never change the date, window or resolution (A
   expect(await page.getByTestId('timeline-axis').getAttribute('aria-valuenow')).toBe(before.now);
   const hash = await hashOf(page);
   expect([key(hash, 't'), key(hash, 's')]).toEqual(['1500', '200']);
-  // The camera went to the hash.
-  const cam = await camera(page);
-  const [lng, lat] = key(hash, 'c')!.split(',').map(Number);
-  expect(Math.abs(lng - cam.lng)).toBeLessThanOrEqual(5e-6);
-  expect(Math.abs(lat - cam.lat)).toBeLessThanOrEqual(5e-6);
-  expect(Math.abs(Number(key(hash, 'z')) - cam.zoom)).toBeLessThanOrEqual(5e-4);
+  // The camera went to the hash: poll, because the writer's 150 ms timer may not have run yet (#181).
+  await expect.poll(() => linkAtCamera(page), { timeout: 5_000, message: 'the link c and z follow the camera' }).toBe(true);
   await shot(page, info, 'url-pan-zoom');
 });
 
@@ -217,7 +225,8 @@ test('changing the date or window never moves the map or its URL keys (AC-2, INV
   await page.goto('/#lang=en');
   await mapIdle(page);
   await jump(page, ITALY.center, ITALY.zoom);
-  await page.waitForTimeout(SETTLE_MS);
+  // The link takes the jump on the writer's 150 ms timer: wait for it, or `hashBefore` may be the old link (#181).
+  await expect.poll(() => linkAtCamera(page), { timeout: 5_000, message: 'the link c and z follow the jump' }).toBe(true);
   const before = await camera(page);
   const hashBefore = await hashOf(page);
   await setDate(page, '1450');
@@ -333,8 +342,7 @@ test('a link with another selection pasted into the open page selects it (review
   // An edit of the date alone leaves the camera exactly where it was (review minor 3, AC-2). The camera
   // first goes where the hash rounds it (to 5 and 3 decimals), so a jump to the hash would move it.
   await jump(page, [10.250004, 45.249996], 5.60004);
-  await page.waitForTimeout(SETTLE_MS);
-  expect([key(await hashOf(page), 'c'), key(await hashOf(page), 'z')]).toEqual(['10.25,45.25', '5.6']);
+  await expect.poll(async () => [key(await hashOf(page), 'c'), key(await hashOf(page), 'z')], { timeout: 5_000 }).toEqual(['10.25,45.25', '5.6']);
   const before = await camera(page);
   await page.evaluate(() => (window.location.hash = window.location.hash.replace('t=1500', 't=1501')));
   await expect(page.getByTestId('timeline-date')).toHaveText('1501');
