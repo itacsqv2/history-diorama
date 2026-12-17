@@ -19,7 +19,8 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
-| M5 Deep time, M6 Public release | Vuote: da pianificare. |
+| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). In corso, in parallelo con M4: #195 (registro delle ere) e #197 (scala geologica). |
+| M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214). Parte dopo M5, tranne #206, #207 e #208 che sono indipendenti. |
 
 ## Chiusura di M3: cosa è stato provato
 
@@ -60,7 +61,9 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 2 | Agente Sonnet | Piani di #164, #119, #23, #130 (supervised: solo piano, poi approvazione) |
 | 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
 | 4 | Agente Sonnet | #40 Nomi italiani delle polity, poi #39 Contorni degli aggregati |
-| 5 | Agente Sonnet | Bozza delle issue di M5 e M6 (solo proposta, nessuna issue creata) |
+| 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
+| 6 | Agente Sonnet | #195 Registro delle ere (M5) |
+| 7 | Agente Sonnet | #197 Scala geologica da Macrostrat e ICS (M5) |
 | — | Coordinatore (Opus) | Review, merge, approvazioni, decisioni da owner, questa pagina |
 
 ## M4: ordine di lavoro
@@ -91,6 +94,11 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | #161 (etichetta del report italianTitles) | Spostata in M4: non blocca la chiusura. | 2026-12-17 |
 | Chiusura M3 con AC-14 fallito e AC-21 parziale | Deroga concessa. I due problemi sono le prime issue di M4 (#191, #190). | 2026-12-17 |
 | Ribaselinatura fixture (#192) | Approvata: lo stesso codice misura +20 ms oggi. Il target sui dati veri (100 ms) non cambia. Da ora ogni confronto parte da un "anchor run". | 2026-12-17 |
+| Spazio dati per il deep time (M5) | File separati, caricati solo quando servono. Tetto totale da 80 ad al massimo 95 MB, sotto i 100 MB di Vercel Hobby | 2026-12-17 |
+| Oltre 1 miliardo di anni | Globo schematico con cratoni e testo di incertezza. Nessun modello con licenza non verificata | 2026-12-17 |
+| Passaggio dei modelli a 250 Ma | Un modello per intervallo, con il cambio dichiarato a schermo | 2026-12-17 |
+| Hosting | Vercel Hobby non commerciale va bene: è una demo | 2026-12-17 |
+| Fuori scope per M6 | Pagine SEO per era, analytics, dominio custom. Una riga "nessun tracciamento, nessun cookie" nei crediti | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
@@ -104,3 +112,9 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 - Il limite fixture dello scorrimento ora è 141.4 ms: protegge dalle regressioni grosse, non dal target di 100. Il target lo controlla solo la verifica sui dati veri a fine milestone.
 - Il picco di memoria dello step probe-views sui dati veri non è misurato. Il processo Python principale arriva a 3.4 GB.
 - I titoli dei segnali (P1343, P1435) appaiono solo in inglese nell'interfaccia italiana.
+
+## Percorso critico fino al rilascio
+
+1. M5: #195 registro delle ere → #200 pipeline della paleogeografia (dentro c'è la decisione sul tetto) → #201 renderer → #202 e #203 fossili PBDB → #205 chiusura M5.
+2. M6: #210 dimensione dei dati e release → #212 budget sui dati veri e #213 header sul preview → #214 test su telefono vero e deploy pubblico (solo con l'approvazione dell'owner).
+3. In parallelo: cosmologia (#196, #198), scala geologica (#197, #199), preistoria (#204), accessibilità (#206, #209), build riproducibile (#207), SEO (#208), licenze (#211).
