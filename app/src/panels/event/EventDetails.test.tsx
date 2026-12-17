@@ -94,7 +94,7 @@ describe('the event panel', () => {
     const place = { id: 'wd:Q244952', names: SMG.title };
     const html = render('en', selected(place, 'place'));
     expect(html).toContain(`>${catalogues.en['place.heading']}</h2>`);
-    expect(html).toContain('<h3 class="event-title" tabindex="-1" data-testid="event-title"><span dir="auto" data-testid="event-title-text">Santa Maria delle Grazie</span></h3>');
+    expect(html).toContain('<h3 class="event-title event-head" tabindex="-1" data-testid="event-title"><span dir="auto" data-testid="event-title-text">Santa Maria delle Grazie</span></h3>');
     expect(html).not.toContain('event-when');
     // The place chunk has not loaded in a first render: the panel waits for it in its own Suspense.
     expect(html).toContain(`data-testid="place-loading">${catalogues.en['event.loading']}<`);
@@ -105,7 +105,7 @@ describe('the event panel', () => {
     const person = { id: 'test:person-a', names: { en: 'Synthetic Person', it: 'Persona Sintetica' } };
     const en = render('en', selected(person, 'person'));
     expect(en).toContain(`>${catalogues.en['person.heading']}</h2>`);
-    expect(en).toContain('<h3 class="event-title" tabindex="-1" data-testid="event-title"><span dir="auto" data-testid="event-title-text">Synthetic Person</span></h3>');
+    expect(en).toContain('<h3 class="event-title event-head" tabindex="-1" data-testid="event-title"><span dir="auto" data-testid="event-title-text">Synthetic Person</span></h3>');
     expect(en).toContain(`data-testid="person-loading">${catalogues.en['event.loading']}<`);
     expect(en).not.toContain('event-when');
     expect(en).not.toContain('place-loading');
@@ -117,7 +117,7 @@ describe('the event panel', () => {
   it('offers Back on an event a place history row opened, before the title; never on a place (#58)', () => {
     const back = { place: 'wd:Q244952', row: 'wd:Q128910' };
     const html = render('it', { ...selected(SMG), back });
-    expect(html).toMatch(new RegExp(`</h2><button type="button" class="polity-clear" data-testid="event-back">${catalogues.it['event.back']}</button><h3`));
+    expect(html).toMatch(new RegExp(`</h2><button type="button" class="polity-clear event-head" data-testid="event-back">${catalogues.it['event.back']}</button><h3`));
     expect(render('en', selected(SMG))).not.toContain('data-testid="event-back"');
     expect(render('en', { ...selected({ id: 'wd:Q244952', names: SMG.title }, 'place'), back })).not.toContain('data-testid="event-back"');
   });
@@ -127,7 +127,7 @@ describe('the event panel', () => {
     const back = { polity: milan, list: 'events' as const, row: 'wd:Q128910' };
     for (const lang of ['en', 'it'] as const) {
       const label = catalogues[lang]['event.back.polity'].replace("'", '&#x27;'); // React escapes the apostrophe
-      expect(render(lang, { ...selected(SMG), back })).toMatch(new RegExp(`</h2><button type="button" class="polity-clear" data-testid="event-back">${label}</button><h3`));
+      expect(render(lang, { ...selected(SMG), back })).toMatch(new RegExp(`</h2><button type="button" class="polity-clear event-head" data-testid="event-back">${label}</button><h3`));
       expect(render(lang, { ...selected({ id: 'wd:Q244952', names: SMG.title }, 'place'), back: { ...back, list: 'places', row: 'wd:Q244952' } })).toContain(`data-testid="event-back">${label}</button>`);
     }
   });
