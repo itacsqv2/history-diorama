@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { FetchJson } from '@diorama/engine';
+import { shardKey } from '@diorama/schema';
 import { describe, expect, it } from 'vitest';
 import { checkShard, createDetailLoader } from '../src/data/details';
 import { createRedirectLoader } from '../src/data/redirects';
 import { restoreItem } from '../src/data/restore';
+import { servesFullData } from './full-data';
 
 // `npm run data:fixtures` (run by verify before Vitest) writes the pipeline's output here.
 const DATA = join(import.meta.dirname, '..', 'public', 'data');
@@ -64,9 +66,32 @@ describe('the event panel on the real fixture details (#57)', () => {
 
   it('opens a merged event ID at its target through the built redirect map (#69, #57 PR 4)', async () => {
     const loader = createDetailLoader(fetchJson);
-    await expect(redirectMap()).resolves.toMatchObject({ 'wd:Q19701754': 'wd:Q12560', 'wd:Q25487388': 'wd:Q273348' });
+    const map = await redirectMap();
+    if (servesFullData(DATA)) {
+      // The Wikidata merges below exist only in the synthetic fixtures. The full build carries the NOAA merges:
+      // the map is not empty, a published target opens, and the unpublished ones stay under a cap (#190).
+      const pairs = Object.entries(map);
+      expect(pairs.length).toBeGreaterThan(0);
+      const shards = new Map<string, Set<string>>();
+      const published = (to: string): boolean => {
+        const key = shardKey(to);
+        if (!shards.has(key)) {
+          const doc = JSON.parse(readFileSync(join(DATA, 'details', `${key}.json`), 'utf8')) as { records: { id: string }[] };
+          shards.set(key, new Set(doc.records.map((r) => r.id)));
+        }
+        return shards.get(key)!.has(to);
+      };
+      // #190: the build keeps redirects to events the cap drops. 36 of 112 on data-2026-12-11; this fails if it grows.
+      const unpublished = pairs.filter(([, to]) => !published(to));
+      console.log(`[event-detail-data] redirect targets not published: ${unpublished.length} of ${pairs.length}`);
+      expect(unpublished.length).toBeLessThanOrEqual(36);
+      const [from, to] = pairs.find(([, t]) => published(t))!;
+      await expect(restoreItem(from, {}, { loader, redirectMap })).resolves.toMatchObject({ kind: 'event', id: to });
+      return;
+    }
+    expect(map).toMatchObject({ 'wd:Q19701754': 'wd:Q12560', 'wd:Q25487388': 'wd:Q273348' });
     await expect(restoreItem('wd:Q25487388', {}, { loader, redirectMap })).resolves.toMatchObject({ kind: 'event', id: 'wd:Q273348' });
-  });
+  }, 60_000);
 
   it('never publishes a test: record: the AC-25 probe exists only in tests (Q4)', () => {
     const leaks = jsonFiles(DATA).filter((file) => /"test:/.test(readFileSync(file, 'utf8')));

@@ -9,6 +9,7 @@ import { EngineHost } from '../src/data/host';
 import type { FromWorker } from '../src/data/protocol';
 import { limited, loadNames } from '../src/panels/event/names';
 import { relatedItems, relatedOrder } from '../src/panels/polity/items';
+import { servesFullData } from './full-data';
 
 /**
  * #57 PR 2 on the real fixture build (`npm run data:fixtures`, run by verify before Vitest): the names
@@ -99,7 +100,8 @@ describe("a polity's events by space and time on the real build (#125)", () => {
     if (answer.type !== 'lookup') throw new Error(answer.type);
     const rows = relatedOrder(answer.events);
     expect(rows.map((e) => [e.id, e.spatial === true])).toContainEqual([SUPPER, true]);
-    expect(answer.elsewhere).toBe(3); // the three linked events, all outside the row
+    // The count depends on which events the fixture subset keeps, so only the fixture build pins it.
+    if (!servesFullData(DATA)) expect(answer.elsewhere).toBe(3); // the three linked events, all outside the row
     console.log(`[names-data] wd:Q153529 at 1500: ${rows.map((e) => `${e.id}${e.spatial ? ' (spatial)' : ''}`).join(', ')}`);
   }, 30_000);
 });
