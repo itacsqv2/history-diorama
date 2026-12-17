@@ -1,0 +1,518 @@
+{
+  "success": {
+    "v": 2,
+    "license": "CC-BY 4.0",
+    "data": [
+      {
+        "int_id": 3,
+        "name": "Holocene",
+        "abbrev": null,
+        "t_age": 0,
+        "b_age": 0.0117,
+        "int_type": "epoch",
+        "color": "#FEF2E0",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 4,
+        "name": "Pleistocene",
+        "abbrev": "Ple",
+        "t_age": 0.0117,
+        "b_age": 2.58,
+        "int_type": "epoch",
+        "color": "#FFF2AE",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 10,
+        "name": "Pliocene",
+        "abbrev": "Pli",
+        "t_age": 2.58,
+        "b_age": 5.333,
+        "int_type": "epoch",
+        "color": "#FFFF99",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 13,
+        "name": "Miocene",
+        "abbrev": "Mio",
+        "t_age": 5.333,
+        "b_age": 23.04,
+        "int_type": "epoch",
+        "color": "#FFFF00",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 21,
+        "name": "Oligocene",
+        "abbrev": "Ol",
+        "t_age": 23.04,
+        "b_age": 33.9,
+        "int_type": "epoch",
+        "color": "#FDC07A",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 24,
+        "name": "Eocene",
+        "abbrev": "Eo",
+        "t_age": 33.9,
+        "b_age": 56,
+        "int_type": "epoch",
+        "color": "#FDB46C",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 29,
+        "name": "Paleocene",
+        "abbrev": "Pal",
+        "t_age": 56,
+        "b_age": 66,
+        "int_type": "epoch",
+        "color": "#FDA75F",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 34,
+        "name": "Late Cretaceous",
+        "abbrev": null,
+        "t_age": 66,
+        "b_age": 100.5,
+        "int_type": "epoch",
+        "color": "#A6D84A",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 41,
+        "name": "Early Cretaceous",
+        "abbrev": null,
+        "t_age": 100.5,
+        "b_age": 143.1,
+        "int_type": "epoch",
+        "color": "#8CCD57",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 49,
+        "name": "Late Jurassic",
+        "abbrev": null,
+        "t_age": 143.1,
+        "b_age": 161.5,
+        "int_type": "epoch",
+        "color": "#B3E3EE",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 53,
+        "name": "Middle Jurassic",
+        "abbrev": null,
+        "t_age": 161.5,
+        "b_age": 174.7,
+        "int_type": "epoch",
+        "color": "#80CFD8",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 58,
+        "name": "Early Jurassic",
+        "abbrev": null,
+        "t_age": 174.7,
+        "b_age": 201.4,
+        "int_type": "epoch",
+        "color": "#42AED0",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 64,
+        "name": "Late Triassic",
+        "abbrev": null,
+        "t_age": 201.4,
+        "b_age": 237,
+        "int_type": "epoch",
+        "color": "#BD8CC3",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 68,
+        "name": "Middle Triassic",
+        "abbrev": "",
+        "t_age": 237,
+        "b_age": 246.7,
+        "int_type": "epoch",
+        "color": "#B168B1",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 213,
+        "name": "Early Triassic",
+        "abbrev": null,
+        "t_age": 246.7,
+        "b_age": 251.902,
+        "int_type": "epoch",
+        "color": "#983999",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 223,
+        "name": "Lopingian",
+        "abbrev": null,
+        "t_age": 251.902,
+        "b_age": 259.51,
+        "int_type": "epoch",
+        "color": "#FBA794",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 134,
+        "name": "Guadalupian",
+        "abbrev": "",
+        "t_age": 259.51,
+        "b_age": 274.4,
+        "int_type": "epoch",
+        "color": "#FB745C",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 227,
+        "name": "Cisuralian",
+        "abbrev": null,
+        "t_age": 274.4,
+        "b_age": 298.9,
+        "int_type": "epoch",
+        "color": "#EF5845",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 85,
+        "name": "Pennsylvanian",
+        "abbrev": "",
+        "t_age": 298.9,
+        "b_age": 323.4,
+        "int_type": "epoch",
+        "color": "#99C2B5",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 90,
+        "name": "Mississippian",
+        "abbrev": null,
+        "t_age": 323.4,
+        "b_age": 358.86,
+        "int_type": "epoch",
+        "color": "#678F66",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 95,
+        "name": "Late Devonian",
+        "abbrev": "",
+        "t_age": 358.86,
+        "b_age": 382.31,
+        "int_type": "epoch",
+        "color": "#F1E19D",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 98,
+        "name": "Middle Devonian",
+        "abbrev": "",
+        "t_age": 382.31,
+        "b_age": 393.47,
+        "int_type": "epoch",
+        "color": "#F1C868",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 101,
+        "name": "Early Devonian",
+        "abbrev": null,
+        "t_age": 393.47,
+        "b_age": 419.62,
+        "int_type": "epoch",
+        "color": "#E5AC4D",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 107,
+        "name": "Pridoli",
+        "abbrev": "",
+        "t_age": 419.62,
+        "b_age": 422.7,
+        "int_type": "epoch",
+        "color": "#E6F5E1",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 108,
+        "name": "Ludlow",
+        "abbrev": "",
+        "t_age": 422.7,
+        "b_age": 426.7,
+        "int_type": "epoch",
+        "color": "#BFE6CF",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 109,
+        "name": "Wenlock",
+        "abbrev": "",
+        "t_age": 426.7,
+        "b_age": 432.9,
+        "int_type": "epoch",
+        "color": "#B3E1C2",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 111,
+        "name": "Llandovery",
+        "abbrev": "",
+        "t_age": 432.9,
+        "b_age": 443.1,
+        "int_type": "epoch",
+        "color": "#99D7B3",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 113,
+        "name": "Late Ordovician",
+        "abbrev": "",
+        "t_age": 443.1,
+        "b_age": 458.2,
+        "int_type": "epoch",
+        "color": "#7FCA93",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 116,
+        "name": "Middle Ordovician",
+        "abbrev": "",
+        "t_age": 458.2,
+        "b_age": 471.3,
+        "int_type": "epoch",
+        "color": "#4DB47E",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 119,
+        "name": "Early Ordovician",
+        "abbrev": null,
+        "t_age": 471.3,
+        "b_age": 486.85,
+        "int_type": "epoch",
+        "color": "#1A9D6F",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 243,
+        "name": "Furongian",
+        "abbrev": null,
+        "t_age": 486.85,
+        "b_age": 497,
+        "int_type": "epoch",
+        "color": "#B3E095",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 500,
+        "name": "Miaolingian",
+        "abbrev": "",
+        "t_age": 497,
+        "b_age": 506.5,
+        "int_type": "epoch",
+        "color": "#A6CF86",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 501,
+        "name": "Series 2",
+        "abbrev": null,
+        "t_age": 506.5,
+        "b_age": 521,
+        "int_type": "epoch",
+        "color": "#99C078",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      },
+      {
+        "int_id": 246,
+        "name": "Terreneuvian",
+        "abbrev": null,
+        "t_age": 521,
+        "b_age": 538.8,
+        "int_type": "epoch",
+        "color": "#8CB06C",
+        "timescales": [
+          {
+            "timescale_id": 2,
+            "name": "international epochs"
+          }
+        ]
+      }
+    ]
+  }
+}
