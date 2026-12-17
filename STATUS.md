@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 · **main:** `49f96ef`
+**Aggiornato:** 2026-12-17 sera · **main:** `b05ac5c`
 
 ## Chi fa cosa
 
@@ -16,24 +16,51 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 | Milestone | Stato |
 |---|---|
-| M1, M2 | Chiuse. Di M2 restano #61 (dati OSM per Milano) e #128 (flake in polity.spec), spostate fuori dal percorso critico. |
-| **M3 Meanwhile, search, trust** | **In chiusura.** Resta solo la verifica completa di chiusura (#159, PR #188). Stima: stasera. |
-| M4 Enrichment | Aperta, 12 issue (entrate #158 modalità confronto e #161). Parte dopo la chiusura di M3. |
-| M5, M6 | Vuote. |
+| M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
+| M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
+| **M4 Enrichment** | **Prossima.** 14 issue. Si parte da #191. |
+| M5 Deep time, M6 Public release | Vuote: da pianificare. |
 
-## M3: percorso di chiusura
+## Chiusura di M3: cosa è stato provato
 
-Un job pesante alla volta, perché la macchina ha poca RAM. L'ordine è questo:
+Verifica completa su fixture e sui dati veri (snapshot `data-2026-12-11`).
 
-| # | Lavoro | PR | Chi | Stato |
-|---|---|---|---|---|
-| 1 | Engine: uno slot di query per pannello mappa (#158, parte 1) | #176 | Sonnet | **Mergiata** il 2026-12-17 (`9f8a589`). Vitest 1819, e2e desktop 84 e mobile 83 verdi |
-| 2 | Filtro "Solo verificati" (#156) | #180 | Sonnet | **Mergiata** il 2026-12-17 (`c3e6065`). Vitest 1845, e2e desktop 105 e mobile 105 verdi, screenshot visti dal coordinatore |
-| 3 | Report di bilanciamento sulle viste sonda (#153) | #182 | Sonnet | **Mergiata** il 2026-12-17 (`fef133c`). pytest 1170 (un file alla volta per la memoria), Vitest 1852, e2e smoke verdi |
-| 4 | Indagine sul calo GPU "across 1500" (#147) | #187 | Sonnet | **Mergiata** (`95dd0cd`). Il gradino da 41 a 62 ms viene da `EventLayer.keepOnTop`: a ogni cambio di era sposta un layer e causa un secondo render |
-| 5 | Fix: un solo render al cambio di era (#186) | #189 | Coordinatore | **Mergiata** (`49f96ef`). Across 1500 da 63 a 49 ms (mediana di 5 run, limite 74.4). Baseline invariata |
-| 6 | Modalità confronto, parte 2 (#158) | — | — | **Spostata in M4:** due mappe non stanno nei limiti GPU attuali |
-| 7 | Chiusura M3 (#159): verifica completa, passo di ricerca nel journey, tabella dei criteri di accettazione | #188 | Sonnet + Coordinatore | **In corso:** verifica completa (fixture e full build). Passo di ricerca e tabella dei criteri già pronti |
+| Prova | Risultato |
+|---|---|
+| lint, typecheck, build | Verdi. JS iniziale 119.5 KB gzip su un tetto di 450 |
+| Vitest | 1854 passati |
+| pytest | 1170 passati (un file alla volta, per la memoria) |
+| Browser su fixture | Desktop 302 passati, mobile 307 passati. Un flake noto (#181) |
+| Browser sui dati veri | Journey e liste: desktop 28, mobile 28 passati, compresa la ricerca EN e IT |
+| Dati veri | 74.4 MB su 80; 17,627 eventi, 11,331 luoghi, 1,466 persone, 63,504 voci di ricerca |
+
+**Criteri non pieni, con deroga dell'owner:**
+
+- **AC-14, prestazioni sui dati veri: FALLITO.** Lo scorrimento del tempo ha un p50 di 112 ms (1400–1600) e 128 ms (1800–2025), contro un budget di 100. La causa sono i confini, non gli eventi: alla chiusura di M1 lo stesso test dava 81 ms. Indagine in #191.
+- **AC-21, link degli eventi unificati: PARZIALE.** 36 vecchi link NOAA su 112 puntano a eventi rimasti fuori dai dati per il tetto di spazio. Issue #190.
+
+## Lavoro di oggi (2026-12-17)
+
+| PR | Cosa | Chi |
+|---|---|---|
+| #176 | Engine: uno slot di query per pannello mappa (base della modalità confronto) | Sonnet |
+| #180 | Filtro "Solo verificati" | Sonnet |
+| #182 | Report di bilanciamento sulle viste sonda | Sonnet |
+| #187 | Indagine sul calo GPU "across 1500": causa trovata | Sonnet |
+| #189 | Fix: un solo render al cambio di era. Across 1500 da 63 a 39–49 ms | Coordinatore |
+| #188 | Chiusura M3: verifica completa, ricerca nel journey, tabella dei criteri | Sonnet |
+
+## M4: ordine di lavoro
+
+Un job pesante alla volta. Prima le prestazioni, perché sbloccano la modalità confronto.
+
+| # | Issue | Tipo | Stato |
+|---|---|---|---|
+| 1 | #191 Regressione dello scorrimento sui dati veri (81 → 106 ms) | supervised | Prossima: piano e confronto tra M1, M2 e main |
+| 2 | #190 Link NOAA verso eventi non pubblicati | supervised | In attesa |
+| 3 | #185, #181, #174, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | In attesa |
+| 4 | #158 Modalità confronto (due mappe) | supervised | Solo se #191 libera margine GPU |
+| 5 | #164, #119, #23, #130 Calendario giuliano, anno 0 NOAA, chiavi stabili, foto | supervised | Da pianificare |
 
 ## Decisioni da owner
 
@@ -44,8 +71,10 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | D2, data della polity nella ricerca (#155) | Resta la versione già in main. La variante "tieni se mostrata" va in M4. | 2026-12-17 |
 | Formule di licenza O1–O3 (#157) | Confermate le formule prudenti già in main. | 2026-12-17 |
 | Verifica ridotta per PR, completa a fine milestone | Confermata (era già decisa il 2026-12-12). | 2026-12-17 |
-| Baseline GPU AC-14 (#147) | Nessuna ribaselinatura: il fix #189 riporta across 1500 a 49 ms, sotto il limite. | 2026-12-17 |
+| Baseline GPU AC-14 (#147) | Nessuna ribaselinatura: il fix #189 riporta across 1500 sotto il limite. | 2026-12-17 |
+| Modalità confronto (#158) | Spostata in M4: due mappe non stanno nei limiti GPU attuali. | 2026-12-17 |
 | #161 (etichetta del report italianTitles) | Spostata in M4: non blocca la chiusura. | 2026-12-17 |
+| Chiusura M3 con AC-14 fallito e AC-21 parziale | Deroga concessa. I due problemi sono le prime issue di M4 (#191, #190). | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
@@ -54,6 +83,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 
 ## Debiti noti
 
-- Il drag su desktop-gpu legge 40–57 ms contro una baseline di 22, ed è rumoroso. Registrato in TESTING.md, non spiegato. Si rivede se fallisce nella verifica completa.
-- Spazio dati quasi esaurito: `public/data` occupa 74.44 MB su un tetto di 80 MB, con circa 1.2 MB di margine per gli eventi. Va deciso prima della prossima release dati.
+- Spazio dati quasi esaurito: 74.4 MB su un tetto di 80, con 577 KB sotto la soglia di avviso di 75. Va deciso prima della prossima release dati.
+- Il budget di scorrimento su fixture è vicino al limite (109 contro 113.4 ms): è lo stesso effetto di #191.
+- Il picco di memoria dello step probe-views sui dati veri non è misurato. Il processo Python principale arriva a 3.4 GB.
 - I titoli dei segnali (P1343, P1435) appaiono solo in inglese nell'interfaccia italiana.
