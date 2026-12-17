@@ -258,7 +258,8 @@ def test_a_chain_collapses_to_its_last_target():
     """#69 plan Q4: A -> B plus B -> C becomes A -> C, so no published target is also a source."""
     records, counts = redirects.resolve(pairs(("wd:Q1", "wd:Q2"), ("wd:Q2", "wd:Q3"), ("wd:Q4", "wd:Q3")), {"wd:Q3"})
     assert records == pairs(("wd:Q1", "wd:Q3"), ("wd:Q2", "wd:Q3"), ("wd:Q4", "wd:Q3"))
-    assert counts == {"notes": 3, "collapsed": 1, "cycles": 0, "sourceIsRecord": 0, "targetNotRecord": 0}
+    assert counts == {"notes": 3, "collapsed": 1, "cycles": 0, "sourceIsRecord": 0, "targetNotRecord": 0,
+                      "targetNotPublished": 0}
     assert redirects.document(records)["records"] == records  # the validators accept the result
 
 
@@ -277,10 +278,12 @@ def test_only_pairs_into_a_record_of_this_build_are_kept():
     records, counts = redirects.resolve(
         pairs(("wd:Q1", "wd:Q2"), ("wd:Q3", "wd:Q4"), ("wd:Q5", "wd:Q2")), {"wd:Q2", "wd:Q5"})
     assert records == pairs(("wd:Q1", "wd:Q2"))
-    assert counts == {"notes": 3, "collapsed": 0, "cycles": 0, "sourceIsRecord": 1, "targetNotRecord": 1}
+    assert counts == {"notes": 3, "collapsed": 0, "cycles": 0, "sourceIsRecord": 1, "targetNotRecord": 1,
+                      "targetNotPublished": 0}
     line = redirects.report_line({**counts, "noaa": 2, "redirects": len(records) + 2})
     assert line == ("redirects.json: 3 redirects from 3 notes; 0 chains collapsed; dropped 0 in cycles, "
-                    "1 whose source is a record, 1 whose target is not; 2 from NOAA merges")
+                    "1 whose source is a record, 1 whose target is not staged and 0 whose target is not published; "
+                    "2 from NOAA merges")
 
 
 def test_a_merged_id_with_two_targets_fails_with_a_count():
@@ -303,7 +306,7 @@ def test_the_build_publishes_the_recorded_redirects_and_prints_the_total_against
     assert json.loads((tmp_path / "data" / redirects.PATH).read_text(encoding="utf-8"))["records"] == FIXTURE_REDIRECTS
     out = capsys.readouterr().out.splitlines()
     assert ("redirects.json: 5 redirects from 2 notes; 0 chains collapsed; dropped 0 in cycles, 0 whose source is a "
-            "record, 0 whose target is not; 3 from NOAA merges") in out
+            "record, 0 whose target is not staged and 0 whose target is not published; 3 from NOAA merges") in out
     line = next(l for l in out if l.startswith("public/data: "))
     assert "against the 80,000,000 B cap; places.pmtiles 0 B of its 1,600,000 B reserve" in line
     assert f"redirects.json {(tmp_path / 'data' / redirects.PATH).stat().st_size} B with 5 redirects; " in line
