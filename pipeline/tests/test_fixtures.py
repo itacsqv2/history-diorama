@@ -15,7 +15,7 @@ from pipeline.fetch.cut_fixtures import (
 from pipeline.fetch.http import FetchError, sha256_file
 from pipeline.fetch.refresh import cliopatria_qids
 from pipeline.fetch.sources import (
-    CLIOPATRIA_FILE, FIXTURES, LOCK, NOTICE_FILE, ROOT, locked_files, natural_earth_file, read_fixtures_lock,
+    CLIOPATRIA_FILE, FIXTURES, LOCK, NOTICE_FILE, PALEO_IDS, ROOT, locked_files, natural_earth_file, read_fixtures_lock,
     read_geojson, read_lock,
     verify_files,
 )
@@ -405,7 +405,10 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
     reply, and the notice names it and counts 15 Wikidata files."""
     locked = {f["path"]: (f["sha256"], f["bytes"]) for f in [*flock["snapshot"]["files"],
                                                              *(f for e in flock["sources"] for f in e["files"])]}
-    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY}
+    # Issue #200 adds the plate-model fixtures, added by `cut_fixtures --paleo-only`, and nothing else.
+    paleo = {f["path"] for e in flock["sources"] if e["id"] in PALEO_IDS for f in e["files"]}
+    assert len(paleo) == 7 and all(p.startswith("paleo/") for p in paleo)
+    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY, *paleo}
     assert locked[HUMANS_PATH] == HUMANS_50
     for rel, (sha, size) in CUT_49.items():
         if rel == NOTICE_FILE:
@@ -416,7 +419,11 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
             assert len(noaa_section.findall(text)) == 1 and text.count(NOTICE_LINE_NOW) == 1, rel
             assert text.count(REDIRECTS_SENTENCE) == 1, rel
             text = text.replace(REDIRECTS_SENTENCE, b"")
-            text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-11", b"diorama-raw-2026-12-10")
+            # Issue #200: the two plate-model sections, the new snapshot id and the six-source intro.
+            paleo_sections = re.compile(rb"## GPlates plate model of .*?\n\n.*?\n\n", re.DOTALL)
+            assert len(paleo_sections.findall(text)) == 2, rel
+            text = paleo_sections.sub(b"", text).replace(b"six sources", b"four sources")
+            text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-17", b"diorama-raw-2026-12-10")
             text = text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)
             assert hashlib.sha256(text).hexdigest() == sha and len(text) == size, rel
             continue
