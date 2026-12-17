@@ -538,7 +538,6 @@ def test_noaa_is_credited_with_its_licence_citation_and_own_terms(fixture_build)
     assert "licenseUrl" not in next(d for d in load_inventory()["datasets"] if d["id"] == "src:naturalearth")
 
 
-<<<<<<< HEAD
 # --- The plate models (issue #200) ---------------------------------------------------------------------------
 
 
@@ -572,7 +571,7 @@ def test_pygplates_is_a_pinned_build_only_tool_the_notices_do_not_ship():
     assert tools["pygplates"]["version"] == pin.removeprefix("pygplates==")
     assert tools["pygplates"]["license"] == "GPL-2.0-only" and "never shipped" in tools["pygplates"]["fact"]
     assert "GPL-2.0-only" not in load_inventory()["software"]["allowed"]
-=======
+
 # --- Geologic time scale (issue #197) ----------------------------------------------------------------
 
 
@@ -608,4 +607,3 @@ def test_the_geologic_sources_are_in_no_published_file_or_lock_yet(fixture_build
     for path in (LOCK, FIXTURES / "fixtures.lock.json"):
         text = path.read_text(encoding="utf-8")
         assert "macrostrat" not in text.lower() and "src:ics-chart" not in text
->>>>>>> origin/main
