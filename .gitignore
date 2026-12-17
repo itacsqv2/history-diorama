@@ -27,3 +27,5 @@ app/public/data/
 data/stage/
 # Left by an interrupted build; the next build removes them
 app/public/.data.*
+.vercel
+.env*
