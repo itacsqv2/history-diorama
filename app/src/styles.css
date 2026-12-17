@@ -63,7 +63,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
  * phones; opaque paper, so map labels never show through it.
  */
 .map-legend {
-  position: absolute; left: 16px; bottom: 40px; margin: 0; padding: 4px 10px 6px;
+  position: absolute; left: 16px; bottom: calc(8px + var(--attribution-h, 30px) + 2px); margin: 0; padding: 4px 10px 6px;
   font-size: 11px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
 }
 .map-legend summary {
@@ -103,6 +103,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .lang-switch button:hover { border-color: var(--accent); }
 .lang-switch button[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+/* The language code shows only on phones (shell/LanguageSwitch.tsx, #183). */
+.lang-code { display: none; }
 
 .topbar-button {
   height: 44px; padding: 0 14px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
@@ -389,13 +391,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Phones: the panel becomes a bottom sheet above the timeline, opened by a labelled handle. */
 @media (max-width: 760px) {
   :root { --tl-h: 150px; }
-  .topbar { top: 8px; left: 8px; right: 8px; gap: 4px; }
-  .wordmark { padding: 6px 8px; }
+  /*
+   * The top bar (#183): the wordmark and Search on the left; the languages, Credits and Layers in one group on
+   * the right. Where the row is too narrow (360 px) that group wraps, whole, to a second row on the right, so
+   * every control stays on screen and at least 44 px. The tab order is the DOM order either way.
+   */
+  .topbar { top: 8px; left: 8px; right: 8px; gap: 4px; flex-wrap: wrap; }
+  .wordmark { display: flex; align-items: center; min-height: 44px; padding: 0 8px; }
   .wordmark h1 { font-size: 16px; letter-spacing: 0.1em; }
   .wordmark p { display: none; }
-  /* Wordmark, both languages, Credits and the layer icon fit one row at 390 px in Italian (#62 review L7). */
+  .topbar-rest { display: flex; gap: 4px; margin-left: auto; }
   .lang-switch button, .topbar-button { padding: 0 6px; font-size: 11px; letter-spacing: 0.04em; }
   .lang-switch { gap: 4px; }
+  /* Each language shows its code, 44 px wide; its name stays its accessible name (#183). */
+  .lang-switch button { min-width: 44px; }
+  .lang-code { display: inline; }
   /* The layer button is its icon alone, 44 px square; its text stays its accessible name (#62 review L7). */
   .layers > .topbar-button { width: 44px; padding: 0; justify-content: center; }
   /* Search (#155, D8): the Search button; once pressed, the field covers the top bar. */
@@ -411,11 +421,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   }
   .topbar.search-expanded .wordmark, .topbar.search-expanded .topbar-rest > * { visibility: hidden; }
   .search-popup { width: 100%; max-width: none; max-height: calc(100dvh - var(--tl-h) - 72px); }
-  .layers-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .layers-text, .lang-name { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .map-attribution { left: 8px; max-width: calc(100% - 16px); bottom: calc(var(--tl-h) + 6px + 44px + 6px); }
-  .map-legend { left: 8px; bottom: calc(6px + 44px + 6px + 34px); padding: 2px 8px 4px; font-size: 10px; }
+  /*
+   * The legend and the map controls stand above the attribution line, whose height MapAttribution publishes as
+   * --attribution-h: a longer credit wraps to more rows and lifts them (#183). The line's bottom is 56 px above
+   * the map's (the handle's 44 px and two 6 px gaps).
+   */
+  .map-legend { left: 8px; bottom: calc(56px + var(--attribution-h, 30px) + 4px); padding: 2px 8px 4px; font-size: 10px; }
   .map-legend summary { min-height: 36px; }
-  .data-notice { top: 60px; width: calc(100% - 16px); }
+  /* 8 px below the top bar, one row or two; Shell publishes its bottom edge as --topbar-h (#183). */
+  .data-notice { top: calc(var(--topbar-h, 52px) + 8px); width: calc(100% - 16px); }
   .credits { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0 16px 16px; border: 0; }
   .credit dl { grid-template-columns: 1fr; gap: 0; }
   .credit dd { margin-bottom: 6px; }
@@ -463,6 +479,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .map-controls button[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 @media (max-width: 760px) {
   /* Above the collapsed bottom sheet's handle and the attribution line. */
-  .map-controls { right: 8px; bottom: 92px; gap: 4px; }
+  .map-controls { right: 8px; bottom: calc(56px + var(--attribution-h, 30px) + 6px); gap: 4px; }
   .map-controls button { padding: 0 10px; font-size: 11px; }
 }

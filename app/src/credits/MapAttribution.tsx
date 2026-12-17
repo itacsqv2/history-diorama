@@ -1,4 +1,5 @@
 import { useI18n } from '../i18n/I18n';
+import { useHeightVar } from '../shell/useHeightVar';
 
 /** OpenStreetMap's copyright page, which its attribution guideline asks the credit to link to. */
 export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
@@ -19,8 +20,10 @@ const CLOSE = ')';
  */
 export function MapAttribution({ reference, onOpen }: { reference: boolean; onOpen: () => void }) {
   const { t } = useI18n();
+  // The legend and the map controls stand above the line however many rows it wraps to (#183).
+  const line = useHeightVar<HTMLParagraphElement>('--attribution-h');
   return (
-    <p className="map-attribution" data-testid="map-attribution">
+    <p ref={line} className="map-attribution" data-testid="map-attribution">
       <span>{t('attribution.compact')}</span>
       {reference && (
         <span data-testid="attribution-reference">
