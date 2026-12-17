@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `7ac0823`
+**Aggiornato:** 2026-12-17 sera · **main:** `b8fb114`
 
 ## Chi fa cosa
 
@@ -18,7 +18,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 |---|---|
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
-| **M4 Enrichment** | **In corso.** #191 chiusa. Ora #190. |
+| **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
 | M5 Deep time, M6 Public release | Vuote: da pianificare. |
 
 ## Chiusura di M3: cosa è stato provato
@@ -37,7 +37,7 @@ Verifica completa su fixture e sui dati veri (snapshot `data-2026-12-11`).
 **Criteri non pieni, con deroga dell'owner:**
 
 - **AC-14, prestazioni sui dati veri: FALLITO.** Lo scorrimento del tempo ha un p50 di 112 ms (1400–1600) e 128 ms (1800–2025), contro un budget di 100. L'indagine #191 ha separato le cause: circa 21 ms sono deriva dell'ambiente di questo PC (lo stesso codice del 10 dicembre oggi misura 100 invece di 80, con versioni identiche di Playwright e Chromium) e circa 9 ms sono codice di M2 e M3. Il target di 100 ms non cambia.
-- **AC-21, link degli eventi unificati: PARZIALE.** 36 vecchi link NOAA su 112 puntano a eventi rimasti fuori dai dati per il tetto di spazio. Issue #190.
+- **AC-21, link degli eventi unificati: PARZIALE alla chiusura, ora risolto.** 36 vecchi link NOAA su 112 puntavano a eventi rimasti fuori dai dati. Dal 2026-12-17 la build pubblica solo i redirect con destinazione pubblicata (#193).
 
 ## Lavoro di oggi (2026-12-17)
 
@@ -57,8 +57,9 @@ Un job pesante alla volta. Prima le prestazioni, perché sbloccano la modalità 
 | # | Issue | Tipo | Stato |
 |---|---|---|---|
 | 1 | #191 Regressione dello scorrimento sui dati veri (81 → 106 ms) | supervised | **Chiusa.** ~21 ms ambiente, ~9 ms codice. Baseline fixture rimisurata e regola dell'"anchor run" in TESTING.md (#192) |
-| 2 | #190 Link NOAA verso eventi non pubblicati | supervised | **In corso:** piano. Inclinazione dell'owner: togliere i redirect verso eventi non pubblicati |
-| 3 | #185, #181, #174, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | In attesa |
+| 2 | #190 Link NOAA verso eventi non pubblicati | supervised | **Chiusa** (#193). La build toglie i redirect verso eventi non pubblicati: 36 → 0. Eventi e dati invariati |
+| 3 | #185, #181, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | **In corso:** #185 (controlli sovrapposti alla top bar su telefono in orizzontale) |
+| — | #174 "event near America" per il terremoto Meiō | auto | **Chiusa, non nostra:** è la descrizione inglese su Wikidata. La correzione si fa lì (azione pubblica, a scelta dell'owner) |
 | 4 | #158 Modalità confronto (due mappe) | supervised | Solo se #191 libera margine GPU |
 | 5 | #164, #119, #23, #130 Calendario giuliano, anno 0 NOAA, chiavi stabili, foto | supervised | Da pianificare |
 
@@ -81,6 +82,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 ## Cosa resta all'owner
 
 - Il test su un telefono vero: serve una persona fisica.
+- Facoltativo: correggere su Wikidata la descrizione inglese di wd:Q4549898 (oggi "event near America" per un terremoto in Giappone).
 
 ## Debiti noti
 
