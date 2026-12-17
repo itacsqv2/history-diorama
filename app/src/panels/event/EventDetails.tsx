@@ -76,7 +76,7 @@ function Sources({ cites }: { cites: readonly SourceRef[] }) {
   const records = useSources(true);
   const datasets = records ? creditEntries(records).datasets : null;
   return (
-    <ul className="event-sources" data-testid="event-sources">
+    <ul className="event-sources event-lift" data-testid="event-sources">
       {cites.map((cite, i) => (
         <SourceLine key={i} cite={cite} entry={datasets?.find((d) => d.id === cite.sourceId) ?? null} />
       ))}
@@ -293,7 +293,7 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
         </dd>
       </dl>
       <Related key={record.id} related={related} onGone={focusTitle} />
-      <h4 className="event-sources-heading">{t('event.sources')}</h4>
+      <h4 className="event-sources-heading event-lift">{t('event.sources')}</h4>
       <Sources cites={record.sources} />
     </>
   );
@@ -342,7 +342,7 @@ export function PlaceStackLine({ id, stack, full, link, ref, onFocusChange }: { 
   if (!stack || stack.ids.length < 2 || stack.ids[stack.index] !== id) return null;
   const next = nextInStack(stack, full ?? stack);
   return (
-    <div className="place-stack" data-testid="place-stack">
+    <div className="place-stack event-head" data-testid="place-stack">
       <p id={countId} data-testid="place-stack-count">{t('place.stack.count', { index: stack.index + 1, count: stack.ids.length })}</p>
       <button type="button" className="polity-clear" ref={ref} data-testid="place-stack-next" aria-describedby={countId} data-id={next.id} onClick={() => link(next.id, 'panel', next.extra)} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)}>
         {t('place.stack.next')}
@@ -453,13 +453,13 @@ export function EventDetails({ loadPlace = importPlaceView, loadPerson = importP
         clearAndReturn();
       }}
     >
-      <h2 id={headingId}>{t(place ? 'place.heading' : person ? 'person.heading' : 'event.heading')}</h2>
+      <h2 id={headingId} className="event-head">{t(place ? 'place.heading' : person ? 'person.heading' : 'event.heading')}</h2>
       {selected ? (
         <>
           {back && ('polity' in back || record) && (
             <button
               type="button"
-              className="polity-clear"
+              className="polity-clear event-head"
               data-testid="event-back"
               onClick={() => ('polity' in back ? select(back.polity, 'keyboard', { list: back.list, row: backRow(back, date()) }) : link(back.place, 'panel', { focusRow: back.row }))}
             >
@@ -468,7 +468,7 @@ export function EventDetails({ loadPlace = importPlaceView, loadPerson = importP
           )}
           <SourceText
             as="h3"
-            className="event-title"
+            className="event-title event-head"
             ref={heading}
             tabIndex={-1}
             testId="event-title"
