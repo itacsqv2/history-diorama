@@ -304,6 +304,9 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('person-died-text')).toHaveText(format(death.value, death.precisionYears, lang));
     expect(precisionNote(birth.precisionYears, lang)).toBeNull();
     await expect(page.getByTestId('person-born-note')).toHaveCount(0);
+    // Both dates were converted from Julian at day precision, so each names its original calendar (#164).
+    await expect(page.getByTestId('person-born-calendar')).toHaveText(c['event.calendar.julian']);
+    await expect(page.getByTestId('person-died-calendar')).toHaveText(c['event.calendar.julian']);
     await expect(page.getByTestId('person-died-place-button')).toHaveText(closLuce[lang] ?? closLuce.en);
 
     // Events: every event the detail lists, as buttons, The Last Supper among them.
