@@ -68,13 +68,12 @@ Run it like this, from a fresh clone:
 
 ```
 export npm_config_offline=true PIP_NO_INDEX=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-export HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1
 npm ci --offline
 python -m venv .venv && .venv/Scripts/python -m pip install --find-links <wheelhouse> -r pipeline/requirements.txt
 npm run verify
 ```
 
-The proxy variables point at a closed port, so a Node or Python request that ignores the offline switches fails at once. Nothing blocks the network for the whole machine, and the Chromium rule above covers the browser. The run proves that the gate does not need a download. It does not prove that the host has no route out.
+Do not set `HTTP_PROXY` or `HTTPS_PROXY` to a closed port to catch stray requests. `urllib` then fails with a refused connection before `pipeline/offline.py` can block it, and `pipeline/tests/test_offline.py` fails. Nothing blocks the network for the whole machine: the switches above stop the tools from downloading, the Chromium rule stops the browser, and the Python guard stops the pipeline. The run proves that the gate does not need a download. It does not prove that the host has no route out.
 
 Two builds on the same input are checked by `pipeline/tests/test_determinism.py`, part of `npm run test:py`: it builds the fixtures twice with different hash seeds and compares every JSON file byte for byte and every PMTiles archive by its decoded tiles (AC-20).
 
