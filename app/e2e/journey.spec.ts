@@ -640,6 +640,68 @@ for (const lang of ['en', 'it'] as const) {
       await shot(page, info, `journey-7-after-fly-${lang}`);
       expect(errors).toEqual([]);
     });
+
+    test(`step 8: search finds a place and a person, loads one bucket and keeps the zoom (PRD-SRC-01, PRD-SRC-02) (${lang})`, async ({ page }, info) => {
+      test.skip(info.project.name === 'desktop-gpu', 'the journey is proven on desktop and mobile; desktop-gpu runs the budgets');
+      const errors = pageErrors(page);
+      const buckets: string[] = [];
+      page.on('request', (r) => {
+        const m = /\/data\/search\/([^/]+)\.json$/.exec(new URL(r.url()).pathname);
+        if (m) buckets.push(m[1]);
+      });
+      await page.goto(`/#lang=${lang}`);
+      await mapIdle(page);
+      await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+      const search = async () => {
+        if (info.project.name === 'mobile') await page.getByTestId('search-toggle').click();
+        const input = page.getByTestId('search-input');
+        await expect(input).toBeVisible();
+        return input;
+      };
+
+      // Focus alone loads nothing; the text decides the bucket.
+      let input = await search();
+      await input.focus();
+      await page.waitForTimeout(300);
+      expect(buckets, 'focus loads no search bucket').toEqual([]);
+      await input.pressSequentially('santa maria delle', { delay: 30 });
+      const place = page.locator(`[data-testid="search-option"][data-id="${SMG}"]`);
+      await expect(place).toBeVisible();
+      expect(buckets, 'one bucket for the whole phrase').toEqual(['s']);
+      await expect(page.getByTestId('search-list')).toHaveAttribute('aria-busy', 'false');
+      await noEnglish(page, lang);
+      const { violations } = await new AxeBuilder({ page }).include('[data-testid="search"]').analyze();
+      expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+      await shot(page, info, `journey-8-search-${lang}`);
+
+      // The place: the date stays, the zoom stays, the point is on screen, the title takes focus.
+      const before = await camera(page);
+      await place.click();
+      await expect(page.getByTestId('event-title')).toBeFocused({ timeout: 30_000 });
+      await expect(page.getByTestId('event-title')).toContainText(SMG_TITLE[lang]);
+      await expect.poll(() => onScreen(page, 9.1711, 45.4658), { timeout: 15_000 }).toBe(true);
+      await mapIdle(page);
+      expect(Math.abs((await camera(page)).zoom - before.zoom)).toBeLessThan(1e-6);
+      await page.waitForTimeout(400); // past the 150 ms URL writer
+      await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+      await noEnglish(page, lang);
+      await shot(page, info, `journey-8-place-${lang}`);
+
+      // The person: the date goes to the death year, and the title takes focus.
+      input = await search();
+      await input.fill('');
+      await input.pressSequentially('leonardo da vinci', { delay: 30 });
+      const person = page.locator('[data-testid="search-option"][data-id="wd:Q762"]');
+      await expect(person).toBeVisible();
+      await person.click();
+      await expect(page.getByTestId('timeline-date')).toHaveText('1519', { timeout: 30_000 });
+      await expect(page.getByTestId('event-title')).toBeFocused({ timeout: 30_000 });
+      await mapIdle(page);
+      await noEnglish(page, lang);
+      await shot(page, info, `journey-8-person-${lang}`);
+      console.log(`[journey ${info.project.name} ${lang}] step 8: buckets ${JSON.stringify(buckets)}`);
+      expect(errors).toEqual([]);
+    });
   });
 }
 
