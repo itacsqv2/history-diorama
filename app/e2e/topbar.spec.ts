@@ -185,3 +185,45 @@ for (const width of [360, 390] as const) {
     await shot(page, info, `topbar-notice-en-${width}`);
   });
 }
+
+/**
+ * A phone in landscape (#185). The map controls stand clear of every top-bar control and of the timeline, are at
+ * least 44 px each way and inside the viewport, at 844x390 and 740x360 in English and Italian. 844 px is above the
+ * 760 px phone breakpoint (the desktop layout on a short screen), 740 px below it (the phone layout).
+ */
+const LANDSCAPE = [{ width: 844, height: 390 }, { width: 740, height: 360 }] as const;
+
+for (const lang of ['en', 'it'] as const) {
+  for (const { width, height } of LANDSCAPE) {
+    test(`landscape phone ${width}x${height} in ${lang}: the map controls clear the top bar and the timeline`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'mobile', 'phone layout');
+      await page.setViewportSize({ width, height });
+      await open(page, lang);
+      const phone = width <= 760;
+      const bar: Record<string, Box> = {};
+      for (const c of controls(catalogues[lang], phone)) bar[c.id] = await box(page, c.selector);
+      const mapControls: Record<string, Box> = {};
+      for (const [id, selector] of [['globe', '[data-testid="projection-globe"]'], ['flat', '[data-testid="projection-flat"]'], ['fullscreen', '[data-testid="fullscreen"]']] as const) {
+        mapControls[id] = await box(page, selector);
+      }
+      const timeline = await box(page, '[data-testid="timeline"]');
+      await shot(page, info, `landscape-${lang}-${width}x${height}`); // before the checks, so a failure keeps its picture
+      console.log(`[landscape ${lang} ${width}x${height}] ${Object.entries({ ...mapControls, timeline, ...bar }).map(([k, v]) => `${k} ${JSON.stringify(v)}`).join('; ')}`);
+      for (const [id, b] of Object.entries(mapControls)) {
+        expect(px(b.x), `${id} left edge`).toBeGreaterThanOrEqual(0);
+        expect(px(b.y), `${id} top edge`).toBeGreaterThanOrEqual(0);
+        expect(px(b.x + b.width), `${id} right edge`).toBeLessThanOrEqual(width);
+        expect(px(b.y + b.height), `${id} bottom edge`).toBeLessThanOrEqual(height);
+        expect(px(b.height), `${id} height`).toBeGreaterThanOrEqual(44);
+        expect(px(b.width), `${id} width`).toBeGreaterThanOrEqual(44);
+        for (const [other, o] of Object.entries(bar)) expect(overlap(b, o), `${id} overlaps the top-bar ${other}`).toBe(false);
+        expect(overlap(b, timeline), `${id} overlaps the timeline`).toBe(false);
+      }
+      const ids = Object.keys(mapControls);
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) expect(overlap(mapControls[ids[i]], mapControls[ids[j]]), `${ids[i]} and ${ids[j]} overlap`).toBe(false);
+      }
+      await expectAttributionClear(page);
+    });
+  }
+}
