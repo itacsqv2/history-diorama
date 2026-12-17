@@ -79,7 +79,7 @@ for (const lang of ['en', 'it'] as const) {
       'font:inter']) {
       await expect(dialog.getByTestId(`credit-${id}`).getByRole('link')).toHaveCount(2);
     }
-    await expect(dialog.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+    await expect(dialog.getByRole('link', { name: 'CC BY 4.0' }).first()).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
     // External links are https; the one same-origin link is the third-party licences file (#38).
     const software = dialog.getByTestId('credits-software-link');
     await expect(software).toHaveAttribute('href', `/${inventory.software.file}`);
