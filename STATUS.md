@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `01c264f`
+**Aggiornato:** 2026-12-17 sera · **main:** `1844157`
 
 ## Chi fa cosa
 
@@ -61,8 +61,9 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 2 | Agente Sonnet | Fatto: piani di #164, #119, #23, #130 pubblicati e decisi |
 | 8 | Agente Sonnet | #164 Nota del calendario giuliano per le date delle persone (approvata) |
 | 9 | Agente Sonnet | Fatto: #23 chiavi stabili per le righe senza anno di fine (#216) |
-| 10 | Agente Sonnet | Piani di #200 (paleogeografia, percorso critico di M5) e #196 (cosmologia) |
-| 11 | Agente Sonnet | #208 SEO e riga "nessun tracciamento" nei crediti (M6) |
+| 10 | Agente Sonnet | Piani di #200 e #196 approvati → ora implementa **#200** paleogeografia (percorso critico di M5) |
+| 12 | Agente Sonnet | #196 Tabella delle epoche cosmologiche (approvata) |
+| 11 | Agente Sonnet | Fatto: #208 SEO e riga "nessun tracciamento" (#219) → ora #207 verify offline |
 | 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
 | 4 | Agente Sonnet | #40 Nomi italiani delle polity, poi #39 Contorni degli aggregati |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
@@ -107,6 +108,8 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | #23 Chiavi aperte | `dataset|Name|FromYear|open`; quando la riga ottiene un anno di fine, nuova chiave con redirect | 2026-12-17 |
 | #119 Anno 0 NOAA | Le 49 righe restano escluse: nessuna fonte autorevole lo definisce. Bloccata finché non c'è una citazione | 2026-12-17 |
 | #130 Foto | Nessun hotlinking: privacy e self-hosting restano come nel design. Prima si misura la copertura, poi un piccolo set ospitato da noi | 2026-12-17 |
+| #200 Paleogeografia | Tetto dati 92 MB (dati + app ≤ 95 MB). pyGPlates nella build (strumento GPL, non distribuito). 126 slice, semplificazione 0,35° (8,85 MB misurati). A schermo va detto che sono coste attuali spostate dal modello delle placche, non coste antiche | 2026-12-17 |
+| #196 Cosmologia | Planck 2018. Tempi derivati ammessi solo se marcati come tali, con formula e fonti. Immagini solo pubblico dominio, CC0 o CC BY 4.0. Niente immagine Planck CMB (licenza ambigua) | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
