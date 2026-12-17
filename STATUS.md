@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `ad706fd`
+**Aggiornato:** 2026-12-17 sera · **main:** `8c38926`
 
 ## Chi fa cosa
 
@@ -59,7 +59,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 |---|---|---|
 | 1 | Sonnet (sessione) | #181 chiusa (#215), #128 chiusa (nessun flake da #165) #161 chiusa (#217) → #130 misura fatta → #206 accessibilità → #130 implementazione |
 | 2 | Agente Sonnet | Fatto: piani di #164, #119, #23, #130 pubblicati e decisi |
-| 8 | Agente Sonnet | #164 Nota del calendario giuliano per le date delle persone (approvata) |
+| 8 | Agente Sonnet | Fatto: #164 nota del calendario giuliano (#225) |
 | 9 | Agente Sonnet | Fatto: #23 chiavi stabili per le righe senza anno di fine (#216) |
 | 10 | Agente Sonnet | Piani di #200 e #196 approvati → ora implementa **#200** paleogeografia (percorso critico di M5) |
 | 12 | Agente Sonnet | #196 Cosmologia: PR #226 approvata, verify completo dopo il merge di #222 (toccano entrambe lo schema) |
@@ -113,6 +113,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | Colori della scala geologica | Quelli di Macrostrat, fonte con licenza CC BY. Il colore ICS solo per l'Adeano, che Macrostrat non ha | 2026-12-17 |
 | #40 Nomi italiani delle polity | Rinviata a M6, con la prossima release dei dati. La snapshot attuale non ha i collegamenti Wikidata delle polity, quindi non c'è niente da seguire | 2026-12-17 |
 | #196 Fonti della cosmologia | Valori Planck 2018 letti dalla copia arXiv dello stesso articolo (A&A blocca gli accessi automatici), citazione col DOI di A&A. Immagine WMAP esclusa: la pagina NASA non dichiara una licenza chiara. Spedita solo l'immagine Hubble Ultra Deep Field (CC BY 4.0, 83 KB) | 2026-12-17 |
+| Verify completo per le PR sullo schema | #222, #225 e #226 toccano tutte `packages/schema`. Invece di tre verify completi (ore di coda), ognuna entra con Vitest completo, e2e mirati e pytest dei file toccati. Gira il verify già in coda di #222, poi uno solo su main dopo #222 e #226 | 2026-12-17 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
@@ -122,7 +123,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 
 ## Debiti noti
 
-- 2026-12-17 sera: i worktree collegavano l'intera `node_modules` a quella di main, quindi `@diorama/schema`, `engine`, `time` e `app` puntavano al codice di main. Una PR che cambiava `packages/` veniva testata in parte contro il codice vecchio. Lo ha scoperto #164. Da ora ogni worktree usa `diorama-worktree-modules.py` (cartella dei progetti), che punta `@diorama/*` al worktree stesso. Le PR già mergiate con modifiche in `packages/` sono coperte dai verify fatti sul checkout di main (chiusura M3); la prossima chiusura di milestone rifà il verify completo su main.
+- 2026-12-17 sera: i worktree collegavano l'intera `node_modules` a quella di main, quindi `@diorama/schema`, `engine`, `time` e `app` puntavano al codice di main. Una PR che cambiava `packages/` veniva testata in parte contro il codice vecchio. Lo ha scoperto #164. Anche la cache di Vitest (`node_modules/.vitest-cache`) era condivisa: un test identico riusava la trasformazione fatta su main. Da ora ogni worktree usa `diorama-worktree-modules.py` (cartella dei progetti), che punta `@diorama/*` al worktree stesso e dà a ogni worktree cache proprie. Le PR già mergiate con modifiche in `packages/` sono coperte dai verify fatti sul checkout di main (chiusura M3); la prossima chiusura di milestone rifà il verify completo su main.
 
 - 2026-12-17: #193 aveva lasciato 3 test pytest rossi su main (`test_publish_places.py`), perché la sua prova non faceva girare quel file. Li ha trovati l'agente di #197 nel pytest completo; il coordinatore li ha corretti in #221. Lezione: una PR che cambia un conteggio del report fa girare tutti i test che lo leggono.
 
