@@ -67,7 +67,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 3 | Agente Sonnet | Fatto: #167 fonti visibili senza scorrere su telefono (#223) |
 | 4 | Agente Sonnet | #39 Contorni degli aggregati: PR #222 approvata, verify completo in corso (tocca lo schema). #40 rinviata a M6 |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
-| 6 | Agente Sonnet | Fatto: #195 (#218) e #204 vista della preistoria (#224) → ora piani di #201 e #202 |
+| 6 | Agente Sonnet | Fatto: #195 (#218) e #204 vista della preistoria (#224) → piani di #201 e #202 approvati; implementazione dopo il merge di #200 |
 | 7 | Agente Sonnet | Fatto: #197 scala geologica (#220) → ora #199 barra della scala e bande delle ere |
 | — | Coordinatore (Opus) | Review, merge, approvazioni, decisioni da owner, questa pagina |
 
@@ -114,6 +114,8 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | #40 Nomi italiani delle polity | Rinviata a M6, con la prossima release dei dati. La snapshot attuale non ha i collegamenti Wikidata delle polity, quindi non c'è niente da seguire | 2026-12-17 |
 | #196 Fonti della cosmologia | Valori Planck 2018 letti dalla copia arXiv dello stesso articolo (A&A blocca gli accessi automatici), citazione col DOI di A&A. Immagine WMAP esclusa: la pagina NASA non dichiara una licenza chiara. Spedita solo l'immagine Hubble Ultra Deep Field (CC BY 4.0, 83 KB) | 2026-12-17 |
 | Verify completo per le PR sullo schema | #222, #225 e #226 toccano tutte `packages/schema`. Invece di tre verify completi (ore di coda), ognuna entra con Vitest completo, e2e mirati e pytest dei file toccati. Gira il verify già in coda di #222, poi uno solo su main dopo #222 e #226 | 2026-12-17 |
+| #201 Renderer della paleogeografia | Slice più vicina alla data. Oltre 1 miliardo di anni una sfera con età e incertezza, **senza nomi dei cratoni**: non esiste una fonte con licenza (D2 corretta). Due PR. Nuovo budget GPU: p50 100 ms, p95 250 ms | 2026-12-18 |
+| #202 Fossili PBDB | Paleocoordinate ricalcolate con lo stesso modello delle coste (pyGPlates), così i fossili stanno sulle coste disegnate. Ogni collezione va allo stadio che copre la maggior parte della sua età. Esagoni di 3°, tetto di 1,5 MB, solo dati | 2026-12-18 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
