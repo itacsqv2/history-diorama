@@ -1,0 +1,1538 @@
+{
+  "success": {
+    "v": 2,
+    "license": "CC-BY 4.0",
+    "data": [
+      {
+        "int_id": 1038,
+        "name": "Meghalayan",
+        "abbrev": null,
+        "t_age": 0,
+        "b_age": 0.0042,
+        "int_type": "age",
+        "color": "#FEF2E0",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 1039,
+        "name": "Northgrippian",
+        "abbrev": null,
+        "t_age": 0.0042,
+        "b_age": 0.0082,
+        "int_type": "age",
+        "color": "#FEF2E0",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 1040,
+        "name": "Greenlandian",
+        "abbrev": null,
+        "t_age": 0.0082,
+        "b_age": 0.0117,
+        "int_type": "age",
+        "color": "#FEF2E0",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 492,
+        "name": "Late Pleistocene",
+        "abbrev": "",
+        "t_age": 0.0117,
+        "b_age": 0.129,
+        "int_type": "age",
+        "color": "#FFF2C7",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 1688,
+        "name": "Chibanian",
+        "abbrev": "",
+        "t_age": 0.129,
+        "b_age": 0.774,
+        "int_type": "age",
+        "color": "#fff2c7",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 276,
+        "name": "Calabrian",
+        "abbrev": "",
+        "t_age": 0.774,
+        "b_age": 1.8,
+        "int_type": "age",
+        "color": "#FFF2C7",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 219,
+        "name": "Gelasian",
+        "abbrev": "",
+        "t_age": 1.8,
+        "b_age": 2.58,
+        "int_type": "age",
+        "color": "#FFEDB3",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 11,
+        "name": "Piacenzian",
+        "abbrev": null,
+        "t_age": 2.58,
+        "b_age": 3.6,
+        "int_type": "age",
+        "color": "#FFFFBF",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 12,
+        "name": "Zanclean",
+        "abbrev": null,
+        "t_age": 3.6,
+        "b_age": 5.333,
+        "int_type": "age",
+        "color": "#FFFFB3",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 14,
+        "name": "Messinian",
+        "abbrev": null,
+        "t_age": 5.333,
+        "b_age": 7.246,
+        "int_type": "age",
+        "color": "#FFFF73",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 15,
+        "name": "Tortonian",
+        "abbrev": "",
+        "t_age": 7.246,
+        "b_age": 11.63,
+        "int_type": "age",
+        "color": "#FFFF66",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 16,
+        "name": "Serravallian",
+        "abbrev": null,
+        "t_age": 11.63,
+        "b_age": 13.82,
+        "int_type": "age",
+        "color": "#FFFF59",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 17,
+        "name": "Langhian",
+        "abbrev": null,
+        "t_age": 13.82,
+        "b_age": 15.98,
+        "int_type": "age",
+        "color": "#FFFF4D",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 18,
+        "name": "Burdigalian",
+        "abbrev": "",
+        "t_age": 15.98,
+        "b_age": 20.45,
+        "int_type": "age",
+        "color": "#FFFF41",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 19,
+        "name": "Aquitanian",
+        "abbrev": null,
+        "t_age": 20.45,
+        "b_age": 23.04,
+        "int_type": "age",
+        "color": "#FFFF33",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 22,
+        "name": "Chattian",
+        "abbrev": "",
+        "t_age": 23.04,
+        "b_age": 27.3,
+        "int_type": "age",
+        "color": "#FEE6AA",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 23,
+        "name": "Rupelian",
+        "abbrev": null,
+        "t_age": 27.3,
+        "b_age": 33.9,
+        "int_type": "age",
+        "color": "#FED99A",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 25,
+        "name": "Priabonian",
+        "abbrev": "",
+        "t_age": 33.9,
+        "b_age": 37.71,
+        "int_type": "age",
+        "color": "#FDCDA1",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 26,
+        "name": "Bartonian",
+        "abbrev": "",
+        "t_age": 37.71,
+        "b_age": 41.03,
+        "int_type": "age",
+        "color": "#FDC091",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 27,
+        "name": "Lutetian",
+        "abbrev": "",
+        "t_age": 41.03,
+        "b_age": 48.07,
+        "int_type": "age",
+        "color": "#FCB482",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 28,
+        "name": "Ypresian",
+        "abbrev": null,
+        "t_age": 48.07,
+        "b_age": 56,
+        "int_type": "age",
+        "color": "#FCA773",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 30,
+        "name": "Thanetian",
+        "abbrev": "",
+        "t_age": 56,
+        "b_age": 59.24,
+        "int_type": "age",
+        "color": "#FDBF6F",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 273,
+        "name": "Selandian",
+        "abbrev": "",
+        "t_age": 59.24,
+        "b_age": 61.66,
+        "int_type": "age",
+        "color": "#FEBF65",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 31,
+        "name": "Danian",
+        "abbrev": null,
+        "t_age": 61.66,
+        "b_age": 66,
+        "int_type": "age",
+        "color": "#FDB462",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 35,
+        "name": "Maastrichtian",
+        "abbrev": "",
+        "t_age": 66,
+        "b_age": 72.2,
+        "int_type": "age",
+        "color": "#F2FA8C",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 36,
+        "name": "Campanian",
+        "abbrev": null,
+        "t_age": 72.2,
+        "b_age": 83.6,
+        "int_type": "age",
+        "color": "#E6F47F",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 37,
+        "name": "Santonian",
+        "abbrev": "",
+        "t_age": 83.6,
+        "b_age": 85.7,
+        "int_type": "age",
+        "color": "#D9EF74",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 38,
+        "name": "Coniacian",
+        "abbrev": null,
+        "t_age": 85.7,
+        "b_age": 89.8,
+        "int_type": "age",
+        "color": "#CCE968",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 39,
+        "name": "Turonian",
+        "abbrev": null,
+        "t_age": 89.8,
+        "b_age": 93.9,
+        "int_type": "age",
+        "color": "#BFE35D",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 40,
+        "name": "Cenomanian",
+        "abbrev": null,
+        "t_age": 93.9,
+        "b_age": 100.5,
+        "int_type": "age",
+        "color": "#B3DE53",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 42,
+        "name": "Albian",
+        "abbrev": "",
+        "t_age": 100.5,
+        "b_age": 113.2,
+        "int_type": "age",
+        "color": "#CCEA97",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 43,
+        "name": "Aptian",
+        "abbrev": "",
+        "t_age": 113.2,
+        "b_age": 121.4,
+        "int_type": "age",
+        "color": "#BFE48A",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 44,
+        "name": "Barremian",
+        "abbrev": null,
+        "t_age": 121.4,
+        "b_age": 125.77,
+        "int_type": "age",
+        "color": "#B3DF7F",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 45,
+        "name": "Hauterivian",
+        "abbrev": "",
+        "t_age": 125.77,
+        "b_age": 132.6,
+        "int_type": "age",
+        "color": "#A6D975",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 46,
+        "name": "Valanginian",
+        "abbrev": "",
+        "t_age": 132.6,
+        "b_age": 137.05,
+        "int_type": "age",
+        "color": "#99D36A",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 47,
+        "name": "Berriasian",
+        "abbrev": null,
+        "t_age": 137.05,
+        "b_age": 143.1,
+        "int_type": "age",
+        "color": "#8CCD60",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 50,
+        "name": "Tithonian",
+        "abbrev": "",
+        "t_age": 143.1,
+        "b_age": 149.2,
+        "int_type": "age",
+        "color": "#D9F1F7",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 51,
+        "name": "Kimmeridgian",
+        "abbrev": "",
+        "t_age": 149.2,
+        "b_age": 154.8,
+        "int_type": "age",
+        "color": "#CCECF4",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 52,
+        "name": "Oxfordian",
+        "abbrev": "",
+        "t_age": 154.8,
+        "b_age": 161.5,
+        "int_type": "age",
+        "color": "#BFE7F1",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 54,
+        "name": "Callovian",
+        "abbrev": "",
+        "t_age": 161.5,
+        "b_age": 165.3,
+        "int_type": "age",
+        "color": "#BFE7E5",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 55,
+        "name": "Bathonian",
+        "abbrev": "",
+        "t_age": 165.3,
+        "b_age": 168.2,
+        "int_type": "age",
+        "color": "#B3E2E3",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 56,
+        "name": "Bajocian",
+        "abbrev": "",
+        "t_age": 168.2,
+        "b_age": 170.9,
+        "int_type": "age",
+        "color": "#A6DDE0",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 57,
+        "name": "Aalenian",
+        "abbrev": "",
+        "t_age": 170.9,
+        "b_age": 174.7,
+        "int_type": "age",
+        "color": "#9AD9DD",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 59,
+        "name": "Toarcian",
+        "abbrev": "",
+        "t_age": 174.7,
+        "b_age": 184.2,
+        "int_type": "age",
+        "color": "#99CEE3",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 60,
+        "name": "Pliensbachian",
+        "abbrev": "",
+        "t_age": 184.2,
+        "b_age": 192.9,
+        "int_type": "age",
+        "color": "#80C5DD",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 61,
+        "name": "Sinemurian",
+        "abbrev": "",
+        "t_age": 192.9,
+        "b_age": 199.5,
+        "int_type": "age",
+        "color": "#67BCD8",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 62,
+        "name": "Hettangian",
+        "abbrev": "",
+        "t_age": 199.5,
+        "b_age": 201.4,
+        "int_type": "age",
+        "color": "#4EB3D3",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 65,
+        "name": "Rhaetian",
+        "abbrev": "",
+        "t_age": 201.4,
+        "b_age": 205.7,
+        "int_type": "age",
+        "color": "#E3B9DB",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 66,
+        "name": "Norian",
+        "abbrev": "",
+        "t_age": 205.7,
+        "b_age": 227.3,
+        "int_type": "age",
+        "color": "#D6AAD3",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 67,
+        "name": "Carnian",
+        "abbrev": null,
+        "t_age": 227.3,
+        "b_age": 237,
+        "int_type": "age",
+        "color": "#C99BCB",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 69,
+        "name": "Ladinian",
+        "abbrev": "",
+        "t_age": 237,
+        "b_age": 241.464,
+        "int_type": "age",
+        "color": "#C983BF",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 70,
+        "name": "Anisian",
+        "abbrev": null,
+        "t_age": 241.464,
+        "b_age": 246.7,
+        "int_type": "age",
+        "color": "#BC75B7",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 72,
+        "name": "Olenekian",
+        "abbrev": "",
+        "t_age": 246.7,
+        "b_age": 249.9,
+        "int_type": "age",
+        "color": "#B051A5",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 73,
+        "name": "Induan",
+        "abbrev": null,
+        "t_age": 249.9,
+        "b_age": 251.902,
+        "int_type": "age",
+        "color": "#A4469F",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 221,
+        "name": "Changhsingian",
+        "abbrev": null,
+        "t_age": 251.902,
+        "b_age": 254.14,
+        "int_type": "age",
+        "color": "#FCC0B2",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 222,
+        "name": "Wuchiapingian",
+        "abbrev": "",
+        "t_age": 254.14,
+        "b_age": 259.51,
+        "int_type": "age",
+        "color": "#FCB4A2",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 224,
+        "name": "Capitanian",
+        "abbrev": "",
+        "t_age": 259.51,
+        "b_age": 264.28,
+        "int_type": "age",
+        "color": "#FB9A85",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 225,
+        "name": "Wordian",
+        "abbrev": "",
+        "t_age": 264.28,
+        "b_age": 266.9,
+        "int_type": "age",
+        "color": "#FB8D76",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 226,
+        "name": "Roadian",
+        "abbrev": "",
+        "t_age": 266.9,
+        "b_age": 274.4,
+        "int_type": "age",
+        "color": "#FB8069",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 79,
+        "name": "Kungurian",
+        "abbrev": "",
+        "t_age": 274.4,
+        "b_age": 283.3,
+        "int_type": "age",
+        "color": "#E38776",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 81,
+        "name": "Artinskian",
+        "abbrev": null,
+        "t_age": 283.3,
+        "b_age": 290.1,
+        "int_type": "age",
+        "color": "#E37B68",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 82,
+        "name": "Sakmarian",
+        "abbrev": "",
+        "t_age": 290.1,
+        "b_age": 293.52,
+        "int_type": "age",
+        "color": "#E36F5C",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 83,
+        "name": "Asselian",
+        "abbrev": null,
+        "t_age": 293.52,
+        "b_age": 298.9,
+        "int_type": "age",
+        "color": "#E36350",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 86,
+        "name": "Gzhelian",
+        "abbrev": null,
+        "t_age": 298.9,
+        "b_age": 303.7,
+        "int_type": "age",
+        "color": "#CCD4C7",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 87,
+        "name": "Kasimovian",
+        "abbrev": null,
+        "t_age": 303.7,
+        "b_age": 307,
+        "int_type": "age",
+        "color": "#BFD0C5",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 88,
+        "name": "Moscovian",
+        "abbrev": null,
+        "t_age": 307,
+        "b_age": 315.2,
+        "int_type": "age",
+        "color": "#C7CBB9",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 89,
+        "name": "Bashkirian",
+        "abbrev": null,
+        "t_age": 315.2,
+        "b_age": 323.4,
+        "int_type": "age",
+        "color": "#99C2B5",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 91,
+        "name": "Serpukhovian",
+        "abbrev": "",
+        "t_age": 323.4,
+        "b_age": 330.3,
+        "int_type": "age",
+        "color": "#BFC26B",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 92,
+        "name": "Visean",
+        "abbrev": null,
+        "t_age": 330.3,
+        "b_age": 346.7,
+        "int_type": "age",
+        "color": "#A6B96C",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 93,
+        "name": "Tournaisian",
+        "abbrev": null,
+        "t_age": 346.7,
+        "b_age": 358.86,
+        "int_type": "age",
+        "color": "#8CB06C",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 96,
+        "name": "Famennian",
+        "abbrev": "",
+        "t_age": 358.86,
+        "b_age": 372.15,
+        "int_type": "age",
+        "color": "#F2EDC5",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 97,
+        "name": "Frasnian",
+        "abbrev": null,
+        "t_age": 372.15,
+        "b_age": 382.31,
+        "int_type": "age",
+        "color": "#F2EDAD",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 99,
+        "name": "Givetian",
+        "abbrev": "",
+        "t_age": 382.31,
+        "b_age": 387.95,
+        "int_type": "age",
+        "color": "#F1E185",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 100,
+        "name": "Eifelian",
+        "abbrev": null,
+        "t_age": 387.95,
+        "b_age": 393.47,
+        "int_type": "age",
+        "color": "#F1D576",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 102,
+        "name": "Emsian",
+        "abbrev": "",
+        "t_age": 393.47,
+        "b_age": 410.62,
+        "int_type": "age",
+        "color": "#E5D075",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 228,
+        "name": "Pragian",
+        "abbrev": "",
+        "t_age": 410.62,
+        "b_age": 413.02,
+        "int_type": "age",
+        "color": "#E5C468",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 229,
+        "name": "Lochkovian",
+        "abbrev": null,
+        "t_age": 413.02,
+        "b_age": 419.62,
+        "int_type": "age",
+        "color": "#E5B75A",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 107,
+        "name": "Pridoli",
+        "abbrev": "",
+        "t_age": 419.62,
+        "b_age": 422.7,
+        "int_type": "epoch",
+        "color": "#E6F5E1",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 230,
+        "name": "Ludfordian",
+        "abbrev": "",
+        "t_age": 422.7,
+        "b_age": 425,
+        "int_type": "age",
+        "color": "#D9F0DF",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 231,
+        "name": "Gorstian",
+        "abbrev": null,
+        "t_age": 425,
+        "b_age": 426.7,
+        "int_type": "age",
+        "color": "#CCECDD",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 232,
+        "name": "Homerian",
+        "abbrev": "",
+        "t_age": 426.7,
+        "b_age": 430.6,
+        "int_type": "age",
+        "color": "#CCEBD1",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 233,
+        "name": "Sheinwoodian",
+        "abbrev": null,
+        "t_age": 430.6,
+        "b_age": 432.9,
+        "int_type": "age",
+        "color": "#BFE6C3",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 234,
+        "name": "Telychian",
+        "abbrev": "",
+        "t_age": 432.9,
+        "b_age": 438.6,
+        "int_type": "age",
+        "color": "#BFE6CF",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 235,
+        "name": "Aeronian",
+        "abbrev": "",
+        "t_age": 438.6,
+        "b_age": 440.5,
+        "int_type": "age",
+        "color": "#B3E1C2",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 236,
+        "name": "Rhuddanian",
+        "abbrev": null,
+        "t_age": 440.5,
+        "b_age": 443.1,
+        "int_type": "age",
+        "color": "#A6DCB5",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 237,
+        "name": "Hirnantian",
+        "abbrev": null,
+        "t_age": 443.1,
+        "b_age": 445.2,
+        "int_type": "age",
+        "color": "#A6DBAB",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 238,
+        "name": "Katian",
+        "abbrev": "",
+        "t_age": 445.2,
+        "b_age": 452.8,
+        "int_type": "age",
+        "color": "#99D69F",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 239,
+        "name": "Sandbian",
+        "abbrev": null,
+        "t_age": 452.8,
+        "b_age": 458.2,
+        "int_type": "age",
+        "color": "#8CD094",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 240,
+        "name": "Darriwilian",
+        "abbrev": "",
+        "t_age": 458.2,
+        "b_age": 469.4,
+        "int_type": "age",
+        "color": "#74C69C",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 241,
+        "name": "Dapingian",
+        "abbrev": null,
+        "t_age": 469.4,
+        "b_age": 471.3,
+        "int_type": "age",
+        "color": "#66C092",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 242,
+        "name": "Floian",
+        "abbrev": "",
+        "t_age": 471.3,
+        "b_age": 477.1,
+        "int_type": "age",
+        "color": "#41B087",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 121,
+        "name": "Tremadocian",
+        "abbrev": null,
+        "t_age": 477.1,
+        "b_age": 486.85,
+        "int_type": "age",
+        "color": "#33A97E",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 247,
+        "name": "Stage 10",
+        "abbrev": "",
+        "t_age": 486.85,
+        "b_age": 491,
+        "int_type": "age",
+        "color": "#E6F5C9",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 248,
+        "name": "Jiangshanian",
+        "abbrev": "",
+        "t_age": 491,
+        "b_age": 494.2,
+        "int_type": "age",
+        "color": "#D9F0BB",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 249,
+        "name": "Paibian",
+        "abbrev": null,
+        "t_age": 494.2,
+        "b_age": 497,
+        "int_type": "age",
+        "color": "#CCEBAE",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 250,
+        "name": "Guzhangian",
+        "abbrev": null,
+        "t_age": 497,
+        "b_age": 500.5,
+        "int_type": "age",
+        "color": "#CCDFAA",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 251,
+        "name": "Drumian",
+        "abbrev": null,
+        "t_age": 500.5,
+        "b_age": 504.5,
+        "int_type": "age",
+        "color": "#BFD99D",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 252,
+        "name": "Wuliuan",
+        "abbrev": null,
+        "t_age": 504.5,
+        "b_age": 506.5,
+        "int_type": "age",
+        "color": "#B3D492",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 253,
+        "name": "Stage 4",
+        "abbrev": "",
+        "t_age": 506.5,
+        "b_age": 514.5,
+        "int_type": "age",
+        "color": "#B3CA8E",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 254,
+        "name": "Stage 3",
+        "abbrev": null,
+        "t_age": 514.5,
+        "b_age": 521,
+        "int_type": "age",
+        "color": "#A6C583",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 255,
+        "name": "Stage 2",
+        "abbrev": null,
+        "t_age": 521,
+        "b_age": 529,
+        "int_type": "age",
+        "color": "#A6BA80",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      },
+      {
+        "int_id": 256,
+        "name": "Fortunian",
+        "abbrev": null,
+        "t_age": 529,
+        "b_age": 538.8,
+        "int_type": "age",
+        "color": "#99B575",
+        "timescales": [
+          {
+            "timescale_id": 1,
+            "name": "international ages"
+          }
+        ]
+      }
+    ]
+  }
+}
