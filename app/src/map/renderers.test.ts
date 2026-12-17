@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { BIG_BANG, EARTH_FORMS, PRESENT } from '@diorama/time';
+import { RANGES, rangeAt, rendererAt } from './renderers';
+
+const id = (t: number) => rangeAt(t).id;
+
+describe('era registry (PRD-DTM-04)', () => {
+  it('covers the axis with five contiguous ranges', () => {
+    expect(RANGES.map((r) => r.id)).toEqual(['cosmos', 'precambrian', 'phanerozoic', 'prehistory', 'history']);
+    expect(RANGES[0]!.start).toBe(BIG_BANG);
+    for (let i = 1; i < RANGES.length; i++) expect(RANGES[i]!.start).toBe(RANGES[i - 1]!.end);
+  });
+
+  it('puts each boundary in the later range and the instant before it in the earlier one', () => {
+    for (let i = 1; i < RANGES.length; i++) {
+      const b = RANGES[i]!.start;
+      expect(id(b)).toBe(RANGES[i]!.id);
+      expect(id(b - 1e-6 * Math.max(1, Math.abs(b) / 1e9))).toBe(RANGES[i - 1]!.id);
+    }
+    expect(id(BIG_BANG)).toBe('cosmos');
+    expect(id(EARTH_FORMS)).toBe('precambrian');
+    expect(id(1 - 3400)).toBe('history');
+    expect(id(-3399.5)).toBe('prehistory');
+  });
+
+  it('classifies deep-time values in the time unit of the project', () => {
+    expect(id(-4.54e9)).toBe('cosmos'); // 2000 years before Earth forms at 2000 - 4.54e9
+    expect(id(-4.54e9 + 2000)).toBe('precambrian');
+    expect(id(PRESENT - 4.6e9)).toBe('cosmos');
+    expect(id(PRESENT - 66e6)).toBe('phanerozoic');
+    expect(id(-66e6)).toBe('phanerozoic');
+    expect(id(PRESENT - 538.8e6)).toBe('phanerozoic');
+    expect(id(PRESENT - 600e6)).toBe('precambrian');
+    expect(id(PRESENT - 300e3)).toBe('prehistory');
+    expect(id(PRESENT - 300e3 - 1)).toBe('phanerozoic');
+    expect(id(1500)).toBe('history');
+    expect(id(2026)).toBe('history');
+  });
+
+  it('uses the political renderer in history and the placeholder elsewhere', () => {
+    expect(rendererAt(1500)).toBe('political');
+    expect(rendererAt(-5000)).toBe('placeholder');
+    expect(rendererAt(PRESENT - 66e6)).toBe('placeholder');
+    expect(rendererAt(BIG_BANG)).toBe('placeholder');
+  });
+
+  it('handles invalid and out-of-range input without throwing', () => {
+    expect(id(Number.NaN)).toBe('history');
+    expect(id(Number.POSITIVE_INFINITY)).toBe('history');
+    expect(id(Number.NEGATIVE_INFINITY)).toBe('cosmos');
+    expect(id(BIG_BANG - 1e9)).toBe('cosmos');
+    expect(id(1e9)).toBe('history');
+  });
+});

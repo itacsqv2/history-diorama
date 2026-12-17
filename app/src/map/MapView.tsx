@@ -12,6 +12,7 @@ import { MapControls } from './MapControls';
 import { usePlaces, type PlaceMap } from './places';
 import { useReference, type ReferenceView } from './reference';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
+import { rendererAt } from './renderers';
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
@@ -60,6 +61,9 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   }, [map, projection]);
   // The selection's outline, applied again in the swap's own turn (#65): see `usePolitySelection`.
   const afterSwapRef = useRef<(() => void) | null>(null);
+  // The era registry picks the renderer (renderers.ts). Only the political one exists; the placeholder
+  // runs the same hooks, so deep-time dates look as before.
+  const renderer = rendererAt(t);
   const borders = usePolities(map, t, span, lang, afterSwapRef);
   usePolitySelection(map, t, borders.target, borders.rowFields, afterSwapRef);
   useEvents(map as EventMap | null, t, span, lang, layers.events, layers.verified);
@@ -74,7 +78,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
 
   return (
     <>
-      <div ref={container} className="map-canvas" data-testid="map-canvas" />
+      <div ref={container} className="map-canvas" data-testid="map-canvas" data-renderer={renderer} />
       <MapControls projection={projection} onProjection={onProjection} />
       <Notice
         text={notice?.text ?? null}
