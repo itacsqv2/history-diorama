@@ -15,9 +15,8 @@ import { jump, mapIdle, pageErrors, politiesAt, shot } from './map-helpers';
  * An interaction is one click, or one tap on the phone, on the map or in the panel, or one scroll of
  * the phone's sheet to the sources. The audit counts every one the test makes from a map with nothing
  * selected, and asserts the exact count per kind and project (`EXPECTED`). Moving the camera to the item
- * is not counted. On the phone the event panel and the place view list their sources below the sheet's
- * fold, so they take one counted scroll (decision on #151); everywhere else the first source link must
- * be on screen as the panel opens, with no scroll.
+ * is not counted. The first source link must be on screen as the panel opens, with no scroll, on the
+ * phone too (#167; #151 had allowed one scroll there for the event and the place).
  */
 
 type Lang = 'en' | 'it';
@@ -40,11 +39,11 @@ type Kind = 'event' | 'place' | 'polity' | 'person';
 /** The exact interactions each kind takes to show its sources, per project. */
 const EXPECTED: Record<string, Record<Kind, number>> = {
   desktop: { event: 1, place: 1, polity: 1, person: 2 },
-  mobile: { event: 2, place: 2, polity: 1, person: 2 },
+  mobile: { event: 1, place: 1, polity: 1, person: 2 },
 };
 
-/** The kinds whose sources sit below the phone sheet's fold, so they take one counted scroll. */
-const SCROLLED: Record<string, readonly Kind[]> = { desktop: [], mobile: ['event', 'place'] };
+/** The kinds whose sources sit below the phone sheet's fold, so they take one counted scroll. None now (#167). */
+const SCROLLED: Record<string, readonly Kind[]> = { desktop: [], mobile: [] };
 
 /** The person's events wait for the map's engine worker; 30 s covers its start and the 10 s lookup timeout. */
 const LOOKUP_TIMEOUT = 30_000;
