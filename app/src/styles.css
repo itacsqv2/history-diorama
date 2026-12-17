@@ -484,3 +484,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .map-controls { right: 8px; bottom: calc(56px + var(--attribution-h, 30px) + 6px); gap: 4px; }
   .map-controls button { padding: 0 10px; font-size: 11px; }
 }
+@media (max-width: 760px) and (max-height: 480px) {
+  /*
+   * A phone in landscape (#185): the map area above the 150 px timeline is about 210 px tall at 360 px, with the
+   * top bar above and the handle and attribution line below. A column of three 44 px buttons does not fit in
+   * the 60 px left between them, so it ran up past the top bar; a row of 44 px buttons does.
+   */
+  .map-controls { flex-direction: row; }
+}
