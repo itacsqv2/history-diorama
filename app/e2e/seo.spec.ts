@@ -42,13 +42,13 @@ test('the static head is the English set before any script runs', async ({ page 
   expect(html).toContain('property="og:locale" content="en_GB"');
 });
 
-test('robots.txt and sitemap.xml are served', async ({ page }) => {
+test('without DIORAMA_SITE_URL the build serves robots.txt with no Sitemap line and no sitemap.xml', async ({ page }) => {
   const robots = await page.request.get('/robots.txt');
   expect(robots.ok()).toBe(true);
-  expect(await robots.text()).toMatch(/^User-agent: \*\nAllow: \/\n\nSitemap: https?:\/\/\S+\/sitemap\.xml\n$/);
+  expect(await robots.text()).toBe('User-agent: *\nAllow: /\n');
+  // The SPA fallback may answer 200 with index.html; what matters is that no sitemap document is served.
   const sitemap = await page.request.get('/sitemap.xml');
-  expect(sitemap.ok()).toBe(true);
-  expect(await sitemap.text()).toContain('<urlset');
+  expect(await sitemap.text()).not.toContain('<urlset');
 });
 
 for (const lang of ['en', 'it'] as const) {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import seoFiles, { DEFAULT_SITE_URL, robotsTxt, siteRoot, sitemapXml } from './seo-files.mjs';
+import seoFiles, { robotsTxt, siteRoot, sitemapXml } from './seo-files.mjs';
 
 describe('seo files', () => {
-  it('uses the documented default when DIORAMA_SITE_URL is unset or blank', () => {
-    expect(siteRoot(undefined)).toBe(`${DEFAULT_SITE_URL}/`);
-    expect(siteRoot('  ')).toBe(`${DEFAULT_SITE_URL}/`);
+  it('has no site root when DIORAMA_SITE_URL is unset or blank', () => {
+    expect(siteRoot(undefined)).toBeUndefined();
+    expect(siteRoot('  ')).toBeUndefined();
   });
 
   it('normalises the configured URL to one trailing slash', () => {
@@ -27,7 +27,19 @@ describe('seo files', () => {
     expect(xml.match(/<url>/g)).toHaveLength(1);
   });
 
-  it('emits both files into the build', () => {
+  it('writes a robots.txt without a Sitemap line when there is no site root', () => {
+    expect(robotsTxt(undefined)).toBe('User-agent: *\nAllow: /\n');
+  });
+
+  it('emits robots.txt alone, with no Sitemap line, when the variable is unset', () => {
+    const emitted: Record<string, string> = {};
+    const plugin = seoFiles({}) as unknown as { generateBundle: (this: { emitFile: (f: { fileName: string; source: string }) => void }) => void };
+    plugin.generateBundle.call({ emitFile: (f) => (emitted[f.fileName] = f.source) });
+    expect(Object.keys(emitted)).toEqual(['robots.txt']);
+    expect(emitted['robots.txt']).not.toContain('Sitemap');
+  });
+
+  it('emits both files into the build when the variable is set', () => {
     const emitted: Record<string, string> = {};
     const plugin = seoFiles({ DIORAMA_SITE_URL: 'https://example.org' }) as unknown as {
       generateBundle: (this: { emitFile: (f: { fileName: string; source: string }) => void }) => void;
