@@ -16,6 +16,11 @@ Before writing, the notes are resolved against the records of this build (`resol
 
 The report gives the dropped and collapsed pairs as counts.
 
+The events cap then drops events, so a pair can point at a staged event that is not published. `prune`
+(#190) runs after the selection and drops those pairs: the old ID is then unknown, as the app already
+shows for an ID the data lacks. It runs after, not before, because the cap reads the size of the files
+already written, `redirects.json` included, and a smaller map written first would change the selection.
+
 NOAA merges (#118). When `dedupe` merges a NOAA row into a Wikidata earthquake, the row's own ID
 `noaa-eq:<id>` is not staged, but an earlier build may have shipped it alone. `noaa_pairs` reads this
 build's staged events: every event that is not a NOAA record and carries a NOAA source gives
@@ -79,7 +84,8 @@ def resolve(pairs: list[dict], targets: set[str]) -> tuple[list[dict], dict]:
             conflicts.add(r["from"])
     if conflicts:
         raise RedirectError(f"{PATH}: {len(conflicts)} merged IDs have two targets")
-    counts = {"notes": len(mapping), "collapsed": 0, "cycles": 0, "sourceIsRecord": 0, "targetNotRecord": 0}
+    counts = {"notes": len(mapping), "collapsed": 0, "cycles": 0, "sourceIsRecord": 0, "targetNotRecord": 0,
+              "targetNotPublished": 0}
     out = []
     for source in sorted(mapping, key=id_key):
         seen, target = {source}, mapping[source]
@@ -157,8 +163,29 @@ def publish(raw: Path, out: Path, targets: set[str], events: list[dict]) -> dict
     return {**counts, "noaa": len(merged), "redirects": len(doc["records"])}
 
 
+def target_published(target: str, ids: set[str], items: set[str]) -> bool:
+    """Whether `target` is a published detail. `ids` holds the IDs of the detail shards and `items` their item
+    parts (before `#`). A target with a `#<property>` suffix must be that exact record; an item-level target
+    is published when any record of the item is."""
+    return target in ids if "#" in target else target in items
+
+
+def prune(out: Path, ids: set[str]) -> int:
+    """Drops from `out/redirects.json` every pair whose target is not a published detail, after the events
+    cap chose what to publish (#190). `ids` are the detail IDs of `guard.published_ids`. Returns the number
+    of pairs dropped; the file is rewritten only when it is not zero."""
+    path = out / PATH
+    items = {i.partition("#")[0] for i in ids}
+    records = json.loads(path.read_text(encoding="utf-8"))["records"]
+    kept = [r for r in records if target_published(r["to"], ids, items)]
+    if len(kept) != len(records):
+        canonical.write(path, document(kept))
+    return len(records) - len(kept)
+
+
 def report_line(counts: dict) -> str:
     """The redirect counts for the build log: never an ID."""
     return (f"{PATH}: {counts['redirects']:,} redirects from {counts['notes']:,} notes; {counts['collapsed']:,} chains "
             f"collapsed; dropped {counts['cycles']:,} in cycles, {counts['sourceIsRecord']:,} whose source is a record, "
-            f"{counts['targetNotRecord']:,} whose target is not; {counts['noaa']:,} from NOAA merges")
+            f"{counts['targetNotRecord']:,} whose target is not staged and {counts['targetNotPublished']:,} whose "
+            f"target is not published; {counts['noaa']:,} from NOAA merges")

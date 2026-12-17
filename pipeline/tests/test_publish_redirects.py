@@ -11,11 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import canonical
+from pipeline import canonical, publish
 from pipeline.events import read, region, stage
 from pipeline.events import noaa as noaa_events
 from pipeline.fetch.sources import FIXTURES, NOAA_ID
-from pipeline.publish import redirects
+from pipeline.publish import guard, redirects
+from pipeline.tests.test_publish_events import ids_in, write_eras
 
 MEIO = "wd:Q4549898"  # AC-26: the 1498 Meio earthquake, which NOAA 7383 merges into
 
@@ -98,3 +99,62 @@ def test_a_noaa_target_that_is_also_a_source_fails_as_a_chain(tmp_path):
     guards the joined map."""
     with pytest.raises(redirects.RedirectError, match="redirect-chain 1"):
         redirects.document([{"from": "wd:Q1", "to": "wd:Q2"}, *redirects.noaa_pairs([staged_event("wd:Q1", "10")])])
+
+
+# --- #190: a pair whose target the events cap did not publish -------------------------------------
+
+
+def write_map(out: Path, pairs: list[tuple[str, str]]) -> None:
+    canonical.write(out / redirects.PATH, redirects.document([{"from": a, "to": b} for a, b in pairs]))
+
+
+def test_a_target_is_published_by_its_exact_id_or_its_item():
+    ids = {"wd:Q1#P585", "wd:Q2", "wd:Q3#P580"}
+    items = {i.partition("#")[0] for i in ids}
+    published = lambda t: redirects.target_published(t, ids, items)  # noqa: E731
+    assert published("wd:Q2") and published("wd:Q1#P585")
+    assert published("wd:Q3")  # an item-level target holds when a property record of the item is published
+    assert not published("wd:Q1#P580")  # a suffixed target must be that exact record
+    assert not published("wd:Q9") and not published("wd:Q2#P585")
+
+
+def test_prune_drops_the_pairs_whose_target_is_not_published(tmp_path):
+    write_map(tmp_path, [("noaa-eq:1", "wd:Q1"), ("noaa-eq:2", "wd:Q2"), ("wd:Q4", "wd:Q3#P585")])
+    assert redirects.prune(tmp_path, {"wd:Q1", "wd:Q3#P585"}) == 1
+    doc = json.loads((tmp_path / redirects.PATH).read_text(encoding="utf-8"))
+    assert {(r["from"], r["to"]) for r in doc["records"]} == {("noaa-eq:1", "wd:Q1"), ("wd:Q4", "wd:Q3#P585")}
+
+
+def test_prune_leaves_a_map_with_no_dropped_pair_byte_identical(tmp_path):
+    write_map(tmp_path, [("noaa-eq:1", "wd:Q1"), ("noaa-eq:2", "wd:Q2")])
+    before = (tmp_path / redirects.PATH).read_bytes()
+    assert redirects.prune(tmp_path, {"wd:Q1", "wd:Q2"}) == 0
+    assert (tmp_path / redirects.PATH).read_bytes() == before
+
+
+def test_the_report_line_counts_the_pairs_pruned_after_the_cap():
+    counts = {"redirects": 76, "notes": 0, "collapsed": 0, "cycles": 0, "sourceIsRecord": 0, "targetNotRecord": 0,
+              "targetNotPublished": 36, "noaa": 112}
+    line = redirects.report_line(counts)
+    assert "0 whose target is not staged and 36 whose target is not published; 112 from NOAA merges" in line
+
+
+def test_a_redirect_to_an_event_the_cap_dropped_is_pruned_and_the_guard_catches_it(tmp_path):
+    """Over a small events cap the selection drops events. A NOAA merge into a dropped event must not ship a
+    redirect; a merge into a kept event must (#190)."""
+    folder = tmp_path / "stage" / "wikidata"
+    stage.run(FIXTURES, folder)
+    out = tmp_path / "out"
+    write_eras(out)
+    events = publish.read_records(folder / "events.json")
+    publish.run(folder, out, events_cap=1_000_000)
+    kept_ids = ids_in(out)
+    dropped = next(e["id"] for e in events if e["id"] not in kept_ids and "#" not in e["id"])
+    kept = next(i for i in sorted(kept_ids) if "#" not in i and i.startswith("wd:"))
+    write_map(out, [("noaa-eq:900001", dropped), ("noaa-eq:900002", kept)])
+    with pytest.raises(guard.GuardError, match=r"^redirects.json: 1 of 2 redirects point at a record that is not published$") as e:
+        guard.check_redirects(out)
+    assert dropped not in str(e.value) and kept not in str(e.value)  # counts only, never an ID
+    assert redirects.prune(out, guard.published_ids(out)) == 1
+    assert json.loads((out / redirects.PATH).read_text(encoding="utf-8"))["records"] == [{"from": "noaa-eq:900002", "to": kept}]
+    guard.check_redirects(out)
