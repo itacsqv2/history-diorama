@@ -50,6 +50,19 @@ Verifica completa su fixture e sui dati veri (snapshot `data-2026-12-11`).
 | #189 | Fix: un solo render al cambio di era. Across 1500 da 63 a 39–49 ms | Coordinatore |
 | #188 | Chiusura M3: verifica completa, ricerca nel journey, tabella dei criteri | Sonnet |
 
+## Corsie di lavoro in parallelo (dal 2026-12-17 sera)
+
+L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani girano in parallelo. I job pesanti (Playwright, build completa, pytest intero, misure GPU) passano uno alla volta da un lock condiviso, perché la macchina non ne regge di più. Le regole comuni sono in `DIORAMA-PARALLEL-BRIEF.md`, nella cartella dei progetti, fuori dal repository.
+
+| Corsia | Chi | Lavoro |
+|---|---|---|
+| 1 | Sonnet (sessione) | #181 → #161 → #128 |
+| 2 | Agente Sonnet | Piani di #164, #119, #23, #130 (supervised: solo piano, poi approvazione) |
+| 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
+| 4 | Agente Sonnet | #40 Nomi italiani delle polity, poi #39 Contorni degli aggregati |
+| 5 | Agente Sonnet | Bozza delle issue di M5 e M6 (solo proposta, nessuna issue creata) |
+| — | Coordinatore (Opus) | Review, merge, approvazioni, decisioni da owner, questa pagina |
+
 ## M4: ordine di lavoro
 
 Un job pesante alla volta. Prima le prestazioni, perché sbloccano la modalità confronto.
