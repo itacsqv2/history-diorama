@@ -21,7 +21,7 @@ A real `wd:` ID appears only where every value matches Wikidata.
 |---|---|---|---|
 | `wd:Q762` (Leonardo da Vinci): `en` and `it` labels, P569 date of birth, P570 date of death, P19 place of birth `wd:Q154184`, P20 place of death `wd:Q1122731` | `valid/HistoricalPerson.json` | Wikidata API, `wbgetentities` for Q762, preferred-rank statements | 2026-12-09 |
 
-Wikidata stores both dates in the Julian calendar (calendar model Q1985786): 15 April 1452 and 2 May 1519, at day precision. DIORAMA stores proleptic Gregorian (design 3.2), so the fixture holds 24 April 1452 (Julian + 9 days) and 12 May 1519 (Julian + 10 days), converted with `year + (dayOfYear - 1) / daysInYear`. `precisionYears` is `PRECISION.day` from `packages/time`.
+Wikidata stores both dates in the Julian calendar (calendar model Q1985786): 15 April 1452 and 2 May 1519, at day precision. DIORAMA stores proleptic Gregorian (design 3.2), so the fixture holds 24 April 1452 (Julian + 9 days) and 12 May 1519 (Julian + 10 days), converted with `year + (dayOfYear - 1) / daysInYear`. Both dates carry `calendarNote: "julian"` (#164): a day-precision date converted from Julian. `invalid/person-calendar-note-number.json` is Leonardo with a numeric note. `precisionYears` is `PRECISION.day` from `packages/time`.
 
 ## Files
 

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DetailShard } from '@diorama/schema';
 import { useI18n } from '../../i18n/I18n';
-import { eventWhen } from '../event/format';
+import { calendarKey, eventWhen } from '../event/format';
 import { useNames, type Named } from '../event/names';
 import { useItemStore } from '../event/store';
 import { fill } from '../polity/PolityPanel';
@@ -22,15 +22,14 @@ import { HistoryItems, WikidataSources } from '../place/PlaceDetails';
 type PersonDetail = Extract<DetailShard, { kind: 'person' }>;
 
 /** A birth or death as the record holds it: a decimal year and its precision in years (design 3.2). */
-export type DatedValue = { value: number; precisionYears: number };
+export type DatedValue = { value: number; precisionYears: number; calendarNote?: string };
 
 /** A dated value the panel can write: finite numbers and a positive precision. Anything else counts as missing. */
 export function usableDate(v: unknown): DatedValue | null {
   if (typeof v !== 'object' || v === null) return null;
-  const { value, precisionYears } = v as Partial<DatedValue>;
-  return typeof value === 'number' && Number.isFinite(value) && typeof precisionYears === 'number' && Number.isFinite(precisionYears) && precisionYears > 0
-    ? { value, precisionYears }
-    : null;
+  const { value, precisionYears, calendarNote } = v as Partial<DatedValue>;
+  if (typeof value !== 'number' || !Number.isFinite(value) || typeof precisionYears !== 'number' || !Number.isFinite(precisionYears) || precisionYears <= 0) return null;
+  return typeof calendarNote === 'string' ? { value, precisionYears, calendarNote } : { value, precisionYears };
 }
 
 /** One life date: the date at its precision and its note, or "not in the data"; then its place. Apart from its loader, for tests. */
@@ -38,12 +37,18 @@ export function LifeDate({ date, testId, place, onOpen }: { date: unknown; testI
   const { lang, t } = useI18n();
   const d = usableDate(date);
   const when = d ? eventWhen({ interval: { start: d.value }, precisionYears: d.precisionYears }, lang, t) : null;
+  const note = d?.calendarNote;
+  const noteKey = note === undefined ? undefined : calendarKey(note);
+  useEffect(() => {
+    if (note !== undefined && !noteKey) console.warn(`DIORAMA: unknown calendar note on ${testId}`);
+  }, [note, noteKey, testId]);
   return (
     <>
       {when ? (
         <>
           <span data-testid={`${testId}-text`}>{when.text}</span>
           {when.note && <span className="event-note" data-testid={`${testId}-note`}>{when.note}</span>}
+          {noteKey && <span className="event-note" data-testid={`${testId}-calendar`}>{t(noteKey)}</span>}
         </>
       ) : (
         <span className="event-name-missing" data-testid={`${testId}-missing`}>{t('person.date.missing')}</span>

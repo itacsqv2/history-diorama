@@ -10,11 +10,13 @@
       },
       "birth": {
         "value": 1452.311475409836,
-        "precisionYears": 0.002737907006988508
+        "precisionYears": 0.002737907006988508,
+        "calendarNote": "julian"
       },
       "death": {
         "value": 1519.358904109589,
-        "precisionYears": 0.002737907006988508
+        "precisionYears": 0.002737907006988508,
+        "calendarNote": "julian"
       },
       "birthPlaceId": "wd:Q154184",
       "deathPlaceId": "wd:Q1122731"
@@ -23,6 +25,10 @@
       "id": "test:person-a",
       "names": {
         "en": "Person A (fixture)"
+      },
+      "birth": {
+        "value": 1500,
+        "precisionYears": 1
       }
     }
   ]

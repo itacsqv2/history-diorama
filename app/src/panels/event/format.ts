@@ -1,10 +1,20 @@
 import { bucketOf, format, precisionNote, type Lang } from '@diorama/time';
-import type { Translate } from '../../i18n/catalogue';
+import type { MessageKey, Translate } from '../../i18n/catalogue';
 
 /**
  * How the event panel writes a date and a point (#57, design 2 "Selecting", 3.2, 3.10). No JS `Date`
  * (INV-2): every date goes through `@diorama/time`.
  */
+
+const CALENDAR_KEYS: Record<string, MessageKey> = {
+  julian: 'event.calendar.julian',
+  unstated: 'event.calendar.unstated',
+};
+
+/** The message for a `calendarNote` of an event or a life date, or undefined for a note the app does not know. */
+export function calendarKey(note: string): MessageKey | undefined {
+  return CALENDAR_KEYS[note];
+}
 
 /** Interval ends this close count as equal: decimal years carry float error. */
 const EPSILON = 1e-9;

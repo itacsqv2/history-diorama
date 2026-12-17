@@ -8,7 +8,7 @@ import { ExternalLink, SafeLink, useSources, wikidataItemUrl } from '../links';
 import { fill } from '../polity/PolityPanel';
 import { usePolityStore } from '../polity/store';
 import { SourceText } from '../SourceText';
-import { eventWhen, formatPoint } from './format';
+import { calendarKey as calendarKeyOf, eventWhen, formatPoint } from './format';
 import { limited, useNames, type Named } from './names';
 import { uniqueRelated, useRelated } from './related';
 import { shownStack, useItemStore, type ItemStore, type LoadExtra, type PlaceStack } from './store';
@@ -27,11 +27,6 @@ import { shownStack, useItemStore, type ItemStore, type LoadExtra, type PlaceSta
  */
 
 type EventRecord = DetailRecordOf['event'];
-
-const CALENDAR_KEYS: Record<string, MessageKey> = {
-  julian: 'event.calendar.julian',
-  unstated: 'event.calendar.unstated',
-};
 
 const VERIFICATION_KEYS: Record<string, MessageKey> = {
   unreviewed: 'event.verification.unreviewed',
@@ -245,7 +240,7 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
   const { lang, t } = useI18n();
   const { link } = useItemStore();
   const when = eventWhen(record, lang, t);
-  const calendarKey = record.calendarNote === undefined ? undefined : CALENDAR_KEYS[record.calendarNote];
+  const calendarKey = record.calendarNote === undefined ? undefined : calendarKeyOf(record.calendarNote);
   const verificationKey = VERIFICATION_KEYS[record.verification];
   useEffect(() => {
     if (record.calendarNote !== undefined && !calendarKey) console.warn(`DIORAMA: unknown calendar note on ${record.id}`);

@@ -44,6 +44,7 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from pipeline import calendar
 from pipeline.fetch import events, sparql
 from pipeline.polities.years import validity
 from pipeline.schema import intervals_intersect, wd_id
@@ -84,7 +85,10 @@ def _person_date(rows: list[dict], prop: str) -> dict | None:
     if kept is None:
         return None
     d = kept.date
-    return {"value": d.value, "precisionYears": precision_from_wikidata(d.precision)}
+    out = {"value": d.value, "precisionYears": precision_from_wikidata(d.precision)}
+    if d.calendar_note == calendar.NOTE_JULIAN and d.precision == calendar.DAY_PRECISION:
+        out["calendarNote"] = d.calendar_note  # a year or month Julian date was never converted: no note
+    return out
 
 
 def _person_place(rows: list[dict], prop: str, place_qids: frozenset[str]) -> str | None:
