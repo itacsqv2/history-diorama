@@ -1071,3 +1071,7 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 ### Revision 3.52
 
 - Stable `geo:` keys for rows with no end year (#23). An open row hashes `dataset|Name|FromYear|open`, `geo_key` takes `to_year: int | None`, and `open_key_redirects` maps an old open key to the new closed key when the row gains an end year (3.3). Every Cliopatria key is unchanged.
+
+### Revision 3.53
+
+- Era registry (#195, PRD-DTM-04). `app/src/map/renderers.ts` holds one table of five time ranges, each mapped to a renderer id, and `MapView` asks it which renderer runs for the date. The boundaries come from the timeline's `ERA_BANDS`, so the overview strip and the map share them: Cosmos from the Big Bang to Earth's formation (4.54 Ga), Precambrian to 538.8 Ma, Phanerozoic (the strip's two bands, Paleozoic-Mesozoic and Cenozoic, joined) to 300 ka, Prehistory to 3400 BCE, History after. Ranges are half-open: a boundary date belongs to the later range. Only `political` exists, for History; every other range uses `placeholder`, which runs the same hooks and shows what the map showed before, so nothing changes for the reader. Later renderers (#198, #201, #204) change one `renderer` value in the table. The map canvas carries `data-renderer` so a browser test can name the active renderer. No data, schema or budget changes.
