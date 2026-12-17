@@ -236,6 +236,8 @@ Nothing is hidden by default. A "verified only" filter in the layer menu (#156) 
 | Paleogeography | GPlates models Müller 2019 (0–250 Ma), Merdith 2021 (250–1000 Ma) | CC BY 4.0 | Precomputed offline with pyGPlates; no runtime call |
 | Species | Paleobiology Database | CC0 | M5 |
 | Geologic time scale | Macrostrat intervals | CC BY 4.0 | Yes; cite the ICS chart, which is all rights reserved |
+| Cosmology epochs | Planck 2018 results VI, Table 2 (Aghanim et al. 2020, A&A 641, A6), column TT,TE,EE+lowE+lensing | Measured values quoted with citation (`LicenseRef-PublishedFacts`) | Yes, #196: `cosmos/epochs.json`, lazy-loaded. Times of recombination and reionisation are computed from the quoted H0 and Omega_m and flagged `derived` (`cosmic_time_derived`) |
+| Cosmology images | Hubble Ultra Deep Field (ESA/Hubble, CC BY 4.0). WMAP nine-year map and Planck CMB map not shipped | Per image, stated on the originating page | An image ships only when its page says public domain, CC0 or CC BY 4.0 (#196, owner decision 6). Each is stored as a WebP of at most 100 KB, with its licence page text kept in `data/cosmos/evidence/` |
 | Basemap | Natural Earth | Public domain | Land, lakes and rivers only, no modern borders |
 | City-scale reference (from zoom 10) | OpenStreetMap via a Protomaps extract | ODbL-1.0 (terms checked in issue #47) | M2. An ODbL notice and a link to the source extract ship with the derived file; only OSM-derived layers ship |
 | Map glyphs | Noto Sans via protomaps basemaps-assets | OFL 1.1 | Not shipped. #63 kept the Inter files for map labels (3.10) |

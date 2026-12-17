@@ -30,6 +30,7 @@ import pytest
 
 import mapbox_vector_tile
 
+from pipeline import cosmos
 from pipeline.fetch.sources import FIXTURES, LOCK, NOAA_ID, ROOT
 from pipeline.publish import guard
 
@@ -50,6 +51,10 @@ LICENCE_FILE = re.compile(r"^(licen[sc]e|copying)(\.|-|$)", re.IGNORECASE)
 # A prefix not listed here fails the provenance guard, so a record with a new prefix cannot ship uncredited. A
 # source that reuses these prefixes, such as Aligned Cliopatria, is kept out by the lock checks instead.
 ID_SOURCES = {"wd": "src:wikidata", "geo": "src:cliopatria", "cliopatria": "src:cliopatria", "noaa-eq": NOAA_ID}
+
+
+def cosmos_lock() -> dict:
+    return json.loads((cosmos.SOURCE_DIR / cosmos.LOCK_FILE).read_text(encoding="utf-8"))
 
 
 def load_inventory() -> dict:
@@ -291,6 +296,26 @@ def test_every_source_a_published_file_cites_is_credited_for_that_file(fixture_b
     assert uncredited(cited, inventory) == []
 
 
+def test_the_cosmology_files_are_credited_to_planck_and_each_shipped_image(fixture_build):
+    """Issue #196: `cosmos/epochs.json` cites Planck for its rows and each image's source for the image, and the
+    inventory credits each of them for the `cosmos` artifact."""
+    out, written = fixture_build
+    cosmos_files = [f for f in written if f.startswith("cosmos/")]
+    assert "cosmos/epochs.json" in cosmos_files
+    cited = cited_sources(out, cosmos_files)
+    doc = json.loads((out / "cosmos" / "epochs.json").read_text(encoding="utf-8"))
+    assert cited["cosmos/epochs.json"] == {cosmos.PLANCK_ID, *(i["sourceId"] for i in doc["images"])}
+    assert uncredited(cited, load_inventory()) == []
+    fed = {d["id"] for d in load_inventory()["datasets"] if "cosmos" in d["artifacts"]}
+    assert fed == {s["id"] for s in cosmos_lock()["sources"]}
+
+
+def test_the_cosmology_table_is_outside_the_critical_data():
+    """Issue #196, D1: the table loads lazily. The app's eager data list is `app/src/data/*.ts`; none names `cosmos/`."""
+    for path in (APP_SRC / "data").rglob("*.ts"):
+        assert "cosmos/" not in path.read_text(encoding="utf-8"), path.name
+
+
 def _write(folder: Path, rel: str, doc) -> None:
     (folder / rel).parent.mkdir(parents=True, exist_ok=True)
     (folder / rel).write_text(json.dumps(doc), encoding="utf-8")
@@ -365,15 +390,16 @@ def test_no_lock_holds_aligned_cliopatria(lock_path):
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
 def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
+    """The cosmology snapshot (#196) has its own committed lock, so its sources are added to either lock's."""
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     shipped = sorted(d["id"] for d in load_inventory()["datasets"] if d["status"] == "shipped")
-    assert shipped == sorted(s["id"] for s in lock["sources"])
+    assert shipped == sorted([*(s["id"] for s in lock["sources"]), *(s["id"] for s in cosmos_lock()["sources"])])
 
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
 def test_every_lock_licence_has_a_name_and_https_link(lock_path):
     licences = load_inventory()["licences"]
-    for source in json.loads(lock_path.read_text(encoding="utf-8"))["sources"]:
+    for source in [*json.loads(lock_path.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"]]:
         entry = licences.get(source["license"])
         assert entry, f"{source['id']}: licence {source['license']} is not in the inventory"
         assert entry["name"].strip() and entry["url"].startswith("https://")

@@ -50,7 +50,9 @@
           "tiled",
           "simplified",
           "titles_recased",
-          "fixture_cut"
+          "fixture_cut",
+          "cosmic_time_derived",
+          "image_resized"
         ]
       },
       "uniqueItems": true,

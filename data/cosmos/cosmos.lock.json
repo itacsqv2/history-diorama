@@ -1,0 +1,110 @@
+{
+  "lockVersion": 1,
+  "purpose": "Cosmology table inputs (issue #196): committed, read offline by the build.",
+  "rejected": [
+    {
+      "id": "planck-cmb",
+      "reason": "ESA's page lists \"CC BY-SA 3.0 IGO or ESA Standard Licence\" without saying which, and a copy on Wikimedia Commons says CC BY 4.0. Two statements disagree, and share-alike and the ESA licence are outside the rule.",
+      "title": "Planck CMB map (ESA and the Planck Collaboration)"
+    },
+    {
+      "id": "wmap-9yr-ilc",
+      "reason": "NASA's guidelines say content is \"generally not subject to copyright\" and, in the sentence before, that NASA imagery is \"not in the public domain\" (about its insignia). The image page states no licence. Ambiguous under owner decision 6, so text only. Wikimedia Commons marks the file public domain, but it is not the originating page.",
+      "title": "WMAP nine-year ILC map (NASA / WMAP Science Team), ilc_9yr_moll4096.png"
+    }
+  ],
+  "rejectedEvidence": [
+    {
+      "about": "NASA's media usage guidelines, read for the WMAP map.",
+      "bytes": 1919,
+      "path": "evidence/nasa-media-guidelines.txt",
+      "sha256": "83de170a2ef3285e368d9d541ab99f529267d798c7964e561e874839d8fc0484"
+    }
+  ],
+  "retrieved": "2026-12-17",
+  "sources": [
+    {
+      "attribution": "Planck Collaboration, Aghanim, N., et al. (2020), Planck 2018 results. VI. Cosmological parameters, Astronomy & Astrophysics 641, A6, https://doi.org/10.1051/0004-6361/201833910. Measured values quoted with this citation; the ages are computed by DIORAMA from them.",
+      "changes": [
+        "cosmic_time_derived"
+      ],
+      "citation": "Aghanim et al. (2020), A&A 641, A6, doi:10.1051/0004-6361/201833910, arXiv:1807.06209",
+      "files": [
+        {
+          "about": "The quoted values with their table and column.",
+          "bytes": 676,
+          "path": "values.json",
+          "sha256": "a0f105564e8c4b16e88c9db8f16130d9d8df98192af3ab0313ef6486068f171b"
+        },
+        {
+          "about": "The five table cells as read in the arXiv HTML copy.",
+          "bytes": 270,
+          "path": "evidence/planck-table-2.txt",
+          "sha256": "54a30ec512c2eaaf1aae8c59795b0de515bb18c29d748c2aa621e40db5d5c1c7"
+        },
+        {
+          "about": "The publisher's licensing page.",
+          "bytes": 984,
+          "path": "evidence/edp-copyright-and-licensing.txt",
+          "sha256": "6c5d093f8a35ff691a14e5195d2783af5c5470c207012328153e3d0a5a7ab156"
+        }
+      ],
+      "id": "src:planck-2018-vi",
+      "license": "LicenseRef-PublishedFacts",
+      "licenseUrl": "https://www.edpsciences.org/en/authors/copyright-and-licensing",
+      "retrieved": "2026-12-17",
+      "title": "Planck 2018 results. VI. Cosmological parameters (Table 2)",
+      "url": "https://doi.org/10.1051/0004-6361/201833910",
+      "version": "A&A 641, A6 (2020), Table 2, TT,TE,EE+lowE+lensing"
+    },
+    {
+      "attribution": "NASA, ESA, and S. Beckwith (STScI) and the HUDF Team. ESA/Hubble images are released under the Creative Commons Attribution 4.0 International licence.",
+      "changes": [
+        "image_resized"
+      ],
+      "files": [
+        {
+          "about": "The image at 1024 px or narrower, WebP.",
+          "bytes": 83474,
+          "path": "img/hudf-2004.webp",
+          "sha256": "8309fa3cbd588cdd02a581fd248dab46b72c98b593f1e445a92fa71f08ea3399"
+        },
+        {
+          "about": "The image page with its credit line.",
+          "bytes": 168,
+          "path": "evidence/hudf-page.txt",
+          "sha256": "a1392d825fafa95e00df1756ade1ffd08a4bd84a14d838da77f8b68f662763c3"
+        },
+        {
+          "about": "ESA/Hubble's usage page: CC BY 4.0.",
+          "bytes": 1151,
+          "path": "evidence/esahubble-copyright.txt",
+          "sha256": "cfea622b80ce48701b374d77857c412aa3f065d31c71b3d75e49ae3714d4ddf3"
+        }
+      ],
+      "id": "src:img-hudf-2004",
+      "image": {
+        "captionKey": "cosmos.image.hudf",
+        "credit": "NASA, ESA, and S. Beckwith (STScI) and the HUDF Team",
+        "file": "img/hudf-2004.webp",
+        "height": 1024,
+        "originalBytes": 313355,
+        "originalSha256": "ef641d530d0aafd2c711030d538e75eceed86bc78a38313d492ee5121b2ccba5",
+        "originalUrl": "https://cdn.esahubble.org/archives/images/screen/heic0406a.jpg",
+        "rowId": "cosmos:reionisation",
+        "sourceUrl": "https://esahubble.org/images/heic0406a/",
+        "title": "Hubble Ultra Deep Field",
+        "width": 1024
+      },
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "retrieved": "2026-12-17",
+      "title": "Hubble Ultra Deep Field 2004 (heic0406a)",
+      "url": "https://esahubble.org/images/heic0406a/",
+      "version": "heic0406a, screen size JPEG"
+    }
+  ],
+  "tool": {
+    "pillow": "13.0.0"
+  }
+}

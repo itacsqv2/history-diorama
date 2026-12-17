@@ -116,10 +116,12 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * The polity build writes the codes of the steps it ran (`pipeline/polities/era.py`, `CHANGES`).
  * `titles_recased` marks NOAA's re-cased place names (`pipeline/events/noaa.py`, `CHANGES`, issue #117).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
+ * `cosmic_time_derived` marks epoch times computed from the quoted Planck parameters, and `image_resized`
+ * an image scaled down and re-encoded (`pipeline/cosmos.py`, issue #196).
  */
 export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras', 'tiled', 'simplified',
-  'titles_recased', 'fixture_cut',
+  'titles_recased', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated

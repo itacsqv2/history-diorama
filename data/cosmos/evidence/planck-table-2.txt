@@ -1,0 +1,6 @@
+Table 2, Aghanim et al. (2020), column TT,TE,EE+lowE+lensing, read on 2026-12-17 in the arXiv HTML copy https://ar5iv.labs.arxiv.org/html/1807.06209
+Age [Gyr]: 13.797 ± 0.023
+z*: 1089.92 ± 0.25
+z_re: 7.67 ± 0.73
+H0 [km/s/Mpc]: 67.36 ± 0.54
+Omega_m: 0.3153 ± 0.0073
