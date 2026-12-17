@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `b8fb114`
+**Aggiornato:** 2026-12-17 sera · **main:** `ac3fcf6`
 
 ## Chi fa cosa
 
@@ -58,7 +58,8 @@ Un job pesante alla volta. Prima le prestazioni, perché sbloccano la modalità 
 |---|---|---|---|
 | 1 | #191 Regressione dello scorrimento sui dati veri (81 → 106 ms) | supervised | **Chiusa.** ~21 ms ambiente, ~9 ms codice. Baseline fixture rimisurata e regola dell'"anchor run" in TESTING.md (#192) |
 | 2 | #190 Link NOAA verso eventi non pubblicati | supervised | **Chiusa** (#193). La build toglie i redirect verso eventi non pubblicati: 36 → 0. Eventi e dati invariati |
-| 3 | #185, #181, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | **In corso:** #185 (controlli sovrapposti alla top bar su telefono in orizzontale) |
+| 3 | #181, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | **In corso:** #181 (flake di url.spec), poi #161 (report italianTitles) |
+| — | #185 Controlli sovrapposti alla top bar su telefono in orizzontale | auto | **Chiusa** (#194): un blocco CSS, test con bounding box |
 | — | #174 "event near America" per il terremoto Meiō | auto | **Chiusa, non nostra:** è la descrizione inglese su Wikidata. La correzione si fa lì (azione pubblica, a scelta dell'owner) |
 | 4 | #158 Modalità confronto (due mappe) | supervised | Solo se #191 libera margine GPU |
 | 5 | #164, #119, #23, #130 Calendario giuliano, anno 0 NOAA, chiavi stabili, foto | supervised | Da pianificare |
