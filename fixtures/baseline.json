@@ -1,10 +1,32 @@
 {
-  "about": "Fixture p50 in ms for app/e2e/budget.spec.ts on desktop-gpu. verify fails when a p50 is above max(p50 x 1.25, p50 + floorMs). floorMs is two 60 Hz frames (33.4 ms) or the spread of the five baseline runs, whichever is wider. p50 is the median of the five runs. Measured on the reference machine in TESTING.md. Only a PR that explains the change may update it.",
+  "about": "Fixture p50 in ms for app/e2e/budget.spec.ts on desktop-gpu. verify fails when a p50 is above max(p50 x 1.25, p50 + floorMs). floorMs is two 60 Hz frames (33.4 ms) or the spread of the five baseline runs, whichever is wider. p50 is the median of the five runs. Measured on the reference machine in TESTING.md. Only a PR that explains the change may update it. Before comparing a measure with this file, re-measure the anchor commit in the same session (TESTING.md, 'Anchor run').",
   "renderer": "ANGLE (AMD, AMD Radeon(TM) 780M (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)",
-  "measured": { "data": "npm run data:fixtures", "project": "desktop-gpu", "date": "2026-12-10", "runs": 5 },
+  "measured": { "data": "npm run data:fixtures", "project": "desktop-gpu", "date": "2026-12-17", "runs": 5, "commit": "94016da" },
   "scenarios": {
-    "scrub 1400-1600": { "p50": 80, "floorMs": 33.4, "runs": [81, 80, 80, 79, 81] },
-    "across 1500": { "p50": 41, "floorMs": 33.4, "runs": [48, 41, 41, 42, 40] },
-    "drag 1440": { "p50": 22, "floorMs": 33.4, "runs": [22, 21, 21, 23, 22] }
+    "scrub 1400-1600": { "p50": 108, "floorMs": 33.4, "runs": [108, 110, 109, 108, 108] },
+    "across 1500": { "p50": 40, "floorMs": 33.4, "runs": [39, 40, 39, 40, 40] },
+    "drag 1440": { "p50": 31, "floorMs": 41, "runs": [49, 67, 26, 31, 27] }
+  },
+  "environment": {
+    "playwright": "1.65.2",
+    "chromium": "159.0.8154.6 (Playwright chromium-1255)",
+    "gpu": "AMD Radeon 780M, driver 32.0.22024.17002",
+    "os": "Windows 11 Pro 10.0.26300",
+    "node": "v25.8.1"
+  },
+  "anchor": {
+    "commit": "9c659de",
+    "about": "A fixed old commit, built with its own data:fixtures and its own budget.spec.ts. Its p50s today are the reference for environment drift.",
+    "p50": {
+      "scrub 1400-1600": 100,
+      "across 1500": 41,
+      "drag 1440": 27
+    },
+    "firstBaseline": {
+      "date": "2026-12-10",
+      "scrub 1400-1600": 80,
+      "across 1500": 41,
+      "drag 1440": 22
+    }
   }
 }
