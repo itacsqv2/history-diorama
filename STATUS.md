@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `8c38926`
+**Aggiornato:** 2026-12-17 sera · **main:** `5d1842d`
 
 ## Chi fa cosa
 
@@ -19,7 +19,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
-| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). In corso: #199 (barra della scala), #204 (preistoria), piani di #200 e #196. |
+| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiusa #204 (preistoria, #224). In corso: #199 (barra della scala) (preistoria), piani di #200 e #196. |
 | M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214). Parte dopo M5, tranne #206, #207 e #208 che sono indipendenti. |
 
 ## Chiusura di M3: cosa è stato provato
@@ -67,7 +67,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 3 | Agente Sonnet | Fatto: #167 fonti visibili senza scorrere su telefono (#223) |
 | 4 | Agente Sonnet | #39 Contorni degli aggregati: PR #222 approvata, verify completo in corso (tocca lo schema). #40 rinviata a M6 |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
-| 6 | Agente Sonnet | Fatto: #195 registro delle ere (#218) → ora #204 vista della preistoria |
+| 6 | Agente Sonnet | Fatto: #195 (#218) e #204 vista della preistoria (#224) → ora piani di #201 e #202 |
 | 7 | Agente Sonnet | Fatto: #197 scala geologica (#220) → ora #199 barra della scala e bande delle ere |
 | — | Coordinatore (Opus) | Review, merge, approvazioni, decisioni da owner, questa pagina |
 
