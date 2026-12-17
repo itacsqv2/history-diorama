@@ -280,6 +280,66 @@ describe('EngineHost (#154): the "here" and "meanwhile" lists', () => {
   });
 });
 
+describe('EngineHost: "verified only" (#156)', () => {
+  /** Every stand-in chunk, with the Italian Wars marked `reviewed`; the stand-ins are otherwise all `unreviewed`. */
+  const reviewed: Record<string, Handler> = Object.fromEntries(
+    Object.keys(STANDINS).filter((path) => path !== 'events/index.json').map((path) => [path, async () => {
+      const doc = standin(path) as { records: { id: string; verification: string }[] };
+      for (const r of doc.records) if (r.id === ITALIAN_WARS) r.verification = 'reviewed';
+      return doc;
+    }]),
+  );
+
+  it('passes the flag to the engine: only verified events become markers and rows', async () => {
+    const { send, last } = setup(reviewed);
+    const q = query(1550, { span: 2000 });
+    send(q);
+    await settle();
+    expect(last().markers.length).toBeGreaterThan(1);
+    send({ ...q, verified: true });
+    await settle();
+    expect(last().query.verified).toBe(true);
+    expect(last().markers.map((m) => m.id)).toEqual([ITALIAN_WARS]);
+    expect([...last().here, ...last().meanwhile].every((r) => r.verification === 'reviewed')).toBe(true);
+  });
+
+  it('treats an absent or false flag as off', async () => {
+    const { send, last } = setup(reviewed);
+    send(query(1550, { span: 2000 }));
+    await settle();
+    const all = last().markers.map((m) => m.id);
+    expect(all.length).toBeGreaterThan(1);
+    send(query(1550, { span: 2000, verified: false }));
+    await settle();
+    expect(last().markers.map((m) => m.id)).toEqual(all);
+  });
+
+  it('applies the flag to each pane on its own query (#158)', async () => {
+    const { send, sendB, replies } = setup(reviewed);
+    const q = query(1550, { span: 2000 });
+    send({ ...q, verified: true });
+    sendB(q);
+    await settle();
+    const pane = (b: boolean) => replies().filter((r) => ('pane' in r) === b).at(-1)!;
+    expect(pane(false).query.verified).toBe(true);
+    expect(pane(false).markers.map((m) => m.id)).toEqual([ITALIAN_WARS]);
+    expect(pane(true).markers.length).toBeGreaterThan(1);
+    sendB({ ...q, verified: true });
+    await settle();
+    expect(pane(true).markers.map((m) => m.id)).toEqual([ITALIAN_WARS]);
+    expect([...pane(true).here, ...pane(true).meanwhile].every((r) => r.verification === 'reviewed')).toBe(true);
+  });
+
+  it('answers no marker and no row when nothing is verified', async () => {
+    const { send, last } = setup();
+    send(query(1550, { span: 2000, verified: true }));
+    await settle();
+    expect(last().markers).toEqual([]);
+    expect(last().here).toEqual([]);
+    expect(last().meanwhile).toEqual([]);
+  });
+});
+
 describe('EngineHost (#56): titles with pickLabel (design 3.10)', () => {
   it("shows the reader's own label when there is one", async () => {
     const { send, last } = setup();

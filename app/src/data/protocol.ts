@@ -23,6 +23,11 @@ export interface EventQuery {
    * never guesses it.
    */
   region?: Region | null;
+  /**
+   * "Verified only" (#156, design 3.3): only `reviewed` and `cross-checked` events become markers, halos
+   * and list rows. Sent only when true; absent is off, so a page without the filter sends what it did before.
+   */
+  verified?: boolean;
 }
 
 /**

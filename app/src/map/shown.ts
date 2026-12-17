@@ -1,5 +1,5 @@
 import type { LayerSpecification } from 'maplibre-gl';
-import { DEFAULT_LAYERS, type LayerId, type Layers } from '../state/layers';
+import { DEFAULT_LAYERS, type Layers, type MapLayerId } from '../state/layers';
 
 /**
  * The layers the reader has on (#62), as `visibility.ts` last applied them to the map. Apart from
@@ -19,7 +19,7 @@ export function shownLayers(): Layers {
  * `layer` as it must be added while `group` is on or off (#62 review L2): hidden from its first frame, so
  * MapLibre requests no tile for it. A shown layer is returned unchanged.
  */
-export function withVisibility<L extends LayerSpecification>(layer: L, group: LayerId): L {
+export function withVisibility<L extends LayerSpecification>(layer: L, group: MapLayerId): L {
   if (current[group]) return layer;
   return { ...layer, layout: { ...layer.layout, visibility: 'none' } };
 }

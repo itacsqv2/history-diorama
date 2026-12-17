@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { LayerId, Layers } from '../state/layers';
+import type { Layers, MapLayerId } from '../state/layers';
 import { EVENT_LAYER_ORDER } from './events';
 import { FAILED_LAYER } from './failures';
 import { PLACE_LAYER_ORDER } from './places';
@@ -15,7 +15,7 @@ import { POLITY_LAYERS } from './style';
  * stipple and the "not loaded" hatch: hiding the polities alone would leave the stipple, and land would
  * read as unrecorded. The selected polity's outline is drawn by the polity line layers, so it goes too.
  */
-export function layerGroup(id: string): LayerId | null {
+export function layerGroup(id: string): MapLayerId | null {
   if (id === 'land-unrecorded' || id === FAILED_LAYER) return 'borders';
   if (Object.values(POLITY_LAYERS).some((base) => id.startsWith(`${base}@`))) return 'borders';
   if (EVENT_LAYER_ORDER.includes(id)) return 'events';

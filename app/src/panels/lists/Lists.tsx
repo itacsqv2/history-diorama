@@ -93,10 +93,11 @@ export function useLists(): ListsView {
  */
 export const HandleArea = memo(function HandleArea({ eventsOn }: { eventsOn: boolean }) {
   const { t } = useI18n();
-  const { area } = useLists();
+  const { area, verified } = useLists();
   const text = eventsOn ? areaText('here', area, t) : null;
   if (text === null) return null;
-  return <span className="panel-area" data-testid="panel-area">{text}</span>;
+  // With "verified only" on (#156) the handle says so, so a reader with the panel closed knows why the map is sparse.
+  return <span className="panel-area" data-testid="panel-area">{verified ? `${text} · ${t('lists.verifiedOnly')}` : text}</span>;
 });
 
 /** A row. Memoised: the shell re-renders on every date change, and a row whose props did not change stays. */
@@ -168,11 +169,17 @@ function useRowFocus(rows: readonly RowOut[], heading: RefObject<HTMLHeadingElem
   return useMemo(() => ({ onFocus, onBlur }), [onFocus, onBlur]);
 }
 
-function ListBody({ name, shows, rows, focus }: { name: ListName; shows: ListShows; rows: readonly RowOut[]; focus: RowFocus }) {
+const EMPTY_KEYS: Record<ListName, readonly [MessageKey, MessageKey]> = {
+  here: ['lists.here.empty', 'lists.here.emptyVerified'],
+  meanwhile: ['lists.meanwhile.empty', 'lists.meanwhile.emptyVerified'],
+};
+
+function ListBody({ name, shows, rows, focus, verified }: { name: ListName; shows: ListShows; rows: readonly RowOut[]; focus: RowFocus; verified: boolean }) {
   const { t } = useI18n();
   if (shows === 'off') return <p className="panel-note" data-testid={`list-${name}-off`}>{t('lists.eventsOff')}</p>;
   if (shows === 'loading') return <p className="panel-note" data-testid={`list-${name}-loading`}>{t('lists.loading')}</p>;
-  if (shows === 'empty') return <p className="panel-note" data-testid={`list-${name}-empty`}>{t(name === 'here' ? 'lists.here.empty' : 'lists.meanwhile.empty')}</p>;
+  // With "verified only" on (#156) an empty list is the filter's doing, not a gap in the data (INV-3).
+  if (shows === 'empty') return <p className="panel-note" data-testid={`list-${name}-empty`}>{t(EMPTY_KEYS[name][verified ? 1 : 0])}</p>;
   if (shows !== 'rows') return null;
   return (
     <ul className="list-rows" data-testid={`list-${name}`}>
@@ -200,6 +207,10 @@ export const ListSections = memo(function ListSections({ eventsOn }: { eventsOn:
   const hereArea = eventsOn ? areaText('here', view.area, t) : null;
   const meanwhileArea = eventsOn ? areaText('meanwhile', view.area, t) : null;
   const partial = eventsOn && (status === 'failed' || status === 'partial');
+  // "Verified only" (#156): a line under each heading, from the reply shown, so it always matches the rows.
+  const verified = eventsOn && view.verified;
+  const filterLine = (name: ListName) =>
+    verified && <p className="list-area" data-testid={`list-${name}-verified`}>{t('lists.verifiedOnly')}</p>;
   return (
     <>
       <section className="panel-section" aria-labelledby="list-here-heading">
@@ -207,8 +218,9 @@ export const ListSections = memo(function ListSections({ eventsOn }: { eventsOn:
           {t('panel.here')}
         </h2>
         {hereArea !== null && <p className="list-area" data-testid="list-here-area">{hereArea}</p>}
+        {filterLine('here')}
         <LoadState focusAfter={focusHere} />
-        <ListBody name="here" shows={listShows('here', status, view, eventsOn)} rows={view.here} focus={hereFocus} />
+        <ListBody name="here" shows={listShows('here', status, view, eventsOn)} rows={view.here} focus={hereFocus} verified={verified} />
       </section>
       <section className="panel-section" aria-labelledby="list-meanwhile-heading">
         <h2 ref={meanwhileHeading} id="list-meanwhile-heading" tabIndex={-1} data-testid="panel-meanwhile">
@@ -216,7 +228,8 @@ export const ListSections = memo(function ListSections({ eventsOn }: { eventsOn:
           {partial && <span className="list-partial" data-testid="list-meanwhile-partial">{t('lists.partial')}</span>}
         </h2>
         {meanwhileArea !== null && <p className="list-area" data-testid="list-meanwhile-area">{meanwhileArea}</p>}
-        <ListBody name="meanwhile" shows={listShows('meanwhile', status, view, eventsOn)} rows={view.meanwhile} focus={meanwhileFocus} />
+        {filterLine('meanwhile')}
+        <ListBody name="meanwhile" shows={listShows('meanwhile', status, view, eventsOn)} rows={view.meanwhile} focus={meanwhileFocus} verified={verified} />
       </section>
     </>
   );

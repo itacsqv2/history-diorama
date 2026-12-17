@@ -248,6 +248,8 @@ describe('chunk contract (schema rejection of bad chunks)', () => {
     ['an ongoing event with a string end', (d: Doc) => void (d.records[0].interval = { start: 1500, end: '1600' })],
     ['a longitude of 200', (d: Doc) => void (d.records[0].geometry = { type: 'Point', coordinates: [200, 45] })],
     ['a point with three numbers', (d: Doc) => void (d.records[0].geometry = { type: 'Point', coordinates: [9, 45, 0] })],
+    ['a missing verification (#156)', (d: Doc) => void delete d.records[0].verification],
+    ['an unknown verification (#156)', (d: Doc) => void (d.records[0].verification = 'verified')],
     ['a line geometry', (d: Doc) => void (d.records[0].geometry = { type: 'LineString', coordinates: [[9, 45], [10, 46]] })],
   ])('rejects %s', (_, spoil) => {
     const doc = good();

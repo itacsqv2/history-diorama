@@ -11,6 +11,7 @@ import {
   HistoricalEventSchema,
   ID_PATTERN,
   SCHEMA_VERSION,
+  VERIFICATION,
   checkRecords,
   type EventChunkIndex,
   type HistoricalEvent,
@@ -106,6 +107,8 @@ function eventProblem(r: unknown): string | null {
   if (!isNumber(r.minZoom) || !(r.minZoom >= ZOOM.minimum && r.minZoom <= ZOOM.maximum)) {
     return `minZoom is not a number from ${ZOOM.minimum} to ${ZOOM.maximum}`;
   }
+  // The engine reads `verification` for "verified only" (#156).
+  if (!(VERIFICATION as readonly unknown[]).includes(r.verification)) return `verification is not one of ${VERIFICATION.join(', ')}`;
   const score = isObject(r.relevance) ? r.relevance.score : undefined;
   if (!isNumber(score) || !(score >= SCORE.minimum && score <= SCORE.maximum)) {
     return `relevance score is not a number from ${SCORE.minimum} to ${SCORE.maximum}`;

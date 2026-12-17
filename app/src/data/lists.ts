@@ -4,8 +4,8 @@
  * the region grid (#148). The panel reads both through `subscribeLists` and `listsSnapshot`. Like
  * `eventLoad.ts`, this module bridges the lazy map chunk and the panel without React.
  *
- * A reply replaces the snapshot only when what the panel shows changes: the area, the language or a row's
- * ID. Most scrub steps and camera frames therefore notify nobody and re-render nothing.
+ * A reply replaces the snapshot only when what the panel shows changes: the area, the language, the
+ * "verified only" flag (#156) or a row's ID. Most scrub steps and camera frames therefore notify nobody and re-render nothing.
  *
  * Below zoom 3 without a region grid, the engine answers `area: null` and empty lists. While the grid
  * loads, the panel says "loading", never "empty", since nothing was computed; when it failed, `eventLoad` counts it as a failure (the notice with
@@ -26,9 +26,14 @@ export interface ListsView {
   readonly here: readonly RowOut[];
   readonly meanwhile: readonly RowOut[];
   readonly grid: GridState;
+  /**
+   * Whether the reply shown came from a "verified only" query (#156). Read from the reply, not from the
+   * menu, so the empty texts and the filter line always describe the rows on screen.
+   */
+  readonly verified: boolean;
 }
 
-const NOTHING: ListsView = { replied: false, area: null, here: [], meanwhile: [], grid: 'loading' };
+const NOTHING: ListsView = { replied: false, area: null, here: [], meanwhile: [], grid: 'loading', verified: false };
 
 let view: ListsView = NOTHING;
 let key = '';
@@ -49,10 +54,11 @@ function publish(next: ListsView): void {
 export function reportLists(from: object, reply: Reply): void {
   if (!shown) return;
   source = from;
-  const nextKey = `${reply.query.lang}|${areaKey(reply.area)}|${ids(reply.here)}|${ids(reply.meanwhile)}`;
+  const verified = reply.query.verified === true;
+  const nextKey = `${reply.query.lang}|${verified ? 'v' : '-'}|${areaKey(reply.area)}|${ids(reply.here)}|${ids(reply.meanwhile)}`;
   if (view.replied && nextKey === key) return;
   key = nextKey;
-  publish({ replied: true, area: reply.area, here: reply.here, meanwhile: reply.meanwhile, grid: view.grid });
+  publish({ replied: true, area: reply.area, here: reply.here, meanwhile: reply.meanwhile, grid: view.grid, verified });
 }
 
 /** The client stopped: the lists say nothing about events it no longer has. */

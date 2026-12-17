@@ -151,6 +151,15 @@ describe('the event style (design 2, 3.7)', () => {
 });
 
 describe('cameraQuery (#56): the camera becomes a query', () => {
+  it('sends "verified only" only when it is on, so the default query is unchanged (#156)', () => {
+    const view = { projection: 'mercator', bounds: [-30, 20, 50, 60], center: { lng: 10, lat: 40 }, zoom: 3.2 } as const;
+    expect(cameraQuery(view, 1500, 200, 'en')).not.toHaveProperty('verified');
+    expect(cameraQuery(view, 1500, 200, 'en', null, false)).not.toHaveProperty('verified');
+    expect(cameraQuery(view, 1500, 200, 'en', null, true)).toMatchObject({ verified: true });
+    const globe = { projection: 'globe', bounds: [-70, -40, 110, 80], center: { lng: 10, lat: 40 }, zoom: 1.4, poles: { north: false, south: false } } as const;
+    expect(cameraQuery(globe, 1500, 200, 'en', null, true)).toMatchObject({ verified: true, cap: expect.any(Object) });
+  });
+
   const center = { lng: 20, lat: 30 };
 
   it('on the flat map, sends the bounds and no cap', () => {
@@ -257,7 +266,7 @@ function harness(projection: 'globe' | 'mercator' = 'mercator', enabled?: boolea
   const fake = fakeMap({ projection });
   const queries: EventQuery[] = [];
   const client = { query: (q: EventQuery) => queries.push(q), workerFailed: false };
-  let inputs = { t: 1500, span: 200, lang: 'en' as 'en' | 'it' };
+  let inputs: { t: number; span: number; lang: 'en' | 'it'; verified?: boolean } = { t: 1500, span: 200, lang: 'en' };
   let pendingThrottle: (() => void) | null = null;
   let pendingFrame: (() => void) | null = null;
   const waits: { fn: () => void; ms: number; cancelled: boolean }[] = [];
@@ -423,6 +432,21 @@ describe('EventLayer (#56): the source, the layers and the queries', () => {
     h.layer.apply(reply(9, [marker(SPAIN)]));
     expect(h.draws()).toEqual([]);
     expect(h.layer.last).toBe(last);
+  });
+});
+
+describe('EventLayer (#156): "verified only"', () => {
+  it('sends the flag from its inputs with the unchanged camera and date, and leaves it out when off (INV-1)', () => {
+    const h = harness();
+    const first = h.queries.at(-1)!;
+    expect(first).not.toHaveProperty('verified');
+    h.set({ verified: true });
+    h.layer.send();
+    const on = h.queries.at(-1)!;
+    expect(on).toEqual({ ...first, verified: true });
+    h.set({ verified: false });
+    h.layer.send();
+    expect(h.queries.at(-1)).toEqual(first);
   });
 });
 

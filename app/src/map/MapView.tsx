@@ -62,7 +62,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const afterSwapRef = useRef<(() => void) | null>(null);
   const borders = usePolities(map, t, span, lang, afterSwapRef);
   usePolitySelection(map, t, borders.target, borders.rowFields, afterSwapRef);
-  useEvents(map as EventMap | null, t, span, lang, layers.events);
+  useEvents(map as EventMap | null, t, span, lang, layers.events, layers.verified);
   usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
   useItemRing(map);
   useReference(map, lang, openArchive, onReference);
