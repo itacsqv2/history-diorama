@@ -33,12 +33,12 @@ import type { EventQuery, LoadOut, MarkerOut, Reply } from '../data/protocol';
 import { DATA_ROOT } from './eras';
 import { coveredByLabelFont } from './fonts';
 import { PLACE_LAYER_ORDER } from './places';
-import { EVENT_LABEL_FONT, FALLBACK_MARKER_COLOUR, POLITY_LAYERS } from './style';
+import { EVENT_LABEL_FONT, EVENT_LABEL_LAYER, FALLBACK_MARKER_COLOUR, POLITY_LAYERS } from './style';
 import { withVisibility } from './shown';
 import { throttleLatest, type Throttled } from './timing';
 
 export const EVENT_SOURCE = 'events';
-export const EVENT_LAYERS = { halo: 'event-halo', dot: 'event-dot', label: 'event-label' } as const;
+export const EVENT_LAYERS = { halo: 'event-halo', dot: 'event-dot', label: EVENT_LABEL_LAYER } as const;
 /** The event layers in the order `eventLayers` gives them. */
 export const EVENT_LAYER_ORDER: readonly string[] = [EVENT_LAYERS.halo, EVENT_LAYERS.dot, EVENT_LAYERS.label];
 /**

@@ -35,6 +35,12 @@ const PAPER_HALO = 'rgba(251, 248, 241, 0.85)';
 /** Base source and layer IDs of a polity archive. On the map each ID names its era (`polityIds`). */
 export const POLITY_SOURCE = 'polities';
 export const LABEL_SOURCE = 'polity-labels';
+/**
+ * The event title layer (#56, `events.ts`). The crossing moves it under the shown polity name in the same turn as
+ * its own label moves (#186), so an era swap costs one style change and one render, not two.
+ */
+export const EVENT_LABEL_LAYER = 'event-label';
+
 export const POLITY_LAYERS = {
   fill: 'polity-fill',
   line: 'polity-line',

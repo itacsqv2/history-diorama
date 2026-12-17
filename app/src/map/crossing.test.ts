@@ -242,6 +242,27 @@ describe('EraCrossing (design 3.6 "Rendering", AC-22, INV-9)', () => {
     expect(f.order().indexOf('polity-label@1000')).toBeLessThan(f.order().indexOf('polity-label@1500'));
   });
 
+  it('moves the event titles under the new shown name in the swap itself, so keepOnTop has nothing to move (#186)', () => {
+    const { f, settle } = setup();
+    settle(1490);
+    f.map.addLayer({ id: 'event-label', type: 'symbol', source: 'events' } as never, 'polity-label@1000');
+    f.load(1500);
+    f.log.length = 0;
+    settle(1500);
+    expect(f.shown()).toBe(1500);
+    const order = f.order();
+    expect(order[order.indexOf('polity-label@1500') - 1]).toBe('event-label');
+  });
+
+  it('swaps without an event title layer on the map', () => {
+    const { f, settle } = setup();
+    settle(1490);
+    f.load(1500);
+    settle(1500);
+    expect(f.shown()).toBe(1500);
+    expect(f.order()).not.toContain('event-label');
+  });
+
   it('a prefetched archive at the right year swaps on the next frame, without a new filter', () => {
     const { f, at, settle } = setup();
     settle(1490);

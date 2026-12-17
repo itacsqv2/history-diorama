@@ -5,6 +5,7 @@ import { LOADED, tileKey, type BorderLoad, type TileKey } from './failures';
 import { withVisibility } from './shown';
 import { filterYear } from './timing';
 import {
+  EVENT_LABEL_LAYER,
   labelFilter,
   labelText,
   POLITY_FILL_BEFORE,
@@ -392,6 +393,9 @@ export class EraCrossing {
     if (old) this.setShown(old, false);
     if (this.outgoing) this.remove(this.outgoing); // the copy Retry replaced
     for (const s of this.slots.values()) if (s !== next) this.map.moveLayer(s.ids.label, next.ids.label);
+    // The event titles sit just under the shown name (`EventLayer.keepOnTop`). Moving them here, in the same turn,
+    // leaves keepOnTop nothing to move on the next styledata, so the swap costs one render, not two (#186).
+    if (this.map.getLayer(EVENT_LABEL_LAYER)) this.map.moveLayer(EVENT_LABEL_LAYER, next.ids.label);
     const waited = this.waitingSince === null ? 0 : this.now() - this.waitingSince;
     this.waitingSince = null;
     this.hooks.onSwap?.(next.era, waited);
