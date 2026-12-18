@@ -736,7 +736,8 @@ for (const lang of ['en', 'it'] as const) {
 
       // Back to 1500: the political map, no card, and the camera the reader left.
       await type('1500');
-      await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+      // The window stays wide, so the button reads "II millennio", not "1500": the date is in the link.
+      await expect.poll(() => page.evaluate(() => /[#&]t=1500(&|$)/.test(window.location.hash))).toBe(true);
       await expect(map).toHaveAttribute('data-renderer', 'political');
       await expect(note).toHaveCount(0);
       await mapIdle(page);
