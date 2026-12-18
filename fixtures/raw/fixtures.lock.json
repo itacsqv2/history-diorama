@@ -68,11 +68,11 @@
       {
         "bytes": 8708,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "7c96604c11e5c18300381e1d610bbb4bb0942f9e16773ec39112a97f82aca7f7"
+        "sha256": "13dc465ed61ff0bb48feda5bd7820d6e851aa6602da75684d935255ff153be12"
       }
     ],
-    "id": "diorama-raw-2026-12-18",
-    "sha256": "4ce855f84d34bc0d33716a00fb65ff04e45bb375fdae6bd6b86a2ca01b0d5902"
+    "id": "diorama-raw-2026-12-19",
+    "sha256": "b7b3559c9fa13d5e4f72f624056cdfd18215abb619baee983c46b9b85a7e16f6"
   },
   "sources": [
     {
@@ -94,117 +94,6 @@
       "title": "Cliopatria, Seshat Global History Databank",
       "url": "https://github.com/Seshat-Global-History-Databank/cliopatria/tree/v0.2.2",
       "version": "v0.2.2"
-    },
-    {
-      "attribution": "Merdith, A. S., Williams, S. E., Collins, A. S., Tetley, M. G., Mulder, J. A., Blades, M. L., Young, A., Armistead, S. E., Cannon, J., Zahirovic, S., & Müller, R. D. (2021). Extending full-plate tectonic models into deep time: Linking the Neoproterozoic and the Phanerozoic. Earth-Science Reviews, 214, 103477. https://doi.org/10.1016/j.earscirev.2020.103477. Data: Zenodo https://doi.org/10.5281/zenodo.13635864, version 1.2.4, licensed under a Creative Commons Attribution 4.0 International License.",
-      "changes": [
-        "fixture_cut"
-      ],
-      "citation": "Merdith et al. (2021), Earth-Science Reviews 214, 103477, https://doi.org/10.1016/j.earscirev.2020.103477",
-      "files": [
-        {
-          "bytes": 174238,
-          "path": "paleo/merdith2021/coastlines.gpmlz",
-          "sha256": "4ddc565e65a80476c38e665a316f0c101dbf556ba3a01a1619c7909e41eb1b5c"
-        },
-        {
-          "bytes": 18020,
-          "path": "paleo/merdith2021/rotations.rot",
-          "sha256": "96bad18d46219e29e2402ab2c5b95a0bd0806f955b601c65aaac35f5e27a9837"
-        },
-        {
-          "bytes": 19,
-          "path": "paleo/merdith2021/schedule.json",
-          "sha256": "874874eaa3db2eeda41925db07351d0aaaf3200c1426c44c1d81761494180bbd"
-        },
-        {
-          "bytes": 21738,
-          "path": "paleo/merdith2021/static.gpmlz",
-          "sha256": "cd9d8440e63cc98dfae3ee60c6d21950a03c4c6e407672765f0b3df5590e322f"
-        }
-      ],
-      "id": "src:gplates-merdith2021",
-      "license": "CC-BY-4.0",
-      "retrieved": "2026-12-18",
-      "title": "GPlates plate model of Merdith et al. (2021), global coastlines and rotations",
-      "url": "https://doi.org/10.5281/zenodo.13635864",
-      "version": "v1.2.4"
-    },
-    {
-      "attribution": "Müller, R. D., Zahirovic, S., Williams, S. E., Cannon, J., Seton, M., Bower, D. J., Tetley, M. G., Heine, C., Le Breton, E., Liu, S., Russell, S. H. J., Yang, T., Leonard, J., & Gurnis, M. (2019). A global plate model including lithospheric deformation along major rifts and orogens since the Triassic. Tectonics, 38(6), 1884-1907. https://doi.org/10.1029/2018TC005462. Data: Zenodo https://doi.org/10.5281/zenodo.11601026, version 3.0, licensed under a Creative Commons Attribution 4.0 International License.",
-      "changes": [
-        "fixture_cut"
-      ],
-      "citation": "Müller et al. (2019), Tectonics 38(6), 1884-1907, https://doi.org/10.1029/2018TC005462",
-      "files": [
-        {
-          "bytes": 253,
-          "path": "paleo/muller2019/LICENSE.txt",
-          "sha256": "93b0e3272777ad090ca5720c30619412559831dcd8fccbac496cf1bec625dc8f"
-        },
-        {
-          "bytes": 106471,
-          "path": "paleo/muller2019/coastlines.gpmlz",
-          "sha256": "8b9fd37009c6a184ff3cb499e1e86dc8c37018cfca53ee1b856d87a146814195"
-        },
-        {
-          "bytes": 10757,
-          "path": "paleo/muller2019/rotations.rot",
-          "sha256": "88de4917870ae74e38a41bad533277e8f5c18cecec0a1c8f0a1d385554b0c88e"
-        },
-        {
-          "bytes": 18,
-          "path": "paleo/muller2019/schedule.json",
-          "sha256": "0bf0a8497921ebe17664f15bd5b14c997b878fc3132328ef16441db2c23645be"
-        },
-        {
-          "bytes": 16796,
-          "path": "paleo/muller2019/static.gpmlz",
-          "sha256": "878730b00db64c7f85fbb28c655ca4c72b60f6483f84a03677a6001fa1776367"
-        }
-      ],
-      "id": "src:gplates-muller2019",
-      "license": "CC-BY-4.0",
-      "retrieved": "2026-12-18",
-      "title": "GPlates plate model of Müller et al. (2019), global coastlines and rotations",
-      "url": "https://doi.org/10.5281/zenodo.11601026",
-      "version": "v3.0"
-    },
-    {
-      "attribution": "Macrostrat (https://macrostrat.org), geologic time scale intervals, licensed under a Creative Commons Attribution 4.0 International License (the API reports \"CC-BY 4.0\").",
-      "files": [
-        {
-          "bytes": 33145,
-          "path": "geologic/macrostrat/intervals-age.json",
-          "sha256": "4900709f37f77efcf5ed5abf14b910db91204a1328bbd1625c5dce4a742d6e73"
-        },
-        {
-          "bytes": 571,
-          "path": "geologic/macrostrat/intervals-eon.json",
-          "sha256": "552140458acb067cad6cd39fd7cf826948582646ce434bcbbc73a8d21cbe502e"
-        },
-        {
-          "bytes": 11330,
-          "path": "geologic/macrostrat/intervals-epoch.json",
-          "sha256": "fa5e740a2d919de8ea1637217d93af3d8df6f5a891e71463d2d4d437006a2c63"
-        },
-        {
-          "bytes": 3364,
-          "path": "geologic/macrostrat/intervals-era.json",
-          "sha256": "d02c7f3b9c85c0d7ee487ba873a563640ec76acc12b3cf3375127fa63dd4f228"
-        },
-        {
-          "bytes": 7332,
-          "path": "geologic/macrostrat/intervals-period.json",
-          "sha256": "a19c091ade4263dd126341d1d8df893b5d9613cde7e03f6d00ed0a43c33ab9c8"
-        }
-      ],
-      "id": "src:macrostrat-intervals",
-      "license": "CC-BY-4.0",
-      "retrieved": "2026-12-18",
-      "title": "Macrostrat geologic time scale intervals (international eons, eras, periods, epochs, ages)",
-      "url": "https://macrostrat.org/api/v2/defs/intervals",
-      "version": "defs/intervals API, retrieved 2026-12-18"
     },
     {
       "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
@@ -239,50 +128,6 @@
       "title": "Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries",
       "url": "https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson",
       "version": "v5.1.2"
-    },
-    {
-      "attribution": "NCEI/WDS Global Significant Earthquake Database, NOAA National Centers for Environmental Information. NOAA makes no warranty, expressed or implied, nor does the fact of distribution constitute such a warranty.",
-      "changes": [
-        "fixture_cut"
-      ],
-      "citation": "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K (accessed 2026-12-11)",
-      "files": [
-        {
-          "bytes": 10111,
-          "path": "noaa/earthquakes.jsonl.zip",
-          "sha256": "763563a89f955baf7734b2a94b6a544d2ce704e0537daa5affbf66d64dd03c13"
-        }
-      ],
-      "id": "src:noaa-ncei-earthquakes",
-      "license": "LicenseRef-PublicDomain",
-      "retrieved": "2026-12-11",
-      "title": "NCEI/WDS Global Significant Earthquake Database",
-      "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
-      "version": "HazEL API v1, retrieved 2026-12-11"
-    },
-    {
-      "attribution": "The Paleobiology Database (https://paleobiodb.org), the list of collections with their place, age range and number of occurrences, released into the public domain (the data service states \"Creative Commons CC0\").",
-      "changes": [
-        "fixture_cut"
-      ],
-      "files": [
-        {
-          "bytes": 16463,
-          "path": "pbdb/collections.csv",
-          "sha256": "8bdd11a1e5c80c0248a77bf13be070ac5e756ffa3f9fa961758189ca43b6a347"
-        },
-        {
-          "bytes": 248,
-          "path": "pbdb/datainfo.json",
-          "sha256": "2913dc618fd63a7ffcbc4800f157435f954338918a29da9763235cf8491acce0"
-        }
-      ],
-      "id": "src:pbdb",
-      "license": "CC0-1.0",
-      "retrieved": "2026-12-18",
-      "title": "Paleobiology Database, collections of fossil occurrences",
-      "url": "https://paleobiodb.org/data1.2/colls/list.csv",
-      "version": "data service 1.2, retrieved 2026-12-18"
     },
     {
       "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.",
@@ -375,6 +220,161 @@
       "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",
       "version": "query service and wbgetentities snapshot diorama-raw-2026-12-10"
+    },
+    {
+      "attribution": "NCEI/WDS Global Significant Earthquake Database, NOAA National Centers for Environmental Information. NOAA makes no warranty, expressed or implied, nor does the fact of distribution constitute such a warranty.",
+      "changes": [
+        "fixture_cut"
+      ],
+      "citation": "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K (accessed 2026-12-11)",
+      "files": [
+        {
+          "bytes": 10111,
+          "path": "noaa/earthquakes.jsonl.zip",
+          "sha256": "763563a89f955baf7734b2a94b6a544d2ce704e0537daa5affbf66d64dd03c13"
+        }
+      ],
+      "id": "src:noaa-ncei-earthquakes",
+      "license": "LicenseRef-PublicDomain",
+      "retrieved": "2026-12-11",
+      "title": "NCEI/WDS Global Significant Earthquake Database",
+      "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
+      "version": "HazEL API v1, retrieved 2026-12-11"
+    },
+    {
+      "attribution": "Müller, R. D., Zahirovic, S., Williams, S. E., Cannon, J., Seton, M., Bower, D. J., Tetley, M. G., Heine, C., Le Breton, E., Liu, S., Russell, S. H. J., Yang, T., Leonard, J., & Gurnis, M. (2019). A global plate model including lithospheric deformation along major rifts and orogens since the Triassic. Tectonics, 38(6), 1884-1907. https://doi.org/10.1029/2018TC005462. Data: Zenodo https://doi.org/10.5281/zenodo.11601026, version 3.0, licensed under a Creative Commons Attribution 4.0 International License.",
+      "changes": [
+        "fixture_cut"
+      ],
+      "citation": "Müller et al. (2019), Tectonics 38(6), 1884-1907, https://doi.org/10.1029/2018TC005462",
+      "files": [
+        {
+          "bytes": 253,
+          "path": "paleo/muller2019/LICENSE.txt",
+          "sha256": "93b0e3272777ad090ca5720c30619412559831dcd8fccbac496cf1bec625dc8f"
+        },
+        {
+          "bytes": 106471,
+          "path": "paleo/muller2019/coastlines.gpmlz",
+          "sha256": "8b9fd37009c6a184ff3cb499e1e86dc8c37018cfca53ee1b856d87a146814195"
+        },
+        {
+          "bytes": 10757,
+          "path": "paleo/muller2019/rotations.rot",
+          "sha256": "88de4917870ae74e38a41bad533277e8f5c18cecec0a1c8f0a1d385554b0c88e"
+        },
+        {
+          "bytes": 18,
+          "path": "paleo/muller2019/schedule.json",
+          "sha256": "0bf0a8497921ebe17664f15bd5b14c997b878fc3132328ef16441db2c23645be"
+        },
+        {
+          "bytes": 16796,
+          "path": "paleo/muller2019/static.gpmlz",
+          "sha256": "878730b00db64c7f85fbb28c655ca4c72b60f6483f84a03677a6001fa1776367"
+        }
+      ],
+      "id": "src:gplates-muller2019",
+      "license": "CC-BY-4.0",
+      "retrieved": "2026-12-18",
+      "title": "GPlates plate model of Müller et al. (2019), global coastlines and rotations",
+      "url": "https://doi.org/10.5281/zenodo.11601026",
+      "version": "v3.0"
+    },
+    {
+      "attribution": "Merdith, A. S., Williams, S. E., Collins, A. S., Tetley, M. G., Mulder, J. A., Blades, M. L., Young, A., Armistead, S. E., Cannon, J., Zahirovic, S., & Müller, R. D. (2021). Extending full-plate tectonic models into deep time: Linking the Neoproterozoic and the Phanerozoic. Earth-Science Reviews, 214, 103477. https://doi.org/10.1016/j.earscirev.2020.103477. Data: Zenodo https://doi.org/10.5281/zenodo.13635864, version 1.2.4, licensed under a Creative Commons Attribution 4.0 International License.",
+      "changes": [
+        "fixture_cut"
+      ],
+      "citation": "Merdith et al. (2021), Earth-Science Reviews 214, 103477, https://doi.org/10.1016/j.earscirev.2020.103477",
+      "files": [
+        {
+          "bytes": 174238,
+          "path": "paleo/merdith2021/coastlines.gpmlz",
+          "sha256": "4ddc565e65a80476c38e665a316f0c101dbf556ba3a01a1619c7909e41eb1b5c"
+        },
+        {
+          "bytes": 18020,
+          "path": "paleo/merdith2021/rotations.rot",
+          "sha256": "96bad18d46219e29e2402ab2c5b95a0bd0806f955b601c65aaac35f5e27a9837"
+        },
+        {
+          "bytes": 19,
+          "path": "paleo/merdith2021/schedule.json",
+          "sha256": "874874eaa3db2eeda41925db07351d0aaaf3200c1426c44c1d81761494180bbd"
+        },
+        {
+          "bytes": 21738,
+          "path": "paleo/merdith2021/static.gpmlz",
+          "sha256": "cd9d8440e63cc98dfae3ee60c6d21950a03c4c6e407672765f0b3df5590e322f"
+        }
+      ],
+      "id": "src:gplates-merdith2021",
+      "license": "CC-BY-4.0",
+      "retrieved": "2026-12-18",
+      "title": "GPlates plate model of Merdith et al. (2021), global coastlines and rotations",
+      "url": "https://doi.org/10.5281/zenodo.13635864",
+      "version": "v1.2.4"
+    },
+    {
+      "attribution": "Macrostrat (https://macrostrat.org), geologic time scale intervals, licensed under a Creative Commons Attribution 4.0 International License (the API reports \"CC-BY 4.0\").",
+      "files": [
+        {
+          "bytes": 33145,
+          "path": "geologic/macrostrat/intervals-age.json",
+          "sha256": "4900709f37f77efcf5ed5abf14b910db91204a1328bbd1625c5dce4a742d6e73"
+        },
+        {
+          "bytes": 571,
+          "path": "geologic/macrostrat/intervals-eon.json",
+          "sha256": "552140458acb067cad6cd39fd7cf826948582646ce434bcbbc73a8d21cbe502e"
+        },
+        {
+          "bytes": 11330,
+          "path": "geologic/macrostrat/intervals-epoch.json",
+          "sha256": "fa5e740a2d919de8ea1637217d93af3d8df6f5a891e71463d2d4d437006a2c63"
+        },
+        {
+          "bytes": 3364,
+          "path": "geologic/macrostrat/intervals-era.json",
+          "sha256": "d02c7f3b9c85c0d7ee487ba873a563640ec76acc12b3cf3375127fa63dd4f228"
+        },
+        {
+          "bytes": 7332,
+          "path": "geologic/macrostrat/intervals-period.json",
+          "sha256": "a19c091ade4263dd126341d1d8df893b5d9613cde7e03f6d00ed0a43c33ab9c8"
+        }
+      ],
+      "id": "src:macrostrat-intervals",
+      "license": "CC-BY-4.0",
+      "retrieved": "2026-12-18",
+      "title": "Macrostrat geologic time scale intervals (international eons, eras, periods, epochs, ages)",
+      "url": "https://macrostrat.org/api/v2/defs/intervals",
+      "version": "defs/intervals API, retrieved 2026-12-18"
+    },
+    {
+      "attribution": "The Paleobiology Database (https://paleobiodb.org), the list of collections with their place, age range and number of occurrences, released into the public domain (the data service states \"Creative Commons CC0\").",
+      "changes": [
+        "fixture_cut"
+      ],
+      "files": [
+        {
+          "bytes": 16463,
+          "path": "pbdb/collections.csv",
+          "sha256": "8bdd11a1e5c80c0248a77bf13be070ac5e756ffa3f9fa961758189ca43b6a347"
+        },
+        {
+          "bytes": 248,
+          "path": "pbdb/datainfo.json",
+          "sha256": "2913dc618fd63a7ffcbc4800f157435f954338918a29da9763235cf8491acce0"
+        }
+      ],
+      "id": "src:pbdb",
+      "license": "CC0-1.0",
+      "retrieved": "2026-12-18",
+      "title": "Paleobiology Database, collections of fossil occurrences",
+      "url": "https://paleobiodb.org/data1.2/colls/list.csv",
+      "version": "data service 1.2, retrieved 2026-12-18"
     },
     {
       "attribution": "Photographs from Wikimedia Commons (https://commons.wikimedia.org/), each under its own free licence (CC0, public domain, CC BY or CC BY-SA). Each photo's author, licence and file page are shown next to it. Thumbnails are scaled copies; the pictures are otherwise unchanged.",

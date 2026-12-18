@@ -317,7 +317,7 @@ def with_citations(entries: list[dict]) -> list[dict]:
 def notice_text(entries: list[dict], title: str, intro: str = SNAPSHOT_INTRO) -> str:
     """`LICENSES/ATTRIBUTION.md` inside the archive and the fixtures. Prints each entry's own `citation`."""
     if intro == SNAPSHOT_INTRO and any(e["id"] == COMMONS_ID for e in entries):
-        intro = intro.replace("four sources", "five sources")
+        intro = intro.replace("eight sources", "nine sources")  # the photo pool is the ninth (#130, #210)
     lines = [f"# {title}", "", intro, ""]
     for e in sorted(entries, key=lambda e: e["id"]):
         lines += [
