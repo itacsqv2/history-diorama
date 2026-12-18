@@ -148,6 +148,8 @@
   "map.paleo.caveat": "Gli autori del modello descrivono il suo file delle coste come pensato soprattutto per gli ultimi 400 milioni di anni.",
   "map.paleo.stale": "Alcuni dati non sono stati caricati. La ricostruzione mostrata è per {shown}, non per {date}.",
   "map.paleo.none": "Alcuni dati non sono stati caricati. Nessuna ricostruzione è mostrata.",
+  "map.paleo.more": "Altro",
+  "map.paleo.less": "Meno",
   "map.deep.label": "Più di 1 miliardo di anni fa: nessuna terra disegnata.",
   "map.deep.date": "La tua data è {date}.",
   "map.deep.note": "Nessun modello delle placche tra le nostre fonti arriva così indietro, e nessuna fonte dice dove fossero i continenti. La mappa non mostra terre, quindi non afferma nulla su di esse.",

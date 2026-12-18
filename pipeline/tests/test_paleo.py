@@ -166,9 +166,13 @@ def test_the_fixture_models_match_the_fixtures_lock():
 # --- The size cap (budget) ------------------------------------------------------------------------------------
 
 
-def test_the_total_cap_is_92_mb_so_data_and_the_app_build_stay_under_95():
-    assert budget.TOTAL_CAP == 92_000_000
+def test_the_total_cap_is_what_95_mb_leaves_after_the_app_reserve():
+    """#210: `scripts/deploy-budget.json` holds the 95 MB deploy cap and the 3.7 MB app reserve (the app measured
+    3,344,590 B); the data cap is derived, so data plus app can never pass 95 MB."""
+    assert (budget.DEPLOY_CAP, budget.APP_BUILD_RESERVE) == (95_000_000, 3_700_000)
+    assert budget.TOTAL_CAP == budget.DEPLOY_CAP - budget.APP_BUILD_RESERVE == 91_300_000
     assert budget.TOTAL_CAP + budget.APP_BUILD_RESERVE <= 95_000_000 < 100_000_000
+    assert budget.TOTAL_CAP + 3_344_590 < 95_000_000  # the measured app fits under a data build at the cap
     assert budget.WARN_TOTAL < budget.TOTAL_CAP
 
 
