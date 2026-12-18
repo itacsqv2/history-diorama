@@ -215,3 +215,19 @@ def test_refresh_adds_a_commons_entry_only_when_a_photo_passed(tmp_path, monkeyp
     assert entry["id"] == COMMONS_ID and [f["path"] for f in entry["files"]] == [commons.PHOTOS_FILE, "commons/thumbs/Q1.webp"]
     assert entry["license"] == "LicenseRef-WikimediaCommons-PerFile" and entry["retrieved"] == "2026-12-31"
     check_sources([entry], "test", ids=[COMMONS_ID])
+
+
+def test_a_fixture_re_cut_keeps_the_commons_files_and_their_lock_entry(tmp_path):
+    from pipeline.fetch import cut_fixtures
+    out, tmp = tmp_path / "out", tmp_path / "tmp"
+    (out / "commons" / "thumbs").mkdir(parents=True)
+    (out / "commons" / "photos.json").write_bytes(b"{}")
+    (out / "commons" / "thumbs" / "Q1.webp").write_bytes(b"RIFFx")
+    tmp.mkdir()
+    seen = []
+    assert cut_fixtures.keep_commons(out, tmp, lambda source, rel: seen.append((source, rel)))
+    assert seen == [(COMMONS_ID, "commons/photos.json"), (COMMONS_ID, "commons/thumbs/Q1.webp")]
+    assert (tmp / "commons" / "thumbs" / "Q1.webp").read_bytes() == b"RIFFx"
+    entry = cut_fixtures.commons_entry([], {"retrieved": "2026-12-18", "version": "kept"}, "2030-01-01")
+    assert (entry["retrieved"], entry["version"], entry["changes"]) == ("2026-12-18", "kept", ["fixture_cut"])
+    assert not cut_fixtures.keep_commons(tmp_path / "none", tmp, lambda *a: None)  # a cut without photos adds no entry
