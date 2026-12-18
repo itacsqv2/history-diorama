@@ -8,7 +8,7 @@ import { ERA_BANDS } from '../timeline/scale';
  * for a date. Boundaries come from the timeline's era bands (`ERA_BANDS`), so the overview strip and
  * the map never disagree.
  */
-export type RendererId = 'political' | 'prehistory' | 'paleogeography' | 'schematic' | 'placeholder';
+export type RendererId = 'political' | 'prehistory' | 'paleogeography' | 'schematic' | 'cosmos';
 
 export type RangeId = 'cosmos' | 'deep' | 'precambrian' | 'phanerozoic' | 'prehistory' | 'history';
 
@@ -34,7 +34,7 @@ export interface RangeEntry {
  * The Phanerozoic joins the overview's Paleozoic-Mesozoic and Cenozoic bands.
  */
 export const RANGES: readonly RangeEntry[] = [
-  { id: 'cosmos', ...ERA_BANDS.cosmos, renderer: 'placeholder' },
+  { id: 'cosmos', ...ERA_BANDS.cosmos, renderer: 'cosmos' },
   // Beyond 1 Ga no plate model claims coastlines. The strip keeps one Precambrian band; the registry splits it.
   { id: 'deep', start: ERA_BANDS.precambrian.start, end: PALEO_OLDEST, renderer: 'schematic' },
   { id: 'precambrian', start: PALEO_OLDEST, end: ERA_BANDS.precambrian.end, renderer: 'paleogeography' },
@@ -63,7 +63,7 @@ export function rangeAt(t: number): RangeEntry {
 const NO_GROUPS: readonly MapLayerId[] = [];
 const DEEP_HIDES: readonly MapLayerId[] = ['borders', 'places', 'reference'];
 export function rendererHides(id: RendererId): readonly MapLayerId[] {
-  return id === 'paleogeography' || id === 'schematic' ? DEEP_HIDES : NO_GROUPS;
+  return id === 'paleogeography' || id === 'schematic' || id === 'cosmos' ? DEEP_HIDES : NO_GROUPS;
 }
 
 /**
@@ -72,7 +72,7 @@ export function rendererHides(id: RendererId): readonly MapLayerId[] {
 The paleogeography and schematic renderers draw neither.
  */
 export function legendFor(id: RendererId): { unrecorded: boolean; aggregate: boolean } {
-  if (id === 'paleogeography' || id === 'schematic') return { unrecorded: false, aggregate: false };
+  if (id === 'paleogeography' || id === 'schematic' || id === 'cosmos') return { unrecorded: false, aggregate: false };
   return { unrecorded: true, aggregate: id !== 'prehistory' };
 }
 

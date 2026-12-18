@@ -123,8 +123,8 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   }, [map, projection]);
   // The selection's outline, applied again in the swap's own turn (#65): see `usePolitySelection`.
   const afterSwapRef = useRef<(() => void) | null>(null);
-  // The era registry picks the renderer (renderers.ts). Only the political one exists; the placeholder
-  // runs the same hooks, so deep-time dates look as before.
+  // The era registry picks the renderer (renderers.ts). The cosmological renderer has no map, so
+  // `MapArea` never mounts this view for it (#198).
   const renderer = rendererAt(t);
   const borders = usePolities(map, t, span, lang, afterSwapRef);
   usePolitySelection(map, t, borders.target, borders.rowFields, afterSwapRef);

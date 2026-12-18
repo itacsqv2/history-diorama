@@ -1,7 +1,7 @@
-"""The fossil occurrence counts (issue #202, design 3.4, 3.5, AC-20).
+"""The fossil occurrence counts (issues #202 and #203, design 3.4, 3.5, AC-20).
 
-The build tests run the real stage on the committed fixtures (`fixtures/raw/pbdb/`: 205 real collections of the
-Paleobiology Database on plates 101 and 701, four stages and both models). The plate tests use a tiny model written in
+The build tests run the real stage on the committed fixtures (`fixtures/raw/pbdb/`: 405 real collections of the
+Paleobiology Database on plates 101 and 701, eight stages, five slices and both models). The plate tests use a tiny model written in
 the test, so the expected positions are computed by hand. The fetch tests run against a local copy of the list.
 """
 
@@ -25,12 +25,12 @@ from pipeline.publish import budget
 
 # The fixture output, hashed over its one file. A change of pyGPlates, GEOS or platform that moves a byte fails here
 # and is reviewed, instead of drifting unnoticed (AC-20).
-GOLDEN = "946603a855ae89fe6704e898a4d072da4f81a769d5642cde6ffef3e51bbc9e0f"
+GOLDEN = "23e4ef11c53c113e3a08db4f1cce450f7fb33e4f3f445e0e5622b376213d6606"
 
 STAGES = [  # oldest first, as `read_stages` returns them
-    {"id": "gts:age:a", "name": "A", "bAge": 100.0, "tAge": 80.0, "mid": 90.0, "model": "muller2019"},
-    {"id": "gts:age:b", "name": "B", "bAge": 80.0, "tAge": 50.0, "mid": 65.0, "model": "muller2019"},
-    {"id": "gts:age:c", "name": "C", "bAge": 50.0, "tAge": 0.0, "mid": 25.0, "model": "muller2019"},
+    {"id": "gts:age:a", "name": "A", "bAge": 100.0, "tAge": 80.0},
+    {"id": "gts:age:b", "name": "B", "bAge": 80.0, "tAge": 50.0},
+    {"id": "gts:age:c", "name": "C", "bAge": 50.0, "tAge": 0.0},
 ]
 
 
@@ -105,35 +105,62 @@ def test_an_age_range_that_runs_backwards_fails():
         pbdb.stage_of(10, 20, STAGES)
 
 
-def test_a_stage_uses_the_model_of_the_slice_the_map_shows_at_its_middle_age():
-    """Owner decision on the #202 review. The map shows the nearest slice and the older one on a tie (#201), so
-    251 to 254.9 Ma is Müller's 250 Ma slice and 255 to 259.9 Ma is Merdith's 260 Ma slice."""
-    assert pbdb.SWITCH_MA == 255
-    for age, model in ((10.0, "muller2019"), (250.0, "muller2019"), (250.1, "muller2019"), (254.9, "muller2019"),
-                       (255.0, "merdith2021"), (259.9, "merdith2021"), (260.0, "merdith2021"), (400.0, "merdith2021")):
-        assert pbdb.model_for(age) == model, age
+REAL_SLICES = [(a, "muller2019") for a in range(0, 251, 5)] + [(a, "merdith2021") for a in range(260, 1001, 10)]
 
 
-def test_a_stage_is_reconstructed_at_the_age_of_the_slice_the_map_draws():
-    """Review of #234: the fossils must sit on the coastlines drawn with them, so the age is a slice age: the
-    nearest slice of the model, the older one on a tie."""
-    at = pbdb.reconstruction_age
-    assert at(265.0, "merdith2021") == 270.0  # as far from 260 as from 270: the older one
-    assert at(264.9, "merdith2021") == 260.0 and at(265.1, "merdith2021") == 270.0
-    assert at(252.4, "muller2019") == 250.0 and at(253.0, "muller2019") == 250.0  # Müller stops at 250 Ma
-    assert at(256.8, "merdith2021") == 260.0
-    # Müller's slices are on a 5 Ma grid.
-    assert at(69.1, "muller2019") == 70.0 and at(67.5, "muller2019") == 70.0 and at(67.4, "muller2019") == 65.0
-    assert at(0.0, "muller2019") == 0.0 and at(2.4, "muller2019") == 0.0 and at(2.5, "muller2019") == 5.0
-    assert at(1000.0, "merdith2021") == 1000.0
+def regions_of(slices):
+    return pbdb.slice_regions(slices)
 
 
-def test_the_stages_in_the_251_to_259_ma_gap_take_the_model_of_the_slice_the_map_shows():
-    stages = {s["name"]: s for s in pbdb.read_stages(FIXTURES)}
-    induan, changhsingian, wuchiapingian = stages["Induan"], stages["Changhsingian"], stages["Wuchiapingian"]
-    assert (induan["mid"], induan["model"], induan["at"]) == (250.9, "muller2019", 250.0)
-    assert (changhsingian["mid"], changhsingian["model"], changhsingian["at"]) == (253.0, "muller2019", 250.0)
-    assert (wuchiapingian["mid"], wuchiapingian["model"], wuchiapingian["at"]) == (256.8, "merdith2021", 260.0)
+def test_a_slice_is_drawn_for_the_dates_nearest_to_it_and_the_older_one_wins_a_tie():
+    """The map draws the nearest slice and the older one on a tie (#201): the region of 260 Ma is [255, 265)."""
+    regions = {age: (lo, hi) for age, _, lo, hi in regions_of(REAL_SLICES)}
+    assert regions[0] == (-math.inf, 2.5) and regions[5] == (2.5, 7.5)
+    assert regions[250] == (247.5, 255.0) and regions[260] == (255.0, 265.0) and regions[270] == (265.0, 275.0)
+    assert regions[1000] == (995.0, math.inf)
+    # The regions tile the line: each one starts where the one before ends.
+    spans = [(lo, hi) for _, _, lo, hi in regions_of(REAL_SLICES)]
+    assert all(a[1] == b[0] for a, b in zip(spans, spans[1:]))
+
+
+def test_the_slice_schedule_is_the_one_the_paleo_build_draws():
+    real = pbdb.slice_schedule(FIXTURES)
+    assert real == [(0, "muller2019"), (5, "muller2019"), (10, "muller2019"), (260, "merdith2021"), (270, "merdith2021")]
+
+
+def names_slices(stage):
+    return [age for age, _ in pbdb.stage_slices(stage, regions_of(REAL_SLICES))]
+
+
+def test_a_stage_meets_the_slices_drawn_while_the_date_is_inside_it():
+    def stage(b, t):
+        return {"id": "x", "name": "X", "bAge": b, "tAge": t}
+    assert names_slices(stage(5.333, 3.6)) == [5]  # 2.5 to 7.5 holds all of it
+    assert names_slices(stage(11.63, 7.246)) == [5, 10]  # Tortonian: 7.5 is inside it
+    assert names_slices(stage(2.4, 0.0)) == [0]
+    assert names_slices(stage(2.5, 0.0)) == [0, 5]  # the date 2.5 is a tie, and the older slice wins it
+    assert names_slices(stage(12.0, 7.5)) == [10]  # `tAge` is excluded: the date 7.5 is not in it, so slice 5 is not met
+    assert names_slices(stage(7.5, 7.0)) == [5, 10]  # the date 7.5 is in it, and 7.5 is drawn as the older slice, 10
+    assert names_slices(stage(264.3, 259.5)) == [260]  # a tie at 265 would go older, but the stage ends before it
+    assert names_slices(stage(265.0, 259.5)) == [260, 270]  # 265 is in the stage and draws the older slice
+    assert names_slices(stage(251.0, 247.0)) == [245, 250]
+
+
+def test_every_date_from_the_present_to_the_oldest_stage_has_a_stage_and_the_drawn_slice_is_listed():
+    """Walk 0 to 538.8 Ma inclusive in steps of 0.1: a stage holds each date (0 belongs to the youngest stage, closed at
+    0) and lists the slice the map draws (nearest, older on a tie). Older dates have no stage and so no pair."""
+    stages = pbdb.read_stages(FIXTURES)
+    regions = regions_of(REAL_SLICES)
+    oldest = stages[0]["bAge"]
+    assert oldest == 538.8
+    for tenths in range(0, int(round(oldest * 10)) + 1):
+        date = tenths / 10
+        held = [s for s in stages if s["tAge"] < date <= s["bAge"] or (date == 0 and s["tAge"] == 0)]
+        assert len(held) == 1, date
+        drawn = min(REAL_SLICES, key=lambda s: (abs(s[0] - date), -s[0]))[0]
+        assert drawn in [a for a, _ in pbdb.stage_slices(held[0], regions)], date
+    for date in (538.9, 541.0):
+        assert not [s for s in stages if s["tAge"] < date <= s["bAge"]], date
 
 
 def test_the_stages_are_the_phanerozoic_international_ages():
@@ -141,9 +168,7 @@ def test_the_stages_are_the_phanerozoic_international_ages():
     assert len(stages) == 102 and stages[-1]["tAge"] == 0
     assert all(older["tAge"] == newer["bAge"] for older, newer in zip(stages, stages[1:]))  # one unbroken run
     names = {s["id"]: s for s in stages}
-    assert names["gts:age:maastrichtian"]["model"] == "muller2019"
-    assert names["gts:age:wuchiapingian"]["model"] == "merdith2021"
-    assert names["gts:age:telychian"]["mid"] == round((names["gts:age:telychian"]["bAge"] + names["gts:age:telychian"]["tAge"]) / 2, 1)
+    assert set(names["gts:age:telychian"]) == {"id", "name", "bAge", "tAge"}
 
 
 # --- The hex grid ----------------------------------------------------------------------------------
@@ -200,14 +225,21 @@ def test_the_cells_of_the_equator_row_run_round_the_world_once():
     assert all(-180 <= pbdb.cell_centre(q, r)[0] < 180 for q, r in cells)
 
 
-def test_the_cell_counts_add_up_to_the_placed_occurrences(built):
+def test_each_slice_adds_up_and_the_sets_add_up_to_the_placements(built):
     out, report = built
     doc = doc_of(out)
-    total = sum(n for s in doc["stages"] for _, _, n in s["cells"])
-    assert total == report["placed occurrences"] == sum(s["occurrences"] for s in doc["stages"])
     for s in doc["stages"]:
-        assert s["cells"] == sorted(s["cells"], key=lambda c: (c[0], c[1]))
-        assert len({(q, r) for q, r, _ in s["cells"]}) == len(s["cells"])
+        for row in s["slices"]:
+            assert row["occurrences"] == sum(n for _, _, n in row["cells"])
+            assert row["cells"] == sorted(row["cells"], key=lambda c: (c[0], c[1]))
+            assert len({(q, r) for q, r, _ in row["cells"]}) == len(row["cells"])
+    # A collection that meets two slices is counted in each, so the sets add up to the placements, not the collections.
+    assert report["pairs"] == 9 and report["placements"] == 450
+    # The sum of the slices' occurrences is the placed occurrences counted once for each slice a collection meets.
+    assert sum(row["occurrences"] for s in doc["stages"] for row in s["slices"]) == sum(
+        n for s in doc["stages"] for row in s["slices"] for _, _, n in row["cells"])
+    per_stage = {s["id"]: {row["occurrences"] for row in s["slices"]} for s in doc["stages"]}
+    assert per_stage["gts:age:tortonian"] == {511}  # both slices of a stage hold the same collections
 
 
 # --- The plate model -------------------------------------------------------------------------------
@@ -276,12 +308,12 @@ def test_a_missing_model_file_fails_with_its_name(tmp_path):
 def test_the_fixture_build_counts_every_row_and_says_what_it_left_out(built):
     out, report = built
     rows = list(csv.reader((FIXTURES / source.CSV_FILE).open(encoding="utf-8", newline="")))[1:]
-    assert report["collections"] == len(rows) == 205
+    assert report["collections"] == len(rows) == 405
     assert report["older than the Phanerozoic"] == 5
-    assert report["placed"] == 200
+    assert report["placed"] == 400
     assert report["no age"] == report["no place"] == report["in no static polygon"] == 0
     assert report["occurrences"] == sum(int(r[3]) for r in rows)
-    assert report["stages"] == 4
+    assert report["stages"] == 8 and report["pairs"] == 9 and report["placements"] == 450
     assert "pbdb/" in pbdb.report_line(report) and "span more than one stage" in pbdb.report_line(report)
 
 
@@ -291,62 +323,71 @@ def test_the_document_names_its_source_licence_rule_and_models(built):
     assert doc["sourceId"] == "src:pbdb" and doc["licence"] == "CC0-1.0" and doc["kind"] == "FossilOccurrences"
     assert doc["unit"] == "occurrences dated to this stage"
     assert "most of its age range" in doc["rule"] and "older" in doc["rule"]
-    assert doc["switchMa"] == 255 and "older one on a tie" in doc["modelRule"]
+    assert "older one on a tie" in doc["sliceRule"] and "exact age of the slice" in doc["positions"]
     assert doc["grid"]["widthDegreesAtEquator"] == 3.0 and "antimeridian" in doc["grid"]
     assert doc["models"]["muller2019"]["rangeMa"] == [0, 250]
-    assert {s["id"]: s["model"] for s in doc["stages"]} == {
-        "gts:age:maastrichtian": "muller2019", "gts:age:lutetian": "muller2019",
-        "gts:age:wuchiapingian": "merdith2021", "gts:age:telychian": "merdith2021"}
+    assert {s["id"]: [(w["ageMa"], w["model"]) for w in s["slices"]] for s in doc["stages"]} == {
+        "gts:age:calabrian": [(0, "muller2019")], "gts:age:zanclean": [(5, "muller2019")],
+        "gts:age:tortonian": [(5, "muller2019"), (10, "muller2019")], "gts:age:maastrichtian": [(10, "muller2019")],
+        "gts:age:lutetian": [(10, "muller2019")], "gts:age:capitanian": [(260, "merdith2021")],
+        "gts:age:wuchiapingian": [(260, "merdith2021")], "gts:age:telychian": [(270, "merdith2021")]}
     assert {m: v["sourceId"] for m, v in doc["models"].items()} == {
         "muller2019": "src:gplates-muller2019", "merdith2021": "src:gplates-merdith2021"}
     assert doc["stageTable"]["sourceId"] == "src:macrostrat-intervals"
     assert doc["retrieved"] == "2026-12-18"
 
 
-# Golden values of the fixture build, per stage: the age it is reconstructed at, its occurrences, its cell count, its
-# fullest cell, and the occurrence-weighted centre of its cells in degrees. The present-day centre of the same rows is
-# in the comment: the plate model moves it to the centre listed.
-EXPECTED = {  # present-day centre -> reconstructed centre
-    # stage: (middle age, slice age, occurrences, cells, fullest cell, centre)
-    "gts:age:maastrichtian": (69.1, 70.0, 1696, 19, [-32, 12, 328], (-66.1, 30.64)),   # (-84.15, 31.67) at 66 to 72 Ma
-    "gts:age:lutetian": (44.5, 45.0, 1711, 5, [-33, 12, 671], (-81.7, 32.53)),         # (-90.97, 32.06) at 41 to 48 Ma
-    "gts:age:wuchiapingian": (256.8, 260.0, 568, 6, [-15, 7, 312], (-31.27, 18.38)),   # (-110.26, 40.96) at 254 to 260 Ma
-    "gts:age:telychian": (435.8, 440.0, 947, 14, [-32, -7, 411], (-110.7, -15.1)),     # (-83.26, 42.46) at 433 to 439 Ma
+# Golden values of the fixture build, per (stage, slice): its occurrences, its cell count, its fullest cell, and the
+# occurrence-weighted centre of its cells in degrees. The plate model moves the rows to the centre listed, at the exact
+# age of the slice.
+EXPECTED = {
+    # (stage, slice age): (occurrences, cells, fullest cell, centre)
+    ("gts:age:calabrian", 0): (489, 11, [-45, 12, 183], (-106.78, 35.57)),
+    ("gts:age:zanclean", 5): (464, 7, [-42, 12, 342], (-109.25, 33.48)),
+    ("gts:age:tortonian", 5): (511, 9, [-41, 15, 146], (-99.77, 40.22)),
+    ("gts:age:tortonian", 10): (511, 10, [-40, 15, 203], (-98.29, 40.04)),
+    ("gts:age:maastrichtian", 10): (1696, 18, [-35, 12, 386], (-83.14, 31.5)),
+    ("gts:age:lutetian", 10): (1711, 4, [-36, 12, 876], (-89.84, 32.39)),
+    ("gts:age:capitanian", 260): (252, 5, [-12, 3, 172], (-29.88, 9.36)),
+    ("gts:age:wuchiapingian", 260): (568, 6, [-15, 7, 312], (-31.27, 18.38)),
+    ("gts:age:telychian", 270): (947, 15, [-4, 3, 411], (-12.4, 9.69)),
 }
 
 
-def test_the_fixture_cells_are_where_the_plate_model_puts_the_rows_at_the_stage_age(built):
-    """Plates 101 (North America) and 701 (Africa) carry every fixture row. Each stage is checked against the golden
-    values above, and its fullest cell against the rotation computed here, by pyGPlates, from the plate and the age."""
+def test_the_fixture_cells_are_where_the_plate_model_puts_the_rows_at_each_slice_age(built):
+    """Plates 101 (North America) and 701 (Africa) carry every fixture row. Each (stage, slice) is checked against the
+    golden values above, and its cells against the rotation computed here, by pyGPlates, from the plate and the age.
+    Tortonian shows that one stage has a different set of cells on each slice it meets."""
     out, _ = built
     doc = doc_of(out)
-    assert {s["id"] for s in doc["stages"]} == set(EXPECTED)
+    assert {(s["id"], w["ageMa"]) for s in doc["stages"] for w in s["slices"]} == set(EXPECTED)
     gp = pbdb.paleo.pygplates()
-    stages = {s["id"]: s for s in pbdb.read_stages(FIXTURES)}
+    stages = list(pbdb.read_stages(FIXTURES))
     for s in doc["stages"]:
-        middle, at, occurrences, count, top, (clon, clat) = EXPECTED[s["id"]]
-        assert (s["middleAge"], s["reconstructedAt"], s["occurrences"], len(s["cells"])) == (middle, at, occurrences, count)
-        assert max(s["cells"], key=lambda c: (c[2], -c[0], -c[1])) == top
-        total = s["occurrences"]
-        centres = [(pbdb.cell_centre(q, r), n) for q, r, n in s["cells"]]
-        assert math.isclose(sum(c[0] * n for c, n in centres) / total, clon, abs_tol=0.01)
-        assert math.isclose(sum(c[1] * n for c, n in centres) / total, clat, abs_tol=0.01)
-        assert all(-180 <= c[0] < 180 and -90 < c[1] < 90 and n > 0 for c, n in centres)
-        # The same stage, row by row, with the rotation read straight from pyGPlates: the cell counts must equal
-        # the ones in the file.
-        plates = pbdb.Plates(FIXTURES, pbdb.models()[stages[s["id"]]["model"]]["source"])
-        want: dict = {}
-        for _, lon, lat, n, max_ma, min_ma in pbdb.read_collections(FIXTURES):
-            found, _ = pbdb.stage_of(max_ma, min_ma, list(stages.values())[::-1][::-1])
-            if found is None or found["id"] != s["id"]:
-                continue
-            plate = plates.partitioner.partition_point(gp.PointOnSphere(lat, lon)).get_feature().get_reconstruction_plate_id()
-            assert plate in (101, 701)
-            rotation = plates.rotations.get_rotation(at, plate)
-            new_lat, new_lon = (rotation * gp.PointOnSphere(lat, lon)).to_lat_lon()
-            cell = pbdb.cell_of(new_lon, new_lat)
-            want[cell] = want.get(cell, 0) + n
-        assert {(q, r): n for q, r, n in s["cells"]} == want
+        for row in s["slices"]:
+            occurrences, count, top, (clon, clat) = EXPECTED[(s["id"], row["ageMa"])]
+            assert (row["occurrences"], len(row["cells"])) == (occurrences, count)
+            assert max(row["cells"], key=lambda c: (c[2], -c[0], -c[1])) == top
+            centres = [(pbdb.cell_centre(q, r), n) for q, r, n in row["cells"]]
+            assert math.isclose(sum(c[0] * n for c, n in centres) / occurrences, clon, abs_tol=0.01)
+            assert math.isclose(sum(c[1] * n for c, n in centres) / occurrences, clat, abs_tol=0.01)
+            assert all(-180 <= c[0] < 180 and -90 < c[1] < 90 and n > 0 for c, n in centres)
+            # The same rows, with the rotation read straight from pyGPlates: the cells must equal the ones in the file.
+            plates = pbdb.Plates(FIXTURES, pbdb.models()[row["model"]]["source"])
+            want: dict = {}
+            for _, lon, lat, n, max_ma, min_ma in pbdb.read_collections(FIXTURES):
+                found, _ = pbdb.stage_of(max_ma, min_ma, stages)
+                if found is None or found["id"] != s["id"]:
+                    continue
+                plate = plates.partitioner.partition_point(gp.PointOnSphere(lat, lon)).get_feature().get_reconstruction_plate_id()
+                assert plate in (101, 701)
+                rotation = plates.rotations.get_rotation(float(row["ageMa"]), plate)
+                new_lat, new_lon = (rotation * gp.PointOnSphere(lat, lon)).to_lat_lon()
+                cell = pbdb.cell_of(new_lon, new_lat)
+                want[cell] = want.get(cell, 0) + n
+            assert {(q, r): n for q, r, n in row["cells"]} == want
+    tortonian = {w["ageMa"]: w["cells"] for w in next(s for s in doc["stages"] if s["id"] == "gts:age:tortonian")["slices"]}
+    assert tortonian[5] != tortonian[10]
 
 
 def test_the_output_is_byte_identical_across_runs_and_hash_seeds(tmp_path):
@@ -410,7 +451,7 @@ def test_a_collection_in_no_static_polygon_is_counted_and_dropped_not_fatal(raw,
         fh.write("999999993,,,4,70.0,66.0\n")  # no coordinates
     report = pbdb.publish(raw, tmp_path / "out")
     assert report["in no static polygon"] == 1 and report["no age"] == 1 and report["no place"] == 1
-    assert report["placed"] == 200
+    assert report["placed"] == 400
 
 
 def test_a_collection_with_zero_occurrences_is_placed_but_adds_no_cell(raw, tmp_path):
@@ -429,20 +470,20 @@ def test_a_collection_with_no_occurrence_count_is_skipped_and_counted_not_fatal(
     with open(path, "a", encoding="utf-8", newline="") as fh:
         fh.write("999999994,-98.98,31.17,,70.0,66.0\n")
     report = pbdb.publish(raw, tmp_path / "out")
-    assert report["no count"] == 1 and report["placed"] == 200 and report["collections"] == 206
+    assert report["no count"] == 1 and report["placed"] == 400 and report["collections"] == 406
     assert "1 no count" in pbdb.report_line(report)
 
 
 def test_more_than_one_percent_of_the_rows_with_no_occurrence_count_stops_the_build(raw, tmp_path):
     path = raw / source.CSV_FILE
     with open(path, "a", encoding="utf-8", newline="") as fh:
-        fh.write("999999994,-98.98,31.17,,70.0,66.0\n" * 3)  # 3 of 208 is 1.4%
-    with pytest.raises(pbdb.PbdbError, match=r"3 of 208 collections have no n_occs: more than 1%"):
+        fh.write("999999994,-98.98,31.17,,70.0,66.0\n" * 5)  # 5 of 410 is 1.2%
+    with pytest.raises(pbdb.PbdbError, match=r"5 of 410 collections have no n_occs: more than 1%"):
         pbdb.publish(raw, tmp_path / "out")
     assert not (tmp_path / "out").exists()
-    # The limit is "more than 1%": 2 of 207 rows (0.97%) pass. Of 200 rows, 2 would pass and 3 would fail.
+    # The limit is "more than 1%": 4 of 409 rows (0.98%) pass. Of 405 rows, 4 would pass and 5 would fail.
     path.write_text(path.read_text(encoding="utf-8").replace("999999994,-98.98,31.17,,70.0,66.0\n", "", 1), encoding="utf-8")
-    assert pbdb.publish(raw, tmp_path / "ok")["no count"] == 2
+    assert pbdb.publish(raw, tmp_path / "ok")["no count"] == 4
 
 
 def test_the_document_has_exactly_the_keys_the_layer_reads(built):
@@ -452,6 +493,7 @@ def test_the_document_has_exactly_the_keys_the_layer_reads(built):
     doc = doc_of(out)
     pbdb.check_document(doc)
     assert set(doc) == pbdb.DOCUMENT_KEYS and all(set(s) == pbdb.STAGE_KEYS for s in doc["stages"])
+    assert all(set(w) == pbdb.SLICE_KEYS for s in doc["stages"] for w in s["slices"])
     assert [s["bAge"] for s in doc["stages"]] == sorted((s["bAge"] for s in doc["stages"]), reverse=True)
 
     def broken(change):
@@ -459,17 +501,37 @@ def test_the_document_has_exactly_the_keys_the_layer_reads(built):
         change(copy)
         with pytest.raises(pbdb.PbdbError):
             pbdb.check_document(copy)
-    broken(lambda d: d.pop("switchMa"))
+    first = lambda d: d["stages"][0]["slices"][0]  # noqa: E731
+    two = lambda d: next(s for s in d["stages"] if len(s["slices"]) > 1)  # noqa: E731
+    broken(lambda d: d.pop("sliceRule"))
     broken(lambda d: d.update(extra=1))
-    broken(lambda d: d["stages"][0].pop("middleAge"))
+    broken(lambda d: d["stages"][0].pop("slices"))
+    broken(lambda d: d["stages"][0].update(model="muller2019"))  # the old shape
+    broken(lambda d: first(d).pop("ageMa"))
     broken(lambda d: d["grid"].pop("antimeridian"))
     broken(lambda d: d["models"]["muller2019"].pop("rangeMa"))
-    broken(lambda d: d["stages"][0]["cells"].reverse())  # not sorted
-    broken(lambda d: d["stages"][0]["cells"].append(list(d["stages"][0]["cells"][0])))  # repeated
-    broken(lambda d: d["stages"][0]["cells"][0].__setitem__(2, 0))  # a cell with no occurrences
-    broken(lambda d: d["stages"][0]["cells"][0].__setitem__(2, 1.5))  # not an integer
-    broken(lambda d: d["stages"][0].update(occurrences=1))  # the sum is wrong
-    broken(lambda d: d["stages"][0].update(model="nope"))
+    broken(lambda d: first(d)["cells"].reverse())  # not sorted
+    broken(lambda d: first(d)["cells"].append(list(first(d)["cells"][0])))  # repeated
+    broken(lambda d: first(d)["cells"].__setitem__(0, [200, 0, 1]))  # not the canonical id
+    broken(lambda d: first(d)["cells"][0].__setitem__(2, 0))  # a cell with no occurrences
+    broken(lambda d: first(d)["cells"][0].__setitem__(2, 1.5))  # not an integer
+    broken(lambda d: first(d).update(occurrences=1))  # the sum is wrong
+    broken(lambda d: first(d).update(model="nope"))
+    broken(lambda d: first(d).update(cells=[]))  # an empty slice
+    schedule = pbdb.slice_schedule(FIXTURES)
+    meets = {s["id"]: pbdb.stage_slices(s, regions_of(schedule)) for s in pbdb.read_stages(FIXTURES)}
+    pbdb.check_document(doc, schedule, meets)
+
+    def broken_with(change):
+        copy = json.loads(json.dumps(doc))
+        change(copy)
+        with pytest.raises(pbdb.PbdbError):
+            pbdb.check_document(copy, schedule, meets)
+    broken_with(lambda d: first(d).update(model="muller2019" if first(d)["model"] != "muller2019" else "merdith2021"))  # not the model of that slice
+    broken_with(lambda d: first(d).update(ageMa=10 if first(d)["ageMa"] != 10 else 5))  # not a slice the stage meets (or the wrong model)
+    broken_with(lambda d: d["stages"][0]["slices"][0].update(ageMa=999, model="muller2019"))  # not in the schedule
+    broken(lambda d: two(d)["slices"].reverse())  # oldest first
+    broken(lambda d: two(d)["slices"].append(dict(two(d)["slices"][0])))  # one age twice
     broken(lambda d: d["stages"].reverse())  # youngest first
 
 

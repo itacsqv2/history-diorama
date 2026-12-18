@@ -196,8 +196,11 @@ def cut_paleo(raw: Path, tmp: Path, record) -> None:
             record(source_id, f"{paleo_folder(source_id)}/{name}")
 
 
-# The stages of the fossil fixtures (#202): two for each model (a stage's middle age picks the model), 50 collections each.
-FIXTURE_STAGES = ("gts:age:maastrichtian", "gts:age:lutetian", "gts:age:wuchiapingian", "gts:age:telychian")
+# The stages of the fossil fixtures (#202, #203): 50 collections each, chosen so that every fixture slice (Müller 0, 5, 10
+# Ma and Merdith 260, 270 Ma) has a stage, and Tortonian meets two (5 and 10 Ma). The fixture schedule has only those
+# five slices, so a stage older than 10 Ma meets the nearest of them.
+FIXTURE_STAGES = ("gts:age:calabrian", "gts:age:zanclean", "gts:age:tortonian", "gts:age:maastrichtian",
+                  "gts:age:lutetian", "gts:age:capitanian", "gts:age:wuchiapingian", "gts:age:telychian")
 PBDB_PER_STAGE = 50
 PBDB_OLDER = 5
 
@@ -211,6 +214,8 @@ def cut_pbdb(raw: Path, tmp: Path, record) -> None:
     if missing:
         raise FetchError(f"the stage table has no {missing}")
     models = {m: occurrences.Plates(tmp, occurrences.models()[m]["source"]) for m in occurrences.models()}
+    regions = occurrences.slice_regions(occurrences.slice_schedule(tmp))  # the fixture schedule, just cut
+    meets = {i: occurrences.stage_slices(stages[i], regions) for i in FIXTURE_STAGES}
     taken = {i: 0 for i in FIXTURE_STAGES}
     older = 0
     chosen = []
@@ -227,12 +232,12 @@ def cut_pbdb(raw: Path, tmp: Path, record) -> None:
             continue
         if stage["id"] not in taken or taken[stage["id"]] >= PBDB_PER_STAGE:
             continue
-        plates = models[stage["model"]]
-        plate = plates.plate(lon, lat)
-        if plate in PALEO_PLATES and plates.move(lon, lat, plate, stage["mid"]) is not None:
+        # Every slice the stage meets must place the collection, on one of the two cut plates.
+        steps = [(models[m], age) for age, m in meets[stage["id"]]]
+        if all(p.plate(lon, lat) in PALEO_PLATES and p.move(lon, lat, p.plate(lon, lat), float(age)) is not None for p, age in steps):
             taken[stage["id"]] += 1
             chosen.append(row)
-            placed.append((stage["model"], lon, lat))
+            placed.extend((m, lon, lat) for age, m in meets[stage["id"]])
     short = [i for i, n in taken.items() if n < PBDB_PER_STAGE]
     if short or older < PBDB_OLDER:
         raise FetchError(f"the PBDB list holds too few collections for the fixtures: {short or 'older'}")
