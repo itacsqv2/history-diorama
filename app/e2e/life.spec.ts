@@ -191,24 +191,50 @@ test('the live region of the card changes with the stage or the slice only, not 
   await expect.poll(async () => live.innerText()).not.toBe(before);
 });
 
-/** On a phone the expanded card must stay above the timeline, and the fossil line is part of it. */
+/**
+ * On a phone the expanded card, with the fossil line, scrolls inside the room between the top bar and the sheet's handle:
+ * it overlaps neither the top bar, the handle, the timeline, the legend nor the credit line (the last two are not shown
+ * while it is open), and its last paragraph can be reached.
+ */
 for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
-  test(`the expanded card with the fossil line does not cover the timeline at ${size.width}x${size.height}`, async ({ page }, info) => {
+  test(`the expanded card with the fossil line overlaps no control and scrolls at ${size.width}x${size.height}`, async ({ page }, info) => {
     test.skip((page.viewportSize()?.width ?? 0) > 760, 'the card is always open on a desktop and has its own place');
     await page.setViewportSize(size);
     await open(page, view(9, 'en'));
+    expect(await page.evaluate(() => window.innerWidth), 'the viewport took effect').toBe(size.width);
     await shownSet(page);
     const toggle = page.getByTestId('paleo-note-toggle');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const note = page.getByTestId('paleo-note');
     const fossil = page.getByTestId('paleo-note-fossil').first();
     await expect(fossil).toBeVisible();
-    const note = (await page.getByTestId('paleo-note').boundingBox())!;
-    const axis = (await page.getByTestId('timeline-area').boundingBox())!;
-    expect(note.y + note.height).toBeLessThanOrEqual(axis.y + 0.5);
-    expect(note.x).toBeGreaterThanOrEqual(0);
-    expect(note.x + note.width).toBeLessThanOrEqual(size.width);
+    const rect = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+    const box = (await note.boundingBox())!;
+    const below = (r: { y: number }) => box.y + box.height <= r.y + 0.5;
+    expect(below(await rect('timeline-area')), 'above the timeline').toBe(true);
+    expect(below(await rect('panel-toggle')), 'above the sheet handle').toBe(true);
+    const top = (await page.locator('header.topbar').boundingBox())!;
+    expect(box.y, 'under the top bar').toBeGreaterThanOrEqual(top.y + top.height - 0.5);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    // The legend and the credit line stand in the same room, so they are not shown while the card is open.
+    await expect(page.getByTestId('map-legend')).toBeHidden();
+    await expect(page.getByTestId('attribution-data')).toBeHidden();
+    // The text either fits or scrolls inside the card, and the last paragraph can be reached.
+    const last = note.locator('p').last();
+    await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    const inside = await note.evaluate((el, lastEl) => {
+      const r = el.getBoundingClientRect();
+      const l = (lastEl as HTMLElement).getBoundingClientRect();
+      return { fits: el.scrollHeight <= el.clientHeight, scrolls: getComputedStyle(el).overflowY === 'auto', lastTop: l.top - r.top, lastBottom: l.bottom - r.bottom };
+    }, await last.elementHandle());
+    expect(inside.fits || inside.scrolls).toBe(true);
+    expect(inside.lastBottom, 'the last paragraph ends inside the card').toBeLessThanOrEqual(1);
     await shot(page, info, `life-card-expanded-${size.width}`);
+    // Closed again, the legend and the credit return.
+    await toggle.click();
+    await expect(page.getByTestId('attribution-data')).toBeVisible();
   });
 }
 
