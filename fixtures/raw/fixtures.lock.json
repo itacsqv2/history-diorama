@@ -158,9 +158,9 @@
           "sha256": "0bf0a8497921ebe17664f15bd5b14c997b878fc3132328ef16441db2c23645be"
         },
         {
-          "bytes": 13169,
+          "bytes": 16796,
           "path": "paleo/muller2019/static.gpmlz",
-          "sha256": "f3ec4bc523f6c9911bf3a0c38f0c75a1467016beee00ded6c165dcfebdd0c5b8"
+          "sha256": "878730b00db64c7f85fbb28c655ca4c72b60f6483f84a03677a6001fa1776367"
         }
       ],
       "id": "src:gplates-muller2019",
@@ -267,14 +267,14 @@
       ],
       "files": [
         {
-          "bytes": 8382,
+          "bytes": 16463,
           "path": "pbdb/collections.csv",
-          "sha256": "d5a2d67568c2568fda1ef1e9f5c1500dbdfb34065450e5421294bfa25e440f4d"
+          "sha256": "8bdd11a1e5c80c0248a77bf13be070ac5e756ffa3f9fa961758189ca43b6a347"
         },
         {
           "bytes": 248,
           "path": "pbdb/datainfo.json",
-          "sha256": "5e508afdd6f8cdd5f73ca50c3d01cdef394da8a7f495a67ee5c4328844e5da70"
+          "sha256": "2913dc618fd63a7ffcbc4800f157435f954338918a29da9763235cf8491acce0"
         }
       ],
       "id": "src:pbdb",
