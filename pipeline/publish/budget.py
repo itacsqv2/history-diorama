@@ -55,8 +55,8 @@ WARN_TOTAL = 90_000_000  # raised from 75 MB with the cap (#200): it warns 2 MB 
 # files that are not events; `check` fails when they outgrow this.
 PALEO_PREFIX = "paleo/"
 PALEO_CAP = 10_200_000
-# pbdb/** (#202, owner decision): 253,497 B measured at 3 degrees on the full build (21,423 cells in 101 stages),
-# capped at 1.5 MB, about six times the measurement, so a finer grid still fits. Written before the events cap is
+# pbdb/** (#202, #203, owner decisions): 469,781 B measured at 3 degrees on the full build (40,906 cells in 180
+# stage-slice sets of 101 stages), capped at 1.5 MB, about three times the measurement. Written before the events cap is
 # computed, so it counts as files that are not events; `check` fails when it outgrows this.
 PBDB_PREFIX = "pbdb/"
 PBDB_CAP = 1_500_000
