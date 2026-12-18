@@ -500,3 +500,62 @@ test.describe('density strip (#60)', () => {
     });
   }
 });
+
+/**
+ * #232: the detail-axis labels never overlap, in deep time and in history, in both languages. On a phone the deep-time
+ * labels use short units ("610 Ma", "610 Ma fa"; "2 Ga"), which is what makes them fit. The history view keeps its
+ * own labels. Screenshots go to test-results/shots.
+ */
+for (const lang of ['en', 'it'] as const) {
+  for (const [name, t, span, deep] of [
+    ['100Ma', 2000 - 100e6, 20e6, true],
+    ['600Ma', 2000 - 600e6, 20e6, true],
+    ['2Ga', 2000 - 2e9, 200e6, true],
+    ['12ka', 2000 - 12e3, 2e3, true],
+    ['Ma-to-Ga', 2000 - 1e9, 400e6, true],
+    ['1500', 1500, 200, false],
+  ] as const) {
+    test(`the axis labels at ${name} do not overlap (${lang})`, async ({ page }, info) => {
+      await page.goto('about:blank');
+      await page.goto(`/#t=${t}&s=${span}&lang=${lang}`);
+      const labels = page.locator('.tl-tick-label');
+      await expect(labels.first()).toBeVisible();
+      const texts = await labels.allTextContents();
+      const boxes = await labels.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom })));
+      expect(texts.length).toBeGreaterThan(1);
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const b = boxes[j];
+          const apart = a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t;
+          expect(apart, `"${texts[i]}" and "${texts[j]}" overlap`).toBe(true);
+        }
+      }
+      const phone = (page.viewportSize()?.width ?? 0) <= 760;
+      if (deep && phone) for (const text of texts) expect(text).toMatch(lang === 'en' ? /^[\d.,]+ (Ma|Ga|ka)$/ : /^[\d.,]+ (Ma|Ga|ka) fa$/);
+      if (deep && !phone) for (const text of texts) expect(text).toContain(lang === 'en' ? 'years ago' : 'anni fa');
+      await shot(page, info, `axis-${name}-${lang}`);
+    });
+  }
+}
+
+/**
+ * #232: the short units follow the same media query as the stylesheet (max-width 760 px), not the axis width, so a
+ * viewport of 761 to 792 px does not get short labels while the layout is the desktop one.
+ */
+test('the axis labels switch units when the viewport crosses 760 px', async ({ page }) => {
+  await page.goto('about:blank');
+  await page.setViewportSize({ width: 700, height: 900 });
+  await page.goto('/#t=-598000000&s=20000000&lang=en');
+  const labels = page.locator('.tl-tick-label');
+  await expect(labels.first()).toBeVisible();
+  const shortForm = /^[\d.,]+ (Ma|Ga|ka)$/;
+  const all = async () => (await labels.allTextContents()).every((text) => shortForm.test(text));
+  await expect.poll(all).toBe(true);
+  for (const width of [761, 792]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await labels.allTextContents()).every((text) => text.includes('years ago'))).toBe(true);
+  }
+  await page.setViewportSize({ width: 760, height: 900 });
+  await expect.poll(all).toBe(true);
+});

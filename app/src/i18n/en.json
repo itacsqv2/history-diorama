@@ -147,6 +147,8 @@
   "map.paleo.caveat": "The model's authors describe its coastline file as meant mainly for the past 400 million years.",
   "map.paleo.stale": "Some data could not be loaded. The reconstruction shown is for {shown}, not for {date}.",
   "map.paleo.none": "Some data could not be loaded. No reconstruction is shown.",
+  "map.paleo.more": "More",
+  "map.paleo.less": "Less",
   "map.deep.label": "More than 1 billion years ago: no land is drawn.",
   "map.deep.date": "Your date is {date}.",
   "map.deep.note": "No plate model in our sources reaches this far back, and no source says where the continents lay. The map shows no land, so it claims nothing about it.",
