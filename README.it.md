@@ -118,3 +118,12 @@ Ogni modifica è una issue, un branch e una pull request, rivista da un agente i
 ## Licenza
 
 Il codice è rilasciato con [licenza MIT](LICENSE). Ogni dataset mantiene la propria licenza, elencata sopra. La vista crediti nell'app elenca tutte le fonti e le licenze.
+
+### Licenze dei dati
+
+La licenza MIT copre solo il codice. Ogni file di dati pubblicato mantiene la licenza della sua fonte: CC BY 4.0, CC0, pubblico dominio, oppure misure pubblicate e citate. I font sono sotto SIL Open Font License 1.1 e i pacchetti npm sotto licenze permissive (MIT, ISC, BSD), con i testi in `third-party-licenses.txt` alla radice della build.
+
+- Nessun file di dati ha una licenza share-alike o non commerciale, e nessun file viene unito a un altro con licenza diversa. Una fonte con licenza share-alike, come le foto di Commons della issue #130, uscirebbe come risorsa a sé, file per file, con autore, licenza e link, senza cambiare la licenza del resto.
+- OpenStreetMap (ODbL) e i dati vulcanologici dello Smithsonian non sono pubblicati. Un test fallisce se uno dei due entra in un file di lock, in `sources.json` o nei dati pubblicati.
+- Dove leggere l'elenco completo: la vista crediti nell'app, `sources.json` nella build e `LICENSES/ATTRIBUTION.md` in ogni release dei dati (`data-<data>`). Un test tiene quell'avviso allineato all'elenco delle fonti.
+- Quando una fonte lo chiede, i crediti dicono che cosa DIORAMA ha cambiato: ritaglio, semplificazione, riproiezione, maiuscole dei titoli, ridimensionamento di un'immagine.

@@ -610,7 +610,7 @@ GEOLOGIC_LOCK = FIXTURES / "geologic" / "geologic.lock.json"
 
 
 def test_the_geologic_sources_are_credited_with_licence_attribution_and_version():
-    """Macrostrat (CC BY 4.0) and the ICS chart (cited, not redistributed) are shipped datasets of the `geologic`
+    """Macrostrat and the ICS chart (both CC BY 4.0, #211; the chart itself is not redistributed) are shipped datasets of the `geologic`
     artifact, with the text the fixture lock records. Their lock is `fixtures/raw/geologic/geologic.lock.json`
     until a snapshot release carries them in `data/sources.lock.json` (issue #199)."""
     inventory = load_inventory()
@@ -629,6 +629,11 @@ def test_the_geologic_sources_are_credited_with_licence_attribution_and_version(
     assert "CC-BY 4.0" in lock["src:macrostrat-intervals"]["attribution"]
     assert "International Chronostratigraphic Chart v2026/06" in lock["src:ics-chart"]["attribution"]
     assert lock["src:ics-chart"]["version"] == "v2026/06"
+    # #211: the chart's data repository licenses it CC BY 4.0 and asks for its copyright line; D1 keeps the note
+    # that the chart itself is not redistributed.
+    assert lock["src:ics-chart"]["license"] == "CC-BY-4.0"
+    assert "International Commission on Stratigraphy, 2026" in lock["src:ics-chart"]["attribution"]
+    assert "not redistributed" in lock["src:ics-chart"]["attribution"]
 
 
 def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_build):
@@ -640,3 +645,113 @@ def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_bu
     for path in (LOCK, FIXTURES / "fixtures.lock.json"):
         text = path.read_text(encoding="utf-8")
         assert "macrostrat" not in text.lower() and "src:ics-chart" not in text
+
+
+# --- Licence clearance (issue #211) ------------------------------------------------------------------
+
+# The licences a shipped dataset may carry. Anything else, share-alike, non-commercial or ODbL included, needs an
+# owner decision first: add it here in the commit that records the decision. Fonts are checked on their own (OFL-1.1).
+ALLOWED_DATA_LICENCES = {"CC-BY-4.0", "CC0-1.0", "LicenseRef-PublicDomain", "LicenseRef-PublishedFacts"}
+# What the owner has decided to keep out of the first release (#211, D4): OpenStreetMap and ODbL data (#61).
+BLOCKED_SOURCE = re.compile(r"(?<![a-z])(?:osm|gvp)(?![a-z])|openstreetmap|protomaps|odbl|smithsonian", re.IGNORECASE)
+LOCKS = [LOCK, FIXTURES / "fixtures.lock.json", GEOLOGIC_LOCK, cosmos.SOURCE_DIR / cosmos.LOCK_FILE]
+
+
+def all_lock_sources() -> list[dict]:
+    return [s for path in LOCKS for s in json.loads(path.read_text(encoding="utf-8"))["sources"]]
+
+
+def blocked_sources(entries: list[dict]) -> list[str]:
+    """The IDs of the entries whose ID, title, licence or URL names a source the owner keeps out."""
+    return sorted(e["id"] for e in entries
+                  if any(BLOCKED_SOURCE.search(str(e.get(k, ""))) for k in ("id", "title", "license", "url")))
+
+
+def test_every_shipped_dataset_has_an_allowed_licence_an_attribution_and_links(fixture_build):
+    out, _ = fixture_build
+    licences = load_inventory()["licences"]
+    records = json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]
+    assert records
+    for r in records:
+        assert r["license"] in ALLOWED_DATA_LICENCES, f"{r['id']}: licence {r['license']} needs an owner decision"
+        assert r["attribution"].strip() and r["url"].startswith("https://"), r["id"]
+        assert licences[r["license"]]["name"].strip() and licences[r["license"]]["url"].startswith("https://"), r["id"]
+    inventory = load_inventory()
+    for d in inventory["datasets"]:
+        if d["status"] == "shipped" and "license" in d:
+            assert d["license"] in ALLOWED_DATA_LICENCES, d["id"]
+    for font in inventory["fonts"]:
+        assert font["license"] == "OFL-1.1", font["id"]
+
+
+def test_a_licence_outside_the_allowed_list_is_reported():
+    assert {"CC-BY-SA-4.0", "ODbL-1.0", "CC-BY-NC-4.0", "GPL-3.0"}.isdisjoint(ALLOWED_DATA_LICENCES)
+
+
+def test_no_osm_or_other_blocked_source_is_in_any_lock_or_the_inventory(fixture_build):
+    """#211, D4: OSM/ODbL data stays out of the first release. A source appearing in a lock, in `sources.json` or in
+    the inventory, or a file under `osm/` in the published data, fails here until the owner decides otherwise."""
+    out, written = fixture_build
+    assert blocked_sources(all_lock_sources()) == []
+    assert blocked_sources(json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]) == []
+    assert blocked_sources(load_inventory()["datasets"]) == []
+    assert not any(w.split("/")[0] == "osm" for w in written)
+    assert not (APP_PUBLIC / "data" / "osm").exists()
+
+
+def test_the_blocked_source_check_names_the_entry():
+    entries = [{"id": "src:ok", "title": "Wikidata", "license": "CC0-1.0", "url": "https://www.wikidata.org/"},
+               {"id": "src:osm-milan", "title": "x", "license": "ODbL-1.0", "url": "https://openstreetmap.org/"},
+               {"id": "src:gvp", "title": "Smithsonian GVP", "license": "unknown", "url": "https://volcano.si.edu/"}]
+    assert blocked_sources(entries) == ["src:gvp", "src:osm-milan"]
+
+
+def parse_notice(text: str) -> dict[str, dict[str, str]]:
+    """`LICENSES/ATTRIBUTION.md`: `{title: {"Licence": ..., "Attribution": ...}}`."""
+    sections: dict[str, dict[str, str]] = {}
+    title = ""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            title = line[3:]
+            sections[title] = {}
+        elif title and line.startswith("- ") and ": " in line:
+            key, value = line[2:].split(": ", 1)
+            sections[title][key] = value
+    return sections
+
+
+def test_the_fixtures_notice_lists_every_source_of_the_fixtures_lock_as_sources_json_does(fixture_build):
+    out, _ = fixture_build
+    notice = parse_notice((FIXTURES / "LICENSES" / "ATTRIBUTION.md").read_text(encoding="utf-8"))
+    lock_ids = {s["id"] for s in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
+    records = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert lock_ids <= set(records)
+    assert sorted(notice) == sorted(records[i]["title"] for i in lock_ids)
+    for i in lock_ids:
+        section = notice[records[i]["title"]]
+        assert section["Attribution"] == records[i]["attribution"], i
+        assert f"({records[i]['license']})" in section["Licence"], i
+
+
+def test_the_release_notice_made_from_the_lock_lists_every_source_of_the_release():
+    """The notice `refresh` writes into a release archive comes from `notice_text`. Built from the lock as it is now,
+    it names every locked source with its licence and attribution; the 2026-12-09 archive predates three of them."""
+    from pipeline.fetch.sources import notice_text, with_citations
+    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    text = parse_notice(notice_text(lock["sources"], "Sources"))
+    assert sorted(text) == sorted(s["title"] for s in lock["sources"])
+    assert len(text) == len(lock["sources"]) >= 6
+    for s in with_citations(lock["sources"]):
+        assert text[s["title"]]["Attribution"] == s["attribution"], s["id"]
+        assert f"({s['license']})" in text[s["title"]]["Licence"], s["id"]
+
+
+def test_every_source_in_sources_json_is_in_a_release_notice_or_a_committed_lock(fixture_build):
+    """A source is credited in the release (the snapshot lock, so its notice) or ships from a lock committed in the
+    repository (geologic, cosmology). None is in both and none is in neither."""
+    out, _ = fixture_build
+    ids = {r["id"] for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    released = {s["id"] for s in json.loads(FIXTURES.joinpath("fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
+    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"]]}
+    assert released.isdisjoint(committed)
+    assert ids == released | committed
