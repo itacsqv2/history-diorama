@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { creditOf, type MapCredit } from '../credits/mapCredit';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
@@ -12,10 +13,26 @@ import { MapControls } from './MapControls';
 import { usePlaces, type PlaceMap } from './places';
 import { useReference, type ReferenceView } from './reference';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
-import { rendererAt } from './renderers';
+import { rendererAt, rendererHides } from './renderers';
+import { usePaleo } from './usePaleo';
+import { paleoLines, paleoNotice } from './paleoText';
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
+
+/** The card of the paleogeography view. Only the slice text is a live region: the date line changes on every step. */
+function PaleoNote({ lines }: { lines: { live: string[]; date: string | null } }) {
+  return (
+    <div className="data-notice era-note" data-testid="paleo-note">
+      <div role="status" aria-live="polite" data-testid="paleo-note-live">
+        {lines.live.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+      {lines.date && <p data-testid="paleo-note-date">{lines.date}</p>}
+    </div>
+  );
+}
 
 export interface MapViewProps {
   /** The timeline date (astronomical decimal year). */
@@ -29,6 +46,8 @@ export interface MapViewProps {
   onProjection(p: Projection): void;
   /** Told whether the modern reference shows and whether the legend names it (#61). */
   onReference(view: ReferenceView): void;
+  /** Told what the credit line must name: the data the map draws at this date (#201). */
+  onCredit(credit: MapCredit): void;
   /** The layers the reader has on (#62). */
   layers: Layers;
   /** Told the layers once the map has drawn a frame with them, so the credit never leaves early (#62). */
@@ -49,7 +68,7 @@ export interface MapViewProps {
  * `useLayerVisibility` hides the layers the reader turned off, and `useEvents` stops querying while events
  * are off (#62, `visibility.ts`).
  */
-export default function MapView({ t, span, lang, title, projection, onProjection, onReference, layers, onDrawn }: MapViewProps) {
+export default function MapView({ t, span, lang, title, projection, onProjection, onReference, onCredit, layers, onDrawn }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
   const map = useMapInstance(container, title, initial);
@@ -70,10 +89,18 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
   useItemRing(map);
   useReference(map, lang, openArchive, onReference);
-  useLayerVisibility(map, layers, onDrawn);
+  // A renderer can hide layers the reader left on: deep time has no borders, place squares or modern reference.
+  const hidden = rendererHides(renderer);
+  const shown = useMemo(() => hidden.reduce((l, id) => ({ ...l, [id]: false }), layers), [layers, hidden]);
+  useLayerVisibility(map, shown, onDrawn);
+  const paleo = usePaleo(map, t, renderer === 'paleogeography');
+  const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
+  useEffect(() => {
+    onCredit(creditOf(renderer, shownModel));
+  }, [onCredit, renderer, shownModel]);
   const tr = useI18n().t;
   // The border notice and its hatch row speak of borders on screen: none while they are hidden (#62 review L3).
-  const notice = layers.borders ? borderNotice(borders.load, t, lang, tr) : null;
+  const notice = shown.borders ? borderNotice(borders.load, t, lang, tr) : null;
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);
 
   return (
@@ -85,6 +112,16 @@ export default function MapView({ t, span, lang, title, projection, onProjection
           <p>{tr('map.prehistory.note')}</p>
         </div>
       )}
+      {renderer === 'paleogeography' && paleo.shown && paleo.index && (
+        <PaleoNote lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} />
+      )}
+      <Notice
+        text={paleoNotice(paleo.load, t, span, lang, tr)}
+        retryLabel={tr('map.retry')}
+        onRetry={paleo.retry}
+        focusAfter={focusMap}
+        testId="paleo-notice"
+      />
       <Notice
         text={notice?.text ?? null}
         hatchLabel={notice?.hatched ? tr('map.partial.hatch') : undefined}

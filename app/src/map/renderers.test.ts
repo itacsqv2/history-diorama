@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BIG_BANG, EARTH_FORMS, PRESENT } from '@diorama/time';
-import { RANGES, rangeAt, rendererAt } from './renderers';
+import { RANGES, legendFor, rangeAt, rendererAt, rendererHides } from './renderers';
 
 const id = (t: number) => rangeAt(t).id;
 
 describe('era registry (PRD-DTM-04)', () => {
-  it('covers the axis with five contiguous ranges', () => {
-    expect(RANGES.map((r) => r.id)).toEqual(['cosmos', 'precambrian', 'phanerozoic', 'prehistory', 'history']);
+  it('covers the axis with six contiguous ranges', () => {
+    expect(RANGES.map((r) => r.id)).toEqual(['cosmos', 'deep', 'precambrian', 'phanerozoic', 'prehistory', 'history']);
     expect(RANGES[0]!.start).toBe(BIG_BANG);
     for (let i = 1; i < RANGES.length; i++) expect(RANGES[i]!.start).toBe(RANGES[i - 1]!.end);
   });
@@ -18,14 +18,16 @@ describe('era registry (PRD-DTM-04)', () => {
       expect(id(b - 1e-6 * Math.max(1, Math.abs(b) / 1e9))).toBe(RANGES[i - 1]!.id);
     }
     expect(id(BIG_BANG)).toBe('cosmos');
-    expect(id(EARTH_FORMS)).toBe('precambrian');
+    expect(id(EARTH_FORMS)).toBe('deep');
     expect(id(1 - 3400)).toBe('history');
     expect(id(-3399.5)).toBe('prehistory');
   });
 
   it('classifies deep-time values in the time unit of the project', () => {
     expect(id(-4.54e9)).toBe('cosmos'); // 2000 years before Earth forms at 2000 - 4.54e9
-    expect(id(-4.54e9 + 2000)).toBe('precambrian');
+    expect(id(-4.54e9 + 2000)).toBe('deep');
+    expect(id(PRESENT - 1e9)).toBe('precambrian');
+    expect(id(PRESENT - 1e9 - 1)).toBe('deep');
     expect(id(PRESENT - 4.6e9)).toBe('cosmos');
     expect(id(PRESENT - 66e6)).toBe('phanerozoic');
     expect(id(-66e6)).toBe('phanerozoic');
@@ -37,13 +39,18 @@ describe('era registry (PRD-DTM-04)', () => {
     expect(id(2026)).toBe('history');
   });
 
-  it('uses the political renderer in history, the prehistory renderer before it and the placeholder in deep time', () => {
+  it('uses the political renderer in history, the prehistory renderer before it and paleogeography from 1 Ga and the placeholder before', () => {
     expect(rendererAt(1500)).toBe('political');
     expect(rendererAt(-5000)).toBe('prehistory');
     expect(rendererAt(-3399)).toBe('political');
     expect(rendererAt(-3399.5)).toBe('prehistory');
     expect(rendererAt(PRESENT - 300e3)).toBe('prehistory');
-    expect(rendererAt(PRESENT - 66e6)).toBe('placeholder');
+    expect(rendererAt(PRESENT - 66e6)).toBe('paleogeography');
+    expect(rendererAt(PRESENT - 600e6)).toBe('paleogeography');
+    expect(rendererAt(PRESENT - 1e9)).toBe('paleogeography');
+    expect(rendererAt(PRESENT - 1e9 - 1)).toBe('placeholder');
+    expect(rendererAt(PRESENT - 300e3)).toBe('prehistory');
+    expect(rendererAt(PRESENT - 300e3 - 1)).toBe('paleogeography');
     expect(rendererAt(BIG_BANG)).toBe('placeholder');
   });
 
@@ -53,5 +60,20 @@ describe('era registry (PRD-DTM-04)', () => {
     expect(id(Number.NEGATIVE_INFINITY)).toBe('cosmos');
     expect(id(BIG_BANG - 1e9)).toBe('cosmos');
     expect(id(1e9)).toBe('history');
+  });
+
+  it('hides borders, places and the modern reference under the paleogeography renderer only', () => {
+    expect(rendererHides('paleogeography')).toEqual(['borders', 'places', 'reference']);
+    expect(rendererHides('political')).toEqual([]);
+    expect(rendererHides('prehistory')).toEqual([]);
+    expect(rendererHides('placeholder')).toEqual([]);
+  });
+
+  it('names in the legend only what the renderer draws', () => {
+    expect(legendFor('political')).toEqual({ unrecorded: true, aggregate: true });
+    expect(legendFor('placeholder')).toEqual({ unrecorded: true, aggregate: true });
+    // Prehistory keeps the stipple of land with no polity, but groups of polities draw nowhere.
+    expect(legendFor('prehistory')).toEqual({ unrecorded: true, aggregate: false });
+    expect(legendFor('paleogeography')).toEqual({ unrecorded: false, aggregate: false });
   });
 });
