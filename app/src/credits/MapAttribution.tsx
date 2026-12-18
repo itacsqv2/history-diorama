@@ -26,9 +26,11 @@ export function MapAttribution({ reference, onOpen, credit = BORDERS_CREDIT }: {
   const line = useHeightVar<HTMLParagraphElement>('--attribution-h');
   return (
     <p ref={line} className="map-attribution" data-testid="map-attribution">
-      <span data-testid="attribution-data">
-        {credit.kind === 'paleo' ? t('attribution.paleo', { model: credit.model }) : credit.kind === 'noBorders' ? t('attribution.noBorders') : t('attribution.compact')}
-      </span>
+      {credit.kind !== 'none' && (
+        <span data-testid="attribution-data">
+          {credit.kind === 'paleo' ? t('attribution.paleo', { model: credit.model }) : credit.kind === 'noBorders' ? t('attribution.noBorders') : t('attribution.compact')}
+        </span>
+      )}
       {reference && (
         <span data-testid="attribution-reference">
           {t('attribution.reference')}

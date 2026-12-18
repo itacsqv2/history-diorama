@@ -7,8 +7,9 @@ import type { RendererId } from '../map/renderers';
  * - `noBorders`: the sea and land of Natural Earth with no polity layer (prehistory), and a paleogeography view
  *   before its first slice is drawn.
  * - `paleo`: the plate model of the slice on screen.
+ * - `none`: the schematic sphere beyond 1 Ga draws no data, so the line names none; the credits button stays.
  */
-export type MapCredit = { kind: 'borders' } | { kind: 'noBorders' } | { kind: 'paleo'; model: string };
+export type MapCredit = { kind: 'borders' } | { kind: 'noBorders' } | { kind: 'paleo'; model: string } | { kind: 'none' };
 
 export const BORDERS_CREDIT: MapCredit = { kind: 'borders' };
 
@@ -17,6 +18,8 @@ export function creditOf(renderer: RendererId, model: string | null): MapCredit 
   switch (renderer) {
     case 'prehistory':
       return { kind: 'noBorders' };
+    case 'schematic':
+      return { kind: 'none' };
     case 'paleogeography':
       return model ? { kind: 'paleo', model } : { kind: 'noBorders' };
     default:
