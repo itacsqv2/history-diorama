@@ -1,6 +1,6 @@
-import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { loadSources } from '../credits/entries';
-import type { MapCredit } from '../credits/mapCredit';
+import { creditOf, type MapCredit } from '../credits/mapCredit';
 import { useI18n } from '../i18n/I18n';
 import type { Layers } from '../state/layers';
 import type { Projection } from '../state/view';
@@ -8,6 +8,9 @@ import type { TimeView } from '../timeline/url';
 import type { MapViewProps } from './MapView';
 import type { ReferenceView } from './reference';
 import { legendFor, rendererAt, rendererHides, type RendererId } from './renderers';
+
+/** The cosmological view is its own lazy chunk too: it loads only when the date falls before 4.54 Ga (#198). */
+const CosmosView = lazy(() => import('../cosmos/CosmosView'));
 
 /** MapLibre and the map code are one lazy chunk, outside the initial JS (design 3.9). */
 const importMapView = () => import('./MapView');
@@ -172,7 +175,7 @@ function NoWebGL() {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, layers, onDrawn }: {
+export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn }: {
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
@@ -181,6 +184,8 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   onReference(view: ReferenceView): void;
   /** Told what the map's credit line must name (#201). */
   onCredit(credit: MapCredit): void;
+  /** Opens the credits dialog, from the cosmological view's "Sources" button (#198). */
+  onSources(): void;
   /** The layers the reader has on (#62). */
   layers: Layers;
   /** Told the layers once the map has drawn a frame with them (#62). */
@@ -203,6 +208,20 @@ export function MapArea({ view, projection, onProjection, reference, onReference
     void import('../data/lookup').then((m) => m.mapUnavailable(down));
   }, [down]);
 
+  // The map view reports its own credit; without it the cosmological view names no map data.
+  const cosmos = rendererAt(view.t) === 'cosmos';
+  useEffect(() => {
+    if (cosmos) onCredit(creditOf('cosmos', null));
+  }, [cosmos, onCredit]);
+  // Before 4.54 Ga there is no map, so no map canvas exists (AC-13): the cosmological view replaces the map view,
+  // which unmounts and removes its canvas. The scene needs no WebGL. The map chunk keeps loading, so the way back is quick.
+  if (cosmos) {
+    return (
+      <Suspense fallback={<section className="cosmos" aria-label={t('cosmos.label')} />}>
+        <CosmosView t={view.t} span={view.span} onSources={onSources} />
+      </Suspense>
+    );
+  }
   if (!webgl) return <NoWebGL />;
   return (
     <>

@@ -4,8 +4,8 @@ import it from '../src/i18n/it.json' with { type: 'json' };
 import { mapIdle, pageErrors, shot } from './map-helpers';
 
 /**
- * Issue #201 part B (amended D2): from Earth's formation to 1 Ga no plate model claims continents, so the map is a
- * map with no land and a note and no craton labels. It draws no data, so the credit line names none and the legend is
+ * Issue #201 part B (amended D2): from Earth's formation to 1 Ga no plate model claims continents, so the map draws no land, with a
+ * note and no craton labels. It draws no data, so the credit line names none and the legend is
  * hidden; it never requests `paleo/`. Just inside 1 Ga the paleogeography renderer takes over.
  */
 

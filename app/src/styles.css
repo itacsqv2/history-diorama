@@ -508,3 +508,29 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
    */
   .map-controls { flex-direction: row; }
 }
+
+/* The cosmological view (cosmos/CosmosView.tsx, #198): a dark scene instead of a map, above the timeline. */
+.cosmos {
+  --space: #0d1119;
+  --space-ink: #e9edf2;
+  --space-soft: #aab3c0;
+  position: absolute; inset: 0; overflow-y: auto; background: var(--space); color: var(--space-ink);
+  display: flex; justify-content: center; padding: 92px 16px 16px;
+}
+.cosmos-body { width: min(640px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.cosmos h2 { margin: 0; font-family: var(--serif); font-size: 32px; font-weight: 600; }
+.cosmos p { margin: 0; line-height: 1.45; }
+.cosmos-live { display: grid; gap: 6px; }
+.cosmos-epochs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cosmos-epochs li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 10px; border: 1px solid rgba(233, 237, 242, 0.22); }
+.cosmos-epochs li[data-passed='true'] { border-color: var(--space-ink); }
+.cosmos-epoch-name { font-weight: 600; }
+.cosmos-epoch-state, .cosmos figcaption { color: var(--space-soft); font-size: 12px; }
+.cosmos-epochs li > span:nth-child(2) { grid-column: 1; color: var(--space-soft); font-size: 12px; }
+.cosmos-epochs li > .cosmos-epoch-state { grid-column: 2; grid-row: 1; }
+.cosmos-figure { margin: 0; display: grid; gap: 6px; }
+.cosmos-figure img { width: 100%; max-height: 32vh; object-fit: contain; background: #000; }
+.cosmos a { color: var(--space-ink); }
+.cosmos-sources { min-height: 44px; padding: 0 16px; border: 1px solid var(--space-ink); color: var(--space-ink); }
+.cosmos .data-notice { position: static; transform: none; width: auto; margin: 0; color: var(--ink); }
+@media (max-width: 640px) { .cosmos { padding-top: 76px; } .cosmos h2 { font-size: 26px; } }
