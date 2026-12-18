@@ -30,6 +30,7 @@ import pytest
 
 import mapbox_vector_tile
 
+from pipeline import cosmos
 from pipeline.fetch.sources import FIXTURES, LOCK, NOAA_ID, ROOT
 from pipeline.publish import guard
 
@@ -50,6 +51,10 @@ LICENCE_FILE = re.compile(r"^(licen[sc]e|copying)(\.|-|$)", re.IGNORECASE)
 # A prefix not listed here fails the provenance guard, so a record with a new prefix cannot ship uncredited. A
 # source that reuses these prefixes, such as Aligned Cliopatria, is kept out by the lock checks instead.
 ID_SOURCES = {"wd": "src:wikidata", "geo": "src:cliopatria", "cliopatria": "src:cliopatria", "noaa-eq": NOAA_ID}
+
+
+def cosmos_lock() -> dict:
+    return json.loads((cosmos.SOURCE_DIR / cosmos.LOCK_FILE).read_text(encoding="utf-8"))
 
 
 def load_inventory() -> dict:
@@ -291,6 +296,26 @@ def test_every_source_a_published_file_cites_is_credited_for_that_file(fixture_b
     assert uncredited(cited, inventory) == []
 
 
+def test_the_cosmology_files_are_credited_to_planck_and_each_shipped_image(fixture_build):
+    """Issue #196: `cosmos/epochs.json` cites Planck for its rows and each image's source for the image, and the
+    inventory credits each of them for the `cosmos` artifact."""
+    out, written = fixture_build
+    cosmos_files = [f for f in written if f.startswith("cosmos/")]
+    assert "cosmos/epochs.json" in cosmos_files
+    cited = cited_sources(out, cosmos_files)
+    doc = json.loads((out / "cosmos" / "epochs.json").read_text(encoding="utf-8"))
+    assert cited["cosmos/epochs.json"] == {cosmos.PLANCK_ID, *(i["sourceId"] for i in doc["images"])}
+    assert uncredited(cited, load_inventory()) == []
+    fed = {d["id"] for d in load_inventory()["datasets"] if "cosmos" in d["artifacts"]}
+    assert fed == {s["id"] for s in cosmos_lock()["sources"]}
+
+
+def test_the_cosmology_table_is_outside_the_critical_data():
+    """Issue #196, D1: the table loads lazily. The app's eager data list is `app/src/data/*.ts`; none names `cosmos/`."""
+    for path in (APP_SRC / "data").rglob("*.ts"):
+        assert "cosmos/" not in path.read_text(encoding="utf-8"), path.name
+
+
 def _write(folder: Path, rel: str, doc) -> None:
     (folder / rel).parent.mkdir(parents=True, exist_ok=True)
     (folder / rel).write_text(json.dumps(doc), encoding="utf-8")
@@ -365,19 +390,23 @@ def test_no_lock_holds_aligned_cliopatria(lock_path):
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
 def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
+    """The cosmology snapshot (#196) has its own committed lock, so its sources are added to either lock's."""
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     shipped = sorted(d["id"] for d in load_inventory()["datasets"] if d["status"] == "shipped")
-    # An optional source (photos, #130) may be missing from a lock written before it; it never appears unless shipped.
+    # The geologic sources have their own lock until a snapshot release carries them (issue #199).
+    geologic = json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"]
+    # An optional source (photos, #130) may be missing from a lock written before it; the inventory still ships it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES
-    required = [s for s in shipped if s not in OPTIONAL_SOURCES]
-    assert [i for i in shipped if i in {s["id"] for s in lock["sources"]}] == sorted(s["id"] for s in lock["sources"])
-    assert required == sorted(s["id"] for s in lock["sources"] if s["id"] not in OPTIONAL_SOURCES)
+    expected = sorted([*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
+                       *(s["id"] for s in cosmos_lock()["sources"])])
+    assert [s for s in shipped if s not in OPTIONAL_SOURCES] == [s for s in expected if s not in OPTIONAL_SOURCES]
+    assert [s for s in shipped if s in OPTIONAL_SOURCES and s in expected] == [s for s in expected if s in OPTIONAL_SOURCES]
 
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
 def test_every_lock_licence_has_a_name_and_https_link(lock_path):
     licences = load_inventory()["licences"]
-    for source in json.loads(lock_path.read_text(encoding="utf-8"))["sources"]:
+    for source in [*json.loads(lock_path.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"]]:
         entry = licences.get(source["license"])
         assert entry, f"{source['id']}: licence {source['license']} is not in the inventory"
         assert entry["name"].strip() and entry["url"].startswith("https://")
@@ -596,17 +625,16 @@ GEOLOGIC_LOCK = FIXTURES / "geologic" / "geologic.lock.json"
 
 
 def test_the_geologic_sources_are_credited_with_licence_attribution_and_version():
-    """Macrostrat (CC BY 4.0) and the ICS chart (cited, not redistributed) are in the inventory with the text the
-    fixture lock records. They are planned: neither is in a snapshot lock, so no published file cites them yet.
-    The release that adds them flips them to shipped, and `test_shipped_datasets_are_exactly_the_lock_sources`
-    then ties them to that lock."""
+    """Macrostrat (CC BY 4.0) and the ICS chart (cited, not redistributed) are shipped datasets of the `geologic`
+    artifact, with the text the fixture lock records. Their lock is `fixtures/raw/geologic/geologic.lock.json`
+    until a snapshot release carries them in `data/sources.lock.json` (issue #199)."""
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     lock = {e["id"]: e for e in json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"]}
     assert sorted(lock) == ["src:ics-chart", "src:macrostrat-intervals"]
     for source_id, entry in lock.items():
         dataset = datasets[source_id]
-        assert dataset["status"] == "planned" and dataset["artifacts"] == []
+        assert dataset["status"] == "shipped" and dataset["artifacts"] == ["geologic"]
         assert dataset["license"] == entry["license"] and dataset["attribution"] == entry["attribution"]
         assert dataset["url"] == entry["url"] and dataset["evidence"]
         assert all(e["fact"] and e["url"].startswith("https://") and DATE.match(e["checked"]) for e in dataset["evidence"])
@@ -618,9 +646,12 @@ def test_the_geologic_sources_are_credited_with_licence_attribution_and_version(
     assert lock["src:ics-chart"]["version"] == "v2026/06"
 
 
-def test_the_geologic_sources_are_in_no_published_file_or_lock_yet(fixture_build):
+def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_build):
     out, written = fixture_build
-    assert not any("geologic" in f for f in written)
+    assert "geologic-scale.json" in written
+    records = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert records["src:macrostrat-intervals"]["license"] == "CC-BY-4.0"
+    assert records["src:ics-chart"]["version"] == "v2026/06" and records["src:ics-chart"]["citation"]
     for path in (LOCK, FIXTURES / "fixtures.lock.json"):
         text = path.read_text(encoding="utf-8")
         assert "macrostrat" not in text.lower() and "src:ics-chart" not in text

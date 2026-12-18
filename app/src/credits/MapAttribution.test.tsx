@@ -29,4 +29,32 @@ describe('map attribution', () => {
     expect(html).toContain('Riferimento moderno: <a href="https://www.openstreetmap.org/copyright"');
     expect(html).toContain('>© OpenStreetMap contributors</a>');
   });
+
+  it('names Cliopatria in the political view, and the plate model alone beside a paleogeography slice (#201, CC BY)', () => {
+    const political = markup('en', <MapAttribution reference={false} onOpen={open} />);
+    expect(political).toContain('Data: Cliopatria (CC BY 4.0), Natural Earth, Wikidata, NOAA NCEI');
+    const paleo = markup('en', <MapAttribution reference={false} onOpen={open} credit={{ kind: 'paleo', model: 'Merdith et al. 2021' }} />);
+    expect(paleo).toContain('Data: Merdith et al. 2021 (CC BY 4.0)');
+    expect(paleo).not.toContain('Cliopatria');
+    const italian = markup('it', <MapAttribution reference={false} onOpen={open} credit={{ kind: 'paleo', model: 'Müller et al. 2019' }} />);
+    expect(italian).toContain('Dati: Müller et al. 2019 (CC BY 4.0)');
+    expect(italian).not.toContain('Cliopatria');
+  });
+
+  it('names no data beside the schematic sphere, and keeps the credits button', () => {
+    for (const lang of ['en', 'it'] as const) {
+      const html = markup(lang, <MapAttribution reference={false} onOpen={open} credit={{ kind: 'none' }} />);
+      expect(html).not.toContain('attribution-data');
+      expect(html).not.toMatch(/Cliopatria|Natural Earth|CC BY/);
+      expect(html).toContain('<button');
+    }
+  });
+
+  it('drops Cliopatria where no polity is drawn, and keeps the other data', () => {
+    for (const [lang, line] of [['en', 'Data: Natural Earth, Wikidata, NOAA NCEI'], ['it', 'Dati: Natural Earth, Wikidata, NOAA NCEI']] as const) {
+      const html = markup(lang, <MapAttribution reference={false} onOpen={open} credit={{ kind: 'noBorders' }} />);
+      expect(html).toContain(line);
+      expect(html).not.toContain('Cliopatria');
+    }
+  });
 });

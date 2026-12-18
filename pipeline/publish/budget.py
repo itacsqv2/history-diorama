@@ -15,6 +15,9 @@ The search index (#150) holds only the published records, so it is also written 
 gets its own reserve, `SEARCH_RESERVE`, the index measured on the full build plus 15% (lead's condition
 on #150), and `check` fails when `search/**` outgrows it.
 
+The cosmology folder (#196) is written after the selection too and has a `COSMOS_RESERVE` of its own, so
+the cap takes it off first; `check` fails when `cosmos/**` outgrows it.
+
 On the 2026-12-10 snapshot the files that are not events (polity tiles and labels, basemap, change
 years, sources) take 52,465,870 B.
 """
@@ -45,6 +48,10 @@ SEARCH_PREFIX = "search/"
 # `check` fails when `media/**` passes this budget or the total passes the cap.
 PHOTO_BUDGET = 2_000_000
 MEDIA_PREFIX = "media/"
+# cosmos/** (#196): epochs.json and the images, 86,412 B in the fixtures, with room for a second image under the
+# 100 KB image cap. Written after the selection like places and search, so the cap takes it off first.
+COSMOS_RESERVE = 150_000
+COSMOS_PREFIX = "cosmos/"
 # The lead's 75 MB ceiling for #150: checked once at merge on data-2026-12-11 (74,438,424 B). Above it the
 # build prints a warning and still passes; the enforced cap and any hard check are the owner's to set.
 WARN_TOTAL = 90_000_000  # raised from 75 MB with the cap (#200): it warns 2 MB before the cap
@@ -63,11 +70,11 @@ class BudgetError(Exception):
 
 def events_cap(other_bytes: int) -> int:
     """The events cap of a build whose files that are not events take `other_bytes`: what the total cap
-    leaves after them and the three reserves, never above `EVENTS_CAP`. Fails when nothing is left."""
-    room = TOTAL_CAP - other_bytes - APP_BUILD_RESERVE - PLACES_RESERVE - SEARCH_RESERVE
+    leaves after them and the four reserves, never above `EVENTS_CAP`. Fails when nothing is left."""
+    room = TOTAL_CAP - other_bytes - APP_BUILD_RESERVE - PLACES_RESERVE - SEARCH_RESERVE - COSMOS_RESERVE
     if room <= 0:
         raise BudgetError(f"the files that are not events take {other_bytes:,} B; with the {APP_BUILD_RESERVE:,} B app "
-                          f"build, {PLACES_RESERVE:,} B places and {SEARCH_RESERVE:,} B search reserves, the "
+                          f"build, {PLACES_RESERVE:,} B places, {SEARCH_RESERVE:,} B search and {COSMOS_RESERVE:,} B cosmos reserves, the "
                           f"{TOTAL_CAP:,} B cap leaves no room for events")
     return min(EVENTS_CAP, room)
 
@@ -107,6 +114,10 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     search = sum(b for p, b in s.items() if p.startswith(SEARCH_PREFIX))
     if search > SEARCH_RESERVE:
         raise BudgetError(f"search/ is {search:,} B, over its {SEARCH_RESERVE:,} B reserve (budget.SEARCH_RESERVE): "
+                          "the events cap was computed with less room than it takes")
+    cosmos = sum(b for p, b in s.items() if p.startswith(COSMOS_PREFIX))
+    if cosmos > COSMOS_RESERVE:
+        raise BudgetError(f"cosmos/ is {cosmos:,} B, over its {COSMOS_RESERVE:,} B reserve (budget.COSMOS_RESERVE): "
                           "the events cap was computed with less room than it takes")
     paleo = sum(b for p, b in s.items() if p.startswith(PALEO_PREFIX))
     if paleo > PALEO_CAP:

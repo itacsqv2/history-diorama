@@ -1,11 +1,13 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
+import { BORDERS_CREDIT, sameCredit, type MapCredit } from '../credits/mapCredit';
 import { useI18n } from '../i18n/I18n';
 import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
 import type { ReferenceView } from '../map/reference';
+import { rendererAt, rendererHides } from '../map/renderers';
 import { EventSlot } from '../panels/event/EventSlot';
 import { setEventsShown } from '../data/eventLoad';
 import { setListsShown } from '../data/lists';
@@ -66,6 +68,9 @@ export function Shell() {
   // The modern reference (#61): the map reports it; the attribution credits it while it shows, and the
   // legend says where it is available while its archive exists and the zoom is at least 10 (B5).
   const [reference, setReference] = useState<ReferenceView>({ shown: false, legend: false });
+  // What the credit line names (#201): the political data, or the data of the view without borders, or the plate model on screen.
+  const [credit, setCredit] = useState<MapCredit>(BORDERS_CREDIT);
+  const onCredit = useCallback((next: MapCredit) => setCredit((now) => (sameCredit(now, next) ? now : next)), []);
   const [projection, setProjection] = useProjection();
   // The layers the reader has on (#62), kept in the hash as `l`. A turned-off reference is neither
   // credited nor named in the legend, since it does not show.
@@ -127,9 +132,9 @@ export function Shell() {
         <BordersContext value={layers.borders}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} layers={layers} onDrawn={setDrawn} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} layers={layers} onDrawn={setDrawn} />
           </main>
-          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown)} onOpen={() => setCreditsOpen(true)} />
+          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} onOpen={() => setCreditsOpen(true)} />
 
           <header ref={topbar} className={searchExpanded ? 'topbar search-expanded' : 'topbar'}>
             <div className="wordmark" inert={searchExpanded}>

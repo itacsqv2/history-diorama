@@ -293,7 +293,7 @@ def with_citations(entries: list[dict]) -> list[dict]:
     Entries written by a refresh already carry it. The 2026-12-09 lock predates the field, and its
     archived notice must not change, so only the release notes and `sources.json` fill it in.
     """
-    return [{"citation": SOURCES[e["id"]]["citation"], **e} if "citation" in SOURCES[e["id"]] else e for e in entries]
+    return [{"citation": SOURCES[e["id"]]["citation"], **e} if "citation" in SOURCES.get(e["id"], {}) else e for e in entries]
 
 
 def notice_text(entries: list[dict], title: str, intro: str = SNAPSHOT_INTRO) -> str:

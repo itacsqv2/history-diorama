@@ -215,11 +215,12 @@ def test_the_events_cap_is_what_the_total_cap_leaves_and_never_above_35_mb():
     snapshot. #150 added the search reserve, the measured index plus 15%."""
     assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (92_000_000, 3_000_000, 1_600_000)
     assert budget.SEARCH_RESERVE == 9_406_941
-    assert budget.events_cap(52_465_870) == 25_527_189  # the 2026-12-10 snapshot's other files (13,527,189 under 80 MB)
+    assert budget.COSMOS_RESERVE == 150_000  # #196: epochs.json and the images
+    assert budget.events_cap(52_465_870) == 25_377_189  # the 2026-12-10 snapshot's other files (13,527,189 under 80 MB, less the 150,000 B cosmos reserve of #196)
     assert budget.events_cap(0) == budget.EVENTS_CAP == 35_000_000  # the ceiling
-    assert budget.events_cap(42_993_059) == 35_000_000  # exactly at the ceiling
-    assert budget.events_cap(42_993_060) == 34_999_999
-    assert budget.events_cap(77_993_058) == 1
+    assert budget.events_cap(42_843_059) == 35_000_000  # exactly at the ceiling
+    assert budget.events_cap(42_843_060) == 34_999_999
+    assert budget.events_cap(77_843_058) == 1
     with pytest.raises(budget.BudgetError, match="the 92,000,000 B cap leaves no room for events"):
         budget.events_cap(77_993_059)
     # The search reserve must not cut the events cap of the data-2026-12-11 build (lead's condition on #150):
@@ -241,12 +242,14 @@ def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_t
     monkeypatch.setattr(budget, "TOTAL_CAP", 40_000_000)  # so the room left is under the 35 MB ceiling
     build.build(read_fixtures_lock(), FIXTURES, tmp_path / "data", tmp_path / "stage")
     (cap, other), = seen
-    # Every file but the events, the places archive and the search index (#150, written after the selection)
-    # was already written; the stub writes empty archives.
+    # Every file but the events, the places archive, the search index (#150) and the cosmology folder (#196),
+    # which are written after the selection, was already written; the stub writes empty archives.
     search = sum(budget.sizes(tmp_path / "data" / "search").values())
+    cosmology = sum(budget.sizes(tmp_path / "data" / "cosmos").values())
     media = sum(budget.sizes(tmp_path / "data" / "media").values())  # #130: the photos are written after the cap
-    assert search > 0 and media > 0 and other == budget.other_bytes(tmp_path / "data") - search - media > 0
-    reserves = budget.APP_BUILD_RESERVE + budget.PLACES_RESERVE + budget.SEARCH_RESERVE
+    assert search > 0 and cosmology > 0 and media > 0
+    assert other == budget.other_bytes(tmp_path / "data") - search - cosmology - media > 0
+    reserves = budget.APP_BUILD_RESERVE + budget.PLACES_RESERVE + budget.SEARCH_RESERVE + budget.COSMOS_RESERVE
     assert cap == 40_000_000 - other - reserves < budget.EVENTS_CAP
 
 

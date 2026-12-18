@@ -1,5 +1,5 @@
 {
-  "about": "Licence inventory (issue #14, design 3.4, AC-15). Dataset titles, licences and attributions come from data/sources.lock.json through sources.json; this file adds licence links, fonts, the published artifacts and the datasets each one draws on (issue #157), the curated ranking signals, planned entries, and where each fact was checked. pipeline/tests/test_credits.py keeps it in step with the lock, the build output and the fonts the app imports.",
+  "about": "Licence inventory (issue #14, design 3.4, AC-15). Dataset titles, licences and attributions come from data/sources.lock.json, and data/cosmos/cosmos.lock.json for the cosmology table, through sources.json; this file adds licence links, fonts, the published artifacts and the datasets each one draws on (issue #157), the curated ranking signals, planned entries, and where each fact was checked. pipeline/tests/test_credits.py keeps it in step with the lock, the build output and the fonts the app imports.",
   "licences": {
     "CC-BY-4.0": {
       "name": "CC BY 4.0",
@@ -21,6 +21,10 @@
       "name": "Each photo's own free licence (CC0, public domain, CC BY, CC BY-SA)",
       "url": "https://commons.wikimedia.org/wiki/Commons:Reuse_of_content_outside_Wikimedia"
     },
+    "LicenseRef-PublishedFacts": {
+      "name": "Published measurements, cited",
+      "url": "https://www.edpsciences.org/en/authors/copyright-and-licensing"
+    },
     "OFL-1.1": {
       "name": "SIL Open Font License 1.1",
       "url": "https://openfontlicense.org/open-font-license-official-text/"
@@ -36,7 +40,9 @@
     { "id": "search", "files": ["search/**"] },
     { "id": "places", "files": ["places.pmtiles"] },
     { "id": "redirects", "files": ["redirects.json"] },
+    { "id": "cosmos", "files": ["cosmos/**"] },
     { "id": "paleogeography", "files": ["paleo/**"] },
+    { "id": "geologic", "files": ["geologic-scale.json"] },
     { "id": "media", "files": ["media/**"] }
   ],
   "software": {
@@ -167,12 +173,12 @@
     },
     {
       "id": "src:macrostrat-intervals",
-      "status": "planned",
+      "status": "shipped",
       "title": "Macrostrat geologic time scale intervals",
       "license": "CC-BY-4.0",
       "attribution": "Macrostrat (https://macrostrat.org), geologic time scale intervals, licensed under a Creative Commons Attribution 4.0 International License (the API reports \"CC-BY 4.0\").",
       "url": "https://macrostrat.org/api/v2/defs/intervals",
-      "artifacts": [],
+      "artifacts": ["geologic"],
       "evidence": [
         {
           "fact": "Every answer of /api/v2/defs/intervals carries \"license\":\"CC-BY 4.0\"; pipeline.geologic fails the build when it is missing (issue #197). The eons, eras, periods, epochs and ages were fetched once, 5 requests, and committed as the fixture fixtures/raw/geologic/",
@@ -188,12 +194,12 @@
     },
     {
       "id": "src:ics-chart",
-      "status": "planned",
+      "status": "shipped",
       "title": "ICS International Chronostratigraphic Chart",
       "license": "LicenseRef-AllRightsReserved",
       "attribution": "International Commission on Stratigraphy, International Chronostratigraphic Chart v2026/06 (https://stratigraphy.org/chart). The chart is copyrighted by the ICS and is not redistributed: DIORAMA cites it and uses its boundary ages and colours as facts, for the Hadean and as the check on the Macrostrat values.",
       "url": "https://stratigraphy.org/chart",
-      "artifacts": [],
+      "artifacts": ["geologic"],
       "evidence": [
         {
           "fact": "Hadean: rank Eon, 4567 to 4031 Ma (margin of 3 Ma on the top), colour #AE027E; chart version 2026-06 (owl:versionInfo) in the chart's machine-readable form, which states no licence. The chart itself is all rights reserved, so only these facts and a citation are used (research-events-deeptime 6.3)",
@@ -250,6 +256,30 @@
           "fact": "\"Cite as\" text; Use Constraints give a disclaimer, not a licence",
           "url": "https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.hazards:G012153",
           "checked": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "id": "src:planck-2018-vi",
+      "status": "shipped",
+      "artifacts": ["cosmos"],
+      "evidence": [
+        {
+          "fact": "Values read in Table 2, column TT,TE,EE+lowE+lensing (68% limits) of Aghanim et al. (2020), on the arXiv HTML copy because the A&A page answers scripts with HTTP 403: age 13.797 +/- 0.023 Gyr, z* 1089.92 +/- 0.25, z_re 7.67 +/- 0.73, H0 67.36 +/- 0.54, Omega_m 0.3153 +/- 0.0073. The licence is a LicenseRef for measurements quoted with their citation: the publisher's page names CC BY as its default for open access articles but states no licence for this table",
+          "url": "https://doi.org/10.1051/0004-6361/201833910",
+          "checked": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "id": "src:img-hudf-2004",
+      "status": "shipped",
+      "artifacts": ["cosmos"],
+      "evidence": [
+        {
+          "fact": "ESA/Hubble images are released under the Creative Commons Attribution 4.0 International license, with the credit kept (usage page). The image page heic0406a gives the credit NASA, ESA, and S. Beckwith (STScI) and the HUDF Team",
+          "url": "https://esahubble.org/copyright/",
+          "checked": "2026-12-17"
         }
       ]
     }

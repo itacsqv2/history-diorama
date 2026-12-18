@@ -54,7 +54,9 @@
           "titles_recased",
           "plate_reconstructed",
           "paleo_simplified",
-          "fixture_cut"
+          "fixture_cut",
+          "cosmic_time_derived",
+          "image_resized"
         ]
       },
       "uniqueItems": true,
