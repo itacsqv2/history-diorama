@@ -32,7 +32,7 @@ Out of scope is listed in `PRODUCT.md`. In particular: no interpolated or animat
 
 **Timeline.** The bottom bar has three parts:
 
-1. The current date in large serif type. Clicking it accepts typed dates: `1500`, `44 BCE`, `66 Ma`, `4.5 Ga`.
+1. The current date in large serif type. Clicking it accepts typed dates: `1500`, `44 BCE`, `66 Ma`, `4.5 Ga`. A typed date in another era than the window's opens that era's default window, as picking the era on the overview does (`overviewSpan`: 40% of the date's age); a date in the same era keeps the width the reader chose (#249).
 2. An overview strip covering 13.8 billion years on a log scale, with era bands (Cosmos, Precambrian, Paleozoic and Mesozoic, Cenozoic, Prehistory, History). A bracket marks the visible window. Clicking a band jumps there.
 3. A linear detail axis centred on a fixed needle.
    - Dragging moves time.
@@ -1173,3 +1173,7 @@ The card has a fixed live text (so a scrub inside the range announces nothing) a
 ### Revision 3.70
 
 - Schemas for the paleo and cosmos files (#252, owner decision: deferred from #202 and #203 until #203b). They are not envelope kinds: each file keeps its own top-level fields, so the published bytes stay the same and no data release is needed, and the envelope `kind` enum is unchanged. The file schemas live beside the record schemas (`FILE_SCHEMAS`), with `validateFile` / `validate_file` and `checkFile`, three new error kinds (`file-order`, `file-reference`, `ring-open`), shared fixtures under `fixtures/files/`, and a build-time check in the paleo and cosmos stages. The weighed alternative was to wrap each file in `{ schemaVersion, kind, records }`: it would rename the published shape the app and the fossil layer already read for no gain. The cosmology table must start with the Big Bang (age 0), because `ageAt` reads `rows[0]`. The fossil file's schema is part 2 of #252.
+
+### Revision 3.71
+
+- Typed dates and the window width (#249, owner decision). From 270 Ma, typing "1500" moved to 1500 but kept the deep-time window, so the label read "2nd millennium". Now `DateField` on done calls `setT` and then `setSpan(typedSpan(...))`: when the typed date is in another era than the current date (`eraAt`, the era bands of the overview), the window takes that era's default width, the same as a click on the era bar; in the same era the width stays. The search result "Go to <date>" keeps setting only the date; that is a separate decision.
