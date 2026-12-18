@@ -15,47 +15,64 @@ import { useReference, type ReferenceView } from './reference';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { rendererAt, rendererHides } from './renderers';
 import { usePaleo } from './usePaleo';
-import { paleoLines, paleoNotice } from './paleoText';
+import { useModernLand } from './modernLand';
+import { deepLines, paleoLines, paleoNotice } from './paleoText';
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
 
 /**
  * The card of the paleogeography view. Only the slice text is a live region: the date line changes on every step.
- * On a phone (CSS, max-width 760 px) the card shows its first line, the slice and model, and a button expands the
- * rest (#232). The other lines stay in the live region and in the page, clipped rather than removed, so a screen
- * reader hears the caveat either way.
+ * On a phone (CSS, max-width 760 px) a collapsible card shows its first line, the slice and model, and a button expands
+ * the rest (#232). The other lines stay in the live region and in the page, clipped rather than removed, so a screen
+ * reader hears them either way. The deep-time card (#233) is short and stays open.
  */
-function PaleoNote({ lines, sliceKey, more, less }: { lines: { live: string[]; date: string | null }; sliceKey: string; more: string; less: string }) {
-  // The card is open for one slice only: a new slice closes it, so a scrub on a phone never leaves the map covered.
-  // Focus stays where it is.
+function PaleoNote({
+  lines,
+  sliceKey = null,
+  more = '',
+  less = '',
+  testId = 'paleo-note',
+}: {
+  lines: { live: string[]; date: string | null };
+  /** Set for a collapsible card: the card is open for this slice only. */
+  sliceKey?: string | null;
+  more?: string;
+  less?: string;
+  testId?: string;
+}) {
+  // A new slice closes the card, so a scrub on a phone never leaves the map covered. Focus stays where it is.
   const [openFor, setOpenFor] = useState<string | null>(null);
+  const collapsible = sliceKey !== null;
   const open = openFor === sliceKey;
   const id = useId();
+  const more_ = collapsible ? 'paleo-more' : undefined;
   return (
-    <div className={`data-notice era-note paleo-note${open ? ' paleo-note-open' : ''}`} data-testid="paleo-note">
-      <div id={`${id}-live`} role="status" aria-live="polite" data-testid="paleo-note-live">
+    <div className={`data-notice era-note${collapsible ? ' paleo-note' : ''}${open ? ' paleo-note-open' : ''}`} data-testid={testId}>
+      <div id={`${id}-live`} role="status" aria-live="polite" data-testid={`${testId}-live`}>
         {lines.live.map((line, i) => (
-          <p key={line} className={i > 0 ? 'paleo-more' : undefined}>
+          <p key={line} className={i > 0 ? more_ : undefined}>
             {line}
           </p>
         ))}
       </div>
       {lines.date && (
-        <p id={`${id}-date`} className="paleo-more" data-testid="paleo-note-date">
+        <p id={`${id}-date`} className={more_} data-testid={`${testId}-date`}>
           {lines.date}
         </p>
       )}
-      <button
-        type="button"
-        className="paleo-toggle"
-        aria-expanded={open}
-        aria-controls={lines.date ? `${id}-live ${id}-date` : `${id}-live`}
-        data-testid="paleo-note-toggle"
-        onClick={() => setOpenFor(open ? null : sliceKey)}
-      >
-        {open ? less : more}
-      </button>
+      {collapsible && (
+        <button
+          type="button"
+          className="paleo-toggle"
+          aria-expanded={open}
+          aria-controls={lines.date ? `${id}-live ${id}-date` : `${id}-live`}
+          data-testid={`${testId}-toggle`}
+          onClick={() => setOpenFor(open ? null : sliceKey)}
+        >
+          {open ? less : more}
+        </button>
+      )}
     </div>
   );
 }
@@ -120,6 +137,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const shown = useMemo(() => hidden.reduce((l, id) => ({ ...l, [id]: false }), layers), [layers, hidden]);
   useLayerVisibility(map, shown, onDrawn);
   const paleo = usePaleo(map, t, renderer === 'paleogeography');
+  useModernLand(map, renderer);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
   useEffect(() => {
     onCredit(creditOf(renderer, shownModel));
@@ -138,6 +156,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
           <p>{tr('map.prehistory.note')}</p>
         </div>
       )}
+      {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
         <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
       )}

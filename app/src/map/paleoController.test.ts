@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LayerSpecification } from 'maplibre-gl';
 import { PRESENT } from '@diorama/time';
 import { parsePaleoIndex, sliceIds, type PaleoIndex } from './paleo';
-import { EMPTY_SNAPSHOT, MODERN_LAND_LAYERS, PaleoController, type PaleoMap, type PaleoSnapshot } from './paleoController';
+import { MODERN_LAND_LAYERS } from './modernLand';
+import { EMPTY_SNAPSHOT, PaleoController, type PaleoMap, type PaleoSnapshot } from './paleoController';
 
 const INDEX: PaleoIndex = parsePaleoIndex({
   handoverMa: 250,
@@ -93,11 +94,10 @@ describe('PaleoController: the paleogeography renderer on one map (#201)', () =>
     expect(loadIndex).toHaveBeenCalledTimes(1);
   });
 
-  it('hides the modern land while active and restores it on a renderer switch, disposing the slices', async () => {
+  it('disposes the slices on a renderer switch', async () => {
     const { map, controller, loads, last } = setup();
     controller.setDate(at(5));
     controller.setActive(true);
-    for (const id of MODERN_LAND_LAYERS) expect(map.land(id)).toBe('none');
     loads[0]!.resolve(INDEX);
     await flush();
     expect([...map.sources]).toEqual([sliceIds(INDEX.slices[1]!).source]);
@@ -105,7 +105,6 @@ describe('PaleoController: the paleogeography renderer on one map (#201)', () =>
     map.fire('render');
     expect(last().shown).toEqual(INDEX.slices[1]);
     controller.setActive(false);
-    for (const id of MODERN_LAND_LAYERS) expect(map.land(id)).toBe('visible');
     expect([...map.sources]).toEqual([]);
     expect(map.layers.map((l) => l.id)).toEqual([...MODERN_LAND_LAYERS, 'reference-slot']);
     expect(last()).toMatchObject({ shown: null, load: { kind: 'ok' } });

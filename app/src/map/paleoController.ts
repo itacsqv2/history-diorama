@@ -1,9 +1,6 @@
 import { loadPaleoIndex, SliceSwap, wantedSlices, wantedSlicesKey, type PaleoIndex, type PaleoLoad, type Slice, type SliceMap } from './paleo';
 import type { Throttled } from './timing';
 
-/** The modern land and water layers the paleogeography renderer hides: today's geography is not the reconstruction's. */
-export const MODERN_LAND_LAYERS = ['land-edge', 'lakes', 'rivers'] as const;
-
 export interface PaleoSnapshot {
   /** The slice on screen, or null. */
   shown: Slice | null;
@@ -17,9 +14,7 @@ export interface PaleoSnapshot {
 export const EMPTY_SNAPSHOT: PaleoSnapshot = { shown: null, load: { kind: 'ok' }, index: null, indexFailed: false };
 
 /** The part of MapLibre's `Map` the controller uses, on top of the slice swap's. */
-export interface PaleoMap extends SliceMap {
-  setLayoutProperty(id: string, name: string, value: unknown): unknown;
-}
+export type PaleoMap = SliceMap;
 
 export interface PaleoDeps {
   origin: string;
@@ -58,7 +53,6 @@ export class PaleoController {
     if (active === this.active) return;
     this.active = active;
     if (active) {
-      this.hideLand(true);
       const swap = new SliceSwap(this.map, this.deps.origin, {
         onShown: (s) => {
           this.shown = s;
@@ -79,7 +73,6 @@ export class PaleoController {
       this.throttled = null;
       this.swap?.dispose();
       this.swap = null;
-      this.hideLand(false);
       this.shown = null;
       this.swapLoad = { kind: 'ok' };
       this.emit();
@@ -139,10 +132,6 @@ export class PaleoController {
         this.emit();
       },
     );
-  }
-
-  private hideLand(hidden: boolean): void {
-    for (const id of MODERN_LAND_LAYERS) if (this.map.getLayer(id)) this.map.setLayoutProperty(id, 'visibility', hidden ? 'none' : 'visible');
   }
 
   private emit(): void {

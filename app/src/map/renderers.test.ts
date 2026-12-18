@@ -48,7 +48,11 @@ describe('era registry (PRD-DTM-04)', () => {
     expect(rendererAt(PRESENT - 66e6)).toBe('paleogeography');
     expect(rendererAt(PRESENT - 600e6)).toBe('paleogeography');
     expect(rendererAt(PRESENT - 1e9)).toBe('paleogeography');
-    expect(rendererAt(PRESENT - 1e9 - 1)).toBe('placeholder');
+    expect(rendererAt(PRESENT - 1e9 - 1)).toBe('schematic');
+    expect(rendererAt(PRESENT - 1.5e9)).toBe('schematic');
+    expect(rendererAt(PRESENT - 3.8e9)).toBe('schematic');
+    expect(rendererAt(EARTH_FORMS)).toBe('schematic');
+    expect(rendererAt(EARTH_FORMS - 1)).toBe('placeholder');
     expect(rendererAt(PRESENT - 300e3)).toBe('prehistory');
     expect(rendererAt(PRESENT - 300e3 - 1)).toBe('paleogeography');
     expect(rendererAt(BIG_BANG)).toBe('placeholder');
@@ -64,6 +68,7 @@ describe('era registry (PRD-DTM-04)', () => {
 
   it('hides borders, places and the modern reference under the paleogeography renderer only', () => {
     expect(rendererHides('paleogeography')).toEqual(['borders', 'places', 'reference']);
+    expect(rendererHides('schematic')).toEqual(['borders', 'places', 'reference']);
     expect(rendererHides('political')).toEqual([]);
     expect(rendererHides('prehistory')).toEqual([]);
     expect(rendererHides('placeholder')).toEqual([]);
@@ -75,5 +80,6 @@ describe('era registry (PRD-DTM-04)', () => {
     // Prehistory keeps the stipple of land with no polity, but groups of polities draw nowhere.
     expect(legendFor('prehistory')).toEqual({ unrecorded: true, aggregate: false });
     expect(legendFor('paleogeography')).toEqual({ unrecorded: false, aggregate: false });
+    expect(legendFor('schematic')).toEqual({ unrecorded: false, aggregate: false });
   });
 });
