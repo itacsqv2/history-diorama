@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { creditOf, type MapCredit } from '../credits/mapCredit';
 import { useI18n } from '../i18n/I18n';
@@ -26,12 +26,15 @@ import { useItemRing, usePolitySelection } from './selection';
  * rest (#232). The other lines stay in the live region and in the page, clipped rather than removed, so a screen
  * reader hears the caveat either way.
  */
-function PaleoNote({ lines, more, less }: { lines: { live: string[]; date: string | null }; more: string; less: string }) {
-  const [open, setOpen] = useState(false);
-  const hasMore = lines.live.length > 1 || lines.date !== null;
+function PaleoNote({ lines, sliceKey, more, less }: { lines: { live: string[]; date: string | null }; sliceKey: string; more: string; less: string }) {
+  // The card is open for one slice only: a new slice closes it, so a scrub on a phone never leaves the map covered.
+  // Focus stays where it is.
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const open = openFor === sliceKey;
+  const id = useId();
   return (
     <div className={`data-notice era-note paleo-note${open ? ' paleo-note-open' : ''}`} data-testid="paleo-note">
-      <div role="status" aria-live="polite" data-testid="paleo-note-live">
+      <div id={`${id}-live`} role="status" aria-live="polite" data-testid="paleo-note-live">
         {lines.live.map((line, i) => (
           <p key={line} className={i > 0 ? 'paleo-more' : undefined}>
             {line}
@@ -39,15 +42,20 @@ function PaleoNote({ lines, more, less }: { lines: { live: string[]; date: strin
         ))}
       </div>
       {lines.date && (
-        <p className="paleo-more" data-testid="paleo-note-date">
+        <p id={`${id}-date`} className="paleo-more" data-testid="paleo-note-date">
           {lines.date}
         </p>
       )}
-      {hasMore && (
-        <button type="button" className="paleo-toggle" aria-expanded={open} data-testid="paleo-note-toggle" onClick={() => setOpen((o) => !o)}>
-          {open ? less : more}
-        </button>
-      )}
+      <button
+        type="button"
+        className="paleo-toggle"
+        aria-expanded={open}
+        aria-controls={lines.date ? `${id}-live ${id}-date` : `${id}-live`}
+        data-testid="paleo-note-toggle"
+        onClick={() => setOpenFor(open ? null : sliceKey)}
+      >
+        {open ? less : more}
+      </button>
     </div>
   );
 }
@@ -131,7 +139,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         </div>
       )}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
-        <PaleoNote lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
+        <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
       )}
       <Notice
         text={paleoNotice(paleo.load, t, span, lang, tr)}

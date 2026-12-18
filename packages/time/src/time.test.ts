@@ -85,6 +85,17 @@ describe('formatting in English and Italian (AC-34)', () => {
     expect(format(at(2.5e9), 5e8, 'it', true)).toBe('2,5 Ga fa');
     expect(format(at(12e3), 1e3, 'en', true)).toBe('12 ka');
     expect(format(at(12e3), 1e3, 'it', true)).toBe('12 ka fa');
+    // Rounding up to the next unit: a value just under the boundary reads as the next unit, not "1000".
+    expect(format(at(999.9e3), 1e3, 'en', true)).toBe('1 Ma');
+    expect(format(at(999.9e3), 1e3, 'it', true)).toBe('1 Ma fa');
+    expect(format(at(999.9e3), 1e3, 'en')).toBe('1 million years ago');
+    expect(format(at(999.95e6), 1e6, 'en', true)).toBe('1 Ga');
+    expect(format(at(999.95e6), 1e6, 'it', true)).toBe('1 Ga fa');
+    expect(format(at(999.95e6), 1e6, 'en')).toBe('1 billion years ago');
+    expect(format(at(1000e6), 1e6, 'en', true)).toBe('1 Ga');
+    expect(format(at(1000e6), 1e6, 'it', true)).toBe('1 Ga fa');
+    expect(format(at(1000e6), 1e6, 'en')).toBe('1 billion years ago');
+    expect(format(at(1000e6), 1e6, 'it')).toBe('1 miliardo di anni fa');
     // Unchanged: the long form is the default, and a calendar date has no short form.
     expect(format(at(610e6), 5e6, 'en')).toBe('610 million years ago');
     expect(format(1500, PRECISION.year, 'en', true)).toBe(format(1500, PRECISION.year, 'en'));

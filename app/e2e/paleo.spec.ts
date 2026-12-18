@@ -194,22 +194,27 @@ test('a slice that fails to load keeps the old one, says so, and Retry loads it'
 
 /**
  * #232: on a phone the card shows its first line and a button opens the rest; the other lines stay in the page and in
- * the live region. On a desktop every line shows and there is no button.
+ * the live region, the date line outside it. On a desktop every line shows and there is no button. A new slice closes
+ * the card again.
  */
 for (const lang of ['en', 'it'] as const) {
-  test(`the paleo card is short on a phone and keeps its caveat for assistive technology (${lang})`, async ({ page }, info) => {
+  test(`the paleo card is short on a phone and keeps its other lines for assistive technology (${lang})`, async ({ page }, info) => {
     const cat = lang === 'en' ? en : it;
     await open(page, `t=${MA_600}&s=20000000&c=14,48&z=1.5&lang=${lang}`);
     const note = page.getByTestId('paleo-note');
     const live = page.getByTestId('paleo-note-live');
     await expect(note).toBeVisible();
     const lines = live.locator('p');
-    // 600 Ma shows the 270 Ma slice: the label, the kind, the model change and the Merdith caveat.
-    expect(await lines.count()).toBeGreaterThanOrEqual(3);
+    // 600 Ma shows the 270 Ma slice, inside the model handover band [245, 270]: the label, the kind and the model change.
+    // The Merdith caveat starts above 400 Ma, so it is not here.
+    expect(await lines.count()).toBe(3);
     await expect(lines.first()).toBeVisible();
     const width = (i: number) => lines.nth(i).evaluate((el) => el.getBoundingClientRect().width);
     const toggle = page.getByTestId('paleo-note-toggle');
-    if ((page.viewportSize()?.width ?? 0) > 760) {
+    const handover = cat['map.paleo.handover'].split('{')[0].trim();
+    const phone = (page.viewportSize()?.width ?? 0) <= 760;
+    if (!phone) {
+      await shot(page, info, `paleo-card-desktop-${lang}`);
       await expect(toggle).toBeHidden();
       expect(await width(1)).toBeGreaterThan(100);
       return;
@@ -218,14 +223,17 @@ for (const lang of ['en', 'it'] as const) {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(await width(1)).toBeLessThanOrEqual(1);
     expect(await width(0)).toBeGreaterThan(100);
-    // Clipped, not removed: the caveat text is still in the live region and in the page.
+    // Clipped, not removed: the other lines are still in the live region and in the page.
     await expect(live).toContainText(cat['map.paleo.kind']);
-    await expect(live).toContainText(cat['map.paleo.caveat']);
+    await expect(live).toContainText(handover);
+    // The toggle names what it controls, and those elements exist.
+    const controls = (await toggle.getAttribute('aria-controls'))!.split(' ');
+    for (const id of controls) await expect(page.locator(`[id="${id}"]`)).toHaveCount(1);
     // The date line never enters the live region (#230), collapsed or not; when shown it is clipped like the rest.
     await expect(live.getByTestId('paleo-note-date')).toHaveCount(0);
     await expect(live).not.toContainText(cat['map.paleo.nearest'].split('{')[0].trim());
     const date = page.getByTestId('paleo-note-date');
-    if ((await date.count()) > 0) expect((await date.evaluate((el) => el.getBoundingClientRect().width))).toBeLessThanOrEqual(1);
+    if ((await date.count()) > 0) expect(await date.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
     const collapsed = (await note.boundingBox())!.height;
     await shot(page, info, `paleo-card-collapsed-${lang}`);
     await toggle.click();
@@ -238,3 +246,20 @@ for (const lang of ['en', 'it'] as const) {
     await expect(toggle).toHaveText(cat['map.paleo.more']);
   });
 }
+
+test('on a phone the paleo card closes again when the shown slice changes, and focus stays on the button', async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) > 760, 'the card is always open on a desktop');
+  await open(page, `t=${MA_600}&s=20000000&c=14,48&z=1.5&lang=en`);
+  expect(await shownSlice(page)).toEqual(['paleo-fill@merdith2021-270']);
+  const toggle = page.getByTestId('paleo-note-toggle');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await toggle.focus();
+  // The reader edits the hash to another date: the slice changes (200 Ma shows the 260 Ma slice).
+  await page.evaluate((t) => {
+    window.location.hash = `#t=${t}&s=20000000&c=14,48&z=1.5&lang=en`;
+  }, MA_200);
+  await expect.poll(() => shownSlice(page)).toEqual(['paleo-fill@merdith2021-260']);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeFocused();
+});

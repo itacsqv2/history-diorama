@@ -511,6 +511,8 @@ for (const lang of ['en', 'it'] as const) {
     ['100Ma', 2000 - 100e6, 20e6, true],
     ['600Ma', 2000 - 600e6, 20e6, true],
     ['2Ga', 2000 - 2e9, 200e6, true],
+    ['12ka', 2000 - 12e3, 2e3, true],
+    ['Ma-to-Ga', 2000 - 1e9, 400e6, true],
     ['1500', 1500, 200, false],
   ] as const) {
     test(`the axis labels at ${name} do not overlap (${lang})`, async ({ page }, info) => {
@@ -536,3 +538,24 @@ for (const lang of ['en', 'it'] as const) {
     });
   }
 }
+
+/**
+ * #232: the short units follow the same media query as the stylesheet (max-width 760 px), not the axis width, so a
+ * viewport of 761 to 792 px does not get short labels while the layout is the desktop one.
+ */
+test('the axis labels switch units when the viewport crosses 760 px', async ({ page }) => {
+  await page.goto('about:blank');
+  await page.setViewportSize({ width: 700, height: 900 });
+  await page.goto('/#t=-598000000&s=20000000&lang=en');
+  const labels = page.locator('.tl-tick-label');
+  await expect(labels.first()).toBeVisible();
+  const shortForm = /^[\d.,]+ (Ma|Ga|ka)$/;
+  const all = async () => (await labels.allTextContents()).every((text) => shortForm.test(text));
+  await expect.poll(all).toBe(true);
+  for (const width of [761, 792]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await labels.allTextContents()).every((text) => text.includes('years ago'))).toBe(true);
+  }
+  await page.setViewportSize({ width: 760, height: 900 });
+  await expect.poll(all).toBe(true);
+});
