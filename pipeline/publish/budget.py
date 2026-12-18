@@ -48,6 +48,11 @@ WARN_TOTAL = 90_000_000  # raised from 75 MB with the cap (#200): it warns 2 MB 
 # files that are not events; `check` fails when they outgrow this.
 PALEO_PREFIX = "paleo/"
 PALEO_CAP = 10_200_000
+# pbdb/** (#202, owner decision): 251,365 B measured at 3 degrees on the full build (21,453 cells in 101 stages),
+# capped at 1.5 MB, about six times the measurement, so a finer grid still fits. Written before the events cap is
+# computed, so it counts as files that are not events; `check` fails when it outgrows this.
+PBDB_PREFIX = "pbdb/"
+PBDB_CAP = 1_500_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -106,6 +111,9 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     paleo = sum(b for p, b in s.items() if p.startswith(PALEO_PREFIX))
     if paleo > PALEO_CAP:
         raise BudgetError(f"paleo/ is {paleo:,} B, over its {PALEO_CAP:,} B cap (budget.PALEO_CAP)")
+    pbdb = sum(b for p, b in s.items() if p.startswith(PBDB_PREFIX))
+    if pbdb > PBDB_CAP:
+        raise BudgetError(f"pbdb/ is {pbdb:,} B, over its {PBDB_CAP:,} B cap (budget.PBDB_CAP)")
     if totals["total"] > total_cap:
         raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(s)}")
     if totals["total"] > WARN_TOTAL:

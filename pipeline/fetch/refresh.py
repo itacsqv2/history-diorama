@@ -37,11 +37,11 @@ from urllib.parse import urlencode
 
 from pipeline import atomic, canonical
 
-from . import archive, events, noaa, paleo, redirect_source, regions, snapshot, wikidata
+from . import archive, events, geologic, noaa, paleo, pbdb, redirect_source, regions, snapshot, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
 from .wikidata import cliopatria_qids
 from .sources import (
-    CARRIED_SOURCES, CLIOPATRIA_FILE, MERDITH_ID, MULLER_ID, PALEO_IDS, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
+    CARRIED_SOURCES, CLIOPATRIA_FILE, MACROSTRAT_ID, MERDITH_ID, MULLER_ID, PALEO_IDS, PBDB_ID, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
     NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, REPO,
     ROOT, SOURCES, LockError, check_sources, locked_files, natural_earth_file, noaa_citation, notice_text,
     read_geojson, read_lock, snapshot_names, verify_files, write_json,
@@ -187,6 +187,26 @@ def fetch_paleo(raw: Path, work: Path, retrieved: str, log=print) -> list[dict]:
             for source_id in (MULLER_ID, MERDITH_ID)]
 
 
+def fetch_macrostrat(raw: Path, retrieved: str, log=print) -> dict:
+    """Macrostrat's five timescales under `raw/geologic/macrostrat/` and the lock entry (issue #202): the stages
+    that say which stage a fossil collection belongs to. The lock paths start with `geologic/`."""
+    files = geologic.fetch(raw / "geologic", geologic.client(), log)
+    files = [{**f, "path": f"geologic/{f['path']}"} for f in files]
+    return source_entry(MACROSTRAT_ID, retrieved, files, version=f"defs/intervals API, retrieved {retrieved}")
+
+
+def fetch_pbdb(raw: Path, work: Path, retrieved: str, log=print) -> dict:
+    """The Paleobiology Database collection list, cut to six columns, and its lock entry (issue #202)."""
+    return source_entry(PBDB_ID, retrieved, pbdb.fetch(raw, work, log), version=f"data service 1.2, retrieved {retrieved}")
+
+
+def without_stale_plate_models(entries: list[dict]) -> list[dict]:
+    """The carried entries minus a plate model whose files lack its static polygons (#202): the lock of #200 holds
+    the model without them, so the refresh fetches the model again."""
+    return [e for e in entries if e["id"] not in PALEO_IDS
+            or any(f["path"] == paleo.raw_path(e["id"], "static") for f in e["files"])]
+
+
 def read_carried(path: Path) -> dict:
     """The lock a `--carry-from` refresh keeps files from: any lock whose sources are known and include
     Cliopatria, Natural Earth and Wikidata. A lock from before NOAA (#52) or before the plate models (#200)
@@ -260,6 +280,8 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
         wikidata_entry,
         fetch_noaa(raw, noaa_client or noaa.client(), retrieved, log, state=state, save=save, resume=resume),
         *fetch_paleo(raw, raw.parent / "paleo-zips", retrieved, log),
+        fetch_macrostrat(raw, retrieved, log),
+        fetch_pbdb(raw, raw.parent / "pbdb-download", retrieved, log),
     ]
 
 
@@ -309,11 +331,16 @@ def main(argv: list[str] | None = None) -> int:
 
         if carried:
             kept = carry(raw, carried, args.cache, state=state, save=save)
+            kept = without_stale_plate_models(kept)
             have = {e["id"] for e in kept}
             fresh = [] if NOAA_ID in have else [
                 fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]
             if not set(PALEO_IDS) <= have:  # a lock that already holds the plate models keeps them as they are
                 fresh += [e for e in fetch_paleo(raw, work / "paleo-zips", args.date) if e["id"] not in have]
+            if MACROSTRAT_ID not in have:
+                fresh.append(fetch_macrostrat(raw, args.date))
+            if PBDB_ID not in have:
+                fresh.append(fetch_pbdb(raw, work / "pbdb-download", args.date))
             entries = [*kept, *fresh]
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,

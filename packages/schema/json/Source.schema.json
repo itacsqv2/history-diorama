@@ -52,6 +52,7 @@
           "titles_recased",
           "plate_reconstructed",
           "paleo_simplified",
+          "occurrences_binned",
           "fixture_cut"
         ]
       },

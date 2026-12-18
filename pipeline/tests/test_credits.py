@@ -548,7 +548,7 @@ def test_the_two_plate_models_are_credited_for_the_slices_with_cc_by_4_0(fixture
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
-        assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["paleogeography"]
+        assert datasets[source_id]["status"] == "shipped" and "paleogeography" in datasets[source_id]["artifacts"]
         assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
@@ -560,6 +560,32 @@ def test_the_two_plate_models_are_credited_for_the_slices_with_cc_by_4_0(fixture
     assert cited["paleo/muller2019/0.json"] == {"src:gplates-muller2019"}
     assert cited["paleo/merdith2021/260.json"] == {"src:gplates-merdith2021"}
     assert cited["paleo/index.json"] == {"src:gplates-muller2019", "src:gplates-merdith2021"}
+    assert uncredited(cited, inventory) == []
+
+
+# --- The fossil occurrences (issue #202) -----------------------------------------------------------------------
+
+
+def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(fixture_build):
+    """Done when: the credits list the Paleobiology Database (CC0) and Macrostrat (CC BY 4.0). The one published file
+    cites the three sources it draws on, and the inventory credits each of them for the `pbdb` artifact."""
+    out, written = fixture_build
+    inventory = load_inventory()
+    datasets = {d["id"]: d for d in inventory["datasets"]}
+    assert "pbdb" in {a["id"] for a in inventory["artifacts"]}
+    for source_id in ("src:pbdb", "src:macrostrat-intervals", "src:gplates-muller2019", "src:gplates-merdith2021"):
+        assert datasets[source_id]["status"] == "shipped" and "pbdb" in datasets[source_id]["artifacts"]
+        assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
+    sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert sources["src:pbdb"]["license"] == "CC0-1.0"
+    assert sources["src:pbdb"]["changes"] == ["fixture_cut", "occurrences_binned"]
+    assert sources["src:macrostrat-intervals"]["license"] == "CC-BY-4.0"
+    assert "changes" not in sources["src:macrostrat-intervals"]  # its files are the real ones, not a cut
+    files = [f for f in written if f.startswith("pbdb/")]
+    assert files == ["pbdb/occurrences.json"]
+    cited = cited_sources(out, files)
+    assert cited["pbdb/occurrences.json"] == {"src:pbdb", "src:macrostrat-intervals", "src:gplates-muller2019",
+                                              "src:gplates-merdith2021"}
     assert uncredited(cited, inventory) == []
 
 
@@ -582,18 +608,22 @@ GEOLOGIC_LOCK = FIXTURES / "geologic" / "geologic.lock.json"
 
 def test_the_geologic_sources_are_credited_with_licence_attribution_and_version():
     """Macrostrat (CC BY 4.0) and the ICS chart (cited, not redistributed) are in the inventory with the text the
-    fixture lock records. They are planned: neither is in a snapshot lock, so no published file cites them yet.
-    The release that adds them flips them to shipped, and `test_shipped_datasets_are_exactly_the_lock_sources`
-    then ties them to that lock."""
+    fixture lock records. Macrostrat is shipped since #202: its stage names and ages are in `pbdb/occurrences.json`,
+    and the snapshot lock holds it. The ICS chart stays planned: it is in no lock and no published file."""
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     lock = {e["id"]: e for e in json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"]}
     assert sorted(lock) == ["src:ics-chart", "src:macrostrat-intervals"]
     for source_id, entry in lock.items():
         dataset = datasets[source_id]
-        assert dataset["status"] == "planned" and dataset["artifacts"] == []
-        assert dataset["license"] == entry["license"] and dataset["attribution"] == entry["attribution"]
-        assert dataset["url"] == entry["url"] and dataset["evidence"]
+        if source_id == "src:macrostrat-intervals":
+            # A shipped dataset takes its licence, attribution and URL from `sources.json`, not from the inventory.
+            assert dataset["status"] == "shipped" and dataset["artifacts"] == ["pbdb"]
+            assert "license" not in dataset and dataset["evidence"]
+        else:
+            assert dataset["status"] == "planned" and dataset["artifacts"] == []
+            assert dataset["license"] == entry["license"] and dataset["attribution"] == entry["attribution"]
+            assert dataset["url"] == entry["url"] and dataset["evidence"]
         assert all(e["fact"] and e["url"].startswith("https://") and DATE.match(e["checked"]) for e in dataset["evidence"])
         known = inventory["licences"][entry["license"]]
         assert known["name"].strip() and known["url"].startswith("https://")
@@ -603,9 +633,9 @@ def test_the_geologic_sources_are_credited_with_licence_attribution_and_version(
     assert lock["src:ics-chart"]["version"] == "v2026/06"
 
 
-def test_the_geologic_sources_are_in_no_published_file_or_lock_yet(fixture_build):
+def test_the_ics_chart_is_in_no_published_file_or_lock_and_macrostrat_is_in_both_locks(fixture_build):
     out, written = fixture_build
-    assert not any("geologic" in f for f in written)
+    assert not any("geologic" in f for f in written)  # the stage table is an input; no copy of it is published
     for path in (LOCK, FIXTURES / "fixtures.lock.json"):
         text = path.read_text(encoding="utf-8")
-        assert "macrostrat" not in text.lower() and "src:ics-chart" not in text
+        assert "src:macrostrat-intervals" in text and "src:ics-chart" not in text

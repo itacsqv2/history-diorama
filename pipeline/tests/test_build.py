@@ -38,7 +38,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     eras = ["era_-3399_0", "era_0_1000", "era_1000_1500", "era_1500_1800", "era_1800_2025"]
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
-    assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/"))] == [
+    assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
@@ -49,12 +49,13 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     # The event files, places archive and redirect map of #53 (test_publish_events.py and test_publish_places.py
     # check their contents).
     assert {"events/index.json", "events/density.json"} < {w for w in written if w.startswith("events/")}
+    assert [w for w in written if w.startswith("pbdb/")] == ["pbdb/occurrences.json"]  # #202; test_pbdb.py checks it
     assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
     assert [r["id"] for r in sources["records"]] == [
-        "src:cliopatria", "src:gplates-merdith2021", "src:gplates-muller2019", "src:naturalearth",
-        "src:noaa-ncei-earthquakes", "src:wikidata"]
+        "src:cliopatria", "src:gplates-merdith2021", "src:gplates-muller2019", "src:macrostrat-intervals",
+        "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:wikidata"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
@@ -73,7 +74,8 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
     assert by_id == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:naturalearth": None,
                      "src:wikidata": None, "src:noaa-ncei-earthquakes": noaa_cited,
                      "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
-                     "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"]}
+                     "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"],
+                     "src:macrostrat-intervals": None, "src:pbdb": None}
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
     assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited,
@@ -113,7 +115,8 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": None, "src:wikidata": None,
                        "src:noaa-ncei-earthquakes": ["titles_recased"],
                        "src:gplates-muller2019": ["plate_reconstructed", "paleo_simplified"],
-                       "src:gplates-merdith2021": ["plate_reconstructed", "paleo_simplified"]}
+                       "src:gplates-merdith2021": ["plate_reconstructed", "paleo_simplified"],
+                       "src:pbdb": ["occurrences_binned"], "src:macrostrat-intervals": None}
     assert "rounded" in changes["src:cliopatria"]
     assert all("modified" not in r for r in doc["records"])
     text = canonical.dumps(doc)

@@ -119,11 +119,12 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * The polity build writes the codes of the steps it ran (`pipeline/polities/era.py`, `CHANGES`).
  * `titles_recased` marks NOAA's re-cased place names (`pipeline/events/noaa.py`, `CHANGES`, issue #117).
  * `plate_reconstructed` and `paleo_simplified` mark the paleogeography slices (`pipeline/paleo.py`, `CHANGES`, issue #200).
+ * `occurrences_binned` marks the fossil occurrence counts (`pipeline/pbdb.py`, `CHANGES`, issue #202).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  */
 export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras', 'tiled', 'simplified',
-  'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'fixture_cut',
+  'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated

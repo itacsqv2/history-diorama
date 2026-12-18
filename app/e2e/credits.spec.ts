@@ -16,8 +16,10 @@ const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.or
 const DATASETS = ['Cliopatria, Seshat Global History Databank',
   'GPlates plate model of Merdith et al. (2021), global coastlines and rotations',
   'GPlates plate model of Müller et al. (2019), global coastlines and rotations',
+  'Macrostrat geologic time scale intervals (international eons, eras, periods, epochs, ages)',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
   'NCEI/WDS Global Significant Earthquake Database',
+  'Paleobiology Database, collections of fossil occurrences',
   'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items'];
 /** NCEI's requested citation (design 3.2), dated with the snapshot's retrieval date (#52). */
 const NOAA_CITATION = new RegExp('^National Geophysical Data Center / World Data Service \\(NGDC/WDS\\): NCEI/WDS Global '
