@@ -54,6 +54,12 @@ describe('Photo (#130)', () => {
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 
+  it('shows an author with a <b> tag as that text, not as bold markup', () => {
+    const html = markup('en', <Photo photo={{ ...HELSINKI, author: 'Jane <b>Doe</b> &amp; Co' }} name="Helsinki" />);
+    expect(html).not.toContain('<b>');
+    expect(html).toContain('Jane &lt;b&gt;Doe&lt;/b&gt; &amp;amp; Co');
+  });
+
   it.each([
     ['a licence outside the allowlist', { license: 'CC-BY-NC-4.0' }],
     ['GFDL', { license: 'GFDL-1.3' }],
