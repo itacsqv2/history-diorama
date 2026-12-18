@@ -16,9 +16,13 @@ describe('layer menu', () => {
       expect(html).toMatch(/<svg class="layers-icon"[^>]*aria-hidden="true"/);
       expect(html).toMatch(/<fieldset id="[^"]+" class="layers-menu" hidden=""/);
       expect(html).toContain(`<legend>${c['layers.label']}</legend>`);
-      for (const id of MAP_LAYER_IDS) {
+      for (const id of MAP_LAYER_IDS.filter((l) => l !== 'life')) {
         expect(html).toContain(`<input type="checkbox" data-testid="layer-${id}" checked=""/>${c[`layers.${id}`]}`);
       }
+      // The fossil layer is off by default, and its checkbox is described by the line saying where it applies (#203).
+      const life = html.match(/<p id="([^"]+)" class="layers-hint" data-testid="layer-life-hint">([^<]+)<\/p>/);
+      expect(life?.[2]).toBe(c['layers.lifeHint']);
+      expect(html).toContain(`<input type="checkbox" data-testid="layer-life" aria-describedby="${life?.[1]}"/>${c['layers.life']}`);
       // "Verified only" is off, and its checkbox is described by the line saying what it keeps.
       const hint = html.match(/<p id="([^"]+)" class="layers-hint" data-testid="layer-verified-hint">([^<]+)<\/p>/);
       expect(hint?.[2]).toBe(c['layers.verifiedHint']);

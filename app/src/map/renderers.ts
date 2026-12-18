@@ -60,20 +60,24 @@ export function rangeAt(t: number): RangeEntry {
  * The layer groups a renderer never draws, whatever the reader's toggles say: the paleogeography and schematic
  * renderers have no polity layer, no place squares and no modern reference.
  */
-const NO_GROUPS: readonly MapLayerId[] = [];
 const DEEP_HIDES: readonly MapLayerId[] = ['borders', 'places', 'reference'];
+/** Only the paleogeography renderer draws the fossil layer (#203): every other renderer hides it. */
+const SCHEMATIC_HIDES: readonly MapLayerId[] = [...DEEP_HIDES, 'life'];
+const OTHER_HIDES: readonly MapLayerId[] = ['life'];
 export function rendererHides(id: RendererId): readonly MapLayerId[] {
-  return id === 'paleogeography' || id === 'schematic' || id === 'cosmos' ? DEEP_HIDES : NO_GROUPS;
+  if (id === 'paleogeography') return DEEP_HIDES;
+  return id === 'schematic' || id === 'cosmos' ? SCHEMATIC_HIDES : OTHER_HIDES;
 }
 
 /**
  * What the map legend may name under a renderer (#201): the stipple of land with no polity is drawn in the political
  * view, the placeholders and prehistory; the outline of a grouping of polities only where polities are drawn. The
-The paleogeography and schematic renderers draw neither.
+The paleogeography and schematic renderers draw neither. The fossil classes are named only while the
+fossil cells are drawn (`fossils`, #203).
  */
-export function legendFor(id: RendererId): { unrecorded: boolean; aggregate: boolean } {
-  if (id === 'paleogeography' || id === 'schematic' || id === 'cosmos') return { unrecorded: false, aggregate: false };
-  return { unrecorded: true, aggregate: id !== 'prehistory' };
+export function legendFor(id: RendererId, fossils = false): { unrecorded: boolean; aggregate: boolean; fossils: boolean } {
+  if (id === 'paleogeography' || id === 'schematic' || id === 'cosmos') return { unrecorded: false, aggregate: false, fossils: id === 'paleogeography' && fossils };
+  return { unrecorded: true, aggregate: id !== 'prehistory', fossils: false };
 }
 
 /** The renderer id for the date `t`: the one switch point of the map. */

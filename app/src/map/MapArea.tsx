@@ -8,6 +8,7 @@ import type { TimeView } from '../timeline/url';
 import type { CosmosViewProps } from '../cosmos/CosmosView';
 import type { MapViewProps } from './MapView';
 import type { ReferenceView } from './reference';
+import { FOSSIL_CLASSES, FOSSIL_FILL_OPACITY, fossilClassLabels } from './fossilClasses';
 import { legendFor, rendererAt, rendererHides, type RendererId } from './renderers';
 
 /** The cosmological view is its own lazy chunk too: it loads only when the date falls before 4.54 Ga (#198). */
@@ -104,16 +105,16 @@ export const LEGEND_OPEN_QUERY = '(min-width: 761px)';
  * The legend names only what the map can draw: with borders off (#62) the stipple and the aggregate
  * outline are gone, and with nothing left to name the legend is hidden, keeping its open state.
  */
-function Legend({ borders, reference, renderer }: { borders: boolean; reference: boolean; renderer: RendererId }) {
-  const { t } = useI18n();
-  const names = legendFor(renderer);
+function Legend({ borders, reference, renderer, fossils }: { borders: boolean; reference: boolean; renderer: RendererId; fossils: boolean }) {
+  const { t, lang } = useI18n();
+  const names = legendFor(renderer, fossils);
   const unrecorded = borders && names.unrecorded;
   const aggregate = borders && names.aggregate;
   // The paleogeography renderer hides the modern reference, so the legend does not name it either.
   reference &&= !rendererHides(renderer).includes('reference');
   const [open] = useState(() => window.matchMedia(LEGEND_OPEN_QUERY).matches);
   return (
-    <details className="map-legend" open={open} hidden={!unrecorded && !aggregate && !reference} data-testid="map-legend">
+    <details className="map-legend" open={open} hidden={!unrecorded && !aggregate && !reference && !names.fossils} data-testid="map-legend">
       <summary data-testid="map-legend-toggle">{t('legend.label')}</summary>
       <div role="group" aria-label={t('legend.label')}>
         {unrecorded && (
@@ -127,6 +128,17 @@ function Legend({ borders, reference, renderer }: { borders: boolean; reference:
             <span className="legend-swatch legend-agg" aria-hidden="true" />
             {t('legend.aggregate')}
           </p>
+        )}
+        {names.fossils && (
+          <div className="legend-fossils" data-testid="legend-fossils">
+            <p>{t('legend.life')}</p>
+            {fossilClassLabels(lang, t).map((label, i) => (
+              <p key={FOSSIL_CLASSES[i]!.min} data-testid="legend-fossil-class">
+                <span className="legend-swatch" style={{ backgroundColor: FOSSIL_CLASSES[i]!.color, opacity: FOSSIL_FILL_OPACITY }} aria-hidden="true" />
+                {label}
+              </p>
+            ))}
+          </div>
         )}
         {reference && (
           <p data-testid="legend-reference">
@@ -200,7 +212,7 @@ function useFocusAcrossBoundary(cosmos: boolean): void {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn }: {
+export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn, fossils = false }: {
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
@@ -215,6 +227,8 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   layers: Layers;
   /** Told the layers once the map has drawn a frame with them (#62). */
   onDrawn(layers: Layers): void;
+  /** Whether fossil cells are on screen (#203): the legend names their classes only then. */
+  fossils?: boolean;
 }) {
   const { lang, t } = useI18n();
   const [webgl] = useState(hasWebGL2);
@@ -273,7 +287,7 @@ export function MapArea({ view, projection, onProjection, reference, onReference
           <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} />
         </MapBoundary>
       )}
-      <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} />
+      <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} fossils={fossils} />
     </>
   );
 }

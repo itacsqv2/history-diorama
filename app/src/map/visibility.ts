@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Layers, MapLayerId } from '../state/layers';
 import { EVENT_LAYER_ORDER } from './events';
 import { FAILED_LAYER } from './failures';
+import { FOSSIL_PREFIX } from './fossils';
 import { PLACE_LAYER_ORDER } from './places';
 import { REFERENCE_PREFIX } from './reference';
 import { setShownLayers, shownLayers } from './shown';
@@ -21,6 +22,7 @@ export function layerGroup(id: string): MapLayerId | null {
   if (EVENT_LAYER_ORDER.includes(id)) return 'events';
   if (PLACE_LAYER_ORDER.includes(id)) return 'places';
   if (id.startsWith(REFERENCE_PREFIX)) return 'reference';
+  if (id.startsWith(FOSSIL_PREFIX)) return 'life';
   return null;
 }
 
