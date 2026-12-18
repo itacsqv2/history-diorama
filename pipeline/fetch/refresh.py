@@ -364,6 +364,10 @@ def main(argv: list[str] | None = None) -> int:
                 fresh.append(fetch_macrostrat(raw, args.date))
             if PBDB_ID not in have:
                 fresh.append(fetch_pbdb(raw, work / "pbdb-download", args.date))
+            # The photo pool comes from the carried items, so a carried refresh still fetches it (#130, #210).
+            photos = fetch_commons(raw, client, args.date, state=state, save=save)
+            if photos:
+                fresh.append(photos)
             entries = [*kept, *fresh]
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,

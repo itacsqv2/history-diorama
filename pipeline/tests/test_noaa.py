@@ -292,6 +292,8 @@ def noaa_server(monkeypatch):
     with Pages({1: [ok(bodies[0])], 2: [ok(bodies[1])]}) as server:
         monkeypatch.setattr(noaa, "API", server.api)
         monkeypatch.setattr(noaa, "INTERVAL", 0.0)
+        # The photo step (#130) reads real stored items and calls Commons; `test_commons.py` covers it.
+        monkeypatch.setattr(refresh, "fetch_commons", lambda *args, **kw: None)
         yield server
 
 
@@ -328,6 +330,28 @@ def test_carry_from_keeps_three_entries_and_their_bytes_and_fetches_the_rest(tmp
     out_text = capsys.readouterr().out
     assert "0 query service (cap 6000), 0 API (cap 15000), 2 NOAA (cap 100)" in out_text
     assert "NOAA: 2 pages, 8 rows" in out_text
+
+
+def test_carry_from_fetches_the_photo_pool_from_the_carried_items(tmp_path, carried, noaa_server, monkeypatch):
+    """#210: a carried refresh drops a carried `src:commons` and fetches the pool again from the carried items, so
+    the snapshot gets the photos without a full Wikidata fetch."""
+    carried_lock, cache = carried
+    new_lock = tmp_path / "sources.lock.json"
+    seen = []
+
+    def fake_commons(raw, client, retrieved, log=print, **kw):
+        seen.append(retrieved)
+        (raw / "commons").mkdir(exist_ok=True)
+        (raw / "commons" / "photos.json").write_bytes(b"{}\n")
+        return refresh.source_entry("src:commons", retrieved, [refresh.file_entry(raw, "commons/photos.json")],
+                                    version="test pool")
+
+    monkeypatch.setattr(refresh, "fetch_commons", fake_commons)
+    assert carry_run(tmp_path, carried_lock, cache, new_lock) == 0
+    assert seen == ["2026-12-31"]
+    by_id = {e["id"]: e for e in read_lock(new_lock)["sources"]}
+    assert by_id["src:commons"]["retrieved"] == "2026-12-31"
+    assert [f["path"] for f in by_id["src:commons"]["files"]] == ["commons/photos.json"]
 
 
 def test_carry_from_refuses_the_carried_date(tmp_path, carried, noaa_server, capsys):
