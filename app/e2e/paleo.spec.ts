@@ -177,5 +177,6 @@ test('a slice that fails to load keeps the old one, says so, and Retry loads it'
   await page.unroute('**/data/paleo/muller2019/10.json');
   await page.getByTestId('paleo-notice-retry').click();
   await expect(notice).toHaveCount(0);
-  expect(await shownSlice(page)).toEqual(['paleo-fill@muller2019-10']);
+  // The old slice stays until the retried one is loaded; then the swap shows it.
+  await expect.poll(() => shownSlice(page)).toEqual(['paleo-fill@muller2019-10']);
 });
