@@ -393,10 +393,11 @@ def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     """The cosmology snapshot (#196) has its own committed lock, so its sources are added to either lock's."""
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     shipped = sorted(d["id"] for d in load_inventory()["datasets"] if d["status"] == "shipped")
-    # The geologic sources have their own lock until a snapshot release carries them (issue #199).
+    # The ICS chart has its own lock until a snapshot release carries it (issue #199); Macrostrat is in both, since
+    # the snapshot of #202 holds it, and counts once.
     geologic = json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"]
-    assert shipped == sorted([*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
-                              *(s["id"] for s in cosmos_lock()["sources"])])
+    assert shipped == sorted({*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
+                              *(s["id"] for s in cosmos_lock()["sources"])})
 
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
