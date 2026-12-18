@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `0017971`
+**Aggiornato:** 2026-12-17 sera · **main:** `286cb39`
 
 ## Chi fa cosa
 
@@ -122,6 +122,16 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 
 - Il test su un telefono vero: serve una persona fisica.
 - Facoltativo: correggere su Wikidata la descrizione inglese di wd:Q4549898 (oggi "event near America" per un terremoto in Giappone).
+
+### Verifica completa su main (2026-12-18)
+
+Il verify completo dopo le PR che toccano lo schema (#222, #226, #229) e #230 è girato su `0017971` in 76 minuti:
+- lint e typecheck puliti;
+- Vitest 1927/1927, pytest 1310/1310;
+- Playwright 880 passati, 221 saltati, 3 falliti;
+- build 122,2 KB gzip di JS iniziale.
+
+I 3 errori erano tutti `offline.spec`, uno per profilo. Il test fissava la lista esatta delle fonti, e #229 e #226 ne hanno aggiunte. È corretto in #235 (`286cb39`), provato su desktop e mobile. Regola nuova: chi aggiunge una fonte fa girare anche `offline.spec`.
 
 ## Debiti noti
 
