@@ -191,6 +191,19 @@ export function overviewSpan(t: Year): number {
   return clampView(t, (TIMELINE_END - t) * 0.4).span;
 }
 
+/** The era band that holds `t`: the band whose end is the first one after it. */
+export function eraAt(t: Year): Era {
+  return ERAS.find((era) => t < ERA_BANDS[era].end) ?? 'history';
+}
+
+/**
+ * The window width after the reader types a date (#249). A date in another era than the current one opens that era's
+ * default window, as a click on the era bar does (`overviewSpan`); a date in the same era keeps the width.
+ */
+export function typedSpan(from: Year, span: number, typed: Year): number {
+  return eraAt(typed) === eraAt(from) ? span : overviewSpan(typed);
+}
+
 /** The point of a band a keyboard jump lands on: the middle of its log-age range. */
 export function eraTarget(era: Era): Year {
   const { start, end } = ERA_BANDS[era];
