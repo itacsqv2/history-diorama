@@ -69,9 +69,11 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
     flock = read_fixtures_lock()
     noaa_date = next(e["retrieved"] for e in flock["sources"] if e["id"] == "src:noaa-ncei-earthquakes")
     noaa_cited = noaa_citation(noaa_date)
-    assert [e.get("citation") for e in flock["sources"]] == [
-        SOURCES["src:cliopatria"]["citation"], None, None, noaa_cited, SOURCES["src:gplates-merdith2021"]["citation"],
-        SOURCES["src:gplates-muller2019"]["citation"]]
+    by_id = {e["id"]: e.get("citation") for e in flock["sources"]}
+    assert by_id == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:naturalearth": None,
+                     "src:wikidata": None, "src:noaa-ncei-earthquakes": noaa_cited,
+                     "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
+                     "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"]}
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
     assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited,
