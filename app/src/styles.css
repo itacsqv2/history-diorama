@@ -61,6 +61,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .paleo-toggle { display: block; pointer-events: auto; align-self: flex-start; min-height: 44px; }
+  /*
+   * Open, the card is as tall as the room between the top bar and the sheet's handle (the handle's 44 px and two 6 px gaps
+   * are the 56 px) and scrolls inside, so a long card (the fossil lines, #203) never runs under a control. The legend and
+   * the credit line stand in that room, so they are not shown while the card is open; the sheet's handle stays.
+   */
+  .paleo-note.paleo-note-open { pointer-events: auto; max-height: calc(100% - var(--topbar-h, 52px) - 8px - 56px); overflow-y: auto; overscroll-behavior: contain; }
+  .app:has(.paleo-note-open) .map-legend, .app:has(.paleo-note-open) .map-attribution { display: none; }
 }
 .data-notice-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
 .data-notice button { flex: none; min-height: 44px; min-width: 44px; padding: 0 18px; border: 1px solid var(--ink); background: var(--paper); }
@@ -84,6 +91,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .map-legend > div { display: grid; gap: 4px; padding-top: 2px; }
 .map-legend p { margin: 0; display: flex; align-items: center; gap: 8px; }
 .legend-swatch { flex: none; width: 18px; height: 12px; border: 1px solid var(--rule); }
+/* The fossil classes (#203): a column of swatches under their own heading line. */
+.legend-fossils { display: grid; gap: 4px; }
 /* The same paper and dots as the map pattern (map/stipple.ts). */
 .legend-stipple { background: #e6dfcf radial-gradient(#b3a995 0.8px, transparent 1px) 0 0 / 4px 4px; }
 /* The map's aggregate outline (map/style.ts AGG_COLOUR, AGG_OPACITY): faint and dashed. */
@@ -104,7 +113,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   margin: 0; font-family: var(--serif); font-weight: 600; font-size: 26px; letter-spacing: 0.22em; line-height: 1;
 }
 .wordmark p {
-  margin: 5px 0 0; font-size: 9.5px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-soft);
+  margin: 5px 0 0; font-size: 9.5px; letter-spacing: 0.24em; text-transform: uppercase;
+  /* --ink, not --ink-soft: over the dark cosmos scene the glass panel is darker and --ink-soft fell under 4.5:1 (1.4.3; #209). */
+  color: var(--ink);
 }
 .lang-switch { margin-left: auto; display: flex; gap: 6px; }
 .lang-switch button {
@@ -208,10 +219,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .credit dt { color: var(--ink-soft); }
 .credit dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .credit-changes { margin: 0; padding-left: 1.1em; }
-.credit a { color: var(--ink); text-decoration-color: var(--accent); }
+.credit a { display: inline-block; min-height: 24px; color: var(--ink); text-decoration-color: var(--accent); } /* 2.5.8: a link 24 px tall, even alone on its line */
 .credit a:hover { color: var(--accent); }
 .credits-software, .credits-note { margin: 10px 0 0; line-height: 1.5; }
-.credits-software a { color: var(--ink); text-decoration-color: var(--accent); overflow-wrap: anywhere; }
+.credits-software a { display: inline-block; min-height: 24px; color: var(--ink); text-decoration-color: var(--accent); overflow-wrap: anywhere; }
 .credits-software a:hover { color: var(--accent); }
 
 /*
@@ -460,19 +471,15 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   .credits { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0 16px 16px; border: 0; }
   .credit dl { grid-template-columns: 1fr; gap: 0; }
   .credit dd { margin-bottom: 6px; }
-  /*
-   * The sheet is about 330 px tall, so an event's or a place's sources, last in the markup, sat below its
-   * fold (#167). Here the section is a column: the heading, back button, title and stack line stay first, then
-   * the sources, then every other field in its own order. Only the visual order moves; the DOM order is kept.
-   */
+  /* The back and clear buttons keep their own width in the section's column. The sources come right after the
+     description or the name in the markup, so they sit above the sheet's fold in reading and focus order (#167, #209). */
   .event { display: flex; flex-direction: column; }
-  .event .event-head { order: -2; }
-  .event .event-lift { order: -1; }
   .event > .polity-clear { align-self: flex-start; }
   .panel { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(var(--tl-h) + 6px); }
   .panel.open { height: 42vh; bottom: calc(var(--tl-h) + 6px); }
   .panel-handle { flex-direction: column; justify-content: center; gap: 6px; padding: 8px 12px 10px; }
-  .panel-handle::after { content: none; }
+  /* The sheet has its grip, not a +/- sign: the open rule above is more specific, so the minus showed as a lone dash under the label. */
+  .panel-handle::after, .panel.open .panel-handle::after { content: none; }
   /*
    * The collapsed handle stays 44 px tall (#154), so the map attribution above it keeps its place: the grip
    * on its own row, then the label and the area on one row, the area clipped with an ellipsis when it does
@@ -516,6 +523,14 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   .map-controls { right: 8px; bottom: calc(56px + var(--attribution-h, 30px) + 6px); gap: 4px; }
   .map-controls button { padding: 0 10px; font-size: 11px; }
 }
+@media (max-width: 760px) {
+  /*
+   * With the sheet open, the map's controls, legend and attribution line would sit under it, and a focused button
+   * hidden behind the sheet breaks 2.4.11 (#209). They are not shown while it is open, so they are not focusable,
+   * at any phone height. Credits stays in the top bar; the projection and full screen return when the sheet closes.
+   */
+  .app.panel-open .map-controls, .app.panel-open .map-legend, .app.panel-open .map-attribution { display: none; }
+}
 @media (max-width: 760px) and (max-height: 480px) {
   /*
    * A phone in landscape (#185): the map area above the 150 px timeline is about 210 px tall at 360 px, with the
@@ -524,3 +539,36 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
    */
   .map-controls { flex-direction: row; }
 }
+
+/* The cosmological view (cosmos/CosmosView.tsx, #198): a dark scene instead of a map, above the timeline. */
+.cosmos {
+  --space: #0d1119;
+  --space-ink: #e9edf2;
+  --space-soft: #aab3c0;
+  /* Below the top bar, not under it: text never scrolls behind its buttons, and a focused row is never hidden by it (WCAG 2.4.11). */
+  position: absolute; inset: var(--topbar-h, 52px) 0 0 0; overflow-y: auto; background: var(--space); color: var(--space-ink);
+  padding: 16px 16px 64px; scroll-padding-top: 16px;
+}
+.cosmos-shell { position: absolute; inset: 0; background: #0d1119; }
+.cosmos-body { width: min(640px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.cosmos h2 { margin: 0; font-family: var(--serif); font-size: 32px; font-weight: 600; }
+.cosmos p { margin: 0; line-height: 1.45; }
+.cosmos-live { display: grid; gap: 6px; }
+.cosmos-epochs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cosmos-epochs li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 10px; border: 1px solid rgba(233, 237, 242, 0.22); }
+.cosmos-epochs li[data-passed='true'] { border-color: var(--space-ink); }
+.cosmos-epoch-name { font-weight: 600; }
+.cosmos-epoch-state, .cosmos figcaption { color: var(--space-soft); font-size: 12px; }
+.cosmos-epochs li > span:nth-child(2) { grid-column: 1; color: var(--space-soft); font-size: 12px; }
+.cosmos-epochs li > .cosmos-epoch-state { grid-column: 2; grid-row: 1; }
+.cosmos-figure { margin: 0; display: grid; gap: 6px; }
+.cosmos-figure img { width: 100%; max-height: 32vh; object-fit: contain; background: #000; }
+.cosmos a { color: var(--space-ink); }
+.cosmos-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.cosmos-sources { min-height: 44px; padding: 0 16px; border: 1px solid var(--space-ink); color: var(--space-ink); }
+.cosmos .data-notice { position: static; transform: none; width: auto; margin: 0; color: var(--ink); }
+/* The credit button and the "Here & Meanwhile" handle sit over the bottom of the map area on a phone: leave room to scroll past them. */
+@media (max-width: 760px) { .cosmos { padding-bottom: 136px; } }
+@media (max-width: 640px) { .cosmos h2 { font-size: 26px; } }
+.cosmos h2:focus { outline: none; }
+.cosmos h2:focus-visible { outline: 2px solid var(--space-ink); outline-offset: 4px; }

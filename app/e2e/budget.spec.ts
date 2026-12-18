@@ -277,10 +277,14 @@ async function dragRun(page: Page, from: number): Promise<{ final: number; ms: n
  * 0 to 250 Ma (the Merdith slices are 260 and 270 Ma). Each step changes the slice, in the cycle 5, 10, 5, 0, and
  * the neighbours are already prefetched. Each sample runs from the key press to the first idle frame that draws the
  * new slice, both read in the page.
+ *
+ * With `life` the fossil layer is on (#203): the dates then fall in the fixture stages Calabrian (1 Ma, slice 0), Zanclean
+ * (5 Ma, slice 5) and Tortonian (9 Ma, slice 10), and a sample ends at the first idle frame that draws both the new slice
+ * and the new fossil set (the stage's cells on that slice).
  */
-async function paleoRun(page: Page): Promise<number[]> {
+async function paleoRun(page: Page, life = false): Promise<number[]> {
   await page.goto('about:blank');
-  await page.goto(`/#t=${2000 - 1e6}&s=20000000&lang=en&c=${EUROPE[0]},${EUROPE[1]}&z=1.5`);
+  await page.goto(`/#t=${2000 - 1e6}&s=20000000&lang=en&c=${EUROPE[0]},${EUROPE[1]}&z=1.5${life ? '&l=life' : ''}`);
   await mapIdle(page);
   const shownNow = () =>
     page.evaluate(() => {
@@ -289,6 +293,13 @@ async function paleoRun(page: Page): Promise<number[]> {
       return map.getStyle().layers.filter((l) => l.id.startsWith('paleo-fill@') && map.getPaintProperty(l.id, 'fill-opacity') === 1).map((l) => l.id);
     });
   await expect.poll(shownNow, { timeout: 60_000 }).toEqual(['paleo-fill@muller2019-0']);
+  const fossilsNow = () =>
+    page.evaluate(() => {
+      type M = { getStyle(): { layers: { id: string }[] }; getPaintProperty(id: string, p: string): unknown };
+      const map = window.__map as unknown as M;
+      return map.getStyle().layers.filter((l) => l.id.startsWith('fossil-fill@') && map.getPaintProperty(l.id, 'fill-opacity') === 0.8).map((l) => l.id);
+    });
+  if (life) await expect.poll(fossilsNow, { timeout: 60_000 }).toEqual(['fossil-fill@gts:age:calabrian@0']);
   // The neighbour slices are loaded hidden once the map has been idle; the 10 Ma slice follows the 5 Ma slice.
   await page.waitForFunction(
     () => {
@@ -301,13 +312,14 @@ async function paleoRun(page: Page): Promise<number[]> {
   await mapIdle(page);
   await page.evaluate(() => {
     type M = { on(t: string, f: () => void): void; getStyle(): { layers: { id: string }[] }; getPaintProperty(id: string, p: string): unknown };
-    const w = window as unknown as { __map: M; __key: number; __paleoIdles: { at: number; shown: string }[] };
+    const w = window as unknown as { __map: M; __key: number; __paleoIdles: { at: number; shown: string; fossils: string }[] };
     w.__paleoIdles = [];
     w.__key = 0;
     window.addEventListener('keydown', () => (w.__key = performance.now()), { capture: true });
     w.__map.on('idle', () => {
       const shown = w.__map.getStyle().layers.filter((l) => l.id.startsWith('paleo-fill@') && w.__map.getPaintProperty(l.id, 'fill-opacity') === 1).map((l) => l.id);
-      w.__paleoIdles.push({ at: performance.now(), shown: shown.join(',') });
+      const fossils = w.__map.getStyle().layers.filter((l) => l.id.startsWith('fossil-fill@') && w.__map.getPaintProperty(l.id, 'fill-opacity') === 0.8).map((l) => l.id);
+      w.__paleoIdles.push({ at: performance.now(), shown: shown.join(','), fossils: fossils.join(',') });
     });
   });
   await page.getByTestId('timeline-axis').focus();
@@ -317,13 +329,15 @@ async function paleoRun(page: Page): Promise<number[]> {
     const phase = i % 4;
     await page.keyboard.press(phase < 2 ? 'PageDown' : 'PageUp');
     const want = ['paleo-fill@muller2019-5', 'paleo-fill@muller2019-10', 'paleo-fill@muller2019-5', 'paleo-fill@muller2019-0'][phase];
+    // The fossil set of the stage on that slice: Zanclean on 5, Tortonian on 10, Zanclean on 5, Calabrian on 0.
+    const wantFossils = life ? ['fossil-fill@gts:age:zanclean@5', 'fossil-fill@gts:age:tortonian@10', 'fossil-fill@gts:age:zanclean@5', 'fossil-fill@gts:age:calabrian@0'][phase] : null;
     const ms = await page.waitForFunction(
-      (id) => {
-        const w = window as unknown as { __key: number; __paleoIdles: { at: number; shown: string }[] };
-        const hit = w.__paleoIdles.find((x) => x.at >= w.__key && x.shown === id);
+      ([id, fossils]) => {
+        const w = window as unknown as { __key: number; __paleoIdles: { at: number; shown: string; fossils: string }[] };
+        const hit = w.__paleoIdles.find((x) => x.at >= w.__key && x.shown === id && (fossils === null || x.fossils === fossils));
         return hit ? hit.at - w.__key : false;
       },
-      want,
+      [want, wantFossils] as const,
       { timeout: 30_000 },
     );
     samples.push(Math.round((await ms.jsonValue()) as number));
@@ -398,6 +412,12 @@ test.describe('border budgets (design 3.9)', () => {
     if (mode === 'regression') checkRegression('paleo swap', r.p50);
   });
 
+  test('fossil swap: the same 30 steps with the fossil layer on, key press to the idle frame with the slice and its cells (#203)', async ({ page }) => {
+    const r = await repeated('fossil swap ms, 0/5/10 Ma slices with the fossil layer on (key press -> swap -> idle)', () => paleoRun(page, true), 30);
+    checkStep('fossil swap', r);
+    if (mode === 'regression') checkRegression('fossil swap', r.p50);
+  });
+
   test('continuous drag: 3 s across 120 years, release to idle frame', async ({ page }) => {
     test.skip(mode === 'record', 'mouse drag is not a phone gesture; the real-phone check (D8) covers touch');
     const starts = FULL ? [1440, 1840] : [1440];
@@ -441,6 +461,32 @@ test.describe('place squares, recorded (#58)', () => {
       .queryRenderedFeatures(undefined, { layers: ['place-square'] }).length);
     expect(squares, 'squares are drawn at the end of the scrub').toBeGreaterThan(0);
     report('scrub step ms, 1400-1600 at Milan zoom 11 with place squares (filter change -> idle), 1 run, recorded only', { ...quantiles(samples), squares });
+  });
+});
+
+test.describe('cosmological view, recorded (#198)', () => {
+  test('scrub across 4.54 Ga both ways: map to scene and scene back to an idle map, recorded, never enforced', async ({ page }) => {
+    // The plan promised a measure, not a budget, and fixtures/baseline.json has no entry for it. Each run is three
+    // key presses (1e7 years each on a 1 Ga window) past the boundary and three back. The map is rebuilt on the way
+    // back, so that time is the cost of the unmount (owner decision 2). Playwright's round trips are in the numbers.
+    const earth = 2000 - 4.54e9;
+    await open(page, `t=${earth + 2e7}&s=1000000000`);
+    await page.getByTestId('timeline-axis').focus();
+    const toScene: number[] = [];
+    const toMap: number[] = [];
+    for (let run = 0; run < 5; run++) {
+      let start = performance.now();
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+      await page.getByTestId('cosmos-date').waitFor();
+      toScene.push(Math.round(performance.now() - start));
+      start = performance.now();
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+      await page.getByTestId('map-canvas').waitFor();
+      await mapIdle(page);
+      toMap.push(Math.round(performance.now() - start));
+    }
+    report('cross 4.54 Ga, map -> scene (3 key presses -> scene shown), 5 runs, recorded only', quantiles(toScene));
+    report('cross 4.54 Ga, scene -> map (3 key presses -> map rebuilt and idle), 5 runs, recorded only', quantiles(toMap));
   });
 });
 

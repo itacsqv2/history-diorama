@@ -1,0 +1,93 @@
+{
+  "name": "PaleoSlice",
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "type": "Feature",
+    "properties": {
+      "ageMa": 260,
+      "caveat": "coastlines-before-400ma",
+      "kind": "reconstructed present-day coastlines (fixture)",
+      "model": "modelb",
+      "modelName": "Model B (fixture)",
+      "modelVersion": "v0",
+      "sourceId": "test:gplates-b"
+    },
+    "geometry": {
+      "type": "MultiPolygon",
+      "coordinates": [
+        [
+          [
+            [
+              -10,
+              20
+            ],
+            [
+              "4",
+              20
+            ],
+            [
+              -6,
+              23
+            ],
+            [
+              -10,
+              23
+            ],
+            [
+              -10,
+              20
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              100,
+              -40
+            ],
+            [
+              104,
+              -40
+            ],
+            [
+              104,
+              -37
+            ],
+            [
+              100,
+              -37
+            ],
+            [
+              100,
+              -40
+            ]
+          ],
+          [
+            [
+              101,
+              -39
+            ],
+            [
+              105,
+              -39
+            ],
+            [
+              105,
+              -36
+            ],
+            [
+              101,
+              -36
+            ],
+            [
+              101,
+              -39
+            ]
+          ]
+        ]
+      ]
+    }
+  }
+}

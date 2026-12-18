@@ -49,6 +49,11 @@ PLACES_RESERVE = 1_600_000
 # (lead's condition on #150). The build's other files leave the events cap at 35 MB with it. `check` fails above it.
 SEARCH_RESERVE = 9_406_941
 SEARCH_PREFIX = "search/"
+# The photo thumbnails (#130, owner's decision): `media/**` is at most 2.0 MB, about 150 to 200 WebP files of at
+# most 320 px. It has no reserve in the events cap (lead's ruling on #130): the 92 MB total cap holds the files, and
+# `check` fails when `media/**` passes this budget or the total passes the cap.
+PHOTO_BUDGET = 2_000_000
+MEDIA_PREFIX = "media/"
 # cosmos/** (#196): epochs.json and the images, 86,412 B in the fixtures, with room for a second image under the
 # 100 KB image cap. Written after the selection like places and search, so the cap takes it off first.
 COSMOS_RESERVE = 150_000
@@ -61,8 +66,8 @@ WARN_TOTAL = TOTAL_CAP - 2_000_000  # 89.3 MB: it warns 2 MB before the cap (90 
 # files that are not events; `check` fails when they outgrow this.
 PALEO_PREFIX = "paleo/"
 PALEO_CAP = 10_200_000
-# pbdb/** (#202, owner decision): 253,497 B measured at 3 degrees on the full build (21,423 cells in 101 stages),
-# capped at 1.5 MB, about six times the measurement, so a finer grid still fits. Written before the events cap is
+# pbdb/** (#202, #203, owner decisions): 469,781 B measured at 3 degrees on the full build (40,906 cells in 180
+# stage-slice sets of 101 stages), capped at 1.5 MB, about three times the measurement. Written before the events cap is
 # computed, so it counts as files that are not events; `check` fails when it outgrows this.
 PBDB_PREFIX = "pbdb/"
 PBDB_CAP = 1_500_000
@@ -131,6 +136,10 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     pbdb = sum(b for p, b in s.items() if p.startswith(PBDB_PREFIX))
     if pbdb > PBDB_CAP:
         raise BudgetError(f"pbdb/ is {pbdb:,} B, over its {PBDB_CAP:,} B cap (budget.PBDB_CAP)")
+    media = sum(b for p, b in s.items() if p.startswith(MEDIA_PREFIX))
+    if media > PHOTO_BUDGET:
+        raise BudgetError(f"media/ is {media:,} B, over its {PHOTO_BUDGET:,} B budget (budget.PHOTO_BUDGET); "
+                          f"largest: {largest({p: b for p, b in s.items() if p.startswith(MEDIA_PREFIX)})}")
     if totals["total"] > total_cap:
         raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(s)}")
     if totals["total"] > WARN_TOTAL:

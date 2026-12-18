@@ -66,9 +66,9 @@
   "snapshot": {
     "files": [
       {
-        "bytes": 7718,
+        "bytes": 8708,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "23cbb475e8daf806b55795c3341a7be06817a75a6fe71c410cd353b901a19fbc"
+        "sha256": "7c96604c11e5c18300381e1d610bbb4bb0942f9e16773ec39112a97f82aca7f7"
       }
     ],
     "id": "diorama-raw-2026-12-18",
@@ -158,9 +158,9 @@
           "sha256": "0bf0a8497921ebe17664f15bd5b14c997b878fc3132328ef16441db2c23645be"
         },
         {
-          "bytes": 13169,
+          "bytes": 16796,
           "path": "paleo/muller2019/static.gpmlz",
-          "sha256": "f3ec4bc523f6c9911bf3a0c38f0c75a1467016beee00ded6c165dcfebdd0c5b8"
+          "sha256": "878730b00db64c7f85fbb28c655ca4c72b60f6483f84a03677a6001fa1776367"
         }
       ],
       "id": "src:gplates-muller2019",
@@ -267,14 +267,14 @@
       ],
       "files": [
         {
-          "bytes": 8382,
+          "bytes": 16463,
           "path": "pbdb/collections.csv",
-          "sha256": "d5a2d67568c2568fda1ef1e9f5c1500dbdfb34065450e5421294bfa25e440f4d"
+          "sha256": "8bdd11a1e5c80c0248a77bf13be070ac5e756ffa3f9fa961758189ca43b6a347"
         },
         {
           "bytes": 248,
           "path": "pbdb/datainfo.json",
-          "sha256": "5e508afdd6f8cdd5f73ca50c3d01cdef394da8a7f495a67ee5c4328844e5da70"
+          "sha256": "2913dc618fd63a7ffcbc4800f157435f954338918a29da9763235cf8491acce0"
         }
       ],
       "id": "src:pbdb",
@@ -375,6 +375,40 @@
       "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",
       "version": "query service and wbgetentities snapshot diorama-raw-2026-12-10"
+    },
+    {
+      "attribution": "Photographs from Wikimedia Commons (https://commons.wikimedia.org/), each under its own free licence (CC0, public domain, CC BY or CC BY-SA). Each photo's author, licence and file page are shown next to it. Thumbnails are scaled copies; the pictures are otherwise unchanged.",
+      "changes": [
+        "fixture_cut"
+      ],
+      "files": [
+        {
+          "bytes": 1748,
+          "path": "commons/photos.json",
+          "sha256": "c49f44fd89dc98c088b55150e6e56e8398ed8142cedf7e1251bbc5fa80279085"
+        },
+        {
+          "bytes": 15654,
+          "path": "commons/thumbs/Q1489.webp",
+          "sha256": "9d0d3807ccb4b7f4e83fbef0a8c6501157e6d6aaed7fd1b92ea39fa028eabc3f"
+        },
+        {
+          "bytes": 10370,
+          "path": "commons/thumbs/Q1522.webp",
+          "sha256": "2646eb5b119988c6d762b24b50dd3dce5a681746a952d0e6f37929464334aa71"
+        },
+        {
+          "bytes": 10844,
+          "path": "commons/thumbs/Q1757.webp",
+          "sha256": "9ab66a50fe1aeea28f6bf88d2c59926c4811de8a76fee2fd528bc77906b517c7"
+        }
+      ],
+      "id": "src:commons",
+      "license": "LicenseRef-WikimediaCommons-PerFile",
+      "retrieved": "2026-12-18",
+      "title": "Wikimedia Commons photos of places and events (thumbnails, authors and licences)",
+      "url": "https://commons.wikimedia.org/",
+      "version": "three fixture photos, fetched with `pipeline.fetch.commons`"
     }
   ]
 }

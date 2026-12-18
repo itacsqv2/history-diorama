@@ -22,6 +22,8 @@ export interface PaleoDeps {
   /** The throttle that applies the wanted slices at most once per interval; the last date always applies. */
   schedule: (apply: () => void) => Throttled<void>;
   onChange: (snapshot: PaleoSnapshot) => void;
+  /** The slice on screen changed, called in the swap's own turn (the fossil layer changes with it, #203). */
+  onShown?: (slice: Slice | null) => void;
 }
 
 /**
@@ -56,6 +58,7 @@ export class PaleoController {
       const swap = new SliceSwap(this.map, this.deps.origin, {
         onShown: (s) => {
           this.shown = s;
+          this.deps.onShown?.(s);
           this.emit();
         },
         onLoad: (l) => {
@@ -75,6 +78,7 @@ export class PaleoController {
       this.swap = null;
       this.shown = null;
       this.swapLoad = { kind: 'ok' };
+      this.deps.onShown?.(null);
       this.emit();
     }
   }
