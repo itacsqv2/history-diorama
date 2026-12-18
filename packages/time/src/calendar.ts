@@ -15,7 +15,8 @@ export interface Interval {
 }
 
 export const PRESENT: Year = 2000;
-export const BIG_BANG: Year = PRESENT - 13.787e9;
+/** The age of the universe, 13.797 Gyr: Planck 2018 Table 2, column TT,TE,EE+lowE+lensing, the same value as `cosmos/epochs.json` (#196, #198). */
+export const BIG_BANG: Year = PRESENT - 13.797e9;
 export const EARTH_FORMS: Year = PRESENT - 4.54e9;
 
 /** "Years ago" conventions: 2000 for most sources, 1950 for radiocarbon BP. */
