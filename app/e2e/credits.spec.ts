@@ -155,6 +155,12 @@ for (const lang of ['en', 'it'] as const) {
     await shot(page, info, `${lang}-changes`);
     await noaa.scrollIntoViewIfNeeded();
     await shot(page, info, `${lang}-noaa`);
+    // The Paleobiology Database entry (CC0) and the one that says what DIORAMA changed in it (#202).
+    const pbdb = dialog.getByTestId('credit-src:pbdb');
+    await expect(pbdb.getByTestId('credit-changes').getByRole('listitem')).toHaveText([
+      c['credits.change.fixture_cut'], c['credits.change.occurrences_binned']]);
+    await pbdb.scrollIntoViewIfNeeded();
+    await shot(page, info, `${lang}-pbdb`);
     await signals.scrollIntoViewIfNeeded();
     await shot(page, info, `${lang}-signals`);
 

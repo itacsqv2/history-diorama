@@ -45,6 +45,7 @@ OUTPUT = f"{FOLDER}/occurrences.json"
 CHANGES = ("occurrences_binned",)
 CELL_DEGREES = 3.0
 DECIMALS = 2
+MAX_NO_COUNT = 0.01  # the build fails when more than this share of the rows has no n_occs
 GEOLOGIC = "geologic"  # where the snapshot keeps Macrostrat (`geologic/macrostrat/intervals-*.json`)
 KIND = "occurrences dated to this stage"
 #: x = longitude in radians, y = sine of latitude; a pointy-top hexagon of circumradius CELL_SIZE is
@@ -62,8 +63,21 @@ def models() -> dict:
     return {"muller2019": {"source": MULLER_ID}, "merdith2021": {"source": MERDITH_ID}}
 
 
+# The map shows the slice nearest to a date and takes the older one on a tie (#201), so a stage uses the model of the
+# slice its middle age shows: Müller up to its last slice (250 Ma) plus the gap up to halfway to Merdith's first
+# slice (260 Ma), Merdith from there. Owner decision on the #202 review.
+SWITCH_MA = (max(paleo.MODELS["muller2019"]["ages"]) + min(paleo.MODELS["merdith2021"]["ages"])) / 2
+
+
 def model_for(age: float) -> str:
-    return "muller2019" if age <= paleo.HANDOVER_MA else "merdith2021"
+    """The model of the slice the map shows at `age` Ma: Müller below 255 Ma, Merdith from 255 Ma (a tie goes older)."""
+    return "muller2019" if age < SWITCH_MA else "merdith2021"
+
+
+def reconstruction_age(age: float, model: str) -> float:
+    """The age a stage is reconstructed at: its middle age, or the model's oldest age when the model stops before it
+    (Müller 2019 is published for 0 to 250 Ma, so 251 to 254 Ma is reconstructed at 250 Ma, the slice the map shows)."""
+    return min(age, float(paleo.MODELS[model]["range"][1]))
 
 
 # --- Stages -----------------------------------------------------------------------------------------
@@ -87,6 +101,7 @@ def read_stages(raw: Path) -> list[dict]:
     for s in stages:
         s["mid"] = round((s["bAge"] + s["tAge"]) / 2, 1)
         s["model"] = model_for(s["mid"])
+        s["at"] = reconstruction_age(s["mid"], s["model"])
     return stages
 
 
@@ -106,12 +121,14 @@ def stage_of(max_ma: float, min_ma: float, stages: list[dict]) -> tuple[dict | N
         raise PbdbError(f"no stage holds {max_ma} Ma")
     best, best_overlap, touched = None, 0.0, 0
     for s in stages:  # oldest first, so a tie keeps the older stage
-        overlap = min(max_ma, s["bAge"]) - max(min_ma, s["tAge"])
+        # Rounded to a millionth of a million years: 517.3 - 511.7 against 511.7 - 506.5 is a tie to the eye, but
+        # the floats differ in the last digit and would send the collection to the younger stage.
+        overlap = round(min(max_ma, s["bAge"]) - max(min_ma, s["tAge"]), 6)
         if overlap > 0:
             touched += 1
             if overlap > best_overlap:
                 best, best_overlap = s, overlap
-    before = max(0.0, max_ma - base)
+    before = round(max(0.0, max_ma - base), 6)
     if best is None or before >= best_overlap:
         return None, touched
     return best, touched
@@ -121,11 +138,20 @@ def stage_of(max_ma: float, min_ma: float, stages: list[dict]) -> tuple[dict | N
 
 def cell_of(lon: float, lat: float) -> tuple[int, int]:
     """The axial hex cell `(q, r)` of a point, from longitude and latitude rounded to 0.01 degree."""
-    x = math.radians(round(lon, DECIMALS))
+    lon = ((round(lon, DECIMALS) + 180.0) % 360.0) - 180.0  # [-180, 180): 180 and -180 are one meridian
+    x = math.radians(lon)
     y = math.sin(math.radians(round(lat, DECIMALS)))
     q = (SQRT3 / 3 * x - y / 3) / CELL_SIZE
     r = (2 / 3 * y) / CELL_SIZE
-    return hex_round(q, r)
+    return wrap_cell(*hex_round(q, r))
+
+
+def wrap_cell(q: int, r: int) -> tuple[int, int]:
+    """The cell `(q, r)` as its one stable id: the id whose centre lies in [-180, 180) degrees of longitude. The
+    row is 360 / CELL_DEGREES cells round, so a cell across the antimeridian has the same id as its twin."""
+    width = round(360 / CELL_DEGREES)
+    k = (2 * q + r + width) // (2 * width)  # floor((q + r / 2 + width / 2) / width), in integers
+    return q - width * k, r
 
 
 def hex_round(q: float, r: float) -> tuple[int, int]:
@@ -142,9 +168,9 @@ def hex_round(q: float, r: float) -> tuple[int, int]:
 
 def cell_centre(q: int, r: int) -> tuple[float, float]:
     """`(lon, lat)` in degrees of the centre of cell `(q, r)`: the inverse of the grid."""
-    x = CELL_SIZE * SQRT3 * (q + r / 2)
+    q, r = wrap_cell(q, r)
     y = CELL_SIZE * 1.5 * r
-    return math.degrees(x), math.degrees(math.asin(max(-1.0, min(1.0, y))))
+    return CELL_DEGREES * (q + r / 2), math.degrees(math.asin(max(-1.0, min(1.0, y))))
 
 
 # --- The collection list ----------------------------------------------------------------------------
@@ -173,12 +199,12 @@ def number(value: str, what: str, row: int) -> float | None:
 
 
 def parse_row(row: list[str], i: int = 0) -> tuple:
-    """`(collection_no, lon, lat, n_occs, max_ma, min_ma)` of one row; a blank age or coordinate is None. Raises
-    `PbdbError` for a value that is not a number."""
+    """`(collection_no, lon, lat, n_occs, max_ma, min_ma)` of one row; a blank count, age or coordinate is None.
+    Raises `PbdbError` for a value that is not a number."""
     n = number(row[3], "n_occs", i)
-    if n is None or n < 0 or n != int(n):
+    if n is not None and (n < 0 or n != int(n)):
         raise PbdbError(f"{source.CSV_FILE} row {i}: n_occs {row[3]!r} is not a whole number")
-    return (row[0], number(row[1], "lng", i), number(row[2], "lat", i), int(n),
+    return (row[0], number(row[1], "lng", i), number(row[2], "lat", i), None if n is None else int(n),
             number(row[4], "max_ma", i), number(row[5], "min_ma", i))
 
 
@@ -247,12 +273,15 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
     read_info(raw)
     stages = read_stages(raw)
     plates: dict[str, Plates] = {}
-    totals = {"collections": 0, "occurrences": 0, "no age": 0, "no place": 0, "older than the Phanerozoic": 0,
+    totals = {"collections": 0, "occurrences": 0, "no count": 0, "no age": 0, "no place": 0, "older than the Phanerozoic": 0,
               "in no static polygon": 0, "no rotation": 0, "placed": 0, "placed occurrences": 0, "multi-stage": 0}
     by_stage: dict[str, dict] = {s["id"]: {} for s in stages}
     by_id = {s["id"]: s for s in stages}
     for _, lon, lat, n, max_ma, min_ma in read_collections(raw):
         totals["collections"] += 1
+        if n is None:
+            totals["no count"] += 1  # a collection with no occurrence count adds nothing to count
+            continue
         totals["occurrences"] += n
         if max_ma is None or min_ma is None:
             totals["no age"] += 1
@@ -271,7 +300,7 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
         if plate is None:
             totals["in no static polygon"] += 1
             continue
-        moved = model.move(lon, lat, plate, stage["mid"])
+        moved = model.move(lon, lat, plate, stage["at"])
         if moved is None:
             totals["no rotation"] += 1
             continue
@@ -281,6 +310,9 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
         totals["placed"] += 1
         totals["placed occurrences"] += n
         totals["multi-stage"] += touched > 1
+    if totals["no count"] > MAX_NO_COUNT * totals["collections"]:
+        raise PbdbError(f"{totals['no count']} of {totals['collections']} collections have no n_occs: "
+                        f"more than {MAX_NO_COUNT:.0%}, so the download is not what the build expects")
     if not totals["placed"]:
         raise PbdbError("no collection could be placed")
     out = []
@@ -288,11 +320,11 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
         if not cells:
             continue
         s = by_id[sid]
-        out.append({"id": s["id"], "name": s["name"], "bAge": s["bAge"], "tAge": s["tAge"], "reconstructedAt": s["mid"],
+        out.append({"id": s["id"], "name": s["name"], "bAge": s["bAge"], "tAge": s["tAge"], "middleAge": s["mid"], "reconstructedAt": s["at"],
                     "model": s["model"], "occurrences": sum(cells.values()),
                     "cells": [[q, r, cells[(q, r)]] for q, r in sorted(cells)]})
     meta = {m: {"name": paleo.MODELS[m]["name"], "version": paleo.MODELS[m]["version"],
-                "sourceId": paleo.MODELS[m]["source"]} for m in plates}
+                "rangeMa": list(paleo.MODELS[m]["range"]), "sourceId": paleo.MODELS[m]["source"]} for m in plates}
     # `sourceId` names the source each part comes from (the credits check every published file against it).
     doc = {"schemaVersion": 1, "kind": "FossilOccurrences", "sourceId": PBDB_ID, "licence": "CC0-1.0",
            "stageTable": {"sourceId": MACROSTRAT_ID, "scale": "international ages of the Phanerozoic"},
@@ -300,11 +332,15 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
            "rule": "each collection goes to the stage that holds most of its age range; a tie goes to the older stage",
            "positions": ("present-day collection points moved to the middle age of their stage by the plate model "
                          "named in `models`, with the model's static polygons and rotation file"),
-           "handoverMa": paleo.HANDOVER_MA,
+           "modelRule": ("a stage uses the model of the paleogeography slice the map shows at its middle age: the nearest "
+                         "slice, the older one on a tie, so Muller 2019 below `switchMa` and Merdith 2021 from it"),
+           "switchMa": SWITCH_MA,
            "grid": {"type": "hex-pointy-axial", "plane": "x = longitude in radians, y = sine of latitude",
                     "widthDegreesAtEquator": CELL_DEGREES, "cellSize": CELL_SIZE, "roundedTo": 10 ** -DECIMALS,
                     "cell": "[q, r, occurrences]; the centre is x = cellSize * sqrt(3) * (q + r / 2), "
-                            "y = cellSize * 1.5 * r"},
+                            "y = cellSize * 1.5 * r",
+                    "antimeridian": "the id of a cell is the one whose centre longitude lies in [-180, 180); "
+                                    "a cell that crosses 180 degrees is drawn on both sides"},
            "models": meta, "stages": out}
     return doc, {**totals, "cells": sum(len(s["cells"]) for s in out), "stages": len(out)}
 
@@ -329,7 +365,7 @@ def publish(raw: Path, out: Path) -> dict:
 
 def report_line(report: dict) -> str:
     c = report["collections"]
-    dropped = ", ".join(f"{report[k]} {k}" for k in ("no age", "no place", "older than the Phanerozoic",
+    dropped = ", ".join(f"{report[k]} {k}" for k in ("no count", "no age", "no place", "older than the Phanerozoic",
                                                     "in no static polygon", "no rotation"))
     share = 100 * report["multi-stage"] / report["placed"]
     return (f"pbdb/: {report['bytes']:,} B, {report['stages']} stages, {report['cells']:,} cells, "

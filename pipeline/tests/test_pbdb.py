@@ -25,7 +25,7 @@ from pipeline.publish import budget
 
 # The fixture output, hashed over its one file. A change of pyGPlates, GEOS or platform that moves a byte fails here
 # and is reviewed, instead of drifting unnoticed (AC-20).
-GOLDEN = "0a50fed6a069a47b84dcfb7f0ffbcb0bc5cb198ace7021fbf4452ab06041f7b5"
+GOLDEN = "c11d74bbdbdfa7ca36f2dcdffbf0eb9a858302ba79ea087a88d9cf932d22a4da"
 
 STAGES = [  # oldest first, as `read_stages` returns them
     {"id": "gts:age:a", "name": "A", "bAge": 100.0, "tAge": 80.0, "mid": 90.0, "model": "muller2019"},
@@ -69,6 +69,21 @@ def test_an_exact_tie_goes_to_the_older_stage():
     assert stage_id(90, 70) == "gts:age:a"  # 10 in A, 10 in B
 
 
+def test_a_tie_in_decimal_ages_goes_to_the_older_stage_though_the_floats_differ():
+    """Review of #234: 517.3 to 511.7 Ma lies 2.8 Ma in Stage 3 (521.0 to 514.5) and 2.8 Ma in Stage 4 (514.5 to
+    506.5). As floats the overlaps are 2.7999999999999545 and 2.8000000000000114, and the younger stage won."""
+    stages = pbdb.read_stages(FIXTURES)
+    assert 514.5 - 511.7 != 517.3 - 514.5
+    assert pbdb.stage_of(517.3, 511.7, stages)[0]["name"] == "Stage 3"
+    # The same tie rule over every symmetric range across a boundary: the older stage wins each time.
+    for stage, older in zip(stages[1:], stages):
+        boundary = stage["bAge"]
+        for half in (0.1, 0.3, 1.7, 2.8):
+            got = pbdb.stage_of(round(boundary + half, 6), round(boundary - half, 6), stages)[0]
+            if min(half, older["bAge"] - boundary, boundary - stage["tAge"]) == half:  # both sides hold the range
+                assert got["name"] == older["name"], (older["name"], stage["name"], half)
+
+
 def test_a_single_age_goes_to_the_stage_that_holds_it_and_a_boundary_to_the_older_one():
     assert stage_id(70, 70) == "gts:age:b"
     assert stage_id(80, 80) == "gts:age:a"
@@ -90,10 +105,24 @@ def test_an_age_range_that_runs_backwards_fails():
         pbdb.stage_of(10, 20, STAGES)
 
 
-def test_the_model_changes_at_250_ma():
-    assert pbdb.model_for(250.0) == "muller2019"
-    assert pbdb.model_for(250.1) == "merdith2021"
-    assert pbdb.model_for(10.0) == "muller2019"
+def test_a_stage_uses_the_model_of_the_slice_the_map_shows_at_its_middle_age():
+    """Owner decision on the #202 review. The map shows the nearest slice and the older one on a tie (#201), so
+    251 to 254.9 Ma is Müller's 250 Ma slice and 255 to 259.9 Ma is Merdith's 260 Ma slice."""
+    assert pbdb.SWITCH_MA == 255
+    for age, model in ((10.0, "muller2019"), (250.0, "muller2019"), (250.1, "muller2019"), (254.9, "muller2019"),
+                       (255.0, "merdith2021"), (259.9, "merdith2021"), (260.0, "merdith2021"), (400.0, "merdith2021")):
+        assert pbdb.model_for(age) == model, age
+    # Müller 2019 stops at 250 Ma: a stage in the gap is reconstructed at 250.
+    assert pbdb.reconstruction_age(253.0, "muller2019") == 250.0 and pbdb.reconstruction_age(69.1, "muller2019") == 69.1
+    assert pbdb.reconstruction_age(256.8, "merdith2021") == 256.8
+
+
+def test_the_stages_in_the_251_to_259_ma_gap_take_the_model_of_the_slice_the_map_shows():
+    stages = {s["name"]: s for s in pbdb.read_stages(FIXTURES)}
+    induan, changhsingian, wuchiapingian = stages["Induan"], stages["Changhsingian"], stages["Wuchiapingian"]
+    assert (induan["mid"], induan["model"], induan["at"]) == (250.9, "muller2019", 250.0)
+    assert (changhsingian["mid"], changhsingian["model"], changhsingian["at"]) == (253.0, "muller2019", 250.0)
+    assert (wuchiapingian["mid"], wuchiapingian["model"], wuchiapingian["at"]) == (256.8, "merdith2021", 256.8)
 
 
 def test_the_stages_are_the_phanerozoic_international_ages():
@@ -117,6 +146,7 @@ def plane(lon, lat):
 def test_a_point_lies_within_one_cell_radius_of_its_cell_centre(lon, lat):
     q, r = pbdb.cell_of(lon, lat)
     clon, clat = pbdb.cell_centre(q, r)
+    clon += 360 * round((lon - clon) / 360)  # a cell across the antimeridian is drawn on both sides
     x, y = plane(lon, lat)
     cx, cy = plane(clon, clat)
     assert math.hypot(x - cx, y - cy) <= pbdb.CELL_SIZE * 1.0001
@@ -136,10 +166,27 @@ def test_a_cell_is_three_degrees_wide_at_the_equator_and_the_grid_is_equal_area(
         assert math.isclose(math.sin(math.radians(lat_up)) - math.sin(math.radians(lat_a)), 1.5 * pbdb.CELL_SIZE, rel_tol=1e-9)
 
 
-def test_two_points_across_the_dateline_fall_in_cells_a_cell_apart():
-    west = pbdb.cell_of(-179.99, 10)
-    east = pbdb.cell_of(179.99, 10)
-    assert west != east
+@pytest.mark.parametrize("lat", [-80.0, -45.5, -10.0, 0.0, 10.0, 33.3, 60.0, 85.0])
+def test_a_cell_across_the_antimeridian_is_one_cell_with_one_id(lat):
+    """Review of #234: -180 and 180 are one meridian, so the two sides of it share a cell id, every id has its
+    centre in [-180, 180), and a point and the same point a turn away fall in the same cell."""
+    assert pbdb.cell_of(180.0, lat) == pbdb.cell_of(-180.0, lat)
+    west, east = pbdb.cell_of(-179.99, lat), pbdb.cell_of(179.99, lat)
+    # 0.02 degrees apart across the meridian: the same cell, or two cells that touch there; never a world away
+    gap = abs(pbdb.cell_centre(*west)[0] - pbdb.cell_centre(*east)[0]) % 360
+    assert west == east or min(gap, 360 - gap) <= pbdb.CELL_DEGREES + 1e-9
+    for cell in (west, east, pbdb.cell_of(180.0, lat)):
+        lon, _ = pbdb.cell_centre(*cell)
+        assert -180 <= lon < 180
+        assert pbdb.wrap_cell(*cell) == cell  # the id is stable: wrapping it again changes nothing
+    for lon in (-179.99, -90.0, 0.0, 33.33, 179.99):
+        assert pbdb.cell_of(lon, lat) == pbdb.cell_of(lon + 360, lat) == pbdb.cell_of(lon - 360, lat)
+
+
+def test_the_cells_of_the_equator_row_run_round_the_world_once():
+    cells = {pbdb.cell_of(lon / 10, 0.0) for lon in range(-1800, 1800)}
+    assert len(cells) == 120 and {r for _, r in cells} == {0}
+    assert all(-180 <= pbdb.cell_centre(q, r)[0] < 180 for q, r in cells)
 
 
 def test_the_cell_counts_add_up_to_the_placed_occurrences(built):
@@ -233,7 +280,9 @@ def test_the_document_names_its_source_licence_rule_and_models(built):
     assert doc["sourceId"] == "src:pbdb" and doc["licence"] == "CC0-1.0" and doc["kind"] == "FossilOccurrences"
     assert doc["unit"] == "occurrences dated to this stage"
     assert "most of its age range" in doc["rule"] and "older" in doc["rule"]
-    assert doc["handoverMa"] == 250 and doc["grid"]["widthDegreesAtEquator"] == 3.0
+    assert doc["switchMa"] == 255 and "older one on a tie" in doc["modelRule"]
+    assert doc["grid"]["widthDegreesAtEquator"] == 3.0 and "antimeridian" in doc["grid"]
+    assert doc["models"]["muller2019"]["rangeMa"] == [0, 250]
     assert {s["id"]: s["model"] for s in doc["stages"]} == {
         "gts:age:maastrichtian": "muller2019", "gts:age:lutetian": "muller2019",
         "gts:age:wuchiapingian": "merdith2021", "gts:age:telychian": "merdith2021"}
@@ -243,13 +292,49 @@ def test_the_document_names_its_source_licence_rule_and_models(built):
     assert doc["retrieved"] == "2026-12-18"
 
 
-def test_the_fixture_cells_lie_near_the_two_plates_at_their_stage_age(built):
-    """Plates 101 (North America) and 701 (Africa) carry every fixture row, so no cell is at a pole."""
+# Golden values of the fixture build, per stage: the age it is reconstructed at, its occurrences, its cell count, its
+# fullest cell, and the occurrence-weighted centre of its cells in degrees. The present-day centre of the same rows is
+# in the comment: the plate model moves it to the centre listed.
+EXPECTED = {  # present-day centre -> reconstructed centre
+    "gts:age:maastrichtian": (69.1, 1696, 18, [-29, 12, 386], (-66.36, 30.84)),   # (-84.15, 31.67) at 66 to 72 Ma
+    "gts:age:lutetian": (44.5, 1711, 5, [-33, 12, 671], (-81.98, 31.96)),         # (-90.97, 32.06) at 41 to 48 Ma
+    "gts:age:wuchiapingian": (256.8, 568, 5, [-16, 8, 322], (-32.47, 19.9)),      # (-110.26, 40.96) at 254 to 260 Ma
+    "gts:age:telychian": (435.8, 947, 15, [-32, -7, 275], (-108.83, -15.1)),      # (-83.26, 42.46) at 433 to 439 Ma
+}
+
+
+def test_the_fixture_cells_are_where_the_plate_model_puts_the_rows_at_the_stage_age(built):
+    """Plates 101 (North America) and 701 (Africa) carry every fixture row. Each stage is checked against the golden
+    values above, and its fullest cell against the rotation computed here, by pyGPlates, from the plate and the age."""
     out, _ = built
-    for s in doc_of(out)["stages"]:
-        for q, r, n in s["cells"]:
-            lon, lat = pbdb.cell_centre(q, r)
-            assert -180 <= lon <= 180 and -90 < lat < 90 and n > 0
+    doc = doc_of(out)
+    assert {s["id"] for s in doc["stages"]} == set(EXPECTED)
+    gp = pbdb.paleo.pygplates()
+    stages = {s["id"]: s for s in pbdb.read_stages(FIXTURES)}
+    for s in doc["stages"]:
+        at, occurrences, count, top, (clon, clat) = EXPECTED[s["id"]]
+        assert (s["reconstructedAt"], s["middleAge"], s["occurrences"], len(s["cells"])) == (at, at, occurrences, count)
+        assert max(s["cells"], key=lambda c: (c[2], -c[0], -c[1])) == top
+        total = s["occurrences"]
+        centres = [(pbdb.cell_centre(q, r), n) for q, r, n in s["cells"]]
+        assert math.isclose(sum(c[0] * n for c, n in centres) / total, clon, abs_tol=0.01)
+        assert math.isclose(sum(c[1] * n for c, n in centres) / total, clat, abs_tol=0.01)
+        assert all(-180 <= c[0] < 180 and -90 < c[1] < 90 and n > 0 for c, n in centres)
+        # The same stage, row by row, with the rotation read straight from pyGPlates: the cell counts must equal
+        # the ones in the file.
+        plates = pbdb.Plates(FIXTURES, pbdb.models()[stages[s["id"]]["model"]]["source"])
+        want: dict = {}
+        for _, lon, lat, n, max_ma, min_ma in pbdb.read_collections(FIXTURES):
+            found, _ = pbdb.stage_of(max_ma, min_ma, list(stages.values())[::-1][::-1])
+            if found is None or found["id"] != s["id"]:
+                continue
+            plate = plates.partitioner.partition_point(gp.PointOnSphere(lat, lon)).get_feature().get_reconstruction_plate_id()
+            assert plate in (101, 701)
+            rotation = plates.rotations.get_rotation(at, plate)
+            new_lat, new_lon = (rotation * gp.PointOnSphere(lat, lon)).to_lat_lon()
+            cell = pbdb.cell_of(new_lon, new_lat)
+            want[cell] = want.get(cell, 0) + n
+        assert {(q, r): n for q, r, n in s["cells"]} == want
 
 
 def test_the_output_is_byte_identical_across_runs_and_hash_seeds(tmp_path):
@@ -314,6 +399,27 @@ def test_a_collection_in_no_static_polygon_is_counted_and_dropped_not_fatal(raw,
     report = pbdb.publish(raw, tmp_path / "out")
     assert report["in no static polygon"] == 1 and report["no age"] == 1 and report["no place"] == 1
     assert report["placed"] == 200
+
+
+def test_a_collection_with_no_occurrence_count_is_skipped_and_counted_not_fatal(raw, tmp_path):
+    path = raw / source.CSV_FILE
+    with open(path, "a", encoding="utf-8", newline="") as fh:
+        fh.write("999999994,-98.98,31.17,,70.0,66.0\n")
+    report = pbdb.publish(raw, tmp_path / "out")
+    assert report["no count"] == 1 and report["placed"] == 200 and report["collections"] == 206
+    assert "1 no count" in pbdb.report_line(report)
+
+
+def test_more_than_one_percent_of_the_rows_with_no_occurrence_count_stops_the_build(raw, tmp_path):
+    path = raw / source.CSV_FILE
+    with open(path, "a", encoding="utf-8", newline="") as fh:
+        fh.write("999999994,-98.98,31.17,,70.0,66.0\n" * 3)  # 3 of 208 is 1.4%
+    with pytest.raises(pbdb.PbdbError, match=r"3 of 208 collections have no n_occs: more than 1%"):
+        pbdb.publish(raw, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+    # Exactly one percent passes: 2 of 200 rows would be 1.0%; here 2 of 207 is under it.
+    path.write_text(path.read_text(encoding="utf-8").replace("999999994,-98.98,31.17,,70.0,66.0\n", "", 1), encoding="utf-8")
+    assert pbdb.publish(raw, tmp_path / "ok")["no count"] == 2
 
 
 def test_a_header_that_is_not_the_cut_columns_stops_the_build(raw, tmp_path):
