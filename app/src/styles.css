@@ -530,8 +530,9 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   --space: #0d1119;
   --space-ink: #e9edf2;
   --space-soft: #aab3c0;
-  position: absolute; inset: 0; overflow-y: auto; background: var(--space); color: var(--space-ink);
-  padding: calc(var(--topbar-h, 52px) + 16px) 16px 64px;
+  /* Below the top bar, not under it: text never scrolls behind its buttons, and a focused row is never hidden by it (WCAG 2.4.11). */
+  position: absolute; inset: var(--topbar-h, 52px) 0 0 0; overflow-y: auto; background: var(--space); color: var(--space-ink);
+  padding: 16px 16px 64px; scroll-padding-top: 16px;
 }
 .cosmos-shell { position: absolute; inset: 0; background: #0d1119; }
 .cosmos-body { width: min(640px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }

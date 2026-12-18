@@ -325,7 +325,7 @@
   "cosmos.label": "L'universo primordiale",
   "cosmos.statement": "La Terra non si è ancora formata. Si forma 4,54 miliardi di anni fa, e per questo periodo non esiste una mappa.",
   "cosmos.phase.between": "Tra {from} e {to}.",
-  "cosmos.phase.after": "Dopo {from}.",
+  "cosmos.phase.after": "Ultima tappa superata: {from}.",
   "cosmos.age": "In questa data l'universo ha {age}. Oggi ne ha {now} (Planck 2018).",
   "cosmos.origin": "l'inizio del tempo",
   "cosmos.after": "{age} dopo il Big Bang",

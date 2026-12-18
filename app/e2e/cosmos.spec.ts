@@ -59,7 +59,7 @@ for (const lang of ['en', 'it'] as const) {
       await expect(page.getByTestId('map-canvas')).toHaveCount(0);
       await expect(page.locator('canvas')).toHaveCount(0);
       await expect(page.getByTestId('cosmos-live')).toContainText(c['cosmos.statement']);
-      await expect(page.getByTestId('cosmos-live')).toContainText(lang === 'en' ? /Between|After/ : /Tra|Dopo/);
+      await expect(page.getByTestId('cosmos-live')).toContainText(lang === 'en' ? /Between|Latest milestone passed/ : /Tra|Ultima tappa superata/);
       await expect(page.getByTestId('cosmos-age')).toBeVisible();
       await expect(page.getByTestId('cosmos-epochs').locator('li')).toHaveCount(3);
       await expect(page.getByTestId('cosmos-date')).not.toBeEmpty();
@@ -250,6 +250,19 @@ test('at 360 px the scene starts below the wrapped top bar and scrolls in one co
   const last = (await page.getByTestId('cosmos-figure').locator('figcaption p').last().boundingBox())!;
   const handle = (await page.getByTestId('panel-toggle').boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual(handle.y + 1);
+  // Scrolled to the bottom, nothing of the scene lies under the top bar: the scroll container starts below it.
+  const bar2 = (await page.locator('.topbar').boundingBox())!;
+  const sceneBox = (await scene.boundingBox())!;
+  expect(sceneBox.y).toBeGreaterThanOrEqual(bar2.y + bar2.height - 1);
+  const underBar = await page.evaluate((b) => {
+    const hits: string[] = [];
+    for (let x = b.x + 2; x < b.x + b.width; x += 12) for (let y = b.y + 2; y < b.y + b.height; y += 12) {
+      const el = document.elementFromPoint(x, y);
+      if (el?.closest('[data-testid="cosmos"]')) hits.push(`${Math.round(x)},${Math.round(y)} ${el.tagName}`);
+    }
+    return hits;
+  }, bar2);
+  expect(underBar).toEqual([]);
   await shot(page, info, 'cosmos-9Ga-360px');
 });
 

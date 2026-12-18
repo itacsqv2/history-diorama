@@ -325,7 +325,7 @@
   "cosmos.label": "The early universe",
   "cosmos.statement": "Earth has not formed yet. It forms 4.54 billion years ago, and no map exists for this time.",
   "cosmos.phase.between": "Between {from} and {to}.",
-  "cosmos.phase.after": "After {from}.",
+  "cosmos.phase.after": "Latest milestone passed: {from}.",
   "cosmos.age": "At this date the universe is {age} old. Today it is {now} old (Planck 2018).",
   "cosmos.origin": "the start of time",
   "cosmos.after": "{age} after the Big Bang",

@@ -69,9 +69,9 @@ describe('the cosmology epoch table (#198)', () => {
     expect(phaseText(epochs.rows, BB + 1e5, t)).toBe('Between Big Bang and Recombination.');
     expect(phaseText(epochs.rows, 2000 - 13.5e9, t)).toBe('Between Recombination and Reionisation.');
     expect(phaseText(epochs.rows, 2000 - 13.4e9, t)).toBe('Between Recombination and Reionisation.');
-    expect(phaseText(epochs.rows, 2000 - 9e9, t)).toBe('After Reionisation.');
+    expect(phaseText(epochs.rows, 2000 - 9e9, t)).toBe('Latest milestone passed: Reionisation.');
     expect(phaseText(epochs.rows, BB - 1e9, t)).toBe('Between Big Bang and Recombination.');
-    expect(phaseText(epochs.rows, 2000 - 9e9, tr.it)).toBe('Dopo Reionizzazione.');
+    expect(phaseText(epochs.rows, 2000 - 9e9, tr.it)).toBe('Ultima tappa superata: Reionizzazione.');
   });
 
   it('writes spans of years in words, in both languages, choosing the unit after rounding', () => {
