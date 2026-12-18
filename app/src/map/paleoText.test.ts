@@ -4,7 +4,8 @@ import en from '../i18n/en.json' with { type: 'json' };
 import it_ from '../i18n/it.json' with { type: 'json' };
 import { translator } from '../i18n/catalogue';
 import { parsePaleoIndex } from './paleo';
-import { deepLines, paleoLines, paleoNotice } from './paleoText';
+import type { FossilSnapshot } from './fossilController';
+import { deepLines, fossilLines, fossilNotice, paleoLines, paleoNotice, STAGE_TOKEN } from './paleoText';
 
 const INDEX = parsePaleoIndex({
   handoverMa: 250,
@@ -95,5 +96,37 @@ describe('the card of the plain sphere (#201 part B)', () => {
       expect(a.date).toMatch(/1[.,]5/);
       expect(b.date).toMatch(/3[.,]8/);
     }
+  });
+});
+
+describe('the fossil lines of the card (#203)', () => {
+  const stage = { id: 'gts:age:tortonian', name: 'Tortonian', bAge: 11.63, tAge: 7.246, slices: [] };
+  const set = { ageMa: 5, model: 'muller2019', occurrences: 1234, cells: [[0, 0, 1000], [1, 0, 234]] as const };
+  const drawn: FossilSnapshot = { status: 'ready', drawn: { stage, set }, gap: null, gapStage: null };
+
+  it('names the stage, its ages, the count and the cells, then says the finds are dated to the stage, in both languages', () => {
+    const en_ = fossilLines(drawn, 'en', tr.en);
+    expect(en_[0]).toEqual({ text: `${STAGE_TOKEN} (11.63 to 7.246 million years ago). Fossil occurrences: 1,234. Hexagons with a find: 2.`, stage: 'Tortonian' });
+    expect(en_[1]).toEqual({ text: en['map.life.rule'], stage: null });
+    expect(en_[1]!.text).toMatch(/dated to this stage/);
+    const it__ = fossilLines(drawn, 'it', tr.it);
+    expect(it__[0]!.text).toBe(`${STAGE_TOKEN} (da 11,63 a 7,246 milioni di anni fa). Occorrenze fossili: 1234. Esagoni con almeno un ritrovamento: 2.`);
+    expect(it__[1]!.text).toBe(it_['map.life.rule']);
+  });
+
+  it('says why nothing is drawn: no stage before the table, or no set for the stage on this slice', () => {
+    expect(fossilLines({ status: 'ready', drawn: null, gap: 'before', gapStage: null }, 'en', tr.en)).toEqual([{ text: en['map.life.before'], stage: null }]);
+    expect(fossilLines({ status: 'ready', drawn: null, gap: 'empty', gapStage: stage }, 'en', tr.en)).toEqual([{ text: `${STAGE_TOKEN}: no fossil occurrence is placed on this reconstruction.`, stage: 'Tortonian' }]);
+  });
+
+  it('says nothing while the file loads, when the layer is idle, or when it failed (the notice speaks then)', () => {
+    for (const status of ['idle', 'loading', 'failed'] as const) expect(fossilLines({ status, drawn: null, gap: null, gapStage: null }, 'en', tr.en)).toEqual([]);
+    expect(fossilNotice({ status: 'failed', drawn: null, gap: null, gapStage: null }, tr.en)).toBe(en['map.life.none']);
+    expect(fossilNotice(drawn, tr.en)).toBeNull();
+    expect(fossilNotice({ status: 'loading', drawn: null, gap: null, gapStage: null }, tr.it)).toBeNull();
+  });
+
+  it('keeps the same lines for every date on the same stage and slice, so the live region announces only a change of either', () => {
+    expect(fossilLines(drawn, 'en', tr.en)).toEqual(fossilLines({ ...drawn }, 'en', tr.en));
   });
 });

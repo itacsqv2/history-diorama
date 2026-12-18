@@ -68,18 +68,21 @@ describe('era registry (PRD-DTM-04)', () => {
 
   it('hides borders, places and the modern reference under the paleogeography renderer only', () => {
     expect(rendererHides('paleogeography')).toEqual(['borders', 'places', 'reference']);
-    expect(rendererHides('schematic')).toEqual(['borders', 'places', 'reference']);
-    expect(rendererHides('political')).toEqual([]);
-    expect(rendererHides('prehistory')).toEqual([]);
-    expect(rendererHides('placeholder')).toEqual([]);
+    expect(rendererHides('schematic')).toEqual(['borders', 'places', 'reference', 'life']);
+    expect(rendererHides('political')).toEqual(['life']);
+    expect(rendererHides('prehistory')).toEqual(['life']);
+    expect(rendererHides('placeholder')).toEqual(['life']);
   });
 
   it('names in the legend only what the renderer draws', () => {
-    expect(legendFor('political')).toEqual({ unrecorded: true, aggregate: true });
-    expect(legendFor('placeholder')).toEqual({ unrecorded: true, aggregate: true });
+    expect(legendFor('political')).toEqual({ unrecorded: true, aggregate: true, fossils: false });
+    expect(legendFor('placeholder')).toEqual({ unrecorded: true, aggregate: true, fossils: false });
     // Prehistory keeps the stipple of land with no polity, but groups of polities draw nowhere.
-    expect(legendFor('prehistory')).toEqual({ unrecorded: true, aggregate: false });
-    expect(legendFor('paleogeography')).toEqual({ unrecorded: false, aggregate: false });
-    expect(legendFor('schematic')).toEqual({ unrecorded: false, aggregate: false });
+    expect(legendFor('prehistory')).toEqual({ unrecorded: true, aggregate: false, fossils: false });
+    expect(legendFor('paleogeography')).toEqual({ unrecorded: false, aggregate: false, fossils: false });
+    expect(legendFor('schematic')).toEqual({ unrecorded: false, aggregate: false, fossils: false });
+    // The fossil classes are named only under the paleogeography renderer, and only while cells are drawn (#203).
+    expect(legendFor('paleogeography', true)).toEqual({ unrecorded: false, aggregate: false, fossils: true });
+    for (const r of ['political', 'placeholder', 'prehistory', 'schematic'] as const) expect(legendFor(r, true).fossils, r).toBe(false);
   });
 });

@@ -33,12 +33,20 @@ describe('map attribution', () => {
   it('names Cliopatria in the political view, and the plate model alone beside a paleogeography slice (#201, CC BY)', () => {
     const political = markup('en', <MapAttribution reference={false} onOpen={open} />);
     expect(political).toContain('Data: Cliopatria (CC BY 4.0), Natural Earth, Wikidata, NOAA NCEI');
-    const paleo = markup('en', <MapAttribution reference={false} onOpen={open} credit={{ kind: 'paleo', model: 'Merdith et al. 2021' }} />);
+    const paleo = markup('en', <MapAttribution reference={false} onOpen={open} credit={{ kind: 'paleo', model: 'Merdith et al. 2021', fossils: false }} />);
     expect(paleo).toContain('Data: Merdith et al. 2021 (CC BY 4.0)');
+    expect(paleo).not.toContain('Paleobiology');
     expect(paleo).not.toContain('Cliopatria');
-    const italian = markup('it', <MapAttribution reference={false} onOpen={open} credit={{ kind: 'paleo', model: 'Müller et al. 2019' }} />);
+    const italian = markup('it', <MapAttribution reference={false} onOpen={open} credit={{ kind: 'paleo', model: 'Müller et al. 2019', fossils: false }} />);
     expect(italian).toContain('Dati: Müller et al. 2019 (CC BY 4.0)');
     expect(italian).not.toContain('Cliopatria');
+  });
+
+  it('names the Paleobiology Database (CC0) beside the plate model while fossil cells are drawn (#203)', () => {
+    const en = markup('en', <MapAttribution reference={false} onOpen={open} credit={{ kind: 'paleo', model: 'Müller et al. 2019', fossils: true }} />);
+    expect(en).toContain('Data: Müller et al. 2019 (CC BY 4.0); fossils: Paleobiology Database (CC0)');
+    const it = markup('it', <MapAttribution reference={false} onOpen={open} credit={{ kind: 'paleo', model: 'Müller et al. 2019', fossils: true }} />);
+    expect(it).toContain('Dati: Müller et al. 2019 (CC BY 4.0); fossili: Paleobiology Database (CC0)');
   });
 
   it('names no data beside the schematic sphere, and keeps the credits button', () => {

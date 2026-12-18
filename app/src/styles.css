@@ -76,6 +76,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .map-legend > div { display: grid; gap: 4px; padding-top: 2px; }
 .map-legend p { margin: 0; display: flex; align-items: center; gap: 8px; }
 .legend-swatch { flex: none; width: 18px; height: 12px; border: 1px solid var(--rule); }
+/* The fossil classes (#203): a column of swatches under their own heading line. */
+.legend-fossils { display: grid; gap: 4px; }
 /* The same paper and dots as the map pattern (map/stipple.ts). */
 .legend-stipple { background: #e6dfcf radial-gradient(#b3a995 0.8px, transparent 1px) 0 0 / 4px 4px; }
 /* The map's aggregate outline (map/style.ts AGG_COLOUR, AGG_OPACITY): faint and dashed. */

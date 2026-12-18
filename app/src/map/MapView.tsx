@@ -16,18 +16,37 @@ import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './u
 import { rendererAt, rendererHides } from './renderers';
 import { usePaleo } from './usePaleo';
 import { useModernLand } from './modernLand';
-import { deepLines, paleoLines, paleoNotice } from './paleoText';
+import { deepLines, fossilLines, fossilNotice, paleoLines, paleoNotice, STAGE_TOKEN, type FossilLine } from './paleoText';
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
 
-/** The card of the paleogeography view. Only the slice text is a live region: the date line changes on every step. */
-function PaleoNote({ lines, testId = 'paleo-note' }: { lines: { live: string[]; date: string | null }; testId?: string }) {
+/** A fossil line with the stage's name in its own language span: the names are English in every language. */
+function FossilSentence({ line }: { line: FossilLine }) {
+  const [before, after] = line.text.split(STAGE_TOKEN);
+  if (line.stage === null || after === undefined) return <p data-testid="paleo-note-fossil">{line.text}</p>;
+  return (
+    <p data-testid="paleo-note-fossil">
+      {before}
+      <span lang="en">{line.stage}</span>
+      {after}
+    </p>
+  );
+}
+
+/**
+ * The card of the paleogeography view. Only the slice text (and the fossil text, #203) is a live region: the date line
+ * changes on every step. The fossil lines change only with the stage or the slice.
+ */
+function PaleoNote({ lines, fossils = [], testId = 'paleo-note' }: { lines: { live: string[]; date: string | null }; fossils?: FossilLine[]; testId?: string }) {
   return (
     <div className="data-notice era-note" data-testid={testId}>
       <div role="status" aria-live="polite" data-testid={`${testId}-live`}>
         {lines.live.map((line) => (
           <p key={line}>{line}</p>
+        ))}
+        {fossils.map((line) => (
+          <FossilSentence key={line.text} line={line} />
         ))}
       </div>
       {lines.date && <p data-testid={`${testId}-date`}>{lines.date}</p>}
@@ -94,12 +113,14 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const hidden = rendererHides(renderer);
   const shown = useMemo(() => hidden.reduce((l, id) => ({ ...l, [id]: false }), layers), [layers, hidden]);
   useLayerVisibility(map, shown, onDrawn);
-  const paleo = usePaleo(map, t, renderer === 'paleogeography');
+  const paleo = usePaleo(map, t, renderer === 'paleogeography', shown.life);
   useModernLand(map, renderer);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
+  // The Paleobiology Database is credited only while its cells are on screen (#203).
+  const fossilsDrawn = shownModel !== null && paleo.fossils.drawn !== null;
   useEffect(() => {
-    onCredit(creditOf(renderer, shownModel));
-  }, [onCredit, renderer, shownModel]);
+    onCredit(creditOf(renderer, shownModel, fossilsDrawn));
+  }, [onCredit, renderer, shownModel, fossilsDrawn]);
   const tr = useI18n().t;
   // The border notice and its hatch row speak of borders on screen: none while they are hidden (#62 review L3).
   const notice = shown.borders ? borderNotice(borders.load, t, lang, tr) : null;
@@ -116,7 +137,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
       )}
       {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
-        <PaleoNote lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} />
+        <PaleoNote lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} fossils={fossilLines(paleo.fossils, lang, tr)} />
       )}
       <Notice
         text={paleoNotice(paleo.load, t, span, lang, tr)}
@@ -124,6 +145,13 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         onRetry={paleo.retry}
         focusAfter={focusMap}
         testId="paleo-notice"
+      />
+      <Notice
+        text={fossilNotice(paleo.fossils, tr)}
+        retryLabel={tr('map.retry')}
+        onRetry={paleo.retryFossils}
+        focusAfter={focusMap}
+        testId="fossil-notice"
       />
       <Notice
         text={notice?.text ?? null}
