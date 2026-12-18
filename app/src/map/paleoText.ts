@@ -2,6 +2,7 @@ import { format, PRESENT } from '@diorama/time';
 import type { Translate } from '../i18n/catalogue';
 import type { Lang } from '../state/lang';
 import { displayPrecision } from '../timeline/scale';
+import type { FossilSnapshot } from './fossilController';
 import { ageMaAt, type PaleoIndex, type PaleoLoad, type Slice } from './paleo';
 
 /**
@@ -56,4 +57,38 @@ export function paleoNotice(load: PaleoLoad, t: number, span: number, lang: Lang
     case 'none':
       return tr('map.paleo.none');
   }
+}
+
+/** Stands where the stage name goes in a fossil line, so the card can set the name in its own language span (`lang="en"`). */
+export const STAGE_TOKEN = '\u0001';
+
+export interface FossilLine {
+  /** The sentence; the stage's name, when `stage` is set, stands where `STAGE_TOKEN` is. */
+  text: string;
+  stage: string | null;
+}
+
+/**
+ * What the card says about the fossil cells (#203), in the live region with the slice text. The lines depend on the stage and
+ * the slice only, so the region announces on a stage or slice change and not on every step of the scrub. The stage
+ * names are the English names of the International Chronostratigraphic Chart, in every language.
+ */
+export function fossilLines(f: FossilSnapshot, lang: Lang, tr: Translate): FossilLine[] {
+  const n = new Intl.NumberFormat(lang);
+  const ages = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 });
+  if (f.drawn) {
+    const { stage, set } = f.drawn;
+    return [
+      { text: tr('map.life.stage', { stage: STAGE_TOKEN, from: ages.format(stage.bAge), to: ages.format(stage.tAge), n: n.format(set.occurrences), cells: n.format(set.cells.length) }), stage: stage.name },
+      { text: tr('map.life.rule'), stage: null },
+    ];
+  }
+  if (f.gap === 'before') return [{ text: tr('map.life.before'), stage: null }];
+  if (f.gap === 'empty') return [f.gapStage ? { text: tr('map.life.empty', { stage: STAGE_TOKEN }), stage: f.gapStage.name } : { text: tr('map.life.emptyDate'), stage: null }];
+  return [];
+}
+
+/** The notice for a fossil file that failed to load. Null otherwise. */
+export function fossilNotice(f: FossilSnapshot, tr: Translate): string | null {
+  return f.status === 'failed' ? tr('map.life.none') : null;
 }

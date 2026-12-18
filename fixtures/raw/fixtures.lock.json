@@ -66,9 +66,9 @@
   "snapshot": {
     "files": [
       {
-        "bytes": 7718,
+        "bytes": 8708,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "23cbb475e8daf806b55795c3341a7be06817a75a6fe71c410cd353b901a19fbc"
+        "sha256": "7c96604c11e5c18300381e1d610bbb4bb0942f9e16773ec39112a97f82aca7f7"
       }
     ],
     "id": "diorama-raw-2026-12-18",
@@ -375,6 +375,40 @@
       "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",
       "version": "query service and wbgetentities snapshot diorama-raw-2026-12-10"
+    },
+    {
+      "attribution": "Photographs from Wikimedia Commons (https://commons.wikimedia.org/), each under its own free licence (CC0, public domain, CC BY or CC BY-SA). Each photo's author, licence and file page are shown next to it. Thumbnails are scaled copies; the pictures are otherwise unchanged.",
+      "changes": [
+        "fixture_cut"
+      ],
+      "files": [
+        {
+          "bytes": 1748,
+          "path": "commons/photos.json",
+          "sha256": "c49f44fd89dc98c088b55150e6e56e8398ed8142cedf7e1251bbc5fa80279085"
+        },
+        {
+          "bytes": 15654,
+          "path": "commons/thumbs/Q1489.webp",
+          "sha256": "9d0d3807ccb4b7f4e83fbef0a8c6501157e6d6aaed7fd1b92ea39fa028eabc3f"
+        },
+        {
+          "bytes": 10370,
+          "path": "commons/thumbs/Q1522.webp",
+          "sha256": "2646eb5b119988c6d762b24b50dd3dce5a681746a952d0e6f37929464334aa71"
+        },
+        {
+          "bytes": 10844,
+          "path": "commons/thumbs/Q1757.webp",
+          "sha256": "9ab66a50fe1aeea28f6bf88d2c59926c4811de8a76fee2fd528bc77906b517c7"
+        }
+      ],
+      "id": "src:commons",
+      "license": "LicenseRef-WikimediaCommons-PerFile",
+      "retrieved": "2026-12-18",
+      "title": "Wikimedia Commons photos of places and events (thumbnails, authors and licences)",
+      "url": "https://commons.wikimedia.org/",
+      "version": "three fixture photos, fetched with `pipeline.fetch.commons`"
     }
   ]
 }

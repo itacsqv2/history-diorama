@@ -119,7 +119,7 @@ async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
 for (const lang of ['en', 'it'] as const) {
   const c = (lang === 'it' ? it : en) as Record<string, string>;
 
-  test(`the menu lists the four layers, all on, is reached and worked by keyboard, and passes axe (${lang})`, async ({ page }, info) => {
+  test(`the menu lists the four layers on and the fossils off, is reached and worked by keyboard, and passes axe (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     await open(page, `t=1500&s=200&lang=${lang}`);
     const entries = await historyLength(page);
@@ -136,14 +136,20 @@ for (const lang of ['en', 'it'] as const) {
     const group = page.getByRole('group', { name: c['layers.label'] });
     await expect(group).toBeVisible();
     for (const id of LAYERS) await expect(group.getByRole('checkbox', { name: c[`layers.${id}`] })).toBeChecked();
+    // The fossils are the fifth entry and off by default (#203).
+    await expect(group.getByRole('checkbox', { name: c['layers.life'] })).not.toBeChecked();
     await axe(page);
     await shot(page, info, `layers-menu-open-${lang}`);
 
-    // Tab walks the four checkboxes in order; Space turns one off.
+    // Tab walks the checkboxes in order, the fossils after the four layers; Space turns the last of the four off.
     for (const id of LAYERS) {
       await page.keyboard.press('Tab');
       await expect(page.getByTestId(`layer-${id}`)).toBeFocused();
     }
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('layer-life')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByTestId('layer-reference')).toBeFocused();
     await page.keyboard.press('Space');
     await expect(page.getByTestId('layer-reference')).not.toBeChecked();
     await expect.poll(() => hashL(page)).toBe('-reference');

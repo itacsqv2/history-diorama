@@ -28,7 +28,7 @@ export function MapAttribution({ reference, onOpen, credit = BORDERS_CREDIT }: {
     <footer ref={line} className="map-attribution" data-testid="map-attribution">
       {credit.kind !== 'none' && (
         <span data-testid="attribution-data">
-          {credit.kind === 'paleo' ? t('attribution.paleo', { model: credit.model }) : credit.kind === 'noBorders' ? t('attribution.noBorders') : t('attribution.compact')}
+          {credit.kind === 'paleo' ? t(credit.fossils ? 'attribution.paleoFossils' : 'attribution.paleo', { model: credit.model }) : credit.kind === 'noBorders' ? t('attribution.noBorders') : t('attribution.compact')}
         </span>
       )}
       {reference && (

@@ -1,0 +1,91 @@
+{
+  "name": "CosmosEpochs",
+  "document": {
+    "schema": "cosmos-epochs/1",
+    "yearOfPresent": 2000,
+    "table": "Table 2 (fixture)",
+    "paper": {
+      "arxiv": "0000.00000",
+      "authors": "Fixture Authors",
+      "doi": "https://doi.org/10.0000/fixture",
+      "journal": "Fixture Journal 1, A1 (2000)",
+      "title": "A fixture paper"
+    },
+    "ageOfUniverseYears": 13800000000,
+    "rows": [
+      {
+        "ageAfterBigBangYears": 0,
+        "derivation": null,
+        "derived": false,
+        "id": "cosmos:big-bang",
+        "labelKey": "cosmos.row.big-bang",
+        "license": "LicenseRef-PublishedFacts",
+        "redshift": null,
+        "redshiftError": null,
+        "sourceId": "test:planck",
+        "uncertaintyYears": 0,
+        "year": -13799998000
+      },
+      {
+        "ageAfterBigBangYears": 670000000,
+        "derivation": {
+          "formula": "t(z) (fixture)",
+          "inputs": {
+            "H0": 70.0,
+            "Neff": 3.0,
+            "Omega_m": 0.3,
+            "Omega_r": 9e-05,
+            "Tcmb_K": 2.7
+          },
+          "uncertainty": "from the redshift error alone",
+          "valuesFile": "z_re (fixture)"
+        },
+        "derived": true,
+        "id": "cosmos:reionisation",
+        "labelKey": "cosmos.row.reionisation",
+        "license": "LicenseRef-PublishedFacts",
+        "redshift": 7.5,
+        "redshiftError": 0.7,
+        "sourceId": "test:planck",
+        "uncertaintyYears": 80000000,
+        "year": -13129998000
+      },
+      {
+        "ageAfterBigBangYears": 13800000000,
+        "derivation": null,
+        "derived": false,
+        "id": "cosmos:present",
+        "labelKey": "cosmos.row.present",
+        "license": "LicenseRef-PublishedFacts",
+        "redshift": 0.0,
+        "redshiftError": null,
+        "sourceId": "test:planck",
+        "uncertaintyYears": 20000000,
+        "year": 2000
+      }
+    ],
+    "images": [
+      {
+        "attribution": "Fixture Credit. Released under CC BY 4.0.",
+        "bytes": 1000,
+        "captionKey": "cosmos.image.hudf",
+        "changes": [
+          "image_resized"
+        ],
+        "credit": "Fixture Credit",
+        "file": "img/fixture.webp",
+        "height": 64,
+        "id": "cosmos:img-fixture",
+        "license": "CC-BY-4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "retrieved": "2026-12-17",
+        "rowId": "cosmos:reionisation",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+        "sourceId": "test:img-fixture",
+        "sourceUrl": "https://example.org/image",
+        "title": "Fixture image (fixture)",
+        "width": 64
+      }
+    ]
+  }
+}

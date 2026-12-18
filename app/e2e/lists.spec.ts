@@ -52,6 +52,34 @@ for (const projection of ['globe', 'flat'] as const) {
   });
 }
 
+test('a wrapped line of a row\'s meta never starts with the "·" separator (#209)', async ({ page }, info) => {
+  await page.goto('/#lang=en&t=1500&s=200');
+  await mapIdle(page);
+  await openPanel(page);
+  await listsFilled(page);
+  const rows = page.getByTestId('list-row').first();
+  await expect(rows).toBeVisible();
+  await shot(page, info, 'lists-meta-wrap');
+  // Narrow every meta line so each one wraps, then read what starts each line.
+  const starts = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const meta of document.querySelectorAll<HTMLElement>('.list-row-meta')) {
+      meta.style.width = '110px';
+      let top = -1;
+      for (const item of meta.querySelectorAll<HTMLElement>(':scope > span')) {
+        const t = Math.round(item.getBoundingClientRect().top);
+        if (t > top && top !== -1) {
+          out.push(`${getComputedStyle(item, '::before').content}|${(item.textContent || '').trim().slice(0, 12)}`);
+        }
+        top = t;
+      }
+    }
+    return out;
+  });
+  expect(starts.length, 'the narrowed rows wrap, so the check looks at line starts').toBeGreaterThan(0);
+  expect(starts.filter((s) => !s.startsWith('none|') && !s.startsWith('normal|'))).toEqual([]);
+});
+
 test('the collapsed handle names a long area and keeps its height, clear of the map attribution (#154, D4)', async ({ page }, info) => {
   // Libya at zoom 2: "Asia occidentale e Nord Africa", the longest Italian region name.
   await page.goto('/#lang=it&p=flat&c=15,25&z=2');

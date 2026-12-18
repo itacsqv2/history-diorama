@@ -169,6 +169,7 @@ def check_output(tmp: Path, stage_dir: Path, barred: set[str], events_cap: int |
     guard.check_events(tmp)
     guard.check_allowlist(tmp, {p["id"] for p in publish.read_records(stage_dir / "people.json")})
     guard.check_details(tmp)
+    guard.check_photos(tmp)
     guard.check_redirects(tmp)
     guard.check_places(tmp, places)
     guard.check_search(tmp)
@@ -245,7 +246,8 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         paleo_report = paleo.publish(raw, tmp)  # same: the slices count as not events (#200)
         pbdb_report = pbdb.publish(raw, tmp)  # same: the occurrence counts too (#202)
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
-        publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
+        publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian,
+                                     photo_pool=publish.photos.read_pool(raw))
         # After the selection, so the cap input is unchanged: it drops the pairs whose target the cap did not publish (#190).
         pruned = redirects.prune(tmp, guard.published_ids(tmp))
         redirect_counts = {**redirect_counts, "targetNotPublished": pruned, "redirects": redirect_counts["redirects"] - pruned}
@@ -258,6 +260,8 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         print("\n".join(event_stage.report.summary_lines(events_report)))
         print(review.report_line(events_report["review"]))
         print("\n".join(publish.report.summary_lines(publish_report)))
+        if publish_report["photos"]["pool"]:
+            print(publish.photos.report_line(publish_report["photos"]))
         print(redirects.report_line(redirect_counts))
         print(region_grid.report_line(grid_counts))
         print(paleo.report_line(paleo_report))
@@ -322,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage, args.review)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, search.SearchError, review.ReviewError,
+            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, paleo.PaleoError, search.SearchError, review.ReviewError,
             probes.ProbeError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1

@@ -56,8 +56,8 @@ from .archive import ArchiveError
 from .http import FetchError, sha256_file
 from .refresh import cliopatria_qids
 from .sources import (
-    CLIOPATRIA_FILE, FIXTURES, FIXTURES_LOCK, LOCK, LOCK_VERSION, MACROSTRAT_ID, MERDITH_ID, MULLER_ID, NATURAL_EARTH_LAYERS,
-    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, PALEO_IDS, PBDB_ID, LockError, check_sources,
+    CLIOPATRIA_FILE, COMMONS_ID, FIXTURES, FIXTURES_LOCK, LOCK, LOCK_VERSION, MACROSTRAT_ID, MERDITH_ID, MULLER_ID, NATURAL_EARTH_LAYERS,
+    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, PALEO_IDS, PBDB_ID, SOURCES, LockError, check_sources,
     natural_earth_file, notice_text, read_geojson, read_lock, write_json,
 )
 
@@ -78,6 +78,9 @@ GEOLOGIC_DIR = "geologic"
 SYNTHETIC_DIR = "osm"
 # Kept across cuts, never rewritten, but listed in the fixtures lock (issue #69's recorded reply).
 REDIRECTS_DIR = "wikidata/redirects"
+# Kept across cuts and listed in the fixtures lock under `src:commons` (#130): three real thumbnails of free Commons
+# files, fetched by `pipeline.fetch.commons` and chosen by hand for the fixtures' published places and events.
+COMMONS_FIXTURE_DIR = "commons"
 
 # The fixtures lock marks every source `changes: ["fixture_cut"]` (issue #34); the Modified lines of the
 # fixtures' own LICENSES/ATTRIBUTION.md say in English what the cut did. Neither reaches a snapshot build.
@@ -102,6 +105,8 @@ MODIFIED = {
     PBDB_ID: ("Test fixture: 200 collections of the list, six columns, chosen so that each lies on plate 101 or 701 and "
               "falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement "
               "with the record count of this file."),
+    COMMONS_ID: ("Test fixture: three photos of the fixtures' places and events, each a 320 px WebP thumbnail made by "
+                 "the refresh from the Commons file named in `commons/photos.json`, with that file's licence and author."),
     NOAA_ID: (f"Test fixture: the rows of every page with a year from {NOAA_YEARS[0]} to {NOAA_YEARS[1]}, all fields; "
               "one row per line in id order; zipped."),
 }
@@ -297,12 +302,37 @@ def keep_redirects(out: Path, tmp: Path, record) -> None:
         record("src:wikidata", rel)
 
 
+def keep_commons(out: Path, tmp: Path, record) -> bool:
+    """Copies `out/commons/` into the new cut byte for byte and records each file (#130). False when there is none."""
+    folder = out / COMMONS_FIXTURE_DIR
+    if not folder.is_dir():
+        return False
+    for p in sorted(q for q in folder.rglob("*") if q.is_file()):
+        rel = p.relative_to(out).as_posix()
+        (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(p, tmp / rel)
+        record(COMMONS_ID, rel)
+    return True
+
+
+def commons_entry(files: list[dict], previous: dict | None, retrieved: str) -> dict:
+    """The fixtures lock entry of the kept Commons files; it keeps an earlier entry's `retrieved` and `version`."""
+    meta = {k: v for k, v in SOURCES[COMMONS_ID].items() if k not in ("licenseUrl", "modified")}
+    return {**meta, "id": COMMONS_ID, "retrieved": (previous or {}).get("retrieved", retrieved),
+            "version": (previous or {}).get("version", "three fixture photos, fetched with `pipeline.fetch.commons`"),
+            "changes": FIXTURE_CHANGES, "files": files}
+
+
 def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_EVENTS) -> dict:
     """Writes the fixtures into a fresh `out` and returns the fixtures lock."""
     tmp = out.with_name(out.name + ".part")
     shutil.rmtree(tmp, ignore_errors=True)
     files: dict[str, list[dict]] = {"src:cliopatria": [], "src:naturalearth": [], "src:wikidata": [], NOAA_ID: [],
-                                    MULLER_ID: [], MERDITH_ID: [], PBDB_ID: [], MACROSTRAT_ID: macrostrat_files(out)}
+                                    MULLER_ID: [], MERDITH_ID: [], PBDB_ID: [], MACROSTRAT_ID: macrostrat_files(out),
+                                    COMMONS_ID: []}
+
+    previous_commons = next((e for e in (json.loads((out / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]
+                                         if (out / "fixtures.lock.json").is_file() else []) if e["id"] == COMMONS_ID), None)
 
     def record(source_id: str, rel: str) -> None:
         p = tmp / rel
@@ -337,6 +367,7 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     record("src:wikidata", "wikidata/first-revisions.json")
     events_cut = event_sample.cut(lock, raw, tmp, n_events, record)
     keep_redirects(out, tmp, record)
+    kept_commons = keep_commons(out, tmp, record)
     noaa_entry = next(e for e in lock["sources"] if e["id"] == NOAA_ID)
     noaa_data = noaa_lines(noaa.rows(raw, noaa_entry["files"]))
     canonical.write_zip(tmp / NOAA_FILE, "earthquakes.jsonl", noaa_data)
@@ -351,6 +382,8 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
         entries.append({**{k: v for k, v in e.items() if k != "files"}, **changes,
                         "files": sorted(files[e["id"]], key=lambda f: f["path"]) if e["id"] in (*PALEO_IDS, PBDB_ID)
                         else files[e["id"]]})
+    if kept_commons:
+        entries.append(commons_entry(files[COMMONS_ID], previous_commons, lock["snapshot"]["id"][-10:]))
     check_sources(entries, "fixtures")
     (tmp / NOTICE_FILE).parent.mkdir(parents=True, exist_ok=True)
     (tmp / NOTICE_FILE).write_bytes(notice_text(
