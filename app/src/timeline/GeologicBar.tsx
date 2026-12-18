@@ -1,7 +1,6 @@
 import { PRESENT } from '@diorama/time';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useI18n } from '../i18n/I18n';
-import { ERA_CHAR_PX } from './overview';
 import {
   bandJump,
   barVisible,
@@ -9,7 +8,9 @@ import {
   GEOLOGIC_START,
   inkOn,
   intervalName,
+  jumpChangesView,
   layoutScale,
+  nameFits,
   type GeoInterval,
 } from './geologic';
 import { windowOf } from './scale';
@@ -22,8 +23,6 @@ interface Props {
   /** Moves the needle and the window, as a jump from the overview does. */
   onJump: (view: { t: number; span: number }) => void;
 }
-
-const NAME_PAD = 5;
 
 /**
  * The geologic time scale bar under the detail axis (issue #199). It shows the intervals of the finest rank that
@@ -61,7 +60,7 @@ export function GeologicBar({ intervals, t, span, width, onJump }: Props) {
           ? msg('timeline.geologicHadean', { ics: formatAge(b.interval.bAge, lang), start: formatAge((PRESENT - GEOLOGIC_START) / 1e6, lang) })
           : undefined;
         const label = msg('timeline.geologicBand', { name, from: formatAge(b.interval.bAge, lang), to: formatAge(b.interval.tAge, lang) });
-        const fits = b.right - b.left >= name.length * ERA_CHAR_PX + 2 * NAME_PAD;
+        const fits = nameFits(b.right - b.left, name);
         return (
           <button
             key={b.interval.id}
@@ -72,8 +71,10 @@ export function GeologicBar({ intervals, t, span, width, onJump }: Props) {
             aria-label={note ? `${label} ${note}` : label}
             data-testid={`geo-${b.interval.id}`}
             onClick={() => {
-              refocus.current = true;
-              onJump(bandJump(b));
+              const jump = bandJump(b);
+              // Only a jump that changes the view re-lays the bar out, and only a press made inside the bar owes focus.
+              refocus.current = jumpChangesView(jump, { t, span }) && !!bar.current?.contains(document.activeElement);
+              onJump(jump);
             }}
           >
             {fits ? name : null}

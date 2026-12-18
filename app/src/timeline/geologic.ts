@@ -117,30 +117,54 @@ export interface Band {
 /** The bands of one rank in the window `[start, end]` drawn `width` px wide, clipped to the bar. */
 export function layoutBands(intervals: readonly GeoInterval[], rank: Rank, start: Year, end: Year, width: number): Band[] {
   if (width <= 0 || !(end > start)) return [];
-  const x = (t: Year) => ((t - start) / (end - start)) * width;
   const out: Band[] = [];
   for (const interval of intervals) {
     if (interval.rank !== rank) continue;
     const s = intervalSpan(interval);
     if (!s || s.start >= end || s.end <= start) continue;
-    const left = Math.max(0, x(s.start));
-    const right = Math.min(width, x(s.end));
-    if (right - left <= 0) continue;
-    out.push({ interval, left, right, interactive: right - left >= MIN_BAND_PX, clamped: s.clamped, start: s.start, end: s.end });
+    const band = bandOf(interval, s.start, s.end, s.clamped, start, end, width);
+    if (band) out.push(band);
   }
   return out.sort((a, b) => a.left - b.left);
 }
 
+/** The band of `interval` over the years `[from, to)` in the window `[start, end]` drawn `width` px wide, or null when empty. */
+function bandOf(interval: GeoInterval, from: Year, to: Year, clamped: boolean, start: Year, end: Year, width: number): Band | null {
+  const x = (t: Year) => ((t - start) / (end - start)) * width;
+  const left = Math.max(0, x(from));
+  const right = Math.min(width, x(to));
+  if (right - left <= 0) return null;
+  return { interval, left, right, interactive: right - left >= MIN_BAND_PX, clamped, start: from, end: to };
+}
+
+/** The parts of `[from, to)` that no `covered` range touches, in order. */
+function uncovered(from: Year, to: Year, covered: readonly { start: Year; end: Year }[]): { start: Year; end: Year }[] {
+  const out: { start: Year; end: Year }[] = [];
+  let at = from;
+  for (const c of [...covered].sort((a, b) => a.start - b.start)) {
+    if (c.end <= at || c.start >= to) continue;
+    if (c.start > at) out.push({ start: at, end: c.start });
+    at = Math.max(at, c.end);
+  }
+  if (at < to) out.push({ start: at, end: to });
+  return out;
+}
+
 /**
- * The bands of the window: those of the finest rank that fits (`pickRank`), plus every coarser interval that no chosen
- * band overlaps, so a stretch the finer rank does not cover (the Hadean has no era) still shows its eon.
+ * The bands of the window: those of the finest rank that fits (`pickRank`), plus the part of every coarser interval that
+ * no chosen band covers, so a stretch the finer rank does not cover (the Hadean has no era) still shows its eon. On
+ * the published scale a coarse interval is covered whole or not at all; the partial case is handled anyway, and
+ * `geologic.test.ts` checks it.
  */
 export function layoutScale(intervals: readonly GeoInterval[], start: Year, end: Year, width: number): { rank: Rank; bands: Band[] } {
   const rank = pickRank(intervals, start, end);
   const bands = layoutBands(intervals, rank, start, end, width);
   for (const coarser of RANKS.slice(0, RANKS.indexOf(rank)).reverse()) {
     for (const b of layoutBands(intervals, coarser, start, end, width)) {
-      if (!bands.some((o) => o.start < b.end && b.start < o.end)) bands.push(b);
+      for (const gap of uncovered(b.start, b.end, bands)) {
+        const part = bandOf(b.interval, gap.start, gap.end, b.clamped && gap.start === b.start, start, end, width);
+        if (part) bands.push(part);
+      }
     }
   }
   return { rank, bands: bands.sort((a, b) => a.left - b.left) };
@@ -161,9 +185,28 @@ function number(value: number, lang: Lang): string {
 
 /** An age in Ma as "4.567 Ga", "538.8 Ma" or "11.7 ka"; Italian writes the decimal comma. */
 export function formatAge(ma: number, lang: Lang): string {
-  if (ma >= 1000) return `${number(ma / 1000, lang)} Ga`;
-  if (ma > 0 && ma < 1) return `${number(ma * 1000, lang)} ka`;
-  return `${number(ma, lang)} Ma`;
+  // Round to the three decimals shown before choosing the unit, so 999.9995 Ma reads "1 Ga", not "1000 Ma".
+  const round = (v: number) => Math.round(v * 1e3) / 1e3;
+  if (ma > 0 && ma < 1) {
+    const ka = round(ma * 1000);
+    return ka < 1000 ? `${number(ka, lang)} ka` : `${number(1, lang)} Ma`;
+  }
+  const r = round(ma);
+  return r >= 1000 ? `${number(round(r / 1000), lang)} Ga` : `${number(r, lang)} Ma`;
+}
+
+/** Width in px of one glyph of a band name: 9 px uppercase letters with 0.1em of letter spacing. */
+export const NAME_CHAR_PX = 7;
+const NAME_PAD = 5;
+
+/** Whether a band `width` px wide has room for `name` between its paddings. */
+export function nameFits(width: number, name: string): boolean {
+  return width >= name.length * NAME_CHAR_PX + 2 * NAME_PAD;
+}
+
+/** Whether a jump to `next` changes the view `{ t, span }`: a second click on the same band changes nothing. */
+export function jumpChangesView(next: { t: Year; span: number }, view: { t: Year; span: number }): boolean {
+  return next.t !== view.t || next.span !== view.span;
 }
 
 /** Italian names of the eons, eras and periods of the Phanerozoic; other intervals keep the source's name. */

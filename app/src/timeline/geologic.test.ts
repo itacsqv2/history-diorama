@@ -9,9 +9,11 @@ import {
   inkOn,
   intervalName,
   intervalSpan,
+  jumpChangesView,
   layoutBands,
   layoutScale,
   loadGeologic,
+  nameFits,
   parseGeologic,
   pickRank,
   type GeoInterval,
@@ -96,6 +98,38 @@ describe('a stretch the finer rank does not cover', () => {
   });
 });
 
+describe('a coarse interval the finer rank covers in part', () => {
+  it('fills only the uncovered middle, so no gap is left', () => {
+    const era = iv('gts:era:x', 'X', 'era', 300, 100);
+    const periods = [iv('gts:period:a', 'A', 'period', 300, 250), iv('gts:period:b', 'B', 'period', 200, 100)];
+    const { rank, bands } = layoutScale([era, ...periods], PRESENT - 320e6, PRESENT - 80e6, 1200);
+    expect(rank).toBe('period');
+    expect(bands.map((b) => b.interval.id)).toEqual(['gts:period:a', 'gts:era:x', 'gts:period:b']);
+    const gap = bands[1]!;
+    expect([gap.start, gap.end]).toEqual([PRESENT - 250e6, PRESENT - 200e6]);
+    for (let k = 1; k < bands.length; k++) expect(bands[k]!.left).toBeCloseTo(bands[k - 1]!.right, 6);
+  });
+});
+
+describe('pickRank edges', () => {
+  // 12 periods from 112 to 100 Ma, a window over exactly them, and one era over the same years.
+  const periods = Array.from({ length: 12 }, (_, k) => iv(`gts:period:p${k}`, `P${k}`, 'period', 101 + k, 100 + k));
+  const era = iv('gts:era:e', 'E', 'era', 112, 100);
+  const start = PRESENT - 112e6;
+  const end = PRESENT - 100e6;
+  it('chooses a rank with exactly 12 intervals', () => {
+    expect(pickRank([era, ...periods], start, end)).toBe('period');
+  });
+  it('moves to the next rank when a 13th interval overlaps the window by a millisecond-scale sliver', () => {
+    const sliver = iv('gts:period:s', 'S', 'period', 100 + 0.001 / 1e6, 99);
+    expect(pickRank([era, ...periods, sliver], start, end)).toBe('era');
+  });
+  it('does not count an interval that only touches the window', () => {
+    const touching = iv('gts:period:t', 'T', 'period', 100, 99);
+    expect(pickRank([era, ...periods, touching], start, end)).toBe('period');
+  });
+});
+
 describe('rank and visibility', () => {
   const all = [...EONS, PALEOZOIC, MESOZOIC, CENOZOIC];
   it('picks the finest rank with at most 12 bands in the window', () => {
@@ -116,6 +150,25 @@ describe('rank and visibility', () => {
   });
 });
 
+describe('names in a band', () => {
+  it('needs 7 px a glyph and 5 px each side, so the longest names do not clip', () => {
+    expect(nameFits(100, 'Paleoproterozoic')).toBe(false); // 16 glyphs: 122 px
+    expect(nameFits(121, 'Paleoproterozoic')).toBe(false);
+    expect(nameFits(122, 'Paleoproterozoic')).toBe(true);
+    expect(nameFits(122, 'Paleoproterozoico')).toBe(false); // Italian, 17 glyphs
+    expect(nameFits(129, 'Paleoproterozoico')).toBe(true);
+  });
+});
+
+describe('a jump that changes nothing', () => {
+  it('is told apart from one that moves the view', () => {
+    const jump = { t: -5, span: 10 };
+    expect(jumpChangesView(jump, { t: -5, span: 10 })).toBe(false);
+    expect(jumpChangesView(jump, { t: -4, span: 10 })).toBe(true);
+    expect(jumpChangesView(jump, { t: -5, span: 11 })).toBe(true);
+  });
+});
+
 describe('labels (AC-34)', () => {
   it('writes Ga, Ma and ka with the language separator', () => {
     expect(formatAge(4567, 'en')).toBe('4.567 Ga');
@@ -127,6 +180,9 @@ describe('labels (AC-34)', () => {
     expect(formatAge(0.0117, 'it')).toBe('11,7 ka');
     expect(formatAge(0, 'en')).toBe('0 Ma');
     expect(formatAge(1000, 'en')).toBe('1 Ga');
+    expect(formatAge(999.9995, 'en')).toBe('1 Ga'); // rounded before the unit is chosen
+    expect(formatAge(999.9994, 'en')).toBe('999.999 Ma');
+    expect(formatAge(0.9999995, 'it')).toBe('1 Ma');
   });
   it('names the Italian eons, eras and periods and keeps the source name for the rest', () => {
     expect(intervalName(PHANEROZOIC, 'it')).toBe('Fanerozoico');

@@ -52,25 +52,43 @@ for (const lang of ['en', 'it'] as const) {
   });
 }
 
+/** The ages in Ma of an English band label, "Name, 538.8 Ma to 251.902 Ma. Go to ...". */
+function agesOf(label: string): { b: number; t: number } {
+  const m = /, ([\d.]+) (Ga|Ma|ka) to ([\d.]+) (Ga|Ma|ka)\./.exec(label);
+  if (!m) throw new Error(`no ages in ${label}`);
+  const ma = (v: string, unit: string) => Number(v) * (unit === 'Ga' ? 1000 : unit === 'ka' ? 0.001 : 1);
+  return { b: ma(m[1]!, m[2]!), t: ma(m[3]!, m[4]!) };
+}
+
+/** Presses `key` on the band focused now and checks the jump: the needle at the band's middle, the window a quarter wider. */
+async function expectJumpTo(page: Page, key: 'Enter' | 'Space') {
+  const label = (await page.locator(':focus').getAttribute('aria-label')) ?? '';
+  const { b, t } = agesOf(label);
+  await page.keyboard.press(key);
+  await expect.poll(() => valueNow(page)).toBeCloseTo(2000 - ((b + t) / 2) * 1e6, -3);
+  await expect.poll(() => Number(hashView(page).get('s'))).toBeCloseTo((b - t) * 1e6 * 1.25, -5);
+  // The bands re-lay out, maybe at a finer rank; focus is on the band that holds the new date, not lost.
+  const focused = page.locator(':focus');
+  await expect(bar(page).locator(':focus')).toHaveCount(1);
+  expect(await focused.getAttribute('data-testid')).toMatch(/^geo-gts:/);
+  const now = agesOf((await focused.getAttribute('aria-label')) ?? '');
+  const age = (2000 - (await valueNow(page))) / 1e6;
+  expect(now.b).toBeGreaterThan(age - 1e-6);
+  expect(now.t).toBeLessThanOrEqual(age + 1e-6);
+}
+
 test('is keyboard operable: Tab reaches the bands in order, Enter and Space jump (AC-16)', async ({ page }) => {
   await page.goto(`/#lang=en&${PHANEROZOIC_VIEW}`);
   await slider(page).focus();
   const buttons = bar(page).getByRole('button');
-  const count = await buttons.count();
-  expect(count).toBeGreaterThanOrEqual(2);
+  expect(await buttons.count()).toBeGreaterThanOrEqual(2);
   await page.keyboard.press('Tab');
   await expect(buttons.first()).toBeFocused();
-  const before = await valueNow(page);
-  await page.keyboard.press('Enter');
-  await expect.poll(() => valueNow(page)).not.toBe(before);
-  const afterEnter = await valueNow(page);
-  // The bands re-lay out at a finer rank; focus moves to the band holding the new date instead of being lost.
-  await expect(bar(page).locator(':focus')).toHaveCount(1);
+  await expectJumpTo(page, 'Enter');
   await slider(page).focus();
   await page.keyboard.press('Tab');
   await expect(buttons.first()).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect.poll(() => valueNow(page)).not.toBe(afterEnter);
+  await expectJumpTo(page, 'Space');
 });
 
 for (const lang of ['en', 'it'] as const) {
