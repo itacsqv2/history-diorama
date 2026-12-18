@@ -167,6 +167,11 @@ class PoliteClient:
             raise RequestCap(f"the {kind} request cap of {limit} is reached; not sending {full[:200]}")
         self.counts[kind] += 1
 
+    def wait_turn(self) -> None:
+        """Waits until `interval` seconds have passed since the last request. For a download that is not JSON (#130
+        photo thumbnails) so that it keeps the same pace as the API calls."""
+        self._space()
+
     def _space(self) -> None:
         if self._last is not None:
             wait = self.interval - (self.clock() - self._last)

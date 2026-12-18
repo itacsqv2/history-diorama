@@ -3,7 +3,7 @@
     npm run data:refresh                 # fetch, build the archive, write the lock, print the release command
     npm run data:refresh -- --resume     # continue a stopped refresh of the same --date
     npm run data:refresh -- --publish    # also create the release, upload, and check the uploaded bytes
-    npm run data:refresh -- --carry-from data/sources.lock.json   # keep that snapshot's files, fetch what it lacks
+    npm run data:refresh -- --carry-from data/sources.lock.json   # keep that snapshot's files, fetch what it lacks and the Commons photos
 
 Steps: download Cliopatria and Natural Earth, fetch Wikidata for every Cliopatria QID, fetch the
 Wikidata events, places and people (`events`, issue #49), ask which records of the previous lock's
@@ -17,7 +17,7 @@ With `--carry-from <lock>` (issue #52, decision 6) the refresh takes the Cliopat
 Wikidata files from that lock's archive instead: the archive is downloaded (or reused from `--cache`)
 and checked by its sha256, each member is checked against the lock as it is extracted, and its lock
 entries (the three, or those and NOAA) are kept as they are, with their own `retrieved` dates. NOAA, when the
-lock lacks it, and the two plate models (#200) are fetched: the redirect
+lock lacks it, the two plate models (#200) and the Commons photos (#130) are fetched: the redirect
 source does not run, so no API request is made, and the carried redirect replies are kept as they are.
 The new snapshot must have another date than the carried one, so the two never share a release tag.
 
@@ -37,11 +37,11 @@ from urllib.parse import urlencode
 
 from pipeline import atomic, canonical
 
-from . import archive, events, geologic, noaa, paleo, pbdb, redirect_source, regions, snapshot, wikidata
+from . import archive, commons, events, geologic, noaa, paleo, pbdb, redirect_source, regions, snapshot, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
 from .wikidata import cliopatria_qids
 from .sources import (
-    CARRIED_SOURCES, CLIOPATRIA_FILE, MACROSTRAT_ID, MERDITH_ID, MULLER_ID, PALEO_IDS, PBDB_ID, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
+    CARRIED_SOURCES, CLIOPATRIA_FILE, COMMONS_ID, MACROSTRAT_ID, MERDITH_ID, MULLER_ID, PALEO_IDS, PBDB_ID, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
     NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, REPO,
     ROOT, SOURCES, LockError, check_sources, locked_files, natural_earth_file, noaa_citation, notice_text,
     read_geojson, read_lock, snapshot_names, verify_files, write_json,
@@ -187,6 +187,25 @@ def fetch_paleo(raw: Path, work: Path, retrieved: str, log=print) -> list[dict]:
             for source_id in (MULLER_ID, MERDITH_ID)]
 
 
+def fetch_commons(raw: Path, client: PoliteClient, retrieved: str, log=print, *, state: dict | None = None,
+                  save=lambda state: None) -> dict | None:
+    """The photo candidates' P18 files, licences and thumbnails (#130), and the lock entry, or None when no photo
+    passes (the lock then has no `src:commons`). It reads the stored items under `raw`, so it runs after the
+    Wikidata files are in place, fetched or carried."""
+    state = {} if state is None else state
+    # Read the files, never a `BodyStore`: its `files()` rewrites the store to the keys a stage planned, and this
+    # step plans none, so it would empty the items the archive keeps.
+    facts = events.item_facts(redirect_source.store_paths(raw, "items"))
+    summary = commons.fetch(raw, {q: f.sitelinks for q, f in facts.items()}, client, log)
+    state["commons"] = summary
+    save(state)
+    if not summary["pool"]:
+        (raw / commons.PHOTOS_FILE).unlink(missing_ok=True)
+        return None
+    files = [file_entry(raw, rel) for rel in commons.file_paths(raw)]
+    return source_entry(COMMONS_ID, retrieved, files, version=f"P18 of the {summary['candidates']} best-known items, snapshot {retrieved}")
+
+
 def fetch_macrostrat(raw: Path, retrieved: str, log=print) -> dict:
     """Macrostrat's five timescales under `raw/geologic/macrostrat/` and the lock entry (issue #202): the stages
     that say which stage a fossil collection belongs to. The lock paths start with `geologic/`."""
@@ -282,6 +301,7 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
         *fetch_paleo(raw, raw.parent / "paleo-zips", retrieved, log),
         fetch_macrostrat(raw, retrieved, log),
         fetch_pbdb(raw, raw.parent / "pbdb-download", retrieved, log),
+        *filter(None, [fetch_commons(raw, client, retrieved, log, state=state, save=save)]),
     ]
 
 
@@ -301,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="continue a stopped refresh of the same --date, reusing every stored response")
     parser.add_argument("--carry-from", type=Path, metavar="LOCK",
                         help="keep the Cliopatria, Natural Earth and Wikidata files of this lock's archive "
-                             "(checked by its sha256) and fetch what that lock lacks (NOAA, the plate models)")
+                             "(checked by its sha256) and fetch what that lock lacks (NOAA, the plate models, the Commons photos)")
     args = parser.parse_args(argv)
     names = snapshot_names(args.date)
     work = args.cache / f"refresh-{args.date}"
@@ -332,6 +352,9 @@ def main(argv: list[str] | None = None) -> int:
         if carried:
             kept = carry(raw, carried, args.cache, state=state, save=save)
             kept = without_stale_plate_models(kept)
+            # The photos are always fetched again (#130): a carried `src:commons` and its files give way to the new ones.
+            kept = [e for e in kept if e["id"] != COMMONS_ID]
+            shutil.rmtree(raw / "commons", ignore_errors=True)
             have = {e["id"] for e in kept}
             fresh = [] if NOAA_ID in have else [
                 fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]
@@ -341,6 +364,10 @@ def main(argv: list[str] | None = None) -> int:
                 fresh.append(fetch_macrostrat(raw, args.date))
             if PBDB_ID not in have:
                 fresh.append(fetch_pbdb(raw, work / "pbdb-download", args.date))
+            # The photo pool comes from the carried items, so a carried refresh still fetches it (#130, #210).
+            photos = fetch_commons(raw, client, args.date, state=state, save=save)
+            if photos:
+                fresh.append(photos)
             entries = [*kept, *fresh]
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,

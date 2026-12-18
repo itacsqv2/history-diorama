@@ -570,20 +570,32 @@ export class EventLayer {
  * related events use it, but the map sends it no marker query. Only the lazy map chunk imports this, so the worker adds nothing to
  * the initial JS.
  */
-export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang, on = true, verified = false): void {
+/**
+ * `firstMapDone` turns true once the first map is done (`useFirstMapDone`): the worker then loads the neighbour chunks,
+ * which it held back until now so they never count as critical data (design 3.9, #240).
+ */
+export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang, on = true, verified = false, firstMapDone = true): void {
   const inputs = useRef<EventInputs>({ t, span, lang, verified });
   const enabled = useRef(on);
+  const released = useRef(firstMapDone);
+  const neighbours = useRef<{ releaseNeighbours(): void } | null>(null);
   useLayoutEffect(() => {
     inputs.current = { t, span, lang, verified };
     enabled.current = on;
+    released.current = firstMapDone;
   });
+  useEffect(() => {
+    if (firstMapDone) neighbours.current?.releaseNeighbours();
+  }, [firstMapDone]);
   const layer = useRef<EventLayer | null>(null);
 
   useEffect(() => {
     if (!map) return;
     if (!window.__eventsPerf) Object.defineProperty(window, '__eventsPerf', { value: { queryToDrawn, drawnToIdle, drawWait }, configurable: true, writable: false });
     let events: EventLayer | null = null;
-    const client = startEngine(DATA_ROOT, (reply) => events?.apply(reply));
+    // The neighbour chunks wait for the first map, so they never count as critical data (design 3.9, #240).
+    const client = startEngine(DATA_ROOT, (reply) => events?.apply(reply), !released.current);
+    neighbours.current = client;
     provideLookup(client); // the event panel's related events (#57)
     // The first query goes out here, before the test handles exist, so a test query always comes after it.
     events = new EventLayer(map, client, () => inputs.current, { enabled: enabled.current });
@@ -648,6 +660,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     provideRegionRetry(loadGrid);
     return () => {
       stopped = true;
+      neighbours.current = null;
       map.off('idle', loadGrid);
       provideRegionRetry(null);
       if (window.__events === state) Reflect.deleteProperty(window, '__events');

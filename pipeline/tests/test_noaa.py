@@ -262,7 +262,7 @@ CARRIED_DATE = "2026-12-30"
 def carried(tmp_path):
     """A small carried snapshot: the fixtures' Cliopatria, Natural Earth and Wikidata files, archived and locked."""
     entries = [e for e in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]
-               if e["id"] != NOAA_ID and e["id"] not in (*PALEO_IDS, *STAGE_IDS)]
+               if e["id"] != NOAA_ID and e["id"] not in (*PALEO_IDS, *STAGE_IDS) and e["id"] != "src:commons"]
     raw = tmp_path / "carried-raw"
     for e in entries:
         for f in e["files"]:
@@ -292,6 +292,8 @@ def noaa_server(monkeypatch):
     with Pages({1: [ok(bodies[0])], 2: [ok(bodies[1])]}) as server:
         monkeypatch.setattr(noaa, "API", server.api)
         monkeypatch.setattr(noaa, "INTERVAL", 0.0)
+        # The photo step (#130) reads real stored items and calls Commons; `test_commons.py` covers it.
+        monkeypatch.setattr(refresh, "fetch_commons", lambda *args, **kw: None)
         yield server
 
 
@@ -328,6 +330,28 @@ def test_carry_from_keeps_three_entries_and_their_bytes_and_fetches_the_rest(tmp
     out_text = capsys.readouterr().out
     assert "0 query service (cap 6000), 0 API (cap 15000), 2 NOAA (cap 100)" in out_text
     assert "NOAA: 2 pages, 8 rows" in out_text
+
+
+def test_carry_from_fetches_the_photo_pool_from_the_carried_items(tmp_path, carried, noaa_server, monkeypatch):
+    """#210: a carried refresh drops a carried `src:commons` and fetches the pool again from the carried items, so
+    the snapshot gets the photos without a full Wikidata fetch."""
+    carried_lock, cache = carried
+    new_lock = tmp_path / "sources.lock.json"
+    seen = []
+
+    def fake_commons(raw, client, retrieved, log=print, **kw):
+        seen.append(retrieved)
+        (raw / "commons").mkdir(exist_ok=True)
+        (raw / "commons" / "photos.json").write_bytes(b"{}\n")
+        return refresh.source_entry("src:commons", retrieved, [refresh.file_entry(raw, "commons/photos.json")],
+                                    version="test pool")
+
+    monkeypatch.setattr(refresh, "fetch_commons", fake_commons)
+    assert carry_run(tmp_path, carried_lock, cache, new_lock) == 0
+    assert seen == ["2026-12-31"]
+    by_id = {e["id"]: e for e in read_lock(new_lock)["sources"]}
+    assert by_id["src:commons"]["retrieved"] == "2026-12-31"
+    assert [f["path"] for f in by_id["src:commons"]["files"]] == ["commons/photos.json"]
 
 
 def test_carry_from_refuses_the_carried_date(tmp_path, carried, noaa_server, capsys):
@@ -371,9 +395,9 @@ def test_carry_from_also_reads_a_lock_with_noaa_but_without_the_plate_models(tmp
     lock = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))
     path = tmp_path / "legacy.lock.json"
     lock["snapshot"] = {**snapshot_names("2026-12-11"), "sha256": "0" * 64, "bytes": 1}
-    lock["sources"] = [e for e in lock["sources"] if e["id"] not in (*PALEO_IDS, *STAGE_IDS)]
+    lock["sources"] = [e for e in lock["sources"] if e["id"] not in (*PALEO_IDS, *STAGE_IDS) and e["id"] != "src:commons"]
     write_json(path, lock)
-    assert [e["id"] for e in refresh.read_carried(path)["sources"]] == [
+    assert sorted(e["id"] for e in refresh.read_carried(path)["sources"]) == [
         "src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:wikidata"]
 
 
@@ -384,7 +408,9 @@ def test_carry_from_reads_the_eight_six_and_four_source_locks(tmp_path):
     full["snapshot"] = {**snapshot_names("2026-12-17"), "sha256": "0" * 64, "bytes": 1}
     path = tmp_path / "six.lock.json"
     write_json(path, full)
-    assert len(refresh.read_carried(path)["sources"]) == 8
+    assert len(refresh.read_carried(path)["sources"]) == 9  # the eight and the photos (#130), which a refresh fetches again
+    full = {**full, "sources": [e for e in full["sources"] if e["id"] != "src:commons"]}
+    write_json(path, full)
     six = {**full, "sources": [e for e in full["sources"] if e["id"] not in STAGE_IDS]}
     write_json(path, six)
     assert len(refresh.read_carried(path)["sources"]) == 6

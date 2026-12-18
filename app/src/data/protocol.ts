@@ -87,7 +87,9 @@ export function paneOf(value: unknown): Pane | null {
 }
 
 export type ToWorker =
-  | { type: 'init'; dataRoot: string; limitBytes: number } // cacheLimitBytes() runs on the page: WorkerNavigator has no maxTouchPoints
+  | { type: 'init'; dataRoot: string; limitBytes: number; holdNeighbours?: boolean } // cacheLimitBytes() runs on the page: WorkerNavigator has no maxTouchPoints
+  /** The first map is shown (#240): the neighbour chunks of the focus window may load. Only after an `init` with `holdNeighbours`. */
+  | { type: 'neighbours' }
   /** `pane` is set only for pane `b` (#158). */
   | { type: 'query'; seq: number; query: EventQuery; pane?: Pane }
   /**

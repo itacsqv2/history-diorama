@@ -337,6 +337,33 @@ describe('loader feeds the engine', () => {
   });
 });
 
+describe('holding the neighbours back (#240)', () => {
+  it('loads only the focus and long-items chunks until the neighbours are released, then loads the neighbours once', async () => {
+    const server = new FakeServer(makeData().files);
+    const loader = new ChunkLoader({ index: makeData().index, fetchJson: server.fetchJson, limitBytes: 48 * 1024 * 1024, holdNeighbours: true });
+    loader.setFocus(1610, 20);
+    await loader.idle();
+    expect(server.calls).toEqual(paths(['c1600', 'long-1500']));
+    expect(loader.view()).toMatchObject({ ready: true, failed: false });
+    loader.releaseNeighbours();
+    await loader.idle();
+    expect(server.calls).toEqual(paths(['c1600', 'long-1500', 'c1550', 'c1650']));
+    loader.releaseNeighbours(); // a second release does nothing
+    loader.setFocus(1611, 20);
+    await loader.idle();
+    expect(server.calls).toHaveLength(4);
+  });
+
+  it('a focus that moves while the neighbours are held does not load neighbours either', async () => {
+    const server = new FakeServer(makeData().files);
+    const loader = new ChunkLoader({ index: makeData().index, fetchJson: server.fetchJson, limitBytes: 48 * 1024 * 1024, holdNeighbours: true });
+    loader.setFocus(1610, 20);
+    loader.setFocus(1660, 20);
+    await loader.idle();
+    expect(new Set(server.calls)).toEqual(new Set(paths(['c1600', 'long-1500', 'c1650'])));
+  });
+});
+
 describe('no double fetch', () => {
   it('fetches a chunk once while it is loading, and never again while it is cached', async () => {
     const { loader, server } = setup();

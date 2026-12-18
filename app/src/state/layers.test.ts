@@ -6,10 +6,15 @@ import { DEFAULT_LAYERS, encodeLayers, LAYER_IDS, layersEdit, MAP_LAYER_IDS, par
 const off = (...ids: (typeof LAYER_IDS)[number][]): Layers => ({ ...DEFAULT_LAYERS, ...Object.fromEntries(ids.map((id) => [id, false])) });
 
 describe('layers in the hash (#62, design 3.8)', () => {
-  it('has the four map layers on and "verified only" off by default, and a default view writes no `l`', () => {
-    expect(LAYER_IDS).toEqual(['borders', 'events', 'places', 'reference', 'verified']);
-    expect(MAP_LAYER_IDS.every((id) => DEFAULT_LAYERS[id])).toBe(true);
+  it('has the four map layers on, the fossils and "verified only" off by default, and a default view writes no `l`', () => {
+    expect(LAYER_IDS).toEqual(['borders', 'events', 'places', 'reference', 'life', 'verified']);
+    expect(MAP_LAYER_IDS.filter((id) => DEFAULT_LAYERS[id])).toEqual(['borders', 'events', 'places', 'reference']);
+    expect(DEFAULT_LAYERS.life).toBe(false);
     expect(DEFAULT_LAYERS.verified).toBe(false);
+    // The fossil layer is a difference from the default only when it is on (#203).
+    expect(encodeLayers({ ...DEFAULT_LAYERS, life: true })).toBe('life');
+    expect(parseLayers('life')).toEqual({ ...DEFAULT_LAYERS, life: true });
+    expect(parseLayers('-life')).toEqual(DEFAULT_LAYERS);
     expect(encodeLayers(DEFAULT_LAYERS)).toBeNull();
     expect(hashWith('#t=1500&s=200', { l: encodeLayers(DEFAULT_LAYERS) })).toBe('#t=1500&s=200');
   });

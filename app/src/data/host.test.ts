@@ -21,7 +21,7 @@ const ITALY = { bbox: [12, 40, 16, 44] as Bbox, zoom: 5 };
 const query = (t: number, extra: Partial<EventQuery> = {}): EventQuery => ({ t, span: 200, bbox: WORLD, zoom: 0, cap: null, lang: 'en', ...extra });
 
 /** A host on the stand-ins. `handlers` replace the answer for a path; `n` counts that path's requests from 1. */
-function setup(handlers: Record<string, Handler> = {}, limitBytes = DESKTOP_CACHE_BYTES) {
+function setup(handlers: Record<string, Handler> = {}, limitBytes = DESKTOP_CACHE_BYTES, holdNeighbours = false) {
   const calls: Call[] = [];
   const posts: FromWorker[] = [];
   const roots: string[] = [];
@@ -38,7 +38,7 @@ function setup(handlers: Record<string, Handler> = {}, limitBytes = DESKTOP_CACH
     // The worker posts by structured clone: copying here also proves every reply survives it.
     post: (m) => posts.push(structuredClone(m)),
   });
-  host.handle({ type: 'init', dataRoot: '/data/', limitBytes });
+  host.handle(holdNeighbours ? { type: 'init', dataRoot: '/data/', limitBytes, holdNeighbours } : { type: 'init', dataRoot: '/data/', limitBytes });
   let seq = 0;
   const send = (q: EventQuery) => host.handle({ type: 'query', seq: ++seq, query: q });
   // Compare mode (#158): pane `b` numbers its own queries.
@@ -90,6 +90,21 @@ describe('EngineHost (#56): the worker protocol', () => {
     await settle();
     expect(roots).toEqual(['/data/']);
     expect(calls[0]).toEqual({ path: 'events/index.json', reload: false });
+  });
+
+  it('holds the neighbour chunks back until the page says the first map is shown (#240)', async () => {
+    const { host, calls, send } = setup({}, DESKTOP_CACHE_BYTES, true);
+    send(query(1500));
+    await settle();
+    const eventPaths = () => calls.map((c) => c.path).filter((p) => p.startsWith('events/') && p !== 'events/index.json');
+    const before = eventPaths();
+    expect(before.length).toBeGreaterThan(0);
+    host.handle({ type: 'neighbours' });
+    await settle();
+    const after = eventPaths();
+    expect(after.length).toBeGreaterThan(before.length);
+    expect(after.slice(0, before.length)).toEqual(before); // the required chunks went first, nothing was fetched twice
+    expect(new Set(after).size).toBe(after.length);
   });
 
   it('answers only the newest of queries posted in one turn (design 3.7, "Latest reply only")', async () => {

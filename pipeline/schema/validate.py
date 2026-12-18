@@ -18,7 +18,7 @@ from .ids import find_duplicate_ids
 from .text import has_forbidden_chars
 
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "packages" / "schema" / "json"
-URL_KEYS = {"url", "sourcePage", "basis"}  # `basis`: a review entry (#152)
+URL_KEYS = {"url", "sourcePage", "basis", "licenseUrl", "page"}  # `basis`: a review entry (#152); the last two: a photo (#130)
 # `https://` and a host; `\Z` because Python's `$` also matches before a final newline.
 HTTPS_URL = re.compile(r"^https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?([/?#]|\Z)")
 LICENSED_KINDS = {"Source", "MediaAsset", "TemporalGeometry"}
@@ -74,37 +74,42 @@ def _error(kind: str, path: str, message: str) -> dict:
     return {"kind": kind, "path": path, "message": message}
 
 
+def _walk_value(value, path: str, errors: list[dict], url_keys) -> None:
+    """The checks every value gets, wherever it sits: forbidden characters, finite numbers, interval order, point range, https links."""
+    if isinstance(value, str):
+        if has_forbidden_chars(value):
+            errors.append(_error("forbidden-character", path, "control or bidirectional override character"))
+        return
+    if _is_number(value):
+        if not math.isfinite(value):
+            errors.append(_error(_non_finite_kind(path), path, f"{value} is not a finite number"))
+        return
+    if isinstance(value, list):
+        for i, v in enumerate(value):
+            _walk_value(v, f"{path}/{i}", errors, url_keys)
+        return
+    if not isinstance(value, Mapping):
+        return
+    # An interval: a missing end is +inf (design 3.3). Non-finite bounds are reported where they sit.
+    start, end = value.get("start"), value.get("end")
+    if _finite(start) and _finite(end) and not start < end:
+        errors.append(_error("interval-order", path, f"start {start} is not before end {end}"))
+    c = value.get("coordinates")
+    if value.get("type") == "Point" and isinstance(c, list) and len(c) >= 2 and _finite(c[0]) and _finite(c[1]):
+        if c[0] < -180 or c[0] > 180 or c[1] < -90 or c[1] > 90:
+            errors.append(_error("coordinate-range", f"{path}/coordinates", f"[{c[0]}, {c[1]}] is outside ±180, ±90"))
+    for k, v in value.items():
+        if k in url_keys and isinstance(v, str) and not HTTPS_URL.search(v):
+            errors.append(_error("url-not-https", f"{path}/{k}", "URL must be https:// with a host"))
+        _walk_value(v, f"{path}/{k}", errors, url_keys)
+
+
 def check_records(kind: str, records: list) -> list[dict]:
     """Checks a JSON Schema cannot express. Runs on every record, whether or not it passed the schema."""
     errors: list[dict] = []
 
     def walk(value, path: str) -> None:
-        if isinstance(value, str):
-            if has_forbidden_chars(value):
-                errors.append(_error("forbidden-character", path, "control or bidirectional override character"))
-            return
-        if _is_number(value):
-            if not math.isfinite(value):
-                errors.append(_error(_non_finite_kind(path), path, f"{value} is not a finite number"))
-            return
-        if isinstance(value, list):
-            for i, v in enumerate(value):
-                walk(v, f"{path}/{i}")
-            return
-        if not isinstance(value, Mapping):
-            return
-        # An interval: a missing end is +inf (design 3.3). Non-finite bounds are reported where they sit.
-        start, end = value.get("start"), value.get("end")
-        if _finite(start) and _finite(end) and not start < end:
-            errors.append(_error("interval-order", path, f"start {start} is not before end {end}"))
-        c = value.get("coordinates")
-        if value.get("type") == "Point" and isinstance(c, list) and len(c) >= 2 and _finite(c[0]) and _finite(c[1]):
-            if c[0] < -180 or c[0] > 180 or c[1] < -90 or c[1] > 90:
-                errors.append(_error("coordinate-range", f"{path}/coordinates", f"[{c[0]}, {c[1]}] is outside ±180, ±90"))
-        for k, v in value.items():
-            if k in URL_KEYS and isinstance(v, str) and not HTTPS_URL.search(v):
-                errors.append(_error("url-not-https", f"{path}/{k}", "URL must be https:// with a host"))
-            walk(v, f"{path}/{k}")
+        _walk_value(value, path, errors, URL_KEYS)
 
     for i, record in enumerate(records):
         path = f"/records/{i}"
@@ -248,3 +253,164 @@ def validate_place_tile_properties(props) -> list[dict]:
     """Validates the properties of one feature of the places archive: the schema, then the code checks."""
     errors = [_error("schema", _pointer("", e.absolute_path), e.message) for e in _validator("PlaceTileProperties").iter_errors(props)]
     return errors + check_place_tile_properties(props)
+
+
+# Fields of the deep-time files that hold a link a reader may follow (#252).
+FILE_URL_KEYS = {"doi", "licenseUrl", "sourceUrl"}
+
+
+def _plain(v) -> str:
+    """A whole number as JavaScript writes it: `5.0` is `5`."""
+    return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+
+
+def validate_file(name: str, doc) -> list[dict]:
+    """Validates one deep-time file (#252): the schema named `name`, then the code checks of `check_file`."""
+    errors = [_error("schema", _pointer("", e.absolute_path), e.message) for e in _validator(name).iter_errors(doc)]
+    return errors + check_file(name, doc)
+
+
+def check_file(name: str, doc) -> list[dict]:
+    """The code checks of a deep-time file, as `checkFile` in TypeScript: the walk of `check_records` (with the
+    links of `FILE_URL_KEYS`), then the rules of each file. Paths start at the document, for example `/slices/3`.
+    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`."""
+    errors: list[dict] = []
+    _walk_value(doc, "", errors, URL_KEYS | FILE_URL_KEYS)
+    if not isinstance(doc, Mapping):
+        return errors
+    if name == "PaleoIndex":
+        _check_paleo_index(doc, errors)
+    if name == "PaleoSlice":
+        _check_paleo_slice(doc, errors)
+    if name == "CosmosEpochs":
+        _check_cosmos_epochs(doc, errors)
+    if name == "FossilOccurrences":
+        _check_fossils(doc, errors)
+    return errors
+
+
+def _objects(v) -> list[tuple[int, Mapping]]:
+    return [(i, x) for i, x in enumerate(v) if isinstance(x, Mapping)] if isinstance(v, list) else []
+
+
+def _check_paleo_index(doc: Mapping, errors: list[dict]) -> None:
+    models: dict[str, Mapping] = {}
+    for i, m in enumerate(doc.get("models") if isinstance(doc.get("models"), list) else []):
+        if not isinstance(m, Mapping) or not isinstance(m.get("id"), str):
+            continue
+        if m["id"] in models:
+            errors.append(_error("duplicate-id", f"/models/{i}/id", f"{m['id']} is listed twice"))
+        models[m["id"]] = m
+        if _finite(m.get("fromMa")) and _finite(m.get("toMa")) and m["fromMa"] > m["toMa"]:
+            errors.append(_error("interval-order", f"/models/{i}", f"fromMa {_plain(m['fromMa'])} is after toMa {_plain(m['toMa'])}"))
+    last = None
+    seen_age: dict[float, int] = {}
+    for i, s in enumerate(doc.get("slices") if isinstance(doc.get("slices"), list) else []):
+        if not isinstance(s, Mapping) or not _finite(s.get("ageMa")) or not isinstance(s.get("model"), str):
+            continue
+        age, model = s["ageMa"], s["model"]
+        m = models.get(model)
+        if m is None:
+            errors.append(_error("file-reference", f"/slices/{i}/model", f"{model} is not in models"))
+        elif _finite(m.get("fromMa")) and _finite(m.get("toMa")) and (age < m["fromMa"] or age > m["toMa"]):
+            errors.append(_error("file-reference", f"/slices/{i}/ageMa",
+                                 f"{_plain(age)} Ma is outside {model} ({_plain(m['fromMa'])} to {_plain(m['toMa'])} Ma)"))
+        path = s.get("path")
+        if isinstance(path, str) and path != f"paleo/{model}/{_plain(age)}.json":
+            errors.append(_error("file-reference", f"/slices/{i}/path", f"{path} is not paleo/{model}/{_plain(age)}.json"))
+        if age in seen_age:
+            errors.append(_error("duplicate-id", f"/slices/{i}/ageMa", f"{_plain(age)} Ma also at /slices/{seen_age[age]}"))
+        else:
+            seen_age[age] = i
+        if last is not None and (age < last[0] or (age == last[0] and model < last[1])):
+            errors.append(_error("file-order", f"/slices/{i}", "slices are not sorted by age, then model"))
+        last = (age, model)
+
+
+def _check_paleo_slice(doc: Mapping, errors: list[dict]) -> None:
+    geometry = doc.get("geometry")
+    if not isinstance(geometry, Mapping) or not isinstance(geometry.get("coordinates"), list):
+        return
+    for i, polygon in enumerate(geometry["coordinates"]):
+        if not isinstance(polygon, list):
+            continue
+        for j, ring in enumerate(polygon):
+            if not isinstance(ring, list):
+                continue
+            path = f"/geometry/coordinates/{i}/{j}"
+            for k, p in enumerate(ring):
+                if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -180 or p[0] > 180 or p[1] < -90 or p[1] > 90):
+                    errors.append(_error("coordinate-range", f"{path}/{k}", f"[{p[0]}, {p[1]}] is outside ±180, ±90"))
+            # Compared as numbers: `5` and `5.0`, `0` and `-0.0` are the same position, as in TypeScript.
+            if ring and not (isinstance(ring[0], list) and isinstance(ring[-1], list) and len(ring[0]) >= 2 and len(ring[-1]) >= 2
+                             and ring[0][0] == ring[-1][0] and ring[0][1] == ring[-1][1]):
+                errors.append(_error("ring-open", path, "a ring ends where it starts"))
+
+
+def _check_cosmos_epochs(doc: Mapping, errors: list[dict]) -> None:
+    rows: dict[str, int] = {}
+    last = float("-inf")
+    first = _objects(doc.get("rows"))[:1]
+    if first and _is_number(first[0][1].get("ageAfterBigBangYears")) and first[0][1]["ageAfterBigBangYears"] != 0:
+        errors.append(_error("file-order", "/rows/0", "the first row is not the Big Bang (age 0)"))
+    for i, r in _objects(doc.get("rows")):
+        if isinstance(r.get("id"), str):
+            if r["id"] in rows:
+                errors.append(_error("duplicate-id", f"/rows/{i}/id", f"{r['id']} also at /rows/{rows[r['id']]}"))
+            else:
+                rows[r["id"]] = i
+        age = r.get("ageAfterBigBangYears")
+        if _is_number(age):
+            if age < last:
+                errors.append(_error("file-order", f"/rows/{i}", "rows are not in time order"))
+            last = max(last, age)
+    images: set[str] = set()
+    for i, im in _objects(doc.get("images")):
+        if isinstance(im.get("id"), str):
+            if im["id"] in images:
+                errors.append(_error("duplicate-id", f"/images/{i}/id", f"{im['id']} is listed twice"))
+            images.add(im["id"])
+        if isinstance(im.get("rowId"), str) and im["rowId"] not in rows:
+            errors.append(_error("file-reference", f"/images/{i}/rowId", f"{im['rowId']} is not a row"))
+
+
+def _is_int(v) -> bool:
+    return _finite(v) and float(v).is_integer()
+
+
+def _check_fossils(doc: Mapping, errors: list[dict]) -> None:
+    """The fossil file's rules (#252), as `checkFossils` in TypeScript."""
+    grid = doc.get("grid") if isinstance(doc.get("grid"), Mapping) else {}
+    degrees, size = grid.get("widthDegreesAtEquator"), grid.get("cellSize")
+    width = round(360 / degrees) if _finite(degrees) and degrees > 0 else None
+    max_row = math.ceil(1 / (1.5 * size)) + 1 if _finite(size) and size > 0 else None
+    models = doc.get("models") if isinstance(doc.get("models"), Mapping) else {}
+    previous = None
+    for i, s in _objects(doc.get("stages")):
+        if _finite(s.get("bAge")) and _finite(s.get("tAge")) and not s["bAge"] > s["tAge"]:
+            errors.append(_error("interval-order", f"/stages/{i}", f"bAge {s['bAge']} is not above tAge {s['tAge']}"))
+        if previous is not None and _finite(previous.get("tAge")) and _finite(s.get("bAge")) and not previous["tAge"] >= s["bAge"]:
+            errors.append(_error("file-order", f"/stages/{i}", "stages are not oldest first, or they overlap"))
+        previous = s
+        last_age = float("-inf")
+        for j, w in _objects(s.get("slices")):
+            path = f"/stages/{i}/slices/{j}"
+            if _finite(w.get("ageMa")):
+                if not w["ageMa"] > last_age:
+                    errors.append(_error("file-order", path, "slices are not youngest first, or one age repeats"))
+                last_age = w["ageMa"]
+            if isinstance(w.get("model"), str) and w["model"] not in models:
+                errors.append(_error("file-reference", f"{path}/model", f"{w['model']} is not in models"))
+            total, last = 0, None
+            for k, c in enumerate(w.get("cells") if isinstance(w.get("cells"), list) else []):
+                if not isinstance(c, list) or len(c) < 3 or not all(_is_int(v) for v in c[:3]):
+                    continue
+                q, r, n = (int(v) for v in c[:3])
+                total += n
+                if width and width > 0 and ((2 * q + r + width) // (2 * width) != 0 or (max_row is not None and abs(r) > max_row)):
+                    errors.append(_error("cell-id", f"{path}/cells/{k}", f"[{q}, {r}] is not the canonical id of a cell"))
+                if last is not None and not (last[0] < q or (last[0] == q and last[1] < r)):
+                    errors.append(_error("file-order", f"{path}/cells/{k}", "cells are not sorted by q, then r, or one repeats"))
+                last = (q, r)
+            if _finite(w.get("occurrences")) and isinstance(w.get("cells"), list) and w["occurrences"] != total:
+                errors.append(_error("count-sum", f"{path}/occurrences", f"{_plain(w['occurrences'])} is not the sum of the cells, {total}"))

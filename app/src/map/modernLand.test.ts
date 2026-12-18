@@ -17,7 +17,7 @@ class FakeMap implements LandMap {
 
 describe('the modern land layers', () => {
   it('hide for the reconstruction and the sphere only', () => {
-    const ids: RendererId[] = ['political', 'prehistory', 'paleogeography', 'schematic', 'placeholder'];
+    const ids: RendererId[] = ['political', 'prehistory', 'paleogeography', 'schematic', 'cosmos'];
     expect(ids.filter(hidesModernLand)).toEqual(['paleogeography', 'schematic']);
   });
 

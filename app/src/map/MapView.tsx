@@ -12,29 +12,47 @@ import { borderNotice } from './failures';
 import { MapControls } from './MapControls';
 import { usePlaces, type PlaceMap } from './places';
 import { useReference, type ReferenceView } from './reference';
+import { startsWithPreview, useFirstMapDone, useFullBasemap } from './basemap';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { rendererAt, rendererHides } from './renderers';
 import { usePaleo } from './usePaleo';
 import { useModernLand } from './modernLand';
-import { deepLines, paleoLines, paleoNotice } from './paleoText';
+import { deepLines, fossilLines, fossilNotice, paleoLines, paleoNotice, STAGE_TOKEN, type FossilLine } from './paleoText';
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
 
+/** A fossil line with the stage's name in its own language span: the names are English in every language. */
+function FossilSentence({ line, className }: { line: FossilLine; className?: string }) {
+  const [before, after] = line.text.split(STAGE_TOKEN);
+  if (line.stage === null || after === undefined) return <p className={className} data-testid="paleo-note-fossil">{line.text}</p>;
+  return (
+    <p className={className} data-testid="paleo-note-fossil">
+      {before}
+      <span lang="en">{line.stage}</span>
+      {after}
+    </p>
+  );
+}
+
 /**
- * The card of the paleogeography view. Only the slice text is a live region: the date line changes on every step.
+ * The card of the paleogeography view. Only the slice text and the fossil text (#203) are a live region: the date line changes on every step.
+ * The fossil lines change only with the stage or the slice.
  * On a phone (CSS, max-width 760 px) a collapsible card shows its first line, the slice and model, and a button expands
  * the rest (#232). The other lines stay in the live region and in the page, clipped rather than removed, so a screen
  * reader hears them either way. The deep-time card (#233) is short and stays open.
  */
 function PaleoNote({
   lines,
+  fossils = [],
   sliceKey = null,
   more = '',
   less = '',
   testId = 'paleo-note',
 }: {
   lines: { live: string[]; date: string | null };
+  /** The fossil lines (#203), in the live region after the slice lines. */
+  fossils?: FossilLine[];
   /** Set for a collapsible card: the card is open for this slice only. */
   sliceKey?: string | null;
   more?: string;
@@ -54,6 +72,9 @@ function PaleoNote({
           <p key={line} className={i > 0 ? more_ : undefined}>
             {line}
           </p>
+        ))}
+        {fossils.map((line) => (
+          <FossilSentence key={line.text} line={line} className={more_} />
         ))}
       </div>
       {lines.date && (
@@ -123,12 +144,15 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   }, [map, projection]);
   // The selection's outline, applied again in the swap's own turn (#65): see `usePolitySelection`.
   const afterSwapRef = useRef<(() => void) | null>(null);
-  // The era registry picks the renderer (renderers.ts). Only the political one exists; the placeholder
-  // runs the same hooks, so deep-time dates look as before.
+  // The era registry picks the renderer (renderers.ts). The cosmological renderer has no map, so
+  // `MapArea` never mounts this view for it (#198).
   const renderer = rendererAt(t);
   const borders = usePolities(map, t, span, lang, afterSwapRef);
+  // The first map is done: the full basemap and the neighbour event chunks may load (design 3.9, #240).
+  const firstMapDone = useFirstMapDone(map, borders.settled);
+  useFullBasemap(map, startsWithPreview(initial.zoom), firstMapDone);
   usePolitySelection(map, t, borders.target, borders.rowFields, afterSwapRef);
-  useEvents(map as EventMap | null, t, span, lang, layers.events, layers.verified);
+  useEvents(map as EventMap | null, t, span, lang, layers.events, layers.verified, firstMapDone);
   usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
   useItemRing(map);
   useReference(map, lang, openArchive, onReference);
@@ -136,12 +160,14 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const hidden = rendererHides(renderer);
   const shown = useMemo(() => hidden.reduce((l, id) => ({ ...l, [id]: false }), layers), [layers, hidden]);
   useLayerVisibility(map, shown, onDrawn);
-  const paleo = usePaleo(map, t, renderer === 'paleogeography');
+  const paleo = usePaleo(map, t, renderer === 'paleogeography', shown.life);
   useModernLand(map, renderer);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
+  // The Paleobiology Database is credited only while its cells are on screen (#203).
+  const fossilsDrawn = shownModel !== null && paleo.fossils.drawn !== null;
   useEffect(() => {
-    onCredit(creditOf(renderer, shownModel));
-  }, [onCredit, renderer, shownModel]);
+    onCredit(creditOf(renderer, shownModel, fossilsDrawn));
+  }, [onCredit, renderer, shownModel, fossilsDrawn]);
   const tr = useI18n().t;
   // The border notice and its hatch row speak of borders on screen: none while they are hidden (#62 review L3).
   const notice = shown.borders ? borderNotice(borders.load, t, lang, tr) : null;
@@ -158,7 +184,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
       )}
       {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
-        <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
+        <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} fossils={fossilLines(paleo.fossils, lang, tr)} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
       )}
       <Notice
         text={paleoNotice(paleo.load, t, span, lang, tr)}
@@ -166,6 +192,13 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         onRetry={paleo.retry}
         focusAfter={focusMap}
         testId="paleo-notice"
+      />
+      <Notice
+        text={fossilNotice(paleo.fossils, tr)}
+        retryLabel={tr('map.retry')}
+        onRetry={paleo.retryFossils}
+        focusAfter={focusMap}
+        testId="fossil-notice"
       />
       <Notice
         text={notice?.text ?? null}

@@ -10,6 +10,8 @@ import { NameItems, SourceLine } from '../event/EventDetails';
 import { useNames } from '../event/names';
 import { useItemStore } from '../event/store';
 import { useSources } from '../links';
+import { Photo } from '../Photo';
+import { pickLabel } from '@diorama/schema/labels';
 import { fill, Name as PolityNameText } from '../polity/PolityPanel';
 import { usePolityStore } from '../polity/store';
 import { SourceText } from '../SourceText';
@@ -140,15 +142,15 @@ function People({ events }: { events: readonly LookupOut[] }) {
  * The Wikidata item of a `wd:Q…` record with the `src:wikidata` record: the source of a place, and of a
  * person (#151), whose records carry no `sources` of their own.
  */
-export function WikidataSources({ id, testId, heading, lift = false }: { id: string; testId: string; heading: MessageKey; lift?: boolean }) {
+export function WikidataSources({ id, testId, heading }: { id: string; testId: string; heading: MessageKey }) {
   const { t } = useI18n();
   const records = useSources(true);
   const entry = records ? (creditEntries(records).datasets.find((d) => d.id === 'src:wikidata') ?? null) : null;
   const qid = placeQid(id);
   return (
     <>
-      <h4 className={lift ? 'event-sources-heading event-lift' : 'event-sources-heading'}>{t(heading)}</h4>
-      <ul className={lift ? 'event-sources event-lift' : 'event-sources'} data-testid={testId}>
+      <h4 className="event-sources-heading">{t(heading)}</h4>
+      <ul className="event-sources" data-testid={testId}>
         <SourceLine cite={qid ? { sourceId: 'src:wikidata', locator: qid } : { sourceId: 'src:wikidata' }} entry={entry} />
       </ul>
     </>
@@ -190,6 +192,10 @@ export function PlaceDetails({ detail, focusRow, focusRequest, focusTitle }: { d
 
   return (
     <>
+      {/* Sources first, in the DOM as on screen (1.3.2, 2.4.3; #209). */}
+      <WikidataSources id={detail.id} testId="place-sources" heading="place.sources" />
+      {/* After the sources, so the photo does not push them below the phone sheet's fold (#209, #167). */}
+      <Photo photo={record.photo} id={record.id} name={pickLabel(record.names, lang)?.text ?? null} />
       <dl className="event-facts">
         <dt>{t('place.type')}</dt>
         <dd data-testid="place-type"><PlaceType slug={record.placeType} /></dd>
@@ -201,7 +207,6 @@ export function PlaceDetails({ detail, focusRow, focusRequest, focusTitle }: { d
       <h4 className="event-sources-heading">{t('place.history')}</h4>
       <HistoryItems ref={box} history={history} onOpen={(id) => link(id, 'panel', { back: { place: detail.id, row: id } })} />
       {events && <People events={events} />}
-      <WikidataSources id={detail.id} testId="place-sources" heading="place.sources" lift />
     </>
   );
 }

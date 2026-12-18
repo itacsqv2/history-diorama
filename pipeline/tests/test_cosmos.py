@@ -53,12 +53,13 @@ def test_the_table_has_the_expected_shape(tmp_path):
         assert set(r) == row_keys
         assert r["license"] in cosmos.ROW_LICENSES and r["sourceId"] == cosmos.PLANCK_ID
     image_keys = {"id", "file", "sha256", "bytes", "width", "height", "title", "credit", "attribution", "license",
-                  "licenseUrl", "sourceUrl", "retrieved", "captionKey", "rowId", "sourceId"}
+                  "licenseUrl", "sourceUrl", "retrieved", "captionKey", "rowId", "sourceId", "changes"}
     assert doc["images"], "no image shipped"
     for i in doc["images"]:
         assert set(i) == image_keys and i["license"] in cosmos.IMAGE_LICENSES
         assert i["bytes"] <= cosmos.IMAGE_CAP and i["file"].endswith(".webp")
         assert i["rowId"] in {r["id"] for r in doc["rows"]}
+        assert i["changes"] == ["image_resized"], "the view says the picture was scaled down from this field"
 
 
 def test_the_values_are_the_ones_quoted_from_table_2(tmp_path):
@@ -362,3 +363,12 @@ def test_the_cosmology_folder_has_its_own_reserve_and_fails_over_it(tmp_path):
     (tmp_path / "cosmos" / "big.bin").write_bytes(b"x" * budget.COSMOS_RESERVE)
     with pytest.raises(budget.BudgetError, match="cosmos/ is .* over its 150,000 B reserve"):
         budget.check(tmp_path, events_cap=budget.EVENTS_CAP)
+
+
+def test_a_table_that_breaks_its_schema_stops_the_build(tmp_path):
+    # The paper's link is `http`: no hand-written rule above looks at it, the CosmosEpochs schema (#252) does.
+    lock = cosmos.read_lock()
+    values = json.loads((cosmos.SOURCE_DIR / "values.json").read_text(encoding="utf-8"))
+    values["paper"]["doi"] = "http://doi.org/10.1051/0004-6361/201833910"
+    with pytest.raises(cosmos.CosmosError, match=r"breaks its CosmosEpochs schema: /paper/doi"):
+        cosmos.epochs_document(lock, values)

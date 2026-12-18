@@ -21,9 +21,15 @@ import { COLOUR_PROPERTY, NEUTRAL_FILL, POLITY_PALETTE } from './palette';
 
 export const BASEMAP = {
   land: '/data/basemap/land.geojson',
+  /** A coarser land outline for the first frame of a world view (#240): the major land masses, simplified. */
+  landPreview: '/data/basemap/land.lo.geojson',
   lakes: '/data/basemap/lakes.geojson',
   rivers: '/data/basemap/rivers.geojson',
 } as const;
+
+/** What the style's basemap sources start with: the full files, or a preview that `basemap.ts` completes. */
+export type BasemapStart = 'full' | 'preview';
+const EMPTY = { type: 'FeatureCollection', features: [] } as const;
 
 /** The pattern image for "no polity recorded in the sources" (made in `stipple.ts`). */
 export const STIPPLE = 'stipple';
@@ -261,7 +267,8 @@ export function polityLayers(
 }
 
 /** The basemap (Natural Earth land, lakes, rivers) with no polity archive. `polityLayers` slot in around the lakes. */
-export function baseStyle(fontFaces: FontFacesSpecification): StyleSpecification {
+export function baseStyle(fontFaces: FontFacesSpecification, start: BasemapStart = 'full'): StyleSpecification {
+  const preview = start === 'preview';
   return {
     version: 8,
     projection: { type: 'globe' },
@@ -269,9 +276,10 @@ export function baseStyle(fontFaces: FontFacesSpecification): StyleSpecification
     transition: { duration: 0, delay: 0 },
     'font-faces': fontFaces,
     sources: {
-      land: { type: 'geojson', data: BASEMAP.land },
-      lakes: { type: 'geojson', data: BASEMAP.lakes },
-      rivers: { type: 'geojson', data: BASEMAP.rivers },
+      land: { type: 'geojson', data: preview ? BASEMAP.landPreview : BASEMAP.land },
+      // Lakes and rivers are small at a world view: they come with the full land, after the first map.
+      lakes: { type: 'geojson', data: preview ? EMPTY : BASEMAP.lakes },
+      rivers: { type: 'geojson', data: preview ? EMPTY : BASEMAP.rivers },
     },
     layers: [
       { id: 'sea', type: 'background', paint: { 'background-color': SEA } },

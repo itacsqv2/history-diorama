@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18n';
 import { LAYER_IDS, type LayerId, type Layers } from '../state/layers';
 
@@ -16,6 +16,7 @@ export function LayersMenu({ layers, onToggle }: { layers: Layers; onToggle(id: 
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const hintId = useId();
+  const lifeHintId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -59,16 +60,19 @@ export function LayersMenu({ layers, onToggle }: { layers: Layers; onToggle(id: 
       <fieldset id={listId} className="layers-menu" hidden={!open} data-testid="layers-menu">
         <legend>{t('layers.label')}</legend>
         {LAYER_IDS.map((id) => (
-          <label key={id}>
-            <input
-              type="checkbox"
-              checked={layers[id]}
-              data-testid={`layer-${id}`}
-              aria-describedby={id === 'verified' ? hintId : undefined}
-              onChange={(e) => onToggle(id, e.target.checked)}
-            />
-            {t(`layers.${id}`)}
-          </label>
+          <Fragment key={id}>
+            <label>
+              <input
+                type="checkbox"
+                checked={layers[id]}
+                data-testid={`layer-${id}`}
+                aria-describedby={id === 'verified' ? hintId : id === 'life' ? lifeHintId : undefined}
+                onChange={(e) => onToggle(id, e.target.checked)}
+              />
+              {t(`layers.${id}`)}
+            </label>
+            {id === 'life' && <p id={lifeHintId} className="layers-hint" data-testid="layer-life-hint">{t('layers.lifeHint')}</p>}
+          </Fragment>
         ))}
         <p id={hintId} className="layers-hint" data-testid="layer-verified-hint">{t('layers.verifiedHint')}</p>
       </fieldset>

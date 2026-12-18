@@ -5,8 +5,10 @@ import type { LookupOut } from '../../data/protocol';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey, Translate } from '../../i18n/catalogue';
 import { ExternalLink, SafeLink, useSources, wikidataItemUrl } from '../links';
+import { pickLabel } from '@diorama/schema/labels';
 import { fill } from '../polity/PolityPanel';
 import { usePolityStore } from '../polity/store';
+import { Photo } from '../Photo';
 import { SourceText } from '../SourceText';
 import { calendarKey as calendarKeyOf, eventWhen, formatPoint } from './format';
 import { limited, useNames, type Named } from './names';
@@ -71,7 +73,7 @@ function Sources({ cites }: { cites: readonly SourceRef[] }) {
   const records = useSources(true);
   const datasets = records ? creditEntries(records).datasets : null;
   return (
-    <ul className="event-sources event-lift" data-testid="event-sources">
+    <ul className="event-sources" data-testid="event-sources">
       {cites.map((cite, i) => (
         <SourceLine key={i} cite={cite} entry={datasets?.find((d) => d.id === cite.sourceId) ?? null} />
       ))}
@@ -247,6 +249,11 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
   }, [record, calendarKey]);
   return (
     <>
+      {/* The sources come first, in the DOM as on screen: the phone sheet is short, and CSS `order` would split the reading and focus order from what is seen (1.3.2, 2.4.3; #209). */}
+      <h4 className="event-sources-heading">{t('event.sources')}</h4>
+      <Sources cites={record.sources} />
+      {/* The photo comes after the sources: on a phone it must not push them below the fold (#209, #167). */}
+      <Photo photo={record.photo} id={record.id} name={pickLabel(record.title, lang)?.text ?? null} />
       <dl className="event-facts">
         <dt>{t('event.domain')}</dt>
         <dd data-testid="event-domain"><Slug value={record.domain} known={DOMAINS} prefix="domain" /></dd>
@@ -288,8 +295,6 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
         </dd>
       </dl>
       <Related key={record.id} related={related} onGone={focusTitle} />
-      <h4 className="event-sources-heading event-lift">{t('event.sources')}</h4>
-      <Sources cites={record.sources} />
     </>
   );
 }

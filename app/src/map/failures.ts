@@ -137,6 +137,19 @@ export type BorderLoad =
 
 export const LOADED: BorderLoad = { kind: 'ok' };
 
+/**
+ * True when the borders have nothing more to wait for at the first map: the era index failed, or the date has no
+ * archive, or the archive of the date is shown, or it failed (`load` says so). The preview and the held event
+ * neighbours wait for this (`watchFirstMap`, #240). It follows the current date, never the one at mount.
+ */
+export function bordersSettled(i: { loaded: unknown; target: { start: number } | null; shownStart: number | null; load: BorderLoad }): boolean {
+  if (i.loaded === 'failed') return true;
+  if (i.loaded === null) return false;
+  if (!i.target) return true;
+  if (i.shownStart === i.target.start) return true;
+  return i.load.kind === 'none' || i.load.kind === 'stale';
+}
+
 /** The boxes to hatch for a load state. */
 export function hatchBoxes(load: BorderLoad): Box[] {
   if (load.kind === 'none') return [WORLD];

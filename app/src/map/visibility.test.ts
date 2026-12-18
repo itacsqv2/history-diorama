@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LAYERS, MAP_LAYER_IDS, type Layers, type MapLayerId } from '../state/layers';
 import { eventLayers } from './events';
 import { failedLayer } from './failures';
+import { fossilIds, fossilLayers } from './fossils';
 import { ringLayer } from './items';
 import { LABEL_FONT_FACES } from './fonts';
 import { placeLayers } from './places';
@@ -25,6 +26,7 @@ function styleIds(): string[] {
   }
   ids.push(polityLayers(ARCHIVE, 1500, 'en', polityIds(1500, 1)).below[0].id);
   ids.push(failedLayer().id, ...referenceLayers('en').map((l) => l.id), ...placeLayers(1500, 'en').map((l) => l.id));
+  ids.push(...fossilLayers(fossilIds('gts:age:tortonian@5')).map((l) => l.id), ...fossilLayers(fossilIds('gts:age:tortonian@10')).map((l) => l.id));
   ids.push(...eventLayers().map((l) => l.id), ringLayer().id);
   return ids;
 }
@@ -35,6 +37,7 @@ const EXPECTED: Record<MapLayerId, (id: string) => boolean> = {
   events: (id) => ['event-halo', 'event-dot', 'event-label'].includes(id),
   places: (id) => ['place-square', 'place-label'].includes(id),
   reference: (id) => id.startsWith('ref-'),
+  life: (id) => id.startsWith('fossil-'),
 };
 
 function fakeMap(ids: string[]) {
@@ -57,6 +60,9 @@ function fakeMap(ids: string[]) {
   return { map, sets, hidden, layout };
 }
 
+/** Every toggle on: the fossils (#203) are off by default, so the tests that look for a layer on screen turn them on. */
+const ALL_ON: Layers = { ...DEFAULT_LAYERS, life: true };
+
 describe('layer toggles on the map (#62)', () => {
   const ids = styleIds();
 
@@ -73,7 +79,7 @@ describe('layer toggles on the map (#62)', () => {
 
   it('hides fills, outlines, aggregates, names, the stipple and the hatch of every archive together', () => {
     const f = fakeMap(ids);
-    applyVisibility(f.map, { ...DEFAULT_LAYERS, borders: false });
+    applyVisibility(f.map, { ...ALL_ON, borders: false });
     expect(f.hidden()).toEqual(ids.filter(EXPECTED.borders));
     expect(f.hidden()).toEqual(expect.arrayContaining(['land-unrecorded', 'polity-fill@1500', 'polity-line@1000', 'polity-agg@1500', 'polity-label@1000', 'polity-fill@1500~1', 'not-loaded']));
   });
@@ -81,29 +87,36 @@ describe('layer toggles on the map (#62)', () => {
   for (const g of MAP_LAYER_IDS) {
     it(`turning ${g} off hides its layers only, and turning it on shows them again`, () => {
       const f = fakeMap(ids);
-      const layers: Layers = { ...DEFAULT_LAYERS, [g]: false };
+      const layers: Layers = { ...ALL_ON, [g]: false };
       applyVisibility(f.map, layers);
       expect(f.hidden()).toEqual(ids.filter(EXPECTED[g]));
-      applyVisibility(f.map, DEFAULT_LAYERS);
+      applyVisibility(f.map, ALL_ON);
       expect(f.hidden()).toEqual([]);
       expect(ids.filter(EXPECTED[g]).every((id) => f.layout.get(id) === 'visible')).toBe(true);
     });
   }
 
-  it('touches nothing when the layers are already right, so the styledata pass costs no style change', () => {
+  it('hides the fossil layers by default, since the layer is off until the reader turns it on (#203)', () => {
     const f = fakeMap(ids);
     applyVisibility(f.map, DEFAULT_LAYERS);
+    expect(f.hidden()).toEqual(ids.filter(EXPECTED.life));
+    expect(f.hidden().length).toBeGreaterThan(0);
+  });
+
+  it('touches nothing when the layers are already right, so the styledata pass costs no style change', () => {
+    const f = fakeMap(ids);
+    applyVisibility(f.map, ALL_ON);
     expect(f.sets).toEqual([]);
-    applyVisibility(f.map, { ...DEFAULT_LAYERS, events: false });
+    applyVisibility(f.map, { ...ALL_ON, events: false });
     const after = f.sets.length;
-    applyVisibility(f.map, { ...DEFAULT_LAYERS, events: false });
+    applyVisibility(f.map, { ...ALL_ON, events: false });
     expect(f.sets).toHaveLength(after);
   });
 
   it('hides a layer added later, as an era crossing or the place squares at zoom 11 add theirs', () => {
     const later = ids.filter((id) => !id.startsWith('place-') && !id.endsWith('@1000'));
     const f = fakeMap(later);
-    const layers: Layers = { ...DEFAULT_LAYERS, borders: false, places: false };
+    const layers: Layers = { ...ALL_ON, borders: false, places: false };
     applyVisibility(f.map, layers);
     later.push('polity-fill@1000', 'polity-label@1000', 'place-square', 'place-label');
     applyVisibility(f.map, layers);
@@ -114,16 +127,16 @@ describe('layer toggles on the map (#62)', () => {
     const [square] = placeLayers(1500, 'en');
     const ref = referenceLayers('en')[0];
     try {
-      setShownLayers({ ...DEFAULT_LAYERS, reference: false });
+      setShownLayers({ ...ALL_ON, reference: false });
       expect(withVisibility(ref, 'reference').layout).toMatchObject({ visibility: 'none' });
       // The rest of the layer, its layout included, is kept.
       expect({ ...withVisibility(ref, 'reference'), layout: undefined }).toEqual({ ...ref, layout: undefined });
       for (const [k, v] of Object.entries(ref.layout ?? {})) expect((withVisibility(ref, 'reference').layout as Record<string, unknown>)[k]).toEqual(v);
       expect(withVisibility(square, 'places')).toBe(square);
-      setShownLayers(DEFAULT_LAYERS);
+      setShownLayers(ALL_ON);
       expect(withVisibility(ref, 'reference')).toBe(ref);
     } finally {
-      setShownLayers(DEFAULT_LAYERS);
+      setShownLayers(ALL_ON);
     }
   });
 });

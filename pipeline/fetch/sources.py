@@ -40,6 +40,10 @@ NOAA_ID = "src:noaa-ncei-earthquakes"
 MULLER_ID = "src:gplates-muller2019"
 MERDITH_ID = "src:gplates-merdith2021"
 PALEO_IDS = (MULLER_ID, MERDITH_ID)
+# Photos (#130): the Commons thumbnails and their licences. Optional, so a lock written before the source existed
+# (the `data-2026-12-11` snapshot) is still a valid lock and builds with no photos.
+COMMONS_ID = "src:commons"
+OPTIONAL_SOURCES = (COMMONS_ID,)
 # The fossil occurrence counts (issue #202): the Paleobiology Database collection list (CC0) and Macrostrat's
 # stage boundaries, which say which stage a collection belongs to. Macrostrat sits under `geologic/macrostrat/`
 # in the snapshot, the layout of `fixtures/raw/geologic/` (`pipeline/geologic.py` reads it there).
@@ -76,6 +80,16 @@ SOURCES = {
         "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
         "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
         "version": NATURAL_EARTH_VERSION,
+    },
+    COMMONS_ID: {
+        "title": "Wikimedia Commons photos of places and events (thumbnails, authors and licences)",
+        "url": "https://commons.wikimedia.org/",
+        "license": "LicenseRef-WikimediaCommons-PerFile",
+        "licenseUrl": "https://commons.wikimedia.org/wiki/Commons:Reuse_of_content_outside_Wikimedia",
+        "attribution": ("Photographs from Wikimedia Commons (https://commons.wikimedia.org/), each under its own free "
+                        "licence (CC0, public domain, CC BY or CC BY-SA). Each photo's author, licence and file page "
+                        "are shown next to it. Thumbnails are scaled copies; the pictures are otherwise unchanged."),
+        "modified": "Each photo is scaled to at most 320 px on the long side and saved as WebP.",
     },
     "src:wikidata": {
         "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
@@ -155,6 +169,7 @@ LICENSE_NAMES = {
     "CC-BY-4.0": "CC BY 4.0",
     "LicenseRef-PublicDomain": "Public domain",
     "CC0-1.0": "CC0 1.0",
+    "LicenseRef-WikimediaCommons-PerFile": "Per file: see each photo",
 }
 # Named in the notice only when a snapshot holds first-revision timestamps (`wikidata/first-revisions.json`
 # not empty). The 2026-12-09 snapshot holds none, so its notice has no such line.
@@ -205,12 +220,14 @@ def source_record(entry: dict) -> dict:
 def check_sources(entries: list[dict], where: str, ids=None) -> None:
     """Validates each entry as a `Source` record and checks its `files[]`.
 
-    The entries must be exactly `ids` (default: every source in `SOURCES`)."""
+    The entries must be exactly `ids` (default: every source in `SOURCES` but the optional ones), plus any of
+    `OPTIONAL_SOURCES`."""
     doc = {"schemaVersion": 1, "kind": "Source", "records": [source_record(e) for e in entries]}
     errors = validate_document(doc)
     if errors:
         raise LockError(f"{where}: invalid Source records: " + "; ".join(f"{e['path']} {e['message']}" for e in errors))
-    found, expected = sorted(e["id"] for e in entries), sorted(SOURCES if ids is None else ids)
+    expected = sorted(s for s in SOURCES if s not in OPTIONAL_SOURCES) if ids is None else sorted(ids)
+    found = sorted(e["id"] for e in entries if e["id"] not in OPTIONAL_SOURCES or e["id"] in expected)
     if found != expected:
         raise LockError(f"{where}: sources are {found}, expected {expected}")
     for e in entries:
@@ -299,6 +316,8 @@ def with_citations(entries: list[dict]) -> list[dict]:
 
 def notice_text(entries: list[dict], title: str, intro: str = SNAPSHOT_INTRO) -> str:
     """`LICENSES/ATTRIBUTION.md` inside the archive and the fixtures. Prints each entry's own `citation`."""
+    if intro == SNAPSHOT_INTRO and any(e["id"] == COMMONS_ID for e in entries):
+        intro = intro.replace("eight sources", "nine sources")  # the photo pool is the ninth (#130, #210)
     lines = [f"# {title}", "", intro, ""]
     for e in sorted(entries, key=lambda e: e["id"]):
         lines += [

@@ -1,4 +1,4 @@
-# Test fixtures cut from diorama-raw-2026-12-18
+# Test fixtures cut from diorama-raw-2026-12-19
 
 These test fixtures are subsets of the snapshot's files, changed as each Modified line says. Each keeps its source's licence.
 
@@ -12,6 +12,16 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 - Modified: Test fixture: rows with FromYear <= 1600 and ToYear >= 1400, all columns; geometry simplified to 0.01 degrees (topology preserved) and rounded to 4 decimals; zipped, one feature per line.
 - Files: cliopatria/cliopatria.geojson.zip
 - Citation: Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9
+
+## Wikimedia Commons photos of places and events (thumbnails, authors and licences)
+
+- Licence: Per file: see each photo (LicenseRef-WikimediaCommons-PerFile), https://commons.wikimedia.org/wiki/Commons:Reuse_of_content_outside_Wikimedia
+- Version: three fixture photos, fetched with `pipeline.fetch.commons`
+- Retrieved: 2026-12-18
+- Source: https://commons.wikimedia.org/
+- Attribution: Photographs from Wikimedia Commons (https://commons.wikimedia.org/), each under its own free licence (CC0, public domain, CC BY or CC BY-SA). Each photo's author, licence and file page are shown next to it. Thumbnails are scaled copies; the pictures are otherwise unchanged.
+- Modified: Test fixture: three photos of the fixtures' places and events, each a 320 px WebP thumbnail made by the refresh from the Commons file named in `commons/photos.json`, with that file's licence and author.
+- Files: commons/photos.json, commons/thumbs/Q1489.webp, commons/thumbs/Q1522.webp, commons/thumbs/Q1757.webp
 
 ## GPlates plate model of Merdith et al. (2021), global coastlines and rotations
 

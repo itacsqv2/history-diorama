@@ -14,6 +14,7 @@ const SOURCES_URL = '**/data/sources.json';
 const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9';
 /** In `sources.json` order, by source ID. */
 const DATASETS = ['Cliopatria, Seshat Global History Databank',
+  'Wikimedia Commons photos of places and events (thumbnails, authors and licences)',
   'GPlates plate model of Merdith et al. (2021), global coastlines and rotations',
   'GPlates plate model of Müller et al. (2019), global coastlines and rotations',
   'ICS International Chronostratigraphic Chart',
@@ -100,7 +101,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(changes.getByRole('listitem')).toHaveText(CLIOPATRIA_CHANGES.map((code) => c[`credits.change.${code}`]));
     await expect(changes).not.toHaveAttribute('lang');
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-changes').getByRole('listitem'))
-      .toHaveText([c['credits.change.fixture_cut']]);
+      .toHaveText([c['credits.change.fixture_cut'], c['credits.change.generalised']]);
     await expect(dialog.getByTestId('credit-modified')).toHaveCount(0);
     // Cliopatria (#29) and NOAA NCEI (#52) have a citation; the others have none.
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-citation')).toHaveCount(0);
@@ -131,6 +132,9 @@ for (const lang of ['en', 'it'] as const) {
       'href', 'https://creativecommons.org/licenses/by/4.0/');
     await expect(dialog.getByTestId('credit-src:img-hudf-2004').getByTestId('credit-changes').getByRole('listitem')).toHaveText([
       c['credits.change.image_resized']]);
+    // The photo thumbnails are scaled copies, and CC BY asks for a change to be said (#211).
+    await expect(dialog.getByTestId('credit-src:commons').getByTestId('credit-changes').getByRole('listitem')).toHaveText([
+      c['credits.change.fixture_cut'], c['credits.change.photo_resized']]);
     await expect(dialog.getByTestId('credit-src:planck-2018-vi').getByTestId('credit-changes').getByRole('listitem')).toHaveText([
       c['credits.change.cosmic_time_derived']]);
     await expect(uses('src:wikidata')).toHaveCount(7);

@@ -40,8 +40,10 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/"))] == [
-        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
-        "cosmos/img/hudf-2004.webp", "geologic-scale.json", "places.pmtiles", *polities,
+        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/land.lo.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
+        "cosmos/img/hudf-2004.webp", "geologic-scale.json",
+        "media/Q1489.webp", "media/Q1522.webp", "media/Q1757.webp",  # #130: the fixtures' three photos
+        "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
     assert [w for w in written if w.startswith("paleo/")] == [
@@ -57,12 +59,17 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert validate_document(sources) == []
     # The geologic sources come from their own lock (#199), the plate models from the fixtures lock (#200).
     assert [r["id"] for r in sources["records"]] == [
-        "src:cliopatria", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
+        "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
         "src:macrostrat-intervals", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
         "src:wikidata"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
+    # #240: the first frame's land is a coarse copy of the major land masses of the full land.
+    preview = json.loads((out / "basemap" / "land.lo.geojson").read_text(encoding="utf-8"))
+    assert 0 < len(preview["features"]) < len(land["features"])
+    assert all(f["properties"].get("min_zoom", 0) <= build.PREVIEW_MAX_MIN_ZOOM for f in preview["features"])
+    assert (out / "basemap" / "land.lo.geojson").stat().st_size < (out / "basemap" / "land.geojson").stat().st_size / 2
     for p in out.rglob("*.json*"):
         raw = p.read_bytes()
         assert b"\r" not in raw and raw.endswith(b"\n") and b"NaN" not in raw
@@ -76,7 +83,7 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
     noaa_cited = noaa_citation(noaa_date)
     by_id = {e["id"]: e.get("citation") for e in flock["sources"]}
     assert by_id == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:naturalearth": None,
-                     "src:wikidata": None, "src:noaa-ncei-earthquakes": noaa_cited,
+                     "src:wikidata": None, "src:commons": None, "src:noaa-ncei-earthquakes": noaa_cited,
                      "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
                      "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"],
                      "src:macrostrat-intervals": None, "src:pbdb": None}
@@ -120,7 +127,7 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     # exactly the polity steps (label point rounding included), and no fixture wording or code ships.
     doc = build.sources_document(read_lock(LOCK)["sources"])  # without the cosmology records (#196)
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
-    assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": None, "src:wikidata": None,
+    assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": ["generalised"], "src:wikidata": None,
                        "src:noaa-ncei-earthquakes": ["titles_recased"],
                        "src:gplates-muller2019": ["plate_reconstructed", "paleo_simplified"],
                        "src:gplates-merdith2021": ["plate_reconstructed", "paleo_simplified"],
@@ -223,3 +230,48 @@ def test_main_exits_1_with_the_cause(tmp_path, capsys):
     code = build.main(["--fixtures", "--lock", str(raw / "fixtures.lock.json"), "--out", str(tmp_path / "data")])
     assert code == 1
     assert "data:fixtures FAILED" in capsys.readouterr().err
+
+
+def test_land_preview_keeps_the_big_features_simplified_and_rounded():
+    ring = [[0.0, 0.0], [0.04, 0.001], [0.5, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0], [0.0, 0.0]]
+    big = {"type": "Feature", "properties": {"min_zoom": 1}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
+    islet = {"type": "Feature", "properties": {"min_zoom": 4}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
+    plain = {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
+    out, dropped = build.land_preview([big, islet, plain])
+    assert dropped == 0
+    assert len(out) == 2  # the min_zoom 4 islet is left out; a feature with no min_zoom counts as 0
+    points = out[0]["geometry"]["coordinates"][0]
+    assert len(points) < len(ring)  # the 0.04 and 0.5 vertices lie within 0.2 degree of the edge
+    assert all(round(c, build.PREVIEW_DIGITS) == c for p in points for c in p)
+
+
+def _fixture_land():
+    return build.basemap_layer(build.find_file(build.FIXTURES, build.natural_earth_file("ne_50m_land")))
+
+
+def test_land_preview_features_are_valid_and_non_empty_and_the_dropped_ones_are_counted():
+    from shapely.geometry import shape
+    out, dropped = build.land_preview(_fixture_land())
+    assert out and dropped >= 0
+    assert all(shape(f["geometry"]).is_valid and not shape(f["geometry"]).is_empty for f in out)
+    # A ring that rounding folds into nothing is dropped and counted, not written as an empty or invalid feature.
+    sliver = {"type": "Feature", "properties": {"min_zoom": 0},
+              "geometry": {"type": "Polygon", "coordinates": [[[0.0, 0.0], [0.04, 0.0], [0.04, 0.03], [0.0, 0.0]]]}}
+    kept, dropped = build.land_preview([sliver])
+    assert (kept, dropped) == ([], 1)
+
+
+def test_land_preview_gives_the_same_bytes_every_time():
+    land = _fixture_land()
+    first, again = build.land_preview(land), build.land_preview(list(reversed(land)))
+    assert canonical.dumps({"features": first[0]}) == canonical.dumps({"features": again[0]})
+    assert first[1] == again[1]
+
+
+def test_main_prints_a_paleo_schema_failure_as_a_failed_line(tmp_path, capsys, monkeypatch):
+    # A paleogeography file that breaks its schema (#252) ends the build like the other stages: a `FAILED:` line and exit 1, no traceback.
+    def broken(*_):
+        raise build.paleo.PaleoError("paleo/index.json breaks its PaleoIndex schema: /handoverMa -1 is less than the minimum of 0")
+    monkeypatch.setattr(build.paleo, "publish", broken)
+    assert build.main(["--fixtures", "--out", str(tmp_path / "data")]) == 1
+    assert "data:fixtures FAILED: paleo/index.json breaks its PaleoIndex schema" in capsys.readouterr().err

@@ -284,6 +284,29 @@ test('Enter on unchanged text keeps the exact date (review M1)', async ({ page }
   await expect(slider(page)).toHaveAttribute('aria-valuenow', '1500.3');
 });
 
+test('typing a date in another era opens that era\'s default window; in the same era the width stays (#249)', async ({ page }) => {
+  // From 270 Ma, with the deep-time window, typing 1500 reads "1500", not "2nd millennium".
+  await page.goto('/#lang=en&t=-269998000&s=100000000');
+  await page.getByTestId('timeline-date').click();
+  const input = page.getByTestId('timeline-date-input');
+  await input.fill('1500');
+  await input.press('Enter');
+  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  await expect(slider(page)).toHaveAttribute('aria-valuetext', '1500');
+  await expect.poll(() => Number(hashView(page).get('s'))).toBeLessThan(1000);
+  // Inside History the width the reader chose stays.
+  await page.getByTestId('timeline-date').click();
+  await page.getByTestId('timeline-date-input').fill('1400');
+  await page.getByTestId('timeline-date-input').press('Enter');
+  await expect(page.getByTestId('timeline-date')).toHaveText('1400');
+  const kept = Number(hashView(page).get('s'));
+  await page.getByTestId('timeline-date').click();
+  await page.getByTestId('timeline-date-input').fill('1450');
+  await page.getByTestId('timeline-date-input').press('Enter');
+  await expect(page.getByTestId('timeline-date')).toHaveText('1450');
+  await expect.poll(() => Number(hashView(page).get('s'))).toBe(kept);
+});
+
 test('the overview jumps to an era by click and by keyboard', async ({ page }) => {
   await page.goto('/#lang=en');
   const cenozoic = page.getByRole('button', { name: en['era.cenozoic'] });

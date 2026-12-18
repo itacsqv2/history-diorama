@@ -80,7 +80,12 @@ EVENT_FILES = ["wikidata/events/items-0001.jsonl", "wikidata/events/entities-000
 def offline_sources(monkeypatch):
     """Downloads write a small real file; the polity labels and the event stages write their files. The
     redirect source (#69, `test_redirect_source.py`) is replaced and records the lock it was given."""
-    calls = {"events": 0, "clients": [], "found": [], "previous": []}
+    calls = {"events": 0, "clients": [], "found": [], "previous": [], "commons": 0}
+
+    def fake_commons(raw, client, retrieved, log=print, **kw):
+        # The photo step (#130, `test_commons.py`) reads real stored items; the stages here write `{}` lines.
+        calls["commons"] += 1
+        return None
 
     def fake_redirects(raw, previous_lock, cache, client, log, **kw):
         calls["previous"].append(previous_lock)
@@ -122,6 +127,7 @@ def offline_sources(monkeypatch):
     monkeypatch.setattr(refresh, "download", fake_download)
     monkeypatch.setattr(refresh, "fetch_polity_labels", fake_polity)
     monkeypatch.setattr(events, "fetch_events", fake_events)
+    monkeypatch.setattr(refresh, "fetch_commons", fake_commons)
     monkeypatch.setattr(noaa, "fetch", fake_noaa)
     monkeypatch.setattr(redirect_source, "fetch", fake_redirects)
     return calls
@@ -129,6 +135,8 @@ def offline_sources(monkeypatch):
 
 def test_events_locked_under_src_wikidata(tmp_path, old_lock, offline_sources, capsys):
     assert run(tmp_path, old_lock) == 0
+    assert offline_sources["commons"] == 1  # the photo step runs once; no photo passed, so the lock has no src:commons
+    assert "src:commons" not in {e["id"] for e in read_lock(old_lock)["sources"]}
     assert offline_sources["previous"] == [old_lock]  # the lock this refresh replaces, read before it is written
     lock = read_lock(old_lock)
     by_id = {e["id"]: [f["path"] for f in e["files"]] for e in lock["sources"]}

@@ -1,0 +1,314 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/CosmosEpochs.schema.json",
+  "title": "CosmosEpochs",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "yearOfPresent",
+    "table",
+    "paper",
+    "ageOfUniverseYears",
+    "rows",
+    "images"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cosmos-epochs/1"
+    },
+    "yearOfPresent": {
+      "const": 2000
+    },
+    "table": {
+      "type": "string",
+      "minLength": 1
+    },
+    "paper": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "arxiv",
+        "authors",
+        "doi",
+        "journal",
+        "title"
+      ],
+      "properties": {
+        "arxiv": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authors": {
+          "type": "string",
+          "minLength": 1
+        },
+        "doi": {
+          "type": "string",
+          "minLength": 1
+        },
+        "journal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ageOfUniverseYears": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ageAfterBigBangYears",
+          "derivation",
+          "derived",
+          "id",
+          "labelKey",
+          "license",
+          "redshift",
+          "redshiftError",
+          "sourceId",
+          "uncertaintyYears",
+          "year"
+        ],
+        "properties": {
+          "ageAfterBigBangYears": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "derivation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "formula",
+                  "inputs",
+                  "uncertainty",
+                  "valuesFile"
+                ],
+                "properties": {
+                  "formula": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "inputs": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "H0",
+                      "Neff",
+                      "Omega_m",
+                      "Omega_r",
+                      "Tcmb_K"
+                    ],
+                    "properties": {
+                      "H0": {
+                        "type": "number"
+                      },
+                      "Neff": {
+                        "type": "number"
+                      },
+                      "Omega_m": {
+                        "type": "number"
+                      },
+                      "Omega_r": {
+                        "type": "number"
+                      },
+                      "Tcmb_K": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "uncertainty": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "valuesFile": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "derived": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^cosmos:[a-z0-9-]+$"
+          },
+          "labelKey": {
+            "type": "string",
+            "pattern": "^cosmos\\.row\\.[a-z0-9-]+$"
+          },
+          "license": {
+            "enum": [
+              "CC-BY-4.0",
+              "CC0-1.0",
+              "LicenseRef-PublicDomain",
+              "LicenseRef-PublishedFacts"
+            ]
+          },
+          "redshift": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "redshiftError": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sourceId": {
+            "type": "string",
+            "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+          },
+          "uncertaintyYears": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "year": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attribution",
+          "bytes",
+          "captionKey",
+          "changes",
+          "credit",
+          "file",
+          "height",
+          "id",
+          "license",
+          "licenseUrl",
+          "retrieved",
+          "rowId",
+          "sha256",
+          "sourceId",
+          "sourceUrl",
+          "title",
+          "width"
+        ],
+        "properties": {
+          "attribution": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "captionKey": {
+            "type": "string",
+            "pattern": "^cosmos\\.image\\.[a-z0-9-]+$"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "bce_to_astronomical",
+                "make_valid",
+                "duplicate_aggregates_dropped",
+                "aggregates_dissolved",
+                "label_points",
+                "rounded",
+                "clipped_to_eras",
+                "tiled",
+                "simplified",
+                "titles_recased",
+                "plate_reconstructed",
+                "paleo_simplified",
+                "occurrences_binned",
+                "fixture_cut",
+                "cosmic_time_derived",
+                "image_resized",
+                "photo_resized",
+                "generalised"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "credit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file": {
+            "type": "string",
+            "pattern": "^img/[A-Za-z0-9._-]+\\.(webp|jpg)$"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^cosmos:img-[a-z0-9-]+$"
+          },
+          "license": {
+            "enum": [
+              "CC-BY-4.0",
+              "CC0-1.0",
+              "LicenseRef-PublicDomain"
+            ]
+          },
+          "licenseUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "retrieved": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+          },
+          "rowId": {
+            "type": "string",
+            "pattern": "^cosmos:[a-z0-9-]+$"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "sourceId": {
+            "type": "string",
+            "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+          },
+          "sourceUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  }
+}
