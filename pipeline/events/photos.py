@@ -18,6 +18,10 @@ import re
 
 from pipeline.schema import normalize_text
 
+# What DIORAMA does to every photo it ships (CC BY asks for the change to be indicated): `pipeline.fetch.commons` scales it
+# to a 320 px WebP thumbnail. The credits say so with this code, in both languages (issue #211).
+CHANGES = ("photo_resized",)
+
 REASONS = ("missing", "nonFree", "noLicence", "licenceNotAllowed", "noAuthor", "notRaster")
 RASTER = ("image/jpeg", "image/png", "image/tiff", "image/gif", "image/webp")
 

@@ -51,13 +51,14 @@ from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
 from pipeline.fetch.sources import (
-    CLIOPATRIA_FILE, FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file,
+    CLIOPATRIA_FILE, COMMONS_ID, FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file,
     natural_earth_file, read_fixtures_lock, read_geojson, read_lock, source_record, verify_files, with_citations,
 )
 from pipeline.events import read as event_read
 from pipeline.events import stage as event_stage
 from pipeline.events.classify import RuleError
 from pipeline.events import noaa as noaa_events
+from pipeline.events import photos as photo_rules
 from pipeline.events.noaa import NoaaError
 from pipeline.events.read import ReadError
 from pipeline.events.stage import StageError
@@ -111,7 +112,7 @@ def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str,
     finished `Source` records of the cosmology snapshot (#196), which has its own lock."""
     added = {era.SOURCE_ID: list(polity_changes), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
              **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE},
-             pbdb.PBDB_ID: list(pbdb.CHANGES)}
+             pbdb.PBDB_ID: list(pbdb.CHANGES), COMMONS_ID: list(photo_rules.CHANGES)}
     records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
     doc = {"schemaVersion": 1, "kind": "Source", "records": sorted([*records, *extra], key=lambda r: r["id"])}
     errors = validate_document(doc)

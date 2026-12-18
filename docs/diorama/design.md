@@ -1177,3 +1177,7 @@ The card has a fixed live text (so a scrub inside the range announces nothing) a
 ### Revision 3.71
 
 - Typed dates and the window width (#249, owner decision). From 270 Ma, typing "1500" moved to 1500 but kept the deep-time window, so the label read "2nd millennium". Now `DateField` on done calls `setT` and then `setSpan(typedSpan(...))`: when the typed date is in another era than the current date (`eraAt`, the era bands of the overview), the window takes that era's default width, the same as a click on the era bar; in the same era the width stays. The search result "Go to <date>" keeps setting only the date; that is a separate decision.
+
+### Revision 3.72
+
+- The credits say the photo thumbnails are scaled copies (#211, part 2). CC BY and CC BY-SA ask for a change to be indicated, so the Commons record in `sources.json` now carries the change code `photo_resized` (`pipeline/events/photos.py`, `CHANGES`, added in `build.sources_document`), and the credits view shows it in both languages: "Photos scaled down to 320 pixels at most on the long side and saved as WebP. Nothing else was changed." The code is in the `Source` schema, in the app's code list and in both catalogues; `entries.test.ts` and `test_every_polity_change_code_is_in_the_schema` keep the lists equal. The allow-list for photo licences, the Commons credits row and the README exception were already in place from #130 (part 2).

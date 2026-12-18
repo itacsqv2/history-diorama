@@ -96,6 +96,7 @@
   "credits.change.occurrences_binned": "Collections moved from today's position to where their plate stood in the middle of their stage, with the plate models of Müller et al. (2019) and Merdith et al. (2021), and counted in hexagonal cells of 3 degrees. Each collection goes to the stage that holds most of its age range, so a count is the number of occurrences dated to that stage by this rule.",
   "credits.change.fixture_cut": "Test data cut from the source, used only by automated tests.",
   "credits.change.cosmic_time_derived": "Times after the Big Bang computed by DIORAMA from the quoted Planck 2018 parameters (H0, Omega_m) with a flat universe of matter, radiation and a cosmological constant. The redshifts are the published values.",
+  "credits.change.photo_resized": "Photos scaled down to 320 pixels at most on the long side and saved as WebP. Nothing else was changed.",
   "credits.change.image_resized": "Image scaled down to 1024 pixels at most and saved as WebP. Nothing else was changed.",
   "credits.citation": "Cite as",
   "credits.uses": "Used for",
