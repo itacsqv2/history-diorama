@@ -165,6 +165,8 @@ test('moving the date across a slice boundary never leaves a frame empty or draw
     };
     requestAnimationFrame(tick);
   });
+  // Two frames of the first slice come before any key, so the frames before the swap do not depend on speed.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ids: string[] }).__ids.length)).toBeGreaterThanOrEqual(2);
   await page.getByTestId('timeline-axis').focus();
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press(i % 2 === 0 ? 'ArrowLeft' : 'ArrowRight');
