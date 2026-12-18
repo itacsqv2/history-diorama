@@ -46,6 +46,12 @@ for (const [lang, text] of [['en', en['map.prehistory.note']], ['it', it['map.pr
     await open(page, `t=-5000&s=2000&c=14,48&z=3&lang=${lang}`);
     expect(await renderer(page)).toBe('prehistory');
     await expect(page.getByTestId('era-note')).toHaveText(text);
+    // No Cliopatria credit and no grouping-of-polities entry where no polity is drawn; the stipple entry stays with its stipple.
+    const cat = lang === 'en' ? en : it;
+    await expect(page.getByTestId('attribution-data')).toHaveText(cat['attribution.noBorders']);
+    await expect(page.getByTestId('attribution-data')).not.toContainText('Cliopatria');
+    await expect(page.getByText(cat['legend.aggregate'])).toBeHidden();
+    await expect(page.locator('.map-legend', { hasText: cat['legend.unrecorded'] })).toHaveCount(1);
     expect(await polityLayers(page)).toEqual([]);
     expect(await layerVisible(page, 'land-edge')).toBe(true);
     await shot(page, info, `prehistory-${lang}`);

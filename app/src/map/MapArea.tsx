@@ -1,11 +1,13 @@
 import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { loadSources } from '../credits/entries';
+import type { MapCredit } from '../credits/mapCredit';
 import { useI18n } from '../i18n/I18n';
 import type { Layers } from '../state/layers';
 import type { Projection } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import type { MapViewProps } from './MapView';
 import type { ReferenceView } from './reference';
+import { legendFor, rendererAt, rendererHides, type RendererId } from './renderers';
 
 /** MapLibre and the map code are one lazy chunk, outside the initial JS (design 3.9). */
 const importMapView = () => import('./MapView');
@@ -98,24 +100,29 @@ export const LEGEND_OPEN_QUERY = '(min-width: 761px)';
  * The legend names only what the map can draw: with borders off (#62) the stipple and the aggregate
  * outline are gone, and with nothing left to name the legend is hidden, keeping its open state.
  */
-function Legend({ borders, reference }: { borders: boolean; reference: boolean }) {
+function Legend({ borders, reference, renderer }: { borders: boolean; reference: boolean; renderer: RendererId }) {
   const { t } = useI18n();
+  const names = legendFor(renderer);
+  const unrecorded = borders && names.unrecorded;
+  const aggregate = borders && names.aggregate;
+  // The paleogeography renderer hides the modern reference, so the legend does not name it either.
+  reference &&= !rendererHides(renderer).includes('reference');
   const [open] = useState(() => window.matchMedia(LEGEND_OPEN_QUERY).matches);
   return (
-    <details className="map-legend" open={open} hidden={!borders && !reference} data-testid="map-legend">
+    <details className="map-legend" open={open} hidden={!unrecorded && !aggregate && !reference} data-testid="map-legend">
       <summary data-testid="map-legend-toggle">{t('legend.label')}</summary>
       <div role="group" aria-label={t('legend.label')}>
-        {borders && (
-          <>
-            <p>
-              <span className="legend-swatch legend-stipple" aria-hidden="true" />
-              {t('legend.unrecorded')}
-            </p>
-            <p>
-              <span className="legend-swatch legend-agg" aria-hidden="true" />
-              {t('legend.aggregate')}
-            </p>
-          </>
+        {unrecorded && (
+          <p>
+            <span className="legend-swatch legend-stipple" aria-hidden="true" />
+            {t('legend.unrecorded')}
+          </p>
+        )}
+        {aggregate && (
+          <p>
+            <span className="legend-swatch legend-agg" aria-hidden="true" />
+            {t('legend.aggregate')}
+          </p>
         )}
         {reference && (
           <p data-testid="legend-reference">
@@ -165,13 +172,15 @@ function NoWebGL() {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection, reference, onReference, layers, onDrawn }: {
+export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, layers, onDrawn }: {
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
   /** Whether the legend names the modern reference (#61): its archive exists and the zoom is at least 10. */
   reference: boolean;
   onReference(view: ReferenceView): void;
+  /** Told what the map's credit line must name (#201). */
+  onCredit(credit: MapCredit): void;
   /** The layers the reader has on (#62). */
   layers: Layers;
   /** Told the layers once the map has drawn a frame with them (#62). */
@@ -205,10 +214,10 @@ export function MapArea({ view, projection, onProjection, reference, onReference
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} layers={layers} onDrawn={onDrawn} />
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} />
         </MapBoundary>
       )}
-      <Legend borders={layers.borders} reference={reference} />
+      <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} />
     </>
   );
 }

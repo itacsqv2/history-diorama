@@ -73,6 +73,14 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
       await expect(note).toContainText(model);
       await expect(note).toContainText(age);
       await expect(note).toContainText(cat['map.paleo.kind']);
+      // CC BY needs credit for what is on screen: the plate model of the slice, and no Cliopatria, which draws nothing here.
+      const credit = page.getByTestId('attribution-data');
+      await expect(credit).toHaveText(cat['attribution.paleo'].replace('{model}', model));
+      await expect(credit).not.toContainText('Cliopatria');
+      // The legend names no polity entry where no polity is drawn.
+      await expect(page.getByTestId('map-legend')).toBeHidden();
+      await expect(page.getByText(cat['legend.unrecorded'])).toBeHidden();
+      await expect(page.getByText(cat['legend.aggregate'])).toBeHidden();
       await shot(page, info, `paleo-${name.replace(' ', '')}-${lang}`);
       expect(errors).toEqual([]);
     });
@@ -89,6 +97,9 @@ test('a history date has no paleo layer, no note and never requests paleo/', asy
   const transferred = await page.evaluate(() => (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).reduce((n, e) => n + e.transferSize, 0));
   expect(transferred).toBeLessThan(1_500_000);
   await expect(page.getByTestId('paleo-note')).toHaveCount(0);
+  await expect(page.getByTestId('attribution-data')).toHaveText(en['attribution.compact']);
+  await expect(page.getByTestId('map-legend')).toBeVisible();
+  await expect(page.locator('.map-legend', { hasText: en['legend.aggregate'] })).toHaveCount(1);
   for (const id of ['land-edge', 'lakes', 'rivers']) expect(await visible(page, id), `${id} is visible`).toBe(true);
   expect(requests.filter((u) => u.includes('/data/paleo/'))).toEqual([]);
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BIG_BANG, EARTH_FORMS, PRESENT } from '@diorama/time';
-import { RANGES, rangeAt, rendererAt, rendererHides } from './renderers';
+import { RANGES, legendFor, rangeAt, rendererAt, rendererHides } from './renderers';
 
 const id = (t: number) => rangeAt(t).id;
 
@@ -67,5 +67,13 @@ describe('era registry (PRD-DTM-04)', () => {
     expect(rendererHides('political')).toEqual([]);
     expect(rendererHides('prehistory')).toEqual([]);
     expect(rendererHides('placeholder')).toEqual([]);
+  });
+
+  it('names in the legend only what the renderer draws', () => {
+    expect(legendFor('political')).toEqual({ unrecorded: true, aggregate: true });
+    expect(legendFor('placeholder')).toEqual({ unrecorded: true, aggregate: true });
+    // Prehistory keeps the stipple of land with no polity, but groups of polities draw nowhere.
+    expect(legendFor('prehistory')).toEqual({ unrecorded: true, aggregate: false });
+    expect(legendFor('paleogeography')).toEqual({ unrecorded: false, aggregate: false });
   });
 });

@@ -65,6 +65,16 @@ export function rendererHides(id: RendererId): readonly MapLayerId[] {
   return id === 'paleogeography' ? PALEO_HIDES : NO_GROUPS;
 }
 
+/**
+ * What the map legend may name under a renderer (#201): the stipple of land with no polity is drawn in the political
+ * view, the placeholders and prehistory; the outline of a grouping of polities only where polities are drawn. The
+ * paleogeography renderer draws neither.
+ */
+export function legendFor(id: RendererId): { unrecorded: boolean; aggregate: boolean } {
+  if (id === 'paleogeography') return { unrecorded: false, aggregate: false };
+  return { unrecorded: true, aggregate: id !== 'prehistory' };
+}
+
 /** The renderer id for the date `t`: the one switch point of the map. */
 export function rendererAt(t: number): RendererId {
   return rangeAt(t).renderer;

@@ -114,6 +114,8 @@
   "credits.softwareIntro": "DIORAMA include anche codice open source di altri progetti, come MapLibre GL, PMTiles, React e d3.",
   "credits.softwareLink": "Licenze del software di terze parti (file di testo, in inglese)",
   "attribution.compact": "Dati: Cliopatria (CC BY 4.0), Natural Earth, Wikidata, NOAA NCEI",
+  "attribution.noBorders": "Dati: Natural Earth, Wikidata, NOAA NCEI",
+  "attribution.paleo": "Dati: {model} (CC BY 4.0)",
   "attribution.reference": "Riferimento moderno:",
   "map.loading": "Caricamento della mappa…",
   "map.loadError": "Non è stato possibile caricare la mappa. Controlla la connessione e riprova.",
