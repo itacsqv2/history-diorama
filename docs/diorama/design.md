@@ -112,7 +112,7 @@ There is no backend and no database at runtime. PostGIS is not used: the largest
 
 ### 3.2 Time model (INV-2)
 
-**One number.** Every instant is one float64 **astronomical decimal year**: 1 CE = 1, 1 BCE = 0, 100 BCE = -99. Deep time uses the same axis, with "present" fixed at 2000.0, so 66 Ma is `2000 - 66e6`. This keeps sub-day resolution at historic magnitudes and about one year at the Big Bang. JavaScript `Date` is not used in the engine or the data.
+**One number.** Every instant is one float64 **astronomical decimal year**: 1 CE = 1, 1 BCE = 0, 100 BCE = -99. Deep time uses the same axis, with "present" fixed at 2000.0, so 66 Ma is `2000 - 66e6`. The Big Bang is `2000 - 13.797e9` (`BIG_BANG`): the age of the universe in Planck 2018 Table 2, column TT,TE,EE+lowE+lensing, the value `cosmos/epochs.json` carries (#196). Before #198 it was 13.787e9, the +BAO column; an old link stays valid, and a date before the new start clamps to it. This keeps sub-day resolution at historic magnitudes and about one year at the Big Bang. JavaScript `Date` is not used in the engine or the data.
 
 **Fractions.** A calendar date converts to a fraction by day of year:
 
@@ -1131,6 +1131,10 @@ The fourth review closed R1 and finding 11 and found that border budgets measure
 - Deep view beyond 1 Ga, no land drawn (#201 part B; owner decision D2 amended: no craton labels). The `deep` range of the era registry (3.53, 3.58), Earth's formation to 1 Ga, gets the `schematic` renderer. It hides today's land, lakes and rivers (`useSchematicSphere`) and, through `rendererHides`, the borders, places and reference groups, so the map is the sea alone, with a card (`map.deep.label`, `map.deep.note`, both languages; the slice text is a live region) saying that no model reaches this far and no land is claimed. No `paleo/` file is requested beyond 1 Ga: the paleogeography index loads only under the paleogeography renderer. The credit line has a `none` kind: the sphere draws no data, so no data is named (CC BY needs credit for what is on screen, and nothing is), and the credits button stays. `legendFor` names nothing for it, so the legend is hidden. Craton labels were dropped from D2 because the model files give none before 1 Ga and the plan found no licensed dataset of named outlines or centres. No data, schema or budget changes.
 
 The card has a fixed live text (so a scrub inside the range announces nothing) and a separate date line with the reader's own date, outside the live region, as in the paleogeography card. One effect (`useModernLand`, `modernLand.ts`) owns the visibility of today's land layers for every renderer, so the result cannot depend on the order of two hooks; `PaleoController` no longer touches them. Flat map (owner decision): the deep view is the light sea colour of the project palette with the card; no sphere edge or other globe styling is drawn, and the same holds on the globe. Before 4.54 Ga (the `cosmos` range) today's land still shows, because the cosmos renderer (#198) owns that range.
+
+### Revision 3.61
+
+- `BIG_BANG` moves from 13.787 to 13.797 Ga ago (#198 prerequisite, owner decision): one age of the universe for the axis and for the cosmology table (3.2). The Cosmos band and the overview start 10 Myr earlier; nothing is drawn before 4.54 Ga until #198. Old links stay valid; a date before the new start clamps to it. No data, schema or budget changes.
 
 ### Revision 3.63
 
