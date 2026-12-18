@@ -717,11 +717,86 @@ export const CosmosEpochsSchema = record('CosmosEpochs', {
   },
 }, ['schema', 'yearOfPresent', 'table', 'paper', 'ageOfUniverseYears', 'rows', 'images']);
 
-/** Every deep-time file schema, keyed by name. `PaleoSlice` is the file of one slice, `PaleoIndex` the index. */
+const cell = {
+  type: 'array',
+  prefixItems: [{ type: 'integer' }, { type: 'integer' }, { type: 'integer', minimum: 1 }],
+  minItems: 3,
+  maxItems: 3,
+} as const;
+
+/**
+ * `pbdb/occurrences.json` (#202, #203): fossil occurrence counts on a hexagonal grid, by stage and paleogeography slice.
+ * A stage lists a set of cells for every slice the map draws while the date is inside it; a cell is `[q, r, occurrences]`.
+ * Checked in code: stages oldest first with `bAge > tAge`, slices youngest first and unique, each slice's model in `models`,
+ * cells sorted and unique with a canonical id (`cell-id`), and `occurrences` equal to the sum of the cells (`count-sum`).
+ */
+export const FossilOccurrencesSchema = record('FossilOccurrences', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'FossilOccurrences' },
+  sourceId: id,
+  licence: { const: 'CC0-1.0' },
+  stageTable: { type: 'object', additionalProperties: false, required: ['sourceId', 'scale'], properties: { sourceId: id, scale: text } },
+  retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+  unit: text,
+  rule: text,
+  sliceRule: text,
+  positions: text,
+  grid: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['type', 'plane', 'widthDegreesAtEquator', 'cellSize', 'roundedTo', 'cell', 'antimeridian'],
+    properties: {
+      type: { const: 'hex-pointy-axial' },
+      plane: text,
+      widthDegreesAtEquator: { type: 'number', exclusiveMinimum: 0, maximum: 360 },
+      cellSize: { type: 'number', exclusiveMinimum: 0 },
+      roundedTo: { type: 'number', exclusiveMinimum: 0 },
+      cell: text,
+      antimeridian: text,
+    },
+  },
+  models: {
+    type: 'object',
+    propertyNames: modelKey,
+    additionalProperties: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name', 'version', 'rangeMa', 'sourceId'],
+      properties: { name: text, version: text, rangeMa: { type: 'array', prefixItems: [nat, nat], minItems: 2, maxItems: 2 }, sourceId: id },
+    },
+  },
+  stages: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'name', 'bAge', 'tAge', 'slices'],
+      properties: {
+        id: text,
+        name: text,
+        bAge: { type: 'number', exclusiveMinimum: 0 },
+        tAge: { type: 'number', minimum: 0 },
+        slices: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['ageMa', 'model', 'occurrences', 'cells'],
+            properties: { ageMa: nat, model: modelKey, occurrences: { type: 'integer', minimum: 1 }, cells: { type: 'array', minItems: 1, items: cell } },
+          },
+        },
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'sourceId', 'licence', 'stageTable', 'retrieved', 'unit', 'rule', 'sliceRule', 'positions', 'grid', 'models', 'stages']);
+
+/** Every deep-time file schema, keyed by name. `PaleoSlice` is the file of one slice, `PaleoIndex` the index, `FossilOccurrences` the fossil counts. */
 export const FILE_SCHEMAS = {
   PaleoIndex: PaleoIndexSchema,
   PaleoSlice: PaleoSliceSchema,
   CosmosEpochs: CosmosEpochsSchema,
+  FossilOccurrences: FossilOccurrencesSchema,
 } as const;
 export type FileName = keyof typeof FILE_SCHEMAS;
 

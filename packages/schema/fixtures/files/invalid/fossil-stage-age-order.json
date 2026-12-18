@@ -1,0 +1,106 @@
+{
+  "name": "FossilOccurrences",
+  "expect": [
+    "interval-order"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "FossilOccurrences",
+    "sourceId": "test:pbdb",
+    "licence": "CC0-1.0",
+    "stageTable": {
+      "sourceId": "test:stages",
+      "scale": "fixture stages"
+    },
+    "retrieved": "2026-12-17",
+    "unit": "occurrences dated to this stage (fixture)",
+    "rule": "fixture rule",
+    "sliceRule": "fixture slice rule",
+    "positions": "fixture positions",
+    "grid": {
+      "type": "hex-pointy-axial",
+      "plane": "x = longitude in radians, y = sine of latitude",
+      "widthDegreesAtEquator": 3.0,
+      "cellSize": 0.030229989403903635,
+      "roundedTo": 0.01,
+      "cell": "[q, r, occurrences]",
+      "antimeridian": "fixture antimeridian rule"
+    },
+    "models": {
+      "modela": {
+        "name": "Model A (fixture)",
+        "version": "v0",
+        "rangeMa": [
+          0,
+          250
+        ],
+        "sourceId": "test:gplates-a"
+      }
+    },
+    "stages": [
+      {
+        "id": "test:stage-old",
+        "name": "Old stage (fixture)",
+        "bAge": 30.0,
+        "tAge": 20.0,
+        "slices": [
+          {
+            "ageMa": 20,
+            "model": "modela",
+            "occurrences": 8,
+            "cells": [
+              [
+                -1,
+                1,
+                2
+              ],
+              [
+                0,
+                0,
+                5
+              ],
+              [
+                1,
+                0,
+                1
+              ]
+            ]
+          },
+          {
+            "ageMa": 25,
+            "model": "modela",
+            "occurrences": 4,
+            "cells": [
+              [
+                0,
+                0,
+                4
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "id": "test:stage-young",
+        "name": "Young stage (fixture)",
+        "bAge": 20.0,
+        "tAge": 25.0,
+        "slices": [
+          {
+            "ageMa": 10,
+            "model": "modela",
+            "occurrences": 3,
+            "cells": [
+              [
+                0,
+                1,
+                3
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "appGuard": "rejects"
+}
