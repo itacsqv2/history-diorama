@@ -16,6 +16,7 @@ type MapHandle = {
 
 const MA_1500 = 2000 - 1.5e9;
 const MA_3800 = 2000 - 3.8e9;
+const MA_4200 = 2000 - 4.2e9;
 /** 999 Ma ago: inside the oldest paleogeography slices. */
 const MA_999 = 2000 - 999e6;
 
@@ -39,7 +40,7 @@ function visibleLayers(page: Page): Promise<string[]> {
 }
 
 for (const [lang, cat] of [['en', en], ['it', it]] as const) {
-  for (const [name, t] of [['1500Ma', MA_1500], ['3800Ma', MA_3800]] as const) {
+  for (const [name, t] of [['1500Ma', MA_1500], ['3800Ma', MA_3800], ['4200Ma', MA_4200]] as const) {
     test(`${name} is a plain sphere with the note and no data credit in ${lang}`, async ({ page }, info) => {
       const errors = pageErrors(page);
       const requests: string[] = [];
@@ -50,6 +51,9 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
       await expect(note).toContainText(cat['map.deep.label']);
       await expect(note).toContainText(cat['map.deep.note']);
       await expect(page.getByTestId('deep-note-live')).toHaveAttribute('aria-live', 'polite');
+      // The reader's own date sits in its own line, outside the live region.
+      await expect(page.getByTestId('deep-note-date')).toContainText(cat['map.deep.date'].split('{date}')[0]!);
+      await expect(page.getByTestId('deep-note-live').getByTestId('deep-note-date')).toHaveCount(0);
       // A plain sphere: today's land, lakes, rivers, the stipple and every paleo or polity layer are hidden or absent.
       const layers = await visibleLayers(page);
       for (const id of ['land-edge', 'lakes', 'rivers', 'land-unrecorded']) expect(layers, `${id} is hidden`).not.toContain(id);
@@ -82,11 +86,35 @@ test('moving the date across 1 Ga swaps the sphere for the reconstruction and ba
   await open(page, `t=${MA_999}&s=20000000&c=14,48&z=1.5&lang=en`);
   expect(await renderer(page)).toBe('paleogeography');
   await page.getByTestId('timeline-axis').focus();
-  for (let i = 0; i < 20; i++) await page.keyboard.press('PageDown'); // 4 Ma per step on a 20 Ma window: 80 Ma older
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowLeft'); // 0.2 Ma a step on a 20 Ma window: 2 Ma older, past 1 Ga
   await expect.poll(() => renderer(page)).toBe('schematic');
   await expect(page.getByTestId('deep-note')).toBeVisible();
   expect(await visibleLayers(page)).not.toContain('land-edge');
-  for (let i = 0; i < 20; i++) await page.keyboard.press('PageUp');
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
   await expect.poll(() => renderer(page)).toBe('paleogeography');
   await expect(page.getByTestId('deep-note')).toHaveCount(0);
 });
+
+test('scrubbing inside deep time changes the date line and leaves the live text alone', async ({ page }) => {
+  await open(page, `t=${MA_3800}&s=200000000&c=14,48&z=1.5&lang=en`);
+  const live = page.getByTestId('deep-note-live');
+  const date = page.getByTestId('deep-note-date');
+  const liveBefore = await live.textContent();
+  const dateBefore = await date.textContent();
+  await page.getByTestId('timeline-axis').focus();
+  for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowLeft'); // 2 Ma a step on a 200 Ma window: 40 Ma older
+  await expect.poll(() => date.textContent()).not.toBe(dateBefore);
+  expect(await renderer(page)).toBe('schematic');
+  expect(await live.textContent()).toBe(liveBefore);
+});
+
+for (const projection of ['globe', 'flat'] as const) {
+  test(`the sphere is the sea alone with its card in the ${projection} projection`, async ({ page }, info) => {
+    await open(page, `t=${MA_3800}&s=200000000&c=14,48&z=1.5&p=${projection}&lang=en`);
+    expect(await renderer(page)).toBe('schematic');
+    await expect(page.getByTestId('deep-note')).toBeVisible();
+    expect(await visibleLayers(page)).not.toContain('land-edge');
+    await expect(page.getByTestId('map-legend')).toBeHidden();
+    await shot(page, info, `schematic-3800Ma-${projection}`);
+  });
+}

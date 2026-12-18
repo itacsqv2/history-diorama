@@ -15,8 +15,8 @@ import { useReference, type ReferenceView } from './reference';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { rendererAt, rendererHides } from './renderers';
 import { usePaleo } from './usePaleo';
-import { useSchematicSphere } from './useSchematic';
-import { paleoLines, paleoNotice } from './paleoText';
+import { useModernLand } from './modernLand';
+import { deepLines, paleoLines, paleoNotice } from './paleoText';
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
@@ -95,7 +95,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const shown = useMemo(() => hidden.reduce((l, id) => ({ ...l, [id]: false }), layers), [layers, hidden]);
   useLayerVisibility(map, shown, onDrawn);
   const paleo = usePaleo(map, t, renderer === 'paleogeography');
-  useSchematicSphere(map, renderer === 'schematic');
+  useModernLand(map, renderer);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
   useEffect(() => {
     onCredit(creditOf(renderer, shownModel));
@@ -114,7 +114,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
           <p>{tr('map.prehistory.note')}</p>
         </div>
       )}
-      {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={{ live: [tr('map.deep.label'), tr('map.deep.note')], date: null }} />}
+      {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
         <PaleoNote lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} />
       )}

@@ -38,6 +38,14 @@ export function paleoLines(shown: Slice, index: PaleoIndex, t: number, span: num
   return { live: lines, date };
 }
 
+/**
+ * The card of the plain sphere beyond 1 Ga (#201 part B). The live text is fixed for the whole range, so a scrub inside
+ * it announces nothing; the reader's own date is a separate line outside the live region.
+ */
+export function deepLines(t: number, span: number, lang: Lang, tr: Translate): { live: string[]; date: string } {
+  return { live: [tr('map.deep.label'), tr('map.deep.note')], date: tr('map.deep.date', { date: format(t, displayPrecision(span), lang) }) };
+}
+
 /** The load notice: the slice on screen is not the one of the date, or none is. Null when all is loaded. */
 export function paleoNotice(load: PaleoLoad, t: number, span: number, lang: Lang, tr: Translate): string | null {
   switch (load.kind) {

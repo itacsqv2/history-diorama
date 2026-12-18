@@ -4,7 +4,7 @@ import en from '../i18n/en.json' with { type: 'json' };
 import it_ from '../i18n/it.json' with { type: 'json' };
 import { translator } from '../i18n/catalogue';
 import { parsePaleoIndex } from './paleo';
-import { paleoLines, paleoNotice } from './paleoText';
+import { deepLines, paleoLines, paleoNotice } from './paleoText';
 
 const INDEX = parsePaleoIndex({
   handoverMa: 250,
@@ -80,5 +80,20 @@ describe('the paleogeography card (#201)', () => {
     expect(paleoNotice({ kind: 'ok' }, at(5), 1e7, 'en', tr.en)).toBeNull();
     expect(paleoNotice({ kind: 'stale', shown: slice(0) }, at(300), 1e7, 'en', tr.en)).toContain('for today, not for 300 million years ago');
     expect(paleoNotice({ kind: 'none' }, at(5), 1e7, 'it', tr.it)).toContain('Nessuna ricostruzione');
+  });
+});
+
+describe('the card of the plain sphere (#201 part B)', () => {
+  it('keeps the live text fixed across the range and puts the reader date in its own line, in both languages', () => {
+    for (const [lang, cat] of [['en', en], ['it', it_]] as const) {
+      const tr = translator(cat, lang);
+      const a = deepLines(PRESENT - 1.5e9, 200e6, lang, tr);
+      const b = deepLines(PRESENT - 3.8e9, 200e6, lang, tr);
+      expect(a.live).toEqual(b.live);
+      expect(a.live).toEqual([cat['map.deep.label'], cat['map.deep.note']]);
+      expect(a.date).not.toBe(b.date);
+      expect(a.date).toMatch(/1[.,]5/);
+      expect(b.date).toMatch(/3[.,]8/);
+    }
   });
 });

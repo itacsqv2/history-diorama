@@ -142,6 +142,7 @@
   "map.paleo.stale": "Alcuni dati non sono stati caricati. La ricostruzione mostrata è per {shown}, non per {date}.",
   "map.paleo.none": "Alcuni dati non sono stati caricati. Nessuna ricostruzione è mostrata.",
   "map.deep.label": "Più di 1 miliardo di anni fa: una sfera senza terre.",
+  "map.deep.date": "La tua data è {date}.",
   "map.deep.note": "Nessun modello delle placche tra le nostre fonti arriva così indietro, e nessuna fonte dice dove fossero i continenti. La mappa non mostra terre, quindi non afferma nulla su di esse.",
   "legend.label": "Legenda",
   "legend.unrecorded": "Nessuna entità politica registrata nelle fonti",
