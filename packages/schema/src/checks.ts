@@ -14,7 +14,7 @@ export type ErrorKind =
 export type ValidationError = { kind: ErrorKind; path: string; message: string };
 
 /** Fields that hold a link a reader may follow (design 3.11). */
-const URL_KEYS = new Set(['url', 'sourcePage', 'basis']);
+const URL_KEYS = new Set(['url', 'sourcePage', 'basis', 'licenseUrl', 'page']);
 /** `https://` and a host. Python uses the same pattern with `\Z` for `$`. */
 const HTTPS_URL = /^https:\/\/[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?([/?#]|$)/u;
 /** Kinds whose records carry their own licence. */

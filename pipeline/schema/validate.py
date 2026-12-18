@@ -18,7 +18,7 @@ from .ids import find_duplicate_ids
 from .text import has_forbidden_chars
 
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "packages" / "schema" / "json"
-URL_KEYS = {"url", "sourcePage", "basis"}  # `basis`: a review entry (#152)
+URL_KEYS = {"url", "sourcePage", "basis", "licenseUrl", "page"}  # `basis`: a review entry (#152); the last two: a photo (#130)
 # `https://` and a host; `\Z` because Python's `$` also matches before a final newline.
 HTTPS_URL = re.compile(r"^https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?([/?#]|\Z)")
 LICENSED_KINDS = {"Source", "MediaAsset", "TemporalGeometry"}
