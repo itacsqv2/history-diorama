@@ -828,7 +828,7 @@ test.describe('perf, information only (design 3.9)', () => {
     requests: number;
     /** Every counted response, largest first: path, KB. */
     largest: { path: string; kb: number }[];
-    /** The three basemap files, counted from the worker, with their transfer time and size. */
+    /** The basemap files counted before the first map, from the worker, with their transfer time and size. */
     basemap: { path: string; kb: number; transferMs: number }[];
   }
 
@@ -908,9 +908,12 @@ test.describe('perf, information only (design 3.9)', () => {
     return `${index.records.length} event chunks, ${index.records.reduce((n, r) => n + r.count, 0)} chunk records`;
   }
 
-  /** The basemap GeoJSON is fetched by MapLibre's worker: it must be among the counted responses. */
+  /**
+   * The basemap GeoJSON is fetched by MapLibre's worker: it must be among the counted responses. A world view
+   * starts with the preview land alone; the full land, lakes and rivers load after the first map (#240).
+   */
   function expectBasemapCounted(run: FirstMapRun) {
-    expect(run.basemap.map((b) => b.path.split('/').pop()).sort(), 'worker requests are counted').toEqual(['lakes.geojson', 'land.geojson', 'rivers.geojson']);
+    expect(run.basemap.map((b) => b.path.split('/').pop()).sort(), 'worker requests are counted').toEqual(['land.lo.geojson']);
   }
 
   test('first map and critical data, warm process, 10 Mbit/s and 40 ms RTT, gzip host (budget on full data)', async ({ page, browser }) => {
