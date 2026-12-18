@@ -5,7 +5,8 @@
   "scenarios": {
     "scrub 1400-1600": { "p50": 108, "floorMs": 33.4, "runs": [108, 110, 109, 108, 108] },
     "across 1500": { "p50": 40, "floorMs": 33.4, "runs": [39, 40, 39, 40, 40] },
-    "drag 1440": { "p50": 31, "floorMs": 41, "runs": [49, 67, 26, 31, 27] }
+    "drag 1440": { "p50": 31, "floorMs": 41, "runs": [49, 67, 26, 31, 27] },
+    "paleo swap": { "p50": 40, "floorMs": 33.4, "runs": [40, 40, 41], "note": "#201: 30 steps of 4 Ma across the 0, 5 and 10 Ma slices; three runs on f9e756e, 2026-12-18, each the median of three. Anchor re-measured in the same session: across 1500 43 ms against 41 recorded (+2, under the 5 ms threshold), so no correction." }
   },
   "environment": {
     "playwright": "1.65.2",
