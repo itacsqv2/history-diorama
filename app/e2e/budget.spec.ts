@@ -271,6 +271,63 @@ async function dragRun(page: Page, from: number): Promise<{ final: number; ms: n
   return { final, ms: Math.round(ms) };
 }
 
+/**
+ * One paleo swap run (#201): 30 date steps of 0.2 Ma back and forth across the point 2.5 Ma ago, where the nearest
+ * slice changes between the 0 Ma and 5 Ma slices, both already prefetched. Each sample runs from the key press to
+ * the first idle frame that draws the new slice, both read in the page.
+ */
+async function paleoRun(page: Page): Promise<number[]> {
+  await page.goto('about:blank');
+  await page.goto(`/#t=${2000 - 2.45e6}&s=10000000&lang=en&c=${EUROPE[0]},${EUROPE[1]}&z=1.5`);
+  await mapIdle(page);
+  const shownNow = () =>
+    page.evaluate(() => {
+      type M = { getStyle(): { layers: { id: string }[] }; getPaintProperty(id: string, p: string): unknown };
+      const map = window.__map as unknown as M;
+      return map.getStyle().layers.filter((l) => l.id.startsWith('paleo-fill@') && map.getPaintProperty(l.id, 'fill-opacity') === 1).map((l) => l.id);
+    });
+  await expect.poll(shownNow, { timeout: 60_000 }).toEqual(['paleo-fill@muller2019-0']);
+  // Both neighbours are loaded hidden once the map has been idle.
+  await page.waitForFunction(
+    () => {
+      const map = window.__map as unknown as { getLayer(id: string): unknown; isSourceLoaded(id: string): boolean };
+      return !!map.getLayer('paleo-fill@muller2019-5') && map.isSourceLoaded('paleo@muller2019-5');
+    },
+    null,
+    { timeout: 60_000 },
+  );
+  await mapIdle(page);
+  await page.evaluate(() => {
+    type M = { on(t: string, f: () => void): void; getStyle(): { layers: { id: string }[] }; getPaintProperty(id: string, p: string): unknown };
+    const w = window as unknown as { __map: M; __key: number; __paleoIdles: { at: number; shown: string }[] };
+    w.__paleoIdles = [];
+    w.__key = 0;
+    window.addEventListener('keydown', () => (w.__key = performance.now()), { capture: true });
+    w.__map.on('idle', () => {
+      const shown = w.__map.getStyle().layers.filter((l) => l.id.startsWith('paleo-fill@') && w.__map.getPaintProperty(l.id, 'fill-opacity') === 1).map((l) => l.id);
+      w.__paleoIdles.push({ at: performance.now(), shown: shown.join(',') });
+    });
+  });
+  await page.getByTestId('timeline-axis').focus();
+  const samples: number[] = [];
+  for (let i = 0; i < 30; i++) {
+    // Even steps go back to 2.65 Ma ago (the 5 Ma slice); odd steps return to 2.45 Ma ago (the 0 Ma slice).
+    await page.keyboard.press(i % 2 === 0 ? 'ArrowLeft' : 'ArrowRight');
+    const want = i % 2 === 0 ? 'paleo-fill@muller2019-5' : 'paleo-fill@muller2019-0';
+    const ms = await page.waitForFunction(
+      (id) => {
+        const w = window as unknown as { __key: number; __paleoIdles: { at: number; shown: string }[] };
+        const hit = w.__paleoIdles.find((x) => x.at >= w.__key && x.shown === id);
+        return hit ? hit.at - w.__key : false;
+      },
+      want,
+      { timeout: 30_000 },
+    );
+    samples.push(Math.round((await ms.jsonValue()) as number));
+  }
+  return samples;
+}
+
 /** Repeats `run`, reports the median p50 and the worst p95, and returns them. */
 async function repeated(name: string, run: () => Promise<number[]>, minSamples: number): Promise<{ p50: number; p95: number }> {
   const all: Quantiles[] = [];
@@ -329,6 +386,12 @@ test.describe('border budgets (design 3.9)', () => {
     const r = await repeated('crossing ms, across 1500 (date change -> swap -> idle, prefetched)', () => crossingRun(page, 1500), 30);
     checkStep('across 1500', r);
     if (mode === 'regression') checkRegression('across 1500', r.p50);
+  });
+
+  test('paleo slice swap: 30 steps across the 2.5 Ma point, date change to the idle frame after the swap (#201)', async ({ page }) => {
+    const r = await repeated('paleo swap ms, 0 Ma <-> 5 Ma (key press -> swap -> idle, prefetched)', () => paleoRun(page), 30);
+    checkStep('paleo swap', r);
+    if (mode === 'regression') checkRegression('paleo swap', r.p50);
   });
 
   test('continuous drag: 3 s across 120 years, release to idle frame', async ({ page }) => {

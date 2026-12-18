@@ -1,0 +1,171 @@
+import { expect, test, type Page } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+import { mapIdle, pageErrors, shot } from './map-helpers';
+
+/**
+ * Issue #201 (PRD-DTM-02, AC-13): from 1 Ga to 300 ka the paleogeography renderer hides modern land and draws the
+ * nearest plate-model slice, named with its age and model. On the fixture build the slices are Müller 0, 5 and
+ * 10 Ma and Merdith 260 and 270 Ma (`fixtures/raw/paleo`), so 100 Ma shows 10 Ma and 600 Ma shows 270 Ma.
+ */
+
+type MapHandle = {
+  getStyle(): { layers: { id: string }[] };
+  getLayoutProperty(id: string, name: string): unknown;
+  getPaintProperty(id: string, name: string): unknown;
+};
+
+/** 100 Ma and 600 Ma before the 2000.0 present, in the project's time unit. */
+const MA_100 = 2000 - 100e6;
+const MA_600 = 2000 - 600e6;
+/** 2.45 Ma ago: the 0 Ma slice is nearest; 2.65 Ma ago the 5 Ma slice is. A 10 Ma window steps 0.2 Ma. */
+const NEAR_0 = 2000 - 2.45e6;
+
+async function open(page: Page, hash: string): Promise<void> {
+  await page.goto('about:blank');
+  await page.goto(`/#${hash}`);
+  await mapIdle(page);
+}
+
+const renderer = (page: Page) => page.getByTestId('map-canvas').getAttribute('data-renderer');
+
+/** The paleo fill layers on the map with their declared opacity. */
+function slices(page: Page): Promise<Record<string, unknown>> {
+  return page.evaluate(() => {
+    const map = window.__map as unknown as MapHandle;
+    return Object.fromEntries(
+      map
+        .getStyle()
+        .layers.filter((l) => l.id.startsWith('paleo-fill@'))
+        .map((l) => [l.id, map.getPaintProperty(l.id, 'fill-opacity')]),
+    );
+  });
+}
+
+async function shownSlice(page: Page): Promise<string[]> {
+  await expect.poll(async () => Object.values(await slices(page)).filter((o) => o === 1).length).toBe(1);
+  return Object.entries(await slices(page)).filter(([, o]) => o === 1).map(([id]) => id);
+}
+
+function visible(page: Page, id: string): Promise<boolean> {
+  return page.evaluate((layer) => {
+    const map = window.__map as unknown as MapHandle;
+    return (map.getLayoutProperty(layer, 'visibility') ?? 'visible') !== 'none';
+  }, id);
+}
+
+for (const [lang, cat] of [['en', en], ['it', it]] as const) {
+  for (const [name, t, slice, model, age] of [
+    ['100 Ma', MA_100, 'muller2019-10', 'Müller et al. 2019', '10'],
+    ['600 Ma', MA_600, 'merdith2021-270', 'Merdith et al. 2021', '270'],
+  ] as const) {
+    test(`${name} hides modern land and shows the nearest named slice in ${lang}`, async ({ page }, info) => {
+      const errors = pageErrors(page);
+      await open(page, `t=${t}&s=20000000&c=14,48&z=1.5&lang=${lang}`);
+      expect(await renderer(page)).toBe('paleogeography');
+      expect(await shownSlice(page)).toEqual([`paleo-fill@${slice}`]);
+      for (const id of ['land-edge', 'lakes', 'rivers', 'land-unrecorded']) expect(await visible(page, id), `${id} is hidden`).toBe(false);
+      const note = page.getByTestId('paleo-note');
+      await expect(note).toContainText(model);
+      await expect(note).toContainText(age);
+      await expect(note).toContainText(cat['map.paleo.kind']);
+      await shot(page, info, `paleo-${name.replace(' ', '')}-${lang}`);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+test('a history date has no paleo layer, no note and never requests paleo/', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(r.url()));
+  await open(page, 't=1500&s=200&c=14,48&z=3&lang=en');
+  expect(await renderer(page)).toBe('political');
+  expect(await slices(page)).toEqual({});
+  await expect(page.getByTestId('paleo-note')).toHaveCount(0);
+  for (const id of ['land-edge', 'lakes', 'rivers']) expect(await visible(page, id), `${id} is visible`).toBe(true);
+  expect(requests.filter((u) => u.includes('/data/paleo/'))).toEqual([]);
+});
+
+test('the paleo files load only in deep time', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(r.url()));
+  await open(page, `t=${MA_100}&s=20000000&c=14,48&z=1.5&lang=en`);
+  await shownSlice(page);
+  expect(requests.some((u) => u.endsWith('/data/paleo/index.json'))).toBe(true);
+  expect(requests.some((u) => u.endsWith('/data/paleo/muller2019/10.json'))).toBe(true);
+});
+
+test('the note names the model change near 250 Ma and the reader\'s own date', async ({ page }) => {
+  await open(page, `t=${2000 - 255e6}&s=20000000&c=14,48&z=1.5&lang=en`);
+  await shownSlice(page);
+  const note = page.getByTestId('paleo-note');
+  await expect(note).toContainText('Merdith et al. 2021');
+  await expect(note).toContainText('changes model');
+  await expect(note).toContainText('nearest reconstruction');
+});
+
+test('the layer toggles still work in deep time', async ({ page }) => {
+  await open(page, `t=${MA_100}&s=20000000&c=14,48&z=1.5&lang=en`);
+  await shownSlice(page);
+  await page.getByTestId('layers-open').click();
+  await page.getByTestId('layer-events').click();
+  await expect(page.getByTestId('layer-events')).not.toBeChecked();
+  await page.getByTestId('layer-events').click();
+  await expect(page.getByTestId('layer-events')).toBeChecked();
+  expect(await shownSlice(page)).toEqual(['paleo-fill@muller2019-10']);
+});
+
+test('a link restores the date and the slice in deep time (AC-12)', async ({ page }) => {
+  await open(page, `t=${MA_600}&s=20000000&c=14,48&z=1.5&lang=it`);
+  await shownSlice(page);
+  await page.reload();
+  await mapIdle(page);
+  expect(await shownSlice(page)).toEqual(['paleo-fill@merdith2021-270']);
+  await expect(page.getByTestId('paleo-note')).toContainText('Merdith et al. 2021');
+});
+
+test('moving the date across a slice boundary never leaves a frame empty or draws two slices', async ({ page }) => {
+  await open(page, `t=${NEAR_0}&s=10000000&c=14,48&z=1.5&lang=en`);
+  expect(await shownSlice(page)).toEqual(['paleo-fill@muller2019-0']);
+  await page.evaluate(() => {
+    type M = { getStyle(): { layers: { id: string }[] }; getPaintProperty(id: string, p: string): unknown };
+    const map = window.__map as unknown as M;
+    const w = window as unknown as { __drawn: number[]; __sampling: boolean };
+    w.__drawn = [];
+    w.__sampling = true;
+    const tick = () => {
+      if (!w.__sampling) return;
+      w.__drawn.push(map.getStyle().layers.filter((l) => l.id.startsWith('paleo-fill@') && map.getPaintProperty(l.id, 'fill-opacity') === 1).length);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.getByTestId('timeline-axis').focus();
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press(i % 2 === 0 ? 'ArrowLeft' : 'ArrowRight');
+    await page.waitForTimeout(250);
+  }
+  const drawn = await page.evaluate(() => {
+    const w = window as unknown as { __drawn: number[]; __sampling: boolean };
+    w.__sampling = false;
+    return w.__drawn;
+  });
+  expect(drawn.length).toBeGreaterThan(30);
+  expect(drawn.filter((n) => n !== 1), 'frames with no slice or two slices').toEqual([]);
+});
+
+test('a slice that fails to load keeps the old one, says so, and Retry loads it', async ({ page }) => {
+  await open(page, `t=${NEAR_0}&s=10000000&c=14,48&z=1.5&lang=en`);
+  expect(await shownSlice(page)).toEqual(['paleo-fill@muller2019-0']);
+  // The 5 Ma slice may already be prefetched; remove it from the page's reach by failing a fresh load.
+  await page.route('**/data/paleo/muller2019/10.json', (route) => route.abort());
+  await page.getByTestId('timeline-axis').focus();
+  for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowLeft'); // 8 Ma further back: the 10 Ma slice is nearest
+  const notice = page.getByTestId('paleo-notice');
+  await expect(notice).toContainText('The reconstruction shown is for');
+  expect(await shownSlice(page)).toHaveLength(1);
+  await page.unroute('**/data/paleo/muller2019/10.json');
+  await page.getByTestId('paleo-notice-retry').click();
+  await expect(notice).toHaveCount(0);
+  expect(await shownSlice(page)).toEqual(['paleo-fill@muller2019-10']);
+});

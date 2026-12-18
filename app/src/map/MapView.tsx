@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
@@ -12,7 +12,9 @@ import { MapControls } from './MapControls';
 import { usePlaces, type PlaceMap } from './places';
 import { useReference, type ReferenceView } from './reference';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
-import { rendererAt } from './renderers';
+import { rendererAt, rendererHides } from './renderers';
+import { usePaleo } from './usePaleo';
+import { paleoLines, paleoNotice } from './paleoText';
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
@@ -70,10 +72,14 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
   useItemRing(map);
   useReference(map, lang, openArchive, onReference);
-  useLayerVisibility(map, layers, onDrawn);
+  // A renderer can hide layers the reader left on: deep time has no borders, place squares or modern reference.
+  const hidden = rendererHides(renderer);
+  const shown = useMemo(() => hidden.reduce((l, id) => ({ ...l, [id]: false }), layers), [layers, hidden]);
+  useLayerVisibility(map, shown, onDrawn);
+  const paleo = usePaleo(map, t, renderer === 'paleogeography');
   const tr = useI18n().t;
   // The border notice and its hatch row speak of borders on screen: none while they are hidden (#62 review L3).
-  const notice = layers.borders ? borderNotice(borders.load, t, lang, tr) : null;
+  const notice = shown.borders ? borderNotice(borders.load, t, lang, tr) : null;
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);
 
   return (
@@ -85,6 +91,20 @@ export default function MapView({ t, span, lang, title, projection, onProjection
           <p>{tr('map.prehistory.note')}</p>
         </div>
       )}
+      {renderer === 'paleogeography' && paleo.shown && paleo.index && (
+        <div className="data-notice era-note" role="status" data-testid="paleo-note">
+          {paleoLines(paleo.shown, paleo.index, t, span, lang, tr).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      )}
+      <Notice
+        text={paleoNotice(paleo.load, t, span, lang, tr)}
+        retryLabel={tr('map.retry')}
+        onRetry={paleo.retry}
+        focusAfter={focusMap}
+        testId="paleo-notice"
+      />
       <Notice
         text={notice?.text ?? null}
         hatchLabel={notice?.hatched ? tr('map.partial.hatch') : undefined}
