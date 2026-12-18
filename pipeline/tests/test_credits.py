@@ -652,8 +652,15 @@ def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_bu
 # The licences a shipped dataset may carry. Anything else, share-alike, non-commercial or ODbL included, needs an
 # owner decision first: add it here in the commit that records the decision. Fonts are checked on their own (OFL-1.1).
 ALLOWED_DATA_LICENCES = {"CC-BY-4.0", "CC0-1.0", "LicenseRef-PublicDomain", "LicenseRef-PublishedFacts"}
-# What the owner has decided to keep out of the first release (#211, D4): OpenStreetMap and ODbL data (#61).
-BLOCKED_SOURCE = re.compile(r"(?<![a-z])(?:osm|gvp)(?![a-z])|openstreetmap|protomaps|odbl|smithsonian", re.IGNORECASE)
+# What the owner keeps out of the first release (#211, D4): OpenStreetMap and ODbL data (#61) and the Smithsonian
+# Global Volcanism Program. The scan reads the serialized entry, every field. "cosmos", "cosmology" and the like are
+# cut out first, because they hold "osm" without being OpenStreetMap. A planned font entry may name the Protomaps
+# glyph repository; only shipped entries are scanned.
+BLOCKED_SOURCE = re.compile(r"osm|gvp|openstreetmap|odbl|protomaps|global volcanism|volcano\.si\.edu|smithsonian", re.IGNORECASE)
+COSMO = re.compile(r"[ck]osm\w*", re.IGNORECASE)
+# The `.pmtiles` archives the build writes: the places and one per era of polities. Any other one is a basemap that
+# no lock names.
+KNOWN_PMTILES = re.compile(r"^(places\.pmtiles|polities/[\w.-]+\.pmtiles)$")
 LOCKS = [LOCK, FIXTURES / "fixtures.lock.json", GEOLOGIC_LOCK, cosmos.SOURCE_DIR / cosmos.LOCK_FILE]
 
 
@@ -661,22 +668,39 @@ def all_lock_sources() -> list[dict]:
     return [s for path in LOCKS for s in json.loads(path.read_text(encoding="utf-8"))["sources"]]
 
 
+def is_blocked(text: str) -> bool:
+    return bool(BLOCKED_SOURCE.search(COSMO.sub("", text)))
+
+
 def blocked_sources(entries: list[dict]) -> list[str]:
-    """The IDs of the entries whose ID, title, licence or URL names a source the owner keeps out."""
-    return sorted(e["id"] for e in entries
-                  if any(BLOCKED_SOURCE.search(str(e.get(k, ""))) for k in ("id", "title", "license", "url")))
+    """The IDs of the entries that name a blocked source anywhere in their serialized fields."""
+    return sorted(e.get("id", "?") for e in entries if is_blocked(json.dumps(e, ensure_ascii=False)))
+
+
+def blocked_files(paths: list[str]) -> list[str]:
+    """Published files whose name or folder names a blocked source, and `.pmtiles` archives the build does not know."""
+    return sorted(p for p in paths if is_blocked(p) or (p.endswith(".pmtiles") and not KNOWN_PMTILES.match(p)))
+
+
+def licence_problems(records: list[dict], licences: dict) -> list[str]:
+    """What is wrong with the licence of each `sources.json` record: outside the allow-list, no attribution or link."""
+    out = []
+    for r in records:
+        if r["license"] not in ALLOWED_DATA_LICENCES:
+            out.append(f"{r['id']}: licence {r['license']} needs an owner decision")
+        elif not (licences[r["license"]]["name"].strip() and licences[r["license"]]["url"].startswith("https://")):
+            out.append(f"{r['id']}: licence {r['license']} has no name or https link in the inventory")
+        if not r.get("attribution", "").strip() or not r.get("url", "").startswith("https://"):
+            out.append(f"{r['id']}: no attribution or no https source link")
+    return out
 
 
 def test_every_shipped_dataset_has_an_allowed_licence_an_attribution_and_links(fixture_build):
     out, _ = fixture_build
-    licences = load_inventory()["licences"]
+    inventory = load_inventory()
     records = json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]
     assert records
-    for r in records:
-        assert r["license"] in ALLOWED_DATA_LICENCES, f"{r['id']}: licence {r['license']} needs an owner decision"
-        assert r["attribution"].strip() and r["url"].startswith("https://"), r["id"]
-        assert licences[r["license"]]["name"].strip() and licences[r["license"]]["url"].startswith("https://"), r["id"]
-    inventory = load_inventory()
+    assert licence_problems(records, inventory["licences"]) == []
     for d in inventory["datasets"]:
         if d["status"] == "shipped" and "license" in d:
             assert d["license"] in ALLOWED_DATA_LICENCES, d["id"]
@@ -684,26 +708,48 @@ def test_every_shipped_dataset_has_an_allowed_licence_an_attribution_and_links(f
         assert font["license"] == "OFL-1.1", font["id"]
 
 
-def test_a_licence_outside_the_allowed_list_is_reported():
-    assert {"CC-BY-SA-4.0", "ODbL-1.0", "CC-BY-NC-4.0", "GPL-3.0"}.isdisjoint(ALLOWED_DATA_LICENCES)
+def test_a_share_alike_or_odbl_record_is_reported_by_the_same_check():
+    licences = load_inventory()["licences"]
+    good = {"id": "src:ok", "license": "CC-BY-4.0", "attribution": "x", "url": "https://example.org/"}
+    for bad in ("CC-BY-SA-4.0", "ODbL-1.0", "CC-BY-NC-4.0", "GPL-3.0", "LicenseRef-AllRightsReserved"):
+        assert licence_problems([{**good, "id": "src:bad", "license": bad}], licences) == [
+            f"src:bad: licence {bad} needs an owner decision"]
+    assert licence_problems([good, {**good, "attribution": " "}, {**good, "url": "http://x"}], licences) == [
+        "src:ok: no attribution or no https source link", "src:ok: no attribution or no https source link"]
+    assert licence_problems([good], licences) == []
 
 
-def test_no_osm_or_other_blocked_source_is_in_any_lock_or_the_inventory(fixture_build):
-    """#211, D4: OSM/ODbL data stays out of the first release. A source appearing in a lock, in `sources.json` or in
-    the inventory, or a file under `osm/` in the published data, fails here until the owner decides otherwise."""
+def test_no_osm_or_other_blocked_source_is_in_any_lock_sources_json_or_the_inventory(fixture_build):
+    """#211, D4: OSM/ODbL data and GVP stay out of the first release. A blocked source in a lock, in `sources.json` or
+    in the inventory, or a published file that names one or is a basemap no lock names, fails here until the owner
+    decides otherwise."""
     out, written = fixture_build
     assert blocked_sources(all_lock_sources()) == []
     assert blocked_sources(json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]) == []
-    assert blocked_sources(load_inventory()["datasets"]) == []
-    assert not any(w.split("/")[0] == "osm" for w in written)
-    assert not (APP_PUBLIC / "data" / "osm").exists()
+    inventory = load_inventory()
+    shipped = [e for e in [*inventory["datasets"], *inventory["fonts"]] if e["status"] == "shipped"]
+    assert blocked_sources([*shipped, *inventory["signals"]]) == []
+    assert blocked_files(written) == []
+    on_disk = [p.relative_to(APP_PUBLIC / "data").as_posix() for p in (APP_PUBLIC / "data").rglob("*") if p.is_file()]
+    assert blocked_files(on_disk) == []
 
 
-def test_the_blocked_source_check_names_the_entry():
-    entries = [{"id": "src:ok", "title": "Wikidata", "license": "CC0-1.0", "url": "https://www.wikidata.org/"},
-               {"id": "src:osm-milan", "title": "x", "license": "ODbL-1.0", "url": "https://openstreetmap.org/"},
-               {"id": "src:gvp", "title": "Smithsonian GVP", "license": "unknown", "url": "https://volcano.si.edu/"}]
-    assert blocked_sources(entries) == ["src:gvp", "src:osm-milan"]
+def test_the_blocked_source_check_catches_every_way_a_source_can_hide_and_passes_cosmos():
+    def entry(**fields):
+        return {"id": "src:x", "title": "T", "license": "CC0-1.0", "url": "https://example.org/", "attribution": "A", **fields}
+    for hidden in (entry(id="src:mapOSM"), entry(id="src:milanosm"), entry(id="src:osm-milan"),
+                   entry(attribution="(c) OpenStreetMap contributors"), entry(attribution="© OpenStreetMap contributors"),
+                   entry(license="ODbL-1.0"), entry(title="Smithsonian volcano data"),
+                   entry(id="src:volcanoes", title="Global Volcanism Program"), entry(url="https://volcano.si.edu/x"),
+                   entry(id="src:eruptions", attribution="GVP, Smithsonian Institution"), entry(url="https://protomaps.com/x")):
+        assert blocked_sources([hidden]) == [hidden["id"]], hidden
+    for fine in (entry(id="src:planck-2018-vi", title="Cosmological parameters", attribution="Cosmology epochs, cosmos"),
+                 entry(id="src:cosmos-images"), entry(title="Cosmopolitan Kosmos")):
+        assert blocked_sources([fine]) == [], fine
+    assert blocked_files(["osm/milan.pmtiles", "data/OpenStreetMap/x.json", "basemap/osm_land.geojson", "world.pmtiles",
+                          "basemap/ref.pmtiles"]) == sorted(
+        ["osm/milan.pmtiles", "data/OpenStreetMap/x.json", "basemap/osm_land.geojson", "world.pmtiles", "basemap/ref.pmtiles"])
+    assert blocked_files(["places.pmtiles", "polities/era_1000_1100.pmtiles", "cosmos/epochs.json", "cosmos/img/hudf-2004.webp"]) == []
 
 
 def parse_notice(text: str) -> dict[str, dict[str, str]]:
@@ -733,9 +779,10 @@ def test_the_fixtures_notice_lists_every_source_of_the_fixtures_lock_as_sources_
         assert f"({records[i]['license']})" in section["Licence"], i
 
 
-def test_the_release_notice_made_from_the_lock_lists_every_source_of_the_release():
-    """The notice `refresh` writes into a release archive comes from `notice_text`. Built from the lock as it is now,
-    it names every locked source with its licence and attribution; the 2026-12-09 archive predates three of them."""
+def test_notice_text_made_from_the_snapshot_lock_lists_every_source_of_the_lock():
+    """`refresh` writes `LICENSES/ATTRIBUTION.md` into a release archive with `notice_text(entries, ...)`. The
+    refresh itself needs the network, so the archive file is not rebuilt here: this checks the function on the
+    committed lock, which is the entry list of the next release. The 2026-12-09 archive predates three sources."""
     from pipeline.fetch.sources import notice_text, with_citations
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
     text = parse_notice(notice_text(lock["sources"], "Sources"))
@@ -746,12 +793,15 @@ def test_the_release_notice_made_from_the_lock_lists_every_source_of_the_release
         assert f"({s['license']})" in text[s["title"]]["Licence"], s["id"]
 
 
-def test_every_source_in_sources_json_is_in_a_release_notice_or_a_committed_lock(fixture_build):
-    """A source is credited in the release (the snapshot lock, so its notice) or ships from a lock committed in the
-    repository (geologic, cosmology). None is in both and none is in neither."""
+def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed_in_the_repo(fixture_build):
+    """A source is in `data/sources.lock.json`, so in the release and its notice, or ships from a lock committed in
+    the repository (geologic, cosmology). None is in both and none is in neither; the fixtures lock names the same
+    sources as the release lock."""
     out, _ = fixture_build
     ids = {r["id"] for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
-    released = {s["id"] for s in json.loads(FIXTURES.joinpath("fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
+    released = {s["id"] for s in json.loads(LOCK.read_text(encoding="utf-8"))["sources"]}
+    fixtures = {s["id"] for s in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
     committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"]]}
+    assert fixtures == released
     assert released.isdisjoint(committed)
     assert ids == released | committed

@@ -14,8 +14,8 @@
       "url": "https://www.naturalearthdata.com/about/terms-of-use/"
     },
     "LicenseRef-PublishedFacts": {
-      "name": "Published measurements, cited",
-      "url": "https://www.edpsciences.org/en/authors/copyright-and-licensing"
+      "name": "Published measured values, cited; no licence claimed",
+      "url": "https://doi.org/10.1051/0004-6361/201833910"
     },
     "OFL-1.1": {
       "name": "SIL Open Font License 1.1",
@@ -108,6 +108,11 @@
         },
         {
           "fact": "The paper says the boundaries were \"redrawn by hand, as accurately as possible, onto a common, digital base map\" from the original source maps, and cites no third-party geometry dataset as an input. No other dataset licence is carried by the file (reading of the Methods section; the paper names no file it copies)",
+          "url": "https://www.nature.com/articles/s41597-025-04516-9",
+          "checked": "2026-12-18"
+        },
+        {
+          "fact": "Open question, not resolved: the paper says the boundaries were redrawn by hand from published source maps and does not address the copyright of those maps. The dataset's own licence (CC BY 4.0, LICENSE.md at v0.2.2) is the one DIORAMA relies on, as for Planck's article licence",
           "url": "https://www.nature.com/articles/s41597-025-04516-9",
           "checked": "2026-12-18"
         }
