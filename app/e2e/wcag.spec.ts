@@ -328,7 +328,7 @@ for (const view of VIEWS) {
       if (s.obscured === 'entirely') findings.push({ criterion: '2.4.11 Focus not obscured (minimum)', severity: 'serious', what: `"${s.name}" in "${s.region}" is entirely covered by "${s.coveredBy}" when focused` });
       else if (s.obscured === 'partly') findings.push({ criterion: '2.4.11 Focus not obscured (minimum)', severity: 'minor', what: `"${s.name}" in "${s.region}" is partly covered by "${s.coveredBy}" when focused` });
     }
-    if (view.name.startsWith('panel-event') || view.name === 'credits') {
+    if (view.name.startsWith('panel-event') || view.name === 'credits' || view.cosmos) {
       mkdirSync('test-results/shots', { recursive: true });
       await page.screenshot({ path: `test-results/shots/wcag-${info.project.name}-${view.name}.png` });
     }

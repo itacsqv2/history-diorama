@@ -104,7 +104,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   margin: 0; font-family: var(--serif); font-weight: 600; font-size: 26px; letter-spacing: 0.22em; line-height: 1;
 }
 .wordmark p {
-  margin: 5px 0 0; font-size: 9.5px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-soft);
+  margin: 5px 0 0; font-size: 9.5px; letter-spacing: 0.24em; text-transform: uppercase;
+  /* --ink, not --ink-soft: over the dark cosmos scene the glass panel is darker and --ink-soft fell under 4.5:1 (1.4.3; #209). */
+  color: var(--ink);
 }
 .lang-switch { margin-left: auto; display: flex; gap: 6px; }
 .lang-switch button {
