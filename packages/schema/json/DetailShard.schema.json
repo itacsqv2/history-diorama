@@ -467,7 +467,7 @@
                   },
                   "license": {
                     "type": "string",
-                    "pattern": "^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$"
+                    "pattern": "^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-[A-Z]{2,4})?)$"
                   },
                   "licenseName": {
                     "type": "string",
@@ -475,11 +475,13 @@
                   },
                   "licenseUrl": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "pattern": "^https://creativecommons\\.org/"
                   },
                   "page": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "pattern": "^https://commons\\.wikimedia\\.org/wiki/File:"
                   },
                   "title": {
                     "type": "string",
@@ -723,7 +725,7 @@
                   },
                   "license": {
                     "type": "string",
-                    "pattern": "^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$"
+                    "pattern": "^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-[A-Z]{2,4})?)$"
                   },
                   "licenseName": {
                     "type": "string",
@@ -731,11 +733,13 @@
                   },
                   "licenseUrl": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "pattern": "^https://creativecommons\\.org/"
                   },
                   "page": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "pattern": "^https://commons\\.wikimedia\\.org/wiki/File:"
                   },
                   "title": {
                     "type": "string",

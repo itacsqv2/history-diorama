@@ -102,6 +102,11 @@ const mediaPath = { type: 'string', pattern: '^(?!.*\\.\\.)media/[A-Za-z0-9._/-]
  * licence and source page is never published.
  */
 export const PHOTO_MAX_PX = 320;
+/** The licences a photo may carry: CC0, public domain, CC BY and CC BY-SA of any version and port (not NC, ND, GFDL). */
+const photoLicence = {
+  type: 'string',
+  pattern: '^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-[A-Z]{2,4})?)$',
+} as const;
 const photo = {
   type: 'object',
   required: ['file', 'width', 'height', 'author', 'license', 'licenseName', 'licenseUrl', 'page', 'title'],
@@ -111,10 +116,10 @@ const photo = {
     width: { type: 'integer', minimum: 1, maximum: PHOTO_MAX_PX },
     height: { type: 'integer', minimum: 1, maximum: PHOTO_MAX_PX },
     author: text,
-    license,
+    license: photoLicence,
     licenseName: text,
-    licenseUrl: url,
-    page: url,
+    licenseUrl: { ...url, pattern: '^https://creativecommons\\.org/' },
+    page: { ...url, pattern: '^https://commons\\.wikimedia\\.org/wiki/File:' },
     title: text,
   },
 } as const;

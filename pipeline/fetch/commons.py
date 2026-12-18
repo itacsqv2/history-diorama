@@ -19,14 +19,17 @@ Files in the snapshot: `commons/photos.json` (the counts and the pool, canonical
 """
 
 import io
+import json
 from pathlib import Path
 from urllib.parse import quote, unquote
+
+from PIL import Image, ImageOps
 
 from pipeline import canonical
 from pipeline.events import photos
 
 from . import sparql
-from .http import PoliteClient, download, sha256_file
+from .http import FetchError, PoliteClient, RequestCap, download, sha256_file
 
 DIR = "commons"
 PHOTOS_FILE = f"{DIR}/photos.json"
@@ -41,6 +44,13 @@ TITLES_BATCH = 50
 # file names is over it. A batch stops at 50 titles or `TITLES_URL_CHARS` characters of encoded titles.
 TITLES_URL_CHARS = 5000
 THUMB_PX = 320
+# A 320 px thumbnail is 5 to 40 KB; Commons never serves one over this. The download stops at it.
+THUMB_MAX_BYTES = 200_000
+# Pillow refuses to open an image over twice this many pixels and warns over it; the thumbnails Commons serves are
+# 320 px wide, so this is far above any real one.
+MAX_PIXELS = 50_000_000
+# A file that cannot become a thumbnail is dropped under this reason, beside the licence reasons of `photos.REASONS`.
+THUMBNAIL_FAILED = "thumbnail"
 WEBP_QUALITY = 65
 RANKS = {"http://wikiba.se/ontology#PreferredRank": 0, "http://wikiba.se/ontology#NormalRank": 1}
 
@@ -117,26 +127,44 @@ def imageinfo(names: list[str], client: PoliteClient) -> dict[str, dict]:
 
 def to_webp(data: bytes) -> tuple[bytes, int, int]:
     """One WebP whose long side is at most `THUMB_PX` px, from any raster Pillow reads, and its size."""
-    from PIL import Image, ImageOps
-
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS  # over twice this, `open` raises DecompressionBombError
     with Image.open(io.BytesIO(data)) as im:
-        im.load()
+        im.draft(im.mode, (THUMB_PX * 2, THUMB_PX * 2))  # a JPEG decodes at a reduced size; other formats ignore it
         im = ImageOps.exif_transpose(im)
         im.thumbnail((THUMB_PX, THUMB_PX), Image.Resampling.LANCZOS)
         im = im.convert("RGBA" if "A" in im.getbands() or im.mode == "P" else "RGB")
         out = io.BytesIO()
-        im.save(out, "WEBP", quality=WEBP_QUALITY, method=6)
+        # No EXIF, ICC profile or XMP: the thumbnail keeps pixels only, so no GPS position or camera data is published.
+        im.save(out, "WEBP", quality=WEBP_QUALITY, method=6, exif=b"", icc_profile=None, xmp=b"")
         return out.getvalue(), im.width, im.height
 
 
+def thumbnail_of(url: str | None, source: Path, client: PoliteClient, get_thumb) -> tuple[bytes, int, int]:
+    """Downloads one thumbnail and makes it a WebP. Raises `ValueError` or `OSError` or `FetchError` for a file that
+    cannot be used; the caller drops that file and goes on."""
+    if not url:
+        raise ValueError("the API gave no thumbnail URL")
+    client.wait_turn()
+    try:
+        get_thumb(url, source)
+        return to_webp(source.read_bytes())
+    finally:
+        source.unlink(missing_ok=True)
+
+
 def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print, *, pool: int = POOL,
-          candidate_count: int = CANDIDATES, get_thumb=download) -> dict:
-    """Writes `commons/photos.json` and the thumbnails under `raw`, and returns the summary the refresh logs."""
+          candidate_count: int = CANDIDATES, get_thumb=None) -> dict:
+    """Writes `commons/photos.json` and the thumbnails under `raw`, and returns the summary the refresh logs.
+
+    A file whose thumbnail cannot be fetched or decoded (no URL, a failed or oversized download, a damaged or huge
+    image) is counted under `thumbnail` in `dropped`, and the next kept item takes its place in the pool. A request cap
+    still stops the refresh."""
+    get_thumb = get_thumb or (lambda url, dest: download(url, dest, max_bytes=THUMB_MAX_BYTES))
     qids = candidates(sitelinks, candidate_count)
     files = p18_files(qids, client)
     log(f"Commons: {len(qids)} candidates, {len(files)} with a P18")
     info = imageinfo(sorted(set(files.values())), client)
-    dropped = {r: 0 for r in photos.REASONS}
+    dropped = {r: 0 for r in (*photos.REASONS, THUMBNAIL_FAILED)}
     kept = []
     for q in sorted(files, key=lambda q: (-sitelinks[q], sparql.qid_key(q))):
         name = files[q]
@@ -145,15 +173,20 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
             dropped[got["reason"]] += 1
             continue
         kept.append((q, name, got))
-    chosen = kept[:pool]
     thumbs_dir = raw / THUMBS_DIR
     thumbs_dir.mkdir(parents=True, exist_ok=True)
     entries = []
-    for q, name, got in chosen:
-        source = thumbs_dir / f"{q}.src"
-        get_thumb(info[name]["thumburl"], source)
-        webp, w, h = to_webp(source.read_bytes())
-        source.unlink()
+    for q, name, got in kept:
+        if len(entries) >= pool:
+            break
+        try:
+            webp, w, h = thumbnail_of(info[name].get("thumburl"), thumbs_dir / f"{q}.src", client, get_thumb)
+        except RequestCap:
+            raise
+        except (FetchError, OSError, ValueError, Image.DecompressionBombError) as e:
+            log(f"Commons: {q}: no thumbnail ({type(e).__name__})")
+            dropped[THUMBNAIL_FAILED] += 1
+            continue
         (thumbs_dir / f"{q}.webp").write_bytes(webp)
         entries.append({
             "qid": q, "sitelinks": sitelinks[q], "title": name, "page": PAGE + quote(name.replace(" ", "_"), safe="()_,.-"),
@@ -170,5 +203,7 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
 
 
 def file_paths(raw: Path) -> list[str]:
-    """The snapshot-relative paths this step wrote, sorted."""
-    return sorted([PHOTOS_FILE, *(str(p.relative_to(raw)).replace("\\", "/") for p in (raw / THUMBS_DIR).glob("*.webp"))])
+    """The snapshot-relative paths of the pool in `photos.json`, sorted. A thumbnail left in the folder by an earlier
+    or resumed run, and not in the pool, is not listed, so it never enters the lock or the archive."""
+    pool = json.loads((raw / PHOTOS_FILE).read_text(encoding="utf-8"))["photos"]
+    return sorted([PHOTOS_FILE, *(p["thumb"] for p in pool)])

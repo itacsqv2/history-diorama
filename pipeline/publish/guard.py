@@ -407,7 +407,9 @@ def file_texts(path: Path):
 def scan_barred(folder: Path, barred: set[str]) -> int:
     """Fails when a file under `folder` holds a barred QID. Returns the number of files scanned."""
     scanned = 0
-    for path in sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix != ".webp"):  # thumbnails are pixels, not text
+    media = folder / published_photos.FOLDER
+    # The photo thumbnails of `media/` are pixels, not text (#130); every other file, a `.webp` elsewhere included, is scanned.
+    for path in sorted(p for p in folder.rglob("*") if p.is_file() and not (p.suffix == ".webp" and p.parent == media)):
         found = set()
         for data in file_texts(path):
             found |= {m.group().decode() for m in QID_TEXT.finditer(data)} & barred
