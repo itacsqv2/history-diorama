@@ -7,7 +7,7 @@
     "across 1500": { "p50": 40, "floorMs": 33.4, "runs": [39, 40, 39, 40, 40] },
     "drag 1440": { "p50": 31, "floorMs": 41, "runs": [49, 67, 26, 31, 27] },
     "paleo swap": { "p50": 40, "floorMs": 33.4, "runs": [40, 40, 41], "note": "#201: 30 steps of 4 Ma across the 0, 5 and 10 Ma slices; three runs on f9e756e, 2026-12-18, each the median of three. Anchor re-measured in the same session: across 1500 43 ms against 41 recorded (+2, under the 5 ms threshold), so no correction." },
-    "fossil swap": { "p50": 79, "floorMs": 33.4, "runs": [79, 79, 78], "note": "#203b: the same 30 steps as the paleo swap with the fossil layer on; each step also builds and loads the new (stage, slice) set. Three runs on a7d729b plus the review fixes, 2026-12-18, p95 87 ms. Within the 100 ms step budget; 37 ms above the paleo swap." }
+    "fossil swap": { "p50": 76, "floorMs": 33.4, "runs": [77, 75, 76], "note": "#203b: the same 30 steps as the paleo swap with the fossil layer on; each step also builds and loads the new (stage, slice) set. A first measurement, not a guard derived from the paleo swap. Three runs on a483261 (p50 77, 75, 76; p95 88), 2026-12-18; the merged head 3eaf1d4 read 75. Anchor 9c659de re-read in the same session, three runs: across 1500 41, 41, 41 ms against 41 recorded (shift 0), so no correction; its scrub read 103 to 108 against 100 recorded and its drag 31 to 49 against 27, scenarios this one does not use. The guard is the usual formula of this file. Within the 100 ms step budget; 35 ms above the paleo swap." }
   },
   "environment": {
     "playwright": "1.65.2",
