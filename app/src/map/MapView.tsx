@@ -19,6 +19,20 @@ import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
 
+/** The card of the paleogeography view. Only the slice text is a live region: the date line changes on every step. */
+function PaleoNote({ lines }: { lines: { live: string[]; date: string | null } }) {
+  return (
+    <div className="data-notice era-note" data-testid="paleo-note">
+      <div role="status" aria-live="polite" data-testid="paleo-note-live">
+        {lines.live.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+      {lines.date && <p data-testid="paleo-note-date">{lines.date}</p>}
+    </div>
+  );
+}
+
 export interface MapViewProps {
   /** The timeline date (astronomical decimal year). */
   t: number;
@@ -92,11 +106,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         </div>
       )}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
-        <div className="data-notice era-note" role="status" data-testid="paleo-note">
-          {paleoLines(paleo.shown, paleo.index, t, span, lang, tr).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
+        <PaleoNote lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} />
       )}
       <Notice
         text={paleoNotice(paleo.load, t, span, lang, tr)}

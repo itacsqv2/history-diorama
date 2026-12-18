@@ -74,7 +74,7 @@ export function ageMaAt(t: number): number {
 
 /**
  * The slice nearest the date; the older one on a tie. Between the models there is no slice for 251 to 259 Ma:
- * 251 to 255 Ma shows Müller 250 and 256 to 259 Ma shows Merdith 260 (owner decision, design 3.5). Null for
+ * 251 to 254 Ma shows Müller 250 and 255 to 259 Ma shows Merdith 260 (255 is a tie, so the older slice wins; owner decision, design 3.5). Null for
  * an index without slices or a date that is not a number.
  */
 export function sliceAt(index: PaleoIndex, t: number): Slice | null {
@@ -115,8 +115,12 @@ export interface SliceIds {
   line: string;
 }
 
-export function sliceIds(slice: Slice): SliceIds {
-  const key = `${slice.model}-${slice.ageMa}`;
+/**
+ * The ids of a slice's source and layers. `generation` is 0 for a slice added the first time and counts up each time
+ * a slice is loaded again after a failure, so a late error event from the old source never marks the new one.
+ */
+export function sliceIds(slice: Slice, generation = 0): SliceIds {
+  const key = `${slice.model}-${slice.ageMa}${generation > 0 ? `~${generation}` : ''}`;
   return { source: `paleo@${key}`, fill: `paleo-fill@${key}`, line: `paleo-line@${key}` };
 }
 
@@ -166,6 +170,7 @@ interface Slot {
 /** The slices on one map. All map changes go through `apply` and the render event. */
 export class SliceSwap {
   private readonly slots = new Map<string, Slot>();
+  private readonly generations = new Map<string, number>();
   private wanted: WantedSlices = { target: null, prefetch: [] };
   private waitingSince: number | null = null;
   private idleSeen = false;
@@ -211,7 +216,7 @@ export class SliceSwap {
       // A hidden slice that failed loads again on each date change.
       if (slot?.failed && !slot.shown) {
         this.remove(slot);
-        slot = undefined;
+        slot = this.add(target, true);
       }
       slot ??= this.add(target);
       if (slot.shown) this.waitingSince = null;
@@ -230,7 +235,7 @@ export class SliceSwap {
     const slot = target && this.slots.get(target.path);
     if (target && slot && slot.failed && !slot.shown) {
       this.remove(slot);
-      this.add(target);
+      this.add(target, true);
       this.waitingSince = this.now();
       this.map.triggerRepaint();
     }
@@ -244,8 +249,10 @@ export class SliceSwap {
     for (const s of [...this.slots.values()]) this.remove(s);
   }
 
-  private add(slice: Slice): Slot {
-    const ids = sliceIds(slice);
+  private add(slice: Slice, reload = false): Slot {
+    const generation = reload ? (this.generations.get(slice.path) ?? 0) + 1 : (this.generations.get(slice.path) ?? 0);
+    this.generations.set(slice.path, generation);
+    const ids = sliceIds(slice, generation);
     const slot: Slot = { slice, ids, shown: false, failed: false };
     this.slots.set(slice.path, slot);
     this.map.addSource(ids.source, { type: 'geojson', data: `${this.origin}${DATA_ROOT}${slice.path}` });

@@ -59,7 +59,7 @@ describe('sliceAt: the nearest slice, the older one on a tie (design 3.5)', () =
     expect(age(at(265))).toBe(270);
   });
 
-  it('shows Müller 250 for 251 to 255 Ma and Merdith 260 for 256 to 259 Ma (the handover gap)', () => {
+  it('shows Müller 250 for 251 to 254 Ma and Merdith 260 for 255 to 259 Ma (the handover gap; 255 is a tie)', () => {
     const real = parsePaleoIndex({
       ...DOC,
       slices: [...DOC.slices, { ageMa: 245, model: 'muller2019', path: 'paleo/muller2019/245.json' }, { ageMa: 250, model: 'muller2019', path: 'paleo/muller2019/250.json' }],
@@ -67,6 +67,7 @@ describe('sliceAt: the nearest slice, the older one on a tie (design 3.5)', () =
     const model = (ma: number) => sliceAt(real, at(ma))!.model + sliceAt(real, at(ma))!.ageMa;
     expect(model(251)).toBe('muller2019250');
     expect(model(254.9)).toBe('muller2019250');
+    expect(model(254)).toBe('muller2019250');
     expect(model(255)).toBe('merdith2021260'); // the tie goes to the older slice
     expect(model(259)).toBe('merdith2021260');
   });
@@ -237,10 +238,31 @@ describe('SliceSwap: no frame is empty or draws two slices', () => {
     expect(map.drawn()).toEqual([sliceIds(sliceOf(5)).fill]);
     expect(onLoad).toHaveBeenLastCalledWith({ kind: 'stale', shown: sliceOf(5) });
     swap.retry();
-    map.loaded.add(sliceIds(sliceOf(10)).source);
+    map.loaded.add(sliceIds(sliceOf(10), 1).source);
     map.fire('render');
-    expect(map.drawn()).toEqual([sliceIds(sliceOf(10)).fill]);
+    expect(map.drawn()).toEqual([sliceIds(sliceOf(10), 1).fill]);
     expect(onLoad).toHaveBeenLastCalledWith({ kind: 'ok' });
+  });
+
+  it('ignores a late error from a source that was removed, once the slice is loaded again', () => {
+    const map = new FakeMap();
+    const onLoad = vi.fn();
+    const swap = new SliceSwap(map, 'http://x', { onLoad });
+    swap.apply(want(5));
+    const first = sliceIds(sliceOf(5)).source;
+    map.fire('error', { sourceId: first });
+    expect(onLoad).toHaveBeenLastCalledWith({ kind: 'none' });
+    swap.retry();
+    const again = sliceIds(sliceOf(5), 1).source;
+    expect(again).not.toBe(first);
+    expect(map.sources.has(again)).toBe(true);
+    expect(map.sources.has(first)).toBe(false);
+    map.fire('error', { sourceId: first }); // the old source reports late
+    map.loaded.add(again);
+    map.fire('render');
+    expect(map.drawn()).toEqual([sliceIds(sliceOf(5), 1).fill]);
+    expect(onLoad).toHaveBeenLastCalledWith({ kind: 'ok' });
+    expect(swap.shownSlice()).toEqual(sliceOf(5));
   });
 
   it('says no reconstruction is shown when the first slice fails', () => {

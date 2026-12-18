@@ -6,7 +6,8 @@ import { mapIdle, pageErrors, shot } from './map-helpers';
 /**
  * Issue #201 (PRD-DTM-02, AC-13): from 1 Ga to 300 ka the paleogeography renderer hides modern land and draws the
  * nearest plate-model slice, named with its age and model. On the fixture build the slices are Müller 0, 5 and
- * 10 Ma and Merdith 260 and 270 Ma (`fixtures/raw/paleo`), so 100 Ma shows 10 Ma and 600 Ma shows 270 Ma.
+ * 10 Ma and Merdith 260 and 270 Ma (`fixtures/raw/paleo`), so 100 Ma shows 10 Ma, 200 Ma shows 260 Ma (AC-13) and
+ * 600 Ma shows 270 Ma.
  */
 
 type MapHandle = {
@@ -17,6 +18,7 @@ type MapHandle = {
 
 /** 100 Ma and 600 Ma before the 2000.0 present, in the project's time unit. */
 const MA_100 = 2000 - 100e6;
+const MA_200 = 2000 - 200e6;
 const MA_600 = 2000 - 600e6;
 /** 2.45 Ma ago: the 0 Ma slice is nearest; 2.65 Ma ago the 5 Ma slice is. A 10 Ma window steps 0.2 Ma. */
 const NEAR_0 = 2000 - 2.45e6;
@@ -42,9 +44,10 @@ function slices(page: Page): Promise<Record<string, unknown>> {
   });
 }
 
+/** The shown slice's layer id without the reload counter a retried slice carries (`paleo-fill@muller2019-10~1`). */
 async function shownSlice(page: Page): Promise<string[]> {
   await expect.poll(async () => Object.values(await slices(page)).filter((o) => o === 1).length).toBe(1);
-  return Object.entries(await slices(page)).filter(([, o]) => o === 1).map(([id]) => id);
+  return Object.entries(await slices(page)).filter(([, o]) => o === 1).map(([id]) => id.replace(/~\d+$/, ''));
 }
 
 function visible(page: Page, id: string): Promise<boolean> {
@@ -57,6 +60,7 @@ function visible(page: Page, id: string): Promise<boolean> {
 for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   for (const [name, t, slice, model, age] of [
     ['100 Ma', MA_100, 'muller2019-10', 'Müller et al. 2019', '10'],
+    ['200 Ma', MA_200, 'merdith2021-260', 'Merdith et al. 2021', '260'],
     ['600 Ma', MA_600, 'merdith2021-270', 'Merdith et al. 2021', '270'],
   ] as const) {
     test(`${name} hides modern land and shows the nearest named slice in ${lang}`, async ({ page }, info) => {
@@ -81,6 +85,9 @@ test('a history date has no paleo layer, no note and never requests paleo/', asy
   await open(page, 't=1500&s=200&c=14,48&z=3&lang=en');
   expect(await renderer(page)).toBe('political');
   expect(await slices(page)).toEqual({});
+  // The critical data of the 1500 world view stays under 1.5 MB (design 3.9), and none of it is paleo/.
+  const transferred = await page.evaluate(() => (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).reduce((n, e) => n + e.transferSize, 0));
+  expect(transferred).toBeLessThan(1_500_000);
   await expect(page.getByTestId('paleo-note')).toHaveCount(0);
   for (const id of ['land-edge', 'lakes', 'rivers']) expect(await visible(page, id), `${id} is visible`).toBe(true);
   expect(requests.filter((u) => u.includes('/data/paleo/'))).toEqual([]);
@@ -95,13 +102,16 @@ test('the paleo files load only in deep time', async ({ page }) => {
   expect(requests.some((u) => u.endsWith('/data/paleo/muller2019/10.json'))).toBe(true);
 });
 
-test('the note names the model change near 250 Ma and the reader\'s own date', async ({ page }) => {
+test('the card names the model change near 250 Ma, and the reader\'s own date outside the live region', async ({ page }) => {
   await open(page, `t=${2000 - 255e6}&s=20000000&c=14,48&z=1.5&lang=en`);
   await shownSlice(page);
   const note = page.getByTestId('paleo-note');
   await expect(note).toContainText('Merdith et al. 2021');
   await expect(note).toContainText('changes model');
-  await expect(note).toContainText('nearest reconstruction');
+  // 255 Ma is a tie between Müller 250 and Merdith 260: the older slice wins. The date line is not in the live region.
+  await expect(page.getByTestId('paleo-note-date')).toContainText('nearest reconstruction');
+  await expect(page.getByTestId('paleo-note-live')).not.toContainText('nearest reconstruction');
+  await expect(page.getByTestId('paleo-note-live')).toHaveAttribute('aria-live', 'polite');
 });
 
 test('the layer toggles still work in deep time', async ({ page }) => {
