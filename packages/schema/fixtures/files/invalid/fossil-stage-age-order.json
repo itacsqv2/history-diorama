@@ -1,7 +1,6 @@
 {
   "name": "FossilOccurrences",
   "expect": [
-    "file-order",
     "interval-order"
   ],
   "document": {

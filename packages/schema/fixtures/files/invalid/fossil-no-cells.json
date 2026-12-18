@@ -1,6 +1,7 @@
 {
   "name": "FossilOccurrences",
   "expect": [
+    "count-sum",
     "schema"
   ],
   "document": {

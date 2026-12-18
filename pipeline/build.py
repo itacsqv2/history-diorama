@@ -296,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage, args.review)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, paleo.PaleoError, search.SearchError, review.ReviewError,
+            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, paleo.PaleoError, pbdb.PbdbError, search.SearchError, review.ReviewError,
             probes.ProbeError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1

@@ -619,3 +619,12 @@ def test_a_list_without_a_collection_table_fails(tmp_path):
     full.write_text('"Data License","Creative Commons CC0"\n', encoding="utf-8")
     with pytest.raises(FetchError, match="no `Records:` line"):
         source.cut(full, tmp_path / "raw", log=lambda *a: None)
+
+
+def test_a_file_that_breaks_its_schema_stops_the_build(tmp_path, monkeypatch):
+    # A source id that is not an id: `check_document` only counts keys, the FossilOccurrences schema (#252) reads the value.
+    monkeypatch.setattr(pbdb, "PBDB_ID", "Not An Id")
+    out = tmp_path / "out"
+    with pytest.raises(pbdb.PbdbError, match=r"pbdb/occurrences\.json breaks its FossilOccurrences schema: /sourceId"):
+        pbdb.publish(FIXTURES, out)
+    assert not (out / pbdb.OUTPUT).exists()
