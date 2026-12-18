@@ -464,6 +464,32 @@ test.describe('place squares, recorded (#58)', () => {
   });
 });
 
+test.describe('cosmological view, recorded (#198)', () => {
+  test('scrub across 4.54 Ga both ways: map to scene and scene back to an idle map, recorded, never enforced', async ({ page }) => {
+    // The plan promised a measure, not a budget, and fixtures/baseline.json has no entry for it. Each run is three
+    // key presses (1e7 years each on a 1 Ga window) past the boundary and three back. The map is rebuilt on the way
+    // back, so that time is the cost of the unmount (owner decision 2). Playwright's round trips are in the numbers.
+    const earth = 2000 - 4.54e9;
+    await open(page, `t=${earth + 2e7}&s=1000000000`);
+    await page.getByTestId('timeline-axis').focus();
+    const toScene: number[] = [];
+    const toMap: number[] = [];
+    for (let run = 0; run < 5; run++) {
+      let start = performance.now();
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+      await page.getByTestId('cosmos-date').waitFor();
+      toScene.push(Math.round(performance.now() - start));
+      start = performance.now();
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+      await page.getByTestId('map-canvas').waitFor();
+      await mapIdle(page);
+      toMap.push(Math.round(performance.now() - start));
+    }
+    report('cross 4.54 Ga, map -> scene (3 key presses -> scene shown), 5 runs, recorded only', quantiles(toScene));
+    report('cross 4.54 Ga, scene -> map (3 key presses -> map rebuilt and idle), 5 runs, recorded only', quantiles(toMap));
+  });
+});
+
 test.describe('"Here" and "Meanwhile" panels open, recorded (#154)', () => {
   test('scrub step 1400-1600 with the panel open and both lists filled: recorded, never enforced', async ({ page }) => {
     // Lead's ruling D5 on #154: no new budget; this run logs the scrub with the lists rendering beside it.

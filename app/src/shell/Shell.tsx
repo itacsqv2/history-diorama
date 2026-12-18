@@ -41,6 +41,15 @@ export function Shell() {
   // Collapsed by default, so the map keeps at least 75% of the screen (PRD-NAV-01). It opens from its
   // handle; the content tasks (M2, M3) open it when it has something to show, as selecting a polity does.
   const [panelOpen, setPanelOpen] = useState(false);
+  // On phones the open sheet hides the map controls, the legend and the attribution line (styles.css). A focused
+  // control among them would lose focus to the page, so focus moves to the sheet's handle (2.4.3, 2.4.11; #209).
+  useEffect(() => {
+    if (!panelOpen || !window.matchMedia('(max-width: 760px)').matches) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.closest('.map-controls, .map-legend, .map-attribution')) {
+      document.querySelector<HTMLElement>('[data-testid="panel-toggle"]')?.focus();
+    }
+  }, [panelOpen]);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
@@ -132,7 +141,7 @@ export function Shell() {
         <BordersContext value={layers.borders}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} layers={layers} onDrawn={setDrawn} fossils={credit.kind === 'paleo' && credit.fossils} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
           <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} onOpen={() => setCreditsOpen(true)} />
 

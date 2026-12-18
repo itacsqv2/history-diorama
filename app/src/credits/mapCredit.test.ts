@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { BORDERS_CREDIT, creditOf, sameCredit } from './mapCredit';
 
 describe('the map credit (#201)', () => {
-  it('names the political data in the political view and the placeholders', () => {
+  it('names the political data in the political view', () => {
     expect(creditOf('political', null)).toEqual(BORDERS_CREDIT);
-    expect(creditOf('placeholder', null)).toEqual(BORDERS_CREDIT);
+    expect(creditOf('cosmos', null)).toEqual({ kind: 'none' });
   });
 
   it('names no Cliopatria in prehistory', () => {
