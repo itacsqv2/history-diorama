@@ -119,6 +119,10 @@ describe('the fossil lines of the card (#203)', () => {
     expect(fossilLines({ status: 'ready', drawn: null, gap: 'empty', gapStage: stage }, 'en', tr.en)).toEqual([{ text: `${STAGE_TOKEN}: no fossil occurrence is placed on this reconstruction.`, stage: 'Tortonian' }]);
   });
 
+  it('says no occurrence is placed at a date inside the table that the file has no stage for', () => {
+    expect(fossilLines({ status: 'ready', drawn: null, gap: 'empty', gapStage: null }, 'en', tr.en)).toEqual([{ text: en['map.life.emptyDate'], stage: null }]);
+  });
+
   it('says nothing while the file loads, when the layer is idle, or when it failed (the notice speaks then)', () => {
     for (const status of ['idle', 'loading', 'failed'] as const) expect(fossilLines({ status, drawn: null, gap: null, gapStage: null }, 'en', tr.en)).toEqual([]);
     expect(fossilNotice({ status: 'failed', drawn: null, gap: null, gapStage: null }, tr.en)).toBe(en['map.life.none']);

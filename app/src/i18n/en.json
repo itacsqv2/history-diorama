@@ -152,6 +152,7 @@
   "map.life.stage": "{stage} ({from} to {to} million years ago). Fossil occurrences: {n}. Hexagons with a find: {cells}.",
   "map.life.rule": "Each find counts in the stage that holds most of its age range: dated to this stage, not a record of when the animals lived there.",
   "map.life.empty": "{stage}: no fossil occurrence is placed on this reconstruction.",
+  "map.life.emptyDate": "No fossil occurrence is placed on this reconstruction at this date.",
   "map.life.before": "Fossil occurrences are counted only for the last 541 million years.",
   "map.life.none": "Fossil data could not be loaded. No fossils are shown.",
   "map.paleo.none": "Some data could not be loaded. No reconstruction is shown.",

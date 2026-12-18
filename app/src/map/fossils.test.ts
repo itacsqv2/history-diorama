@@ -119,10 +119,12 @@ describe('the stage and the cell set of a date', () => {
     expect(a.kind === 'set' && a.set.cells).not.toEqual(b.kind === 'set' && b.set.cells);
   });
 
-  it('says `empty` for a stage with no set on the slice, and `before` when no stage holds the date', () => {
+  it('says `empty` for a stage with no set on the slice, and `before` for a date older than 541 Ma', () => {
     const empty = pickFossils(DOC, at(9), slice(260, 'merdith2021'));
-    expect(empty.kind === 'empty' && empty.stage.name).toBe('Tortonian');
-    expect(pickFossils(DOC, at(300), slice(300, 'merdith2021'))).toEqual({ kind: 'before' });
+    expect(empty.kind === 'empty' && empty.stage?.name).toBe('Tortonian');
+    expect(pickFossils(DOC, at(600), slice(600, 'merdith2021'))).toEqual({ kind: 'before' });
+    // A date inside the table that no stage of the file holds (a stage with no placed collection): empty, with no stage.
+    expect(pickFossils(DOC, at(12), slice(10))).toEqual({ kind: 'empty', stage: null });
   });
 });
 

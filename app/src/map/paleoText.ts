@@ -84,7 +84,7 @@ export function fossilLines(f: FossilSnapshot, lang: Lang, tr: Translate): Fossi
     ];
   }
   if (f.gap === 'before') return [{ text: tr('map.life.before'), stage: null }];
-  if (f.gap === 'empty' && f.gapStage) return [{ text: tr('map.life.empty', { stage: STAGE_TOKEN }), stage: f.gapStage.name }];
+  if (f.gap === 'empty') return [f.gapStage ? { text: tr('map.life.empty', { stage: STAGE_TOKEN }), stage: f.gapStage.name } : { text: tr('map.life.emptyDate'), stage: null }];
   return [];
 }
 

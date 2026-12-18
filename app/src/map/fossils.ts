@@ -120,16 +120,18 @@ export function stageAt(doc: FossilDoc, ageMa: number): FossilStage | null {
 /** What the map shows for a date and the slice on screen: the stage, and its set on that slice, if it has one. */
 export type FossilPick =
   | { kind: 'set'; stage: FossilStage; set: FossilSet; key: string }
-  | { kind: 'empty'; stage: FossilStage }
+  | { kind: 'empty'; stage: FossilStage | null }
   | { kind: 'before' };
 
 /**
- * The cell set for the stage holding the date `t` and the slice `slice`. `empty`: the stage has no set on that slice
- * (no placed collection). `before`: no stage holds the date (older than the stage table).
+ * The cell set for the stage holding the date `t` and the slice `slice`. `empty`: the stage has no set on that slice, or
+ * the file holds no stage for the date (a stage with no placed collection is not in the file; its `stage` is null).
+ * `before`: the date is older than the stage table (541 Ma).
  */
 export function pickFossils(doc: FossilDoc, t: number, slice: Slice): FossilPick {
+  if (ageMaAt(t) > FOSSIL_OLDEST_MA) return { kind: 'before' };
   const stage = stageAt(doc, ageMaAt(t));
-  if (!stage) return { kind: 'before' };
+  if (!stage) return { kind: 'empty', stage: null };
   const set = stage.slices.find((w) => w.ageMa === slice.ageMa && w.model === slice.model);
   return set ? { kind: 'set', stage, set, key: pairKey(stage, set) } : { kind: 'empty', stage };
 }

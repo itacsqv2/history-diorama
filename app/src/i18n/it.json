@@ -152,6 +152,7 @@
   "map.life.stage": "{stage} (da {from} a {to} milioni di anni fa). Occorrenze fossili: {n}. Esagoni con almeno un ritrovamento: {cells}.",
   "map.life.rule": "Ogni ritrovamento conta nello stadio che contiene la maggior parte del suo intervallo di età: è datato a questo stadio, non indica quando vivevano gli animali.",
   "map.life.empty": "{stage}: nessuna occorrenza fossile è collocata su questa ricostruzione.",
+  "map.life.emptyDate": "Nessuna occorrenza fossile è collocata su questa ricostruzione a questa data.",
   "map.life.before": "Le occorrenze fossili sono contate solo per gli ultimi 541 milioni di anni.",
   "map.life.none": "I dati dei fossili non sono stati caricati. Nessun fossile è mostrato.",
   "map.paleo.none": "Alcuni dati non sono stati caricati. Nessuna ricostruzione è mostrata.",

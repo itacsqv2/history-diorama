@@ -9,7 +9,7 @@ export interface FossilSnapshot {
   drawn: { stage: FossilStage; set: FossilSet } | null;
   /** Why nothing is drawn while the layer is ready: no stage holds the date, or the stage has no set on this slice. */
   gap: 'before' | 'empty' | null;
-  /** The stage of the gap `empty`. */
+  /** The stage of the gap `empty`, or null when the file has no stage for the date. */
   gapStage: FossilStage | null;
 }
 
