@@ -5,7 +5,7 @@ import { changeYearsOnce } from '../timeline/changes';
 import { EraCrossing, wantedAt, wantedKey, type CrossingMap } from './crossing';
 import { loadEraIndex, type EraIndex, type RowFields } from './eras';
 import { fadeControl } from './fades';
-import { FailureOverlay, hatchBoxes, LOADED, type BorderLoad, type OverlayMap, type TileKey } from './failures';
+import { bordersSettled, FailureOverlay, hatchBoxes, LOADED, type BorderLoad, type OverlayMap, type TileKey } from './failures';
 import { throttleLatest, type Throttled } from './timing';
 import { reloadArchive } from './useMapInstance';
 
@@ -109,11 +109,12 @@ export function usePolities(
   span: number,
   lang: Lang,
   afterSwapRef?: RefObject<(() => void) | null>,
-): { load: BorderLoad; retry: () => void; target: ArchiveYear | null; rowFields: RowFields | null } {
+): { load: BorderLoad; retry: () => void; target: ArchiveYear | null; rowFields: RowFields | null; settled: boolean } {
   const [attempt, setAttempt] = useState(0);
   const loaded = useEraIndex(attempt);
   const index = loaded === 'failed' ? null : loaded;
   const [crossingLoad, setCrossingLoad] = useState<BorderLoad>(LOADED);
+  const [shownStart, setShownStart] = useState<number | null>(null);
   const load = loaded === 'failed' ? NOTHING_LOADED : crossingLoad;
   const years = useChangeYears();
   const wanted = index ? wantedAt(index, years, t, span) : null;
@@ -156,7 +157,8 @@ export function usePolities(
       onRetry: reloadArchive,
       onLoad: setCrossingLoad,
       heldTiles: (sourceId) => heldTiles(map, sourceId),
-      onSwap: (_era, waitMs) => {
+      onSwap: (era, waitMs) => {
+        setShownStart(era.start);
         record(crossSamples, waitMs);
         const swappedAt = performance.now();
         map.once('idle', () => record(swapIdleSamples, performance.now() - swappedAt));
@@ -177,6 +179,7 @@ export function usePolities(
       crossing.current = null;
       throttled.current = null;
       setCrossingLoad(LOADED);
+      setShownStart(null);
     };
   }, [map, index, afterSwapRef]);
 
@@ -198,5 +201,6 @@ export function usePolities(
   const targetStart = wanted?.target?.era.start ?? null;
   const targetYear = wanted?.target?.year ?? null;
   const target = useMemo(() => (targetStart === null || targetYear === null ? null : { start: targetStart, year: targetYear }), [targetStart, targetYear]);
-  return { load, retry, target, rowFields: index?.row ?? null };
+  const settled = bordersSettled({ loaded, target, shownStart, load: crossingLoad });
+  return { load, retry, target, rowFields: index?.row ?? null, settled };
 }

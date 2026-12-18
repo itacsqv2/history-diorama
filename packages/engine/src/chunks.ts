@@ -247,6 +247,11 @@ export interface ChunkLoaderOptions {
   limitBytes: number;
   /** Called after a load settles and the view may have changed. */
   onChange?: () => void;
+  /**
+   * Hold the neighbour chunks back until `releaseNeighbours`: only the focus and long-items chunks load. The page
+   * releases them after the first map, so they never count as critical data (design 3.9, #240).
+   */
+  holdNeighbours?: boolean;
 }
 
 interface Load {
@@ -296,9 +301,11 @@ export class ChunkLoader {
   private built: { entries: readonly unknown[]; engine: SpatiotemporalEngine } | null = null;
 
   private readonly options: ChunkLoaderOptions;
+  private holdNeighbours: boolean;
 
   constructor(options: ChunkLoaderOptions) {
     this.options = options;
+    this.holdNeighbours = options.holdNeighbours === true;
     this.index = options.index;
     this.byKey = new Map(options.index.map((c) => [c.key, c]));
     this.cache = new ChunkCache(options.limitBytes);
@@ -320,6 +327,13 @@ export class ChunkLoader {
     if (!Number.isFinite(t) || !Number.isFinite(span) || span <= 0) throw new RangeError(`Focus needs a finite needle and a positive window: ${t}, ${span}`);
     this.applyPlan(this.makePlan(focusWindow(t, span), false));
     return this.view();
+  }
+
+  /** Lets the neighbour chunks of the focus window load, once the page has shown its first map. */
+  releaseNeighbours(): void {
+    if (!this.holdNeighbours) return;
+    this.holdNeighbours = false;
+    this.applyPlan(this.makePlan(this.plan.focus, this.plan.empty));
   }
 
   /** Makes `plan` current: aborts loads it does not want, drops stale trimmed chunks, starts its loads. */
@@ -400,7 +414,7 @@ export class ChunkLoader {
     const all = new Set(roles.keys());
     // Design 3.7: neighbours only when they fit with the required set; trimming when the required set alone does not.
     const neighboursSkipped = bytes(all) > limit;
-    return { focus, empty, roles, required, want: neighboursSkipped ? required : all, neighboursSkipped, overLimit: bytes(required) > limit };
+    return { focus, empty, roles, required, want: neighboursSkipped || this.holdNeighbours ? required : all, neighboursSkipped, overLimit: bytes(required) > limit };
   }
 
   private startLoads(): void {

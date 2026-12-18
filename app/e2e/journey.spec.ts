@@ -828,7 +828,10 @@ test.describe('perf, information only (design 3.9)', () => {
     requests: number;
     /** Every counted response, largest first: path, KB. */
     largest: { path: string; kb: number }[];
-    /** The three basemap files, counted from the worker, with their transfer time and size. */
+    /** The event chunk files counted before the first map, and the keys of the chunks the loader holds as neighbours. */
+    eventChunks: string[];
+    neighbourKeys: string[];
+    /** The basemap files counted before the first map, from the worker, with their transfer time and size. */
     basemap: { path: string; kb: number; transferMs: number }[];
   }
 
@@ -884,7 +887,13 @@ test.describe('perf, information only (design 3.9)', () => {
       const cutoff = origin + first;
       const before = done.filter((f) => f.end <= cutoff);
       const path = (f: Fetched) => new URL(f.url).pathname;
+      const neighbourKeys = await page.evaluate(() => {
+        const load = (window as unknown as { __events?: { load: { chunks: { key: string; role: string }[] } | null } }).__events?.load;
+        return (load?.chunks ?? []).filter((c) => c.role === 'neighbour').map((c) => c.key);
+      });
       return {
+        neighbourKeys,
+        eventChunks: before.map(path).filter((p) => p.startsWith('/data/events/') && p !== '/data/events/index.json').map((p) => p.slice('/data/events/'.length, -'.json'.length)),
         firstMapMs: Math.round(first),
         criticalKB: Math.round(before.reduce((n, f) => n + f.bytes, 0) / 1000),
         requests: before.length,
@@ -908,9 +917,12 @@ test.describe('perf, information only (design 3.9)', () => {
     return `${index.records.length} event chunks, ${index.records.reduce((n, r) => n + r.count, 0)} chunk records`;
   }
 
-  /** The basemap GeoJSON is fetched by MapLibre's worker: it must be among the counted responses. */
+  /**
+   * The basemap GeoJSON is fetched by MapLibre's worker: it must be among the counted responses. A world view
+   * starts with the preview land alone; the full land, lakes and rivers load after the first map (#240).
+   */
   function expectBasemapCounted(run: FirstMapRun) {
-    expect(run.basemap.map((b) => b.path.split('/').pop()).sort(), 'worker requests are counted').toEqual(['lakes.geojson', 'land.geojson', 'rivers.geojson']);
+    expect(run.basemap.map((b) => b.path.split('/').pop()).sort(), 'worker requests are counted').toEqual(['land.lo.geojson']);
   }
 
   test('first map and critical data, warm process, 10 Mbit/s and 40 ms RTT, gzip host (budget on full data)', async ({ page, browser }) => {
@@ -928,6 +940,14 @@ test.describe('perf, information only (design 3.9)', () => {
       basemap: runs[1].basemap,
     });
     for (const run of runs) expectBasemapCounted(run);
+    // The race is gone, not just hidden: no neighbour chunk finished before the first map, in any run (#240).
+    for (const run of runs) {
+      expect(run.neighbourKeys.length, 'the 1500 world view has neighbour chunks to hold back').toBeGreaterThan(0);
+      expect(run.eventChunks.filter((k) => run.neighbourKeys.includes(k)), 'neighbour chunks finished before the first map').toEqual([]);
+    }
+    // The neighbour event chunks wait for the first map, so the count does not depend on a race (#240): the three runs agree.
+    const kb = runs.map((r) => r.criticalKB);
+    if (full) expect(Math.max(...kb) - Math.min(...kb), `critical data is stable across runs: ${kb.join(', ')} KB`).toBeLessThanOrEqual(3);
     // The throttle must reach the worker: a file of `kb` KB cannot arrive faster than 10 Mbit/s allows.
     for (const b of runs[1].basemap) {
       expect(b.transferMs, `${b.path} is throttled: ${b.kb} KB in ${b.transferMs} ms`).toBeGreaterThan((b.kb * 1000 / THROTTLE_BYTES_PER_MS) * 0.6);

@@ -19,7 +19,7 @@ export const CHANGE_CODES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized',
+  'photo_resized', 'generalised',
 ] as const;
 export type ChangeCode = (typeof CHANGE_CODES)[number];
 

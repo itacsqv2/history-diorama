@@ -12,6 +12,7 @@ import { borderNotice } from './failures';
 import { MapControls } from './MapControls';
 import { usePlaces, type PlaceMap } from './places';
 import { useReference, type ReferenceView } from './reference';
+import { startsWithPreview, useFirstMapDone, useFullBasemap } from './basemap';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { rendererAt, rendererHides } from './renderers';
 import { usePaleo } from './usePaleo';
@@ -147,8 +148,11 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   // `MapArea` never mounts this view for it (#198).
   const renderer = rendererAt(t);
   const borders = usePolities(map, t, span, lang, afterSwapRef);
+  // The first map is done: the full basemap and the neighbour event chunks may load (design 3.9, #240).
+  const firstMapDone = useFirstMapDone(map, borders.settled);
+  useFullBasemap(map, startsWithPreview(initial.zoom), firstMapDone);
   usePolitySelection(map, t, borders.target, borders.rowFields, afterSwapRef);
-  useEvents(map as EventMap | null, t, span, lang, layers.events, layers.verified);
+  useEvents(map as EventMap | null, t, span, lang, layers.events, layers.verified, firstMapDone);
   usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
   useItemRing(map);
   useReference(map, lang, openArchive, onReference);

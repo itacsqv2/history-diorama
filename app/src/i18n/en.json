@@ -97,6 +97,7 @@
   "credits.change.fixture_cut": "Test data cut from the source, used only by automated tests.",
   "credits.change.cosmic_time_derived": "Times after the Big Bang computed by DIORAMA from the quoted Planck 2018 parameters (H0, Omega_m) with a flat universe of matter, radiation and a cosmological constant. The redshifts are the published values.",
   "credits.change.photo_resized": "Photos scaled down to 320 pixels at most on the long side and saved as WebP. Nothing else was changed.",
+  "credits.change.generalised": "The preview file of the land only (the coarser features, min_zoom 2 or lower): shapes simplified by 0.2 degree and coordinates rounded to 0.1 degree. The full file replaces it after the first map.",
   "credits.change.image_resized": "Image scaled down to 1024 pixels at most and saved as WebP. Nothing else was changed.",
   "credits.citation": "Cite as",
   "credits.uses": "Used for",

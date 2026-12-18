@@ -34,6 +34,8 @@ export interface ClientOptions {
   dataRoot: string;
   /** The chunk cache limit, from `cacheLimitBytes` on the page. */
   limitBytes: number;
+  /** Hold the neighbour chunks back until `releaseNeighbours` (#240). */
+  holdNeighbours?: boolean;
   /** Pane `a`'s applied replies only (#158); pane `b` gets a callback of its own with compare mode. */
   onReply(reply: Reply): void;
 }
@@ -63,7 +65,7 @@ export class EngineClient {
       this.rejectLookups('the event engine worker failed');
       reportWorkerFailed(this); // the panel says "could not be loaded", never "loading" for ever (#59)
     };
-    worker.postMessage({ type: 'init', dataRoot, limitBytes });
+    worker.postMessage(options.holdNeighbours ? { type: 'init', dataRoot, limitBytes, holdNeighbours: true } : { type: 'init', dataRoot, limitBytes });
   }
 
   /** The `seq` of pane `a`'s newest query sent; 0 before the first. */
@@ -166,6 +168,11 @@ export class EngineClient {
     return true;
   }
 
+  /** The first map is shown: the worker may load the neighbour chunks now (#240). */
+  releaseNeighbours(): void {
+    if (!this.failed) this.options.worker.postMessage({ type: 'neighbours' });
+  }
+
   /** Lookups waiting for an answer. For tests. */
   get pendingLookups(): number {
     return this.lookups.size;
@@ -238,7 +245,7 @@ export function deviceCacheLimit(): number {
 }
 
 /** Starts the engine worker: the same-origin module Vite emits, so the CSP's `worker-src 'self'` is enough. */
-export function startEngine(dataRoot: string, onReply: (reply: Reply) => void): EngineClient {
+export function startEngine(dataRoot: string, onReply: (reply: Reply) => void, holdNeighbours = false): EngineClient {
   const worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module', name: 'engine' });
-  return new EngineClient({ worker, dataRoot, limitBytes: deviceCacheLimit(), onReply });
+  return new EngineClient({ worker, dataRoot, limitBytes: deviceCacheLimit(), onReply, holdNeighbours });
 }

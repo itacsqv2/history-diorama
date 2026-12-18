@@ -58,7 +58,8 @@
           "fixture_cut",
           "cosmic_time_derived",
           "image_resized",
-          "photo_resized"
+          "photo_resized",
+          "generalised"
         ]
       },
       "uniqueItems": true,

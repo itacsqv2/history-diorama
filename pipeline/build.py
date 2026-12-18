@@ -46,6 +46,9 @@ import sys
 import time
 from pathlib import Path
 
+from shapely import make_valid, simplify
+from shapely.geometry import MultiPolygon, mapping, shape
+
 from pipeline import atomic, canonical, cosmos, geologic, glyphs, offline, paleo, pbdb, publish, review
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
@@ -76,7 +79,15 @@ COORDINATE_DIGITS = 5
 PUBLISH_REPORT_FILE = "publish-report.json"
 UNSTABLE_REPORT_KEYS = ("spatialSeconds", "probeSeconds")  # a timing: left out of the file so two builds write the same bytes
 BASEMAP_NAMES = {"ne_50m_land": "land", "ne_50m_lakes": "lakes", "ne_50m_rivers_lake_centerlines": "rivers"}
+NATURAL_EARTH_ID = "src:naturalearth"
+NATURAL_EARTH_CHANGES = ("generalised",)  # the preview land of the first frame (#240)
 BASEMAP_PROPERTIES = ("min_zoom", "scalerank")
+# The first frame of a world view draws `basemap/land.lo.geojson` while the full land loads (#240): the land masses
+# of Natural Earth min_zoom 2 or lower, simplified by at most 0.2 degree (about 22 km) and rounded to 1 decimal.
+LAND_PREVIEW_FILE = "land.lo"
+PREVIEW_MAX_MIN_ZOOM = 2
+PREVIEW_TOLERANCE_DEGREES = 0.2
+PREVIEW_DIGITS = 1
 
 
 class BuildError(Exception):
@@ -96,6 +107,52 @@ def basemap_layer(path: Path) -> list[dict]:
     return features
 
 
+def _polygons(geometry) -> list:
+    """The non-empty polygons of a shapely geometry; `make_valid` can also return lines and points."""
+    if geometry.is_empty:
+        return []
+    if geometry.geom_type == "Polygon":
+        return [geometry]
+    if geometry.geom_type in ("MultiPolygon", "GeometryCollection"):
+        return [p for g in geometry.geoms for p in _polygons(g)]
+    return []
+
+
+def _preview_geometry(geometry: dict) -> dict | None:
+    """A preview geometry rounded to `PREVIEW_DIGITS`, repaired when rounding made it invalid, or None when no
+    polygon is left or it is still invalid after the repair."""
+    rounded = canonical.round_geometry(geometry, PREVIEW_DIGITS)
+    shaped = shape(rounded)
+    if not shaped.is_valid:
+        polygons = _polygons(make_valid(shaped))
+        if not polygons:
+            return None
+        shaped = polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)
+        rounded = canonical.round_geometry(mapping(shaped), PREVIEW_DIGITS)
+        shaped = shape(rounded)
+    return rounded if shaped.is_valid and not shaped.is_empty else None
+
+
+def land_preview(land: list[dict]) -> tuple[list[dict], int]:
+    """The coarse land outline of the first frame: the full land's features of `min_zoom` up to
+    `PREVIEW_MAX_MIN_ZOOM`, simplified by `PREVIEW_TOLERANCE_DEGREES` (topology kept) and rounded to
+    `PREVIEW_DIGITS` decimals, sorted by their canonical text. Input is `basemap_layer(...)` of the land.
+    Rounding can fold a thin ring onto itself, so each feature is valid and non-empty after it, or it is dropped.
+    Returns the features and how many were dropped."""
+    features = []
+    dropped = 0
+    for f in land:
+        if f["properties"].get("min_zoom", 0) > PREVIEW_MAX_MIN_ZOOM:
+            continue
+        geometry = _preview_geometry(mapping(simplify(shape(f["geometry"]), PREVIEW_TOLERANCE_DEGREES, preserve_topology=True)))
+        if geometry is None:
+            dropped += 1
+            continue
+        features.append({"type": "Feature", "properties": f["properties"], "geometry": geometry})
+    features.sort(key=canonical.dumps)
+    return features, dropped
+
+
 def with_changes(record: dict, codes: list[str]) -> dict:
     """The record with `codes` added after its own `changes`, each once (design 3.4, issue #34)."""
     merged = list(dict.fromkeys([*record.get("changes", []), *codes]))
@@ -110,7 +167,7 @@ def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str,
     record gains `noaa_events.CHANGES`, the title re-casing every NOAA-only event goes through (#117). The
     fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`. `extra` holds
     finished `Source` records of the cosmology snapshot (#196), which has its own lock."""
-    added = {era.SOURCE_ID: list(polity_changes), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
+    added = {era.SOURCE_ID: list(polity_changes), NATURAL_EARTH_ID: list(NATURAL_EARTH_CHANGES), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
              **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE},
              pbdb.PBDB_ID: list(pbdb.CHANGES), COMMONS_ID: list(photo_rules.CHANGES)}
     records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
@@ -194,8 +251,13 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
     try:
         for layer in NATURAL_EARTH_LAYERS:
             name = BASEMAP_NAMES[layer]
-            canonical.write(tmp / "basemap" / f"{name}.geojson",
-                            {"type": "FeatureCollection", "features": basemap_layer(find_file(raw, natural_earth_file(layer)))})
+            features = basemap_layer(find_file(raw, natural_earth_file(layer)))
+            canonical.write(tmp / "basemap" / f"{name}.geojson", {"type": "FeatureCollection", "features": features})
+            if name == "land":
+                preview, dropped = land_preview(features)
+                if dropped:
+                    print(f"basemap: {dropped} land features dropped from the preview (empty or invalid after rounding)")
+                canonical.write(tmp / "basemap" / f"{LAND_PREVIEW_FILE}.geojson", {"type": "FeatureCollection", "features": preview})
         # Validate the source records first: it is cheap, so a bad record fails before the slow tile writing.
         # sources.json is written after the polity build, with the codes of the steps it ran.
         # Macrostrat is in the snapshot lock since #202; the ICS chart is still only in the geologic fixture lock.

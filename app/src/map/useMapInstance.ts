@@ -5,6 +5,7 @@ import { PMTiles, Protocol, TileType } from 'pmtiles';
 import { LABEL_FONT_FACES } from './fonts';
 import { stipplePixels } from './stipple';
 import type { MapHashView, Projection } from '../state/view';
+import { startsWithPreview } from './basemap';
 import { baseStyle, STIPPLE } from './style';
 
 let globalsSet = false;
@@ -80,7 +81,7 @@ export function useMapInstance(container: RefObject<HTMLDivElement | null>, titl
     const view = initialView.current;
     const map = new maplibregl.Map({
       container: el,
-      style: { ...baseStyle(LABEL_FONT_FACES), projection: { type: projectionType(view.projection) } },
+      style: { ...baseStyle(LABEL_FONT_FACES, startsWithPreview(view.zoom) ? 'preview' : 'full'), projection: { type: projectionType(view.projection) } },
       center: view.center ?? WORLD_CENTER,
       zoom: view.zoom ?? worldZoom(el.clientWidth, el.clientHeight),
       attributionControl: false, // The app's own line credits the data (credits/MapAttribution.tsx).

@@ -101,7 +101,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(changes.getByRole('listitem')).toHaveText(CLIOPATRIA_CHANGES.map((code) => c[`credits.change.${code}`]));
     await expect(changes).not.toHaveAttribute('lang');
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-changes').getByRole('listitem'))
-      .toHaveText([c['credits.change.fixture_cut']]);
+      .toHaveText([c['credits.change.fixture_cut'], c['credits.change.generalised']]);
     await expect(dialog.getByTestId('credit-modified')).toHaveCount(0);
     // Cliopatria (#29) and NOAA NCEI (#52) have a citation; the others have none.
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-citation')).toHaveCount(0);
