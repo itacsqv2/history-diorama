@@ -18,7 +18,7 @@ DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Il proprietario ve
 | M1 Fondamenta e confini | Modello del tempo, schema dati, snapshot dei dati bloccati, timeline, confini storici su mappa, crediti, URL condivisibile, italiano e inglese | Completata |
 | M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | Fatta: funzionano eventi, luoghi, dettaglio delle entità politiche, la striscia di densità della timeline, un Riprova per gli eventi che non si caricano e l'attivazione dei livelli |
 | M3 Nel frattempo, nel resto del mondo | Eventi contemporanei altrove, bilanciati per regioni e domini, ricerca, una vista di fiducia | Fatta: funzionano i pannelli Qui e Nel frattempo, la ricerca, la vista della persona, un filtro "Solo verificati" e i crediti completi |
-| M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze, confronto affiancato di due date | In gran parte fatta: funzionano le foto di eventi e luoghi con le loro licenze, le note del calendario giuliano sulle date e le chiavi stabili per le righe senza anno di fine. Il confronto affiancato di due date (#158) non è iniziato: due mappe non stanno nei limiti GPU attuali |
+| M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze, confronto affiancato di due date | In gran parte fatta: funzionano le foto di eventi e luoghi con le loro licenze, le note del calendario giuliano sulle date e le chiavi stabili per le righe senza anno di fine. La modalità confronto (#158) ha un design approvato (due aree a una data) ed è prevista dopo la chiusura di M6; il suo costo di GPU e memoria si misura prima |
 | M5 Tempo profondo | Cosmologia, geologia, paleogeografia, evoluzione | Costruita, non chiusa: funzionano la vista cosmologica, la scala dei tempi geologici, le slice di paleogeografia e il livello dei fossili. La chiusura, un verify completo e la tabella dei criteri del tempo profondo (#205), è aperta |
 | M6 Pubblicazione | Accessibilità, sicurezza, prestazioni, SEO, deployment | In corso: movimento ridotto e annunci per gli screen reader, l'audit WCAG 2.2 AA, i metadati SEO, la prova della build offline e i budget di prestazioni sulla build completa sono fatti. Restano aperti l'autorizzazione delle licenze, la dimensione della release dati, gli header di sicurezza su un'anteprima e la prova su un telefono vero (#210, #211, #213, #214) |
 
@@ -54,7 +54,7 @@ Il pannello di dettaglio di un luogo o di un evento mostra una piccola foto quan
 
 Sotto ogni foto il pannello mostra l'autore, la licenza (con link alla pagina Creative Commons) e un link alla pagina del file su Commons, e la vista dei crediti elenca le foto come artefatto a sé. L'autore è testo semplice preso da Commons, mai reso come HTML. Una foto che non si carica toglie la sua figura.
 
-In una build completa di prova dello snapshot del 2026-12-17 con un pool scaricato, 155 foto stanno nel budget: 115 luoghi e 40 eventi, 1.998.438 di 2.000.000 B. Le foto non sono ancora in una release dati pubblicata: lo snapshot bloccato non ha la fonte Commons, e una build da esso non ha foto. Il proprietario pubblica il prossimo snapshot.
+In una build completa di prova dello snapshot del 2026-12-17 con un pool scaricato, 155 foto stanno nel budget: 115 luoghi e 40 eventi, 1.998.438 di 2.000.000 B. Le foto non sono ancora in una release dati pubblicata: lo snapshot bloccato non ha la fonte Commons, e una build da esso non ha foto. La prossima release dati (#210) le aggiunge.
 
 ## L'idea
 

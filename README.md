@@ -18,7 +18,7 @@ DIORAMA is under active development and **is not yet published**. The owner chec
 | M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | Done |
 | M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | Done: events, places, polity detail, the timeline density strip, a Retry for events that fail to load, and layer toggles work |
 | M3 Meanwhile, around the world | Contemporary events elsewhere, balanced across regions and domains, search, a trust view | Done: the Here and Meanwhile panels, search, the person view, a verified-only filter and complete attributions work |
-| M4 Enrichment | More datasets, entity pages, sources and media with licences, side-by-side comparison of two dates | Mostly done: photos of events and places with their licences, Julian-calendar notes on dates and stable keys for open-ended rows work. The side-by-side comparison of two dates (#158) is not started: two maps do not fit the current GPU limits |
+| M4 Enrichment | More datasets, entity pages, sources and media with licences, side-by-side comparison of two dates | Mostly done: photos of events and places with their licences, Julian-calendar notes on dates and stable keys for open-ended rows work. Compare mode (#158) has an approved design (two areas at one date) and is planned after the M6 close; its GPU and memory cost is measured first |
 | M5 Deep time | Cosmology, geology, paleogeography, evolution | Built, not closed: the cosmological view, the geologic time scale, the paleogeography slices and the fossil layer work. The closing run, a full verify and the table of the deep-time criteria (#205), is open |
 | M6 Public release | Accessibility, security, performance, SEO, deployment | In progress: reduced motion and screen-reader announcements, the WCAG 2.2 AA audit, SEO metadata, the offline build proof and the full-build performance budgets are done. Licence clearance, the size of the data release, security headers on a preview and the real-phone check are open (#210, #211, #213, #214) |
 
@@ -54,7 +54,7 @@ The detail panel of a place or an event shows a small photo when a free one exis
 
 Under each photo the panel shows its author, its licence (linked to the Creative Commons page) and a link to the Commons file page, and the credits view lists the photos as their own artifact. The author is plain text from Commons, never rendered as HTML. A photo that fails to load removes its figure.
 
-On a trial full build of the 2026-12-17 snapshot plus a fetched pool, 155 photos fit the budget: 115 places and 40 events, 1,998,438 of 2,000,000 B. The photos are not in a published data release yet: the locked snapshot has no Commons source, and a build from it has no photos. The owner publishes the next snapshot.
+On a trial full build of the 2026-12-17 snapshot plus a fetched pool, 155 photos fit the budget: 115 places and 40 events, 1,998,438 of 2,000,000 B. The photos are not in a published data release yet: the locked snapshot has no Commons source, and a build from it has no photos. The next data release (#210) adds them.
 
 ## The idea
 
