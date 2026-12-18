@@ -8,6 +8,7 @@ import pytest
 
 from pipeline import build, canonical
 from pipeline.events import stage as event_stage
+from pipeline.fetch import geologic as geologic_fetch
 from pipeline.fetch.sources import (
     FIXTURES, LOCK, SOURCES, LockError, noaa_citation, read_fixtures_lock, read_lock, sha256_file, write_json,
 )
@@ -39,8 +40,8 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [w for w in written if not w.startswith(("events/", "details/", "search/"))] == [
-        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "places.pmtiles", *polities,
-        "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
+        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "geologic-scale.json", "places.pmtiles",
+        *polities, "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     assert len([w for w in written if w.startswith("search/")]) == 28  # #150: test_search.py checks them
     # The event files, places archive and redirect map of #53 (test_publish_events.py and test_publish_places.py
     # check their contents).
@@ -48,8 +49,9 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
-    assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes",
-                                                     "src:wikidata"]
+    # The two geologic sources come from their own lock (#199).
+    assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:ics-chart", "src:macrostrat-intervals",
+                                                     "src:naturalearth", "src:noaa-ncei-earthquakes", "src:wikidata"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
@@ -67,7 +69,9 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
     assert [e.get("citation") for e in flock["sources"]] == [SOURCES["src:cliopatria"]["citation"], None, None, noaa_cited]
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
-    assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited}
+    # The ICS chart's citation comes from the geologic lock (#199); Macrostrat has none.
+    assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited,
+                         "src:ics-chart": geologic_fetch.SOURCES["src:ics-chart"]["citation"]}
 
 
 def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_build):

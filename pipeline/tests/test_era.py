@@ -234,7 +234,8 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": ["fixture_cut", *fixture_report["changes"]],
                        "src:naturalearth": ["fixture_cut"], "src:wikidata": ["fixture_cut"],
-                       "src:noaa-ncei-earthquakes": ["fixture_cut", "titles_recased"]}
+                       "src:noaa-ncei-earthquakes": ["fixture_cut", "titles_recased"],
+                       "src:ics-chart": None, "src:macrostrat-intervals": None}
     assert all("modified" not in r for r in doc["records"])
 
 
