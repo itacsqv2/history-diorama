@@ -339,13 +339,18 @@ def _check_paleo_slice(doc: Mapping, errors: list[dict]) -> None:
             for k, p in enumerate(ring):
                 if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -180 or p[0] > 180 or p[1] < -90 or p[1] > 90):
                     errors.append(_error("coordinate-range", f"{path}/{k}", f"[{p[0]}, {p[1]}] is outside ±180, ±90"))
-            if ring and json.dumps(ring[0]) != json.dumps(ring[-1]):
+            # Compared as numbers: `5` and `5.0`, `0` and `-0.0` are the same position, as in TypeScript.
+            if ring and not (isinstance(ring[0], list) and isinstance(ring[-1], list) and len(ring[0]) >= 2 and len(ring[-1]) >= 2
+                             and ring[0][0] == ring[-1][0] and ring[0][1] == ring[-1][1]):
                 errors.append(_error("ring-open", path, "a ring ends where it starts"))
 
 
 def _check_cosmos_epochs(doc: Mapping, errors: list[dict]) -> None:
     rows: dict[str, int] = {}
     last = float("-inf")
+    first = _objects(doc.get("rows"))[:1]
+    if first and _is_number(first[0][1].get("ageAfterBigBangYears")) and first[0][1]["ageAfterBigBangYears"] != 0:
+        errors.append(_error("file-order", "/rows/0", "the first row is not the Big Bang (age 0)"))
     for i, r in _objects(doc.get("rows")):
         if isinstance(r.get("id"), str):
             if r["id"] in rows:

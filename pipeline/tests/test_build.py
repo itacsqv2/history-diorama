@@ -223,3 +223,12 @@ def test_main_exits_1_with_the_cause(tmp_path, capsys):
     code = build.main(["--fixtures", "--lock", str(raw / "fixtures.lock.json"), "--out", str(tmp_path / "data")])
     assert code == 1
     assert "data:fixtures FAILED" in capsys.readouterr().err
+
+
+def test_main_prints_a_paleo_schema_failure_as_a_failed_line(tmp_path, capsys, monkeypatch):
+    # A paleogeography file that breaks its schema (#252) ends the build like the other stages: a `FAILED:` line and exit 1, no traceback.
+    def broken(*_):
+        raise build.paleo.PaleoError("paleo/index.json breaks its PaleoIndex schema: /handoverMa -1 is less than the minimum of 0")
+    monkeypatch.setattr(build.paleo, "publish", broken)
+    assert build.main(["--fixtures", "--out", str(tmp_path / "data")]) == 1
+    assert "data:fixtures FAILED: paleo/index.json breaks its PaleoIndex schema" in capsys.readouterr().err

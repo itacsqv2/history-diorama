@@ -14,7 +14,7 @@ type Invalid = Valid & { expect: string[] };
 
 describe('deep-time file fixtures', () => {
   it('every file schema has a valid fixture', () => {
-    expect(list('valid').map((f) => read<Valid>('valid', f).name).sort()).toEqual(Object.keys(FILE_SCHEMAS).sort());
+    expect([...new Set(list('valid').map((f) => read<Valid>('valid', f).name))].sort()).toEqual(Object.keys(FILE_SCHEMAS).sort());
   });
 
   it('every file schema has invalid fixtures', () => {

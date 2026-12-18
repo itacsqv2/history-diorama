@@ -271,16 +271,22 @@ def test_a_zip_without_a_needed_member_fails_naming_it(tmp_path, local_zenodo, m
         fetch_paleo.fetch_model(tmp_path / "raw", source_id, tmp_path / "work")
 
 
-def test_a_slice_that_breaks_its_schema_stops_the_build():
-    # A longitude past 180 degrees: the pipeline writes nothing, and the error names the file and the field (#252).
-    doc = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "fixtures" / "files" / "valid" / "PaleoSlice.json").read_text(encoding="utf-8"))["document"]
-    doc["geometry"]["coordinates"][0][0][1] = [181, 20]
-    with pytest.raises(paleo.PaleoError, match=r"paleo/modelb/260\.json breaks its PaleoSlice schema: /geometry/coordinates/0/0/1"):
-        paleo.check_schema("PaleoSlice", doc, "paleo/modelb/260.json")
+def test_a_slice_that_breaks_its_schema_stops_the_build(tmp_path, monkeypatch):
+    # The reconstruction puts a longitude past 180 degrees in a slice: publish raises, names the file and the field,
+    # and writes no index (#252).
+    raw = copy_fixtures(tmp_path)
+    monkeypatch.setattr(paleo, "reconstruct", lambda *_: [Polygon([(179, 0), (181, 0), (181, 2), (179, 2)])])
+    out = tmp_path / "out"
+    with pytest.raises(paleo.PaleoError, match=r"paleo/muller2019/0\.json breaks its PaleoSlice schema: /geometry/coordinates/0/0/1"):
+        paleo.publish(raw, out)
+    assert not (out / paleo.INDEX).exists()
 
 
-def test_an_index_that_breaks_its_schema_stops_the_build():
-    doc = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "fixtures" / "files" / "valid" / "PaleoIndex.json").read_text(encoding="utf-8"))["document"]
-    doc["slices"].reverse()
-    with pytest.raises(paleo.PaleoError, match=r"paleo/index\.json breaks its PaleoIndex schema"):
-        paleo.check_schema("PaleoIndex", doc, "paleo/index.json")
+def test_an_index_that_breaks_its_schema_stops_the_build(tmp_path, monkeypatch):
+    # A negative handover age: every slice is fine, the index is not, so the build stops before it writes `index.json`.
+    raw = copy_fixtures(tmp_path)
+    monkeypatch.setattr(paleo, "HANDOVER_MA", -1)
+    out = tmp_path / "out"
+    with pytest.raises(paleo.PaleoError, match=r"paleo/index\.json breaks its PaleoIndex schema: /handoverMa"):
+        paleo.publish(raw, out)
+    assert not (out / paleo.INDEX).exists()

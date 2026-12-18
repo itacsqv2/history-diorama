@@ -253,17 +253,20 @@ function checkPaleoSlice(doc: Record<string, unknown>, add: Add): void {
           add('coordinate-range', `${path}/${k}`, `[${p[0]}, ${p[1]}] is outside ±180, ±90`);
         }
       });
+      // Compared as numbers: `5` and `5.0`, `0` and `-0.0` are the same position, as in Python.
       const first: unknown = ring[0];
       const end: unknown = ring[ring.length - 1];
-      if (ring.length > 0 && JSON.stringify(first) !== JSON.stringify(end)) add('ring-open', path, 'a ring ends where it starts');
+      if (ring.length > 0 && !(Array.isArray(first) && Array.isArray(end) && first[0] === end[0] && first[1] === end[1])) add('ring-open', path, 'a ring ends where it starts');
     });
   });
 }
 
-/** Unique row and image ids, rows in time order, and an image's row. */
+/** Unique row and image ids, the Big Bang first (`ageAt` reads `rows[0]`), rows in time order, and an image's row. */
 function checkCosmosEpochs(doc: Record<string, unknown>, add: Add): void {
   const rows = new Map<string, number>();
   let last = -Infinity;
+  const first = objects(doc.rows)[0];
+  if (first && isNumber(first.ageAfterBigBangYears) && first.ageAfterBigBangYears !== 0) add('file-order', '/rows/0', 'the first row is not the Big Bang (age 0)');
   objects(doc.rows).forEach((r, i) => {
     if (typeof r.id === 'string') {
       if (rows.has(r.id)) add('duplicate-id', `/rows/${i}/id`, `${r.id} also at /rows/${rows.get(r.id)}`);
