@@ -2,16 +2,16 @@
   "lockVersion": 1,
   "snapshot": {
     "asset": "diorama-raw-2026-12-19.tar.zst",
-    "bytes": 127449781,
+    "bytes": 127449776,
     "files": [
       {
-        "bytes": 6809,
+        "bytes": 6808,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "f2f565d6863e7013f6329e7c5a208914f314670c441638d20347fbc4a38e6902"
+        "sha256": "d6fc691ed0a497274f1a8cd8bc0997f6bc98be57738665c1d32de05fe0f2bb0c"
       }
     ],
     "id": "diorama-raw-2026-12-19",
-    "sha256": "6f3ef00d04c2a4308e15ba28c97485b0d3630fdf811e13c0ae8342dd181d25c4",
+    "sha256": "15d896b0cf11d2548981aeb425eba042493a0c9fb3609c5694809ef2087260e2",
     "tag": "data-2026-12-19",
     "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-19/diorama-raw-2026-12-19.tar.zst"
   },
