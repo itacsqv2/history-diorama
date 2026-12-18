@@ -57,7 +57,8 @@
           "occurrences_binned",
           "fixture_cut",
           "cosmic_time_derived",
-          "image_resized"
+          "image_resized",
+          "generalised"
         ]
       },
       "uniqueItems": true,

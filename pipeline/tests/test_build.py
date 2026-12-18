@@ -126,7 +126,7 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     # exactly the polity steps (label point rounding included), and no fixture wording or code ships.
     doc = build.sources_document(read_lock(LOCK)["sources"])  # without the cosmology records (#196)
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
-    assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": None, "src:wikidata": None,
+    assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": ["generalised"], "src:wikidata": None,
                        "src:noaa-ncei-earthquakes": ["titles_recased"],
                        "src:gplates-muller2019": ["plate_reconstructed", "paleo_simplified"],
                        "src:gplates-merdith2021": ["plate_reconstructed", "paleo_simplified"],

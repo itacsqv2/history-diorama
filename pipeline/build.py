@@ -78,6 +78,8 @@ COORDINATE_DIGITS = 5
 PUBLISH_REPORT_FILE = "publish-report.json"
 UNSTABLE_REPORT_KEYS = ("spatialSeconds", "probeSeconds")  # a timing: left out of the file so two builds write the same bytes
 BASEMAP_NAMES = {"ne_50m_land": "land", "ne_50m_lakes": "lakes", "ne_50m_rivers_lake_centerlines": "rivers"}
+NATURAL_EARTH_ID = "src:naturalearth"
+NATURAL_EARTH_CHANGES = ("generalised",)  # the preview land of the first frame (#240)
 BASEMAP_PROPERTIES = ("min_zoom", "scalerank")
 # The first frame of a world view draws `basemap/land.lo.geojson` while the full land loads (#240): the land masses
 # of Natural Earth min_zoom 2 or lower, simplified by at most 0.1 degree (about 11 km) and rounded to 2 decimals.
@@ -134,7 +136,7 @@ def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str,
     record gains `noaa_events.CHANGES`, the title re-casing every NOAA-only event goes through (#117). The
     fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`. `extra` holds
     finished `Source` records of the cosmology snapshot (#196), which has its own lock."""
-    added = {era.SOURCE_ID: list(polity_changes), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
+    added = {era.SOURCE_ID: list(polity_changes), NATURAL_EARTH_ID: list(NATURAL_EARTH_CHANGES), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
              **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE},
              pbdb.PBDB_ID: list(pbdb.CHANGES)}
     records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
