@@ -81,7 +81,7 @@ test('is keyboard operable: Tab reaches the bands in order, Enter and Space jump
   await page.goto(`/#lang=en&${PHANEROZOIC_VIEW}`);
   await slider(page).focus();
   const buttons = bar(page).getByRole('button');
-  expect(await buttons.count()).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => buttons.count()).toBeGreaterThanOrEqual(2); // the scale loads after the page
   await page.keyboard.press('Tab');
   await expect(buttons.first()).toBeFocused();
   await expectJumpTo(page, 'Enter');
