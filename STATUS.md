@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `5d1842d`
+**Aggiornato:** 2026-12-17 sera · **main:** `93e013e`
 
 ## Chi fa cosa
 
@@ -20,7 +20,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
 | M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiusa #204 (preistoria, #224). In corso: #199 (barra della scala) (preistoria), piani di #200 e #196. |
-| M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214). Parte dopo M5, tranne #206, #207 e #208 che sono indipendenti. |
+| M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219) e #206 (annunci e movimento ridotto, #227). In corso #207 (verify offline). Il resto parte dopo M5. |
 
 ## Chiusura di M3: cosa è stato provato
 
@@ -57,7 +57,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 
 | Corsia | Chi | Lavoro |
 |---|---|---|
-| 1 | Sonnet (sessione) | #181 chiusa (#215), #128 chiusa (nessun flake da #165) #161 chiusa (#217) → #130 misura fatta → #206 accessibilità → #130 implementazione |
+| 1 | Sonnet (sessione) | #181 chiusa (#215), #128 chiusa (nessun flake da #165) #161 chiusa (#217) → #130 misura fatta → #206 accessibilità (#227, chiusa) → ora #130 implementazione delle foto |
 | 2 | Agente Sonnet | Fatto: piani di #164, #119, #23, #130 pubblicati e decisi |
 | 8 | Agente Sonnet | Fatto: #164 nota del calendario giuliano (#225) |
 | 9 | Agente Sonnet | Fatto: #23 chiavi stabili per le righe senza anno di fine (#216) |
