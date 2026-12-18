@@ -1,9 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import en from '../src/i18n/en.json' with { type: 'json' };
-import { parseEpochs } from '../src/cosmos/epochs';
-import { parsePaleoIndex } from '../src/map/paleo';
+import en from '../i18n/en.json' with { type: 'json' };
+import { parseEpochs } from '../cosmos/epochs';
+import { parsePaleoIndex } from '../map/paleo';
 
 /**
  * The app's hand-written guards against the deep-time file fixtures (#252). The schema validators run in the pipeline
@@ -12,14 +10,16 @@ import { parsePaleoIndex } from '../src/map/paleo';
  * A guard checks the shape the app needs, so it may accept a document that only breaks a strict rule (an unknown key,
  * a slice out of order); those fixtures carry no mark.
  */
-const dir = new URL('../../packages/schema/fixtures/files/', import.meta.url);
-const read = (...parts: string[]) => JSON.parse(readFileSync(new URL(parts.join('/'), dir), 'utf8')) as { name: string; document: unknown; appGuard?: string };
+const files = import.meta.glob<string>('../../../packages/schema/fixtures/files/*/*.json', { eager: true, query: '?raw', import: 'default' });
+const PREFIX = '../../../packages/schema/fixtures/files/';
+type Case = { name: string; document: unknown; appGuard?: string };
+const read = (...parts: string[]) => JSON.parse(files[PREFIX + parts.join('/')]!) as Case;
 const has = (key: string) => Object.hasOwn(en, key);
 const guards: Record<string, (doc: unknown) => unknown> = {
   PaleoIndex: (doc) => parsePaleoIndex(doc),
   CosmosEpochs: (doc) => parseEpochs(doc, has),
 };
-const invalid = readdirSync(fileURLToPath(new URL('invalid/', dir))).filter((f) => f.endsWith('.json'));
+const invalid = Object.keys(files).filter((p) => p.startsWith(`${PREFIX}invalid/`)).map((p) => p.slice(`${PREFIX}invalid/`.length));
 const guarded = invalid.filter((f) => read('invalid', f).name in guards);
 
 describe('the app guards read the deep-time file fixtures', () => {
