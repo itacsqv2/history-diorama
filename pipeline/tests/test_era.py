@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import shapely
 
-from pipeline import canonical, paleo
+from pipeline import canonical, paleo, pbdb
 from pipeline.events import noaa
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
 from pipeline.polities import colour, era
@@ -251,7 +251,8 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
                        "src:gplates-merdith2021": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
                        # The cosmology snapshot (#196) is real data with its own codes, not a fixture cut.
                        "src:planck-2018-vi": ["cosmic_time_derived"], "src:img-hudf-2004": ["image_resized"],
-                       "src:ics-chart": None, "src:macrostrat-intervals": None}
+                       "src:ics-chart": None, "src:macrostrat-intervals": None,
+                       "src:pbdb": ["fixture_cut", "occurrences_binned"]}
     assert all("modified" not in r for r in doc["records"])
 
 
@@ -260,8 +261,9 @@ def test_every_polity_change_code_is_in_the_schema():
                         .read_text(encoding="utf-8"))
     codes = schema["properties"]["changes"]["items"]["enum"]
     cosmic = ("cosmic_time_derived", "image_resized")
-    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES, *cosmic)] == list(era.CHANGES)
-    assert set(noaa.CHANGES) <= set(codes) and set(paleo.CHANGES) <= set(codes) and set(cosmic) <= set(codes)
+    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES, *pbdb.CHANGES, *cosmic)] == list(era.CHANGES)
+    assert set(noaa.CHANGES) <= set(codes) and set(paleo.CHANGES) <= set(codes) and set(pbdb.CHANGES) <= set(codes)
+    assert set(cosmic) <= set(codes)
 
 
 # --- Aggregate rows (#39) ---

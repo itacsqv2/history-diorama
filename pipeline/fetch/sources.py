@@ -1,6 +1,7 @@
-"""The six sources of the snapshot, and the lock that records them (design 3.4, 3.5).
+"""The eight sources of the snapshot, and the lock that records them (design 3.4, 3.5).
 
-Cliopatria, Natural Earth, Wikidata and the NOAA NCEI earthquakes (issue #52) are fetched. Every lock entry is a `Source` record plus
+Cliopatria, Natural Earth, Wikidata, the NOAA NCEI earthquakes (issue #52), the two plate models (#200), Macrostrat's
+stage table and the Paleobiology Database's collection list (#202) are fetched. Every lock entry is a `Source` record plus
 `files[]`, and the build validates it against the shared schema before using any file.
 """
 
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from pipeline.schema import validate_document
 
+from .geologic import MACROSTRAT_ID, SOURCES as GEOLOGIC_SOURCES
 from .http import sha256_file
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,6 +44,11 @@ PALEO_IDS = (MULLER_ID, MERDITH_ID)
 # (the `data-2026-12-11` snapshot) is still a valid lock and builds with no photos.
 COMMONS_ID = "src:commons"
 OPTIONAL_SOURCES = (COMMONS_ID,)
+# The fossil occurrence counts (issue #202): the Paleobiology Database collection list (CC0) and Macrostrat's
+# stage boundaries, which say which stage a collection belongs to. Macrostrat sits under `geologic/macrostrat/`
+# in the snapshot, the layout of `fixtures/raw/geologic/` (`pipeline/geologic.py` reads it there).
+PBDB_ID = "src:pbdb"
+STAGE_IDS = (MACROSTRAT_ID, PBDB_ID)
 
 
 def natural_earth_file(layer: str) -> str:
@@ -133,6 +140,17 @@ SOURCES = {
         "version": "v1.2.4",
     },
 }
+
+SOURCES[PBDB_ID] = {
+    "title": "Paleobiology Database, collections of fossil occurrences",
+    "url": "https://paleobiodb.org/data1.2/colls/list.csv",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": ("The Paleobiology Database (https://paleobiodb.org), the list of collections with their place, age "
+                    "range and number of occurrences, released into the public domain (the data service states "
+                    "\"Creative Commons CC0\")."),
+}
+SOURCES[MACROSTRAT_ID] = {**GEOLOGIC_SOURCES[MACROSTRAT_ID], "version": "defs/intervals API"}
 
 # The lock entries a `--carry-from` refresh keeps from an earlier snapshot (issue #52, decision 6).
 CARRIED_SOURCES = ("src:cliopatria", "src:naturalearth", "src:wikidata")
@@ -284,7 +302,7 @@ def _files_line(files: list[dict]) -> str:
     return f"{len(files)} files under {', '.join(folder + '/' for folder in folders)}"
 
 
-SNAPSHOT_INTRO = "This snapshot holds raw files from six sources, unchanged. Each keeps its own licence."
+SNAPSHOT_INTRO = "This snapshot holds raw files from eight sources, unchanged. Each keeps its own licence."
 
 
 def with_citations(entries: list[dict]) -> list[dict]:
