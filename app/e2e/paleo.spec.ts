@@ -221,6 +221,11 @@ for (const lang of ['en', 'it'] as const) {
     // Clipped, not removed: the caveat text is still in the live region and in the page.
     await expect(live).toContainText(cat['map.paleo.kind']);
     await expect(live).toContainText(cat['map.paleo.caveat']);
+    // The date line never enters the live region (#230), collapsed or not; when shown it is clipped like the rest.
+    await expect(live.getByTestId('paleo-note-date')).toHaveCount(0);
+    await expect(live).not.toContainText(cat['map.paleo.nearest'].split('{')[0].trim());
+    const date = page.getByTestId('paleo-note-date');
+    if ((await date.count()) > 0) expect((await date.evaluate((el) => el.getBoundingClientRect().width))).toBeLessThanOrEqual(1);
     const collapsed = (await note.boundingBox())!.height;
     await shot(page, info, `paleo-card-collapsed-${lang}`);
     await toggle.click();
