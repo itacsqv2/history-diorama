@@ -263,3 +263,12 @@ def test_a_thumbnail_of_another_size_than_the_snapshot_lists_fails(tmp_path):
     pool = photos.read_pool(tmp_path)
     with pytest.raises(photos.PhotoError, match="not the .* B the snapshot lists"):
         photos.write(tmp_path / "out", {"wd:Q1757": {**pool["Q1757"], "kind": "place"}}, {"wd:Q1757"})
+
+
+def test_read_pool_rejects_a_snapshot_whose_photos_carry_an_e_mail_address(tmp_path):
+    """#210: the build refuses a snapshot that holds one, whoever made it."""
+    (tmp_path / "commons").mkdir()
+    (tmp_path / "commons" / "photos.json").write_text(
+        json.dumps({"photos": [{"qid": "Q1", "author": "Jane <jane@example.com>"}]}), encoding="utf-8")
+    with pytest.raises(photos.PhotoError, match="e-mail"):
+        photos.read_pool(tmp_path)

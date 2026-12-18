@@ -196,6 +196,8 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
         })
     summary = {"candidates": len(qids), "withP18": len(files), "dropped": dropped, "kept": len(kept),
                "pool": len(entries), "poolBytes": sum(e["bytes"] for e in entries), "thumbPx": THUMB_PX}
+    if photos.has_email(json.dumps(entries, ensure_ascii=False)):  # the guard: no e-mail address enters the snapshot (#210)
+        raise FetchError("commons/photos.json would hold an e-mail address; the refresh cuts them from authors")
     canonical.write(raw / PHOTOS_FILE, {"summary": summary, "photos": entries})
     log(f"Commons: kept {len(kept)}, dropped {sum(dropped.values())} ({dropped}); pool {len(entries)} thumbnails, "
         f"{summary['poolBytes']:,} B")

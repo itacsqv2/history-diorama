@@ -18,7 +18,7 @@ import re
 
 from pipeline.schema import normalize_text
 
-REASONS = ("missing", "nonFree", "noLicence", "licenceNotAllowed", "noAuthor", "notRaster")
+REASONS = ("missing", "nonFree", "noLicence", "licenceNotAllowed", "noAuthor", "authorEmail", "notRaster")
 RASTER = ("image/jpeg", "image/png", "image/tiff", "image/gif", "image/webp")
 
 SPDX_CC0 = "CC0-1.0"
@@ -36,6 +36,24 @@ def author_text(artist: str) -> str:
     """Plain text of Commons' `Artist` HTML."""
     text = html.unescape(re.sub(r"<[^>]*>", " ", artist))
     return re.sub(r"\s+", " ", normalize_text(text)).strip()
+
+
+EMAIL = re.compile(r"(?:mailto:)?[^\s<>()\[\]@,;:\"']+@[^\s<>()\[\]@,;:\"']+\.[A-Za-z]{2,}", re.I)
+EMPTY_BRACKETS = re.compile(r"\(\s*\)|<\s*>|\[\s*\]")
+
+
+AT_DOMAIN = re.compile(r"@[\w-]+(?:\.[\w-]+)+")
+
+
+def has_email(text: str) -> bool:
+    """Whether the text holds an `@` followed by a domain, the guard's test for an e-mail address (#210)."""
+    return AT_DOMAIN.search(text) is not None
+
+
+def strip_emails(text: str) -> str:
+    """The text without e-mail addresses (private individuals' data, #210), with the brackets they sat in tidied."""
+    text = EMPTY_BRACKETS.sub(" ", EMAIL.sub(" ", text))
+    return re.sub(r"\s+", " ", text).strip(" \t,;:-")
 
 
 def licence(short_name: str, copyrighted: str) -> tuple[str, str, str] | None:
@@ -84,6 +102,10 @@ def classify(info: dict | None) -> dict:
     if found is None:
         return {"ok": False, "reason": "licenceNotAllowed"}
     author = author_text(value(meta, "Artist"))
+    if "@" in author:  # an e-mail address never enters the pool: drop it, keep the name, or drop the photo (#210)
+        author = strip_emails(author)
+        if not author:
+            return {"ok": False, "reason": "authorEmail"}
     if not author:  # the owner's rule (#130): every shown photo names its author, whatever the licence
         return {"ok": False, "reason": "noAuthor"}
     spdx, name, url = found

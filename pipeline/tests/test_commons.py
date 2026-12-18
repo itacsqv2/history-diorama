@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 
 import pytest
 from PIL import Image
@@ -120,7 +121,7 @@ def test_fetch_keeps_free_files_counts_every_drop_and_writes_webp_thumbnails(tmp
     summary, client, calls = run(tmp_path, statements, files)
     assert summary["candidates"] == 5 and summary["withP18"] == 5 and summary["kept"] == 1 and summary["pool"] == 1
     assert summary["dropped"] == {"missing": 1, "nonFree": 1, "noLicence": 0, "licenceNotAllowed": 0,
-                                  "noAuthor": 1, "notRaster": 1, "thumbnail": 0}
+                                  "noAuthor": 1, "authorEmail": 0, "notRaster": 1, "thumbnail": 0}
     assert calls == ["https://upload.example/thumb.jpg"]  # only the kept file is downloaded
     doc = json.loads((tmp_path / commons.PHOTOS_FILE).read_text(encoding="utf-8"))
     [photo] = doc["photos"]
@@ -354,3 +355,21 @@ def test_a_fixture_re_cut_keeps_the_commons_files_and_their_lock_entry(tmp_path)
     entry = cut_fixtures.commons_entry([], {"retrieved": "2026-12-18", "version": "kept"}, "2030-01-01")
     assert (entry["retrieved"], entry["version"], entry["changes"]) == ("2026-12-18", "kept", ["fixture_cut"])
     assert not cut_fixtures.keep_commons(tmp_path / "none", tmp, lambda *a: None)  # a cut without photos adds no entry
+
+
+def test_fetch_never_writes_an_e_mail_address_into_the_pool(tmp_path):
+    """#210: a name keeps its place without the address; an author that is only an address drops the photo."""
+    statements = [statement("Q1", "Named.jpg"), statement("Q2", "Only mail.jpg")]
+    files = {"Named.jpg": meta(artist="Jane Doe <jane@example.com>"), "Only mail.jpg": meta(artist="<a href='mailto:x@y.org'>x@y.org</a>")}
+    summary, _, _ = run(tmp_path, statements, files)
+    text = (tmp_path / commons.PHOTOS_FILE).read_text(encoding="utf-8")
+    assert not re.search(r"@[\w-]+\.", text)
+    [photo] = json.loads(text)["photos"]
+    assert photo["author"] == "Jane Doe" and summary["pool"] == 1 and summary["dropped"]["authorEmail"] == 1
+
+
+def test_fetch_stops_when_an_address_still_gets_through(tmp_path, monkeypatch):
+    monkeypatch.setattr(commons.photos, "strip_emails", lambda text: text)
+    with pytest.raises(commons.FetchError, match="e-mail"):
+        run(tmp_path, [statement("Q1", "A.jpg")], {"A.jpg": meta(artist="Jane (jane@example.com)")})
+    assert not (tmp_path / commons.PHOTOS_FILE).exists()

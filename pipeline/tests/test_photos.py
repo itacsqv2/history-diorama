@@ -86,6 +86,22 @@ def test_a_file_with_no_author_is_dropped_for_every_licence(short, artist):
     assert photos.classify(info(short=short, artist=artist)) == {"ok": False, "reason": "noAuthor"}
 
 
+@pytest.mark.parametrize("artist,expected", [
+    ("Mario Rossi <mario@example.com>", "Mario Rossi"),
+    ("Mario Rossi (mario.rossi@mail.example.it)", "Mario Rossi"),
+    ("<a href='x'>Ann Lee</a> lee+photos@x.org", "Ann Lee"),
+    ("Tim, send me an email t@yahoo.com or write on my talk page", "Tim, send me an email or write on my talk page"),
+])
+def test_an_e_mail_address_is_cut_from_the_author_and_the_name_stays(artist, expected):
+    got = photos.classify(info(artist=artist))
+    assert got["ok"] and got["author"] == expected and "@" not in got["author"]
+
+
+@pytest.mark.parametrize("artist", ["mailto:a@b.com", "<a href='mailto:a@b.com'>a@b.com</a>", "(x@y.co.uk)"])
+def test_an_author_that_is_only_an_e_mail_drops_the_photo(artist):
+    assert photos.classify(info(artist=artist)) == {"ok": False, "reason": "authorEmail"}
+
+
 def test_a_missing_file_is_dropped():
     assert photos.classify(None) == {"ok": False, "reason": "missing"}
     assert photos.classify({}) == {"ok": False, "reason": "missing"}
@@ -106,5 +122,5 @@ def test_a_kept_file_keeps_its_size_and_type():
 
 def test_every_drop_reason_is_one_of_the_documented_ones():
     reasons = {photos.classify(i)["reason"] for i in (None, info(nonfree="true"), info(short=""), info(short="GFDL"),
-                                                       info(artist=""), info(mime="image/svg+xml"))}
+                                                       info(artist=""), info(artist="(a@b.com)"), info(mime="image/svg+xml"))}
     assert reasons == set(photos.REASONS)

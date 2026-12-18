@@ -21,6 +21,7 @@ copied (`write`).
 import json
 from pathlib import Path
 
+from pipeline.events.photos import has_email
 from pipeline.events.records import id_key
 from pipeline.fetch import commons
 
@@ -37,7 +38,10 @@ def read_pool(raw: Path | None) -> dict[str, dict]:
     """`{QID: pool entry}` of the snapshot, or `{}` when it has no photos."""
     if raw is None or not (raw / commons.PHOTOS_FILE).is_file():
         return {}
-    doc = json.loads((raw / commons.PHOTOS_FILE).read_text(encoding="utf-8"))
+    text = (raw / commons.PHOTOS_FILE).read_text(encoding="utf-8")
+    if has_email(text):
+        raise PhotoError(f"{commons.PHOTOS_FILE} holds an e-mail address; a snapshot must not carry one (#210)")
+    doc = json.loads(text)
     return {p["qid"]: {**p, "dir": str(raw)} for p in doc["photos"]}
 
 
