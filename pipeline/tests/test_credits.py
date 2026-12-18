@@ -393,7 +393,10 @@ def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     """The cosmology snapshot (#196) has its own committed lock, so its sources are added to either lock's."""
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     shipped = sorted(d["id"] for d in load_inventory()["datasets"] if d["status"] == "shipped")
-    assert shipped == sorted([*(s["id"] for s in lock["sources"]), *(s["id"] for s in cosmos_lock()["sources"])])
+    # The geologic sources have their own lock until a snapshot release carries them (issue #199).
+    geologic = json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"]
+    assert shipped == sorted([*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
+                              *(s["id"] for s in cosmos_lock()["sources"])])
 
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
@@ -607,17 +610,16 @@ GEOLOGIC_LOCK = FIXTURES / "geologic" / "geologic.lock.json"
 
 
 def test_the_geologic_sources_are_credited_with_licence_attribution_and_version():
-    """Macrostrat (CC BY 4.0) and the ICS chart (cited, not redistributed) are in the inventory with the text the
-    fixture lock records. They are planned: neither is in a snapshot lock, so no published file cites them yet.
-    The release that adds them flips them to shipped, and `test_shipped_datasets_are_exactly_the_lock_sources`
-    then ties them to that lock."""
+    """Macrostrat (CC BY 4.0) and the ICS chart (cited, not redistributed) are shipped datasets of the `geologic`
+    artifact, with the text the fixture lock records. Their lock is `fixtures/raw/geologic/geologic.lock.json`
+    until a snapshot release carries them in `data/sources.lock.json` (issue #199)."""
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     lock = {e["id"]: e for e in json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"]}
     assert sorted(lock) == ["src:ics-chart", "src:macrostrat-intervals"]
     for source_id, entry in lock.items():
         dataset = datasets[source_id]
-        assert dataset["status"] == "planned" and dataset["artifacts"] == []
+        assert dataset["status"] == "shipped" and dataset["artifacts"] == ["geologic"]
         assert dataset["license"] == entry["license"] and dataset["attribution"] == entry["attribution"]
         assert dataset["url"] == entry["url"] and dataset["evidence"]
         assert all(e["fact"] and e["url"].startswith("https://") and DATE.match(e["checked"]) for e in dataset["evidence"])
@@ -629,9 +631,12 @@ def test_the_geologic_sources_are_credited_with_licence_attribution_and_version(
     assert lock["src:ics-chart"]["version"] == "v2026/06"
 
 
-def test_the_geologic_sources_are_in_no_published_file_or_lock_yet(fixture_build):
+def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_build):
     out, written = fixture_build
-    assert not any("geologic" in f for f in written)
+    assert "geologic-scale.json" in written
+    records = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert records["src:macrostrat-intervals"]["license"] == "CC-BY-4.0"
+    assert records["src:ics-chart"]["version"] == "v2026/06" and records["src:ics-chart"]["citation"]
     for path in (LOCK, FIXTURES / "fixtures.lock.json"):
         text = path.read_text(encoding="utf-8")
         assert "macrostrat" not in text.lower() and "src:ics-chart" not in text
