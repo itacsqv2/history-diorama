@@ -313,6 +313,8 @@ def test_the_cosmology_files_are_credited_to_planck_and_each_shipped_image(fixtu
 def test_the_cosmology_table_is_outside_the_critical_data():
     """Issue #196, D1: the table loads lazily. The app's eager data list is `app/src/data/*.ts`; none names `cosmos/`."""
     for path in (APP_SRC / "data").rglob("*.ts"):
+        if path.name.endswith(".test.ts"):
+            continue  # tests are not shipped; fileGuards.test.ts names cosmos fixtures (#255)
         assert "cosmos/" not in path.read_text(encoding="utf-8"), path.name
 
 

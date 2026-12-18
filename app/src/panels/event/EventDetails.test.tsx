@@ -84,6 +84,33 @@ describe('the event panel', () => {
     expect(html).not.toContain('<b>');
   });
 
+  const PHOTO = {
+    file: 'media/Q1757.webp', width: 320, height: 210, author: 'Old Pionear', license: 'CC-BY-SA-4.0', licenseName: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', page: 'https://commons.wikimedia.org/wiki/File:Helsinki.jpg', title: 'Helsinki.jpg',
+  };
+
+  it.each(['en', 'it'] as const)('shows the photo of an event with its credit, after the sources and before the facts, in %s (#130)', (lang) => {
+    const withPhoto = { ...SMG, id: 'wd:Q1757', description: { en: 'A church', it: 'Una chiesa' }, photo: PHOTO };
+    const html = render(lang, selected(withPhoto));
+    expect(html).toContain('<img src="/data/media/Q1757.webp"');
+    expect(html).toContain('data-testid="event-photo-credit"');
+    expect(html).toContain('CC BY-SA 4.0</a>');
+    // After the sources, so on a phone it does not push them below the fold (#209, #167); before the facts list.
+    expect(html.indexOf('data-testid="event-sources"')).toBeLessThan(html.indexOf('data-testid="event-photo"'));
+    expect(html.indexOf('data-testid="event-photo"')).toBeLessThan(html.indexOf('data-testid="event-domain"'));
+    expect(html).toContain(`alt="${catalogues[lang]['photo.alt'].replace('{name}', lang === 'it' ? 'chiesa di Santa Maria delle Grazie' : 'Santa Maria delle Grazie')}"`);
+  });
+
+  it('shows no photo and no empty box on an event without one (#130; the place photo is in PlaceDetails.test.tsx)', () => {
+    expect(render('en', selected(SMG))).not.toContain('event-photo');
+  });
+
+  it.each(['wd:Q1757#P571', 'wd:Q1757#P580', 'wd:Q1757#P585', 'noaa-eq:1757'])('shows no photo on the record %s, even if the record carries one (#130)', (id) => {
+    const html = render('en', selected({ ...SMG, id, photo: PHOTO }));
+    expect(html).not.toContain('event-photo');
+    expect(html).not.toContain('<img');
+  });
+
   it('shows "untitled" for a title with no label, never the ID', () => {
     const html = render('en', selected({ ...SMG, title: {} }));
     expect(html).toContain(catalogues.en['event.untitled']);

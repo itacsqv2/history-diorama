@@ -5,8 +5,10 @@ import type { LookupOut } from '../../data/protocol';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey, Translate } from '../../i18n/catalogue';
 import { ExternalLink, SafeLink, useSources, wikidataItemUrl } from '../links';
+import { pickLabel } from '@diorama/schema/labels';
 import { fill } from '../polity/PolityPanel';
 import { usePolityStore } from '../polity/store';
+import { Photo } from '../Photo';
 import { SourceText } from '../SourceText';
 import { calendarKey as calendarKeyOf, eventWhen, formatPoint } from './format';
 import { limited, useNames, type Named } from './names';
@@ -250,6 +252,8 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
       {/* The sources come first, in the DOM as on screen: the phone sheet is short, and CSS `order` would split the reading and focus order from what is seen (1.3.2, 2.4.3; #209). */}
       <h4 className="event-sources-heading">{t('event.sources')}</h4>
       <Sources cites={record.sources} />
+      {/* The photo comes after the sources: on a phone it must not push them below the fold (#209, #167). */}
+      <Photo photo={record.photo} id={record.id} name={pickLabel(record.title, lang)?.text ?? null} />
       <dl className="event-facts">
         <dt>{t('event.domain')}</dt>
         <dd data-testid="event-domain"><Slug value={record.domain} known={DOMAINS} prefix="domain" /></dd>
