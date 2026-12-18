@@ -209,6 +209,7 @@ def local_zenodo(tmp_path, monkeypatch):
     with zipfile.ZipFile(z, "w") as zf:
         zf.writestr(m["coastlines"][0], b"coastline bytes")
         zf.writestr(m["rotations"][0], b"rotation bytes")
+        zf.writestr(m["static"][0], b"static polygon bytes")
     monkeypatch.setitem(m, "zipMd5", fetch_paleo.md5_file(z))
     monkeypatch.setitem(m, "zipBytes", z.stat().st_size)
     asked = []
@@ -226,10 +227,25 @@ def test_the_fetch_checks_the_zip_md5_and_locks_each_member_by_sha256(tmp_path, 
     fetch_paleo, source_id, _, asked = local_zenodo
     files = fetch_paleo.fetch_model(tmp_path / "raw", source_id, tmp_path / "work")
     assert asked == ["https://zenodo.org/api/records/13635864/files/Merdith_etal_2021_ESR_v1.2.4.zip/content"]
-    assert [f["path"] for f in files] == ["paleo/merdith2021/coastlines.gpmlz", "paleo/merdith2021/rotations.rot"]
+    assert [f["path"] for f in files] == ["paleo/merdith2021/coastlines.gpmlz", "paleo/merdith2021/rotations.rot",
+                                          "paleo/merdith2021/static.gpmlz"]
     for f in files:
         data = (tmp_path / "raw" / f["path"]).read_bytes()
         assert f["bytes"] == len(data) and f["sha256"] == hashlib.sha256(data).hexdigest() and f["url"] == asked[0]
+
+
+def test_merdiths_static_polygons_are_kept_as_a_deterministic_gpmlz(tmp_path, local_zenodo):
+    """#202: Merdith ships the polygons as plain `.gpml`; the snapshot keeps them gzip-compressed, which is what a
+    `.gpmlz` file is, with no name and no time in the header, so two fetches store the same bytes."""
+    import gzip
+    fetch_paleo, source_id, _, _ = local_zenodo
+    fetch_paleo.fetch_model(tmp_path / "a", source_id, tmp_path / "work")
+    fetch_paleo.fetch_model(tmp_path / "b", source_id, tmp_path / "work")
+    stored = (tmp_path / "a" / "paleo" / "merdith2021" / "static.gpmlz").read_bytes()
+    assert stored == (tmp_path / "b" / "paleo" / "merdith2021" / "static.gpmlz").read_bytes()
+    assert gzip.decompress(stored) == b"static polygon bytes" and stored[:2] == b"\x1f\x8b"
+    # Müller's file is already a `.gpmlz` and is kept as it is.
+    assert fetch_paleo.gzip_member(b"x") == fetch_paleo.gzip_member(b"x")
 
 
 def test_a_zip_with_another_md5_fails_and_is_deleted(tmp_path, local_zenodo, monkeypatch):

@@ -38,7 +38,8 @@
     { "id": "redirects", "files": ["redirects.json"] },
     { "id": "cosmos", "files": ["cosmos/**"] },
     { "id": "paleogeography", "files": ["paleo/**"] },
-    { "id": "geologic", "files": ["geologic-scale.json"] }
+    { "id": "geologic", "files": ["geologic-scale.json"] },
+    { "id": "pbdb", "files": ["pbdb/**"] }
   ],
   "software": {
     "about": "Third-party npm code in the build (issue #38, design 3.4). scripts/third-party-licences.mjs writes `file` at the root of the build from the modules the build bundled. It fails the build on a licence outside `allowed` (OFL-1.1 is allowed only for the shipped font packages below) or on a package with no licence text. `texts` holds the licence of a package that ships no licence file, pinned to the version it was checked for. `cut` keeps a licence text only up to a marker: Vite's LICENSE.md goes on with the licences of its Node dependencies, which never reach the browser.",
@@ -125,7 +126,7 @@
     {
       "id": "src:gplates-muller2019",
       "status": "shipped",
-      "artifacts": ["paleogeography"],
+      "artifacts": ["paleogeography", "pbdb"],
       "evidence": [
         {
           "fact": "Licence CC BY 4.0: the Zenodo record 11601026 (version 3.0) states cc-by-4.0 and its License.txt says \"licensed under the Creative Commons Attribution 4.0 International License\"",
@@ -147,7 +148,7 @@
     {
       "id": "src:gplates-merdith2021",
       "status": "shipped",
-      "artifacts": ["paleogeography"],
+      "artifacts": ["paleogeography", "pbdb"],
       "evidence": [
         {
           "fact": "Licence CC BY 4.0: the Zenodo record 13635864 (version 1.2.4, the latest of concept 10346399) states cc-by-4.0",
@@ -173,7 +174,7 @@
       "license": "CC-BY-4.0",
       "attribution": "Macrostrat (https://macrostrat.org), geologic time scale intervals, licensed under a Creative Commons Attribution 4.0 International License (the API reports \"CC-BY 4.0\").",
       "url": "https://macrostrat.org/api/v2/defs/intervals",
-      "artifacts": ["geologic"],
+      "artifacts": ["geologic", "pbdb"],
       "evidence": [
         {
           "fact": "Every answer of /api/v2/defs/intervals carries \"license\":\"CC-BY 4.0\"; pipeline.geologic fails the build when it is missing (issue #197). The eons, eras, periods, epochs and ages were fetched once, 5 requests, and committed as the fixture fixtures/raw/geologic/",
@@ -184,6 +185,23 @@
           "fact": "The timescales list answers with \"license\":\"CC-BY 4.0\" too",
           "url": "https://macrostrat.org/api/v2/defs/timescales?all",
           "checked": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "id": "src:pbdb",
+      "status": "shipped",
+      "artifacts": ["pbdb"],
+      "evidence": [
+        {
+          "fact": "Licence CC0: every answer of the data service states \"Data License: Creative Commons CC0\" with the licence URL https://creativecommons.org/publicdomain/zero/1.0/; the refresh and the build stop when it says anything else",
+          "url": "https://paleobiodb.org/data1.2/colls/list.json?base_name=Trilobita&limit=1&datainfo",
+          "checked": "2026-12-18"
+        },
+        {
+          "fact": "Each collection is assigned to the one stage that holds most of its age range, and the count says \"occurrences dated to this stage\": 36.1% of the placed collections span more than one stage. Positions are recomputed with the Müller et al. (2019) and Merdith et al. (2021) plate models, not taken from PBDB's own paleocoordinates",
+          "url": "https://paleobiodb.org/data1.2/colls/list_doc.html",
+          "checked": "2026-12-18"
         }
       ]
     },

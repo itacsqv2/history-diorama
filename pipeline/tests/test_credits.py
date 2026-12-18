@@ -393,10 +393,11 @@ def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     """The cosmology snapshot (#196) has its own committed lock, so its sources are added to either lock's."""
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     shipped = sorted(d["id"] for d in load_inventory()["datasets"] if d["status"] == "shipped")
-    # The geologic sources have their own lock until a snapshot release carries them (issue #199).
+    # The ICS chart has its own lock until a snapshot release carries it (issue #199); Macrostrat is in both, since
+    # the snapshot of #202 holds it, and counts once.
     geologic = json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"]
-    assert shipped == sorted([*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
-                              *(s["id"] for s in cosmos_lock()["sources"])])
+    assert shipped == sorted({*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
+                              *(s["id"] for s in cosmos_lock()["sources"])})
 
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
@@ -577,7 +578,7 @@ def test_the_two_plate_models_are_credited_for_the_slices_with_cc_by_4_0(fixture
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
-        assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["paleogeography"]
+        assert datasets[source_id]["status"] == "shipped" and "paleogeography" in datasets[source_id]["artifacts"]
         assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
@@ -589,6 +590,32 @@ def test_the_two_plate_models_are_credited_for_the_slices_with_cc_by_4_0(fixture
     assert cited["paleo/muller2019/0.json"] == {"src:gplates-muller2019"}
     assert cited["paleo/merdith2021/260.json"] == {"src:gplates-merdith2021"}
     assert cited["paleo/index.json"] == {"src:gplates-muller2019", "src:gplates-merdith2021"}
+    assert uncredited(cited, inventory) == []
+
+
+# --- The fossil occurrences (issue #202) -----------------------------------------------------------------------
+
+
+def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(fixture_build):
+    """Done when: the credits list the Paleobiology Database (CC0) and Macrostrat (CC BY 4.0). The one published file
+    cites the three sources it draws on, and the inventory credits each of them for the `pbdb` artifact."""
+    out, written = fixture_build
+    inventory = load_inventory()
+    datasets = {d["id"]: d for d in inventory["datasets"]}
+    assert "pbdb" in {a["id"] for a in inventory["artifacts"]}
+    for source_id in ("src:pbdb", "src:macrostrat-intervals", "src:gplates-muller2019", "src:gplates-merdith2021"):
+        assert datasets[source_id]["status"] == "shipped" and "pbdb" in datasets[source_id]["artifacts"]
+        assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
+    sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert sources["src:pbdb"]["license"] == "CC0-1.0"
+    assert sources["src:pbdb"]["changes"] == ["fixture_cut", "occurrences_binned"]
+    assert sources["src:macrostrat-intervals"]["license"] == "CC-BY-4.0"
+    assert "changes" not in sources["src:macrostrat-intervals"]  # its files are the real ones, not a cut
+    files = [f for f in written if f.startswith("pbdb/")]
+    assert files == ["pbdb/occurrences.json"]
+    cited = cited_sources(out, files)
+    assert cited["pbdb/occurrences.json"] == {"src:pbdb", "src:macrostrat-intervals", "src:gplates-muller2019",
+                                              "src:gplates-merdith2021"}
     assert uncredited(cited, inventory) == []
 
 
@@ -611,7 +638,7 @@ GEOLOGIC_LOCK = FIXTURES / "geologic" / "geologic.lock.json"
 
 def test_the_geologic_sources_are_credited_with_licence_attribution_and_version():
     """Macrostrat (CC BY 4.0) and the ICS chart (cited, not redistributed) are shipped datasets of the `geologic`
-    artifact, with the text the fixture lock records. Their lock is `fixtures/raw/geologic/geologic.lock.json`
+    artifact (and Macrostrat of `pbdb` too, #202), with the text the fixture lock records. Their lock is `fixtures/raw/geologic/geologic.lock.json`
     until a snapshot release carries them in `data/sources.lock.json` (issue #199)."""
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
@@ -619,7 +646,7 @@ def test_the_geologic_sources_are_credited_with_licence_attribution_and_version(
     assert sorted(lock) == ["src:ics-chart", "src:macrostrat-intervals"]
     for source_id, entry in lock.items():
         dataset = datasets[source_id]
-        assert dataset["status"] == "shipped" and dataset["artifacts"] == ["geologic"]
+        assert dataset["status"] == "shipped" and dataset["artifacts"] == (["geologic", "pbdb"] if source_id == "src:macrostrat-intervals" else ["geologic"])
         assert dataset["license"] == entry["license"] and dataset["attribution"] == entry["attribution"]
         assert dataset["url"] == entry["url"] and dataset["evidence"]
         assert all(e["fact"] and e["url"].startswith("https://") and DATE.match(e["checked"]) for e in dataset["evidence"])
@@ -639,4 +666,4 @@ def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_bu
     assert records["src:ics-chart"]["version"] == "v2026/06" and records["src:ics-chart"]["citation"]
     for path in (LOCK, FIXTURES / "fixtures.lock.json"):
         text = path.read_text(encoding="utf-8")
-        assert "macrostrat" not in text.lower() and "src:ics-chart" not in text
+        assert "src:macrostrat-intervals" in text and "src:ics-chart" not in text
