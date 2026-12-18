@@ -40,7 +40,8 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/"))] == [
-        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
+        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/land.lo.geojson", "basemap/rivers.geojson",
+        "cosmos/epochs.json",
         "cosmos/img/hudf-2004.webp", "geologic-scale.json", "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
@@ -63,6 +64,11 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
+    # #240: the first frame's land is a coarse copy of the major land masses of the full land.
+    preview = json.loads((out / "basemap" / "land.lo.geojson").read_text(encoding="utf-8"))
+    assert 0 < len(preview["features"]) < len(land["features"])
+    assert all(f["properties"].get("min_zoom", 0) <= build.PREVIEW_MAX_MIN_ZOOM for f in preview["features"])
+    assert (out / "basemap" / "land.lo.geojson").stat().st_size < (out / "basemap" / "land.geojson").stat().st_size / 2
     for p in out.rglob("*.json*"):
         raw = p.read_bytes()
         assert b"\r" not in raw and raw.endswith(b"\n") and b"NaN" not in raw
@@ -223,3 +229,15 @@ def test_main_exits_1_with_the_cause(tmp_path, capsys):
     code = build.main(["--fixtures", "--lock", str(raw / "fixtures.lock.json"), "--out", str(tmp_path / "data")])
     assert code == 1
     assert "data:fixtures FAILED" in capsys.readouterr().err
+
+
+def test_land_preview_keeps_the_big_features_simplified_and_rounded():
+    ring = [[0.0, 0.0], [0.04, 0.001], [0.5, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0], [0.0, 0.0]]
+    big = {"type": "Feature", "properties": {"min_zoom": 1}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
+    islet = {"type": "Feature", "properties": {"min_zoom": 4}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
+    plain = {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
+    out = build.land_preview([big, islet, plain])
+    assert len(out) == 2  # the min_zoom 4 islet is left out; a feature with no min_zoom counts as 0
+    points = out[0]["geometry"]["coordinates"][0]
+    assert len(points) < len(ring)  # the 0.04 and 0.5 vertices lie within 0.1 degree of the edge
+    assert all(round(c, 2) == c for p in points for c in p)

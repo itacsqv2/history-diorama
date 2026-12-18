@@ -46,6 +46,9 @@ import sys
 import time
 from pathlib import Path
 
+from shapely import simplify
+from shapely.geometry import mapping, shape
+
 from pipeline import atomic, canonical, cosmos, geologic, glyphs, offline, paleo, pbdb, publish, review
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
@@ -76,6 +79,12 @@ PUBLISH_REPORT_FILE = "publish-report.json"
 UNSTABLE_REPORT_KEYS = ("spatialSeconds", "probeSeconds")  # a timing: left out of the file so two builds write the same bytes
 BASEMAP_NAMES = {"ne_50m_land": "land", "ne_50m_lakes": "lakes", "ne_50m_rivers_lake_centerlines": "rivers"}
 BASEMAP_PROPERTIES = ("min_zoom", "scalerank")
+# The first frame of a world view draws `basemap/land.lo.geojson` while the full land loads (#240): the land masses
+# of Natural Earth min_zoom 2 or lower, simplified by at most 0.1 degree (about 11 km) and rounded to 2 decimals.
+LAND_PREVIEW_FILE = "land.lo"
+PREVIEW_MAX_MIN_ZOOM = 2
+PREVIEW_TOLERANCE_DEGREES = 0.1
+PREVIEW_DIGITS = 2
 
 
 class BuildError(Exception):
@@ -91,6 +100,22 @@ def basemap_layer(path: Path) -> list[dict]:
         geometry = canonical.round_geometry(f["geometry"], COORDINATE_DIGITS)
         if geometry is not None:
             features.append({"type": "Feature", "properties": props, "geometry": geometry})
+    features.sort(key=canonical.dumps)
+    return features
+
+
+def land_preview(land: list[dict]) -> list[dict]:
+    """The coarse land outline of the first frame: the full land's features of `min_zoom` up to
+    `PREVIEW_MAX_MIN_ZOOM`, simplified by `PREVIEW_TOLERANCE_DEGREES` (topology kept) and rounded to
+    `PREVIEW_DIGITS` decimals, sorted by their canonical text. Input is `basemap_layer(...)` of the land."""
+    features = []
+    for f in land:
+        if f["properties"].get("min_zoom", 0) > PREVIEW_MAX_MIN_ZOOM:
+            continue
+        simple = simplify(shape(f["geometry"]), PREVIEW_TOLERANCE_DEGREES, preserve_topology=True)
+        geometry = canonical.round_geometry(mapping(simple), PREVIEW_DIGITS)
+        if geometry is not None:
+            features.append({"type": "Feature", "properties": f["properties"], "geometry": geometry})
     features.sort(key=canonical.dumps)
     return features
 
@@ -192,8 +217,11 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
     try:
         for layer in NATURAL_EARTH_LAYERS:
             name = BASEMAP_NAMES[layer]
-            canonical.write(tmp / "basemap" / f"{name}.geojson",
-                            {"type": "FeatureCollection", "features": basemap_layer(find_file(raw, natural_earth_file(layer)))})
+            features = basemap_layer(find_file(raw, natural_earth_file(layer)))
+            canonical.write(tmp / "basemap" / f"{name}.geojson", {"type": "FeatureCollection", "features": features})
+            if name == "land":
+                canonical.write(tmp / "basemap" / f"{LAND_PREVIEW_FILE}.geojson",
+                                {"type": "FeatureCollection", "features": land_preview(features)})
         # Validate the source records first: it is cheap, so a bad record fails before the slow tile writing.
         # sources.json is written after the polity build, with the codes of the steps it ran.
         # Macrostrat is in the snapshot lock since #202; the ICS chart is still only in the geologic fixture lock.

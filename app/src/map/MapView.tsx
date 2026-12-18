@@ -12,6 +12,7 @@ import { borderNotice } from './failures';
 import { MapControls } from './MapControls';
 import { usePlaces, type PlaceMap } from './places';
 import { useReference, type ReferenceView } from './reference';
+import { startsWithPreview, useFullBasemap } from './basemap';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { rendererAt, rendererHides } from './renderers';
 import { usePaleo } from './usePaleo';
@@ -116,6 +117,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
   const map = useMapInstance(container, title, initial);
   useCanvasTitle(map, title);
+  useFullBasemap(map, startsWithPreview(initial.zoom));
   useCameraUrl(map);
   useEffect(() => {
     const type = projectionType(projection);
