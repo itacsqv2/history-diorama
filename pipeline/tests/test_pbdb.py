@@ -1,0 +1,559 @@
+"""The fossil occurrence counts (issue #202, design 3.4, 3.5, AC-20).
+
+The build tests run the real stage on the committed fixtures (`fixtures/raw/pbdb/`: 205 real collections of the
+Paleobiology Database on plates 101 and 701, four stages and both models). The plate tests use a tiny model written in
+the test, so the expected positions are computed by hand. The fetch tests run against a local copy of the list.
+"""
+
+import csv
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from pipeline import pbdb
+from pipeline.fetch import pbdb as source
+from pipeline.fetch.http import FetchError
+from pipeline.fetch.sources import FIXTURES, ROOT, read_fixtures_lock, verify_files
+from pipeline.publish import budget
+
+# The fixture output, hashed over its one file. A change of pyGPlates, GEOS or platform that moves a byte fails here
+# and is reviewed, instead of drifting unnoticed (AC-20).
+GOLDEN = "946603a855ae89fe6704e898a4d072da4f81a769d5642cde6ffef3e51bbc9e0f"
+
+STAGES = [  # oldest first, as `read_stages` returns them
+    {"id": "gts:age:a", "name": "A", "bAge": 100.0, "tAge": 80.0, "mid": 90.0, "model": "muller2019"},
+    {"id": "gts:age:b", "name": "B", "bAge": 80.0, "tAge": 50.0, "mid": 65.0, "model": "muller2019"},
+    {"id": "gts:age:c", "name": "C", "bAge": 50.0, "tAge": 0.0, "mid": 25.0, "model": "muller2019"},
+]
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    out = tmp_path_factory.mktemp("pbdb-out")
+    report = pbdb.publish(FIXTURES, out)
+    return out, report
+
+
+def doc_of(out: Path) -> dict:
+    return json.loads((out / pbdb.OUTPUT).read_text(encoding="utf-8"))
+
+
+# --- The stage rule --------------------------------------------------------------------------------
+
+def stage_id(max_ma, min_ma):
+    stage, _ = pbdb.stage_of(max_ma, min_ma, STAGES)
+    return stage and stage["id"]
+
+
+def test_a_collection_inside_one_stage_goes_to_it():
+    assert stage_id(70, 60) == "gts:age:b"
+    assert pbdb.stage_of(70, 60, STAGES)[1] == 1
+
+
+def test_a_collection_across_a_boundary_goes_to_the_stage_that_holds_most_of_its_range():
+    assert stage_id(85, 60) == "gts:age:b"  # 5 Ma in A, 20 in B
+    assert stage_id(95, 70) == "gts:age:a"  # 15 Ma in A, 10 in B
+    assert stage_id(75, 40) == "gts:age:b"  # 25 in B, 10 in C
+    assert pbdb.stage_of(75, 40, STAGES)[1] == 2
+
+
+def test_an_exact_tie_goes_to_the_older_stage():
+    assert stage_id(60, 40) == "gts:age:b"  # 10 in B, 10 in C
+    assert stage_id(90, 70) == "gts:age:a"  # 10 in A, 10 in B
+
+
+def test_a_tie_in_decimal_ages_goes_to_the_older_stage_though_the_floats_differ():
+    """Review of #234: 517.3 to 511.7 Ma lies 2.8 Ma in Stage 3 (521.0 to 514.5) and 2.8 Ma in Stage 4 (514.5 to
+    506.5). As floats the overlaps are 2.7999999999999545 and 2.8000000000000114, and the younger stage won."""
+    stages = pbdb.read_stages(FIXTURES)
+    assert 514.5 - 511.7 != 517.3 - 514.5
+    assert pbdb.stage_of(517.3, 511.7, stages)[0]["name"] == "Stage 3"
+    # The same tie rule over every symmetric range across a boundary: the older stage wins each time.
+    for stage, older in zip(stages[1:], stages):
+        boundary = stage["bAge"]
+        for half in (0.1, 0.3, 1.7, 2.8):
+            got = pbdb.stage_of(round(boundary + half, 6), round(boundary - half, 6), stages)[0]
+            if min(half, older["bAge"] - boundary, boundary - stage["tAge"]) == half:  # both sides hold the range
+                assert got["name"] == older["name"], (older["name"], stage["name"], half)
+
+
+def test_a_single_age_goes_to_the_stage_that_holds_it_and_a_boundary_to_the_older_one():
+    assert stage_id(70, 70) == "gts:age:b"
+    assert stage_id(80, 80) == "gts:age:a"
+    assert stage_id(50, 50) == "gts:age:b"
+    assert stage_id(0, 0) == "gts:age:c"
+    assert stage_id(100, 100) == "gts:age:a"
+
+
+def test_a_collection_that_lies_mostly_before_the_first_stage_is_left_out():
+    assert stage_id(150, 120) is None
+    assert stage_id(100.1, 100.1) is None
+    assert stage_id(110, 95) is None  # 10 Ma before the scale, 5 inside
+    assert stage_id(105, 95) is None  # 5 Ma before, 5 inside: a tie goes to the older side, the Precambrian
+    assert stage_id(104, 95) == "gts:age:a"  # 4 before, 5 inside
+
+
+def test_an_age_range_that_runs_backwards_fails():
+    with pytest.raises(pbdb.PbdbError, match="runs backwards"):
+        pbdb.stage_of(10, 20, STAGES)
+
+
+def test_a_stage_uses_the_model_of_the_slice_the_map_shows_at_its_middle_age():
+    """Owner decision on the #202 review. The map shows the nearest slice and the older one on a tie (#201), so
+    251 to 254.9 Ma is Müller's 250 Ma slice and 255 to 259.9 Ma is Merdith's 260 Ma slice."""
+    assert pbdb.SWITCH_MA == 255
+    for age, model in ((10.0, "muller2019"), (250.0, "muller2019"), (250.1, "muller2019"), (254.9, "muller2019"),
+                       (255.0, "merdith2021"), (259.9, "merdith2021"), (260.0, "merdith2021"), (400.0, "merdith2021")):
+        assert pbdb.model_for(age) == model, age
+
+
+def test_a_stage_is_reconstructed_at_the_age_of_the_slice_the_map_draws():
+    """Review of #234: the fossils must sit on the coastlines drawn with them, so the age is a slice age: the
+    nearest slice of the model, the older one on a tie."""
+    at = pbdb.reconstruction_age
+    assert at(265.0, "merdith2021") == 270.0  # as far from 260 as from 270: the older one
+    assert at(264.9, "merdith2021") == 260.0 and at(265.1, "merdith2021") == 270.0
+    assert at(252.4, "muller2019") == 250.0 and at(253.0, "muller2019") == 250.0  # Müller stops at 250 Ma
+    assert at(256.8, "merdith2021") == 260.0
+    # Müller's slices are on a 5 Ma grid.
+    assert at(69.1, "muller2019") == 70.0 and at(67.5, "muller2019") == 70.0 and at(67.4, "muller2019") == 65.0
+    assert at(0.0, "muller2019") == 0.0 and at(2.4, "muller2019") == 0.0 and at(2.5, "muller2019") == 5.0
+    assert at(1000.0, "merdith2021") == 1000.0
+
+
+def test_the_stages_in_the_251_to_259_ma_gap_take_the_model_of_the_slice_the_map_shows():
+    stages = {s["name"]: s for s in pbdb.read_stages(FIXTURES)}
+    induan, changhsingian, wuchiapingian = stages["Induan"], stages["Changhsingian"], stages["Wuchiapingian"]
+    assert (induan["mid"], induan["model"], induan["at"]) == (250.9, "muller2019", 250.0)
+    assert (changhsingian["mid"], changhsingian["model"], changhsingian["at"]) == (253.0, "muller2019", 250.0)
+    assert (wuchiapingian["mid"], wuchiapingian["model"], wuchiapingian["at"]) == (256.8, "merdith2021", 260.0)
+
+
+def test_the_stages_are_the_phanerozoic_international_ages():
+    stages = pbdb.read_stages(FIXTURES)
+    assert len(stages) == 102 and stages[-1]["tAge"] == 0
+    assert all(older["tAge"] == newer["bAge"] for older, newer in zip(stages, stages[1:]))  # one unbroken run
+    names = {s["id"]: s for s in stages}
+    assert names["gts:age:maastrichtian"]["model"] == "muller2019"
+    assert names["gts:age:wuchiapingian"]["model"] == "merdith2021"
+    assert names["gts:age:telychian"]["mid"] == round((names["gts:age:telychian"]["bAge"] + names["gts:age:telychian"]["tAge"]) / 2, 1)
+
+
+# --- The hex grid ----------------------------------------------------------------------------------
+
+def plane(lon, lat):
+    return math.radians(lon), math.sin(math.radians(lat))
+
+
+@pytest.mark.parametrize("lon,lat", [(0, 0), (10.5, 45.25), (-179.99, 12.34), (179.99, -12.34), (0, 89.99), (0, -89.99),
+                                      (-90, 60), (123.45, -33.33)])
+def test_a_point_lies_within_one_cell_radius_of_its_cell_centre(lon, lat):
+    q, r = pbdb.cell_of(lon, lat)
+    clon, clat = pbdb.cell_centre(q, r)
+    clon += 360 * round((lon - clon) / 360)  # a cell across the antimeridian is drawn on both sides
+    x, y = plane(lon, lat)
+    cx, cy = plane(clon, clat)
+    assert math.hypot(x - cx, y - cy) <= pbdb.CELL_SIZE * 1.0001
+
+
+def test_a_cell_is_three_degrees_wide_at_the_equator_and_the_grid_is_equal_area():
+    q0, r0 = pbdb.cell_of(0, 0)
+    q1, r1 = pbdb.cell_of(3.0, 0)
+    assert (q1 - q0, r1 - r0) == (1, 0)
+    assert math.isclose(pbdb.cell_centre(q1, r1)[0] - pbdb.cell_centre(q0, r0)[0], 3.0, rel_tol=1e-9)
+    # Equal area: in the plane (longitude in radians, sine of latitude) the centres of a row are sqrt(3) * size apart
+    # and the rows 1.5 * size apart, whatever the latitude, so every hexagon has the area 3 * sqrt(3) / 2 * size ** 2.
+    for q, r in ((0, 0), (5, 3), (-4, 20), (7, -15)):
+        (lon_a, lat_a), (lon_b, _) = pbdb.cell_centre(q, r), pbdb.cell_centre(q + 1, r)
+        assert math.isclose(math.radians(lon_b - lon_a), math.sqrt(3) * pbdb.CELL_SIZE, rel_tol=1e-9)
+        _, lat_up = pbdb.cell_centre(q, r + 1)
+        assert math.isclose(math.sin(math.radians(lat_up)) - math.sin(math.radians(lat_a)), 1.5 * pbdb.CELL_SIZE, rel_tol=1e-9)
+
+
+@pytest.mark.parametrize("lat", [-80.0, -45.5, -10.0, 0.0, 10.0, 33.3, 60.0, 85.0])
+def test_a_cell_across_the_antimeridian_is_one_cell_with_one_id(lat):
+    """Review of #234: -180 and 180 are one meridian, so the two sides of it share a cell id, every id has its
+    centre in [-180, 180), and a point and the same point a turn away fall in the same cell."""
+    assert pbdb.cell_of(180.0, lat) == pbdb.cell_of(-180.0, lat)
+    west, east = pbdb.cell_of(-179.99, lat), pbdb.cell_of(179.99, lat)
+    # 0.02 degrees apart across the meridian: the same cell, or two cells that touch there; never a world away
+    gap = abs(pbdb.cell_centre(*west)[0] - pbdb.cell_centre(*east)[0]) % 360
+    assert west == east or min(gap, 360 - gap) <= pbdb.CELL_DEGREES + 1e-9
+    for cell in (west, east, pbdb.cell_of(180.0, lat)):
+        lon, _ = pbdb.cell_centre(*cell)
+        assert -180 <= lon < 180
+        assert pbdb.wrap_cell(*cell) == cell  # the id is stable: wrapping it again changes nothing
+    for lon in (-179.99, -90.0, 0.0, 33.33, 179.99):
+        assert pbdb.cell_of(lon, lat) == pbdb.cell_of(lon + 360, lat) == pbdb.cell_of(lon - 360, lat)
+
+
+def test_the_cells_of_the_equator_row_run_round_the_world_once():
+    cells = {pbdb.cell_of(lon / 10, 0.0) for lon in range(-1800, 1800)}
+    assert len(cells) == 120 and {r for _, r in cells} == {0}
+    assert all(-180 <= pbdb.cell_centre(q, r)[0] < 180 for q, r in cells)
+
+
+def test_the_cell_counts_add_up_to_the_placed_occurrences(built):
+    out, report = built
+    doc = doc_of(out)
+    total = sum(n for s in doc["stages"] for _, _, n in s["cells"])
+    assert total == report["placed occurrences"] == sum(s["occurrences"] for s in doc["stages"])
+    for s in doc["stages"]:
+        assert s["cells"] == sorted(s["cells"], key=lambda c: (c[0], c[1]))
+        assert len({(q, r) for q, r, _ in s["cells"]}) == len(s["cells"])
+
+
+# --- The plate model -------------------------------------------------------------------------------
+
+def tiny_model(root: Path, angle_at_100: float, handover_pole=(90.0, 0.0)) -> None:
+    """Both models as one plate, 9001, that spins `angle_at_100` degrees about the pole by 100 Ma (and is still at 0
+    Ma), with one static polygon over a 40 by 40 degree box at the equator."""
+    import pygplates as gp
+    lat, lon = handover_pole
+    for model in ("muller2019", "merdith2021"):
+        folder = root / "paleo" / model
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "rotations.rot").write_text(
+            f"9001 0.0 {lat} {lon} 0.0 000 !test\n9001 100.0 {lat} {lon} {angle_at_100} 000 !test\n"
+            f"9001 1000.0 {lat} {lon} {angle_at_100} 000 !test\n", encoding="latin-1")
+        poly = gp.PolygonOnSphere([(-20, -20), (-20, 20), (20, 20), (20, -20)])  # (lat, lon) pairs
+        feature = gp.Feature.create_reconstructable_feature(gp.FeatureType.gpml_unclassified_feature, poly,
+                                                            reconstruction_plate_id=9001)
+        gp.FeatureCollection([feature]).write(str(folder / "static.gpmlz"))
+
+
+def test_a_point_is_moved_by_the_rotation_of_its_plate_to_the_stage_age(tmp_path):
+    """The pole is the north pole, so a rotation of 30 degrees at 100 Ma adds 30 degrees of longitude, and half of
+    it (15 degrees) at 50 Ma: the positions are known without a library."""
+    tiny_model(tmp_path, 30.0)
+    plates = pbdb.Plates(tmp_path, "src:gplates-muller2019")
+    plate = plates.plate(10.0, 5.0)
+    assert plate == 9001
+    lon, lat = plates.move(10.0, 5.0, plate, 100.0)
+    assert (round(lon, 6), round(lat, 6)) == (40.0, 5.0)
+    lon, lat = plates.move(10.0, 5.0, plate, 50.0)
+    assert (round(lon, 6), round(lat, 6)) == (25.0, 5.0)
+    assert plates.move(10.0, 5.0, plate, 0.0) == pytest.approx((10.0, 5.0))
+
+
+def test_a_point_in_no_static_polygon_has_no_plate_and_is_never_moved_to_the_nearest(tmp_path):
+    tiny_model(tmp_path, 30.0)
+    plates = pbdb.Plates(tmp_path, "src:gplates-muller2019")
+    assert plates.plate(100.0, 60.0) is None
+
+
+def test_each_model_moves_its_own_stages(tmp_path):
+    tiny_model(tmp_path, 30.0)
+    # Make Merdith's rotation different: 90 degrees at 100 Ma.
+    (tmp_path / "paleo" / "merdith2021" / "rotations.rot").write_text(
+        "9001 0.0 90.0 0.0 0.0 000 !t\n9001 100.0 90.0 0.0 90.0 000 !t\n9001 1000.0 90.0 0.0 90.0 000 !t\n", encoding="latin-1")
+    muller = pbdb.Plates(tmp_path, "src:gplates-muller2019")
+    merdith = pbdb.Plates(tmp_path, "src:gplates-merdith2021")
+    assert round(muller.move(0.0, 0.0, 9001, 100.0)[0], 6) == 30.0
+    assert round(merdith.move(0.0, 0.0, 9001, 100.0)[0], 6) == 90.0
+
+
+def test_a_plate_with_no_rotation_at_the_age_returns_none(tmp_path):
+    tiny_model(tmp_path, 30.0)
+    plates = pbdb.Plates(tmp_path, "src:gplates-muller2019")
+    assert plates.move(0.0, 0.0, 12345, 50.0) is None
+
+
+def test_a_missing_model_file_fails_with_its_name(tmp_path):
+    with pytest.raises(pbdb.PbdbError, match="static.gpmlz is missing|rotations.rot is missing"):
+        pbdb.Plates(tmp_path, "src:gplates-muller2019")
+
+
+# --- The build on the fixtures ---------------------------------------------------------------------
+
+def test_the_fixture_build_counts_every_row_and_says_what_it_left_out(built):
+    out, report = built
+    rows = list(csv.reader((FIXTURES / source.CSV_FILE).open(encoding="utf-8", newline="")))[1:]
+    assert report["collections"] == len(rows) == 205
+    assert report["older than the Phanerozoic"] == 5
+    assert report["placed"] == 200
+    assert report["no age"] == report["no place"] == report["in no static polygon"] == 0
+    assert report["occurrences"] == sum(int(r[3]) for r in rows)
+    assert report["stages"] == 4
+    assert "pbdb/" in pbdb.report_line(report) and "span more than one stage" in pbdb.report_line(report)
+
+
+def test_the_document_names_its_source_licence_rule_and_models(built):
+    out, _ = built
+    doc = doc_of(out)
+    assert doc["sourceId"] == "src:pbdb" and doc["licence"] == "CC0-1.0" and doc["kind"] == "FossilOccurrences"
+    assert doc["unit"] == "occurrences dated to this stage"
+    assert "most of its age range" in doc["rule"] and "older" in doc["rule"]
+    assert doc["switchMa"] == 255 and "older one on a tie" in doc["modelRule"]
+    assert doc["grid"]["widthDegreesAtEquator"] == 3.0 and "antimeridian" in doc["grid"]
+    assert doc["models"]["muller2019"]["rangeMa"] == [0, 250]
+    assert {s["id"]: s["model"] for s in doc["stages"]} == {
+        "gts:age:maastrichtian": "muller2019", "gts:age:lutetian": "muller2019",
+        "gts:age:wuchiapingian": "merdith2021", "gts:age:telychian": "merdith2021"}
+    assert {m: v["sourceId"] for m, v in doc["models"].items()} == {
+        "muller2019": "src:gplates-muller2019", "merdith2021": "src:gplates-merdith2021"}
+    assert doc["stageTable"]["sourceId"] == "src:macrostrat-intervals"
+    assert doc["retrieved"] == "2026-12-18"
+
+
+# Golden values of the fixture build, per stage: the age it is reconstructed at, its occurrences, its cell count, its
+# fullest cell, and the occurrence-weighted centre of its cells in degrees. The present-day centre of the same rows is
+# in the comment: the plate model moves it to the centre listed.
+EXPECTED = {  # present-day centre -> reconstructed centre
+    # stage: (middle age, slice age, occurrences, cells, fullest cell, centre)
+    "gts:age:maastrichtian": (69.1, 70.0, 1696, 19, [-32, 12, 328], (-66.1, 30.64)),   # (-84.15, 31.67) at 66 to 72 Ma
+    "gts:age:lutetian": (44.5, 45.0, 1711, 5, [-33, 12, 671], (-81.7, 32.53)),         # (-90.97, 32.06) at 41 to 48 Ma
+    "gts:age:wuchiapingian": (256.8, 260.0, 568, 6, [-15, 7, 312], (-31.27, 18.38)),   # (-110.26, 40.96) at 254 to 260 Ma
+    "gts:age:telychian": (435.8, 440.0, 947, 14, [-32, -7, 411], (-110.7, -15.1)),     # (-83.26, 42.46) at 433 to 439 Ma
+}
+
+
+def test_the_fixture_cells_are_where_the_plate_model_puts_the_rows_at_the_stage_age(built):
+    """Plates 101 (North America) and 701 (Africa) carry every fixture row. Each stage is checked against the golden
+    values above, and its fullest cell against the rotation computed here, by pyGPlates, from the plate and the age."""
+    out, _ = built
+    doc = doc_of(out)
+    assert {s["id"] for s in doc["stages"]} == set(EXPECTED)
+    gp = pbdb.paleo.pygplates()
+    stages = {s["id"]: s for s in pbdb.read_stages(FIXTURES)}
+    for s in doc["stages"]:
+        middle, at, occurrences, count, top, (clon, clat) = EXPECTED[s["id"]]
+        assert (s["middleAge"], s["reconstructedAt"], s["occurrences"], len(s["cells"])) == (middle, at, occurrences, count)
+        assert max(s["cells"], key=lambda c: (c[2], -c[0], -c[1])) == top
+        total = s["occurrences"]
+        centres = [(pbdb.cell_centre(q, r), n) for q, r, n in s["cells"]]
+        assert math.isclose(sum(c[0] * n for c, n in centres) / total, clon, abs_tol=0.01)
+        assert math.isclose(sum(c[1] * n for c, n in centres) / total, clat, abs_tol=0.01)
+        assert all(-180 <= c[0] < 180 and -90 < c[1] < 90 and n > 0 for c, n in centres)
+        # The same stage, row by row, with the rotation read straight from pyGPlates: the cell counts must equal
+        # the ones in the file.
+        plates = pbdb.Plates(FIXTURES, pbdb.models()[stages[s["id"]]["model"]]["source"])
+        want: dict = {}
+        for _, lon, lat, n, max_ma, min_ma in pbdb.read_collections(FIXTURES):
+            found, _ = pbdb.stage_of(max_ma, min_ma, list(stages.values())[::-1][::-1])
+            if found is None or found["id"] != s["id"]:
+                continue
+            plate = plates.partitioner.partition_point(gp.PointOnSphere(lat, lon)).get_feature().get_reconstruction_plate_id()
+            assert plate in (101, 701)
+            rotation = plates.rotations.get_rotation(at, plate)
+            new_lat, new_lon = (rotation * gp.PointOnSphere(lat, lon)).to_lat_lon()
+            cell = pbdb.cell_of(new_lon, new_lat)
+            want[cell] = want.get(cell, 0) + n
+        assert {(q, r): n for q, r, n in s["cells"]} == want
+
+
+def test_the_output_is_byte_identical_across_runs_and_hash_seeds(tmp_path):
+    outs = []
+    for seed in ("0", "12345"):
+        out = tmp_path / seed
+        code = ("import sys; from pathlib import Path; from pipeline import pbdb; "
+                "pbdb.publish(Path(sys.argv[1]), Path(sys.argv[2]))")
+        subprocess.run([sys.executable, "-c", code, str(FIXTURES), str(out)], check=True, cwd=ROOT,
+                       env={**os.environ, "PYTHONHASHSEED": seed})
+        outs.append((out / pbdb.OUTPUT).read_bytes())
+    assert outs[0] == outs[1]
+    assert hashlib.sha256(outs[0]).hexdigest() == GOLDEN
+
+
+def test_the_fixtures_match_the_fixtures_lock():
+    flock = read_fixtures_lock()
+    verify_files(FIXTURES, [e for e in flock["sources"] if e["id"] in ("src:pbdb", "src:macrostrat-intervals")])
+    entry = next(e for e in flock["sources"] if e["id"] == "src:pbdb")
+    assert entry["license"] == "CC0-1.0" and sorted(f["path"] for f in entry["files"]) == [
+        "pbdb/collections.csv", "pbdb/datainfo.json"]
+
+
+# --- Failure paths: each stops with its cause and writes nothing -----------------------------------
+
+@pytest.fixture
+def raw(tmp_path):
+    root = tmp_path / "raw"
+    for folder in ("pbdb", "geologic", "paleo"):
+        shutil.copytree(FIXTURES / folder, root / folder)
+    return root
+
+
+def test_a_licence_that_is_not_cc0_stops_the_build(raw, tmp_path):
+    info = raw / source.INFO_FILE
+    data = json.loads(info.read_text(encoding="utf-8"))
+    data["dataLicense"] = "Creative Commons CC BY 4.0"
+    info.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(pbdb.PbdbError, match="Data License"):
+        pbdb.publish(raw, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_row_with_an_age_that_is_not_a_number_stops_the_build(raw, tmp_path):
+    path = raw / source.CSV_FILE
+    lines = path.read_text(encoding="utf-8").splitlines()
+    first = lines[1].split(",")
+    first[4] = "about 60"
+    lines[1] = ",".join(first)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with pytest.raises(pbdb.PbdbError, match=r"row 2: max_ma 'about 60' is not a number"):
+        pbdb.publish(raw, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_collection_in_no_static_polygon_is_counted_and_dropped_not_fatal(raw, tmp_path):
+    path = raw / source.CSV_FILE
+    with open(path, "a", encoding="utf-8", newline="") as fh:
+        fh.write("999999991,150.0,-30.0,7,70.0,66.0\n")  # Australia is on no plate of the fixture polygons
+        fh.write("999999992,10.0,10.0,3,,\n")  # no age
+        fh.write("999999993,,,4,70.0,66.0\n")  # no coordinates
+    report = pbdb.publish(raw, tmp_path / "out")
+    assert report["in no static polygon"] == 1 and report["no age"] == 1 and report["no place"] == 1
+    assert report["placed"] == 200
+
+
+def test_a_collection_with_zero_occurrences_is_placed_but_adds_no_cell(raw, tmp_path):
+    before = pbdb.publish(raw, tmp_path / "before")
+    path = raw / source.CSV_FILE
+    first = path.read_text(encoding="utf-8").splitlines()[1].split(",")
+    with open(path, "a", encoding="utf-8", newline="") as fh:
+        fh.write(",".join(["999999995", *first[1:3], "0", *first[4:]]) + "\n")  # a fixture row with no occurrence
+    after = pbdb.publish(raw, tmp_path / "after")
+    assert after["placed"] == before["placed"] + 1 and after["cells"] == before["cells"]
+    assert (tmp_path / "after" / pbdb.OUTPUT).read_bytes() == (tmp_path / "before" / pbdb.OUTPUT).read_bytes()
+
+
+def test_a_collection_with_no_occurrence_count_is_skipped_and_counted_not_fatal(raw, tmp_path):
+    path = raw / source.CSV_FILE
+    with open(path, "a", encoding="utf-8", newline="") as fh:
+        fh.write("999999994,-98.98,31.17,,70.0,66.0\n")
+    report = pbdb.publish(raw, tmp_path / "out")
+    assert report["no count"] == 1 and report["placed"] == 200 and report["collections"] == 206
+    assert "1 no count" in pbdb.report_line(report)
+
+
+def test_more_than_one_percent_of_the_rows_with_no_occurrence_count_stops_the_build(raw, tmp_path):
+    path = raw / source.CSV_FILE
+    with open(path, "a", encoding="utf-8", newline="") as fh:
+        fh.write("999999994,-98.98,31.17,,70.0,66.0\n" * 3)  # 3 of 208 is 1.4%
+    with pytest.raises(pbdb.PbdbError, match=r"3 of 208 collections have no n_occs: more than 1%"):
+        pbdb.publish(raw, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+    # The limit is "more than 1%": 2 of 207 rows (0.97%) pass. Of 200 rows, 2 would pass and 3 would fail.
+    path.write_text(path.read_text(encoding="utf-8").replace("999999994,-98.98,31.17,,70.0,66.0\n", "", 1), encoding="utf-8")
+    assert pbdb.publish(raw, tmp_path / "ok")["no count"] == 2
+
+
+def test_the_document_has_exactly_the_keys_the_layer_reads(built):
+    """Review of #234: no schema in packages/schema yet, so the build checks the full key set, the order and the
+    cell shape (`check_document`) and the test breaks each rule once."""
+    out, _ = built
+    doc = doc_of(out)
+    pbdb.check_document(doc)
+    assert set(doc) == pbdb.DOCUMENT_KEYS and all(set(s) == pbdb.STAGE_KEYS for s in doc["stages"])
+    assert [s["bAge"] for s in doc["stages"]] == sorted((s["bAge"] for s in doc["stages"]), reverse=True)
+
+    def broken(change):
+        copy = json.loads(json.dumps(doc))
+        change(copy)
+        with pytest.raises(pbdb.PbdbError):
+            pbdb.check_document(copy)
+    broken(lambda d: d.pop("switchMa"))
+    broken(lambda d: d.update(extra=1))
+    broken(lambda d: d["stages"][0].pop("middleAge"))
+    broken(lambda d: d["grid"].pop("antimeridian"))
+    broken(lambda d: d["models"]["muller2019"].pop("rangeMa"))
+    broken(lambda d: d["stages"][0]["cells"].reverse())  # not sorted
+    broken(lambda d: d["stages"][0]["cells"].append(list(d["stages"][0]["cells"][0])))  # repeated
+    broken(lambda d: d["stages"][0]["cells"][0].__setitem__(2, 0))  # a cell with no occurrences
+    broken(lambda d: d["stages"][0]["cells"][0].__setitem__(2, 1.5))  # not an integer
+    broken(lambda d: d["stages"][0].update(occurrences=1))  # the sum is wrong
+    broken(lambda d: d["stages"][0].update(model="nope"))
+    broken(lambda d: d["stages"].reverse())  # youngest first
+
+
+def test_a_header_that_is_not_the_cut_columns_stops_the_build(raw, tmp_path):
+    path = raw / source.CSV_FILE
+    path.write_text(path.read_text(encoding="utf-8").replace("collection_no", "id", 1), encoding="utf-8")
+    with pytest.raises(pbdb.PbdbError, match="header"):
+        pbdb.publish(raw, tmp_path / "out")
+
+
+def test_a_missing_file_stops_the_build_with_its_name(raw, tmp_path):
+    (raw / source.CSV_FILE).unlink()
+    with pytest.raises(pbdb.PbdbError, match="collections.csv is missing"):
+        pbdb.publish(raw, tmp_path / "out")
+
+
+def test_a_stage_table_that_is_not_readable_stops_the_build(raw, tmp_path):
+    (raw / "geologic" / "macrostrat" / "intervals-age.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(pbdb.PbdbError, match="stage table"):
+        pbdb.publish(raw, tmp_path / "out")
+
+
+def test_pbdb_bytes_over_their_cap_fail_the_budget_and_bytes_at_the_cap_pass(tmp_path):
+    assert budget.PBDB_CAP == 1_500_000 and budget.PBDB_PREFIX == "pbdb/"
+    folder = tmp_path / "data"
+    (folder / "pbdb").mkdir(parents=True)
+    (folder / "pbdb" / "occurrences.json").write_bytes(b"x" * budget.PBDB_CAP)
+    assert budget.check(folder)["total"] == budget.PBDB_CAP
+    (folder / "pbdb" / "occurrences.json").write_bytes(b"x" * (budget.PBDB_CAP + 1))
+    with pytest.raises(budget.BudgetError, match=r"pbdb/ is 1,500,001 B, over its 1,500,000 B cap"):
+        budget.check(folder)
+
+
+def test_the_pbdb_file_counts_as_not_events_when_the_events_cap_is_computed(tmp_path):
+    (tmp_path / "pbdb").mkdir()
+    (tmp_path / "pbdb" / "occurrences.json").write_bytes(b"x" * 300_000)
+    (tmp_path / "events").mkdir()
+    (tmp_path / "events" / "index.json").write_bytes(b"x" * 1_000)
+    assert budget.other_bytes(tmp_path) == 300_000
+
+
+# --- The fetch ---------------------------------------------------------------------------------------
+
+def list_text(licence="Creative Commons CC0", found=None, extra_column=True) -> str:
+    rows = [("1", "col", "x", "", "Chappel", "-98.98", "31.17", "n", "", "", "37", "Ivorian", "", "353.7", "346.7", "1"),
+            ("2", "col", "x", "", "", "10.0", "20.0", "m", "", "", "2", "Ivorian", "", "353.7", "346.7", "1")]
+    head = ["collection_no", "record_type", "authorization", "release_on", "formation", "lng", "lat", "collection_name",
+            "container_no", "collection_aka", "n_occs", "early_interval", "late_interval", "max_ma", "min_ma", "reference_no"]
+    lines = [["Data Provider", "The Paleobiology Database"], ["Data License", licence],
+             ["License URL", source.LICENCE_URL], ["Access Time", "Fri 2026-12-18 01:24:09 GMT"],
+             ["Parameters:"], ["", "all_records", "1"], ["Records Found", str(len(rows) if found is None else found)],
+             ["Records:"], head, *rows]
+    return "\n".join(",".join(f'"{c}"' for c in line) for line in lines) + "\n"
+
+
+def test_the_cut_keeps_the_six_columns_and_the_licence_statement(tmp_path):
+    full = tmp_path / "full.csv"
+    full.write_text(list_text(), encoding="utf-8")
+    entries = source.cut(full, tmp_path / "raw", log=lambda *a: None)
+    assert [e["path"] for e in entries] == ["pbdb/collections.csv", "pbdb/datainfo.json"]
+    assert (tmp_path / "raw" / source.CSV_FILE).read_text(encoding="utf-8") == (
+        "collection_no,lng,lat,n_occs,max_ma,min_ma\n1,-98.98,31.17,37,353.7,346.7\n2,10.0,20.0,2,353.7,346.7\n")
+    info = json.loads((tmp_path / "raw" / source.INFO_FILE).read_text(encoding="utf-8"))
+    assert info["dataLicense"] == "Creative Commons CC0" and info["recordsFound"] == 2
+    assert entries[0]["sha256"] == hashlib.sha256((tmp_path / "raw" / source.CSV_FILE).read_bytes()).hexdigest()
+
+
+def test_a_list_whose_licence_is_not_cc0_stores_nothing(tmp_path):
+    full = tmp_path / "full.csv"
+    full.write_text(list_text(licence="All rights reserved"), encoding="utf-8")
+    with pytest.raises(FetchError, match="Data License is 'All rights reserved'"):
+        source.cut(full, tmp_path / "raw", log=lambda *a: None)
+    assert not (tmp_path / "raw").exists()
+
+
+def test_a_list_that_holds_fewer_rows_than_the_service_found_fails(tmp_path):
+    full = tmp_path / "full.csv"
+    full.write_text(list_text(found=5), encoding="utf-8")
+    with pytest.raises(FetchError, match="found '5' records but the table holds 2"):
+        source.cut(full, tmp_path / "raw", log=lambda *a: None)
+
+
+def test_a_list_without_a_collection_table_fails(tmp_path):
+    full = tmp_path / "full.csv"
+    full.write_text('"Data License","Creative Commons CC0"\n', encoding="utf-8")
+    with pytest.raises(FetchError, match="no `Records:` line"):
+        source.cut(full, tmp_path / "raw", log=lambda *a: None)

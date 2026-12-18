@@ -1,5 +1,6 @@
 import { useI18n } from '../i18n/I18n';
 import { useHeightVar } from '../shell/useHeightVar';
+import { BORDERS_CREDIT, type MapCredit } from './mapCredit';
 
 /** OpenStreetMap's copyright page, which its attribution guideline asks the credit to link to. */
 export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
@@ -16,15 +17,20 @@ const CLOSE = ')';
 /**
  * The map's compact attribution line (issue #14): it names Cliopatria, whose CC BY 4.0 licence requires
  * visible credit, and opens the full credits view. While the modern reference shows (`reference`, #61) it
- * also credits OpenStreetMap under ODbL, the notice a Produced Work needs (ODbL 1.0, section 4.3).
+ * also credits OpenStreetMap under ODbL, the notice a Produced Work needs (ODbL 1.0, section 4.3). Where the map
+ * draws no polity, the line names what it does draw (`mapCredit.ts`).
  */
-export function MapAttribution({ reference, onOpen }: { reference: boolean; onOpen: () => void }) {
+export function MapAttribution({ reference, onOpen, credit = BORDERS_CREDIT }: { reference: boolean; onOpen: () => void; credit?: MapCredit }) {
   const { t } = useI18n();
   // The legend and the map controls stand above the line however many rows it wraps to (#183).
   const line = useHeightVar<HTMLParagraphElement>('--attribution-h');
   return (
     <p ref={line} className="map-attribution" data-testid="map-attribution">
-      <span>{t('attribution.compact')}</span>
+      {credit.kind !== 'none' && (
+        <span data-testid="attribution-data">
+          {credit.kind === 'paleo' ? t('attribution.paleo', { model: credit.model }) : credit.kind === 'noBorders' ? t('attribution.noBorders') : t('attribution.compact')}
+        </span>
+      )}
       {reference && (
         <span data-testid="attribution-reference">
           {t('attribution.reference')}

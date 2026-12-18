@@ -47,9 +47,11 @@ def test_two_fixture_builds_with_different_hash_seeds_give_identical_outputs(tmp
     assert "publish-report.json" in stages[0]
     a, b = outputs
     assert a.keys() == b.keys()
+    assert "paleo/index.json" in a and "pbdb/occurrences.json" in a  # compared byte for byte below (#200, #202)
     tiles = [name for name in a if name.endswith(".pmtiles")]
     assert len(tiles) >= 3 and any(name.endswith(".labels.json") for name in a) and "polities.changes.json" in a
     assert "places.pmtiles" in tiles and "redirects.json" in a  # #53 PR 3: place tiles compare decoded too
+    assert "cosmos/epochs.json" in a and any(n.startswith("cosmos/img/") for n in a)  # #196: compared byte for byte
     assert "regions.json" in a  # #148: the region grid compares byte for byte
     assert "search/f.json" in a and "search/_.json" in a  # #150: every search bucket compares byte for byte
     # Colour slots (design 3.6) are part of both comparisons: every label and tile row carries `c`.

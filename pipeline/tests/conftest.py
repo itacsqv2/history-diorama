@@ -20,6 +20,15 @@ from pipeline.publish import guard, places
 
 
 @pytest.fixture(autouse=True)
+def _no_photo_fetch(request, monkeypatch):
+    """The refresh's photo step (#130) asks Wikidata and Commons. Tests that run the refresh get none; `test_commons.py`
+    tests the step itself."""
+    if request.module.__name__.rsplit(".", 1)[-1] != "test_commons":
+        from pipeline.fetch import refresh
+        monkeypatch.setattr(refresh, "fetch_commons", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
 def _offline():
     offline.install()
     yield
@@ -36,25 +45,28 @@ def _event_stage(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def _paleo_offline(monkeypatch):
-    """A refresh test never reaches Zenodo (#200): the plate models come from the fixtures' real subset, with each
-    file's own sha256. `test_paleo.py` and `test_paleo_fetch.py` test the real fetch against a local zip."""
+    """A refresh test never reaches Zenodo, Macrostrat or the Paleobiology Database (#200, #202): the plate models, the
+    stage table and the fossil list come from the fixtures, with each file's own sha256. `test_paleo.py` and
+    `test_pbdb.py` test the real fetches against local files."""
     import shutil
     from pipeline.fetch import refresh
-    from pipeline.fetch.sources import PALEO_IDS
+    from pipeline.fetch.sources import MACROSTRAT_ID, PALEO_IDS, PBDB_ID
 
-    def fake(raw, work, retrieved, log=print):
+    def entries_of(raw, retrieved, ids):
         entries = []
         for entry in read_fixtures_lock()["sources"]:
-            if entry["id"] not in PALEO_IDS:
+            if entry["id"] not in ids:
                 continue
             for f in entry["files"]:
                 (raw / f["path"]).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(FIXTURES / f["path"], raw / f["path"])
             entries.append(refresh.source_entry(entry["id"], retrieved, [refresh.file_entry(raw, f["path"])
-                                                                         for f in entry["files"]]))
+                                                                         for f in entry["files"]], entry["version"]))
         return entries
 
-    monkeypatch.setattr(refresh, "fetch_paleo", fake)
+    monkeypatch.setattr(refresh, "fetch_paleo", lambda raw, work, retrieved, log=print: entries_of(raw, retrieved, PALEO_IDS))
+    monkeypatch.setattr(refresh, "fetch_macrostrat", lambda raw, retrieved, log=print: entries_of(raw, retrieved, (MACROSTRAT_ID,))[0])
+    monkeypatch.setattr(refresh, "fetch_pbdb", lambda raw, work, retrieved, log=print: entries_of(raw, retrieved, (PBDB_ID,))[0])
 
 
 # The polity report of the shared fixture build, which `build.build` prints but does not return.

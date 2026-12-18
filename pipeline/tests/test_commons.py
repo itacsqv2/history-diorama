@@ -32,6 +32,9 @@ class FakeClient:
     def __init__(self, statements, files):
         self.statements, self.files, self.asked = statements, files, []
 
+    def wait_turn(self):
+        pass
+
     def get_json(self, url, params, *, kind="api", **kw):
         self.asked.append((kind, url, params))
         if url == sparql.ENDPOINT:
@@ -117,7 +120,7 @@ def test_fetch_keeps_free_files_counts_every_drop_and_writes_webp_thumbnails(tmp
     summary, client, calls = run(tmp_path, statements, files)
     assert summary["candidates"] == 5 and summary["withP18"] == 5 and summary["kept"] == 1 and summary["pool"] == 1
     assert summary["dropped"] == {"missing": 1, "nonFree": 1, "noLicence": 0, "licenceNotAllowed": 0,
-                                  "noAuthor": 1, "notRaster": 1}
+                                  "noAuthor": 1, "notRaster": 1, "thumbnail": 0}
     assert calls == ["https://upload.example/thumb.jpg"]  # only the kept file is downloaded
     doc = json.loads((tmp_path / commons.PHOTOS_FILE).read_text(encoding="utf-8"))
     [photo] = doc["photos"]
@@ -129,6 +132,126 @@ def test_fetch_keeps_free_files_counts_every_drop_and_writes_webp_thumbnails(tmp
     with Image.open(io.BytesIO(webp)) as im:
         assert im.format == "WEBP" and max(im.size) == commons.THUMB_PX == max(photo["width"], photo["height"])
     assert commons.file_paths(tmp_path) == [commons.PHOTOS_FILE, "commons/thumbs/Q1.webp"]
+
+
+class Spaced(FakeClient):
+    """A client that records when a download waits its turn."""
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.waits = 0
+
+    def wait_turn(self):
+        self.waits += 1
+
+
+def test_each_thumbnail_download_waits_its_turn_like_an_api_call(tmp_path):
+    statements = [statement(q, f"{q}.jpg") for q in ("Q1", "Q2")]
+    client = Spaced(statements, {f"{q}.jpg": meta() for q in ("Q1", "Q2")})
+    commons.fetch(tmp_path, SITELINKS, client, lambda *_: None, get_thumb=thumbs())
+    assert client.waits == 2
+
+
+def test_the_default_download_stops_at_the_thumbnail_size_cap(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(commons, "download", lambda url, dest, **kw: (seen.update(kw), dest.write_bytes(image((900, 600))))[1])
+    client = Spaced([statement("Q1", "A.jpg")], {"A.jpg": meta()})
+    commons.fetch(tmp_path, SITELINKS, client, lambda *_: None)
+    assert commons.THUMB_MAX_BYTES == 200_000 and seen == {"max_bytes": 200_000}
+
+
+def failing(bad: dict):
+    """A thumbnail source that fails for the URLs in `bad` (url -> exception or bytes) and serves a picture otherwise."""
+    def get(url, dest):
+        what = bad.get(url)
+        if isinstance(what, Exception):
+            raise what
+        dest.write_bytes(what if what is not None else image((1200, 800)))
+    return get
+
+
+def test_one_bad_file_is_counted_and_never_aborts_the_refresh_and_the_next_item_fills_the_pool(tmp_path):
+    names = ["Q1", "Q2", "Q3", "Q4"]
+    statements = [statement(q, f"{q}.jpg") for q in names]
+    files = {f"{q}.jpg": {**meta(), "thumburl": f"https://upload.example/{q}.jpg"} for q in names}
+    files["Q2.jpg"] = {k: v for k, v in files["Q2.jpg"].items() if k != "thumburl"}  # no thumbnail URL
+    bad = {"https://upload.example/Q1.jpg": http.FetchError("HTTP 404"),
+           "https://upload.example/Q3.jpg": b"not an image at all"}
+    client = FakeClient(statements, files)
+    summary = commons.fetch(tmp_path, SITELINKS, client, lambda *_: None, pool=1, get_thumb=failing(bad))
+    assert summary["dropped"]["thumbnail"] == 3 and summary["pool"] == 1 and summary["kept"] == 4
+    assert [p["qid"] for p in json.loads((tmp_path / commons.PHOTOS_FILE).read_text("utf-8"))["photos"]] == ["Q4"]
+    assert sorted(p.name for p in (tmp_path / commons.THUMBS_DIR).iterdir()) == ["Q4.webp"]  # no leftover source file
+
+
+def test_an_oversized_or_unreadable_download_and_a_decompression_bomb_are_dropped(tmp_path, monkeypatch):
+    names = ["Q1", "Q2", "Q3"]
+    client = FakeClient([statement(q, f"{q}.jpg") for q in names],
+                        {f"{q}.jpg": {**meta(), "thumburl": f"https://upload.example/{q}.jpg"} for q in names})
+    bad = {"https://upload.example/Q1.jpg": http.TooLarge("over 200000 bytes"),
+           "https://upload.example/Q2.jpg": OSError("disk"),
+           "https://upload.example/Q3.jpg": image((300, 200))}
+    monkeypatch.setattr(commons, "MAX_PIXELS", 10_000)  # 300 x 200 = 60,000 px is over twice this
+    summary = commons.fetch(tmp_path, SITELINKS, client, lambda *_: None, get_thumb=failing(bad))
+    assert summary["dropped"]["thumbnail"] == 3 and summary["pool"] == 0
+
+
+def test_a_request_cap_still_stops_the_refresh(tmp_path):
+    client = FakeClient([statement("Q1", "A.jpg")], {"A.jpg": meta()})
+    with pytest.raises(http.RequestCap):
+        commons.fetch(tmp_path, SITELINKS, client, lambda *_: None, get_thumb=failing({"https://upload.example/thumb.jpg": http.RequestCap("cap")}))
+
+
+def test_file_paths_lists_the_pool_only_never_a_stale_thumbnail(tmp_path):
+    client = FakeClient([statement("Q1", "A.jpg")], {"A.jpg": meta()})
+    commons.fetch(tmp_path, SITELINKS, client, lambda *_: None, get_thumb=thumbs())
+    (tmp_path / commons.THUMBS_DIR / "Q99.webp").write_bytes(b"RIFFstale")  # left by an interrupted earlier run
+    assert commons.file_paths(tmp_path) == [commons.PHOTOS_FILE, "commons/thumbs/Q1.webp"]
+
+
+def test_the_thumbnail_carries_no_exif_gps_icc_or_xmp(tmp_path):
+    exif = Image.Exif()
+    exif[0x010F] = "Secret Camera Co"
+    exif[0x8825] = {1: "N", 2: (45.0, 27.0, 0.0), 3: "E", 4: (9.0, 11.0, 0.0)}  # GPS IFD
+    src = io.BytesIO()
+    Image.new("RGB", (900, 600), "blue").save(src, "JPEG", exif=exif, icc_profile=b"\x00" * 128)
+    assert b"Exif" in src.getvalue()[:100]
+    out, _, _ = commons.to_webp(src.getvalue())
+    assert b"EXIF" not in out and b"ICCP" not in out and b"XMP " not in out
+    with Image.open(io.BytesIO(out)) as im:
+        assert not im.getexif() and "icc_profile" not in im.info and "xmp" not in im.info
+
+
+def test_a_retried_429_reaches_the_commons_api_and_ends_in_the_answer(monkeypatch):
+    """The Commons API call goes through `PoliteClient.get_json`: a 429 with Retry-After waits, then succeeds."""
+    import urllib.error
+
+    answers = [urllib.error.HTTPError("u", 429, "Too Many Requests", {"Retry-After": "7"}, None), None]
+    slept = []
+
+    class Reply:
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps({"query": {"pages": [{"title": "File:A.jpg", "imageinfo": [meta()]}]}}).encode()
+
+    def urlopen(request, timeout=None):
+        a = answers.pop(0)
+        if a:
+            raise a
+        return Reply()
+
+    monkeypatch.setattr(http, "urlopen", urlopen)
+    client = http.PoliteClient(interval=0, sleep=slept.append)
+    assert list(commons.imageinfo(["A.jpg"], client)) == ["A.jpg"]
+    assert slept == [7.0]
+    assert client.counts["api"] == 2
 
 
 def test_the_pool_takes_the_best_known_kept_items_only(tmp_path):
@@ -207,7 +330,7 @@ def test_refresh_adds_a_commons_entry_only_when_a_photo_passed(tmp_path, monkeyp
     def with_photo(raw, sitelinks, client, log):
         (raw / commons.THUMBS_DIR).mkdir(parents=True, exist_ok=True)
         (raw / commons.THUMBS_DIR / "Q1.webp").write_bytes(b"RIFFx")
-        (raw / commons.PHOTOS_FILE).write_bytes(b"{}")
+        (raw / commons.PHOTOS_FILE).write_text(json.dumps({"photos": [{"thumb": "commons/thumbs/Q1.webp"}]}), encoding="utf-8")
         return {"candidates": 3, "pool": 1}
 
     monkeypatch.setattr(commons, "fetch", with_photo)

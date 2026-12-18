@@ -49,14 +49,15 @@ from shapely.geometry import mapping, shape
 
 from pipeline import atomic, canonical
 from pipeline import paleo as slices
+from pipeline import pbdb as occurrences
 
-from . import event_sample, noaa, paleo, snapshot, wikidata
+from . import event_sample, noaa, paleo, pbdb, snapshot, wikidata
 from .archive import ArchiveError
 from .http import FetchError, sha256_file
 from .refresh import cliopatria_qids
 from .sources import (
-    CLIOPATRIA_FILE, COMMONS_ID, FIXTURES, FIXTURES_LOCK, LOCK, LOCK_VERSION, MERDITH_ID, MULLER_ID, NATURAL_EARTH_LAYERS,
-    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, PALEO_IDS, SOURCES, LockError, check_sources,
+    CLIOPATRIA_FILE, COMMONS_ID, FIXTURES, FIXTURES_LOCK, LOCK, LOCK_VERSION, MACROSTRAT_ID, MERDITH_ID, MULLER_ID, NATURAL_EARTH_LAYERS,
+    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, PALEO_IDS, PBDB_ID, SOURCES, LockError, check_sources,
     natural_earth_file, notice_text, read_geojson, read_lock, write_json,
 )
 
@@ -96,9 +97,14 @@ MODIFIED = {
                      "their links, people, classes and entities; query rows grouped per item; zipped, one item per line. "
                      "One recorded props=info reply for two merged QIDs, unchanged."),
     MULLER_ID: ("Test fixture: the coastline features of plates 101 and 701 only, and the rotation lines of those plates "
-                "and the plates they are fixed to; a three-slice schedule (0, 5 and 10 Ma) beside them."),
+                "and the plates they are fixed to; the static polygons that hold a fossil fixture point; a three-slice schedule (0, 5 and "
+                "10 Ma) beside them."),
     MERDITH_ID: ("Test fixture: the coastline features of plates 101 and 701 only, and the rotation lines of those plates "
-                 "and the plates they are fixed to; a two-slice schedule (260 and 270 Ma) beside them."),
+                 "and the plates they are fixed to; the static polygons that hold a fossil fixture point; a two-slice schedule (260 and "
+                 "270 Ma) beside them."),
+    PBDB_ID: ("Test fixture: 200 collections of the list, six columns, chosen so that each lies on plate 101 or 701 and "
+              "falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement "
+              "with the record count of this file."),
     COMMONS_ID: ("Test fixture: three photos of the fixtures' places and events, each a 320 px WebP thumbnail made by "
                  "the refresh from the Commons file named in `commons/photos.json`, with that file's licence and author."),
     NOAA_ID: (f"Test fixture: the rows of every page with a year from {NOAA_YEARS[0]} to {NOAA_YEARS[1]}, all fields; "
@@ -174,7 +180,13 @@ def cut_paleo(raw: Path, tmp: Path, record) -> None:
             raise FetchError(f"{coast} holds no coastline of plates {PALEO_PLATES}")
         gp.FeatureCollection(kept).write(str(folder / "coastlines.gpmlz"))
         (folder / "rotations.rot").write_bytes(rotation_lines(rot.read_bytes(), PALEO_PLATES))
+        static = raw / paleo.raw_path(source_id, "static")
+        kept_static = [f for f in gp.FeatureCollection(str(static)) if f.get_reconstruction_plate_id() in PALEO_PLATES]
+        if not kept_static:
+            raise FetchError(f"{static} holds no static polygon of plates {PALEO_PLATES}")
+        gp.FeatureCollection(kept_static).write(str(folder / "static.gpmlz"))
         canonical.write(folder / "schedule.json", {"ages": PALEO_SCHEDULES[source_id]})
+        # static.gpmlz is recorded by `cut_pbdb`, which keeps only the polygons that hold a fossil fixture point.
         names = ["coastlines.gpmlz", "rotations.rot", "schedule.json"]
         licence = raw / paleo.raw_path(source_id, "licence") if "licence" in paleo.MODELS[source_id] else None
         if licence is not None:
@@ -182,6 +194,83 @@ def cut_paleo(raw: Path, tmp: Path, record) -> None:
             names.append("LICENSE.txt")
         for name in names:
             record(source_id, f"{paleo_folder(source_id)}/{name}")
+
+
+# The stages of the fossil fixtures (#202): two for each model (a stage's middle age picks the model), 50 collections each.
+FIXTURE_STAGES = ("gts:age:maastrichtian", "gts:age:lutetian", "gts:age:wuchiapingian", "gts:age:telychian")
+PBDB_PER_STAGE = 50
+PBDB_OLDER = 5
+
+
+def cut_pbdb(raw: Path, tmp: Path, record) -> None:
+    """The PBDB fixture (#202): real collections that lie on plates 101 or 701 (checked against the fixture static
+    polygons just cut by `cut_paleo`, which must have run) and fall in `FIXTURE_STAGES`, plus a few dated before
+    the Phanerozoic. The rows keep the list's order."""
+    stages = {s["id"]: s for s in occurrences.read_stages(raw)}
+    missing = [i for i in FIXTURE_STAGES if i not in stages]
+    if missing:
+        raise FetchError(f"the stage table has no {missing}")
+    models = {m: occurrences.Plates(tmp, occurrences.models()[m]["source"]) for m in occurrences.models()}
+    taken = {i: 0 for i in FIXTURE_STAGES}
+    older = 0
+    chosen = []
+    placed = []  # (model, lon, lat) of the chosen collections that are placed
+    for row in csv_rows(raw / pbdb.CSV_FILE):
+        _, lon, lat, n, max_ma, min_ma = occurrences.parse_row(row)
+        if max_ma is None or min_ma is None or lon is None or lat is None:
+            continue
+        stage, _ = occurrences.stage_of(max_ma, min_ma, list(stages.values()))
+        if stage is None:
+            if older < PBDB_OLDER:
+                older += 1
+                chosen.append(row)
+            continue
+        if stage["id"] not in taken or taken[stage["id"]] >= PBDB_PER_STAGE:
+            continue
+        plates = models[stage["model"]]
+        plate = plates.plate(lon, lat)
+        if plate in PALEO_PLATES and plates.move(lon, lat, plate, stage["mid"]) is not None:
+            taken[stage["id"]] += 1
+            chosen.append(row)
+            placed.append((stage["model"], lon, lat))
+    short = [i for i, n in taken.items() if n < PBDB_PER_STAGE]
+    if short or older < PBDB_OLDER:
+        raise FetchError(f"the PBDB list holds too few collections for the fixtures: {short or 'older'}")
+    # Keep only the static polygons that hold a chosen point: the fixtures stay under their cap (design 3.5).
+    gp = slices.pygplates()
+    for model, plates_of in models.items():
+        source_id = occurrences.models()[model]["source"]
+        kept = {}
+        for placed_model, lon, lat in placed:
+            if placed_model == model:
+                found = plates_of.partitioner.partition_point(gp.PointOnSphere(lat, lon))
+                kept[found.get_feature().get_feature_id().get_string()] = found.get_feature()
+        gp.FeatureCollection(list(kept.values())).write(str(tmp / paleo_folder(source_id) / "static.gpmlz"))
+        record(source_id, f"{paleo_folder(source_id)}/static.gpmlz")
+    folder = tmp / pbdb.FOLDER
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = [",".join(pbdb.COLUMNS), *(",".join(r) for r in chosen)]
+    (tmp / pbdb.CSV_FILE).write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    info = json.loads((raw / pbdb.INFO_FILE).read_text(encoding="utf-8"))
+    info["recordsFound"] = len(chosen)
+    (tmp / pbdb.INFO_FILE).write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    record(PBDB_ID, pbdb.CSV_FILE)
+    record(PBDB_ID, pbdb.INFO_FILE)
+
+
+def csv_rows(path: Path):
+    import csv
+    with open(path, encoding="utf-8", newline="") as fh:
+        reader = csv.reader(fh)
+        next(reader)
+        yield from reader
+
+
+def macrostrat_files(out: Path) -> list[dict]:
+    """The lock entries of the real Macrostrat files kept in `out/geologic/macrostrat/` (#197), unchanged."""
+    folder = out / GEOLOGIC_DIR / "macrostrat"
+    return [{"path": p.relative_to(out).as_posix(), "sha256": sha256_file(p), "bytes": p.stat().st_size}
+            for p in sorted(folder.glob("intervals-*.json"))]
 
 
 def paleo_folder(source_id: str) -> str:
@@ -234,8 +323,9 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     tmp = out.with_name(out.name + ".part")
     shutil.rmtree(tmp, ignore_errors=True)
     files: dict[str, list[dict]] = {"src:cliopatria": [], "src:naturalearth": [], "src:wikidata": [], NOAA_ID: [],
-                                    MULLER_ID: [], MERDITH_ID: [],
+                                    MULLER_ID: [], MERDITH_ID: [], PBDB_ID: [], MACROSTRAT_ID: macrostrat_files(out),
                                     COMMONS_ID: []}
+
     previous_commons = next((e for e in (json.loads((out / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]
                                          if (out / "fixtures.lock.json").is_file() else []) if e["id"] == COMMONS_ID), None)
 
@@ -278,17 +368,22 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     canonical.write_zip(tmp / NOAA_FILE, "earthquakes.jsonl", noaa_data)
     record(NOAA_ID, NOAA_FILE)
     cut_paleo(raw, tmp, record)
+    cut_pbdb(raw, tmp, record)
 
     entries = []
     for e in lock["sources"]:
-        entries.append({**{k: v for k, v in e.items() if k != "files"}, "changes": FIXTURE_CHANGES,
-                        "files": files[e["id"]]})
+        # Macrostrat's files are the real ones (#197), kept in `geologic/`; the others are cuts.
+        changes = {} if e["id"] == MACROSTRAT_ID else {"changes": FIXTURE_CHANGES}
+        entries.append({**{k: v for k, v in e.items() if k != "files"}, **changes,
+                        "files": sorted(files[e["id"]], key=lambda f: f["path"]) if e["id"] in (*PALEO_IDS, PBDB_ID)
+                        else files[e["id"]]})
     if kept_commons:
         entries.append(commons_entry(files[COMMONS_ID], previous_commons, lock["snapshot"]["id"][-10:]))
     check_sources(entries, "fixtures")
     (tmp / NOTICE_FILE).parent.mkdir(parents=True, exist_ok=True)
     (tmp / NOTICE_FILE).write_bytes(notice_text(
-        [{**e, "modified": MODIFIED[e["id"]]} for e in entries], f"Test fixtures cut from {lock['snapshot']['id']}",
+        [{**e, **({"modified": MODIFIED[e["id"]]} if e["id"] in MODIFIED else {})} for e in entries],
+        f"Test fixtures cut from {lock['snapshot']['id']}",
         "These test fixtures are subsets of the snapshot's files, changed as each Modified line says. "
         "Each keeps its source's licence.").encode("utf-8"))
     fixtures_lock = {
@@ -314,24 +409,31 @@ def add_paleo(lock: dict, raw: Path, out: Path) -> dict:
     old = json.loads((out / "fixtures.lock.json").read_text(encoding="utf-8"))
     tmp = out.with_name(out.name + ".paleo")
     shutil.rmtree(tmp, ignore_errors=True)
-    files: dict[str, list[dict]] = {MULLER_ID: [], MERDITH_ID: []}
+    files: dict[str, list[dict]] = {MULLER_ID: [], MERDITH_ID: [], PBDB_ID: []}
 
     def record(source_id: str, rel: str) -> None:
         files[source_id].append({"path": rel, "sha256": sha256_file(tmp / rel), "bytes": (tmp / rel).stat().st_size})
 
     cut_paleo(raw, tmp, record)
+    cut_pbdb(raw, tmp, record)
     for source_id in PALEO_IDS:
         shutil.rmtree(out / paleo_folder(source_id), ignore_errors=True)
         shutil.copytree(tmp / paleo_folder(source_id), out / paleo_folder(source_id))
+    shutil.rmtree(out / pbdb.FOLDER, ignore_errors=True)
+    shutil.copytree(tmp / pbdb.FOLDER, out / pbdb.FOLDER)
     shutil.rmtree(tmp, ignore_errors=True)
     by_id = {e["id"]: e for e in lock["sources"]}
-    entries = [e for e in old["sources"] if e["id"] not in PALEO_IDS]
-    entries += [{**{k: v for k, v in by_id[i].items() if k != "files"}, "changes": FIXTURE_CHANGES, "files": files[i]}
-                for i in PALEO_IDS]
+    cut_ids = (*PALEO_IDS, PBDB_ID)
+    entries = [e for e in old["sources"] if e["id"] not in (*cut_ids, MACROSTRAT_ID)]
+    entries += [{**{k: v for k, v in by_id[i].items() if k != "files"}, "changes": FIXTURE_CHANGES,
+                 "files": sorted(files[i], key=lambda f: f["path"])} for i in cut_ids]
+    # Macrostrat's files are the real ones, kept in `geologic/` since #197: listed as they are, not cut.
+    entries.append({**{k: v for k, v in by_id[MACROSTRAT_ID].items() if k != "files"}, "files": macrostrat_files(out)})
     entries.sort(key=lambda e: e["id"])
     check_sources(entries, "fixtures")
     (out / NOTICE_FILE).write_bytes(notice_text(
-        [{**e, "modified": MODIFIED[e["id"]]} for e in entries], f"Test fixtures cut from {lock['snapshot']['id']}",
+        [{**e, **({"modified": MODIFIED[e["id"]]} if e["id"] in MODIFIED else {})} for e in entries],
+        f"Test fixtures cut from {lock['snapshot']['id']}",
         "These test fixtures are subsets of the snapshot's files, changed as each Modified line says. "
         "Each keeps its source's licence.").encode("utf-8"))
     new = {**old, "sources": entries,
@@ -362,7 +464,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lock", type=Path, default=LOCK)
     parser.add_argument("--out", type=Path, default=FIXTURES)
     parser.add_argument("--paleo-only", action="store_true",
-                        help="add only the plate-model fixtures (#200) to the existing fixtures; the rest stays as it is")
+                        help="add only the plate-model, fossil and stage fixtures (#200, #202) to the existing fixtures; "
+                             "the rest stays as it is")
     parser.add_argument("--events", type=int, default=event_sample.DEFAULT_EVENTS,
                         help="events in the sample, acceptance-criteria items included (lower it when over the cap)")
     args = parser.parse_args(argv)

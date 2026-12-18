@@ -271,6 +271,67 @@ async function dragRun(page: Page, from: number): Promise<{ final: number; ms: n
   return { final, ms: Math.round(ms) };
 }
 
+/**
+ * One paleo swap run (#201): 30 steps of 4 Ma (PageDown and PageUp on a 20 Ma window) between 1, 5 and 9 Ma ago,
+ * where the nearest slice is the 0, 5 or 10 Ma slice of Müller 2019: the three slices the fixture build holds for
+ * 0 to 250 Ma (the Merdith slices are 260 and 270 Ma). Each step changes the slice, in the cycle 5, 10, 5, 0, and
+ * the neighbours are already prefetched. Each sample runs from the key press to the first idle frame that draws the
+ * new slice, both read in the page.
+ */
+async function paleoRun(page: Page): Promise<number[]> {
+  await page.goto('about:blank');
+  await page.goto(`/#t=${2000 - 1e6}&s=20000000&lang=en&c=${EUROPE[0]},${EUROPE[1]}&z=1.5`);
+  await mapIdle(page);
+  const shownNow = () =>
+    page.evaluate(() => {
+      type M = { getStyle(): { layers: { id: string }[] }; getPaintProperty(id: string, p: string): unknown };
+      const map = window.__map as unknown as M;
+      return map.getStyle().layers.filter((l) => l.id.startsWith('paleo-fill@') && map.getPaintProperty(l.id, 'fill-opacity') === 1).map((l) => l.id);
+    });
+  await expect.poll(shownNow, { timeout: 60_000 }).toEqual(['paleo-fill@muller2019-0']);
+  // The neighbour slices are loaded hidden once the map has been idle; the 10 Ma slice follows the 5 Ma slice.
+  await page.waitForFunction(
+    () => {
+      const map = window.__map as unknown as { getLayer(id: string): unknown; isSourceLoaded(id: string): boolean };
+      return !!map.getLayer('paleo-fill@muller2019-5') && map.isSourceLoaded('paleo@muller2019-5');
+    },
+    null,
+    { timeout: 60_000 },
+  );
+  await mapIdle(page);
+  await page.evaluate(() => {
+    type M = { on(t: string, f: () => void): void; getStyle(): { layers: { id: string }[] }; getPaintProperty(id: string, p: string): unknown };
+    const w = window as unknown as { __map: M; __key: number; __paleoIdles: { at: number; shown: string }[] };
+    w.__paleoIdles = [];
+    w.__key = 0;
+    window.addEventListener('keydown', () => (w.__key = performance.now()), { capture: true });
+    w.__map.on('idle', () => {
+      const shown = w.__map.getStyle().layers.filter((l) => l.id.startsWith('paleo-fill@') && w.__map.getPaintProperty(l.id, 'fill-opacity') === 1).map((l) => l.id);
+      w.__paleoIdles.push({ at: performance.now(), shown: shown.join(',') });
+    });
+  });
+  await page.getByTestId('timeline-axis').focus();
+  const samples: number[] = [];
+  for (let i = 0; i < 30; i++) {
+    // 1 Ma ago (0 Ma slice) -> 5 Ma ago (5) -> 9 Ma ago (10) -> 5 Ma ago (5) -> 1 Ma ago (0).
+    const phase = i % 4;
+    await page.keyboard.press(phase < 2 ? 'PageDown' : 'PageUp');
+    const want = ['paleo-fill@muller2019-5', 'paleo-fill@muller2019-10', 'paleo-fill@muller2019-5', 'paleo-fill@muller2019-0'][phase];
+    const ms = await page.waitForFunction(
+      (id) => {
+        const w = window as unknown as { __key: number; __paleoIdles: { at: number; shown: string }[] };
+        const hit = w.__paleoIdles.find((x) => x.at >= w.__key && x.shown === id);
+        return hit ? hit.at - w.__key : false;
+      },
+      want,
+      { timeout: 30_000 },
+    );
+    samples.push(Math.round((await ms.jsonValue()) as number));
+    await page.waitForTimeout(150); // the next neighbour loads hidden before the next step, as it does for a reader who pauses
+  }
+  return samples;
+}
+
 /** Repeats `run`, reports the median p50 and the worst p95, and returns them. */
 async function repeated(name: string, run: () => Promise<number[]>, minSamples: number): Promise<{ p50: number; p95: number }> {
   const all: Quantiles[] = [];
@@ -329,6 +390,12 @@ test.describe('border budgets (design 3.9)', () => {
     const r = await repeated('crossing ms, across 1500 (date change -> swap -> idle, prefetched)', () => crossingRun(page, 1500), 30);
     checkStep('across 1500', r);
     if (mode === 'regression') checkRegression('across 1500', r.p50);
+  });
+
+  test('paleo slice swap: 30 steps across the 0, 5 and 10 Ma slices, key press to the idle frame after the swap (#201)', async ({ page }) => {
+    const r = await repeated('paleo swap ms, 0/5/10 Ma slices (key press -> swap -> idle, prefetched)', () => paleoRun(page), 30);
+    checkStep('paleo swap', r);
+    if (mode === 'regression') checkRegression('paleo swap', r.p50);
   });
 
   test('continuous drag: 3 s across 120 years, release to idle frame', async ({ page }) => {

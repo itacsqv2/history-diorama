@@ -44,6 +44,8 @@
         "enum": [
           "bce_to_astronomical",
           "make_valid",
+          "duplicate_aggregates_dropped",
+          "aggregates_dissolved",
           "label_points",
           "rounded",
           "clipped_to_eras",
@@ -52,7 +54,10 @@
           "titles_recased",
           "plate_reconstructed",
           "paleo_simplified",
-          "fixture_cut"
+          "occurrences_binned",
+          "fixture_cut",
+          "cosmic_time_derived",
+          "image_resized"
         ]
       },
       "uniqueItems": true,

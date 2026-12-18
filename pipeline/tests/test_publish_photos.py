@@ -110,11 +110,17 @@ def test_the_photo_object_carries_what_the_panel_credits():
 # --- the budget --------------------------------------------------------------------------------------
 
 
-def test_the_events_cap_leaves_room_for_the_photos():
+def test_the_photos_take_no_reserve_from_the_events_cap_and_the_total_cap_still_fails_the_build(tmp_path):
     other = 30_000_000
     room = budget.TOTAL_CAP - other - budget.APP_BUILD_RESERVE - budget.PLACES_RESERVE - budget.SEARCH_RESERVE
-    assert budget.events_cap(other) == min(budget.EVENTS_CAP, room - budget.PHOTO_BUDGET)
+    assert budget.events_cap(other) == min(budget.EVENTS_CAP, room)  # lead's ruling on #130
     assert budget.PHOTO_BUDGET == 2_000_000
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "Q1.webp").write_bytes(b"x" * 1_000)
+    assert budget.check(tmp_path, events_cap=10_000, total_cap=1_500)["total"] == 1_000
+    (tmp_path / "x.json").write_bytes(b"y" * 600)
+    with pytest.raises(budget.BudgetError, match="over the 1,500 B cap"):
+        budget.check(tmp_path, events_cap=10_000, total_cap=1_500)
 
 
 def test_the_build_fails_when_media_passes_its_budget(tmp_path):
@@ -235,9 +241,20 @@ def test_the_guard_fails_on_a_photo_of_a_founding_event(out):
         guard.check_photos(out)
 
 
-def test_the_thumbnail_scan_does_not_read_pixels_as_text(out):
-    barred = {"Q1757"}  # the file's bytes are not searched; only the JSON that names it is
-    guard.scan_barred(out, barred - {"Q1757"})
+def test_the_barred_value_scan_skips_the_thumbnails_of_media_and_nothing_else(tmp_path):
+    barred = {"Q4242"}
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "Q1.webp").write_bytes(b"RIFF....WEBP pixels Q4242 pixels")  # pixels may spell anything
+    assert guard.scan_barred(tmp_path, barred) == 0  # the thumbnail is not scanned, so nothing counts
+    (tmp_path / "details").mkdir()
+    (tmp_path / "details" / "00.json").write_text('{"x":"Q4242"}', encoding="utf-8")
+    with pytest.raises(guard.GuardError, match="details/00.json"):
+        guard.scan_barred(tmp_path, barred)
+    (tmp_path / "details" / "00.json").unlink()
+    (tmp_path / "cosmos" / "img").mkdir(parents=True)
+    (tmp_path / "cosmos" / "img" / "x.webp").write_bytes(b"RIFF....WEBP Q4242")  # a WebP outside media/ is scanned
+    with pytest.raises(guard.GuardError, match="cosmos/img/x.webp"):
+        guard.scan_barred(tmp_path, barred)
 
 
 def test_a_thumbnail_of_another_size_than_the_snapshot_lists_fails(tmp_path):

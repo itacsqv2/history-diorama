@@ -25,7 +25,7 @@ from pipeline.publish import chunks, shards
 from pipeline.schema import normalize_text
 from pipeline.fetch.http import USER_AGENT, FetchError, RequestCap, sha256_file
 from pipeline.fetch.sources import (
-    FIXTURES, NOAA_CITATION, NOAA_ID, PALEO_IDS, SOURCES, LockError, locked_files, noaa_citation, read_lock, snapshot_names,
+    FIXTURES, NOAA_CITATION, NOAA_ID, PALEO_IDS, SOURCES, STAGE_IDS, LockError, locked_files, noaa_citation, read_lock, snapshot_names,
     write_json,
 )
 from pipeline.tests.loopback import Loopback
@@ -262,7 +262,7 @@ CARRIED_DATE = "2026-12-30"
 def carried(tmp_path):
     """A small carried snapshot: the fixtures' Cliopatria, Natural Earth and Wikidata files, archived and locked."""
     entries = [e for e in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]
-               if e["id"] != NOAA_ID and e["id"] not in PALEO_IDS]
+               if e["id"] != NOAA_ID and e["id"] not in (*PALEO_IDS, *STAGE_IDS) and e["id"] != "src:commons"]
     raw = tmp_path / "carried-raw"
     for e in entries:
         for f in e["files"]:
@@ -300,7 +300,7 @@ def carry_run(tmp_path, carried_lock, cache, new_lock, date="2026-12-31", *extra
                          "--cache", str(cache), *extra])
 
 
-def test_carry_from_keeps_three_entries_and_their_bytes_and_fetches_noaa_and_the_plate_models(tmp_path, carried, noaa_server, capsys):
+def test_carry_from_keeps_three_entries_and_their_bytes_and_fetches_the_rest(tmp_path, carried, noaa_server, capsys):
     carried_lock, cache = carried
     new_lock = tmp_path / "sources.lock.json"
     assert carry_run(tmp_path, carried_lock, cache, new_lock) == 0
@@ -321,7 +321,7 @@ def test_carry_from_keeps_three_entries_and_their_bytes_and_fetches_noaa_and_the
         for f in e["files"]:
             assert (out / f["path"]).read_bytes() == (tmp_path / "carried-raw" / f["path"]).read_bytes(), f["path"]
     notice = (out / "LICENSES" / "ATTRIBUTION.md").read_text(encoding="utf-8")
-    assert "from six sources" in notice and "NCEI/WDS Global Significant Earthquake Database" in notice
+    assert "from eight sources" in notice and "NCEI/WDS Global Significant Earthquake Database" in notice
     assert all(r["path"] == PATH for r in noaa_server.requests) and len(noaa_server.requests) == 2
     notes = (cache / "refresh-2026-12-31" / "release-notes.md").read_text(encoding="utf-8")
     assert f"carried unchanged from diorama-raw-{CARRIED_DATE}" in notes
@@ -371,20 +371,26 @@ def test_carry_from_also_reads_a_lock_with_noaa_but_without_the_plate_models(tmp
     lock = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))
     path = tmp_path / "legacy.lock.json"
     lock["snapshot"] = {**snapshot_names("2026-12-11"), "sha256": "0" * 64, "bytes": 1}
-    lock["sources"] = [e for e in lock["sources"] if e["id"] not in PALEO_IDS]
+    lock["sources"] = [e for e in lock["sources"] if e["id"] not in (*PALEO_IDS, *STAGE_IDS) and e["id"] != "src:commons"]
     write_json(path, lock)
     assert [e["id"] for e in refresh.read_carried(path)["sources"]] == [
         "src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:wikidata"]
 
 
-def test_carry_from_reads_the_six_source_lock_and_the_four_source_lock(tmp_path):
-    """#200 review: the lock this change writes holds six sources, and the next refresh must carry from it."""
+def test_carry_from_reads_the_eight_six_and_four_source_locks(tmp_path):
+    """#200 review: a refresh carries from the lock before it. The lock of #202 holds eight sources, the one of #200
+    six (no stage table, no fossil list) and every older one four."""
     full = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))
     full["snapshot"] = {**snapshot_names("2026-12-17"), "sha256": "0" * 64, "bytes": 1}
     path = tmp_path / "six.lock.json"
     write_json(path, full)
+    assert len(refresh.read_carried(path)["sources"]) == 9  # the eight and the photos (#130), which a refresh fetches again
+    full = {**full, "sources": [e for e in full["sources"] if e["id"] != "src:commons"]}
+    write_json(path, full)
+    six = {**full, "sources": [e for e in full["sources"] if e["id"] not in STAGE_IDS]}
+    write_json(path, six)
     assert len(refresh.read_carried(path)["sources"]) == 6
-    four = {**full, "sources": [e for e in full["sources"] if e["id"] not in PALEO_IDS]}
+    four = {**full, "sources": [e for e in full["sources"] if e["id"] not in (*PALEO_IDS, *STAGE_IDS)]}
     write_json(path, four)
     assert len(refresh.read_carried(path)["sources"]) == 4
     three = {**full, "sources": [e for e in full["sources"] if e["id"] in refresh.CARRIED_SOURCES]}
@@ -396,21 +402,32 @@ def test_carry_from_reads_the_six_source_lock_and_the_four_source_lock(tmp_path)
         refresh.read_carried(path)
 
 
-def test_a_refresh_carries_all_six_sources_from_the_lock_this_change_writes(tmp_path, carried, noaa_server, monkeypatch):
-    """#200 review: a lock that holds NOAA and the plate models is carried whole; nothing is fetched again."""
+def test_a_refresh_carries_all_eight_sources_from_the_lock_this_change_writes(tmp_path, carried, noaa_server, monkeypatch):
+    """#200 review: a lock that holds every source is carried whole; nothing is fetched again."""
     carried_lock, cache = carried
     first = tmp_path / "first.lock.json"
     assert carry_run(tmp_path, carried_lock, cache, first) == 0
     six = json.loads(first.read_text(encoding="utf-8"))
-    assert len(six["sources"]) == 6
+    assert len(six["sources"]) == 8
     asset = cache / "refresh-2026-12-31" / "diorama-raw-2026-12-31.tar.zst"
     shutil.copyfile(asset, cache / asset.name)
     requests = len(noaa_server.requests)
-    monkeypatch.setattr(refresh, "fetch_paleo", lambda *a, **k: pytest.fail("plate models fetched again"))
+    for name in ("fetch_paleo", "fetch_macrostrat", "fetch_pbdb"):
+        monkeypatch.setattr(refresh, name, lambda *a, _n=name, **k: pytest.fail(f"{_n} ran again"))
     second = tmp_path / "second.lock.json"
     assert carry_run(tmp_path, first, cache, second, "2027-01-05") == 0
     assert json.loads(second.read_text(encoding="utf-8"))["sources"] == six["sources"]
     assert len(noaa_server.requests) == requests
+
+
+def test_a_plate_model_without_its_static_polygons_is_fetched_again_and_the_rest_is_carried():
+    """#202: the lock of #200 holds the plate models without their static polygons, so they are fetched again; the
+    stage table and the fossil list are new."""
+    full = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]
+    old = [{**e, "files": [f for f in e["files"] if not f["path"].endswith("static.gpmlz")]} for e in full]
+    kept = refresh.without_stale_plate_models(old)
+    assert sorted(e["id"] for e in kept) == sorted(e["id"] for e in old if e["id"] not in PALEO_IDS)
+    assert refresh.without_stale_plate_models(full) == full  # a lock that holds the static polygons is kept whole
 
 
 def test_a_failed_noaa_fetch_keeps_the_old_lock(tmp_path, carried, monkeypatch, capsys):

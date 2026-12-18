@@ -81,7 +81,8 @@ def previous_snapshot(tmp_path: Path, **stores) -> tuple[Path, Path]:
     raw = tmp_path / "previous-raw"
     paths = write_snapshot(raw, **stores)
     other = {"src:naturalearth": "naturalearth/unused.geojson", "src:noaa-ncei-earthquakes": "noaa/unused.json",
-             "src:gplates-muller2019": "paleo/muller2019/unused.rot", "src:gplates-merdith2021": "paleo/merdith2021/unused.rot"}
+             "src:gplates-muller2019": "paleo/muller2019/unused.rot", "src:gplates-merdith2021": "paleo/merdith2021/unused.rot",
+             "src:macrostrat-intervals": "geologic/macrostrat/unused.json", "src:pbdb": "pbdb/unused.csv"}
     for rel in other.values():
         (raw / rel).parent.mkdir(parents=True, exist_ok=True)
         (raw / rel).write_bytes(b"{}\n")
@@ -90,6 +91,8 @@ def previous_snapshot(tmp_path: Path, **stores) -> tuple[Path, Path]:
     (raw / notice).write_bytes(b"previous notice\n")
     entries = []
     for e in read_fixtures_lock()["sources"]:
+        if e["id"] == "src:commons":  # the photos (#130) are not in the previous snapshot these tests lock
+            continue
         files = ([CLIOPATRIA_FILE] if e["id"] == "src:cliopatria" else
                  [p for p in paths if p != CLIOPATRIA_FILE] if e["id"] == "src:wikidata" else [other[e["id"]]])
         entries.append({**{k: v for k, v in e.items() if k not in ("files", "changes")},

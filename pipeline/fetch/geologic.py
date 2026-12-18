@@ -5,13 +5,15 @@ Macrostrat answers `GET https://macrostrat.org/api/v2/defs/intervals?timescale=<
 (`TIMESCALES`: eons, eras, periods, epochs, ages), 5 in all, stored byte for byte under `macrostrat/`.
 The API has no version, so the pin is the retrieval date plus each body's sha256 and byte count.
 
-The ICS International Chronostratigraphic Chart is all rights reserved and is never fetched or redistributed. The
+The ICS International Chronostratigraphic Chart is licensed CC BY 4.0 (its data repository says so; #211). DIORAMA never
+fetches or redistributes the chart: it ships two facts of it. The
 Hadean, which Macrostrat's lists leave out, is written by DIORAMA from the chart (`HADEAN`); `pipeline.geologic`
 cross-checks the build against the same ICS values.
 
 This module only fetches. The refresh (`pipeline.fetch.refresh`) does not call it yet: the two sources are not in the
 locked 2026-12-11 snapshot, so they are cut as the committed fixture in `fixtures/raw/geologic/` with
-`python -m pipeline.fetch.geologic` (5 requests) and join the lock with the next snapshot release.
+`python -m pipeline.fetch.geologic` (5 requests). The build publishes the scale from that fixture in every mode; the
+sources join the snapshot lock with the next snapshot release.
 """
 
 import argparse
@@ -61,12 +63,13 @@ SOURCES = {
     ICS_ID: {
         "title": "ICS International Chronostratigraphic Chart",
         "url": "https://stratigraphy.org/chart",
-        "license": "LicenseRef-AllRightsReserved",
-        "licenseUrl": "https://stratigraphy.org/chart",
-        "attribution": ("International Commission on Stratigraphy, International Chronostratigraphic Chart "
-                        f"{ICS_VERSION} (https://stratigraphy.org/chart). The chart is copyrighted by the ICS and is "
-                        "not redistributed: DIORAMA cites it and uses its boundary ages and colours as facts, for "
-                        "the Hadean and as the check on the Macrostrat values."),
+        "license": "CC-BY-4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attribution": ("(c) International Commission on Stratigraphy, 2026. International Chronostratigraphic Chart "
+                        f"{ICS_VERSION} (https://stratigraphy.org/chart), licensed under a Creative Commons "
+                        "Attribution 4.0 International License. DIORAMA ships only the Hadean's boundary ages and "
+                        "colour, and uses the chart's values to check the Macrostrat ones; the chart itself is not "
+                        "redistributed."),
         "citation": ("Cohen, K.M., Harper, D.A.T., Gibbard, P.L. & Car, N. (2025). The ICS International "
                      "Chronostratigraphic Chart this decade. Episodes 48: 105-115, "
                      "https://doi.org/10.18814/epiiugs/2025/025001"),

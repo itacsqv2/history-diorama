@@ -5,3 +5,5 @@ app/e2e/fixtures/events/*.json -text
 # The review files must be byte-for-byte their canonical form (pipeline/review.py, #152): no line-end rewrite.
 data/review/*.json -text
 fixtures/review/*.json -text
+# The cosmology snapshot is checked by sha256 (data/cosmos/cosmos.lock.json, pipeline/cosmos.py): no line-end rewrite.
+data/cosmos/** -text

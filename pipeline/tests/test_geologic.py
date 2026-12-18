@@ -168,6 +168,12 @@ def test_the_two_sources_and_their_versions_are_recorded(scale):
     assert "doi.org/10.18814/epiiugs/2025/025001" in sources["src:ics-chart"]["citation"]
 
 
+def test_the_build_publishes_the_scale_from_the_fixture(tmp_path):
+    assert geologic.publish(tmp_path).read_bytes() == geologic.write(RAW, tmp_path / "again").read_bytes()
+    assert [e["id"] for e in geologic.source_entries()] == ["src:macrostrat-intervals", "src:ics-chart"] or \
+        sorted(e["id"] for e in geologic.source_entries()) == ["src:ics-chart", "src:macrostrat-intervals"]
+
+
 def test_two_builds_write_the_same_bytes(tmp_path):
     a = geologic.write(RAW, tmp_path / "a").read_bytes()
     b = geologic.write(RAW, tmp_path / "b").read_bytes()
@@ -297,4 +303,4 @@ def test_the_committed_lock_is_the_one_the_fetch_would_write():
     macrostrat = next(e for e in lock["sources"] if e["id"] == "src:macrostrat-intervals")
     assert lock == fetch.lock_document(macrostrat["files"], "2026-12-17")
     assert {e["id"]: e["license"] for e in lock["sources"]} == {
-        "src:macrostrat-intervals": "CC-BY-4.0", "src:ics-chart": "LicenseRef-AllRightsReserved"}
+        "src:macrostrat-intervals": "CC-BY-4.0", "src:ics-chart": "CC-BY-4.0"}

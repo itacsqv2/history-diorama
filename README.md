@@ -118,3 +118,12 @@ Every change is one issue, one branch and one pull request, reviewed by an indep
 ## Licence
 
 The code is released under the [MIT licence](LICENSE). Each dataset keeps its own licence, listed above. The credits view in the app lists every source and licence.
+
+### Data licences
+
+The MIT licence covers the code only. Every published data file keeps the licence of its source: CC BY 4.0, CC0, public domain, or published measured values, cited, for which no licence is claimed (the Planck numbers). The fonts are under the SIL Open Font License 1.1 and the npm packages under permissive licences (MIT, ISC, BSD), with their texts in `third-party-licenses.txt` at the root of the build.
+
+- No data file carries a share-alike or non-commercial licence, and no file is merged into another with a different licence. The one exception is the Commons photos of places and events (#130): each ships as its own file under `media/` with its author, its licence and links to the licence and to its Commons page, and the licence is CC0, public domain, CC BY or CC BY-SA, per file. A share-alike photo does not change the licence of any other file. A test fails if a published photo carries any other licence, such as a non-commercial one.
+- OpenStreetMap (ODbL) and the Smithsonian Global Volcanism Program data are not shipped. A test fails if either is named in a lock file, in `sources.json`, in the credits inventory or in the name of a published file, or if a `.pmtiles` basemap appears that no lock names.
+- Where to read the full list: the credits view in the app, `sources.json` in the build, and `LICENSES/ATTRIBUTION.md` in each data release (`data-<date>`). A test checks that the function that writes that notice lists every source of the lock; the refresh itself needs the network and is not run in the tests.
+- Where a source asks for it, the credits say what DIORAMA changed: clipping, simplification, reprojection, re-casing of titles, resizing of an image.
