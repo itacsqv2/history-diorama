@@ -128,6 +128,31 @@ for (const lang of ['en', 'it'] as const) {
   });
 }
 
+test('a wrapped line of a result\'s meta never starts with the "·" separator (#209)', async ({ page }, info) => {
+  await open(page, 'lang=en&t=1500&s=200');
+  const input = await field(page, info);
+  await input.fill('mil');
+  await answered(page);
+  await expect(page.getByTestId('search-option').first()).toBeVisible();
+  await shot(page, info, 'search-meta-wrap');
+  // Narrow every meta line so each one wraps, then read what starts each line.
+  const starts = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const meta of document.querySelectorAll<HTMLElement>('.search-option-meta')) {
+      meta.style.width = '40px';
+      let top = -1;
+      for (const item of meta.querySelectorAll<HTMLElement>(':scope > span')) {
+        const y = Math.round(item.getBoundingClientRect().top);
+        if (top !== -1 && y > top) out.push(`${getComputedStyle(item, '::before').content}|${(item.textContent || '').trim().slice(0, 12)}`);
+        top = y;
+      }
+    }
+    return out;
+  });
+  expect(starts.length, 'the narrowed results wrap, so the check looks at line starts').toBeGreaterThan(0);
+  expect(starts.filter((s) => !s.startsWith('none|') && !s.startsWith('normal|'))).toEqual([]);
+});
+
 test('"Milano" far from its years: the pick moves the date inside them, keeps the zoom and selects the polity (#155, D2 polity rule, D5)', async ({ page }, info) => {
   const milan = (await bucket(page, 'm')).find((e) => e.id === 'wd:Q153529');
   expect(milan, 'the fixture index holds the Duchy of Milan').toBeTruthy();

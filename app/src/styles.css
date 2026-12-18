@@ -61,6 +61,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .paleo-toggle { display: block; pointer-events: auto; align-self: flex-start; min-height: 44px; }
+  /*
+   * Open, the card is as tall as the room between the top bar and the sheet's handle (the handle's 44 px and two 6 px gaps
+   * are the 56 px) and scrolls inside, so a long card (the fossil lines, #203) never runs under a control. The legend and
+   * the credit line stand in that room, so they are not shown while the card is open; the sheet's handle stays.
+   */
+  .paleo-note.paleo-note-open { pointer-events: auto; max-height: calc(100% - var(--topbar-h, 52px) - 8px - 56px); overflow-y: auto; overscroll-behavior: contain; }
+  .app:has(.paleo-note-open) .map-legend, .app:has(.paleo-note-open) .map-attribution { display: none; }
 }
 .data-notice-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
 .data-notice button { flex: none; min-height: 44px; min-width: 44px; padding: 0 18px; border: 1px solid var(--ink); background: var(--paper); }
@@ -84,6 +91,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .map-legend > div { display: grid; gap: 4px; padding-top: 2px; }
 .map-legend p { margin: 0; display: flex; align-items: center; gap: 8px; }
 .legend-swatch { flex: none; width: 18px; height: 12px; border: 1px solid var(--rule); }
+/* The fossil classes (#203): a column of swatches under their own heading line. */
+.legend-fossils { display: grid; gap: 4px; }
 /* The same paper and dots as the map pattern (map/stipple.ts). */
 .legend-stipple { background: #e6dfcf radial-gradient(#b3a995 0.8px, transparent 1px) 0 0 / 4px 4px; }
 /* The map's aggregate outline (map/style.ts AGG_COLOUR, AGG_OPACITY): faint and dashed. */
@@ -167,7 +176,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .search-option { display: grid; gap: 2px; min-height: 44px; padding: 7px 12px; cursor: pointer; line-height: 1.35; }
 .search-option.active { background: rgba(180, 71, 47, 0.1); box-shadow: inset 3px 0 0 var(--accent); }
 .search-option-meta { display: flex; flex-wrap: wrap; gap: 0 6px; color: var(--ink-soft); font-size: 12.5px; }
-.search-option-meta > span + span::before { content: '\00b7'; margin-right: 6px; }
+.search-option-meta > span:not(:last-child)::after { content: '\00b7'; margin-left: 6px; }
 .search-option-matched { color: var(--ink-soft); font-size: 12.5px; }
 .search-note { margin: 0; padding: 10px 12px; color: var(--ink-soft); line-height: 1.4; }
 .search-popup .data-notice { position: static; transform: none; width: auto; margin: 6px; }
@@ -337,7 +346,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .list-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .list-row-title { display: block; line-height: 1.35; }
 .list-row-meta { display: flex; flex-wrap: wrap; gap: 0 6px; margin-top: 2px; color: var(--ink-soft); font-size: 12.5px; line-height: 1.4; }
-.list-row-meta > span + span::before { content: '\00b7'; margin-right: 6px; }
+/* The separator ends an item, so a wrapped line never starts with one. */
+.list-row-meta > span:not(:last-child)::after { content: '\00b7'; margin-left: 6px; }
 
 /* Timeline area: always visible, full width (design 2, "Timeline"). */
 .timeline {
