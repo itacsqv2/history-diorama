@@ -38,9 +38,13 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     eras = ["era_-3399_0", "era_0_1000", "era_1000_1500", "era_1500_1800", "era_1800_2025"]
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
-    assert [w for w in written if not w.startswith(("events/", "details/", "search/"))] == [
+    assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
+    # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
+    assert [w for w in written if w.startswith("paleo/")] == [
+        "paleo/index.json", "paleo/merdith2021/260.json", "paleo/merdith2021/270.json", "paleo/muller2019/0.json",
+        "paleo/muller2019/10.json", "paleo/muller2019/5.json"]
     assert len([w for w in written if w.startswith("search/")]) == 28  # #150: test_search.py checks them
     # The event files, places archive and redirect map of #53 (test_publish_events.py and test_publish_places.py
     # check their contents).
@@ -48,8 +52,9 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
-    assert [r["id"] for r in sources["records"]] == ["src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes",
-                                                     "src:wikidata"]
+    assert [r["id"] for r in sources["records"]] == [
+        "src:cliopatria", "src:gplates-merdith2021", "src:gplates-muller2019", "src:naturalearth",
+        "src:noaa-ncei-earthquakes", "src:wikidata"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
@@ -64,10 +69,16 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
     flock = read_fixtures_lock()
     noaa_date = next(e["retrieved"] for e in flock["sources"] if e["id"] == "src:noaa-ncei-earthquakes")
     noaa_cited = noaa_citation(noaa_date)
-    assert [e.get("citation") for e in flock["sources"]] == [SOURCES["src:cliopatria"]["citation"], None, None, noaa_cited]
+    by_id = {e["id"]: e.get("citation") for e in flock["sources"]}
+    assert by_id == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:naturalearth": None,
+                     "src:wikidata": None, "src:noaa-ncei-earthquakes": noaa_cited,
+                     "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
+                     "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"]}
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
-    assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited}
+    assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited,
+                         "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
+                         "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"]}
 
 
 def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_build):
@@ -100,7 +111,9 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     doc = build.sources_document(read_lock(LOCK)["sources"])
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": None, "src:wikidata": None,
-                       "src:noaa-ncei-earthquakes": ["titles_recased"]}
+                       "src:noaa-ncei-earthquakes": ["titles_recased"],
+                       "src:gplates-muller2019": ["plate_reconstructed", "paleo_simplified"],
+                       "src:gplates-merdith2021": ["plate_reconstructed", "paleo_simplified"]}
     assert "rounded" in changes["src:cliopatria"]
     assert all("modified" not in r for r in doc["records"])
     text = canonical.dumps(doc)

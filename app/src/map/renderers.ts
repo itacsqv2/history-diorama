@@ -6,7 +6,7 @@ import { ERA_BANDS } from '../timeline/scale';
  * for a date. Boundaries come from the timeline's era bands (`ERA_BANDS`), so the overview strip and
  * the map never disagree.
  */
-export type RendererId = 'political' | 'placeholder';
+export type RendererId = 'political' | 'prehistory' | 'placeholder';
 
 export type RangeId = 'cosmos' | 'precambrian' | 'phanerozoic' | 'prehistory' | 'history';
 
@@ -19,7 +19,8 @@ export interface RangeEntry {
 }
 
 /**
- * Today only the political renderer exists, for History. Every other range uses the placeholder,
+ * The political renderer draws History. The prehistory renderer (#204) shows modern coastlines and draws no polity
+ * layer (none exists before 3400 BCE; the stipple of land with no polity stays, as in every unrecorded place), with a note that the sources hold no political borders. Every other range uses the placeholder,
  * which shows what the app showed for those dates before the registry: the political hooks run
  * and find no borders. Later renderers (cosmos #198, paleogeography #201 and #204) replace a
  * `renderer` value here and nothing else in the table.
@@ -29,7 +30,7 @@ export const RANGES: readonly RangeEntry[] = [
   { id: 'cosmos', ...ERA_BANDS.cosmos, renderer: 'placeholder' },
   { id: 'precambrian', ...ERA_BANDS.precambrian, renderer: 'placeholder' },
   { id: 'phanerozoic', start: ERA_BANDS.paleoMesozoic.start, end: ERA_BANDS.cenozoic.end, renderer: 'placeholder' },
-  { id: 'prehistory', ...ERA_BANDS.prehistory, renderer: 'placeholder' },
+  { id: 'prehistory', ...ERA_BANDS.prehistory, renderer: 'prehistory' },
   { id: 'history', ...ERA_BANDS.history, renderer: 'political' },
 ];
 

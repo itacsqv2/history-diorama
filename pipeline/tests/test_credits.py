@@ -536,3 +536,76 @@ def test_noaa_is_credited_with_its_licence_citation_and_own_terms(fixture_build)
     assert entry["artifacts"] == ["events", "details", "search", "redirects"]  # #157
     assert entry["licenseUrl"] == SOURCES[NOAA_ID]["licenseUrl"]
     assert "licenseUrl" not in next(d for d in load_inventory()["datasets"] if d["id"] == "src:naturalearth")
+
+
+# --- The plate models (issue #200) ---------------------------------------------------------------------------
+
+
+def test_the_two_plate_models_are_credited_for_the_slices_with_cc_by_4_0(fixture_build):
+    """Done when: the credits list Müller 2019 and Merdith 2021 (CC BY 4.0). Every slice and the index cite the model
+    they come from, and the inventory credits that model for the `paleogeography` artifact."""
+    out, written = fixture_build
+    inventory = load_inventory()
+    datasets = {d["id"]: d for d in inventory["datasets"]}
+    for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
+        assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["paleogeography"]
+        assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
+    sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
+        assert sources[source_id]["license"] == "CC-BY-4.0" and sources[source_id]["citation"]
+        assert sources[source_id]["changes"] == ["fixture_cut", "plate_reconstructed", "paleo_simplified"]
+    paleo_files = [f for f in written if f.startswith("paleo/")]
+    assert len(paleo_files) == 6
+    cited = cited_sources(out, paleo_files)
+    assert cited["paleo/muller2019/0.json"] == {"src:gplates-muller2019"}
+    assert cited["paleo/merdith2021/260.json"] == {"src:gplates-merdith2021"}
+    assert cited["paleo/index.json"] == {"src:gplates-muller2019", "src:gplates-merdith2021"}
+    assert uncredited(cited, inventory) == []
+
+
+def test_pygplates_is_a_pinned_build_only_tool_the_notices_do_not_ship():
+    """The owner's ruling on #200: GPL-2.0 is fine for a build tool that does not ship, recorded as build-only."""
+    tools = {t["name"]: t for t in load_inventory()["software"]["buildTools"]}
+    pin = next(line for line in (ROOT / "pipeline" / "requirements.txt").read_text(encoding="utf-8").splitlines()
+               if line.startswith("pygplates=="))
+    # The pin carries an environment marker (Windows and Python 3.14 only, the only wheel of 1.1.0).
+    assert tools["pygplates"]["version"] == pin.split(";")[0].strip().removeprefix("pygplates==")
+    assert 'sys_platform == "win32"' in pin
+    assert tools["pygplates"]["license"] == "GPL-2.0-only" and "never shipped" in tools["pygplates"]["fact"]
+    assert "GPL-2.0-only" not in load_inventory()["software"]["allowed"]
+
+# --- Geologic time scale (issue #197) ----------------------------------------------------------------
+
+
+GEOLOGIC_LOCK = FIXTURES / "geologic" / "geologic.lock.json"
+
+
+def test_the_geologic_sources_are_credited_with_licence_attribution_and_version():
+    """Macrostrat (CC BY 4.0) and the ICS chart (cited, not redistributed) are in the inventory with the text the
+    fixture lock records. They are planned: neither is in a snapshot lock, so no published file cites them yet.
+    The release that adds them flips them to shipped, and `test_shipped_datasets_are_exactly_the_lock_sources`
+    then ties them to that lock."""
+    inventory = load_inventory()
+    datasets = {d["id"]: d for d in inventory["datasets"]}
+    lock = {e["id"]: e for e in json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"]}
+    assert sorted(lock) == ["src:ics-chart", "src:macrostrat-intervals"]
+    for source_id, entry in lock.items():
+        dataset = datasets[source_id]
+        assert dataset["status"] == "planned" and dataset["artifacts"] == []
+        assert dataset["license"] == entry["license"] and dataset["attribution"] == entry["attribution"]
+        assert dataset["url"] == entry["url"] and dataset["evidence"]
+        assert all(e["fact"] and e["url"].startswith("https://") and DATE.match(e["checked"]) for e in dataset["evidence"])
+        known = inventory["licences"][entry["license"]]
+        assert known["name"].strip() and known["url"].startswith("https://")
+    assert lock["src:macrostrat-intervals"]["license"] == "CC-BY-4.0"
+    assert "CC-BY 4.0" in lock["src:macrostrat-intervals"]["attribution"]
+    assert "International Chronostratigraphic Chart v2026/06" in lock["src:ics-chart"]["attribution"]
+    assert lock["src:ics-chart"]["version"] == "v2026/06"
+
+
+def test_the_geologic_sources_are_in_no_published_file_or_lock_yet(fixture_build):
+    out, written = fixture_build
+    assert not any("geologic" in f for f in written)
+    for path in (LOCK, FIXTURES / "fixtures.lock.json"):
+        text = path.read_text(encoding="utf-8")
+        assert "macrostrat" not in text.lower() and "src:ics-chart" not in text

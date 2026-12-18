@@ -36,6 +36,18 @@ describe('label fades are off while the date moves, back when it rests (design 3
     expect(map._fadeDuration).toBe(300);
   });
 
+  it('with reduced motion the fade is off from the start and never comes back (#206)', () => {
+    const map = { _fadeDuration: 300 };
+    const clock = fakeTimers();
+    const fades = fadeControl(map, clock, () => true);
+    expect(map._fadeDuration).toBe(0);
+    fades.quiet();
+    clock.advance(REST_MS + 1);
+    expect(map._fadeDuration).toBe(0);
+    fades.dispose();
+    expect(map._fadeDuration).toBe(0);
+  });
+
   it('dispose restores the fade', () => {
     const map = { _fadeDuration: 300 };
     const fades = fadeControl(map, fakeTimers());

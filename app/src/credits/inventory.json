@@ -5,6 +5,10 @@
       "name": "CC BY 4.0",
       "url": "https://creativecommons.org/licenses/by/4.0/"
     },
+    "LicenseRef-AllRightsReserved": {
+      "name": "All rights reserved, cited as a source of facts",
+      "url": "https://stratigraphy.org/chart"
+    },
     "CC0-1.0": {
       "name": "CC0 1.0",
       "url": "https://creativecommons.org/publicdomain/zero/1.0/"
@@ -27,12 +31,23 @@
     { "id": "details", "files": ["details/**"] },
     { "id": "search", "files": ["search/**"] },
     { "id": "places", "files": ["places.pmtiles"] },
-    { "id": "redirects", "files": ["redirects.json"] }
+    { "id": "redirects", "files": ["redirects.json"] },
+    { "id": "paleogeography", "files": ["paleo/**"] }
   ],
   "software": {
     "about": "Third-party npm code in the build (issue #38, design 3.4). scripts/third-party-licences.mjs writes `file` at the root of the build from the modules the build bundled. It fails the build on a licence outside `allowed` (OFL-1.1 is allowed only for the shipped font packages below) or on a package with no licence text. `texts` holds the licence of a package that ships no licence file, pinned to the version it was checked for. `cut` keeps a licence text only up to a marker: Vite's LICENSE.md goes on with the licences of its Node dependencies, which never reach the browser.",
     "file": "third-party-licenses.txt",
     "allowed": ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0"],
+    "buildTools": [
+      {
+        "name": "pygplates",
+        "version": "1.1.0",
+        "license": "GPL-2.0-only",
+        "fact": "Python library of the GPlates project, used only at build time to reconstruct the paleogeography slices (issue #200). It is pinned in pipeline/requirements.txt and never shipped: the published slices are CC BY 4.0 data, not a copy of the library, so its licence puts no condition on them. It is why third-party-licenses.txt, which lists shipped npm code, does not name it",
+        "url": "https://pypi.org/project/pygplates/1.1.0/",
+        "checked": "2026-12-17"
+      }
+    ],
     "cut": { "vite": "# Licenses of bundled dependencies" },
     "texts": {
       "@protomaps/basemaps": {
@@ -103,22 +118,87 @@
     },
     {
       "id": "src:gplates-muller2019",
+      "status": "shipped",
+      "artifacts": ["paleogeography"],
+      "evidence": [
+        {
+          "fact": "Licence CC BY 4.0: the Zenodo record 11601026 (version 3.0) states cc-by-4.0 and its License.txt says \"licensed under the Creative Commons Attribution 4.0 International License\"",
+          "url": "https://zenodo.org/records/11601026",
+          "checked": "2026-12-17"
+        },
+        {
+          "fact": "Citation of the model paper: Tectonics 38(6), 1884-1907 (Crossref metadata)",
+          "url": "https://doi.org/10.1029/2018TC005462",
+          "checked": "2026-12-17"
+        },
+        {
+          "fact": "The coastlines are present-day coastlines moved by the plate model (the data README: \"Present-day coastlines cookie-cut using the Static Polygons\"), not ancient shorelines",
+          "url": "https://zenodo.org/records/11601026",
+          "checked": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "id": "src:gplates-merdith2021",
+      "status": "shipped",
+      "artifacts": ["paleogeography"],
+      "evidence": [
+        {
+          "fact": "Licence CC BY 4.0: the Zenodo record 13635864 (version 1.2.4, the latest of concept 10346399) states cc-by-4.0",
+          "url": "https://zenodo.org/records/13635864",
+          "checked": "2026-12-17"
+        },
+        {
+          "fact": "Citation of the model paper: Earth-Science Reviews 214, 103477 (Crossref metadata)",
+          "url": "https://doi.org/10.1016/j.earscirev.2020.103477",
+          "checked": "2026-12-17"
+        },
+        {
+          "fact": "The README of the data calls its coastline file \"a Global Coastline file (mainly for the past 400 Ma)\": beyond 400 Ma the slices carry that caveat. The coastlines are present-day coastlines moved by the plate model",
+          "url": "https://zenodo.org/records/13635864",
+          "checked": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "id": "src:macrostrat-intervals",
       "status": "planned",
-      "title": "GPlates plate model, Müller et al. 2019",
+      "title": "Macrostrat geologic time scale intervals",
       "license": "CC-BY-4.0",
-      "attribution": "Müller, R. D., Zahirovic, S., Williams, S. E., Cannon, J., Seton, M., Bower, D. J., Tetley, M. G., Heine, C., Le Breton, E., Liu, S., Russell, S. H. J., Yang, T., Leonard, J., & Gurnis, M. (2019). A Global Plate Model Including Lithospheric Deformation Along Major Rifts and Orogens Since the Triassic. Tectonics, 38(6), 1884–1907. https://doi.org/10.1029/2018tc005462",
-      "url": "https://www.earthbyte.org/webdav/ftp/Data_Collections/Muller_etal_2019_Tectonics/",
+      "attribution": "Macrostrat (https://macrostrat.org), geologic time scale intervals, licensed under a Creative Commons Attribution 4.0 International License (the API reports \"CC-BY 4.0\").",
+      "url": "https://macrostrat.org/api/v2/defs/intervals",
       "artifacts": [],
       "evidence": [
         {
-          "fact": "Licence CC BY 4.0 (License.txt of the data collection)",
-          "url": "https://www.earthbyte.org/webdav/ftp/Data_Collections/Muller_etal_2019_Tectonics/License.txt",
-          "checked": "2026-12-09"
+          "fact": "Every answer of /api/v2/defs/intervals carries \"license\":\"CC-BY 4.0\"; pipeline.geologic fails the build when it is missing (issue #197). The eons, eras, periods, epochs and ages were fetched once, 5 requests, and committed as the fixture fixtures/raw/geologic/",
+          "url": "https://macrostrat.org/api/v2/defs/intervals?timescale=international%20eons",
+          "checked": "2026-12-17"
         },
         {
-          "fact": "Citation of the model paper (DOI metadata, APA style)",
-          "url": "https://doi.org/10.1029/2018TC005462",
-          "checked": "2026-12-09"
+          "fact": "The timescales list answers with \"license\":\"CC-BY 4.0\" too",
+          "url": "https://macrostrat.org/api/v2/defs/timescales?all",
+          "checked": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "id": "src:ics-chart",
+      "status": "planned",
+      "title": "ICS International Chronostratigraphic Chart",
+      "license": "LicenseRef-AllRightsReserved",
+      "attribution": "International Commission on Stratigraphy, International Chronostratigraphic Chart v2026/06 (https://stratigraphy.org/chart). The chart is copyrighted by the ICS and is not redistributed: DIORAMA cites it and uses its boundary ages and colours as facts, for the Hadean and as the check on the Macrostrat values.",
+      "url": "https://stratigraphy.org/chart",
+      "artifacts": [],
+      "evidence": [
+        {
+          "fact": "Hadean: rank Eon, 4567 to 4031 Ma (margin of 3 Ma on the top), colour #AE027E; chart version 2026-06 (owl:versionInfo) in the chart's machine-readable form, which states no licence. The chart itself is all rights reserved, so only these facts and a citation are used (research-events-deeptime 6.3)",
+          "url": "https://github.com/i-c-stratigraphy/chart/blob/6c565a046be6b2e8e9a9a7c59251e8c4991bd1af/chart.ttl",
+          "checked": "2026-12-17"
+        },
+        {
+          "fact": "The chart's own citation: Cohen, K.M., Harper, D.A.T., Gibbard, P.L. & Car, N. (2025), Episodes 48: 105-115",
+          "url": "https://doi.org/10.18814/epiiugs/2025/025001",
+          "checked": "2026-12-17"
         }
       ]
     },

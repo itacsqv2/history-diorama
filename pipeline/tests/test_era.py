@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import shapely
 
-from pipeline import canonical
+from pipeline import canonical, paleo
 from pipeline.events import noaa
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
 from pipeline.polities import colour, era
@@ -246,7 +246,9 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": ["fixture_cut", *fixture_report["changes"]],
                        "src:naturalearth": ["fixture_cut"], "src:wikidata": ["fixture_cut"],
-                       "src:noaa-ncei-earthquakes": ["fixture_cut", "titles_recased"]}
+                       "src:noaa-ncei-earthquakes": ["fixture_cut", "titles_recased"],
+                       "src:gplates-muller2019": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
+                       "src:gplates-merdith2021": ["fixture_cut", "plate_reconstructed", "paleo_simplified"]}
     assert all("modified" not in r for r in doc["records"])
 
 
@@ -254,8 +256,8 @@ def test_every_polity_change_code_is_in_the_schema():
     schema = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "json" / "Source.schema.json")
                         .read_text(encoding="utf-8"))
     codes = schema["properties"]["changes"]["items"]["enum"]
-    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES)] == list(era.CHANGES)
-    assert set(noaa.CHANGES) <= set(codes)
+    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES)] == list(era.CHANGES)
+    assert set(noaa.CHANGES) <= set(codes) and set(paleo.CHANGES) <= set(codes)
 
 
 # --- Aggregate rows (#39) ---

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startPlay, type PlayHost } from './play';
+import { startPlay, STEP_MS, type PlayHost } from './play';
 import { TIMELINE_END } from './scale';
 
 /** A fake animation-frame clock: `frame(ms)` runs the pending callback `ms` after the last frame. */
@@ -65,6 +65,26 @@ describe('play (design 2, "Timeline"): 1/12 of the window per second', () => {
     f.frame(1000);
     expect(f.ended()).toBe(1);
     expect(f.dates).toHaveLength(1);
+  });
+
+  it('with reduced motion it steps once per second by the same amount and moves nothing between steps (#206)', () => {
+    const f = fakeFrames(120);
+    startPlay(1500, f.host, true);
+    for (let i = 0; i < 59; i++) f.frame(1000 / 60);
+    expect(f.dates).toEqual([]);
+    f.frame(1000 / 60 + 1);
+    expect(f.dates).toEqual([1510]);
+    for (let i = 0; i < 30; i++) f.frame(1000 / 60);
+    expect(f.dates).toEqual([1510]);
+    f.frame(STEP_MS);
+    expect(f.dates).toEqual([1510, 1520]);
+  });
+
+  it('with reduced motion it still stops at the end of the axis (#206)', () => {
+    const f = fakeFrames(120);
+    startPlay(TIMELINE_END - 1, f.host, true);
+    f.frame(STEP_MS);
+    expect(f.ended()).toBe(1);
   });
 
   it('stop cancels the next frame', () => {

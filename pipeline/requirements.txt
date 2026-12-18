@@ -6,6 +6,10 @@ shapely==2.2.0
 pyogrio==0.13.0
 pmtiles==3.8.1
 mapbox-vector-tile==2.2.0
+# Build tool only (GPL-2.0-only), never shipped: reconstructs the paleogeography slices (#200).
+# Windows-only for now: the marker matches the only wheel (cp314 win_amd64) of 1.1.0. Elsewhere the build stops with
+# the missing-pygplates error of pipeline/paleo.py.
+pygplates==1.1.0 ; sys_platform == "win32" and python_version >= "3.14"
 # Transitive dependencies, pinned so every venv resolves the same versions
 attrs==26.1.0
 certifi==2026.11.20

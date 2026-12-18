@@ -1,0 +1,78 @@
+101  0.0   90.0    0.0    0.0  714 !NAM-NWA North America-Northwest Africa
+101 10.9   81.0   22.9    2.84  714 !NAM-NWA @REF Mueller_1999 @DOI"10.1016/S1874-5997(99)80036-7" @CHRONID"C5"
+101 20.1   80.6   24.5    5.53  714 !NAM-NWA @REF Mueller_1999 @DOI"10.1016/S1874-5997(99)80036-7" @CHRONID"C6"
+101 33.1   75.99    5.98    9.77  714 !NAM-NWA @REF Mueller_1999 @DOI"10.1016/S1874-5997(99)80036-7" @CHRONID"C13"
+101 40.1   74.5   -1.2   12.6  714 !NAM-NWA @REF Mueller_1999 @DOI"10.1016/S1874-5997(99)80036-7" @CHRONID"C18"
+101 47.9   74.9   -4.6   15.61  714 !NAM-NWA @REF Mueller_1999 @DOI"10.1016/S1874-5997(99)80036-7" @CHRONID"C21"
+101 55.9   80.64    6.57   17.9  714 !NAM-NWA @REF Mueller_1999 @DOI"10.1016/S1874-5997(99)80036-7" @CHRONID"C25"
+101 67.7   82.3   -1.7   21.51  714 !NAM-NWA @REF Mueller_1999 @DOI"10.1016/S1874-5997(99)80036-7" @CHRONID"C30"
+101 83.0   76.81  -20.59   29.51  714 !NAM-NWA @REF Mueller_1999 @DOI"10.1016/S1874-5997(99)80036-7" @CHRONID"C34"
+101 120.6   66.28  -19.82   54.44  714 !NAM-NWA @REF Mueller_++_1997 @DOI"10.1029/96JB01781"
+101 125.7   66.11  -18.95   56.48  714 !NAM-NWA @REF Mueller_++_1997 @DOI"10.1029/96JB01781"
+101 130.5   65.95  -18.5   57.45  714 !NAM-NWA @REF Mueller_++_1997 @DOI"10.1029/96JB01781"
+101 137.9   66.12  -18.38   59.9  714 !NAM-NWA @REF Mueller_++_1997 @DOI"10.1029/96JB01781"
+101 146.6   66.54  -17.98   62.08  714 !NAM-NWA @REF Mueller_++_1997 @DOI"10.1029/96JB01781"
+101 154.0   67.06  -15.52   64.6  714 !NAM-NWA @REF Kneller_2012, @DOI"10.1016/j.cageo.2012.06.019" Scenario A and B @Au MVH 2014
+101 164.7   65.61  -15.97   71.43  714 !NAM-NWA @REF Kneller_2012, @DOI"10.1016/j.cageo.2012.06.019" Scenario A and B @Au MVH 2014 @absage (age from radiometrically dated basalt)
+101 200.0   65.0  -13.74   77.54  714 !NAM-NWA @REF Kneller_2012, @DOI"10.1016/j.cageo.2012.06.019" Scenario A and B @Au MVH 2014 @absage
+101 240.0   64.78  -13.96   78.58  714 !NAM-NWA @REF Kneller_2012, @DOI"10.1016/j.cageo.2012.06.019" Scenario A and B @Au MVH 2014 @absage
+101 250.0   64.78  -13.96   78.58  714 !NAM-NWA @REF Kneller_2012, @DOI"10.1016/j.cageo.2012.06.019" Scenario A and B @Au MVH 2014 @absage
+701  0.0   90.0    0.0    0.0  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701  5.0   51.485  -79.3057   -1.4599  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 10.0   51.09  -79.41   -2.92  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 15.0   54.0403  -71.5818   -4.0635  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 20.0   55.35  -66.9   -5.23  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 25.0   54.0451  -62.1581   -6.689  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 30.0   53.05  -59.37   -8.16  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 35.0   49.3672  -56.329   -9.2871  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 40.0   46.42  -54.24  -10.45  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 45.0   45.7206  -51.7595  -11.9307  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 50.0   45.12  -49.85  -13.42  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 55.0   43.6053  -52.0838  -14.2752  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 60.0   42.2  -53.93  -15.15  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 65.0   39.3206  -55.5692  -15.8857  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 70.0   36.66  -56.93  -16.66  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 75.0   33.7468  -55.5078  -19.0793  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 80.0   31.38  -54.64  -21.55  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 85.0   29.0179  -52.7873  -24.6073  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 90.0   27.12  -51.52  -27.72  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 95.0   25.9575  -50.1438  -29.7253  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 100.0   24.92  -49.07  -31.76  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 105.0   23.5797  -46.8733  -33.247  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 110.0   22.31  -44.9  -34.77  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 115.0   20.5053  -43.4222  -36.9102  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 120.0   18.82  -42.14  -39.08  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 125.0   17.3678  -41.7415  -40.8969  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 130.0   16.01  -41.38  -42.73  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 135.0   15.9858  -40.4963  -43.8325  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 140.0   15.95  -39.67  -44.95  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 145.0   17.2845  -39.5146  -45.1663  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 150.0   18.6  -39.34  -45.39  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 155.0   18.1019  -38.5248  -46.2537  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 160.0   17.6  -37.74  -47.12  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 165.0   16.7236  -37.1287  -48.2188  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 170.0   15.89  -36.54  -49.33  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 175.0   15.6485  -35.7715  -49.307  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 180.0   15.26  -35.01  -49.24  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 185.0   15.0406  -34.3877  -49.176  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 190.0   14.75  -33.77  -49.09  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 195.0   14.3831  -34.2161  -49.5841  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 200.0   14.06  -34.64  -50.11  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 205.0   13.6284  -36.4237  -50.0179  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 210.0   13.04  -38.2  -49.98  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 215.0   12.505  -40.3584  -50.3826  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 220.0   11.77  -42.45  -50.86  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 225.0   11.2655  -43.8539  -51.2331  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 230.0   10.64  -45.22  -51.63  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 235.0    8.6955  -44.5166  -50.849  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 240.0    6.91  -43.67  -49.84  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 245.0    4.9515  -42.8676  -49.0303  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+701 250.0    2.9326  -42.0458  -48.2813  000 !AFR-000 @REF Muller_++_2019 @DOI"10.1029/2018TC005462" Optimised Absolute Reference Frame, model v2.0 @absage
+714  0.0   90.0    0.0    0.0  715 !NWA-NEA Northwest Africa-Northeast Africa
+714 110.0   90.0    0.0    0.0  715 !NWA-NEA @REF Heine_++_2013 @DOI"10.5194/se-4-215-2013" @T"2011-02-23" @absage
+714 145.0   25.21    5.47    2.87  715 !NWA-NEA @REF Heine_++_2013 @DOI"10.5194/se-4-215-2013" @T"2012-01-28" @absage
+714 250.0   25.21    5.47    2.87  715 !NWA-NEA @REF Heine_++_2013 @DOI"10.5194/se-4-215-2013"
+715  0.0   90.0    0.0    0.0  701 !NEA-AFR Northeast Africa-Africa
+715 110.0   90.0    0.0    0.0  701 !NEA-AFR @REF Heine_++_2013 @DOI"10.5194/se-4-215-2013"@AU"CHHEI" @T"2011-12-20" @absage
+715 145.0    4.0   34.0    1.61  701 !NEA-AFR @REF Heine_++_2013 @DOI"10.5194/se-4-215-2013" @AU"CHHEI" @T"2011-11-29" @absage
+715 250.0    4.0   34.0    1.61  701 !NEA-AFR @REF Heine_++_2013 @DOI"10.5194/se-4-215-2013"

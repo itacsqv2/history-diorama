@@ -24,6 +24,7 @@ import { pickPlan } from '../search/pick';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
 import { useHeightVar } from './useHeightVar';
+import { ViewAnnouncer } from './ViewAnnouncer';
 
 
 /**
@@ -174,6 +175,8 @@ export function Shell() {
           <section className="timeline" aria-label={t('timeline.label')} data-testid="timeline-area">
             <Timeline {...time} />
           </section>
+
+          <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} />
 
           {creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}
         </div>
