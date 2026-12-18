@@ -20,16 +20,34 @@ import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
 
-/** The card of the paleogeography view. Only the slice text is a live region: the date line changes on every step. */
-function PaleoNote({ lines }: { lines: { live: string[]; date: string | null } }) {
+/**
+ * The card of the paleogeography view. Only the slice text is a live region: the date line changes on every step.
+ * On a phone (CSS, max-width 760 px) the card shows its first line, the slice and model, and a button expands the
+ * rest (#232). The other lines stay in the live region and in the page, clipped rather than removed, so a screen
+ * reader hears the caveat either way.
+ */
+function PaleoNote({ lines, more, less }: { lines: { live: string[]; date: string | null }; more: string; less: string }) {
+  const [open, setOpen] = useState(false);
+  const hasMore = lines.live.length > 1 || lines.date !== null;
   return (
-    <div className="data-notice era-note" data-testid="paleo-note">
+    <div className={`data-notice era-note paleo-note${open ? ' paleo-note-open' : ''}`} data-testid="paleo-note">
       <div role="status" aria-live="polite" data-testid="paleo-note-live">
-        {lines.live.map((line) => (
-          <p key={line}>{line}</p>
+        {lines.live.map((line, i) => (
+          <p key={line} className={i > 0 ? 'paleo-more' : undefined}>
+            {line}
+          </p>
         ))}
       </div>
-      {lines.date && <p data-testid="paleo-note-date">{lines.date}</p>}
+      {lines.date && (
+        <p className="paleo-more" data-testid="paleo-note-date">
+          {lines.date}
+        </p>
+      )}
+      {hasMore && (
+        <button type="button" className="paleo-toggle" aria-expanded={open} data-testid="paleo-note-toggle" onClick={() => setOpen((o) => !o)}>
+          {open ? less : more}
+        </button>
+      )}
     </div>
   );
 }
@@ -113,7 +131,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         </div>
       )}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
-        <PaleoNote lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} />
+        <PaleoNote lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
       )}
       <Notice
         text={paleoNotice(paleo.load, t, span, lang, tr)}

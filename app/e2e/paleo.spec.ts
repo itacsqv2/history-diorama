@@ -191,3 +191,45 @@ test('a slice that fails to load keeps the old one, says so, and Retry loads it'
   // The old slice stays until the retried one is loaded; then the swap shows it.
   await expect.poll(() => shownSlice(page)).toEqual(['paleo-fill@muller2019-10']);
 });
+
+/**
+ * #232: on a phone the card shows its first line and a button opens the rest; the other lines stay in the page and in
+ * the live region. On a desktop every line shows and there is no button.
+ */
+for (const lang of ['en', 'it'] as const) {
+  test(`the paleo card is short on a phone and keeps its caveat for assistive technology (${lang})`, async ({ page }, info) => {
+    const cat = lang === 'en' ? en : it;
+    await open(page, `t=${MA_600}&s=20000000&c=14,48&z=1.5&lang=${lang}`);
+    const note = page.getByTestId('paleo-note');
+    const live = page.getByTestId('paleo-note-live');
+    await expect(note).toBeVisible();
+    const lines = live.locator('p');
+    // 600 Ma shows the 270 Ma slice: the label, the kind, the model change and the Merdith caveat.
+    expect(await lines.count()).toBeGreaterThanOrEqual(3);
+    await expect(lines.first()).toBeVisible();
+    const width = (i: number) => lines.nth(i).evaluate((el) => el.getBoundingClientRect().width);
+    const toggle = page.getByTestId('paleo-note-toggle');
+    if ((page.viewportSize()?.width ?? 0) > 760) {
+      await expect(toggle).toBeHidden();
+      expect(await width(1)).toBeGreaterThan(100);
+      return;
+    }
+    await expect(toggle).toHaveText(cat['map.paleo.more']);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(await width(1)).toBeLessThanOrEqual(1);
+    expect(await width(0)).toBeGreaterThan(100);
+    // Clipped, not removed: the caveat text is still in the live region and in the page.
+    await expect(live).toContainText(cat['map.paleo.kind']);
+    await expect(live).toContainText(cat['map.paleo.caveat']);
+    const collapsed = (await note.boundingBox())!.height;
+    await shot(page, info, `paleo-card-collapsed-${lang}`);
+    await toggle.click();
+    await expect(toggle).toHaveText(cat['map.paleo.less']);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await width(1)).toBeGreaterThan(100);
+    expect((await note.boundingBox())!.height).toBeGreaterThan(collapsed);
+    await shot(page, info, `paleo-card-expanded-${lang}`);
+    await toggle.click();
+    await expect(toggle).toHaveText(cat['map.paleo.more']);
+  });
+}

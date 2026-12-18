@@ -15,6 +15,10 @@ const WORDS = {
     spanBillion: ['billion years', 'billion years'],
     spanMillion: ['million years', 'million years'],
     spanThousand: ['thousand years', 'thousand years'],
+    /** Short units for the phone axis: 4.5 Ga, 610 Ma, 12 ka. */
+    shortBillion: ['Ga', 'Ga'],
+    shortMillion: ['Ma', 'Ma'],
+    shortThousand: ['ka', 'ka'],
     only: (unit: string) => `dated only to the ${unit}`,
     within: (span: string) => `dated only to within ${span}`,
     units: { month: 'month', year: 'year', decade: 'decade', century: 'century', millennium: 'millennium' },
@@ -30,6 +34,9 @@ const WORDS = {
     spanBillion: ['miliardo di anni', 'miliardi di anni'],
     spanMillion: ['milione di anni', 'milioni di anni'],
     spanThousand: ['mila anni', 'mila anni'],
+    shortBillion: ['Ga fa', 'Ga fa'],
+    shortMillion: ['Ma fa', 'Ma fa'],
+    shortThousand: ['ka fa', 'ka fa'],
     only: (unit: string) => `datato solo ${unit}`,
     within: (span: string) => `datato solo entro ${span}`,
     units: { month: 'al mese', year: "all'anno", decade: 'al decennio', century: 'al secolo', millennium: 'al millennio' },
@@ -53,13 +60,18 @@ function ageStep(age: number, precisionYears: number): number {
   return age > 0 ? Math.min(precisionYears, 10 ** Math.floor(Math.log10(age))) : precisionYears;
 }
 
-/** A date written no more precisely than its source (AC-8, AC-34). */
-export function format(year: Year, precisionYears: number, lang: Lang): string {
+/**
+ * A date written no more precisely than its source (AC-8, AC-34). With `short`, a deep-time date uses the short
+ * units of the phone axis ("610 Ma", "610 Ma fa"); every other date is written the same.
+ */
+export function format(year: Year, precisionYears: number, lang: Lang, short = false): string {
   const w = WORDS[lang];
   if (isDeepTime(year, precisionYears)) {
     const age = PRESENT - year;
     const step = ageStep(age, precisionYears);
-    return magnitude(roundTo(age, step), step, precisionYears, lang, w.billion, w.million, w.thousand);
+    return short
+      ? magnitude(roundTo(age, step), step, precisionYears, lang, w.shortBillion, w.shortMillion, w.shortThousand)
+      : magnitude(roundTo(age, step), step, precisionYears, lang, w.billion, w.million, w.thousand);
   }
   // A coarse deep-time precision on a recent value is written as its millennium.
   if (precisionYears > PRECISION.millennium) precisionYears = PRECISION.millennium;

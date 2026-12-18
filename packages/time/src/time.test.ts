@@ -77,6 +77,19 @@ describe('formatting in English and Italian (AC-34)', () => {
     for (const lang of ['en', 'it'] as Lang[]) expect(format(value, PRECISION[c.precision], lang)).toBe(c[lang]);
   });
 
+  it('writes deep-time dates with short units on request, in both languages', () => {
+    const at = (ageYears: number) => 2000 - ageYears;
+    expect(format(at(610e6), 5e6, 'en', true)).toBe('610 Ma');
+    expect(format(at(610e6), 5e6, 'it', true)).toBe('610 Ma fa');
+    expect(format(at(2.5e9), 5e8, 'en', true)).toBe('2.5 Ga');
+    expect(format(at(2.5e9), 5e8, 'it', true)).toBe('2,5 Ga fa');
+    expect(format(at(12e3), 1e3, 'en', true)).toBe('12 ka');
+    expect(format(at(12e3), 1e3, 'it', true)).toBe('12 ka fa');
+    // Unchanged: the long form is the default, and a calendar date has no short form.
+    expect(format(at(610e6), 5e6, 'en')).toBe('610 million years ago');
+    expect(format(1500, PRECISION.year, 'en', true)).toBe(format(1500, PRECISION.year, 'en'));
+  });
+
   it('writes the precision note in both languages', () => {
     expect(precisionNote(PRECISION.decade, 'en')).toBe('dated only to the decade');
     expect(precisionNote(PRECISION.decade, 'it')).toBe('datato solo al decennio');

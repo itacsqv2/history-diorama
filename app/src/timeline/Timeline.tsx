@@ -35,6 +35,8 @@ const ZOOM_FACTOR = 1.5;
 /** Detail axis height in px, and the space each tick label needs. */
 const AXIS_H = 52;
 const TICK_PX = 150;
+/** At or under this width (a phone, the CSS breakpoint) deep-time tick labels use short units: "610 Ma" (#232). */
+const COMPACT_MAX_PX = 760;
 /** The density strip stands on y = 34, above the tick lines, and is at most 20 px tall. */
 const DENSITY_BASE = 34;
 const DENSITY_H = 20;
@@ -219,7 +221,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
     const ticks = detailTicks(t, span, width / TICK_PX).map((tick) => ({
       value: tick.value,
       x: x(tick.value),
-      label: format(tick.value, tick.precision, lang),
+      label: format(tick.value, tick.precision, lang, width <= COMPACT_MAX_PX),
     }));
     // One red tick per pixel at most.
     const seen = new Set<number>();
