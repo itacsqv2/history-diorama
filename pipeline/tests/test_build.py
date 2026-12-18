@@ -239,5 +239,5 @@ def test_land_preview_keeps_the_big_features_simplified_and_rounded():
     out = build.land_preview([big, islet, plain])
     assert len(out) == 2  # the min_zoom 4 islet is left out; a feature with no min_zoom counts as 0
     points = out[0]["geometry"]["coordinates"][0]
-    assert len(points) < len(ring)  # the 0.04 and 0.5 vertices lie within 0.1 degree of the edge
-    assert all(round(c, 2) == c for p in points for c in p)
+    assert len(points) < len(ring)  # the 0.04 and 0.5 vertices lie within 0.2 degree of the edge
+    assert all(round(c, build.PREVIEW_DIGITS) == c for p in points for c in p)

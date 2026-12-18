@@ -85,8 +85,8 @@ BASEMAP_PROPERTIES = ("min_zoom", "scalerank")
 # of Natural Earth min_zoom 2 or lower, simplified by at most 0.1 degree (about 11 km) and rounded to 2 decimals.
 LAND_PREVIEW_FILE = "land.lo"
 PREVIEW_MAX_MIN_ZOOM = 2
-PREVIEW_TOLERANCE_DEGREES = 0.1
-PREVIEW_DIGITS = 2
+PREVIEW_TOLERANCE_DEGREES = 0.2
+PREVIEW_DIGITS = 1
 
 
 class BuildError(Exception):
