@@ -132,6 +132,9 @@ for (const lang of ['en', 'it'] as const) {
       'href', 'https://creativecommons.org/licenses/by/4.0/');
     await expect(dialog.getByTestId('credit-src:img-hudf-2004').getByTestId('credit-changes').getByRole('listitem')).toHaveText([
       c['credits.change.image_resized']]);
+    // The photo thumbnails are scaled copies, and CC BY asks for a change to be said (#211).
+    await expect(dialog.getByTestId('credit-src:commons').getByTestId('credit-changes').getByRole('listitem')).toHaveText([
+      c['credits.change.fixture_cut'], c['credits.change.photo_resized']]);
     await expect(dialog.getByTestId('credit-src:planck-2018-vi').getByTestId('credit-changes').getByRole('listitem')).toHaveText([
       c['credits.change.cosmic_time_derived']]);
     await expect(uses('src:wikidata')).toHaveCount(7);

@@ -8,6 +8,7 @@ import {
   detailTicks,
   displayPrecision,
   ERA_BANDS,
+  eraAt,
   eraTarget,
   ERAS,
   focusOf,
@@ -22,6 +23,7 @@ import {
   resolutionOf,
   TIMELINE_END,
   TIMELINE_START,
+  typedSpan,
   windowOf,
 } from './scale';
 
@@ -126,6 +128,31 @@ describe('overview strip (log scale, era bands)', () => {
     }
     expect(overviewSpan(1500)).toBeCloseTo((TIMELINE_END - 1500) * 0.4, 9);
     expect(overviewSpan(BIG_BANG)).toBe(MAX_SPAN * 0.4);
+  });
+});
+
+describe('a typed date in another era (#249)', () => {
+  it('finds the era of a date, at the band edges too', () => {
+    expect(eraAt(1500)).toBe('history');
+    expect(eraAt(PRESENT - 270e6)).toBe('paleoMesozoic');
+    expect(eraAt(PRESENT - 66e6)).toBe('cenozoic');
+    expect(eraAt(PRESENT - 66e6 - 1)).toBe('paleoMesozoic');
+    expect(eraAt(1 - 3400)).toBe('history');
+    expect(eraAt(BIG_BANG)).toBe('cosmos');
+    expect(eraAt(TIMELINE_END)).toBe('history');
+    for (const era of ERAS) expect(eraAt(eraTarget(era))).toBe(era);
+  });
+
+  it('opens the default window of the era the date is in, and keeps the width inside one era', () => {
+    const deep = (TIMELINE_END - (PRESENT - 270e6)) * 0.4;
+    // From 270 Ma, typing 1500: the width of the history era, as a click on its band gives.
+    expect(typedSpan(PRESENT - 270e6, deep, 1500)).toBe(overviewSpan(1500));
+    expect(typedSpan(PRESENT - 270e6, deep, 1500)).toBeLessThan(1000);
+    // Inside History the width stays, whatever the reader chose.
+    expect(typedSpan(1200, 40, 1500)).toBe(40);
+    expect(typedSpan(1200, 40, 1 - 3400)).toBe(40);
+    // Back from History to deep time: the deep-time default.
+    expect(typedSpan(1500, 40, PRESENT - 270e6)).toBe(overviewSpan(PRESENT - 270e6));
   });
 });
 

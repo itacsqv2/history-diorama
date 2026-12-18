@@ -52,14 +52,14 @@ const MILAN: PolityHere = {
   },
 };
 
-function renderPlace(lang: 'en' | 'it'): string {
+function renderPlace(lang: 'en' | 'it', detail: typeof PLACE = PLACE): string {
   const store: ItemStore = { state: EMPTY_ITEM, link: vi.fn(), retry: vi.fn(), clear: vi.fn(), replace: vi.fn(), date: () => 1500 };
   const polity = { select: vi.fn(), focusMap: { current: null }, state: {} } as unknown as PolityStore;
   return markup(
     lang,
     <PolityContext value={polity}>
       <ItemContext value={store}>
-        <PlaceDetails detail={PLACE} focusRow={null} focusRequest={0} focusTitle={vi.fn()} />
+        <PlaceDetails detail={detail} focusRow={null} focusRequest={0} focusTitle={vi.fn()} />
       </ItemContext>
     </PolityContext>,
   );
@@ -73,6 +73,32 @@ const history = (events: LookupOut[] | undefined, extra: Partial<{ loading: bool
   loadMore: vi.fn(),
   retry: vi.fn(),
   ...extra,
+});
+
+const PHOTO = {
+  file: 'media/Q244952.webp', width: 320, height: 210, author: 'Old Pionear', license: 'CC-BY-SA-4.0', licenseName: 'CC BY-SA 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', page: 'https://commons.wikimedia.org/wiki/File:Grazie.jpg', title: 'Grazie.jpg',
+};
+const withPhoto = (photo: unknown, id = 'wd:Q244952') => ({ ...PLACE, id, record: { ...PLACE.record, id, photo } }) as unknown as typeof PLACE;
+
+describe('the place photo (#130)', () => {
+  it.each(['en', 'it'] as const)('comes after the Wikidata sources and before the facts, in %s, with the place name as its alt text', (lang) => {
+    const html = renderPlace(lang, withPhoto(PHOTO));
+    expect(html).toContain('<img src="/data/media/Q244952.webp"');
+    expect(html).toContain(`alt="${catalogues[lang]['photo.alt'].replace('{name}', lang === 'it' ? 'chiesa di Santa Maria delle Grazie' : 'Santa Maria delle Grazie')}"`);
+    // On a phone the sources stay on screen without a scroll (#209, #167): the photo is below them.
+    expect(html.indexOf('data-testid="place-sources"')).toBeLessThan(html.indexOf('data-testid="event-photo"'));
+    expect(html.indexOf('data-testid="event-photo"')).toBeLessThan(html.indexOf('data-testid="place-type"'));
+  });
+
+  it('shows no photo and no empty box without one, or when the file or licence do not fit the record', () => {
+    for (const bad of [undefined, { ...PHOTO, file: 'media/Q1.webp' }, { ...PHOTO, license: 'CC-BY-NC-4.0' },
+      { ...PHOTO, licenseUrl: 'https://creativecommons.org/licenses/by-nc/4.0/' }]) {
+      const html = renderPlace('en', withPhoto(bad));
+      expect(html).not.toContain('event-photo');
+      expect(html).not.toContain('<img');
+    }
+  });
 });
 
 describe('the place view', () => {

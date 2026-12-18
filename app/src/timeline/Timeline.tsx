@@ -20,6 +20,7 @@ import {
   focusOf,
   overviewBands,
   overviewSpan,
+  typedSpan,
   overviewT,
   overviewX,
   resolutionOf,
@@ -298,6 +299,9 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
               if (value !== null) {
                 setPlaying(false);
                 setT(value);
+                // Another era than the window's: that era's default width, as on the era bar (#249).
+                const next = typedSpan(t, span, value);
+                if (next !== span) setSpan(next);
               }
               requestAnimationFrame(() => dateButton.current?.focus());
             }}

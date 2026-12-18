@@ -18,6 +18,10 @@ import re
 
 from pipeline.schema import normalize_text
 
+# What DIORAMA does to every photo it ships (CC BY asks for the change to be indicated): `pipeline.fetch.commons` scales it
+# to a 320 px WebP thumbnail. The credits say so with this code, in both languages (issue #211).
+CHANGES = ("photo_resized",)
+
 REASONS = ("missing", "nonFree", "noLicence", "licenceNotAllowed", "noAuthor", "notRaster")
 RASTER = ("image/jpeg", "image/png", "image/tiff", "image/gif", "image/webp")
 
@@ -46,18 +50,33 @@ def licence(short_name: str, copyrighted: str) -> tuple[str, str, str] | None:
         return SPDX_CC0, "CC0 1.0", CC0_URL
     if low == "public domain" and copyrighted.casefold() != "true":
         return SPDX_PD, "Public domain", PD_URL
-    m = re.fullmatch(r"cc by(-sa)? ([1-4]\.[05])(?: ([a-z]{2,4}))?", low)
+    m = re.fullmatch(r"cc by(-sa)? ([1-4]\.[05])(?: (?!nc$|nd$)([a-z]{2}|igo))?", low)
     if not m:
         return None
     sa, version, port = m.groups()
-    kind = "by-sa" if sa else "by"
-    spdx = f"CC-{kind.upper()}-{version}" + (f"-{port.upper()}" if port else "")
-    shown = f"CC {kind.upper()} {version}" + (f" {port.upper()}" if port else "")
-    url = f"https://creativecommons.org/licenses/{kind}/{version}/" + (f"{port}/" if port else "")
-    return spdx, shown, url
+    spdx = f"CC-{'BY-SA' if sa else 'BY'}-{version}" + (f"-{port.upper()}" if port else "")
+    facts = licence_facts(spdx)
+    return (spdx, *facts) if facts else None
 
 
-SPDX_ALLOWED = re.compile(r"CC0-1\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\.[05](-[A-Z]{2,4})?")
+# The port of a CC BY or CC BY-SA licence: a country code, or IGO. NC and ND are not ports (CC-BY-4.0-NC is not a
+# licence this project allows). The pattern is in `packages/schema/src/schemas.ts` and `app/src/panels/Photo.tsx` too.
+SPDX_ALLOWED = re.compile(r"CC0-1\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\.[05](-(?!ND$|NC$)[A-Z]{2}|-IGO)?")
+CC_CODE = re.compile(r"CC-(BY|BY-SA)-([1-4]\.[05])(?:-([A-Z]{2,4}))?")
+
+
+def licence_facts(spdx: str) -> tuple[str, str] | None:
+    """`(name, url)` of an allowed licence id, else None: the one table. `licence` builds its answer from it, the guard
+    checks a published photo against it, and `Photo.tsx` has the same table."""
+    if not spdx_allowed(spdx):
+        return None
+    if spdx == SPDX_CC0:
+        return "CC0 1.0", CC0_URL
+    if spdx == SPDX_PD:
+        return "Public domain", PD_URL
+    kind, version, port = CC_CODE.fullmatch(spdx).groups()
+    return (f"CC {kind} {version}" + (f" {port}" if port else ""),
+            f"https://creativecommons.org/licenses/{kind.lower()}/{version}/" + (f"{port.lower()}/" if port else ""))
 
 
 def spdx_allowed(spdx: str) -> bool:

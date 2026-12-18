@@ -245,7 +245,7 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
     assert validate_document(doc) == []
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": ["fixture_cut", *fixture_report["changes"]],
-                       "src:naturalearth": ["fixture_cut", "generalised"], "src:wikidata": ["fixture_cut"], "src:commons": ["fixture_cut"],
+                       "src:naturalearth": ["fixture_cut", "generalised"], "src:wikidata": ["fixture_cut"], "src:commons": ["fixture_cut", "photo_resized"],
                        "src:noaa-ncei-earthquakes": ["fixture_cut", "titles_recased"],
                        "src:gplates-muller2019": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
                        "src:gplates-merdith2021": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
@@ -261,10 +261,12 @@ def test_every_polity_change_code_is_in_the_schema():
                         .read_text(encoding="utf-8"))
     codes = schema["properties"]["changes"]["items"]["enum"]
     cosmic = ("cosmic_time_derived", "image_resized")
-    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES, *pbdb.CHANGES, *cosmic,
+    from pipeline.events import photos
+    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES, *pbdb.CHANGES, *photos.CHANGES, *cosmic,
                                           *build.NATURAL_EARTH_CHANGES)] == list(era.CHANGES)
     assert set(build.NATURAL_EARTH_CHANGES) <= set(codes)
     assert set(noaa.CHANGES) <= set(codes) and set(paleo.CHANGES) <= set(codes) and set(pbdb.CHANGES) <= set(codes)
+    assert set(photos.CHANGES) <= set(codes)
     assert set(cosmic) <= set(codes)
 
 
