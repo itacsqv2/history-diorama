@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `b420be2`
+**Aggiornato:** 2026-12-17 sera · **main:** `a26db9f`
 
 ## Chi fa cosa
 
@@ -19,8 +19,8 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
-| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. In corso: #201 (renderer della paleogeografia), #202 (fossili PBDB), #199 (barra della scala, PR #228) (preistoria), piani di #200 e #196. |
-| M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219) e #206 (annunci e movimento ridotto, #227). In corso #207 (verify offline). Il resto parte dopo M5. |
+| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. In corso: #201 (renderer della paleogeografia), #202 (fossili PBDB), #199 (barra della scala, PR #228) (preistoria), piani di #200 e #196. |
+| M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219), #206 (annunci e movimento ridotto, #227) e #207 (verify offline, #231). In corso il piano di #212 (budget sui dati completi). Il resto parte dopo M5. |
 
 ## Chiusura di M3: cosa è stato provato
 
@@ -65,7 +65,7 @@ L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani 
 | 12 | Agente Sonnet | #196 Cosmologia: PR #226 approvata, verify completo dopo il merge di #222 (toccano entrambe lo schema) |
 | 11 | Agente Sonnet | Fatto: #208 SEO e riga "nessun tracciamento" (#219) → ora #207 verify offline |
 | 3 | Agente Sonnet | Fatto: #167 fonti visibili senza scorrere su telefono (#223) |
-| 4 | Agente Sonnet | #39 Contorni degli aggregati: PR #222 approvata, verify completo in corso (tocca lo schema). #40 rinviata a M6 |
+| 4 | Agente Sonnet | Fatto: #39 contorni degli aggregati (#222). Ora #212 budget dello scrub. #40 rinviata a M6 |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
 | 6 | Agente Sonnet | Fatto: #195 (#218) e #204 vista della preistoria (#224) → piani di #201 e #202 approvati; implementazione dopo il merge di #200 |
 | 7 | Agente Sonnet | Fatto: #197 scala geologica (#220) → ora #199 barra della scala e bande delle ere |
@@ -79,7 +79,7 @@ Un job pesante alla volta. Prima le prestazioni, perché sbloccano la modalità 
 |---|---|---|---|
 | 1 | #191 Regressione dello scorrimento sui dati veri (81 → 106 ms) | supervised | **Chiusa.** ~21 ms ambiente, ~9 ms codice. Baseline fixture rimisurata e regola dell'"anchor run" in TESTING.md (#192) |
 | 2 | #190 Link NOAA verso eventi non pubblicati | supervised | **Chiusa** (#193). La build toglie i redirect verso eventi non pubblicati: 36 → 0. Eventi e dati invariati |
-| 3 | #181, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | **Chiuse** #181 (#215) e #128; #161 (#217) |
+| 3 | #181, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | **Chiuse** #181 (#215) e #128; #161 (#217); #39 (#222) |
 | — | #185 Controlli sovrapposti alla top bar su telefono in orizzontale | auto | **Chiusa** (#194): un blocco CSS, test con bounding box |
 | — | #174 "event near America" per il terremoto Meiō | auto | **Chiusa, non nostra:** è la descrizione inglese su Wikidata. La correzione si fa lì (azione pubblica, a scelta dell'owner) |
 | 4 | #158 Modalità confronto (due mappe) | supervised | Solo se #191 libera margine GPU |
