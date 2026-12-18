@@ -89,7 +89,8 @@ for (const lang of ['en', 'it'] as const) {
 
   test(`the Sources button opens the credits, which list Planck and the picture in ${lang}`, async ({ page }) => {
     await open(page, `t=${2000 - 9e9}&s=${SPAN}&lang=${lang}`);
-    await page.getByTestId('cosmos-sources').click();
+    await page.getByTestId('cosmos-sources').scrollIntoViewIfNeeded();
+  await page.getByTestId('cosmos-sources').click();
     const credits = page.getByTestId('credits');
     await expect(credits).toBeVisible();
     await expect(credits).toContainText('Planck 2018');
@@ -100,7 +101,8 @@ for (const lang of ['en', 'it'] as const) {
 test('a scrub between two epochs changes the date and the age and leaves the live text alone', async ({ page }) => {
   await open(page, `t=${2000 - 13.5e9}&s=${SPAN}&lang=en`);
   const live = page.getByTestId('cosmos-live');
-  await expect(live).toBeVisible();
+  // The phase line comes with the table: wait for it, or the first read is the statement alone.
+  await expect(page.getByTestId('cosmos-epochs')).toBeVisible();
   const liveBefore = await live.textContent();
   const dateBefore = await page.getByTestId('cosmos-date').textContent();
   const ageBefore = await page.getByTestId('cosmos-age').textContent();
