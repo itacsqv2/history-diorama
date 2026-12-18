@@ -131,9 +131,12 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
                        "src:noaa-ncei-earthquakes": ["titles_recased"],
                        "src:gplates-muller2019": ["plate_reconstructed", "paleo_simplified"],
                        "src:gplates-merdith2021": ["plate_reconstructed", "paleo_simplified"],
-                       "src:pbdb": ["occurrences_binned"], "src:macrostrat-intervals": None}
+                       "src:pbdb": ["occurrences_binned"], "src:macrostrat-intervals": None,
+                       "src:commons": ["photo_resized"]}
     assert "rounded" in changes["src:cliopatria"]
-    assert all("modified" not in r for r in doc["records"])
+    # Only the Commons photos (#130) carry a free-text change note, the scaling, besides their code.
+    notes = {r["id"]: r["modified"] for r in doc["records"] if "modified" in r}
+    assert notes == {"src:commons": "Each photo is scaled to at most 320 px on the long side and saved as WebP."}
     text = canonical.dumps(doc)
     assert "fixture" not in text.lower()
 
