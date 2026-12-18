@@ -148,15 +148,19 @@ test('a link restores the date and the slice in deep time (AC-12)', async ({ pag
 test('moving the date across a slice boundary never leaves a frame empty or draws two slices', async ({ page }) => {
   await open(page, `t=${NEAR_0}&s=10000000&c=14,48&z=1.5&lang=en`);
   expect(await shownSlice(page)).toEqual(['paleo-fill@muller2019-0']);
+  // One sample per drawn frame: how many slices are fully opaque, and which one when it is exactly one.
   await page.evaluate(() => {
     type M = { getStyle(): { layers: { id: string }[] }; getPaintProperty(id: string, p: string): unknown };
     const map = window.__map as unknown as M;
-    const w = window as unknown as { __drawn: number[]; __sampling: boolean };
+    const w = window as unknown as { __drawn: number[]; __ids: string[]; __sampling: boolean };
     w.__drawn = [];
+    w.__ids = [];
     w.__sampling = true;
     const tick = () => {
       if (!w.__sampling) return;
-      w.__drawn.push(map.getStyle().layers.filter((l) => l.id.startsWith('paleo-fill@') && map.getPaintProperty(l.id, 'fill-opacity') === 1).length);
+      const opaque = map.getStyle().layers.filter((l) => l.id.startsWith('paleo-fill@') && map.getPaintProperty(l.id, 'fill-opacity') === 1);
+      w.__drawn.push(opaque.length);
+      w.__ids.push(opaque.length === 1 ? opaque[0].id.replace(/~\d+$/, '') : '');
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -166,12 +170,24 @@ test('moving the date across a slice boundary never leaves a frame empty or draw
     await page.keyboard.press(i % 2 === 0 ? 'ArrowLeft' : 'ArrowRight');
     await page.waitForTimeout(250);
   }
+  // The frame count measures the machine, so it is not asserted. What is needed is a swap seen with frames on both
+  // sides of it: the shown slice changed at least once, and at least 2 frames were drawn before it and 2 after.
+  const frames = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __ids: string[] };
+      const ids = w.__ids.filter((id) => id !== '');
+      const swap = ids.findIndex((id, k) => k > 0 && id !== ids[k - 1]);
+      return { swap, before: swap, after: swap < 0 ? 0 : ids.length - swap - 1 };
+    });
+  await expect.poll(async () => (await frames()).swap, { timeout: 20_000 }).toBeGreaterThan(-1);
+  await expect.poll(async () => (await frames()).after, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  const seen = await frames();
+  expect(seen.before, 'frames drawn before the swap').toBeGreaterThanOrEqual(2);
   const drawn = await page.evaluate(() => {
     const w = window as unknown as { __drawn: number[]; __sampling: boolean };
     w.__sampling = false;
     return w.__drawn;
   });
-  expect(drawn.length).toBeGreaterThan(30);
   expect(drawn.filter((n) => n !== 1), 'frames with no slice or two slices').toEqual([]);
 });
 
