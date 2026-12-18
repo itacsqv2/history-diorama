@@ -2,7 +2,7 @@
   "lockVersion": 1,
   "snapshot": {
     "asset": "diorama-raw-2026-12-19.tar.zst",
-    "bytes": 127449776,
+    "bytes": 127440930,
     "files": [
       {
         "bytes": 6808,
@@ -11,7 +11,7 @@
       }
     ],
     "id": "diorama-raw-2026-12-19",
-    "sha256": "15d896b0cf11d2548981aeb425eba042493a0c9fb3609c5694809ef2087260e2",
+    "sha256": "b7b3559c9fa13d5e4f72f624056cdfd18215abb619baee983c46b9b85a7e16f6",
     "tag": "data-2026-12-19",
     "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-19/diorama-raw-2026-12-19.tar.zst"
   },
@@ -829,9 +829,9 @@
       "attribution": "Photographs from Wikimedia Commons (https://commons.wikimedia.org/), each under its own free licence (CC0, public domain, CC BY or CC BY-SA). Each photo's author, licence and file page are shown next to it. Thumbnails are scaled copies; the pictures are otherwise unchanged.",
       "files": [
         {
-          "bytes": 287685,
+          "bytes": 287742,
           "path": "commons/photos.json",
-          "sha256": "f579763bfab4a9402b9d065637b63f99eb89e314090e20476ec39fdbe8207799"
+          "sha256": "9bf991006c28775b3f84f21432fc7566b0a485185ec19f26e47e329b40a47efb"
         },
         {
           "bytes": 7726,
@@ -1252,6 +1252,11 @@
           "bytes": 13568,
           "path": "commons/thumbs/Q1362.webp",
           "sha256": "aa3d8a1a9a84891ce9c47992666ae752e63bf04c947ec976aeb6f85a9ec50078"
+        },
+        {
+          "bytes": 13794,
+          "path": "commons/thumbs/Q1363.webp",
+          "sha256": "8055c34f5bbb812b539fde4f161b9396b4e5cbe03ef9d7ec38d282718240cc4c"
         },
         {
           "bytes": 23622,
@@ -3517,11 +3522,6 @@
           "bytes": 12858,
           "path": "commons/thumbs/Q824.webp",
           "sha256": "8dea0b83d20c22232e1124834aadcc98a164a4c1b9376944c5c5e9636a406099"
-        },
-        {
-          "bytes": 10706,
-          "path": "commons/thumbs/Q836.webp",
-          "sha256": "93cfe8c64fbbd4766834801ae0f81b7be4f5293f85ce47fb9a7b474d24affe4d"
         },
         {
           "bytes": 14852,
