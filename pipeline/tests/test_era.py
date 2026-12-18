@@ -5,6 +5,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import pytest
+import shapely
 
 from pipeline import canonical, paleo
 from pipeline.events import noaa
@@ -74,6 +75,12 @@ def test_era_boundaries_are_design_3_6_in_astronomical_years():
     assert era.cut(-3399, 2025) == [(0, -3399, 0), (1, 0, 1000), (2, 1000, 1500), (3, 1500, 1800), (4, 1800, 2025)]
 
 
+def dropped_ids() -> set[str]:
+    """The `geo:` keys of the fixture rows `settle_aggregates` leaves out."""
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    return {r.id for r in rows} - {r.id for r in era.settle_aggregates(rows)[0]}
+
+
 # --- The era cut on the fixture build (AC-22, pipeline part) ---
 
 def test_every_year_matches_exactly_one_copy_of_each_valid_row(source_rows, labels):
@@ -84,11 +91,14 @@ def test_every_year_matches_exactly_one_copy_of_each_valid_row(source_rows, labe
             p = feature["properties"]
             assert start <= p["f"] < p["t"] <= end, p
             copies[p["id"]].append((p["f"], p["t"]))
-    # A RELATION row has no label point (#108); its tile copies are checked below.
+    # A RELATION row has no label point (#108); its tile copies are checked below. A duplicate aggregate row is
+    # not published (#39), so it has no copy either.
     polity_rows = [r for r in source_rows if not era.is_relation(r)]
+    dropped = dropped_ids()
     rows = {geo_key("cliopatria", r["Name"], r["FromYear"], r["ToYear"]): validity(r["FromYear"], r["ToYear"])
             for r in polity_rows}
-    assert copies.keys() == rows.keys() and len(rows) == len(polity_rows)
+    rows = {k: v for k, v in rows.items() if k not in dropped}
+    assert copies.keys() == rows.keys() and len(rows) == len(polity_rows) - len(dropped)
     lo, hi = min(f for f, _ in rows.values()), max(t for _, t in rows.values())
     assert lo <= 1400 and hi >= 1601
     for key, (f, t) in rows.items():
@@ -228,7 +238,9 @@ def test_index_lists_every_era_with_its_files(out, index):
 
 def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_report):
     # Issue #34, condition 1: the codes in sources.json are the ones `publish` recorded as it ran each step.
-    assert fixture_report["changes"] == list(era.CHANGES)
+    # The fixtures drop duplicate aggregates but have no aggregate to dissolve, so only the first is credited (#39).
+    assert fixture_report["aggregates"]["dropped"] > 0 and fixture_report["aggregates"]["dissolved"] == 0
+    assert fixture_report["changes"] == [c for c in era.CHANGES if c != "aggregates_dissolved"]
     doc = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(doc) == []
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
@@ -246,6 +258,102 @@ def test_every_polity_change_code_is_in_the_schema():
     codes = schema["properties"]["changes"]["items"]["enum"]
     assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES)] == list(era.CHANGES)
     assert set(noaa.CHANGES) <= set(codes) and set(paleo.CHANGES) <= set(codes)
+
+
+# --- Aggregate rows (#39) ---
+
+def box(x0, y0, x1, y1):
+    return shapely.box(x0, y0, x1, y1)
+
+
+def agg_row(name, entity="wd:Q1", f=1400, t=1500, parts=(box(0, 0, 1, 1),), agg=None, relation=False):
+    """A synthetic `Row`; a parenthesised name is an aggregate (`agg`)."""
+    return era.Row(geo_key("cliopatria", name, f, t - 1), entity, entity[3:], name, f, t,
+                   int(name.startswith("(")) if agg is None else agg, f"{name}|{f}|{t - 1}", 1,
+                   shapely.MultiPolygon(list(parts)), relation=relation)
+
+
+def test_an_aggregate_with_the_same_entity_validity_and_shape_as_a_member_row_is_dropped():
+    member, twin = agg_row("Kalmar Union"), agg_row("(Kalmar Union)")
+    kept, counts = era.settle_aggregates([member, twin])
+    assert kept == [member]
+    assert counts == {"aggregateRows": 1, "dropped": 1, "dissolved": 0, "partsMerged": 0, "published": 0}
+
+
+def test_the_shape_tolerance_absorbs_noise_and_nothing_larger():
+    member = agg_row("Kalmar Union", parts=(box(0, 0, 10, 10),))
+    noisy = agg_row("(Kalmar Union)", parts=(box(0, 0, 10, 10 + 1e-9),))
+    assert [r.name for r in era.settle_aggregates([member, noisy])[0]] == ["Kalmar Union"]
+    # A shape that differs by 1% of its area is a real grouping, not a duplicate.
+    bigger = agg_row("(Kalmar Union)", parts=(box(0, 0, 10, 10.1),))
+    assert [r.name for r in era.settle_aggregates([member, bigger])[0]] == ["Kalmar Union", "(Kalmar Union)"]
+
+
+@pytest.mark.parametrize("other", [
+    {"entity": "wd:Q2"},                 # another entity
+    {"f": 1400, "t": 1499},              # another validity
+    {"f": 1401, "t": 1500},
+    {"parts": (box(0, 0, 1, 1), box(5, 5, 6, 6))},  # another shape
+], ids=["entity", "validity-end", "validity-start", "shape"])
+def test_an_aggregate_that_differs_from_the_member_row_is_kept(other):
+    member = agg_row("Kalmar Union")
+    twin = agg_row("(Kalmar Union)", **other)
+    kept, counts = era.settle_aggregates([member, twin])
+    assert [r.name for r in kept] == ["Kalmar Union", "(Kalmar Union)"] and counts["dropped"] == 0
+
+
+def test_two_aggregates_or_a_relation_row_are_never_matched_with_each_other():
+    twin_a, twin_b = agg_row("(Kalmar Union)"), agg_row("(Kalmar Union II)")
+    assert len(era.settle_aggregates([twin_a, twin_b])[0]) == 2
+    # A RELATION row carries one polity's QID but is not that polity (#108): it stays, and no polity row matches it.
+    relation = agg_row("(Alliance between X and Y)", relation=True)
+    assert era.settle_aggregates([agg_row("X"), relation])[0] == [agg_row("X"), relation]
+
+
+def test_an_aggregate_whose_parts_share_a_border_is_dissolved_without_changing_its_area():
+    parts = (box(0, 0, 1, 1), box(1, 0, 2, 1), box(5, 5, 6, 6))
+    row = agg_row("(Holy Roman Empire)", parts=parts)
+    kept, counts = era.settle_aggregates([row])
+    [out] = kept
+    assert len(out.geometry.geoms) == 2 and out.geometry.area == pytest.approx(3.0, abs=1e-9)
+    assert counts == {"aggregateRows": 1, "dropped": 0, "dissolved": 1, "partsMerged": 1, "published": 1}
+    # The merged part has no inner border: it is one ring.
+    assert sorted(len(p.interiors) for p in out.geometry.geoms) == [0, 0]
+    assert shapely.symmetric_difference(out.geometry, row.geometry).area < 1e-9
+
+
+def test_a_border_that_differs_by_less_than_the_grid_still_dissolves():
+    row = agg_row("(Holy Roman Empire)", parts=(box(0, 0, 1, 1), box(1 + 4e-8, 0, 2, 1)))
+    assert len(era.settle_aggregates([row])[0][0].geometry.geoms) == 1
+
+
+def test_a_non_aggregate_row_and_a_disjoint_aggregate_keep_their_shape_object():
+    plain = agg_row("Kalmar Union", parts=(box(0, 0, 1, 1), box(1, 0, 2, 1)))  # not an aggregate: untouched
+    apart = agg_row("(Apart)", entity="wd:Q2", parts=(box(0, 0, 1, 1), box(3, 3, 4, 4)))
+    kept, counts = era.settle_aggregates([plain, apart])
+    assert kept[0] is plain and kept[1] is apart and counts["dissolved"] == 0
+
+
+def test_settling_is_deterministic_and_keeps_the_order_of_the_rows():
+    rows = [agg_row("Kalmar Union"), agg_row("(Kalmar Union)"),
+            agg_row("(Holy Roman Empire)", entity="wd:Q2", parts=(box(0, 0, 1, 1), box(1, 0, 2, 1))),
+            agg_row("(Apart)", entity="wd:Q3", parts=(box(0, 0, 1, 1), box(3, 3, 4, 4)))]
+    first, again = era.settle_aggregates(rows), era.settle_aggregates(list(rows))
+    assert [shapely.to_wkb(r.geometry) for r in first[0]] == [shapely.to_wkb(r.geometry) for r in again[0]]
+    assert first[1] == again[1] and [r.name for r in first[0]] == ["Kalmar Union", "(Holy Roman Empire)", "(Apart)"]
+
+
+def test_the_fixture_build_drops_the_duplicate_aggregates_and_keeps_the_rest(fixture_report, labels):
+    counts = fixture_report["aggregates"]
+    assert counts == {"aggregateRows": 294, "dropped": 66, "dissolved": 0, "partsMerged": 0, "published": 228}
+    rows = {r.id: r for r in era.read_rows(FIXTURES / CLIOPATRIA_FILE)}
+    published = {f["properties"]["id"] for fs in labels.values() for f in fs}
+    # "(Kalmar Union)" 1459 to 1467 has the shape of "Kalmar Union" in the same years (PR 37 review): only the member stays.
+    kalmar = {r.name for r in rows.values() if r.entity == "wd:Q62623" and r.f == 1459 and r.t == 1468}
+    assert kalmar == {"Kalmar Union", "(Kalmar Union)"}
+    assert {rows[i].name for i in published if rows[i].entity == "wd:Q62623" and rows[i].f <= 1459 < rows[i].t} == {"Kalmar Union"}
+    # Entity records still read every row, so MemberOf and Components names keep resolving.
+    assert fixture_report["rows"] == len(rows)
 
 
 # --- Failure paths ---
@@ -378,11 +486,11 @@ def test_relation_rows_have_no_entity_id_in_the_tiles_and_no_label_point(tile_pr
 def test_polity_rows_keep_their_tile_fields_colour_and_label_point(tile_props, labels):
     """POLITY rows are unchanged by #108, parenthesised aggregates such as "(Holy Roman Empire)" included:
     each copy's tile `e`, `c` and `agg`, and the `n` and `rk` of the label point its `i` names (#107), and its
-    one label point per era are what `read_rows` and `colour.assign` give. Joseon keeps its rows beside the
-    relation rows that carried its QID."""
+    one label point per era are what `read_rows`, `settle_aggregates` (#39) and `colour.assign` give. Joseon
+    keeps its rows beside the relation rows that carried its QID."""
     rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
-    slots = colour.assign(rows).slots
-    polities = {r.id: r for r in rows if not r.relation}
+    slots = colour.assign(rows).slots  # the colouring runs on every row, before duplicate aggregates go (AC-29)
+    polities = {r.id: r for r in era.settle_aggregates(rows)[0] if not r.relation}
     expected = {(r.id, f, t) for r in polities.values() for _, f, t in era.cut(r.f, r.t)}
     tiled, pointed = set(), set()
     for key, props in tile_props.items():
@@ -399,7 +507,7 @@ def test_polity_rows_keep_their_tile_fields_colour_and_label_point(tile_props, l
             pointed.add((p["id"], p["f"], p["t"]))
     assert tiled == expected and pointed == expected
     parenthesised = {i for i, r in polities.items() if r.agg}
-    assert len(parenthesised) == 204 and parenthesised <= {i for i, _, _ in pointed}
+    assert len(parenthesised) == 204 - 66 and parenthesised <= {i for i, _, _ in pointed}
     joseon = {p["n"] for fs in labels.values() for f in fs if (p := f["properties"])["e"] == "wd:Q28179"}
     assert joseon == {"Joseon"}
 

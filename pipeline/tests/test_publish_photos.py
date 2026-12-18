@@ -110,11 +110,17 @@ def test_the_photo_object_carries_what_the_panel_credits():
 # --- the budget --------------------------------------------------------------------------------------
 
 
-def test_the_events_cap_leaves_room_for_the_photos():
+def test_the_photos_take_no_reserve_from_the_events_cap_and_the_total_cap_still_fails_the_build(tmp_path):
     other = 30_000_000
     room = budget.TOTAL_CAP - other - budget.APP_BUILD_RESERVE - budget.PLACES_RESERVE - budget.SEARCH_RESERVE
-    assert budget.events_cap(other) == min(budget.EVENTS_CAP, room - budget.PHOTO_BUDGET)
+    assert budget.events_cap(other) == min(budget.EVENTS_CAP, room)  # lead's ruling on #130
     assert budget.PHOTO_BUDGET == 2_000_000
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "Q1.webp").write_bytes(b"x" * 1_000)
+    assert budget.check(tmp_path, events_cap=10_000, total_cap=1_500)["total"] == 1_000
+    (tmp_path / "x.json").write_bytes(b"y" * 600)
+    with pytest.raises(budget.BudgetError, match="over the 1,500 B cap"):
+        budget.check(tmp_path, events_cap=10_000, total_cap=1_500)
 
 
 def test_the_build_fails_when_media_passes_its_budget(tmp_path):

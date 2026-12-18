@@ -41,7 +41,8 @@ PLACES_RESERVE = 1_600_000
 SEARCH_RESERVE = 9_406_941
 SEARCH_PREFIX = "search/"
 # The photo thumbnails (#130, owner's decision): `media/**` is at most 2.0 MB, about 150 to 200 WebP files of at
-# most 320 px. The events cap is computed with this room taken, so the total cap still holds. `check` fails above it.
+# most 320 px. It has no reserve in the events cap (lead's ruling on #130): the 92 MB total cap holds the files, and
+# `check` fails when `media/**` passes this budget or the total passes the cap.
 PHOTO_BUDGET = 2_000_000
 MEDIA_PREFIX = "media/"
 # The lead's 75 MB ceiling for #150: checked once at merge on data-2026-12-11 (74,438,424 B). Above it the
@@ -63,10 +64,10 @@ class BudgetError(Exception):
 def events_cap(other_bytes: int) -> int:
     """The events cap of a build whose files that are not events take `other_bytes`: what the total cap
     leaves after them and the three reserves, never above `EVENTS_CAP`. Fails when nothing is left."""
-    room = TOTAL_CAP - other_bytes - APP_BUILD_RESERVE - PLACES_RESERVE - SEARCH_RESERVE - PHOTO_BUDGET
+    room = TOTAL_CAP - other_bytes - APP_BUILD_RESERVE - PLACES_RESERVE - SEARCH_RESERVE
     if room <= 0:
         raise BudgetError(f"the files that are not events take {other_bytes:,} B; with the {APP_BUILD_RESERVE:,} B app "
-                          f"build, {PLACES_RESERVE:,} B places, {SEARCH_RESERVE:,} B search and {PHOTO_BUDGET:,} B photo reserves, the "
+                          f"build, {PLACES_RESERVE:,} B places and {SEARCH_RESERVE:,} B search reserves, the "
                           f"{TOTAL_CAP:,} B cap leaves no room for events")
     return min(EVENTS_CAP, room)
 
