@@ -736,7 +736,10 @@ for (const lang of ['en', 'it'] as const) {
 
       // Back to 1500: the political map, no card, and the camera the reader left.
       await type('1500');
-      // The window stays wide, so the button reads "II millennio", not "1500": the date is in the link.
+      // Typing a date moves the needle and keeps the window: the field calls only `setT` (Timeline.tsx, `DateField`
+      // `onDone`), and design 3.1 says the window is changed by the wheel, pinch or +/-, and that its width sets the
+      // resolution label. After 270 Ma the window is wide, so the button reads "II millennio", not "1500"; the date
+      // is in the link. Same rule as the typed-date cases in timeline.spec.ts, which start from a set window.
       await expect.poll(() => page.evaluate(() => /[#&]t=1500(&|$)/.test(window.location.hash))).toBe(true);
       await expect(map).toHaveAttribute('data-renderer', 'political');
       await expect(note).toHaveCount(0);
