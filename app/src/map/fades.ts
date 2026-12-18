@@ -11,6 +11,8 @@
  * renames the field, `quietFades` does nothing (fades stay on) rather than break the map, and the
  * fade test in `app/e2e/map.spec.ts` fails.
  */
+import { prefersReducedMotion } from '../state/motion';
+
 export const REST_MS = 400;
 
 interface Fadeable {
@@ -30,15 +32,19 @@ export function fadeControl(
     set: (fn, ms) => window.setTimeout(fn, ms),
     clear: (id) => window.clearTimeout(id as number),
   },
+  reducedMotion: () => boolean = prefersReducedMotion,
 ): FadeControl {
   const target = map as Fadeable;
-  const normal = target._fadeDuration;
-  const supported = typeof normal === 'number';
+  const original = target._fadeDuration;
+  const supported = typeof original === 'number';
+  // With reduced motion the fade never comes back (#206): the labels appear and disappear at once.
+  const normal = () => (reducedMotion() ? 0 : original);
   let timer: unknown = null;
   const restore = () => {
     timer = null;
-    target._fadeDuration = normal;
+    target._fadeDuration = normal();
   };
+  if (supported) restore();
   return {
     quiet() {
       if (!supported) return;
