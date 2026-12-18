@@ -223,6 +223,8 @@ Rule: before you call a fixture or full-data difference a regression, re-measure
 3. When it moved, subtract the anchor's shift (anchor today minus `anchor.p50`) from the measure you are judging before you compare it with the baseline or a budget. State both numbers in the PR.
 4. When the shift lasts, re-measure the baseline in its own PR, as #191 did, and keep `anchor.p50` in step.
 
+The drift went away again. On 2026-12-18, on the same PC, `9c659de` read 77 to 80 ms on the scrub (three runs of three) against 100 recorded as `anchor.p50` on 2026-12-17 and 80 on 2026-12-10, and main (`d7c826e`) read 79 to 81 on fixtures. Main minus anchor is 1 to 2 ms, so the code share that #191 put at about 9 ms is not there: the `ViewAnnouncer` (#206) adds nothing either (78 to 81 with it unmounted). The earlier readings were the machine, not the code. On the same day the full build (`npm run data`, snapshot `data-2026-12-17`) gave 81 ms on 1400-1600 and 84 ms on 1800-2025 (p50 of three runs of 30), 42 ms across 1500 and 23 ms on the drag, with `desktop-gpu` and the anchor within 5 ms of its first baseline. Rule 2 above therefore picks the raw number for that run. A shift of 20 ms or more can come back; read the anchor again before any reading is trusted.
+
 The 100 ms and 250 ms budgets do not change: they are the product target. A full-data run on a moved environment records the shift next to the result; it does not move the budget. On 2026-12-17 the environment adds about 21 ms to the fixture scrub on this PC.
 
 ### Across 1500 since the baseline (#147)
