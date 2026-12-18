@@ -1,8 +1,13 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import http, { type IncomingHttpHeaders, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import config from '../../vercel.json';
 import inventory from '../../app/src/credits/inventory.json';
-import { compileSource, headersFor, parseRange, shouldGzip } from '../../scripts/serve-static.mjs';
+import { acceptsGzip, compileSource, createStaticServer, headersFor, parseArgs, parseRange, shouldGzip } from '../../scripts/serve-static.mjs';
 
 /** Issue #16: vercel.json is the only place the host's behaviour is configured. */
 
@@ -120,21 +125,110 @@ describe('.vercelignore', () => {
 describe('serve-static gzip (#240)', () => {
   const base = { gzip: true, acceptEncoding: 'gzip, deflate, br', ext: '.geojson', range: undefined };
 
+  it('reads Accept-Encoding with its quality values', () => {
+    expect(acceptsGzip('gzip')).toBe(true);
+    expect(acceptsGzip('br, gzip;q=0.8')).toBe(true);
+    expect(acceptsGzip('GZIP;Q=1')).toBe(true);
+    expect(acceptsGzip('*')).toBe(true);
+    expect(acceptsGzip('*;q=0.5')).toBe(true);
+    expect(acceptsGzip('gzip;q=0')).toBe(false);
+    expect(acceptsGzip('gzip;q=0.000')).toBe(false);
+    expect(acceptsGzip('gzip;q=0, *')).toBe(false); // an explicit gzip beats the wildcard
+    expect(acceptsGzip('*;q=0')).toBe(false);
+    expect(acceptsGzip('gzip;q=abc')).toBe(false);
+    expect(acceptsGzip('identity, br')).toBe(false);
+    expect(acceptsGzip(undefined)).toBe(false);
+    expect(acceptsGzip('')).toBe(false);
+  });
+
   it('compresses text for a client that accepts gzip, as the host does', () => {
     for (const ext of ['.html', '.js', '.mjs', '.css', '.json', '.geojson', '.svg', '.txt', '.JS']) {
       expect(shouldGzip({ ...base, ext }), ext).toBe(true);
     }
   });
 
-  it('leaves binary and already compressed files, ranges, and clients without gzip alone', () => {
+  it('leaves binary and already compressed files, ranges, and clients that refuse gzip alone', () => {
     for (const ext of ['.pmtiles', '.woff2', '.png', '.webp', '.pbf', '']) expect(shouldGzip({ ...base, ext }), ext).toBe(false);
     expect(shouldGzip({ ...base, range: 'bytes=0-15' })).toBe(false);
-    expect(shouldGzip({ ...base, acceptEncoding: 'identity' })).toBe(false);
+    expect(shouldGzip({ ...base, acceptEncoding: 'gzip;q=0' })).toBe(false);
     expect(shouldGzip({ ...base, acceptEncoding: undefined })).toBe(false);
   });
 
   it('is off unless the server was started with --gzip', () => {
     expect(shouldGzip({ ...base, gzip: false })).toBe(false);
+    expect(parseArgs(['--root', 'x', '--port', '1']).gzip).toBe(false);
+    expect(parseArgs(['--root', 'x', '--gzip', '--port', '1'])).toMatchObject({ gzip: true, root: 'x', port: 1 });
+  });
+
+  describe('over HTTP', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'serve-static-'));
+    const body = JSON.stringify({ features: Array.from({ length: 200 }, (_, i) => ({ id: i, name: 'a coastline' })) });
+    let url = '';
+    const servers: Server[] = [];
+    const start = async (gzip: boolean) => {
+      const server = createStaticServer({ root: dir, port: 0, mounts: [], gzip }, rules);
+      servers.push(server);
+      await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve));
+      return `http://localhost:${(server.address() as AddressInfo).port}`;
+    };
+    const get = (path: string, headers: Record<string, string> = {}) =>
+      new Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+        http.get(url + path, { headers }, (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+        }).on('error', reject);
+      });
+
+    beforeAll(async () => {
+      writeFileSync(join(dir, 'land.geojson'), body);
+      writeFileSync(join(dir, 'tiles.pmtiles'), Buffer.alloc(4096, 7));
+      url = await start(true);
+    });
+    afterAll(async () => {
+      for (const s of servers) await new Promise((resolve) => s.close(resolve));
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('sends gzip with Vary to a client that accepts it, and the bytes decompress to the file', async () => {
+      const r = await get('/land.geojson', { 'accept-encoding': 'gzip, br' });
+      expect(r.headers['content-encoding']).toBe('gzip');
+      expect(r.headers.vary).toBe('Accept-Encoding');
+      expect(Number(r.headers['content-length'])).toBe(r.body.length);
+      expect(r.body.length).toBeLessThan(body.length / 4);
+      expect(gunzipSync(r.body).toString()).toBe(body);
+    });
+
+    it('sends the plain file, still with Vary, when gzip is refused or not offered', async () => {
+      for (const headers of [{ 'accept-encoding': 'gzip;q=0' }, { 'accept-encoding': 'identity' }, {}] as Record<string, string>[]) {
+        const r = await get('/land.geojson', headers);
+        expect(r.headers['content-encoding'], JSON.stringify(headers)).toBeUndefined();
+        expect(r.headers.vary).toBe('Accept-Encoding');
+        expect(r.body.toString()).toBe(body);
+      }
+    });
+
+    it('sends a byte range of the file on disk, never gzip', async () => {
+      const r = await get('/land.geojson', { 'accept-encoding': 'gzip', range: 'bytes=0-9' });
+      expect(r.status).toBe(206);
+      expect(r.headers['content-encoding']).toBeUndefined();
+      expect(r.body.toString()).toBe(body.slice(0, 10));
+    });
+
+    it('leaves a binary file alone and does not say Vary for it', async () => {
+      const r = await get('/tiles.pmtiles', { 'accept-encoding': 'gzip' });
+      expect(r.headers['content-encoding']).toBeUndefined();
+      expect(r.headers.vary).toBeUndefined();
+      expect(r.body.length).toBe(4096);
+    });
+
+    it('is the plain server without --gzip', async () => {
+      url = await start(false);
+      const r = await get('/land.geojson', { 'accept-encoding': 'gzip' });
+      expect(r.headers['content-encoding']).toBeUndefined();
+      expect(r.headers.vary).toBeUndefined();
+      expect(r.body.toString()).toBe(body);
+    });
   });
 });
 

@@ -4,8 +4,11 @@ import { defineConfig, devices } from '@playwright/test';
 const PORT = Number(process.env.PW_PORT ?? 4173);
 /** Port of the static server that applies the vercel.json headers to the same build (issue #16). */
 const STATIC_PORT = PORT + 10;
-/** The same build through the same static server with gzip, like the host: the first-map budget runs on it (issue #240). */
-const GZIP_PORT = PORT + 20;
+/**
+ * The same build through the same static server with gzip, like the host: the first-map budget runs on it (issue #240).
+ * Worktrees set PW_PORT 10 apart (the static server is PORT + 10), so this one sits 500 above: no two collide.
+ */
+const GZIP_PORT = PORT + 500;
 /**
  * Offline (design 3.5): every host name except localhost fails to resolve, in every project, so a test
  * can never pass by reaching the network. `app/e2e/offline.spec.ts` proves it.
