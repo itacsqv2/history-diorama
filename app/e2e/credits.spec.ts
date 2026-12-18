@@ -14,6 +14,8 @@ const SOURCES_URL = '**/data/sources.json';
 const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9';
 /** In `sources.json` order, by source ID. */
 const DATASETS = ['Cliopatria, Seshat Global History Databank',
+  'GPlates plate model of Merdith et al. (2021), global coastlines and rotations',
+  'GPlates plate model of Müller et al. (2019), global coastlines and rotations',
   'Hubble Ultra Deep Field 2004 (heic0406a)',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
   'NCEI/WDS Global Significant Earthquake Database',

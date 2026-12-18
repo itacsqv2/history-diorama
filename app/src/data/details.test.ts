@@ -135,6 +135,12 @@ describe('the detail loader', () => {
     expect(checkShard(shard([detail, person]), 'd6')).toHaveLength(2);
   });
 
+  it('loads a person shard whose dates carry a calendarNote', () => {
+    const record = { id: 'wd:Q762', names: { en: 'Leonardo da Vinci' }, birth: { value: 1452.3114754098, precisionYears: 0.0027379, calendarNote: 'julian' } };
+    const person = { id: 'wd:Q762', kind: 'person', record, relationships: [], relatedEvents: [] };
+    expect(checkShard(shard([person]), 'd6')).toHaveLength(1);
+  });
+
   it("reads an entity's optional spatialEvents, and fails a shard whose entries the panel cannot read (#125)", () => {
     const milan = {
       id: 'wd:Q153529', kind: 'entity', record: { id: 'wd:Q153529', names: { en: 'Duchy of Milan' } }, relationships: [], relatedEvents: [],

@@ -8,12 +8,13 @@ import pytest
 
 from pipeline.fetch import noaa
 from pipeline.fetch.sources import (
-    LOCK, NOAA_ID, SOURCES, LockError, noaa_citation, read_lock, snapshot_names, source_record, write_json,
+    LOCK, NOAA_ID, PALEO_IDS, SOURCES, LockError, noaa_citation, read_lock, snapshot_names, source_record, write_json,
 )
 from pipeline.schema import validate_document
 
 LICENCES = {"src:cliopatria": "CC-BY-4.0", "src:naturalearth": "LicenseRef-PublicDomain", "src:wikidata": "CC0-1.0",
-            NOAA_ID: "LicenseRef-PublicDomain"}
+            NOAA_ID: "LicenseRef-PublicDomain", "src:gplates-muller2019": "CC-BY-4.0",
+            "src:gplates-merdith2021": "CC-BY-4.0"}
 
 
 @pytest.fixture
@@ -30,8 +31,9 @@ def test_the_snapshot_fields_name_a_release_asset_of_this_repository(lock):
     assert [f["path"] for f in snap["files"]] == ["LICENSES/ATTRIBUTION.md"]
 
 
-def test_only_the_four_licensed_sources_are_locked(lock):
-    # Issues #4 and #52: Cliopatria, Natural Earth, Wikidata and NOAA NCEI; nothing from Aligned Cliopatria or GVP.
+def test_only_the_six_licensed_sources_are_locked(lock):
+    # Issues #4, #52 and #200: Cliopatria, Natural Earth, Wikidata, NOAA NCEI and the two plate models; nothing from
+    # Aligned Cliopatria or GVP.
     assert {e["id"]: e["license"] for e in lock["sources"]} == LICENCES
     text = json.dumps(lock).lower()
     assert "aligned" not in text and "volcano.si.edu" not in text
@@ -42,8 +44,9 @@ def test_every_entry_is_a_valid_source_record(lock):
     assert validate_document({"schemaVersion": 1, "kind": "Source", "records": records}) == []
     date = lock["snapshot"]["id"].removeprefix("diorama-raw-")
     for e in lock["sources"]:
-        # Issue #52, decision 6: entries carried from an earlier snapshot keep their own retrieval date.
-        assert e["retrieved"] == date if e["id"] == NOAA_ID else e["retrieved"] <= date
+        # Issue #52, decision 6: entries carried from an earlier snapshot keep their own retrieval date. The plate
+        # models (#200) are fetched for the snapshot that first holds them.
+        assert e["retrieved"] == date if e["id"] in PALEO_IDS else e["retrieved"] <= date
         assert e["attribution"] == SOURCES[e["id"]]["attribution"]
 
 
@@ -135,7 +138,7 @@ def test_the_notice_lists_every_source_with_licence_and_retrieval_date(lock):
     for line in ("Licence: CC BY 4.0 (CC-BY-4.0)", "Licence: Public domain (LicenseRef-PublicDomain)",
                  "Licence: CC0 1.0 (CC0-1.0)", f"sha256: {lock['snapshot']['sha256']}"):
         assert line in notes
-    assert notes.count("Retrieved: ") == 4
+    assert notes.count("Retrieved: ") == 6
 
 
 CITATION = "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9"
@@ -146,10 +149,12 @@ def test_the_release_notes_for_the_current_lock_cite_cliopatria(lock):
     from pipeline.fetch.refresh import release_notes
     assert SOURCES["src:cliopatria"]["citation"] == CITATION
     noaa_entry = next(e for e in lock["sources"] if e["id"] == NOAA_ID)
-    assert [e.get("citation") for e in lock["sources"]] == [CITATION, None, None, noaa_citation(noaa_entry["retrieved"])]
+    assert [e.get("citation") for e in lock["sources"]] == [
+        CITATION, None, None, noaa_citation(noaa_entry["retrieved"]),
+        SOURCES["src:gplates-muller2019"]["citation"], SOURCES["src:gplates-merdith2021"]["citation"]]
     notes = release_notes(lock["sources"], lock["snapshot"])
-    assert notes.count("- Citation: ") == 2
-    assert f"- Files: cliopatria/cliopatria.geojson.zip\n- Citation: {CITATION}\n\n## Natural Earth" in notes
+    assert notes.count("- Citation: ") == 4
+    assert f"- Files: cliopatria/cliopatria.geojson.zip\n- Citation: {CITATION}\n\n## GPlates plate model of Merdith" in notes
 
 
 def test_a_new_snapshot_notice_carries_the_citation(lock):
@@ -161,4 +166,4 @@ def test_a_new_snapshot_notice_carries_the_citation(lock):
     assert entry["citation"] == CITATION
     assert source_record(entry)["citation"] == CITATION  # issue #29: the Source record carries it
     assert f"- Citation: {CITATION}" in notice_text(entries, "Sources")
-    assert release_notes(entries, lock["snapshot"]).count("- Citation: ") == 1
+    assert release_notes(entries, lock["snapshot"]).count("- Citation: ") == 3  # Cliopatria and the two plate models

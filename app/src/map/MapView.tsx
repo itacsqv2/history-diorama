@@ -80,6 +80,11 @@ export default function MapView({ t, span, lang, title, projection, onProjection
     <>
       <div ref={container} className="map-canvas" data-testid="map-canvas" data-renderer={renderer} />
       <MapControls projection={projection} onProjection={onProjection} />
+      {renderer === 'prehistory' && (
+        <div className="data-notice era-note" role="status" data-testid="era-note">
+          <p>{tr('map.prehistory.note')}</p>
+        </div>
+      )}
       <Notice
         text={notice?.text ?? null}
         hatchLabel={notice?.hatched ? tr('map.partial.hatch') : undefined}

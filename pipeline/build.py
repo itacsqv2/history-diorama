@@ -16,7 +16,8 @@ output: it holds the Italian-title share per region and century of the shipped e
 redirect map `redirects.json` comes from the snapshot's stored redirect replies (#69), kept only for targets
 that are records of this build (`redirect_targets`), and from the NOAA rows merged into staged events (#118). The macro-region grid
 `regions.json` (#148, `pipeline.publish.regions`) comes from the same admin-0 countries as the event regions.
-The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
+The paleogeography slices `paleo/` (#200, `pipeline.paleo`) are reconstructed with pyGPlates from the two plate
+models in the snapshot, before the events cap is computed. The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
 from the published details. The cosmology table (#196, `pipeline.cosmos`) writes `cosmos/epochs.json` and its images from the committed
 snapshot `data/cosmos/`. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
 snapshot and `fixtures/review/reviewed.json` for any other folder (`--review` for another), goes into the
@@ -45,7 +46,7 @@ import sys
 import time
 from pathlib import Path
 
-from pipeline import atomic, canonical, cosmos, glyphs, offline, publish, review
+from pipeline import atomic, canonical, cosmos, glyphs, offline, paleo, publish, review
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -108,7 +109,8 @@ def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str,
     record gains `noaa_events.CHANGES`, the title re-casing every NOAA-only event goes through (#117). The
     fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`. `extra` holds
     finished `Source` records of the cosmology snapshot (#196), which has its own lock."""
-    added = {era.SOURCE_ID: list(polity_changes), noaa_events.NOAA_ID: list(noaa_events.CHANGES)}
+    added = {era.SOURCE_ID: list(polity_changes), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
+             **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE}}
     records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
     doc = {"schemaVersion": 1, "kind": "Source", "records": sorted([*records, *extra], key=lambda r: r["id"])}
     errors = validate_document(doc)
@@ -205,6 +207,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir),
                                             publish.read_records(stage_dir / "events.json"))
         grid_counts = region_grid.publish(raw, tmp)  # before the events cap, so it counts as not events
+        paleo_report = paleo.publish(raw, tmp)  # same: the slices count as not events (#200)
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
         # After the selection, so the cap input is unchanged: it drops the pairs whose target the cap did not publish (#190).
@@ -221,6 +224,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         print("\n".join(publish.report.summary_lines(publish_report)))
         print(redirects.report_line(redirect_counts))
         print(region_grid.report_line(grid_counts))
+        print(paleo.report_line(paleo_report))
         print(search.report_line(search_counts))
         print(cosmos.report_line(cosmos_counts))
         print(size_line(tmp, redirect_counts["redirects"]))

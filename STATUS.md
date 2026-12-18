@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `65e65e3`
+**Aggiornato:** 2026-12-17 sera · **main:** `93e013e`
 
 ## Chi fa cosa
 
@@ -19,8 +19,8 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
-| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). In corso: #199 (barra della scala), #204 (preistoria), piani di #200 e #196. |
-| M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214). Parte dopo M5, tranne #206, #207 e #208 che sono indipendenti. |
+| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiusa #204 (preistoria, #224). In corso: #199 (barra della scala) (preistoria), piani di #200 e #196. |
+| M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219) e #206 (annunci e movimento ridotto, #227). In corso #207 (verify offline). Il resto parte dopo M5. |
 
 ## Chiusura di M3: cosa è stato provato
 
@@ -53,21 +53,21 @@ Verifica completa su fixture e sui dati veri (snapshot `data-2026-12-11`).
 
 ## Corsie di lavoro in parallelo (dal 2026-12-17 sera)
 
-L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani girano in parallelo. I job pesanti (Playwright, build completa, pytest intero, misure GPU) passano uno alla volta da un lock condiviso, perché la macchina non ne regge di più. Le regole comuni sono in `DIORAMA-PARALLEL-BRIEF.md`, nella cartella dei progetti, fuori dal repository.
+L'owner ha chiesto il massimo parallelismo. Il codice, i test leggeri e i piani girano in parallelo. I job pesanti (Playwright, build completa, pytest intero, misure GPU) passano uno alla volta da un lock condiviso, perché la macchina non ne regge di più. Le regole comuni sono in `DIORAMA-PARALLEL-BRIEF.md`, nella cartella dei progetti, fuori dal repository. Dalle 22:20 il lock è una coda in ordine di arrivo (`diorama-lock.sh`), perché con il vecchio sistema #167 ha aspettato 80 minuti. Il collo di bottiglia ora è la coda: un solo job pesante alla volta.
 
 | Corsia | Chi | Lavoro |
 |---|---|---|
-| 1 | Sonnet (sessione) | #181 chiusa (#215), #128 chiusa (nessun flake da #165) #161 chiusa (#217) → #130 misura della copertura delle foto → #206 |
+| 1 | Sonnet (sessione) | #181 chiusa (#215), #128 chiusa (nessun flake da #165) #161 chiusa (#217) → #130 misura fatta → #206 accessibilità (#227, chiusa) → ora #130 implementazione delle foto |
 | 2 | Agente Sonnet | Fatto: piani di #164, #119, #23, #130 pubblicati e decisi |
-| 8 | Agente Sonnet | #164 Nota del calendario giuliano per le date delle persone (approvata) |
+| 8 | Agente Sonnet | Fatto: #164 nota del calendario giuliano (#225) |
 | 9 | Agente Sonnet | Fatto: #23 chiavi stabili per le righe senza anno di fine (#216) |
 | 10 | Agente Sonnet | Piani di #200 e #196 approvati → ora implementa **#200** paleogeografia (percorso critico di M5) |
-| 12 | Agente Sonnet | #196 Tabella delle epoche cosmologiche (approvata) |
+| 12 | Agente Sonnet | #196 Cosmologia: PR #226 approvata, verify completo dopo il merge di #222 (toccano entrambe lo schema) |
 | 11 | Agente Sonnet | Fatto: #208 SEO e riga "nessun tracciamento" (#219) → ora #207 verify offline |
-| 3 | Agente Sonnet | #167 Fonti visibili senza scorrere su telefono |
+| 3 | Agente Sonnet | Fatto: #167 fonti visibili senza scorrere su telefono (#223) |
 | 4 | Agente Sonnet | #39 Contorni degli aggregati: PR #222 approvata, verify completo in corso (tocca lo schema). #40 rinviata a M6 |
 | 5 | Agente Sonnet | Fatto: 20 issue create per M5 e M6 |
-| 6 | Agente Sonnet | Fatto: #195 registro delle ere (#218) → ora #204 vista della preistoria |
+| 6 | Agente Sonnet | Fatto: #195 (#218) e #204 vista della preistoria (#224) → piani di #201 e #202 approvati; implementazione dopo il merge di #200 |
 | 7 | Agente Sonnet | Fatto: #197 scala geologica (#220) → ora #199 barra della scala e bande delle ere |
 | — | Coordinatore (Opus) | Review, merge, approvazioni, decisioni da owner, questa pagina |
 
@@ -107,11 +107,15 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | #164 Nota giuliana | Solo per le date al giorno che sono state convertite | 2026-12-17 |
 | #23 Chiavi aperte | `dataset|Name|FromYear|open`; quando la riga ottiene un anno di fine, nuova chiave con redirect | 2026-12-17 |
 | #119 Anno 0 NOAA | Le 49 righe restano escluse: nessuna fonte autorevole lo definisce. Bloccata finché non c'è una citazione | 2026-12-17 |
-| #130 Foto | Nessun hotlinking: privacy e self-hosting restano come nel design. Prima si misura la copertura, poi un piccolo set ospitato da noi | 2026-12-17 |
+| #130 Foto | Nessun hotlinking. Misura fatta: l'80% degli eventi e il 99% dei luoghi hanno una foto, ma 7.698 "eventi" sono fondazioni con la foto dell'entità, quindi esclusi. Ammesse CC0, PD, CC BY/BY-SA (tutte le versioni) con autore. Budget fisso di 2 MB, ~150–200 miniature scelte per importanza, ospitate da noi | 2026-12-17 |
 | #200 Paleogeografia | Tetto dati 92 MB (dati + app ≤ 95 MB). pyGPlates nella build (strumento GPL, non distribuito). 126 slice, semplificazione 0,35° (8,85 MB misurati). A schermo va detto che sono coste attuali spostate dal modello delle placche, non coste antiche | 2026-12-17 |
 | #196 Cosmologia | Planck 2018. Tempi derivati ammessi solo se marcati come tali, con formula e fonti. Immagini solo pubblico dominio, CC0 o CC BY 4.0. Niente immagine Planck CMB (licenza ambigua) | 2026-12-17 |
 | Colori della scala geologica | Quelli di Macrostrat, fonte con licenza CC BY. Il colore ICS solo per l'Adeano, che Macrostrat non ha | 2026-12-17 |
 | #40 Nomi italiani delle polity | Rinviata a M6, con la prossima release dei dati. La snapshot attuale non ha i collegamenti Wikidata delle polity, quindi non c'è niente da seguire | 2026-12-17 |
+| #196 Fonti della cosmologia | Valori Planck 2018 letti dalla copia arXiv dello stesso articolo (A&A blocca gli accessi automatici), citazione col DOI di A&A. Immagine WMAP esclusa: la pagina NASA non dichiara una licenza chiara. Spedita solo l'immagine Hubble Ultra Deep Field (CC BY 4.0, 83 KB) | 2026-12-17 |
+| Verify completo per le PR sullo schema | #222, #225 e #226 toccano tutte `packages/schema`. Invece di tre verify completi (ore di coda), ognuna entra con Vitest completo, e2e mirati e pytest dei file toccati. Gira il verify già in coda di #222, poi uno solo su main dopo #222 e #226 | 2026-12-17 |
+| #201 Renderer della paleogeografia | Slice più vicina alla data. Oltre 1 miliardo di anni una sfera con età e incertezza, **senza nomi dei cratoni**: non esiste una fonte con licenza (D2 corretta). Due PR. Nuovo budget GPU: p50 100 ms, p95 250 ms | 2026-12-18 |
+| #202 Fossili PBDB | Paleocoordinate ricalcolate con lo stesso modello delle coste (pyGPlates), così i fossili stanno sulle coste disegnate. Ogni collezione va allo stadio che copre la maggior parte della sua età. Esagoni di 3°, tetto di 1,5 MB, solo dati | 2026-12-18 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
 
 ## Cosa resta all'owner
@@ -120,6 +124,8 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 - Facoltativo: correggere su Wikidata la descrizione inglese di wd:Q4549898 (oggi "event near America" per un terremoto in Giappone).
 
 ## Debiti noti
+
+- 2026-12-17 sera: i worktree collegavano l'intera `node_modules` a quella di main, quindi `@diorama/schema`, `engine`, `time` e `app` puntavano al codice di main. Una PR che cambiava `packages/` veniva testata in parte contro il codice vecchio. Lo ha scoperto #164. Anche la cache di Vitest (`node_modules/.vitest-cache`) era condivisa: un test identico riusava la trasformazione fatta su main. Da ora ogni worktree usa `diorama-worktree-modules.py` (cartella dei progetti), che punta `@diorama/*` al worktree stesso e dà a ogni worktree cache proprie. Le PR già mergiate con modifiche in `packages/` sono coperte dai verify fatti sul checkout di main (chiusura M3); la prossima chiusura di milestone rifà il verify completo su main.
 
 - 2026-12-17: #193 aveva lasciato 3 test pytest rossi su main (`test_publish_places.py`), perché la sua prova non faceva girare quel file. Li ha trovati l'agente di #197 nel pytest completo; il coordinatore li ha corretti in #221. Lezione: una PR che cambia un conteggio del report fa girare tutti i test che lo leggono.
 

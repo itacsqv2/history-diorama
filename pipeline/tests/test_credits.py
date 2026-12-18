@@ -564,6 +564,42 @@ def test_noaa_is_credited_with_its_licence_citation_and_own_terms(fixture_build)
     assert "licenseUrl" not in next(d for d in load_inventory()["datasets"] if d["id"] == "src:naturalearth")
 
 
+# --- The plate models (issue #200) ---------------------------------------------------------------------------
+
+
+def test_the_two_plate_models_are_credited_for_the_slices_with_cc_by_4_0(fixture_build):
+    """Done when: the credits list Müller 2019 and Merdith 2021 (CC BY 4.0). Every slice and the index cite the model
+    they come from, and the inventory credits that model for the `paleogeography` artifact."""
+    out, written = fixture_build
+    inventory = load_inventory()
+    datasets = {d["id"]: d for d in inventory["datasets"]}
+    for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
+        assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["paleogeography"]
+        assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
+    sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
+        assert sources[source_id]["license"] == "CC-BY-4.0" and sources[source_id]["citation"]
+        assert sources[source_id]["changes"] == ["fixture_cut", "plate_reconstructed", "paleo_simplified"]
+    paleo_files = [f for f in written if f.startswith("paleo/")]
+    assert len(paleo_files) == 6
+    cited = cited_sources(out, paleo_files)
+    assert cited["paleo/muller2019/0.json"] == {"src:gplates-muller2019"}
+    assert cited["paleo/merdith2021/260.json"] == {"src:gplates-merdith2021"}
+    assert cited["paleo/index.json"] == {"src:gplates-muller2019", "src:gplates-merdith2021"}
+    assert uncredited(cited, inventory) == []
+
+
+def test_pygplates_is_a_pinned_build_only_tool_the_notices_do_not_ship():
+    """The owner's ruling on #200: GPL-2.0 is fine for a build tool that does not ship, recorded as build-only."""
+    tools = {t["name"]: t for t in load_inventory()["software"]["buildTools"]}
+    pin = next(line for line in (ROOT / "pipeline" / "requirements.txt").read_text(encoding="utf-8").splitlines()
+               if line.startswith("pygplates=="))
+    # The pin carries an environment marker (Windows and Python 3.14 only, the only wheel of 1.1.0).
+    assert tools["pygplates"]["version"] == pin.split(";")[0].strip().removeprefix("pygplates==")
+    assert 'sys_platform == "win32"' in pin
+    assert tools["pygplates"]["license"] == "GPL-2.0-only" and "never shipped" in tools["pygplates"]["fact"]
+    assert "GPL-2.0-only" not in load_inventory()["software"]["allowed"]
+
 # --- Geologic time scale (issue #197) ----------------------------------------------------------------
 
 

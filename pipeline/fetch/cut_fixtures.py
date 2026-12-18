@@ -48,14 +48,15 @@ import shapely
 from shapely.geometry import mapping, shape
 
 from pipeline import atomic, canonical
+from pipeline import paleo as slices
 
-from . import event_sample, noaa, snapshot, wikidata
+from . import event_sample, noaa, paleo, snapshot, wikidata
 from .archive import ArchiveError
 from .http import FetchError, sha256_file
 from .refresh import cliopatria_qids
 from .sources import (
-    CLIOPATRIA_FILE, FIXTURES, LOCK, LOCK_VERSION, NATURAL_EARTH_LAYERS, NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE,
-    LockError, check_sources,
+    CLIOPATRIA_FILE, FIXTURES, FIXTURES_LOCK, LOCK, LOCK_VERSION, MERDITH_ID, MULLER_ID, NATURAL_EARTH_LAYERS,
+    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, PALEO_IDS, LockError, check_sources,
     natural_earth_file, notice_text, read_geojson, read_lock, write_json,
 )
 
@@ -91,6 +92,10 @@ MODIFIED = {
                      f"A sample of events dated {event_sample.FROM_YEAR} to {event_sample.TO_YEAR} across the ten regions with "
                      "their links, people, classes and entities; query rows grouped per item; zipped, one item per line. "
                      "One recorded props=info reply for two merged QIDs, unchanged."),
+    MULLER_ID: ("Test fixture: the coastline features of plates 101 and 701 only, and the rotation lines of those plates "
+                "and the plates they are fixed to; a three-slice schedule (0, 5 and 10 Ma) beside them."),
+    MERDITH_ID: ("Test fixture: the coastline features of plates 101 and 701 only, and the rotation lines of those plates "
+                 "and the plates they are fixed to; a two-slice schedule (260 and 270 Ma) beside them."),
     NOAA_ID: (f"Test fixture: the rows of every page with a year from {NOAA_YEARS[0]} to {NOAA_YEARS[1]}, all fields; "
               "one row per line in id order; zipped."),
 }
@@ -129,6 +134,55 @@ def cut_entity(entity: dict) -> dict:
     return {**entity, "labels": labels}
 
 
+# The plates of the paleogeography fixtures (#200): North America and Africa, in both models' hierarchies.
+PALEO_PLATES = (101, 701)
+PALEO_SCHEDULES = {MULLER_ID: [0, 5, 10], MERDITH_ID: [260, 270]}
+
+
+def rotation_lines(text: bytes, plates: tuple[int, ...]) -> bytes:
+    """The data lines of a GPlates `.rot` file for `plates` and every plate they are fixed to, in file order.
+    Read and written as Latin-1 so the comment bytes survive unchanged."""
+    rows = []
+    for raw in text.decode("latin-1").splitlines():
+        parts = raw.split()
+        if len(parts) >= 6 and parts[0].lstrip("-").isdigit():
+            rows.append((int(parts[0]), int(parts[5]), raw))
+    keep = set(plates)
+    while True:
+        more = {fixed for moving, fixed, _ in rows if moving in keep} - keep - {0}
+        if not more:
+            break
+        keep |= more
+    return ("\n".join(raw for moving, _, raw in rows if moving in keep) + "\n").encode("latin-1")
+
+
+def cut_paleo(raw: Path, tmp: Path, record) -> None:
+    """The plate-model fixtures (#200): a real subset of each model's coastlines and rotations, a short schedule and,
+    for Müller, the licence text (a build never reads it, the lock does)."""
+    gp = slices.pygplates()
+    for source_id in PALEO_IDS:
+        folder = tmp / paleo_folder(source_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        coast, rot = (raw / paleo.raw_path(source_id, k) for k in ("coastlines", "rotations"))
+        kept = [f for f in gp.FeatureCollection(str(coast)) if f.get_reconstruction_plate_id() in PALEO_PLATES]
+        if not kept:
+            raise FetchError(f"{coast} holds no coastline of plates {PALEO_PLATES}")
+        gp.FeatureCollection(kept).write(str(folder / "coastlines.gpmlz"))
+        (folder / "rotations.rot").write_bytes(rotation_lines(rot.read_bytes(), PALEO_PLATES))
+        canonical.write(folder / "schedule.json", {"ages": PALEO_SCHEDULES[source_id]})
+        names = ["coastlines.gpmlz", "rotations.rot", "schedule.json"]
+        licence = raw / paleo.raw_path(source_id, "licence") if "licence" in paleo.MODELS[source_id] else None
+        if licence is not None:
+            shutil.copyfile(licence, folder / "LICENSE.txt")
+            names.append("LICENSE.txt")
+        for name in names:
+            record(source_id, f"{paleo_folder(source_id)}/{name}")
+
+
+def paleo_folder(source_id: str) -> str:
+    return paleo.MODELS[source_id]["folder"]
+
+
 def keep_calendar(out: Path, tmp: Path) -> None:
     """Copies `out/calendar/`, `out/geologic/` and `out/osm/` into the new cut unchanged, so a re-cut never drops
     the calendar evidence, the geologic time scale inputs or the synthetic reference archive."""
@@ -153,7 +207,8 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     """Writes the fixtures into a fresh `out` and returns the fixtures lock."""
     tmp = out.with_name(out.name + ".part")
     shutil.rmtree(tmp, ignore_errors=True)
-    files: dict[str, list[dict]] = {"src:cliopatria": [], "src:naturalearth": [], "src:wikidata": [], NOAA_ID: []}
+    files: dict[str, list[dict]] = {"src:cliopatria": [], "src:naturalearth": [], "src:wikidata": [], NOAA_ID: [],
+                                    MULLER_ID: [], MERDITH_ID: []}
 
     def record(source_id: str, rel: str) -> None:
         p = tmp / rel
@@ -192,6 +247,7 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     noaa_data = noaa_lines(noaa.rows(raw, noaa_entry["files"]))
     canonical.write_zip(tmp / NOAA_FILE, "earthquakes.jsonl", noaa_data)
     record(NOAA_ID, NOAA_FILE)
+    cut_paleo(raw, tmp, record)
 
     entries = []
     for e in lock["sources"]:
@@ -220,6 +276,40 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     return fixtures_lock
 
 
+def add_paleo(lock: dict, raw: Path, out: Path) -> dict:
+    """Adds the plate-model fixtures to the fixtures in `out` and rewrites their lock and notice, leaving every other
+    fixture file byte for byte as it is (issue #200: a re-cut of the whole set would risk moving unrelated bytes)."""
+    old = json.loads((out / "fixtures.lock.json").read_text(encoding="utf-8"))
+    tmp = out.with_name(out.name + ".paleo")
+    shutil.rmtree(tmp, ignore_errors=True)
+    files: dict[str, list[dict]] = {MULLER_ID: [], MERDITH_ID: []}
+
+    def record(source_id: str, rel: str) -> None:
+        files[source_id].append({"path": rel, "sha256": sha256_file(tmp / rel), "bytes": (tmp / rel).stat().st_size})
+
+    cut_paleo(raw, tmp, record)
+    for source_id in PALEO_IDS:
+        shutil.rmtree(out / paleo_folder(source_id), ignore_errors=True)
+        shutil.copytree(tmp / paleo_folder(source_id), out / paleo_folder(source_id))
+    shutil.rmtree(tmp, ignore_errors=True)
+    by_id = {e["id"]: e for e in lock["sources"]}
+    entries = [e for e in old["sources"] if e["id"] not in PALEO_IDS]
+    entries += [{**{k: v for k, v in by_id[i].items() if k != "files"}, "changes": FIXTURE_CHANGES, "files": files[i]}
+                for i in PALEO_IDS]
+    entries.sort(key=lambda e: e["id"])
+    check_sources(entries, "fixtures")
+    (out / NOTICE_FILE).write_bytes(notice_text(
+        [{**e, "modified": MODIFIED[e["id"]]} for e in entries], f"Test fixtures cut from {lock['snapshot']['id']}",
+        "These test fixtures are subsets of the snapshot's files, changed as each Modified line says. "
+        "Each keeps its source's licence.").encode("utf-8"))
+    new = {**old, "sources": entries,
+           "snapshot": {"id": lock["snapshot"]["id"], "sha256": lock["snapshot"]["sha256"],
+                        "files": [{"path": NOTICE_FILE, "sha256": sha256_file(out / NOTICE_FILE),
+                                   "bytes": (out / NOTICE_FILE).stat().st_size}]}}
+    write_json(out / "fixtures.lock.json", new)
+    return new
+
+
 def swap_in(tmp: Path, out: Path) -> None:
     """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/` and `out/osm/`, under the 8.5 MB cap (decision B2)."""
     keep_calendar(out, tmp)
@@ -239,6 +329,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--archive", type=Path, help="a local copy of the locked archive (checked against the lock)")
     parser.add_argument("--lock", type=Path, default=LOCK)
     parser.add_argument("--out", type=Path, default=FIXTURES)
+    parser.add_argument("--paleo-only", action="store_true",
+                        help="add only the plate-model fixtures (#200) to the existing fixtures; the rest stays as it is")
     parser.add_argument("--events", type=int, default=event_sample.DEFAULT_EVENTS,
                         help="events in the sample, acceptance-criteria items included (lower it when over the cap)")
     args = parser.parse_args(argv)
@@ -251,6 +343,10 @@ def main(argv: list[str] | None = None) -> int:
         else:
             archive_path = snapshot.fetch(lock)
         raw = snapshot.extract(lock, archive_path)
+        if args.paleo_only:
+            add_paleo(lock, raw, args.out)
+            print(f"fixtures: plate models added to {args.out}")
+            return 0
         fixtures_lock = cut(lock, raw, args.out, args.events)
     except (ArchiveError, FetchError, LockError, OSError) as e:
         print(f"cut_fixtures FAILED: {e}", file=sys.stderr)
