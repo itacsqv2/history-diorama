@@ -273,7 +273,7 @@ def validate_file(name: str, doc) -> list[dict]:
 def check_file(name: str, doc) -> list[dict]:
     """The code checks of a deep-time file, as `checkFile` in TypeScript: the walk of `check_records` (with the
     links of `FILE_URL_KEYS`), then the rules of each file. Paths start at the document, for example `/slices/3`.
-    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`."""
+    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`."""
     errors: list[dict] = []
     _walk_value(doc, "", errors, URL_KEYS | FILE_URL_KEYS)
     if not isinstance(doc, Mapping):
@@ -284,6 +284,8 @@ def check_file(name: str, doc) -> list[dict]:
         _check_paleo_slice(doc, errors)
     if name == "CosmosEpochs":
         _check_cosmos_epochs(doc, errors)
+    if name == "FossilOccurrences":
+        _check_fossils(doc, errors)
     return errors
 
 
@@ -370,3 +372,45 @@ def _check_cosmos_epochs(doc: Mapping, errors: list[dict]) -> None:
             images.add(im["id"])
         if isinstance(im.get("rowId"), str) and im["rowId"] not in rows:
             errors.append(_error("file-reference", f"/images/{i}/rowId", f"{im['rowId']} is not a row"))
+
+
+def _is_int(v) -> bool:
+    return _finite(v) and float(v).is_integer()
+
+
+def _check_fossils(doc: Mapping, errors: list[dict]) -> None:
+    """The fossil file's rules (#252), as `checkFossils` in TypeScript."""
+    grid = doc.get("grid") if isinstance(doc.get("grid"), Mapping) else {}
+    degrees, size = grid.get("widthDegreesAtEquator"), grid.get("cellSize")
+    width = round(360 / degrees) if _finite(degrees) and degrees > 0 else None
+    max_row = math.ceil(1 / (1.5 * size)) + 1 if _finite(size) and size > 0 else None
+    models = doc.get("models") if isinstance(doc.get("models"), Mapping) else {}
+    previous = None
+    for i, s in _objects(doc.get("stages")):
+        if _finite(s.get("bAge")) and _finite(s.get("tAge")) and not s["bAge"] > s["tAge"]:
+            errors.append(_error("interval-order", f"/stages/{i}", f"bAge {s['bAge']} is not above tAge {s['tAge']}"))
+        if previous is not None and _finite(previous.get("tAge")) and _finite(s.get("bAge")) and not previous["tAge"] >= s["bAge"]:
+            errors.append(_error("file-order", f"/stages/{i}", "stages are not oldest first, or they overlap"))
+        previous = s
+        last_age = float("-inf")
+        for j, w in _objects(s.get("slices")):
+            path = f"/stages/{i}/slices/{j}"
+            if _finite(w.get("ageMa")):
+                if not w["ageMa"] > last_age:
+                    errors.append(_error("file-order", path, "slices are not youngest first, or one age repeats"))
+                last_age = w["ageMa"]
+            if isinstance(w.get("model"), str) and w["model"] not in models:
+                errors.append(_error("file-reference", f"{path}/model", f"{w['model']} is not in models"))
+            total, last = 0, None
+            for k, c in enumerate(w.get("cells") if isinstance(w.get("cells"), list) else []):
+                if not isinstance(c, list) or len(c) < 3 or not all(_is_int(v) for v in c[:3]):
+                    continue
+                q, r, n = (int(v) for v in c[:3])
+                total += n
+                if width and width > 0 and ((2 * q + r + width) // (2 * width) != 0 or (max_row is not None and abs(r) > max_row)):
+                    errors.append(_error("cell-id", f"{path}/cells/{k}", f"[{q}, {r}] is not the canonical id of a cell"))
+                if last is not None and not (last[0] < q or (last[0] == q and last[1] < r)):
+                    errors.append(_error("file-order", f"{path}/cells/{k}", "cells are not sorted by q, then r, or one repeats"))
+                last = (q, r)
+            if _finite(w.get("occurrences")) and isinstance(w.get("cells"), list) and w["occurrences"] != total:
+                errors.append(_error("count-sum", f"{path}/occurrences", f"{_plain(w['occurrences'])} is not the sum of the cells, {total}"))
