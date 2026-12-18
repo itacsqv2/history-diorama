@@ -43,6 +43,12 @@
           "sha256": "54a30ec512c2eaaf1aae8c59795b0de515bb18c29d748c2aa621e40db5d5c1c7"
         },
         {
+          "about": "The header row and the five rows of Table 2 as the arXiv HTML copy writes them.",
+          "bytes": 14317,
+          "path": "evidence/planck-table-2-rows.html",
+          "sha256": "d2a9f4d36e9c3e73644fcee4232361e3be40067af8cbb510652a5a80b74ff98b"
+        },
+        {
           "about": "The publisher's licensing page.",
           "bytes": 984,
           "path": "evidence/edp-copyright-and-licensing.txt",
@@ -64,16 +70,16 @@
       ],
       "files": [
         {
-          "about": "The image at 1024 px or narrower, WebP.",
+          "about": "The image as WebP, never scaled up.",
           "bytes": 83474,
           "path": "img/hudf-2004.webp",
           "sha256": "8309fa3cbd588cdd02a581fd248dab46b72c98b593f1e445a92fa71f08ea3399"
         },
         {
-          "about": "The image page with its credit line.",
-          "bytes": 168,
+          "about": "The whole text of the image page, with its credit line. It states no licence.",
+          "bytes": 7504,
           "path": "evidence/hudf-page.txt",
-          "sha256": "a1392d825fafa95e00df1756ade1ffd08a4bd84a14d838da77f8b68f662763c3"
+          "sha256": "594c1b763b0f7c6209d05f5152d3c16502781509b60c68feef60774b43e5b637"
         },
         {
           "about": "ESA/Hubble's usage page: CC BY 4.0.",
@@ -88,9 +94,15 @@
         "credit": "NASA, ESA, and S. Beckwith (STScI) and the HUDF Team",
         "file": "img/hudf-2004.webp",
         "height": 1024,
+        "licenceEvidence": "evidence/esahubble-copyright.txt",
+        "licenceQuote": "ESA/Hubble images, videos and web texts are released under the Creative Commons Attribution 4.0 International license",
+        "licenceStatedOnImagePage": false,
         "originalBytes": 313355,
+        "originalHeight": 1280,
         "originalSha256": "ef641d530d0aafd2c711030d538e75eceed86bc78a38313d492ee5121b2ccba5",
         "originalUrl": "https://cdn.esahubble.org/archives/images/screen/heic0406a.jpg",
+        "originalWidth": 1280,
+        "resized": true,
         "rowId": "cosmos:reionisation",
         "sourceUrl": "https://esahubble.org/images/heic0406a/",
         "title": "Hubble Ultra Deep Field",

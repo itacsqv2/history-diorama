@@ -292,5 +292,10 @@
   "search.kind.event": "Evento",
   "search.kind.place": "Luogo",
   "search.kind.polity": "Entità politica",
-  "search.kind.person": "Persona"
+  "search.kind.person": "Persona",
+  "cosmos.row.big-bang": "Big Bang",
+  "cosmos.row.recombination": "Ricombinazione",
+  "cosmos.row.reionisation": "Reionizzazione",
+  "cosmos.row.present": "Presente",
+  "cosmos.image.hudf": "L'Hubble Ultra Deep Field. Le sue galassie più deboli appaiono come erano circa 13 miliardi di anni fa. Non è un'immagine della reionizzazione."
 }

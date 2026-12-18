@@ -292,5 +292,10 @@
   "search.kind.event": "Event",
   "search.kind.place": "Place",
   "search.kind.polity": "Polity",
-  "search.kind.person": "Person"
+  "search.kind.person": "Person",
+  "cosmos.row.big-bang": "Big Bang",
+  "cosmos.row.recombination": "Recombination",
+  "cosmos.row.reionisation": "Reionisation",
+  "cosmos.row.present": "Present",
+  "cosmos.image.hudf": "The Hubble Ultra Deep Field. Its faintest galaxies are seen as they were about 13 billion years ago. It is not a picture of reionisation."
 }

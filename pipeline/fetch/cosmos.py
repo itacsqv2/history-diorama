@@ -21,6 +21,7 @@ Planck's CMB map lists two licences without saying which. The WMAP nine-year map
 ambiguous case under owner decision 6 of #196, so the recombination row is text only.
 """
 
+import hashlib
 import html
 import io
 import re
@@ -56,6 +57,7 @@ TABLE_LABELS = {"ageGyr": "Age [Gyr]", "z_star": "z*", "z_re": "z_re", "H0": "H0
 
 NASA_GUIDELINES = "https://www.nasa.gov/nasa-brand-center/images-and-media/"
 ESA_COPYRIGHT = "https://esahubble.org/copyright/"
+ESA_LICENCE_QUOTE = "ESA/Hubble images, videos and web texts are released under the Creative Commons Attribution 4.0 International license"
 ESA_PAGE = "https://esahubble.org/images/heic0406a/"
 HUDF_ORIGINAL = "https://cdn.esahubble.org/archives/images/screen/heic0406a.jpg"
 EDP_TERMS = "https://www.edpsciences.org/en/authors/copyright-and-licensing"
@@ -91,37 +93,70 @@ def get(url: str, dest: Path) -> bytes:
     return dest.read_bytes()
 
 
+def cell_texts(tr: str) -> list[str]:
+    """The text of each cell of a table row: a formula's `alttext`, else the cell's own text."""
+    return [html.unescape(re.sub(r"<[^>]+>", "", c)).strip() if "alttext" not in c else
+            html.unescape(re.search(r'alttext="([^"]*)"', c).group(1)) for c in re.findall(r"<td\b.*?</td>", tr, re.S)]
+
+
 def table_rows(raw: bytes) -> dict[str, str]:
-    """`{key: "value ± error"}` for the five quoted rows, from the 5th value column (TT,TE,EE+lowE+lensing) of Table 2."""
+    """`{key: "value ± error"}` for the five quoted rows, from the 5th value column of Table 2. Reads the page or the
+    excerpt `table_excerpt` stores. Fails unless that column's header is `COLUMN`."""
     t = raw.decode("utf-8", "replace")
     tables = [m.group(0) for m in re.finditer(r"<table\b.*?</table>", t, re.S) if "TT,TE,EE+lowE+lensing+BAO" in m.group(0)]
     if not tables:
         raise FetchError("Table 2 is not in the page")
-    rows = {}  # the first such table is Table 2 (Plik); the next is the CamSpec table
-    for tr in re.findall(r"<tr\b.*?</tr>", tables[0], re.S):
-        cells = [html.unescape(re.sub(r"<[^>]+>", "", c)).strip() if "alttext" not in c else
-                 html.unescape(re.search(r'alttext="([^"]*)"', c).group(1)) for c in re.findall(r"<td\b.*?</td>", tr, re.S)]
+    rows, header = {}, None  # the first such table is Table 2 (Plik); the next is the CamSpec table
+    for tr in re.findall(r"<tr id=[^>]*>.*?</tr>", tables[0], re.S):
+        cells = cell_texts(tr)
+        if len(cells) == 7 and cells[1] == "TT+lowE":
+            header = cells
         for key, label in TABLE_ROWS.items():
             if len(cells) == 7 and (cells[0] == label or (key == "H0" and cells[0].startswith(label))):
                 rows[key] = re.sub(r"\\kern [0-9.]+pt|\\pm ", lambda m: "±" if "pm" in m.group(0) else "", cells[5]).replace("±", " ± ").strip()
+    if header is None or header[5] != COLUMN:
+        raise FetchError(f"the fifth value column is {header and header[5]!r}, expected {COLUMN!r}")
     if sorted(rows) != sorted(TABLE_ROWS):
         raise FetchError(f"rows read: {sorted(rows)}, expected {sorted(TABLE_ROWS)}")
     return rows
 
 
-def encode(raw: bytes, cap: int = IMAGE_CAP, width: int = IMAGE_WIDTH) -> tuple[bytes, int, int]:
-    """The image as WebP of at most `cap` bytes, `width` pixels wide or narrower; the quality drops first, then the size."""
+def table_excerpt(raw: bytes) -> str:
+    """The header row and the five quoted rows of Table 2, as the page writes them (only the TeX `annotation`
+    elements of the formulas are dropped), inside one `<table>`. `table_rows` reads it like the page."""
+    t = raw.decode("utf-8", "replace")
+    table = next(m.group(0) for m in re.finditer(r"<table\b.*?</table>", t, re.S) if "TT,TE,EE+lowE+lensing+BAO" in m.group(0))
+    keep = []
+    for tr in re.findall(r"<tr id=[^>]*>.*?</tr>", table, re.S):
+        tr = re.sub(r"<annotation.*?</annotation>", "", tr, flags=re.S)
+        cells = cell_texts(tr)
+        if len(cells) == 7 and (cells[1] == "TT+lowE" or any(
+                cells[0] == label or (key == "H0" and cells[0].startswith(label)) for key, label in TABLE_ROWS.items())):
+            keep.append(tr)
+    return "<table>\n" + "\n".join(keep) + "\n</table>\n"
+
+
+def target_width(original: int, width: int = IMAGE_WIDTH) -> int:
+    """The width to encode at: `width`, or the original's when that is narrower. An image is never scaled up."""
+    return min(width, original)
+
+
+def encode(raw: bytes, cap: int = IMAGE_CAP, width: int = IMAGE_WIDTH) -> dict:
+    """The image as WebP of at most `cap` bytes: `{data, width, height, originalWidth, originalHeight, resized}`.
+    The quality drops first, then the width. `resized` is true only when the result is narrower than the original."""
     from PIL import Image
     img = Image.open(io.BytesIO(raw))
     img.load()
     img = img.convert("RGB")
+    width = target_width(img.width, width)
     while True:
-        scaled = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
+        scaled = img if width == img.width else img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
         for quality in range(90, 40, -5):
             out = io.BytesIO()
             scaled.save(out, "WEBP", quality=quality, method=6)
             if out.tell() <= cap:
-                return out.getvalue(), scaled.width, scaled.height
+                return {"data": out.getvalue(), "width": scaled.width, "height": scaled.height,
+                        "originalWidth": img.width, "originalHeight": img.height, "resized": scaled.width < img.width}
         width = int(width * 0.9)
         if width < 400:
             raise FetchError(f"no WebP of {cap} bytes at 400 px wide or more")
@@ -161,6 +196,8 @@ def main() -> int:
         write_text("evidence/planck-table-2.txt",
                    f"Table 2, Aghanim et al. (2020), column {COLUMN}, read on {RETRIEVED} in the arXiv HTML copy {AR5IV}\n"
                    + "\n".join(f"{TABLE_LABELS[k]}: {found[k]}" for k in VALUES))
+        (DIR / "evidence").mkdir(parents=True, exist_ok=True)
+        (DIR / "evidence" / "planck-table-2-rows.html").write_bytes(table_excerpt(table).encode("utf-8"))
         edp = page_text(get(EDP_TERMS, work / "edp.html"))
         write_text("evidence/edp-copyright-and-licensing.txt",
                    f"{EDP_TERMS}, read {RETRIEVED}\n" + excerpt(edp, "Articles published in Open Access", 900))
@@ -173,16 +210,19 @@ def main() -> int:
         write_text("evidence/esahubble-copyright.txt",
                    f"{ESA_COPYRIGHT}, read {RETRIEVED}\n" + excerpt(esa, "Usage of images, videos and web texts", 1100))
         hudf_page = page_text(get(ESA_PAGE, work / "hudf.html"))
-        write_text("evidence/hudf-page.txt", f"{ESA_PAGE}, read {RETRIEVED}\n"
-                   + excerpt(hudf_page, "Credit: NASA", 110))
+        stated = "Creative Commons" in hudf_page
+        write_text("evidence/hudf-page.txt", f"{ESA_PAGE}, read {RETRIEVED}; the whole page text. It "
+                   + ("states a licence." if stated else "states no licence: the licence source is esahubble.org/copyright.")
+                   + f"\n{hudf_page}")
+        if ESA_LICENCE_QUOTE not in esa:
+            raise FetchError("ESA/Hubble's usage page no longer holds the CC BY 4.0 sentence")
         images = {}
         for name, url in (("hudf-2004", HUDF_ORIGINAL),):
             original = get(url, work / name)
-            data, w, h = encode(original)
+            made = encode(original)
             (DIR / "img").mkdir(parents=True, exist_ok=True)
-            (DIR / "img" / f"{name}.webp").write_bytes(data)
-            import hashlib
-            images[name] = {"width": w, "height": h, "originalUrl": url, "originalBytes": len(original),
+            (DIR / "img" / f"{name}.webp").write_bytes(made.pop("data"))
+            images[name] = {**made, "licenceStatedOnImagePage": stated, "originalUrl": url, "originalBytes": len(original),
                             "originalSha256": hashlib.sha256(original).hexdigest()}
         lock = build_lock(images, PIL.__version__)
         write_json(DIR / "cosmos.lock.json", lock)
@@ -211,6 +251,7 @@ def build_lock(images: dict, pillow: str) -> dict:
             "version": "A&A 641, A6 (2020), Table 2, TT,TE,EE+lowE+lensing; values read in the arXiv:1807.06209 HTML copy",
             "files": [file_entry("values.json", "The quoted values with their table and column."),
                       file_entry("evidence/planck-table-2.txt", "The five table cells as read in the arXiv HTML copy."),
+                      file_entry("evidence/planck-table-2-rows.html", "The header row and the five rows of Table 2 as the arXiv HTML copy writes them."),
                       file_entry("evidence/edp-copyright-and-licensing.txt", "The publisher's licensing page.")],
         },
         {
@@ -221,15 +262,17 @@ def build_lock(images: dict, pillow: str) -> dict:
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
             "attribution": ("NASA, ESA, and S. Beckwith (STScI) and the HUDF Team. ESA/Hubble images are released under "
                             "the Creative Commons Attribution 4.0 International licence."),
-            "changes": ["image_resized"],
+            **({"changes": ["image_resized"]} if images["hudf-2004"]["resized"] else {}),
             "retrieved": today,
             "version": "heic0406a, screen size JPEG",
-            "files": [file_entry("img/hudf-2004.webp", "The image at 1024 px or narrower, WebP."),
-                      file_entry("evidence/hudf-page.txt", "The image page with its credit line."),
+            "files": [file_entry("img/hudf-2004.webp", "The image as WebP, never scaled up."),
+                      file_entry("evidence/hudf-page.txt", "The whole text of the image page, with its credit line. It states no licence."),
                       file_entry("evidence/esahubble-copyright.txt", "ESA/Hubble's usage page: CC BY 4.0.")],
             "image": {"file": "img/hudf-2004.webp", "title": "Hubble Ultra Deep Field", "credit":
                       "NASA, ESA, and S. Beckwith (STScI) and the HUDF Team", "sourceUrl": ESA_PAGE,
-                      "captionKey": "cosmos.image.hudf", "rowId": "cosmos:reionisation", **images["hudf-2004"]},
+                      "captionKey": "cosmos.image.hudf", "rowId": "cosmos:reionisation",
+                      "licenceEvidence": "evidence/esahubble-copyright.txt", "licenceQuote": ESA_LICENCE_QUOTE,
+                      **images["hudf-2004"]},
         },
     ]
     return {"lockVersion": 1, "purpose": "Cosmology table inputs (issue #196): committed, read offline by the build.",

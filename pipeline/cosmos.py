@@ -43,7 +43,7 @@ IMAGE_LICENSES = ("CC-BY-4.0", "CC0-1.0", "LicenseRef-PublicDomain")
 # Measured values quoted with their citation carry no licence of their own beyond the publisher's page.
 FACTS_LICENSE = "LicenseRef-PublishedFacts"
 ROW_LICENSES = (*IMAGE_LICENSES, FACTS_LICENSE)
-IMAGE_FIELDS = ("file", "title", "credit", "sourceUrl", "captionKey", "rowId", "width", "height")
+IMAGE_FIELDS = ("file", "title", "credit", "sourceUrl", "captionKey", "rowId", "width", "height", "licenceEvidence", "licenceQuote")
 MPC_KM = 3.0856775814913673e19
 YEAR_S = 365.25 * 86400
 PLANCK_ID = "src:planck-2018-vi"
@@ -122,8 +122,9 @@ def check_image(entry: dict, where: str) -> None:
             raise CosmosError(f"{where}: {sid} image has no {key}")
     if not HTTPS.match(image["sourceUrl"]) or not image["file"].endswith((".webp", ".jpg")):
         raise CosmosError(f"{where}: {sid} image needs an https page and a .webp or .jpg file")
-    if image["file"] not in {f["path"] for f in entry["files"]}:
-        raise CosmosError(f"{where}: {sid} image file {image['file']} is not in its files")
+    paths = {f["path"] for f in entry["files"]}
+    if image["file"] not in paths or image["licenceEvidence"] not in paths:
+        raise CosmosError(f"{where}: {sid} image file or licence evidence is not in its files")
 
 
 def read_lock(src: Path = SOURCE_DIR) -> dict:
@@ -149,6 +150,18 @@ def read_lock(src: Path = SOURCE_DIR) -> dict:
         verify_files(src, entries)
     except LockError as e:
         raise CosmosError(str(e)) from e
+    # An image's licence must be quoted from the evidence page saved beside it (#196 review).
+    for e in entries:
+        if "image" in e:
+            text = (src / e["image"]["licenceEvidence"]).read_text(encoding="utf-8")
+            if " ".join(e["image"]["licenceQuote"].split()) not in " ".join(text.split()):
+                raise CosmosError(f"{path}: {e['id']} licence quote is not in {e['image']['licenceEvidence']}")
+    # Every file under img/ is some image record's file, in the lock and on disk (#196 review).
+    image_files = {e["image"]["file"] for e in entries if "image" in e}
+    listed = {f["path"] for e in entries for f in e["files"] if f["path"].startswith("img/")}
+    on_disk = {p.relative_to(src).as_posix() for p in (src / "img").rglob("*") if p.is_file()} if (src / "img").is_dir() else set()
+    if (extra := (listed | on_disk) - image_files):
+        raise CosmosError(f"{path}: {sorted(extra)[0]} is under img/ but is no image record's file")
     if PLANCK_ID not in {e["id"] for e in entries}:
         raise CosmosError(f"{path}: {PLANCK_ID} is missing")
     for e in entries:

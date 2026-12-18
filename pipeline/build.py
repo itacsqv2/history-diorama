@@ -215,7 +215,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         redirect_counts = {**redirect_counts, "targetNotPublished": pruned, "redirects": redirect_counts["redirects"] - pruned}
         # After the selection, because it indexes the published records only (#150); its reserve is in the cap.
         search_counts = search.publish(tmp, publish.read_records(stage_dir / "places.json"), rows)
-        # After the events cap, so the selection is unchanged: the cosmology folder (#196) is lazy-loaded and small.
+        # After the selection, like places and search: its reserve (`budget.COSMOS_RESERVE`) is in the cap (#196).
         cosmos_counts = cosmos.publish(tmp, cosmos_dir or cosmos.SOURCE_DIR)
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
         print("\n".join(era.report_lines(report)))

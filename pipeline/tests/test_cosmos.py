@@ -247,3 +247,118 @@ def test_the_planck_cmb_map_is_recorded_as_rejected_and_not_shipped():
     assert "planck-cmb" in {r["id"] for r in lock["rejected"]}
     assert all("planck-cmb" not in e["id"] for e in lock["sources"])
     assert not any("planck" in p.name.lower() and p.suffix in {".webp", ".jpg", ".png"} for p in cosmos.SOURCE_DIR.rglob("*"))
+
+
+# --- Review fixes (#196) ----------------------------------------------------------------------------------
+
+
+def test_the_table_parser_reads_the_values_from_the_stored_page_rows():
+    """`evidence/planck-table-2-rows.html` is the page's own header row and rows; the parser must give the numbers in
+    `values.json` from it, so they are not checked against literals typed by the same hand."""
+    from pipeline.fetch import cosmos as fetch
+
+    rows = fetch.table_rows((cosmos.SOURCE_DIR / "evidence" / "planck-table-2-rows.html").read_bytes())
+    values = json.loads((cosmos.SOURCE_DIR / "values.json").read_text(encoding="utf-8"))["values"]
+    assert sorted(rows) == sorted(values)
+    for key, cell in rows.items():
+        value, error = (float(x) for x in cell.split(" ± "))
+        assert (value, error) == (values[key]["value"], values[key]["error"]), key
+    assert fetch.VALUES == {k: (str(v["value"]), str(v["error"])) for k, v in values.items()}
+
+
+def test_the_table_parser_fails_when_the_fifth_column_is_not_the_baseline():
+    from pipeline.fetch import cosmos as fetch
+    from pipeline.fetch.http import FetchError
+
+    page = (cosmos.SOURCE_DIR / "evidence" / "planck-table-2-rows.html").read_text(encoding="utf-8")
+    swapped = page.replace("TT,TE,EE+lowE+lensing<", "TT,TE,EE+lowE+lensing+BAO<", 1)
+    with pytest.raises(FetchError, match="fifth value column"):
+        fetch.table_rows(swapped.encode("utf-8"))
+
+
+def test_an_image_is_never_scaled_up():
+    from pipeline.fetch import cosmos as fetch
+
+    assert fetch.target_width(2000) == 1024 and fetch.target_width(1024) == 1024 and fetch.target_width(640) == 640
+
+
+def test_a_narrow_image_is_not_resized_and_a_wide_one_is():
+    pytest.importorskip("PIL", reason="the fetch is manual and needs Pillow (not in requirements.txt)")
+    import io
+
+    from PIL import Image
+
+    from pipeline.fetch import cosmos as fetch
+
+    def png(width: int) -> bytes:
+        out = io.BytesIO()
+        Image.new("RGB", (width, width // 2), (30, 60, 90)).save(out, "PNG")
+        return out.getvalue()
+
+    narrow, wide = fetch.encode(png(640)), fetch.encode(png(2000))
+    assert (narrow["width"], narrow["resized"]) == (640, False)
+    assert (wide["width"], wide["resized"]) == (1024, True)
+
+
+def test_the_shipped_image_credit_matches_what_was_done_to_it():
+    lock = cosmos.read_lock()
+    image = image_source(lock)["image"]
+    assert ("image_resized" in image_source(lock)["changes"]) == (image["width"] < image["originalWidth"])
+    assert image["width"] <= image["originalWidth"]
+
+
+def test_a_file_under_img_without_an_image_record_fails(snap):
+    (snap / "img" / "stray.webp").write_bytes(b"RIFF....WEBP")
+    with pytest.raises(cosmos.CosmosError, match="no image record's file"):
+        cosmos.read_lock(snap)
+
+
+def test_a_listed_img_file_without_an_image_record_fails(snap):
+    import hashlib
+
+    (snap / "img" / "stray.webp").write_bytes(b"RIFF....WEBP")
+
+    def add(lock):
+        planck(lock)["files"].append({"path": "img/stray.webp", "bytes": 12, "about": "x",
+                                      "sha256": hashlib.sha256(b"RIFF....WEBP").hexdigest()})
+    edit_lock(snap, add)
+    with pytest.raises(cosmos.CosmosError, match="no image record's file"):
+        cosmos.read_lock(snap)
+
+
+def test_an_image_licence_not_quoted_on_its_evidence_page_fails(snap):
+    edit_lock(snap, lambda lock: image_source(lock)["image"].update(licenceQuote="released under the Creative Commons Zero licence"))
+    with pytest.raises(cosmos.CosmosError, match="licence quote is not in"):
+        cosmos.read_lock(snap)
+
+
+def test_the_image_licence_quote_is_in_the_saved_evidence_and_the_image_page_is_whole():
+    lock = cosmos.read_lock()
+    image = image_source(lock)["image"]
+    evidence = (cosmos.SOURCE_DIR / image["licenceEvidence"]).read_text(encoding="utf-8")
+    assert image["licenceQuote"] in evidence and "Creative Commons Attribution 4.0" in image["licenceQuote"]
+    page = (cosmos.SOURCE_DIR / "evidence" / "hudf-page.txt").read_text(encoding="utf-8")
+    assert image["licenceStatedOnImagePage"] is False and "states no licence" in page.splitlines()[0]
+    assert "Credit: NASA , ESA , and S. Beckwith" in page and len(page) > 5000
+
+
+def test_every_label_and_caption_key_in_the_table_exists_in_both_languages(tmp_path):
+    root = Path(__file__).resolve().parents[2] / "app" / "src" / "i18n"
+    catalogues = {lang: json.loads((root / f"{lang}.json").read_text(encoding="utf-8")) for lang in ("en", "it")}
+    doc = published(tmp_path)
+    keys = {r["labelKey"] for r in doc["rows"]} | {i["captionKey"] for i in doc["images"]}
+    assert keys
+    for lang, catalogue in catalogues.items():
+        assert [k for k in sorted(keys) if not str(catalogue.get(k, "")).strip()] == [], lang
+    assert "reionisation" in catalogues["en"]["cosmos.image.hudf"].lower()  # the caption says what it is not
+    assert "13 billion" in catalogues["en"]["cosmos.image.hudf"] and "13 miliardi" in catalogues["it"]["cosmos.image.hudf"]
+
+
+def test_the_cosmology_folder_has_its_own_reserve_and_fails_over_it(tmp_path):
+    from pipeline.publish import budget
+
+    cosmos.publish(tmp_path)
+    assert 0 < sum(budget.sizes(tmp_path / "cosmos").values()) <= budget.COSMOS_RESERVE
+    (tmp_path / "cosmos" / "big.bin").write_bytes(b"x" * budget.COSMOS_RESERVE)
+    with pytest.raises(budget.BudgetError, match="cosmos/ is .* over its 150,000 B reserve"):
+        budget.check(tmp_path, events_cap=budget.EVENTS_CAP)
