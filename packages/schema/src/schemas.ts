@@ -124,7 +124,8 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * an image scaled down and re-encoded (`pipeline/cosmos.py`, issue #196).
  */
 export const SOURCE_CHANGES = [
-  'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras', 'tiled', 'simplified',
+  'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
+  'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
 ] as const;
 /**

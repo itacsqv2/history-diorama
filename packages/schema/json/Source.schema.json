@@ -44,6 +44,8 @@
         "enum": [
           "bce_to_astronomical",
           "make_valid",
+          "duplicate_aggregates_dropped",
+          "aggregates_dissolved",
           "label_points",
           "rounded",
           "clipped_to_eras",

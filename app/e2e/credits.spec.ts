@@ -30,7 +30,7 @@ const FONTS = ['Cormorant Garamond', 'Inter'];
 /** The curated ranking signals (#157), from the bundled inventory. */
 const SIGNALS = inventory.signals.map((s) => s.title);
 /** What the fixture build changed in Cliopatria, in order (issue #34; `era.CHANGES` after the fixture cut). */
-const CLIOPATRIA_CHANGES = ['fixture_cut', 'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras',
+const CLIOPATRIA_CHANGES = ['fixture_cut', 'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'label_points', 'rounded', 'clipped_to_eras',
   'tiled', 'simplified'];
 
 /** No serious or critical axe violation, with `target-size` (WCAG 2.2 SC 2.5.8) on, as in timeline.spec.ts. */
