@@ -393,10 +393,11 @@ def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     """The cosmology snapshot (#196) has its own committed lock, so its sources are added to either lock's."""
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     shipped = sorted(d["id"] for d in load_inventory()["datasets"] if d["status"] == "shipped")
-    # The geologic sources have their own lock until a snapshot release carries them (issue #199).
+    # The ICS chart has its own lock until a snapshot release carries it (issue #199); Macrostrat is in both, since
+    # the snapshot of #202 holds it, and counts once.
     geologic = json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"]
-    assert shipped == sorted([*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
-                              *(s["id"] for s in cosmos_lock()["sources"])])
+    assert shipped == sorted({*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
+                              *(s["id"] for s in cosmos_lock()["sources"])})
 
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
@@ -577,7 +578,7 @@ def test_the_two_plate_models_are_credited_for_the_slices_with_cc_by_4_0(fixture
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
-        assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["paleogeography"]
+        assert datasets[source_id]["status"] == "shipped" and "paleogeography" in datasets[source_id]["artifacts"]
         assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     for source_id in ("src:gplates-muller2019", "src:gplates-merdith2021"):
@@ -589,6 +590,32 @@ def test_the_two_plate_models_are_credited_for_the_slices_with_cc_by_4_0(fixture
     assert cited["paleo/muller2019/0.json"] == {"src:gplates-muller2019"}
     assert cited["paleo/merdith2021/260.json"] == {"src:gplates-merdith2021"}
     assert cited["paleo/index.json"] == {"src:gplates-muller2019", "src:gplates-merdith2021"}
+    assert uncredited(cited, inventory) == []
+
+
+# --- The fossil occurrences (issue #202) -----------------------------------------------------------------------
+
+
+def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(fixture_build):
+    """Done when: the credits list the Paleobiology Database (CC0) and Macrostrat (CC BY 4.0). The one published file
+    cites the three sources it draws on, and the inventory credits each of them for the `pbdb` artifact."""
+    out, written = fixture_build
+    inventory = load_inventory()
+    datasets = {d["id"]: d for d in inventory["datasets"]}
+    assert "pbdb" in {a["id"] for a in inventory["artifacts"]}
+    for source_id in ("src:pbdb", "src:macrostrat-intervals", "src:gplates-muller2019", "src:gplates-merdith2021"):
+        assert datasets[source_id]["status"] == "shipped" and "pbdb" in datasets[source_id]["artifacts"]
+        assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
+    sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert sources["src:pbdb"]["license"] == "CC0-1.0"
+    assert sources["src:pbdb"]["changes"] == ["fixture_cut", "occurrences_binned"]
+    assert sources["src:macrostrat-intervals"]["license"] == "CC-BY-4.0"
+    assert "changes" not in sources["src:macrostrat-intervals"]  # its files are the real ones, not a cut
+    files = [f for f in written if f.startswith("pbdb/")]
+    assert files == ["pbdb/occurrences.json"]
+    cited = cited_sources(out, files)
+    assert cited["pbdb/occurrences.json"] == {"src:pbdb", "src:macrostrat-intervals", "src:gplates-muller2019",
+                                              "src:gplates-merdith2021"}
     assert uncredited(cited, inventory) == []
 
 
@@ -610,8 +637,8 @@ GEOLOGIC_LOCK = FIXTURES / "geologic" / "geologic.lock.json"
 
 
 def test_the_geologic_sources_are_credited_with_licence_attribution_and_version():
-    """Macrostrat (CC BY 4.0) and the ICS chart (cited, not redistributed) are shipped datasets of the `geologic`
-    artifact, with the text the fixture lock records. Their lock is `fixtures/raw/geologic/geologic.lock.json`
+    """Macrostrat and the ICS chart (both CC BY 4.0, #211; the chart itself is not redistributed) are shipped datasets of the `geologic`
+    artifact (and Macrostrat of `pbdb` too, #202), with the text the fixture lock records. Their lock is `fixtures/raw/geologic/geologic.lock.json`
     until a snapshot release carries them in `data/sources.lock.json` (issue #199)."""
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
@@ -619,7 +646,7 @@ def test_the_geologic_sources_are_credited_with_licence_attribution_and_version(
     assert sorted(lock) == ["src:ics-chart", "src:macrostrat-intervals"]
     for source_id, entry in lock.items():
         dataset = datasets[source_id]
-        assert dataset["status"] == "shipped" and dataset["artifacts"] == ["geologic"]
+        assert dataset["status"] == "shipped" and dataset["artifacts"] == (["geologic", "pbdb"] if source_id == "src:macrostrat-intervals" else ["geologic"])
         assert dataset["license"] == entry["license"] and dataset["attribution"] == entry["attribution"]
         assert dataset["url"] == entry["url"] and dataset["evidence"]
         assert all(e["fact"] and e["url"].startswith("https://") and DATE.match(e["checked"]) for e in dataset["evidence"])
@@ -629,6 +656,11 @@ def test_the_geologic_sources_are_credited_with_licence_attribution_and_version(
     assert "CC-BY 4.0" in lock["src:macrostrat-intervals"]["attribution"]
     assert "International Chronostratigraphic Chart v2026/06" in lock["src:ics-chart"]["attribution"]
     assert lock["src:ics-chart"]["version"] == "v2026/06"
+    # #211: the chart's data repository licenses it CC BY 4.0 and asks for its copyright line; D1 keeps the note
+    # that the chart itself is not redistributed.
+    assert lock["src:ics-chart"]["license"] == "CC-BY-4.0"
+    assert "International Commission on Stratigraphy, 2026" in lock["src:ics-chart"]["attribution"]
+    assert "not redistributed" in lock["src:ics-chart"]["attribution"]
 
 
 def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_build):
@@ -639,4 +671,166 @@ def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_bu
     assert records["src:ics-chart"]["version"] == "v2026/06" and records["src:ics-chart"]["citation"]
     for path in (LOCK, FIXTURES / "fixtures.lock.json"):
         text = path.read_text(encoding="utf-8")
-        assert "macrostrat" not in text.lower() and "src:ics-chart" not in text
+        assert "src:macrostrat-intervals" in text and "src:ics-chart" not in text
+
+
+# --- Licence clearance (issue #211) ------------------------------------------------------------------
+
+# The licences a shipped dataset may carry. Anything else, share-alike, non-commercial or ODbL included, needs an
+# owner decision first: add it here in the commit that records the decision. Fonts are checked on their own (OFL-1.1).
+ALLOWED_DATA_LICENCES = {"CC-BY-4.0", "CC0-1.0", "LicenseRef-PublicDomain", "LicenseRef-PublishedFacts"}
+# What the owner keeps out of the first release (#211, D4): OpenStreetMap and ODbL data (#61) and the Smithsonian
+# Global Volcanism Program. The scan reads the serialized entry, every field. "cosmos", "cosmology" and the like are
+# cut out first, because they hold "osm" without being OpenStreetMap. A planned font entry may name the Protomaps
+# glyph repository; only shipped entries are scanned.
+BLOCKED_SOURCE = re.compile(r"osm|gvp|openstreetmap|odbl|protomaps|global volcanism|volcano\.si\.edu|smithsonian", re.IGNORECASE)
+COSMO = re.compile(r"[ck]osm\w*", re.IGNORECASE)
+# The `.pmtiles` archives the build writes: the places and one per era of polities. Any other one is a basemap that
+# no lock names.
+KNOWN_PMTILES = re.compile(r"^(places\.pmtiles|polities/[\w.-]+\.pmtiles)$")
+LOCKS = [LOCK, FIXTURES / "fixtures.lock.json", GEOLOGIC_LOCK, cosmos.SOURCE_DIR / cosmos.LOCK_FILE]
+
+
+def all_lock_sources() -> list[dict]:
+    return [s for path in LOCKS for s in json.loads(path.read_text(encoding="utf-8"))["sources"]]
+
+
+def is_blocked(text: str) -> bool:
+    return bool(BLOCKED_SOURCE.search(COSMO.sub("", text)))
+
+
+def blocked_sources(entries: list[dict]) -> list[str]:
+    """The IDs of the entries that name a blocked source anywhere in their serialized fields."""
+    return sorted(e.get("id", "?") for e in entries if is_blocked(json.dumps(e, ensure_ascii=False)))
+
+
+def blocked_files(paths: list[str]) -> list[str]:
+    """Published files whose name or folder names a blocked source, and `.pmtiles` archives the build does not know."""
+    return sorted(p for p in paths if is_blocked(p) or (p.endswith(".pmtiles") and not KNOWN_PMTILES.match(p)))
+
+
+def licence_problems(records: list[dict], licences: dict) -> list[str]:
+    """What is wrong with the licence of each `sources.json` record: outside the allow-list, no attribution or link."""
+    out = []
+    for r in records:
+        if r["license"] not in ALLOWED_DATA_LICENCES:
+            out.append(f"{r['id']}: licence {r['license']} needs an owner decision")
+        elif not (licences[r["license"]]["name"].strip() and licences[r["license"]]["url"].startswith("https://")):
+            out.append(f"{r['id']}: licence {r['license']} has no name or https link in the inventory")
+        if not r.get("attribution", "").strip() or not r.get("url", "").startswith("https://"):
+            out.append(f"{r['id']}: no attribution or no https source link")
+    return out
+
+
+def test_every_shipped_dataset_has_an_allowed_licence_an_attribution_and_links(fixture_build):
+    out, _ = fixture_build
+    inventory = load_inventory()
+    records = json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]
+    assert records
+    assert licence_problems(records, inventory["licences"]) == []
+    for d in inventory["datasets"]:
+        if d["status"] == "shipped" and "license" in d:
+            assert d["license"] in ALLOWED_DATA_LICENCES, d["id"]
+    for font in inventory["fonts"]:
+        assert font["license"] == "OFL-1.1", font["id"]
+
+
+def test_a_share_alike_or_odbl_record_is_reported_by_the_same_check():
+    licences = load_inventory()["licences"]
+    good = {"id": "src:ok", "license": "CC-BY-4.0", "attribution": "x", "url": "https://example.org/"}
+    for bad in ("CC-BY-SA-4.0", "ODbL-1.0", "CC-BY-NC-4.0", "GPL-3.0", "LicenseRef-AllRightsReserved"):
+        assert licence_problems([{**good, "id": "src:bad", "license": bad}], licences) == [
+            f"src:bad: licence {bad} needs an owner decision"]
+    assert licence_problems([good, {**good, "attribution": " "}, {**good, "url": "http://x"}], licences) == [
+        "src:ok: no attribution or no https source link", "src:ok: no attribution or no https source link"]
+    assert licence_problems([good], licences) == []
+
+
+def test_no_osm_or_other_blocked_source_is_in_any_lock_sources_json_or_the_inventory(fixture_build):
+    """#211, D4: OSM/ODbL data and GVP stay out of the first release. A blocked source in a lock, in `sources.json` or
+    in the inventory, or a published file that names one or is a basemap no lock names, fails here until the owner
+    decides otherwise."""
+    out, written = fixture_build
+    assert blocked_sources(all_lock_sources()) == []
+    assert blocked_sources(json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]) == []
+    inventory = load_inventory()
+    shipped = [e for e in [*inventory["datasets"], *inventory["fonts"]] if e["status"] == "shipped"]
+    assert blocked_sources([*shipped, *inventory["signals"]]) == []
+    assert blocked_files(written) == []
+    on_disk = [p.relative_to(APP_PUBLIC / "data").as_posix() for p in (APP_PUBLIC / "data").rglob("*") if p.is_file()]
+    assert blocked_files(on_disk) == []
+
+
+def test_the_blocked_source_check_catches_every_way_a_source_can_hide_and_passes_cosmos():
+    def entry(**fields):
+        return {"id": "src:x", "title": "T", "license": "CC0-1.0", "url": "https://example.org/", "attribution": "A", **fields}
+    for hidden in (entry(id="src:mapOSM"), entry(id="src:milanosm"), entry(id="src:osm-milan"),
+                   entry(attribution="(c) OpenStreetMap contributors"), entry(attribution="© OpenStreetMap contributors"),
+                   entry(license="ODbL-1.0"), entry(title="Smithsonian volcano data"),
+                   entry(id="src:volcanoes", title="Global Volcanism Program"), entry(url="https://volcano.si.edu/x"),
+                   entry(id="src:eruptions", attribution="GVP, Smithsonian Institution"), entry(url="https://protomaps.com/x")):
+        assert blocked_sources([hidden]) == [hidden["id"]], hidden
+    for fine in (entry(id="src:planck-2018-vi", title="Cosmological parameters", attribution="Cosmology epochs, cosmos"),
+                 entry(id="src:cosmos-images"), entry(title="Cosmopolitan Kosmos")):
+        assert blocked_sources([fine]) == [], fine
+    assert blocked_files(["osm/milan.pmtiles", "data/OpenStreetMap/x.json", "basemap/osm_land.geojson", "world.pmtiles",
+                          "basemap/ref.pmtiles"]) == sorted(
+        ["osm/milan.pmtiles", "data/OpenStreetMap/x.json", "basemap/osm_land.geojson", "world.pmtiles", "basemap/ref.pmtiles"])
+    assert blocked_files(["places.pmtiles", "polities/era_1000_1100.pmtiles", "cosmos/epochs.json", "cosmos/img/hudf-2004.webp"]) == []
+
+
+def parse_notice(text: str) -> dict[str, dict[str, str]]:
+    """`LICENSES/ATTRIBUTION.md`: `{title: {"Licence": ..., "Attribution": ...}}`."""
+    sections: dict[str, dict[str, str]] = {}
+    title = ""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            title = line[3:]
+            sections[title] = {}
+        elif title and line.startswith("- ") and ": " in line:
+            key, value = line[2:].split(": ", 1)
+            sections[title][key] = value
+    return sections
+
+
+def test_the_fixtures_notice_lists_every_source_of_the_fixtures_lock_as_sources_json_does(fixture_build):
+    out, _ = fixture_build
+    notice = parse_notice((FIXTURES / "LICENSES" / "ATTRIBUTION.md").read_text(encoding="utf-8"))
+    lock_ids = {s["id"] for s in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
+    records = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert lock_ids <= set(records)
+    assert sorted(notice) == sorted(records[i]["title"] for i in lock_ids)
+    for i in lock_ids:
+        section = notice[records[i]["title"]]
+        assert section["Attribution"] == records[i]["attribution"], i
+        assert f"({records[i]['license']})" in section["Licence"], i
+
+
+def test_notice_text_made_from_the_snapshot_lock_lists_every_source_of_the_lock():
+    """`refresh` writes `LICENSES/ATTRIBUTION.md` into a release archive with `notice_text(entries, ...)`. The
+    refresh itself needs the network, so the archive file is not rebuilt here: this checks the function on the
+    committed lock, which is the entry list of the next release. The 2026-12-09 archive predates three sources."""
+    from pipeline.fetch.sources import notice_text, with_citations
+    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    text = parse_notice(notice_text(lock["sources"], "Sources"))
+    assert sorted(text) == sorted(s["title"] for s in lock["sources"])
+    assert len(text) == len(lock["sources"]) >= 6
+    for s in with_citations(lock["sources"]):
+        assert text[s["title"]]["Attribution"] == s["attribution"], s["id"]
+        assert f"({s['license']})" in text[s["title"]]["Licence"], s["id"]
+
+
+def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed_in_the_repo(fixture_build):
+    """A source is in `data/sources.lock.json`, so in the release and its notice, or ships from a lock committed in
+    the repository (geologic, cosmology). Only Macrostrat is in both, and none is in neither; the fixtures lock names the same
+    sources as the release lock."""
+    out, _ = fixture_build
+    ids = {r["id"] for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    released = {s["id"] for s in json.loads(LOCK.read_text(encoding="utf-8"))["sources"]}
+    fixtures = {s["id"] for s in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
+    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"]]}
+    assert fixtures == released
+    # Macrostrat is in both: the snapshot holds its stage table (#202) and the geologic lock its intervals (#199). The
+    # build keeps one record of it, so `ids` below counts it once.
+    assert released & committed == {"src:macrostrat-intervals"}
+    assert ids == released | committed

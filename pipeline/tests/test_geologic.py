@@ -303,4 +303,4 @@ def test_the_committed_lock_is_the_one_the_fetch_would_write():
     macrostrat = next(e for e in lock["sources"] if e["id"] == "src:macrostrat-intervals")
     assert lock == fetch.lock_document(macrostrat["files"], "2026-12-17")
     assert {e["id"]: e["license"] for e in lock["sources"]} == {
-        "src:macrostrat-intervals": "CC-BY-4.0", "src:ics-chart": "LicenseRef-AllRightsReserved"}
+        "src:macrostrat-intervals": "CC-BY-4.0", "src:ics-chart": "CC-BY-4.0"}

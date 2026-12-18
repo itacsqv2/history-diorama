@@ -17,7 +17,7 @@ redirect map `redirects.json` comes from the snapshot's stored redirect replies 
 that are records of this build (`redirect_targets`), and from the NOAA rows merged into staged events (#118). The macro-region grid
 `regions.json` (#148, `pipeline.publish.regions`) comes from the same admin-0 countries as the event regions.
 The paleogeography slices `paleo/` (#200, `pipeline.paleo`) are reconstructed with pyGPlates from the two plate
-models in the snapshot, before the events cap is computed. The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
+models in the snapshot, before the events cap is computed. The fossil occurrence counts `pbdb/occurrences.json` (#202, `pipeline.pbdb`) come from the Paleobiology Database list and the same plate models, also before the cap. The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
 from the published details. The cosmology table (#196, `pipeline.cosmos`) writes `cosmos/epochs.json` and its images from the committed
 snapshot `data/cosmos/`. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
 snapshot and `fixtures/review/reviewed.json` for any other folder (`--review` for another), goes into the
@@ -46,7 +46,7 @@ import sys
 import time
 from pathlib import Path
 
-from pipeline import atomic, canonical, cosmos, geologic, glyphs, offline, paleo, publish, review
+from pipeline import atomic, canonical, cosmos, geologic, glyphs, offline, paleo, pbdb, publish, review
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -110,7 +110,8 @@ def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str,
     fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`. `extra` holds
     finished `Source` records of the cosmology snapshot (#196), which has its own lock."""
     added = {era.SOURCE_ID: list(polity_changes), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
-             **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE}}
+             **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE},
+             pbdb.PBDB_ID: list(pbdb.CHANGES)}
     records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
     doc = {"schemaVersion": 1, "kind": "Source", "records": sorted([*records, *extra], key=lambda r: r["id"])}
     errors = validate_document(doc)
@@ -195,7 +196,9 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
                             {"type": "FeatureCollection", "features": basemap_layer(find_file(raw, natural_earth_file(layer)))})
         # Validate the source records first: it is cheap, so a bad record fails before the slow tile writing.
         # sources.json is written after the polity build, with the codes of the steps it ran.
-        sources = [*lock["sources"], *geologic.source_entries()]
+        # Macrostrat is in the snapshot lock since #202; the ICS chart is still only in the geologic fixture lock.
+        locked = {e["id"] for e in lock["sources"]}
+        sources = [*lock["sources"], *(e for e in geologic.source_entries() if e["id"] not in locked)]
         cosmos_lock = cosmos.read_lock(cosmos_dir or cosmos.SOURCE_DIR)
         cosmos_sources = cosmos.source_records(cosmos_lock)
         sources_document(sources, extra=cosmos_sources)
@@ -210,6 +213,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
                                             publish.read_records(stage_dir / "events.json"))
         grid_counts = region_grid.publish(raw, tmp)  # before the events cap, so it counts as not events
         paleo_report = paleo.publish(raw, tmp)  # same: the slices count as not events (#200)
+        pbdb_report = pbdb.publish(raw, tmp)  # same: the occurrence counts too (#202)
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian)
         # After the selection, so the cap input is unchanged: it drops the pairs whose target the cap did not publish (#190).
@@ -227,6 +231,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         print(redirects.report_line(redirect_counts))
         print(region_grid.report_line(grid_counts))
         print(paleo.report_line(paleo_report))
+        print(pbdb.report_line(pbdb_report))
         print(search.report_line(search_counts))
         print(cosmos.report_line(cosmos_counts))
         print(size_line(tmp, redirect_counts["redirects"]))

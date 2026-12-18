@@ -22,15 +22,21 @@ On the 2026-12-10 snapshot the files that are not events (polity tiles and label
 years, sources) take 52,465,870 B.
 """
 
+import json
 from pathlib import Path
 
 from .places import PATH as PLACES_PATH
 
-# 92 MB for the data, so the data plus the 3 MB app build stays at or under 95 MB, below Vercel Hobby's 100 MB CLI
-# upload limit (owner decision D1 and the coordinator's ruling on #200, 2026-12-17, replacing the 80 MB of 2026-12-11).
-TOTAL_CAP = 92_000_000
+# One upload holds the data and the app build, and Vercel Hobby's CLI upload limit is 100 MB. The owner's rule (D1, #210)
+# is at most `DEPLOY_CAP` for the two together. `scripts/deploy-budget.json` holds the cap and the app reserve, so
+# `scripts/check-deploy-size.mjs` (run by `npm run build`) and this module read the same numbers, and the data cap is
+# what the deploy cap leaves after the reserve: the two caps cannot disagree.
+_DEPLOY = json.loads((Path(__file__).resolve().parents[2] / "scripts" / "deploy-budget.json").read_text(encoding="utf-8"))
+DEPLOY_CAP = _DEPLOY["deployCap"]  # 95,000,000 B for data plus app, below the 100 MB upload limit
+# The app build measured 3,344,590 B on main 4c2d1ce (2026-12-18): the reserve is that plus about 10% for #130 part B and #203.
+APP_BUILD_RESERVE = _DEPLOY["appReserve"]
+TOTAL_CAP = DEPLOY_CAP - APP_BUILD_RESERVE  # 91,300,000 B for `public/data` (92 MB with the 3 MB reserve until #210)
 EVENTS_CAP = 35_000_000  # the ceiling of the events part, whatever room the total leaves
-APP_BUILD_RESERVE = 3_000_000  # the app build next to the data in the same upload (about 3 MB today)
 # places.pmtiles, measured on 2026-12-11 (#53 PR 3): 886,572 B for the 6,760 places of the PR 2 cut of the
 # 2026-12-10 snapshot. The reserve replaces PR 2's 5 MB estimate. Its margin covers the extra places that
 # come with the larger events cap this smaller reserve leaves. `check` fails when the archive outgrows it.
@@ -49,12 +55,17 @@ COSMOS_RESERVE = 150_000
 COSMOS_PREFIX = "cosmos/"
 # The lead's 75 MB ceiling for #150: checked once at merge on data-2026-12-11 (74,438,424 B). Above it the
 # build prints a warning and still passes; the enforced cap and any hard check are the owner's to set.
-WARN_TOTAL = 90_000_000  # raised from 75 MB with the cap (#200): it warns 2 MB before the cap
+WARN_TOTAL = TOTAL_CAP - 2_000_000  # 89.3 MB: it warns 2 MB before the cap (90 MB under the 92 MB cap of #200)
 # paleo/** (#200): the 126 slices and their index measured 8,846,644 B on the full build (tolerance 0.35 degrees,
 # 1 decimal), plus 15%, rounded up. The slices are written before the events cap is computed, so they count as
 # files that are not events; `check` fails when they outgrow this.
 PALEO_PREFIX = "paleo/"
 PALEO_CAP = 10_200_000
+# pbdb/** (#202, owner decision): 253,497 B measured at 3 degrees on the full build (21,423 cells in 101 stages),
+# capped at 1.5 MB, about six times the measurement, so a finer grid still fits. Written before the events cap is
+# computed, so it counts as files that are not events; `check` fails when it outgrows this.
+PBDB_PREFIX = "pbdb/"
+PBDB_CAP = 1_500_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -117,6 +128,9 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     paleo = sum(b for p, b in s.items() if p.startswith(PALEO_PREFIX))
     if paleo > PALEO_CAP:
         raise BudgetError(f"paleo/ is {paleo:,} B, over its {PALEO_CAP:,} B cap (budget.PALEO_CAP)")
+    pbdb = sum(b for p, b in s.items() if p.startswith(PBDB_PREFIX))
+    if pbdb > PBDB_CAP:
+        raise BudgetError(f"pbdb/ is {pbdb:,} B, over its {PBDB_CAP:,} B cap (budget.PBDB_CAP)")
     if totals["total"] > total_cap:
         raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(s)}")
     if totals["total"] > WARN_TOTAL:
