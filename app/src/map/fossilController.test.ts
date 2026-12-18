@@ -70,6 +70,30 @@ describe('FossilController (#203)', () => {
     expect(c.snapshot()).toBe(IDLE_FOSSILS);
   });
 
+  it('asks for no file at 539 Ma, just older than the stage table, and says there is no data', async () => {
+    const { c, loadFn } = setup();
+    c.setIndex(INDEX);
+    c.setDate(at(539));
+    c.setActive(true);
+    await settle();
+    expect(loadFn).not.toHaveBeenCalled();
+    expect(c.snapshot().gap).toBe('before');
+  });
+
+  it('puts the sets of the stages beside the current one on the map ahead, so a step over a stage boundary finds its set loaded', async () => {
+    const { map, c } = setup();
+    c.setIndex(INDEX);
+    c.setDate(at(8));
+    c.setActive(true);
+    c.setShown(slice(5));
+    await settle();
+    map.render();
+    expect(c.snapshot().drawn?.stage.name).toBe('Tortonian');
+    expect(map.sources.has(fossilIds('gts:age:messinian@5').source)).toBe(true);
+    c.setDate(at(6.5));
+    expect(c.snapshot().drawn?.stage.name).toBe('Messinian');
+  });
+
   it('asks for no file at a date older than the stage table, and says there is no stage then', async () => {
     const { c, loadFn } = setup();
     c.setIndex(INDEX);

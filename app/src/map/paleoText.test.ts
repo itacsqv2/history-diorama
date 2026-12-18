@@ -5,6 +5,7 @@ import it_ from '../i18n/it.json' with { type: 'json' };
 import { translator } from '../i18n/catalogue';
 import { parsePaleoIndex } from './paleo';
 import type { FossilSnapshot } from './fossilController';
+import { parseFossils, pickFossils } from './fossils';
 import { deepLines, fossilLines, fossilNotice, paleoLines, paleoNotice, STAGE_TOKEN } from './paleoText';
 
 const INDEX = parsePaleoIndex({
@@ -131,6 +132,26 @@ describe('the fossil lines of the card (#203)', () => {
   });
 
   it('keeps the same lines for every date on the same stage and slice, so the live region announces only a change of either', () => {
-    expect(fossilLines(drawn, 'en', tr.en)).toEqual(fossilLines({ ...drawn }, 'en', tr.en));
+    const cell = (n: number) => [[-40, 15, n]];
+    const doc = parseFossils({
+      schemaVersion: 1, kind: 'FossilOccurrences', sourceId: 's', licence: 'l', stageTable: {}, retrieved: 'r', unit: 'u', rule: 'r', sliceRule: 's', positions: 'p',
+      grid: { type: 't', plane: 'p', widthDegreesAtEquator: 3, cellSize: (3 * Math.PI) / 180 / Math.sqrt(3), roundedTo: 0.01, cell: 'c', antimeridian: 'a' },
+      models: { muller2019: {} },
+      stages: [
+        { id: 'gts:age:tortonian', name: 'Tortonian', bAge: 11.63, tAge: 7.246, slices: [{ ageMa: 10, model: 'muller2019', occurrences: 4, cells: cell(4) }] },
+        { id: 'gts:age:messinian', name: 'Messinian', bAge: 7.246, tAge: 5.333, slices: [{ ageMa: 10, model: 'muller2019', occurrences: 2, cells: cell(2) }] },
+      ],
+    })!;
+    const ten = { ageMa: 10, model: 'muller2019', path: 'p' };
+    const linesAt = (ma: number) => {
+      const pick = pickFossils(doc, PRESENT - ma * 1e6, ten);
+      const snap: FossilSnapshot = { status: 'ready', drawn: pick.kind === 'set' ? { stage: pick.stage, set: pick.set } : null, gap: null, gapStage: null };
+      return fossilLines(snap, 'en', tr.en);
+    };
+    // 8.9, 8.8, 8.7 and 8.6 Ma are all the Tortonian on the 10 Ma slice: the same lines. The Messinian differs.
+    const first = linesAt(8.9);
+    expect(first.length).toBeGreaterThan(0);
+    for (const ma of [8.8, 8.7, 8.6]) expect(linesAt(ma)).toEqual(first);
+    expect(linesAt(6.5)).not.toEqual(first);
   });
 });

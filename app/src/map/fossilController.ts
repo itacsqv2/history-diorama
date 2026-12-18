@@ -1,4 +1,4 @@
-import { FOSSIL_OLDEST_MA, FossilSwap, loadFossils, pickFossils, type FossilDoc, type FossilMap, type FossilPick, type FossilSet, type FossilStage } from './fossils';
+import { FOSSIL_OLDEST_MA, FossilSwap, loadFossils, neighbourSets, pickFossils, type FossilDoc, type FossilMap, type FossilPick, type FossilSet, type FossilStage } from './fossils';
 import { ageMaAt, sliceAt, type PaleoIndex, type Slice } from './paleo';
 
 /** What the card and the credit need to know about the fossil layer. */
@@ -116,9 +116,14 @@ export class FossilController {
       if (want?.kind === 'set') this.known.set(want.key, { stage: want.stage, set: want.set });
       const target = this.index ? sliceAt(this.index, this.t) : null;
       const ahead = target ? pickFossils(doc, this.t, target) : null;
-      const nextSet = ahead?.kind === 'set' ? { key: ahead.key, set: ahead.set } : null;
+      const nextSets = ahead?.kind === 'set' ? [{ key: ahead.key, set: ahead.set }] : [];
       if (ahead?.kind === 'set') this.known.set(ahead.key, { stage: ahead.stage, set: ahead.set });
-      this.swap.apply(wantSet, nextSet, doc.cellSize);
+      // The stages beside this one on the slice on screen load ahead too: a step over a stage boundary finds its set loaded.
+      if (this.shown) for (const n of neighbourSets(doc, this.t, this.shown)) {
+        nextSets.push({ key: n.key, set: n.set });
+        this.known.set(n.key, { stage: n.stage, set: n.set });
+      }
+      this.swap.apply(wantSet, nextSets, doc.cellSize);
     }
     this.emit();
   }

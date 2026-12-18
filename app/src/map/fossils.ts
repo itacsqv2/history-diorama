@@ -13,8 +13,8 @@ import { withVisibility } from './shown';
  */
 export const FOSSILS_URL = `${DATA_ROOT}pbdb/occurrences.json`;
 
-/** The stage table starts 541 Ma ago: no request is made for an older date. */
-export const FOSSIL_OLDEST_MA = 541;
+/** The stage table starts 538.8 Ma ago (the base of the Cambrian's first age): no request is made for an older date. */
+export const FOSSIL_OLDEST_MA = 538.8;
 
 /** The layers sit between the slices (before `reference-slot`) and the lakes: over every slice, under the events. */
 export const FOSSIL_BEFORE = 'lakes';
@@ -71,6 +71,10 @@ export function parseFossils(doc: unknown): FossilDoc | null {
   const { grid, models, stages } = doc;
   if (!isObject(grid) || !hasKeys(grid, GRID_KEYS) || typeof grid.cellSize !== 'number' || !(grid.cellSize > 0) || !Number.isFinite(grid.cellSize)) return null;
   if (!isObject(models) || !Array.isArray(stages)) return null;
+  // The row of a cell is at most the one whose centre is at a pole, and an id is canonical when its centre lies in [-180, 180).
+  const width = Math.round(360 / (grid.widthDegreesAtEquator as number));
+  const maxRow = Math.ceil(1 / (1.5 * grid.cellSize)) + 1;
+  if (!Number.isInteger(width) || width <= 0) return null;
   const out: FossilStage[] = [];
   for (const s of stages as unknown[]) {
     if (!isObject(s) || !hasKeys(s, STAGE_KEYS) || !isText(s.id) || !isText(s.name) || !isAge(s.bAge) || !isAge(s.tAge) || !(s.bAge > s.tAge) || !Array.isArray(s.slices) || s.slices.length === 0) return null;
@@ -78,12 +82,13 @@ export function parseFossils(doc: unknown): FossilDoc | null {
     if (previous && !(previous.tAge >= s.bAge)) return null;
     const slices: FossilSet[] = [];
     for (const w of s.slices as unknown[]) {
-      if (!isObject(w) || !hasKeys(w, SLICE_KEYS) || !isAge(w.ageMa) || !isText(w.model) || !(w.model in models) || !isInt(w.occurrences) || !Array.isArray(w.cells) || w.cells.length === 0) return null;
+      if (!isObject(w) || !hasKeys(w, SLICE_KEYS) || !isAge(w.ageMa) || !isText(w.model) || !Object.hasOwn(models, w.model) || !isInt(w.occurrences) || !Array.isArray(w.cells) || w.cells.length === 0) return null;
       if (slices.length > 0 && !(slices[slices.length - 1]!.ageMa < w.ageMa)) return null;
       const cells: Cell[] = [];
       let sum = 0;
       for (const c of w.cells as unknown[]) {
         if (!Array.isArray(c) || c.length !== 3 || !isInt(c[0]) || !isInt(c[1]) || !isInt(c[2]) || c[2] < 1) return null;
+        if (Math.abs(c[1]) > maxRow || !isCanonical(c[0], c[1], width)) return null;
         const last = cells[cells.length - 1];
         if (last && !(last[0] < c[0] || (last[0] === c[0] && last[1] < c[1]))) return null;
         cells.push([c[0], c[1], c[2]]);
@@ -95,6 +100,11 @@ export function parseFossils(doc: unknown): FossilDoc | null {
     out.push({ id: s.id, name: s.name, bAge: s.bAge, tAge: s.tAge, slices });
   }
   return { cellSize: grid.cellSize, stages: out };
+}
+
+/** Whether `(q, r)` is the one id of its cell: the centre longitude is in [-180, 180), as `wrap_cell` of the build makes it. */
+function isCanonical(q: number, r: number, width: number): boolean {
+  return Math.floor((2 * q + r + width) / (2 * width)) === 0;
 }
 
 export async function loadFossils(url: string = FOSSILS_URL, fetchFn: typeof fetch = fetch): Promise<FossilDoc> {
@@ -126,7 +136,7 @@ export type FossilPick =
 /**
  * The cell set for the stage holding the date `t` and the slice `slice`. `empty`: the stage has no set on that slice, or
  * the file holds no stage for the date (a stage with no placed collection is not in the file; its `stage` is null).
- * `before`: the date is older than the stage table (541 Ma).
+ * `before`: the date is older than the stage table (538.8 Ma).
  */
 export function pickFossils(doc: FossilDoc, t: number, slice: Slice): FossilPick {
   if (ageMaAt(t) > FOSSIL_OLDEST_MA) return { kind: 'before' };
@@ -134,6 +144,19 @@ export function pickFossils(doc: FossilDoc, t: number, slice: Slice): FossilPick
   if (!stage) return { kind: 'empty', stage: null };
   const set = stage.slices.find((w) => w.ageMa === slice.ageMa && w.model === slice.model);
   return set ? { kind: 'set', stage, set, key: pairKey(stage, set) } : { kind: 'empty', stage };
+}
+
+/** The sets of the stages just older and just younger than the one holding the date, on `slice`: the next ones a scrub may need. */
+export function neighbourSets(doc: FossilDoc, t: number, slice: Slice): { key: string; stage: FossilStage; set: FossilSet }[] {
+  const stage = stageAt(doc, ageMaAt(t));
+  const i = stage ? doc.stages.indexOf(stage) : -1;
+  if (i < 0) return [];
+  const out: { key: string; stage: FossilStage; set: FossilSet }[] = [];
+  for (const s of [doc.stages[i - 1], doc.stages[i + 1]]) {
+    const set = s?.slices.find((w) => w.ageMa === slice.ageMa && w.model === slice.model);
+    if (s && set) out.push({ key: pairKey(s, set), stage: s, set });
+  }
+  return out;
 }
 
 export const pairKey = (stage: FossilStage, set: FossilSet): string => `${stage.id}@${set.ageMa}`;
@@ -250,14 +273,15 @@ interface Slot {
 /**
  * The fossil sets on one map. Like the slice swap (`paleo.ts`): the set to show loads hidden, the set on screen stays
  * until it is loaded, and both change opacity in one turn, on a rendered frame, so no frame shows the old set over
- * the new land or none at all. `apply` names the set the slice on screen wants (`want`) and the set the next slice
- * will want (`next`, loaded ahead because the slice file arrives over the network and ours is in memory). Nothing
+ * the new land or none at all. `apply` names the set the slice on screen wants (`want`) and the sets that may be wanted next
+ * (`next`: the slice the date will draw, and the stages beside this one on this slice; they are small and load ahead, so a
+ * step over a stage boundary finds its set loaded). Nothing
  * else keeps a slot.
  */
 export class FossilSwap {
   private readonly slots = new Map<string, Slot>();
   private want: { key: string; set: FossilSet } | null = null;
-  private next: { key: string; set: FossilSet } | null = null;
+  private next: { key: string; set: FossilSet }[] = [];
   private cellSize = 0;
   private readonly map: FossilMap;
   private readonly onShown: (key: string | null) => void;
@@ -278,7 +302,7 @@ export class FossilSwap {
    * `want` null: nothing is drawn, at once. A set that is already loaded is swapped in this turn, so the caller (the slice
    * swap's own `onShown`) changes land and fossils together.
    */
-  apply(want: { key: string; set: FossilSet } | null, next: { key: string; set: FossilSet } | null, cellSize: number): void {
+  apply(want: { key: string; set: FossilSet } | null, next: { key: string; set: FossilSet }[], cellSize: number): void {
     this.want = want;
     this.next = next;
     this.cellSize = cellSize;
@@ -288,7 +312,7 @@ export class FossilSwap {
       if (had) this.onShown(null);
       return;
     }
-    for (const item of [want, next]) if (item && !this.slots.has(item.key)) this.add(item.key, item.set);
+    for (const item of [want, ...next]) if (item && !this.slots.has(item.key)) this.add(item.key, item.set);
     if (!this.swapIn()) {
       // The land changed and the new set is not loaded yet: the old set is on the wrong land, so it goes now.
       for (const old of this.slots.values()) {
@@ -327,7 +351,7 @@ export class FossilSwap {
   }
 
   private prune(): void {
-    const keep = new Set([this.want?.key, this.next?.key]);
+    const keep = new Set([this.want?.key, ...this.next.map((n) => n.key)]);
     for (const s of [...this.slots.values()]) if (!s.shown && !keep.has(s.key)) this.remove(s);
     // A shown set the slice no longer wants goes once the wanted one is in; until then it stays.
   }

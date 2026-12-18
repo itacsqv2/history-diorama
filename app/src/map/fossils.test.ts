@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerSpecification } from 'maplibre-gl';
 import { PRESENT } from '@diorama/time';
-import { classOf, FOSSIL_CLASSES, antimeridianShifts, fossilGeoJson, fossilIds, fossilLayers, FossilSwap, hexRing, parseFossils, pickFossils, stageAt, type FossilDoc, type FossilMap, type FossilSet } from './fossils';
+import { neighbourSets, classOf, FOSSIL_CLASSES, antimeridianShifts, fossilGeoJson, fossilIds, fossilLayers, FossilSwap, hexRing, parseFossils, pickFossils, stageAt, type FossilDoc, type FossilMap, type FossilSet } from './fossils';
 import { fossilClassLabels } from './fossilClasses';
 import { layerGroup } from './visibility';
 import { PALEO_LAND } from './paleo';
@@ -94,6 +94,18 @@ describe('parseFossils', () => {
     expect(broken((d) => { (slice(d).cells as unknown[][])[0] = [-41, 15]; })).toBeNull();
     expect(broken((d) => { (slice(d).cells as unknown[])[0] = '1'; })).toBeNull();
   });
+
+  it('rejects a model that is only on the prototype, an id that is not canonical, and a row past the pole', () => {
+    const only = (d: Record<string, unknown>, cell: number[]) => { slice(d, 0, 1).cells = [cell]; slice(d, 0, 1).occurrences = cell[2]; };
+    expect(broken((d) => only(d, [-40, 15, 4]))).not.toBeNull(); // the control: one cell, still valid
+    expect(broken((d) => { slice(d).model = 'constructor'; })).toBeNull();
+    expect(broken((d) => only(d, [100, 0, 4]))).toBeNull(); // centre at 300 degrees: its id is [-20, 0]
+    expect(broken((d) => only(d, [-100, 0, 4]))).toBeNull();
+    expect(broken((d) => only(d, [60, 0, 4]))).toBeNull(); // centre at exactly 180 degrees: its id is [-60, 0]
+    expect(broken((d) => only(d, [-60, 0, 4]))).not.toBeNull(); // centre at exactly -180 degrees
+    expect(broken((d) => only(d, [-41, 500, 4]))).toBeNull();
+    expect(broken((d) => only(d, [-41, -500, 4]))).toBeNull();
+  });
 });
 
 describe('the stage and the cell set of a date', () => {
@@ -119,12 +131,23 @@ describe('the stage and the cell set of a date', () => {
     expect(a.kind === 'set' && a.set.cells).not.toEqual(b.kind === 'set' && b.set.cells);
   });
 
-  it('says `empty` for a stage with no set on the slice, and `before` for a date older than 541 Ma', () => {
+  it('says `empty` for a stage with no set on the slice, and `before` for a date older than 538.8 Ma', () => {
     const empty = pickFossils(DOC, at(9), slice(260, 'merdith2021'));
     expect(empty.kind === 'empty' && empty.stage?.name).toBe('Tortonian');
     expect(pickFossils(DOC, at(600), slice(600, 'merdith2021'))).toEqual({ kind: 'before' });
+    expect(pickFossils(DOC, at(539), slice(540, 'merdith2021'))).toEqual({ kind: 'before' }); // just older than 538.8 Ma
+    expect(pickFossils(DOC, at(538.8), slice(540, 'merdith2021')).kind).toBe('empty'); // 538.8 Ma is inside the table
     // A date inside the table that no stage of the file holds (a stage with no placed collection): empty, with no stage.
     expect(pickFossils(DOC, at(12), slice(10))).toEqual({ kind: 'empty', stage: null });
+  });
+});
+
+describe('neighbourSets', () => {
+  it('lists the set of the stage just older and just younger on the slice, and none for a date no stage holds', () => {
+    const five = { ageMa: 5, model: 'muller2019', path: 'p' };
+    expect(neighbourSets(DOC, at(9), five).map((n) => n.key)).toEqual(['gts:age:zanclean@5']); // Tortonian: the Zanclean is next
+    expect(neighbourSets(DOC, at(4), five).map((n) => n.key)).toEqual(['gts:age:tortonian@5']); // Zanclean: the Tortonian is older; the Calabrian has no 5 Ma set
+    expect(neighbourSets(DOC, at(12), five)).toEqual([]);
   });
 });
 
@@ -272,7 +295,7 @@ describe('FossilSwap', () => {
     const map = new FakeMap();
     const shown: (string | null)[] = [];
     const swap = new FossilSwap(map, (k) => shown.push(k));
-    swap.apply(A, null, DOC.cellSize);
+    swap.apply(A, [], DOC.cellSize);
     expect(map.layers).toEqual(['sea', 'reference-slot', fossilIds(A.key).fill, fossilIds(A.key).line, 'lakes', 'event-dot']);
     expect(map.opacity(A.key)).toBe(0);
     map.render(); // not loaded: still hidden
@@ -288,12 +311,12 @@ describe('FossilSwap', () => {
     const map = new FakeMap();
     const shown: (string | null)[] = [];
     const swap = new FossilSwap(map, (k) => shown.push(k));
-    swap.apply(A, B, DOC.cellSize); // B is loaded ahead
+    swap.apply(A, [B], DOC.cellSize); // B is loaded ahead
     map.loaded.add(fossilIds(A.key).source).add(fossilIds(B.key).source);
     map.render();
     expect(swap.shownKey()).toBe(A.key);
     // The slice changes to 10 Ma: B is wanted and already loaded, so it shows now, in this call, and A goes with it.
-    swap.apply(B, null, DOC.cellSize);
+    swap.apply(B, [], DOC.cellSize);
     expect(swap.shownKey()).toBe(B.key);
     expect(map.opacity(A.key)).toBe(0);
     expect(map.opacity(B.key)).toBe(0.8);
@@ -304,10 +327,10 @@ describe('FossilSwap', () => {
     const map = new FakeMap();
     const shown: (string | null)[] = [];
     const swap = new FossilSwap(map, (k) => shown.push(k));
-    swap.apply(A, null, DOC.cellSize);
+    swap.apply(A, [], DOC.cellSize);
     map.loaded.add(fossilIds(A.key).source);
     map.render();
-    swap.apply(B, null, DOC.cellSize); // B is not loaded
+    swap.apply(B, [], DOC.cellSize); // B is not loaded
     expect(swap.shownKey()).toBeNull();
     expect(map.opacity(A.key)).toBe(0);
     expect(shown).toEqual([A.key, null]);
@@ -320,10 +343,10 @@ describe('FossilSwap', () => {
     const Z = entry(DOC, 'gts:age:zanclean', 5);
     const map = new FakeMap();
     const swap = new FossilSwap(map);
-    swap.apply(A, null, DOC.cellSize);
+    swap.apply(A, [], DOC.cellSize);
     map.loaded.add(fossilIds(A.key).source);
     map.render();
-    swap.apply(Z, null, DOC.cellSize); // the same slice (5 Ma): the old set stays until Z loads
+    swap.apply(Z, [], DOC.cellSize); // the same slice (5 Ma): the old set stays until Z loads
     expect(swap.shownKey()).toBe(A.key);
     map.loaded.add(fossilIds(Z.key).source);
     map.render();
@@ -334,13 +357,13 @@ describe('FossilSwap', () => {
   it('draws nothing at once for no set, and removes every layer and source on dispose', () => {
     const map = new FakeMap();
     const swap = new FossilSwap(map);
-    swap.apply(A, B, DOC.cellSize);
+    swap.apply(A, [B], DOC.cellSize);
     map.loaded.add(fossilIds(A.key).source);
     map.render();
-    swap.apply(null, null, DOC.cellSize);
+    swap.apply(null, [], DOC.cellSize);
     expect(swap.shownKey()).toBeNull();
     expect(map.sources.size).toBe(0);
-    swap.apply(B, null, DOC.cellSize);
+    swap.apply(B, [], DOC.cellSize);
     swap.dispose();
     expect(map.sources.size).toBe(0);
     expect(map.layers).toEqual(['sea', 'reference-slot', 'lakes', 'event-dot']);

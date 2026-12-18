@@ -9,7 +9,7 @@ import { mapIdle, pageErrors, shot } from './map-helpers';
  * (`fixtures/raw/pbdb`) the stages are Calabrian (slice 0 Ma), Zanclean (5 Ma), Tortonian (5 and 10 Ma), Maastrichtian
  * and Lutetian (10 Ma), Capitanian and Wuchiapingian (260 Ma) and Telychian (270 Ma); the slices are Müller 0, 5 and
  * 10 Ma and Merdith 260 and 270 Ma. The layer is off by default and the file is requested once, only with the layer on
- * and a date 541 Ma ago or younger.
+ * and a date 538.8 Ma ago or younger.
  */
 
 type MapHandle = {
@@ -129,7 +129,7 @@ test('the menu offers Fossils, off by default and described by its hint, and the
   await expect(page.getByTestId('attribution-data')).toHaveText(en['attribution.paleo'].replace('{model}', 'Müller et al. 2019'));
 });
 
-test('the file is not requested with the layer off, in the political view, or before 541 Ma', async ({ page }) => {
+test('the file is not requested with the layer off, in the political view, or before 538.8 Ma', async ({ page }) => {
   const requests = requestsTo(page, PBDB);
   await open(page, `t=${at(9)}&s=20000000&c=-100,35&z=3&lang=en`); // layer off at a paleo date
   expect(requests).toEqual([]);
@@ -178,13 +178,39 @@ test('the live region of the card changes with the stage or the slice only, not 
   await shownSet(page);
   const live = page.getByTestId('paleo-note-live');
   const before = await live.innerText();
-  await go(page, view(8.6, 'en')); // the same stage and the same slice
-  await expect(page.getByTestId('paleo-note-date')).toBeVisible();
-  expect(await live.innerText()).toBe(before);
+  expect(before).toContain('Tortonian');
   await expect(live).toHaveAttribute('aria-live', 'polite');
+  // Two steps on the same stage and the same slice: the text stays the same after the layer has settled.
+  for (const ma of [8.9, 8.6]) {
+    await go(page, view(ma, 'en'));
+    await expect(page.getByTestId('paleo-note-date')).toBeVisible();
+    await shownSet(page);
+    await expect.poll(async () => live.innerText()).toBe(before);
+  }
   await go(page, view(7.3, 'en')); // the slice changes
   await expect.poll(async () => live.innerText()).not.toBe(before);
 });
+
+/** On a phone the expanded card must stay above the timeline, and the fossil line is part of it. */
+for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
+  test(`the expanded card with the fossil line does not cover the timeline at ${size.width}x${size.height}`, async ({ page }, info) => {
+    test.skip((page.viewportSize()?.width ?? 0) > 760, 'the card is always open on a desktop and has its own place');
+    await page.setViewportSize(size);
+    await open(page, view(9, 'en'));
+    await shownSet(page);
+    const toggle = page.getByTestId('paleo-note-toggle');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const fossil = page.getByTestId('paleo-note-fossil').first();
+    await expect(fossil).toBeVisible();
+    const note = (await page.getByTestId('paleo-note').boundingBox())!;
+    const axis = (await page.getByTestId('timeline-area').boundingBox())!;
+    expect(note.y + note.height).toBeLessThanOrEqual(axis.y + 0.5);
+    expect(note.x).toBeGreaterThanOrEqual(0);
+    expect(note.x + note.width).toBeLessThanOrEqual(size.width);
+    await shot(page, info, `life-card-expanded-${size.width}`);
+  });
+}
 
 test('a failed file shows a notice with Retry, and Retry draws the cells', async ({ page }) => {
   await page.route(`**${PBDB}`, (route) => route.abort());
