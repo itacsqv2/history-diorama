@@ -148,11 +148,14 @@ test.describe('phone bottom sheet (design 2)', () => {
 
       await expect(handle).toBeVisible();
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      const sign = () => handle.evaluate((el) => getComputedStyle(el, '::after').content);
+      expect(await sign(), 'no +/- sign on the sheet handle, closed').toBe('none');
       await expect(page.getByRole('heading', { name: c['panel.here'] })).toBeHidden();
       await expect(timeline).toBeInViewport();
 
       await handle.click();
       await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      expect(await sign(), 'no lone minus under the label when the sheet is open').toBe('none');
       await expect(page.getByRole('heading', { name: c['panel.here'] })).toBeVisible();
       await expect(page.getByRole('heading', { name: c['panel.meanwhile'] })).toBeVisible();
       await expect(timeline).toBeInViewport();
