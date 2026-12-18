@@ -49,12 +49,15 @@ const interval = {
   properties: { start: { type: 'number' }, end: { type: 'number' } },
 } as const;
 
-/** One instant with its precision as a span in years (design 3.2). */
+/**
+ * One instant with its precision as a span in years (design 3.2). `calendarNote` names the original calendar
+ * of a day-precision date converted to Gregorian; the pipeline writes `julian` only (design 3.2).
+ */
 const datedValue = {
   type: 'object',
   required: ['value', 'precisionYears'],
   additionalProperties: false,
-  properties: { value: { type: 'number' }, precisionYears: { type: 'number', exclusiveMinimum: 0 } },
+  properties: { value: { type: 'number' }, precisionYears: { type: 'number', exclusiveMinimum: 0 }, calendarNote: text },
 } as const;
 
 /** GeoJSON point, `[longitude, latitude]`. The range is checked in code. */
@@ -115,11 +118,12 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * What DIORAMA did to a source's data, as codes the credits view translates (design 3.4, issue #34).
  * The polity build writes the codes of the steps it ran (`pipeline/polities/era.py`, `CHANGES`).
  * `titles_recased` marks NOAA's re-cased place names (`pipeline/events/noaa.py`, `CHANGES`, issue #117).
+ * `plate_reconstructed` and `paleo_simplified` mark the paleogeography slices (`pipeline/paleo.py`, `CHANGES`, issue #200).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  */
 export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'label_points', 'rounded', 'clipped_to_eras', 'tiled', 'simplified',
-  'titles_recased', 'fixture_cut',
+  'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'fixture_cut',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated

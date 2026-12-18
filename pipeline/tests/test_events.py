@@ -436,6 +436,37 @@ def test_a_person_record_holds_names_dates_and_only_known_places():
     assert linked.people[0]["birthPlaceId"] == "wd:Q900000009" and "deathPlaceId" not in linked.people[0]
 
 
+def _date_row(prop: str, time: str, precision: int, calendar_iri: str) -> dict:
+    return {"prop": sparql.ENTITY + prop, "rank": "http://wikiba.se/ontology#NormalRank",
+            "time": time, "precision": str(precision), "calendar": calendar_iri}
+
+
+JULIAN_IRI, GREGORIAN_IRI = "http://www.wikidata.org/entity/Q1985786", "http://www.wikidata.org/entity/Q1985727"
+
+
+def test_a_person_date_carries_a_julian_note_only_at_day_precision():
+    """#164: a day-precision Julian date was converted, so it names its calendar; a year or month one was
+    kept as written and a Gregorian one needs no note. Each date is judged alone."""
+    day = links._person_date([_date_row("P569", "1452-04-24T00:00:00Z", 11, JULIAN_IRI)], "P569")
+    assert day == {"value": from_calendar(1452, 4, 24), "precisionYears": PRECISION["day"], "calendarNote": "julian"}
+    year = links._person_date([_date_row("P569", "1452-01-01T00:00:00Z", 9, JULIAN_IRI)], "P569")
+    month = links._person_date([_date_row("P569", "1452-04-01T00:00:00Z", 10, JULIAN_IRI)], "P569")
+    gregorian = links._person_date([_date_row("P569", "1452-04-24T00:00:00Z", 11, GREGORIAN_IRI)], "P569")
+    assert "calendarNote" not in year and "calendarNote" not in month and "calendarNote" not in gregorian
+    rows = [_date_row("P569", "1452-01-01T00:00:00Z", 9, JULIAN_IRI), _date_row("P570", "1519-05-12T00:00:00Z", 11, JULIAN_IRI)]
+    assert "calendarNote" not in links._person_date(rows, "P569") and links._person_date(rows, "P570")["calendarNote"] == "julian"
+    assert json.dumps(day) == json.dumps(links._person_date([_date_row("P569", "1452-04-24T00:00:00Z", 11, JULIAN_IRI)], "P569"))
+
+
+def test_leonardos_birth_and_death_say_julian_and_show_the_gregorian_day(fixture_links):
+    """#164: Wikidata holds Leonardo's birth as 15 April 1452 Julian; the query service gives 24 April 1452
+    Gregorian, which is what the record stores, with the note. His death is 2 May 1519 Julian, 12 May Gregorian."""
+    linked, _ = fixture_links
+    leonardo = next(p for p in linked.people if p["id"] == "wd:Q762")
+    assert leonardo["birth"] == {"value": from_calendar(1452, 4, 24), "precisionYears": PRECISION["day"], "calendarNote": "julian"}
+    assert leonardo["death"] == {"value": from_calendar(1519, 5, 12), "precisionYears": PRECISION["day"], "calendarNote": "julian"}
+
+
 def test_an_entity_is_kept_only_when_its_validity_meets_the_event():
     """Open question 6: the P17 entity is kept for an event in 1495 only when one of its rows covers it."""
     linked, _ = run_b6({"Q900000005": ((1400, 1450), (1490, 1500))})

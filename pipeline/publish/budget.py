@@ -23,9 +23,9 @@ from pathlib import Path
 
 from .places import PATH as PLACES_PATH
 
-# 80 MB holds the data and the app build; the rest is a safety margin under Vercel's 100 MB CLI upload
-# limit (assumed; owner to confirm), 2026-12-11.
-TOTAL_CAP = 80_000_000
+# 92 MB for the data, so the data plus the 3 MB app build stays at or under 95 MB, below Vercel Hobby's 100 MB CLI
+# upload limit (owner decision D1 and the coordinator's ruling on #200, 2026-12-17, replacing the 80 MB of 2026-12-11).
+TOTAL_CAP = 92_000_000
 EVENTS_CAP = 35_000_000  # the ceiling of the events part, whatever room the total leaves
 APP_BUILD_RESERVE = 3_000_000  # the app build next to the data in the same upload (about 3 MB today)
 # places.pmtiles, measured on 2026-12-11 (#53 PR 3): 886,572 B for the 6,760 places of the PR 2 cut of the
@@ -42,7 +42,12 @@ SEARCH_RESERVE = 9_406_941
 SEARCH_PREFIX = "search/"
 # The lead's 75 MB ceiling for #150: checked once at merge on data-2026-12-11 (74,438,424 B). Above it the
 # build prints a warning and still passes; the enforced cap and any hard check are the owner's to set.
-WARN_TOTAL = 75_000_000
+WARN_TOTAL = 90_000_000  # raised from 75 MB with the cap (#200): it warns 2 MB before the cap
+# paleo/** (#200): the 126 slices and their index measured 8,846,644 B on the full build (tolerance 0.35 degrees,
+# 1 decimal), plus 15%, rounded up. The slices are written before the events cap is computed, so they count as
+# files that are not events; `check` fails when they outgrow this.
+PALEO_PREFIX = "paleo/"
+PALEO_CAP = 10_200_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -98,6 +103,9 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     if search > SEARCH_RESERVE:
         raise BudgetError(f"search/ is {search:,} B, over its {SEARCH_RESERVE:,} B reserve (budget.SEARCH_RESERVE): "
                           "the events cap was computed with less room than it takes")
+    paleo = sum(b for p, b in s.items() if p.startswith(PALEO_PREFIX))
+    if paleo > PALEO_CAP:
+        raise BudgetError(f"paleo/ is {paleo:,} B, over its {PALEO_CAP:,} B cap (budget.PALEO_CAP)")
     if totals["total"] > total_cap:
         raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(s)}")
     if totals["total"] > WARN_TOTAL:

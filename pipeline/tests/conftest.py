@@ -34,6 +34,29 @@ def _event_stage(tmp_path_factory):
     event_stage.STAGE = default
 
 
+@pytest.fixture(autouse=True)
+def _paleo_offline(monkeypatch):
+    """A refresh test never reaches Zenodo (#200): the plate models come from the fixtures' real subset, with each
+    file's own sha256. `test_paleo.py` and `test_paleo_fetch.py` test the real fetch against a local zip."""
+    import shutil
+    from pipeline.fetch import refresh
+    from pipeline.fetch.sources import PALEO_IDS
+
+    def fake(raw, work, retrieved, log=print):
+        entries = []
+        for entry in read_fixtures_lock()["sources"]:
+            if entry["id"] not in PALEO_IDS:
+                continue
+            for f in entry["files"]:
+                (raw / f["path"]).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(FIXTURES / f["path"], raw / f["path"])
+            entries.append(refresh.source_entry(entry["id"], retrieved, [refresh.file_entry(raw, f["path"])
+                                                                         for f in entry["files"]]))
+        return entries
+
+    monkeypatch.setattr(refresh, "fetch_paleo", fake)
+
+
 # The polity report of the shared fixture build, which `build.build` prints but does not return.
 _REPORTS: list[dict] = []
 # The publish report of the shared fixture build, read at once: later builds of the session share its folder.

@@ -37,9 +37,12 @@ describe('era registry (PRD-DTM-04)', () => {
     expect(id(2026)).toBe('history');
   });
 
-  it('uses the political renderer in history and the placeholder elsewhere', () => {
+  it('uses the political renderer in history, the prehistory renderer before it and the placeholder in deep time', () => {
     expect(rendererAt(1500)).toBe('political');
-    expect(rendererAt(-5000)).toBe('placeholder');
+    expect(rendererAt(-5000)).toBe('prehistory');
+    expect(rendererAt(-3399)).toBe('political');
+    expect(rendererAt(-3399.5)).toBe('prehistory');
+    expect(rendererAt(PRESENT - 300e3)).toBe('prehistory');
     expect(rendererAt(PRESENT - 66e6)).toBe('placeholder');
     expect(rendererAt(BIG_BANG)).toBe('placeholder');
   });

@@ -50,6 +50,8 @@
           "tiled",
           "simplified",
           "titles_recased",
+          "plate_reconstructed",
+          "paleo_simplified",
           "fixture_cut"
         ]
       },

@@ -52,6 +52,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .data-notice > [role='status'] { flex: 1 1 auto; display: grid; gap: 6px; }
 .data-notice p { margin: 0; }
+.era-note { pointer-events: none; }
 .data-notice-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
 .data-notice button { flex: none; min-height: 44px; min-width: 44px; padding: 0 18px; border: 1px solid var(--ink); background: var(--paper); }
 .data-notice button:hover { border-color: var(--accent); }
@@ -332,6 +333,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+/* Reduced motion (PRD-PLT-04, #206): nothing in the page glides, fades or scrolls smoothly. The map and Play
+   have their own rules in code (`map/fades.ts`, `timeline/play.ts`; MapLibre's own easing follows the setting). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
 .tl { height: 100%; display: flex; flex-direction: column; gap: 4px; padding: 4px 16px 6px; }
 .tl-head { display: flex; align-items: center; gap: 12px; height: 40px; min-width: 0; }
 .tl-play {
@@ -445,6 +451,15 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   .credits { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0 16px 16px; border: 0; }
   .credit dl { grid-template-columns: 1fr; gap: 0; }
   .credit dd { margin-bottom: 6px; }
+  /*
+   * The sheet is about 330 px tall, so an event's or a place's sources, last in the markup, sat below its
+   * fold (#167). Here the section is a column: the heading, back button, title and stack line stay first, then
+   * the sources, then every other field in its own order. Only the visual order moves; the DOM order is kept.
+   */
+  .event { display: flex; flex-direction: column; }
+  .event .event-head { order: -2; }
+  .event .event-lift { order: -1; }
+  .event > .polity-clear { align-self: flex-start; }
   .panel { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(var(--tl-h) + 6px); }
   .panel.open { height: 42vh; bottom: calc(var(--tl-h) + 6px); }
   .panel-handle { flex-direction: column; justify-content: center; gap: 6px; padding: 8px 12px 10px; }

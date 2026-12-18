@@ -1,19 +1,19 @@
 {
   "lockVersion": 1,
   "snapshot": {
-    "asset": "diorama-raw-2026-12-11.tar.zst",
-    "bytes": 110187424,
+    "asset": "diorama-raw-2026-12-17.tar.zst",
+    "bytes": 113908364,
     "files": [
       {
-        "bytes": 2939,
+        "bytes": 4888,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "b37054e0b458186678ea5c2b4e20e4c2c7c68752ab2a74fafbc69a9595b9c6dd"
+        "sha256": "38de98d4df02d31b981e99ecff5c2425cf7f052aec02c1cec2d007a9b51d3385"
       }
     ],
-    "id": "diorama-raw-2026-12-11",
-    "sha256": "96b063447a950c862eccb323ec6ff6695bc504d3ac6e920a9991ac385daa165d",
-    "tag": "data-2026-12-11",
-    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-11/diorama-raw-2026-12-11.tar.zst"
+    "id": "diorama-raw-2026-12-17",
+    "sha256": "74bda7ed191bdb699aebcee0c89e1bbf5cbc6e67cd63def9a6e26971b15166d3",
+    "tag": "data-2026-12-17",
+    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-17/diorama-raw-2026-12-17.tar.zst"
   },
   "sources": [
     {
@@ -694,6 +694,60 @@
       "title": "NCEI/WDS Global Significant Earthquake Database",
       "url": "https://www.ncei.noaa.gov/products/natural-hazards/tsunamis-earthquakes-volcanoes/earthquakes",
       "version": "HazEL API v1, retrieved 2026-12-11"
+    },
+    {
+      "attribution": "Müller, R. D., Zahirovic, S., Williams, S. E., Cannon, J., Seton, M., Bower, D. J., Tetley, M. G., Heine, C., Le Breton, E., Liu, S., Russell, S. H. J., Yang, T., Leonard, J., & Gurnis, M. (2019). A global plate model including lithospheric deformation along major rifts and orogens since the Triassic. Tectonics, 38(6), 1884-1907. https://doi.org/10.1029/2018TC005462. Data: Zenodo https://doi.org/10.5281/zenodo.11601026, version 3.0, licensed under a Creative Commons Attribution 4.0 International License.",
+      "citation": "Müller et al. (2019), Tectonics 38(6), 1884-1907, https://doi.org/10.1029/2018TC005462",
+      "files": [
+        {
+          "bytes": 253,
+          "path": "paleo/muller2019/LICENSE.txt",
+          "sha256": "93b0e3272777ad090ca5720c30619412559831dcd8fccbac496cf1bec625dc8f",
+          "url": "https://zenodo.org/api/records/11601026/files/License.txt/content"
+        },
+        {
+          "bytes": 1516582,
+          "path": "paleo/muller2019/coastlines.gpmlz",
+          "sha256": "9c1aed116e480409e97c8581b696933aa2fa70bec2810c006cf44c9d164f5523",
+          "url": "https://zenodo.org/api/records/11601026/files/Muller_etal_2019_Tectonics_PlateMotionModel_v3.0.zip/content"
+        },
+        {
+          "bytes": 2706225,
+          "path": "paleo/muller2019/rotations.rot",
+          "sha256": "798a9db76a5df46c68a9cc2f3b13c0ed17b7d06bb20ff7c9d2b4f974c73aa9c5",
+          "url": "https://zenodo.org/api/records/11601026/files/Muller_etal_2019_Tectonics_PlateMotionModel_v3.0.zip/content"
+        }
+      ],
+      "id": "src:gplates-muller2019",
+      "license": "CC-BY-4.0",
+      "retrieved": "2026-12-17",
+      "title": "GPlates plate model of Müller et al. (2019), global coastlines and rotations",
+      "url": "https://doi.org/10.5281/zenodo.11601026",
+      "version": "v3.0"
+    },
+    {
+      "attribution": "Merdith, A. S., Williams, S. E., Collins, A. S., Tetley, M. G., Mulder, J. A., Blades, M. L., Young, A., Armistead, S. E., Cannon, J., Zahirovic, S., & Müller, R. D. (2021). Extending full-plate tectonic models into deep time: Linking the Neoproterozoic and the Phanerozoic. Earth-Science Reviews, 214, 103477. https://doi.org/10.1016/j.earscirev.2020.103477. Data: Zenodo https://doi.org/10.5281/zenodo.13635864, version 1.2.4, licensed under a Creative Commons Attribution 4.0 International License.",
+      "citation": "Merdith et al. (2021), Earth-Science Reviews 214, 103477, https://doi.org/10.1016/j.earscirev.2020.103477",
+      "files": [
+        {
+          "bytes": 1897379,
+          "path": "paleo/merdith2021/coastlines.gpmlz",
+          "sha256": "e57285e77c96b2f40926c652b10d832f24933d214cdf1ce8ca40ff9f89d7e01a",
+          "url": "https://zenodo.org/api/records/13635864/files/Merdith_etal_2021_ESR_v1.2.4.zip/content"
+        },
+        {
+          "bytes": 626670,
+          "path": "paleo/merdith2021/rotations.rot",
+          "sha256": "9ab561d7185c268bca654246240d21189be8d8b85ae1344cac6854305a6f2624",
+          "url": "https://zenodo.org/api/records/13635864/files/Merdith_etal_2021_ESR_v1.2.4.zip/content"
+        }
+      ],
+      "id": "src:gplates-merdith2021",
+      "license": "CC-BY-4.0",
+      "retrieved": "2026-12-17",
+      "title": "GPlates plate model of Merdith et al. (2021), global coastlines and rotations",
+      "url": "https://doi.org/10.5281/zenodo.13635864",
+      "version": "v1.2.4"
     }
   ]
 }

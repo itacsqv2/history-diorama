@@ -80,7 +80,8 @@ def previous_snapshot(tmp_path: Path, **stores) -> tuple[Path, Path]:
     """The previous snapshot, archived into the cache and locked: `(lock path, cache)`."""
     raw = tmp_path / "previous-raw"
     paths = write_snapshot(raw, **stores)
-    other = {"src:naturalearth": "naturalearth/unused.geojson", "src:noaa-ncei-earthquakes": "noaa/unused.json"}
+    other = {"src:naturalearth": "naturalearth/unused.geojson", "src:noaa-ncei-earthquakes": "noaa/unused.json",
+             "src:gplates-muller2019": "paleo/muller2019/unused.rot", "src:gplates-merdith2021": "paleo/merdith2021/unused.rot"}
     for rel in other.values():
         (raw / rel).parent.mkdir(parents=True, exist_ok=True)
         (raw / rel).write_bytes(b"{}\n")

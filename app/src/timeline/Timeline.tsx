@@ -9,6 +9,7 @@ import { densityBars, densityOnce, densityPaths, type Bucket } from './density';
 import { GeologicBar } from './GeologicBar';
 import { geologicOnce, type GeoInterval } from './geologic';
 import { eraNameShown } from './overview';
+import { usePrefersReducedMotion } from '../state/motion';
 import { startPlay } from './play';
 import {
   detailScale,
@@ -100,6 +101,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const { lang, t: msg } = useI18n();
   const { t, span } = view;
   const [playing, setPlaying] = useState(false);
+  const reduced = usePrefersReducedMotion();
   const [editing, setEditing] = useState(false);
   const [axisRef, width] = useWidth<HTMLDivElement>();
   const [overviewRef, overviewWidth] = useWidth<HTMLDivElement>();
@@ -120,18 +122,23 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const precision = displayPrecision(span);
   const dateText = format(t, precision, lang);
 
-  // Play: the needle advances 1/12 of the window per second and stops at the end of the axis.
+  // Play: the needle advances 1/12 of the window per second and stops at the end of the axis. With reduced
+  // motion it steps once per second instead of gliding (#206).
   useEffect(() => {
     if (!playing) return;
-    return startPlay(live.current.view.t, {
-      span: () => live.current.view.span,
-      setT: (t) => live.current.setT(t),
-      onEnd: () => setPlaying(false),
-      now: () => performance.now(),
-      raf: (cb) => requestAnimationFrame(cb),
-      caf: (id) => cancelAnimationFrame(id),
-    });
-  }, [playing]);
+    return startPlay(
+      live.current.view.t,
+      {
+        span: () => live.current.view.span,
+        setT: (t) => live.current.setT(t),
+        onEnd: () => setPlaying(false),
+        now: () => performance.now(),
+        raf: (cb) => requestAnimationFrame(cb),
+        caf: (id) => cancelAnimationFrame(id),
+      },
+      reduced,
+    );
+  }, [playing, reduced]);
 
   // Drag, wheel and pinch through d3-zoom. The needle is fixed, so a zoom changes only the
   // window and a drag only the date; d3's own transform is a delta source, reset after each gesture.

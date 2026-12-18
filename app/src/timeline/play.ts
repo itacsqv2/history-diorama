@@ -12,17 +12,25 @@ export interface PlayHost {
   caf(id: number): void;
 }
 
+/** With reduced motion, play moves the date one step of `PLAY_FRACTION_PER_SECOND` of the window per `STEP_MS`. */
+export const STEP_MS = 1000;
+
 /**
  * Advances the date from `start` by 1/12 of the window per second until the end of the axis, and
- * returns a stop function. Play keeps its own position: when the main thread is busy (the map
+ * returns a stop function. With `stepped` (the reader asks for reduced motion, #206) the date does not
+ * glide: it jumps by the same amount once per `STEP_MS`, so no needle or border is in continuous motion. Play keeps its own position: when the main thread is busy (the map
  * loading), renders lag behind frames, and adding each step to the last rendered date would lose time.
  */
-export function startPlay(start: number, host: PlayHost): () => void {
+export function startPlay(start: number, host: PlayHost, stepped = false): () => void {
   let at = start;
   let last = host.now();
   let frame = 0;
   const tick = (now: number) => {
-    at += host.span() * PLAY_FRACTION_PER_SECOND * ((now - last) / 1000);
+    if (stepped && now - last < STEP_MS) {
+      frame = host.raf(tick);
+      return;
+    }
+    at += host.span() * PLAY_FRACTION_PER_SECOND * ((stepped ? STEP_MS : now - last) / 1000);
     last = now;
     host.setT(at);
     if (at >= TIMELINE_END) host.onEnd();
