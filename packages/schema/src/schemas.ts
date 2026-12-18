@@ -95,6 +95,35 @@ const url = { type: 'string', minLength: 1 } as const;
 /** A self-hosted media file, relative to the data root, never containing `..`. */
 const mediaPath = { type: 'string', pattern: '^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$' } as const;
 
+/**
+ * A photo of an event or place (#130), in the detail shard only: chunk records omit it. `file` is the self-hosted
+ * WebP thumbnail (long side at most 320 px); `license` is an SPDX id and `licenseName` its short name; `page` is the
+ * file's Commons page and `title` its Commons file name. Every field is required: a photo without its author,
+ * licence and source page is never published.
+ */
+export const PHOTO_MAX_PX = 320;
+/** The licences a photo may carry: CC0, public domain, CC BY and CC BY-SA of any version and port (not NC, ND, GFDL). */
+const photoLicence = {
+  type: 'string',
+  pattern: '^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-[A-Z]{2,4})?)$',
+} as const;
+const photo = {
+  type: 'object',
+  required: ['file', 'width', 'height', 'author', 'license', 'licenseName', 'licenseUrl', 'page', 'title'],
+  additionalProperties: false,
+  properties: {
+    file: mediaPath,
+    width: { type: 'integer', minimum: 1, maximum: PHOTO_MAX_PX },
+    height: { type: 'integer', minimum: 1, maximum: PHOTO_MAX_PX },
+    author: text,
+    license: photoLicence,
+    licenseName: text,
+    licenseUrl: { ...url, pattern: '^https://creativecommons\\.org/' },
+    page: { ...url, pattern: '^https://commons\\.wikimedia\\.org/wiki/File:' },
+    title: text,
+  },
+} as const;
+
 export const VERIFICATION = ['unreviewed', 'cross-checked', 'reviewed', 'disputed'] as const;
 export const BORDER_STATUS = ['administered', 'claimed', 'contested', 'approximate', 'unknown'] as const;
 /** Statuses a source must state (D1). `approximate` and `unknown` need no `statusSource`. */
@@ -185,6 +214,7 @@ export const HistoricalEventSchema = record('HistoricalEvent', {
       deaths: { type: 'integer', minimum: 0 },
     },
   },
+  photo,
 }, [
   'id', 'title', 'interval', 'precisionYears', 'geometry', 'entityIds', 'personIds', 'domain', 'region',
   'relevance', 'minZoom', 'relatedIds', 'sources', 'mediaIds', 'verification',
@@ -242,6 +272,7 @@ export const HistoricalPlaceSchema = record('HistoricalPlace', {
   interval,
   placeType: slug,
   eventIds: ids,
+  photo,
 }, ['id', 'names', 'point', 'placeType', 'eventIds']);
 
 export const HistoricalPersonSchema = record('HistoricalPerson', {

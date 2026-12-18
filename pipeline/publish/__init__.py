@@ -31,7 +31,7 @@ from pathlib import Path
 
 from pipeline.events.records import id_key
 
-from . import budget, chunks, entities, guard, places as place_tiles, report, select, shards, spatial
+from . import budget, chunks, entities, guard, photos, places as place_tiles, report, select, shards, spatial
 
 
 def read_records(path: Path) -> list[dict]:
@@ -50,9 +50,10 @@ def without_entities(events: list[dict], gone: frozenset) -> tuple[list[dict], i
 
 
 def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | None = None,
-        rows: list | tuple = (), italian: dict[str, str] | None = None) -> dict:
+        rows: list | tuple = (), italian: dict[str, str] | None = None, photo_pool: dict[str, dict] | None = None) -> dict:
     """Publishes the staged records of `stage` into `out`. `rows` are the Cliopatria rows (`era.read_rows`)
-    and `italian` their QIDs' Italian labels, for the entity details. Returns the report."""
+    and `italian` their QIDs' Italian labels, for the entity details. `photo_pool` is the snapshot's photos
+    (`photos.read_pool`), none when the snapshot has no `src:commons` (#130). Returns the report."""
     events_cap = budget.EVENTS_CAP if events_cap is None else events_cap
     staged = read_records(stage / "events.json")
     kept, early = select.split_early(staged)
@@ -69,7 +70,9 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     started = time.perf_counter()
     matches = spatial.matches(list(rows), kept)  # once: each detail build keeps its published events (#125)
     spatial_seconds = time.perf_counter() - started
-    details = shards.Details(kept, places, people, ents.records, read_records(stage / "relationships.json"), matches)
+    picked = photos.choose(photo_pool or {}, kept, places)
+    details = shards.Details(kept, places, people, ents.records, read_records(stage / "relationships.json"), matches,
+                             photos.attach(picked["chosen"]))
 
     def publishable(dropped: set[str], trim: bool) -> tuple[chunks.Chunks, dict[str, bytes]]:
         result = chunks.build([e for e in kept if e["id"] not in dropped], protected, enc)
@@ -101,6 +104,7 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
                               k, k_minus_one_fits, before, budget.events_bytes(files), result)
     pub_places, pub_people, _ = details.published(result.ids)
     place_report = place_tiles.publish(out, pub_places)
+    photo_report = {**picked["report"], "written": photos.write(out, picked["chosen"], result.ids | {p["id"] for p in pub_places})}
     details_bytes = sum(len(d) for p, d in files.items() if p.startswith(shards.FOLDER + "/"))
     rep.update({
         "descriptionsTrimmed": trim,
@@ -117,5 +121,6 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
         "spatial": shards.spatial_counts(files),
         "spatialSeconds": round(spatial_seconds, 1),
         "placeTiles": place_report,
+        "photos": photo_report,
     })
     return rep

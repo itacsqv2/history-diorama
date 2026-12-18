@@ -78,8 +78,10 @@ class Details:
     """The inputs of the detail shards, encoded once; `files` builds the shards for one published set."""
 
     def __init__(self, events: list[dict], places: list[dict], people: list[dict], entities: list[dict],
-                 relationships: list[dict], spatial: dict[str, dict[str, list[tuple[float, float]]]] | None = None):
+                 relationships: list[dict], spatial: dict[str, dict[str, list[tuple[float, float]]]] | None = None,
+                 photos: dict[str, dict] | None = None):
         self.spatial = spatial or {}
+        self.photos = photos or {}  # `photo` objects by event or place ID (#130), detail records only
         self.events = {e["id"]: e for e in events}
         self.places = places
         self.people = {p["id"]: p for p in people}
@@ -97,6 +99,8 @@ class Details:
         key = (event_id, trim, related)
         if key not in self._event_text:
             record = trimmed(e) if trim else e
+            if event_id in self.photos:
+                record = {**record, "photo": self.photos[event_id]}
             if len(related) != len(e["relatedIds"]):
                 record = {**record, "relatedIds": list(related)}
             self._event_text[key] = canonical.dumps(record)
@@ -154,7 +158,8 @@ class Details:
         for e in event_ids:
             add(e, "event", self.event_text(e, trim, ids), related(self.events[e]["relatedIds"]))
         for p in places:
-            add(p["id"], "place", canonical.dumps(p), related(p["eventIds"]))
+            add(p["id"], "place", canonical.dumps({**p, "photo": self.photos[p["id"]]} if p["id"] in self.photos else p),
+                related(p["eventIds"]))
         for i in people:
             add(i, "person", canonical.dumps(self.people[i]), related(citing.get(i, ())))
         for ent in self.entities:

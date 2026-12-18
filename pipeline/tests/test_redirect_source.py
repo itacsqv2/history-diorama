@@ -91,6 +91,8 @@ def previous_snapshot(tmp_path: Path, **stores) -> tuple[Path, Path]:
     (raw / notice).write_bytes(b"previous notice\n")
     entries = []
     for e in read_fixtures_lock()["sources"]:
+        if e["id"] == "src:commons":  # the photos (#130) are not in the previous snapshot these tests lock
+            continue
         files = ([CLIOPATRIA_FILE] if e["id"] == "src:cliopatria" else
                  [p for p in paths if p != CLIOPATRIA_FILE] if e["id"] == "src:wikidata" else [other[e["id"]]])
         entries.append({**{k: v for k, v in e.items() if k not in ("files", "changes")},
