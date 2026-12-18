@@ -241,10 +241,12 @@ def build_lock(images: dict, pillow: str) -> dict:
             "title": "Planck 2018 results. VI. Cosmological parameters (Table 2)",
             "url": PAPER_DOI,
             "license": "LicenseRef-PublishedFacts",
-            "licenseUrl": EDP_TERMS,
+            "licenseUrl": PAPER_DOI,
             "attribution": ("Planck Collaboration, Aghanim, N., et al. (2020), Planck 2018 results. VI. Cosmological "
                             "parameters, Astronomy & Astrophysics 641, A6, https://doi.org/10.1051/0004-6361/201833910. "
-                            "Measured values quoted with this citation; the ages are computed by DIORAMA from them."),
+                            "Measured values quoted with this citation; the ages are computed by DIORAMA from them. "
+                            "The article's own licence line was not read (the journal page answered 403), so no licence is "
+                            "claimed: DIORAMA uses the numbers as facts and cites them."),
             "citation": "Aghanim et al. (2020), A&A 641, A6, doi:10.1051/0004-6361/201833910, arXiv:1807.06209",
             "changes": ["cosmic_time_derived"],
             "retrieved": today,
