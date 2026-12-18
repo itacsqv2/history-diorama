@@ -931,6 +931,9 @@ test.describe('perf, information only (design 3.9)', () => {
       basemap: runs[1].basemap,
     });
     for (const run of runs) expectBasemapCounted(run);
+    // The neighbour event chunks wait for the first map, so the count does not depend on a race (#240): the three runs agree.
+    const kb = runs.map((r) => r.criticalKB);
+    if (full) expect(Math.max(...kb) - Math.min(...kb), `critical data is stable across runs: ${kb.join(', ')} KB`).toBeLessThanOrEqual(3);
     // The throttle must reach the worker: a file of `kb` KB cannot arrive faster than 10 Mbit/s allows.
     for (const b of runs[1].basemap) {
       expect(b.transferMs, `${b.path} is throttled: ${b.kb} KB in ${b.transferMs} ms`).toBeGreaterThan((b.kb * 1000 / THROTTLE_BYTES_PER_MS) * 0.6);

@@ -61,6 +61,8 @@ export class EngineHost {
   private drainScheduled = false;
   private fetchJson: FetchJson | null = null;
   private limitBytes = 0;
+  /** The page asked to hold the neighbour chunks back (#240) and has not released them yet. */
+  private holdNeighbours = false;
   /** How many `retry` messages arrived; every reply carries it (#59). */
   private retries = 0;
   /** The chunk index lookups read; rejects when it failed, until a lookup with `reload` fetches it again. */
@@ -75,7 +77,8 @@ export class EngineHost {
   }
 
   handle(message: ToWorker): void {
-    if (message.type === 'init') this.init(message.dataRoot, message.limitBytes);
+    if (message.type === 'init') this.init(message.dataRoot, message.limitBytes, message.holdNeighbours === true);
+    else if (message.type === 'neighbours') this.releaseNeighbours();
     else if (message.type === 'retry') this.retry();
     else if (message.type === 'lookup') void this.lookup(message.seq, message.items, message.lang, message.reload === true, message.window, message.within);
     else if (message.type === 'release') {
@@ -89,10 +92,16 @@ export class EngineHost {
     }
   }
 
-  private init(dataRoot: string, limitBytes: number): void {
+  private init(dataRoot: string, limitBytes: number, holdNeighbours: boolean): void {
+    this.holdNeighbours = holdNeighbours;
     this.fetchJson = this.options.fetchFor(dataRoot);
     this.limitBytes = limitBytes;
     this.loadIndex(false);
+  }
+
+  private releaseNeighbours(): void {
+    this.holdNeighbours = false;
+    this.loader?.releaseNeighbours();
   }
 
   /** Loads the chunk index for the map's loader; `reload` fetches it past the HTTP cache, as Retry does. */
@@ -104,7 +113,7 @@ export class EngineHost {
     this.chunkIndex = chunkIndex;
     chunkIndex.then(
       (index) => {
-        this.loader = new ChunkLoader({ index, fetchJson, limitBytes: this.limitBytes, onChange: () => this.scheduleDrain() });
+        this.loader = new ChunkLoader({ index, fetchJson, limitBytes: this.limitBytes, holdNeighbours: this.holdNeighbours, onChange: () => this.scheduleDrain() });
         this.index = 'loaded';
         this.scheduleDrain();
       },

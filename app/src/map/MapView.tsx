@@ -137,7 +137,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
   const map = useMapInstance(container, title, initial);
   useCanvasTitle(map, title);
-  useFullBasemap(map, startsWithPreview(initial.zoom));
+  useFullBasemap(map, startsWithPreview(initial.zoom), rendererAt(t) === 'political');
   useCameraUrl(map);
   useEffect(() => {
     const type = projectionType(projection);

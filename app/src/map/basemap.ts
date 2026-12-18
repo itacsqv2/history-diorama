@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { BASEMAP } from './style';
 
 /**
@@ -43,18 +43,29 @@ export function loadFullBasemap(map: Pick<BasemapMap, 'getSource'>): number {
   return n;
 }
 
-/** After the first idle with a polity archive shown, loads the full basemap once. Does nothing when `preview` is false. */
-export function useFullBasemap(map: BasemapMap | null, preview: boolean): void {
+/**
+ * Calls `fn` once, at the first idle after the first map: with a polity archive shown when the date has one
+ * (`political`), at the first idle otherwise (deep time and prehistory draw no polity layer). Everything that
+ * must not count as critical data waits for it (design 3.9, #240). Returns the cleanup.
+ */
+export function afterFirstMap(map: Pick<BasemapMap, 'on' | 'off' | 'getStyle'>, political: boolean, fn: () => void): () => void {
+  const onIdle = () => {
+    if (political && !polityShown(map as BasemapMap)) return;
+    map.off('idle', onIdle);
+    fn();
+  };
+  map.on('idle', onIdle);
+  return () => {
+    map.off('idle', onIdle);
+  };
+}
+
+/** After the first map, loads the full basemap once. Does nothing when `preview` is false. */
+export function useFullBasemap(map: BasemapMap | null, preview: boolean, political: boolean): void {
+  // The date at the first map decides what "shown" means; a later scrub neither restarts nor repeats the swap.
+  const first = useRef(political);
   useEffect(() => {
     if (!map || !preview) return;
-    const onIdle = () => {
-      if (!polityShown(map)) return;
-      map.off('idle', onIdle);
-      loadFullBasemap(map);
-    };
-    map.on('idle', onIdle);
-    return () => {
-      map.off('idle', onIdle);
-    };
+    return afterFirstMap(map, first.current, () => loadFullBasemap(map));
   }, [map, preview]);
 }

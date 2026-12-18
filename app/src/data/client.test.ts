@@ -48,6 +48,16 @@ afterEach(() => {
 });
 
 describe('EngineClient (#56): numbered queries and the stale-reply gate (design 3.7)', () => {
+  it('asks the worker to hold the neighbour chunks back, and releases them on request (#240)', () => {
+    const worker = new FakeWorker();
+    const client = new EngineClient({ worker, dataRoot: '/data/', limitBytes: 1024, holdNeighbours: true, onReply: () => undefined });
+    client.releaseNeighbours();
+    expect(worker.sent).toEqual([
+      { type: 'init', dataRoot: '/data/', limitBytes: 1024, holdNeighbours: true },
+      { type: 'neighbours' },
+    ]);
+  });
+
   it('sends init first, then numbers each query from 1', () => {
     const { worker, client } = setup();
     expect(client.query(QUERY)).toBe(1);
