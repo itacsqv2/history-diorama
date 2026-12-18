@@ -176,7 +176,7 @@ def test_the_total_and_events_caps_fail_and_name_the_largest_files(fixture_out):
     out, _ = fixture_out
     totals = budget.check(out)
     assert 0 < totals["events"] <= budget.EVENTS_CAP and totals["total"] <= budget.TOTAL_CAP
-    assert (budget.EVENTS_CAP, budget.TOTAL_CAP) == (35_000_000, 92_000_000)
+    assert (budget.EVENTS_CAP, budget.TOTAL_CAP) == (35_000_000, 91_300_000)
     with pytest.raises(budget.BudgetError, match=r"events are .* over the 1,000 B cap; largest: events/"):
         budget.check(out, events_cap=1_000)
     with pytest.raises(budget.BudgetError, match=r"public/data is .* over the 1,000 B cap; largest: "):
@@ -185,9 +185,9 @@ def test_the_total_and_events_caps_fail_and_name_the_largest_files(fixture_out):
 
 def test_a_total_over_75_mb_warns_and_the_check_still_passes(fixture_out, capsys, monkeypatch):
     """Lead's ruling on #150: the ceiling is a warning, not a failure; the total cap stays the check. #200 moved them
-    to 90 MB and 92 MB."""
+    to 90 MB and 92 MB, #210 to 89.3 MB and 91.3 MB."""
     out, _ = fixture_out
-    assert budget.WARN_TOTAL == 90_000_000
+    assert budget.WARN_TOTAL == 89_300_000
     budget.check(out)
     assert "WARNING" not in capsys.readouterr().out
     monkeypatch.setattr(budget, "WARN_TOTAL", 1_000)
@@ -213,21 +213,28 @@ def test_the_events_cap_is_what_the_total_cap_leaves_and_never_above_35_mb():
     fails when nothing is left. PR 3 replaced PR 2's 5 MB places estimate with 1.5 MB, from the measured
     886,572 B archive. #145 raised it to 1.6 MB when the archive reached 1,456,290 B on the `data-2026-12-11`
     snapshot. #150 added the search reserve, the measured index plus 15%."""
-    assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (92_000_000, 3_000_000, 1_600_000)
+    assert (budget.TOTAL_CAP, budget.APP_BUILD_RESERVE, budget.PLACES_RESERVE) == (91_300_000, 3_700_000, 1_600_000)
     assert budget.SEARCH_RESERVE == 9_406_941
     assert budget.COSMOS_RESERVE == 150_000  # #196: epochs.json and the images
-    assert budget.events_cap(52_465_870) == 25_377_189  # the 2026-12-10 snapshot's other files (13,527,189 under 80 MB, less the 150,000 B cosmos reserve of #196)
+    assert budget.events_cap(52_465_870) == 23_977_189  # the 2026-12-10 snapshot's other files (13,527,189 under 80 MB, less the 150,000 B cosmos reserve of #196 and, since #210, the 700,000 B larger app reserve and the 700,000 B lower cap)
     assert budget.events_cap(0) == budget.EVENTS_CAP == 35_000_000  # the ceiling
-    assert budget.events_cap(42_843_059) == 35_000_000  # exactly at the ceiling
-    assert budget.events_cap(42_843_060) == 34_999_999
-    assert budget.events_cap(77_843_058) == 1
-    with pytest.raises(budget.BudgetError, match="the 92,000,000 B cap leaves no room for events"):
-        budget.events_cap(77_993_059)
+    assert budget.events_cap(41_443_059) == 35_000_000  # exactly at the ceiling
+    assert budget.events_cap(41_443_060) == 34_999_999
+    assert budget.events_cap(76_443_058) == 1
+    with pytest.raises(budget.BudgetError, match="the 91,300,000 B cap leaves no room for events"):
+        budget.events_cap(76_593_059)
     # The search reserve must not cut the events cap of the data-2026-12-11 build (lead's condition on #150):
     # its files that are not events, without places.pmtiles and search/, take OTHER_2026_12_11 B, which
     # leaves 48,185,151 B of room (36,185,151 B under the old 80 MB cap), 13,185,151 B above the ceiling.
-    assert budget.TOTAL_CAP - OTHER_2026_12_11 - 3_000_000 - 1_600_000 - 9_406_941 == 48_185_151
+    # #210: with the 3.7 MB app reserve and the 91.3 MB cap that room is 46,785,151 B, still above the ceiling.
+    room = budget.TOTAL_CAP - OTHER_2026_12_11 - budget.APP_BUILD_RESERVE - 1_600_000 - 9_406_941
+    assert room == 46_785_151
     assert budget.events_cap(OTHER_2026_12_11) == 35_000_000
+    # The slices and the fossil file are written before the cap is computed, so they count as not events. On the
+    # measured full build (8,872,998 B of paleo/ and about 456,000 B of pbdb/ once #203a keys it by slice) the room
+    # is 37,456,153 B: the events cap stays at 35 MB and the selection does not change (#210). This fails when
+    # a reserve or the cap moves enough to cut it.
+    assert room - 8_872_998 - 456_000 >= budget.EVENTS_CAP
 
 
 def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_tiles, monkeypatch):

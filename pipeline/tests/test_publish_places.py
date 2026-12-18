@@ -308,7 +308,7 @@ def test_the_build_publishes_the_recorded_redirects_and_prints_the_total_against
     assert ("redirects.json: 5 redirects from 2 notes; 0 chains collapsed; dropped 0 in cycles, 0 whose source is a "
             "record, 0 whose target is not staged and 0 whose target is not published; 3 from NOAA merges") in out
     line = next(l for l in out if l.startswith("public/data: "))
-    assert "against the 92,000,000 B cap; places.pmtiles 0 B of its 1,600,000 B reserve" in line
+    assert "against the 91,300,000 B cap; places.pmtiles 0 B of its 1,600,000 B reserve" in line
     assert f"redirects.json {(tmp_path / 'data' / redirects.PATH).stat().st_size} B with 5 redirects; " in line
     assert line.endswith(f"regions.json {(tmp_path / 'data' / 'regions.json').stat().st_size:,} B")
     # Both Wikidata targets are records of the build: the polity's entity and the event in the stage.
