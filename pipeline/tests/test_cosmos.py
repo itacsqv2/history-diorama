@@ -53,12 +53,13 @@ def test_the_table_has_the_expected_shape(tmp_path):
         assert set(r) == row_keys
         assert r["license"] in cosmos.ROW_LICENSES and r["sourceId"] == cosmos.PLANCK_ID
     image_keys = {"id", "file", "sha256", "bytes", "width", "height", "title", "credit", "attribution", "license",
-                  "licenseUrl", "sourceUrl", "retrieved", "captionKey", "rowId", "sourceId"}
+                  "licenseUrl", "sourceUrl", "retrieved", "captionKey", "rowId", "sourceId", "changes"}
     assert doc["images"], "no image shipped"
     for i in doc["images"]:
         assert set(i) == image_keys and i["license"] in cosmos.IMAGE_LICENSES
         assert i["bytes"] <= cosmos.IMAGE_CAP and i["file"].endswith(".webp")
         assert i["rowId"] in {r["id"] for r in doc["rows"]}
+        assert i["changes"] == ["image_resized"], "the view says the picture was scaled down from this field"
 
 
 def test_the_values_are_the_ones_quoted_from_table_2(tmp_path):
