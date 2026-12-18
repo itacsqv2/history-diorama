@@ -375,10 +375,42 @@ def test_carry_from_also_reads_a_lock_with_noaa_but_without_the_plate_models(tmp
     write_json(path, lock)
     assert [e["id"] for e in refresh.read_carried(path)["sources"]] == [
         "src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:wikidata"]
-    lock["sources"] = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]
-    write_json(path, lock)
+
+
+def test_carry_from_reads_the_six_source_lock_and_the_four_source_lock(tmp_path):
+    """#200 review: the lock this change writes holds six sources, and the next refresh must carry from it."""
+    full = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))
+    full["snapshot"] = {**snapshot_names("2026-12-17"), "sha256": "0" * 64, "bytes": 1}
+    path = tmp_path / "six.lock.json"
+    write_json(path, full)
+    assert len(refresh.read_carried(path)["sources"]) == 6
+    four = {**full, "sources": [e for e in full["sources"] if e["id"] not in PALEO_IDS]}
+    write_json(path, four)
+    assert len(refresh.read_carried(path)["sources"]) == 4
+    three = {**full, "sources": [e for e in full["sources"] if e["id"] in refresh.CARRIED_SOURCES]}
+    write_json(path, three)
+    assert len(refresh.read_carried(path)["sources"]) == 3
+    unknown = {**full, "sources": [*full["sources"], {**full["sources"][0], "id": "src:unknown"}]}
+    write_json(path, unknown)
     with pytest.raises(LockError, match="expected"):
-        refresh.read_carried(path)  # a lock with the plate models has nothing left to fetch for them
+        refresh.read_carried(path)
+
+
+def test_a_refresh_carries_all_six_sources_from_the_lock_this_change_writes(tmp_path, carried, noaa_server, monkeypatch):
+    """#200 review: a lock that holds NOAA and the plate models is carried whole; nothing is fetched again."""
+    carried_lock, cache = carried
+    first = tmp_path / "first.lock.json"
+    assert carry_run(tmp_path, carried_lock, cache, first) == 0
+    six = json.loads(first.read_text(encoding="utf-8"))
+    assert len(six["sources"]) == 6
+    asset = cache / "refresh-2026-12-31" / "diorama-raw-2026-12-31.tar.zst"
+    shutil.copyfile(asset, cache / asset.name)
+    requests = len(noaa_server.requests)
+    monkeypatch.setattr(refresh, "fetch_paleo", lambda *a, **k: pytest.fail("plate models fetched again"))
+    second = tmp_path / "second.lock.json"
+    assert carry_run(tmp_path, first, cache, second, "2027-01-05") == 0
+    assert json.loads(second.read_text(encoding="utf-8"))["sources"] == six["sources"]
+    assert len(noaa_server.requests) == requests
 
 
 def test_a_failed_noaa_fetch_keeps_the_old_lock(tmp_path, carried, monkeypatch, capsys):

@@ -41,6 +41,9 @@ INDEX = f"{FOLDER}/index.json"
 SIMPLIFY_DEGREES = 0.35
 MIN_RING_AREA = 0.5  # square degrees
 DECIMALS = 1
+# Müller answers 0 to 250 Ma and Merdith 260 to 1000 Ma, so no slice exists for 251 to 259 Ma. The data holds no
+# rule for the gap (owner decision, #200 review): #201 shows the nearest slice and takes the older one on a tie,
+# so 251 to 255 Ma shows Müller 250 and 256 to 259 Ma shows Merdith 260.
 HANDOVER_MA = 250
 KIND = "reconstructed present-day coastlines"
 CAVEAT_BEFORE_400MA = "coastlines-before-400ma"
@@ -125,7 +128,11 @@ def reconstruct(coastlines: Path, rotations: Path, age: int) -> list[Polygon]:
 
 
 def rings(polygons: list[Polygon]) -> list[list[list[float]]]:
-    """Simplified, rounded exterior rings, counter-clockwise and sorted by their canonical text."""
+    """Simplified, rounded exterior rings, counter-clockwise and sorted by their canonical text.
+
+    Interior rings are not kept, and the models have none to lose: the coastline files hold 2,460 (Müller) and
+    2,937 (Merdith) geometries, all `pygplates.PolygonOnSphere`, which has an exterior ring only (a lake or
+    inland sea is its own feature). Counted on the 2026-12-17 snapshot."""
     out = []
     for polygon in polygons:
         if not polygon.is_valid:

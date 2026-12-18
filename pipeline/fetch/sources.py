@@ -122,8 +122,6 @@ SOURCES = {
 
 # The lock entries a `--carry-from` refresh keeps from an earlier snapshot (issue #52, decision 6).
 CARRIED_SOURCES = ("src:cliopatria", "src:naturalearth", "src:wikidata")
-# The four sources of every snapshot before the plate models (#200): a `--carry-from` lock may still hold only these.
-LEGACY_IDS = (*CARRIED_SOURCES, NOAA_ID)
 NOAA_CITATION = ("National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant "
                  "Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K "
                  "[access date]")

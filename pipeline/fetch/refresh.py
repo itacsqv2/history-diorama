@@ -41,7 +41,7 @@ from . import archive, events, noaa, paleo, redirect_source, regions, snapshot, 
 from .http import FetchError, PoliteClient, download, sha256_file
 from .wikidata import cliopatria_qids
 from .sources import (
-    CARRIED_SOURCES, CLIOPATRIA_FILE, LEGACY_IDS, MERDITH_ID, MULLER_ID, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
+    CARRIED_SOURCES, CLIOPATRIA_FILE, MERDITH_ID, MULLER_ID, PALEO_IDS, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
     NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, REPO,
     ROOT, SOURCES, LockError, check_sources, locked_files, natural_earth_file, noaa_citation, notice_text,
     read_geojson, read_lock, snapshot_names, verify_files, write_json,
@@ -188,12 +188,16 @@ def fetch_paleo(raw: Path, work: Path, retrieved: str, log=print) -> list[dict]:
 
 
 def read_carried(path: Path) -> dict:
-    """The lock a `--carry-from` refresh keeps files from: exactly the Cliopatria, Natural Earth and Wikidata
-    entries, or those and NOAA (a lock from before the plate models, #200). A refresh fetches what the lock lacks."""
-    try:
-        return read_lock(path, CARRIED_SOURCES)
-    except LockError:
-        return read_lock(path, LEGACY_IDS)
+    """The lock a `--carry-from` refresh keeps files from: any lock whose sources are known and include
+    Cliopatria, Natural Earth and Wikidata. A lock from before NOAA (#52) or before the plate models (#200)
+    lacks some; the refresh fetches only those it lacks."""
+    if path.exists():
+        found = {e.get("id") for e in json.loads(path.read_text(encoding="utf-8")).get("sources") or []}
+        if not (set(CARRIED_SOURCES) <= found <= set(SOURCES)):
+            raise LockError(f"{path}: sources are {sorted(map(str, found))}, expected the known sources "
+                            f"{sorted(SOURCES)} with at least {sorted(CARRIED_SOURCES)}")
+        return read_lock(path, found)
+    return read_lock(path)
 
 
 def carry(raw: Path, carried: dict, cache: Path, log=print, *, state: dict | None = None,
@@ -305,9 +309,12 @@ def main(argv: list[str] | None = None) -> int:
 
         if carried:
             kept = carry(raw, carried, args.cache, state=state, save=save)
-            fresh = [] if NOAA_ID in {e["id"] for e in kept} else [
+            have = {e["id"] for e in kept}
+            fresh = [] if NOAA_ID in have else [
                 fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]
-            entries = [*kept, *fresh, *fetch_paleo(raw, work / "paleo-zips", args.date)]
+            if not set(PALEO_IDS) <= have:  # a lock that already holds the plate models keeps them as they are
+                fresh += [e for e in fetch_paleo(raw, work / "paleo-zips", args.date) if e["id"] not in have]
+            entries = [*kept, *fresh]
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
                                 snapshot_date=args.date, noaa_client=noaa_client, previous_lock=args.lock,

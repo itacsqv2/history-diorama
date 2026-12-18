@@ -568,7 +568,9 @@ def test_pygplates_is_a_pinned_build_only_tool_the_notices_do_not_ship():
     tools = {t["name"]: t for t in load_inventory()["software"]["buildTools"]}
     pin = next(line for line in (ROOT / "pipeline" / "requirements.txt").read_text(encoding="utf-8").splitlines()
                if line.startswith("pygplates=="))
-    assert tools["pygplates"]["version"] == pin.removeprefix("pygplates==")
+    # The pin carries an environment marker (Windows and Python 3.14 only, the only wheel of 1.1.0).
+    assert tools["pygplates"]["version"] == pin.split(";")[0].strip().removeprefix("pygplates==")
+    assert 'sys_platform == "win32"' in pin
     assert tools["pygplates"]["license"] == "GPL-2.0-only" and "never shipped" in tools["pygplates"]["fact"]
     assert "GPL-2.0-only" not in load_inventory()["software"]["allowed"]
 
