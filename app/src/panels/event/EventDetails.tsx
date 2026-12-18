@@ -5,8 +5,10 @@ import type { LookupOut } from '../../data/protocol';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey, Translate } from '../../i18n/catalogue';
 import { ExternalLink, SafeLink, useSources, wikidataItemUrl } from '../links';
+import { pickLabel } from '@diorama/schema/labels';
 import { fill } from '../polity/PolityPanel';
 import { usePolityStore } from '../polity/store';
+import { Photo } from '../Photo';
 import { SourceText } from '../SourceText';
 import { calendarKey as calendarKeyOf, eventWhen, formatPoint } from './format';
 import { limited, useNames, type Named } from './names';
@@ -375,7 +377,7 @@ export const importPersonView = (): Promise<{ PersonDetails: PersonView }> => im
  * the note.
  */
 export function EventDetails({ loadPlace = importPlaceView, loadPerson = importPersonView, year = null }: { loadPlace?: typeof importPlaceView; loadPerson?: typeof importPersonView; year?: number | null }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { state, clear, retry, link, date } = useItemStore();
   const { focusMap, select } = usePolityStore();
   const { selected, pending, failed, unresolved, focusRequest, focusRow, back, focusStack } = state;
@@ -471,6 +473,7 @@ export function EventDetails({ loadPlace = importPlaceView, loadPerson = importP
             empty={t('event.untitled')}
           />
           {place && lineShown && <PlaceStackLine id={selected.id} stack={stack} full={state.stack} link={link} ref={nextHere} onFocusChange={(f) => (onNext.current = f)} />}
+          {(record ?? place) && <Photo photo={(record ?? place)?.photo} name={pickLabel(record ? record.title : place?.names, lang)?.text ?? null} />}
           {record && (
             <>
               <SourceText as="p" className="event-description" testId="event-description" text={record.description} />
