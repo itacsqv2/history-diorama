@@ -367,7 +367,11 @@ def test_no_lock_holds_aligned_cliopatria(lock_path):
 def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     shipped = sorted(d["id"] for d in load_inventory()["datasets"] if d["status"] == "shipped")
-    assert shipped == sorted(s["id"] for s in lock["sources"])
+    # An optional source (photos, #130) may be missing from a lock written before it; it never appears unless shipped.
+    from pipeline.fetch.sources import OPTIONAL_SOURCES
+    required = [s for s in shipped if s not in OPTIONAL_SOURCES]
+    assert [i for i in shipped if i in {s["id"] for s in lock["sources"]}] == sorted(s["id"] for s in lock["sources"])
+    assert required == sorted(s["id"] for s in lock["sources"] if s["id"] not in OPTIONAL_SOURCES)
 
 
 @pytest.mark.parametrize("lock_path", [LOCK, FIXTURES / "fixtures.lock.json"], ids=["snapshot", "fixtures"])
@@ -573,6 +577,17 @@ def test_pygplates_is_a_pinned_build_only_tool_the_notices_do_not_ship():
     assert 'sys_platform == "win32"' in pin
     assert tools["pygplates"]["license"] == "GPL-2.0-only" and "never shipped" in tools["pygplates"]["fact"]
     assert "GPL-2.0-only" not in load_inventory()["software"]["allowed"]
+
+def test_the_photos_are_credited_to_commons_for_media_and_details(fixture_build):
+    """#130, AC-15: `media/**` is its own artifact, credited to Wikimedia Commons with the per-file licence."""
+    from pipeline.fetch.sources import COMMONS_ID
+    records = {r["id"]: r for r in json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert records[COMMONS_ID]["license"] == "LicenseRef-WikimediaCommons-PerFile"
+    entry = next(d for d in load_inventory()["datasets"] if d["id"] == COMMONS_ID)
+    assert entry["artifacts"] == ["media", "details"]
+    assert load_inventory()["licences"][records[COMMONS_ID]["license"]]["url"].startswith("https://")
+    assert (fixture_build[0] / "media").is_dir()
+
 
 # --- Geologic time scale (issue #197) ----------------------------------------------------------------
 

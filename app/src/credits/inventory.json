@@ -17,6 +17,10 @@
       "name": "Public domain",
       "url": "https://www.naturalearthdata.com/about/terms-of-use/"
     },
+    "LicenseRef-WikimediaCommons-PerFile": {
+      "name": "Each photo's own free licence (CC0, public domain, CC BY, CC BY-SA)",
+      "url": "https://commons.wikimedia.org/wiki/Commons:Reuse_of_content_outside_Wikimedia"
+    },
     "OFL-1.1": {
       "name": "SIL Open Font License 1.1",
       "url": "https://openfontlicense.org/open-font-license-official-text/"
@@ -32,7 +36,8 @@
     { "id": "search", "files": ["search/**"] },
     { "id": "places", "files": ["places.pmtiles"] },
     { "id": "redirects", "files": ["redirects.json"] },
-    { "id": "paleogeography", "files": ["paleo/**"] }
+    { "id": "paleogeography", "files": ["paleo/**"] },
+    { "id": "media", "files": ["media/**"] }
   ],
   "software": {
     "about": "Third-party npm code in the build (issue #38, design 3.4). scripts/third-party-licences.mjs writes `file` at the root of the build from the modules the build bundled. It fails the build on a licence outside `allowed` (OFL-1.1 is allowed only for the shipped font packages below) or on a package with no licence text. `texts` holds the licence of a package that ships no licence file, pinned to the version it was checked for. `cut` keeps a licence text only up to a marker: Vite's LICENSE.md goes on with the licences of its Node dependencies, which never reach the browser.",
@@ -199,6 +204,24 @@
           "fact": "The chart's own citation: Cohen, K.M., Harper, D.A.T., Gibbard, P.L. & Car, N. (2025), Episodes 48: 105-115",
           "url": "https://doi.org/10.18814/epiiugs/2025/025001",
           "checked": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "id": "src:commons",
+      "status": "shipped",
+      "licenseUrl": "https://commons.wikimedia.org/wiki/Commons:Reuse_of_content_outside_Wikimedia",
+      "artifacts": ["media", "details"],
+      "evidence": [
+        {
+          "fact": "Commons hosts only free files, each with its own licence and author on its file page; the reuse guide asks for the author, the licence and a link to it (design 3.4, issue #130). The build ships a photo only under CC0, public domain, CC BY or CC BY-SA with an author, and the panel shows the author, the licence link and the file page",
+          "url": "https://commons.wikimedia.org/wiki/Commons:Reuse_of_content_outside_Wikimedia",
+          "checked": "2026-12-18"
+        },
+        {
+          "fact": "A snapshot lock written before photos has no src:commons entry and builds with no photos; the published `sources.json` lists the source only once a snapshot holds it",
+          "url": "https://commons.wikimedia.org/wiki/Commons:Licensing",
+          "checked": "2026-12-18"
         }
       ]
     },

@@ -40,6 +40,10 @@ PLACES_RESERVE = 1_600_000
 # (lead's condition on #150). The build's other files leave the events cap at 35 MB with it. `check` fails above it.
 SEARCH_RESERVE = 9_406_941
 SEARCH_PREFIX = "search/"
+# The photo thumbnails (#130, owner's decision): `media/**` is at most 2.0 MB, about 150 to 200 WebP files of at
+# most 320 px. The events cap is computed with this room taken, so the total cap still holds. `check` fails above it.
+PHOTO_BUDGET = 2_000_000
+MEDIA_PREFIX = "media/"
 # The lead's 75 MB ceiling for #150: checked once at merge on data-2026-12-11 (74,438,424 B). Above it the
 # build prints a warning and still passes; the enforced cap and any hard check are the owner's to set.
 WARN_TOTAL = 90_000_000  # raised from 75 MB with the cap (#200): it warns 2 MB before the cap
@@ -59,10 +63,10 @@ class BudgetError(Exception):
 def events_cap(other_bytes: int) -> int:
     """The events cap of a build whose files that are not events take `other_bytes`: what the total cap
     leaves after them and the three reserves, never above `EVENTS_CAP`. Fails when nothing is left."""
-    room = TOTAL_CAP - other_bytes - APP_BUILD_RESERVE - PLACES_RESERVE - SEARCH_RESERVE
+    room = TOTAL_CAP - other_bytes - APP_BUILD_RESERVE - PLACES_RESERVE - SEARCH_RESERVE - PHOTO_BUDGET
     if room <= 0:
         raise BudgetError(f"the files that are not events take {other_bytes:,} B; with the {APP_BUILD_RESERVE:,} B app "
-                          f"build, {PLACES_RESERVE:,} B places and {SEARCH_RESERVE:,} B search reserves, the "
+                          f"build, {PLACES_RESERVE:,} B places, {SEARCH_RESERVE:,} B search and {PHOTO_BUDGET:,} B photo reserves, the "
                           f"{TOTAL_CAP:,} B cap leaves no room for events")
     return min(EVENTS_CAP, room)
 
@@ -106,6 +110,10 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     paleo = sum(b for p, b in s.items() if p.startswith(PALEO_PREFIX))
     if paleo > PALEO_CAP:
         raise BudgetError(f"paleo/ is {paleo:,} B, over its {PALEO_CAP:,} B cap (budget.PALEO_CAP)")
+    media = sum(b for p, b in s.items() if p.startswith(MEDIA_PREFIX))
+    if media > PHOTO_BUDGET:
+        raise BudgetError(f"media/ is {media:,} B, over its {PHOTO_BUDGET:,} B budget (budget.PHOTO_BUDGET); "
+                          f"largest: {largest({p: b for p, b in s.items() if p.startswith(MEDIA_PREFIX)})}")
     if totals["total"] > total_cap:
         raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(s)}")
     if totals["total"] > WARN_TOTAL:

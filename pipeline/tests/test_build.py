@@ -39,7 +39,9 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/"))] == [
-        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "places.pmtiles", *polities,
+        "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson",
+        "media/Q1489.webp", "media/Q1522.webp", "media/Q1757.webp",  # #130: the fixtures' three photos
+        "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
     assert [w for w in written if w.startswith("paleo/")] == [
@@ -53,7 +55,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
     assert [r["id"] for r in sources["records"]] == [
-        "src:cliopatria", "src:gplates-merdith2021", "src:gplates-muller2019", "src:naturalearth",
+        "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:naturalearth",
         "src:noaa-ncei-earthquakes", "src:wikidata"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
@@ -71,7 +73,7 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
     noaa_cited = noaa_citation(noaa_date)
     by_id = {e["id"]: e.get("citation") for e in flock["sources"]}
     assert by_id == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:naturalearth": None,
-                     "src:wikidata": None, "src:noaa-ncei-earthquakes": noaa_cited,
+                     "src:wikidata": None, "src:commons": None, "src:noaa-ncei-earthquakes": noaa_cited,
                      "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
                      "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"]}
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]

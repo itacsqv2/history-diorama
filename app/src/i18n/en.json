@@ -98,6 +98,7 @@
   "credits.artifact.places": "Place markers",
   "credits.artifact.paleogeography": "Reconstructed present-day coastlines of the geological past",
   "credits.artifact.redirects": "Links to records that were merged",
+  "credits.artifact.media": "Photos of places and events",
   "credits.note.wikipediaRevisions": "Wikipedia is used only to choose labels: DIORAMA reads the dates of the first edits of linked articles. No Wikipedia text is published.",
   "credits.signals": "Ranking signals",
   "credits.signalsIntro": "An event ranks higher when independent curated lists include it. These lists change only the ranking. From the Wikidata lists DIORAMA reads only the statements, never the works or bodies they name. NOAA's database is also credited above as a data source.",
