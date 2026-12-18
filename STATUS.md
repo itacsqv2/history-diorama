@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `4920701`
+**Aggiornato:** 2026-12-17 sera · **main:** `a26db9f`
 
 ## Chi fa cosa
 
@@ -19,7 +19,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
-| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. In corso: #201 (renderer della paleogeografia), #202 (fossili PBDB), #199 (barra della scala, PR #228) (preistoria), piani di #200 e #196. |
+| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. In corso: #201 (renderer della paleogeografia), #202 (fossili PBDB), #199 (barra della scala, PR #228) (preistoria), piani di #200 e #196. |
 | M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219), #206 (annunci e movimento ridotto, #227) e #207 (verify offline, #231). In corso il piano di #212 (budget sui dati completi). Il resto parte dopo M5. |
 
 ## Chiusura di M3: cosa è stato provato
