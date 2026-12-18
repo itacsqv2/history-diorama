@@ -115,7 +115,7 @@
         },
         "license": {
           "type": "string",
-          "pattern": "^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-[A-Z]{2,4})?)$"
+          "pattern": "^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-(?!ND$|NC$)[A-Z]{2}|-IGO)?)$"
         },
         "licenseName": {
           "type": "string",
