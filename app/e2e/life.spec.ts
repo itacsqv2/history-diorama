@@ -56,11 +56,18 @@ function fossilFills(page: Page): Promise<Record<string, unknown>> {
   });
 }
 
-/** The key of the set on screen, such as `gts:age:tortonian@10`. */
+/**
+ * The key of the set on screen, such as `gts:age:tortonian@10`: waits until exactly one set is drawn. For a moment during a
+ * slice change none is (the old set goes at once when the new one is not loaded yet), so a read must not assume one.
+ */
+async function shownSetNow(page: Page): Promise<string> {
+  const ids = Object.entries(await fossilFills(page)).filter(([, o]) => o === 0.8).map(([id]) => id);
+  return ids.length === 1 ? ids[0]!.replace('fossil-fill@', '') : '';
+}
+
 async function shownSet(page: Page): Promise<string> {
-  await expect.poll(async () => Object.values(await fossilFills(page)).filter((o) => o === 0.8).length).toBe(1);
-  const [id] = Object.entries(await fossilFills(page)).find(([, o]) => o === 0.8)!;
-  return id.replace('fossil-fill@', '');
+  await expect.poll(() => shownSetNow(page)).not.toBe('');
+  return shownSetNow(page);
 }
 
 async function axe(page: Page, include: string): Promise<void> {
@@ -145,11 +152,11 @@ test('a scrub changes the stage and the slice together, and asks for the file on
   expect(await shownSet(page)).toBe('gts:age:tortonian@10');
   // 7.3 Ma: still the Tortonian, and the nearest slice is now 5 Ma.
   await go(page, view(7.3, 'en'));
-  await expect.poll(async () => shownSet(page)).toBe('gts:age:tortonian@5');
+  await expect.poll(() => shownSetNow(page)).toBe('gts:age:tortonian@5');
   await expect(page.getByTestId('paleo-note')).toContainText('Tortonian');
   // 4.5 Ma: the Zanclean on the 5 Ma slice.
   await go(page, view(4.5, 'en'));
-  await expect.poll(async () => shownSet(page)).toBe('gts:age:zanclean@5');
+  await expect.poll(() => shownSetNow(page)).toBe('gts:age:zanclean@5');
   await expect(page.getByTestId('paleo-note')).toContainText('Zanclean');
   // Only one set holds the screen at any time.
   expect(Object.values(await fossilFills(page)).filter((o) => o === 0.8)).toHaveLength(1);
