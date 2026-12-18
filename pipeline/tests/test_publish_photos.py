@@ -212,6 +212,11 @@ def edit_photo(out: Path, record_id: str, **change) -> None:
     ({"license": "CC-BY-NC-4.0"}, "1 with a licence that is not allowed"),
     ({"page": "https://example.org/wiki/File:A.jpg"}, "1 with a bad Commons or licence link"),
     ({"licenseUrl": "https://example.org/license"}, "1 with a bad Commons or licence link"),
+    ({"license": "CC-BY-4.0-NC"}, "1 with a licence that is not allowed"),
+    ({"license": "CC-BY-SA-4.0-ND"}, "1 with a licence that is not allowed"),
+    # The code CC BY-SA 4.0 with the NC page, or with another licence's name, is a mismatch (the table of `licence_facts`).
+    ({"licenseUrl": "https://creativecommons.org/licenses/by-nc/4.0/"}, "1 with a licence that is not allowed"),
+    ({"licenseName": "CC BY 4.0"}, "1 with a licence that is not allowed"),
     ({"file": "media/Other.webp"}, "1 without a WebP file"),
 ])
 def test_the_guard_fails_on_a_photo_that_breaks_a_rule(out, change, message):
@@ -230,13 +235,15 @@ def test_the_guard_fails_on_an_orphan_file_and_on_a_file_that_is_not_a_webp(out)
         guard.check_photos(out)
 
 
-def test_the_guard_fails_on_a_photo_of_a_founding_event(out):
-    # Q1522 is an event with its own item; renaming its record to a `#P571` ID makes it a founding record.
+@pytest.mark.parametrize("new_id", ["wd:Q1522#P571", "wd:Q1522#P580", "wd:Q1522#P585", "noaa-eq:1522", "test:e1522"])
+def test_the_guard_fails_on_a_photo_of_a_founding_point_or_noaa_record(out, new_id):
+    # Q1522 is an event with its own item; renaming its record makes it a founding, point-in-time or NOAA record,
+    # which shows its item and never a photo of its own.
     for key in shards.SHARD_KEYS:
         path = out / shards.path_of(key)
         text = path.read_text(encoding="utf-8")
         if '"id":"wd:Q1522","kind":"event"' in text:
-            path.write_text(text.replace('"id":"wd:Q1522","kind":"event"', '"id":"wd:Q1522#P571","kind":"event"'), encoding="utf-8")
+            path.write_text(text.replace('"id":"wd:Q1522","kind":"event"', f'"id":"{new_id}","kind":"event"'), encoding="utf-8")
     with pytest.raises(guard.GuardError, match="1 on a record that may not have one"):
         guard.check_photos(out)
 

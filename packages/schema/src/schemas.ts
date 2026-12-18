@@ -102,10 +102,11 @@ const mediaPath = { type: 'string', pattern: '^(?!.*\\.\\.)media/[A-Za-z0-9._/-]
  * licence and source page is never published.
  */
 export const PHOTO_MAX_PX = 320;
-/** The licences a photo may carry: CC0, public domain, CC BY and CC BY-SA of any version and port (not NC, ND, GFDL). */
+/** The licences a photo may carry: CC0, public domain, CC BY and CC BY-SA of any version and port (a country code or
+ * IGO; not NC, ND, GFDL). The same pattern is in `pipeline/events/photos.py` and `app/src/panels/Photo.tsx`. */
 const photoLicence = {
   type: 'string',
-  pattern: '^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-[A-Z]{2,4})?)$',
+  pattern: '^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-(?!ND$|NC$)[A-Z]{2}|-IGO)?)$',
 } as const;
 const photo = {
   type: 'object',
@@ -149,6 +150,7 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `titles_recased` marks NOAA's re-cased place names (`pipeline/events/noaa.py`, `CHANGES`, issue #117).
  * `plate_reconstructed` and `paleo_simplified` mark the paleogeography slices (`pipeline/paleo.py`, `CHANGES`, issue #200).
  * `occurrences_binned` marks the fossil occurrence counts (`pipeline/pbdb.py`, `CHANGES`, issue #202).
+ * `photo_resized` marks the Commons photo thumbnails (`pipeline/events/photos.py`, `CHANGES`, issue #211).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  * `cosmic_time_derived` marks epoch times computed from the quoted Planck parameters, and `image_resized`
  * an image scaled down and re-encoded (`pipeline/cosmos.py`, issue #196).
@@ -157,6 +159,7 @@ export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
+  'photo_resized',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated

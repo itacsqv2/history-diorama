@@ -189,7 +189,8 @@ def check_photos(folder: Path) -> int:
                 continue
             qid = d["id"].removeprefix("wd:")
             bad["subject"] += not (d["kind"] == "place" or published_photos.own_item(d["id"]))
-            bad["licence"] += not photo_rules.spdx_allowed(photo["license"])
+            facts = photo_rules.licence_facts(photo["license"])
+            bad["licence"] += facts is None or (photo["licenseName"], photo["licenseUrl"]) != facts
             bad["link"] += not (photo["page"].startswith("https://commons.wikimedia.org/wiki/File:")
                                 and photo["licenseUrl"].startswith("https://creativecommons.org/"))
             path = folder / photo["file"]

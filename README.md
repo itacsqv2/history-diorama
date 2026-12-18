@@ -18,17 +18,43 @@ DIORAMA is under active development and **is not yet published**. The owner chec
 | M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | Done |
 | M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | Done: events, places, polity detail, the timeline density strip, a Retry for events that fail to load, and layer toggles work |
 | M3 Meanwhile, around the world | Contemporary events elsewhere, balanced across regions and domains, search, a trust view | Done: the Here and Meanwhile panels, search, the person view, a verified-only filter and complete attributions work |
-| M4 Enrichment | More datasets, entity pages, sources and media with licences, side-by-side comparison of two dates | Planned |
-| M5 Deep time | Cosmology, geology, paleogeography, evolution | Planned |
-| M6 Public release | Accessibility, security, performance, SEO, deployment | Planned |
+| M4 Enrichment | More datasets, entity pages, sources and media with licences, side-by-side comparison of two dates | Mostly done: photos of events and places with their licences, Julian-calendar notes on dates and stable keys for open-ended rows work. Compare mode (#158) has an approved design (two areas at one date) and is planned after the M6 close; its GPU and memory cost is measured first |
+| M5 Deep time | Cosmology, geology, paleogeography, evolution | Built, not closed: the cosmological view, the geologic time scale, the paleogeography slices and the fossil layer work. The closing run, a full verify and the table of the deep-time criteria (#205), is open |
+| M6 Public release | Accessibility, security, performance, SEO, deployment | In progress: reduced motion and screen-reader announcements, the WCAG 2.2 AA audit, SEO metadata, the offline build proof and the full-build performance budgets are done. Licence clearance, the size of the data release, security headers on a preview and the real-phone check are open (#210, #211, #213, #214) |
 
-What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a procedure for a protected Vercel preview.
+What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a procedure for a protected Vercel preview. Deep time and photos have their own sections below.
 
 Events are the work of M2: 17,627 events from Wikidata and the NOAA significant earthquake database are ranked by relevance and drawn on the map, a few at world zoom and more as you zoom in, never more than 14 in a view. The ones hidden by that limit are counted in a halo around the nearest event. Select an event for its description, dates, precision and sources, and a link that restores it. A strip under the timeline shows how many events fall in each period; darker shades mark more relevant events. When some event data cannot be loaded, the page says so and offers Retry. From zoom 11 the map shows places (more than 11,000) as hollow squares; select one for its history. When several places share one point, the place view says how many there are, and another click or tap on the point, or "Next place here", opens the next one. Select a polity to see the events and places related to it: first the events the data links to it, then the events located inside its borders in those years.
 
 The Layers menu turns borders, events, places and the modern reference, where available, on and off, and the URL keeps the choice. The modern reference draws today's streets and water under the borders from zoom 10, for the Milan area only. No build ships it yet. The browser tests use a synthetic archive of invented streets, and a real OpenStreetMap extract waits until the owner confirms how its ODbL licence is met.
 
 M3 adds what was happening elsewhere at the same time. A panel under the map, closed at first, shows two lists for the area on screen: "What is happening here" and "Meanwhile, around the world". Below zoom 3 "here" is the macro-region at the centre of the view, and "meanwhile" holds events from the other regions, with no region taking more than half of the rows. Pick a row and the map flies to the event and keeps the date. The search field finds places, polities, events and people by name, and a date typed in it moves the timeline; a pick moves the date and the map the way the kind of item needs, and keeps your zoom. A person has their own view, with the people and places linked to them. An earthquake shows its magnitude and the number of deaths. The Layers menu has a "Verified only" filter that keeps events a person reviewed or that a second source confirms; no event is reviewed by hand yet, so for now it keeps only the earthquakes found in both Wikidata and NOAA. The credits view lists every dataset, font and file the app ships. The data the app ships on the 2026-12-11 snapshot holds 17,627 events, 11,331 places, 1,466 people and 1,526 polities in 74.4 MB, and the search covers 63,504 names. Comparing two dates side by side is moved to M4. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
+
+## Deep time
+
+The timeline runs from the Big Bang, 13.797 billion years ago, to today, and the map changes its renderer by era. One table in `app/src/map/renderers.ts` decides which renderer runs for a date; the boundaries are the ones the timeline draws.
+
+| Range | Renderer |
+|---|---|
+| Big Bang to 4.54 Ga (Earth's formation) | **Cosmological view.** No map. A scene built from the Planck 2018 cosmological parameters (Table 2) with four moments: the Big Bang, recombination, reionisation and today. A time derived from a redshift is marked as derived, with its formula and sources. One image, the Hubble Ultra Deep Field (CC BY 4.0). |
+| 4.54 Ga to 1 Ga | **Schematic sea.** No land is drawn, and a card says that no plate model reaches this far. No craton names are drawn, because no source with a licence exists for them. |
+| 1 Ga to 300 ka | **Paleogeography.** The nearest of 126 slices: 51 from 0 to 250 Ma every 5 Ma (Müller et al. 2019) and 75 from 260 to 1000 Ma every 10 Ma (Merdith et al. 2021). Both models are CC BY 4.0. The slices show **today's coastlines moved by the plate model, not ancient shorelines**, and the map says so. The slices weigh 8.85 MB. |
+| 300 ka to 3400 BCE | **Prehistory.** Today's coastlines and no polities, with a note that the sources record no political borders for the period. |
+| 3400 BCE to today | **Political borders** (Cliopatria), as before. |
+
+The time scale bar under the timeline reads the geologic intervals: Macrostrat's eons, eras, periods, epochs and ages (CC BY 4.0; 171 intervals in the committed copy) and the Hadean from the ICS International Chronostratigraphic Chart (v2026/06, CC BY 4.0, facts only: the chart itself is not redistributed).
+
+The **Fossils (PBDB)** toggle in Layers is off by default. It draws counts of fossil collections from the Paleobiology Database (CC0) in hexagonal cells of about 3 degrees, over the paleogeography slice, for dates 538.8 Ma ago or younger. Each collection is dated to the stage that covers most of its age range (older on a tie), and its position is recomputed with the same plate model as the slice, so the fossils sit on the coasts that are drawn. 36.1% of the placed collections span more than one stage, so the screen says "dated to this stage". On the real data the file holds 180 sets of cells, 40,906 cells in all, in 469,781 B, under a 1.5 MB cap.
+
+Sources: the era table is design 3.53, 3.59 and 3.60; the cosmological view 3.61 and 3.62; the slices 3.57; the fossils 3.63, 3.64, 3.66 and 3.67, all in [`docs/diorama/design.md`](docs/diorama/design.md). The sources and licences are in the table in Data below and in the credits view.
+
+## Photos
+
+The detail panel of a place or an event shows a small photo when a free one exists. The refresh reads the Wikidata image (P18) of the 3,000 items with the most sitelinks, asks the Wikimedia Commons API for each file's licence and author, and keeps only files under CC0, public domain, CC BY or CC BY-SA (any version) that name an author. Each kept file is scaled to a WebP of at most 320 px and hosted with the app: the browser never loads a picture from Commons. The build chooses the most relevant ones inside a fixed 2 MB budget, shared between places and events in proportion to how many of each can have one. Only a place, or an event whose ID is a bare Wikidata item, can have a photo; a founding record shows its item and never a photo.
+
+Under each photo the panel shows its author, its licence (linked to the Creative Commons page) and a link to the Commons file page, and the credits view lists the photos as their own artifact. The author is plain text from Commons, never rendered as HTML. A photo that fails to load removes its figure.
+
+On a trial full build of the 2026-12-17 snapshot plus a fetched pool, 155 photos fit the budget: 115 places and 40 events, 1,998,438 of 2,000,000 B. The photos are not in a published data release yet: the locked snapshot has no Commons source, and a build from it has no photos. The next data release (#210) adds them.
 
 ## The idea
 
@@ -54,10 +80,18 @@ DIORAMA uses real, licensed datasets and never invents borders, coordinates, eve
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Modern basemap | Public domain |
 | [Wikidata](https://www.wikidata.org/) | Events, places and names in many languages | CC0 |
 | NOAA NCEI Significant Earthquake Database | Earthquakes as events | Public domain |
+| [Müller et al. (2019)](https://doi.org/10.5281/zenodo.11601026) plate model, v3.0 | Paleogeography slices from 0 to 250 Ma | CC BY 4.0 |
+| [Merdith et al. (2021)](https://doi.org/10.5281/zenodo.13635864) plate model, v1.2.4 | Paleogeography slices from 260 Ma to 1 Ga | CC BY 4.0 |
+| [Macrostrat](https://macrostrat.org/) geologic time scale intervals | The time scale bar, eras and stages | CC BY 4.0 |
+| [ICS International Chronostratigraphic Chart](https://stratigraphy.org/chart) v2026/06 | The Hadean (facts only; the chart is not redistributed) | CC BY 4.0 |
+| [Paleobiology Database](https://paleobiodb.org/) collections | Fossil counts per stage and cell | CC0 |
+| [Planck 2018 results. VI](https://doi.org/10.1051/0004-6361/201833910), Table 2 | The cosmological view | Published measured values, cited, no licence claimed |
+| [Hubble Ultra Deep Field 2004](https://esahubble.org/images/heic0406a/) (heic0406a) | The cosmological view | CC BY 4.0 |
+| [Wikimedia Commons](https://commons.wikimedia.org/) photos | Photos of places and events | Per file: CC0, public domain, CC BY or CC BY-SA, with the author named |
 
 Cliopatria is described in Bennett et al. (2025), *Scientific Data* 12, 247, <https://doi.org/10.1038/s41597-025-04516-9>.
 
-Raw data is published as a versioned, checksummed snapshot (a GitHub release tagged `data-<date>`). The build downloads it, verifies the checksum and then runs **offline**, so the same inputs always give the same outputs. Other sources (OpenHistoricalMap, GPlates, Historical Basemaps, CShapes, Wikimedia Commons and others) were evaluated for licence, coverage and quality; the findings are in [`docs/research/`](docs/research/). Sources whose terms do not allow redistribution, or are not yet verified, are not shipped.
+Raw data is published as a versioned, checksummed snapshot (a GitHub release tagged `data-<date>`). The build downloads it, verifies the checksum and then runs **offline**, so the same inputs always give the same outputs. Other sources (OpenHistoricalMap, Historical Basemaps, CShapes and others) were evaluated for licence, coverage and quality; the findings are in [`docs/research/`](docs/research/). Sources whose terms do not allow redistribution, or are not yet verified, are not shipped.
 
 ## How it is built
 

@@ -52,11 +52,30 @@ def test_an_allowed_licence_is_kept_with_its_id_name_and_url(short, spdx, name, 
     ("Copyrighted free use", "licenceNotAllowed"),
     ("Fair use", "licenceNotAllowed"),
     ("CC BY-SA 5.0", "licenceNotAllowed"),
+    ("CC BY 4.0 NC", "licenceNotAllowed"),
+    ("CC BY-SA 4.0 ND", "licenceNotAllowed"),
+    ("CC BY-SA 3.0 d", "licenceNotAllowed"),
     ("CC BY 4.0 International licence of the day", "licenceNotAllowed"),
     ("", "noLicence"),
 ])
 def test_other_licences_are_dropped_with_their_reason(short, reason):
     assert photos.classify(info(short=short)) == {"ok": False, "reason": reason}
+
+
+@pytest.mark.parametrize("spdx, ok", [
+    ("CC0-1.0", True), ("LicenseRef-PublicDomain", True), ("CC-BY-4.0", True), ("CC-BY-SA-3.0-DE", True),
+    ("CC-BY-SA-3.0-IGO", True), ("CC-BY-4.0-NC", False), ("CC-BY-SA-4.0-ND", False), ("CC-BY-4.0-N", False),
+    ("CC-BY-NC-4.0", False), ("CC-BY-5.0", False), ("GFDL-1.3", False), ("CC-BY-4.0-DEU", False), ("", False),
+])
+def test_the_spdx_allow_list_has_no_nc_or_nd_port(spdx, ok):
+    assert photos.spdx_allowed(spdx) is ok
+    assert (photos.licence_facts(spdx) is not None) is ok
+
+
+@pytest.mark.parametrize("short", ["CC0", "Public domain", "CC BY 4.0", "CC BY-SA 3.0 de", "CC BY-SA 3.0 igo", "CC BY 2.5"])
+def test_the_licence_table_is_one_the_name_and_url_of_a_code_are_the_ones_classify_gives(short):
+    spdx, name, url = photos.licence(short, "False")
+    assert photos.licence_facts(spdx) == (name, url)
 
 
 def test_a_non_free_file_is_dropped_whatever_its_licence_says():
