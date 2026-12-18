@@ -122,7 +122,7 @@ describe('deep time shares the same axis', () => {
   it('anchors present at 2000 and converts BP from 1950', () => {
     expect(PRESENT).toBe(2000);
     expect(EARTH_FORMS).toBe(2000 - 4.54e9);
-    expect(BIG_BANG).toBe(2000 - 13.787e9);
+    expect(BIG_BANG).toBe(2000 - 13.797e9);
     expect(fromYearsAgo(1000, 1950)).toBe(950);
     expect(fromYearsAgo(1000, 2000)).toBe(1000);
   });

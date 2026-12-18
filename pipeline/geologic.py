@@ -14,8 +14,8 @@ The build fails, and writes nothing, when
 
 Nothing is invented: a colour or age the source lacks is never filled in. The colours are Macrostrat's own, as served.
 They equal the ICS chart's for most Phanerozoic intervals and differ for the Precambrian ones; the Hadean's is the
-chart's (`pipeline.fetch.geologic.HADEAN`). The scale is not published into `app/public/data` yet: the sources join the
-locked snapshot with the next release.
+chart's (`pipeline.fetch.geologic.HADEAN`). The build publishes it as `geologic-scale.json` from the committed fixture
+in every mode (`publish`, issue #199); the sources join the locked snapshot with the next release.
 """
 
 import argparse
@@ -28,10 +28,11 @@ from pipeline import canonical
 from pipeline.fetch.geologic import (
     HADEAN, ICS_ID, ICS_VERSION, LOCK_FILE, MACROSTRAT_ID, TIMESCALES, timescale_file,
 )
-from pipeline.fetch.sources import LockError, verify_files
+from pipeline.fetch.sources import FIXTURES, LockError, verify_files
 from pipeline.schema import validate_document
 
 OUTPUT = "geologic-scale.json"
+RAW = FIXTURES / "geologic"
 MACROSTRAT_LICENCE = "CC-BY 4.0"
 HEX_COLOUR = re.compile(r"#[0-9A-Fa-f]{6}")
 ROWS = ("int_id", "name", "abbrev", "int_type", "b_age", "t_age", "color")
@@ -147,6 +148,17 @@ def build(raw: Path) -> dict:
                        if k in e} for e in lock["sources"]), key=lambda s: s["id"])
     return {"schemaVersion": 1, "kind": "GeologicScale", "unit": "Ma", "icsVersion": ICS_VERSION,
             "sources": sources, "intervals": intervals}
+
+
+def source_entries(raw: Path = RAW) -> list[dict]:
+    """The geologic lock's two source entries, for `sources.json` (the credits view reads it)."""
+    return read_lock(raw)["sources"]
+
+
+def publish(out: Path, raw: Path = RAW) -> Path:
+    """Writes `out/geologic-scale.json` from the committed fixture. The build reads the fixture in every mode until a
+    snapshot release carries the two sources in `data/sources.lock.json` (issue #199)."""
+    return write(raw, out)
 
 
 def write(raw: Path, out: Path) -> Path:

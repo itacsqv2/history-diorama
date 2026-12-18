@@ -16,7 +16,9 @@ const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.or
 const DATASETS = ['Cliopatria, Seshat Global History Databank',
   'GPlates plate model of Merdith et al. (2021), global coastlines and rotations',
   'GPlates plate model of Müller et al. (2019), global coastlines and rotations',
+  'ICS International Chronostratigraphic Chart',
   'Hubble Ultra Deep Field 2004 (heic0406a)',
+  'Macrostrat geologic time scale intervals (international eons, eras, periods, epochs, ages)',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
   'NCEI/WDS Global Significant Earthquake Database',
   'Planck 2018 results. VI. Cosmological parameters (Table 2)',
@@ -76,8 +78,8 @@ for (const lang of ['en', 'it'] as const) {
     await expect(dialog.getByRole('heading', { level: 4 })).toHaveCount(DATASETS.length + SIGNALS.length + FONTS.length);
 
     // Every entry links to its licence and its source; every link is https and opens safely.
-    for (const id of ['src:cliopatria', 'src:naturalearth', 'src:wikidata', 'src:noaa-ncei-earthquakes', 'src:planck-2018-vi',
-      'src:img-hudf-2004', 'font:cormorant-garamond',
+    for (const id of ['src:cliopatria', 'src:naturalearth', 'src:wikidata', 'src:noaa-ncei-earthquakes', 'src:macrostrat-intervals',
+      'src:ics-chart', 'src:planck-2018-vi', 'src:img-hudf-2004', 'font:cormorant-garamond',
       'font:inter']) {
       await expect(dialog.getByTestId(`credit-${id}`).getByRole('link')).toHaveCount(2);
     }
@@ -158,7 +160,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(dialog.getByTestId('credit-src:osm-protomaps')).toHaveCount(0);
     await expect(dialog).not.toContainText('OpenStreetMap');
     // Source text is never translated and is marked as English (WCAG 3.1.2).
-    await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toHaveAttribute('lang', 'en');
+    await expect(dialog.getByRole('heading', { name: 'Inter', level: 4, exact: true })).toHaveAttribute('lang', 'en');
 
     await expectNoSeriousA11yViolations(page, '[data-testid="credits"]');
     await shot(page, info, lang);
@@ -260,7 +262,7 @@ test('when sources.json cannot load, the fonts stay listed and Retry loads the d
   const dialog = page.getByRole('dialog', { name: it['credits.title'] });
 
   await expect(dialog.getByRole('alert')).toContainText(it['credits.error']);
-  await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Inter', level: 4, exact: true })).toBeVisible();
   // The ranking signals come from the bundled inventory too, so they stay listed (#157).
   await expect(dialog.getByTestId('credits-signals').getByRole('heading', { level: 4 })).toHaveText(SIGNALS);
   await expect(dialog.getByRole('heading', { name: DATASETS[0], level: 4 })).toHaveCount(0);

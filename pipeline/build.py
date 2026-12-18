@@ -46,7 +46,7 @@ import sys
 import time
 from pathlib import Path
 
-from pipeline import atomic, canonical, cosmos, glyphs, offline, paleo, publish, review
+from pipeline import atomic, canonical, cosmos, geologic, glyphs, offline, paleo, publish, review
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -195,15 +195,17 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
                             {"type": "FeatureCollection", "features": basemap_layer(find_file(raw, natural_earth_file(layer)))})
         # Validate the source records first: it is cheap, so a bad record fails before the slow tile writing.
         # sources.json is written after the polity build, with the codes of the steps it ran.
+        sources = [*lock["sources"], *geologic.source_entries()]
         cosmos_lock = cosmos.read_lock(cosmos_dir or cosmos.SOURCE_DIR)
         cosmos_sources = cosmos.source_records(cosmos_lock)
-        sources_document(lock["sources"], extra=cosmos_sources)
+        sources_document(sources, extra=cosmos_sources)
         rows, italian = era.read_rows(find_file(raw, CLIOPATRIA_FILE)), era.italian_labels(raw, lock)
         report = era.publish(raw, lock, tmp, rows, italian)
         stage_dir = stage_out or event_stage.STAGE
         events_report, barred = event_stage.run(raw, stage_dir, review_path or review_file(raw))
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
-        canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"], cosmos_sources))
+        canonical.write(tmp / "sources.json", sources_document(sources, report["changes"], cosmos_sources))
+        geologic.publish(tmp)
         redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir),
                                             publish.read_records(stage_dir / "events.json"))
         grid_counts = region_grid.publish(raw, tmp)  # before the events cap, so it counts as not events

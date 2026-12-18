@@ -384,6 +384,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tl-era-cenozoic { background: #e4d6ac; }
 .tl-era-prehistory { background: #e6cdb8; }
 .tl-era-history { background: #ecc9bd; }
+/* Geologic time scale bar (#199): Macrostrat's colours, ink chosen per colour for contrast. */
+.tl-geo { position: relative; height: 24px; flex: none; }
+.tl-geo-band {
+  position: absolute; top: 0; height: 100%; overflow: hidden; padding: 0 5px; text-align: left; white-space: nowrap;
+  font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; border: 0; border-right: 1px solid var(--paper);
+}
+.tl-geo-band:focus-visible { z-index: 1; outline-offset: -2px; }
+button.tl-geo-band:hover { filter: brightness(0.95); }
 .tl-bracket {
   position: absolute; top: -2px; bottom: -2px; border: 1.5px solid var(--ink); pointer-events: none;
 }

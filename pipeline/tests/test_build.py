@@ -8,6 +8,7 @@ import pytest
 
 from pipeline import build, canonical, cosmos
 from pipeline.events import stage as event_stage
+from pipeline.fetch import geologic as geologic_fetch
 from pipeline.fetch.sources import (
     FIXTURES, LOCK, SOURCES, LockError, noaa_citation, read_fixtures_lock, read_lock, sha256_file, write_json,
 )
@@ -40,7 +41,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
-        "cosmos/img/hudf-2004.webp", "places.pmtiles", *polities,
+        "cosmos/img/hudf-2004.webp", "geologic-scale.json", "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
     assert [w for w in written if w.startswith("paleo/")] == [
@@ -53,9 +54,10 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
+    # The geologic sources come from their own lock (#199), the plate models from the fixtures lock (#200).
     assert [r["id"] for r in sources["records"]] == [
-        "src:cliopatria", "src:gplates-merdith2021", "src:gplates-muller2019", "src:img-hudf-2004", "src:naturalearth",
-        "src:noaa-ncei-earthquakes", "src:planck-2018-vi", "src:wikidata"]
+        "src:cliopatria", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
+        "src:macrostrat-intervals", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:planck-2018-vi", "src:wikidata"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
@@ -82,7 +84,8 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
                          "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
                          "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"],
                          "src:planck-2018-vi": next(r["citation"] for r in cosmos.source_records(cosmos.read_lock())
-                                                    if r["id"] == "src:planck-2018-vi")}
+                                                    if r["id"] == "src:planck-2018-vi"),
+                         "src:ics-chart": geologic_fetch.SOURCES["src:ics-chart"]["citation"]}
 
 
 def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_build):
