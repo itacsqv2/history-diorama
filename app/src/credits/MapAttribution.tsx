@@ -25,7 +25,7 @@ export function MapAttribution({ reference, onOpen, credit = BORDERS_CREDIT }: {
   // The legend and the map controls stand above the line however many rows it wraps to (#183).
   const line = useHeightVar<HTMLParagraphElement>('--attribution-h');
   return (
-    <p ref={line} className="map-attribution" data-testid="map-attribution">
+    <p ref={line} className="map-attribution" role="contentinfo" data-testid="map-attribution">
       {credit.kind !== 'none' && (
         <span data-testid="attribution-data">
           {credit.kind === 'paleo' ? t('attribution.paleo', { model: credit.model }) : credit.kind === 'noBorders' ? t('attribution.noBorders') : t('attribution.compact')}

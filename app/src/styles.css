@@ -200,7 +200,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .credit dt { color: var(--ink-soft); }
 .credit dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .credit-changes { margin: 0; padding-left: 1.1em; }
-.credit a { color: var(--ink); text-decoration-color: var(--accent); }
+.credit a { display: inline-block; min-height: 24px; color: var(--ink); text-decoration-color: var(--accent); } /* 2.5.8: a link 24 px tall, even alone on its line */
 .credit a:hover { color: var(--accent); }
 .credits-software, .credits-note { margin: 10px 0 0; line-height: 1.5; }
 .credits-software a { color: var(--ink); text-decoration-color: var(--accent); overflow-wrap: anywhere; }
@@ -507,6 +507,15 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   /* Above the collapsed bottom sheet's handle and the attribution line. */
   .map-controls { right: 8px; bottom: calc(56px + var(--attribution-h, 30px) + 6px); gap: 4px; }
   .map-controls button { padding: 0 10px; font-size: 11px; }
+}
+@media (max-width: 760px) and (min-height: 481px) {
+  /*
+   * With the sheet open, the map's controls, legend and attribution line would sit under it, and a focused
+   * button hidden behind the sheet breaks 2.4.11 (#209). They rise above the sheet, 42vh tall plus its 6 px gap.
+   */
+  .app.panel-open .map-controls { bottom: calc(42vh + 12px + var(--attribution-h, 30px) + 6px); }
+  .app.panel-open .map-legend { bottom: calc(42vh + 12px + var(--attribution-h, 30px) + 4px); }
+  .app.panel-open .map-attribution { bottom: calc(var(--tl-h) + 6px + 42vh + 6px); }
 }
 @media (max-width: 760px) and (max-height: 480px) {
   /*
