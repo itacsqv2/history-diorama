@@ -15,7 +15,7 @@ interface Seen {
 }
 
 /** Every basemap request of the page and its worker, in the order they started. */
-function watchBasemap(page: Page): { seen: Seen[]; settled(): Promise<void> } {
+function watchBasemap(page: Page): { seen: Seen[]; settled(): Promise<void>; waitFor(count: number): Promise<void> } {
   const seen: Seen[] = [];
   const pending: Promise<void>[] = [];
   page.context().on('requestfinished', (request) => {
@@ -26,6 +26,13 @@ function watchBasemap(page: Page): { seen: Seen[]; settled(): Promise<void> } {
   return { seen, settled: async () => {
     await Promise.all(pending);
     seen.sort((a, b) => a.start - b.start); // requests finish in any order: compare them by when they started
+  }, waitFor: async (count) => {
+    await expect.poll(async () => {
+      await Promise.all(pending);
+      return seen.length;
+    }, { timeout: 30_000 }).toBeGreaterThanOrEqual(count);
+    await Promise.all(pending);
+    seen.sort((a, b) => a.start - b.start);
   } };
 }
 
@@ -62,7 +69,7 @@ test('a world view draws the preview land first and swaps in the full basemap af
   const firstMap = await page.evaluate(() => (window as unknown as { __firstMap: number }).__firstMap);
   // The swap: the full land, lakes and rivers load, and the lakes source goes from empty to filled.
   await expect.poll(() => featuresIn(page, 'lakes'), { timeout: 30_000 }).toBeGreaterThan(0);
-  await basemap.settled();
+  await basemap.waitFor(4); // the preview, then the full land, lakes and rivers
 
   const files = basemap.seen.map((s) => s.file);
   expect(files[0], 'the first basemap request is the preview').toBe('land.lo.geojson');
@@ -84,7 +91,7 @@ for (const zoom of [4, 6, 11]) {
     await page.goto(`/#t=1500&s=100&c=10,45&z=${zoom}&lang=en`);
     await mapIdle(page);
     await expect.poll(() => featuresIn(page, 'lakes'), { timeout: 30_000 }).toBeGreaterThan(0);
-    await basemap.settled();
+    await basemap.waitFor(3);
     expect(basemap.seen.map((s) => s.file).sort()).toEqual(['lakes.geojson', 'land.geojson', 'rivers.geojson']);
   });
 }
