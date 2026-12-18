@@ -241,10 +241,15 @@ test('at 360 px the scene starts below the wrapped top bar and scrolls in one co
   expect(scrollers.filter((c) => c !== 'cosmos')).toEqual([]);
   const image = (await page.getByTestId('cosmos-figure').getByRole('img').boundingBox())!;
   expect(image.height).toBeLessThanOrEqual(740 * 0.32 + 1);
-  // Everything is reachable: the Sources button scrolls into view above the timeline.
-  await page.getByTestId('cosmos-sources').scrollIntoViewIfNeeded();
+  // The Sources button sits above the epoch list: reachable at once, with nothing over it.
   const sources = (await page.getByTestId('cosmos-sources').boundingBox())!;
-  expect(sources.y + sources.height).toBeLessThanOrEqual(timeline.y + 1);
+  expect(sources.y + sources.height).toBeLessThanOrEqual(timeline.y - 100);
+  await page.getByTestId('cosmos-sources').click({ trial: true });
+  // The last line of the scene scrolls clear of the credit button and the panel handle.
+  await scene.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  const last = (await page.getByTestId('cosmos-figure').locator('figcaption p').last().boundingBox())!;
+  const handle = (await page.getByTestId('panel-toggle').boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(handle.y + 1);
   await shot(page, info, 'cosmos-9Ga-360px');
 });
 

@@ -70,6 +70,11 @@ export default function CosmosView({ t, span, onSources }: CosmosViewProps) {
             {tr('cosmos.age', { age: durationText(ageAt(epochs, t), lang, tr), now: durationText(epochs.ageOfUniverseYears, lang, tr) })}
           </p>
         )}
+        <p>
+          <button type="button" className="cosmos-sources" data-testid="cosmos-sources" onClick={onSources}>
+            {tr('cosmos.sources')}
+          </button>
+        </p>
         <Notice text={failed ? tr('cosmos.error') : null} retryLabel={tr('map.retry')} onRetry={retry} focusAfter={() => heading.current?.focus()} testId="cosmos-notice" />
         {epochs && (
           <ol className="cosmos-epochs" data-testid="cosmos-epochs">
@@ -103,11 +108,6 @@ export default function CosmosView({ t, span, onSources }: CosmosViewProps) {
             </figcaption>
           </figure>
         )}
-        <p>
-          <button type="button" className="cosmos-sources" data-testid="cosmos-sources" onClick={onSources}>
-            {tr('cosmos.sources')}
-          </button>
-        </p>
       </div>
     </section>
   );
