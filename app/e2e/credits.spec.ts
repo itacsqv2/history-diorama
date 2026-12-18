@@ -147,7 +147,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(dialog.getByTestId('credit-src:osm-protomaps')).toHaveCount(0);
     await expect(dialog).not.toContainText('OpenStreetMap');
     // Source text is never translated and is marked as English (WCAG 3.1.2).
-    await expect(dialog.getByRole('heading', { name: 'Inter', level: 4 })).toHaveAttribute('lang', 'en');
+    await expect(dialog.getByRole('heading', { name: 'Inter', level: 4, exact: true })).toHaveAttribute('lang', 'en');
 
     await expectNoSeriousA11yViolations(page, '[data-testid="credits"]');
     await shot(page, info, lang);

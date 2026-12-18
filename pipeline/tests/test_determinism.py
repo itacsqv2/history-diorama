@@ -47,6 +47,7 @@ def test_two_fixture_builds_with_different_hash_seeds_give_identical_outputs(tmp
     assert "publish-report.json" in stages[0]
     a, b = outputs
     assert a.keys() == b.keys()
+    assert "paleo/index.json" in a and "pbdb/occurrences.json" in a  # compared byte for byte below (#200, #202)
     tiles = [name for name in a if name.endswith(".pmtiles")]
     assert len(tiles) >= 3 and any(name.endswith(".labels.json") for name in a) and "polities.changes.json" in a
     assert "places.pmtiles" in tiles and "redirects.json" in a  # #53 PR 3: place tiles compare decoded too
