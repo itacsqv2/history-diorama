@@ -4,8 +4,8 @@
  * `strictRequired` is off because `TemporalGeometry` requires `statusSource` inside an `if`/`then`.
  */
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { checkPlaceTileProperties, checkRecords, type ValidationError } from './checks';
-import { EnvelopeSchema, PlaceTilePropertiesSchema, RECORD_SCHEMAS, type Kind } from './schemas';
+import { checkFile, checkPlaceTileProperties, checkRecords, type ValidationError } from './checks';
+import { EnvelopeSchema, FILE_SCHEMAS, PlaceTilePropertiesSchema, RECORD_SCHEMAS, type FileName, type Kind } from './schemas';
 
 export type { ErrorKind, ValidationError } from './checks';
 
@@ -15,6 +15,9 @@ const byKind = Object.fromEntries(
   Object.entries(RECORD_SCHEMAS).map(([k, s]) => [k, ajv.compile(s)]),
 ) as Record<Kind, ReturnType<typeof ajv.compile>>;
 const placeTile = ajv.compile(PlaceTilePropertiesSchema);
+const byFile = Object.fromEntries(
+  Object.entries(FILE_SCHEMAS).map(([k, sc]) => [k, ajv.compile(sc)]),
+) as Record<FileName, ReturnType<typeof ajv.compile>>;
 
 /** Validates one published file: the envelope, every record against its kind's schema, then the code checks. */
 export function validateDocument(doc: unknown): ValidationError[] {
@@ -38,4 +41,13 @@ export function validatePlaceTileProperties(props: unknown): ValidationError[] {
     ? []
     : (placeTile.errors ?? []).map((e) => ({ kind: 'schema', path: e.instancePath, message: e.message ?? '' }));
   return [...errors, ...checkPlaceTileProperties(props)];
+}
+
+/** Validates one deep-time file (#252): the schema named `name`, then the code checks of `checkFile`. */
+export function validateFile(name: FileName, doc: unknown): ValidationError[] {
+  const check = byFile[name];
+  const errors: ValidationError[] = check(doc)
+    ? []
+    : (check.errors ?? []).map((e) => ({ kind: 'schema', path: e.instancePath, message: e.message ?? '' }));
+  return [...errors, ...checkFile(name, doc)];
 }

@@ -1,0 +1,49 @@
+{
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "DetailShard",
+    "records": [
+      {
+        "id": "test:place-dated",
+        "kind": "place",
+        "record": {
+          "id": "test:place-dated",
+          "names": {
+            "en": "Dated place (fixture)",
+            "it": "Luogo datato (fixture)"
+          },
+          "point": {
+            "type": "Point",
+            "coordinates": [
+              9.1709,
+              45.4659
+            ]
+          },
+          "interval": {
+            "start": 1463
+          },
+          "placeType": "fixture-place",
+          "eventIds": [
+            "test:event-point"
+          ],
+          "photo": {
+            "file": "media/Q1757.webp",
+            "width": 320,
+            "height": 210,
+            "author": "Old Pionear",
+            "license": "CC-BY-NC-4.0",
+            "licenseName": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "page": "https://commons.wikimedia.org/wiki/File:Helsinki_Lutheran_Cathedral.jpg",
+            "title": "Helsinki Lutheran Cathedral.jpg"
+          }
+        },
+        "relationships": [],
+        "relatedEvents": []
+      }
+    ]
+  }
+}

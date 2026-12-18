@@ -118,7 +118,9 @@ def test_fixtures_were_cut_from_the_locked_snapshot(flock):
     lock = read_lock(LOCK)
     assert flock["snapshot"]["id"] == lock["snapshot"]["id"]
     assert flock["snapshot"]["sha256"] == lock["snapshot"]["sha256"]
-    for fe, se in zip(sorted(flock["sources"], key=lambda e: e["id"]), sorted(lock["sources"], key=lambda e: e["id"])):
+    # `src:commons` (#130) is in the fixtures only: the 2026-12-11 snapshot lock predates the photos.
+    cut = [e for e in flock["sources"] if e["id"] != "src:commons"]
+    for fe, se in zip(sorted(cut, key=lambda e: e["id"]), sorted(lock["sources"], key=lambda e: e["id"])):
         same = ("id", "title", "url", "license", "attribution", "retrieved", "version")
         assert fe.get("citation") == se.get("citation")
         assert {k: fe[k] for k in same} == {k: se[k] for k in same}
@@ -426,7 +428,10 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
     # nothing else.
     added = {f["path"] for e in flock["sources"] if e["id"] in (*PALEO_IDS, *STAGE_IDS) for f in e["files"]}
     assert len(added) == 9 + 2 + 5 and {p.split("/")[0] for p in added} == {"paleo", "pbdb", "geologic"}
-    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY, *added}
+    # Issue #130 adds the three photo fixtures and their notice section, and nothing else.
+    commons = {f["path"] for e in flock["sources"] if e["id"] == "src:commons" for f in e["files"]}
+    assert commons == {"commons/photos.json", *(f"commons/thumbs/{q}.webp" for q in ("Q1489", "Q1522", "Q1757"))}
+    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY, *added, *commons}
     assert locked[HUMANS_PATH] == HUMANS_50
     for rel, (sha, size) in CUT_49.items():
         if rel == NOTICE_FILE:
@@ -442,6 +447,9 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
             added_sections = re.compile(rb"## (GPlates plate model of|Macrostrat|Paleobiology Database).*?\n\n.*?\n\n",
                                         re.DOTALL)
             assert len(added_sections.findall(text)) == 4, rel
+            commons_section = re.compile(rb"## Wikimedia Commons photos of places and events.*?\n\n.*?\n\n", re.DOTALL)
+            assert len(commons_section.findall(text)) == 1, rel  # #130
+            text = commons_section.sub(b"", text)
             text = added_sections.sub(b"", text)
             text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-18", b"diorama-raw-2026-12-10")
             text = text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)

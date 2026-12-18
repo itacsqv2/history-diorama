@@ -41,7 +41,9 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
-        "cosmos/img/hudf-2004.webp", "geologic-scale.json", "places.pmtiles", *polities,
+        "cosmos/img/hudf-2004.webp", "geologic-scale.json",
+        "media/Q1489.webp", "media/Q1522.webp", "media/Q1757.webp",  # #130: the fixtures' three photos
+        "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
     assert [w for w in written if w.startswith("paleo/")] == [
@@ -57,7 +59,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert validate_document(sources) == []
     # The geologic sources come from their own lock (#199), the plate models from the fixtures lock (#200).
     assert [r["id"] for r in sources["records"]] == [
-        "src:cliopatria", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
+        "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
         "src:macrostrat-intervals", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
         "src:wikidata"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
@@ -76,7 +78,7 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
     noaa_cited = noaa_citation(noaa_date)
     by_id = {e["id"]: e.get("citation") for e in flock["sources"]}
     assert by_id == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:naturalearth": None,
-                     "src:wikidata": None, "src:noaa-ncei-earthquakes": noaa_cited,
+                     "src:wikidata": None, "src:commons": None, "src:noaa-ncei-earthquakes": noaa_cited,
                      "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
                      "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"],
                      "src:macrostrat-intervals": None, "src:pbdb": None}
@@ -223,3 +225,12 @@ def test_main_exits_1_with_the_cause(tmp_path, capsys):
     code = build.main(["--fixtures", "--lock", str(raw / "fixtures.lock.json"), "--out", str(tmp_path / "data")])
     assert code == 1
     assert "data:fixtures FAILED" in capsys.readouterr().err
+
+
+def test_main_prints_a_paleo_schema_failure_as_a_failed_line(tmp_path, capsys, monkeypatch):
+    # A paleogeography file that breaks its schema (#252) ends the build like the other stages: a `FAILED:` line and exit 1, no traceback.
+    def broken(*_):
+        raise build.paleo.PaleoError("paleo/index.json breaks its PaleoIndex schema: /handoverMa -1 is less than the minimum of 0")
+    monkeypatch.setattr(build.paleo, "publish", broken)
+    assert build.main(["--fixtures", "--out", str(tmp_path / "data")]) == 1
+    assert "data:fixtures FAILED: paleo/index.json breaks its PaleoIndex schema" in capsys.readouterr().err

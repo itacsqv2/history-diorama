@@ -363,3 +363,12 @@ def test_the_cosmology_folder_has_its_own_reserve_and_fails_over_it(tmp_path):
     (tmp_path / "cosmos" / "big.bin").write_bytes(b"x" * budget.COSMOS_RESERVE)
     with pytest.raises(budget.BudgetError, match="cosmos/ is .* over its 150,000 B reserve"):
         budget.check(tmp_path, events_cap=budget.EVENTS_CAP)
+
+
+def test_a_table_that_breaks_its_schema_stops_the_build(tmp_path):
+    # The paper's link is `http`: no hand-written rule above looks at it, the CosmosEpochs schema (#252) does.
+    lock = cosmos.read_lock()
+    values = json.loads((cosmos.SOURCE_DIR / "values.json").read_text(encoding="utf-8"))
+    values["paper"]["doi"] = "http://doi.org/10.1051/0004-6361/201833910"
+    with pytest.raises(cosmos.CosmosError, match=r"breaks its CosmosEpochs schema: /paper/doi"):
+        cosmos.epochs_document(lock, values)
