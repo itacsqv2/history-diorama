@@ -36,6 +36,8 @@ interface View {
   hash: string;
   /** A viewport to set before the view is opened: the phone sizes with the sheet open (2.4.11 at every height). */
   viewport?: { width: number; height: number };
+  /** Before 4.54 Ga there is no map: the scene is waited for instead of the map (#198). */
+  cosmos?: boolean;
   /** Runs on the phone project only. */
   phoneOnly?: boolean;
   /** Moves from the loaded map to the state under test. */
@@ -56,6 +58,20 @@ const VIEWS: View[] = [
   { name: 'prehistory', hash: 't=-5000&s=2000&c=14,48&z=3&lang=en' },
   { name: 'paleo-270Ma', hash: `t=${MA(270)}&s=50000000&lang=en` },
   { name: 'schematic-3.8Ga', hash: `t=${MA(3800)}&s=500000000&lang=en` },
+  // The cosmos scene (#198, #238): dark, no map; one date without the Hubble picture and one with it.
+  { name: 'cosmos-13.5Ga', hash: `t=${2000 - 13.5e9}&s=1000000000&lang=en`, cosmos: true },
+  { name: 'cosmos-9Ga', hash: `t=${2000 - 9e9}&s=1000000000&lang=en`, cosmos: true },
+  // The phone's short paleo card, closed and open (#232, #236), with the Ma/Ga axis labels of the phone timeline.
+  {
+    name: 'paleo-card-phone',
+    hash: `t=${MA(600)}&s=20000000&c=14,48&z=1.5&lang=en`,
+    phoneOnly: true,
+    prepare: async (page) => {
+      const toggle = page.getByTestId('paleo-note-toggle');
+      await expect(toggle).toBeVisible();
+      await toggle.click();
+    },
+  },
   { name: 'panel-here-meanwhile', hash: 't=1500&s=200&lang=en', prepare: (page) => openPanel(page) },
   { name: 'panel-event', hash: 't=1500&s=200&lang=en&sel=wd:Q244952%23P571', prepare: (page) => openPanel(page) },
   { name: 'panel-place', hash: 't=1500&s=200&lang=en&sel=wd:Q244952', prepare: (page) => openPanel(page) },
@@ -298,7 +314,8 @@ for (const view of VIEWS) {
     if (view.viewport) await page.setViewportSize(view.viewport);
     await page.goto('about:blank');
     await page.goto(`/#${view.hash}`);
-    await mapIdle(page);
+    if (view.cosmos) await expect(page.getByTestId('cosmos')).toBeVisible();
+    else await mapIdle(page);
     await view.prepare?.(page, info);
     await page.waitForTimeout(300);
 
