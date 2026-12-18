@@ -43,6 +43,7 @@ EMPTY_BRACKETS = re.compile(r"\(\s*\)|<\s*>|\[\s*\]")
 
 
 AT_DOMAIN = re.compile(r"@[\w-]+(?:\.[\w-]+)+")
+AT_TOKEN = re.compile(r"\S*@\s?[\w-]+(?:\.[\w-]+)+\S*")  # what EMAIL misses: "@handle.social", "user @ host.org", "a@b.c"
 
 
 def has_email(text: str) -> bool:
@@ -52,7 +53,7 @@ def has_email(text: str) -> bool:
 
 def strip_emails(text: str) -> str:
     """The text without e-mail addresses (private individuals' data, #210), with the brackets they sat in tidied."""
-    text = EMPTY_BRACKETS.sub(" ", EMAIL.sub(" ", text))
+    text = EMPTY_BRACKETS.sub(" ", AT_TOKEN.sub(" ", EMAIL.sub(" ", text)))
     return re.sub(r"\s+", " ", text).strip(" \t,;:-")
 
 

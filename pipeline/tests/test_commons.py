@@ -368,6 +368,12 @@ def test_fetch_never_writes_an_e_mail_address_into_the_pool(tmp_path):
     assert photo["author"] == "Jane Doe" and summary["pool"] == 1 and summary["dropped"]["authorEmail"] == 1
 
 
+def test_fetch_drops_a_file_whose_name_reads_as_an_address(tmp_path):
+    summary, _, _ = run(tmp_path, [statement("Q1", "Tour@eiffel.org.jpg"), statement("Q2", "Fine.jpg")],
+                        {"Tour@eiffel.org.jpg": meta(), "Fine.jpg": meta()})
+    assert summary["pool"] == 1 and summary["dropped"]["authorEmail"] == 1
+
+
 def test_fetch_stops_when_an_address_still_gets_through(tmp_path, monkeypatch):
     monkeypatch.setattr(commons.photos, "strip_emails", lambda text: text)
     with pytest.raises(commons.FetchError, match="e-mail"):

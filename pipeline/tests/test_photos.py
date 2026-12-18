@@ -90,6 +90,9 @@ def test_a_file_with_no_author_is_dropped_for_every_licence(short, artist):
     ("Mario Rossi <mario@example.com>", "Mario Rossi"),
     ("Mario Rossi (mario.rossi@mail.example.it)", "Mario Rossi"),
     ("<a href='x'>Ann Lee</a> lee+photos@x.org", "Ann Lee"),
+    ("Ann @ann.bsky.social", "Ann"),
+    ("Bo user @ host.org", "Bo user"),
+    ("Cy a@b.c", "Cy"),
     ("Tim, send me an email t@yahoo.com or write on my talk page", "Tim, send me an email or write on my talk page"),
 ])
 def test_an_e_mail_address_is_cut_from_the_author_and_the_name_stays(artist, expected):
