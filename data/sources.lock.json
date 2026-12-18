@@ -1,19 +1,19 @@
 {
   "lockVersion": 1,
   "snapshot": {
-    "asset": "diorama-raw-2026-12-17.tar.zst",
-    "bytes": 113908364,
+    "asset": "diorama-raw-2026-12-18.tar.zst",
+    "bytes": 119779496,
     "files": [
       {
-        "bytes": 4888,
+        "bytes": 6029,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "38de98d4df02d31b981e99ecff5c2425cf7f052aec02c1cec2d007a9b51d3385"
+        "sha256": "6e3f0ec867ac7621b31cfd6c5bfb5b37c90123a0249a4a447e0017da13229eb6"
       }
     ],
-    "id": "diorama-raw-2026-12-17",
-    "sha256": "74bda7ed191bdb699aebcee0c89e1bbf5cbc6e67cd63def9a6e26971b15166d3",
-    "tag": "data-2026-12-17",
-    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-17/diorama-raw-2026-12-17.tar.zst"
+    "id": "diorama-raw-2026-12-18",
+    "sha256": "4ce855f84d34bc0d33716a00fb65ff04e45bb375fdae6bd6b86a2ca01b0d5902",
+    "tag": "data-2026-12-18",
+    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-18/diorama-raw-2026-12-18.tar.zst"
   },
   "sources": [
     {
@@ -716,11 +716,17 @@
           "path": "paleo/muller2019/rotations.rot",
           "sha256": "798a9db76a5df46c68a9cc2f3b13c0ed17b7d06bb20ff7c9d2b4f974c73aa9c5",
           "url": "https://zenodo.org/api/records/11601026/files/Muller_etal_2019_Tectonics_PlateMotionModel_v3.0.zip/content"
+        },
+        {
+          "bytes": 1580468,
+          "path": "paleo/muller2019/static.gpmlz",
+          "sha256": "ba758d5deaec5cfc97962650611027ee1fa691f0748fb920b0e7efc005a4b723",
+          "url": "https://zenodo.org/api/records/11601026/files/Muller_etal_2019_Tectonics_PlateMotionModel_v3.0.zip/content"
         }
       ],
       "id": "src:gplates-muller2019",
       "license": "CC-BY-4.0",
-      "retrieved": "2026-12-17",
+      "retrieved": "2026-12-18",
       "title": "GPlates plate model of Müller et al. (2019), global coastlines and rotations",
       "url": "https://doi.org/10.5281/zenodo.11601026",
       "version": "v3.0"
@@ -740,14 +746,84 @@
           "path": "paleo/merdith2021/rotations.rot",
           "sha256": "9ab561d7185c268bca654246240d21189be8d8b85ae1344cac6854305a6f2624",
           "url": "https://zenodo.org/api/records/13635864/files/Merdith_etal_2021_ESR_v1.2.4.zip/content"
+        },
+        {
+          "bytes": 2137601,
+          "path": "paleo/merdith2021/static.gpmlz",
+          "sha256": "8c69936ef230493cb149d0ba28c0a1cfb7481c35fbe6ec11c1964f2a9fc42250",
+          "url": "https://zenodo.org/api/records/13635864/files/Merdith_etal_2021_ESR_v1.2.4.zip/content"
         }
       ],
       "id": "src:gplates-merdith2021",
       "license": "CC-BY-4.0",
-      "retrieved": "2026-12-17",
+      "retrieved": "2026-12-18",
       "title": "GPlates plate model of Merdith et al. (2021), global coastlines and rotations",
       "url": "https://doi.org/10.5281/zenodo.13635864",
       "version": "v1.2.4"
+    },
+    {
+      "attribution": "Macrostrat (https://macrostrat.org), geologic time scale intervals, licensed under a Creative Commons Attribution 4.0 International License (the API reports \"CC-BY 4.0\").",
+      "files": [
+        {
+          "bytes": 571,
+          "path": "geologic/macrostrat/intervals-eon.json",
+          "sha256": "552140458acb067cad6cd39fd7cf826948582646ce434bcbbc73a8d21cbe502e",
+          "url": "https://macrostrat.org/api/v2/defs/intervals?timescale=international+eons"
+        },
+        {
+          "bytes": 3364,
+          "path": "geologic/macrostrat/intervals-era.json",
+          "sha256": "d02c7f3b9c85c0d7ee487ba873a563640ec76acc12b3cf3375127fa63dd4f228",
+          "url": "https://macrostrat.org/api/v2/defs/intervals?timescale=international+eras"
+        },
+        {
+          "bytes": 7332,
+          "path": "geologic/macrostrat/intervals-period.json",
+          "sha256": "a19c091ade4263dd126341d1d8df893b5d9613cde7e03f6d00ed0a43c33ab9c8",
+          "url": "https://macrostrat.org/api/v2/defs/intervals?timescale=international+periods"
+        },
+        {
+          "bytes": 11330,
+          "path": "geologic/macrostrat/intervals-epoch.json",
+          "sha256": "fa5e740a2d919de8ea1637217d93af3d8df6f5a891e71463d2d4d437006a2c63",
+          "url": "https://macrostrat.org/api/v2/defs/intervals?timescale=international+epochs"
+        },
+        {
+          "bytes": 33145,
+          "path": "geologic/macrostrat/intervals-age.json",
+          "sha256": "4900709f37f77efcf5ed5abf14b910db91204a1328bbd1625c5dce4a742d6e73",
+          "url": "https://macrostrat.org/api/v2/defs/intervals?timescale=international+ages"
+        }
+      ],
+      "id": "src:macrostrat-intervals",
+      "license": "CC-BY-4.0",
+      "retrieved": "2026-12-18",
+      "title": "Macrostrat geologic time scale intervals (international eons, eras, periods, epochs, ages)",
+      "url": "https://macrostrat.org/api/v2/defs/intervals",
+      "version": "defs/intervals API, retrieved 2026-12-18"
+    },
+    {
+      "attribution": "The Paleobiology Database (https://paleobiodb.org), the list of collections with their place, age range and number of occurrences, released into the public domain (the data service states \"Creative Commons CC0\").",
+      "files": [
+        {
+          "bytes": 11513405,
+          "path": "pbdb/collections.csv",
+          "sha256": "95df8be1d5b20d627059dd57a68fe6b4ffaef2630175b07401dd10146add20bb",
+          "url": "https://paleobiodb.org/data1.2/colls/list.csv?all_records&vocab=pbdb&datainfo&rowcount"
+        },
+        {
+          "bytes": 251,
+          "path": "pbdb/datainfo.json",
+          "sha256": "3e9a2df908e5b67b199c1ebceb2da02cd2c21772755abb837d007b989c5b1684",
+          "url": "https://paleobiodb.org/data1.2/colls/list.csv?all_records&vocab=pbdb&datainfo&rowcount"
+        }
+      ],
+      "id": "src:pbdb",
+      "license": "CC0-1.0",
+      "retrieved": "2026-12-18",
+      "title": "Paleobiology Database, collections of fossil occurrences",
+      "url": "https://paleobiodb.org/data1.2/colls/list.csv",
+      "version": "data service 1.2, retrieved 2026-12-18"
     }
   ]
 }

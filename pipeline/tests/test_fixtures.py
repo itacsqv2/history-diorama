@@ -15,7 +15,7 @@ from pipeline.fetch.cut_fixtures import (
 from pipeline.fetch.http import FetchError, sha256_file
 from pipeline.fetch.refresh import cliopatria_qids
 from pipeline.fetch.sources import (
-    CLIOPATRIA_FILE, FIXTURES, LOCK, NOTICE_FILE, PALEO_IDS, ROOT, locked_files, natural_earth_file, read_fixtures_lock,
+    CLIOPATRIA_FILE, FIXTURES, LOCK, NOTICE_FILE, PALEO_IDS, ROOT, STAGE_IDS, locked_files, natural_earth_file, read_fixtures_lock,
     read_geojson, read_lock,
     verify_files,
 )
@@ -42,8 +42,11 @@ def test_under_8_5_mb():
 
 def test_fixture_checksums_match_the_fixtures_lock(flock):
     verify_files(FIXTURES, flock["sources"])
+    # `calendar/` and `osm/` are evidence outside the lock. `geologic/` holds Macrostrat's real files, which the lock
+    # lists since #202, and `geologic.lock.json`, the fixture's own lock, which it does not.
     on_disk = sorted(p.relative_to(FIXTURES).as_posix() for p in FIXTURES.rglob("*")
-                     if p.is_file() and p.relative_to(FIXTURES).parts[0] not in (CALENDAR_DIR, GEOLOGIC_DIR, SYNTHETIC_DIR))
+                     if p.is_file() and p.relative_to(FIXTURES).parts[0] not in (CALENDAR_DIR, SYNTHETIC_DIR)
+                     and p.relative_to(FIXTURES).as_posix() != f"{GEOLOGIC_DIR}/geologic.lock.json")
     assert on_disk == sorted([*locked_files(flock), "fixtures.lock.json"])
 
 
@@ -119,7 +122,9 @@ def test_fixtures_were_cut_from_the_locked_snapshot(flock):
         same = ("id", "title", "url", "license", "attribution", "retrieved", "version")
         assert fe.get("citation") == se.get("citation")
         assert {k: fe[k] for k in same} == {k: se[k] for k in same}
-        assert fe["changes"] == ["fixture_cut"] and "modified" not in fe  # issue #34
+        # Issue #34. Macrostrat's files are the real ones kept since #197, not a cut, so it has no `changes` (#202).
+        assert fe.get("changes") == (None if fe["id"] == "src:macrostrat-intervals" else ["fixture_cut"])
+        assert "modified" not in fe
 
 
 def test_every_polity_row_overlaps_1400_to_1600(flock, rows):
@@ -417,10 +422,11 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
     reply, and the notice names it and counts 15 Wikidata files."""
     locked = {f["path"]: (f["sha256"], f["bytes"]) for f in [*flock["snapshot"]["files"],
                                                              *(f for e in flock["sources"] for f in e["files"])]}
-    # Issue #200 adds the plate-model fixtures, added by `cut_fixtures --paleo-only`, and nothing else.
-    paleo = {f["path"] for e in flock["sources"] if e["id"] in PALEO_IDS for f in e["files"]}
-    assert len(paleo) == 7 and all(p.startswith("paleo/") for p in paleo)
-    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY, *paleo}
+    # Issues #200 and #202 add the plate-model, fossil and stage fixtures, added by `cut_fixtures --paleo-only`, and
+    # nothing else.
+    added = {f["path"] for e in flock["sources"] if e["id"] in (*PALEO_IDS, *STAGE_IDS) for f in e["files"]}
+    assert len(added) == 9 + 2 + 5 and {p.split("/")[0] for p in added} == {"paleo", "pbdb", "geologic"}
+    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY, *added}
     assert locked[HUMANS_PATH] == HUMANS_50
     for rel, (sha, size) in CUT_49.items():
         if rel == NOTICE_FILE:
@@ -431,11 +437,13 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
             assert len(noaa_section.findall(text)) == 1 and text.count(NOTICE_LINE_NOW) == 1, rel
             assert text.count(REDIRECTS_SENTENCE) == 1, rel
             text = text.replace(REDIRECTS_SENTENCE, b"")
-            # Issue #200: the two plate-model sections, the new snapshot id and the six-source intro.
-            paleo_sections = re.compile(rb"## GPlates plate model of .*?\n\n.*?\n\n", re.DOTALL)
-            assert len(paleo_sections.findall(text)) == 2, rel
-            text = paleo_sections.sub(b"", text).replace(b"six sources", b"four sources")
-            text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-17", b"diorama-raw-2026-12-10")
+            # Issues #200 and #202: the sections of the two plate models, Macrostrat and the Paleobiology Database,
+            # and the new snapshot id.
+            added_sections = re.compile(rb"## (GPlates plate model of|Macrostrat|Paleobiology Database).*?\n\n.*?\n\n",
+                                        re.DOTALL)
+            assert len(added_sections.findall(text)) == 4, rel
+            text = added_sections.sub(b"", text)
+            text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-18", b"diorama-raw-2026-12-10")
             text = text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)
             assert hashlib.sha256(text).hexdigest() == sha and len(text) == size, rel
             continue

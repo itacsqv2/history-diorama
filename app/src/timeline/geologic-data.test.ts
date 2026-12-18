@@ -15,7 +15,7 @@ describe('the published geologic scale', () => {
     expect(intervals).toHaveLength(171);
     expect(doc.icsVersion).toBe('v2026/06');
     expect(Object.fromEntries(doc.sources.map((s) => [s.id, s.license]))).toEqual({
-      'src:ics-chart': 'LicenseRef-AllRightsReserved',
+      'src:ics-chart': 'CC-BY-4.0',
       'src:macrostrat-intervals': 'CC-BY-4.0',
     });
   });

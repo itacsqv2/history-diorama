@@ -40,7 +40,7 @@ IMAGE_CAP = 100_000
 # The image rule (owner decision 6): the originating page says public domain, CC0 or CC BY 4.0. CC BY-SA, the ESA
 # Standard Licence, and an unclear case are rejected.
 IMAGE_LICENSES = ("CC-BY-4.0", "CC0-1.0", "LicenseRef-PublicDomain")
-# Measured values quoted with their citation carry no licence of their own beyond the publisher's page.
+# Measured values quoted with their citation: no licence is claimed. The article's own licence line was not read (#211).
 FACTS_LICENSE = "LicenseRef-PublishedFacts"
 ROW_LICENSES = (*IMAGE_LICENSES, FACTS_LICENSE)
 IMAGE_FIELDS = ("file", "title", "credit", "sourceUrl", "captionKey", "rowId", "width", "height", "licenceEvidence", "licenceQuote")
