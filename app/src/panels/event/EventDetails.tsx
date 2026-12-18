@@ -71,7 +71,7 @@ function Sources({ cites }: { cites: readonly SourceRef[] }) {
   const records = useSources(true);
   const datasets = records ? creditEntries(records).datasets : null;
   return (
-    <ul className="event-sources event-lift" data-testid="event-sources">
+    <ul className="event-sources" data-testid="event-sources">
       {cites.map((cite, i) => (
         <SourceLine key={i} cite={cite} entry={datasets?.find((d) => d.id === cite.sourceId) ?? null} />
       ))}
@@ -247,6 +247,9 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
   }, [record, calendarKey]);
   return (
     <>
+      {/* The sources come first, in the DOM as on screen: the phone sheet is short, and CSS `order` would split the reading and focus order from what is seen (1.3.2, 2.4.3; #209). */}
+      <h4 className="event-sources-heading">{t('event.sources')}</h4>
+      <Sources cites={record.sources} />
       <dl className="event-facts">
         <dt>{t('event.domain')}</dt>
         <dd data-testid="event-domain"><Slug value={record.domain} known={DOMAINS} prefix="domain" /></dd>
@@ -288,8 +291,6 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
         </dd>
       </dl>
       <Related key={record.id} related={related} onGone={focusTitle} />
-      <h4 className="event-sources-heading event-lift">{t('event.sources')}</h4>
-      <Sources cites={record.sources} />
     </>
   );
 }

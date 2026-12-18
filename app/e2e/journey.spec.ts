@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { chromium, expect, test, type Browser, type Page, type Request, type TestInfo } from '@playwright/test';
 import { shardKey } from '@diorama/schema';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
@@ -723,7 +723,7 @@ test('switching language relabels the map and keeps the date and the camera (AC-
 
 /**
  * Design 3.9 metrics on the fixture build, recorded for information only. `budget.spec.ts` enforces the
- * border budgets (#17); first map and critical data stay information only until M6. They run on `desktop-gpu`, the project budgets are measured on (TESTING.md).
+ * border budgets (#17); first map and critical data are enforced on the full build only (#240). They run on `desktop-gpu`, the project budgets are measured on (TESTING.md).
  */
 test.describe('perf, information only (design 3.9)', () => {
   // Playwright needs a destructured fixture argument; every test here uses `page` anyway.
@@ -784,42 +784,171 @@ test.describe('perf, information only (design 3.9)', () => {
     report('drag ms (last input -> idle, upper bound incl. test round trips)', { final, ms: Math.round(t1 - t0) });
   });
 
-  for (const throttled of [false, true]) {
-    test(`first map and critical data${throttled ? ', 10 Mbit/s and 40 ms RTT' : ', unthrottled'}`, async ({ page }) => {
+  // First map and critical data (design 3.9, issue #240). The budget is read on a WARM browser process, at
+  // 10 Mbit/s and 40 ms RTT, against a host that compresses text like Vercel (`serve-static.mjs --gzip`). A
+  // fresh process pays for the GPU context and the first shader compile once, so the cold first map is
+  // recorded next to it and never enforced. Critical data is the encoded wire bytes, headers included, of every
+  // response that finished before the first map, requests from MapLibre's worker included (the basemap GeoJSON
+  // comes that way).
+  const FIRST_MAP_BUDGET_MS = 3000;
+  const CRITICAL_BUDGET_KB = 1500;
+  /** 10 Mbit/s in bytes per millisecond, for the throttling check on worker requests. */
+  const THROTTLE_BYTES_PER_MS = 10e6 / 8 / 1000;
+
+  /** Marks the first idle with a polity archive shown, as `performance.now()`, in `window.__firstMap`. */
+  const watchFirstMap = () => {
+    type M = { getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; on(t: string, f: () => void): void };
+    const w = window as unknown as { __firstMap?: number; __map?: M };
+    // The first idle with a polity archive shown (app/src/map/crossing.ts). Prefetch starts in the
+    // same event, after this listener, so it never counts here (design 3.9, "Critical data").
+    const watch = () => {
+      const map = w.__map;
+      if (!map) return requestAnimationFrame(watch);
+      map.on('idle', () => {
+        const shown = map.getStyle().layers.some((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+        if (shown && w.__firstMap === undefined) w.__firstMap = performance.now();
+      });
+    };
+    requestAnimationFrame(watch);
+  };
+  const firstMapSeen = () => (window as unknown as { __firstMap?: number }).__firstMap !== undefined;
+
+  interface Fetched {
+    url: string;
+    /** Encoded body plus request and response headers, as sent on the wire. */
+    bytes: number;
+    /** When the response ended, in epoch milliseconds, by the browser's clock (`request.timing()`). */
+    end: number;
+    /** From the first response byte to the last: what the throttle shapes. */
+    transferMs: number;
+  }
+  interface FirstMapRun {
+    firstMapMs: number;
+    criticalKB: number;
+    requests: number;
+    /** Every counted response, largest first: path, KB. */
+    largest: { path: string; kb: number }[];
+    /** The three basemap files, counted from the worker, with their transfer time and size. */
+    basemap: { path: string; kb: number; transferMs: number }[];
+  }
+
+  /** One load of the app against the gzip host, in its own context (an empty HTTP cache). */
+  async function firstMap(browser: Browser, throttled: boolean, warm: boolean): Promise<FirstMapRun> {
+    const base = test.info().config.metadata.gzipUrl as string;
+    if (warm) {
+      // A throwaway load in a context of its own, closed before the measured one: the GPU process and its shader
+      // cache stay warm, as for a returning visitor, and no HTTP cache carries over. It runs to the first map.
+      const priming = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      try {
+        const spare = await priming.newPage();
+        await spare.addInitScript(watchFirstMap);
+        await spare.goto(`${base}/#lang=en`);
+        await spare.waitForFunction(firstMapSeen, null, { timeout: 60_000 });
+      } finally {
+        await priming.close();
+      }
+    }
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const fetched: Promise<void>[] = [];
+    const done: Fetched[] = [];
+    // `context` sees the requests of the page and of its workers.
+    const onFinished = (request: Request) => {
+      fetched.push(
+        (async () => {
+          // A request that ends while the context closes has no sizes any more; it ended after the first map anyway.
+          const [sizes, timing] = await Promise.all([request.sizes(), Promise.resolve(request.timing())]);
+          done.push({
+            url: request.url(),
+            bytes: sizes.responseBodySize + sizes.responseHeadersSize + sizes.requestBodySize + sizes.requestHeadersSize,
+            end: timing.startTime + timing.responseEnd,
+            transferMs: timing.responseEnd - timing.responseStart,
+          });
+        })().catch(() => undefined),
+      );
+    };
+    try {
+      const page = await context.newPage();
+      context.on('requestfinished', onFinished);
       if (throttled) {
-        const cdp = await page.context().newCDPSession(page);
+        const cdp = await context.newCDPSession(page);
         await cdp.send('Network.enable');
         await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-        await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 10e6 / 8, uploadThroughput: 10e6 / 8 });
+        await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: THROTTLE_BYTES_PER_MS * 1000, uploadThroughput: THROTTLE_BYTES_PER_MS * 1000 });
       }
-      await page.addInitScript(() => {
-        type M = { getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; on(t: string, f: () => void): void };
-        const w = window as unknown as { __firstMap?: number; __map?: M };
-        // The first idle with a polity archive shown (app/src/map/crossing.ts). Prefetch starts in the
-        // same event, after this listener, so it never counts here (design 3.9, "Critical data").
-        const watch = () => {
-          const map = w.__map;
-          if (!map) return requestAnimationFrame(watch);
-          map.on('idle', () => {
-            const shown = map.getStyle().layers.some((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
-            if (shown && w.__firstMap === undefined) w.__firstMap = performance.now();
-          });
-        };
-        requestAnimationFrame(watch);
-      });
-      await page.goto('/#lang=en');
-      await page.waitForFunction(() => (window as unknown as { __firstMap?: number }).__firstMap !== undefined, null, { timeout: 60_000 });
-      const result = await page.evaluate(() => {
-        const first = (window as unknown as { __firstMap: number }).__firstMap;
-        const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
-        const resources = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((r) => r.startTime < first);
-        const bytes = nav.transferSize + resources.reduce((sum, r) => sum + r.transferSize, 0);
-        return { firstMapMs: Math.round(first), criticalKB: Math.round(bytes / 1000), requests: resources.length + 1 };
-      });
-      // Which build was measured, from its own events index: the fixture build and a full build differ by far.
-      const index = (await (await page.request.get('/data/events/index.json')).json()) as { records: { count: number }[] };
-      const build = `${index.records.length} event chunks, ${index.records.reduce((n, r) => n + r.count, 0)} chunk records`;
-      report(`first map${throttled ? ' (10 Mbit/s, 40 ms)' : ''} (${build}, vite preview)`, result);
-    });
+      await page.addInitScript(watchFirstMap);
+      await page.goto(`${base}/#lang=en`);
+      await page.waitForFunction(firstMapSeen, null, { timeout: 60_000 });
+      const { first, origin } = await page.evaluate(() => ({ first: (window as unknown as { __firstMap: number }).__firstMap, origin: performance.timeOrigin }));
+      context.off('requestfinished', onFinished);
+      await Promise.all(fetched);
+      const cutoff = origin + first;
+      const before = done.filter((f) => f.end <= cutoff);
+      const path = (f: Fetched) => new URL(f.url).pathname;
+      return {
+        firstMapMs: Math.round(first),
+        criticalKB: Math.round(before.reduce((n, f) => n + f.bytes, 0) / 1000),
+        requests: before.length,
+        largest: [...before].sort((a, b) => b.bytes - a.bytes).slice(0, 6).map((f) => ({ path: path(f), kb: Math.round(f.bytes / 1000) })),
+        basemap: before.filter((f) => /\/basemap\/.*\.geojson$/.test(f.url)).map((f) => ({ path: path(f), kb: Math.round(f.bytes / 1000), transferMs: Math.round(f.transferMs) })),
+      };
+    } finally {
+      await context.close();
+    }
   }
+
+  /** True when the build serves the full snapshot output: no source carries the fixture-cut change code (issue #34). */
+  async function servesFullData(page: Page): Promise<boolean> {
+    const doc = (await (await page.request.get('/data/sources.json')).json()) as { records: { changes?: string[] }[] };
+    return !doc.records.some((s) => s.changes?.includes('fixture_cut'));
+  }
+
+  /** The build measured, from its own events index: the fixture build and a full build differ by far. */
+  async function buildLabel(page: Page): Promise<string> {
+    const index = (await (await page.request.get('/data/events/index.json')).json()) as { records: { count: number }[] };
+    return `${index.records.length} event chunks, ${index.records.reduce((n, r) => n + r.count, 0)} chunk records`;
+  }
+
+  /** The basemap GeoJSON is fetched by MapLibre's worker: it must be among the counted responses. */
+  function expectBasemapCounted(run: FirstMapRun) {
+    expect(run.basemap.map((b) => b.path.split('/').pop()).sort(), 'worker requests are counted').toEqual(['lakes.geojson', 'land.geojson', 'rivers.geojson']);
+  }
+
+  test('first map and critical data, warm process, 10 Mbit/s and 40 ms RTT, gzip host (budget on full data)', async ({ page, browser }) => {
+    // The first load of the worker's browser still pays for the GPU process: it is run and dropped, so all three are warm.
+    await firstMap(browser, true, true);
+    const runs: FirstMapRun[] = [];
+    for (let i = 0; i < 3; i++) runs.push(await firstMap(browser, true, true));
+    const median = <K extends 'firstMapMs' | 'criticalKB'>(k: K) => runs.map((r) => r[k]).sort((a, b) => a - b)[1];
+    const full = await servesFullData(page);
+    report(`first map, warm, 10 Mbit/s, 40 ms, gzip (${await buildLabel(page)}), median of 3`, {
+      firstMapMs: median('firstMapMs'),
+      criticalKB: median('criticalKB'),
+      runs: runs.map((r) => ({ firstMapMs: r.firstMapMs, criticalKB: r.criticalKB, requests: r.requests })),
+      largest: runs[1].largest,
+      basemap: runs[1].basemap,
+    });
+    for (const run of runs) expectBasemapCounted(run);
+    // The throttle must reach the worker: a file of `kb` KB cannot arrive faster than 10 Mbit/s allows.
+    for (const b of runs[1].basemap) {
+      expect(b.transferMs, `${b.path} is throttled: ${b.kb} KB in ${b.transferMs} ms`).toBeGreaterThan((b.kb * 1000 / THROTTLE_BYTES_PER_MS) * 0.6);
+    }
+    // The budgets are read on the full build. On fixtures this test measures and checks the counting only.
+    test.info().annotations.push({ type: 'budget', description: full ? 'enforced (full build)' : 'not enforced: fixture build' });
+    if (!full) return;
+    expect(median('firstMapMs'), `first map under ${FIRST_MAP_BUDGET_MS} ms`).toBeLessThan(FIRST_MAP_BUDGET_MS);
+    expect(median('criticalKB'), `critical data under ${CRITICAL_BUDGET_KB} KB`).toBeLessThan(CRITICAL_BUDGET_KB);
+  });
+
+  test('first map, cold process (GPU context and first shader compile), unthrottled: recorded, never enforced', async ({ page }) => {
+    // Its own browser process, with the project's launch options: a new profile, so no shader cache.
+    const fresh = await chromium.launch(test.info().project.use.launchOptions);
+    let r;
+    try {
+      r = await firstMap(fresh, false, false);
+    } finally {
+      await fresh.close();
+    }
+    expectBasemapCounted(r);
+    report(`first map, cold page, unthrottled, gzip (${await buildLabel(page)}), 1 run, information only`, { firstMapMs: r.firstMapMs, criticalKB: r.criticalKB, requests: r.requests });
+  });
 });

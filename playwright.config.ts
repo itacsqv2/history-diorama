@@ -5,6 +5,11 @@ const PORT = Number(process.env.PW_PORT ?? 4173);
 /** Port of the static server that applies the vercel.json headers to the same build (issue #16). */
 const STATIC_PORT = PORT + 10;
 /**
+ * The same build through the same static server with gzip, like the host: the first-map budget runs on it (issue #240).
+ * Worktrees set PW_PORT 10 apart (the static server is PORT + 10), so this one sits 500 above: no two collide.
+ */
+const GZIP_PORT = PORT + 500;
+/**
  * Offline (design 3.5): every host name except localhost fails to resolve, in every project, so a test
  * can never pass by reaching the network. `app/e2e/offline.spec.ts` proves it.
  */
@@ -22,7 +27,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
-  metadata: { staticUrl: `http://localhost:${STATIC_PORT}` },
+  metadata: { staticUrl: `http://localhost:${STATIC_PORT}`, gzipUrl: `http://localhost:${GZIP_PORT}` },
   use: {
     baseURL: `http://localhost:${PORT}`,
     launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', OFFLINE] },
@@ -50,6 +55,12 @@ export default defineConfig({
       // Reads `app/dist` per request, so it serves the build above: tests start only after both servers answer.
       command: `node scripts/serve-static.mjs --root app/dist --port ${STATIC_PORT} --mount /data/test/=app/e2e/fixtures/`,
       url: `http://localhost:${STATIC_PORT}/data/test/range-test.pmtiles`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      command: `node scripts/serve-static.mjs --root app/dist --port ${GZIP_PORT} --gzip`,
+      url: `http://localhost:${GZIP_PORT}/`,
       reuseExistingServer: false,
       timeout: 180_000,
     },
