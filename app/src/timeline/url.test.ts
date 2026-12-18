@@ -25,8 +25,8 @@ describe('date and window in the URL hash (design 3.8)', () => {
 
   it('keeps a link made while the Big Bang was 13.787 Ga ago, and clamps a date before the new start, 13.797 Ga ago', () => {
     expect(BIG_BANG).toBe(PRESENT - 13.797e9);
-    expect(timeFromHash(`#t=${PRESENT - 13.787e9}&s=1000000`)).toEqual({ t: PRESENT - 13.787e9, span: 1000000 });
-    expect(timeFromHash(`#t=${PRESENT - 13.8e9}&s=1000000`)).toEqual({ t: BIG_BANG, span: 1000000 });
+    expect(timeFromHash(`#t=${PRESENT - 13.787e9}&s=1000000000`)).toEqual({ t: PRESENT - 13.787e9, span: 1e9 });
+    expect(timeFromHash(`#t=${PRESENT - 13.8e9}&s=1000000000`)).toEqual({ t: BIG_BANG, span: 1e9 });
   });
 
   it('round-trips the date and window without exponent notation', () => {
