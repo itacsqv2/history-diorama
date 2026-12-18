@@ -41,6 +41,15 @@ describe('map attribution', () => {
     expect(italian).not.toContain('Cliopatria');
   });
 
+  it('names no data beside the schematic sphere, and keeps the credits button', () => {
+    for (const lang of ['en', 'it'] as const) {
+      const html = markup(lang, <MapAttribution reference={false} onOpen={open} credit={{ kind: 'none' }} />);
+      expect(html).not.toContain('attribution-data');
+      expect(html).not.toMatch(/Cliopatria|Natural Earth|CC BY/);
+      expect(html).toContain('<button');
+    }
+  });
+
   it('drops Cliopatria where no polity is drawn, and keeps the other data', () => {
     for (const [lang, line] of [['en', 'Data: Natural Earth, Wikidata, NOAA NCEI'], ['it', 'Dati: Natural Earth, Wikidata, NOAA NCEI']] as const) {
       const html = markup(lang, <MapAttribution reference={false} onOpen={open} credit={{ kind: 'noBorders' }} />);

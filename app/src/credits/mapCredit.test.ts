@@ -16,6 +16,12 @@ describe('the map credit (#201)', () => {
     expect(creditOf('paleogeography', null)).toEqual({ kind: 'noBorders' });
   });
 
+  it('names no data beside the schematic sphere, which draws none', () => {
+    expect(creditOf('schematic', null)).toEqual({ kind: 'none' });
+    expect(creditOf('schematic', 'Merdith et al. 2021')).toEqual({ kind: 'none' });
+    expect(sameCredit({ kind: 'none' }, { kind: 'none' })).toBe(true);
+  });
+
   it('compares credits by kind and model', () => {
     expect(sameCredit({ kind: 'paleo', model: 'A' }, { kind: 'paleo', model: 'A' })).toBe(true);
     expect(sameCredit({ kind: 'paleo', model: 'A' }, { kind: 'paleo', model: 'B' })).toBe(false);
