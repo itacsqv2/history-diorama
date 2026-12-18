@@ -252,6 +252,8 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
       {/* The sources come first, in the DOM as on screen: the phone sheet is short, and CSS `order` would split the reading and focus order from what is seen (1.3.2, 2.4.3; #209). */}
       <h4 className="event-sources-heading">{t('event.sources')}</h4>
       <Sources cites={record.sources} />
+      {/* The photo comes after the sources: on a phone it must not push them below the fold (#209, #167). */}
+      <Photo photo={record.photo} id={record.id} name={pickLabel(record.title, lang)?.text ?? null} />
       <dl className="event-facts">
         <dt>{t('event.domain')}</dt>
         <dd data-testid="event-domain"><Slug value={record.domain} known={DOMAINS} prefix="domain" /></dd>
@@ -378,7 +380,7 @@ export const importPersonView = (): Promise<{ PersonDetails: PersonView }> => im
  * the note.
  */
 export function EventDetails({ loadPlace = importPlaceView, loadPerson = importPersonView, year = null }: { loadPlace?: typeof importPlaceView; loadPerson?: typeof importPersonView; year?: number | null }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { state, clear, retry, link, date } = useItemStore();
   const { focusMap, select } = usePolityStore();
   const { selected, pending, failed, unresolved, focusRequest, focusRow, back, focusStack } = state;
@@ -474,7 +476,6 @@ export function EventDetails({ loadPlace = importPlaceView, loadPerson = importP
             empty={t('event.untitled')}
           />
           {place && lineShown && <PlaceStackLine id={selected.id} stack={stack} full={state.stack} link={link} ref={nextHere} onFocusChange={(f) => (onNext.current = f)} />}
-          {(record ?? place) && <Photo photo={(record ?? place)?.photo} name={pickLabel(record ? record.title : place?.names, lang)?.text ?? null} />}
           {record && (
             <>
               <SourceText as="p" className="event-description" testId="event-description" text={record.description} />

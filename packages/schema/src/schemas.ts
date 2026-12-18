@@ -102,10 +102,11 @@ const mediaPath = { type: 'string', pattern: '^(?!.*\\.\\.)media/[A-Za-z0-9._/-]
  * licence and source page is never published.
  */
 export const PHOTO_MAX_PX = 320;
-/** The licences a photo may carry: CC0, public domain, CC BY and CC BY-SA of any version and port (not NC, ND, GFDL). */
+/** The licences a photo may carry: CC0, public domain, CC BY and CC BY-SA of any version and port (a country code or
+ * IGO; not NC, ND, GFDL). The same pattern is in `pipeline/events/photos.py` and `app/src/panels/Photo.tsx`. */
 const photoLicence = {
   type: 'string',
-  pattern: '^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-[A-Z]{2,4})?)$',
+  pattern: '^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-(?!ND$|NC$)[A-Z]{2}|-IGO)?)$',
 } as const;
 const photo = {
   type: 'object',

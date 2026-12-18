@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { shardKey } from '@diorama/schema';
-import { pageErrors, shot } from './map-helpers';
+import { mapIdle, pageErrors, shot } from './map-helpers';
 
 /**
  * Issue #130: the photo in the detail panel, on the real fixture build (`npm run data:fixtures`), whose three photos
@@ -66,12 +66,18 @@ for (const lang of ['en', 'it'] as const) {
     for (const link of await credit.getByRole('link').all()) {
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect((await link.boundingBox())?.height ?? 0, 'the caption link is at least 24 px tall (WCAG 2.5.8)').toBeGreaterThanOrEqual(24);
     }
+    // The photo is below the sources, so the sources stay on screen when the panel opens (#209, #167).
+    const sourcesBox = await page.getByTestId('place-sources').boundingBox();
+    const photoBox = await page.getByTestId('event-photo').boundingBox();
+    expect(sourcesBox && photoBox && sourcesBox.y + sourcesBox.height <= photoBox.y + 1).toBe(true);
     await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('alt', lang === 'it' ? /^Foto di / : /^Photo of /);
     expect(await watched.violations()).toEqual([]);
     expect([...watched.origins]).toEqual([new URL(page.url()).origin]); // the picture comes from the app's own origin
     expect(watched.failed).toEqual([]);
     await axe(page);
+    await mapIdle(page); // the screenshot shows the map as drawn, not a blank first frame
     await shot(page, info, `photo-place-${lang}`);
     expect(errors).toEqual([]);
   });
@@ -83,8 +89,12 @@ test('an event with an item of its own shows its photo', async ({ page }, info) 
   await expect(page.getByTestId('event-title')).toBeVisible();
   await loaded(page, 'media/Q1489.webp');
   await expect(page.getByTestId('event-photo-credit')).toContainText('Gobierno CDMX');
+  const sources = await page.getByTestId('event-sources').boundingBox();
+  const photo = await page.getByTestId('event-photo').boundingBox();
+  expect(sources && photo && sources.y + sources.height <= photo.y + 1, 'the photo is below the sources').toBe(true);
   await expect(page.getByTestId('event-photo-credit').getByRole('link', { name: 'CC0 1.0' })).toBeVisible();
   expect(await watched.violations()).toEqual([]);
+  await mapIdle(page);
   await shot(page, info, 'photo-event');
 });
 
