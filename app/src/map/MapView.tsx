@@ -15,21 +15,22 @@ import { useReference, type ReferenceView } from './reference';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { rendererAt, rendererHides } from './renderers';
 import { usePaleo } from './usePaleo';
-import { paleoLines, paleoNotice } from './paleoText';
+import { useModernLand } from './modernLand';
+import { deepLines, paleoLines, paleoNotice } from './paleoText';
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
 
 /** The card of the paleogeography view. Only the slice text is a live region: the date line changes on every step. */
-function PaleoNote({ lines }: { lines: { live: string[]; date: string | null } }) {
+function PaleoNote({ lines, testId = 'paleo-note' }: { lines: { live: string[]; date: string | null }; testId?: string }) {
   return (
-    <div className="data-notice era-note" data-testid="paleo-note">
-      <div role="status" aria-live="polite" data-testid="paleo-note-live">
+    <div className="data-notice era-note" data-testid={testId}>
+      <div role="status" aria-live="polite" data-testid={`${testId}-live`}>
         {lines.live.map((line) => (
           <p key={line}>{line}</p>
         ))}
       </div>
-      {lines.date && <p data-testid="paleo-note-date">{lines.date}</p>}
+      {lines.date && <p data-testid={`${testId}-date`}>{lines.date}</p>}
     </div>
   );
 }
@@ -94,6 +95,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const shown = useMemo(() => hidden.reduce((l, id) => ({ ...l, [id]: false }), layers), [layers, hidden]);
   useLayerVisibility(map, shown, onDrawn);
   const paleo = usePaleo(map, t, renderer === 'paleogeography');
+  useModernLand(map, renderer);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
   useEffect(() => {
     onCredit(creditOf(renderer, shownModel));
@@ -112,6 +114,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
           <p>{tr('map.prehistory.note')}</p>
         </div>
       )}
+      {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
         <PaleoNote lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} />
       )}

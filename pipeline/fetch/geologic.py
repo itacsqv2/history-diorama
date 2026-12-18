@@ -11,7 +11,8 @@ cross-checks the build against the same ICS values.
 
 This module only fetches. The refresh (`pipeline.fetch.refresh`) does not call it yet: the two sources are not in the
 locked 2026-12-11 snapshot, so they are cut as the committed fixture in `fixtures/raw/geologic/` with
-`python -m pipeline.fetch.geologic` (5 requests) and join the lock with the next snapshot release.
+`python -m pipeline.fetch.geologic` (5 requests). The build publishes the scale from that fixture in every mode; the
+sources join the snapshot lock with the next snapshot release.
 """
 
 import argparse

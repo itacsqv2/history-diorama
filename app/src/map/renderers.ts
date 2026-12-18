@@ -8,7 +8,7 @@ import { ERA_BANDS } from '../timeline/scale';
  * for a date. Boundaries come from the timeline's era bands (`ERA_BANDS`), so the overview strip and
  * the map never disagree.
  */
-export type RendererId = 'political' | 'prehistory' | 'paleogeography' | 'placeholder';
+export type RendererId = 'political' | 'prehistory' | 'paleogeography' | 'schematic' | 'placeholder';
 
 export type RangeId = 'cosmos' | 'deep' | 'precambrian' | 'phanerozoic' | 'prehistory' | 'history';
 
@@ -29,13 +29,14 @@ export interface RangeEntry {
  * which shows what the app showed for those dates before the registry: the political hooks run
  * and find no borders. Later renderers (cosmos #198, paleogeography #201 and #204) replace a
  * `renderer` value here and nothing else in the table.
- * The paleogeography renderer (#201) draws the nearest plate-model slice from 1 Ga to 300 ka (`paleo.ts`).
+ * The paleogeography renderer (#201) draws the nearest plate-model slice from 1 Ga to 300 ka (`paleo.ts`). The
+ * schematic renderer (#201 part B) draws no land from Earth's formation to 1 Ga: no model claims continents there.
  * The Phanerozoic joins the overview's Paleozoic-Mesozoic and Cenozoic bands.
  */
 export const RANGES: readonly RangeEntry[] = [
   { id: 'cosmos', ...ERA_BANDS.cosmos, renderer: 'placeholder' },
   // Beyond 1 Ga no plate model claims coastlines. The strip keeps one Precambrian band; the registry splits it.
-  { id: 'deep', start: ERA_BANDS.precambrian.start, end: PALEO_OLDEST, renderer: 'placeholder' },
+  { id: 'deep', start: ERA_BANDS.precambrian.start, end: PALEO_OLDEST, renderer: 'schematic' },
   { id: 'precambrian', start: PALEO_OLDEST, end: ERA_BANDS.precambrian.end, renderer: 'paleogeography' },
   { id: 'phanerozoic', start: ERA_BANDS.paleoMesozoic.start, end: ERA_BANDS.cenozoic.end, renderer: 'paleogeography' },
   { id: 'prehistory', ...ERA_BANDS.prehistory, renderer: 'prehistory' },
@@ -56,22 +57,22 @@ export function rangeAt(t: number): RangeEntry {
 }
 
 /**
- * The layer groups a renderer never draws, whatever the reader's toggles say: the paleogeography renderer has
- * no polity layer, no place squares and no modern reference.
+ * The layer groups a renderer never draws, whatever the reader's toggles say: the paleogeography and schematic
+ * renderers have no polity layer, no place squares and no modern reference.
  */
 const NO_GROUPS: readonly MapLayerId[] = [];
-const PALEO_HIDES: readonly MapLayerId[] = ['borders', 'places', 'reference'];
+const DEEP_HIDES: readonly MapLayerId[] = ['borders', 'places', 'reference'];
 export function rendererHides(id: RendererId): readonly MapLayerId[] {
-  return id === 'paleogeography' ? PALEO_HIDES : NO_GROUPS;
+  return id === 'paleogeography' || id === 'schematic' ? DEEP_HIDES : NO_GROUPS;
 }
 
 /**
  * What the map legend may name under a renderer (#201): the stipple of land with no polity is drawn in the political
  * view, the placeholders and prehistory; the outline of a grouping of polities only where polities are drawn. The
- * paleogeography renderer draws neither.
+The paleogeography and schematic renderers draw neither.
  */
 export function legendFor(id: RendererId): { unrecorded: boolean; aggregate: boolean } {
-  if (id === 'paleogeography') return { unrecorded: false, aggregate: false };
+  if (id === 'paleogeography' || id === 'schematic') return { unrecorded: false, aggregate: false };
   return { unrecorded: true, aggregate: id !== 'prehistory' };
 }
 

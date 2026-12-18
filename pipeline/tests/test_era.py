@@ -251,7 +251,8 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
                        "src:gplates-merdith2021": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
                        # The cosmology snapshot (#196) is real data with its own codes, not a fixture cut.
                        "src:planck-2018-vi": ["cosmic_time_derived"], "src:img-hudf-2004": ["image_resized"],
-                       "src:pbdb": ["fixture_cut", "occurrences_binned"], "src:macrostrat-intervals": None}
+                       "src:ics-chart": None, "src:macrostrat-intervals": None,
+                       "src:pbdb": ["fixture_cut", "occurrences_binned"]}
     assert all("modified" not in r for r in doc["records"])
 
 

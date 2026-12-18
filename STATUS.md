@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `0017971`
+**Aggiornato:** 2026-12-17 sera · **main:** `98d496b`
 
 ## Chi fa cosa
 
@@ -19,7 +19,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
-| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. Mergiata #201 parte A (renderer della paleogeografia, #230). In corso: #201 parte B (globo schematico oltre 1 Ga), #232 (layout mobile del tempo profondo), #202 (fossili PBDB), #199 (barra della scala, PR #228) (preistoria), piani di #200 e #196. |
+| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. **Chiusa #201** (renderer della paleogeografia #230, oltre 1 Ga nessuna terra disegnata #233). **Chiusa #199** (scala geologica da Macrostrat, #228). In corso: #198 (Big Bang 13,797 Ga in #237, vista cosmologica in #238), #232 (layout mobile, PR #236), #202 (fossili, PR #234), #211 (licenze, piano), #202 (fossili PBDB), #199 (barra della scala, PR #228) (preistoria), piani di #200 e #196. |
 | M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219), #206 (annunci e movimento ridotto, #227) e #207 (verify offline, #231). In corso il piano di #212 (budget sui dati completi). Il resto parte dopo M5. |
 
 ## Chiusura di M3: cosa è stato provato
@@ -122,6 +122,16 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 
 - Il test su un telefono vero: serve una persona fisica.
 - Facoltativo: correggere su Wikidata la descrizione inglese di wd:Q4549898 (oggi "event near America" per un terremoto in Giappone).
+
+### Verifica completa su main (2026-12-18)
+
+Il verify completo dopo le PR che toccano lo schema (#222, #226, #229) e #230 è girato su `0017971` in 76 minuti:
+- lint e typecheck puliti;
+- Vitest 1927/1927, pytest 1310/1310;
+- Playwright 880 passati, 221 saltati, 3 falliti;
+- build 122,2 KB gzip di JS iniziale.
+
+I 3 errori erano tutti `offline.spec`, uno per profilo. Il test fissava la lista esatta delle fonti, e #229 e #226 ne hanno aggiunte. È corretto in #235 (`286cb39`), provato su desktop e mobile. Regola nuova: chi aggiunge una fonte fa girare anche `offline.spec`.
 
 ## Debiti noti
 

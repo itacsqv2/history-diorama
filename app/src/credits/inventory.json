@@ -38,6 +38,7 @@
     { "id": "redirects", "files": ["redirects.json"] },
     { "id": "cosmos", "files": ["cosmos/**"] },
     { "id": "paleogeography", "files": ["paleo/**"] },
+    { "id": "geologic", "files": ["geologic-scale.json"] },
     { "id": "pbdb", "files": ["pbdb/**"] }
   ],
   "software": {
@@ -169,7 +170,11 @@
     {
       "id": "src:macrostrat-intervals",
       "status": "shipped",
-      "artifacts": ["pbdb"],
+      "title": "Macrostrat geologic time scale intervals",
+      "license": "CC-BY-4.0",
+      "attribution": "Macrostrat (https://macrostrat.org), geologic time scale intervals, licensed under a Creative Commons Attribution 4.0 International License (the API reports \"CC-BY 4.0\").",
+      "url": "https://macrostrat.org/api/v2/defs/intervals",
+      "artifacts": ["geologic", "pbdb"],
       "evidence": [
         {
           "fact": "Every answer of /api/v2/defs/intervals carries \"license\":\"CC-BY 4.0\"; pipeline.geologic fails the build when it is missing (issue #197). The eons, eras, periods, epochs and ages were fetched once, 5 requests, and committed as the fixture fixtures/raw/geologic/",
@@ -202,12 +207,12 @@
     },
     {
       "id": "src:ics-chart",
-      "status": "planned",
+      "status": "shipped",
       "title": "ICS International Chronostratigraphic Chart",
       "license": "LicenseRef-AllRightsReserved",
       "attribution": "International Commission on Stratigraphy, International Chronostratigraphic Chart v2026/06 (https://stratigraphy.org/chart). The chart is copyrighted by the ICS and is not redistributed: DIORAMA cites it and uses its boundary ages and colours as facts, for the Hadean and as the check on the Macrostrat values.",
       "url": "https://stratigraphy.org/chart",
-      "artifacts": [],
+      "artifacts": ["geologic"],
       "evidence": [
         {
           "fact": "Hadean: rank Eon, 4567 to 4031 Ma (margin of 3 Ma on the top), colour #AE027E; chart version 2026-06 (owl:versionInfo) in the chart's machine-readable form, which states no licence. The chart itself is all rights reserved, so only these facts and a citation are used (research-events-deeptime 6.3)",
