@@ -237,11 +237,35 @@ def test_land_preview_keeps_the_big_features_simplified_and_rounded():
     big = {"type": "Feature", "properties": {"min_zoom": 1}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
     islet = {"type": "Feature", "properties": {"min_zoom": 4}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
     plain = {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
-    out = build.land_preview([big, islet, plain])
+    out, dropped = build.land_preview([big, islet, plain])
+    assert dropped == 0
     assert len(out) == 2  # the min_zoom 4 islet is left out; a feature with no min_zoom counts as 0
     points = out[0]["geometry"]["coordinates"][0]
     assert len(points) < len(ring)  # the 0.04 and 0.5 vertices lie within 0.2 degree of the edge
     assert all(round(c, build.PREVIEW_DIGITS) == c for p in points for c in p)
+
+
+def _fixture_land():
+    return build.basemap_layer(build.find_file(build.FIXTURES, build.natural_earth_file("ne_50m_land")))
+
+
+def test_land_preview_features_are_valid_and_non_empty_and_the_dropped_ones_are_counted():
+    from shapely.geometry import shape
+    out, dropped = build.land_preview(_fixture_land())
+    assert out and dropped >= 0
+    assert all(shape(f["geometry"]).is_valid and not shape(f["geometry"]).is_empty for f in out)
+    # A ring that rounding folds into nothing is dropped and counted, not written as an empty or invalid feature.
+    sliver = {"type": "Feature", "properties": {"min_zoom": 0},
+              "geometry": {"type": "Polygon", "coordinates": [[[0.0, 0.0], [0.04, 0.0], [0.04, 0.03], [0.0, 0.0]]]}}
+    kept, dropped = build.land_preview([sliver])
+    assert (kept, dropped) == ([], 1)
+
+
+def test_land_preview_gives_the_same_bytes_every_time():
+    land = _fixture_land()
+    first, again = build.land_preview(land), build.land_preview(list(reversed(land)))
+    assert canonical.dumps({"features": first[0]}) == canonical.dumps({"features": again[0]})
+    assert first[1] == again[1]
 
 
 def test_main_prints_a_paleo_schema_failure_as_a_failed_line(tmp_path, capsys, monkeypatch):

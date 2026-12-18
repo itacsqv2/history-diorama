@@ -97,3 +97,26 @@ test('a link just under zoom 4 still starts with the preview', async ({ page }) 
   await basemap.settled();
   expect(basemap.seen[0].file).toBe('land.lo.geojson');
 });
+
+// The release must not depend on a polity archive showing (#240): a failure or a date without borders still gets the full basemap.
+const FULL_WITHIN_MS = 30_000;
+
+test('with the era index failing, the full basemap still loads', async ({ page }) => {
+  await page.route('**/data/polities/index.json', (route) => route.abort());
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  await expect.poll(() => featuresIn(page, 'lakes'), { timeout: FULL_WITHIN_MS }).toBeGreaterThan(0);
+});
+
+test('with the polity archive failing, the full basemap still loads', async ({ page }) => {
+  await page.route('**/data/polities/era_*.pmtiles', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  await expect.poll(() => featuresIn(page, 'lakes'), { timeout: FULL_WITHIN_MS }).toBeGreaterThan(0);
+});
+
+test('on a date with no borders (deep time) the full basemap still loads', async ({ page }) => {
+  await page.goto('/#t=-100000000&s=20000000&lang=en');
+  await mapIdle(page);
+  await expect.poll(() => featuresIn(page, 'lakes'), { timeout: FULL_WITHIN_MS }).toBeGreaterThan(0);
+});

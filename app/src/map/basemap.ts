@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BASEMAP } from './style';
 
 /**
  * The basemap loads in two steps at a world view (#240). The style starts with a coarse land outline and empty
- * lakes and rivers, so the first map waits for about 70 KB, not the 2.4 MB of the full files (`baseStyle`,
- * `start: 'preview'`). Once a polity archive shows, `useFullBasemap` swaps in the full land, lakes and rivers
- * with `setData`: the layers, their order and their paint do not change, so no layer or style is rebuilt.
+ * lakes and rivers, so the first map waits for 30 KB, not the 2.4 MB of the full files (`baseStyle`,
+ * `start: 'preview'`). When the first map is done (`watchFirstMap`), `useFullBasemap` swaps in the full land, lakes and
+ * rivers with `setData`: the layers, their order and their paint do not change, so no layer or style is rebuilt.
  */
 
 /** A world view starts with the preview. A link at a closer zoom starts with the full files, as it always did. */
@@ -17,18 +17,22 @@ export function startsWithPreview(zoom: number | null | undefined): boolean {
 }
 
 interface BasemapMap {
-  getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] };
   getSource(id: string): unknown;
+}
+
+/** What the first-map gate reads from the map. */
+export interface GateMap {
   on(type: 'idle', listener: () => void): unknown;
   off(type: 'idle', listener: () => void): unknown;
+  /** True when the style and its sources have loaded and no tile is pending: the map is idle. */
+  loaded(): boolean;
+  getZoom(): number;
 }
+
+/** How long after the first idle the gate waits for the borders before it releases anyway. */
+export const FIRST_MAP_TIMEOUT_MS = 4000;
 
 const FULL = { land: BASEMAP.land, lakes: BASEMAP.lakes, rivers: BASEMAP.rivers } as const;
-
-/** True once a polity archive is the shown one: its fill is opaque (`crossing.ts`). */
-function polityShown(map: BasemapMap): boolean {
-  return map.getStyle().layers.some((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
-}
 
 /** Points each basemap source at its full file. Returns how many sources it found. */
 export function loadFullBasemap(map: Pick<BasemapMap, 'getSource'>): number {
@@ -44,28 +48,62 @@ export function loadFullBasemap(map: Pick<BasemapMap, 'getSource'>): number {
 }
 
 /**
- * Calls `fn` once, at the first idle after the first map: with a polity archive shown when the date has one
- * (`political`), at the first idle otherwise (deep time and prehistory draw no polity layer). Everything that
- * must not count as critical data waits for it (design 3.9, #240). Returns the cleanup.
+ * The first map is done, so what must not count as critical data may load (design 3.9, #240): the full basemap and the
+ * neighbour event chunks. `onDone` runs once, at the first of these, always from an idle map:
+ * (a) `isSettled()`: the borders of the current date are shown or failed, or the date has none;
+ * (b) the map is at zoom `PREVIEW_BELOW_ZOOM` or closer, where the preview is too coarse;
+ * (c) `timeoutMs` after the first idle, so a stalled load never keeps the preview.
+ * Call `check` when `isSettled` may have changed.
  */
-export function afterFirstMap(map: Pick<BasemapMap, 'on' | 'off' | 'getStyle'>, political: boolean, fn: () => void): () => void {
-  const onIdle = () => {
-    if (political && !polityShown(map as BasemapMap)) return;
+export function watchFirstMap(map: GateMap, isSettled: () => boolean, onDone: () => void, timeoutMs = FIRST_MAP_TIMEOUT_MS): { check(): void; stop(): void } {
+  let done = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stop = () => {
     map.off('idle', onIdle);
-    fn();
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
   };
+  const finish = () => {
+    if (done) return;
+    done = true;
+    stop();
+    onDone();
+  };
+  const check = () => {
+    if (!done && (isSettled() || map.getZoom() >= PREVIEW_BELOW_ZOOM) && map.loaded()) finish();
+  };
+  function onIdle() {
+    timer ??= setTimeout(finish, timeoutMs);
+    check();
+  }
   map.on('idle', onIdle);
-  return () => {
-    map.off('idle', onIdle);
-  };
+  return { check, stop };
 }
 
-/** After the first map, loads the full basemap once. Does nothing when `preview` is false. */
-export function useFullBasemap(map: BasemapMap | null, preview: boolean, political: boolean): void {
-  // The date at the first map decides what "shown" means; a later scrub neither restarts nor repeats the swap.
-  const first = useRef(political);
+/** True once `watchFirstMap` has released: the page does what waits for the first map when it turns true, never twice. */
+export function useFirstMapDone(map: GateMap | null, settled: boolean): boolean {
+  const [done, setDone] = useState(false);
+  const isSettled = useRef(settled);
+  const gate = useRef<{ check(): void } | null>(null);
   useEffect(() => {
-    if (!map || !preview) return;
-    return afterFirstMap(map, first.current, () => loadFullBasemap(map));
-  }, [map, preview]);
+    isSettled.current = settled;
+    gate.current?.check();
+  }, [settled]);
+  useEffect(() => {
+    if (!map) return;
+    const g = watchFirstMap(map, () => isSettled.current, () => setDone(true));
+    gate.current = g;
+    return () => {
+      g.stop();
+      gate.current = null;
+    };
+  }, [map]);
+  return done;
+}
+
+/** When the first map is done, loads the full basemap once. Does nothing when `preview` is false. */
+export function useFullBasemap(map: BasemapMap | null, preview: boolean, done: boolean): void {
+  useEffect(() => {
+    if (map && preview && done) loadFullBasemap(map);
+  }, [map, preview, done]);
 }

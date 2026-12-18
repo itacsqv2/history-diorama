@@ -46,8 +46,8 @@ import sys
 import time
 from pathlib import Path
 
-from shapely import simplify
-from shapely.geometry import mapping, shape
+from shapely import make_valid, simplify
+from shapely.geometry import MultiPolygon, mapping, shape
 
 from pipeline import atomic, canonical, cosmos, geologic, glyphs, offline, paleo, pbdb, publish, review
 from pipeline.fetch import snapshot
@@ -82,7 +82,7 @@ NATURAL_EARTH_ID = "src:naturalearth"
 NATURAL_EARTH_CHANGES = ("generalised",)  # the preview land of the first frame (#240)
 BASEMAP_PROPERTIES = ("min_zoom", "scalerank")
 # The first frame of a world view draws `basemap/land.lo.geojson` while the full land loads (#240): the land masses
-# of Natural Earth min_zoom 2 or lower, simplified by at most 0.1 degree (about 11 km) and rounded to 2 decimals.
+# of Natural Earth min_zoom 2 or lower, simplified by at most 0.2 degree (about 22 km) and rounded to 1 decimal.
 LAND_PREVIEW_FILE = "land.lo"
 PREVIEW_MAX_MIN_ZOOM = 2
 PREVIEW_TOLERANCE_DEGREES = 0.2
@@ -106,20 +106,50 @@ def basemap_layer(path: Path) -> list[dict]:
     return features
 
 
-def land_preview(land: list[dict]) -> list[dict]:
+def _polygons(geometry) -> list:
+    """The non-empty polygons of a shapely geometry; `make_valid` can also return lines and points."""
+    if geometry.is_empty:
+        return []
+    if geometry.geom_type == "Polygon":
+        return [geometry]
+    if geometry.geom_type in ("MultiPolygon", "GeometryCollection"):
+        return [p for g in geometry.geoms for p in _polygons(g)]
+    return []
+
+
+def _preview_geometry(geometry: dict) -> dict | None:
+    """A preview geometry rounded to `PREVIEW_DIGITS`, repaired when rounding made it invalid, or None when no
+    polygon is left or it is still invalid after the repair."""
+    rounded = canonical.round_geometry(geometry, PREVIEW_DIGITS)
+    shaped = shape(rounded)
+    if not shaped.is_valid:
+        polygons = _polygons(make_valid(shaped))
+        if not polygons:
+            return None
+        shaped = polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)
+        rounded = canonical.round_geometry(mapping(shaped), PREVIEW_DIGITS)
+        shaped = shape(rounded)
+    return rounded if shaped.is_valid and not shaped.is_empty else None
+
+
+def land_preview(land: list[dict]) -> tuple[list[dict], int]:
     """The coarse land outline of the first frame: the full land's features of `min_zoom` up to
     `PREVIEW_MAX_MIN_ZOOM`, simplified by `PREVIEW_TOLERANCE_DEGREES` (topology kept) and rounded to
-    `PREVIEW_DIGITS` decimals, sorted by their canonical text. Input is `basemap_layer(...)` of the land."""
+    `PREVIEW_DIGITS` decimals, sorted by their canonical text. Input is `basemap_layer(...)` of the land.
+    Rounding can fold a thin ring onto itself, so each feature is valid and non-empty after it, or it is dropped.
+    Returns the features and how many were dropped."""
     features = []
+    dropped = 0
     for f in land:
         if f["properties"].get("min_zoom", 0) > PREVIEW_MAX_MIN_ZOOM:
             continue
-        simple = simplify(shape(f["geometry"]), PREVIEW_TOLERANCE_DEGREES, preserve_topology=True)
-        geometry = canonical.round_geometry(mapping(simple), PREVIEW_DIGITS)
-        if geometry is not None:
-            features.append({"type": "Feature", "properties": f["properties"], "geometry": geometry})
+        geometry = _preview_geometry(mapping(simplify(shape(f["geometry"]), PREVIEW_TOLERANCE_DEGREES, preserve_topology=True)))
+        if geometry is None:
+            dropped += 1
+            continue
+        features.append({"type": "Feature", "properties": f["properties"], "geometry": geometry})
     features.sort(key=canonical.dumps)
-    return features
+    return features, dropped
 
 
 def with_changes(record: dict, codes: list[str]) -> dict:
@@ -223,8 +253,10 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
             features = basemap_layer(find_file(raw, natural_earth_file(layer)))
             canonical.write(tmp / "basemap" / f"{name}.geojson", {"type": "FeatureCollection", "features": features})
             if name == "land":
-                canonical.write(tmp / "basemap" / f"{LAND_PREVIEW_FILE}.geojson",
-                                {"type": "FeatureCollection", "features": land_preview(features)})
+                preview, dropped = land_preview(features)
+                if dropped:
+                    print(f"basemap: {dropped} land features dropped from the preview (empty or invalid after rounding)")
+                canonical.write(tmp / "basemap" / f"{LAND_PREVIEW_FILE}.geojson", {"type": "FeatureCollection", "features": preview})
         # Validate the source records first: it is cheap, so a bad record fails before the slow tile writing.
         # sources.json is written after the polity build, with the codes of the steps it ran.
         # Macrostrat is in the snapshot lock since #202; the ICS chart is still only in the geologic fixture lock.

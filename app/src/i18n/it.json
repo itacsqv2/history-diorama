@@ -96,7 +96,7 @@
   "credits.change.occurrences_binned": "Raccolte spostate dalla posizione attuale a quella della loro placca a metà del piano, con i modelli di placche di Müller et al. (2019) e Merdith et al. (2021), e contate in celle esagonali di 3 gradi. Ogni raccolta va al piano che contiene la maggior parte del suo intervallo di età, quindi un conteggio è il numero di ritrovamenti datati a quel piano con questa regola.",
   "credits.change.fixture_cut": "Dati di prova ricavati dalla fonte, usati solo dai test automatici.",
   "credits.change.cosmic_time_derived": "Tempi dopo il Big Bang calcolati da DIORAMA dai parametri Planck 2018 citati (H0, Omega_m) per un universo piatto di materia, radiazione e costante cosmologica. I redshift sono i valori pubblicati.",
-  "credits.change.generalised": "Semplificato per un primo caricamento leggero; dopo la prima mappa lo sostituisce il file completo.",
+  "credits.change.generalised": "Il file di anteprima delle sole terre emerse (gli elementi più grandi, min_zoom 2 o meno): forme semplificate di 0,2 gradi e coordinate arrotondate a 0,1 grado. Dopo la prima mappa lo sostituisce il file completo.",
   "credits.change.image_resized": "Immagine ridotta a 1024 pixel al massimo e salvata in WebP. Nient'altro è stato cambiato.",
   "credits.citation": "Come citare",
   "credits.uses": "Usato per",

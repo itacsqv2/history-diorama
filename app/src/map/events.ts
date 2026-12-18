@@ -30,12 +30,10 @@ import { reportRegionGrid } from '../data/lists';
 import { provideLookup, withdrawLookup } from '../data/lookup';
 import { loadRegionGrid } from '../data/regionGrid';
 import type { EventQuery, LoadOut, MarkerOut, Reply } from '../data/protocol';
-import { afterFirstMap } from './basemap';
 import { DATA_ROOT } from './eras';
 import { coveredByLabelFont } from './fonts';
 import { PLACE_LAYER_ORDER } from './places';
 import { EVENT_LABEL_FONT, EVENT_LABEL_LAYER, FALLBACK_MARKER_COLOUR, POLITY_LAYERS } from './style';
-import { rendererAt } from './renderers';
 import { withVisibility } from './shown';
 import { throttleLatest, type Throttled } from './timing';
 
@@ -572,13 +570,23 @@ export class EventLayer {
  * related events use it, but the map sends it no marker query. Only the lazy map chunk imports this, so the worker adds nothing to
  * the initial JS.
  */
-export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang, on = true, verified = false): void {
+/**
+ * `firstMapDone` turns true once the first map is done (`useFirstMapDone`): the worker then loads the neighbour chunks,
+ * which it held back until now so they never count as critical data (design 3.9, #240).
+ */
+export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang, on = true, verified = false, firstMapDone = true): void {
   const inputs = useRef<EventInputs>({ t, span, lang, verified });
   const enabled = useRef(on);
+  const released = useRef(firstMapDone);
+  const neighbours = useRef<{ releaseNeighbours(): void } | null>(null);
   useLayoutEffect(() => {
     inputs.current = { t, span, lang, verified };
     enabled.current = on;
+    released.current = firstMapDone;
   });
+  useEffect(() => {
+    if (firstMapDone) neighbours.current?.releaseNeighbours();
+  }, [firstMapDone]);
   const layer = useRef<EventLayer | null>(null);
 
   useEffect(() => {
@@ -586,8 +594,8 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     if (!window.__eventsPerf) Object.defineProperty(window, '__eventsPerf', { value: { queryToDrawn, drawnToIdle, drawWait }, configurable: true, writable: false });
     let events: EventLayer | null = null;
     // The neighbour chunks wait for the first map, so they never count as critical data (design 3.9, #240).
-    const client = startEngine(DATA_ROOT, (reply) => events?.apply(reply), true);
-    const stopNeighbours = afterFirstMap(map as unknown as Parameters<typeof afterFirstMap>[0], rendererAt(inputs.current.t) === 'political', () => client.releaseNeighbours());
+    const client = startEngine(DATA_ROOT, (reply) => events?.apply(reply), !released.current);
+    neighbours.current = client;
     provideLookup(client); // the event panel's related events (#57)
     // The first query goes out here, before the test handles exist, so a test query always comes after it.
     events = new EventLayer(map, client, () => inputs.current, { enabled: enabled.current });
@@ -652,7 +660,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     provideRegionRetry(loadGrid);
     return () => {
       stopped = true;
-      stopNeighbours();
+      neighbours.current = null;
       map.off('idle', loadGrid);
       provideRegionRetry(null);
       if (window.__events === state) Reflect.deleteProperty(window, '__events');
