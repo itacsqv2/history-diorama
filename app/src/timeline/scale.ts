@@ -120,7 +120,7 @@ export const ERAS = ['cosmos', 'precambrian', 'paleoMesozoic', 'cenozoic', 'preh
 export type Era = (typeof ERAS)[number];
 
 /**
- * Band boundaries, the spike's values. Universe age 13.787 Ga (Planck 2018) and Earth 4.54 Ga
+ * Band boundaries, the spike's values. Universe age 13.797 Ga (Planck 2018) and Earth 4.54 Ga
  * come from `@diorama/time`. The base of the Cambrian (538.8 Ma) and the K–Pg boundary (66.0 Ma)
  * are from the ICS International Chronostratigraphic Chart. Prehistory starts with the earliest
  * Homo sapiens fossils (about 300 ka, Jebel Irhoud) and history with writing, 3400 BCE.
