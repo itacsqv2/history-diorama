@@ -75,13 +75,24 @@ ROW_FIELDS = {"status": STATUS, "ds": DATASET, "v": CLIOPATRIA_VERSION}
 # and `sources.json` carries the recorded codes, so a step that did not run is never credited.
 # - bce_to_astronomical: signed years (1 BCE = -1) to astronomical years (1 BCE = 0), `years.validity`.
 # - make_valid: invalid geometries repaired with GEOS make_valid, polygonal parts only, `polygonal`.
+# - duplicate_aggregates_dropped: an aggregate row with the same entity, validity and shape as a non-aggregate
+#   row is not published, `settle_aggregates` (#39). Recorded only when a row was dropped.
+# - aggregates_dissolved: parts of an aggregate row that share a border are merged into one shape, so the dashed
+#   outline traces no internal border, `settle_aggregates` (#39). Recorded only when a shape changed.
 # - label_points: one label point per row, from its largest part, `label_points`.
 # - rounded: label point coordinates rounded to LABEL_DIGITS (4) decimals, `label_feature`.
 # - clipped_to_eras: validity cut at the era BOUNDARIES, `cut`.
 # - tiled: geometry cut into vector tiles for zoom MINZOOM to MAXZOOM, clipped to tile edges and snapped
 #   to the 4096-unit grid, `write_tiles`.
 # - simplified: simplified by 4 grid units below MAXZOOM (TILE_OPTIONS), `write_tiles`.
-CHANGES = ("bce_to_astronomical", "make_valid", "label_points", "rounded", "clipped_to_eras", "tiled", "simplified")
+CHANGES = ("bce_to_astronomical", "make_valid", "duplicate_aggregates_dropped", "aggregates_dissolved",
+           "label_points", "rounded", "clipped_to_eras", "tiled", "simplified")
+# Two shapes are the same when the area of their symmetric difference is at most this share of the larger area.
+# On the 2026-12-11 snapshot every count from 0 to 1e-4 is the same (381 duplicates), so the value is not a
+# tuning knob: it only absorbs floating point noise.
+SAME_SHAPE_TOLERANCE = 1e-6
+# `shapely.union_all` snaps to this grid (degrees, about 1 cm) so borders that differ by float noise still merge.
+DISSOLVE_GRID = 1e-7
 
 
 class PolityError(Exception):
@@ -186,6 +197,53 @@ def read_rows(path: Path) -> list[Row]:
     return sorted(rows, key=lambda r: (r.f, r.id))
 
 
+def same_shape(a, b) -> bool:
+    """Whether two shapes are equal within `SAME_SHAPE_TOLERANCE` of the larger area."""
+    return shapely.symmetric_difference(a, b).area <= SAME_SHAPE_TOLERANCE * max(a.area, b.area)
+
+
+def dissolve(geometry):
+    """The shape with parts that share a border merged (a union snapped to `DISSOLVE_GRID`), or the shape itself
+    when no parts merge. It adds no geometry: the union covers the same area (design 3.6, #39)."""
+    parts = shapely.get_parts(geometry)
+    if len(parts) < 2:
+        return geometry
+    merged = polygonal(shapely.union_all(list(parts), grid_size=DISSOLVE_GRID))
+    return merged if merged is not None and len(merged.geoms) < len(parts) else geometry
+
+
+def settle_aggregates(rows: list[Row]) -> tuple[list[Row], dict[str, int]]:
+    """What the map draws of the aggregate rows (`agg`, POLITY rows with a parenthesised name; RELATION rows are
+    never matched, #108), and the counts (design 3.6, #39).
+
+    1. An aggregate row is dropped when a non-aggregate POLITY row has the same entity, the same validity `[f, t)`
+       and the same shape (`same_shape`): its dashed outline would only repeat that row's border.
+    2. Every other aggregate row, RELATION rows included, has its parts that share a border merged (`dissolve`),
+       so the outline shows no internal member border.
+
+    Only the drawn rows change. The caller keeps every row for the entity records and the search, which resolve
+    `MemberOf` and `Components` names against all of them."""
+    members: dict[tuple, list[Row]] = {}
+    for r in rows:
+        if not r.agg and not r.relation:
+            members.setdefault((r.entity, r.f, r.t), []).append(r)
+    kept, dropped, dissolved, merged = [], 0, 0, 0
+    for r in rows:
+        if r.agg and not r.relation and any(same_shape(r.geometry, m.geometry) for m in members.get((r.entity, r.f, r.t), ())):
+            dropped += 1
+            continue
+        if r.agg:
+            geometry = dissolve(r.geometry)
+            if geometry is not r.geometry:
+                merged += len(r.geometry.geoms) - len(geometry.geoms)
+                dissolved += 1
+                r = dataclasses.replace(r, geometry=geometry)
+        kept.append(r)
+    counts = {"aggregateRows": sum(r.agg for r in rows), "dropped": dropped, "dissolved": dissolved, "partsMerged": merged,
+              "published": sum(r.agg for r in kept)}
+    return kept, counts
+
+
 def italian_labels(raw: Path, lock: dict) -> dict[str, str]:
     """`{QID: Italian label}` from the snapshot's `wbgetentities` files (Wikidata, CC0)."""
     entry = next(e for e in lock["sources"] if e["id"] == "src:wikidata")
@@ -279,6 +337,10 @@ def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
     # them out could reorder the greedy colouring and move POLITY slots (AC-29, #108).
     rows = [dataclasses.replace(r, colour=colouring.slots[r.entity]) for r in rows]
     italian = italian_labels(raw, lock) if italian is None else italian
+    source_rows = rows
+    rows, aggregates = settle_aggregates(rows)
+    changes += [c for c, n in (("duplicate_aggregates_dropped", aggregates["dropped"]),
+                               ("aggregates_dissolved", aggregates["dissolved"])) if n]
     points = label_points(rows)
     changes.append("label_points")
     per_era: list[list[tuple[Row, object, int, int]]] = [[] for _ in eras()]
@@ -311,11 +373,11 @@ def publish(raw: Path, lock: dict, out: Path, rows: list[Row] | None = None,
         "row": ROW_FIELDS, "source": SOURCE_ID,
     })
     canonical.write(out / CHANGES_FILE, change_years(rows))
-    entities = {r.entity: r.qid for r in rows}
+    entities = {r.entity: r.qid for r in source_rows}
     return {
-        "rows": len(rows), "eras": report, "kinds": row_kinds(rows), "relations": relation_counts(rows, per_era), "changeYears": len(change_years(rows)),
+        "rows": len(source_rows), "aggregates": aggregates, "eras": report, "kinds": row_kinds(source_rows), "relations": relation_counts(rows, per_era), "changeYears": len(change_years(rows)),
         "entities": len(entities), "entitiesWithItalian": sum(q in italian for q in entities.values()),
-        "rowsWithItalian": sum(r.qid in italian for r in rows),
+        "rowsWithItalian": sum(r.qid in italian for r in source_rows),
         "colour": {"slots": colouring.used, "edges": colouring.edges, "conflicts": len(colouring.conflicts)},
         "changes": [c for c in CHANGES if c in changes],
     }
@@ -355,6 +417,10 @@ def report_lines(report: dict) -> list[str]:
     share = report["entitiesWithItalian"] / report["entities"] if report["entities"] else 0
     lines.append(f"  Italian names: {report['entitiesWithItalian']} of {report['entities']} polities ({share:.1%}), "
                  f"{report['rowsWithItalian']} of {report['rows']} rows")
+    if "aggregates" in report:
+        a = report["aggregates"]
+        lines.append(f"  aggregate rows: {a['aggregateRows']} in the source, {a['dropped']} dropped as duplicates of a member row, "
+                     f"{a['dissolved']} dissolved ({a['partsMerged']} parts merged), {a['published']} published")
     c = report["colour"]
     lines.append(f"  colours: {c['slots']} of {colour.SLOTS} slots, {c['edges']} neighbouring polity pairs, "
                  f"{c['conflicts']} conflicts")
