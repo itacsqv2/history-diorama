@@ -30,7 +30,7 @@ export interface RangeEntry {
  * and find no borders. Later renderers (cosmos #198, paleogeography #201 and #204) replace a
  * `renderer` value here and nothing else in the table.
  * The paleogeography renderer (#201) draws the nearest plate-model slice from 1 Ga to 300 ka (`paleo.ts`). The
- * schematic renderer (#201 part B) draws a plain sphere from Earth's formation to 1 Ga: no model claims continents there.
+ * schematic renderer (#201 part B) draws no land from Earth's formation to 1 Ga: no model claims continents there.
  * The Phanerozoic joins the overview's Paleozoic-Mesozoic and Cenozoic bands.
  */
 export const RANGES: readonly RangeEntry[] = [

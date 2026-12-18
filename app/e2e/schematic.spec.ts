@@ -5,7 +5,7 @@ import { mapIdle, pageErrors, shot } from './map-helpers';
 
 /**
  * Issue #201 part B (amended D2): from Earth's formation to 1 Ga no plate model claims continents, so the map is a
- * plain sphere with a note and no craton labels. It draws no data, so the credit line names none and the legend is
+ * map with no land and a note and no craton labels. It draws no data, so the credit line names none and the legend is
  * hidden; it never requests `paleo/`. Just inside 1 Ga the paleogeography renderer takes over.
  */
 
@@ -41,7 +41,7 @@ function visibleLayers(page: Page): Promise<string[]> {
 
 for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   for (const [name, t] of [['1500Ma', MA_1500], ['3800Ma', MA_3800], ['4200Ma', MA_4200]] as const) {
-    test(`${name} is a plain sphere with the note and no data credit in ${lang}`, async ({ page }, info) => {
+    test(`${name} draws no land, with the note and no data credit in ${lang}`, async ({ page }, info) => {
       const errors = pageErrors(page);
       const requests: string[] = [];
       page.on('request', (r) => requests.push(r.url()));
@@ -54,7 +54,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
       // The reader's own date sits in its own line, outside the live region.
       await expect(page.getByTestId('deep-note-date')).toContainText(cat['map.deep.date'].split('{date}')[0]!);
       await expect(page.getByTestId('deep-note-live').getByTestId('deep-note-date')).toHaveCount(0);
-      // A plain sphere: today's land, lakes, rivers, the stipple and every paleo or polity layer are hidden or absent.
+      // No land drawn: today's land, lakes, rivers, the stipple and every paleo or polity layer are hidden or absent.
       const layers = await visibleLayers(page);
       for (const id of ['land-edge', 'lakes', 'rivers', 'land-unrecorded']) expect(layers, `${id} is hidden`).not.toContain(id);
       expect(layers.filter((id) => /^(paleo|polity)-/.test(id))).toEqual([]);

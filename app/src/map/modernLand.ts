@@ -5,7 +5,7 @@ import type { RendererId } from './renderers';
 /** The modern land and water layers that the paleogeography and schematic renderers hide: today's geography is not theirs. */
 export const MODERN_LAND_LAYERS = ['land-edge', 'lakes', 'rivers'] as const;
 
-/** True where today's land, lakes and rivers must not show: the reconstruction (#201 part A) and the plain sphere (part B). */
+/** True where today's land, lakes and rivers must not show: the reconstruction (#201 part A) and the no-land view (part B). */
 export function hidesModernLand(renderer: RendererId): boolean {
   return renderer === 'paleogeography' || renderer === 'schematic';
 }
