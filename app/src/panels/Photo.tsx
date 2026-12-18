@@ -67,9 +67,7 @@ export function Photo({ photo, name }: { photo: PhotoRecord | undefined; name: s
         <span>
           {t('photo.by')} <SourceText plain={photo.author} />
         </span>
-        <span aria-hidden="true"> · </span>
         <ExternalLink href={photo.licenseUrl}>{photo.licenseName}</ExternalLink>
-        <span aria-hidden="true"> · </span>
         <ExternalLink href={photo.page}>{t('photo.commons')}</ExternalLink>
       </figcaption>
     </figure>
