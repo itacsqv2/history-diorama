@@ -1,5 +1,5 @@
 {
-  "about": "Licence inventory (issue #14, design 3.4, AC-15). Dataset titles, licences and attributions come from data/sources.lock.json through sources.json; this file adds licence links, fonts, the published artifacts and the datasets each one draws on (issue #157), the curated ranking signals, planned entries, and where each fact was checked. pipeline/tests/test_credits.py keeps it in step with the lock, the build output and the fonts the app imports.",
+  "about": "Licence inventory (issue #14, design 3.4, AC-15). Dataset titles, licences and attributions come from data/sources.lock.json, and data/cosmos/cosmos.lock.json for the cosmology table, through sources.json; this file adds licence links, fonts, the published artifacts and the datasets each one draws on (issue #157), the curated ranking signals, planned entries, and where each fact was checked. pipeline/tests/test_credits.py keeps it in step with the lock, the build output and the fonts the app imports.",
   "licences": {
     "CC-BY-4.0": {
       "name": "CC BY 4.0",
@@ -17,6 +17,10 @@
       "name": "Public domain",
       "url": "https://www.naturalearthdata.com/about/terms-of-use/"
     },
+    "LicenseRef-PublishedFacts": {
+      "name": "Published measurements, cited",
+      "url": "https://www.edpsciences.org/en/authors/copyright-and-licensing"
+    },
     "OFL-1.1": {
       "name": "SIL Open Font License 1.1",
       "url": "https://openfontlicense.org/open-font-license-official-text/"
@@ -32,6 +36,7 @@
     { "id": "search", "files": ["search/**"] },
     { "id": "places", "files": ["places.pmtiles"] },
     { "id": "redirects", "files": ["redirects.json"] },
+    { "id": "cosmos", "files": ["cosmos/**"] },
     { "id": "paleogeography", "files": ["paleo/**"] },
     { "id": "pbdb", "files": ["pbdb/**"] }
   ],
@@ -241,6 +246,30 @@
           "fact": "\"Cite as\" text; Use Constraints give a disclaimer, not a licence",
           "url": "https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.hazards:G012153",
           "checked": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "id": "src:planck-2018-vi",
+      "status": "shipped",
+      "artifacts": ["cosmos"],
+      "evidence": [
+        {
+          "fact": "Values read in Table 2, column TT,TE,EE+lowE+lensing (68% limits) of Aghanim et al. (2020), on the arXiv HTML copy because the A&A page answers scripts with HTTP 403: age 13.797 +/- 0.023 Gyr, z* 1089.92 +/- 0.25, z_re 7.67 +/- 0.73, H0 67.36 +/- 0.54, Omega_m 0.3153 +/- 0.0073. The licence is a LicenseRef for measurements quoted with their citation: the publisher's page names CC BY as its default for open access articles but states no licence for this table",
+          "url": "https://doi.org/10.1051/0004-6361/201833910",
+          "checked": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "id": "src:img-hudf-2004",
+      "status": "shipped",
+      "artifacts": ["cosmos"],
+      "evidence": [
+        {
+          "fact": "ESA/Hubble images are released under the Creative Commons Attribution 4.0 International license, with the credit kept (usage page). The image page heic0406a gives the credit NASA, ESA, and S. Beckwith (STScI) and the HUDF Team",
+          "url": "https://esahubble.org/copyright/",
+          "checked": "2026-12-17"
         }
       ]
     }

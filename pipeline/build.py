@@ -17,9 +17,9 @@ redirect map `redirects.json` comes from the snapshot's stored redirect replies 
 that are records of this build (`redirect_targets`), and from the NOAA rows merged into staged events (#118). The macro-region grid
 `regions.json` (#148, `pipeline.publish.regions`) comes from the same admin-0 countries as the event regions.
 The paleogeography slices `paleo/` (#200, `pipeline.paleo`) are reconstructed with pyGPlates from the two plate
-models in the snapshot, before the events cap is computed. The fossil occurrence counts `pbdb/occurrences.json`
-(#202, `pipeline.pbdb`) come from the Paleobiology Database list and the same plate models, also before the cap. The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
-from the published details. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
+models in the snapshot, before the events cap is computed. The fossil occurrence counts `pbdb/occurrences.json` (#202, `pipeline.pbdb`) come from the Paleobiology Database list and the same plate models, also before the cap. The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
+from the published details. The cosmology table (#196, `pipeline.cosmos`) writes `cosmos/epochs.json` and its images from the committed
+snapshot `data/cosmos/`. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
 snapshot and `fixtures/review/reviewed.json` for any other folder (`--review` for another), goes into the
 event stage, which marks each reviewed event `reviewed`; the file itself is never published. A missing
 file fails the build.
@@ -46,7 +46,7 @@ import sys
 import time
 from pathlib import Path
 
-from pipeline import atomic, canonical, glyphs, offline, paleo, pbdb, publish, review
+from pipeline import atomic, canonical, cosmos, glyphs, offline, paleo, pbdb, publish, review
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -101,17 +101,19 @@ def with_changes(record: dict, codes: list[str]) -> dict:
     return {**record, "changes": merged} if merged else record
 
 
-def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str, ...] = era.CHANGES) -> dict:
+def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str, ...] = era.CHANGES,
+                     extra: list[dict] = ()) -> dict:
     """`sources.json`: one `Source` record per lock entry. A source's `citation` comes from `SOURCES` when
     the entry has none, because the 2026-12-09 lock predates the field (issue #29). Cliopatria's record
     gains `polity_changes`, the codes of the steps the polity build ran (`era.publish`, issue #34). NOAA's
     record gains `noaa_events.CHANGES`, the title re-casing every NOAA-only event goes through (#117). The
-    fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`."""
+    fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`. `extra` holds
+    finished `Source` records of the cosmology snapshot (#196), which has its own lock."""
     added = {era.SOURCE_ID: list(polity_changes), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
              **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE},
              pbdb.PBDB_ID: list(pbdb.CHANGES)}
     records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
-    doc = {"schemaVersion": 1, "kind": "Source", "records": sorted(records, key=lambda r: r["id"])}
+    doc = {"schemaVersion": 1, "kind": "Source", "records": sorted([*records, *extra], key=lambda r: r["id"])}
     errors = validate_document(doc)
     if errors:
         raise BuildError(f"sources.json is invalid: {errors}")
@@ -179,9 +181,11 @@ def review_file(raw: Path) -> Path:
     return review.PATH if event_stage.is_snapshot(raw) else review.FIXTURES_PATH
 
 
-def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, review_path: Path | None = None) -> list[Path]:
+def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, review_path: Path | None = None,
+          cosmos_dir: Path | None = None) -> list[Path]:
     """Builds from `raw` into `out`, and the event stage into `stage_out` (default `event_stage.STAGE`),
-    with the review file at `review_path` (default `review_file(raw)`). Returns the written files, relative to `out`."""
+    with the review file at `review_path` (default `review_file(raw)`) and the cosmology snapshot at `cosmos_dir`
+    (default `data/cosmos`, committed, read by both modes). Returns the written files, relative to `out`."""
     verify_files(raw, lock["sources"])
     tmp = out.with_name(f".{out.name}.build")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -192,13 +196,15 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
                             {"type": "FeatureCollection", "features": basemap_layer(find_file(raw, natural_earth_file(layer)))})
         # Validate the source records first: it is cheap, so a bad record fails before the slow tile writing.
         # sources.json is written after the polity build, with the codes of the steps it ran.
-        sources_document(lock["sources"])
+        cosmos_lock = cosmos.read_lock(cosmos_dir or cosmos.SOURCE_DIR)
+        cosmos_sources = cosmos.source_records(cosmos_lock)
+        sources_document(lock["sources"], extra=cosmos_sources)
         rows, italian = era.read_rows(find_file(raw, CLIOPATRIA_FILE)), era.italian_labels(raw, lock)
         report = era.publish(raw, lock, tmp, rows, italian)
         stage_dir = stage_out or event_stage.STAGE
         events_report, barred = event_stage.run(raw, stage_dir, review_path or review_file(raw))
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
-        canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"]))
+        canonical.write(tmp / "sources.json", sources_document(lock["sources"], report["changes"], cosmos_sources))
         redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir),
                                             publish.read_records(stage_dir / "events.json"))
         grid_counts = region_grid.publish(raw, tmp)  # before the events cap, so it counts as not events
@@ -211,6 +217,8 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         redirect_counts = {**redirect_counts, "targetNotPublished": pruned, "redirects": redirect_counts["redirects"] - pruned}
         # After the selection, because it indexes the published records only (#150); its reserve is in the cap.
         search_counts = search.publish(tmp, publish.read_records(stage_dir / "places.json"), rows)
+        # After the selection, like places and search: its reserve (`budget.COSMOS_RESERVE`) is in the cap (#196).
+        cosmos_counts = cosmos.publish(tmp, cosmos_dir or cosmos.SOURCE_DIR)
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
         print("\n".join(era.report_lines(report)))
         print("\n".join(event_stage.report.summary_lines(events_report)))
@@ -221,6 +229,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         print(paleo.report_line(paleo_report))
         print(pbdb.report_line(pbdb_report))
         print(search.report_line(search_counts))
+        print(cosmos.report_line(cosmos_counts))
         print(size_line(tmp, redirect_counts["redirects"]))
         # The probe step reads the finished folder. A step that cannot run still writes the report, with its
         # cause, so no stale report from an earlier build is left beside a failed one.
@@ -279,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage, args.review)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError, search.SearchError, review.ReviewError,
+            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, search.SearchError, review.ReviewError,
             probes.ProbeError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1

@@ -51,6 +51,34 @@ The data build also needs Node 24 or 25 (engines >=24 <26; #153). Its probe step
 
 Every Python test runs offline: `pipeline/tests/conftest.py` installs `pipeline/offline.py`, which makes DNS lookups and connects to any non-loopback host raise. Download and API tests use a server on 127.0.0.1 (`pipeline/tests/loopback.py`).
 
+## Offline verify from a clean checkout
+
+`npm run verify` needs no network once four things are on the machine. Each one is fetched once, with the network, and never during verify (AC-20, INV-8, PRD-PLT-05).
+
+| Need | Fetched by | How a clean checkout gets it offline |
+|---|---|---|
+| npm packages | `npm ci` | npm's cache (`npm config get cache`). `npm ci --offline` installs from the lockfile and fails if a tarball is missing. |
+| Playwright Chromium | `npx playwright install chromium` | The browser folder in the Playwright cache (`%LOCALAPPDATA%\ms-playwright` on Windows). Set `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`. |
+| Python 3.14 and the wheels of `pipeline/requirements.txt` | `pip install` | A wheel folder from `pip download -r pipeline/requirements.txt -d <wheelhouse>`. Install with `PIP_NO_INDEX=1 python -m pip install --find-links <wheelhouse> -r pipeline/requirements.txt`. |
+| Data | nothing | The committed fixtures in `fixtures/raw/`. Verify builds from them (`npm run data:fixtures`) and never reads `data/raw/` or the release snapshot. `npm run data` and `npm run data:refresh` are the only commands that use the network, and verify runs neither. |
+
+Nothing else in the gate reaches out. Fonts come from the `@fontsource/*` packages, MapLibre and the PMTiles library are bundled, and the browser tests resolve only localhost (`app/e2e/offline.spec.ts`). The Python tests block non-loopback sockets (`pipeline/offline.py`).
+
+Run it like this, from a fresh clone:
+
+```
+export npm_config_offline=true PIP_NO_INDEX=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+npm ci --offline
+python -m venv .venv && .venv/Scripts/python -m pip install --find-links <wheelhouse> -r pipeline/requirements.txt
+npm run verify
+```
+
+Do not set `HTTP_PROXY` or `HTTPS_PROXY` to a closed port to catch stray requests. `urllib` then fails with a refused connection before `pipeline/offline.py` can block it, and `pipeline/tests/test_offline.py` fails. Nothing blocks the network for the whole machine: the switches above stop the tools from downloading, the Chromium rule stops the browser, and the Python guard stops the pipeline. The run proves that the gate does not need a download. It does not prove that the host has no route out.
+
+Result, 2026-12-17 (issue #207), Windows, Node 25.8, Python 3.14.3, fresh clone with `npm ci --offline` and a venv from a wheel folder, run in steps because the full gate runs longer than the 30-minute lock limit: lint and typecheck clean; `data:fixtures` 313 files; Vitest 88 files, 1,875 tests; initial JS 119.7 KB gzip of 450 KB; pytest 1,193 passed on the first commit (4 failures, explained in the PR, all passing afterwards); Playwright `desktop` 300 passed (34 skipped), `mobile` 309 passed (25 skipped), `desktop-gpu` 174 passed (160 skipped).
+
+Two builds on the same input are checked by `pipeline/tests/test_determinism.py`, part of `npm run test:py`: it builds the fixtures twice with different hash seeds and compares every JSON file byte for byte and every PMTiles archive by its decoded tiles (AC-20).
+
 ## Data
 
 | Command | Network | What it does |
