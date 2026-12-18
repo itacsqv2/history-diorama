@@ -523,9 +523,10 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   --space-ink: #e9edf2;
   --space-soft: #aab3c0;
   position: absolute; inset: 0; overflow-y: auto; background: var(--space); color: var(--space-ink);
-  display: flex; justify-content: center; padding: calc(var(--topbar-h, 52px) + 16px) 16px 64px;
+  padding: calc(var(--topbar-h, 52px) + 16px) 16px 64px;
 }
-.cosmos-body { width: min(640px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.cosmos-shell { position: absolute; inset: 0; background: #0d1119; }
+.cosmos-body { width: min(640px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .cosmos h2 { margin: 0; font-family: var(--serif); font-size: 32px; font-weight: 600; }
 .cosmos p { margin: 0; line-height: 1.45; }
 .cosmos-live { display: grid; gap: 6px; }

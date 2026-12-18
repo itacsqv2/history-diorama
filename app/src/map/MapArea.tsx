@@ -249,14 +249,14 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   // which unmounts and removes its canvas. The scene needs no WebGL. The map chunk keeps loading, so the way back is quick.
   if (cosmos) {
     return (
-      <section className="cosmos" aria-label={t('cosmos.label')} data-testid="cosmos-shell">
+      <div className="cosmos-shell" data-testid="cosmos-shell">
         {cosmosLoad.status === 'error' && <MapError onRetry={retryCosmos} />}
         {cosmosLoad.status === 'ready' && (
           <MapBoundary key={cosmosKey} fallback={<MapError onRetry={retryCosmos} />}>
             <cosmosLoad.View t={view.t} span={view.span} onSources={onSources} />
           </MapBoundary>
         )}
-      </section>
+      </div>
     );
   }
   if (!webgl) return <NoWebGL />;
