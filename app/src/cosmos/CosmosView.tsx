@@ -60,7 +60,12 @@ export default function CosmosView({ t, span, onSources }: CosmosViewProps) {
   return (
     <section className="cosmos" aria-label={tr('cosmos.label')} data-testid="cosmos">
       <div className="cosmos-body">
-        <h2 ref={heading} tabIndex={-1} data-testid="cosmos-date">{format(t, displayPrecision(span), lang)}</h2>
+        <div className="cosmos-head">
+          <h2 ref={heading} tabIndex={-1} data-testid="cosmos-date">{format(t, displayPrecision(span), lang)}</h2>
+          <button type="button" className="cosmos-sources" data-testid="cosmos-sources" onClick={onSources}>
+            {tr('cosmos.sources')}
+          </button>
+        </div>
         <div role="status" aria-live="polite" className="cosmos-live" data-testid="cosmos-live">
           <p>{tr('cosmos.statement')}</p>
           {epochs && <p>{phaseText(epochs.rows, t, tr)}</p>}
@@ -70,11 +75,6 @@ export default function CosmosView({ t, span, onSources }: CosmosViewProps) {
             {tr('cosmos.age', { age: durationText(ageAt(epochs, t), lang, tr), now: durationText(epochs.ageOfUniverseYears, lang, tr) })}
           </p>
         )}
-        <p>
-          <button type="button" className="cosmos-sources" data-testid="cosmos-sources" onClick={onSources}>
-            {tr('cosmos.sources')}
-          </button>
-        </p>
         <Notice text={failed ? tr('cosmos.error') : null} retryLabel={tr('map.retry')} onRetry={retry} focusAfter={() => heading.current?.focus()} testId="cosmos-notice" />
         {epochs && (
           <ol className="cosmos-epochs" data-testid="cosmos-epochs">

@@ -539,6 +539,7 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .cosmos-figure { margin: 0; display: grid; gap: 6px; }
 .cosmos-figure img { width: 100%; max-height: 32vh; object-fit: contain; background: #000; }
 .cosmos a { color: var(--space-ink); }
+.cosmos-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .cosmos-sources { min-height: 44px; padding: 0 16px; border: 1px solid var(--space-ink); color: var(--space-ink); }
 .cosmos .data-notice { position: static; transform: none; width: auto; margin: 0; color: var(--ink); }
 /* The credit button and the "Here & Meanwhile" handle sit over the bottom of the map area on a phone: leave room to scroll past them. */
