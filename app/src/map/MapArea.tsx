@@ -1,16 +1,17 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { loadSources } from '../credits/entries';
 import { creditOf, type MapCredit } from '../credits/mapCredit';
 import { useI18n } from '../i18n/I18n';
 import type { Layers } from '../state/layers';
 import type { Projection } from '../state/view';
 import type { TimeView } from '../timeline/url';
+import type { CosmosViewProps } from '../cosmos/CosmosView';
 import type { MapViewProps } from './MapView';
 import type { ReferenceView } from './reference';
 import { legendFor, rendererAt, rendererHides, type RendererId } from './renderers';
 
 /** The cosmological view is its own lazy chunk too: it loads only when the date falls before 4.54 Ga (#198). */
-const CosmosView = lazy(() => import('../cosmos/CosmosView'));
+const importCosmosView = () => import('../cosmos/CosmosView');
 
 /** MapLibre and the map code are one lazy chunk, outside the initial JS (design 3.9). */
 const importMapView = () => import('./MapView');
@@ -26,7 +27,7 @@ export function hasWebGL2(): boolean {
   }
 }
 
-type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; View: ComponentType<MapViewProps> };
+type Load<P> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; View: ComponentType<P> };
 
 /** What Retry does after the chunk failed this many times: import again once, then reload the page. */
 export function afterChunkFailure(failures: number): 'notice' | 'reload' {
@@ -34,20 +35,20 @@ export function afterChunkFailure(failures: number): 'notice' | 'reload' {
 }
 
 /**
- * Imports the map chunk when `wanted`; `retry` imports it again after a failure. If that second import
+ * Imports a lazy chunk (the map's, or the cosmological view's) when `wanted`; `retry` imports it again after a failure. If that second import
  * also fails, the page reloads: some browsers cache a failed module import, so only a reload refetches.
  */
-function useMapChunk(wanted: boolean): [Load, () => void] {
-  const [load, setLoad] = useState<Load>({ status: 'loading' });
+function useChunk<P>(importer: () => Promise<{ default: ComponentType<P> }>, wanted: boolean): [Load<P>, () => void] {
+  const [load, setLoad] = useState<Load<P>>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const failures = useRef(0);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
-    importMapView().then(
+    importer().then(
       (m) => live && setLoad({ status: 'ready', View: m.default }),
       (error: unknown) => {
-        console.error('DIORAMA: the map code could not load', error);
+        console.error('DIORAMA: a code chunk could not load', error);
         if (!live) return;
         failures.current += 1;
         if (afterChunkFailure(failures.current) === 'reload') window.location.reload();
@@ -57,7 +58,7 @@ function useMapChunk(wanted: boolean): [Load, () => void] {
     return () => {
       live = false;
     };
-  }, [wanted, attempt]);
+  }, [importer, wanted, attempt]);
   const retry = useCallback(() => {
     setLoad({ status: 'loading' });
     setAttempt((n) => n + 1);
@@ -171,6 +172,30 @@ function NoWebGL() {
 }
 
 /**
+ * Where focus goes when the date crosses 4.54 Ga (#198). The map and its controls are removed on the way in and the scene on
+ * the way back, and a removed focused element leaves focus on the page body. When that happens, focus moves to the
+ * scene's heading, or to the map. Focus that stayed elsewhere (the timeline, the search box) is left alone.
+ */
+function useFocusAcrossBoundary(cosmos: boolean): void {
+  const previous = useRef(cosmos);
+  useEffect(() => {
+    if (previous.current === cosmos) return;
+    previous.current = cosmos;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    let frames = 0;
+    let id = 0;
+    const tick = () => {
+      const target = document.querySelector<HTMLElement>(cosmos ? '[data-testid="cosmos-date"]' : '[data-testid="map-canvas"] canvas');
+      if (target) target.focus();
+      else if (++frames < 180) id = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(id);
+  }, [cosmos]);
+}
+
+/**
  * The map area's content: the lazy map, its legend, and the states around it. The app never blanks:
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
@@ -193,7 +218,7 @@ export function MapArea({ view, projection, onProjection, reference, onReference
 }) {
   const { lang, t } = useI18n();
   const [webgl] = useState(hasWebGL2);
-  const [load, retry] = useMapChunk(webgl);
+  const [load, retry] = useChunk<MapViewProps>(importMapView, webgl);
   const [boundaryKey, setBoundaryKey] = useState(0);
   const [stopped, setStopped] = useState(false);
   const retryAll = useCallback(() => {
@@ -213,13 +238,25 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   useEffect(() => {
     if (cosmos) onCredit(creditOf('cosmos', null));
   }, [cosmos, onCredit]);
+  const [cosmosLoad, cosmosRetry] = useChunk<CosmosViewProps>(importCosmosView, cosmos);
+  const [cosmosKey, setCosmosKey] = useState(0);
+  const retryCosmos = useCallback(() => {
+    setCosmosKey((k) => k + 1);
+    cosmosRetry();
+  }, [cosmosRetry]);
+  useFocusAcrossBoundary(cosmos);
   // Before 4.54 Ga there is no map, so no map canvas exists (AC-13): the cosmological view replaces the map view,
   // which unmounts and removes its canvas. The scene needs no WebGL. The map chunk keeps loading, so the way back is quick.
   if (cosmos) {
     return (
-      <Suspense fallback={<section className="cosmos" aria-label={t('cosmos.label')} />}>
-        <CosmosView t={view.t} span={view.span} onSources={onSources} />
-      </Suspense>
+      <section className="cosmos" aria-label={t('cosmos.label')} data-testid="cosmos-shell">
+        {cosmosLoad.status === 'error' && <MapError onRetry={retryCosmos} />}
+        {cosmosLoad.status === 'ready' && (
+          <MapBoundary key={cosmosKey} fallback={<MapError onRetry={retryCosmos} />}>
+            <cosmosLoad.View t={view.t} span={view.span} onSources={onSources} />
+          </MapBoundary>
+        )}
+      </section>
     );
   }
   if (!webgl) return <NoWebGL />;

@@ -36,8 +36,13 @@ async function open(page: Page, hash: string): Promise<void> {
 }
 
 async function noSeriousA11yViolations(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } }).include('[data-testid="cosmos"]').analyze();
-  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  // Any violation of WCAG 2.0 and 2.1 level A and AA fails, whatever its impact; target-size (WCAG 2.2) is on as well.
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .options({ rules: { 'target-size': { enabled: true } } })
+    .include('[data-testid="cosmos"]')
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`)).toEqual([]);
 }
 
 for (const lang of ['en', 'it'] as const) {
@@ -68,7 +73,7 @@ for (const lang of ['en', 'it'] as const) {
         await expect(figure).toBeVisible();
         await expect(figure.getByRole('img')).toHaveJSProperty('complete', true);
         await expect(page.getByTestId('cosmos-credit')).toContainText('NASA, ESA, and S. Beckwith (STScI)');
-        await expect(page.getByTestId('cosmos-credit').getByRole('link', { name: c['cosmos.licence'] })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+        await expect(page.getByTestId('cosmos-credit').getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
         await expect(page.getByTestId('cosmos-credit').getByRole('link', { name: c['cosmos.source'] })).toHaveAttribute('href', 'https://esahubble.org/images/heic0406a/');
         expect(d.t).toBeGreaterThanOrEqual(REIONISATION);
       } else {
@@ -144,6 +149,101 @@ test('a failed epoch table shows a notice with Retry, keeps the Earth statement,
   await page.getByTestId('cosmos-notice').getByRole('button', { name: en['map.retry'] }).click();
   await expect(page.getByTestId('cosmos-epochs').locator('li')).toHaveCount(3);
   await expect(page.getByTestId('cosmos-notice')).toHaveCount(0);
+  // Retry had focus and its notice closed: focus goes to the scene heading, not to the page body.
+  await expect(page.getByTestId('cosmos-date')).toBeFocused();
+});
+
+test('a failed scene chunk shows an error with Retry inside the scene, and Retry loads it', async ({ page }) => {
+  const CHUNK = /\/assets\/CosmosView-[\w-]+\.js$/;
+  await page.route(CHUNK, (route) => route.abort('failed'));
+  await open(page, `t=${2000 - 9e9}&s=${SPAN}&lang=en`);
+  const error = page.getByTestId('map-error');
+  await expect(error).toBeVisible();
+  // Never blank: the frame and the timeline are still there.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('DIORAMA');
+  await expect(page.getByTestId('timeline-area')).toBeVisible();
+  await page.unroute(CHUNK);
+  await error.getByRole('button', { name: en['map.retry'] }).click();
+  await expect(page.getByTestId('cosmos-date')).toBeVisible();
+  await expect(error).toHaveCount(0);
+});
+
+test('focus left on the map when the date crosses 4.54 Ga goes to the scene heading, and back to the map', async ({ page }) => {
+  await open(page, `t=${EARTH + 2e7}&s=${SPAN}&c=14,48&z=2&lang=en`);
+  await mapIdle(page);
+  await page.locator('.maplibregl-canvas').focus();
+  const press = (key: string) => page.getByTestId('timeline-axis').evaluate((el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })), key);
+  for (let i = 0; i < 3; i++) await press('ArrowLeft'); // focus stays on the map canvas, which then unmounts
+  await expect(page.getByTestId('cosmos-date')).toBeFocused();
+  for (let i = 0; i < 3; i++) await press('ArrowRight');
+  await expect(page.locator('.maplibregl-canvas')).toBeFocused();
+});
+
+test('focus on the timeline stays there when the date crosses 4.54 Ga', async ({ page }) => {
+  await open(page, `t=${EARTH + 2e7}&s=${SPAN}&c=14,48&z=2&lang=en`);
+  await mapIdle(page);
+  await page.getByTestId('timeline-axis').focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('cosmos-date')).toBeVisible();
+  await expect(page.getByTestId('timeline-axis')).toBeFocused();
+});
+
+test('a round trip 1500 -> 13 Ga -> 1500 gives the same view', async ({ page }) => {
+  await open(page, 't=1500&s=200&c=14,48&z=3&lang=en');
+  await mapIdle(page);
+  const before = { camera: await camera(page), hash: await page.evaluate(() => location.hash) };
+  await page.evaluate((t) => (location.hash = `#t=${t}&s=${1e9}&c=14,48&z=3&lang=en`), 2000 - 13e9);
+  await expect(page.getByTestId('cosmos-date')).toBeVisible();
+  await expect(page.getByTestId('map-canvas')).toHaveCount(0);
+  await page.evaluate(() => (location.hash = '#t=1500&s=200&c=14,48&z=3&lang=en'));
+  await expect(page.getByTestId('cosmos')).toHaveCount(0);
+  await mapIdle(page);
+  const after = await camera(page);
+  expect(after.lng).toBeCloseTo(before.camera.lng, 3);
+  expect(after.lat).toBeCloseTo(before.camera.lat, 3);
+  expect(after.zoom).toBeCloseTo(before.camera.zoom, 3);
+  await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-renderer', 'political');
+  const hash = await page.evaluate(() => location.hash);
+  for (const key of ['t=1500', 'c=14,48', 'z=3']) expect(hash).toContain(key);
+  expect(before.hash).toContain('t=1500');
+});
+
+test('without WebGL2 the scene still shows, and the map page says why', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind === 'webgl2' ? null : (original as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof original;
+  });
+  await open(page, `t=${2000 - 9e9}&s=${SPAN}&lang=en`);
+  await expect(page.getByTestId('cosmos-date')).toBeVisible();
+  await expect(page.getByTestId('map-nowebgl')).toHaveCount(0);
+  await open(page, 't=1500&s=200&lang=en');
+  await expect(page.getByTestId('map-nowebgl')).toBeVisible();
+});
+
+test('at 360 px the scene starts below the wrapped top bar and scrolls in one container, with the picture capped', async ({ page }, info) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, `t=${2000 - 9e9}&s=${SPAN}&lang=en`);
+  const scene = page.getByTestId('cosmos');
+  await expect(scene).toBeVisible();
+  await expect(page.getByTestId('cosmos-figure')).toBeVisible();
+  const bar = (await page.locator('.topbar').boundingBox())!;
+  const heading = (await page.getByTestId('cosmos-date').boundingBox())!;
+  const timeline = (await page.getByTestId('timeline-area').boundingBox())!;
+  expect(heading.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  const box = (await scene.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(timeline.y + 1);
+  // One scroll container: the scene itself scrolls; no other element between the bar and the timeline does.
+  const scrollers = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main *')].filter((e) => e.scrollHeight > e.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)).map((e) => e.className));
+  expect(scrollers.filter((c) => c !== 'cosmos')).toEqual([]);
+  const image = (await page.getByTestId('cosmos-figure').getByRole('img').boundingBox())!;
+  expect(image.height).toBeLessThanOrEqual(740 * 0.32 + 1);
+  // Everything is reachable: the Sources button scrolls into view above the timeline.
+  await page.getByTestId('cosmos-sources').scrollIntoViewIfNeeded();
+  const sources = (await page.getByTestId('cosmos-sources').boundingBox())!;
+  expect(sources.y + sources.height).toBeLessThanOrEqual(timeline.y + 1);
+  await shot(page, info, 'cosmos-9Ga-360px');
 });
 
 test('the 1500 world view asks for nothing under cosmos/ and the scene does not overlap the timeline', async ({ page }) => {

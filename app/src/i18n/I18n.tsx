@@ -6,6 +6,8 @@ import { loadCatalogue, translator, type Catalogue, type Translate } from './cat
 interface I18n {
   lang: Lang;
   t: Translate;
+  /** Whether the active catalogue has this key, for keys that data files name (#198). */
+  has: (key: string) => boolean;
   /** Loads the catalogue, then switches the interface. Never reloads the page. */
   setLang: (lang: Lang) => void;
 }
@@ -54,7 +56,7 @@ export function I18nProvider({ initial, children }: Props) {
   }, []);
 
   const value = useMemo<I18n>(
-    () => ({ lang: active.lang, t: translator(active.catalogue, active.lang), setLang }),
+    () => ({ lang: active.lang, t: translator(active.catalogue, active.lang), has: (key: string) => Object.hasOwn(active.catalogue, key), setLang }),
     [active, setLang],
   );
 

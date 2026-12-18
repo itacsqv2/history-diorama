@@ -515,7 +515,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   --space-ink: #e9edf2;
   --space-soft: #aab3c0;
   position: absolute; inset: 0; overflow-y: auto; background: var(--space); color: var(--space-ink);
-  display: flex; justify-content: center; padding: 92px 16px 16px;
+  display: flex; justify-content: center; padding: calc(var(--topbar-h, 52px) + 16px) 16px 16px;
 }
 .cosmos-body { width: min(640px, 100%); display: flex; flex-direction: column; gap: 12px; }
 .cosmos h2 { margin: 0; font-family: var(--serif); font-size: 32px; font-weight: 600; }
@@ -533,4 +533,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .cosmos a { color: var(--space-ink); }
 .cosmos-sources { min-height: 44px; padding: 0 16px; border: 1px solid var(--space-ink); color: var(--space-ink); }
 .cosmos .data-notice { position: static; transform: none; width: auto; margin: 0; color: var(--ink); }
-@media (max-width: 640px) { .cosmos { padding-top: 76px; } .cosmos h2 { font-size: 26px; } }
+@media (max-width: 640px) { .cosmos h2 { font-size: 26px; } }
+.cosmos h2:focus { outline: none; }
+.cosmos h2:focus-visible { outline: 2px solid var(--space-ink); outline-offset: 4px; }

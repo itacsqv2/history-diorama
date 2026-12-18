@@ -24,6 +24,11 @@ export interface EpochImage {
   licenseUrl: string;
   sourceUrl: string;
   captionKey: MessageKey;
+  /** The catalogue key of the picture's alt text: the caption key plus `.alt`. */
+  altKey: MessageKey;
+  /** The credit text the source asks for, and what DIORAMA changed (keys of `credits.change.*`). */
+  attribution: string;
+  changes: MessageKey[];
   /** The row at whose date the picture starts to be true to its caption. */
   rowId: string;
   width: number;
@@ -38,12 +43,14 @@ export interface Epochs {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
-/** A catalogue key of the cosmology texts: the table names its words, and the view finds them in the catalogue. */
-const key = (v: unknown): v is MessageKey => typeof v === 'string' && v.startsWith('cosmos.');
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** The rows the view lists: the epochs of the early universe, not the present. Null for anything that is not the table. */
-export function parseEpochs(raw: unknown): Epochs | null {
+/**
+ * The rows the view lists: the epochs of the early universe, not the present. Null for anything that is not the table.
+ * `has` says whether the catalogue holds a key: the table names its words, and a key the catalogue lacks makes the table unusable.
+ */
+export function parseEpochs(raw: unknown, has: (key: string) => boolean): Epochs | null {
+  const key = (v: unknown): v is MessageKey => typeof v === 'string' && v.startsWith('cosmos.') && has(v);
   if (!isObject(raw) || raw.schema !== 'cosmos-epochs/1' || !num(raw.ageOfUniverseYears) || !Array.isArray(raw.rows) || !Array.isArray(raw.images)) return null;
   const rows: EpochRow[] = [];
   for (const r of raw.rows) {
@@ -55,17 +62,17 @@ export function parseEpochs(raw: unknown): Epochs | null {
   if (rows.length === 0) return null;
   const images: EpochImage[] = [];
   for (const i of raw.images) {
-    if (!isObject(i) || !str(i.id) || !str(i.file) || !str(i.title) || !str(i.credit) || !str(i.license) || !str(i.licenseUrl) || !str(i.sourceUrl) || !key(i.captionKey) || !str(i.rowId) || !num(i.width) || !num(i.height)) return null;
+    if (!isObject(i) || !str(i.id) || !str(i.file) || !str(i.title) || !str(i.credit) || !str(i.license) || !str(i.licenseUrl) || !str(i.sourceUrl) || !key(i.captionKey) || !has(`${i.captionKey}.alt`) || !str(i.attribution) || !Array.isArray(i.changes) || !i.changes.every((c) => str(c) && has(`credits.change.${c}`)) || !str(i.rowId) || !num(i.width) || !num(i.height)) return null;
     if (!rows.some((r) => r.id === i.rowId)) continue;
-    images.push({ id: i.id, file: i.file, title: i.title, credit: i.credit, license: i.license, licenseUrl: i.licenseUrl, sourceUrl: i.sourceUrl, captionKey: i.captionKey, rowId: i.rowId, width: i.width, height: i.height });
+    images.push({ id: i.id, file: i.file, title: i.title, credit: i.credit, license: i.license, licenseUrl: i.licenseUrl, sourceUrl: i.sourceUrl, captionKey: i.captionKey, altKey: `${i.captionKey}.alt` as MessageKey, attribution: i.attribution, changes: (i.changes as string[]).map((c) => `credits.change.${c}` as MessageKey), rowId: i.rowId, width: i.width, height: i.height });
   }
   return { ageOfUniverseYears: raw.ageOfUniverseYears, rows, images };
 }
 
-export async function loadEpochs(url: string = EPOCHS_URL, fetchFn: typeof fetch = fetch): Promise<Epochs> {
+export async function loadEpochs(has: (key: string) => boolean, url: string = EPOCHS_URL, fetchFn: typeof fetch = fetch): Promise<Epochs> {
   const response = await fetchFn(url);
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  const epochs = parseEpochs(await response.json());
+  const epochs = parseEpochs(await response.json(), has);
   if (!epochs) throw new Error(`${url}: not the cosmology epoch table`);
   return epochs;
 }
@@ -84,10 +91,17 @@ export function imageAt(epochs: Epochs | null, t: number): EpochImage | null {
 /** A span of years in words: "9.4 billion years", "371 thousand years", "52 years". Three significant digits at most. */
 export function durationText(years: number, lang: Lang, tr: Translate): string {
   const n = (v: number) => new Intl.NumberFormat(lang, { maximumSignificantDigits: 3 }).format(v);
-  if (years >= 1e9) return `${n(years / 1e9)} ${tr('cosmos.unit.billion')}`;
-  if (years >= 1e6) return `${n(years / 1e6)} ${tr('cosmos.unit.million')}`;
-  if (years >= 1e3) return `${n(years / 1e3)} ${tr('cosmos.unit.thousand')}`;
-  return `${n(Math.max(0, years))} ${tr('cosmos.unit.year')}`;
+  const rounded = (v: number) => Number(v.toPrecision(3));
+  // The unit comes from the rounded value, so 999.6 million years is "1 billion years", not "1,000 million".
+  const units = [[1e9, 'cosmos.unit.billion'], [1e6, 'cosmos.unit.million'], [1e3, 'cosmos.unit.thousand']] as const;
+  const v = Math.max(0, years);
+  for (const [size, key] of units) if (rounded(v / size) >= 1) return `${n(v / size)} ${tr(key)}`;
+  return `${n(v)} ${tr('cosmos.unit.year')}`;
+}
+
+/** The licence as the reader knows it, from the licence id in the data (`CC-BY-4.0` is "CC BY 4.0"). */
+export function licenceLabel(id: string): string {
+  return id.replace(/^LicenseRef-/, '').replace(/^(CC)-(BY)-(\d)/, '$1 $2 $3').replace(/^(CC0)-/, '$1 ').replace(/-/g, ' ');
 }
 
 /** How old the universe is at the axis year `t`. Never below zero, whatever the date. */

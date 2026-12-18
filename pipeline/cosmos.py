@@ -215,7 +215,7 @@ def epochs_document(lock: dict, values: dict) -> dict:
             "width": i["width"], "height": i["height"], "title": i["title"], "credit": i["credit"],
             "attribution": e["attribution"], "license": e["license"], "licenseUrl": e["licenseUrl"],
             "sourceUrl": i["sourceUrl"], "retrieved": e["retrieved"], "captionKey": i["captionKey"],
-            "rowId": i["rowId"], "sourceId": e["id"],
+            "rowId": i["rowId"], "sourceId": e["id"], "changes": list(e.get("changes", [])),
         })
     doc = {"schema": "cosmos-epochs/1", "yearOfPresent": 2000, "table": values["table"], "paper": values["paper"],
            "ageOfUniverseYears": round(published), "rows": rows, "images": sorted(images, key=lambda i: i["id"])}
