@@ -37,6 +37,8 @@ const ZOOM_FACTOR = 1.5;
 /** Detail axis height in px, and the space each tick label needs. */
 const AXIS_H = 52;
 const TICK_PX = 150;
+/** On a phone (the CSS breakpoint, the same query the stylesheet uses) deep-time tick labels use short units: "610 Ma" (#232). */
+const COMPACT_QUERY = '(max-width: 760px)';
 /** The density strip stands on y = 34, above the tick lines, and is at most 20 px tall. */
 const DENSITY_BASE = 34;
 const DENSITY_H = 20;
@@ -64,6 +66,17 @@ function useDensity(): readonly Bucket[] {
     };
   }, []);
   return buckets;
+}
+
+function useCompact(): boolean {
+  const [compact, setCompact] = useState(() => window.matchMedia(COMPACT_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(COMPACT_QUERY);
+    const on = () => setCompact(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return compact;
 }
 
 function useGeologic(): readonly GeoInterval[] {
@@ -104,6 +117,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const reduced = usePrefersReducedMotion();
   const [editing, setEditing] = useState(false);
   const [axisRef, width] = useWidth<HTMLDivElement>();
+  const compact = useCompact();
   const [overviewRef, overviewWidth] = useWidth<HTMLDivElement>();
   const dateButton = useRef<HTMLButtonElement>(null);
   const keysId = useId();
@@ -234,7 +248,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
     const ticks = detailTicks(t, span, width / TICK_PX).map((tick) => ({
       value: tick.value,
       x: x(tick.value),
-      label: format(tick.value, tick.precision, lang),
+      label: format(tick.value, tick.precision, lang, compact),
     }));
     // One red tick per pixel at most.
     const seen = new Set<number>();
@@ -247,7 +261,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
     }
     const focus = focusOf(t, span);
     return { ticks, changes, focusX: x(focus.start), focusW: x(focus.end) - x(focus.start) };
-  }, [t, span, width, years, lang]);
+  }, [t, span, width, years, lang, compact]);
 
   const density = useMemo(() => {
     const { start, end } = windowOf(t, span);

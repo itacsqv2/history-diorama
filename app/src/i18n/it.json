@@ -156,6 +156,8 @@
   "map.life.before": "Le occorrenze fossili sono contate solo per gli ultimi 541 milioni di anni.",
   "map.life.none": "I dati dei fossili non sono stati caricati. Nessun fossile è mostrato.",
   "map.paleo.none": "Alcuni dati non sono stati caricati. Nessuna ricostruzione è mostrata.",
+  "map.paleo.more": "Altro",
+  "map.paleo.less": "Meno",
   "map.deep.label": "Più di 1 miliardo di anni fa: nessuna terra disegnata.",
   "map.deep.date": "La tua data è {date}.",
   "map.deep.note": "Nessun modello delle placche tra le nostre fonti arriva così indietro, e nessuna fonte dice dove fossero i continenti. La mappa non mostra terre, quindi non afferma nulla su di esse.",
