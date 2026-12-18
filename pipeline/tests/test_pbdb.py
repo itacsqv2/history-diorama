@@ -1,6 +1,6 @@
 """The fossil occurrence counts (issues #202 and #203, design 3.4, 3.5, AC-20).
 
-The build tests run the real stage on the committed fixtures (`fixtures/raw/pbdb/`: 205 real collections of the
+The build tests run the real stage on the committed fixtures (`fixtures/raw/pbdb/`: 405 real collections of the
 Paleobiology Database on plates 101 and 701, eight stages, five slices and both models). The plate tests use a tiny model written in
 the test, so the expected positions are computed by hand. The fetch tests run against a local copy of the list.
 """
@@ -25,7 +25,7 @@ from pipeline.publish import budget
 
 # The fixture output, hashed over its one file. A change of pyGPlates, GEOS or platform that moves a byte fails here
 # and is reviewed, instead of drifting unnoticed (AC-20).
-GOLDEN = "d0f0e414185ac0dd07eb0ae643a0008392169da05799d24e4373510dc28ddff7"
+GOLDEN = "23e4ef11c53c113e3a08db4f1cce450f7fb33e4f3f445e0e5622b376213d6606"
 
 STAGES = [  # oldest first, as `read_stages` returns them
     {"id": "gts:age:a", "name": "A", "bAge": 100.0, "tAge": 80.0},
@@ -146,15 +146,21 @@ def test_a_stage_meets_the_slices_drawn_while_the_date_is_inside_it():
     assert names_slices(stage(251.0, 247.0)) == [245, 250]
 
 
-def test_every_real_date_meets_one_slice_and_the_slice_the_map_draws_is_one_the_stage_lists():
-    """Walk the dates of the real stage table's range: the nearest slice (older on a tie) is always listed."""
+def test_every_date_from_the_present_to_the_oldest_stage_has_a_stage_and_the_drawn_slice_is_listed():
+    """Walk 0 to 538.8 Ma inclusive in steps of 0.1: a stage holds each date (0 belongs to the youngest stage, closed at
+    0) and lists the slice the map draws (nearest, older on a tie). Older dates have no stage and so no pair."""
     stages = pbdb.read_stages(FIXTURES)
     regions = regions_of(REAL_SLICES)
-    for tenths in range(1, int(stages[0]["bAge"] * 10) + 1):
+    oldest = stages[0]["bAge"]
+    assert oldest == 538.8
+    for tenths in range(0, int(round(oldest * 10)) + 1):
         date = tenths / 10
-        stage = next(s for s in stages if s["tAge"] < date <= s["bAge"])
+        held = [s for s in stages if s["tAge"] < date <= s["bAge"] or (date == 0 and s["tAge"] == 0)]
+        assert len(held) == 1, date
         drawn = min(REAL_SLICES, key=lambda s: (abs(s[0] - date), -s[0]))[0]
-        assert drawn in [a for a, _ in pbdb.stage_slices(stage, regions)], date
+        assert drawn in [a for a, _ in pbdb.stage_slices(held[0], regions)], date
+    for date in (538.9, 541.0):
+        assert not [s for s in stages if s["tAge"] < date <= s["bAge"]], date
 
 
 def test_the_stages_are_the_phanerozoic_international_ages():
@@ -219,7 +225,7 @@ def test_the_cells_of_the_equator_row_run_round_the_world_once():
     assert all(-180 <= pbdb.cell_centre(q, r)[0] < 180 for q, r in cells)
 
 
-def test_the_cell_counts_add_up_to_the_placed_occurrences_of_each_slice(built):
+def test_each_slice_adds_up_and_the_sets_add_up_to_the_placements(built):
     out, report = built
     doc = doc_of(out)
     for s in doc["stages"]:
@@ -229,6 +235,11 @@ def test_the_cell_counts_add_up_to_the_placed_occurrences_of_each_slice(built):
             assert len({(q, r) for q, r, _ in row["cells"]}) == len(row["cells"])
     # A collection that meets two slices is counted in each, so the sets add up to the placements, not the collections.
     assert report["pairs"] == 9 and report["placements"] == 450
+    # The sum of the slices' occurrences is the placed occurrences counted once for each slice a collection meets.
+    assert sum(row["occurrences"] for s in doc["stages"] for row in s["slices"]) == sum(
+        n for s in doc["stages"] for row in s["slices"] for _, _, n in row["cells"])
+    per_stage = {s["id"]: {row["occurrences"] for row in s["slices"]} for s in doc["stages"]}
+    assert per_stage["gts:age:tortonian"] == {511}  # both slices of a stage hold the same collections
 
 
 # --- The plate model -------------------------------------------------------------------------------
@@ -507,6 +518,18 @@ def test_the_document_has_exactly_the_keys_the_layer_reads(built):
     broken(lambda d: first(d).update(occurrences=1))  # the sum is wrong
     broken(lambda d: first(d).update(model="nope"))
     broken(lambda d: first(d).update(cells=[]))  # an empty slice
+    schedule = pbdb.slice_schedule(FIXTURES)
+    meets = {s["id"]: pbdb.stage_slices(s, regions_of(schedule)) for s in pbdb.read_stages(FIXTURES)}
+    pbdb.check_document(doc, schedule, meets)
+
+    def broken_with(change):
+        copy = json.loads(json.dumps(doc))
+        change(copy)
+        with pytest.raises(pbdb.PbdbError):
+            pbdb.check_document(copy, schedule, meets)
+    broken_with(lambda d: first(d).update(model="muller2019" if first(d)["model"] != "muller2019" else "merdith2021"))  # not the model of that slice
+    broken_with(lambda d: first(d).update(ageMa=10 if first(d)["ageMa"] != 10 else 5))  # not a slice the stage meets (or the wrong model)
+    broken_with(lambda d: d["stages"][0]["slices"][0].update(ageMa=999, model="muller2019"))  # not in the schedule
     broken(lambda d: two(d)["slices"].reverse())  # oldest first
     broken(lambda d: two(d)["slices"].append(dict(two(d)["slices"][0])))  # one age twice
     broken(lambda d: d["stages"].reverse())  # youngest first

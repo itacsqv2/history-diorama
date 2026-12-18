@@ -365,7 +365,8 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
            "rule": "each collection goes to the stage that holds most of its age range; a tie goes to the older stage",
            "sliceRule": ("the map draws the paleogeography slice nearest to the date, the older one on a tie; a stage "
                          "lists a set of cells for every slice drawn while the date is inside the stage "
-                         "(`tAge` excluded to `bAge` included)"),
+                         "(`tAge` excluded to `bAge` included; the youngest stage is closed at 0). Dates older than "
+                         "the oldest stage (538.8 Ma) have no stage and no cells"),
            "positions": ("present-day collection points moved by the plate model named in `models`, with its static "
                          "polygons and rotation file, to the exact age of the slice (`ageMa`)"),
            "grid": {"type": "hex-pointy-axial", "plane": "x = longitude in radians, y = sine of latitude",
@@ -375,7 +376,7 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
                     "antimeridian": "the id of a cell is the one whose centre longitude lies in [-180, 180); "
                                     "a cell that crosses 180 degrees is drawn on both sides"},
            "models": meta, "stages": out}
-    check_document(doc)
+    check_document(doc, slices, meets_of)
     pairs = sum(len(s["slices"]) for s in out)
     return doc, {**totals, "pairs": pairs, "cells": sum(len(row["cells"]) for s in out for row in s["slices"]),
                  "stages": len(out)}
@@ -389,10 +390,12 @@ GRID_KEYS = {"type", "plane", "widthDegreesAtEquator", "cellSize", "roundedTo", 
 MODEL_KEYS = {"name", "version", "rangeMa", "sourceId"}
 
 
-def check_document(doc: dict) -> None:
+def check_document(doc: dict, slices: list[tuple[int, str]] | None = None, meets_of: dict | None = None) -> None:
     """Fails with `PbdbError` unless `doc` has exactly the keys the map layer reads, with the types and orders it relies
     on: stages oldest first, each with its slices youngest first, one per age, and in each slice cells sorted by `q`,
-    then `r`, unique, in canonical ids (`wrap_cell`), with an `occurrences` that is the sum of the cells."""
+    then `r`, unique, in canonical ids (`wrap_cell`), with an `occurrences` that is the sum of the cells. With the slice
+    schedule and the slices each stage meets (`meets_of`), it also checks that every slice's model is the one the
+    schedule gives its age and that the slice is one the stage meets."""
     def keys(what: str, got: dict, want: set) -> None:
         if set(got) != want:
             raise PbdbError(f"{OUTPUT}: {what} has the keys {sorted(got)}, expected {sorted(want)}")
@@ -422,6 +425,12 @@ def check_document(doc: dict) -> None:
                 q, r, n = cell
                 if not all(type(v) is int for v in cell) or n < 1 or wrap_cell(q, r) != (q, r):
                     raise PbdbError(f"{OUTPUT}: stage {s['id']}, slice {row['ageMa']} has the invalid cell {cell}")
+            if slices is not None and dict(slices).get(row["ageMa"]) != row["model"]:
+                raise PbdbError(f"{OUTPUT}: stage {s['id']}, slice {row['ageMa']} names the model {row['model']}, "
+                                f"which is not the one of that slice")
+            if meets_of is not None and row["ageMa"] not in [a for a, _ in meets_of.get(s["id"], [])]:
+                raise PbdbError(f"{OUTPUT}: stage {s['id']} has a slice at {row['ageMa']} Ma that the map never draws "
+                                f"while the date is inside it")
             if row["occurrences"] != sum(c[2] for c in cells):
                 raise PbdbError(f"{OUTPUT}: stage {s['id']}, slice {row['ageMa']} counts {row['occurrences']} "
                                 f"but its cells hold {sum(c[2] for c in cells)}")
