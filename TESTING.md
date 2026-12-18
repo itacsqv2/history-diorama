@@ -75,6 +75,8 @@ npm run verify
 
 Do not set `HTTP_PROXY` or `HTTPS_PROXY` to a closed port to catch stray requests. `urllib` then fails with a refused connection before `pipeline/offline.py` can block it, and `pipeline/tests/test_offline.py` fails. Nothing blocks the network for the whole machine: the switches above stop the tools from downloading, the Chromium rule stops the browser, and the Python guard stops the pipeline. The run proves that the gate does not need a download. It does not prove that the host has no route out.
 
+Result, 2026-12-17 (issue #207), Windows, Node 25.8, Python 3.14.3, fresh clone with `npm ci --offline` and a venv from a wheel folder, run in steps because the full gate runs longer than the 30-minute lock limit: lint and typecheck clean; `data:fixtures` 313 files; Vitest 88 files, 1,875 tests; initial JS 119.7 KB gzip of 450 KB; pytest 1,193 passed on the first commit (4 failures, explained in the PR, all passing afterwards); Playwright `desktop` 300 passed (34 skipped), `mobile` 309 passed (25 skipped), `desktop-gpu` 174 passed (160 skipped).
+
 Two builds on the same input are checked by `pipeline/tests/test_determinism.py`, part of `npm run test:py`: it builds the fixtures twice with different hash seeds and compares every JSON file byte for byte and every PMTiles archive by its decoded tiles (AC-20).
 
 ## Data
