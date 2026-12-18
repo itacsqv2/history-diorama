@@ -25,7 +25,7 @@ from pipeline.publish import budget
 
 # The fixture output, hashed over its one file. A change of pyGPlates, GEOS or platform that moves a byte fails here
 # and is reviewed, instead of drifting unnoticed (AC-20).
-GOLDEN = "c11d74bbdbdfa7ca36f2dcdffbf0eb9a858302ba79ea087a88d9cf932d22a4da"
+GOLDEN = "946603a855ae89fe6704e898a4d072da4f81a769d5642cde6ffef3e51bbc9e0f"
 
 STAGES = [  # oldest first, as `read_stages` returns them
     {"id": "gts:age:a", "name": "A", "bAge": 100.0, "tAge": 80.0, "mid": 90.0, "model": "muller2019"},
@@ -112,9 +112,20 @@ def test_a_stage_uses_the_model_of_the_slice_the_map_shows_at_its_middle_age():
     for age, model in ((10.0, "muller2019"), (250.0, "muller2019"), (250.1, "muller2019"), (254.9, "muller2019"),
                        (255.0, "merdith2021"), (259.9, "merdith2021"), (260.0, "merdith2021"), (400.0, "merdith2021")):
         assert pbdb.model_for(age) == model, age
-    # Müller 2019 stops at 250 Ma: a stage in the gap is reconstructed at 250.
-    assert pbdb.reconstruction_age(253.0, "muller2019") == 250.0 and pbdb.reconstruction_age(69.1, "muller2019") == 69.1
-    assert pbdb.reconstruction_age(256.8, "merdith2021") == 256.8
+
+
+def test_a_stage_is_reconstructed_at_the_age_of_the_slice_the_map_draws():
+    """Review of #234: the fossils must sit on the coastlines drawn with them, so the age is a slice age: the
+    nearest slice of the model, the older one on a tie."""
+    at = pbdb.reconstruction_age
+    assert at(265.0, "merdith2021") == 270.0  # as far from 260 as from 270: the older one
+    assert at(264.9, "merdith2021") == 260.0 and at(265.1, "merdith2021") == 270.0
+    assert at(252.4, "muller2019") == 250.0 and at(253.0, "muller2019") == 250.0  # Müller stops at 250 Ma
+    assert at(256.8, "merdith2021") == 260.0
+    # Müller's slices are on a 5 Ma grid.
+    assert at(69.1, "muller2019") == 70.0 and at(67.5, "muller2019") == 70.0 and at(67.4, "muller2019") == 65.0
+    assert at(0.0, "muller2019") == 0.0 and at(2.4, "muller2019") == 0.0 and at(2.5, "muller2019") == 5.0
+    assert at(1000.0, "merdith2021") == 1000.0
 
 
 def test_the_stages_in_the_251_to_259_ma_gap_take_the_model_of_the_slice_the_map_shows():
@@ -122,7 +133,7 @@ def test_the_stages_in_the_251_to_259_ma_gap_take_the_model_of_the_slice_the_map
     induan, changhsingian, wuchiapingian = stages["Induan"], stages["Changhsingian"], stages["Wuchiapingian"]
     assert (induan["mid"], induan["model"], induan["at"]) == (250.9, "muller2019", 250.0)
     assert (changhsingian["mid"], changhsingian["model"], changhsingian["at"]) == (253.0, "muller2019", 250.0)
-    assert (wuchiapingian["mid"], wuchiapingian["model"], wuchiapingian["at"]) == (256.8, "merdith2021", 256.8)
+    assert (wuchiapingian["mid"], wuchiapingian["model"], wuchiapingian["at"]) == (256.8, "merdith2021", 260.0)
 
 
 def test_the_stages_are_the_phanerozoic_international_ages():
@@ -296,10 +307,11 @@ def test_the_document_names_its_source_licence_rule_and_models(built):
 # fullest cell, and the occurrence-weighted centre of its cells in degrees. The present-day centre of the same rows is
 # in the comment: the plate model moves it to the centre listed.
 EXPECTED = {  # present-day centre -> reconstructed centre
-    "gts:age:maastrichtian": (69.1, 1696, 18, [-29, 12, 386], (-66.36, 30.84)),   # (-84.15, 31.67) at 66 to 72 Ma
-    "gts:age:lutetian": (44.5, 1711, 5, [-33, 12, 671], (-81.98, 31.96)),         # (-90.97, 32.06) at 41 to 48 Ma
-    "gts:age:wuchiapingian": (256.8, 568, 5, [-16, 8, 322], (-32.47, 19.9)),      # (-110.26, 40.96) at 254 to 260 Ma
-    "gts:age:telychian": (435.8, 947, 15, [-32, -7, 275], (-108.83, -15.1)),      # (-83.26, 42.46) at 433 to 439 Ma
+    # stage: (middle age, slice age, occurrences, cells, fullest cell, centre)
+    "gts:age:maastrichtian": (69.1, 70.0, 1696, 19, [-32, 12, 328], (-66.1, 30.64)),   # (-84.15, 31.67) at 66 to 72 Ma
+    "gts:age:lutetian": (44.5, 45.0, 1711, 5, [-33, 12, 671], (-81.7, 32.53)),         # (-90.97, 32.06) at 41 to 48 Ma
+    "gts:age:wuchiapingian": (256.8, 260.0, 568, 6, [-15, 7, 312], (-31.27, 18.38)),   # (-110.26, 40.96) at 254 to 260 Ma
+    "gts:age:telychian": (435.8, 440.0, 947, 14, [-32, -7, 411], (-110.7, -15.1)),     # (-83.26, 42.46) at 433 to 439 Ma
 }
 
 
@@ -312,8 +324,8 @@ def test_the_fixture_cells_are_where_the_plate_model_puts_the_rows_at_the_stage_
     gp = pbdb.paleo.pygplates()
     stages = {s["id"]: s for s in pbdb.read_stages(FIXTURES)}
     for s in doc["stages"]:
-        at, occurrences, count, top, (clon, clat) = EXPECTED[s["id"]]
-        assert (s["reconstructedAt"], s["middleAge"], s["occurrences"], len(s["cells"])) == (at, at, occurrences, count)
+        middle, at, occurrences, count, top, (clon, clat) = EXPECTED[s["id"]]
+        assert (s["middleAge"], s["reconstructedAt"], s["occurrences"], len(s["cells"])) == (middle, at, occurrences, count)
         assert max(s["cells"], key=lambda c: (c[2], -c[0], -c[1])) == top
         total = s["occurrences"]
         centres = [(pbdb.cell_centre(q, r), n) for q, r, n in s["cells"]]
@@ -401,6 +413,17 @@ def test_a_collection_in_no_static_polygon_is_counted_and_dropped_not_fatal(raw,
     assert report["placed"] == 200
 
 
+def test_a_collection_with_zero_occurrences_is_placed_but_adds_no_cell(raw, tmp_path):
+    before = pbdb.publish(raw, tmp_path / "before")
+    path = raw / source.CSV_FILE
+    first = path.read_text(encoding="utf-8").splitlines()[1].split(",")
+    with open(path, "a", encoding="utf-8", newline="") as fh:
+        fh.write(",".join(["999999995", *first[1:3], "0", *first[4:]]) + "\n")  # a fixture row with no occurrence
+    after = pbdb.publish(raw, tmp_path / "after")
+    assert after["placed"] == before["placed"] + 1 and after["cells"] == before["cells"]
+    assert (tmp_path / "after" / pbdb.OUTPUT).read_bytes() == (tmp_path / "before" / pbdb.OUTPUT).read_bytes()
+
+
 def test_a_collection_with_no_occurrence_count_is_skipped_and_counted_not_fatal(raw, tmp_path):
     path = raw / source.CSV_FILE
     with open(path, "a", encoding="utf-8", newline="") as fh:
@@ -417,9 +440,37 @@ def test_more_than_one_percent_of_the_rows_with_no_occurrence_count_stops_the_bu
     with pytest.raises(pbdb.PbdbError, match=r"3 of 208 collections have no n_occs: more than 1%"):
         pbdb.publish(raw, tmp_path / "out")
     assert not (tmp_path / "out").exists()
-    # Exactly one percent passes: 2 of 200 rows would be 1.0%; here 2 of 207 is under it.
+    # The limit is "more than 1%": 2 of 207 rows (0.97%) pass. Of 200 rows, 2 would pass and 3 would fail.
     path.write_text(path.read_text(encoding="utf-8").replace("999999994,-98.98,31.17,,70.0,66.0\n", "", 1), encoding="utf-8")
     assert pbdb.publish(raw, tmp_path / "ok")["no count"] == 2
+
+
+def test_the_document_has_exactly_the_keys_the_layer_reads(built):
+    """Review of #234: no schema in packages/schema yet, so the build checks the full key set, the order and the
+    cell shape (`check_document`) and the test breaks each rule once."""
+    out, _ = built
+    doc = doc_of(out)
+    pbdb.check_document(doc)
+    assert set(doc) == pbdb.DOCUMENT_KEYS and all(set(s) == pbdb.STAGE_KEYS for s in doc["stages"])
+    assert [s["bAge"] for s in doc["stages"]] == sorted((s["bAge"] for s in doc["stages"]), reverse=True)
+
+    def broken(change):
+        copy = json.loads(json.dumps(doc))
+        change(copy)
+        with pytest.raises(pbdb.PbdbError):
+            pbdb.check_document(copy)
+    broken(lambda d: d.pop("switchMa"))
+    broken(lambda d: d.update(extra=1))
+    broken(lambda d: d["stages"][0].pop("middleAge"))
+    broken(lambda d: d["grid"].pop("antimeridian"))
+    broken(lambda d: d["models"]["muller2019"].pop("rangeMa"))
+    broken(lambda d: d["stages"][0]["cells"].reverse())  # not sorted
+    broken(lambda d: d["stages"][0]["cells"].append(list(d["stages"][0]["cells"][0])))  # repeated
+    broken(lambda d: d["stages"][0]["cells"][0].__setitem__(2, 0))  # a cell with no occurrences
+    broken(lambda d: d["stages"][0]["cells"][0].__setitem__(2, 1.5))  # not an integer
+    broken(lambda d: d["stages"][0].update(occurrences=1))  # the sum is wrong
+    broken(lambda d: d["stages"][0].update(model="nope"))
+    broken(lambda d: d["stages"].reverse())  # youngest first
 
 
 def test_a_header_that_is_not_the_cut_columns_stops_the_build(raw, tmp_path):

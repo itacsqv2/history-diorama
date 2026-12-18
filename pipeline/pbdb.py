@@ -14,9 +14,11 @@ with the network blocked, on files the lock checks.
    so a stage count is the number of occurrences *dated to that stage by this rule*, not a record of when the
    animals lived there. The credits and the screen text say that.
 2. **Place on the plate.** The present-day point gets a plate ID from the static polygons of the model, then the
-   model's rotation for the stage's middle age (to 0.1 Ma) moves it. The model is Müller et al. 2019 when that age
-   is 250 Ma or younger and Merdith et al. 2021 above it, the same handover as the slices (`paleo.HANDOVER_MA`), and
-   the same rotation files, so the fossils sit on the coastlines they are drawn with. PBDB's own paleocoordinates
+   model's rotation moves it to the age of the slice the map draws for the stage's middle age (to 0.1 Ma): the
+   nearest slice, the older one on a tie, within the model chosen at the middle age (`reconstruction_age`). The
+   model is Müller et al. 2019 below 255 Ma (`SWITCH_MA`) and Merdith et al. 2021 from it, the model of the slice
+   the map shows, with the same rotation files, so the fossils sit on the coastlines they are drawn with. Müller
+   stops at 250 Ma, so its nearest slice for 251 to 254 Ma is the 250 Ma one. PBDB's own paleocoordinates
    (Wright, Scotese, Seton models) are not used. A point that lies in no static polygon, or whose plate has no
    rotation at that age, is left out and counted; it is never moved to the nearest plate.
 3. **Hex cell.** The rotated point is rounded to 0.01 degree and binned on a pointy-top hexagonal grid over an
@@ -75,9 +77,10 @@ def model_for(age: float) -> str:
 
 
 def reconstruction_age(age: float, model: str) -> float:
-    """The age a stage is reconstructed at: its middle age, or the model's oldest age when the model stops before it
-    (Müller 2019 is published for 0 to 250 Ma, so 251 to 254 Ma is reconstructed at 250 Ma, the slice the map shows)."""
-    return min(age, float(paleo.MODELS[model]["range"][1]))
+    """The age a stage is reconstructed at: the age of the slice the map draws for `age` Ma, the nearest slice of
+    `model`, the older one on a tie (as #201 picks it). Müller's last slice is 250 Ma, so 251 to 254 Ma gives 250; a
+    middle age of 265 is as far from Merdith's 260 as from 270 and gives 270."""
+    return float(min(paleo.MODELS[model]["ages"], key=lambda slice_age: (abs(slice_age - age), -slice_age)))
 
 
 # --- Stages -----------------------------------------------------------------------------------------
@@ -317,6 +320,7 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
         raise PbdbError("no collection could be placed")
     out = []
     for sid, cells in by_stage.items():
+        cells = {cell: n for cell, n in cells.items() if n > 0}  # a collection can hold no occurrence (n_occs 0)
         if not cells:
             continue
         s = by_id[sid]
@@ -330,8 +334,9 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
            "stageTable": {"sourceId": MACROSTRAT_ID, "scale": "international ages of the Phanerozoic"},
            "retrieved": retrieved, "unit": KIND,
            "rule": "each collection goes to the stage that holds most of its age range; a tie goes to the older stage",
-           "positions": ("present-day collection points moved to the middle age of their stage by the plate model "
-                         "named in `models`, with the model's static polygons and rotation file"),
+           "positions": ("present-day collection points moved by the plate model named in `models`, with its static "
+                         "polygons and rotation file, to `reconstructedAt`: the age of the slice the map draws for the "
+                         "stage's `middleAge`"),
            "modelRule": ("a stage uses the model of the paleogeography slice the map shows at its middle age: the nearest "
                          "slice, the older one on a tie, so Muller 2019 below `switchMa` and Merdith 2021 from it"),
            "switchMa": SWITCH_MA,
@@ -342,7 +347,47 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
                     "antimeridian": "the id of a cell is the one whose centre longitude lies in [-180, 180); "
                                     "a cell that crosses 180 degrees is drawn on both sides"},
            "models": meta, "stages": out}
+    check_document(doc)
     return doc, {**totals, "cells": sum(len(s["cells"]) for s in out), "stages": len(out)}
+
+
+DOCUMENT_KEYS = {"schemaVersion", "kind", "sourceId", "licence", "stageTable", "retrieved", "unit", "rule", "positions",
+                 "modelRule", "switchMa", "grid", "models", "stages"}
+STAGE_KEYS = {"id", "name", "bAge", "tAge", "middleAge", "reconstructedAt", "model", "occurrences", "cells"}
+GRID_KEYS = {"type", "plane", "widthDegreesAtEquator", "cellSize", "roundedTo", "cell", "antimeridian"}
+MODEL_KEYS = {"name", "version", "rangeMa", "sourceId"}
+
+
+def check_document(doc: dict) -> None:
+    """Fails with `PbdbError` unless `doc` has exactly the keys #203 reads, with the types and orders it relies on:
+    stages oldest first, each with its cells sorted by `q`, then `r`, unique, in canonical ids (`wrap_cell`), and an
+    `occurrences` that is the sum of its cells."""
+    def keys(what: str, got: dict, want: set) -> None:
+        if set(got) != want:
+            raise PbdbError(f"{OUTPUT}: {what} has the keys {sorted(got)}, expected {sorted(want)}")
+    keys("the document", doc, DOCUMENT_KEYS)
+    keys("grid", doc["grid"], GRID_KEYS)
+    if doc["schemaVersion"] != 1 or doc["kind"] != "FossilOccurrences":
+        raise PbdbError(f"{OUTPUT}: schemaVersion and kind are not 1 and FossilOccurrences")
+    for name, model in doc["models"].items():
+        keys(f"model {name}", model, MODEL_KEYS)
+    previous = None
+    for s in doc["stages"]:
+        keys(f"stage {s.get('id')}", s, STAGE_KEYS)
+        if s["model"] not in doc["models"]:
+            raise PbdbError(f"{OUTPUT}: stage {s['id']} names the model {s['model']}, which `models` lacks")
+        if previous is not None and not previous["tAge"] >= s["bAge"]:
+            raise PbdbError(f"{OUTPUT}: stage {s['id']} is not younger than {previous['id']}")
+        previous = s
+        cells = s["cells"]
+        if not cells or [tuple(c[:2]) for c in cells] != sorted({tuple(c[:2]) for c in cells}):
+            raise PbdbError(f"{OUTPUT}: stage {s['id']} has cells that are empty, repeated or not sorted")
+        for cell in cells:
+            q, r, n = cell
+            if not all(type(v) is int for v in cell) or n < 1 or wrap_cell(q, r) != (q, r):
+                raise PbdbError(f"{OUTPUT}: stage {s['id']} has the invalid cell {cell}")
+        if s["occurrences"] != sum(c[2] for c in cells):
+            raise PbdbError(f"{OUTPUT}: stage {s['id']} counts {s['occurrences']} but its cells hold {sum(c[2] for c in cells)}")
 
 
 def retrieved_date(raw: Path) -> str:
