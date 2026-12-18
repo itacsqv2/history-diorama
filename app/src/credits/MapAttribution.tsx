@@ -23,9 +23,9 @@ const CLOSE = ')';
 export function MapAttribution({ reference, onOpen, credit = BORDERS_CREDIT }: { reference: boolean; onOpen: () => void; credit?: MapCredit }) {
   const { t } = useI18n();
   // The legend and the map controls stand above the line however many rows it wraps to (#183).
-  const line = useHeightVar<HTMLParagraphElement>('--attribution-h');
+  const line = useHeightVar<HTMLElement>('--attribution-h');
   return (
-    <p ref={line} className="map-attribution" role="contentinfo" data-testid="map-attribution">
+    <footer ref={line} className="map-attribution" data-testid="map-attribution">
       {credit.kind !== 'none' && (
         <span data-testid="attribution-data">
           {credit.kind === 'paleo' ? t('attribution.paleo', { model: credit.model }) : credit.kind === 'noBorders' ? t('attribution.noBorders') : t('attribution.compact')}
@@ -48,6 +48,6 @@ export function MapAttribution({ reference, onOpen, credit = BORDERS_CREDIT }: {
       <button type="button" onClick={onOpen} aria-haspopup="dialog">
         {t('credits.open')}
       </button>
-    </p>
+    </footer>
   );
 }

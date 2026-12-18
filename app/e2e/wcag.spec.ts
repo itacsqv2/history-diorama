@@ -7,8 +7,9 @@ import { mapIdle } from './map-helpers';
  * Issue #209: the WCAG 2.2 AA audit, one test per view and project (desktop, mobile).
  *
  * Each view is opened as a user reaches it, then checked with:
- * - axe, tags wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa, with `target-size` on. Every violation is a finding; a
- *   serious or critical one fails the test.
+ * - axe, tags wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa and best-practice, with `target-size`, `region`,
+ *   `landmark-unique`, `landmark-contentinfo-is-top-level` and `landmark-no-duplicate-contentinfo` on. Every axe
+ *   violation fails the test, whatever its impact.
  * - what axe cannot see, by script: the tab order (no trap; one run of focus per region; in a region, the order
  *   follows the visual order, 1.3.2 and 2.4.3), a visible focus indicator (2.4.7), the pointer target of at least
  *   24 px or a 24 px gap (2.5.8), a focused control not entirely hidden by other content (2.4.11), and reflow at a
@@ -19,7 +20,8 @@ import { mapIdle } from './map-helpers';
  * each view, and a language changes text, not structure.
  */
 
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+const RULES = ['target-size', 'region', 'landmark-unique', 'landmark-contentinfo-is-top-level', 'landmark-no-duplicate-contentinfo'];
 const MIN_TARGET = 24;
 const MA = (n: number) => 2000 - n * 1e6;
 
@@ -32,6 +34,10 @@ interface Finding {
 interface View {
   name: string;
   hash: string;
+  /** A viewport to set before the view is opened: the phone sizes with the sheet open (2.4.11 at every height). */
+  viewport?: { width: number; height: number };
+  /** Runs on the phone project only. */
+  phoneOnly?: boolean;
   /** Moves from the loaded map to the state under test. */
   prepare?: (page: Page, info: TestInfo) => Promise<void>;
 }
@@ -53,6 +59,9 @@ const VIEWS: View[] = [
   { name: 'panel-here-meanwhile', hash: 't=1500&s=200&lang=en', prepare: (page) => openPanel(page) },
   { name: 'panel-event', hash: 't=1500&s=200&lang=en&sel=wd:Q244952%23P571', prepare: (page) => openPanel(page) },
   { name: 'panel-place', hash: 't=1500&s=200&lang=en&sel=wd:Q244952', prepare: (page) => openPanel(page) },
+  // The phone sheet open at other heights: a landscape phone and a short portrait one.
+  { name: 'panel-event-640x360', hash: 't=1500&s=200&lang=en&sel=wd:Q244952%23P571', viewport: { width: 640, height: 360 }, phoneOnly: true, prepare: (page) => openPanel(page) },
+  { name: 'panel-event-390x600', hash: 't=1500&s=200&lang=en&sel=wd:Q244952%23P571', viewport: { width: 390, height: 600 }, phoneOnly: true, prepare: (page) => openPanel(page) },
   {
     name: 'layers-menu',
     hash: 't=1500&s=200&lang=en',
@@ -82,9 +91,9 @@ const VIEWS: View[] = [
   },
 ];
 
-/** The axe pass: every violation of the five tags, plus `target-size`. */
+/** The axe pass: every violation of the tags, plus the named rules. */
 async function axeFindings(page: Page): Promise<Finding[]> {
-  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).options({ rules: { 'target-size': { enabled: true } } }).analyze();
+  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).options({ rules: Object.fromEntries(RULES.map((id) => [id, { enabled: true }])) }).analyze();
   return violations.map((v) => ({
     criterion: `axe ${v.id} (${v.tags.filter((t) => /^wcag\d{3,}$/.test(t)).join(', ') || 'best practice'})`,
     severity: v.impact === 'critical' || v.impact === 'serious' ? 'serious' : v.impact === 'moderate' ? 'moderate' : 'minor',
@@ -152,7 +161,9 @@ async function tabStops(page: Page): Promise<{ stops: Stop[]; trapped: boolean }
           coveredBy ||= named ? named.getAttribute('data-testid')! : top ? top.tagName.toLowerCase() : 'nothing';
         }
       }
-      const obscured = !inViewport || tested === 0 ? 'no' : hidden === tested ? 'entirely' : hidden > 0 ? 'partly' : 'no';
+      // A control outside the viewport (focus did not scroll it in) is as hidden as one under other content.
+      const obscured = !inViewport || tested === 0 ? 'entirely' : hidden === tested ? 'entirely' : hidden > 0 ? 'partly' : 'no';
+      if (!inViewport || tested === 0) coveredBy = 'the edge of the screen';
       return { name: `${label} <${el.tagName.toLowerCase()}>`, region, top: Math.round(r.top), left: Math.round(r.left), indicator, obscured, coveredBy, inViewport };
     });
     if (!stop) continue;
@@ -200,7 +211,7 @@ async function cssOrderFindings(page: Page): Promise<Finding[]> {
     return out.slice(0, 12);
   });
   return found.length
-    ? [{ criterion: '1.3.2 Meaningful sequence / 2.4.3 Focus order', severity: 'minor', what: `(accepted, #209: the sources come first on the phone sheet so they are above its fold; the DOM reads title, fields, sources) CSS reorders the display against the DOM: ${found.join('; ')}` }]
+    ? [{ criterion: '1.3.2 Meaningful sequence / 2.4.3 Focus order', severity: 'serious', what: `CSS reorders the display against the DOM: ${found.join('; ')}` }]
     : [];
 }
 
@@ -236,13 +247,16 @@ async function targetSizeFindings(page: Page): Promise<Finding[]> {
       const cy = r.top + r.height / 2;
       const near = rects.find(({ el: o, r: or }) => {
         if (o === el || o.contains(el) || el.contains(o)) return false;
+        // Two undersized targets: their 24 px circles must not overlap, so the centres are 24 px apart. A full-size
+        // neighbour: its box stays outside the circle, 12 px from the centre.
+        if (or.width < MIN || or.height < MIN) return Math.hypot(or.left + or.width / 2 - cx, or.top + or.height / 2 - cy) < MIN;
         const dx = Math.max(or.left - cx, 0, cx - or.right);
         const dy = Math.max(or.top - cy, 0, cy - or.bottom);
         return Math.hypot(dx, dy) < MIN / 2;
       });
       if (!near) continue;
       const label = el.getAttribute('data-testid') || el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 30) || el.tagName.toLowerCase();
-      out.push(`${label} <${el.tagName.toLowerCase()}> ${Math.round(r.width)}x${Math.round(r.height)} at (${Math.round(r.left)}, ${Math.round(r.top)}), another target within 12 px: ${near.el.getAttribute('data-testid') || near.el.tagName.toLowerCase()}`);
+      out.push(`${label} <${el.tagName.toLowerCase()}> ${Math.round(r.width)}x${Math.round(r.height)} at (${Math.round(r.left)}, ${Math.round(r.top)}), another target too close: ${near.el.getAttribute('data-testid') || near.el.tagName.toLowerCase()}`);
     }
     return out;
   }, MIN_TARGET);
@@ -280,6 +294,8 @@ test.beforeEach(({ page: _page }, info) => {
 
 for (const view of VIEWS) {
   test(`${view.name} meets WCAG 2.2 AA`, async ({ page }, info) => {
+    test.skip(view.phoneOnly === true && !isMobile(info), 'a phone size');
+    if (view.viewport) await page.setViewportSize(view.viewport);
     await page.goto('about:blank');
     await page.goto(`/#${view.hash}`);
     await mapIdle(page);
@@ -295,6 +311,10 @@ for (const view of VIEWS) {
       if (s.obscured === 'entirely') findings.push({ criterion: '2.4.11 Focus not obscured (minimum)', severity: 'serious', what: `"${s.name}" in "${s.region}" is entirely covered by "${s.coveredBy}" when focused` });
       else if (s.obscured === 'partly') findings.push({ criterion: '2.4.11 Focus not obscured (minimum)', severity: 'minor', what: `"${s.name}" in "${s.region}" is partly covered by "${s.coveredBy}" when focused` });
     }
+    if (view.name.startsWith('panel-event') || view.name === 'credits') {
+      mkdirSync('test-results/shots', { recursive: true });
+      await page.screenshot({ path: `test-results/shots/wcag-${info.project.name}-${view.name}.png` });
+    }
     findings.push(...(await cssOrderFindings(page)));
     findings.push(...(await targetSizeFindings(page)));
     findings.push(...(await reflowFindings(page)));
@@ -302,6 +322,28 @@ for (const view of VIEWS) {
     mkdirSync('test-results/wcag', { recursive: true });
     writeFileSync(`test-results/wcag/${info.project.name}-${view.name}.json`, JSON.stringify({ view: view.name, project: info.project.name, stops: stops.length, findings }, null, 2));
     expect(stops.length, 'the tab run found no control').toBeGreaterThan(0);
-    expect(findings.filter((f) => f.severity === 'serious').map((f) => `${f.criterion}: ${f.what}`)).toEqual([]);
+    // Every axe violation and every serious script finding fails; a partly covered focus (minor) is reported only.
+    expect(findings.filter((f) => f.severity === 'serious' || f.criterion.startsWith('axe ')).map((f) => `${f.criterion}: ${f.what}`)).toEqual([]);
   });
 }
+
+test('phone: an open sheet hides the map controls, and focus on one moves to the sheet handle (2.4.11)', async ({ page }, info) => {
+  test.skip(!isMobile(info), 'the sheet is a phone layout');
+  await page.goto('about:blank');
+  await page.goto('/#t=1500&s=200&lang=en');
+  await mapIdle(page);
+  const controls = page.getByTestId('map-controls');
+  const toggle = page.getByTestId('panel-toggle');
+  await expect(controls).toBeVisible();
+  await page.getByTestId('projection-flat').focus();
+  // Opened without a click, as a search pick or a map tap opens it: the page did not move focus itself.
+  await toggle.evaluate((el: HTMLElement) => el.click());
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(controls).toBeHidden();
+  await expect(page.getByTestId('map-attribution')).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(controls).toBeVisible();
+  await expect(page.getByTestId('map-attribution')).toBeVisible();
+});
