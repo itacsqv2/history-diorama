@@ -693,7 +693,11 @@ def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_bu
 
 # The licences a shipped dataset may carry. Anything else, share-alike, non-commercial or ODbL included, needs an
 # owner decision first: add it here in the commit that records the decision. Fonts are checked on their own (OFL-1.1).
-ALLOWED_DATA_LICENCES = {"CC-BY-4.0", "CC0-1.0", "LicenseRef-PublicDomain", "LicenseRef-PublishedFacts"}
+# The Commons photos (#130) carry one licence each, so the dataset record holds the per-file reference; the licence
+# of every photo is checked on its own below (`photo_problems`), against CC0, public domain, CC BY and CC BY-SA only
+# (owner decision D2 on #211). A share-alike licence is allowed for a photo and for nothing else.
+PHOTO_DATASET_LICENCE = "LicenseRef-WikimediaCommons-PerFile"
+ALLOWED_DATA_LICENCES = {"CC-BY-4.0", "CC0-1.0", "LicenseRef-PublicDomain", "LicenseRef-PublishedFacts", PHOTO_DATASET_LICENCE}
 # What the owner keeps out of the first release (#211, D4): OpenStreetMap and ODbL data (#61) and the Smithsonian
 # Global Volcanism Program. The scan reads the serialized entry, every field. "cosmos", "cosmology" and the like are
 # cut out first, because they hold "osm" without being OpenStreetMap. A planned font entry may name the Protomaps
@@ -735,6 +739,66 @@ def licence_problems(records: list[dict], licences: dict) -> list[str]:
         if not r.get("attribution", "").strip() or not r.get("url", "").startswith("https://"):
             out.append(f"{r['id']}: no attribution or no https source link")
     return out
+
+
+def photo_problems(photos: list[dict]) -> list[str]:
+    """What is wrong with the credit of each published photo: a licence outside CC0, public domain, CC BY and CC BY-SA,
+    no author, or a licence or Commons page link that is not https."""
+    from pipeline.events.photos import spdx_allowed
+    out = []
+    for p in photos:
+        if not spdx_allowed(p.get("license", "")):
+            out.append(f"{p.get('file')}: licence {p.get('license')} is not allowed for a photo")
+        if not str(p.get("author", "")).strip():
+            out.append(f"{p.get('file')}: no author")
+        if not str(p.get("licenseUrl", "")).startswith("https://creativecommons.org/"):
+            out.append(f"{p.get('file')}: no creativecommons.org licence link")
+        if not str(p.get("page", "")).startswith("https://commons.wikimedia.org/wiki/File:"):
+            out.append(f"{p.get('file')}: no Commons file page link")
+    return out
+
+
+def published_photos(out: Path) -> list[dict]:
+    """Every `photo` object in the detail shards of a build."""
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("photo"), dict):
+                found.append(node["photo"])
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    for shard in sorted((out / "details").glob("*.json")):
+        walk(json.loads(shard.read_text(encoding="utf-8")))
+    return found
+
+
+def test_every_published_photo_has_an_allowed_licence_an_author_and_links_and_an_nc_photo_fails(fixture_build):
+    """#130, D2 on #211: the photos are the one place a share-alike licence ships, file by file. Each carries CC0,
+    public domain, CC BY or CC BY-SA, its author, the licence link and the Commons page, and a file in `media/`."""
+    out, _ = fixture_build
+    photos = published_photos(out)
+    assert len(photos) == 3 and all((out / p["file"]).is_file() for p in photos)
+    assert photo_problems(photos) == []
+    good = photos[0]
+    for bad in ("CC-BY-NC-4.0", "CC-BY-NC-SA-4.0", "CC-BY-ND-4.0", "GFDL-1.2-or-later", "LicenseRef-AllRightsReserved", ""):
+        assert photo_problems([{**good, "license": bad}]) == [f"{good['file']}: licence {bad} is not allowed for a photo"]
+    assert photo_problems([{**good, "author": " "}]) == [f"{good['file']}: no author"]
+    assert photo_problems([{**good, "licenseUrl": "http://creativecommons.org/x"}]) == [f"{good['file']}: no creativecommons.org licence link"]
+    assert photo_problems([{**good, "page": "https://example.org/File:A.jpg"}]) == [f"{good['file']}: no Commons file page link"]
+
+
+def test_the_per_file_reference_is_allowed_for_the_photo_dataset_only():
+    """A share-alike licence is not allowed for any other dataset: the per-file reference does not open that door."""
+    licences = load_inventory()["licences"]
+    ok = {"id": "src:commons", "license": PHOTO_DATASET_LICENCE, "attribution": "x", "url": "https://commons.wikimedia.org/"}
+    assert licence_problems([ok], licences) == []
+    assert licence_problems([{**ok, "license": "CC-BY-SA-4.0"}], licences) == [
+        "src:commons: licence CC-BY-SA-4.0 needs an owner decision"]
 
 
 def test_every_shipped_dataset_has_an_allowed_licence_an_attribution_and_links(fixture_build):
@@ -844,8 +908,12 @@ def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed
     released = {s["id"] for s in json.loads(LOCK.read_text(encoding="utf-8"))["sources"]}
     fixtures = {s["id"] for s in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
     committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"]]}
-    assert fixtures == released
+    # The photos (#130) are an optional source: the fixtures lock holds them, a release lock written before the first
+    # photo refresh does not, and a later refresh puts them in it.
+    from pipeline.fetch.sources import OPTIONAL_SOURCES
+    assert fixtures - set(OPTIONAL_SOURCES) == released - set(OPTIONAL_SOURCES)
+    assert released & set(OPTIONAL_SOURCES) <= fixtures
     # Macrostrat is in both: the snapshot holds its stage table (#202) and the geologic lock its intervals (#199). The
     # build keeps one record of it, so `ids` below counts it once.
     assert released & committed == {"src:macrostrat-intervals"}
-    assert ids == released | committed
+    assert ids == released | committed | (fixtures & set(OPTIONAL_SOURCES))
