@@ -21,6 +21,7 @@ const DATASETS = ['Cliopatria, Seshat Global History Databank',
   'Macrostrat geologic time scale intervals (international eons, eras, periods, epochs, ages)',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
   'NCEI/WDS Global Significant Earthquake Database',
+  'Paleobiology Database, collections of fossil occurrences',
   'Planck 2018 results. VI. Cosmological parameters (Table 2)',
   'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items'];
 /** NCEI's requested citation (design 3.2), dated with the snapshot's retrieval date (#52). */
@@ -168,6 +169,12 @@ for (const lang of ['en', 'it'] as const) {
     await shot(page, info, `${lang}-changes`);
     await noaa.scrollIntoViewIfNeeded();
     await shot(page, info, `${lang}-noaa`);
+    // The Paleobiology Database entry (CC0) and the one that says what DIORAMA changed in it (#202).
+    const pbdb = dialog.getByTestId('credit-src:pbdb');
+    await expect(pbdb.getByTestId('credit-changes').getByRole('listitem')).toHaveText([
+      c['credits.change.fixture_cut'], c['credits.change.occurrences_binned']]);
+    await pbdb.scrollIntoViewIfNeeded();
+    await shot(page, info, `${lang}-pbdb`);
     await signals.scrollIntoViewIfNeeded();
     await shot(page, info, `${lang}-signals`);
 
