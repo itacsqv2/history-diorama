@@ -6,10 +6,13 @@
  * It proves that our config and the app work together under these headers. It does not prove
  * how Vercel behaves: only a Vercel preview can show that (see issue #16).
  *
- * Usage: node scripts/serve-static.mjs --root app/dist --port 4183 [--mount /data/test/=app/e2e/fixtures/]
+ * Usage: node scripts/serve-static.mjs --root app/dist --port 4183 [--mount /data/test/=app/e2e/fixtures/] [--gzip]
+ * `--gzip` compresses text responses for a client that accepts it, as Vercel does, so a run that counts bytes
+ * models the host (issue #240). Without it, every response is sent as it is on disk.
  * A mount serves an extra directory under a URL prefix, so test fixtures never enter the build.
  */
 import { createReadStream, readFileSync, statSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +25,7 @@ const TYPES = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.geojson': 'application/geo+json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',
@@ -100,10 +104,13 @@ function parseOne(part, size) {
 }
 
 function parseArgs(argv) {
-  const args = { root: 'app/dist', port: 4183, mounts: [] };
+  const args = { root: 'app/dist', port: 4183, mounts: [], gzip: false };
   for (let i = 0; i < argv.length; i += 2) {
     const [flag, value] = [argv[i], argv[i + 1]];
-    if (flag === '--root') args.root = value;
+    if (flag === '--gzip') {
+      args.gzip = true;
+      i -= 1; // a flag with no value
+    } else if (flag === '--root') args.root = value;
     else if (flag === '--port') args.port = Number(value);
     else if (flag === '--mount') {
       const [prefix, dir] = value.split('=');
@@ -111,6 +118,29 @@ function parseArgs(argv) {
     } else throw new Error(`unknown flag ${flag}`);
   }
   return args;
+}
+
+/** File types the host compresses: text. Fonts, images and PMTiles are already compressed or binary. */
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.geojson', '.svg', '.txt']);
+
+/**
+ * True when the response is gzipped: `--gzip` is on, the client accepts gzip, the file is text, and the request
+ * is not a byte range (a range addresses the bytes on disk).
+ */
+export function shouldGzip({ gzip, acceptEncoding, ext, range }) {
+  return gzip === true && range === undefined && COMPRESSIBLE.has(ext.toLowerCase()) && /\bgzip\b/i.test(acceptEncoding ?? '');
+}
+
+/** Compressed bodies, kept by file and modification time so a measured run never pays for compression. */
+const gzipCache = new Map();
+function gzipped(file, stat) {
+  const key = `${file}:${stat.mtimeMs}:${stat.size}`;
+  let body = gzipCache.get(key);
+  if (!body) {
+    body = gzipSync(readFileSync(file), { level: 6 });
+    gzipCache.set(key, body);
+  }
+  return body;
 }
 
 /** Maps a URL path to a file inside `dir`, or null if it would escape it. */
@@ -173,6 +203,13 @@ function main() {
       });
       if (req.method === 'HEAD') res.end();
       else createReadStream(file, { start: range.start, end: range.end }).pipe(res);
+      return;
+    }
+    const ext = extname(file);
+    if (shouldGzip({ gzip: args.gzip, acceptEncoding: req.headers['accept-encoding'], ext, range: rangeHeader })) {
+      const body = gzipped(file, stat);
+      res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding', 'content-length': body.length });
+      res.end(req.method === 'HEAD' ? undefined : body);
       return;
     }
     res.writeHead(200, { ...headers, 'content-length': size });

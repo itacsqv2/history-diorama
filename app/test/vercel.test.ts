@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import config from '../../vercel.json';
 import inventory from '../../app/src/credits/inventory.json';
-import { compileSource, headersFor, parseRange } from '../../scripts/serve-static.mjs';
+import { compileSource, headersFor, parseRange, shouldGzip } from '../../scripts/serve-static.mjs';
 
 /** Issue #16: vercel.json is the only place the host's behaviour is configured. */
 
@@ -114,6 +114,27 @@ describe('.vercelignore', () => {
         expect(hit, `${p} vs ${input}`).toBe(false);
       }
     }
+  });
+});
+
+describe('serve-static gzip (#240)', () => {
+  const base = { gzip: true, acceptEncoding: 'gzip, deflate, br', ext: '.geojson', range: undefined };
+
+  it('compresses text for a client that accepts gzip, as the host does', () => {
+    for (const ext of ['.html', '.js', '.mjs', '.css', '.json', '.geojson', '.svg', '.txt', '.JS']) {
+      expect(shouldGzip({ ...base, ext }), ext).toBe(true);
+    }
+  });
+
+  it('leaves binary and already compressed files, ranges, and clients without gzip alone', () => {
+    for (const ext of ['.pmtiles', '.woff2', '.png', '.webp', '.pbf', '']) expect(shouldGzip({ ...base, ext }), ext).toBe(false);
+    expect(shouldGzip({ ...base, range: 'bytes=0-15' })).toBe(false);
+    expect(shouldGzip({ ...base, acceptEncoding: 'identity' })).toBe(false);
+    expect(shouldGzip({ ...base, acceptEncoding: undefined })).toBe(false);
+  });
+
+  it('is off unless the server was started with --gzip', () => {
+    expect(shouldGzip({ ...base, gzip: false })).toBe(false);
   });
 });
 
