@@ -329,6 +329,9 @@ def main(argv: list[str] | None = None) -> int:
 
         if carried:
             kept = carry(raw, carried, args.cache, state=state, save=save)
+            # The photos are always fetched again (#130): a carried `src:commons` and its files give way to the new ones.
+            kept = [e for e in kept if e["id"] != COMMONS_ID]
+            shutil.rmtree(raw / "commons", ignore_errors=True)
             have = {e["id"] for e in kept}
             fresh = [] if NOAA_ID in have else [
                 fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]

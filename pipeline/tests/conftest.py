@@ -20,6 +20,15 @@ from pipeline.publish import guard, places
 
 
 @pytest.fixture(autouse=True)
+def _no_photo_fetch(request, monkeypatch):
+    """The refresh's photo step (#130) asks Wikidata and Commons. Tests that run the refresh get none; `test_commons.py`
+    tests the step itself."""
+    if request.module.__name__.rsplit(".", 1)[-1] != "test_commons":
+        from pipeline.fetch import refresh
+        monkeypatch.setattr(refresh, "fetch_commons", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
 def _offline():
     offline.install()
     yield

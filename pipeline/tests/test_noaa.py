@@ -262,7 +262,7 @@ CARRIED_DATE = "2026-12-30"
 def carried(tmp_path):
     """A small carried snapshot: the fixtures' Cliopatria, Natural Earth and Wikidata files, archived and locked."""
     entries = [e for e in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]
-               if e["id"] != NOAA_ID and e["id"] not in PALEO_IDS]
+               if e["id"] != NOAA_ID and e["id"] not in PALEO_IDS and e["id"] != "src:commons"]
     raw = tmp_path / "carried-raw"
     for e in entries:
         for f in e["files"]:
@@ -371,7 +371,7 @@ def test_carry_from_also_reads_a_lock_with_noaa_but_without_the_plate_models(tmp
     lock = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))
     path = tmp_path / "legacy.lock.json"
     lock["snapshot"] = {**snapshot_names("2026-12-11"), "sha256": "0" * 64, "bytes": 1}
-    lock["sources"] = [e for e in lock["sources"] if e["id"] not in PALEO_IDS]
+    lock["sources"] = [e for e in lock["sources"] if e["id"] not in PALEO_IDS and e["id"] != "src:commons"]
     write_json(path, lock)
     assert [e["id"] for e in refresh.read_carried(path)["sources"]] == [
         "src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:wikidata"]
@@ -382,6 +382,9 @@ def test_carry_from_reads_the_six_source_lock_and_the_four_source_lock(tmp_path)
     full = json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))
     full["snapshot"] = {**snapshot_names("2026-12-17"), "sha256": "0" * 64, "bytes": 1}
     path = tmp_path / "six.lock.json"
+    write_json(path, full)
+    assert len(refresh.read_carried(path)["sources"]) == 7  # the six and the photos (#130), which a refresh fetches again
+    full = {**full, "sources": [e for e in full["sources"] if e["id"] != "src:commons"]}
     write_json(path, full)
     assert len(refresh.read_carried(path)["sources"]) == 6
     four = {**full, "sources": [e for e in full["sources"] if e["id"] not in PALEO_IDS]}
