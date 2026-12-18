@@ -377,6 +377,8 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
 
     entries = []
     for e in lock["sources"]:
+        if e["id"] == COMMONS_ID:
+            continue  # the snapshot's 600-photo pool is not a fixture: the three kept photos get their own entry below (#210)
         # Macrostrat's files are the real ones (#197), kept in `geologic/`; the others are cuts.
         changes = {} if e["id"] == MACROSTRAT_ID else {"changes": FIXTURE_CHANGES}
         entries.append({**{k: v for k, v in e.items() if k != "files"}, **changes,

@@ -397,7 +397,7 @@ def test_carry_from_also_reads_a_lock_with_noaa_but_without_the_plate_models(tmp
     lock["snapshot"] = {**snapshot_names("2026-12-11"), "sha256": "0" * 64, "bytes": 1}
     lock["sources"] = [e for e in lock["sources"] if e["id"] not in (*PALEO_IDS, *STAGE_IDS) and e["id"] != "src:commons"]
     write_json(path, lock)
-    assert [e["id"] for e in refresh.read_carried(path)["sources"]] == [
+    assert sorted(e["id"] for e in refresh.read_carried(path)["sources"]) == [
         "src:cliopatria", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:wikidata"]
 
 

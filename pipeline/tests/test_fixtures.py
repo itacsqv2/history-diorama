@@ -118,9 +118,10 @@ def test_fixtures_were_cut_from_the_locked_snapshot(flock):
     lock = read_lock(LOCK)
     assert flock["snapshot"]["id"] == lock["snapshot"]["id"]
     assert flock["snapshot"]["sha256"] == lock["snapshot"]["sha256"]
-    # `src:commons` (#130) is in the fixtures only: the 2026-12-11 snapshot lock predates the photos.
+    # `src:commons` (#130) is a different set in each lock: the snapshot's 600-photo pool and the fixtures' three photos.
     cut = [e for e in flock["sources"] if e["id"] != "src:commons"]
-    for fe, se in zip(sorted(cut, key=lambda e: e["id"]), sorted(lock["sources"], key=lambda e: e["id"])):
+    cut_from = [e for e in lock["sources"] if e["id"] != "src:commons"]
+    for fe, se in zip(sorted(cut, key=lambda e: e["id"]), sorted(cut_from, key=lambda e: e["id"])):
         same = ("id", "title", "url", "license", "attribution", "retrieved", "version")
         assert fe.get("citation") == se.get("citation")
         assert {k: fe[k] for k in same} == {k: se[k] for k in same}
@@ -451,7 +452,7 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
             assert len(commons_section.findall(text)) == 1, rel  # #130
             text = commons_section.sub(b"", text)
             text = added_sections.sub(b"", text)
-            text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-18", b"diorama-raw-2026-12-10")
+            text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-19", b"diorama-raw-2026-12-10")
             text = text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)
             assert hashlib.sha256(text).hexdigest() == sha and len(text) == size, rel
             continue

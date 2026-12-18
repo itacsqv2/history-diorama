@@ -14,7 +14,8 @@ from pipeline.schema import validate_document
 
 LICENCES = {"src:cliopatria": "CC-BY-4.0", "src:naturalearth": "LicenseRef-PublicDomain", "src:wikidata": "CC0-1.0",
             NOAA_ID: "LicenseRef-PublicDomain", "src:gplates-muller2019": "CC-BY-4.0",
-            "src:gplates-merdith2021": "CC-BY-4.0", "src:macrostrat-intervals": "CC-BY-4.0", "src:pbdb": "CC0-1.0"}
+            "src:gplates-merdith2021": "CC-BY-4.0", "src:macrostrat-intervals": "CC-BY-4.0", "src:pbdb": "CC0-1.0",
+            "src:commons": "LicenseRef-WikimediaCommons-PerFile"}
 
 
 @pytest.fixture
@@ -31,9 +32,9 @@ def test_the_snapshot_fields_name_a_release_asset_of_this_repository(lock):
     assert [f["path"] for f in snap["files"]] == ["LICENSES/ATTRIBUTION.md"]
 
 
-def test_only_the_eight_licensed_sources_are_locked(lock):
-    # Issues #4, #52, #200 and #202: Cliopatria, Natural Earth, Wikidata, NOAA NCEI, the two plate models, Macrostrat's
-    # stage table and the Paleobiology Database; nothing from Aligned Cliopatria or GVP.
+def test_only_the_nine_licensed_sources_are_locked(lock):
+    # Issues #4, #52, #200, #202 and #130: Cliopatria, Natural Earth, Wikidata, NOAA NCEI, the two plate models, Macrostrat's
+    # stage table, the Paleobiology Database and the Commons photos; nothing from Aligned Cliopatria or GVP.
     assert {e["id"]: e["license"] for e in lock["sources"]} == LICENCES
     text = json.dumps(lock).lower()
     assert "aligned" not in text and "volcano.si.edu" not in text
@@ -44,9 +45,10 @@ def test_every_entry_is_a_valid_source_record(lock):
     assert validate_document({"schemaVersion": 1, "kind": "Source", "records": records}) == []
     date = lock["snapshot"]["id"].removeprefix("diorama-raw-")
     for e in lock["sources"]:
-        # Issue #52, decision 6: entries carried from an earlier snapshot keep their own retrieval date. The plate
-        # models (#200), the stage table and the fossil list (#202) are fetched for the snapshot that first holds them.
-        assert e["retrieved"] == date if e["id"] in (*PALEO_IDS, *STAGE_IDS) else e["retrieved"] <= date
+        # Issue #52, decision 6: entries carried from an earlier snapshot keep their own retrieval date, the plate models
+        # (#200), the stage table and the fossil list (#202) included. The photo pool (#130) is fetched again for every
+        # snapshot, so it carries the snapshot's date.
+        assert e["retrieved"] == date if e["id"] == "src:commons" else e["retrieved"] <= date
         assert e["attribution"] == SOURCES[e["id"]]["attribution"]
 
 
@@ -83,7 +85,7 @@ def test_the_cliopatria_attribution_cites_the_data_paper_by_doi(lock):
     (lambda lock: lock["snapshot"].pop("sha256"), "snapshot.sha256 is missing"),
     (lambda lock: lock["sources"][0].update(url="http://example.org/"), "invalid Source records"),
     (lambda lock: lock["sources"][0].update(license=" "), "invalid Source records"),
-    (lambda lock: lock["sources"].pop(), "sources are"),
+    (lambda lock: lock["sources"].pop(0), "sources are"),
     (lambda lock: lock["sources"][0].update(files=[]), "lists no files"),
     (lambda lock: lock["sources"][0]["files"][0].pop("sha256"), "without path, sha256 and bytes"),
     (lambda lock: lock.update(lockVersion=2), "lockVersion"),
@@ -138,7 +140,7 @@ def test_the_notice_lists_every_source_with_licence_and_retrieval_date(lock):
     for line in ("Licence: CC BY 4.0 (CC-BY-4.0)", "Licence: Public domain (LicenseRef-PublicDomain)",
                  "Licence: CC0 1.0 (CC0-1.0)", f"sha256: {lock['snapshot']['sha256']}"):
         assert line in notes
-    assert notes.count("Retrieved: ") == 8
+    assert notes.count("Retrieved: ") == 9
 
 
 CITATION = "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9"
@@ -154,10 +156,12 @@ def test_the_release_notes_for_the_current_lock_cite_cliopatria(lock):
         NOAA_ID: noaa_citation(noaa_entry["retrieved"]),
         "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"],
         "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
-        "src:macrostrat-intervals": None, "src:pbdb": None}
+        "src:macrostrat-intervals": None, "src:pbdb": None, "src:commons": None}
     notes = release_notes(lock["sources"], lock["snapshot"])
     assert notes.count("- Citation: ") == 4
-    assert f"- Files: cliopatria/cliopatria.geojson.zip\n- Citation: {CITATION}\n\n## GPlates plate model of Merdith" in notes
+    assert f"- Files: cliopatria/cliopatria.geojson.zip\n- Citation: {CITATION}\n\n## Wikimedia Commons photos" in notes
+    # The intro counts the sections: the photo pool makes nine (#210).
+    assert "raw files from nine sources, unchanged" in notes and notes.count("\n## ") - 2 == 9  # nine sources, Archive and Skipped queries
 
 
 def test_a_new_snapshot_notice_carries_the_citation(lock):
