@@ -1,0 +1,47 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import { parseEpochs } from '../src/cosmos/epochs';
+import { parsePaleoIndex } from '../src/map/paleo';
+
+/**
+ * The app's hand-written guards against the deep-time file fixtures (#252). The schema validators run in the pipeline
+ * and in `packages/schema`; the app cannot import them (the CSP forbids ajv's runtime compile, design 3.11), so its guards
+ * must agree with the same fixtures: they accept every valid file, and reject every invalid one marked `appGuard: "rejects"`.
+ * A guard checks the shape the app needs, so it may accept a document that only breaks a strict rule (an unknown key,
+ * a slice out of order); those fixtures carry no mark.
+ */
+const dir = new URL('../../packages/schema/fixtures/files/', import.meta.url);
+const read = (...parts: string[]) => JSON.parse(readFileSync(new URL(parts.join('/'), dir), 'utf8')) as { name: string; document: unknown; appGuard?: string };
+const has = (key: string) => Object.hasOwn(en, key);
+const guards: Record<string, (doc: unknown) => unknown> = {
+  PaleoIndex: (doc) => parsePaleoIndex(doc),
+  CosmosEpochs: (doc) => parseEpochs(doc, has),
+};
+const invalid = readdirSync(fileURLToPath(new URL('invalid/', dir))).filter((f) => f.endsWith('.json'));
+const guarded = invalid.filter((f) => read('invalid', f).name in guards);
+
+describe('the app guards read the deep-time file fixtures', () => {
+  it.each(Object.keys(guards))('the valid %s fixture parses', (name) => {
+    expect(guards[name]!(read('valid', `${name}.json`).document)).not.toBeNull();
+  });
+
+  it('the cosmos fixture keeps its present row out of the list and its picture with its row', () => {
+    const epochs = parseEpochs(read('valid', 'CosmosEpochs.json').document, has)!;
+    expect(epochs.rows.map((r) => r.id)).toEqual(['cosmos:big-bang', 'cosmos:reionisation']);
+    expect(epochs.images.map((i) => i.rowId)).toEqual(['cosmos:reionisation']);
+  });
+
+  it.each(guarded)('invalid/%s is rejected when marked appGuard "rejects", else only parsed without a crash', (f) => {
+    const c = read('invalid', f);
+    const parsed = guards[c.name]!(c.document);
+    if (c.appGuard === 'rejects') expect(parsed).toBeNull();
+  });
+
+  it('marks at least one rejected case per guarded file', () => {
+    for (const name of Object.keys(guards)) {
+      expect(guarded.some((f) => read('invalid', f).name === name && read('invalid', f).appGuard === 'rejects'), name).toBe(true);
+    }
+  });
+});

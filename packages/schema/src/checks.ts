@@ -9,7 +9,8 @@ import { hasForbiddenChars } from './text';
 export type ErrorKind =
   | 'schema' | 'interval-order' | 'coordinate-range' | 'url-not-https'
   | 'licence-missing' | 'forbidden-character' | 'duplicate-id' | 'detail-id-mismatch'
-  | 'redirect-self' | 'redirect-chain' | 'region-grid';
+  | 'redirect-self' | 'redirect-chain' | 'region-grid'
+  | 'file-order' | 'file-reference' | 'ring-open';
 export type ValidationError = { kind: ErrorKind; path: string; message: string };
 
 /** Fields that hold a link a reader may follow (design 3.11). */
@@ -28,39 +29,45 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const nonFiniteKind = (path: string): ErrorKind =>
   /\/(start|end)$/u.test(path) ? 'interval-order' : /\/coordinates\/[0-9]+$/u.test(path) ? 'coordinate-range' : 'schema';
 
+type Add = (kind: ErrorKind, path: string, message: string) => void;
+
+/** The checks every value gets, wherever it sits: forbidden characters, finite numbers, interval order, point range, https links. */
+function walkValue(value: unknown, path: string, add: Add, urlKeys: ReadonlySet<string>): void {
+  const walk = (v: unknown, p: string) => walkValue(v, p, add, urlKeys);
+  if (typeof value === 'string') {
+    if (hasForbiddenChars(value)) add('forbidden-character', path, 'control or bidirectional override character');
+    return;
+  }
+  if (isNumber(value)) {
+    if (!Number.isFinite(value)) add(nonFiniteKind(path), path, `${value} is not a finite number`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((v, i) => walk(v, `${path}/${i}`));
+    return;
+  }
+  if (!isObject(value)) return;
+  // An interval: a missing end is +∞ (design 3.3). Non-finite bounds are reported where they sit.
+  const { start, end } = value;
+  if (isNumber(start) && Number.isFinite(start) && isNumber(end) && Number.isFinite(end) && !(start < end)) {
+    add('interval-order', path, `start ${start} is not before end ${end}`);
+  }
+  const c = value.coordinates;
+  if (value.type === 'Point' && Array.isArray(c) && isNumber(c[0]) && isNumber(c[1]) && Number.isFinite(c[0]) && Number.isFinite(c[1])) {
+    if (c[0] < -180 || c[0] > 180 || c[1] < -90 || c[1] > 90) add('coordinate-range', `${path}/coordinates`, `[${c[0]}, ${c[1]}] is outside ±180, ±90`);
+  }
+  for (const [k, v] of Object.entries(value)) {
+    if (urlKeys.has(k) && typeof v === 'string' && !HTTPS_URL.test(v)) add('url-not-https', `${path}/${k}`, 'URL must be https:// with a host');
+    walk(v, `${path}/${k}`);
+  }
+}
+
 /** Checks a JSON Schema cannot express. Runs on every record, whether or not it passed the schema. */
 export function checkRecords(kind: string, records: readonly unknown[]): ValidationError[] {
   const errors: ValidationError[] = [];
   const add = (kind: ErrorKind, path: string, message: string) => errors.push({ kind, path, message });
 
-  const walk = (value: unknown, path: string): void => {
-    if (typeof value === 'string') {
-      if (hasForbiddenChars(value)) add('forbidden-character', path, 'control or bidirectional override character');
-      return;
-    }
-    if (isNumber(value)) {
-      if (!Number.isFinite(value)) add(nonFiniteKind(path), path, `${value} is not a finite number`);
-      return;
-    }
-    if (Array.isArray(value)) {
-      value.forEach((v, i) => walk(v, `${path}/${i}`));
-      return;
-    }
-    if (!isObject(value)) return;
-    // An interval: a missing end is +∞ (design 3.3). Non-finite bounds are reported where they sit.
-    const { start, end } = value;
-    if (isNumber(start) && Number.isFinite(start) && isNumber(end) && Number.isFinite(end) && !(start < end)) {
-      add('interval-order', path, `start ${start} is not before end ${end}`);
-    }
-    const c = value.coordinates;
-    if (value.type === 'Point' && Array.isArray(c) && isNumber(c[0]) && isNumber(c[1]) && Number.isFinite(c[0]) && Number.isFinite(c[1])) {
-      if (c[0] < -180 || c[0] > 180 || c[1] < -90 || c[1] > 90) add('coordinate-range', `${path}/coordinates`, `[${c[0]}, ${c[1]}] is outside ±180, ±90`);
-    }
-    for (const [k, v] of Object.entries(value)) {
-      if (URL_KEYS.has(k) && typeof v === 'string' && !HTTPS_URL.test(v)) add('url-not-https', `${path}/${k}`, 'URL must be https:// with a host');
-      walk(v, `${path}/${k}`);
-    }
-  };
+  const walk = (value: unknown, path: string) => walkValue(value, path, add, URL_KEYS);
 
   records.forEach((r, i) => {
     const path = `/records/${i}`;
@@ -179,4 +186,100 @@ export function checkPlaceTileProperties(props: unknown): ValidationError[] {
     errors.push({ kind: 'interval-order', path: '', message: `f ${f} is not before t ${t}` });
   }
   return errors;
+}
+
+/** Fields of the deep-time files that hold a link a reader may follow (#252). */
+const FILE_URL_KEYS = new Set(['doi', 'licenseUrl', 'sourceUrl']);
+
+/**
+ * The code checks of a deep-time file (#252), after the schema: the walk of `checkRecords` (forbidden characters,
+ * finite numbers, https links in `FILE_URL_KEYS`), then the rules of each file. Paths start at the document, for example `/slices/3`.
+ * Error kinds: `file-order` (out of order), `file-reference` (a name or path that points at nothing, or at the wrong thing),
+ * `duplicate-id`, `interval-order` (`fromMa` after `toMa`), `coordinate-range`, `ring-open`.
+ */
+export function checkFile(name: string, doc: unknown): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const add: Add = (kind, path, message) => errors.push({ kind, path, message });
+  walkValue(doc, '', add, new Set([...URL_KEYS, ...FILE_URL_KEYS]));
+  if (!isObject(doc)) return errors;
+  if (name === 'PaleoIndex') checkPaleoIndex(doc, add);
+  if (name === 'PaleoSlice') checkPaleoSlice(doc, add);
+  if (name === 'CosmosEpochs') checkCosmosEpochs(doc, add);
+  return errors;
+}
+
+const objects = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObject) : []);
+
+/** Slices sorted by age then model, one per model and age and one per age, each naming a model whose range holds the age and its own path. */
+function checkPaleoIndex(doc: Record<string, unknown>, add: Add): void {
+  const models = new Map<string, Record<string, unknown>>();
+  (Array.isArray(doc.models) ? doc.models : []).forEach((m, i) => {
+    if (!isObject(m) || typeof m.id !== 'string') return;
+    if (models.has(m.id)) add('duplicate-id', `/models/${i}/id`, `${m.id} is listed twice`);
+    models.set(m.id, m);
+    if (isNumber(m.fromMa) && isNumber(m.toMa) && m.fromMa > m.toMa) add('interval-order', `/models/${i}`, `fromMa ${m.fromMa} is after toMa ${m.toMa}`);
+  });
+  let last: [number, string] | null = null;
+  const seenAge = new Map<number, number>();
+  (Array.isArray(doc.slices) ? doc.slices : []).forEach((s, i) => {
+    if (!isObject(s) || !isNumber(s.ageMa) || typeof s.model !== 'string') return;
+    const m = models.get(s.model);
+    if (!m) add('file-reference', `/slices/${i}/model`, `${s.model} is not in models`);
+    else if (isNumber(m.fromMa) && isNumber(m.toMa) && (s.ageMa < m.fromMa || s.ageMa > m.toMa)) {
+      add('file-reference', `/slices/${i}/ageMa`, `${s.ageMa} Ma is outside ${s.model} (${m.fromMa} to ${m.toMa} Ma)`);
+    }
+    if (typeof s.path === 'string' && s.path !== `paleo/${s.model}/${s.ageMa}.json`) {
+      add('file-reference', `/slices/${i}/path`, `${s.path} is not paleo/${s.model}/${s.ageMa}.json`);
+    }
+    if (seenAge.has(s.ageMa)) add('duplicate-id', `/slices/${i}/ageMa`, `${s.ageMa} Ma also at /slices/${seenAge.get(s.ageMa)}`);
+    else seenAge.set(s.ageMa, i);
+    if (last && (s.ageMa < last[0] || (s.ageMa === last[0] && s.model < last[1]))) add('file-order', `/slices/${i}`, 'slices are not sorted by age, then model');
+    last = [s.ageMa, s.model];
+  });
+}
+
+/** Positions inside ±180, ±90, and rings that end where they start. */
+function checkPaleoSlice(doc: Record<string, unknown>, add: Add): void {
+  const geometry = doc.geometry;
+  if (!isObject(geometry) || !Array.isArray(geometry.coordinates)) return;
+  geometry.coordinates.forEach((polygon: unknown, i) => {
+    if (!Array.isArray(polygon)) return;
+    polygon.forEach((ring: unknown, j) => {
+      if (!Array.isArray(ring)) return;
+      const path = `/geometry/coordinates/${i}/${j}`;
+      ring.forEach((p: unknown, k) => {
+        if (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Number.isFinite(p[0]) && Number.isFinite(p[1])
+          && (p[0] < -180 || p[0] > 180 || p[1] < -90 || p[1] > 90)) {
+          add('coordinate-range', `${path}/${k}`, `[${p[0]}, ${p[1]}] is outside ±180, ±90`);
+        }
+      });
+      const first: unknown = ring[0];
+      const end: unknown = ring[ring.length - 1];
+      if (ring.length > 0 && JSON.stringify(first) !== JSON.stringify(end)) add('ring-open', path, 'a ring ends where it starts');
+    });
+  });
+}
+
+/** Unique row and image ids, rows in time order, and an image's row. */
+function checkCosmosEpochs(doc: Record<string, unknown>, add: Add): void {
+  const rows = new Map<string, number>();
+  let last = -Infinity;
+  objects(doc.rows).forEach((r, i) => {
+    if (typeof r.id === 'string') {
+      if (rows.has(r.id)) add('duplicate-id', `/rows/${i}/id`, `${r.id} also at /rows/${rows.get(r.id)}`);
+      else rows.set(r.id, i);
+    }
+    if (isNumber(r.ageAfterBigBangYears)) {
+      if (r.ageAfterBigBangYears < last) add('file-order', `/rows/${i}`, 'rows are not in time order');
+      last = Math.max(last, r.ageAfterBigBangYears);
+    }
+  });
+  const images = new Set<string>();
+  objects(doc.images).forEach((im, i) => {
+    if (typeof im.id === 'string') {
+      if (images.has(im.id)) add('duplicate-id', `/images/${i}/id`, `${im.id} is listed twice`);
+      images.add(im.id);
+    }
+    if (typeof im.rowId === 'string' && !rows.has(im.rowId)) add('file-reference', `/images/${i}/rowId`, `${im.rowId} is not a row`);
+  });
 }

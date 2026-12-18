@@ -526,6 +526,174 @@ export const ReviewEntrySchema = record('ReviewEntry', {
   digest: { type: 'string', pattern: '^[0-9a-f]{16}$' },
 }, ['id', 'date', 'basis', 'role', 'digest']);
 
+/**
+ * The deep-time files (#252). Each is one document with its own top-level fields, not a `{ schemaVersion, kind,
+ * records }` envelope, so they have their own schemas, keyed by file name: `FILE_SCHEMAS`. `validateFile` (TypeScript)
+ * and `validate_file` (Python) check a document against its schema, then run the code checks of `checkFile`.
+ * Years here are the file's own units (Ma, years after the Big Bang), as the files already publish them.
+ */
+const nat = { type: 'integer', minimum: 0 } as const;
+const modelKey = { type: 'string', pattern: '^[a-z0-9]+$' } as const;
+const SHA256 = '^[0-9a-f]{64}$';
+
+/**
+ * `paleo/index.json` (#200): the models, the handover age and one entry per slice, sorted by age then model.
+ * Checked in code: the order, one slice per model and age, a slice's model and path, and `fromMa <= toMa`.
+ */
+export const PaleoIndexSchema = record('PaleoIndex', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'PaleoIndex' },
+  handoverMa: nat,
+  models: {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['fromMa', 'id', 'kind', 'name', 'sourceId', 'toMa', 'version'],
+      properties: { fromMa: nat, id: modelKey, kind: text, name: text, sourceId: id, toMa: nat, version: text },
+    },
+  },
+  slices: {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['ageMa', 'bytes', 'model', 'path'],
+      properties: { ageMa: nat, bytes: { type: 'integer', minimum: 1 }, model: modelKey, path: { type: 'string', pattern: '^paleo/[a-z0-9]+/[0-9]+\\.json$' } },
+    },
+  },
+}, ['schemaVersion', 'kind', 'handoverMa', 'models', 'slices']);
+
+/** A ring of a slice: closed (checked in code) and at least four positions. */
+const ring = {
+  type: 'array',
+  minItems: 4,
+  items: { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }], minItems: 2, maxItems: 2 },
+} as const;
+
+/**
+ * `paleo/<model>/<age>.json` (#200): one GeoJSON Feature, the model's reconstructed present-day coastlines at one age.
+ * Positions are `[longitude, latitude]`; the range and the closing of each ring are checked in code.
+ */
+export const PaleoSliceSchema = record('PaleoSlice', {
+  type: { const: 'Feature' },
+  properties: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['ageMa', 'kind', 'model', 'modelName', 'modelVersion', 'sourceId'],
+    properties: { ageMa: nat, caveat: { const: 'coastlines-before-400ma' }, kind: text, model: modelKey, modelName: text, modelVersion: text, sourceId: id },
+  },
+  geometry: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['type', 'coordinates'],
+    properties: {
+      type: { const: 'MultiPolygon' },
+      coordinates: { type: 'array', minItems: 1, items: { type: 'array', minItems: 1, items: ring } },
+    },
+  },
+}, ['type', 'properties', 'geometry']);
+
+const nullableNumber = { type: ['number', 'null'] } as const;
+
+/**
+ * `cosmos/epochs.json` (#196): the epoch table of the cosmological view. A row is an epoch with its age after the
+ * Big Bang; its `year` is on the one time axis (`yearOfPresent` is the present). `derivation` is null for a row
+ * that is not derived. An image names the row at whose date it starts to be true to its caption.
+ * Checked in code: https links, unique ids, rows in time order, and an image's `rowId`.
+ */
+export const CosmosEpochsSchema = record('CosmosEpochs', {
+  schema: { const: 'cosmos-epochs/1' },
+  yearOfPresent: { const: 2000 },
+  table: text,
+  paper: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['arxiv', 'authors', 'doi', 'journal', 'title'],
+    properties: { arxiv: text, authors: text, doi: url, journal: text, title: text },
+  },
+  ageOfUniverseYears: { type: 'integer', minimum: 1 },
+  rows: {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['ageAfterBigBangYears', 'derivation', 'derived', 'id', 'labelKey', 'license', 'redshift', 'redshiftError', 'sourceId', 'uncertaintyYears', 'year'],
+      properties: {
+        ageAfterBigBangYears: nat,
+        derivation: {
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['formula', 'inputs', 'uncertainty', 'valuesFile'],
+              properties: {
+                formula: text,
+                inputs: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['H0', 'Neff', 'Omega_m', 'Omega_r', 'Tcmb_K'],
+                  properties: { H0: { type: 'number' }, Neff: { type: 'number' }, Omega_m: { type: 'number' }, Omega_r: { type: 'number' }, Tcmb_K: { type: 'number' } },
+                },
+                uncertainty: text,
+                valuesFile: text,
+              },
+            },
+          ],
+        },
+        derived: { type: 'boolean' },
+        id: { type: 'string', pattern: '^cosmos:[a-z0-9-]+$' },
+        labelKey: { type: 'string', pattern: '^cosmos\\.row\\.[a-z0-9-]+$' },
+        license: { enum: ['CC-BY-4.0', 'CC0-1.0', 'LicenseRef-PublicDomain', 'LicenseRef-PublishedFacts'] },
+        redshift: nullableNumber,
+        redshiftError: nullableNumber,
+        sourceId: id,
+        uncertaintyYears: nat,
+        year: { type: 'integer' },
+      },
+    },
+  },
+  images: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['attribution', 'bytes', 'captionKey', 'changes', 'credit', 'file', 'height', 'id', 'license', 'licenseUrl', 'retrieved', 'rowId', 'sha256', 'sourceId', 'sourceUrl', 'title', 'width'],
+      properties: {
+        attribution: text,
+        bytes: { type: 'integer', minimum: 1 },
+        captionKey: { type: 'string', pattern: '^cosmos\\.image\\.[a-z0-9-]+$' },
+        changes: { type: 'array', items: { enum: SOURCE_CHANGES }, uniqueItems: true },
+        credit: text,
+        file: { type: 'string', pattern: '^img/[A-Za-z0-9._-]+\\.(webp|jpg)$' },
+        height: { type: 'integer', minimum: 1 },
+        id: { type: 'string', pattern: '^cosmos:img-[a-z0-9-]+$' },
+        license: { enum: ['CC-BY-4.0', 'CC0-1.0', 'LicenseRef-PublicDomain'] },
+        licenseUrl: url,
+        retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+        rowId: { type: 'string', pattern: '^cosmos:[a-z0-9-]+$' },
+        sha256: { type: 'string', pattern: SHA256 },
+        sourceId: id,
+        sourceUrl: url,
+        title: text,
+        width: { type: 'integer', minimum: 1 },
+      },
+    },
+  },
+}, ['schema', 'yearOfPresent', 'table', 'paper', 'ageOfUniverseYears', 'rows', 'images']);
+
+/** Every deep-time file schema, keyed by name. `PaleoSlice` is the file of one slice, `PaleoIndex` the index. */
+export const FILE_SCHEMAS = {
+  PaleoIndex: PaleoIndexSchema,
+  PaleoSlice: PaleoSliceSchema,
+  CosmosEpochs: CosmosEpochsSchema,
+} as const;
+export type FileName = keyof typeof FILE_SCHEMAS;
+
 /** Every record schema, keyed by the `kind` of the envelope that carries it. */
 export const RECORD_SCHEMAS = {
   HistoricalEvent: HistoricalEventSchema,

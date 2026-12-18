@@ -269,3 +269,18 @@ def test_a_zip_without_a_needed_member_fails_naming_it(tmp_path, local_zenodo, m
     monkeypatch.setitem(fetch_paleo.MODELS[source_id], "coastlines", ("Coastlines/other.gpmlz", "coastlines.gpmlz"))
     with pytest.raises(FetchError, match=r"has no member Coastlines/other\.gpmlz"):
         fetch_paleo.fetch_model(tmp_path / "raw", source_id, tmp_path / "work")
+
+
+def test_a_slice_that_breaks_its_schema_stops_the_build():
+    # A longitude past 180 degrees: the pipeline writes nothing, and the error names the file and the field (#252).
+    doc = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "fixtures" / "files" / "valid" / "PaleoSlice.json").read_text(encoding="utf-8"))["document"]
+    doc["geometry"]["coordinates"][0][0][1] = [181, 20]
+    with pytest.raises(paleo.PaleoError, match=r"paleo/modelb/260\.json breaks its PaleoSlice schema: /geometry/coordinates/0/0/1"):
+        paleo.check_schema("PaleoSlice", doc, "paleo/modelb/260.json")
+
+
+def test_an_index_that_breaks_its_schema_stops_the_build():
+    doc = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "fixtures" / "files" / "valid" / "PaleoIndex.json").read_text(encoding="utf-8"))["document"]
+    doc["slices"].reverse()
+    with pytest.raises(paleo.PaleoError, match=r"paleo/index\.json breaks its PaleoIndex schema"):
+        paleo.check_schema("PaleoIndex", doc, "paleo/index.json")

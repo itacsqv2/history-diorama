@@ -29,7 +29,7 @@ from pathlib import Path
 
 from pipeline import canonical
 from pipeline.fetch.sources import ROOT, LockError, source_record, verify_files
-from pipeline.schema import validate_document
+from pipeline.schema import validate_document, validate_file
 
 SOURCE_DIR = ROOT / "data" / "cosmos"
 LOCK_FILE = "cosmos.lock.json"
@@ -220,6 +220,9 @@ def epochs_document(lock: dict, values: dict) -> dict:
     doc = {"schema": "cosmos-epochs/1", "yearOfPresent": 2000, "table": values["table"], "paper": values["paper"],
            "ageOfUniverseYears": round(published), "rows": rows, "images": sorted(images, key=lambda i: i["id"])}
     check_document(doc, values, sources)
+    errors = validate_file("CosmosEpochs", doc)
+    if errors:
+        raise CosmosError("epochs.json breaks its CosmosEpochs schema: " + "; ".join(f"{e['path']} {e['message']}" for e in errors[:3]))
     return doc
 
 
