@@ -35,6 +35,7 @@ from shapely.geometry.polygon import orient
 from . import canonical
 from .fetch.paleo import MODELS as SOURCE_FILES, raw_path
 from .fetch.sources import MERDITH_ID, MULLER_ID
+from .schema import validate_file
 
 FOLDER = "paleo"
 INDEX = f"{FOLDER}/index.json"
@@ -61,6 +62,13 @@ MODEL_OF_SOURCE = {m["source"]: key for key, m in MODELS.items()}
 
 class PaleoError(Exception):
     pass
+
+
+def check_schema(name: str, doc: dict, where: str) -> None:
+    """Stops the build when a file breaks its schema (#252). `name` is `PaleoSlice` or `PaleoIndex`."""
+    errors = validate_file(name, doc)
+    if errors:
+        raise PaleoError(f"{where} breaks its {name} schema: " + "; ".join(f"{e['path']} {e['message']}" for e in errors[:3]))
 
 
 def slice_path(model: str, age: int) -> str:
@@ -174,7 +182,9 @@ def publish(raw: Path, out: Path) -> dict:
         total = 0
         for age in ages:
             path = slice_path(model, age)
-            canonical.write(out / path, slice_document(model, age, reconstruct(coastlines, rotations, age)))
+            document = slice_document(model, age, reconstruct(coastlines, rotations, age))
+            check_schema("PaleoSlice", document, path)
+            canonical.write(out / path, document)
             size = (out / path).stat().st_size
             total += size
             entries.append({"ageMa": age, "bytes": size, "model": model, "path": path})
@@ -185,8 +195,9 @@ def publish(raw: Path, out: Path) -> dict:
     seen = [e["ageMa"] for e in entries]
     if len(set(seen)) != len(seen):
         raise PaleoError("two models answer for one age: " + ", ".join(str(a) for a in sorted(set(a for a in seen if seen.count(a) > 1))))
-    canonical.write(out / INDEX, {"schemaVersion": 1, "kind": "PaleoIndex", "handoverMa": HANDOVER_MA,
-                                  "models": models, "slices": entries})
+    index = {"schemaVersion": 1, "kind": "PaleoIndex", "handoverMa": HANDOVER_MA, "models": models, "slices": entries}
+    check_schema("PaleoIndex", index, INDEX)
+    canonical.write(out / INDEX, index)
     return {"slices": len(entries), "bytes": sum(e["bytes"] for e in entries) + (out / INDEX).stat().st_size,
             "perModel": per_model}
 

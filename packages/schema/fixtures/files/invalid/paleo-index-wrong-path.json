@@ -1,0 +1,51 @@
+{
+  "name": "PaleoIndex",
+  "expect": [
+    "file-reference"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "PaleoIndex",
+    "handoverMa": 250,
+    "models": [
+      {
+        "fromMa": 0,
+        "id": "modela",
+        "kind": "reconstructed present-day coastlines (fixture)",
+        "name": "Model A (fixture)",
+        "sourceId": "test:gplates-a",
+        "toMa": 10,
+        "version": "v0"
+      },
+      {
+        "fromMa": 260,
+        "id": "modelb",
+        "kind": "reconstructed present-day coastlines (fixture)",
+        "name": "Model B (fixture)",
+        "sourceId": "test:gplates-b",
+        "toMa": 270,
+        "version": "v0"
+      }
+    ],
+    "slices": [
+      {
+        "ageMa": 0,
+        "bytes": 120,
+        "model": "modela",
+        "path": "paleo/modela/0.json"
+      },
+      {
+        "ageMa": 5,
+        "bytes": 118,
+        "model": "modela",
+        "path": "paleo/modela/6.json"
+      },
+      {
+        "ageMa": 260,
+        "bytes": 140,
+        "model": "modelb",
+        "path": "paleo/modelb/260.json"
+      }
+    ]
+  }
+}
