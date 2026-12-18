@@ -41,6 +41,7 @@ import math
 from pathlib import Path
 
 from . import canonical, geologic, paleo
+from .schema import validate_file
 from .fetch import pbdb as source
 from .fetch.paleo import raw_path
 from .fetch.sources import MACROSTRAT_ID, MERDITH_ID, MULLER_ID, PBDB_ID
@@ -377,6 +378,9 @@ def build(raw: Path, retrieved: str) -> tuple[dict, dict]:
                                     "a cell that crosses 180 degrees is drawn on both sides"},
            "models": meta, "stages": out}
     check_document(doc, slices, meets_of)
+    errors = validate_file("FossilOccurrences", doc)
+    if errors:
+        raise PbdbError(f"{OUTPUT} breaks its FossilOccurrences schema: " + "; ".join(f"{e['path']} {e['message']}" for e in errors[:3]))
     pairs = sum(len(s["slices"]) for s in out)
     return doc, {**totals, "pairs": pairs, "cells": sum(len(row["cells"]) for s in out for row in s["slices"]),
                  "stages": len(out)}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import en from '../i18n/en.json' with { type: 'json' };
 import { parseEpochs } from '../cosmos/epochs';
+import { parseFossils } from '../map/fossils';
 import { parsePaleoIndex } from '../map/paleo';
 
 /**
@@ -18,6 +19,7 @@ const has = (key: string) => Object.hasOwn(en, key);
 const guards: Record<string, (doc: unknown) => unknown> = {
   PaleoIndex: (doc) => parsePaleoIndex(doc),
   CosmosEpochs: (doc) => parseEpochs(doc, has),
+  FossilOccurrences: (doc) => parseFossils(doc),
 };
 const invalid = Object.keys(files).filter((p) => p.startsWith(`${PREFIX}invalid/`)).map((p) => p.slice(`${PREFIX}invalid/`.length));
 const guarded = invalid.filter((f) => read('invalid', f).name in guards);

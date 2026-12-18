@@ -10,7 +10,7 @@ export type ErrorKind =
   | 'schema' | 'interval-order' | 'coordinate-range' | 'url-not-https'
   | 'licence-missing' | 'forbidden-character' | 'duplicate-id' | 'detail-id-mismatch'
   | 'redirect-self' | 'redirect-chain' | 'region-grid'
-  | 'file-order' | 'file-reference' | 'ring-open';
+  | 'file-order' | 'file-reference' | 'ring-open' | 'cell-id' | 'count-sum';
 export type ValidationError = { kind: ErrorKind; path: string; message: string };
 
 /** Fields that hold a link a reader may follow (design 3.11). */
@@ -195,7 +195,8 @@ const FILE_URL_KEYS = new Set(['doi', 'licenseUrl', 'sourceUrl']);
  * The code checks of a deep-time file (#252), after the schema: the walk of `checkRecords` (forbidden characters,
  * finite numbers, https links in `FILE_URL_KEYS`), then the rules of each file. Paths start at the document, for example `/slices/3`.
  * Error kinds: `file-order` (out of order), `file-reference` (a name or path that points at nothing, or at the wrong thing),
- * `duplicate-id`, `interval-order` (`fromMa` after `toMa`), `coordinate-range`, `ring-open`.
+ * `duplicate-id`, `interval-order` (`fromMa` after `toMa`, a stage whose `bAge` is not above its `tAge`), `coordinate-range`, `ring-open`,
+ * `cell-id` (a cell that is not the canonical id of its hexagon), `count-sum` (`occurrences` is not the sum of the cells).
  */
 export function checkFile(name: string, doc: unknown): ValidationError[] {
   const errors: ValidationError[] = [];
@@ -205,6 +206,7 @@ export function checkFile(name: string, doc: unknown): ValidationError[] {
   if (name === 'PaleoIndex') checkPaleoIndex(doc, add);
   if (name === 'PaleoSlice') checkPaleoSlice(doc, add);
   if (name === 'CosmosEpochs') checkCosmosEpochs(doc, add);
+  if (name === 'FossilOccurrences') checkFossils(doc, add);
   return errors;
 }
 
@@ -284,5 +286,45 @@ function checkCosmosEpochs(doc: Record<string, unknown>, add: Add): void {
       images.add(im.id);
     }
     if (typeof im.rowId === 'string' && !rows.has(im.rowId)) add('file-reference', `/images/${i}/rowId`, `${im.rowId} is not a row`);
+  });
+}
+
+/**
+ * The fossil file's rules (#252): stages oldest first and not overlapping, slices youngest first, each slice's model listed,
+ * cells sorted and unique, a canonical cell id (the centre longitude in [-180, 180), a row no further than the pole's), and each
+ * slice's `occurrences` equal to the sum of its cells. A cell id is canonical as `wrap_cell` of `pipeline/pbdb.py` makes it.
+ */
+function checkFossils(doc: Record<string, unknown>, add: Add): void {
+  const grid = isObject(doc.grid) ? doc.grid : {};
+  const width = isNumber(grid.widthDegreesAtEquator) ? Math.round(360 / grid.widthDegreesAtEquator) : NaN;
+  const maxRow = isNumber(grid.cellSize) && grid.cellSize > 0 ? Math.ceil(1 / (1.5 * grid.cellSize)) + 1 : NaN;
+  const models = isObject(doc.models) ? doc.models : {};
+  let previous: Record<string, unknown> | null = null;
+  objects(doc.stages).forEach((s, i) => {
+    if (isNumber(s.bAge) && isNumber(s.tAge) && !(s.bAge > s.tAge)) add('interval-order', `/stages/${i}`, `bAge ${s.bAge} is not above tAge ${s.tAge}`);
+    if (previous && isNumber(previous.tAge) && isNumber(s.bAge) && !(previous.tAge >= s.bAge)) add('file-order', `/stages/${i}`, 'stages are not oldest first, or they overlap');
+    previous = s;
+    let lastAge = -Infinity;
+    objects(s.slices).forEach((w, j) => {
+      const path = `/stages/${i}/slices/${j}`;
+      if (isNumber(w.ageMa)) {
+        if (!(w.ageMa > lastAge)) add('file-order', path, 'slices are not youngest first, or one age repeats');
+        lastAge = w.ageMa;
+      }
+      if (typeof w.model === 'string' && !Object.hasOwn(models, w.model)) add('file-reference', `${path}/model`, `${w.model} is not in models`);
+      let sum = 0;
+      let last: [number, number] | null = null;
+      (Array.isArray(w.cells) ? w.cells : []).forEach((c: unknown, k) => {
+        if (!Array.isArray(c) || !Number.isInteger(c[0]) || !Number.isInteger(c[1]) || !Number.isInteger(c[2])) return;
+        const [q, r, n] = c as [number, number, number];
+        sum += n;
+        if (Number.isFinite(width) && width > 0 && (Math.floor((2 * q + r + width) / (2 * width)) !== 0 || (Number.isFinite(maxRow) && Math.abs(r) > maxRow))) {
+          add('cell-id', `${path}/cells/${k}`, `[${q}, ${r}] is not the canonical id of a cell`);
+        }
+        if (last && !(last[0] < q || (last[0] === q && last[1] < r))) add('file-order', `${path}/cells/${k}`, 'cells are not sorted by q, then r, or one repeats');
+        last = [q, r];
+      });
+      if (isNumber(w.occurrences) && Array.isArray(w.cells) && w.occurrences !== sum) add('count-sum', `${path}/occurrences`, `${w.occurrences} is not the sum of the cells, ${sum}`);
+    });
   });
 }
