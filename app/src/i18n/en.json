@@ -89,6 +89,8 @@
   "credits.change.plate_reconstructed": "Present-day coastlines moved to their position at each age with the source's plate rotations. They show where today's continents were, not ancient shorelines.",
   "credits.change.paleo_simplified": "Coastlines simplified by 0.35 degrees, rings under 0.5 square degrees dropped, coordinates rounded to 0.1 degree.",
   "credits.change.fixture_cut": "Test data cut from the source, used only by automated tests.",
+  "credits.change.cosmic_time_derived": "Times after the Big Bang computed by DIORAMA from the quoted Planck 2018 parameters (H0, Omega_m) with a flat universe of matter, radiation and a cosmological constant. The redshifts are the published values.",
+  "credits.change.image_resized": "Image scaled down to 1024 pixels at most and saved as WebP. Nothing else was changed.",
   "credits.citation": "Cite as",
   "credits.uses": "Used for",
   "credits.artifact.borders": "Historical borders and polity names",
@@ -100,6 +102,7 @@
   "credits.artifact.places": "Place markers",
   "credits.artifact.paleogeography": "Reconstructed present-day coastlines of the geological past",
   "credits.artifact.redirects": "Links to records that were merged",
+  "credits.artifact.cosmos": "Cosmology epochs and images",
   "credits.note.wikipediaRevisions": "Wikipedia is used only to choose labels: DIORAMA reads the dates of the first edits of linked articles. No Wikipedia text is published.",
   "credits.signals": "Ranking signals",
   "credits.signalsIntro": "An event ranks higher when independent curated lists include it. These lists change only the ranking. From the Wikidata lists DIORAMA reads only the statements, never the works or bodies they name. NOAA's database is also credited above as a data source.",
@@ -291,5 +294,10 @@
   "search.kind.event": "Event",
   "search.kind.place": "Place",
   "search.kind.polity": "Polity",
-  "search.kind.person": "Person"
+  "search.kind.person": "Person",
+  "cosmos.row.big-bang": "Big Bang",
+  "cosmos.row.recombination": "Recombination",
+  "cosmos.row.reionisation": "Reionisation",
+  "cosmos.row.present": "Present",
+  "cosmos.image.hudf": "The Hubble Ultra Deep Field. Its faintest galaxies are seen as they were about 13 billion years ago. It is not a picture of reionisation."
 }

@@ -248,7 +248,9 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
                        "src:naturalearth": ["fixture_cut"], "src:wikidata": ["fixture_cut"],
                        "src:noaa-ncei-earthquakes": ["fixture_cut", "titles_recased"],
                        "src:gplates-muller2019": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
-                       "src:gplates-merdith2021": ["fixture_cut", "plate_reconstructed", "paleo_simplified"]}
+                       "src:gplates-merdith2021": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
+                       # The cosmology snapshot (#196) is real data with its own codes, not a fixture cut.
+                       "src:planck-2018-vi": ["cosmic_time_derived"], "src:img-hudf-2004": ["image_resized"]}
     assert all("modified" not in r for r in doc["records"])
 
 
@@ -256,8 +258,9 @@ def test_every_polity_change_code_is_in_the_schema():
     schema = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "json" / "Source.schema.json")
                         .read_text(encoding="utf-8"))
     codes = schema["properties"]["changes"]["items"]["enum"]
-    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES)] == list(era.CHANGES)
-    assert set(noaa.CHANGES) <= set(codes) and set(paleo.CHANGES) <= set(codes)
+    cosmic = ("cosmic_time_derived", "image_resized")
+    assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES, *cosmic)] == list(era.CHANGES)
+    assert set(noaa.CHANGES) <= set(codes) and set(paleo.CHANGES) <= set(codes) and set(cosmic) <= set(codes)
 
 
 # --- Aggregate rows (#39) ---

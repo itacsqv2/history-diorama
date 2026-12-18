@@ -89,6 +89,8 @@
   "credits.change.plate_reconstructed": "Coste attuali spostate nella posizione di ogni età con le rotazioni delle placche della fonte. Mostrano dove erano i continenti di oggi, non le coste antiche.",
   "credits.change.paleo_simplified": "Coste semplificate di 0,35 gradi, anelli sotto 0,5 gradi quadrati eliminati, coordinate arrotondate a 0,1 grado.",
   "credits.change.fixture_cut": "Dati di prova ricavati dalla fonte, usati solo dai test automatici.",
+  "credits.change.cosmic_time_derived": "Tempi dopo il Big Bang calcolati da DIORAMA dai parametri Planck 2018 citati (H0, Omega_m) per un universo piatto di materia, radiazione e costante cosmologica. I redshift sono i valori pubblicati.",
+  "credits.change.image_resized": "Immagine ridotta a 1024 pixel al massimo e salvata in WebP. Nient'altro è stato cambiato.",
   "credits.citation": "Come citare",
   "credits.uses": "Usato per",
   "credits.artifact.borders": "Confini storici e nomi delle entità politiche",
@@ -100,6 +102,7 @@
   "credits.artifact.places": "Indicatori dei luoghi",
   "credits.artifact.paleogeography": "Coste attuali ricostruite nel passato geologico",
   "credits.artifact.redirects": "Collegamenti a voci che sono state unite",
+  "credits.artifact.cosmos": "Epoche cosmologiche e immagini",
   "credits.note.wikipediaRevisions": "Wikipedia serve solo a scegliere le etichette: DIORAMA legge le date delle prime modifiche delle voci collegate. Nessun testo di Wikipedia viene pubblicato.",
   "credits.signals": "Segnali di rilevanza",
   "credits.signalsIntro": "Un evento sale di rango quando lo includono elenchi curati indipendenti. Questi elenchi cambiano solo l'ordine. Degli elenchi di Wikidata, DIORAMA legge solo le dichiarazioni, mai le opere o gli enti che nominano. Il database NOAA è citato anche sopra come fonte di dati.",
@@ -291,5 +294,10 @@
   "search.kind.event": "Evento",
   "search.kind.place": "Luogo",
   "search.kind.polity": "Entità politica",
-  "search.kind.person": "Persona"
+  "search.kind.person": "Persona",
+  "cosmos.row.big-bang": "Big Bang",
+  "cosmos.row.recombination": "Ricombinazione",
+  "cosmos.row.reionisation": "Reionizzazione",
+  "cosmos.row.present": "Presente",
+  "cosmos.image.hudf": "L'Hubble Ultra Deep Field. Le sue galassie più deboli appaiono come erano circa 13 miliardi di anni fa. Non è un'immagine della reionizzazione."
 }
