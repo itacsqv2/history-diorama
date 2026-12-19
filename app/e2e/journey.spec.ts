@@ -5,12 +5,12 @@ import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import { FALLBACK_MARKER, labelText } from '../src/map/style';
 import { axePanel, hashKey, listsFilled, onScreen, openPanel, regionCounts, replyLists, shownRows } from './lists-helpers';
-import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, renderedKeys, rowsIn, serveReference, setDate, shot, shownLayer, TILE_FIELDS, type Box } from './map-helpers';
+import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, renderedKeys, rowsIn, serveReference, setDate, shot, shownEra, shownLayer, TILE_FIELDS, type Box } from './map-helpers';
 
 /**
  * PRODUCT.md primary journey with events, places and the modern reference (issues #10 and #64), in the
  * step numbers of design section 4: 1 the world at 1500, 2 Europe, 3 Italy, 4 Milan at city zoom, 5 Santa
- * Maria delle Grazie, 6 from 1450 to 1550 with the map fixed, 7 Meanwhile (#154). Each step runs
+ * Maria delle Grazie, 6 from 1450 to 1550 with the map fixed, 7 Meanwhile (#154), 8 search, 9 deep time at 270 Ma and back to 1500 (#205). Each step runs
  * in English and Italian on desktop and mobile, with screenshots in test-results/shots/. In Italian, each
  * step also checks that no English catalogue text is on the page (AC-30, issue #15).
  *
@@ -700,6 +700,55 @@ for (const lang of ['en', 'it'] as const) {
       await noEnglish(page, lang);
       await shot(page, info, `journey-8-person-${lang}`);
       console.log(`[journey ${info.project.name} ${lang}] step 8: buckets ${JSON.stringify(buckets)}`);
+      expect(errors).toEqual([]);
+    });
+
+    test(`step 9: deep time at 270 Ma shows the reconstruction with its card, and 1500 brings the borders back (AC-13, PRD-DTM-02, PRD-DTM-04) (${lang})`, async ({ page }, info) => {
+      test.skip(info.project.name === 'desktop-gpu', 'the journey is proven on desktop and mobile; desktop-gpu runs the budgets');
+      const errors = pageErrors(page);
+      await page.goto(`/#lang=${lang}`);
+      await mapIdle(page);
+      await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+      const map = page.getByTestId('map-canvas');
+      await expect(map).toHaveAttribute('data-renderer', 'political');
+      const before = await camera(page);
+
+      // The reader types the date: the same field as in history, only the renderer changes (PRD-DTM-04).
+      const type = async (text: string) => {
+        await page.getByTestId('timeline-date').click();
+        const input = page.getByTestId('timeline-date-input');
+        await input.fill(text);
+        await input.press('Enter');
+      };
+      await type('270 Ma');
+      await expect(page.getByTestId('timeline-date')).toHaveText(lang === 'en' ? '270 million years ago' : '270 milioni di anni fa');
+      await expect(map).toHaveAttribute('data-renderer', 'paleogeography');
+      // The card names the model and the age of the slice, and says these are not ancient shorelines.
+      const note = page.getByTestId('paleo-note');
+      await expect(note).toBeVisible();
+      await expect(note).toContainText('Merdith et al. 2021');
+      await expect(note).toContainText('270');
+      await expect(note).toContainText(catalogues[lang]['map.paleo.kind']);
+      await expect(page.getByTestId('attribution-data')).toHaveText(catalogues[lang]['attribution.paleo'].replace('{model}', 'Merdith et al. 2021'));
+      await mapIdle(page);
+      await noEnglish(page, lang);
+      await shot(page, info, `journey-9-270Ma-${lang}`);
+
+      // Back to 1500: the political map, no card, and the camera the reader left.
+      await type('1500');
+      // Typing a date moves the needle and keeps the window: the field calls only `setT` (Timeline.tsx, `DateField`
+      // `onDone`), and design section 2 (Timeline) says the window is changed by the wheel, pinch or +/-, and that its width sets the
+      // resolution label. After 270 Ma the window is wide, so the button reads "II millennio", not "1500"; the date
+      // is in the link. Same rule as the typed-date cases in timeline.spec.ts, which start from a set window.
+      await expect.poll(() => page.evaluate(() => /[#&]t=1500(&|$)/.test(window.location.hash))).toBe(true);
+      await expect(map).toHaveAttribute('data-renderer', 'political');
+      await expect(note).toHaveCount(0);
+      await mapIdle(page);
+      const after = await camera(page);
+      expect(Math.abs(after.zoom - before.zoom)).toBeLessThan(1e-6);
+      expect(Math.abs(after.lng - before.lng) + Math.abs(after.lat - before.lat)).toBeLessThan(1e-6);
+      await expect.poll(() => shownEra(page)).not.toBeNull(); // a polity archive is drawn again
+      await shot(page, info, `journey-9-back-1500-${lang}`);
       expect(errors).toEqual([]);
     });
   });
