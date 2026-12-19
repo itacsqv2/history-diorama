@@ -2,26 +2,36 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `6d09840`
+**Aggiornato:** 2026-12-17 sera · **main:** `c9d168f`
 
-## Stato al 2026-12-19, mattina
+## Ripresa (sera del 2026-12-19)
 
-**M5 Deep time chiusa** (#205, #246; milestone chiusa con 12 issue).
-- **Verify:** A e B su `79e6a87`, C e D su `bbf0007`; il passo 9 del percorso su `fbd66c0`.
-- **Correzioni emerse dal verify:**
-  - #266, test di build allineato al lock del 12-19;
-  - #269, sui telefoni il credito CC BY era nascosto oltre 1 Ga, dopo #244.
-- **#267 chiusa senza codice:** i budget sforati il 12-18 erano dovuti alla macchina carica. A macchina ferma (anchor 78–81) lo scorrimento sta a 82 e 87–94 ms, il cambio di piano dei fossili a 90 ms, tutti sotto 100.
-- **Altro:**
-  - #268: guida alla preview Vercel con le misure del 12-19, circa 89 MB su 95.
-  - Tolti 45 worktree vecchi.
-  - #247 (evoluzione e migrazioni): ricerca delle fonti fatta e decisioni prese, dopo il rilascio.
+**Online:** https://diorama-theta.vercel.app/
+- Produzione pubblica, per decisione dell'owner.
+- Deploy fatto con `scripts/deploy-vercel.ps1` (#273). Su questo PC la CLI nativa non riesce a eseguire `vercel build` (`spawn cmd.exe ENOENT`).
+- Header, Range e dati completi verificati: #213 chiusa.
 
-**Resta per M6 (solo owner):**
-- #213: preview Vercel e controlli degli header, secondo `docs/DEPLOY-PREVIEW.md`.
-- #214: controllo su un telefono vero e deploy pubblico.
+**M5 chiusa** (#246). Correzioni emerse dal verify:
+- #266, test di build allineato al lock;
+- #269, credito CC BY visibile sui telefoni oltre 1 Ga.
 
-Gli agenti non eseguono mai `vercel`.
+#267 chiusa senza codice: i budget sforati erano colpa della macchina carica.
+
+**Da fare, in ordine:**
+1. **#214 (owner):** prova sul telefono vero (TESTING.md, "Real-phone check", passi 5–8), sul sito pubblico. Poi si chiudono #214 e M6.
+2. **M7 (owner):** rispondere alle domande dei tre design. Il coordinatore le ha riassunte con una raccomandazione per ciascuna; "ok a tutto" le approva tutte.
+   - **#270 Movimenti e flussi** ([design](https://github.com/itacsqv2/history-diorama/issues/270#issuecomment-7872538827)). Le fonti aperte sono poche. Prima le spedizioni Wikidata (CC0, 153 viaggi, archi dritti, quasi tutti dopo il 1800). Le strade romane Itiner-e (CC BY 4.0, circa 3 MB) vengono dopo, se l'owner accetta il peso. Esclusi OWTRAD e Seshat (NC).
+   - **#271 Viaggi guidati** ([design](https://github.com/itacsqv2/history-diorama/issues/271#issuecomment-7871586352)). Primo percorso proposto: "Gli iberici raggiungono Americhe e Asia, 1494–1521", 9 passi su eventi già nei dati. Colombo, da Gama, Magellano e Gutenberg mancano nei dati.
+   - **#272 Contemporaneità** ([design](https://github.com/itacsqv2/history-diorama/issues/272#issuecomment-7871567981)). Fasce per regione sulla timeline, con archi. Correzione del tempo profondo: il foglio cercava le paleocoordinate nella griglia delle regioni moderne. Le liste restano.
+3. **Dopo le risposte:** si approvano i tre design e partono tre PR in parallelo:
+   - la correzione del tempo profondo (#272 PR 1);
+   - il formato e il primo percorso (#271 PR 1);
+   - i dati delle spedizioni (#270 PR 1).
+4. **#247 (a), evoluzione:** piano approvato, il codice parte quando M6 è chiusa.
+
+**Note:**
+- Il 2026-12-19 la pulizia dei worktree ha svuotato `node_modules/@diorama` nel checkout principale. Il coordinatore lo ha ripristinato con `npm ci`. Lo script di deploy ora controlla che ci sia.
+- Worktree rimasti: main e `hd-wt-verify`.
 
 ## Chi fa cosa
 
