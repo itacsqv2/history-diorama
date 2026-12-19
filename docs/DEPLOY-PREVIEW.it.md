@@ -94,7 +94,7 @@ Esegui ogni comando in PowerShell dalla radice del repository.
      "{0:N1} MB" -f ((Get-ChildItem .vercel\output -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
      ```
 
-   Riferimento: dopo `npm run data` e `npm run build` sul commit `22dadf6` (snapshot `data-2026-12-09`), `app/dist` conteneva 73 file, 55.437.224 byte in tutto (52,9 MB come li stampa il comando sopra). `app/public/data` era di 52.465.792 byte (50,0 MB). Il file più grande è `data/polities/era_1800_2025.pmtiles`, 18.125.398 byte (17,3 MB). `.vercel/output` dovrebbe avere più o meno la stessa dimensione, sotto il limite di 100 MB. La issue #53 limita `public/data` a 60 MB quando arriveranno gli eventi, e anche questo rientra.
+   Riferimento: dopo `npm run data` e `npm run build` sul lock `data-2026-12-19`, il controllo della build (`scripts/check-deploy-size.mjs`, eseguito da `npm run build`) ha stampato `deploy: app 3,386,789 + data 85,550,001 = 88,936,790 B of 95,000,000 (margin 6,063,210)`. La cartella dei dati, `app/dist/data`, conteneva 612 file; il più grande è `data/polities/era_1800_2025.pmtiles`, 8.976.079 byte (8,6 MB). Il comando sopra stampa lo stesso totale come circa 84,8 MB (divide per 1.048.576), quindi `.vercel/output` dovrebbe avere più o meno quella dimensione, 11.063.210 byte sotto il limite di 100 MB di Hobby. Il repository tiene il deploy a 95.000.000 byte al massimo (`deployCap` in `scripts/deploy-budget.json`, issue #210) e la build fallisce sopra quella soglia, quindi una build che supera `npm run build` rientra anche qui.
 
 ### 4. Pubblica un'anteprima
 
