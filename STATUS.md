@@ -2,24 +2,26 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `bbf0007`
+**Aggiornato:** 2026-12-17 sera · **main:** `6d09840`
 
-## Ripresa (sera del 2026-12-18, PC spento)
+## Stato al 2026-12-19, mattina
 
-L'owner ha spento il PC alle 20:20. Il lavoro è salvato: main `bbf0007`, PR #246 a `a0e1172`, nessun processo attivo. Domani si riparte in questo ordine.
+**M5 Deep time chiusa** (#205, #246; milestone chiusa con 12 issue).
+- **Verify:** A e B su `79e6a87`, C e D su `bbf0007`; il passo 9 del percorso su `fbd66c0`.
+- **Correzioni emerse dal verify:**
+  - #266, test di build allineato al lock del 12-19;
+  - #269, sui telefoni il credito CC BY era nascosto oltre 1 Ga, dopo #244.
+- **#267 chiusa senza codice:** i budget sforati il 12-18 erano dovuti alla macchina carica. A macchina ferma (anchor 78–81) lo scorrimento sta a 82 e 87–94 ms, il cambio di piano dei fossili a 90 ms, tutti sotto 100.
+- **Altro:**
+  - #268: guida alla preview Vercel con le misure del 12-19, circa 89 MB su 95.
+  - Tolti 45 worktree vecchi.
+  - #247 (evoluzione e migrazioni): ricerca delle fonti fatta e decisioni prese, dopo il rilascio.
 
-1. **Verify di M5 su `bbf0007`.** Il turno A (lint, typecheck, Vitest 2277, test:py 1644 + 1 fallito, corretto da #266) e il turno B (e2e desktop 426 passati, 0 falliti, 44 saltati) sono passati su `79e6a87`. Ripetere da zero, sul commit `bbf0007` (worktree `hd-wt-verify`):
-   - il turno C (e2e mobile, desktop-gpu e build), interrotto a metà;
-   - il turno D (`pytest pipeline/tests/test_build.py`).
+**Resta per M6 (solo owner):**
+- #213: preview Vercel e controlli degli header, secondo `docs/DEPLOY-PREVIEW.md`.
+- #214: controllo su un telefono vero e deploy pubblico.
 
-   `bbf0007` cambia solo un test rispetto a `79e6a87`, quindi A e B restano validi.
-2. **PR #246 (chiusura di M5).** Incollare le righe di riepilogo di A, B, C e D e la lista degli screenshot nella sezione "Final run" e nella riga del passo 9. Poi merge, e chiusura di #205. La riga AC-14 dice già "non superato, segue #267"; il budget di 100 ms resta.
-3. **#267.** La misura T1 è fatta: anchor 96–97 ms contro 80 (la macchina è più lenta di circa 17 ms). Su main con i dati completi: scorrimento 1400–1600 a 121 ms, 1800–2025 a 136 ms, cambio piano dei fossili a 132 ms. Togliendo i 17 ms della macchina restano circa 23 e 35 ms di peggioramento rispetto al 18. Il profilo CPU mostra solo lavoro di MapLibre e della GPU (tile, frustum, draw); nessun codice dell'app compare.
-   - Esclusi: i fossili spenti non sono montati, e la terra leggera non aggiunge layer.
-   - Da fare: T2 (A/B con filtro dei luoghi spento, terra leggera spenta, dump dello stile) e T3 (stesso codice con i dati del 12-18 e del 12-19, per separare codice e dati).
-   - Script e log: `hd-wt-267/.scratch-267/`. Worktree: `hd-wt-267`, `hd-wt-267a` (anchor), `hd-wt-267d` (dati del 12-18).
-4. **Owner (Christian).** Preview Vercel secondo `docs/DEPLOY-PREVIEW.md`, per #213 e, col telefono, #214. Il deploy pesa circa 89 MB su 100 (il riferimento di 52,9 MB nella guida è vecchio). Incollare in #213 l'output dei controlli del passo 5.
-5. **Pulizia.** Cartelle vuote `hd-wt-202` e `hd-wt-130`; `hd-wt-c258-run.log` e `hd-wt-c258-shots` in `projects`.
+Gli agenti non eseguono mai `vercel`.
 
 ## Chi fa cosa
 
@@ -36,7 +38,7 @@ L'owner ha spento il PC alle 20:20. Il lavoro è salvato: main `bbf0007`, PR #24
 | M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
-| M5 Deep time | **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. **Chiusa #201** (renderer della paleogeografia #230, oltre 1 Ga nessuna terra disegnata #233). **Chiuse #199** (scala geologica, #228), **#202** (fossili PBDB per piano geologico, #234), **#212** (budget sui dati completi tengono, #239). Mergiata #237 (Big Bang 13,797 Ga). **Chiusa #232** (layout mobile del tempo profondo, #236). **#211 parte 1** mergiata (#241: prove di licenza, ICS in CC BY 4.0, test anti-OSM). Mergiate #245 (#210: tetto deploy 95 MB misurato alla build, dati ≤91,3 MB) e #243 (#203a: fossili per piano e slice, 0–538,8 Ma). **Chiuse #198** (vista cosmologica prima di 4,54 Ga, #237 e #238) e **#209 parte 1** (audit WCAG 2.2 AA e correzioni, #248). Mergiate anche #250 (#240 parte 1: misura onesta della prima mappa, oggi 3.191 ms e 2.275 KB, sopra budget), #254 (test perf motore robusto), #251 (test cambio slice paleo), #253 (trattino nel pannello telefono), #242 (#130 parte A: foto Commons nei dati). **Chiuse #203** (livello fossili sulla paleogeografia, #243 e #244) e **#209** (WCAG 2.2 AA, #248, #253, #256). Mergiata #255 (#252 parte 1, schemi paleo e cosmos). **Chiuse #130** (foto Commons nel pannello, #242 e #258) e **#252** (schemi dati profondi, #255 e #259); #40 chiusa won't fix (la regola dava nomi sbagliati). Mergiate #257 (separatore a capo) e #261 (test crediti). **Release dati `data-2026-12-19` pubblicata** (pre-release: foto, fossili, paleo; email di terzi tolte; build 88,9 MB su 95). **Chiuse #249** (data digitata in altra era, #262) e **#211** (licenze, #241 e #264). README aggiornato (#263). **Chiuse #240** (prima mappa da 3,2 s a circa 2,0–2,4 s, dati critici da 2.275 a 1.296 KB, #250 e #260) e **#210** (release e tetto di deploy, #245 e #265; margine eventi+dettagli 9,7 KB). Mergiata #266 (test di build allineato al lock del 12-19). Aperta **#267** (scorrimento 1800–2025 e cambio piano fossili oltre 100 ms sui dati completi). In corso: chiusura M5 (#205, PR #246), vedi "Ripresa". |
+| M5 Deep time | **Chiusa il 2026-12-19.** **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. **Chiusa #201** (renderer della paleogeografia #230, oltre 1 Ga nessuna terra disegnata #233). **Chiuse #199** (scala geologica, #228), **#202** (fossili PBDB per piano geologico, #234), **#212** (budget sui dati completi tengono, #239). Mergiata #237 (Big Bang 13,797 Ga). **Chiusa #232** (layout mobile del tempo profondo, #236). **#211 parte 1** mergiata (#241: prove di licenza, ICS in CC BY 4.0, test anti-OSM). Mergiate #245 (#210: tetto deploy 95 MB misurato alla build, dati ≤91,3 MB) e #243 (#203a: fossili per piano e slice, 0–538,8 Ma). **Chiuse #198** (vista cosmologica prima di 4,54 Ga, #237 e #238) e **#209 parte 1** (audit WCAG 2.2 AA e correzioni, #248). Mergiate anche #250 (#240 parte 1: misura onesta della prima mappa, oggi 3.191 ms e 2.275 KB, sopra budget), #254 (test perf motore robusto), #251 (test cambio slice paleo), #253 (trattino nel pannello telefono), #242 (#130 parte A: foto Commons nei dati). **Chiuse #203** (livello fossili sulla paleogeografia, #243 e #244) e **#209** (WCAG 2.2 AA, #248, #253, #256). Mergiata #255 (#252 parte 1, schemi paleo e cosmos). **Chiuse #130** (foto Commons nel pannello, #242 e #258) e **#252** (schemi dati profondi, #255 e #259); #40 chiusa won't fix (la regola dava nomi sbagliati). Mergiate #257 (separatore a capo) e #261 (test crediti). **Release dati `data-2026-12-19` pubblicata** (pre-release: foto, fossili, paleo; email di terzi tolte; build 88,9 MB su 95). **Chiuse #249** (data digitata in altra era, #262) e **#211** (licenze, #241 e #264). README aggiornato (#263). **Chiuse #240** (prima mappa da 3,2 s a circa 2,0–2,4 s, dati critici da 2.275 a 1.296 KB, #250 e #260) e **#210** (release e tetto di deploy, #245 e #265; margine eventi+dettagli 9,7 KB). Mergiata #266 (test di build allineato al lock del 12-19). Aperta **#267** (scorrimento 1800–2025 e cambio piano fossili oltre 100 ms sui dati completi). Mergiata #269 (credito visibile sui telefoni nel tempo profondo). Chiusa #267 (era la macchina). **M5 chiusa** (#246). |
 | M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219), #206 (annunci e movimento ridotto, #227) e #207 (verify offline, #231). In corso il piano di #212 (budget sui dati completi). Il resto parte dopo M5. |
 
 ## Chiusura di M3: cosa è stato provato
