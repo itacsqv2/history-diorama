@@ -96,7 +96,7 @@ Run every command in PowerShell from the repository root.
      "{0:N1} MB" -f ((Get-ChildItem .vercel\output -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
      ```
 
-   Reference: after `npm run data` and `npm run build` on commit `22dadf6` (snapshot `data-2026-12-09`), `app/dist` held 73 files, 55,437,224 bytes in all (52.9 MB as the command above prints it). `app/public/data` was 52,465,792 bytes (50.0 MB). The largest file is `data/polities/era_1800_2025.pmtiles`, 18,125,398 bytes (17.3 MB). `.vercel/output` should come out at about the same size, under the 100 MB cap. Issue #53 caps `public/data` at 60 MB once events ship, which also fits.
+   Reference: after `npm run data` and `npm run build` on the lock `data-2026-12-19`, the build check (`scripts/check-deploy-size.mjs`, run by `npm run build`) printed `deploy: app 3,386,789 + data 85,550,001 = 88,936,790 B of 95,000,000 (margin 6,063,210)`. The data folder, `app/dist/data`, held 612 files; the largest is `data/polities/era_1800_2025.pmtiles`, 8,976,079 bytes (8.6 MB). The command above prints the same total as about 84.8 MB (it divides by 1,048,576), so `.vercel/output` should come out at about that size, 11,063,210 bytes under the 100 MB Hobby cap. The repository holds the deploy to 95,000,000 bytes at most (`deployCap` in `scripts/deploy-budget.json`, issue #210), and the build fails above it, so a build that passes `npm run build` also fits here.
 
 ### 4. Deploy a preview
 
