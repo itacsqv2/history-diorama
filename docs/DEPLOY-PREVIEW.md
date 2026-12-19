@@ -2,7 +2,33 @@
 
 > Italiano: procedura per pubblicare un'anteprima protetta su Vercel dal PC Windows del proprietario, controllarla (header, Range, crediti, telefono) e poi rimuoverla. Solo il proprietario esegue questi comandi.
 
-This runbook puts one build of DIORAMA on a Vercel preview URL, checks what the host really sends, and removes it again. Only the owner runs it. Agents never run a `vercel` command. Whether and where DIORAMA is hosted stays the owner's decision (design 3.11, "Hosting"). This page is not a production procedure.
+This runbook puts one build of DIORAMA on a Vercel preview URL, checks what the host really sends, and removes it again. Only the owner runs it. Agents never run a `vercel` command. Whether and where DIORAMA is hosted stays the owner's decision (design 3.11, "Hosting"). The quick path below publishes to production with one script; the rest of the page is the manual preview procedure, kept as the reference.
+
+## Quick path: the script
+
+The owner publishes to production with one script, `scripts/deploy-vercel.ps1`. Run it from the repository root in PowerShell:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\deploy-vercel.ps1 [-SkipData] [-KeepFullData] [-SiteUrl <url>]
+```
+
+`-SiteUrl` is the production address, `https://diorama-theta.vercel.app` by default (#213). The script sets it as `DIORAMA_SITE_URL` for the build, so `robots.txt` gets its `Sitemap` line and the build writes `sitemap.xml` (issue #208). `-SkipData` skips `npm run data` when `app\public\data` already holds the full data. `-KeepFullData` leaves the full data in place at the end, instead of restoring the test fixtures. The script stops at the first failed step and prints `STOP:` with the reason. It does nine things:
+
+1. Checks that the checkout is clean and on `main`, then runs `git pull --ff-only`.
+2. Runs `npm ci` and checks that the four `@diorama` packages are linked.
+3. Builds the full data with `npm run data` (several minutes), and refuses to go on if `sources.json` still holds the `fixture_cut` marker of the test fixtures.
+4. Sets `DIORAMA_SITE_URL` to `-SiteUrl` and runs `npm run build`, which checks the initial JS budget and the 95 MB deploy cap.
+5. Writes `.vercel\output` (Build Output API v3) from `app\dist` and the headers in `vercel.json`.
+6. Checks the upload against the Hobby limits (under 100 MB and 15,000 files) and that the era archives are there.
+7. Asks you to type `yes`, then runs `vercel deploy --prebuilt --prod`.
+8. Checks what the host sends: the page, the CSP, `nosniff`, the referrer and permissions policies, the licence file's content type, that `/robots.txt` has the line `Sitemap: <SiteUrl>/sitemap.xml` and `/sitemap.xml` answers 200, and byte ranges on a `.pmtiles` archive (206, then 416).
+9. Restores the test fixtures with `npm run data:fixtures`.
+
+**Why it does not use `vercel build`.** On the owner's PC the native Vercel CLI cannot run `vercel build`: it fails with `spawn cmd.exe ENOENT`, although `cmd.exe` is on the path. The script writes the same `.vercel\output` itself and still uploads it with `vercel deploy --prebuilt`. It needs `vercel login` and a linked project (`.vercel\project.json`, from `vercel link --yes --project diorama`) first.
+
+**Decision of the owner.** Production is public, with no Deployment Protection (see #213). The script sets `DIORAMA_SITE_URL` from `-SiteUrl`, so the production build has the sitemap (see below, issue #208). Only the owner runs the script. Agents never run it and never run `vercel`.
+
+The manual procedure below is the reference: it gives a protected preview and explains each check.
 
 ## Why a manual procedure
 
