@@ -30,18 +30,18 @@ Status: **done** (merged and proven), **pending** (an open pull request will pro
 3. **Journey:** step 9 of `app/e2e/journey.spec.ts` types 270 Ma, checks the paleogeography renderer, the card (model, age, kind) and the data credit, then types 1500 and checks the borders, no card and the same camera. It runs in EN and IT on desktop and mobile.
 4. **Screenshots** are not committed. The closing run collects the EN and IT, desktop and mobile set and attaches the list to the pull request.
 
-## Still pending
+## Closure
 
-Only the fix for the six `schematic.spec.ts:44` mobile failures (see the final run). Its number is added when it merges. AC-14 passes (see its row).
+Nothing is pending. The six `schematic.spec.ts:44` mobile failures of run C are fixed by #269 (merged as `b513571`), proven with the schematic and life specs on `mobile`: 22 passed. The `motion.spec.ts:156` failure was a flake under load (three reruns passed). AC-14 passes on the quiet machine (see its row, #267).
 
 ## Final run
 
-The closing commit is the head of this branch after the schematic fix merges. These runs were on `79e6a87` and `bbf0007` (main with #266).
+The closing commit is the head of this branch, with #269 merged. These runs were on `79e6a87` and `bbf0007` (main with #266).
 
 - **A, `79e6a87`, 2026-12-18 18:17 to 18:51:** lint, typecheck and `data:fixtures` passed (fixtures probes: 89 views, 0 failed). Vitest 106 files, 2,277 passed. `test:py` 1,644 passed, 1 failed: `test_build` snapshot credits, stale after #264 and #265, fixed in #266 (`bbf0007`).
 - **B, `79e6a87`, 19:26 to 20:03:** e2e `desktop`: 426 passed, 0 failed, 44 skipped, 36.4 min.
 - **C, `bbf0007`, 2026-12-19 09:15 to 10:05:** e2e `mobile` and `desktop-gpu`: 718 passed, 7 failed, 215 skipped, 47.9 min.
-  - Six failures are `schematic.spec.ts:44` on `mobile` (1500, 3800 and 4200 Ma, EN and IT). It is a real bug: since #244, on phones the CC BY credit line was hidden beyond 1 Ga, because the plain deep note got `paleo-note-open` (null === null). The fix goes in a separate pull request, proven with the schematic and life specs on mobile.
+  - Six failures are `schematic.spec.ts:44` on `mobile` (1500, 3800 and 4200 Ma, EN and IT). It is a real bug: since #244, on phones the CC BY credit line was hidden beyond 1 Ga, because the plain deep note got `paleo-note-open` (null === null). The fix is #269 (`b513571`), proven with the schematic and life specs on mobile (22 passed).
   - The seventh, `motion.spec.ts:156` on `mobile`, is a flake under load: three reruns passed.
   - The build passed: initial JS 127.0 KB gzip of 450; deploy on fixtures 17,140,746 B of 95,000,000; app 3,392,196 B of its 3,700,000 B reserve.
 - **D, `bbf0007`:** `pytest pipeline/tests/test_build.py`: 19 passed.
