@@ -62,7 +62,8 @@ function PaleoNote({
   // A new slice closes the card, so a scrub on a phone never leaves the map covered. Focus stays where it is.
   const [openFor, setOpenFor] = useState<string | null>(null);
   const collapsible = sliceKey !== null;
-  const open = openFor === sliceKey;
+  // Only a collapsible card opens. `null === null` would mark the plain deep-time note open, and on a phone the open class hides the credit line.
+  const open = collapsible && openFor === sliceKey;
   const id = useId();
   const more_ = collapsible ? 'paleo-more' : undefined;
   return (

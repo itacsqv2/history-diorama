@@ -50,6 +50,8 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
       const note = page.getByTestId('deep-note');
       await expect(note).toContainText(cat['map.deep.label']);
       await expect(note).toContainText(cat['map.deep.note']);
+      // The plain note has no toggle and is never "open": the open class hides the legend and the credit line on phones.
+      await expect(note).not.toHaveClass(/paleo-note-open/);
       await expect(page.getByTestId('deep-note-live')).toHaveAttribute('aria-live', 'polite');
       // The reader's own date sits in its own line, outside the live region.
       await expect(page.getByTestId('deep-note-date')).toContainText(cat['map.deep.date'].split('{date}')[0]!);
