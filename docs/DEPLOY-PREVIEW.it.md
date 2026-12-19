@@ -9,24 +9,24 @@ Questa procedura pubblica una build di DIORAMA su un URL di anteprima Vercel, co
 Il proprietario pubblica in produzione con un solo script, `scripts/deploy-vercel.ps1`. Si lancia dalla radice del repository, in PowerShell:
 
 ```
-powershell -ExecutionPolicy Bypass -File scripts\deploy-vercel.ps1 [-SkipData] [-KeepFullData]
+powershell -ExecutionPolicy Bypass -File scripts\deploy-vercel.ps1 [-SkipData] [-KeepFullData] [-SiteUrl <url>]
 ```
 
-`-SkipData` salta `npm run data` quando `app\public\data` contiene già i dati completi. `-KeepFullData` lascia i dati completi al loro posto alla fine, invece di ripristinare le fixture di test. Lo script si ferma al primo passo che fallisce e stampa `STOP:` con il motivo. Fa nove cose:
+`-SiteUrl` è l'indirizzo di produzione, `https://diorama-theta.vercel.app` per default (#213). Lo script lo imposta come `DIORAMA_SITE_URL` per la build, così `robots.txt` ha la riga `Sitemap` e la build scrive `sitemap.xml` (issue #208). `-SkipData` salta `npm run data` quando `app\public\data` contiene già i dati completi. `-KeepFullData` lascia i dati completi al loro posto alla fine, invece di ripristinare le fixture di test. Lo script si ferma al primo passo che fallisce e stampa `STOP:` con il motivo. Fa nove cose:
 
 1. Controlla che il checkout sia pulito e su `main`, poi esegue `git pull --ff-only`.
 2. Esegue `npm ci` e controlla che i quattro pacchetti `@diorama` siano collegati.
 3. Costruisce i dati completi con `npm run data` (alcuni minuti) e non prosegue se `sources.json` contiene ancora il marcatore `fixture_cut` delle fixture di test.
-4. Esegue `npm run build`, che controlla il budget del JS iniziale e il tetto di 95 MB del deploy.
+4. Imposta `DIORAMA_SITE_URL` a `-SiteUrl` ed esegue `npm run build`, che controlla il budget del JS iniziale e il tetto di 95 MB del deploy.
 5. Scrive `.vercel\output` (Build Output API v3) da `app\dist` e dalle intestazioni di `vercel.json`.
 6. Controlla il caricamento rispetto ai limiti Hobby (meno di 100 MB e 15.000 file) e che gli archivi delle ere ci siano.
 7. Ti chiede di scrivere `yes`, poi esegue `vercel deploy --prebuilt --prod`.
-8. Controlla cosa invia l'host: la pagina, la CSP, `nosniff`, le policy referrer e permissions, il tipo del file delle licenze e i byte range su un archivio `.pmtiles` (206, poi 416).
+8. Controlla cosa invia l'host: la pagina, la CSP, `nosniff`, le policy referrer e permissions, il tipo del file delle licenze, che `/robots.txt` abbia la riga `Sitemap: <SiteUrl>/sitemap.xml` e che `/sitemap.xml` risponda 200, e i byte range su un archivio `.pmtiles` (206, poi 416).
 9. Ripristina le fixture di test con `npm run data:fixtures`.
 
 **Perché non usa `vercel build`.** Sul PC del proprietario la CLI Vercel nativa non riesce a eseguire `vercel build`: fallisce con `spawn cmd.exe ENOENT`, anche se `cmd.exe` è nel percorso. Lo script scrive da sé lo stesso `.vercel\output` e lo carica comunque con `vercel deploy --prebuilt`. Servono prima `vercel login` e un progetto collegato (`.vercel\project.json`, da `vercel link --yes --project diorama`).
 
-**Decisione del proprietario.** La produzione è pubblica, senza Deployment Protection (vedi #213). Lo script non imposta `DIORAMA_SITE_URL` da sé, quindi, se non è impostata nella shell, la build non ha la riga Sitemap in `robots.txt` né `sitemap.xml` (vedi sotto, issue #208). Solo il proprietario esegue lo script. Gli agenti non lo eseguono e non eseguono mai `vercel`.
+**Decisione del proprietario.** La produzione è pubblica, senza Deployment Protection (vedi #213). Lo script imposta `DIORAMA_SITE_URL` da `-SiteUrl`, quindi la build di produzione ha la sitemap (vedi sotto, issue #208).txt` né `sitemap.xml` (vedi sotto, issue #208). Solo il proprietario esegue lo script. Gli agenti non lo eseguono e non eseguono mai `vercel`.
 
 La procedura manuale qui sotto è il riferimento: dà un'anteprima protetta e spiega ogni controllo.
 

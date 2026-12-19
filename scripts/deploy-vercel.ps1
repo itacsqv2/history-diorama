@@ -24,6 +24,10 @@
 .PARAMETER SkipData
   Skip "npm run data" when app\public\data already holds the full data.
 
+.PARAMETER SiteUrl
+  The production address, with no path. The build reads it as DIORAMA_SITE_URL to write the Sitemap line of
+  robots.txt and sitemap.xml (issue #208). Default: https://diorama-theta.vercel.app
+
 .PARAMETER KeepFullData
   Do not restore the test fixtures at the end.
 
@@ -33,6 +37,7 @@
 param(
   [string]$Repo = (Split-Path $PSScriptRoot -Parent),
   [switch]$SkipData,
+  [string]$SiteUrl = 'https://diorama-theta.vercel.app',
   [switch]$KeepFullData
 )
 
@@ -83,6 +88,8 @@ if (Select-String -Path $sources -SimpleMatch 'fixture_cut' -Quiet) { Fail 'app\
 
 # 4. App build with its own budget checks
 Step '4/9 npm run build (initial JS and deploy-size checks)'
+$SiteUrl = $SiteUrl.TrimEnd('/')
+$env:DIORAMA_SITE_URL = $SiteUrl
 Run npm @('run', 'build')
 
 # 5. Build Output API v3
@@ -150,6 +157,11 @@ Check 'permissions-policy' ($page -match '(?im)^permissions-policy:') 'missing'
 
 $lic = curl.exe -s -o NUL -D - "$url/third-party-licenses.txt" | Out-String
 Check 'licence file text/plain utf-8' ($lic -match '(?im)^content-type: text/plain; charset=utf-8') (($lic -split "`n" | Select-String -Pattern '^content-type') -join ' ')
+
+$robots = curl.exe -s "$url/robots.txt" | Out-String
+Check 'robots.txt names the sitemap' ($robots -match ('(?m)^Sitemap: ' + [regex]::Escape("$SiteUrl/sitemap.xml") + '\s*$')) 'no Sitemap line for the site URL'
+$sm = curl.exe -s -o NUL -D - "$url/sitemap.xml" | Out-String
+Check 'sitemap.xml 200' ($sm -match 'HTTP/\S+ 200') ($sm -split "`n" | Select-Object -First 1)
 
 $p = "$url/data/polities/era_1500_1800.pmtiles"
 $r1 = curl.exe -s -o NUL -D - -H 'Range: bytes=0-15' $p | Out-String
