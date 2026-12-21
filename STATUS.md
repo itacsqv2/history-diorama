@@ -18,7 +18,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 #267 chiusa senza codice: i budget sforati erano colpa della macchina carica.
 
 **Da fare, in ordine:**
-1. **#214 (owner):** prova sul telefono vero (TESTING.md, "Real-phone check", passi 5–8), sul sito pubblico. Poi si chiudono #214 e M6.
+1. **M6 chiusa il 2026-12-21:** l'owner ha provato il sito pubblico sul telefono (#214).
 2. **M7 (owner):** rispondere alle domande dei tre design. Il coordinatore le ha riassunte con una raccomandazione per ciascuna; "ok a tutto" le approva tutte.
    - **#270 Movimenti e flussi** ([design](https://github.com/itacsqv2/history-diorama/issues/270#issuecomment-7872538827)). Le fonti aperte sono poche. Prima le spedizioni Wikidata (CC0, 153 viaggi, archi dritti, quasi tutti dopo il 1800). Le strade romane Itiner-e (CC BY 4.0, circa 3 MB) vengono dopo, se l'owner accetta il peso. Esclusi OWTRAD e Seshat (NC).
    - **#271 Viaggi guidati** ([design](https://github.com/itacsqv2/history-diorama/issues/271#issuecomment-7871586352)). Primo percorso proposto: "Gli iberici raggiungono Americhe e Asia, 1494–1521", 9 passi su eventi già nei dati. Colombo, da Gama, Magellano e Gutenberg mancano nei dati.
