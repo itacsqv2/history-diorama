@@ -1,0 +1,264 @@
+/**
+ * The /data/* Pages Function (issue #274, M7 step 1): it answers GET and HEAD from the private R2 bucket, so the
+ * app keeps asking for `/data/...` on its own origin and the CSP stays `'self'`.
+ *
+ * - **Key.** `/data/<path>` is read from the key `v/<DATA_VERSION>/<path>`. A new data version is a new prefix in
+ *   the bucket and a new value of the variable: no frontend build, and a rollback is the old value.
+ * - **Range.** One range per request: 206 with `Content-Range`, or 416 with `Content-Range: bytes * /<size>` when it
+ *   starts past the end (R2 throws error 10039 for that). Several ranges are ignored and the whole object is sent,
+ *   which RFC 9110 allows. `Accept-Ranges: bytes` is always sent.
+ * - **Conditional.** `If-None-Match` and the other preconditions go to R2 (`onlyIf`), which answers without a body
+ *   when one fails: 304, or 412 for `If-Match` and `If-Unmodified-Since`.
+ * - **Cache.** `caches.default` holds the full object only: `cache.put` refuses a 206, and `cache.match` cuts the
+ *   range and answers conditional requests from the full copy. The key carries `DATA_VERSION`, so a version change
+ *   never serves the old copy from the edge.
+ * - **Protection.** Only GET, HEAD and OPTIONS. The bucket is never listed. A key that leaves `v/<DATA_VERSION>/`
+ *   (`..`, an encoded slash, an empty key, a backslash, a control character) gets 400. A cross-site read gets 403:
+ *   `Sec-Fetch-Site: cross-site`, or an `Origin` that is not this page's origin. A request with neither header (curl,
+ *   a script) is allowed. This stops hotlinking from other sites; it does not stop a determined scraper, and it is
+ *   not meant to.
+ *
+ * The Function's responses do not pass through Pages' `_headers`, so the security headers of `vercel.json` are set
+ * here, and `data.test.ts` checks they stay equal to the file.
+ */
+
+/** The part of an R2 object this Function reads. */
+export interface R2ObjectLike {
+  size: number;
+  httpEtag: string;
+  uploaded: Date;
+  /** The range R2 served, when one was asked for. */
+  range?: { offset: number; length: number };
+  /** Absent when a precondition of `onlyIf` failed. */
+  body?: ReadableStream<Uint8Array>;
+}
+
+export interface R2RangeOption {
+  offset?: number;
+  length?: number;
+  suffix?: number;
+}
+
+export interface BucketLike {
+  get(key: string, options?: { range?: R2RangeOption; onlyIf?: Headers }): Promise<R2ObjectLike | null>;
+  head(key: string): Promise<R2ObjectLike | null>;
+}
+
+export interface CacheLike {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
+
+export interface Env {
+  /** The private R2 bucket `diorama-bucket`, jurisdiction `eu` (`wrangler.toml`). */
+  DATA: BucketLike;
+  /** The data version served: the folder `v/<DATA_VERSION>/` of the bucket. */
+  DATA_VERSION: string;
+}
+
+export interface Deps {
+  cache: CacheLike;
+  waitUntil: (promise: Promise<unknown>) => void;
+}
+
+const PREFIX = '/data/';
+const VERSION = /^[A-Za-z0-9._-]{1,64}$/;
+const ALLOWED = 'GET, HEAD, OPTIONS';
+
+/** The `/(.*)` rule of `vercel.json`. */
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+};
+
+const TYPES: Readonly<Record<string, string>> = {
+  '.json': 'application/json; charset=utf-8',
+  '.geojson': 'application/geo+json',
+  '.webp': 'image/webp',
+  '.pmtiles': 'application/octet-stream',
+};
+
+/** `vercel.json`: `/data/(.*)\.pmtiles` and `/data/(.*)\.json`; every other file keeps the host's default. */
+const IMMUTABLE = 'public, max-age=31536000, immutable, no-transform';
+const SHORT = 'public, max-age=300';
+const REVALIDATE = 'public, max-age=0, must-revalidate';
+
+function extensionOf(key: string): string {
+  const dot = key.lastIndexOf('.');
+  return dot < 0 ? '' : key.slice(dot).toLowerCase();
+}
+
+export function cacheControlFor(key: string): string {
+  const ext = extensionOf(key);
+  if (ext === '.pmtiles') return IMMUTABLE;
+  if (ext === '.json') return SHORT;
+  return REVALIDATE;
+}
+
+export function contentTypeFor(key: string): string {
+  return TYPES[extensionOf(key)] ?? 'application/octet-stream';
+}
+
+/**
+ * The path below `v/<version>/` for a request path, or null when it is not a plain file path. The raw path is
+ * checked first (an encoded slash or backslash is refused before it can be decoded into a separator), then each
+ * decoded segment.
+ */
+export function relativeKey(pathname: string): string | null {
+  if (!pathname.startsWith(PREFIX)) return null;
+  const raw = pathname.slice(PREFIX.length);
+  if (raw === '' || /%2f|%5c|%00/i.test(raw)) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  const segments = decoded.split('/');
+  for (const s of segments) {
+    if (s === '' || s === '.' || s === '..' || hasForbiddenCharacter(s)) return null;
+  }
+  return decoded;
+}
+
+/** A backslash or a control character (code 0 to 31, or 127) in a decoded segment. */
+function hasForbiddenCharacter(segment: string): boolean {
+  for (const ch of segment) {
+    const code = ch.codePointAt(0)!;
+    if (ch === '\\' || code < 32 || code === 127) return true;
+  }
+  return false;
+}
+
+export type ParsedRange = { offset: number; length?: number } | { suffix: number } | 'ignore' | 'invalid';
+
+/** One `bytes=` range. Several ranges, or a unit other than bytes, are ignored (the whole object is sent). */
+export function parseRange(header: string): ParsedRange {
+  const spec = header.trim();
+  if (!/^bytes=/i.test(spec)) return 'ignore';
+  const parts = spec.slice(6).split(',');
+  if (parts.length > 1) return 'ignore';
+  const m = /^\s*(\d*)\s*-\s*(\d*)\s*$/.exec(parts[0]!);
+  if (!m || (m[1] === '' && m[2] === '')) return 'invalid';
+  if (m[1] === '') {
+    const suffix = Number(m[2]);
+    return suffix === 0 ? 'invalid' : { suffix };
+  }
+  const offset = Number(m[1]);
+  if (m[2] === '') return { offset };
+  const end = Number(m[2]);
+  if (end < offset) return 'invalid';
+  return { offset, length: end - offset + 1 };
+}
+
+function plain(status: number, text: string, extra: Record<string, string> = {}): Response {
+  const headers = new Headers({ ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...extra });
+  return new Response(status === 204 ? null : text, { status, headers });
+}
+
+/** True when the browser says the request comes from another site. See the header comment: hotlinking only. */
+export function isCrossSite(request: Request): boolean {
+  if (request.headers.get('Sec-Fetch-Site') === 'cross-site') return true;
+  const origin = request.headers.get('Origin');
+  return origin !== null && origin !== new URL(request.url).origin;
+}
+
+function isRangeOutOfBounds(error: unknown): boolean {
+  return error instanceof Error && /\b10039\b/.test(error.message);
+}
+
+export async function handleData(request: Request, env: Env, deps: Deps): Promise<Response> {
+  if (!VERSION.test(env.DATA_VERSION ?? '')) return plain(500, 'Data version is not configured.');
+  if (isCrossSite(request)) return plain(403, 'Cross-site reads are not allowed.');
+  const method = request.method;
+  if (method === 'OPTIONS') return plain(204, '', { Allow: ALLOWED });
+  if (method !== 'GET' && method !== 'HEAD') return plain(405, 'Method not allowed.', { Allow: ALLOWED });
+
+  const url = new URL(request.url);
+  const rel = relativeKey(url.pathname);
+  if (rel === null) return plain(400, 'Bad path.');
+  const key = `v/${env.DATA_VERSION}/${rel}`;
+  const range = method === 'GET' && request.headers.has('Range') ? parseRange(request.headers.get('Range')!) : 'ignore';
+
+  // The edge copy, full objects only. `cache.match` cuts a Range and answers conditionals from the headers it is given.
+  const cacheKey = new Request(`${url.origin}${PREFIX}${rel}?v=${env.DATA_VERSION}`, {
+    headers: pick(request.headers, ['Range', 'If-None-Match', 'If-Modified-Since']),
+  });
+  if (method === 'GET' && range !== 'invalid') {
+    const hit = await deps.cache.match(cacheKey);
+    if (hit) return tagged(hit, 'hit');
+  }
+
+  const headers = baseHeaders(rel);
+  headers.set(CACHE_HEADER, 'miss');
+  let object: R2ObjectLike | null;
+  try {
+    if (method === 'HEAD' || range === 'invalid') object = await env.DATA.head(key);
+    else if (range === 'ignore') object = await env.DATA.get(key, { onlyIf: request.headers });
+    else object = await env.DATA.get(key, { range, onlyIf: request.headers });
+  } catch (error) {
+    if (!isRangeOutOfBounds(error)) throw error;
+    const whole = await env.DATA.head(key);
+    return whole ? rangeNotSatisfiable(whole.size) : plain(404, 'Not found.');
+  }
+  if (!object) return plain(404, 'Not found.');
+  if (range === 'invalid') return rangeNotSatisfiable(object.size);
+
+  headers.set('ETag', object.httpEtag);
+  headers.set('Last-Modified', object.uploaded.toUTCString());
+  if (method === 'HEAD') {
+    headers.set('Content-Length', String(object.size));
+    return new Response(null, { status: 200, headers });
+  }
+  if (!object.body) {
+    const mustMatch = request.headers.has('If-Match') || request.headers.has('If-Unmodified-Since');
+    return new Response(null, { status: mustMatch ? 412 : 304, headers });
+  }
+  if (object.range && typeof range === 'object') {
+    const { offset, length } = object.range;
+    headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
+    headers.set('Content-Length', String(length));
+    return new Response(object.body, { status: 206, headers });
+  }
+  headers.set('Content-Length', String(object.size));
+  const response = new Response(object.body, { status: 200, headers });
+  // A 200 with the whole body is the only response `cache.put` accepts; a conditional that did not match is one.
+  if (range === 'ignore' && !request.headers.has('Range')) {
+    deps.waitUntil(deps.cache.put(new Request(cacheKey.url), response.clone()));
+  }
+  return response;
+}
+
+/** Says where an answer came from, so a test or a curl can see the edge copy work. */
+export const CACHE_HEADER = 'X-Data-Cache';
+
+function tagged(response: Response, value: 'hit'): Response {
+  const headers = new Headers(response.headers);
+  headers.set(CACHE_HEADER, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+function baseHeaders(rel: string): Headers {
+  return new Headers({
+    ...SECURITY_HEADERS,
+    'Content-Type': contentTypeFor(rel),
+    'Cache-Control': cacheControlFor(rel),
+    'Accept-Ranges': 'bytes',
+  });
+}
+
+function rangeNotSatisfiable(size: number): Response {
+  return plain(416, 'Range not satisfiable.', { 'Content-Range': `bytes */${size}`, 'Accept-Ranges': 'bytes' });
+}
+
+function pick(from: Headers, names: string[]): Headers {
+  const out = new Headers();
+  for (const n of names) {
+    const v = from.get(n);
+    if (v !== null) out.set(n, v);
+  }
+  return out;
+}

@@ -14,6 +14,8 @@ data/raw/
 data/cache/
 public/tiles/*.pmtiles
 playwright-report/
+# Local Cloudflare state: the simulated R2 bucket of scripts/pages-dev.mjs (#274)
+.wrangler/
 test-results/
 
 # Python pipeline
