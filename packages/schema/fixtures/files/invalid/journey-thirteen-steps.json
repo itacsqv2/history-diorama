@@ -1,0 +1,304 @@
+{
+  "name": "Journey",
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Journey",
+    "id": "fixture-path",
+    "title": {
+      "en": "A fixture path",
+      "it": "Un percorso di prova"
+    },
+    "license": "CC-BY-4.0",
+    "steps": [
+      {
+        "t": 1500,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1501,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1502,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1503,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1504,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1505,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1506,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1507,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1508,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1509,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1510,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1511,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      },
+      {
+        "t": 1512,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": [
+          "wd:Q2"
+        ]
+      }
+    ]
+  }
+}

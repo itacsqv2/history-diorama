@@ -7,7 +7,8 @@
     1. Checks the repository is clean and on main, then pulls main.
     2. Reinstalls dependencies (npm ci).
     3. Builds the full data from the locked snapshot (npm run data).
-    4. Builds the app (npm run build). The build checks the initial JS budget and the 95 MB deploy cap.
+    4. Builds the app (npm run build). The build checks the initial JS budget and the Pages limits; the script then runs the 95 MB Vercel cap
+       (check-deploy-size.mjs --target vercel).
     5. Writes .vercel\output (Build Output API v3) from app\dist and the headers in vercel.json.
        It does not use "vercel build": the native CLI cannot spawn cmd.exe on this PC.
     6. Checks the upload: under 100 MB and 15,000 files (Vercel Hobby limits).
@@ -87,10 +88,12 @@ if (-not (Test-Path $sources)) { Fail "$sources is missing: run without -SkipDat
 if (Select-String -Path $sources -SimpleMatch 'fixture_cut' -Quiet) { Fail 'app\public\data holds the test fixtures, not the full data: run without -SkipData' }
 
 # 4. App build with its own budget checks
-Step '4/9 npm run build (initial JS and deploy-size checks)'
+Step '4/9 npm run build, then the Vercel 95 MB size check'
 $SiteUrl = $SiteUrl.TrimEnd('/')
 $env:DIORAMA_SITE_URL = $SiteUrl
 Run npm @('run', 'build')
+# The build checks the Cloudflare Pages limits (#277); the 95 MB cap is Vercel's own, so this script runs it.
+Run node @('scripts/check-deploy-size.mjs', 'app/dist', '--target', 'vercel')
 
 # 5. Build Output API v3
 Step '5/9 write .vercel\output'

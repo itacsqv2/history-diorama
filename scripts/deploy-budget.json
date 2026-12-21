@@ -1,4 +1,8 @@
 {
   "deployCap": 95000000,
-  "appReserve": 3700000
+  "appReserve": 3700000,
+  "pagesMaxFiles": 20000,
+  "pagesMaxFileBytes": 26214400,
+  "r2VersionCap": 3000000000,
+  "r2VersionWarn": 1000000000
 }

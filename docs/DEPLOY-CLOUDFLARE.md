@@ -1,0 +1,110 @@
+# Deploying DIORAMA on Cloudflare
+
+> Italiano: [DEPLOY-CLOUDFLARE.it.md](DEPLOY-CLOUDFLARE.it.md).
+
+DIORAMA runs on Cloudflare Pages. The site is the static build in `app/dist`. The data is not in the build: it sits in the private R2 bucket `diorama-bucket` (EU jurisdiction), and a Pages Function serves `/data/*` from it (`functions/data/[[path]].ts`, #274). The Pages project is `diorama` at <https://diorama-7qy.pages.dev>. Only the owner and the coordinator run the commands on this page. Agents run `--dry-run` and never write to the account.
+
+## Pages project
+
+The owner created the project `diorama`, linked to the GitHub repository. It deploys on every push to `main` at https://diorama-7qy.pages.dev/.
+
+| Setting | Value |
+|---|---|
+| Framework preset | None |
+| Root directory | `/` (the repository root) |
+| Build command | `npm run build` |
+| Build output directory | `app/dist` |
+| Node.js | 24, from `.nvmrc` |
+| Python | not installed (see below) |
+
+The Pages build has no full data: `app/public/data` is gitignored, and the data lives in R2.
+
+### Why the build image used to install Python
+
+The first build log said `Detected the following tools from environment: nodejs@24.22.1, python@3.14.3, npm@10.9.9`. Cloudflare's build image reads `.python-version` and `runtime.txt` at the repository root ([build image](https://developers.cloudflare.com/pages/configuration/build-image/)). Our `.python-version` sat there for the data pipeline, so the image installed Python 3.14.3 and spent about 2 of the 4 minutes on it. The app build is Node only.
+
+The file now lives at `pipeline/.python-version`. The build image does not look there, and the local pipeline reads it from there (`scripts/python.mjs`). The `.venv` setup in `TESTING.md` is unchanged. Tools that read `.python-version` by walking up from the current folder, such as pyenv, find it when run inside `pipeline/`.
+
+If a future build log lists `python` again, check that no `.python-version`, `runtime.txt` or `.tool-versions` file has returned to the root. Setting `PYTHON_VERSION` in the dashboard does not help: it chooses a version, not whether to install one.
+
+### Size limits
+
+`npm run build` ends with `scripts/check-deploy-size.mjs`, which checks the limits in `scripts/deploy-budget.json`:
+
+| Target | Limit | Source |
+|---|---|---|
+| Pages | At most 20,000 files and 25 MiB per file in `app/dist`; the app without `data/` at most 3.7 MB | Pages limits; the app reserve is #210 |
+| R2 | `data/` at most 3 GB per version, a warning above 1 GB | Our budget |
+| Vercel | App plus data at most 95 MB | Vercel Hobby's 100 MB upload limit |
+
+The Vercel check runs only with `--target vercel`. `scripts/deploy-vercel.ps1` runs it. The 35 MB limit on events plus details is a page performance budget in the data build, not a host limit.
+
+## Headers
+
+`app/public/_headers` gives the static files the same headers Vercel sends. Vite copies it to `app/dist/_headers`, and Pages reads it from there ([docs](https://developers.cloudflare.com/pages/configuration/headers/)). Pages allows 100 rules and 2,000 characters per line; the file uses 3 rules.
+
+| Path | Header |
+|---|---|
+| `/*` | `Content-Security-Policy`: `default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'` |
+| `/*` | `X-Content-Type-Options: nosniff` |
+| `/*` | `Referrer-Policy: strict-origin-when-cross-origin` |
+| `/*` | `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()` |
+| `/assets/*` | `Cache-Control: public, max-age=31536000, immutable` |
+| `/third-party-licenses.txt` | `Content-Type: text/plain; charset=utf-8` |
+
+`/data/*` is not in the file. Pages does not apply `_headers` to a Function's response, so the Function sets the data headers itself (#274).
+
+`vercel.json` stays the source for Vercel. `app/test/pages-headers.test.ts` fails when `_headers` and `vercel.json` differ outside `/data/`. Change both files in the same PR.
+
+## Updating the data
+
+A data update is a new folder in the bucket plus a pull request that points the site at it.
+
+**How the bucket is laid out.**
+
+| Key | Holds |
+|---|---|
+| `v/<version>/<path>` | One full copy of `app/public/data`. The Function reads `/data/<path>` from `v/<DATA_VERSION>/<path>`. |
+| `manifests/<version>.json` | `{"version", "files": {"<path>": {"size", "sha256"}}}` for that folder. Written last: a version without a manifest is incomplete. |
+| `manifests/index.json` | `{"versions": [...]}`, the versions the bucket holds. R2 has no listing command in wrangler, so the script keeps this list itself. |
+
+A version name is a date such as `2026-12-19`. Names must sort in publish order, because the script keeps the newest by name.
+
+**Steps.**
+
+1. Build the full data: `npm run data`. The test fixtures are not enough.
+2. Check the plan, which writes nothing:
+
+   ```
+   node scripts/publish-data-r2.mjs --version 2026-12-19 --dry-run
+   ```
+
+   It needs `wrangler login` (read access to the account). `--data <folder>` reads another folder than `app/public/data`.
+3. Publish: run the same command without `--dry-run`.
+4. Check the version through a Pages preview before you switch (see "Check before the switch" below).
+5. Switch the site. The script prints this step at the end. Open a pull request that sets `DATA_VERSION` in `wrangler.toml` under both `[env.production.vars]` and `[env.preview.vars]`. Pages deploys on merge.
+6. Roll back by reverting that pull request. The old folder stays in the bucket as long as it is among the three newest.
+
+**What the script checks and does.**
+
+- It refuses a folder whose `sources.json` is missing, has no records, or holds `fixture_cut` (the test fixtures).
+- It writes the manifest: the size and sha256 of every file.
+- It uploads every file to `v/<version>/` with its content type (the same table as the Function), six at a time, each retried up to four times. If a file still fails, it uploads no manifest and exits 1. Run the same command again.
+- It uploads `manifests/<version>.json`, then `manifests/index.json`.
+- It skips a file only when `manifests/<version>.json` already exists and has the same sha256 for it. That makes a second run for the same version cheap. A file unchanged since an older version is still uploaded: the Function reads one folder, so every folder holds every file.
+
+**Check before the switch.** Publishing a version changes nothing live. To see that a site can serve it, point a preview at it first: open a pull request that sets `DATA_VERSION` under `[env.preview.vars]`, wait for the Pages preview deployment, then run:
+
+```
+node scripts/publish-data-r2.mjs --version 2026-12-19 --verify https://<hash>.diorama-7qy.pages.dev
+```
+
+The check reads `manifests/<version>.json`, sends a HEAD for every file to `<base>/data/<path>`, and requires status 200 and the manifest size in `Content-Length` (it asks for no compression). Then it downloads 20 files, the largest among them, and compares size and sha256. It tries each request up to three times on a network error or a 5xx answer, and lists a file only after the last try. It lists every problem and exits 1 if there is one. Switch production only after it passes.
+
+**Failures and the wrangler version.** The script runs the installed `wrangler` package, pinned to `4.176.1` (the exact `devDependency`), and refuses another version. It never runs `npx wrangler`: a bare `npx` fetched a new patch release in the middle of an upload on 2026-12-21 and 35 files failed. A failed file is retried, then reported by name. If any file fails, the script exits 1 and uploads no manifest, so the version stays incomplete.
+
+**The storage cap.** The bucket may hold 3 GB (decimal) across all versions. Before it uploads, the script adds the bytes it would write to the bucket size and stops if the sum is over the cap. It takes the bucket size from `wrangler r2 bucket info`, which is rounded and lags an upload by a few minutes. It also adds up the manifests of the versions in `manifests/index.json` and uses the larger figure.
+
+**Old versions.** The script keeps the three newest versions. For older ones it prints `wrangler r2 object delete` commands, one per file, and never runs them. Run them once the site no longer reads that version. A version with no manifest cannot be listed; the script says so.
+
+**Check after the switch.** Open the site and the `/data/...` paths it loads (DevTools, Network): they answer 200 with the headers of `functions/_lib/data.ts`.

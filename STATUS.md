@@ -4,6 +4,31 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 **Aggiornato:** 2026-12-17 sera · **main:** `c9d168f`
 
+## Priorità dal 2026-12-21
+
+L'owner ha riordinato le milestone:
+- **M7 Cloudflare migration:** la nuova priorità.
+- **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 aspettano le risposte dell'owner.
+- **M9 Images and daily life:** nuova.
+
+**Cloudflare:**
+- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
+- **R2:** bucket privato `diorama-bucket` (giurisdizione EU). I dati 12-19 sono sotto `v/2026-12-19/`, con il manifest in `manifests/`.
+- **Vercel:** resta acceso fino al passaggio definitivo.
+- **Regola:** mai `npm ci` nel checkout principale mentre gli agenti lavorano: i worktree linkano i suoi `node_modules`. Usare `npm install`.
+- **Regola:** solo il coordinatore scrive sull'account Cloudflare. Gli agenti lavorano in locale o in sola lettura.
+
+**M7, i passi:**
+1. #274 / PR #275: **mergiata.** La Function `/data/*` legge da R2 ed è in produzione su diorama-7qy.pages.dev con i dati completi. Verificati: 200, Range 206, 416, 403 cross-site, header e cache.
+2. #276 / PR #282: **mergiata.** `scripts/publish-data-r2.mjs` pubblica una versione dati e la controlla con `--verify`: 613 file su 613 in produzione.
+3. #277 / PR #285: **mergiata.** Header in `_headers`, verificati in produzione; tetti separati per Pages, R2 e Vercel; Python tolto dalla build di Pages.
+4. #278 / PR #281: **mergiata.** Da 41 a 146 richieste di dati per visita: da circa 680 a 2.400 visite al giorno gratis. I dettagli sono in `docs/COSTS.md`.
+5. Passaggio a `diorama.chscq.info`, con un CNAME su GoDaddy, e sitemap.
+
+**M9:**
+- #279: foto grandi e galleria. Prima i dati, poi la UI.
+- #280: abiti e costumi dalle collezioni open dei musei. Per ora ricerca e design.
+
 ## Ripresa (sera del 2026-12-19)
 
 **Online:** https://diorama-theta.vercel.app/

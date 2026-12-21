@@ -816,12 +816,99 @@ export const FossilOccurrencesSchema = record('FossilOccurrences', {
   },
 }, ['schemaVersion', 'kind', 'sourceId', 'licence', 'stageTable', 'retrieved', 'unit', 'rule', 'sliceRule', 'positions', 'grid', 'models', 'stages']);
 
+/** Journey limits (#271, design section 1): a step's note, the steps of a path, and the bytes of one published file. */
+export const JOURNEY_NOTE_MAX = 140;
+export const JOURNEY_MAX_STEPS = 12;
+export const JOURNEY_MAX_BYTES = 8192;
+const JOURNEY_MAX_POLITIES = 3;
+const JOURNEY_MAX_CITES = 6;
+/** The licence of the path notes and titles (owner decision on #271, 2026-12-21); the records they cite keep their own. */
+export const JOURNEY_LICENSE = 'CC-BY-4.0';
+
+/** Text in the two languages a path ships in. */
+const journeyText = (max: number) => ({
+  type: 'object',
+  additionalProperties: false,
+  required: ['en', 'it'],
+  properties: { en: { type: 'string', minLength: 1, maxLength: max }, it: { type: 'string', minLength: 1, maxLength: max } },
+}) as const;
+
+/**
+ * `journeys/<id>.json` (#271): a guided path of at most `JOURNEY_MAX_STEPS` steps, written by a curator and reviewed like data.
+ * A step moves the app to year `t` (astronomical) with a timeline window of `span` years, frames `view`, opens the event `select`
+ * and highlights up to three polities. A `note` (at most `JOURNEY_NOTE_MAX` characters in each language) is optional; with
+ * no note, the record's own title and date are the caption. `cites` lists record IDs and source IDs, at most six.
+ * Checked in code: a step with a `note` has at least one cite (`journey-cite`). The pipeline checks the rest against the
+ * published data (`pipeline/publish/journeys.py`): every ID exists, `t` falls inside the selected event's interval widened by its
+ * `precisionYears`, the file name is the `id`, and the file is at most `JOURNEY_MAX_BYTES` bytes.
+ */
+export const JourneySchema = record('Journey', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'Journey' },
+  id: slug,
+  title: journeyText(120),
+  license: { const: JOURNEY_LICENSE },
+  steps: {
+    type: 'array',
+    minItems: 1,
+    maxItems: JOURNEY_MAX_STEPS,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['t', 'span', 'view', 'select'],
+      properties: {
+        t: { type: 'number' },
+        span: { type: 'number', exclusiveMinimum: 0 },
+        view: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['center', 'zoom'],
+          properties: {
+            center: { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }], minItems: 2, maxItems: 2 },
+            zoom: { type: 'number', minimum: 0, maximum: 24 },
+          },
+        },
+        select: id,
+        polities: { type: 'array', items: id, uniqueItems: true, maxItems: JOURNEY_MAX_POLITIES },
+        note: journeyText(JOURNEY_NOTE_MAX),
+        cites: { type: 'array', items: id, uniqueItems: true, maxItems: JOURNEY_MAX_CITES },
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'id', 'title', 'license', 'steps']);
+
+/**
+ * `journeys/index.json` (#271): one row per published path, sorted by `id`, that the app reads when the reader opens the
+ * list. `steps` is the step count; `firstYear` and `lastYear` are the earliest and latest step year. The pipeline writes it.
+ */
+export const JourneyIndexSchema = record('JourneyIndex', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'JourneyIndex' },
+  journeys: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'title', 'steps', 'firstYear', 'lastYear'],
+      properties: {
+        id: slug,
+        title: journeyText(120),
+        steps: { type: 'integer', minimum: 1, maximum: JOURNEY_MAX_STEPS },
+        firstYear: { type: 'number' },
+        lastYear: { type: 'number' },
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'journeys']);
+
 /** Every deep-time file schema, keyed by name. `PaleoSlice` is the file of one slice, `PaleoIndex` the index, `FossilOccurrences` the fossil counts. */
 export const FILE_SCHEMAS = {
   PaleoIndex: PaleoIndexSchema,
   PaleoSlice: PaleoSliceSchema,
   CosmosEpochs: CosmosEpochsSchema,
   FossilOccurrences: FossilOccurrencesSchema,
+  Journey: JourneySchema,
+  JourneyIndex: JourneyIndexSchema,
 } as const;
 export type FileName = keyof typeof FILE_SCHEMAS;
 

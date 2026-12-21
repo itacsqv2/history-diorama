@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const root = join(import.meta.dirname, '..');
-const pinned = readFileSync(join(root, '.python-version'), 'utf8').trim();
+const pinned = readFileSync(join(root, 'pipeline', '.python-version'), 'utf8').trim();
 const venv = join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 
 const IMPORTS = 'import jsonschema, pytest, numpy, shapely, pyogrio, pmtiles, mapbox_vector_tile, pygplates';

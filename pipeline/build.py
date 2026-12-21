@@ -67,7 +67,7 @@ from pipeline.events.read import ReadError
 from pipeline.events.stage import StageError
 from pipeline.events.validate import StageValidationError
 from pipeline.polities import era
-from pipeline.publish import budget, guard, probes, redirects
+from pipeline.publish import budget, guard, journeys, probes, redirects
 from pipeline.publish import regions as region_grid
 from pipeline.publish import search
 from pipeline.publish.chunks import ChunkError
@@ -290,6 +290,8 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         search_counts = search.publish(tmp, publish.read_records(stage_dir / "places.json"), rows)
         # After the selection, like places and search: its reserve (`budget.COSMOS_RESERVE`) is in the cap (#196).
         cosmos_counts = cosmos.publish(tmp, cosmos_dir or cosmos.SOURCE_DIR)
+        # After the selection and the sources, because a journey may name only what this build published (#271); it adds under 100 KB.
+        journey_counts = journeys.publish(tmp, journeys.journeys_dir(event_stage.is_snapshot(raw)))
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
         print("\n".join(era.report_lines(report)))
         print("\n".join(event_stage.report.summary_lines(events_report)))
@@ -303,6 +305,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         print(pbdb.report_line(pbdb_report))
         print(search.report_line(search_counts))
         print(cosmos.report_line(cosmos_counts))
+        print(journeys.report_line(journey_counts))
         print(size_line(tmp, redirect_counts["redirects"]))
         # The probe step reads the finished folder. A step that cannot run still writes the report, with its
         # cause, so no stale report from an earlier build is left beside a failed one.
@@ -362,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
             PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, paleo.PaleoError, pbdb.PbdbError, search.SearchError, review.ReviewError,
-            probes.ProbeError) as e:
+            probes.ProbeError, journeys.JourneyError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")
