@@ -30,6 +30,7 @@ other images in the same shape. The requests carry `http.USER_AGENT` (a generic 
 
 import io
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, unquote
 
@@ -48,7 +49,12 @@ THUMBS_DIR = f"{DIR}/thumbs"
 API = "https://commons.wikimedia.org/w/api.php"
 PAGE = "https://commons.wikimedia.org/wiki/File:"
 CANDIDATES = 12000
-POOL = 4000
+POOL = 3000
+# Commons limits concurrent thumbnail renders per client (wikitech, Thumbor): two downloads at once, no more. The pace
+# of one request a second still holds across both (`PoliteClient.wait_turn`). Items are downloaded in groups of
+# `GROUP` so the pool or the cap stops the run within a few items.
+DOWNLOADS = 2
+GROUP = 8
 P18_BATCH = 100
 TITLES_BATCH = 50
 # The Commons API is asked by GET, and Wikimedia answers 414 above about 8 KB of URL: a batch of 50 long non-Latin
@@ -117,7 +123,7 @@ def imageinfo(names: list[str], client: PoliteClient) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for batch in title_batches(names):
         params = {"action": "query", "format": "json", "formatversion": "2", "redirects": "1", "prop": "imageinfo",
-                  "iiprop": "extmetadata|size|mime|url", "iiurlwidth": str(LARGE_PX),
+                  "iiprop": "extmetadata|size|mime|url", "iiurlwidth": str(LARGE_PX), "maxlag": "5",
                   "titles": "|".join(f"File:{n}" for n in batch)}
         _, data = client.get_json(API, params)
         query = data.get("query", {})
@@ -272,29 +278,41 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
     entries: list[dict] = []
     total = 0
     capped = False
-    for q, chosen in kept:
-        if len(entries) >= pool or capped:
-            break
+
+    def make_item(item: tuple[str, list[tuple[str, str]]]) -> tuple[list[dict], list[str]]:
+        """The images of one item and the log lines of the ones that failed. Runs in a worker thread."""
+        q, chosen = item
         images: list[dict] = []
+        failed: list[str] = []
         for role, name in chosen:
             try:
                 files = make_image(info[name].get("thumburl"), thumbs_dir, photos.stem(q, len(images)), name, client, get_thumb)
             except RequestCap:
                 raise
             except (FetchError, OSError, ValueError, Image.DecompressionBombError) as e:
-                log(f"Commons: {q}: no image {name!r} ({type(e).__name__})")
-                dropped[THUMBNAIL_FAILED] += 1
+                failed.append(f"Commons: {q}: no image {name!r} ({type(e).__name__})")
                 continue
             images.append(image_entry(role, name, verdict[(role, name)], files, q, len(images)))
-        if not images:
-            continue
-        entry = {"qid": q, "sitelinks": sitelinks[q], **images[0], **({"more": images[1:]} if len(images) > 1 else {})}
-        if total + entry_bytes(entry) > media_cap:
-            capped = True
-            log(f"Commons: the next item ({q}) would take the media over {media_cap:,} B; the pool stops at {len(entries)} items")
-            break
-        total += entry_bytes(entry)
-        entries.append(entry)
+        return images, failed
+
+    with ThreadPoolExecutor(max_workers=DOWNLOADS) as workers:
+        pos = 0
+        while pos < len(kept) and len(entries) < pool and not capped:
+            group = kept[pos:pos + min(GROUP, pool - len(entries))]
+            pos += len(group)
+            for (q, _), (images, failed) in zip(group, workers.map(make_item, group)):
+                for line in failed:
+                    log(line)
+                    dropped[THUMBNAIL_FAILED] += 1
+                if not images or capped or len(entries) >= pool:
+                    continue
+                entry = {"qid": q, "sitelinks": sitelinks[q], **images[0], **({"more": images[1:]} if len(images) > 1 else {})}
+                if total + entry_bytes(entry) > media_cap:
+                    capped = True
+                    log(f"Commons: the next item ({q}) would take the media over {media_cap:,} B; the pool stops at {len(entries)} items")
+                    continue
+                total += entry_bytes(entry)
+                entries.append(entry)
     summary = {"candidates": len(qids), "withImages": len(statements), "dropped": dropped, "kept": len(kept),
                "pool": len(entries), "images": sum(1 + len(e.get("more", ())) for e in entries), "poolBytes": total,
                "mediaCap": media_cap, "capped": capped, "thumbPx": THUMB_PX, "largePx": LARGE_PX}

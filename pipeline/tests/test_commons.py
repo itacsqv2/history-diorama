@@ -503,3 +503,61 @@ def test_to_webps_makes_960_and_320_px_files_from_one_source_and_never_enlarges(
     assert (bw, bh, sw, sh) == (960, 480, 320, 160) and len(small) < len(big)
     assert [x[1:] for x in commons.to_webps(image((500, 250)))] == [(500, 250), (320, 160)]
     assert [x[1:] for x in commons.to_webps(image((200, 100)))] == [(200, 100), (200, 100)]
+
+
+def test_images_are_downloaded_two_at_a_time_never_more(tmp_path):
+    import threading
+    import time
+    live, peak, lock = 0, 0, threading.Lock()
+
+    def slow(url, dest):
+        nonlocal live, peak
+        with lock:
+            live += 1
+            peak = max(peak, live)
+        time.sleep(0.05)
+        dest.write_bytes(image((1200, 800)))
+        with lock:
+            live -= 1
+
+    statements = [statement(q, f"{q}.jpg") for q in SITELINKS]
+    commons.fetch(tmp_path, SITELINKS, FakeClient(statements, {f"{q}.jpg": meta() for q in SITELINKS}), lambda *_: None, get_thumb=slow)
+    assert commons.DOWNLOADS == 2 and peak == 2
+
+
+def test_a_429_on_a_download_waits_for_retry_after_then_goes_on(tmp_path, monkeypatch):
+    import urllib.error
+    calls, slept = [], []
+
+    class Body:
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n=-1):
+            return b"" if calls[-1] == "done" else (calls.append("done") or b"xyz")
+
+    def urlopen(request, timeout=None):
+        if not calls:
+            calls.append("429")
+            raise urllib.error.HTTPError("u", 429, "Too Many Requests", {"Retry-After": "7"}, None)
+        calls.append("ok")
+        return Body()
+
+    monkeypatch.setattr(http, "urlopen", urlopen)
+    http.download("https://x.example/a", tmp_path / "a", sleep=slept.append)
+    assert slept == [7.0] and (tmp_path / "a").read_bytes() == b"xyz"
+    calls.clear()
+    slept.clear()
+
+    def too_long(request, timeout=None):
+        raise urllib.error.HTTPError("u", 503, "Unavailable", {"Retry-After": "9999"}, None)
+
+    monkeypatch.setattr(http, "urlopen", too_long)
+    with pytest.raises(http.FetchError, match="Retry-After"):
+        http.download("https://x.example/b", tmp_path / "b", sleep=slept.append)
+    assert slept == []
