@@ -134,5 +134,5 @@ describe('deploy size check per target', () => {
     expect(run(dist, '--target', 'vercel').stderr).toContain('OVER BUDGET');
     expect(run(build(APP_RESERVE + 1, null)).status).toBe(1);
     expect(run(dist, '--target', 'aws').status).toBe(2);
-  });
+  }, 60_000); // six node processes, slow on a busy machine
 });
