@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "kind": "Journey",
+  "id": "iberia-americas-asia-1494-1521",
+  "title": {
+    "en": "Iberia reaches the Americas and Asia, 1494-1521",
+    "it": "L'Iberia raggiunge le Americhe e l'Asia, 1494-1521"
+  },
+  "license": "CC-BY-4.0",
+  "steps": [
+    {
+      "t": 1494.455,
+      "span": 20,
+      "view": {
+        "center": [
+          -5,
+          39.5
+        ],
+        "zoom": 4.5
+      },
+      "select": "wd:Q180897",
+      "polities": [
+        "wd:Q45670",
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "1494. Spain and Portugal conclude the Treaty of Tordesillas, a treaty dividing territory between them.",
+        "it": "1494. Spagna e Portogallo stipulano il trattato di Tordesillas, che divide dei territori tra i due paesi."
+      },
+      "cites": [
+        "wd:Q180897"
+      ]
+    },
+    {
+      "t": 1496,
+      "span": 20,
+      "view": {
+        "center": [
+          -69.94,
+          18.46
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q34820#P571",
+      "polities": [
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "1496. Santo Domingo is founded. Today it is the capital of the Dominican Republic.",
+        "it": "1496. Viene fondata Santo Domingo. Oggi è la capitale della Repubblica Dominicana."
+      },
+      "cites": [
+        "wd:Q34820#P571"
+      ]
+    },
+    {
+      "t": 1498,
+      "span": 20,
+      "view": {
+        "center": [
+          32.58,
+          -25.92
+        ],
+        "zoom": 4
+      },
+      "select": "wd:Q889394",
+      "polities": [
+        "wd:Q45670"
+      ],
+      "note": {
+        "en": "1498. Portuguese Mozambique begins, a Portuguese possession in East Africa.",
+        "it": "1498. Inizia l'Africa Orientale Portoghese, colonia portoghese corrispondente all'attuale Mozambico."
+      },
+      "cites": [
+        "wd:Q889394"
+      ]
+    },
+    {
+      "t": 1505,
+      "span": 20,
+      "view": {
+        "center": [
+          102.38,
+          2.19
+        ],
+        "zoom": 3.5
+      },
+      "select": "wd:Q323904",
+      "polities": [
+        "wd:Q45670",
+        "wd:Q200464"
+      ],
+      "note": {
+        "en": "1505. Portuguese India begins: the Portuguese colonies in South Asia.",
+        "it": "1505. Inizia l'India portoghese, l'insieme dei possedimenti coloniali portoghesi nel subcontinente indiano."
+      },
+      "cites": [
+        "wd:Q323904"
+      ]
+    },
+    {
+      "t": 1514,
+      "span": 20,
+      "view": {
+        "center": [
+          -75.83,
+          20.02
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q117040#P571",
+      "polities": [
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "1514. Santiago de Cuba is founded. Today it is a city and provincial capital in Cuba.",
+        "it": "1514. Viene fondata Santiago di Cuba. Oggi è un capoluogo di provincia di Cuba."
+      },
+      "cites": [
+        "wd:Q117040#P571"
+      ]
+    },
+    {
+      "t": 1515,
+      "span": 20,
+      "view": {
+        "center": [
+          -82.36,
+          23.14
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q1563#P571",
+      "polities": [
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "1515. Havana is founded. Today it is the capital and largest city of Cuba.",
+        "it": "1515. Viene fondata L'Avana. Oggi è la capitale di Cuba."
+      },
+      "cites": [
+        "wd:Q1563#P571"
+      ]
+    },
+    {
+      "t": 1519,
+      "span": 20,
+      "view": {
+        "center": [
+          -96.15,
+          19.19
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q173270#P571",
+      "polities": [
+        "wd:Q29"
+      ],
+      "note": {
+        "en": "1519. Veracruz is founded. Today it is a town in the State of Veracruz, Mexico.",
+        "it": "1519. Viene fondata Veracruz. Oggi è una città messicana."
+      },
+      "cites": [
+        "wd:Q173270#P571"
+      ]
+    },
+    {
+      "t": 1519.674,
+      "span": 20,
+      "view": {
+        "center": [
+          -79.53,
+          8.97
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q3306#P571",
+      "polities": [
+        "wd:Q29"
+      ],
+      "note": {
+        "en": "1519. Panama City is founded. Today it is the capital of Panama.",
+        "it": "1519. Viene fondata la città di Panama. Oggi è la capitale di Panama."
+      },
+      "cites": [
+        "wd:Q3306#P571"
+      ]
+    },
+    {
+      "t": 1521,
+      "span": 20,
+      "view": {
+        "center": [
+          -99.13,
+          19.35
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q1489",
+      "polities": [
+        "wd:Q29"
+      ],
+      "note": {
+        "en": "1521. Mexico City. The same year, the Aztec Triple Alliance disappears from the map.",
+        "it": "1521. Città del Messico. Nello stesso anno la Triplice Alleanza azteca scompare dalla mappa."
+      },
+      "cites": [
+        "wd:Q1489",
+        "wd:Q2608489"
+      ]
+    }
+  ]
+}

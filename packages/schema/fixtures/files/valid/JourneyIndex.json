@@ -1,0 +1,29 @@
+{
+  "name": "JourneyIndex",
+  "document": {
+    "schemaVersion": 1,
+    "kind": "JourneyIndex",
+    "journeys": [
+      {
+        "id": "fixture-a",
+        "title": {
+          "en": "A fixture path",
+          "it": "Un percorso di prova"
+        },
+        "steps": 2,
+        "firstYear": 1500,
+        "lastYear": 1510
+      },
+      {
+        "id": "fixture-b",
+        "title": {
+          "en": "A fixture path",
+          "it": "Un percorso di prova"
+        },
+        "steps": 3,
+        "firstYear": 1400,
+        "lastYear": 1400
+      }
+    ]
+  }
+}

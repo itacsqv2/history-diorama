@@ -254,8 +254,9 @@ def test_the_build_computes_the_events_cap_from_the_other_files(tmp_path, stub_t
     search = sum(budget.sizes(tmp_path / "data" / "search").values())
     cosmology = sum(budget.sizes(tmp_path / "data" / "cosmos").values())
     media = sum(budget.sizes(tmp_path / "data" / "media").values())  # #130: the photos are written after the cap
-    assert search > 0 and cosmology > 0 and media > 0
-    assert other == budget.other_bytes(tmp_path / "data") - search - cosmology - media > 0
+    journeys = sum(budget.sizes(tmp_path / "data" / "journeys").values())  # #271: the index is written after the cap
+    assert search > 0 and cosmology > 0 and media > 0 and journeys > 0
+    assert other == budget.other_bytes(tmp_path / "data") - search - cosmology - media - journeys > 0
     reserves = budget.APP_BUILD_RESERVE + budget.PLACES_RESERVE + budget.SEARCH_RESERVE + budget.COSMOS_RESERVE
     assert cap == 40_000_000 - other - reserves < budget.EVENTS_CAP
 
