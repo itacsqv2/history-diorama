@@ -148,6 +148,14 @@
             "p242"
           ]
         },
+        "restrictions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
         "author": {
           "type": "string",
           "minLength": 1
@@ -240,6 +248,14 @@
               "p94",
               "p242"
             ]
+          },
+          "restrictions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
           },
           "author": {
             "type": "string",

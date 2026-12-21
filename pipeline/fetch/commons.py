@@ -30,6 +30,8 @@ other images in the same shape. The requests carry `http.USER_AGENT` (a generic 
 
 import io
 import json
+import threading
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -69,13 +71,17 @@ MAX_PIXELS = 50_000_000
 THUMBNAIL_FAILED = "thumbnail"
 WEBP_QUALITY = 65
 LARGE_QUALITY = 72
+THUMB_HOSTS = ("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/")
 PROPS = {"P18": "p18", "P94": "p94", "P242": "p242"}
 RANKS = {"http://wikiba.se/ontology#PreferredRank": 0, "http://wikiba.se/ontology#NormalRank": 1}
 
 
-def candidates(sitelinks: dict[str, int], n: int = CANDIDATES) -> list[str]:
-    """The `n` QIDs with the most sitelinks, ties by QID number."""
-    return sorted(sitelinks, key=lambda q: (-sitelinks[q], sparql.qid_key(q)))[:n]
+def candidates(sitelinks: dict[str, int], n: int = CANDIDATES, required: Iterable[str] = ()) -> list[str]:
+    """The `n` QIDs with the most sitelinks, ties by QID number, then every `required` QID that is in `sitelinks` and not
+    already listed (the Cliopatria entities: each has a panel, whatever its rank)."""
+    top = sorted(sitelinks, key=lambda q: (-sitelinks[q], sparql.qid_key(q)))[:n]
+    have = set(top)
+    return top + sorted((q for q in set(required) if q in sitelinks and q not in have), key=sparql.qid_key)
 
 
 def image_query(qids: list[str]) -> str:
@@ -205,6 +211,8 @@ def make_image(url: str | None, directory: Path, stem: str, name: str, client: P
         return got
     if not url:
         raise ValueError("the API gave no thumbnail URL")
+    if not url.startswith(THUMB_HOSTS):  # a URL from the API's answer is fetched only from Wikimedia, over https
+        raise ValueError("the thumbnail URL is not on a Wikimedia upload host")
     client.wait_turn()
     source = directory / f"{stem}.src"
     try:
@@ -225,7 +233,8 @@ def image_entry(role: str, name: str, got: dict, files: dict, qid: str, index: i
     return {
         "role": role, "title": name, "page": PAGE + quote(name.replace(" ", "_"), safe="()_,.-"),
         "author": got["author"], "license": got["license"], "licenseName": got["licenseName"],
-        "licenseUrl": got["licenseUrl"], "width": small["size"][0], "height": small["size"][1],
+        "licenseUrl": got["licenseUrl"], **({"restrictions": got["restrictions"]} if "restrictions" in got else {}),
+        "width": small["size"][0], "height": small["size"][1],
         "thumb": f"{THUMBS_DIR}/{photos.file_name(qid, index, False)}", "bytes": small["bytes"], "sha256": small["sha256"],
         "large": {"file": f"{THUMBS_DIR}/{photos.file_name(qid, index, True)}", "width": large["size"][0],
                   "height": large["size"][1], "bytes": large["bytes"], "sha256": large["sha256"]},
@@ -242,15 +251,17 @@ def entry_paths(entry: dict) -> list[str]:
 
 
 def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print, *, pool: int = POOL,
-          candidate_count: int = CANDIDATES, get_thumb=None, media_cap: int = photos.MEDIA_CAP) -> dict:
+          candidate_count: int = CANDIDATES, get_thumb=None, media_cap: int = photos.MEDIA_CAP,
+          required: Iterable[str] = ()) -> dict:
     """Writes `commons/photos.json` and the images under `raw`, and returns the summary the refresh logs.
 
     A file whose image cannot be fetched or decoded (no URL, a failed or oversized download, a damaged or huge
     image) is counted under `thumbnail` in `dropped`, and the item goes on with its other images. A request cap
     still stops the refresh. The pool stops growing when the next item would take its files over `media_cap` bytes
     (`capped` in the summary)."""
-    get_thumb = get_thumb or (lambda url, dest: download(url, dest, max_bytes=LARGE_MAX_BYTES))
-    qids = candidates(sitelinks, candidate_count)
+    # A download that gets a 429 or 503 with Retry-After holds back every thread through the client's pace (`pause`).
+    get_thumb = get_thumb or (lambda url, dest: download(url, dest, max_bytes=LARGE_MAX_BYTES, on_retry_after=getattr(client, "pause", None)))
+    qids = candidates(sitelinks, candidate_count, required)
     statements = image_files(qids, client)
     log(f"Commons: {len(qids)} candidates, {len(statements)} with a P18, P94 or P242")
     info = imageinfo(sorted({n for roles in statements.values() for rows in roles.values() for _, n in rows}), client)
@@ -278,6 +289,7 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
     entries: list[dict] = []
     total = 0
     capped = False
+    stop = threading.Event()  # set when the pool is full or the cap is reached: a worker that has not started an item skips it
 
     def make_item(item: tuple[str, list[tuple[str, str]]]) -> tuple[list[dict], list[str]]:
         """The images of one item and the log lines of the ones that failed. Runs in a worker thread."""
@@ -285,6 +297,8 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
         images: list[dict] = []
         failed: list[str] = []
         for role, name in chosen:
+            if stop.is_set():
+                break
             try:
                 files = make_image(info[name].get("thumburl"), thumbs_dir, photos.stem(q, len(images)), name, client, get_thumb)
             except RequestCap:
@@ -309,10 +323,13 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
                 entry = {"qid": q, "sitelinks": sitelinks[q], **images[0], **({"more": images[1:]} if len(images) > 1 else {})}
                 if total + entry_bytes(entry) > media_cap:
                     capped = True
+                    stop.set()
                     log(f"Commons: the next item ({q}) would take the media over {media_cap:,} B; the pool stops at {len(entries)} items")
                     continue
                 total += entry_bytes(entry)
                 entries.append(entry)
+                if len(entries) >= pool:
+                    stop.set()
     summary = {"candidates": len(qids), "withImages": len(statements), "dropped": dropped, "kept": len(kept),
                "pool": len(entries), "images": sum(1 + len(e.get("more", ())) for e in entries), "poolBytes": total,
                "mediaCap": media_cap, "capped": capped, "thumbPx": THUMB_PX, "largePx": LARGE_PX}

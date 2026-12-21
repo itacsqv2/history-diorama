@@ -56,7 +56,7 @@ def content_length(url: str, value: str | None) -> int | None:
 
 
 def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int | None = None,
-             tries: int = DOWNLOAD_TRIES, sleep=time.sleep, timeout: float = 120) -> dict:
+             tries: int = DOWNLOAD_TRIES, sleep=time.sleep, timeout: float = 120, on_retry_after=None) -> dict:
     """Downloads `url` to `dest` through `dest.part` and returns `{"sha256", "bytes"}`.
 
     The file is renamed into place only when complete and, if `sha256` is given, matching. A network
@@ -101,6 +101,8 @@ def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int 
                 if asked is not None and attempt < tries:
                     if asked > MAX_RETRY_AFTER:
                         raise FetchError(f"{url}: HTTP {e.code}, Retry-After {asked:.0f} s is over {MAX_RETRY_AFTER:.0f} s") from e
+                    if on_retry_after:  # tell the caller's shared pace, so its other threads wait too
+                        on_retry_after(asked)
                     sleep(asked)
                     continue
         except (URLError, OSError, http.client.HTTPException) as e:
@@ -180,6 +182,11 @@ class PoliteClient:
         """Waits until `interval` seconds have passed since the last request. For a download that is not JSON (#130
         photo thumbnails) so that it keeps the same pace as the API calls."""
         self._space()
+
+    def pause(self, seconds: float) -> None:
+        """Holds every thread that shares this client back for `seconds` more, as a server asked with `Retry-After`."""
+        with self._turn:
+            self._last = max(self._last or 0.0, self.clock() + seconds)
 
     def _space(self) -> None:
         with self._turn:

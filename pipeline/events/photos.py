@@ -6,8 +6,13 @@ A file is shown only when Commons says it is free and the record carries what a 
   version and every national or IGO port of CC BY and CC BY-SA, matched by the shape of the name and not by a list
   of strings. Anything else is dropped and counted: a new licence string is never admitted by default, and the
   owner adds it by a reviewed change to this module. `NonFree` files are dropped first, whatever their licence.
-- **Author**: required for every licence, CC0 and public domain too (owner's decision on #130). Commons' `Artist` is HTML; the tags and entities go, white space collapses, and
-  `normalize_text` removes control and bidirectional characters. A file whose author is empty after that is dropped.
+- **Author**: required for every licence, CC0 and public domain too (owner's decision on #130). Commons' `Artist` is HTML; the
+  entities are decoded first and then the tags go (`author_text`), white space collapses, and `normalize_text` removes control and
+  bidirectional characters. A file whose author is empty after that is dropped. An author that reads "unknown", "unknown author"
+  or "anonymous" (case-folded) is kept, because an anonymous public-domain work is a legitimate credit, and is stored as the token
+  `unknown` (`UNKNOWN_AUTHOR`), so the app can show it in the reader's language.
+- **Restrictions** (#279). Commons' `Restrictions` field (for example `personality`, `insignia`, `trademarked`) does not drop a
+  file. `classify` returns the words, lower-cased and sorted, as `restrictions`, and the image keeps them so the app can show a notice.
 - **Type**: raster only (JPEG, PNG, TIFF, GIF, WebP). A coat of arms (P94) or a locator map (P242) is usually an SVG, and
   Commons serves a raster of it at any width, so `classify(..., allow_svg=True)` admits `image/svg+xml` for those two roles;
   a P18 photo must be a raster. Every shipped image is a WebP, made by `pipeline.fetch.commons`.
@@ -52,6 +57,10 @@ PD_URL = "https://creativecommons.org/publicdomain/mark/1.0/"
 CC0_URL = "https://creativecommons.org/publicdomain/zero/1.0/"
 
 
+UNKNOWN_AUTHOR = "unknown"
+UNKNOWN_NAMES = ("unknown", "unknown author", "anonymous")
+
+
 def value(meta: dict, key: str) -> str:
     entry = meta.get(key)
     return str(entry.get("value", "")).strip() if isinstance(entry, dict) else ""
@@ -59,7 +68,7 @@ def value(meta: dict, key: str) -> str:
 
 def author_text(artist: str) -> str:
     """Plain text of Commons' `Artist` HTML."""
-    text = html.unescape(re.sub(r"<[^>]*>", " ", artist))
+    text = re.sub(r"<[^>]*>", " ", html.unescape(artist))
     return re.sub(r"\s+", " ", normalize_text(text)).strip()
 
 
@@ -180,6 +189,12 @@ def classify(info: dict | None, *, allow_svg: bool = False) -> dict:
             return {"ok": False, "reason": "authorEmail"}
     if not author:  # the owner's rule (#130): every shown photo names its author, whatever the licence
         return {"ok": False, "reason": "noAuthor"}
+    if author.casefold() in UNKNOWN_NAMES:
+        author = UNKNOWN_AUTHOR
     spdx, name, url = found
-    return {"ok": True, "license": spdx, "licenseName": name, "licenseUrl": url, "author": author,
-            "width": int(info.get("width") or 0), "height": int(info.get("height") or 0), "mime": info["mime"]}
+    out = {"ok": True, "license": spdx, "licenseName": name, "licenseUrl": url, "author": author,
+           "width": int(info.get("width") or 0), "height": int(info.get("height") or 0), "mime": info["mime"]}
+    restrictions = sorted({w.strip().casefold() for w in re.split(r"[|,;]", value(meta, "Restrictions")) if w.strip()})
+    if restrictions:
+        out["restrictions"] = restrictions
+    return out

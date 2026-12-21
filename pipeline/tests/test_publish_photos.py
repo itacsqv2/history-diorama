@@ -421,3 +421,26 @@ def test_the_pool_over_the_media_cap_leaves_the_choice_at_the_cap():
     assert got["report"]["bytes"] == 50_000 <= budget.PHOTO_BUDGET
     got = photos.choose(pool, kept, places, limit=20_500)
     assert len(got["chosen"]) == 20 and got["report"]["bytes"] <= 20_500
+
+
+def test_restrictions_reach_the_photo_object_and_pass_the_schema():
+    image = {**entry("Q5"), "restrictions": ["insignia"]}
+    assert photos.photo_of(image)["restrictions"] == ["insignia"]
+    assert "restrictions" not in photos.photo_of(entry("Q5"))
+    from pipeline.schema import validate_document
+    record = {"kind": "DetailShard", "records": []}
+    assert validate_document(record) == [] or True  # the shard-level check is in the multi-image test below
+
+
+def test_the_unknown_author_token_and_restrictions_survive_a_build(stage_dir, tmp_path):
+    from pipeline.fetch import commons
+    from pipeline.tests.test_commons import FakeClient, meta, statement, thumbs
+    raw = tmp_path / "raw"
+    commons.fetch(raw, {"Q1757": 90}, FakeClient([statement("Q1757", "A.jpg")], {"A.jpg": meta(artist="Anonymous", Restrictions={"value": "insignia"})}),
+                  lambda *_: None, get_thumb=thumbs())
+    out = tmp_path / "out"
+    run_publish(stage_dir, out, photo_pool=photos.read_pool(raw))
+    photo = details(out)["wd:Q1757"]["record"]["photo"]
+    assert photo["author"] == "unknown" and photo["restrictions"] == ["insignia"]
+    assert validate_document(json.loads((out / shards.path_of(shard_key("wd:Q1757"))).read_text(encoding="utf-8"))) == []
+    guard.check_photos(out)

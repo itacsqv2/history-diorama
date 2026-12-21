@@ -187,6 +187,13 @@ def fetch_paleo(raw: Path, work: Path, retrieved: str, log=print) -> list[dict]:
             for source_id in (MULLER_ID, MERDITH_ID)]
 
 
+def prepare_commons_folder(raw: Path, resume: bool) -> None:
+    """A carried refresh fetches the photos again: it removes `raw/commons`, unless `--resume` keeps the finished images of
+    the stopped run for `commons.fetch` to reuse (#279)."""
+    if not resume:
+        shutil.rmtree(raw / "commons", ignore_errors=True)
+
+
 def fetch_commons(raw: Path, client: PoliteClient, retrieved: str, log=print, *, state: dict | None = None,
                   save=lambda state: None) -> dict | None:
     """The photo candidates' P18 files, licences and thumbnails (#130), and the lock entry, or None when no photo
@@ -198,18 +205,22 @@ def fetch_commons(raw: Path, client: PoliteClient, retrieved: str, log=print, *,
     facts = events.item_facts(redirect_source.store_paths(raw, "items"))
     sitelinks = {q: f.sitelinks for q, f in facts.items()}
     # Every Cliopatria entity has a panel too (#279): its QID is a candidate, ranked by its own sitelinks.
+    polity_qids: list[str] = []
     if (raw / CLIOPATRIA_FILE).is_file():
         entity_links = wikidata.sitelink_counts(raw)
-        for q in cliopatria_qids(read_geojson(raw / CLIOPATRIA_FILE)):
+        polity_qids = cliopatria_qids(read_geojson(raw / CLIOPATRIA_FILE))
+        for q in polity_qids:
             sitelinks.setdefault(q, entity_links.get(q, 0))
-    summary = commons.fetch(raw, sitelinks, client, log)
+    summary = commons.fetch(raw, sitelinks, client, log, required=polity_qids)
     state["commons"] = summary
     save(state)
     if not summary["pool"]:
         (raw / commons.PHOTOS_FILE).unlink(missing_ok=True)
         return None
     files = [file_entry(raw, rel) for rel in commons.file_paths(raw)]
-    return source_entry(COMMONS_ID, retrieved, files, version=f"P18 of the {summary['candidates']} best-known items, snapshot {retrieved}")
+    return source_entry(COMMONS_ID, retrieved, files, version=(
+        f"P18, P94 and P242 images (960 and 320 px) of the {summary['candidates']} best-known items and every polity, "
+        f"snapshot {retrieved}"))
 
 
 def fetch_macrostrat(raw: Path, retrieved: str, log=print) -> dict:
@@ -361,8 +372,7 @@ def main(argv: list[str] | None = None) -> int:
             # The photos are always fetched again (#130): a carried `src:commons` and its files give way to the new ones.
             # With `--resume` the images of the stopped run stay, and `commons.fetch` reuses the finished ones (#279).
             kept = [e for e in kept if e["id"] != COMMONS_ID]
-            if not args.resume:
-                shutil.rmtree(raw / "commons", ignore_errors=True)
+            prepare_commons_folder(raw, args.resume)
             have = {e["id"] for e in kept}
             fresh = [] if NOAA_ID in have else [
                 fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]

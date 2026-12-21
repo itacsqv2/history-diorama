@@ -65,6 +65,8 @@ def image_of(qid: str, index: int, image: dict) -> dict:
                         "height": image["large"]["height"]}
     if "role" in image:
         out["role"] = image["role"]
+    if image.get("restrictions"):
+        out["restrictions"] = list(image["restrictions"])
     return out
 
 

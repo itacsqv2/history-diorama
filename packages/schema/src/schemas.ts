@@ -131,6 +131,8 @@ const photo = {
       },
     },
     role: { enum: ['p18', 'p94', 'p242'] },
+    /** Commons' usage restrictions of the file (for example `personality`, `insignia`), lower case; the app shows a notice. */
+    restrictions: { type: 'array', items: text, uniqueItems: true },
     author: text,
     license: photoLicence,
     licenseName: text,
