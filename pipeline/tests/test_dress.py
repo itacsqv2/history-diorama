@@ -116,7 +116,7 @@ def test_a_record_that_is_not_cc0_or_public_domain_is_dropped_whatever_else_it_h
 
 def test_a_kept_record_carries_its_licence_and_the_licence_page():
     got = classify(met_rec())
-    assert (got["license"], got["licenseUrl"]) == licence.PD
+    assert (got["license"], got["licenseUrl"]) == licence.CC0
     got = classify(cle_rec())
     assert (got["license"], got["licenseUrl"]) == licence.CC0
 
@@ -286,7 +286,7 @@ def test_a_run_writes_the_shard_the_images_the_credits_and_the_report(sources, t
     assert "met:4" not in ids                                                    # the object API said it is not public domain
     assert shard["eligible"] == 7 and shard["sources"] == ["src:cleveland-open-access", "src:met-open-access"]
     first = next(i for i in shard["items"] if i["id"] == "met:1")
-    assert first["license"] == "LicenseRef-PublicDomain" and first["objectUrl"].endswith("/search/1") and first["certainty"] == "artefact"
+    assert first["license"] == "CC0-1.0" and first["objectUrl"].endswith("/search/1") and first["certainty"] == "artefact"
     assert {p.name for p in (dress / "img").iterdir()} == {Path(i[k]).name for i in shard["items"] for k in ("thumb", "image")}
     with Image.open(dress / first["thumb"]) as t, Image.open(dress / first["image"]) as f:
         assert max(t.size) == 240 and max(f.size) == 960 and f.size == (first["width"], first["height"])
@@ -393,17 +393,23 @@ def test_bare_imitation_and_copyright_words_are_not_copies():
     assert certainty_of(met_rec(credit="Copyright the museum")) == "artefact"
 
 
-def test_a_reconstruction_dated_before_1800_has_the_originals_date_and_is_dropped():
-    old = met_rec(title="Replica of a robe", begin=1700, end=1750)
-    assert classify(old) == {"drop": "copy_dated_as_original"}
-    assert classify({**old, "begin": 1900, "end": 1950})["certainty"] == "reconstruction"
+@pytest.mark.parametrize("begin,end", [(1700, 1750), (1900, 1950), (1990, 2000)])
+def test_every_reconstruction_is_dropped_whatever_its_date(begin, end):
+    assert classify(met_rec(title="Replica of a robe", begin=begin, end=end)) == {"drop": "reconstruction"}
+    assert certainty_of(met_rec(title="Replica of a robe")) == "reconstruction"      # the label still exists for later
 
 
 @pytest.mark.parametrize("title", ["Cushion Cover", "Wall Hanging", "Bed Curtain", "Coverlet", "Tent Hanging", "Upholstery fabric",
-                                   "Carpet fragment", "Prayer Rug", "Curtain of the Ka'ba", "Pair of Hangings"])
+                                   "Carpet fragment", "Prayer Rug", "Curtain of the Ka'ba", "Pair of Hangings", "Hand Towel", "Sampler", "Valance", "Dinner Napkin", "Pillow Cover",
+                                   "Bed", "Altar Frontal", "Antependium", "Ship Cloth", "Tampan", "Banner", "Palepai"])
 def test_furnishing_textiles_are_not_clothing(title):
     assert certainty_of(met_rec(title=title, classification="Textiles-Woven", department="Islamic Art")) is None
     assert certainty_of(cle_rec(title=title)) is None
+
+
+def test_a_bed_jacket_is_clothing_and_tapestry_is_not_a_furnishing_word():
+    assert certainty_of(met_rec(title="Bed jacket")) == "artefact" and certainty_of(met_rec(title="Bed Gown")) == "artefact"
+    assert certainty_of(met_rec(title="Tapestry-woven sash", classification="Textiles-Woven", department="Arts of Africa")) == "artefact"
 
 
 @pytest.mark.parametrize("title", ["Hat", "Coat", "Court Coat", "Patent leather shoes", "Discover cap", "Hatband", "Hood", "Ruger glove"])
@@ -477,3 +483,92 @@ def test_an_image_that_fails_is_skipped_the_next_candidate_takes_its_place_and_n
     assert len(ids) == 4                                                                # the cap is filled by replacements
     assert not [p for p in (dress / "img").iterdir() if p.suffix in (".src", ".part")]
     assert {p.name for p in (dress / "img").iterdir()} == {Path(i[k]).name for i in shard["items"] for k in ("thumb", "image")}
+
+
+# --- Review round 2 (#283) -----------------------------------------------------------------------------------------
+
+def met_row_of(**over) -> dict:
+    row = {k: "" for k in ("Object ID", "Title", "Object Name", "Classification", "Department", "Medium", "Credit Line", "Object Date",
+                           "Object Begin Date", "Object End Date", "Tags", "Country", "Culture", "Region", "Is Public Domain",
+                           "Object Wikidata URL", "Artist Display Name", "Artist Prefix")}
+    row.update({"Object ID": "5", "Title": "Dress"})
+    return {**row, **over}
+
+
+@pytest.mark.parametrize("over,maker", [
+    ({"Artist Display Name": "Suzuki Harunobu", "Artist Prefix": "After"}, ""),                              # met:45092
+    ({"Artist Display Name": "Shitao (Zhu Ruoji)", "Artist Prefix": "In the Style of"}, ""),                # met:36018
+    ({"Artist Display Name": "Wang Gong|Unidentified artist", "Artist Prefix": "Formerly attributed to| "}, ""),  # met:36146
+    ({"Artist Display Name": "Unidentified artist"}, ""), ({"Artist Display Name": "Unknown"}, ""), ({"Artist Display Name": "Anonymous"}, ""),
+    ({"Artist Display Name": "Yoruba artist"}, ""), ({"Artist Display Name": "Edo artists"}, ""),
+    ({"Artist Display Name": "House of Worth|Charles Worth"}, "House of Worth"),
+    ({"Artist Display Name": "Charles Worth", "Artist Prefix": ""}, "Charles Worth"), ({}, ""),
+])
+def test_a_maker_is_a_named_first_artist_with_no_qualifier(over, maker):
+    assert met.normalise(met_row_of(**over))["maker"] == maker
+
+
+@pytest.mark.parametrize("rec", [
+    met_rec(classification="Textiles-Painted|Textiles-Reproductions", title="Fragment reproducing 12th century design"),   # met:216590
+    met_rec(makerPrefix="After", title="Print", classification="Prints", department="Drawings and Prints", tags=["Men"]),  # met:37181
+    met_rec(makerPrefix="Imitator of", classification="Sculpture", department="European Sculpture", tags=["Men"], dateText="20th century"),
+    met_rec(makerPrefix="Copy after"),
+    met_rec(dateText="20th century, after 18th century model"),                                                          # met:198912
+    met_rec(dateText="Probably early 20th century, based on 1770 original"),                                              # met:45092
+    met_rec(title="Fragment reproducing a design"),
+])
+def test_copy_signals_make_a_reconstruction(rec):
+    assert certainty_of(rec) == "reconstruction" and classify(rec) == {"drop": "reconstruction"}
+
+
+def test_a_work_after_a_date_or_a_follower_prefix_is_not_a_copy_signal():
+    assert certainty_of(met_rec(dateText="after 1750")) == "artefact"
+    assert certainty_of(met_rec(makerPrefix="Attributed to")) == "artefact"
+    assert certainty_of(met_rec(makerPrefix="Possibly by")) == "artefact"
+
+
+def test_the_deities_tag_is_not_a_depiction_of_dress():
+    rec = met_rec(department="Asian Art", classification="Sculpture", tags=["Men", "Deities"])
+    assert certainty_of(rec) is None
+    assert certainty_of({**rec, "tags": ["Men"]}) == "depiction"
+
+
+def test_a_bilingual_title_keeps_the_text_after_the_last_bar_and_an_empty_title_falls_back_to_the_object_name():
+    assert met.normalise(met_row_of(Title="清 佚名 十六羅漢圖|The Sixteen Luohan"))["title"] == "The Sixteen Luohan"
+    assert met.normalise(met_row_of(Title="Court Dress"))["title"] == "Court Dress"
+    assert met.normalise(met_row_of(Title="Trailing bar|"))["title"] == "Trailing bar"
+    row = met.normalise(met_row_of(Title="", **{"Object Name": "Doublet"}))
+    assert row["title"] == "Doublet" and row["titleEmpty"] is True
+
+
+def test_the_cached_api_title_is_used_before_the_object_name(tmp_path):
+    rec = met.normalise(met_row_of(**{"Object ID": "7", "Title": "", "Object Name": "Doublet"}))
+    harvest.apply_api_title(rec, tmp_path)                                         # no cached record yet
+    assert rec["title"] == "Doublet"
+    path = harvest.met_cache_path(tmp_path, rec)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"title": "Doublet with slashed sleeves"}), encoding="utf-8")
+    harvest.apply_api_title(rec, tmp_path)
+    assert rec["title"] == "Doublet with slashed sleeves"
+    path.write_text(json.dumps({"title": ""}), encoding="utf-8")
+    other = met.normalise(met_row_of(**{"Object ID": "7", "Title": "", "Object Name": "Doublet"}))
+    harvest.apply_api_title(other, tmp_path)
+    assert other["title"] == "Doublet"
+
+
+def test_a_download_with_no_content_length_has_its_own_error(tmp_path):
+    with Loopback({"/csv": [(200, {}, b"a,b\n1,2\n", None)]}) as server:
+        with pytest.raises(FetchError, match="no usable Content-Length"):
+            met.download_csv(tmp_path, log=lambda *a: None, url=f"{server.url}/csv")
+    assert not (tmp_path / met.CSV_NAME).exists()
+
+
+def test_the_image_cap_is_checked_before_anything_is_cleaned_up(sources, tmp_path, monkeypatch):
+    csv_path, _ = sources
+    run_it(tmp_path, csv_path)
+    stray = tmp_path / "out" / "dress" / "img" / "stray.webp"
+    stray.write_bytes(b"x")
+    monkeypatch.setattr(harvest, "IMAGE_CAP_BYTES", 1000)
+    with pytest.raises(harvest.DressError, match="over the 1,000 cap"):
+        run_it(tmp_path, csv_path)
+    assert stray.exists() and (tmp_path / "out" / "dress" / "europe-1500-1800.json").exists()   # nothing was removed or rewritten

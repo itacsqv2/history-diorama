@@ -359,7 +359,7 @@ const DRESS_BOUNDS: Record<string, [number, number]> = {
 const DRESS_SOURCE_OF: Record<string, string> = { met: 'src:met-open-access', cleveland: 'src:cleveland-open-access' };
 /** Per museum key: its name, the hosts of its object pages and the licence its records carry. */
 const DRESS_MUSEUM: Record<string, { name: string; hosts: string[]; license: string }> = {
-  met: { name: 'The Metropolitan Museum of Art', hosts: ['www.metmuseum.org'], license: 'LicenseRef-PublicDomain' },
+  met: { name: 'The Metropolitan Museum of Art', hosts: ['www.metmuseum.org'], license: 'CC0-1.0' },
   cleveland: { name: 'The Cleveland Museum of Art', hosts: ['clevelandart.org', 'www.clevelandart.org'], license: 'CC0-1.0' },
 };
 const DRESS_LICENCE_URL: Record<string, string> = {

@@ -5,7 +5,7 @@ domain only when `Is Public Domain` is True, which `pipeline.dress.licence` read
 comes from the repository's LFS endpoint. `download_csv` resumes an interrupted download from the `.part` file.
 
 A normalised record has `source`, `sourceId`, `title`, `classification`, `department`, `medium`, `credit`, `dateText`,
-`maker`, `begin`, `end`, `tags`, `place` (country, culture and region text, then the department's region for the two single-region departments), `licenceField`, `objectUrl`,
+`maker`, `makerPrefix`, `begin`, `end`, `tags`, `place` (country, culture and region text, then the department's region for the two single-region departments), `licenceField`, `objectUrl`,
 `wikidata`.
 """
 
@@ -44,7 +44,11 @@ def download_csv(cache: Path, log=print, *, url: str = CSV_URL, timeout: float =
         with urlopen(Request(url, headers=headers), timeout=timeout) as r:
             if have and r.status != 206:
                 have = 0  # the server ignored the range: start again
-            total = have + int(r.headers.get("Content-Length") or 0)
+            length = r.headers.get("Content-Length")
+            if length is None or not length.strip().isdigit():
+                raise FetchError(f"{url}: the server sent no usable Content-Length ({length!r}), so a truncated file could not be told "
+                                 "from a whole one; nothing was kept")
+            total = have + int(length)
             if total > CSV_BYTES_MAX:
                 raise FetchError(f"{url}: {total} bytes is over the {CSV_BYTES_MAX} cap")
             log(f"Met CSV: {'resuming at ' + str(have) if have else 'downloading'} {total} bytes")
@@ -77,16 +81,34 @@ def squeeze(text: str) -> str:
     return re.sub(r"\s+", " ", text or "").strip()
 
 
+# A maker is the first artist, and only when the Met names that person without a qualifier ("After", "In the Style of",
+# "Formerly attributed to") and not as an anonymous or unknown hand ("Unidentified artist", "Yoruba artist").
+ANONYMOUS_MAKER = re.compile(r"^(?:unidentified|unknown|anonymous)\b|\bartists?$|^unidentified\b", re.I)
+
+
+def title_of(row: dict) -> str:
+    """The title; for a bilingual one (`Chinese title|English title`) the text after the last `|`; the object name when the
+    title is empty (`titleEmpty` then lets the harvest prefer the API's title)."""
+    title = squeeze((row["Title"] or "").rsplit("|", 1)[-1]) or squeeze(row["Title"].replace("|", " "))
+    return title or squeeze(row["Object Name"])
+
+
+def maker_of(row: dict) -> str:
+    first_prefix = (row.get("Artist Prefix") or "").split("|")[0].strip()
+    name = (row.get("Artist Display Name") or "").split("|")[0].strip()
+    return "" if first_prefix or ANONYMOUS_MAKER.search(name) else name
+
+
 def normalise(row: dict) -> dict:
     tags = [t.strip() for t in (row.get("Tags") or "").split("|") if t.strip()]
     return {
-        "source": SOURCE, "sourceId": row["Object ID"].strip(), "title": squeeze(row["Title"]) or squeeze(row["Object Name"]),
+        "source": SOURCE, "sourceId": row["Object ID"].strip(), "title": title_of(row), "titleEmpty": not squeeze(row["Title"]),
         "classification": row["Classification"].strip(), "department": row["Department"].strip(),
         "medium": row["Medium"].strip(), "credit": squeeze(row["Credit Line"]), "dateText": squeeze(row["Object Date"]),
         "begin": year(row["Object Begin Date"]), "end": year(row["Object End Date"]), "tags": tags,
         "place": (row["Country"], row["Culture"], row["Region"], DEPARTMENT_PLACE.get(row["Department"].strip(), "")), "licenceField": row["Is Public Domain"],
         "objectUrl": f"https://www.metmuseum.org/art/collection/search/{row['Object ID'].strip()}",
-        "maker": (row.get("Artist Display Name") or "").split("|")[0].strip(), "wikidata": row["Object Wikidata URL"].strip().replace("http://", "https://", 1), "museum": MUSEUM,
+        "maker": maker_of(row), "makerPrefix": (row.get("Artist Prefix") or "").split("|")[0].strip(), "wikidata": row["Object Wikidata URL"].strip().replace("http://", "https://", 1), "museum": MUSEUM,
     }
 
 

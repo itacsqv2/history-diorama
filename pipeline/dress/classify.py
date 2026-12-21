@@ -8,11 +8,12 @@
    record cannot stop a run;
 2. `licence`: the record's own licence field is not CC0 or public domain (`pipeline.dress.licence`);
 3. `not_dress`: `certainty_of` returns None;
-4. `no_place`: no field maps to exactly one region (`pipeline.dress.places`). A Cleveland record whose culture entries
+4. `reconstruction`: a replica, copy or reconstruction (`certainty_of`). PR 1 does not ship them: their dates and makers
+   are the original's. The label stays in the schema for later;
+5. `no_place`: no field maps to exactly one region (`pipeline.dress.places`). A Cleveland record whose culture entries
    name different regions is dropped too;
-5. `no_date`, `bad_date` or `date_too_wide`: the year range cannot place the object in an era (`pipeline.dress.eras`). A
-   begin and end of 0 is the Met's blank and counts as no date, unless the date text names year 0 or 1;
-6. `copy_dated_as_original`: a reconstruction dated before `MODERN_FROM`, so its date is the original's.
+6. `no_date`, `bad_date` or `date_too_wide`: the year range cannot place the object in an era (`pipeline.dress.eras`). A
+   begin and end of 0 is the Met's blank and counts as no date, unless the date text names year 0 or 1.
 """
 
 import re
@@ -23,8 +24,7 @@ from . import cleveland, licence, met, places
 from .certainty import certainty_of
 from .eras import era_of
 
-MODERN_FROM = 1800
-DROP_REASONS = ("bad_record", "licence", "not_dress", "no_place", "no_date", "bad_date", "date_too_wide", "copy_dated_as_original")
+DROP_REASONS = ("bad_record", "licence", "not_dress", "no_place", "no_date", "bad_date", "date_too_wide", "reconstruction")
 OBJECT_URL = {"met": met.OBJECT_URL, "cleveland": cleveland.OBJECT_URL}
 TEXT_FIELDS = ("title", "credit", "dateText", "classification", "department", "maker")
 YEAR_ZERO_OR_ONE = re.compile(r"(?<![0-9])[01](?![0-9])")
@@ -58,6 +58,8 @@ def classify(rec: dict) -> dict:
     certainty = certainty_of(rec)
     if certainty is None:
         return {"drop": "not_dress"}
+    if certainty == "reconstruction":
+        return {"drop": "reconstruction"}
     region = region_of_record(rec)
     if region is None:
         return {"drop": "no_place"}
@@ -66,6 +68,4 @@ def classify(rec: dict) -> dict:
     era, reason = era_of(rec.get("begin"), rec.get("end"))
     if era is None:
         return {"drop": reason}
-    if certainty == "reconstruction" and (rec["begin"] + rec["end"]) / 2 < MODERN_FROM:
-        return {"drop": "copy_dated_as_original"}
     return {"region": region, "era": era, "certainty": certainty, "license": found[0], "licenseUrl": found[1]}

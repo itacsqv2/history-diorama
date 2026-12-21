@@ -449,7 +449,7 @@ _DRESS_BOUNDS = {"before-0": (float("-inf"), 0), "0-1000": (0, 1000), "1000-1500
                  "1800-on": (1800, float("inf"))}
 _DRESS_SOURCE_OF = {"met": "src:met-open-access", "cleveland": "src:cleveland-open-access"}
 # Per museum key: its name, the hosts of its object pages and the licence its records carry (as `DRESS_MUSEUM` in checks.ts).
-_DRESS_MUSEUM = {"met": ("The Metropolitan Museum of Art", ("www.metmuseum.org",), "LicenseRef-PublicDomain"),
+_DRESS_MUSEUM = {"met": ("The Metropolitan Museum of Art", ("www.metmuseum.org",), "CC0-1.0"),
                  "cleveland": ("The Cleveland Museum of Art", ("clevelandart.org", "www.clevelandart.org"), "CC0-1.0")}
 _DRESS_LICENCE_URL = {"CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
                       "LicenseRef-PublicDomain": "https://creativecommons.org/publicdomain/mark/1.0/"}

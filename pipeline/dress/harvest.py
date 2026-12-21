@@ -90,9 +90,22 @@ def image_paths(out: Path, rec: dict) -> tuple[Path, Path]:
     return out / "img" / f"{stem}-{THUMB_PX}.webp", out / "img" / f"{stem}-{FULL_PX}.webp"
 
 
+def met_cache_path(cache: Path, rec: dict) -> Path:
+    return cache / "met" / "objects" / f"{rec['sourceId']}.json"
+
+
+def apply_api_title(rec: dict, cache: Path) -> None:
+    """A Met record whose CSV title is empty takes the cached object API title, if any, before the object name. The cache is
+    the source of truth, so a second run gives the same title as the first."""
+    path = met_cache_path(cache, rec)
+    if rec["source"] == "met" and rec.get("titleEmpty") and path.is_file():
+        title = met.title_of({"Title": json.loads(path.read_text(encoding="utf-8")).get("title") or "", "Object Name": rec["title"]})
+        rec["title"] = title or rec["title"]
+
+
 def met_image_url(rec: dict, cache: Path, client: PoliteClient) -> str | None:
     """The Met object API's `primaryImage` for a record whose API record still says public domain, else None."""
-    path = cache / "met" / "objects" / f"{rec['sourceId']}.json"
+    path = met_cache_path(cache, rec)
     if path.is_file():
         data = json.loads(path.read_text(encoding="utf-8"))
     else:
@@ -240,6 +253,7 @@ def run(out: Path, cache: Path, retrieved: str, *, cap: int = CAP_PER_CELL, only
             if isinstance(size, str):
                 skipped[(rec["source"], size)] += 1
                 continue
+            apply_api_title(rec, cache)
             items.append(item_of(rec, cls, size))
         eligible = Counter(c["certainty"] for _, c in cands[(region, era)])
         name = cell_name(region, era)
@@ -255,6 +269,9 @@ def run(out: Path, cache: Path, retrieved: str, *, cap: int = CAP_PER_CELL, only
             shards[name] = {"schemaVersion": 1, "kind": "DressShard", "region": region, "era": era, "retrieved": retrieved,
                             "sources": sorted(per_source), "eligible": len(cands[(region, era)]), "items": items}
             kept_files.update(i[k].split("/", 1)[1] for i in items for k in ("thumb", "image"))
+    total_bytes = sum((dress / "img" / n).stat().st_size for n in kept_files)
+    if total_bytes > IMAGE_CAP_BYTES:
+        raise DressError(f"the images are {total_bytes:,} bytes, over the {IMAGE_CAP_BYTES:,} cap")
     # What is on disk is exactly the shown cells: remove images and shards of anything else.
     (dress / "img").mkdir(exist_ok=True)
     for f in (dress / "img").iterdir():
@@ -263,9 +280,6 @@ def run(out: Path, cache: Path, retrieved: str, *, cap: int = CAP_PER_CELL, only
     for f in dress.glob("*.json"):
         if f.stem not in shards and f.name not in ("coverage.json", "sources.json"):
             f.unlink()
-    total_bytes = sum((dress / "img" / n).stat().st_size for n in kept_files)
-    if total_bytes > IMAGE_CAP_BYTES:
-        raise DressError(f"the images are {total_bytes:,} bytes, over the {IMAGE_CAP_BYTES:,} cap")
     for name, doc in shards.items():
         errors = validate_file("DressShard", doc)
         if errors:
