@@ -47,7 +47,7 @@ Il nome di una versione è una data, come `2026-12-19`. I nomi devono ordinarsi 
 node scripts/publish-data-r2.mjs --version 2026-12-19 --verify https://<hash>.diorama-7qy.pages.dev
 ```
 
-Il controllo legge `manifests/<versione>.json`, invia una HEAD per ogni file a `<base>/data/<percorso>` e richiede stato 200 e la dimensione del manifest in `Content-Length` (chiede nessuna compressione). Poi scarica 20 file, compreso il più grande, e confronta dimensione e sha256. Elenca ogni problema ed esce con 1 se ce n'è uno. Sposta la produzione solo dopo che passa.
+Il controllo legge `manifests/<versione>.json`, invia una HEAD per ogni file a `<base>/data/<percorso>` e richiede stato 200 e la dimensione del manifest in `Content-Length` (chiede nessuna compressione). Poi scarica 20 file, compreso il più grande, e confronta dimensione e sha256. Ritenta ogni richiesta fino a tre volte dopo un errore di rete o una risposta 5xx, ed elenca un file solo dopo l'ultimo tentativo. Elenca ogni problema ed esce con 1 se ce n'è uno. Sposta la produzione solo dopo che passa.
 
 **Errori e versione di wrangler.** Lo script esegue il pacchetto `wrangler` installato, fissato a `4.176.1` (la `devDependency` esatta), e rifiuta un'altra versione. Non esegue mai `npx wrangler`: un `npx` senza versione ha scaricato una nuova patch a metà di un caricamento il 2026-12-21 e 35 file sono falliti. Un file che fallisce viene ritentato, poi segnalato per nome. Se anche un solo file fallisce, lo script esce con 1 e non carica il manifest, quindi la versione resta incompleta.
 

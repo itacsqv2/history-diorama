@@ -232,6 +232,12 @@ describe('command line', () => {
     expect(result.stderr).toMatch(/refused: .*fixture_cut/);
   });
 
+  it('prints the usage and exits 0 on --help', () => {
+    const result = run('--help');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/Usage:[\s\S]*--verify <base url>/);
+  });
+
   it('needs a valid --version', () => {
     expect(run('--dry-run').status).toBe(1);
     expect(run('--version', '../x', '--dry-run').stderr).toMatch(/--version <name> is required/);
@@ -278,11 +284,41 @@ describe('verify a site that serves the version', () => {
     expect(await verifyServed({ manifest: theManifest, base: 'https://x', fetchFn })).toEqual(['a.json: sha256 differs from the manifest']);
   });
 
+  it('retries a HEAD and a GET after a network error or a 5xx, and reports a file only after the last try', async () => {
+    const calls: Record<string, number> = {};
+    const flaky = (async (url: string, init: { method?: string } = {}) => {
+      const key = `${init.method ?? 'GET'} ${new URL(url).pathname}`;
+      calls[key] = (calls[key] ?? 0) + 1;
+      if (key === 'HEAD /data/a.json' && calls[key] < 3) throw new Error('fetch failed');
+      if (key === 'HEAD /data/b/c.webp' && calls[key] < 3) return { status: 503, headers: new Headers() };
+      if (key === 'GET /data/a.json' && calls[key] < 2) throw new Error('reset');
+      return { status: 200, headers: new Headers({ 'content-length': '5' }), arrayBuffer: async () => body.slice().buffer };
+    }) as unknown as typeof fetch;
+    expect(await verifyServed({ manifest: theManifest, base: 'https://x', fetchFn: flaky, sleep: async () => {} })).toEqual([]);
+    expect(calls['HEAD /data/a.json']).toBe(3);
+    expect(calls['HEAD /data/b/c.webp']).toBe(3);
+    expect(calls['GET /data/a.json']).toBe(2);
+
+    const down = (async () => ({ status: 502, headers: new Headers() })) as unknown as typeof fetch;
+    const problems = await verifyServed({ manifest: theManifest, base: 'https://x', fetchFn: down, sleep: async () => {} });
+    expect(problems).toContain('a.json: HEAD answered 502, not 200');
+  });
+
+  it('does not retry a 404', async () => {
+    let heads = 0;
+    const missing = (async (_url: string, init: { method?: string } = {}) => {
+      if (init.method === 'HEAD') heads++;
+      return { status: 404, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(0) };
+    }) as unknown as typeof fetch;
+    await verifyServed({ manifest: { version: 'v', files: { 'a.json': good } }, base: 'https://x', fetchFn: missing, sleep: async () => {} });
+    expect(heads).toBe(1);
+  });
+
   it('reports a network failure instead of throwing', async () => {
     const fetchFn = (async () => {
       throw new Error('offline');
     }) as unknown as typeof fetch;
-    const problems = await verifyServed({ manifest: theManifest, base: 'https://x', fetchFn });
+    const problems = await verifyServed({ manifest: theManifest, base: 'https://x', fetchFn, sleep: async () => {} });
     expect(problems).toContain('a.json: HEAD failed: offline');
   });
 

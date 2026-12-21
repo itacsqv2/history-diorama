@@ -38,6 +38,8 @@ export const STORAGE_CAP = 3_000_000_000;
 export const KEEP_VERSIONS = 3;
 export const CONCURRENCY = 6;
 export const ATTEMPTS = 4;
+/** Tries per request of `--verify`: one network error or 5xx on a busy machine is not a finding. */
+export const VERIFY_ATTEMPTS = 3;
 /** The same pattern `functions/_lib/data.ts` accepts for `DATA_VERSION`. */
 const VERSION = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -240,16 +242,28 @@ export function switchSteps(version) {
  * over the sorted list and always including the largest, and compares size and sha256. `fetchFn` is `fetch`.
  * Returns the problems as sentences; empty means the version is served as published.
  */
-export async function verifyServed({ manifest, base, fetchFn = fetch, sample = 20, concurrency = CONCURRENCY }) {
+export async function verifyServed({ manifest, base, fetchFn = fetch, sample = 20, concurrency = CONCURRENCY, attempts = VERIFY_ATTEMPTS, sleep = sleepFor }) {
   const root = base.replace(/\/+$/, '');
   const url = (rel) => `${root}/data/${rel.split('/').map(encodeURIComponent).join('/')}`;
   const headers = { 'Accept-Encoding': 'identity' };
   const rels = Object.keys(manifest.files).sort();
   const problems = [];
+  /** One request, tried up to `attempts` times on a network error or a 5xx; the last outcome is the answer. */
+  const attempt = async (request) => {
+    for (let tries = 1; ; tries++) {
+      try {
+        const result = await request();
+        if ((result.status ?? 0) < 500 || tries >= attempts) return result;
+      } catch (error) {
+        if (tries >= attempts) throw error;
+      }
+      await sleep(500 * tries);
+    }
+  };
   await inParallel(rels, concurrency, async (rel) => {
     let response;
     try {
-      response = await fetchFn(url(rel), { method: 'HEAD', headers });
+      response = await attempt(() => fetchFn(url(rel), { method: 'HEAD', headers }));
     } catch (error) {
       problems.push(`${rel}: HEAD failed: ${error?.message ?? error}`);
       return;
@@ -267,8 +281,10 @@ export async function verifyServed({ manifest, base, fetchFn = fetch, sample = 2
   for (let i = 0; i < rels.length && picked.size < sample; i += step) picked.add(rels[i]);
   await inParallel([...picked], concurrency, async (rel) => {
     try {
-      const response = await fetchFn(url(rel), { headers });
-      const bytes = Buffer.from(await response.arrayBuffer());
+      const { response, bytes } = await attempt(async () => {
+        const got = await fetchFn(url(rel), { headers });
+        return { response: got, bytes: Buffer.from(await got.arrayBuffer()), status: got.status };
+      });
       const want = manifest.files[rel];
       if (response.status !== 200) problems.push(`${rel}: GET answered ${response.status}, not 200`);
       else if (bytes.length !== want.size) problems.push(`${rel}: downloaded ${bytes.length} B, the manifest says ${want.size}`);
@@ -376,16 +392,26 @@ async function putObject(key, source, contentType) {
 
 // ---------------------------------------------------------------- command line
 
+const USAGE = `Usage:
+  node scripts/publish-data-r2.mjs --version <name> [--data <folder>] [--dry-run]
+      Upload <folder> (default app/public/data) to v/<name>/ of the bucket. --dry-run prints the plan and writes nothing.
+  node scripts/publish-data-r2.mjs --version <name> --verify <base url>
+      Read only. Check that the site at <base url> serves v/<name>/ as published (HEAD of every file, sha256 of a sample).
+  --help   Print this text.
+See docs/DEPLOY-CLOUDFLARE.md.`;
+
 function parseArgs(argv) {
   const out = { data: 'app/public/data', version: undefined, dryRun: false, verify: undefined };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--dry-run') out.dryRun = true;
+    if (arg === '--help' || arg === '-h') out.help = true;
+    else if (arg === '--dry-run') out.dryRun = true;
     else if (arg === '--version') out.version = argv[++i];
     else if (arg === '--data') out.data = argv[++i];
     else if (arg === '--verify') out.verify = argv[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
+  if (out.help) return out;
   if (!out.version || !isVersionName(out.version)) {
     throw new Error('--version <name> is required: letters, digits, dot, dash and underscore, 1 to 64 characters, such as 2026-12-19');
   }
@@ -396,7 +422,11 @@ function parseArgs(argv) {
 const n = (value) => value.toLocaleString('en-US');
 
 async function main(argv) {
-  const { data, version, dryRun, verify } = parseArgs(argv);
+  const { data, version, dryRun, verify, help } = parseArgs(argv);
+  if (help) {
+    console.log(USAGE);
+    return;
+  }
   if (verify !== undefined) {
     const manifest = await getJson(`manifests/${version}.json`);
     if (!manifest) throw new Error(`manifests/${version}.json is not in the bucket: the version is not published`);

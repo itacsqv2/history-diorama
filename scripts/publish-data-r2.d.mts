@@ -55,4 +55,7 @@ export function verifyServed(args: {
   fetchFn?: typeof fetch;
   sample?: number;
   concurrency?: number;
+  attempts?: number;
+  sleep?: (ms: number) => Promise<void>;
 }): Promise<string[]>;
+export const VERIFY_ATTEMPTS: number;
