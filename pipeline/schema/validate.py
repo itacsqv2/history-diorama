@@ -256,7 +256,7 @@ def validate_place_tile_properties(props) -> list[dict]:
 
 
 # Fields of the deep-time files that hold a link a reader may follow (#252).
-FILE_URL_KEYS = {"doi", "licenseUrl", "sourceUrl"}
+FILE_URL_KEYS = {"doi", "licenseUrl", "sourceUrl", "objectUrl"}
 
 
 def _plain(v) -> str:
@@ -286,6 +286,8 @@ def check_file(name: str, doc) -> list[dict]:
         _check_cosmos_epochs(doc, errors)
     if name == "FossilOccurrences":
         _check_fossils(doc, errors)
+    if name == "DressShard":
+        _check_dress(doc, errors)
     return errors
 
 
@@ -414,3 +416,53 @@ def _check_fossils(doc: Mapping, errors: list[dict]) -> None:
                 last = (q, r)
             if _finite(w.get("occurrences")) and isinstance(w.get("cells"), list) and w["occurrences"] != total:
                 errors.append(_error("count-sum", f"{path}/occurrences", f"{_plain(w['occurrences'])} is not the sum of the cells, {total}"))
+
+
+# Era bounds in the museum's years, [from, to); the same table as `pipeline/dress/eras.py` and `DRESS_BOUNDS` in checks.ts.
+_DRESS_BOUNDS = {"before-0": (float("-inf"), 0), "0-1000": (0, 1000), "1000-1500": (1000, 1500), "1500-1800": (1500, 1800),
+                 "1800-on": (1800, float("inf"))}
+_DRESS_SOURCE_OF = {"met": "src:met-open-access", "cleveland": "src:cleveland-open-access"}
+
+
+def _check_dress(doc: Mapping, errors: list[dict]) -> None:
+    """A clothing shard's rules (#280), as `checkDress` in TypeScript."""
+    era = doc.get("era")
+    bounds = _DRESS_BOUNDS.get(era) if isinstance(era, str) else None
+    seen: dict[str, int] = {}
+    used: set[str] = set()
+    last = ""
+    for i, it in _objects(doc.get("items")):
+        path = f"/items/{i}"
+        if not isinstance(it.get("id"), str):
+            continue
+        ident = it["id"]
+        if ident in seen:
+            errors.append(_error("duplicate-id", f"{path}/id", f"{ident} also at /items/{seen[ident]}"))
+        else:
+            seen[ident] = i
+        if ident < last:
+            errors.append(_error("file-order", path, "items are not sorted by id"))
+        last = ident
+        src, _, num = ident.partition(":")
+        if isinstance(it.get("source"), str):
+            used.add(it["source"])
+            if it["source"] != _DRESS_SOURCE_OF.get(src):
+                errors.append(_error("file-reference", f"{path}/source", f"{it['source']} is not the source of {ident}"))
+        for key, px in (("thumb", 240), ("image", 960)):
+            want = f"img/{src}-{num}-{px}.webp"
+            if isinstance(it.get(key), str) and it[key] != want:
+                errors.append(_error("file-reference", f"{path}/{key}", f"{it[key]} is not {want}"))
+        d = it.get("date")
+        if isinstance(d, Mapping) and _finite(d.get("begin")) and _finite(d.get("end")):
+            if d["begin"] > d["end"]:
+                errors.append(_error("interval-order", f"{path}/date", f"begin {_plain(d['begin'])} is after end {_plain(d['end'])}"))
+            elif bounds:
+                mid = (d["begin"] + d["end"]) / 2
+                if not (bounds[0] <= mid < bounds[1]):
+                    errors.append(_error("file-reference", f"{path}/date",
+                                         f"{_plain(d['begin'])} to {_plain(d['end'])} is not in the era {era}"))
+    sources = doc.get("sources")
+    if isinstance(sources, list) and (len(sources) != len(used) or not all(isinstance(s, str) and s in used for s in sources)):
+        errors.append(_error("file-reference", "/sources", "sources are not exactly the sources of the items"))
+    if _finite(doc.get("eligible")) and isinstance(doc.get("items"), list) and doc["eligible"] < len(doc["items"]):
+        errors.append(_error("file-reference", "/eligible", "eligible is below the number of items"))

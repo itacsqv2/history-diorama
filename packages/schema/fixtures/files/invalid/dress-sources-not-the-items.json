@@ -1,0 +1,85 @@
+{
+  "name": "DressShard",
+  "expect": [
+    "file-reference"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "DressShard",
+    "region": "europe",
+    "era": "1500-1800",
+    "retrieved": "2026-12-21",
+    "sources": [
+      "src:met-open-access"
+    ],
+    "eligible": 40,
+    "items": [
+      {
+        "id": "cleveland:144",
+        "source": "src:cleveland-open-access",
+        "title": "Test coat (fixture)",
+        "certainty": "artefact",
+        "kind": "Costumes",
+        "date": {
+          "text": "ca. 1700",
+          "begin": 1650,
+          "end": 1700
+        },
+        "place": "France",
+        "museum": "The Cleveland Museum of Art",
+        "credit": "Fixture credit",
+        "objectUrl": "https://clevelandart.org/art/1967.144",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "thumb": "img/cleveland-144-240.webp",
+        "image": "img/cleveland-144-960.webp",
+        "width": 640,
+        "height": 960
+      },
+      {
+        "id": "met:100",
+        "source": "src:met-open-access",
+        "title": "Test coat (fixture)",
+        "certainty": "depiction",
+        "kind": "Paintings",
+        "date": {
+          "text": "ca. 1700",
+          "begin": 1700,
+          "end": 1700
+        },
+        "place": "France",
+        "museum": "The Metropolitan Museum of Art",
+        "credit": "Fixture credit",
+        "objectUrl": "https://www.metmuseum.org/art/collection/search/100",
+        "license": "LicenseRef-PublicDomain",
+        "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "thumb": "img/met-100-240.webp",
+        "image": "img/met-100-960.webp",
+        "width": 640,
+        "height": 960
+      },
+      {
+        "id": "met:22149",
+        "source": "src:met-open-access",
+        "title": "Test coat (fixture)",
+        "certainty": "artefact",
+        "kind": "Costumes",
+        "date": {
+          "text": "ca. 1700",
+          "begin": 1690,
+          "end": 1710
+        },
+        "place": "France",
+        "museum": "The Metropolitan Museum of Art",
+        "credit": "Fixture credit",
+        "objectUrl": "https://www.metmuseum.org/art/collection/search/22149",
+        "license": "LicenseRef-PublicDomain",
+        "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "thumb": "img/met-22149-240.webp",
+        "image": "img/met-22149-960.webp",
+        "width": 640,
+        "height": 960
+      }
+    ]
+  }
+}

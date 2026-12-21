@@ -12,6 +12,7 @@ coverage
 # DIORAMA data build
 data/raw/
 data/cache/
+data/dress-out/
 public/tiles/*.pmtiles
 playwright-report/
 test-results/

@@ -40,10 +40,15 @@ NOAA_ID = "src:noaa-ncei-earthquakes"
 MULLER_ID = "src:gplates-muller2019"
 MERDITH_ID = "src:gplates-merdith2021"
 PALEO_IDS = (MULLER_ID, MERDITH_ID)
+# The clothing harvest (issue #280): the Met's and Cleveland's open-access records. They are not in the data lock: the
+# harvest (`pipeline.dress.harvest`) writes their `Source` records to `dress/sources.json`, from the entries below.
+MET_ID = "src:met-open-access"
+CLEVELAND_ID = "src:cleveland-open-access"
+DRESS_IDS = (MET_ID, CLEVELAND_ID)
 # Photos (#130): the Commons thumbnails and their licences. Optional, so a lock written before the source existed
 # (the `data-2026-12-11` snapshot) is still a valid lock and builds with no photos.
 COMMONS_ID = "src:commons"
-OPTIONAL_SOURCES = (COMMONS_ID,)
+OPTIONAL_SOURCES = (COMMONS_ID, *DRESS_IDS)
 # The fossil occurrence counts (issue #202): the Paleobiology Database collection list (CC0) and Macrostrat's
 # stage boundaries, which say which stage a collection belongs to. Macrostrat sits under `geologic/macrostrat/`
 # in the snapshot, the layout of `fixtures/raw/geologic/` (`pipeline/geologic.py` reads it there).
@@ -335,3 +340,23 @@ def notice_text(entries: list[dict], title: str, intro: str = SNAPSHOT_INTRO) ->
             "",
         ]
     return "\n".join(lines)
+
+SOURCES[MET_ID] = {
+    "title": "The Metropolitan Museum of Art, Open Access: clothing, textiles, jewellery and portraits",
+    "url": "https://github.com/metmuseum/openaccess",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": ("The Metropolitan Museum of Art, New York, Open Access dataset "
+                    "(https://github.com/metmuseum/openaccess), which waives all copyright and related or neighboring "
+                    "rights under the Creative Commons Zero license. Only objects whose record says public domain are used. "
+                    "Each object links to its page on metmuseum.org."),
+}
+SOURCES[CLEVELAND_ID] = {
+    "title": "The Cleveland Museum of Art, Open Access: textiles, lace, jewellery and portraits",
+    "url": "https://www.clevelandart.org/open-access",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": ("The Cleveland Museum of Art, Open Access API (https://openaccess-api.clevelandart.org/), made "
+                    "available under a Creative Commons Zero (CC0) designation. Only records whose share_license_status "
+                    "is CC0 are used. Each object links to its page on clevelandart.org."),
+}

@@ -1,0 +1,360 @@
+"""The clothing harvest (issue #280): the certainty rules, the licence filter, the region table, the era bins and a
+whole run on a tiny local copy of the sources. Every test runs offline; the run uses a server on 127.0.0.1."""
+
+import csv
+import io
+import json
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from pipeline.dress import certainty, cleveland, eras, harvest, licence, met, places, report
+from pipeline.dress.certainty import certainty_of
+from pipeline.dress.classify import classify
+from pipeline.fetch import regions
+from pipeline.fetch.http import PoliteClient
+from pipeline.fetch.sources import FIXTURES, read_geojson
+from pipeline.schema import validate_file
+from pipeline.tests.loopback import Loopback
+
+
+# --- Certainty ---------------------------------------------------------------------------------------------------
+
+def met_rec(**over) -> dict:
+    rec = {"source": "met", "sourceId": "1", "title": "Coat", "classification": "Costumes", "department": "Costume Institute",
+           "medium": "silk", "credit": "Gift of X, 1950", "dateText": "ca. 1750", "begin": 1740, "end": 1760, "tags": [],
+           "place": ("France", "", "", ""), "licenceField": "True", "objectUrl": "https://www.metmuseum.org/art/collection/search/1",
+           "wikidata": "", "museum": met.MUSEUM}
+    return {**rec, **over}
+
+
+def cle_rec(**over) -> dict:
+    rec = {"source": "cleveland", "sourceId": "9", "title": "Panel", "classification": "Textile", "department": "Textiles",
+           "medium": "wool", "credit": "Fund", "dateText": "1700s", "begin": 1700, "end": 1799, "tags": [],
+           "place": ("France, 18th century",), "licenceField": "CC0", "objectUrl": "https://clevelandart.org/art/1.1",
+           "wikidata": "", "museum": cleveland.MUSEUM, "images": {"print": "https://openaccess-cdn.clevelandart.org/1.1/p.jpg", "web": None}}
+    return {**rec, **over}
+
+
+@pytest.mark.parametrize("rec", [
+    met_rec(),                                                                        # Costume Institute, empty classification
+    met_rec(department="Islamic Art", classification="Textiles-Woven"),
+    met_rec(department="Greek and Roman Art", classification="Jewelry"),
+    met_rec(department="Greek and Roman Art", classification="Metalwork-Gold and Platinum|Jewelry"),
+    met_rec(department="European Sculpture and Decorative Arts", classification="Accessory-Headwear-Womenswear"),
+    cle_rec(classification="Lace"), cle_rec(classification="Jewelry"), cle_rec(classification="Garment"),
+])
+def test_an_artefact_is_a_garment_textile_jewel_or_accessory(rec):
+    assert certainty_of(rec) == "artefact"
+
+
+@pytest.mark.parametrize("rec", [
+    met_rec(department="European Paintings", classification="Paintings", tags=["Women", "Trees"]),
+    met_rec(department="Drawings and Prints", classification="Prints", tags=["Portraits"]),
+    met_rec(department="Drawings and Prints", classification="Drawings|Ephemera", tags=["Men"]),
+    cle_rec(classification="Portrait Miniature", title="Portrait of a Lady"),
+    cle_rec(classification="Painting", title="A Man in Armor"),
+])
+def test_a_depiction_is_an_artwork_of_people(rec):
+    assert certainty_of(rec) == "depiction"
+
+
+@pytest.mark.parametrize("rec", [
+    met_rec(title="Replica of a robe"), met_rec(medium="Modern reproduction, cotton"),
+    met_rec(credit="Facsimile made for the museum"), met_rec(dateText="modern copy after 1750"),
+    met_rec(title="Restored model of a coat"),
+    met_rec(department="European Paintings", classification="Paintings", tags=["Men"], title="Reproduction of a portrait"),
+    cle_rec(title="Reconstruction of a tunic"),
+])
+def test_a_reconstruction_says_so_in_its_own_fields(rec):
+    assert certainty_of(rec) == "reconstruction"
+
+
+def test_an_object_dated_more_than_100_years_after_its_polity_ended_is_a_reconstruction():
+    rec = met_rec(begin=1990, end=2000)                                          # mid-point 1995
+    assert certainty_of(rec) == "artefact"                                       # no polity: the date test does not run
+    assert certainty_of(rec, polity_end=1900) == "artefact"                      # 95 years after
+    assert certainty_of(rec, polity_end=1895) == "artefact"                      # exactly 100 years is not more than 100
+    assert certainty_of(rec, polity_end=1894) == "reconstruction"
+    assert certainty_of(met_rec(begin=1700, end=1710), polity_end=1894) == "artefact"
+
+
+def test_the_reconstruction_test_comes_before_the_other_two():
+    rec = met_rec(classification="Paintings", department="European Paintings", tags=["Men"], title="Replica portrait")
+    assert certainty.is_depiction(rec) and certainty_of(rec) == "reconstruction"
+
+
+@pytest.mark.parametrize("rec", [
+    met_rec(department="Arms and Armor", classification="Costumes"),                  # armour is not dress
+    met_rec(department="Islamic Art", classification="Textiles-Rugs"),
+    met_rec(department="Medieval Art", classification="Textiles-Tapestries"),
+    met_rec(department="Greek and Roman Art", classification="Vases"),
+    met_rec(department="European Paintings", classification="Paintings", tags=["Landscapes"]),
+    met_rec(department="European Paintings", classification="Paintings", tags=["Women", "Female Nudes"]),
+    met_rec(department="Photographs", classification="Photographs", tags=["Men"]),
+    cle_rec(classification="Painting", title="Still Life with Fruit"),
+    cle_rec(classification="Ceramic"), cle_rec(classification="Tapestry"), cle_rec(classification="Carpet"),
+    {"source": "rijks", "classification": "clothing"},
+])
+def test_anything_else_is_dropped(rec):
+    assert certainty_of(rec) is None
+
+
+def test_a_replica_of_something_that_is_not_dress_is_dropped_not_a_reconstruction():
+    assert certainty_of(met_rec(department="Greek and Roman Art", classification="Vases", title="Replica vase")) is None
+
+
+# --- The licence filter ------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("value,kept", [("True", True), ("true", True), (True, True), ("False", False), ("", False), (None, False)])
+def test_met_keeps_only_a_record_that_says_public_domain(value, kept):
+    assert (licence.met_licence(value) is not None) is kept
+
+
+@pytest.mark.parametrize("value,kept", [("CC0", True), (" cc0 ", True), ("Copyrighted", False), ("", False), (None, False), ("CC BY", False)])
+def test_cleveland_keeps_only_a_record_that_says_cc0(value, kept):
+    assert (licence.cleveland_licence(value) is not None) is kept
+
+
+def test_a_record_that_is_not_cc0_or_public_domain_is_dropped_whatever_else_it_has():
+    assert classify(met_rec(licenceField="False")) == {"drop": "licence"}
+    assert classify(cle_rec(licenceField="Copyrighted")) == {"drop": "licence"}
+    assert classify(cle_rec(licenceField=None)) == {"drop": "licence"}
+
+
+def test_a_kept_record_carries_its_licence_and_the_licence_page():
+    got = classify(met_rec())
+    assert (got["license"], got["licenseUrl"]) == licence.PD
+    got = classify(cle_rec())
+    assert (got["license"], got["licenseUrl"]) == licence.CC0
+
+
+# --- Place, era and the drop order ---------------------------------------------------------------------------------
+
+def test_an_unmapped_place_is_dropped_never_guessed():
+    assert classify(met_rec(place=("", "", "", ""))) == {"drop": "no_place"}
+    assert classify(met_rec(place=("", "Unknown", "", ""))) == {"drop": "no_place"}
+    assert classify(met_rec(place=("", "Atlantean", "", ""))) == {"drop": "no_place"}
+
+
+def test_a_field_that_names_two_regions_is_dropped_not_resolved():
+    assert places.region_of("Iran|present-day Uzbekistan") is None
+    assert places.region_of("India|Egypt") is None
+    assert classify(met_rec(place=("India|Egypt", "", "", ""))) == {"drop": "no_place"}
+
+
+def test_a_field_with_no_match_falls_through_to_the_next_one():
+    assert places.region_of("", "Unknown", "Peruvian") == "latin-america-caribbean"
+    assert places.region_of("Peru", "France") == "latin-america-caribbean"      # the first field with a match decides
+    assert places.region_of("Iran|present-day Uzbekistan", "France") is None   # an ambiguous first match does not fall through
+
+
+@pytest.mark.parametrize("text,region", [
+    ("France", "europe"), ("Japan, Edo period (1615-1868)", "east-asia"), ("Egypt, Byzantine period", "west-asia-north-africa"),
+    ("Papua New Guinea", "oceania"), ("South Africa", "sub-saharan-africa"), ("Indigenous American (Olmec peoples)", "latin-america-caribbean"),
+    ("United States", "northern-america"), ("Peruvian", "latin-america-caribbean"), ("Indiana", None), ("Indigenous American", None),
+    ("American or European", None), ("Persian", "south-asia"), ("Mongolia", "east-asia"), ("Cyprus", "west-asia-north-africa"),
+])
+def test_region_table_samples(text, region):
+    assert places.region_of(text) == region
+
+
+def test_the_table_is_sound():
+    assert places.check_table() == []
+    assert set(places.KEYWORDS) == set(regions.REGIONS)
+
+
+def test_every_country_of_natural_earth_maps_to_the_pipelines_region():
+    features = read_geojson(FIXTURES / "naturalearth" / "ne_110m_admin_0_countries.geojson.zip")["features"]
+    wrong = []
+    for f in features:
+        p = f["properties"]
+        want = regions.SUBREGION_TO_REGION[p["SUBREGION"]]
+        if want is not None and places.region_of(p["ADMIN"]) != want:
+            wrong.append((p["ADMIN"], want, places.region_of(p["ADMIN"])))
+    assert wrong == []
+
+
+@pytest.mark.parametrize("begin,end,want", [
+    (-500, -400, ("before-0", None)), (-50, 50, ("0-1000", None)), (0, 0, ("0-1000", None)), (999, 1001, ("1000-1500", None)),
+    (1700, 1700, ("1500-1800", None)), (1790, 1830, ("1800-on", None)), (1900, 1900, ("1800-on", None)),
+    (1500, 1899, ("1500-1800", None)), (1000, 1400, ("1000-1500", None)),
+    (1000, 1401, (None, "date_too_wide")), (-1000, 500, (None, "date_too_wide")),
+    (None, 1700, (None, "no_date")), (1700, None, (None, "no_date")), (-99999, -99990, (None, "bad_date")), (2500, 2500, (None, "bad_date")),
+])
+def test_an_object_is_binned_by_the_mid_point_of_its_own_range(begin, end, want):
+    assert eras.era_of(begin, end) == want
+
+
+def test_the_drop_reason_is_the_first_test_that_fails():
+    assert classify(met_rec(licenceField="False", classification="Vases", department="X", place=("", "", "", ""))) == {"drop": "licence"}
+    assert classify(met_rec(classification="Vases", department="X", place=("", "", "", ""))) == {"drop": "not_dress"}
+    assert classify(met_rec(place=("", "", "", ""), begin=None)) == {"drop": "no_place"}
+    assert classify(met_rec(begin=None)) == {"drop": "no_date"}
+    assert classify(met_rec(begin=1000, end=1600)) == {"drop": "date_too_wide"}
+
+
+def test_the_met_csv_row_becomes_a_record_with_the_department_region_last():
+    row = {k: "" for k in ("Object ID", "Title", "Object Name", "Classification", "Department", "Medium", "Credit Line", "Object Date",
+                           "Object Begin Date", "Object End Date", "Tags", "Country", "Culture", "Region", "Is Public Domain", "Object Wikidata URL")}
+    row.update({"Object ID": "5", "Title": "Pectoral", "Department": "Egyptian Art", "Classification": "Jewelry",
+                "Object Begin Date": "-1500", "Object End Date": "-1400", "Is Public Domain": "True",
+                "Object Wikidata URL": "http://www.wikidata.org/wiki/Q1"})
+    rec = met.normalise(row)
+    assert rec["place"][-1] == "Egypt" and rec["wikidata"] == "https://www.wikidata.org/wiki/Q1"
+    assert classify(rec)["region"] == "west-asia-north-africa"
+    assert classify({**rec, "place": ("France", "", "", "Egypt")})["region"] == "europe"
+
+
+# --- A whole run on a tiny local copy ----------------------------------------------------------------------------
+
+CSV_COLUMNS = ["Object Number", "Is Highlight", "Is Timeline Work", "Is Public Domain", "Object ID", "Gallery Number", "Department",
+               "AccessionYear", "Object Name", "Title", "Culture", "Period", "Dynasty", "Reign", "Portfolio", "Constituent ID",
+               "Artist Role", "Artist Prefix", "Artist Display Name", "Artist Display Bio", "Artist Suffix", "Artist Alpha Sort",
+               "Artist Nationality", "Artist Begin Date", "Artist End Date", "Artist Gender", "Artist ULAN URL", "Artist Wikidata URL",
+               "Object Date", "Object Begin Date", "Object End Date", "Medium", "Dimensions", "Credit Line", "Geography Type", "City",
+               "State", "County", "Country", "Region", "Subregion", "Locale", "Locus", "Excavation", "River", "Classification",
+               "Rights and Reproduction", "Link Resource", "Object Wikidata URL", "Metadata Date", "Repository", "Tags", "Tags AAT URL",
+               "Tags Wikidata URL"]
+
+
+def write_csv(path: Path, rows: list[dict]) -> None:
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, CSV_COLUMNS)
+        w.writeheader()
+        for r in rows:
+            w.writerow({c: r.get(c, "") for c in CSV_COLUMNS})
+
+
+def met_row(i: int, **over) -> dict:
+    row = {"Object ID": str(i), "Is Public Domain": "True", "Department": "Costume Institute", "Title": f"Coat {i}",
+           "Object Date": "ca. 1750", "Object Begin Date": "1740", "Object End Date": "1760", "Country": "France",
+           "Credit Line": "Gift", "Classification": "", "Medium": "silk"}
+    return {**row, **over}
+
+
+def png(w=1400, h=900) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), (120, 40, 40)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def cle_raw(i: int, **over) -> dict:
+    row = {"id": i, "title": f"Panel {i}", "creation_date": "1700s", "creation_date_earliest": 1700, "creation_date_latest": 1799,
+           "culture": ["France, 18th century"], "type": "Textile", "technique": "wool", "department": "Textiles",
+           "share_license_status": "CC0", "url": f"https://clevelandart.org/art/1967.{i}", "creditline": "Fund",
+           "images": {"print": {"url": f"https://openaccess-cdn.clevelandart.org/{i}/p.jpg"}, "web": {"url": None}}}
+    return {**row, **over}
+
+
+@pytest.fixture
+def sources(tmp_path, monkeypatch):
+    """A loopback server for the Met object API and the Cleveland pages, and a CSV of eight rows in two cells."""
+    rows = [met_row(i) for i in range(1, 6)]                                     # five artefacts, europe 1500-1800
+    rows += [met_row(6, **{"Is Public Domain": "False"}),                         # not public domain
+             met_row(7, Country="", Culture="Atlantean"),                         # no place
+             met_row(8, **{"Object Begin Date": "1000", "Object End Date": "1700"})]  # date too wide
+    rows += [met_row(i, Country="Japan", Department="Asian Art", Classification="Textiles-Woven",
+                     **{"Object Begin Date": "1800", "Object End Date": "1850"}) for i in (11, 12)]  # a cell of two: hidden
+    csv_path = tmp_path / "MetObjects.csv"
+    write_csv(csv_path, rows)
+    routes = {f"/met/{i}": [(200, {"Content-Type": "application/json"}, json.dumps({
+        "isPublicDomain": i != 4, "primaryImage": f"https://images.metmuseum.org/x/original/{i}.jpg"}).encode())] for i in range(1, 13)}
+    routes["/cleveland"] = [(200, {"Content-Type": "application/json"}, json.dumps({"data": [
+        cle_raw(100), cle_raw(101), cle_raw(102, share_license_status="Copyrighted")]}).encode())]
+    with Loopback(routes) as server:
+        monkeypatch.setattr(met, "API", f"{server.url}/met/")
+        monkeypatch.setattr(cleveland, "API", f"{server.url}/cleveland")
+        monkeypatch.setattr(cleveland, "TYPES", ("Textile",))
+        yield csv_path, server
+
+
+def run_it(tmp_path, csv_path, **kw):
+    client = PoliteClient(interval=0, sleep=lambda s: None)
+    served = []
+
+    def get_file(url, dest):
+        served.append(url)
+        dest.write_bytes(png())
+
+    cov = harvest.run(tmp_path / "out", tmp_path / "cache", "2026-12-21", csv_path=csv_path, client=client, get_file=get_file,
+                      log=lambda *a: None, **kw)
+    return cov, served
+
+
+def test_a_run_writes_the_shard_the_images_the_credits_and_the_report(sources, tmp_path):
+    csv_path, _ = sources
+    cov, served = run_it(tmp_path, csv_path, report_path=tmp_path / "report.md")
+    dress = tmp_path / "out" / "dress"
+    shard = json.loads((dress / "europe-1500-1800.json").read_text(encoding="utf-8"))
+    assert validate_file("DressShard", shard) == []
+    ids = [i["id"] for i in shard["items"]]
+    assert ids == sorted(ids) == ["cleveland:100", "cleveland:101", "met:1", "met:2", "met:3", "met:5"]
+    assert "met:4" not in ids                                                    # the object API said it is not public domain
+    assert shard["eligible"] == 7 and shard["sources"] == ["src:cleveland-open-access", "src:met-open-access"]
+    first = next(i for i in shard["items"] if i["id"] == "met:1")
+    assert first["license"] == "LicenseRef-PublicDomain" and first["objectUrl"].endswith("/search/1") and first["certainty"] == "artefact"
+    assert {p.name for p in (dress / "img").iterdir()} == {Path(i[k]).name for i in shard["items"] for k in ("thumb", "image")}
+    with Image.open(dress / first["thumb"]) as t, Image.open(dress / first["image"]) as f:
+        assert max(t.size) == 240 and max(f.size) == 960 and f.size == (first["width"], first["height"])
+    assert not (dress / "east-asia-1800-on.json").exists()                       # two objects: hidden
+    assert not list((dress / "img").glob("met-11-*")) and not list((dress / "img").glob("met-12-*"))
+    assert not any("/11.jpg" in u or "/12.jpg" in u for u in served)             # a cell that cannot reach 3 gets no downloads
+    credits = json.loads((dress / "sources.json").read_text(encoding="utf-8"))
+    assert [r["id"] for r in credits["records"]] == ["src:cleveland-open-access", "src:met-open-access"]
+    assert all(r["changes"] == ["photo_resized"] and r["license"] == "CC0-1.0" for r in credits["records"])
+    assert cov["drops"] == {"cleveland/licence": 1, "met/date_too_wide": 1, "met/licence": 1, "met/no_place": 1}
+    assert cov["imageSkips"] == {"met/no_image": 1}
+    assert cov["shards"] == 1 and cov["objects"] == 6 and cov["imageBytes"] == sum(p.stat().st_size for p in (dress / "img").iterdir())
+    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "1 of 50 cells show a section" in text and "Customs beyond clothing" in text and "met/licence" in text
+    assert len(served) == 6
+
+
+def test_a_second_run_reuses_the_images_and_gives_the_same_bytes(sources, tmp_path):
+    csv_path, server = sources
+    run_it(tmp_path, csv_path)
+    before = {p.name: p.read_bytes() for p in (tmp_path / "out" / "dress").rglob("*") if p.is_file()}
+    requests_before = len(server.requests)
+    _, served = run_it(tmp_path, csv_path)
+    assert served == []                                                          # every image was already there
+    assert len(server.requests) == requests_before                               # every page and object came from the cache
+    assert {p.name: p.read_bytes() for p in (tmp_path / "out" / "dress").rglob("*") if p.is_file()} == before
+
+
+def test_a_cell_under_three_objects_is_hidden_and_its_files_are_removed(sources, tmp_path):
+    csv_path, _ = sources
+    run_it(tmp_path, csv_path)
+    run_it(tmp_path, csv_path, cap=2)                                            # two objects fit the cell: under the minimum
+    dress = tmp_path / "out" / "dress"
+    assert not list(dress.glob("*-*.json")) and not list((dress / "img").iterdir())
+    cov = json.loads((dress / "coverage.json").read_text(encoding="utf-8"))
+    assert [c["shown"] for c in cov["cells"]] == [False, False] and cov["shards"] == 0
+
+
+def test_the_image_cap_fails_the_run(sources, tmp_path, monkeypatch):
+    csv_path, _ = sources
+    monkeypatch.setattr(harvest, "IMAGE_CAP_BYTES", 1000)
+    with pytest.raises(harvest.DressError, match="over the 1,000 cap"):
+        run_it(tmp_path, csv_path)
+
+
+def test_a_slice_keeps_only_the_named_cells(sources, tmp_path):
+    csv_path, _ = sources
+    cov, _ = run_it(tmp_path, csv_path, only={"east-asia-1800-on"})
+    assert [(c["region"], c["era"]) for c in cov["cells"]] == [("east-asia", "1800-on")] and cov["objects"] == 0
+    assert cov["slice"] == ["east-asia-1800-on"]
+
+
+def test_the_report_names_every_cell_and_the_known_gaps():
+    cells = [{"region": "europe", "era": "1500-1800", "eligible": 9, "kept": 5, "shown": True, "keptByCertainty": {"artefact": 5},
+              "keptBySource": {"src:met-open-access": 5}, "eligibleByCertainty": {"artefact": 9}},
+             {"region": "oceania", "era": "1800-on", "eligible": 2, "kept": 0, "shown": False, "keptByCertainty": {}, "keptBySource": {},
+              "eligibleByCertainty": {"artefact": 2}}]
+    text = report.markdown({"retrieved": "2026-12-21", "minCell": 3, "capPerCell": 16, "imageCapBytes": 200_000_000, "records": {"met": 10},
+                            "drops": {"met/licence": 3}, "imageSkips": {}, "cells": cells, "shards": 1, "objects": 5,
+                            "objectsBySource": {"src:met-open-access": 5}, "imageBytes": 1000, "shardBytes": 500,
+                            "knownGaps": list(harvest.KNOWN_GAPS), "slice": None})
+    assert "| Europe | 0 | 0 | 0 | 5 / 9 | 0 |" in text and "| Oceania | 0 | 0 | 0 | 0 | - / 2 |" in text
+    assert "1 of 50 cells show a section. 1 cells hold objects" in text and "Customs beyond clothing" in text
