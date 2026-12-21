@@ -8,25 +8,25 @@ Retrieved 2026-12-21. A cell shows a section only with 3 or more objects; at mos
 
 | Region | before 0 | 0-1000 | 1000-1500 | 1500-1800 | 1800+ |
 |---|---|---|---|---|---|
-| Europe | 16 / 71 | 16 / 79 | 16 / 723 | 16 / 12,111 | 16 / 9,885 |
-| West Asia, North Africa | 16 / 99 | 16 / 1,914 | 16 / 296 | 16 / 271 | 16 / 217 |
+| Europe | 16 / 71 | 16 / 79 | 16 / 707 | 16 / 11,674 | 16 / 9,244 |
+| West Asia, North Africa | 16 / 99 | 16 / 1,914 | 16 / 296 | 16 / 252 | 16 / 163 |
 | Sub-Saharan Africa | 0 | 0 | 0 | 0 | 16 / 106 |
-| Central Asia | 0 | - / 2 | 16 / 24 | 16 / 28 | 16 / 67 |
-| South Asia | 16 / 52 | 16 / 138 | 16 / 151 | 16 / 977 | 16 / 688 |
-| East Asia | 3 / 3 | 16 / 242 | 16 / 268 | 16 / 5,509 | 16 / 3,415 |
-| Southeast Asia | 0 | 16 / 71 | 16 / 23 | 16 / 22 | 16 / 208 |
-| Northern America | 0 | 0 | 0 | 16 / 169 | 16 / 3,537 |
-| Latin America, Caribbean | 16 / 78 | 16 / 74 | 16 / 96 | 16 / 39 | 16 / 73 |
+| Central Asia | 0 | - / 2 | 16 / 23 | 16 / 25 | 16 / 67 |
+| South Asia | 16 / 52 | 16 / 138 | 16 / 150 | 16 / 974 | 16 / 685 |
+| East Asia | 3 / 3 | 16 / 242 | 16 / 256 | 16 / 5,455 | 16 / 3,374 |
+| Southeast Asia | 0 | 16 / 71 | 16 / 23 | 16 / 21 | 16 / 201 |
+| Northern America | 0 | 0 | 0 | 16 / 168 | 16 / 3,535 |
+| Latin America, Caribbean | 16 / 77 | 16 / 74 | 16 / 95 | 16 / 39 | 16 / 70 |
 | Oceania | 0 | 0 | 0 | 0 | 16 / 25 |
 
 36 of 50 cells show a section. 1 cells hold objects but fewer than 3 with an image. 13 cells hold none.
 
 ## Shipped
 
-- Objects: 563 (385 artefact, 170 depiction, 8 reconstruction).
-- By source: src:cleveland-open-access 271, src:met-open-access 292.
-- Images: 38,991,820 bytes for 1,126 files (cap 200,000,000).
-- Shards: 36 files, 332,746 bytes.
+- Objects: 563 (389 artefact, 174 depiction).
+- By source: src:cleveland-open-access 273, src:met-open-access 290.
+- Images: 39,506,196 bytes for 1,126 files (cap 200,000,000).
+- Shards: 36 files, 328,886 bytes.
 
 ## Records read and dropped
 
@@ -38,17 +38,17 @@ Retrieved 2026-12-21. A cell shows a section only with 3 or more objects; at mos
 | Source and reason | Records | Meaning |
 |---|---|---|
 | cleveland/bad_record | 12 | no title, a bad id or object link, or a control character |
-| cleveland/copy_dated_as_original | 3 | a replica or copy dated before 1800: its date is the original's |
 | cleveland/date_too_wide | 398 | date range over 200 years |
-| cleveland/no_place | 347 | no place field maps to exactly one region (or Cleveland culture entries name two) |
-| cleveland/not_dress | 17,198 | not clothing, textile, jewellery or a portrait (certainty rules) |
+| cleveland/no_place | 344 | no place field maps to exactly one region (or Cleveland culture entries name two) |
+| cleveland/not_dress | 17,284 | not clothing, textile, jewellery or a portrait (certainty rules) |
+| cleveland/reconstruction | 12 | a replica, copy or reconstruction (not shipped in this PR: its date and maker are the original's) |
 | met/bad_record | 50 | no title, a bad id or object link, or a control character |
-| met/copy_dated_as_original | 2 | a replica or copy dated before 1800: its date is the original's |
-| met/date_too_wide | 1,907 | date range over 200 years |
+| met/date_too_wide | 1,891 | date range over 200 years |
 | met/licence | 243,339 | the record's licence field is not CC0 or public domain |
 | met/no_date | 8 | no begin or end year, or a Met date of 0 to 0, its blank |
-| met/no_place | 28,315 | no place field maps to exactly one region (or Cleveland culture entries name two) |
-| met/not_dress | 195,142 | not clothing, textile, jewellery or a portrait (certainty rules) |
+| met/no_place | 26,231 | no place field maps to exactly one region (or Cleveland culture entries name two) |
+| met/not_dress | 196,307 | not clothing, textile, jewellery or a portrait (certainty rules) |
+| met/reconstruction | 2,146 | a replica, copy or reconstruction (not shipped in this PR: its date and maker are the original's) |
 
 Candidates skipped when taking images (the next candidate took the place):
 
