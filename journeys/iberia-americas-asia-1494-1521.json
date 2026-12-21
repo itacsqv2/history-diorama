@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "kind": "Journey",
+  "id": "iberia-americas-asia-1494-1521",
+  "title": {
+    "en": "Iberia reaches the Americas and Asia, 1494-1521",
+    "it": "L'Iberia raggiunge le Americhe e l'Asia, 1494-1521"
+  },
+  "license": "CC-BY-4.0",
+  "steps": [
+    {
+      "t": 1494.455,
+      "span": 20,
+      "view": {
+        "center": [
+          -5,
+          39.5
+        ],
+        "zoom": 4.5
+      },
+      "select": "wd:Q180897",
+      "polities": [
+        "wd:Q45670",
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "Treaty of Tordesillas, dated 1494 in the data. A treaty dividing territory between Portugal and Spain.",
+        "it": "Trattato di Tordesillas, datato 1494 nei dati. Un trattato che divide dei territori tra Spagna e Portogallo."
+      },
+      "cites": [
+        "wd:Q180897"
+      ]
+    },
+    {
+      "t": 1496,
+      "span": 20,
+      "view": {
+        "center": [
+          -69.94,
+          18.46
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q34820#P571",
+      "polities": [
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "Santo Domingo, founded 1496 in the data. Capital of the Dominican Republic.",
+        "it": "Santo Domingo, fondata nel 1496 nei dati. Capitale della Repubblica Dominicana."
+      },
+      "cites": [
+        "wd:Q34820#P571"
+      ]
+    },
+    {
+      "t": 1498,
+      "span": 20,
+      "view": {
+        "center": [
+          32.58,
+          -25.92
+        ],
+        "zoom": 4
+      },
+      "select": "wd:Q889394",
+      "polities": [
+        "wd:Q45670"
+      ],
+      "note": {
+        "en": "Portuguese Mozambique, dated from 1498 in the data. A Portuguese possession in East Africa.",
+        "it": "Africa Orientale Portoghese, datata dal 1498 nei dati. Colonia portoghese corrispondente all'attuale Mozambico."
+      },
+      "cites": [
+        "wd:Q889394"
+      ]
+    },
+    {
+      "t": 1505,
+      "span": 20,
+      "view": {
+        "center": [
+          102.38,
+          2.19
+        ],
+        "zoom": 3.5
+      },
+      "select": "wd:Q323904",
+      "polities": [
+        "wd:Q45670",
+        "wd:Q200464"
+      ],
+      "note": {
+        "en": "Portuguese India, dated from 1505 in the data. Portuguese colonies in South Asia.",
+        "it": "India portoghese, datata dal 1505 nei dati. Possedimenti coloniali portoghesi nel subcontinente indiano."
+      },
+      "cites": [
+        "wd:Q323904"
+      ]
+    },
+    {
+      "t": 1514,
+      "span": 20,
+      "view": {
+        "center": [
+          -75.83,
+          20.02
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q117040#P571",
+      "polities": [
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "Santiago de Cuba, founded 1514 in the data. A city and provincial capital in Cuba.",
+        "it": "Santiago di Cuba, fondata nel 1514 nei dati. Capoluogo dell'omonima provincia di Cuba."
+      },
+      "cites": [
+        "wd:Q117040#P571"
+      ]
+    },
+    {
+      "t": 1515,
+      "span": 20,
+      "view": {
+        "center": [
+          -82.36,
+          23.14
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q1563#P571",
+      "polities": [
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "Havana, founded 1515 in the data. Capital and largest city of Cuba.",
+        "it": "L'Avana, fondata nel 1515 nei dati. Capitale di Cuba."
+      },
+      "cites": [
+        "wd:Q1563#P571"
+      ]
+    },
+    {
+      "t": 1519,
+      "span": 20,
+      "view": {
+        "center": [
+          -96.15,
+          19.19
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q173270#P571",
+      "polities": [
+        "wd:Q29"
+      ],
+      "note": {
+        "en": "Veracruz, founded 1519 in the data. A town in the State of Veracruz, Mexico.",
+        "it": "Veracruz, fondata nel 1519 nei dati. Città messicana."
+      },
+      "cites": [
+        "wd:Q173270#P571"
+      ]
+    },
+    {
+      "t": 1519.674,
+      "span": 20,
+      "view": {
+        "center": [
+          -79.53,
+          8.97
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q3306#P571",
+      "polities": [
+        "wd:Q29"
+      ],
+      "note": {
+        "en": "Panama City, founded 1519 in the data. Capital of Panama.",
+        "it": "La città di Panama, fondata nel 1519 nei dati. Capitale di Panama."
+      },
+      "cites": [
+        "wd:Q3306#P571"
+      ]
+    },
+    {
+      "t": 1521,
+      "span": 20,
+      "view": {
+        "center": [
+          -99.13,
+          19.35
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q1489",
+      "polities": [
+        "wd:Q29"
+      ],
+      "note": {
+        "en": "Mexico City, dated 1521 in the data. The Aztec Triple Alliance border ends the same year.",
+        "it": "Città del Messico, datata 1521 nei dati. Il confine della Triplice Alleanza azteca finisce lo stesso anno."
+      },
+      "cites": [
+        "wd:Q1489",
+        "wd:Q2608489"
+      ]
+    }
+  ]
+}

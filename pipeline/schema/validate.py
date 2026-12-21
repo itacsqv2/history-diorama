@@ -273,7 +273,7 @@ def validate_file(name: str, doc) -> list[dict]:
 def check_file(name: str, doc) -> list[dict]:
     """The code checks of a deep-time file, as `checkFile` in TypeScript: the walk of `check_records` (with the
     links of `FILE_URL_KEYS`), then the rules of each file. Paths start at the document, for example `/slices/3`.
-    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`."""
+    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`, `journey-cite`."""
     errors: list[dict] = []
     _walk_value(doc, "", errors, URL_KEYS | FILE_URL_KEYS)
     if not isinstance(doc, Mapping):
@@ -286,6 +286,10 @@ def check_file(name: str, doc) -> list[dict]:
         _check_cosmos_epochs(doc, errors)
     if name == "FossilOccurrences":
         _check_fossils(doc, errors)
+    if name == "Journey":
+        _check_journey(doc, errors)
+    if name == "JourneyIndex":
+        _check_journey_index(doc, errors)
     return errors
 
 
@@ -376,6 +380,28 @@ def _check_cosmos_epochs(doc: Mapping, errors: list[dict]) -> None:
 
 def _is_int(v) -> bool:
     return _finite(v) and float(v).is_integer()
+
+
+def _check_journey(doc: Mapping, errors: list[dict]) -> None:
+    """A journey step that has a note cites at least one record (#271), as `checkJourney` in TypeScript."""
+    for i, s in _objects(doc.get("steps")):
+        if "note" in s and not (isinstance(s.get("cites"), list) and s["cites"]):
+            errors.append(_error("journey-cite", f"/steps/{i}", "a step with a note cites no record"))
+
+
+def _check_journey_index(doc: Mapping, errors: list[dict]) -> None:
+    """The journey list is sorted by `id`, one row per path (#271), as `checkJourneyIndex` in TypeScript."""
+    previous = None
+    for i, j in _objects(doc.get("journeys")):
+        if not isinstance(j.get("id"), str):
+            continue
+        if previous == j["id"]:
+            errors.append(_error("duplicate-id", f"/journeys/{i}/id", f"{j['id']} is listed twice"))
+        elif previous is not None and previous > j["id"]:
+            errors.append(_error("file-order", f"/journeys/{i}", "journeys are not sorted by id"))
+        previous = j["id"]
+        if _finite(j.get("firstYear")) and _finite(j.get("lastYear")) and j["firstYear"] > j["lastYear"]:
+            errors.append(_error("interval-order", f"/journeys/{i}", f"firstYear {j['firstYear']} is after lastYear {j['lastYear']}"))
 
 
 def _check_fossils(doc: Mapping, errors: list[dict]) -> None:
