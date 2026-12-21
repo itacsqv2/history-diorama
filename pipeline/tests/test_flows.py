@@ -122,6 +122,23 @@ def test_an_endpoint_that_is_an_area_is_dropped_and_a_centroid_is_never_drawn():
     assert outcome([row(to_coord=None)], areas=areas) == (None, "area-endpoint")
 
 
+def test_a_place_over_20000_km2_is_an_area_and_a_small_island_is_a_place():
+    # `areas.json` marks a place with an area over `LARGE_KM2` (P2046) with `LARGE_CLASS`: New Guinea (785,000 km2) is
+    # dropped, Tahiti (1,045 km2) stays because the query returns nothing for it.
+    areas = {"Q20": [source.LARGE_CLASS]}
+    assert outcome([row()], areas=areas) == (None, "area-endpoint")
+    assert outcome([row()], areas={"Q99": [source.LARGE_CLASS]})[1] is None
+    query = source.large_query(["Q1", "Q2"])
+    assert "P2046" in query and "DeprecatedRank" in query and "P518" in query and "> 20000" in query and "wd:Q1 wd:Q2" in query
+
+
+def test_a_wiki_title_label_gets_spaces_and_any_other_label_is_left_alone():
+    assert flows.unwiki("Mission_Lancrenon,_1905-1906") == "Mission Lancrenon, 1905-1906"
+    assert flows.unwiki("Grijalva\u00b4s expedition") == "Grijalva\u00b4s expedition"
+    assert flows.unwiki("Port_of Spain") == "Port_of Spain"  # it has a space: not a wiki title
+    assert flows.names_of({"Q1": {"en": "A_B", "it": "A_B"}}, "Q1") == {"en": "A B"}
+
+
 def test_an_item_of_the_reviewed_list_is_dropped_as_a_return_port_first():
     excluded = {"Q1": {"qid": "Q1"}}
     assert outcome([row()], excluded=excluded) == (None, "return-port")
@@ -364,6 +381,19 @@ def test_the_return_port_voyages_named_by_the_review_do_not_ship(published, qid)
     assert qid not in {f["qid"] for f in doc["flows"]}
 
 
+@pytest.mark.parametrize("qid", ["Q40285", "Q5078"])  # New Guinea and South Sulawesi
+def test_no_published_arc_ends_on_an_island_or_province_over_20000_km2(published, qid):
+    _, _, doc = published
+    assert qid in flows.read_json(flows.SOURCE_DIR / source.AREAS_FILE)
+    assert not [f["qid"] for f in doc["flows"] if qid in (f["from"]["qid"], f["to"]["qid"])]
+
+
+def test_small_islands_and_municipalities_stay_published(published):
+    _, _, doc = published
+    ends = {f["to"]["qid"] for f in doc["flows"]}
+    assert {"Q42000", "Q14452", "Q48827"} & ends  # Tahiti, Easter Island, Sør-Varanger: under 20,000 km2
+
+
 def test_no_published_arc_ends_at_the_centroid_of_a_country_or_a_region(published):
     _, _, doc = published
     areas = flows.read_json(flows.SOURCE_DIR / source.AREAS_FILE)
@@ -397,12 +427,12 @@ def published(tmp_path_factory):
 
 def test_the_published_counts_are_the_ones_the_pr_states(published):
     _, counts, doc = published
-    assert counts["items"] == 166 and counts["flows"] == 28 and counts["segments"] == 28 and counts["before1700"] == 3
+    assert counts["items"] == 166 and counts["flows"] == 23 and counts["segments"] == 23 and counts["before1700"] == 2
     assert counts["dropped"] == {"return-port": 26, "no-start": 0, "coarse-date": 0, "no-endpoint": 0, "ambiguous-endpoint": 5,
-                                 "area-endpoint": 25, "no-coordinate": 13, "no-label": 0, "end-before-start": 1, "too-short": 68}
+                                 "area-endpoint": 31, "no-coordinate": 13, "no-label": 0, "end-before-start": 1, "too-short": 67}
     assert counts["items"] == counts["flows"] + sum(counts["dropped"].values())
     assert len(doc["flows"]) == counts["flows"]
-    assert "28 flows of 166 items" in flows.report_line(counts) and "3 before 1700" in flows.report_line(counts)
+    assert "23 flows of 166 items" in flows.report_line(counts) and "2 before 1700" in flows.report_line(counts)
 
 
 def test_every_published_segment_states_certainty_basis_and_a_listed_source(published):
@@ -478,6 +508,7 @@ class FakeClient:
         self.calls.append((url, params))
         query = params["query"]
         data = (self.rows_body if "?startRank" in query
+                else {"results": {"bindings": []}} if "?km2" in query
                 else {"results": {"bindings": self.areas}} if "?class" in query else {"results": {"bindings": self.labels}})
         return json.dumps(data).encode(), data
 
@@ -506,12 +537,13 @@ def test_the_refresh_writes_the_rows_the_labels_and_a_lock_with_the_request_hash
     assert entry["retrieved"] == "2026-12-21" and entry["license"] == "CC0-1.0" and entry["id"] == source.SOURCE_ID
     assert json.loads((tmp_path / source.AREAS_FILE).read_text(encoding="utf-8")) == {"Q20": ["Q6256"]}
     assert [f["path"] for f in entry["files"]] == [source.ROWS_FILE, source.LABELS_FILE, source.AREAS_FILE]
-    assert len(lock["responses"]) == 3 and all(len(r["sha256"]) == 64 and r["url"].startswith(sparql.ENDPOINT) for r in lock["responses"])
-    assert client.counts["sparql"] == 3 and all(url == sparql.ENDPOINT for url, _ in client.calls)
+    assert len(lock["responses"]) == 4 and all(len(r["sha256"]) == 64 and r["url"].startswith(sparql.ENDPOINT) for r in lock["responses"])
+    assert client.counts["sparql"] == 4 and all(url == sparql.ENDPOINT for url, _ in client.calls)
     # The lock records the URL of each request: the first one is the one `rows_query()` builds today. A change of the
     # query without a refresh would leave the committed snapshot describing another query.
     assert lock["responses"][0]["url"] == source.request_url(source.rows_query())
     assert lock["responses"][2]["url"] == source.request_url(source.areas_query(["Q10", "Q20"]))
+    assert lock["responses"][3]["url"] == source.request_url(source.large_query(["Q10", "Q20"]))
     flows.read_lock(tmp_path)  # the lock it wrote passes the build's own checks
 
 

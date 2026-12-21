@@ -246,9 +246,14 @@ def point_of(rows: list[dict], prefix: str, qid: str) -> tuple[float, float] | N
     return None if kept is None else (kept.lon, kept.lat)
 
 
+def unwiki(label: str) -> str:
+    """A label that is a wiki title (underscores, no spaces) gets spaces: `Mission_Lancrenon,_1905-1906`."""
+    return label.replace("_", " ") if "_" in label and " " not in label else label
+
+
 def names_of(labels: dict, qid: str) -> dict | None:
     """`{en, it?}`: English, else the multilingual label, else Italian, for `en`. None when there is no label."""
-    have = labels.get(qid, {})
+    have = {k: unwiki(v) for k, v in labels.get(qid, {}).items()}
     en = have.get("en") or have.get("mul") or have.get("it")
     if not en:
         return None

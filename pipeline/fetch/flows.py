@@ -9,7 +9,7 @@ destination point (P1444). Two kinds of request go through `PoliteClient`, so th
 1. one query for every such item: its start and end times, with rank, precision and calendar model, and both points
    with their Earth coordinates and ranks;
 2. the English, Italian and multilingual labels of those items and places, 100 QIDs per request (`sparql.BATCH`);
-3. which of those places are a country, sovereign state, continent, geographic region or a close class (`AREA_CLASSES`), 100 QIDs per request.
+3. which of those places are a country, sovereign state, continent, geographic region or a close class (`AREA_CLASSES`), and which have an area over 20,000 km2 (P2046), 100 QIDs per request each, 100 QIDs per request.
 
 The snapshot is committed under `data/flows/` (about 130 KB) and the build reads it offline, as it does `data/cosmos/`:
 
@@ -88,6 +88,21 @@ def areas_query(qids: list[str]) -> str:
             f"{{ VALUES ?class {{ {sparql.entity_values(list(AREA_DIRECT))} }} ?q wdt:P31 ?class . }} }}")
 
 
+#: A place larger than this is an area too: the arc would end at the centroid of an island or a province (New Guinea,
+#: 785,000 km2; South Sulawesi, 46,000 km2). Small islands and municipalities stay (Tahiti, Easter Island, Cozumel).
+LARGE_KM2 = 20_000
+LARGE_CLASS = "area>20000km2"
+
+
+def large_query(qids: list[str]) -> str:
+    """Which of `qids` have a non-deprecated area (P2046) over `LARGE_KM2`, normalised to km2 by Wikidata (psn is in m2).
+    A statement with an "applies to part" qualifier (P518: land, water, forest...) is a part of the place, not its extent, so
+    it does not count: Sør-Varanger has one of 469,000 km2 for a sea part beside its 3,972 km2."""
+    return (f"SELECT DISTINCT ?q ?km2 WHERE {{ VALUES ?q {{ {sparql.entity_values(qids)} }} "
+            f"?q p:P2046 ?s . ?s wikibase:rank ?r ; psn:P2046/wikibase:quantityAmount ?m2 . FILTER NOT EXISTS {{ ?s pq:P518 ?part }} "
+            f"FILTER(?r != wikibase:DeprecatedRank) BIND(?m2 / 1000000 AS ?km2) FILTER(?km2 > {LARGE_KM2}) }}")
+
+
 def labels_query(qids: list[str]) -> str:
     langs = ", ".join(f'"{lang}"' for lang in LABEL_LANGUAGES)
     return (f"SELECT ?q ?lang ?label WHERE {{ VALUES ?q {{ {sparql.entity_values(qids)} }} ?q rdfs:label ?label . "
@@ -152,6 +167,11 @@ def fetch(dest: Path, retrieved: str, client: PoliteClient | None = None, log=pr
     for batch in sparql.qid_batches(places):
         for r in get(client, areas_query(batch), responses):
             areas.setdefault(sparql.qid(r["q"]), []).append(sparql.qid(r["class"]))
+    for batch in sparql.qid_batches(places):
+        for r in get(client, large_query(batch), responses):
+            found = areas.setdefault(sparql.qid(r["q"]), [])
+            if LARGE_CLASS not in found:
+                found.append(LARGE_CLASS)
     dest.mkdir(parents=True, exist_ok=True)
     canonical.write(dest / ROWS_FILE, {"rows": rows})
     canonical.write(dest / LABELS_FILE, {q: labels[q] for q in sorted(labels, key=sparql.qid_key)})
