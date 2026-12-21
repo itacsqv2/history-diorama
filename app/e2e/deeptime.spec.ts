@@ -8,7 +8,8 @@ import { mapIdle, pageErrors, shot } from './map-helpers';
 /**
  * Issue #272, PR 1 (the deep-time panel): before 3400 BCE the "Here & meanwhile" panel names no modern region and lists no
  * events. It says what Earth was like then, in the words of the map card: the era, the slice and model and, with the fossil
- * layer on, the stage and its counts. On the fixture build 270 Ma is the Merdith slice and the Telychian stage. The centre
+ * layer on, the stage and its counts. On the fixture build 270 Ma is the Merdith slice and no fossil stage holds that date (the
+ * Telychian, 433 to 438 Ma, does, and its fossils sit on the Merdith 270 Ma slice). The centre
  * below sits on the modern grid's "West Asia and North Africa", the name the old panel gave to paleo-coordinates.
  */
 
@@ -30,7 +31,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   const c = cat as Record<string, string>;
   const regionNames = Object.entries(c).filter(([k]) => k.startsWith('region.')).map(([, v]) => v);
 
-  test(`at 270 Ma the panel names no region and shows the stage and the fossil counts (${lang})`, async ({ page }, info) => {
+  test(`at 270 Ma the panel names no region and shows the era, the slice and the fossil text (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     await open(page, view(at(270), lang));
     await openPanel(page);
@@ -39,7 +40,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(page.getByTestId('panel-deep')).toHaveText(c['panel.deep']!);
     await expect(page.getByTestId('deep-era')).toHaveText(c['era.paleoMesozoic']!);
     await expect(page.getByTestId('deep-slice').first()).toContainText('Merdith');
-    await expect(page.getByTestId('deep-fossil').first().locator('span[lang="en"]')).toHaveText('Telychian');
+    await expect(page.getByTestId('deep-fossil')).toHaveText(c['map.life.emptyDate']!);
     // No region anywhere in the panel or on its handle, and no list.
     await expect(page.getByTestId('panel-area')).toHaveCount(0);
     await expect(page.getByTestId('panel-here')).toHaveCount(0);
@@ -52,6 +53,15 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+test('in the Telychian the panel names the stage and its fossil counts, as the map card does', async ({ page }) => {
+  await open(page, view(at(435), 'en'));
+  await openPanel(page);
+  await expect(page.getByTestId('deep-fossil').first().locator('span[lang="en"]')).toHaveText('Telychian');
+  await expect(page.getByTestId('deep-fossil').first()).toContainText('Fossil occurrences');
+  await expect(page.getByTestId('paleo-note')).toContainText('Telychian');
+  await expect(page.getByTestId('panel-area')).toHaveCount(0);
+});
 
 test('with the fossil layer off the panel says how to see the counts, and names no stage', async ({ page }) => {
   await open(page, view(at(270), 'en', ''));
