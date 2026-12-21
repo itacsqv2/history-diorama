@@ -4,6 +4,30 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 **Aggiornato:** 2026-12-17 sera · **main:** `c9d168f`
 
+## Priorità dal 2026-12-21
+
+L'owner ha riordinato le milestone:
+- **M7 Cloudflare migration:** la nuova priorità.
+- **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 aspettano le risposte dell'owner.
+- **M9 Images and daily life:** nuova.
+
+**Cloudflare:**
+- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama.pages.dev/
+- **R2:** bucket privato `diorama-bucket` (giurisdizione EU). I dati 12-19 sono sotto `v/2026-12-19/`, con il manifest in `manifests/`.
+- **Vercel:** resta acceso fino al passaggio definitivo.
+- **Regola:** solo il coordinatore scrive sull'account Cloudflare. Gli agenti lavorano in locale o in sola lettura.
+
+**M7, i passi:**
+1. #274 / PR #275: Function `/data/*` da R2 (Sonnet).
+2. #276: pubblicazione delle versioni dati.
+3. #277: header statici e tetti separati per app e dati.
+4. #278: richieste per visita, costi e anti-abuso.
+5. Passaggio a `diorama.chscq.info`, con un CNAME su GoDaddy, e sitemap.
+
+**M9:**
+- #279: foto grandi e galleria. Prima i dati, poi la UI.
+- #280: abiti e costumi dalle collezioni open dei musei. Per ora ricerca e design.
+
 ## Ripresa (sera del 2026-12-19)
 
 **Online:** https://diorama-theta.vercel.app/
