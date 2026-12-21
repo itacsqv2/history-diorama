@@ -57,6 +57,13 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
         const text = (await page.getByTestId('deep-panel').innerText()).toLowerCase();
         for (const name of regionNames) expect(text, name).not.toContain(name.toLowerCase());
         for (const key of ['map.paleo.kind', 'map.paleo.handover', 'map.life.emptyDate', 'map.life.rule']) expect(text).not.toContain(c[key]!.toLowerCase().slice(0, 30));
+        // The fixtures hold slices at 0, 5, 10, 260 and 270 Ma only, so the card at 66 Ma shows the 10 Ma slice and says
+        // the reader's date is another one: "Reconstruction for 10 million years ago" is the nearest slice, not a stale card.
+        if (ma === 66) {
+          await expect(page.getByTestId('paleo-note-live')).toContainText('10');
+          await expect(page.getByTestId('paleo-note-date')).toContainText('66');
+          await expect(page.getByTestId('paleo-note-date')).toContainText(c['map.paleo.nearest']!.split('{date}')[1]!.trim());
+        }
         if (layer === 'off') {
           await expect(page.getByTestId('deep-show-fossils')).toHaveText(c['panel.deep.showFossils']!);
           await expect(page.getByTestId('deep-fossils')).toHaveCount(0);
