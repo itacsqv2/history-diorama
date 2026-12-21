@@ -118,7 +118,7 @@ I dati grezzi sono pubblicati come snapshot versionato e con checksum (una relea
 
 ## Per iniziare
 
-Requisiti: Node 24 (vedi `.nvmrc`) e Python 3.14 (vedi `.python-version`).
+Requisiti: Node 24 (vedi `.nvmrc`) e Python 3.14 (vedi `pipeline/.python-version`).
 
 ```bash
 npm ci
