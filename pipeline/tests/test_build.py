@@ -41,7 +41,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
     assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/land.lo.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
-        "cosmos/img/hudf-2004.webp", "geologic-scale.json",
+        "cosmos/img/hudf-2004.webp", "flows/flows.json", "geologic-scale.json",  # #270: the voyages, from the committed snapshot
         "media/Q1489.webp", "media/Q1522.webp", "media/Q1757.webp",  # #130: the fixtures' three photos
         "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
@@ -61,7 +61,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [r["id"] for r in sources["records"]] == [
         "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
         "src:macrostrat-intervals", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
-        "src:wikidata"]
+        "src:wikidata", "src:wikidata-expeditions"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])

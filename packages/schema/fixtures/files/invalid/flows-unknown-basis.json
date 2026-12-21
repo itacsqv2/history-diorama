@@ -1,0 +1,154 @@
+{
+  "name": "Flows",
+  "expect": [
+    "schema"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Flows",
+    "sources": [
+      {
+        "id": "test:flows",
+        "licence": "CC0-1.0",
+        "attribution": "Synthetic fixture (fixture)",
+        "url": "https://example.org/flows",
+        "retrieved": "2026-12-21"
+      }
+    ],
+    "flows": [
+      {
+        "id": "flow:wd:Q1",
+        "kind": "voyage",
+        "qid": "Q1",
+        "names": {
+          "en": "Voyage 1 (fixture)"
+        },
+        "from": {
+          "qid": "Q1001",
+          "names": {
+            "en": "Start (fixture)",
+            "it": "Start (fixture it)"
+          },
+          "point": [
+            10.0,
+            40.0
+          ]
+        },
+        "to": {
+          "qid": "Q2001",
+          "names": {
+            "en": "End (fixture)",
+            "it": "End (fixture it)"
+          },
+          "point": [
+            15.0,
+            42.0
+          ]
+        },
+        "segments": [
+          {
+            "id": "flow:wd:Q1#1",
+            "line": [
+              [
+                10.0,
+                40.0
+              ],
+              [
+                12.5,
+                41.2
+              ],
+              [
+                15.0,
+                42.0
+              ]
+            ],
+            "t0": 1500.0,
+            "t1": 1501.25,
+            "certainty": "reconstruction",
+            "basis": "guess",
+            "sourceId": "test:flows",
+            "ref": "Q1"
+          }
+        ]
+      },
+      {
+        "id": "flow:wd:Q2",
+        "kind": "voyage",
+        "qid": "Q2",
+        "names": {
+          "en": "Voyage 2 (fixture)"
+        },
+        "from": {
+          "qid": "Q1002",
+          "names": {
+            "en": "Start (fixture)",
+            "it": "Start (fixture it)"
+          },
+          "point": [
+            10.0,
+            40.0
+          ]
+        },
+        "to": {
+          "qid": "Q2002",
+          "names": {
+            "en": "End (fixture)",
+            "it": "End (fixture it)"
+          },
+          "point": [
+            15.0,
+            42.0
+          ]
+        },
+        "segments": [
+          {
+            "id": "flow:wd:Q2#1",
+            "line": [
+              [
+                10.0,
+                40.0
+              ],
+              [
+                12.5,
+                41.2
+              ],
+              [
+                15.0,
+                42.0
+              ]
+            ],
+            "t0": 1600.5,
+            "t1": null,
+            "certainty": "certain",
+            "basis": "source",
+            "sourceId": "test:flows",
+            "ref": "Q2"
+          },
+          {
+            "id": "flow:wd:Q2#2",
+            "line": [
+              [
+                10.0,
+                40.0
+              ],
+              [
+                12.5,
+                41.2
+              ],
+              [
+                15.0,
+                42.0
+              ]
+            ],
+            "t0": 1601.0,
+            "t1": 1602.0,
+            "certainty": "estimate",
+            "basis": "model",
+            "sourceId": "test:flows",
+            "ref": "Q2"
+          }
+        ]
+      }
+    ]
+  }
+}
