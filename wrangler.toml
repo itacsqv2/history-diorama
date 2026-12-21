@@ -1,0 +1,38 @@
+# Cloudflare Pages project for DIORAMA (M7, #274). The site is the static build in app/dist; the only dynamic part is
+# the Function in functions/data/[[path]].ts, which serves /data/* from a private R2 bucket (app/public/_routes.json
+# sends nothing else to it). Nothing here deploys anything: `wrangler pages dev` reads it for a local run.
+name = "diorama"
+pages_build_output_dir = "app/dist"
+compatibility_date = "2026-12-01"
+
+# The bucket has no public URL (no r2.dev, no custom domain): this binding is its only reader. `jurisdiction = "eu"`
+# must be on the binding too, or the Function looks in the default jurisdiction and finds nothing.
+[[r2_buckets]]
+binding = "DATA"
+bucket_name = "diorama-bucket"
+jurisdiction = "eu"
+
+# The folder `v/<DATA_VERSION>/` of the bucket that /data/* is read from. Change it to publish a data version or to roll
+# back. The top level is the local value, "test": `wrangler pages dev` serves the fixtures that scripts/pages-dev.mjs
+# puts under v/test/. Production and preview never read it (see below).
+[vars]
+DATA_VERSION = "test"
+
+# Production and preview deployments (Git integration) read the published data. Pages treats `vars` and `r2_buckets`
+# as non-inheritable: once an environment overrides one of them, it must repeat every non-inheritable key, so the
+# binding is repeated here. `functions/_lib/config.test.ts` fails if either environment reads "test" or loses the binding.
+[env.production.vars]
+DATA_VERSION = "2026-12-19"
+
+[[env.production.r2_buckets]]
+binding = "DATA"
+bucket_name = "diorama-bucket"
+jurisdiction = "eu"
+
+[env.preview.vars]
+DATA_VERSION = "2026-12-19"
+
+[[env.preview.r2_buckets]]
+binding = "DATA"
+bucket_name = "diorama-bucket"
+jurisdiction = "eu"

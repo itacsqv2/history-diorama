@@ -119,7 +119,7 @@ Raw data is published as a versioned, checksummed snapshot (a GitHub release tag
 
 ## Getting started
 
-Requirements: Node 24 (see `.nvmrc`) and Python 3.14 (see `.python-version`).
+Requirements: Node 24 (see `.nvmrc`) and Python 3.14 (see `pipeline/.python-version`).
 
 ```bash
 npm ci

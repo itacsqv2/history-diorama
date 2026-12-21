@@ -37,6 +37,7 @@
     { "id": "places", "files": ["places.pmtiles"] },
     { "id": "redirects", "files": ["redirects.json"] },
     { "id": "cosmos", "files": ["cosmos/**"] },
+    { "id": "journeys", "files": ["journeys/**"] },
     { "id": "paleogeography", "files": ["paleo/**"] },
     { "id": "geologic", "files": ["geologic-scale.json"] },
     { "id": "pbdb", "files": ["pbdb/**"] },
@@ -140,7 +141,7 @@
     {
       "id": "src:wikidata",
       "status": "shipped",
-      "artifacts": ["borders", "events", "details", "search", "places", "redirects"],
+      "artifacts": ["borders", "events", "details", "search", "places", "redirects", "journeys"],
       "notes": ["wikipediaRevisions"],
       "evidence": [
         {

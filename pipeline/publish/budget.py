@@ -76,6 +76,10 @@ PBDB_CAP = 1_500_000
 # counts as files that are not events; `check` fails when it outgrows this.
 FLOWS_PREFIX = "flows/"
 FLOWS_CAP = 150_000
+# journeys/** (#271): the guided paths and their index. A file is at most 8 KB and a path has at most 12 steps, so 100 KB
+# holds more than a dozen paths. It has no reserve in the events cap, like `media/`: the total cap holds the files.
+JOURNEYS_PREFIX = "journeys/"
+JOURNEYS_CAP = 100_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -123,7 +127,8 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     events = {p: b for p, b in s.items() if p.startswith(EVENT_PREFIXES)}
     totals = {"events": sum(events.values()), "total": sum(s.values())}
     if totals["events"] > events_cap:
-        raise BudgetError(f"events are {totals['events']:,} B, over the {events_cap:,} B cap; largest: {largest(events)}")
+        raise BudgetError(f"events are {totals['events']:,} B, over the {events_cap:,} B events budget (a page performance "
+                          f"budget and a share of the total cap, not a host limit); largest: {largest(events)}")
     if s.get(PLACES_PATH, 0) > PLACES_RESERVE:
         raise BudgetError(f"{PLACES_PATH} is {s[PLACES_PATH]:,} B, over its {PLACES_RESERVE:,} B reserve "
                           "(budget.PLACES_RESERVE): the events cap was computed with less room than it takes")
@@ -144,6 +149,9 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     flows = sum(b for p, b in s.items() if p.startswith(FLOWS_PREFIX))
     if flows > FLOWS_CAP:
         raise BudgetError(f"flows/ is {flows:,} B, over its {FLOWS_CAP:,} B cap (budget.FLOWS_CAP)")
+    journeys = sum(b for p, b in s.items() if p.startswith(JOURNEYS_PREFIX))
+    if journeys > JOURNEYS_CAP:
+        raise BudgetError(f"journeys/ is {journeys:,} B, over its {JOURNEYS_CAP:,} B cap (budget.JOURNEYS_CAP)")
     media = sum(b for p, b in s.items() if p.startswith(MEDIA_PREFIX))
     if media > PHOTO_BUDGET:
         raise BudgetError(f"media/ is {media:,} B, over its {PHOTO_BUDGET:,} B budget (budget.PHOTO_BUDGET); "

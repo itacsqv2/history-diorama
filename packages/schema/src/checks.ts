@@ -10,7 +10,8 @@ export type ErrorKind =
   | 'schema' | 'interval-order' | 'coordinate-range' | 'url-not-https'
   | 'licence-missing' | 'forbidden-character' | 'duplicate-id' | 'detail-id-mismatch'
   | 'redirect-self' | 'redirect-chain' | 'region-grid'
-  | 'file-order' | 'file-reference' | 'ring-open' | 'cell-id' | 'count-sum' | 'certainty-basis';
+  | 'file-order' | 'file-reference' | 'ring-open' | 'cell-id' | 'count-sum' | 'certainty-basis'
+  | 'journey-cite';
 export type ValidationError = { kind: ErrorKind; path: string; message: string };
 
 /** Fields that hold a link a reader may follow (design 3.11). */
@@ -200,6 +201,7 @@ const FILE_LINK_KEYS = new Set([...URL_KEYS, ...FILE_URL_KEYS].filter((k) => k !
  * `duplicate-id`, `interval-order` (`fromMa` after `toMa`, a stage whose `bAge` is not above its `tAge`), `coordinate-range`, `ring-open`,
  * `cell-id` (a cell that is not the canonical id of its hexagon), `count-sum` (`occurrences` is not the sum of the cells),
  * `certainty-basis` (a `certain` flow segment whose basis is `endpoints` or `model`, #270).
+ * `journey-cite` (a journey step with a note and no cite).
  */
 export function checkFile(name: string, doc: unknown): ValidationError[] {
   const errors: ValidationError[] = [];
@@ -211,6 +213,8 @@ export function checkFile(name: string, doc: unknown): ValidationError[] {
   if (name === 'CosmosEpochs') checkCosmosEpochs(doc, add);
   if (name === 'FossilOccurrences') checkFossils(doc, add);
   if (name === 'Flows') checkFlows(doc, add);
+  if (name === 'Journey') checkJourney(doc, add);
+  if (name === 'JourneyIndex') checkJourneyIndex(doc, add);
   return errors;
 }
 
@@ -290,6 +294,25 @@ function checkCosmosEpochs(doc: Record<string, unknown>, add: Add): void {
       images.add(im.id);
     }
     if (typeof im.rowId === 'string' && !rows.has(im.rowId)) add('file-reference', `/images/${i}/rowId`, `${im.rowId} is not a row`);
+  });
+}
+
+/** A journey step that has a note cites at least one record (#271): nothing is said without a source. */
+function checkJourney(doc: Record<string, unknown>, add: Add): void {
+  objects(doc.steps).forEach((s, i) => {
+    if (s.note !== undefined && !(Array.isArray(s.cites) && s.cites.length > 0)) add('journey-cite', `/steps/${i}`, 'a step with a note cites no record');
+  });
+}
+
+/** The journey list is sorted by `id`, one row per path (#271). */
+function checkJourneyIndex(doc: Record<string, unknown>, add: Add): void {
+  let previous: string | null = null;
+  objects(doc.journeys).forEach((j, i) => {
+    if (typeof j.id !== 'string') return;
+    if (previous === j.id) add('duplicate-id', `/journeys/${i}/id`, `${j.id} is listed twice`);
+    else if (previous !== null && previous > j.id) add('file-order', `/journeys/${i}`, 'journeys are not sorted by id');
+    previous = j.id;
+    if (isNumber(j.firstYear) && isNumber(j.lastYear) && j.firstYear > j.lastYear) add('interval-order', `/journeys/${i}`, `firstYear ${j.firstYear} is after lastYear ${j.lastYear}`);
   });
 }
 
