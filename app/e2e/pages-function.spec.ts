@@ -67,6 +67,24 @@ test.describe('the Function over HTTP', () => {
     expect((await request.get('/data/')).status()).toBe(400);
   });
 
+  test('preconditions, If-Range, an encoded path and an over-long key behave the same from the edge copy', async ({ request }) => {
+    const first = await request.get(`/data/${JSON_FILE}`);
+    const etag = first.headers()['etag']!;
+    await request.get(`/data/${JSON_FILE}`); // the edge copy now exists
+    expect((await request.get(`/data/${JSON_FILE}`, { headers: { 'If-Match': '"nope"' } })).status()).toBe(412);
+    expect((await request.get(`/data/${JSON_FILE}`, { headers: { 'If-Match': etag, 'If-None-Match': etag } })).status()).toBe(304);
+    expect((await request.head(`/data/${JSON_FILE}`, { headers: { 'If-None-Match': etag } })).status()).toBe(304);
+    const stale = await request.get(`/data/${JSON_FILE}`, { headers: { Range: 'bytes=0-9', 'If-Range': '"stale"' } });
+    expect(stale.status()).toBe(200);
+    expect(stale.headers()['content-range']).toBeUndefined();
+    const current = await request.get(`/data/${JSON_FILE}`, { headers: { Range: 'bytes=0-9', 'If-Range': etag } });
+    expect(current.status()).toBe(206);
+    expect((await request.get('/data/%252e%252e/data/geologic-scale.json')).status()).toBe(404);
+    const long = await request.get(`/data/${'a'.repeat(1100)}.json`);
+    expect(long.status()).toBe(400);
+    expect(long.headers()['content-security-policy']).toContain("default-src 'self'");
+  });
+
   test('static files are not served by the Function', async ({ request }) => {
     const page = await request.get('/');
     expect(page.status()).toBe(200);

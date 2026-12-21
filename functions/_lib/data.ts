@@ -6,17 +6,26 @@
  *   the bucket and a new value of the variable: no frontend build, and a rollback is the old value.
  * - **Range.** One range per request: 206 with `Content-Range`, or 416 with `Content-Range: bytes * /<size>` when it
  *   starts past the end (R2 throws error 10039 for that). Several ranges are ignored and the whole object is sent,
- *   which RFC 9110 allows. `Accept-Ranges: bytes` is always sent.
- * - **Conditional.** `If-None-Match` and the other preconditions go to R2 (`onlyIf`), which answers without a body
- *   when one fails: 304, or 412 for `If-Match` and `If-Unmodified-Since`.
+ *   which RFC 9110 allows (the cache lookup leaves the Range out too, so it never answers a multipart 206).
+ *   `Accept-Ranges: bytes` is always sent. `If-Range` is decided here: a strong match with the ETag keeps the Range,
+ *   anything else drops it and sends the whole object (one `head` call, only when the header is present).
+ * - **Conditional.** The preconditions go to R2 (`onlyIf`), which answers without a body when one fails. The Function
+ *   then picks the status by RFC 9110: 412 when `If-Match` or `If-Unmodified-Since` fails, else 304. A HEAD is
+ *   evaluated the same way. A request with `If-Match` or `If-Unmodified-Since` never reads the edge copy.
  * - **Cache.** `caches.default` holds the full object only: `cache.put` refuses a 206, and `cache.match` cuts the
  *   range and answers conditional requests from the full copy. The key carries `DATA_VERSION`, so a version change
  *   never serves the old copy from the edge. A PMTiles client sends only ranges, so a ranged read that misses is
  *   served from R2 and, after the response (`waitUntil`), the Function reads the whole object once and puts it: the
- *   next ranges come from the edge. This warm-up is for objects up to `WARM_LIMIT_BYTES`.
+ *   next ranges come from the edge. This warm-up is for objects up to `WARM_LIMIT_BYTES`. Only files the edge may reuse
+ *   are stored: `cache.match` does not serve an entry with `max-age=0`, so the `.geojson` and `.webp` files (rule
+ *   `max-age=0, must-revalidate`) skip the put and the warm-up. They are small, read whole, and revalidate with the
+ *   ETag through R2 (a 304 costs no body); an `s-maxage` copy would serve a changed file for its lifetime.
+ * - **Cache key.** Built from the raw, validated request path, never from the decoded key, so `%252e%252e` or an
+ *   encoded `?` cannot reach another file's entry.
  * - **Protection.** Only GET, HEAD and OPTIONS. The bucket is never listed. A key that leaves `v/<DATA_VERSION>/`
  *   (`..`, an encoded slash, an empty key, a backslash, a control character) gets 400. A cross-site read gets 403:
- *   `Sec-Fetch-Site: cross-site`, or an `Origin` that is not this page's origin. A request with neither header (curl,
+ *   `Sec-Fetch-Site: cross-site`, or an `Origin` that is not this page's origin. A key over 1024 bytes (R2's limit)
+ *   gets 400, and an R2 error other than a range past the end gets 502 with the headers below. A request with neither header (curl,
  *   a script) is allowed. This stops hotlinking from other sites; it does not stop a determined scraper, and it is
  *   not meant to.
  *
@@ -188,6 +197,57 @@ function isRangeOutOfBounds(error: unknown): boolean {
   return error instanceof Error && /\b10039\b/.test(error.message);
 }
 
+/** R2's limit for a key. A longer one would make `get` throw, so it is refused with a 400 before. */
+const MAX_KEY_BYTES = 1024;
+
+/** Whether the edge may reuse a stored copy: `cache.match` skips an entry that says `max-age=0`. */
+function reusable(rel: string): boolean {
+  return cacheControlFor(rel) !== REVALIDATE;
+}
+
+const whole = (date: Date): number => Math.floor(date.getTime() / 1000) * 1000;
+const isStrong = (tag: string): boolean => !tag.startsWith('W/');
+
+function tagMatches(header: string, etag: string, weak: boolean): boolean {
+  return header
+    .split(',')
+    .map((t) => t.trim())
+    .some((t) => t === '*' || (weak ? t.replace(/^W\//, '') === etag.replace(/^W\//, '') : isStrong(t) && isStrong(etag) && t === etag));
+}
+
+/**
+ * The status the preconditions of RFC 9110 section 13.2.2 give for an existing object: 412 when `If-Match` fails (else
+ * when `If-Unmodified-Since` fails), 304 when `If-None-Match` matches (else when `If-Modified-Since` says it is not
+ * newer), null when the request goes on.
+ */
+export function failedPrecondition(headers: Headers, etag: string, uploaded: Date): 412 | 304 | null {
+  const ifMatch = headers.get('If-Match');
+  if (ifMatch !== null) {
+    if (!tagMatches(ifMatch, etag, false)) return 412;
+  } else {
+    const since = Date.parse(headers.get('If-Unmodified-Since') ?? '');
+    if (!Number.isNaN(since) && whole(uploaded) > since) return 412;
+  }
+  const none = headers.get('If-None-Match');
+  if (none !== null) {
+    if (tagMatches(none, etag, true)) return 304;
+  } else {
+    const since = Date.parse(headers.get('If-Modified-Since') ?? '');
+    if (!Number.isNaN(since) && whole(uploaded) <= since) return 304;
+  }
+  return null;
+}
+
+/** `If-Range` holds when it is the object's strong ETag, or the exact `Last-Modified` date. */
+export function ifRangeHolds(value: string, etag: string, uploaded: Date): boolean {
+  const v = value.trim();
+  if (v.startsWith('"')) return isStrong(etag) && v === etag;
+  if (v.startsWith('W/')) return false;
+  return Date.parse(v) === whole(uploaded);
+}
+
+const storeError = (): Response => plain(502, 'The data store did not answer.');
+
 export async function handleData(request: Request, env: Env, deps: Deps): Promise<Response> {
   if (!VERSION.test(env.DATA_VERSION ?? '')) return plain(500, 'Data version is not configured.');
   if (isCrossSite(request)) return plain(403, 'Cross-site reads are not allowed.');
@@ -199,14 +259,30 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
   const rel = relativeKey(url.pathname);
   if (rel === null) return plain(400, 'Bad path.');
   const key = `v/${env.DATA_VERSION}/${rel}`;
-  const range = method === 'GET' && request.headers.has('Range') ? parseRange(request.headers.get('Range')!) : 'ignore';
+  if (new TextEncoder().encode(key).length > MAX_KEY_BYTES) return plain(400, 'Path too long.');
+  let range = method === 'GET' && request.headers.has('Range') ? parseRange(request.headers.get('Range')!) : 'ignore';
 
-  // The edge copy, full objects only. `cache.match` cuts a Range and answers conditionals from the headers it is given.
-  const cacheKey = new Request(`${url.origin}${PREFIX}${rel}?v=${env.DATA_VERSION}`, {
-    headers: pick(request.headers, ['Range', 'If-None-Match', 'If-Modified-Since']),
+  // A Range with an `If-Range` that does not hold is not a range request: the whole object is sent.
+  const ifRange = request.headers.get('If-Range');
+  if (typeof range === 'object' && ifRange !== null) {
+    try {
+      const current = await env.DATA.head(key);
+      if (!current) return plain(404, 'Not found.');
+      if (!ifRangeHolds(ifRange, current.httpEtag, current.uploaded)) range = 'ignore';
+    } catch {
+      return storeError();
+    }
+  }
+
+  // The edge copy, full objects only. `cache.match` cuts a Range and answers `If-None-Match` and `If-Modified-Since`
+  // from the headers it is given; it knows nothing of `If-Match`, `If-Unmodified-Since` or `If-Range`, so a request
+  // with `If-Match` or `If-Unmodified-Since` skips it. The key is the raw request path, never the decoded key.
+  const cacheKey = new Request(`${url.origin}${url.pathname}?v=${env.DATA_VERSION}`, {
+    headers: pick(request.headers, typeof range === 'object' ? ['Range', 'If-None-Match', 'If-Modified-Since'] : ['If-None-Match', 'If-Modified-Since']),
   });
-  if (method === 'GET' && range !== 'invalid') {
-    const hit = await deps.cache.match(cacheKey);
+  const mayRead = method === 'GET' && range !== 'invalid' && !request.headers.has('If-Match') && !request.headers.has('If-Unmodified-Since');
+  if (mayRead && reusable(rel)) {
+    const hit = await deps.cache.match(cacheKey).catch(() => undefined);
     if (hit) return tagged(hit, 'hit');
   }
 
@@ -218,36 +294,39 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
     else if (range === 'ignore') object = await env.DATA.get(key, { onlyIf: request.headers });
     else object = await env.DATA.get(key, { range, onlyIf: request.headers });
   } catch (error) {
-    if (!isRangeOutOfBounds(error)) throw error;
-    const whole = await env.DATA.head(key);
-    return whole ? rangeNotSatisfiable(whole.size) : plain(404, 'Not found.');
+    if (!isRangeOutOfBounds(error)) return storeError();
+    try {
+      const current = await env.DATA.head(key);
+      return current ? rangeNotSatisfiable(current.size) : plain(404, 'Not found.');
+    } catch {
+      return storeError();
+    }
   }
   if (!object) return plain(404, 'Not found.');
   if (range === 'invalid') return rangeNotSatisfiable(object.size);
 
   headers.set('ETag', object.httpEtag);
   headers.set('Last-Modified', object.uploaded.toUTCString());
+  const failed = failedPrecondition(request.headers, object.httpEtag, object.uploaded);
+  if (failed !== null || (method === 'GET' && !object.body)) return new Response(null, { status: failed ?? 304, headers });
   if (method === 'HEAD') {
     headers.set('Content-Length', String(object.size));
     return new Response(null, { status: 200, headers });
   }
-  if (!object.body) {
-    const mustMatch = request.headers.has('If-Match') || request.headers.has('If-Unmodified-Since');
-    return new Response(null, { status: mustMatch ? 412 : 304, headers });
-  }
+  const canStore = reusable(rel);
   if (object.range && typeof range === 'object') {
     const { offset, length } = object.range;
     headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set('Content-Length', String(length));
-    if (object.size <= (deps.warmLimit ?? WARM_LIMIT_BYTES)) deps.waitUntil(warm(env.DATA, key, rel, cacheKey.url, deps.cache));
+    if (canStore && object.size <= (deps.warmLimit ?? WARM_LIMIT_BYTES)) {
+      deps.waitUntil(warm(env.DATA, key, rel, cacheKey.url, deps.cache));
+    }
     return new Response(object.body, { status: 206, headers });
   }
   headers.set('Content-Length', String(object.size));
   const response = new Response(object.body, { status: 200, headers });
-  // A 200 with the whole body is the only response `cache.put` accepts; a conditional that did not match is one.
-  if (range === 'ignore' && !request.headers.has('Range')) {
-    deps.waitUntil(deps.cache.put(new Request(cacheKey.url), response.clone()));
-  }
+  // A 200 with the whole body is the only response `cache.put` accepts, and only a file the edge may reuse is worth one.
+  if (range === 'ignore' && canStore) deps.waitUntil(deps.cache.put(new Request(cacheKey.url), response.clone()));
   return response;
 }
 

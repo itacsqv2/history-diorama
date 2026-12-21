@@ -1,7 +1,7 @@
 # Cloudflare Pages project for DIORAMA (M7, #274). The site is the static build in app/dist; the only dynamic part is
 # the Function in functions/data/[[path]].ts, which serves /data/* from a private R2 bucket (app/public/_routes.json
 # sends nothing else to it). Nothing here deploys anything: `wrangler pages dev` reads it for a local run.
-name = "diorama"
+name = "diorama-7qy"
 pages_build_output_dir = "app/dist"
 compatibility_date = "2026-12-01"
 

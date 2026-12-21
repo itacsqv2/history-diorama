@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   cacheControlFor,
   contentTypeFor,
+  failedPrecondition,
   handleData,
+  ifRangeHolds,
   parseRange,
   relativeKey,
   SECURITY_HEADERS,
@@ -20,6 +22,8 @@ const BYTES = Uint8Array.from({ length: 100 }, (_, i) => i);
 /** A bucket in memory that behaves as R2 does where the Function depends on it: range, preconditions, error 10039. */
 class FakeBucket implements BucketLike {
   readonly calls: string[] = [];
+  /** When set, every call throws it, as R2 does for a key it refuses or a service error. */
+  failure: Error | null = null;
   readonly files = new Map<string, Uint8Array>();
   etag(key: string): string {
     return `"etag-${key}"`;
@@ -36,11 +40,13 @@ class FakeBucket implements BucketLike {
   }
   async head(key: string): Promise<R2ObjectLike | null> {
     this.calls.push(`head ${key}`);
+    if (this.failure) throw this.failure;
     const data = this.files.get(key);
     return data ? this.object(key, data, undefined, false) : null;
   }
   async get(key: string, options: { range?: R2RangeOption; onlyIf?: Headers } = {}): Promise<R2ObjectLike | null> {
     this.calls.push(`get ${key}${options.range ? ` ${JSON.stringify(options.range)}` : ''}`);
+    if (this.failure) throw this.failure;
     const data = this.files.get(key);
     if (!data) return null;
     const none = options.onlyIf?.get('If-None-Match');
@@ -59,15 +65,27 @@ class FakeBucket implements BucketLike {
   }
 }
 
+/**
+ * Like the Workers cache where the Function depends on it: an entry that says `max-age=0` is never served; a Range on a
+ * stored 200 with a Content-Length is cut to a 206; `If-None-Match` gives a 304, a failing `If-Match` a 412, and an
+ * `If-Range` that does not match the ETag gives the whole object. `asked` keeps every lookup, so a test can see what the
+ * Function passed on.
+ */
 class FakeCache implements CacheLike {
   readonly store = new Map<string, Response>();
   readonly puts: string[] = [];
-  /** Like `cache.match`: a Range on a stored 200 with a Content-Length is cut to a 206; If-None-Match gives a 304. */
+  readonly asked: Request[] = [];
   async match(request: Request): Promise<Response | undefined> {
+    this.asked.push(request);
     const stored = this.store.get(request.url)?.clone();
     if (!stored) return undefined;
-    if (request.headers.get('If-None-Match') === stored.headers.get('ETag')) return new Response(null, { status: 304, headers: stored.headers });
-    const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('Range') ?? '');
+    if (/max-age=0\b/.test(stored.headers.get('Cache-Control') ?? '')) return undefined;
+    const etag = stored.headers.get('ETag');
+    const ifMatch = request.headers.get('If-Match');
+    if (ifMatch !== null && ifMatch !== etag) return new Response(null, { status: 412, headers: stored.headers });
+    if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: stored.headers });
+    const ifRange = request.headers.get('If-Range');
+    const range = ifRange !== null && ifRange !== etag ? null : /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('Range') ?? '');
     if (!range) return stored;
     const all = new Uint8Array(await stored.arrayBuffer());
     const [from, to] = [Number(range[1]), Math.min(Number(range[2]), all.length - 1)];
@@ -237,6 +255,230 @@ describe('HEAD and conditional requests', () => {
     const { call } = setup();
     const r = await call('/data/index.json', { headers: { 'If-Match': '"x"' } });
     expect(r.status).toBe(412);
+  });
+});
+
+describe('conditional requests, by RFC 9110', () => {
+  const etag = '"e"';
+  const uploaded = new Date('2026-12-20T10:00:00Z');
+  const check = (h: Record<string, string>) => failedPrecondition(new Headers(h), etag, uploaded);
+
+  it('gives 412 for a failing If-Match or If-Unmodified-Since, and 304 for a matching If-None-Match', () => {
+    expect(check({})).toBeNull();
+    expect(check({ 'If-Match': '"x"' })).toBe(412);
+    expect(check({ 'If-Match': '"x", "e"' })).toBeNull();
+    expect(check({ 'If-Match': '*' })).toBeNull();
+    expect(check({ 'If-Match': 'W/"e"' })).toBe(412); // If-Match compares strongly
+    expect(check({ 'If-Unmodified-Since': 'Sat, 19 Dec 2026 10:00:00 GMT' })).toBe(412);
+    expect(check({ 'If-Unmodified-Since': 'Sun, 20 Dec 2026 10:00:00 GMT' })).toBeNull();
+    expect(check({ 'If-None-Match': '"e"' })).toBe(304);
+    expect(check({ 'If-None-Match': 'W/"e"' })).toBe(304); // If-None-Match compares weakly
+    expect(check({ 'If-None-Match': '"x"' })).toBeNull();
+    expect(check({ 'If-Modified-Since': 'Sun, 20 Dec 2026 10:00:00 GMT' })).toBe(304);
+    expect(check({ 'If-Modified-Since': 'Sat, 19 Dec 2026 10:00:00 GMT' })).toBeNull();
+  });
+
+  it('lets If-Match decide first: a passing one with a matching If-None-Match is 304, a failing one is 412', () => {
+    expect(check({ 'If-Match': '"e"', 'If-None-Match': '"e"' })).toBe(304);
+    expect(check({ 'If-Match': '"x"', 'If-None-Match': '"e"' })).toBe(412);
+    expect(check({ 'If-None-Match': '"x"', 'If-Modified-Since': 'Sun, 20 Dec 2026 10:00:00 GMT' })).toBeNull(); // IMS is ignored beside INM
+  });
+
+  it('answers a GET with a passing If-Match and a matching If-None-Match with 304, and a failing If-Match with 412', async () => {
+    const { call } = setup();
+    const tag = '"etag-v/test/index.json"';
+    expect((await call('/data/index.json', { headers: { 'If-Match': tag, 'If-None-Match': tag } })).status).toBe(304);
+    expect((await call('/data/index.json', { headers: { 'If-Match': '"x"', 'If-None-Match': tag } })).status).toBe(412);
+    expect((await call('/data/index.json', { headers: { 'If-Match': tag } })).status).toBe(200);
+    expect((await call('/data/index.json', { headers: { 'If-Unmodified-Since': 'Sat, 19 Dec 2026 10:00:00 GMT' } })).status).toBe(412);
+  });
+
+  it('honours the conditionals on HEAD too', async () => {
+    const { call } = setup();
+    const tag = '"etag-v/test/index.json"';
+    const none = await call('/data/index.json', { method: 'HEAD', headers: { 'If-None-Match': tag } });
+    expect(none.status).toBe(304);
+    expect(none.headers.get('ETag')).toBe(tag);
+    expect((await call('/data/index.json', { method: 'HEAD', headers: { 'If-Match': '"x"' } })).status).toBe(412);
+    expect((await call('/data/index.json', { method: 'HEAD', headers: { 'If-Modified-Since': 'Sun, 20 Dec 2026 10:00:00 GMT' } })).status).toBe(304);
+    expect((await call('/data/index.json', { method: 'HEAD', headers: { 'If-Match': tag } })).status).toBe(200);
+  });
+
+  it('gives the same answers when the edge holds a copy: If-Match and If-Unmodified-Since never read it', async () => {
+    const { call, cache, settle } = setup();
+    await (await call('/data/index.json')).arrayBuffer();
+    await settle();
+    cache.asked.length = 0;
+    expect((await call('/data/index.json', { headers: { 'If-Match': '"nope"' } })).status).toBe(412);
+    expect((await call('/data/index.json', { headers: { 'If-Unmodified-Since': 'Sat, 19 Dec 2026 10:00:00 GMT' } })).status).toBe(412);
+    expect(cache.asked).toEqual([]);
+    const tag = '"etag-v/test/index.json"';
+    expect((await call('/data/index.json', { headers: { 'If-Match': tag } })).status).toBe(200);
+    expect((await call('/data/index.json', { headers: { 'If-None-Match': tag } })).status).toBe(304); // this one the edge may answer
+    expect(cache.asked).toHaveLength(1);
+  });
+});
+
+describe('If-Range', () => {
+  const tag = '"etag-v/test/polities/a.pmtiles"';
+  const date = 'Sun, 20 Dec 2026 10:00:00 GMT';
+
+  it('holds for the strong ETag or the exact date only', () => {
+    const uploaded = new Date('2026-12-20T10:00:00Z');
+    expect(ifRangeHolds('"e"', '"e"', uploaded)).toBe(true);
+    expect(ifRangeHolds('"x"', '"e"', uploaded)).toBe(false);
+    expect(ifRangeHolds('W/"e"', 'W/"e"', uploaded)).toBe(false);
+    expect(ifRangeHolds('"e"', 'W/"e"', uploaded)).toBe(false);
+    expect(ifRangeHolds(date, '"e"', uploaded)).toBe(true);
+    expect(ifRangeHolds('Sat, 19 Dec 2026 10:00:00 GMT', '"e"', uploaded)).toBe(false);
+    expect(ifRangeHolds('yesterday', '"e"', uploaded)).toBe(false);
+  });
+
+  it.each([false, true])('keeps the Range for a current validator and sends the whole object for a stale one (edge copy: %s)', async (cached) => {
+    const { call, cache, settle } = setup();
+    if (cached) {
+      await (await call('/data/polities/a.pmtiles')).arrayBuffer();
+      await settle();
+      expect(cache.puts).toHaveLength(1);
+    }
+    const ranged = (ifRange: string) => call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=10-19', 'If-Range': ifRange } });
+    const fresh = await ranged(tag);
+    expect(fresh.status).toBe(206);
+    expect(await bytes(fresh)).toHaveLength(10);
+    const freshDate = await ranged(date);
+    expect(freshDate.status).toBe(206);
+    for (const stale of ['"stale"', 'Sat, 19 Dec 2026 10:00:00 GMT', `W/${tag}`]) {
+      const r = await ranged(stale);
+      expect(r.status, stale).toBe(200);
+      expect(r.headers.get('Content-Range'), stale).toBeNull();
+      expect(await bytes(r), stale).toEqual([...BYTES]);
+    }
+  });
+
+  it('answers 404 for a missing file and 502 when R2 fails while it checks the validator', async () => {
+    const { call, bucket } = setup();
+    expect((await call('/data/none.pmtiles', { headers: { Range: 'bytes=0-1', 'If-Range': tag } })).status).toBe(404);
+    bucket.failure = new Error('R2 is down');
+    expect((await call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=0-1', 'If-Range': tag } })).status).toBe(502);
+  });
+
+  it('costs no extra R2 call without a Range or without If-Range', async () => {
+    const { call, bucket } = setup();
+    await call('/data/polities/a.pmtiles', { headers: { 'If-Range': tag } });
+    await call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=0-1' } });
+    expect(bucket.calls.filter((c) => c.startsWith('head'))).toEqual([]);
+  });
+});
+
+describe('what the edge may keep', () => {
+  it('skips the put and the warm-up for a file that revalidates on every request', async () => {
+    const { call, cache, bucket, settle } = setup();
+    for (const path of ['/data/basemap/land.geojson', '/data/media/p.webp', '/data/notes.csv']) {
+      await (await call(path)).arrayBuffer();
+      const ranged = await call(path, { headers: { Range: 'bytes=0-1' } });
+      expect(ranged.status, path).toBe(206);
+    }
+    await settle();
+    expect(cache.puts).toEqual([]);
+    expect(cache.asked).toEqual([]);
+    expect(bucket.calls).toEqual([
+      'get v/test/basemap/land.geojson', 'get v/test/basemap/land.geojson {"offset":0,"length":2}',
+      'get v/test/media/p.webp', 'get v/test/media/p.webp {"offset":0,"length":2}',
+      'get v/test/notes.csv', 'get v/test/notes.csv {"offset":0,"length":2}',
+    ]);
+  });
+
+  it('still revalidates such a file with the ETag through R2', async () => {
+    const { call } = setup();
+    const r = await call('/data/media/p.webp', { headers: { 'If-None-Match': '"etag-v/test/media/p.webp"' } });
+    expect(r.status).toBe(304);
+  });
+
+  it('does not serve an entry that says max-age=0, even if one is there', async () => {
+    const { call, cache } = setup();
+    cache.store.set(`${ORIGIN}/data/media/p.webp?v=test`, new Response('stale', { headers: { 'Cache-Control': 'public, max-age=0, must-revalidate' } }));
+    expect((await (await call('/data/media/p.webp')).arrayBuffer()).byteLength).toBe(100);
+  });
+});
+
+describe('the cache key', () => {
+  it('is built from the raw path, so an encoded dot or an encoded ? never reaches another file', async () => {
+    const { call, cache, bucket, settle } = setup();
+    await (await call('/data/index.json')).arrayBuffer();
+    await settle();
+    cache.asked.length = 0;
+    const dots = await call('/data/%252e%252e/data/index.json');
+    expect(dots.status).toBe(404);
+    expect(dots.headers.get('X-Data-Cache')).toBeNull();
+    expect(bucket.calls.at(-1)).toBe('get v/test/%2e%2e/data/index.json');
+    expect(cache.asked.map((r) => r.url)).toEqual([`${ORIGIN}/data/%252e%252e/data/index.json?v=test`]);
+
+    bucket.files.set('v/test/index?v=t#.json', new TextEncoder().encode('odd'));
+    const odd = await call('/data/index%3Fv%3Dt%23.json');
+    expect(odd.status).toBe(200);
+    expect(await odd.text()).toBe('odd');
+    await settle();
+    expect(cache.puts).toEqual([`${ORIGIN}/data/index.json?v=test`, `${ORIGIN}/data/index%3Fv%3Dt%23.json?v=test`]);
+    expect(new URL(cache.puts[1]!).search).toBe('?v=test');
+    expect(new URL(cache.puts[1]!).hash).toBe('');
+  });
+
+  it('leaves the Range out for several ranges or another unit, so the edge never builds a multipart answer', async () => {
+    const { call, cache, settle } = setup();
+    await (await call('/data/polities/a.pmtiles')).arrayBuffer();
+    await settle();
+    cache.asked.length = 0;
+    for (const odd of ['bytes=0-1,5-6', 'items=0-1']) {
+      const r = await call('/data/polities/a.pmtiles', { headers: { Range: odd } });
+      expect(r.status, odd).toBe(200);
+      expect(r.headers.get('X-Data-Cache'), odd).toBe('hit');
+      expect(await bytes(r), odd).toHaveLength(100);
+    }
+    expect(cache.asked.map((r) => r.headers.get('Range'))).toEqual([null, null]);
+    await call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=3-4' } });
+    expect(cache.asked.at(-1)!.headers.get('Range')).toBe('bytes=3-4');
+  });
+});
+
+describe('R2 failures', () => {
+  it('refuses a key over 1024 bytes before it reaches R2', async () => {
+    const { call, bucket } = setup();
+    const r = await call(`/data/${'a'.repeat(1100)}.json`);
+    expect(r.status).toBe(400);
+    expect(bucket.calls).toEqual([]);
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) expect(r.headers.get(k), k).toBe(v);
+    // The limit counts the whole key, v/<version>/ included, in bytes: 'é' is two.
+    expect((await call(`/data/${'a'.repeat(1010)}.json`)).status).toBe(404);
+    expect((await call(`/data/${'%C3%A9'.repeat(520)}.json`)).status).toBe(400);
+  });
+
+  it('answers 502 with the security headers when R2 throws, and not 1101', async () => {
+    const { call, bucket } = setup();
+    bucket.failure = new Error('R2 internal error (10001)');
+    for (const init of [{}, { method: 'HEAD' }, { headers: { Range: 'bytes=0-9' } }]) {
+      const r = await call('/data/index.json', init);
+      expect(r.status, JSON.stringify(init)).toBe(502);
+      expect(r.headers.get('Cache-Control')).toBe('no-store');
+      for (const [k, v] of Object.entries(SECURITY_HEADERS)) expect(r.headers.get(k), k).toBe(v);
+    }
+  });
+
+  it('answers 502 when the check after a range past the end fails too', async () => {
+    const { call, bucket } = setup();
+    const real = bucket.head.bind(bucket);
+    bucket.head = async (key) => {
+      if (bucket.calls.length > 0) throw new Error('head failed');
+      return real(key);
+    };
+    expect((await call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=100-' } })).status).toBe(502);
+  });
+
+  it('serves from R2 when the edge cache throws', async () => {
+    const { call, cache } = setup();
+    cache.match = async () => {
+      throw new Error('cache is down');
+    };
+    expect((await call('/data/index.json')).status).toBe(200);
   });
 });
 
