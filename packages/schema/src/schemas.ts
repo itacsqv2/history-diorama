@@ -171,6 +171,7 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `occurrences_binned` marks the fossil occurrence counts (`pipeline/pbdb.py`, `CHANGES`, issue #202).
  * `photo_resized` marks the Commons photo thumbnails (`pipeline/events/photos.py`, `CHANGES`, issue #211).
  * `generalised` marks Natural Earth's coarse land outline for the first frame (`pipeline/build.py`, issue #240).
+ * `great_circle_arc` marks the voyage lines of `flows/flows.json`, an arc DIORAMA draws between two recorded points (`pipeline/flows.py`, issue #270).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  * `cosmic_time_derived` marks epoch times computed from the quoted Planck parameters, and `image_resized`
  * an image scaled down and re-encoded (`pipeline/cosmos.py`, issue #196).
@@ -179,7 +180,7 @@ export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized', 'generalised',
+  'photo_resized', 'generalised', 'great_circle_arc',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
@@ -818,6 +819,93 @@ export const FossilOccurrencesSchema = record('FossilOccurrences', {
   },
 }, ['schemaVersion', 'kind', 'sourceId', 'licence', 'stageTable', 'retrieved', 'unit', 'rule', 'sliceRule', 'positions', 'grid', 'models', 'stages']);
 
+/** A certainty a drawn segment can have, and the reason for it (#270). `certain` with `endpoints` or `model` is refused in code (`certainty-basis`). */
+export const FLOW_CERTAINTIES = ['certain', 'estimate', 'reconstruction'] as const;
+export const FLOW_BASES = ['source', 'endpoints', 'model'] as const;
+const qid = { type: 'string', pattern: '^Q[1-9][0-9]*$' } as const;
+const position = { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }], minItems: 2, maxItems: 2 } as const;
+const flowNames = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['en'],
+  properties: { en: text, it: text },
+} as const;
+const flowPlace = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['qid', 'names', 'point'],
+  properties: { qid, names: flowNames, point: position },
+} as const;
+
+/**
+ * `flows/flows.json` (#270): movements on the map, drawn as lines whose certainty is stated. A flow has segments; a
+ * segment has a line (at most 64 vertices, `[longitude, latitude]` at 0.01 degree, with a continuous longitude, so
+ * an arc across the antimeridian passes 180), the years it is drawn over (`t1` null: from `t0` on, whole), its
+ * `certainty` and the `basis` of it, and the `sourceId` and `ref` (a QID) it comes from. A vertex's longitude may pass 180, so
+ * `line[-1][0]` may differ from `to.point[0]` by 360 (the same place on another copy of the world); a flow's `from.point` and
+ * `to.point` are in [-180, 180].
+ * Checked in code: a certain segment never has the basis `endpoints` or `model` (`certainty-basis`), every
+ * `sourceId` is in `sources` (`file-reference`), unique ids (`duplicate-id`), `t0` before `t1` (`interval-order`),
+ * flows in time order (`file-order`), and positions in range (`coordinate-range`: a vertex in [-360, 360] and [-90, 90], an end point in [-180, 180] and [-90, 90]).
+ */
+export const FlowsSchema = record('Flows', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'Flows' },
+  sources: {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'licence', 'attribution', 'url', 'retrieved'],
+      properties: {
+        id,
+        licence: { enum: ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'LicenseRef-PublicDomain'] },
+        attribution: text,
+        url: text,
+        retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+      },
+    },
+  },
+  flows: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'kind', 'names', 'segments'],
+      properties: {
+        id: { type: 'string', pattern: '^flow:wd:Q[1-9][0-9]*$' },
+        kind: { enum: ['voyage', 'route', 'migration', 'spread'] },
+        qid,
+        names: flowNames,
+        from: flowPlace,
+        to: flowPlace,
+        segments: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['id', 'line', 't0', 't1', 'certainty', 'basis', 'sourceId', 'ref'],
+            properties: {
+              id: { type: 'string', pattern: '^flow:wd:Q[1-9][0-9]*#[1-9][0-9]*$' },
+              line: { type: 'array', minItems: 2, maxItems: 64, items: position },
+              t0: { type: 'number' },
+              t1: { type: ['number', 'null'] },
+              certainty: { enum: FLOW_CERTAINTIES },
+              basis: { enum: FLOW_BASES },
+              sourceId: id,
+              ref: qid,
+              /** `julian` when a date of the segment is a Julian date, converted to Gregorian by the source, as on an event (design 3.2). */
+              calendarNote: { const: 'julian' },
+            },
+          },
+        },
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'sources', 'flows']);
+
 /** Journey limits (#271, design section 1): a step's note, the steps of a path, and the bytes of one published file. */
 export const JOURNEY_NOTE_MAX = 140;
 export const JOURNEY_MAX_STEPS = 12;
@@ -909,6 +997,7 @@ export const FILE_SCHEMAS = {
   PaleoSlice: PaleoSliceSchema,
   CosmosEpochs: CosmosEpochsSchema,
   FossilOccurrences: FossilOccurrencesSchema,
+  Flows: FlowsSchema,
   Journey: JourneySchema,
   JourneyIndex: JourneyIndexSchema,
 } as const;

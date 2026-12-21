@@ -73,6 +73,11 @@ PALEO_CAP = 10_200_000
 # computed, so it counts as files that are not events; `check` fails when it outgrows this.
 PBDB_PREFIX = "pbdb/"
 PBDB_CAP = 1_500_000
+# flows/** (#270, owner decision: the data lives on R2, so this is a page budget, not a host limit): the app loads the
+# file in one request. About 100 voyages of at most 64 vertices each. Written before the events cap is computed, so it
+# counts as files that are not events; `check` fails when it outgrows this.
+FLOWS_PREFIX = "flows/"
+FLOWS_CAP = 150_000
 # journeys/** (#271): the guided paths and their index. A file is at most 8 KB and a path has at most 12 steps, so 100 KB
 # holds more than a dozen paths. It has no reserve in the events cap, like `media/`: the total cap holds the files.
 JOURNEYS_PREFIX = "journeys/"
@@ -145,6 +150,9 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     pbdb = sum(b for p, b in s.items() if p.startswith(PBDB_PREFIX))
     if pbdb > PBDB_CAP:
         raise BudgetError(f"pbdb/ is {pbdb:,} B, over its {PBDB_CAP:,} B cap (budget.PBDB_CAP)")
+    flows = sum(b for p, b in s.items() if p.startswith(FLOWS_PREFIX))
+    if flows > FLOWS_CAP:
+        raise BudgetError(f"flows/ is {flows:,} B, over its {FLOWS_CAP:,} B cap (budget.FLOWS_CAP)")
     journeys = sum(b for p, b in s.items() if p.startswith(JOURNEYS_PREFIX))
     if journeys > JOURNEYS_CAP:
         raise BudgetError(f"journeys/ is {journeys:,} B, over its {JOURNEYS_CAP:,} B cap (budget.JOURNEYS_CAP)")

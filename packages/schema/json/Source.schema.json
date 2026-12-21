@@ -59,7 +59,8 @@
           "cosmic_time_derived",
           "image_resized",
           "photo_resized",
-          "generalised"
+          "generalised",
+          "great_circle_arc"
         ]
       },
       "uniqueItems": true,
