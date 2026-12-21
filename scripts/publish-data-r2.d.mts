@@ -48,3 +48,11 @@ export function publish(args: {
   attempts?: number;
   onProgress?: (done: number, total: number) => void;
 }): Promise<{ ok: boolean; failures: { rel: string; message: string }[] }>;
+export const WRANGLER_VERSION: string;
+export function verifyServed(args: {
+  manifest: Manifest;
+  base: string;
+  fetchFn?: typeof fetch;
+  sample?: number;
+  concurrency?: number;
+}): Promise<string[]>;

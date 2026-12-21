@@ -17,6 +17,8 @@ import {
   refusal,
   STORAGE_CAP,
   switchSteps,
+  verifyServed,
+  WRANGLER_VERSION,
   type Manifest,
   type Put,
 } from './publish-data-r2.mjs';
@@ -233,5 +235,70 @@ describe('command line', () => {
   it('needs a valid --version', () => {
     expect(run('--dry-run').status).toBe(1);
     expect(run('--version', '../x', '--dry-run').stderr).toMatch(/--version <name> is required/);
+  });
+});
+
+describe('verify a site that serves the version', () => {
+  const body = new TextEncoder().encode('hello');
+  const good = { size: 5, sha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824' };
+  const theManifest: Manifest = { version: 'v', files: { 'a.json': good, 'b/c.webp': good } };
+
+  /** A fake site: `overrides` maps a path to `{ status, length, body }`. */
+  const site = (overrides: Record<string, { status?: number; length?: string | null; body?: Uint8Array }> = {}) => {
+    const seen: { url: string; method: string; encoding: string | null }[] = [];
+    const fetchFn = (async (url: string, init: { method?: string; headers?: Record<string, string> } = {}) => {
+      const method = init.method ?? 'GET';
+      seen.push({ url, method, encoding: init.headers?.['Accept-Encoding'] ?? null });
+      const o = overrides[new URL(url).pathname.replace('/data/', '')] ?? {};
+      const headers = new Headers();
+      if (o.length !== null) headers.set('content-length', o.length ?? '5');
+      return { status: o.status ?? 200, headers, arrayBuffer: async () => (o.body ?? body).slice().buffer };
+    }) as unknown as typeof fetch;
+    return { fetchFn, seen };
+  };
+
+  it('passes when every HEAD answers 200 with the manifest size and the sample matches', async () => {
+    const { fetchFn, seen } = site();
+    expect(await verifyServed({ manifest: theManifest, base: 'https://x.pages.dev/', fetchFn })).toEqual([]);
+    expect(seen.filter((c) => c.method === 'HEAD').map((c) => c.url).sort()).toEqual(['https://x.pages.dev/data/a.json', 'https://x.pages.dev/data/b/c.webp']);
+    expect(seen.every((c) => c.encoding === 'identity')).toBe(true);
+  });
+
+  it('reports a missing file, a wrong size and a missing length', async () => {
+    const { fetchFn } = site({ 'a.json': { status: 404 }, 'b/c.webp': { length: '6' } });
+    const problems = await verifyServed({ manifest: theManifest, base: 'https://x', fetchFn });
+    expect(problems).toContain('a.json: HEAD answered 404, not 200');
+    expect(problems).toContain('b/c.webp: Content-Length is 6, the manifest says 5');
+    const noLength = await verifyServed({ manifest: theManifest, base: 'https://x', fetchFn: site({ 'a.json': { length: null } }).fetchFn });
+    expect(noLength).toContain('a.json: Content-Length is missing, the manifest says 5');
+  });
+
+  it('reports a sampled file whose bytes differ though its size matches', async () => {
+    const { fetchFn } = site({ 'a.json': { body: new TextEncoder().encode('jello') } });
+    expect(await verifyServed({ manifest: theManifest, base: 'https://x', fetchFn })).toEqual(['a.json: sha256 differs from the manifest']);
+  });
+
+  it('reports a network failure instead of throwing', async () => {
+    const fetchFn = (async () => {
+      throw new Error('offline');
+    }) as unknown as typeof fetch;
+    const problems = await verifyServed({ manifest: theManifest, base: 'https://x', fetchFn });
+    expect(problems).toContain('a.json: HEAD failed: offline');
+  });
+
+  it('samples at most `sample` files and always the largest', async () => {
+    const files = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`f${String(i).padStart(2, '0')}.json`, { size: i === 17 ? 99 : 5, sha256: good.sha256 }]));
+    const { fetchFn, seen } = site({ 'f17.json': { length: '99' } });
+    const problems = await verifyServed({ manifest: { version: 'v', files }, base: 'https://x', fetchFn, sample: 4 });
+    const gets = seen.filter((c) => c.method === 'GET').map((c) => c.url);
+    expect(gets).toHaveLength(4);
+    expect(gets).toContain('https://x/data/f17.json');
+    expect(problems.some((p) => p.startsWith('f17.json: downloaded'))).toBe(true);
+  });
+});
+
+describe('wrangler pin', () => {
+  it('is an exact version number', () => {
+    expect(WRANGLER_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

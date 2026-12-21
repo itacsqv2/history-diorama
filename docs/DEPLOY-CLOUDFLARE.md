@@ -2,7 +2,7 @@
 
 > Italiano: [DEPLOY-CLOUDFLARE.it.md](DEPLOY-CLOUDFLARE.it.md).
 
-DIORAMA runs on Cloudflare Pages. The site is the static build in `app/dist`. The data is not in the build: it sits in the private R2 bucket `diorama-bucket` (EU jurisdiction), and a Pages Function serves `/data/*` from it (`functions/data/[[path]].ts`, #274). Only the owner and the coordinator run the commands on this page. Agents run `--dry-run` and never write to the account.
+DIORAMA runs on Cloudflare Pages. The site is the static build in `app/dist`. The data is not in the build: it sits in the private R2 bucket `diorama-bucket` (EU jurisdiction), and a Pages Function serves `/data/*` from it (`functions/data/[[path]].ts`, #274). The Pages project is `diorama` at <https://diorama-7qy.pages.dev>. Only the owner and the coordinator run the commands on this page. Agents run `--dry-run` and never write to the account.
 
 ## Updating the data
 
@@ -29,8 +29,9 @@ A version name is a date such as `2026-12-19`. Names must sort in publish order,
 
    It needs `wrangler login` (read access to the account). `--data <folder>` reads another folder than `app/public/data`.
 3. Publish: run the same command without `--dry-run`.
-4. Switch the site. The script prints this step at the end. Open a pull request that sets `DATA_VERSION` in `wrangler.toml` under both `[env.production.vars]` and `[env.preview.vars]`. Pages deploys on merge.
-5. Roll back by reverting that pull request. The old folder stays in the bucket as long as it is among the three newest.
+4. Check the version through a Pages preview before you switch (see "Check before the switch" below).
+5. Switch the site. The script prints this step at the end. Open a pull request that sets `DATA_VERSION` in `wrangler.toml` under both `[env.production.vars]` and `[env.preview.vars]`. Pages deploys on merge.
+6. Roll back by reverting that pull request. The old folder stays in the bucket as long as it is among the three newest.
 
 **What the script checks and does.**
 
@@ -39,6 +40,16 @@ A version name is a date such as `2026-12-19`. Names must sort in publish order,
 - It uploads every file to `v/<version>/` with its content type (the same table as the Function), six at a time, each retried up to four times. If a file still fails, it uploads no manifest and exits 1. Run the same command again.
 - It uploads `manifests/<version>.json`, then `manifests/index.json`.
 - It skips a file only when `manifests/<version>.json` already exists and has the same sha256 for it. That makes a second run for the same version cheap. A file unchanged since an older version is still uploaded: the Function reads one folder, so every folder holds every file.
+
+**Check before the switch.** Publishing a version changes nothing live. To see that a site can serve it, point a preview at it first: open a pull request that sets `DATA_VERSION` under `[env.preview.vars]`, wait for the Pages preview deployment, then run:
+
+```
+node scripts/publish-data-r2.mjs --version 2026-12-19 --verify https://<hash>.diorama-7qy.pages.dev
+```
+
+The check reads `manifests/<version>.json`, sends a HEAD for every file to `<base>/data/<path>`, and requires status 200 and the manifest size in `Content-Length` (it asks for no compression). Then it downloads 20 files, the largest among them, and compares size and sha256. It lists every problem and exits 1 if there is one. Switch production only after it passes.
+
+**Failures and the wrangler version.** The script runs the installed `wrangler` package, pinned to `4.176.1` (the exact `devDependency`), and refuses another version. It never runs `npx wrangler`: a bare `npx` fetched a new patch release in the middle of an upload on 2026-12-21 and 35 files failed. A failed file is retried, then reported by name. If any file fails, the script exits 1 and uploads no manifest, so the version stays incomplete.
 
 **The storage cap.** The bucket may hold 3 GB (decimal) across all versions. Before it uploads, the script adds the bytes it would write to the bucket size and stops if the sum is over the cap. It takes the bucket size from `wrangler r2 bucket info`, which is rounded and lags an upload by a few minutes. It also adds up the manifests of the versions in `manifests/index.json` and uses the larger figure.
 

@@ -19,6 +19,7 @@
  * coordinator runs the real publish. See `docs/DEPLOY-CLOUDFLARE.md`.
  *
  * Usage: node scripts/publish-data-r2.mjs --version <name> [--data app/public/data] [--dry-run]
+ *        node scripts/publish-data-r2.mjs --version <name> --verify <base url>   (read only; checks a site that serves it)
  * `DIORAMA_WRANGLER` overrides the path of wrangler's entry file (default: the `wrangler` package of this checkout).
  */
 import { execFile } from 'node:child_process';
@@ -232,17 +233,76 @@ export function switchSteps(version) {
   ];
 }
 
+/**
+ * Check a published version through a site that reads it, such as a Pages preview (`--verify <base url>`). Sends a
+ * HEAD to `<base>/data/<path>` for every file of the manifest and requires status 200 and the manifest size in
+ * `Content-Length` (it asks for no compression, so the length is the file's). Then downloads `sample` files, spread
+ * over the sorted list and always including the largest, and compares size and sha256. `fetchFn` is `fetch`.
+ * Returns the problems as sentences; empty means the version is served as published.
+ */
+export async function verifyServed({ manifest, base, fetchFn = fetch, sample = 20, concurrency = CONCURRENCY }) {
+  const root = base.replace(/\/+$/, '');
+  const url = (rel) => `${root}/data/${rel.split('/').map(encodeURIComponent).join('/')}`;
+  const headers = { 'Accept-Encoding': 'identity' };
+  const rels = Object.keys(manifest.files).sort();
+  const problems = [];
+  await inParallel(rels, concurrency, async (rel) => {
+    let response;
+    try {
+      response = await fetchFn(url(rel), { method: 'HEAD', headers });
+    } catch (error) {
+      problems.push(`${rel}: HEAD failed: ${error?.message ?? error}`);
+      return;
+    }
+    const length = response.headers.get('content-length');
+    if (response.status !== 200) problems.push(`${rel}: HEAD answered ${response.status}, not 200`);
+    else if (length === null || Number(length) !== manifest.files[rel].size) {
+      problems.push(`${rel}: Content-Length is ${length ?? 'missing'}, the manifest says ${manifest.files[rel].size}`);
+    }
+  });
+  const picked = new Set();
+  const largest = rels.reduce((best, rel) => (best === undefined || manifest.files[rel].size > manifest.files[best].size ? rel : best), undefined);
+  if (largest !== undefined) picked.add(largest);
+  const step = Math.max(1, Math.floor(rels.length / Math.max(1, sample)));
+  for (let i = 0; i < rels.length && picked.size < sample; i += step) picked.add(rels[i]);
+  await inParallel([...picked], concurrency, async (rel) => {
+    try {
+      const response = await fetchFn(url(rel), { headers });
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const want = manifest.files[rel];
+      if (response.status !== 200) problems.push(`${rel}: GET answered ${response.status}, not 200`);
+      else if (bytes.length !== want.size) problems.push(`${rel}: downloaded ${bytes.length} B, the manifest says ${want.size}`);
+      else if (createHash('sha256').update(bytes).digest('hex') !== want.sha256) problems.push(`${rel}: sha256 differs from the manifest`);
+    } catch (error) {
+      problems.push(`${rel}: GET failed: ${error?.message ?? error}`);
+    }
+  });
+  return problems.sort();
+}
+
 // ---------------------------------------------------------------- wrangler
 
+/**
+ * The wrangler version this script is written for: the `wrangler` devDependency of the root `package.json`, an exact
+ * version. The script runs the installed package, never `npx wrangler`, which fetches whatever the registry serves
+ * today; that failed mid-upload on 2026-12-21 when a new patch version appeared.
+ */
+export const WRANGLER_VERSION = '4.176.1';
+
+/** The entry file of the installed wrangler, after checking it is `WRANGLER_VERSION`. */
 function wranglerEntry() {
-  if (process.env.DIORAMA_WRANGLER) return process.env.DIORAMA_WRANGLER;
-  try {
-    const pkgPath = createRequire(import.meta.url).resolve('wrangler/package.json');
-    const bin = JSON.parse(readFileSync(pkgPath, 'utf-8')).bin;
-    return join(dirname(pkgPath), typeof bin === 'string' ? bin : bin.wrangler);
-  } catch {
-    throw new Error('wrangler is not installed: run `npm ci` (wrangler is a devDependency), or set DIORAMA_WRANGLER to its entry file');
+  let pkgPath;
+  if (process.env.DIORAMA_WRANGLER) pkgPath = join(dirname(process.env.DIORAMA_WRANGLER), '..', 'package.json');
+  else {
+    try {
+      pkgPath = createRequire(import.meta.url).resolve('wrangler/package.json');
+    } catch {
+      throw new Error(`wrangler is not installed: run \`npm ci\` (wrangler ${WRANGLER_VERSION} is a devDependency), or set DIORAMA_WRANGLER to its entry file`);
+    }
   }
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'));
+  if (pkg.version !== WRANGLER_VERSION) throw new Error(`wrangler ${pkg.version} is installed, this script is pinned to ${WRANGLER_VERSION}: run \`npm ci\``);
+  return process.env.DIORAMA_WRANGLER ?? join(dirname(pkgPath), typeof pkg.bin === 'string' ? pkg.bin : pkg.bin.wrangler);
 }
 
 /** Run wrangler with the arguments, as a child Node process (no shell, so no quoting and no .cmd shim). */
@@ -317,24 +377,38 @@ async function putObject(key, source, contentType) {
 // ---------------------------------------------------------------- command line
 
 function parseArgs(argv) {
-  const out = { data: 'app/public/data', version: undefined, dryRun: false };
+  const out = { data: 'app/public/data', version: undefined, dryRun: false, verify: undefined };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--dry-run') out.dryRun = true;
     else if (arg === '--version') out.version = argv[++i];
     else if (arg === '--data') out.data = argv[++i];
+    else if (arg === '--verify') out.verify = argv[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
   if (!out.version || !isVersionName(out.version)) {
     throw new Error('--version <name> is required: letters, digits, dot, dash and underscore, 1 to 64 characters, such as 2026-12-19');
   }
+  if (out.verify !== undefined && !/^https?:\/\/[^\s/]+/.test(out.verify)) throw new Error('--verify needs a base URL, such as https://<hash>.diorama-7qy.pages.dev');
   return out;
 }
 
 const n = (value) => value.toLocaleString('en-US');
 
 async function main(argv) {
-  const { data, version, dryRun } = parseArgs(argv);
+  const { data, version, dryRun, verify } = parseArgs(argv);
+  if (verify !== undefined) {
+    const manifest = await getJson(`manifests/${version}.json`);
+    if (!manifest) throw new Error(`manifests/${version}.json is not in the bucket: the version is not published`);
+    const problems = await verifyServed({ manifest, base: verify });
+    for (const problem of problems) console.error(`  ${problem}`);
+    if (problems.length > 0) {
+      console.error(`STOP: ${problems.length} problems: ${verify} does not serve v/${version}/ as published`);
+      process.exit(1);
+    }
+    console.log(`verified: ${Object.keys(manifest.files).length} files answer 200 with their size at ${verify}/data/, and the sampled files match their sha256`);
+    return;
+  }
   const root = resolve(data);
   if (!existsSync(root)) throw new Error(`${root} does not exist`);
 
