@@ -196,7 +196,13 @@ def fetch_commons(raw: Path, client: PoliteClient, retrieved: str, log=print, *,
     # Read the files, never a `BodyStore`: its `files()` rewrites the store to the keys a stage planned, and this
     # step plans none, so it would empty the items the archive keeps.
     facts = events.item_facts(redirect_source.store_paths(raw, "items"))
-    summary = commons.fetch(raw, {q: f.sitelinks for q, f in facts.items()}, client, log)
+    sitelinks = {q: f.sitelinks for q, f in facts.items()}
+    # Every Cliopatria entity has a panel too (#279): its QID is a candidate, ranked by its own sitelinks.
+    if (raw / CLIOPATRIA_FILE).is_file():
+        entity_links = wikidata.sitelink_counts(raw)
+        for q in cliopatria_qids(read_geojson(raw / CLIOPATRIA_FILE)):
+            sitelinks.setdefault(q, entity_links.get(q, 0))
+    summary = commons.fetch(raw, sitelinks, client, log)
     state["commons"] = summary
     save(state)
     if not summary["pool"]:
@@ -353,8 +359,10 @@ def main(argv: list[str] | None = None) -> int:
             kept = carry(raw, carried, args.cache, state=state, save=save)
             kept = without_stale_plate_models(kept)
             # The photos are always fetched again (#130): a carried `src:commons` and its files give way to the new ones.
+            # With `--resume` the images of the stopped run stay, and `commons.fetch` reuses the finished ones (#279).
             kept = [e for e in kept if e["id"] != COMMONS_ID]
-            shutil.rmtree(raw / "commons", ignore_errors=True)
+            if not args.resume:
+                shutil.rmtree(raw / "commons", ignore_errors=True)
             have = {e["id"] for e in kept}
             fresh = [] if NOAA_ID in have else [
                 fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]

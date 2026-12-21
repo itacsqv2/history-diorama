@@ -96,12 +96,16 @@ const url = { type: 'string', minLength: 1 } as const;
 const mediaPath = { type: 'string', pattern: '^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$' } as const;
 
 /**
- * A photo of an event or place (#130), in the detail shard only: chunk records omit it. `file` is the self-hosted
- * WebP thumbnail (long side at most 320 px); `license` is an SPDX id and `licenseName` its short name; `page` is the
- * file's Commons page and `title` its Commons file name. Every field is required: a photo without its author,
- * licence and source page is never published.
+ * A photo of an event, place or entity (#130, #279), in the detail shard only: chunk records omit it. `file` is the
+ * self-hosted WebP thumbnail (long side at most 320 px), `width` and `height` its size; `large` is the same image at up
+ * to 960 px (`media/<stem>.960.webp`, naming rule in `pipeline/events/photos.py`); `license` is an SPDX id and
+ * `licenseName` its short name; `page` is the file's Commons page and `title` its Commons file name; `role` says which
+ * Wikidata property named it (P18 photo, P94 coat of arms, P242 locator map). The credit fields are required: a photo
+ * without its author, licence and source page is never published.
  */
 export const PHOTO_MAX_PX = 320;
+export const PHOTO_LARGE_MAX_PX = 960;
+export const PHOTO_MAX_COUNT = 4;
 /** The licences a photo may carry: CC0, public domain, CC BY and CC BY-SA of any version and port (a country code or
  * IGO; not NC, ND, GFDL). The same pattern is in `pipeline/events/photos.py` and `app/src/panels/Photo.tsx`. */
 const photoLicence = {
@@ -116,6 +120,17 @@ const photo = {
     file: mediaPath,
     width: { type: 'integer', minimum: 1, maximum: PHOTO_MAX_PX },
     height: { type: 'integer', minimum: 1, maximum: PHOTO_MAX_PX },
+    large: {
+      type: 'object',
+      required: ['file', 'width', 'height'],
+      additionalProperties: false,
+      properties: {
+        file: mediaPath,
+        width: { type: 'integer', minimum: 1, maximum: PHOTO_LARGE_MAX_PX },
+        height: { type: 'integer', minimum: 1, maximum: PHOTO_LARGE_MAX_PX },
+      },
+    },
+    role: { enum: ['p18', 'p94', 'p242'] },
     author: text,
     license: photoLicence,
     licenseName: text,
@@ -124,6 +139,8 @@ const photo = {
     title: text,
   },
 } as const;
+/** Every image of an item with two or more (#279): the hero (equal to `photo`) first, at most `PHOTO_MAX_COUNT`. */
+const photos = { type: 'array', minItems: 2, maxItems: PHOTO_MAX_COUNT, items: photo } as const;
 
 export const VERIFICATION = ['unreviewed', 'cross-checked', 'reviewed', 'disputed'] as const;
 export const BORDER_STATUS = ['administered', 'claimed', 'contested', 'approximate', 'unknown'] as const;
@@ -219,6 +236,7 @@ export const HistoricalEventSchema = record('HistoricalEvent', {
     },
   },
   photo,
+  photos,
 }, [
   'id', 'title', 'interval', 'precisionYears', 'geometry', 'entityIds', 'personIds', 'domain', 'region',
   'relevance', 'minZoom', 'relatedIds', 'sources', 'mediaIds', 'verification',
@@ -232,6 +250,8 @@ export const HistoricalEntitySchema = record('HistoricalEntity', {
   parentIds: ids,
   memberIds: ids,
   sources: sourceRefs,
+  photo,
+  photos,
 }, ['id', 'names', 'interval', 'type', 'parentIds', 'memberIds', 'sources']);
 
 export const TemporalGeometrySchema = {
@@ -277,6 +297,7 @@ export const HistoricalPlaceSchema = record('HistoricalPlace', {
   placeType: slug,
   eventIds: ids,
   photo,
+  photos,
 }, ['id', 'names', 'point', 'placeType', 'eventIds']);
 
 export const HistoricalPersonSchema = record('HistoricalPerson', {

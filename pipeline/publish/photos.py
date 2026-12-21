@@ -1,26 +1,31 @@
 """Photos in the detail panel (issue #130): which events and places get one, and the files that ship.
 
-**Input.** `commons/photos.json` of the snapshot (`pipeline.fetch.commons`): the pool of free, credited photos with
-their thumbnails. A lock with no `src:commons` has no pool, and nothing here runs. The build makes no request.
+**Input.** `commons/photos.json` of the snapshot (`pipeline.fetch.commons`): the pool of free, credited images of each
+item, up to four, each as a 960 px and a 320 px WebP. A lock with no `src:commons` has no pool, and nothing here runs. The build makes no request.
 
-**Who is eligible** (owner's decision on #130). A place with at least one event to publish, and an event with an item
-of its own: its ID is a bare `wd:Q…`. A `#P571`, `#P580` or `#P585` record is a point in time of a place or an
+**Who is eligible** (owner's decision on #130; entities added in #279). A place with at least one event to publish, an
+entity (polity or culture, every one is published), and an event with an item of its own: its ID is a bare `wd:Q…`. A `#P571`, `#P580` or `#P585` record is a point in time of a place or an
 entity, and its picture shows that item, not the event; a NOAA record has no item. Neither gets a photo.
 
 **Which ones** (`choose`). Each kind is ranked by relevance (a place takes the best score of its events, ties by
 ID). The kinds share the budget in proportion to their number of eligible records, by taking the next one from the
-kind furthest below its share, and a kind that runs out gives its share to the other. A photo whose thumbnail does
-not fit what is left of `budget.PHOTO_BUDGET` is skipped for a smaller one behind it. The choice is made on the events
+kind furthest below its share, and a kind that runs out gives its share to the other. An item whose files (all its
+images, both sizes) do not fit what is left of `budget.PHOTO_BUDGET` (1.5 GB) is skipped for a smaller one behind it. The choice is made on the events
 that survive the cap's first cut (`kept`), before the search for K, so the detail shards the search measures
 already hold the `photo` fields; a chosen subject that the cap then drops loses its photo, and its thumbnail is not
 copied (`write`).
 
-**What ships.** `photo` on the event or place detail record (schema `photo`) and `media/<QID>.webp`.
+**What ships.** On the event, place or entity detail record: `photo`, the hero, as before (its `file` is the 320 px
+`media/<QID>.webp`, so the app of #130 keeps working) plus `large`, the 960 px file and its size; and, only when the
+item has two or more images, `photos`, the list of all of them (2 to 4, the hero first, each in the shape of `photo`).
+Each image has its own author, licence, licence URL, Commons page and title. The files are `media/<stem>.webp` and
+`media/<stem>.960.webp` (`pipeline.events.photos.file_name`).
 """
 
 import json
 from pathlib import Path
 
+from pipeline.events import photos as rules
 from pipeline.events.photos import has_email
 from pipeline.events.records import id_key
 from pipeline.fetch import commons
@@ -50,29 +55,51 @@ def own_item(record_id: str) -> bool:
     return record_id.startswith("wd:Q") and "#" not in record_id
 
 
+def image_of(qid: str, index: int, image: dict) -> dict:
+    """The `photo` object of one image of a pool entry: the hero is index 0."""
+    out = {"file": f"{FOLDER}/{rules.file_name(qid, index, False)}", "width": image["width"], "height": image["height"],
+           "author": image["author"], "license": image["license"], "licenseName": image["licenseName"],
+           "licenseUrl": image["licenseUrl"], "page": image["page"], "title": image["title"]}
+    if "large" in image:
+        out["large"] = {"file": f"{FOLDER}/{rules.file_name(qid, index, True)}", "width": image["large"]["width"],
+                        "height": image["large"]["height"]}
+    if "role" in image:
+        out["role"] = image["role"]
+    return out
+
+
+def images_of(entry: dict) -> list[dict]:
+    """The images of a pool entry, hero first."""
+    return [entry, *entry.get("more", ())]
+
+
 def photo_of(entry: dict) -> dict:
-    """The `photo` object of the detail record, from a pool entry."""
-    return {"file": f"{FOLDER}/{entry['qid']}.webp", "width": entry["width"], "height": entry["height"],
-            "author": entry["author"], "license": entry["license"], "licenseName": entry["licenseName"],
-            "licenseUrl": entry["licenseUrl"], "page": entry["page"], "title": entry["title"]}
+    """The `photo` object of the detail record, from a pool entry: its hero."""
+    return image_of(entry["qid"], 0, entry)
 
 
-def eligible(kept: list[dict], places: list[dict]) -> dict[str, list[tuple[float, str]]]:
-    """`{"event": [(score, id)], "place": [(score, id)]}` of the records that may have a photo."""
+def eligible(kept: list[dict], places: list[dict], entities: list[dict] = ()) -> dict[str, list[tuple[float, str]]]:
+    """`{"event": [(score, id)], "place": [...], "entity": [...]}` of the records that may have a photo."""
     score = {e["id"]: e["relevance"]["score"] for e in kept}
     places_out = []
     for p in places:
         scores = [score[i] for i in p["eventIds"] if i in score]
         if scores:
             places_out.append((max(scores), p["id"]))
-    return {"event": [(score[i], i) for i in score if own_item(i)], "place": places_out}
+    cited: dict[str, float] = {}
+    for e in kept:
+        for i in e.get("entityIds", ()):
+            cited[i] = max(cited.get(i, 0.0), e["relevance"]["score"])
+    return {"event": [(score[i], i) for i in score if own_item(i)], "place": places_out,
+            "entity": [(cited.get(ent["id"], 0.0), ent["id"]) for ent in entities]}
 
 
-def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], limit: int = budget.PHOTO_BUDGET) -> dict:
+def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], limit: int = budget.PHOTO_BUDGET,
+           entities: list[dict] = ()) -> dict:
     """`{record ID: pool entry}` of the records that get a photo, and the report.
 
     Returns `{"chosen": {...}, "report": {...}}`."""
-    by_kind = eligible(kept, places)
+    by_kind = eligible(kept, places, entities)
     totals = {k: len(v) for k, v in by_kind.items()}
     queues = {k: sorted((x for x in v if x[1].removeprefix("wd:") in pool), key=lambda x: (-x[0], id_key(x[1])))
               for k, v in by_kind.items()}
@@ -85,8 +112,8 @@ def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], limit: i
         if not live:
             break
         kind = min(live, key=lambda k: (taken[k] / share[k], k))
-        # The best of this kind that still fits; a thumbnail too big for what is left is passed over.
-        fitting = next((x for x in queues[kind] if pool[x[1].removeprefix("wd:")]["bytes"] <= limit - spent), None)
+        # The best of this kind that still fits; an item with more files than what is left is passed over.
+        fitting = next((x for x in queues[kind] if commons.entry_bytes(pool[x[1].removeprefix("wd:")]) <= limit - spent), None)
         if fitting is None:
             queues[kind] = []
             continue
@@ -94,7 +121,7 @@ def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], limit: i
         entry = {**pool[fitting[1].removeprefix("wd:")], "kind": kind}
         chosen[fitting[1]] = entry
         taken[kind] += 1
-        spent += entry["bytes"]
+        spent += commons.entry_bytes(entry)
     return {"chosen": chosen, "report": {
         "pool": len(pool), "eligible": totals, "withPhoto": {k: sum(x[1].removeprefix("wd:") in pool for x in v)
                                                               for k, v in by_kind.items()},
@@ -102,32 +129,45 @@ def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], limit: i
 
 
 def write(out: Path, chosen: dict[str, dict], published: set[str]) -> dict:
-    """Copies the thumbnails of the published subjects to `out/media/`. Returns `{"files", "bytes", "byKind"}`."""
+    """Copies the files of the published subjects to `out/media/`. Returns `{"files", "bytes", "byKind"}`
+    (`byKind` counts subjects; `files` and `bytes` count every image in both sizes)."""
     files = bytes_ = 0
-    kinds = {"event": 0, "place": 0}
+    kinds = {"event": 0, "place": 0, "entity": 0}
     for record_id, entry in sorted(chosen.items(), key=lambda kv: id_key(kv[0])):
         if record_id not in published:
             continue
-        data = (Path(entry["dir"]) / entry["thumb"]).read_bytes()
-        if len(data) != entry["bytes"]:
-            raise PhotoError(f"the thumbnail of {entry['qid']} is {len(data):,} B, not the {entry['bytes']:,} B the snapshot lists")
-        target = out / FOLDER / f"{entry['qid']}.webp"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-        files += 1
-        bytes_ += len(data)
+        for index, image in enumerate(images_of(entry)):
+            wanted = [(image["thumb"], image["bytes"], rules.file_name(entry["qid"], index, False))]
+            if "large" in image:
+                wanted.append((image["large"]["file"], image["large"]["bytes"], rules.file_name(entry["qid"], index, True)))
+            for source, size, name in wanted:
+                data = (Path(entry["dir"]) / source).read_bytes()
+                if len(data) != size:
+                    raise PhotoError(f"{source} of {entry['qid']} is {len(data):,} B, not the {size:,} B the snapshot lists")
+                target = out / FOLDER / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                files += 1
+                bytes_ += len(data)
         kinds[entry["kind"]] += 1
     return {"files": files, "bytes": bytes_, "byKind": kinds}
 
 
 def attach(chosen: dict[str, dict]) -> dict[str, dict]:
-    """`{record ID: photo object}` for `shards.Details`."""
-    return {i: photo_of(e) for i, e in chosen.items()}
+    """`{record ID: fields}` for `shards.Details`: `photo`, and `photos` when the item has two or more images."""
+    out = {}
+    for i, e in chosen.items():
+        images = images_of(e)
+        fields = {"photo": photo_of(e)}
+        if len(images) > 1:
+            fields["photos"] = [image_of(e["qid"], n, img) for n, img in enumerate(images)]
+        out[i] = fields
+    return out
 
 
 def report_line(rep: dict) -> str:
-    c = rep["chosen"]
-    return (f"photos: {rep['written']['files']} of {rep['pool']} in the pool published, {rep['written']['byKind']['place']} places and "
-            f"{rep['written']['byKind']['event']} events, {rep['written']['bytes']:,} of {rep['budget']:,} B; "
-            f"eligible {rep['eligible']['place']:,} places and {rep['eligible']['event']:,} events, chosen {c['place']} and {c['event']} "
-            f"before the cap")
+    c, w, e = rep["chosen"], rep["written"], rep["eligible"]
+    return (f"photos: {sum(w['byKind'].values())} of {rep['pool']} items in the pool published ({w['byKind']['place']} places, "
+            f"{w['byKind']['event']} events, {w['byKind']['entity']} entities), {w['files']} files, {w['bytes']:,} of "
+            f"{rep['budget']:,} B; eligible {e['place']:,} places, {e['event']:,} events and {e['entity']:,} entities, chosen "
+            f"{c['place']}, {c['event']} and {c['entity']} before the cap")

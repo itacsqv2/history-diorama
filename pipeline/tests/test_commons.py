@@ -17,8 +17,8 @@ def image(size=(1000, 500), mode="RGB", fmt="JPEG", **save):
     return out.getvalue()
 
 
-def statement(q, name, rank="NormalRank"):
-    return {"item": f"http://www.wikidata.org/entity/{q}", "rank": f"http://wikiba.se/ontology#{rank}",
+def statement(q, name, rank="NormalRank", prop="P18"):
+    return {"item": f"http://www.wikidata.org/entity/{q}", "prop": prop, "rank": f"http://wikiba.se/ontology#{rank}",
             "file": f"http://commons.wikimedia.org/wiki/Special:FilePath/{name.replace(' ', '%20')}"}
 
 
@@ -65,17 +65,36 @@ def test_candidates_are_the_best_known_with_ties_by_qid_number():
     assert commons.candidates({"Q10": 5, "Q9": 5, "Q2": 7, "Q3": 1}, 3) == ["Q2", "Q9", "Q10"]
 
 
-def test_the_preferred_statement_wins_deprecated_ones_are_ignored_and_ties_take_the_first_name():
+def test_image_files_gives_every_statement_with_its_role_and_rank_and_drops_deprecated_ones():
     client = FakeClient([statement("Q1", "B.jpg"), statement("Q1", "A.jpg", "PreferredRank"),
-                         statement("Q1", "0.jpg", "PreferredRank"), statement("Q2", "Old.jpg", "DeprecatedRank"),
-                         statement("Q3", "Z.jpg"), statement("Q3", "Y.jpg")], {})
-    assert commons.p18_files(["Q1", "Q2", "Q3"], client) == {"Q1": "0.jpg", "Q3": "Y.jpg"}
+                         statement("Q1", "Arms.svg", prop="P94"), statement("Q1", "Map.svg", prop="P242"),
+                         statement("Q2", "Old.jpg", "DeprecatedRank"), statement("Q3", "Z.jpg")], {})
+    got = commons.image_files(["Q1", "Q2", "Q3"], client)
+    assert got == {"Q1": {"p18": [(1, "B.jpg"), (0, "A.jpg")], "p94": [(1, "Arms.svg")], "p242": [(1, "Map.svg")]},
+                   "Q3": {"p18": [(1, "Z.jpg")]}}
+    assert all(p in client.asked[0][2]["query"] for p in ("p:P18", "p:P94", "p:P242"))
+
+
+def test_the_images_of_an_item_are_p18_first_then_one_coat_of_arms_then_one_map_and_at_most_four():
+    from pipeline.events import photos
+    found = {"p18": [(1, "d.jpg"), (0, "b.jpg"), (1, "c.jpg"), (0, "a.jpg"), (1, "e.jpg")],
+             "p94": [(1, "arms2.svg"), (0, "arms1.svg")], "p242": [(1, "map.svg")]}
+    assert photos.pick_images(found) == [("p18", "a.jpg"), ("p18", "b.jpg"), ("p18", "c.jpg"), ("p94", "arms1.svg")]
+    assert photos.pick_images({"p94": [(1, "x.svg")], "p242": [(1, "map.svg")]}) == [("p94", "x.svg"), ("p242", "map.svg")]
+    assert photos.pick_images({"p18": [(1, "same.jpg")], "p94": [(1, "same.jpg")]}) == [("p18", "same.jpg")]
+    assert photos.pick_images({}) == []
+
+
+def test_a_file_that_failed_the_licence_gives_its_place_to_the_next_statement():
+    from pipeline.events import photos
+    found = {"p18": [(0, "nc.jpg"), (1, "b.jpg")]}
+    assert photos.pick_images(found, lambda role, name: name != "nc.jpg") == [("p18", "b.jpg")]
 
 
 def test_p18_is_asked_in_batches_of_the_set_size(monkeypatch):
     monkeypatch.setattr(commons, "P18_BATCH", 2)
     client = FakeClient([], {})
-    commons.p18_files(["Q1", "Q2", "Q3", "Q4", "Q5"], client)
+    commons.image_files(["Q1", "Q2", "Q3", "Q4", "Q5"], client)
     assert [c[0] for c in client.asked] == ["sparql"] * 3
 
 
@@ -119,7 +138,7 @@ def test_fetch_keeps_free_files_counts_every_drop_and_writes_webp_thumbnails(tmp
         "No author.jpg": meta(artist=""),
     }
     summary, client, calls = run(tmp_path, statements, files)
-    assert summary["candidates"] == 5 and summary["withP18"] == 5 and summary["kept"] == 1 and summary["pool"] == 1
+    assert summary["candidates"] == 5 and summary["withImages"] == 5 and summary["kept"] == 1 and summary["pool"] == 1
     assert summary["dropped"] == {"missing": 1, "nonFree": 1, "noLicence": 0, "licenceNotAllowed": 0,
                                   "noAuthor": 1, "authorEmail": 0, "notRaster": 1, "thumbnail": 0}
     assert calls == ["https://upload.example/thumb.jpg"]  # only the kept file is downloaded
@@ -129,10 +148,14 @@ def test_fetch_keeps_free_files_counts_every_drop_and_writes_webp_thumbnails(tmp
     assert photo["page"] == "https://commons.wikimedia.org/wiki/File:Free_one.jpg"
     assert photo["licenseUrl"] == "https://creativecommons.org/licenses/by-sa/4.0/"
     webp = (tmp_path / photo["thumb"]).read_bytes()
-    assert len(webp) == photo["bytes"]
+    assert len(webp) == photo["bytes"] and photo["role"] == "p18"
     with Image.open(io.BytesIO(webp)) as im:
         assert im.format == "WEBP" and max(im.size) == commons.THUMB_PX == max(photo["width"], photo["height"])
-    assert commons.file_paths(tmp_path) == [commons.PHOTOS_FILE, "commons/thumbs/Q1.webp"]
+    big = (tmp_path / photo["large"]["file"]).read_bytes()
+    assert len(big) == photo["large"]["bytes"] and photo["large"]["file"] == "commons/thumbs/Q1.960.webp"
+    with Image.open(io.BytesIO(big)) as im:
+        assert im.format == "WEBP" and max(im.size) == commons.LARGE_PX == max(photo["large"]["width"], photo["large"]["height"])
+    assert commons.file_paths(tmp_path) == [commons.PHOTOS_FILE, "commons/thumbs/Q1.960.webp", "commons/thumbs/Q1.webp"]
 
 
 class Spaced(FakeClient):
@@ -153,12 +176,12 @@ def test_each_thumbnail_download_waits_its_turn_like_an_api_call(tmp_path):
     assert client.waits == 2
 
 
-def test_the_default_download_stops_at_the_thumbnail_size_cap(tmp_path, monkeypatch):
+def test_the_default_download_stops_at_the_image_size_cap(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(commons, "download", lambda url, dest, **kw: (seen.update(kw), dest.write_bytes(image((900, 600))))[1])
     client = Spaced([statement("Q1", "A.jpg")], {"A.jpg": meta()})
     commons.fetch(tmp_path, SITELINKS, client, lambda *_: None)
-    assert commons.THUMB_MAX_BYTES == 200_000 and seen == {"max_bytes": 200_000}
+    assert commons.LARGE_MAX_BYTES == 3_000_000 and seen == {"max_bytes": 3_000_000}
 
 
 def failing(bad: dict):
@@ -182,7 +205,7 @@ def test_one_bad_file_is_counted_and_never_aborts_the_refresh_and_the_next_item_
     summary = commons.fetch(tmp_path, SITELINKS, client, lambda *_: None, pool=1, get_thumb=failing(bad))
     assert summary["dropped"]["thumbnail"] == 3 and summary["pool"] == 1 and summary["kept"] == 4
     assert [p["qid"] for p in json.loads((tmp_path / commons.PHOTOS_FILE).read_text("utf-8"))["photos"]] == ["Q4"]
-    assert sorted(p.name for p in (tmp_path / commons.THUMBS_DIR).iterdir()) == ["Q4.webp"]  # no leftover source file
+    assert sorted(p.name for p in (tmp_path / commons.THUMBS_DIR).iterdir()) == ["Q4.960.webp", "Q4.json", "Q4.webp"]  # no leftover source file
 
 
 def test_an_oversized_or_unreadable_download_and_a_decompression_bomb_are_dropped(tmp_path, monkeypatch):
@@ -207,7 +230,7 @@ def test_file_paths_lists_the_pool_only_never_a_stale_thumbnail(tmp_path):
     client = FakeClient([statement("Q1", "A.jpg")], {"A.jpg": meta()})
     commons.fetch(tmp_path, SITELINKS, client, lambda *_: None, get_thumb=thumbs())
     (tmp_path / commons.THUMBS_DIR / "Q99.webp").write_bytes(b"RIFFstale")  # left by an interrupted earlier run
-    assert commons.file_paths(tmp_path) == [commons.PHOTOS_FILE, "commons/thumbs/Q1.webp"]
+    assert commons.file_paths(tmp_path) == [commons.PHOTOS_FILE, "commons/thumbs/Q1.960.webp", "commons/thumbs/Q1.webp"]
 
 
 def test_the_thumbnail_carries_no_exif_gps_icc_or_xmp(tmp_path):
@@ -261,7 +284,7 @@ def test_the_pool_takes_the_best_known_kept_items_only(tmp_path):
     summary, _, calls = run(tmp_path, statements, files, pool=2)
     assert summary["kept"] == 5 and summary["pool"] == 2
     assert [p["qid"] for p in json.loads((tmp_path / commons.PHOTOS_FILE).read_text("utf-8"))["photos"]] == ["Q1", "Q2"]
-    assert len(calls) == 2
+    assert len(calls) == 2  # one download an image: the 320 px file is scaled from the 960 px one
 
 
 def test_two_runs_write_identical_bytes(tmp_path):
@@ -379,3 +402,104 @@ def test_fetch_stops_when_an_address_still_gets_through(tmp_path, monkeypatch):
     with pytest.raises(commons.FetchError, match="e-mail"):
         run(tmp_path, [statement("Q1", "A.jpg")], {"A.jpg": meta(artist="Jane (jane@example.com)")})
     assert not (tmp_path / commons.PHOTOS_FILE).exists()
+
+
+def many(tmp_path, **kw):
+    """Q1 with a photo, a coat of arms (SVG) and a locator map (SVG), and Q2 with a photo."""
+    statements = [statement("Q1", "Photo.jpg"), statement("Q1", "Arms.svg", prop="P94"),
+                  statement("Q1", "Map.svg", prop="P242"), statement("Q2", "Other.jpg")]
+    files = {"Photo.jpg": meta(), "Arms.svg": meta(mime="image/svg+xml", artist="Anna"),
+             "Map.svg": meta(mime="image/svg+xml", artist="Bruno", short="CC0"), "Other.jpg": meta()}
+    return run(tmp_path, statements, files, **kw)
+
+
+def test_an_item_gets_its_images_with_one_credit_each_and_the_naming_rule(tmp_path):
+    summary, _, calls = many(tmp_path)
+    doc = json.loads((tmp_path / commons.PHOTOS_FILE).read_text(encoding="utf-8"))
+    q1, q2 = doc["photos"]
+    assert [q1["role"], *(m["role"] for m in q1["more"])] == ["p18", "p94", "p242"] and "more" not in q2
+    assert [m["author"] for m in q1["more"]] == ["Anna", "Bruno"] and q1["more"][1]["license"] == "CC0-1.0"
+    assert (q1["thumb"], q1["large"]["file"]) == ("commons/thumbs/Q1.webp", "commons/thumbs/Q1.960.webp")
+    assert [m["thumb"] for m in q1["more"]] == ["commons/thumbs/Q1-1.webp", "commons/thumbs/Q1-2.webp"]
+    assert q1["more"][1]["large"]["file"] == "commons/thumbs/Q1-2.960.webp"
+    assert summary["images"] == 4 and len(calls) == 4
+    assert summary["poolBytes"] == sum(commons.entry_bytes(e) for e in doc["photos"])
+    assert len(commons.file_paths(tmp_path)) == 1 + 2 * 4
+
+
+def test_a_p18_that_is_an_svg_is_dropped_but_a_coat_of_arms_that_is_an_svg_is_kept(tmp_path):
+    summary, _, _ = run(tmp_path, [statement("Q1", "Draw.svg"), statement("Q2", "Arms.svg", prop="P94")],
+                        {"Draw.svg": meta(mime="image/svg+xml"), "Arms.svg": meta(mime="image/svg+xml")})
+    assert summary["pool"] == 1 and summary["dropped"]["notRaster"] == 1
+
+
+@pytest.mark.parametrize("short", ["CC BY-NC 4.0", "CC BY-NC-SA 3.0", "CC BY-ND 4.0", "CC BY-NC-ND 2.0", "GFDL", "All rights reserved"])
+def test_a_licence_that_is_not_free_in_the_allowed_sense_excludes_the_image(tmp_path, short):
+    """#279: NC and ND never ship, on a photo or on a coat of arms, and a second image does not rescue the first."""
+    statements = [statement("Q1", "A.jpg"), statement("Q1", "B.svg", prop="P94")]
+    summary, _, calls = run(tmp_path, statements, {"A.jpg": meta(short=short), "B.svg": meta(short=short, mime="image/svg+xml")})
+    assert summary["pool"] == 0 and summary["dropped"]["licenceNotAllowed"] == 2 and calls == []
+
+
+def test_an_image_without_an_author_is_dropped_and_the_others_of_the_item_stay(tmp_path):
+    statements = [statement("Q1", "A.jpg"), statement("Q1", "B.jpg", "PreferredRank")]
+    summary, _, _ = run(tmp_path, statements, {"A.jpg": meta(), "B.jpg": meta(artist="  ")})
+    [entry] = json.loads((tmp_path / commons.PHOTOS_FILE).read_text(encoding="utf-8"))["photos"]
+    assert entry["title"] == "A.jpg" and "more" not in entry and summary["dropped"]["noAuthor"] == 1
+
+
+def test_the_pool_stops_before_the_media_cap_and_says_so(tmp_path):
+    one = many(tmp_path / "probe")[0]["poolBytes"]
+    summary, _, _ = many(tmp_path / "run", media_cap=one - 1)  # Q1 alone is under it; Q1 and Q2 are not
+    assert summary["capped"] is True and summary["pool"] == 1 and summary["poolBytes"] < summary["mediaCap"]
+    summary, _, _ = many(tmp_path / "all", media_cap=one)
+    assert summary["capped"] is False and summary["pool"] == 2
+    small, _, _ = many(tmp_path / "none", media_cap=1)
+    assert small["pool"] == 0 and small["capped"] is True
+
+
+def test_the_media_cap_is_1_5_gb():
+    from pipeline.events import photos
+    assert photos.MEDIA_CAP == 1_500_000_000 == commons.photos.MEDIA_CAP
+
+
+def test_a_stopped_run_goes_on_without_downloading_a_finished_image_again(tmp_path):
+    first, _, calls = many(tmp_path)
+    assert len(calls) == 4
+    before = {n: (tmp_path / n).read_bytes() for n in commons.file_paths(tmp_path)}
+
+    def never(url, dest):
+        raise AssertionError("a finished image must come from the cache")
+
+    again = commons.fetch(tmp_path, SITELINKS, FakeClient(*many_inputs()), lambda *_: None, get_thumb=never)
+    assert again == first
+    assert before == {n: (tmp_path / n).read_bytes() for n in commons.file_paths(tmp_path)}
+    # an image whose `.json` was never written (stopped between the two files) is made again; the others are not
+    (tmp_path / commons.THUMBS_DIR / "Q1-1.json").unlink()
+    seen = []
+    commons.fetch(tmp_path, SITELINKS, FakeClient(*many_inputs()), lambda *_: None, get_thumb=thumbs(seen))
+    assert len(seen) == 1
+
+
+def test_a_cached_image_of_another_commons_file_is_not_reused(tmp_path):
+    many(tmp_path)
+    statements, files = many_inputs()
+    statements[0] = statement("Q1", "Replaced.jpg")
+    files["Replaced.jpg"] = meta()
+    seen = []
+    commons.fetch(tmp_path, SITELINKS, FakeClient(statements, files), lambda *_: None, get_thumb=thumbs(seen))
+    assert len(seen) == 1
+
+
+def many_inputs():
+    return ([statement("Q1", "Photo.jpg"), statement("Q1", "Arms.svg", prop="P94"), statement("Q1", "Map.svg", prop="P242"),
+             statement("Q2", "Other.jpg")],
+            {"Photo.jpg": meta(), "Arms.svg": meta(mime="image/svg+xml", artist="Anna"),
+             "Map.svg": meta(mime="image/svg+xml", artist="Bruno", short="CC0"), "Other.jpg": meta()})
+
+
+def test_to_webps_makes_960_and_320_px_files_from_one_source_and_never_enlarges():
+    (big, bw, bh), (small, sw, sh) = commons.to_webps(image((2000, 1000)))
+    assert (bw, bh, sw, sh) == (960, 480, 320, 160) and len(small) < len(big)
+    assert [x[1:] for x in commons.to_webps(image((500, 250)))] == [(500, 250), (320, 160)]
+    assert [x[1:] for x in commons.to_webps(image((200, 100)))] == [(200, 100), (200, 100)]

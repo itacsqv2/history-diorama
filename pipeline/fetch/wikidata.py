@@ -8,7 +8,9 @@ Wikipedia sitelinks, for the earliest-edition fallback of design 3.10. That cost
 sitelink, capped at `FALLBACK_LIMIT`; the refresh fails rather than silently truncate.
 """
 
+import json
 import re
+from pathlib import Path
 from urllib.parse import urlparse
 
 from .http import FetchError, PoliteClient
@@ -81,6 +83,16 @@ def merged_entities(responses) -> dict[str, dict]:
     for _, _, data in responses:
         merged.update(data["entities"])
     return merged
+
+
+def sitelink_counts(raw: Path) -> dict[str, int]:
+    """`{QID: number of sitelinks}` from the `wbgetentities-*.json` files under `raw/wikidata/` (the Cliopatria entities)."""
+    counts: dict[str, int] = {}
+    for path in sorted((raw / "wikidata").glob("wbgetentities-*.json")):
+        for q, e in json.loads(path.read_text(encoding="utf-8")).get("entities", {}).items():
+            if "missing" not in e:
+                counts[q] = len(e.get("sitelinks") or {})
+    return counts
 
 
 def missing_qids(entities: dict[str, dict]) -> list[str]:

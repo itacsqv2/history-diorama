@@ -81,7 +81,7 @@ class Details:
                  relationships: list[dict], spatial: dict[str, dict[str, list[tuple[float, float]]]] | None = None,
                  photos: dict[str, dict] | None = None):
         self.spatial = spatial or {}
-        self.photos = photos or {}  # `photo` objects by event or place ID (#130), detail records only
+        self.photos = photos or {}  # the `photo` (and `photos`) fields by event, place or entity ID (#130, #279), detail records only
         self.events = {e["id"]: e for e in events}
         self.places = places
         self.people = {p["id"]: p for p in people}
@@ -89,7 +89,8 @@ class Details:
         self.relationships = sorted(relationships, key=relationship_order)
         self.entity_ids = {e["id"] for e in entities}
         self._event_text: dict[tuple, str] = {}
-        self._static = {e["id"]: canonical.dumps(e) for e in entities}
+        self._static = {e["id"]: canonical.dumps({**e, **self.photos[e["id"]]} if e["id"] in self.photos else e)
+                        for e in entities}
 
     def event_text(self, event_id: str, trim: bool, ids: set[str]) -> str:
         """The event's canonical record, its description trimmed with `trim` and its `relatedIds` cut to the
@@ -100,7 +101,7 @@ class Details:
         if key not in self._event_text:
             record = trimmed(e) if trim else e
             if event_id in self.photos:
-                record = {**record, "photo": self.photos[event_id]}
+                record = {**record, **self.photos[event_id]}
             if len(related) != len(e["relatedIds"]):
                 record = {**record, "relatedIds": list(related)}
             self._event_text[key] = canonical.dumps(record)
@@ -158,7 +159,7 @@ class Details:
         for e in event_ids:
             add(e, "event", self.event_text(e, trim, ids), related(self.events[e]["relatedIds"]))
         for p in places:
-            add(p["id"], "place", canonical.dumps({**p, "photo": self.photos[p["id"]]} if p["id"] in self.photos else p),
+            add(p["id"], "place", canonical.dumps({**p, **self.photos[p["id"]]} if p["id"] in self.photos else p),
                 related(p["eventIds"]))
         for i in people:
             add(i, "person", canonical.dumps(self.people[i]), related(citing.get(i, ())))
