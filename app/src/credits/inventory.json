@@ -37,9 +37,11 @@
     { "id": "places", "files": ["places.pmtiles"] },
     { "id": "redirects", "files": ["redirects.json"] },
     { "id": "cosmos", "files": ["cosmos/**"] },
+    { "id": "journeys", "files": ["journeys/**"] },
     { "id": "paleogeography", "files": ["paleo/**"] },
     { "id": "geologic", "files": ["geologic-scale.json"] },
     { "id": "pbdb", "files": ["pbdb/**"] },
+    { "id": "flows", "files": ["flows/**"] },
     { "id": "media", "files": ["media/**"] }
   ],
   "software": {
@@ -139,7 +141,7 @@
     {
       "id": "src:wikidata",
       "status": "shipped",
-      "artifacts": ["borders", "events", "details", "search", "places", "redirects"],
+      "artifacts": ["borders", "events", "details", "search", "places", "redirects", "journeys"],
       "notes": ["wikipediaRevisions"],
       "evidence": [
         {
@@ -253,6 +255,23 @@
           "fact": "Each collection is assigned to the one stage that holds most of its age range, and the count says \"occurrences dated to this stage\": 36.1% of the placed collections span more than one stage. Positions are recomputed with the Müller et al. (2019) and Merdith et al. (2021) plate models, not taken from PBDB's own paleocoordinates",
           "url": "https://paleobiodb.org/data1.2/colls/list_doc.html",
           "checked": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "id": "src:wikidata-expeditions",
+      "status": "shipped",
+      "artifacts": ["flows"],
+      "evidence": [
+        {
+          "fact": "Wikidata: \"Wikidata requires a CC0 license, which is equivalent to public domain\"; the voyages are items under expedition (Q2401485) with a start time, a start point and a destination point",
+          "url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+          "checked": "2026-12-21"
+        },
+        {
+          "fact": "Wikidata holds no route between the two points. The line drawn is a great-circle arc made by DIORAMA, marked as a reconstruction on the basis of endpoints, never as certain",
+          "url": "https://www.wikidata.org/wiki/Property:P1427",
+          "checked": "2026-12-21"
         }
       ]
     },

@@ -10,7 +10,8 @@ export type ErrorKind =
   | 'schema' | 'interval-order' | 'coordinate-range' | 'url-not-https'
   | 'licence-missing' | 'forbidden-character' | 'duplicate-id' | 'detail-id-mismatch'
   | 'redirect-self' | 'redirect-chain' | 'region-grid'
-  | 'file-order' | 'file-reference' | 'ring-open' | 'cell-id' | 'count-sum';
+  | 'file-order' | 'file-reference' | 'ring-open' | 'cell-id' | 'count-sum' | 'certainty-basis'
+  | 'journey-cite';
 export type ValidationError = { kind: ErrorKind; path: string; message: string };
 
 /** Fields that hold a link a reader may follow (design 3.11). */
@@ -190,23 +191,30 @@ export function checkPlaceTileProperties(props: unknown): ValidationError[] {
 
 /** Fields of the deep-time files that hold a link a reader may follow (#252). */
 const FILE_URL_KEYS = new Set(['doi', 'licenseUrl', 'sourceUrl']);
+/** In a record `basis` is a link (a review entry's evidence); in the flows file it is a word (`endpoints`), so the file walk leaves it out (#270). */
+const FILE_LINK_KEYS = new Set([...URL_KEYS, ...FILE_URL_KEYS].filter((k) => k !== 'basis'));
 
 /**
  * The code checks of a deep-time file (#252), after the schema: the walk of `checkRecords` (forbidden characters,
  * finite numbers, https links in `FILE_URL_KEYS`), then the rules of each file. Paths start at the document, for example `/slices/3`.
  * Error kinds: `file-order` (out of order), `file-reference` (a name or path that points at nothing, or at the wrong thing),
  * `duplicate-id`, `interval-order` (`fromMa` after `toMa`, a stage whose `bAge` is not above its `tAge`), `coordinate-range`, `ring-open`,
- * `cell-id` (a cell that is not the canonical id of its hexagon), `count-sum` (`occurrences` is not the sum of the cells).
+ * `cell-id` (a cell that is not the canonical id of its hexagon), `count-sum` (`occurrences` is not the sum of the cells),
+ * `certainty-basis` (a `certain` flow segment whose basis is `endpoints` or `model`, #270).
+ * `journey-cite` (a journey step with a note and no cite).
  */
 export function checkFile(name: string, doc: unknown): ValidationError[] {
   const errors: ValidationError[] = [];
   const add: Add = (kind, path, message) => errors.push({ kind, path, message });
-  walkValue(doc, '', add, new Set([...URL_KEYS, ...FILE_URL_KEYS]));
+  walkValue(doc, '', add, FILE_LINK_KEYS);
   if (!isObject(doc)) return errors;
   if (name === 'PaleoIndex') checkPaleoIndex(doc, add);
   if (name === 'PaleoSlice') checkPaleoSlice(doc, add);
   if (name === 'CosmosEpochs') checkCosmosEpochs(doc, add);
   if (name === 'FossilOccurrences') checkFossils(doc, add);
+  if (name === 'Flows') checkFlows(doc, add);
+  if (name === 'Journey') checkJourney(doc, add);
+  if (name === 'JourneyIndex') checkJourneyIndex(doc, add);
   return errors;
 }
 
@@ -289,6 +297,25 @@ function checkCosmosEpochs(doc: Record<string, unknown>, add: Add): void {
   });
 }
 
+/** A journey step that has a note cites at least one record (#271): nothing is said without a source. */
+function checkJourney(doc: Record<string, unknown>, add: Add): void {
+  objects(doc.steps).forEach((s, i) => {
+    if (s.note !== undefined && !(Array.isArray(s.cites) && s.cites.length > 0)) add('journey-cite', `/steps/${i}`, 'a step with a note cites no record');
+  });
+}
+
+/** The journey list is sorted by `id`, one row per path (#271). */
+function checkJourneyIndex(doc: Record<string, unknown>, add: Add): void {
+  let previous: string | null = null;
+  objects(doc.journeys).forEach((j, i) => {
+    if (typeof j.id !== 'string') return;
+    if (previous === j.id) add('duplicate-id', `/journeys/${i}/id`, `${j.id} is listed twice`);
+    else if (previous !== null && previous > j.id) add('file-order', `/journeys/${i}`, 'journeys are not sorted by id');
+    previous = j.id;
+    if (isNumber(j.firstYear) && isNumber(j.lastYear) && j.firstYear > j.lastYear) add('interval-order', `/journeys/${i}`, `firstYear ${j.firstYear} is after lastYear ${j.lastYear}`);
+  });
+}
+
 /**
  * The fossil file's rules (#252): stages oldest first and not overlapping, slices youngest first, each slice's model listed,
  * cells sorted and unique, a canonical cell id (the centre longitude in [-180, 180), a row no further than the pole's), and each
@@ -326,5 +353,58 @@ function checkFossils(doc: Record<string, unknown>, add: Add): void {
       });
       if (isNumber(w.occurrences) && Array.isArray(w.cells) && w.occurrences !== sum) add('count-sum', `${path}/occurrences`, `${w.occurrences} is not the sum of the cells, ${sum}`);
     });
+  });
+}
+
+/**
+ * The flows file's rules (#270): unique source, flow and segment ids; each segment's `sourceId` listed in `sources`; `t0`
+ * before `t1`; a `certain` segment never on the basis `endpoints` or `model` (a drawn guess is not a fact); positions
+ * inside [-360, 360] and [-90, 90] (a longitude may pass 180 so an arc across the antimeridian stays in one piece); and
+ * flows ordered by the `t0` of their first segment, then by id. A flow's `from.point` and `to.point` are inside [-180, 180] and
+ * [-90, 90]; `line[-1][0]` may still differ from `to.point[0]` by 360.
+ */
+function checkFlows(doc: Record<string, unknown>, add: Add): void {
+  const sources = new Set<string>();
+  objects(doc.sources).forEach((s, i) => {
+    if (typeof s.id !== 'string') return;
+    if (sources.has(s.id)) add('duplicate-id', `/sources/${i}/id`, `${s.id} is listed twice`);
+    sources.add(s.id);
+  });
+  const ids = new Map<string, string>();
+  let last: [number, string] | null = null;
+  objects(doc.flows).forEach((f, i) => {
+    if (typeof f.id === 'string') {
+      if (ids.has(f.id)) add('duplicate-id', `/flows/${i}/id`, `${f.id} also at ${ids.get(f.id)}`);
+      else ids.set(f.id, `/flows/${i}`);
+    }
+    objects(f.segments).forEach((s, j) => {
+      const path = `/flows/${i}/segments/${j}`;
+      if (typeof s.id === 'string') {
+        if (ids.has(s.id)) add('duplicate-id', `${path}/id`, `${s.id} also at ${ids.get(s.id)}`);
+        else ids.set(s.id, path);
+      }
+      if (isNumber(s.t0) && isNumber(s.t1) && !(s.t0 < s.t1)) add('interval-order', path, `t0 ${s.t0} is not before t1 ${s.t1}`);
+      if (s.certainty === 'certain' && (s.basis === 'endpoints' || s.basis === 'model')) {
+        add('certainty-basis', `${path}/certainty`, `a segment on the basis ${s.basis} is never certain`);
+      }
+      if (typeof s.sourceId === 'string' && !sources.has(s.sourceId)) add('file-reference', `${path}/sourceId`, `${s.sourceId} is not in sources`);
+      (Array.isArray(s.line) ? s.line : []).forEach((p: unknown, k) => {
+        if (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Number.isFinite(p[0]) && Number.isFinite(p[1])
+          && (p[0] < -360 || p[0] > 360 || p[1] < -90 || p[1] > 90)) {
+          add('coordinate-range', `${path}/line/${k}`, `[${p[0]}, ${p[1]}] is outside ±360, ±90`);
+        }
+      });
+    });
+    for (const end of ['from', 'to'] as const) {
+      const p = isObject(f[end]) ? f[end].point : undefined;
+      if (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && (p[0] < -180 || p[0] > 180 || p[1] < -90 || p[1] > 90)) {
+        add('coordinate-range', `/flows/${i}/${end}/point`, `[${p[0]}, ${p[1]}] is outside ±180, ±90`);
+      }
+    }
+    const first = objects(f.segments)[0];
+    if (first && isNumber(first.t0) && typeof f.id === 'string') {
+      if (last && (first.t0 < last[0] || (first.t0 === last[0] && f.id < last[1]))) add('file-order', `/flows/${i}`, 'flows are not sorted by t0, then id');
+      last = [first.t0, f.id];
+    }
   });
 }

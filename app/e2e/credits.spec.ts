@@ -24,7 +24,8 @@ const DATASETS = ['Cliopatria, Seshat Global History Databank',
   'NCEI/WDS Global Significant Earthquake Database',
   'Paleobiology Database, collections of fossil occurrences',
   'Planck 2018 results. VI. Cosmological parameters (Table 2)',
-  'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items'];
+  'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items',
+  'Wikidata expeditions with a recorded start and destination'];
 /** NCEI's requested citation (design 3.2), dated with the snapshot's retrieval date (#52). */
 const NOAA_CITATION = new RegExp('^National Geophysical Data Center / World Data Service \\(NGDC/WDS\\): NCEI/WDS Global '
   + 'Significant Earthquake Database\\. NOAA National Centers for Environmental Information\\. doi:10\\.7289/V5TD9V7K '
@@ -137,7 +138,7 @@ for (const lang of ['en', 'it'] as const) {
       c['credits.change.fixture_cut'], c['credits.change.photo_resized']]);
     await expect(dialog.getByTestId('credit-src:planck-2018-vi').getByTestId('credit-changes').getByRole('listitem')).toHaveText([
       c['credits.change.cosmic_time_derived']]);
-    await expect(uses('src:wikidata')).toHaveCount(7);
+    await expect(uses('src:wikidata')).toHaveCount(8);
     await expect(uses('src:wikidata').last()).toHaveText(c['credits.note.wikipediaRevisions']);
     await expect(dialog.getByTestId('credit-uses').first()).not.toHaveAttribute('lang');
     // The curated ranking signals (#157): each with its licence, its page and what it changes, in the interface language.

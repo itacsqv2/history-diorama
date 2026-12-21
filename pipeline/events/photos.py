@@ -6,9 +6,25 @@ A file is shown only when Commons says it is free and the record carries what a 
   version and every national or IGO port of CC BY and CC BY-SA, matched by the shape of the name and not by a list
   of strings. Anything else is dropped and counted: a new licence string is never admitted by default, and the
   owner adds it by a reviewed change to this module. `NonFree` files are dropped first, whatever their licence.
-- **Author**: required for every licence, CC0 and public domain too (owner's decision on #130). Commons' `Artist` is HTML; the tags and entities go, white space collapses, and
-  `normalize_text` removes control and bidirectional characters. A file whose author is empty after that is dropped.
-- **Type**: raster only (JPEG, PNG, TIFF, GIF, WebP). The thumbnail is always one WebP, made by `pipeline.fetch.commons`.
+- **Author**: required for every licence, CC0 and public domain too (owner's decision on #130). Commons' `Artist` is HTML; the
+  entities are decoded first and then the tags go (`author_text`), white space collapses, and `normalize_text` removes control and
+  bidirectional characters. A file whose author is empty after that is dropped. An author that reads "unknown", "unknown author"
+  or "anonymous" (case-folded) is kept, because an anonymous public-domain work is a legitimate credit, and is stored as the token
+  `unknown` (`UNKNOWN_AUTHOR`), so the app can show it in the reader's language.
+- **Restrictions** (#279). Commons' `Restrictions` field (for example `personality`, `insignia`, `trademarked`) does not drop a
+  file. `classify` returns the words, lower-cased and sorted, as `restrictions`, and the image keeps them so the app can show a notice.
+- **Type**: raster only (JPEG, PNG, TIFF, GIF, WebP). A coat of arms (P94) or a locator map (P242) is usually an SVG, and
+  Commons serves a raster of it at any width, so `classify(..., allow_svg=True)` admits `image/svg+xml` for those two roles;
+  a P18 photo must be a raster. Every shipped image is a WebP, made by `pipeline.fetch.commons`.
+
+**Which images an item gets** (`pick_images`, #279). Up to `MAX_IMAGES` (4): its P18 photos first (at most `MAX_P18`, 3, the
+preferred statements before the normal ones, then by file name), then one coat of arms (P94), then one locator map (P242).
+Deprecated statements never reach this module. The first image that passes `classify` is the item's hero.
+
+**Where the files are.** One naming rule, here, used by the snapshot (`commons/thumbs/`) and by the published `media/`:
+`stem(qid, i)` is `<QID>` for the hero (`i` = 0) and `<QID>-<i>` for the others; `file_name(qid, i, large)` is
+`<stem>.webp` for the `THUMB_PX` (320) file, so the paths the app reads today do not move, and `<stem>.960.webp` for the
+`LARGE_PX` (960) file.
 
 `classify` returns the facts the record keeps, or the reason the file is dropped (one of `REASONS`).
 """
@@ -19,16 +35,30 @@ import re
 from pipeline.schema import normalize_text
 
 # What DIORAMA does to every photo it ships (CC BY asks for the change to be indicated): `pipeline.fetch.commons` scales it
-# to a 320 px WebP thumbnail. The credits say so with this code, in both languages (issue #211).
+# to a 960 px and a 320 px WebP. The credits say so with this code, in both languages (issue #211).
 CHANGES = ("photo_resized",)
+
+THUMB_PX = 320
+LARGE_PX = 960
+MAX_IMAGES = 4
+MAX_P18 = 3
+ROLES = ("p18", "p94", "p242")
+# The media of the snapshot and of the published data may not pass this (owner's cap for #279, 1.5 GB). The fetch stops
+# adding items at it and the build's `budget.check` fails above it.
+MEDIA_CAP = 1_500_000_000
 
 REASONS = ("missing", "nonFree", "noLicence", "licenceNotAllowed", "noAuthor", "authorEmail", "notRaster")
 RASTER = ("image/jpeg", "image/png", "image/tiff", "image/gif", "image/webp")
+SVG = "image/svg+xml"
 
 SPDX_CC0 = "CC0-1.0"
 SPDX_PD = "LicenseRef-PublicDomain"
 PD_URL = "https://creativecommons.org/publicdomain/mark/1.0/"
 CC0_URL = "https://creativecommons.org/publicdomain/zero/1.0/"
+
+
+UNKNOWN_AUTHOR = "unknown"
+UNKNOWN_NAMES = ("unknown", "unknown author", "anonymous")
 
 
 def value(meta: dict, key: str) -> str:
@@ -38,7 +68,7 @@ def value(meta: dict, key: str) -> str:
 
 def author_text(artist: str) -> str:
     """Plain text of Commons' `Artist` HTML."""
-    text = html.unescape(re.sub(r"<[^>]*>", " ", artist))
+    text = re.sub(r"<[^>]*>", " ", html.unescape(artist))
     return re.sub(r"\s+", " ", normalize_text(text)).strip()
 
 
@@ -103,7 +133,38 @@ def spdx_allowed(spdx: str) -> bool:
     return SPDX_ALLOWED.fullmatch(spdx) is not None
 
 
-def classify(info: dict | None) -> dict:
+def stem(qid: str, index: int) -> str:
+    """The file stem of image `index` (0 is the hero) of an item: `Q42`, `Q42-1`, `Q42-2`."""
+    return qid if index == 0 else f"{qid}-{index}"
+
+
+def file_name(qid: str, index: int, large: bool) -> str:
+    """The file name of an image: `Q42.webp` (320 px), `Q42.960.webp` (960 px), `Q42-1.webp`, `Q42-1.960.webp`."""
+    return f"{stem(qid, index)}{f'.{LARGE_PX}' if large else ''}.webp"
+
+
+def pick_images(statements: dict[str, list[tuple[int, str]]], usable=lambda role, name: True) -> list[tuple[str, str]]:
+    """`[(role, file name)]`, at most `MAX_IMAGES`, from `{role: [(rank, file name)]}` (rank 0 preferred, 1 normal).
+
+    P18 first (up to `MAX_P18`, best rank then name), then the best P94, then the best P242. A file named twice counts
+    once. `usable(role, name)` says whether the file passed `classify`; a file that did not is skipped, so the next
+    statement takes its place."""
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for role, limit in (("p18", MAX_P18), ("p94", 1), ("p242", 1)):
+        taken = 0
+        for _, name in sorted(statements.get(role, [])):
+            if taken >= limit or len(out) >= MAX_IMAGES:
+                break
+            if name in seen or not usable(role, name):
+                continue
+            seen.add(name)
+            out.append((role, name))
+            taken += 1
+    return out
+
+
+def classify(info: dict | None, *, allow_svg: bool = False) -> dict:
     """The facts of one Commons `imageinfo` entry (`mime`, `width`, `height`, `extmetadata`), or its drop reason.
 
     A kept file returns `{"ok": True, "license", "licenseName", "licenseUrl", "author", "width", "height", "mime"}`;
@@ -116,7 +177,7 @@ def classify(info: dict | None) -> dict:
     short = value(meta, "LicenseShortName")
     if not short:
         return {"ok": False, "reason": "noLicence"}
-    if info.get("mime") not in RASTER:
+    if info.get("mime") not in RASTER and not (allow_svg and info.get("mime") == SVG):
         return {"ok": False, "reason": "notRaster"}
     found = licence(short, value(meta, "Copyrighted"))
     if found is None:
@@ -128,6 +189,12 @@ def classify(info: dict | None) -> dict:
             return {"ok": False, "reason": "authorEmail"}
     if not author:  # the owner's rule (#130): every shown photo names its author, whatever the licence
         return {"ok": False, "reason": "noAuthor"}
+    if author.casefold() in UNKNOWN_NAMES:
+        author = UNKNOWN_AUTHOR
     spdx, name, url = found
-    return {"ok": True, "license": spdx, "licenseName": name, "licenseUrl": url, "author": author,
-            "width": int(info.get("width") or 0), "height": int(info.get("height") or 0), "mime": info["mime"]}
+    out = {"ok": True, "license": spdx, "licenseName": name, "licenseUrl": url, "author": author,
+           "width": int(info.get("width") or 0), "height": int(info.get("height") or 0), "mime": info["mime"]}
+    restrictions = sorted({w.strip().casefold() for w in re.split(r"[|,;]", value(meta, "Restrictions")) if w.strip()})
+    if restrictions:
+        out["restrictions"] = restrictions
+    return out
