@@ -118,7 +118,8 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     events = {p: b for p, b in s.items() if p.startswith(EVENT_PREFIXES)}
     totals = {"events": sum(events.values()), "total": sum(s.values())}
     if totals["events"] > events_cap:
-        raise BudgetError(f"events are {totals['events']:,} B, over the {events_cap:,} B cap; largest: {largest(events)}")
+        raise BudgetError(f"events are {totals['events']:,} B, over the {events_cap:,} B events budget (a page performance "
+                          f"budget and a share of the total cap, not a host limit); largest: {largest(events)}")
     if s.get(PLACES_PATH, 0) > PLACES_RESERVE:
         raise BudgetError(f"{PLACES_PATH} is {s[PLACES_PATH]:,} B, over its {PLACES_RESERVE:,} B reserve "
                           "(budget.PLACES_RESERVE): the events cap was computed with less room than it takes")

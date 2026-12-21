@@ -177,7 +177,7 @@ def test_the_total_and_events_caps_fail_and_name_the_largest_files(fixture_out):
     totals = budget.check(out)
     assert 0 < totals["events"] <= budget.EVENTS_CAP and totals["total"] <= budget.TOTAL_CAP
     assert (budget.EVENTS_CAP, budget.TOTAL_CAP) == (35_000_000, 91_300_000)
-    with pytest.raises(budget.BudgetError, match=r"events are .* over the 1,000 B cap; largest: events/"):
+    with pytest.raises(budget.BudgetError, match=r"events are .* over the 1,000 B events budget .*not a host limit.*; largest: events/"):
         budget.check(out, events_cap=1_000)
     with pytest.raises(budget.BudgetError, match=r"public/data is .* over the 1,000 B cap; largest: "):
         budget.check(out, total_cap=1_000)

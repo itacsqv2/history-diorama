@@ -17,7 +17,7 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-vercel.ps1 [-SkipData] [
 1. Checks that the checkout is clean and on `main`, then runs `git pull --ff-only`.
 2. Runs `npm ci` and checks that the four `@diorama` packages are linked.
 3. Builds the full data with `npm run data` (several minutes), and refuses to go on if `sources.json` still holds the `fixture_cut` marker of the test fixtures.
-4. Sets `DIORAMA_SITE_URL` to `-SiteUrl` and runs `npm run build`, which checks the initial JS budget and the 95 MB deploy cap.
+4. Sets `DIORAMA_SITE_URL` to `-SiteUrl` and runs `npm run build`, which checks the initial JS budget and the Cloudflare Pages limits, then `node scripts/check-deploy-size.mjs app/dist --target vercel`, which checks the 95 MB deploy cap (#277).
 5. Writes `.vercel\output` (Build Output API v3) from `app\dist` and the headers in `vercel.json`.
 6. Checks the upload against the Hobby limits (under 100 MB and 15,000 files) and that the era archives are there.
 7. Asks you to type `yes`, then runs `vercel deploy --prebuilt --prod`.
