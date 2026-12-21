@@ -8,25 +8,25 @@ Retrieved 2026-12-21. A cell shows a section only with 3 or more objects; at mos
 
 | Region | before 0 | 0-1000 | 1000-1500 | 1500-1800 | 1800+ |
 |---|---|---|---|---|---|
-| Europe | 16 / 75 | 16 / 84 | 16 / 748 | 16 / 12,637 | 16 / 10,012 |
-| West Asia, North Africa | 16 / 137 | 16 / 2,164 | 16 / 303 | 16 / 344 | 16 / 261 |
-| Sub-Saharan Africa | 0 | 0 | 0 | - / 1 | 16 / 109 |
-| Central Asia | - / 1 | 3 / 3 | 16 / 25 | 16 / 44 | 16 / 88 |
-| South Asia | 16 / 53 | 16 / 168 | 16 / 195 | 16 / 1,085 | 16 / 734 |
-| East Asia | 6 / 6 | 16 / 282 | 16 / 317 | 16 / 5,991 | 16 / 3,487 |
-| Southeast Asia | 0 | 16 / 333 | 16 / 34 | 16 / 61 | 16 / 215 |
-| Northern America | 0 | 0 | 0 | 16 / 170 | 16 / 3,561 |
-| Latin America, Caribbean | 16 / 134 | 16 / 218 | 16 / 232 | 16 / 50 | 16 / 75 |
+| Europe | 16 / 71 | 16 / 79 | 16 / 723 | 16 / 12,111 | 16 / 9,885 |
+| West Asia, North Africa | 16 / 99 | 16 / 1,914 | 16 / 296 | 16 / 271 | 16 / 217 |
+| Sub-Saharan Africa | 0 | 0 | 0 | 0 | 16 / 106 |
+| Central Asia | 0 | - / 2 | 16 / 24 | 16 / 28 | 16 / 67 |
+| South Asia | 16 / 52 | 16 / 138 | 16 / 151 | 16 / 977 | 16 / 688 |
+| East Asia | 3 / 3 | 16 / 242 | 16 / 268 | 16 / 5,509 | 16 / 3,415 |
+| Southeast Asia | 0 | 16 / 71 | 16 / 23 | 16 / 22 | 16 / 208 |
+| Northern America | 0 | 0 | 0 | 16 / 169 | 16 / 3,537 |
+| Latin America, Caribbean | 16 / 78 | 16 / 74 | 16 / 96 | 16 / 39 | 16 / 73 |
 | Oceania | 0 | 0 | 0 | 0 | 16 / 25 |
 
-37 of 50 cells show a section. 2 cells hold objects but fewer than 3 with an image. 11 cells hold none.
+36 of 50 cells show a section. 1 cells hold objects but fewer than 3 with an image. 13 cells hold none.
 
 ## Shipped
 
-- Objects: 569 (392 artefact, 170 depiction, 7 reconstruction).
-- By source: src:cleveland-open-access 273, src:met-open-access 296.
-- Images: 39,396,124 bytes for 1,138 files (cap 200,000,000).
-- Shards: 37 files, 333,523 bytes.
+- Objects: 563 (385 artefact, 170 depiction, 8 reconstruction).
+- By source: src:cleveland-open-access 271, src:met-open-access 292.
+- Images: 38,991,820 bytes for 1,126 files (cap 200,000,000).
+- Shards: 36 files, 332,746 bytes.
 
 ## Records read and dropped
 
@@ -37,17 +37,22 @@ Retrieved 2026-12-21. A cell shows a section only with 3 or more objects; at mos
 
 | Source and reason | Records | Meaning |
 |---|---|---|
-| cleveland/date_too_wide | 170 | date range over 400 years |
-| cleveland/no_place | 367 | no place field maps to exactly one region |
-| cleveland/not_dress | 16,914 | not clothing, textile, jewellery or a portrait (certainty rules) |
-| met/date_too_wide | 737 | date range over 400 years |
-| met/licence | 243,362 | the record's licence field is not CC0 or public domain |
-| met/no_place | 28,340 | no place field maps to exactly one region |
-| met/not_dress | 194,120 | not clothing, textile, jewellery or a portrait (certainty rules) |
+| cleveland/bad_record | 12 | no title, a bad id or object link, or a control character |
+| cleveland/copy_dated_as_original | 3 | a replica or copy dated before 1800: its date is the original's |
+| cleveland/date_too_wide | 398 | date range over 200 years |
+| cleveland/no_place | 347 | no place field maps to exactly one region (or Cleveland culture entries name two) |
+| cleveland/not_dress | 17,198 | not clothing, textile, jewellery or a portrait (certainty rules) |
+| met/bad_record | 50 | no title, a bad id or object link, or a control character |
+| met/copy_dated_as_original | 2 | a replica or copy dated before 1800: its date is the original's |
+| met/date_too_wide | 1,907 | date range over 200 years |
+| met/licence | 243,339 | the record's licence field is not CC0 or public domain |
+| met/no_date | 8 | no begin or end year, or a Met date of 0 to 0, its blank |
+| met/no_place | 28,315 | no place field maps to exactly one region (or Cleveland culture entries name two) |
+| met/not_dress | 195,142 | not clothing, textile, jewellery or a portrait (certainty rules) |
 
 Candidates skipped when taking images (the next candidate took the place):
 
-- met/image_failed: 5
+- met/image_failed: 4
 
 ## Known gaps
 
