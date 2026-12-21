@@ -1,6 +1,7 @@
 {
   "name": "DressShard",
   "expect": [
+    "file-reference",
     "schema"
   ],
   "document": {

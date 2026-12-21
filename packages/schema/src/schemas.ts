@@ -808,7 +808,8 @@ const DRESS_LICENCE_URLS = ['https://creativecommons.org/publicdomain/zero/1.0/'
  * Cleveland open-access records. `certainty` is computed from source fields (`pipeline/dress/certainty.py`). A cell with
  * fewer than 3 objects has no file. `thumb` (240 px) and `image` (960 px) are WebP files of the same folder. Checked in
  * code: items sorted by id and unique, a source, thumb and image that agree with the id, a date range inside the era
- * after its mid-point, `sources` equal to the sources of the items, and `eligible` at least the number of items.
+ * after its mid-point, a museum, object link host and licence that belong to the source (and a licence link that belongs to the
+ * licence), `sources` equal to the sources of the items, and `eligible` at least the number of items.
  */
 export const DressShardSchema = record('DressShard', {
   schemaVersion: { const: 1 },
@@ -838,6 +839,8 @@ export const DressShardSchema = record('DressShard', {
           properties: { text: { type: 'string' }, begin: { type: 'integer' }, end: { type: 'integer' } },
         },
         place: text,
+        /** The maker, from the museum's artist field. Optional: most objects have none. */
+        maker: text,
         museum: { enum: ['The Metropolitan Museum of Art', 'The Cleveland Museum of Art'] },
         credit: { type: 'string' },
         objectUrl: { type: 'string', pattern: '^https://(www\\.metmuseum\\.org/art/collection/search/[0-9]+|(www\\.)?clevelandart\\.org/art/[A-Za-z0-9._-]+)$' },

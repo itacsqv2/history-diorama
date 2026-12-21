@@ -1,7 +1,7 @@
 """The five eras a clothing cell is binned into (DIORAMA's polity eras, `pipeline.polities.era.BOUNDARIES`).
 
 An object's year is the mid-point of its own begin and end year, in the museum's numbering (negative is BCE, no year
-0). A range wider than `MAX_RANGE_YEARS` says too little to place the object in an era, so it is dropped.
+0). A range wider than `MAX_RANGE_YEARS` (200, the design's limit) says too little to place the object in an era, so it is dropped.
 """
 
 ERAS = (
@@ -12,7 +12,7 @@ ERAS = (
     ("1800-on", 1800, None),
 )
 ERA_IDS = tuple(e[0] for e in ERAS)
-MAX_RANGE_YEARS = 400
+MAX_RANGE_YEARS = 200
 # Years outside this are a data error (a typo for a century, or a placeholder), not an object.
 YEAR_MIN, YEAR_MAX = -9000, 2030
 

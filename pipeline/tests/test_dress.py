@@ -13,7 +13,7 @@ from pipeline.dress import certainty, cleveland, eras, harvest, licence, met, pl
 from pipeline.dress.certainty import certainty_of
 from pipeline.dress.classify import classify
 from pipeline.fetch import regions
-from pipeline.fetch.http import PoliteClient
+from pipeline.fetch.http import FetchError, PoliteClient
 from pipeline.fetch.sources import FIXTURES, read_geojson
 from pipeline.schema import validate_file
 from pipeline.tests.loopback import Loopback
@@ -69,15 +69,6 @@ def test_a_depiction_is_an_artwork_of_people(rec):
 ])
 def test_a_reconstruction_says_so_in_its_own_fields(rec):
     assert certainty_of(rec) == "reconstruction"
-
-
-def test_an_object_dated_more_than_100_years_after_its_polity_ended_is_a_reconstruction():
-    rec = met_rec(begin=1990, end=2000)                                          # mid-point 1995
-    assert certainty_of(rec) == "artefact"                                       # no polity: the date test does not run
-    assert certainty_of(rec, polity_end=1900) == "artefact"                      # 95 years after
-    assert certainty_of(rec, polity_end=1895) == "artefact"                      # exactly 100 years is not more than 100
-    assert certainty_of(rec, polity_end=1894) == "reconstruction"
-    assert certainty_of(met_rec(begin=1700, end=1710), polity_end=1894) == "artefact"
 
 
 def test_the_reconstruction_test_comes_before_the_other_two():
@@ -179,8 +170,8 @@ def test_every_country_of_natural_earth_maps_to_the_pipelines_region():
 @pytest.mark.parametrize("begin,end,want", [
     (-500, -400, ("before-0", None)), (-50, 50, ("0-1000", None)), (0, 0, ("0-1000", None)), (999, 1001, ("1000-1500", None)),
     (1700, 1700, ("1500-1800", None)), (1790, 1830, ("1800-on", None)), (1900, 1900, ("1800-on", None)),
-    (1500, 1899, ("1500-1800", None)), (1000, 1400, ("1000-1500", None)),
-    (1000, 1401, (None, "date_too_wide")), (-1000, 500, (None, "date_too_wide")),
+    (1500, 1699, ("1500-1800", None)), (1000, 1200, ("1000-1500", None)), (1500, 1899, (None, "date_too_wide")),
+    (1000, 1201, (None, "date_too_wide")), (-1000, 500, (None, "date_too_wide")),
     (None, 1700, (None, "no_date")), (1700, None, (None, "no_date")), (-99999, -99990, (None, "bad_date")), (2500, 2500, (None, "bad_date")),
 ])
 def test_an_object_is_binned_by_the_mid_point_of_its_own_range(begin, end, want):
@@ -193,6 +184,7 @@ def test_the_drop_reason_is_the_first_test_that_fails():
     assert classify(met_rec(place=("", "", "", ""), begin=None)) == {"drop": "no_place"}
     assert classify(met_rec(begin=None)) == {"drop": "no_date"}
     assert classify(met_rec(begin=1000, end=1600)) == {"drop": "date_too_wide"}
+    assert classify(met_rec(licenceField="False", title="")) == {"drop": "bad_record"}
 
 
 def test_the_met_csv_row_becomes_a_record_with_the_department_region_last():
@@ -358,3 +350,130 @@ def test_the_report_names_every_cell_and_the_known_gaps():
                             "knownGaps": list(harvest.KNOWN_GAPS), "slice": None})
     assert "| Europe | 0 | 0 | 0 | 5 / 9 | 0 |" in text and "| Oceania | 0 | 0 | 0 | 0 | - / 2 |" in text
     assert "1 of 50 cells show a section. 1 cells hold objects" in text and "Customs beyond clothing" in text
+
+
+# --- Review fixes (#283) -------------------------------------------------------------------------------------------
+
+def test_a_met_date_of_zero_to_zero_is_a_blank_unless_the_text_names_year_0_or_1():
+    chasuble = met_rec(title="Chasuble", dateText="ca. 1720", begin=0, end=0)
+    assert classify(chasuble) == {"drop": "no_date"}
+    assert classify({**chasuble, "dateText": ""}) == {"drop": "no_date"}
+    assert classify({**chasuble, "dateText": "1 A.D."})["era"] == "0-1000"
+    assert classify({**chasuble, "dateText": "A.D. 0"})["era"] == "0-1000"
+    assert classify({**chasuble, "dateText": "1900"}) == {"drop": "no_date"}
+    assert classify(met_rec(begin=0, end=50))["era"] == "0-1000"                       # a real range that starts at 0
+
+
+@pytest.mark.parametrize("classification", [
+    "Textiles-Woven|Textiles-Ecclesiastical", "Textiles-Ecclesiastical|Textiles-Woven", "Textiles-Woven|Textiles-Rugs",
+    "Costumes|Textiles-Upholstery", "Textiles-Upholstery"])
+def test_an_excluded_class_in_any_part_rejects_the_record(classification):
+    assert certainty_of(met_rec(department="Islamic Art", classification=classification)) is None
+
+
+def test_new_mexico_and_new_jersey_are_northern_america_and_mexico_is_not():
+    assert places.region_of("New Mexico") == "northern-america" and places.region_of("New Jersey") == "northern-america"
+    assert places.region_of("Mexico") == "latin-america-caribbean" and places.region_of("Mexican, Oaxaca") == "latin-america-caribbean"
+    assert places.region_of("United States, New Mexico, Navajo") == "northern-america"
+
+
+def test_reconstructed_alone_is_not_a_replica_but_reconstruction_is():
+    assert certainty_of(met_rec(title="Fragments, reconstructed from the original pieces")) == "artefact"
+    assert certainty_of(met_rec(title="Reconstruction of a tunic")) == "reconstruction"
+
+
+@pytest.mark.parametrize("field,text", [("title", "Copy of a doublet"), ("title", "Doublet (copy)"), ("medium", "copy after an original"),
+                                        ("credit", "Gift of X; imitation of a Sasanian silk"), ("title", "複製 coat")])
+def test_copies_are_reconstructions(field, text):
+    assert certainty_of(met_rec(**{field: text})) == "reconstruction"
+
+
+def test_bare_imitation_and_copyright_words_are_not_copies():
+    assert certainty_of(met_rec(title="Imitation pearl necklace", classification="Jewelry")) == "artefact"
+    assert certainty_of(met_rec(credit="Copyright the museum")) == "artefact"
+
+
+def test_a_reconstruction_dated_before_1800_has_the_originals_date_and_is_dropped():
+    old = met_rec(title="Replica of a robe", begin=1700, end=1750)
+    assert classify(old) == {"drop": "copy_dated_as_original"}
+    assert classify({**old, "begin": 1900, "end": 1950})["certainty"] == "reconstruction"
+
+
+@pytest.mark.parametrize("title", ["Cushion Cover", "Wall Hanging", "Bed Curtain", "Coverlet", "Tent Hanging", "Upholstery fabric",
+                                   "Carpet fragment", "Prayer Rug", "Curtain of the Ka'ba", "Pair of Hangings"])
+def test_furnishing_textiles_are_not_clothing(title):
+    assert certainty_of(met_rec(title=title, classification="Textiles-Woven", department="Islamic Art")) is None
+    assert certainty_of(cle_rec(title=title)) is None
+
+
+@pytest.mark.parametrize("title", ["Hat", "Coat", "Court Coat", "Patent leather shoes", "Discover cap", "Hatband", "Hood", "Ruger glove"])
+def test_clothing_titles_that_hold_a_furnishing_substring_are_kept(title):
+    assert certainty_of(met_rec(title=title)) == "artefact"
+    assert certainty_of(cle_rec(title=title)) == "artefact"
+
+
+def test_the_maker_is_the_first_artist_and_the_first_creator_without_the_parenthesis():
+    row = {k: "" for k in ("Object ID", "Title", "Object Name", "Classification", "Department", "Medium", "Credit Line", "Object Date",
+                           "Object Begin Date", "Object End Date", "Tags", "Country", "Culture", "Region", "Is Public Domain",
+                           "Object Wikidata URL", "Artist Display Name")}
+    row.update({"Object ID": "5", "Title": "Dress", "Artist Display Name": "House of Worth|Charles Worth", "Credit Line": "Gift,\r\n1950"})
+    rec = met.normalise(row)
+    assert rec["maker"] == "House of Worth" and rec["credit"] == "Gift, 1950"
+    assert cleveland.maker_of({"creators": [{"description": "John Copley (American, 1738-1815)"}]}) == "John Copley"
+    assert cleveland.maker_of({"creators": []}) == "" and cleveland.maker_of({}) == ""
+
+
+@pytest.mark.parametrize("over", [
+    {"title": ""}, {"title": "   "}, {"sourceId": "12x"}, {"sourceId": "../1"}, {"title": "bad\u0007title"}, {"credit": "bad\u202etext"},
+    {"objectUrl": ""}, {"objectUrl": "http://www.metmuseum.org/art/collection/search/1"},
+    {"objectUrl": "https://evil.example/art/collection/search/1"}, {"objectUrl": "https://www.metmuseum.org/art/collection/search/1/../x"},
+    {"classification": "", "department": ""},
+])
+def test_a_record_that_cannot_be_published_is_dropped_before_any_download(over):
+    assert classify(met_rec(**over)) == {"drop": "bad_record"}
+
+
+def test_the_cleveland_page_url_must_be_the_museums_own():
+    assert classify(cle_rec(objectUrl="https://example.org/art/1"))["drop"] == "bad_record"
+    assert "drop" not in classify(cle_rec(objectUrl="https://www.clevelandart.org/art/1967.144"))
+
+
+def test_a_cleveland_object_whose_culture_entries_name_two_regions_is_dropped():
+    assert classify(cle_rec(place=("France, 18th century", "Japan, Edo period"))) == {"drop": "no_place"}
+    assert classify(cle_rec(place=("France, 18th century", "Italy, Florence")))["region"] == "europe"
+    assert classify(cle_rec(place=("Unknown", "France")))["region"] == "europe"
+
+
+def test_a_truncated_csv_download_is_refused_and_resumes(tmp_path):
+    body = b"a,b\n1,2\n" * 50
+    with Loopback({"/csv": [(200, {}, body[:100], len(body)), (206, {}, body[100:])]}) as server:
+        with pytest.raises(FetchError, match="expected"):
+            met.download_csv(tmp_path, log=lambda *a: None, url=f"{server.url}/csv")
+        assert not (tmp_path / met.CSV_NAME).exists() and (tmp_path / f"{met.CSV_NAME}.part").stat().st_size == 100
+        got = met.download_csv(tmp_path, log=lambda *a: None, url=f"{server.url}/csv")
+    assert got.read_bytes() == body and server.requests[1]["headers"].get("Range") == "bytes=100-"
+
+
+def test_an_image_that_fails_is_skipped_the_next_candidate_takes_its_place_and_nothing_is_left_behind(sources, tmp_path):
+    csv_path, _ = sources
+    client = PoliteClient(interval=0, sleep=lambda s: None)
+    calls = []
+
+    def get_file(url, dest):
+        calls.append(url)
+        if len(calls) == 1:
+            dest.write_bytes(b"not an image")        # garbage bytes
+        elif len(calls) == 2:
+            raise FetchError("HTTP 503")              # a raised fetch error
+        else:
+            dest.write_bytes(png())
+
+    cov = harvest.run(tmp_path / "out", tmp_path / "cache", "2026-12-21", cap=4, csv_path=csv_path, client=client, get_file=get_file,
+                      log=lambda *a: None)
+    dress = tmp_path / "out" / "dress"
+    assert sum(n for k, n in cov["imageSkips"].items() if k.endswith("image_failed")) == 2
+    shard = json.loads((dress / "europe-1500-1800.json").read_text(encoding="utf-8"))
+    ids = [i["id"] for i in shard["items"]]
+    assert len(ids) == 4                                                                # the cap is filled by replacements
+    assert not [p for p in (dress / "img").iterdir() if p.suffix in (".src", ".part")]
+    assert {p.name for p in (dress / "img").iterdir()} == {Path(i[k]).name for i in shard["items"] for k in ("thumb", "image")}

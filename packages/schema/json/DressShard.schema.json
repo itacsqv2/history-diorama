@@ -137,6 +137,10 @@
             "type": "string",
             "minLength": 1
           },
+          "maker": {
+            "type": "string",
+            "minLength": 1
+          },
           "museum": {
             "enum": [
               "The Metropolitan Museum of Art",

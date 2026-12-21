@@ -94,7 +94,7 @@ KEYWORDS: dict[str, tuple[str, ...]] = {
         "toraja", "batak", "dayak", "sumba", "flores", "lombok", "sumbawa", "tanimbar", "angkor", "champa",
     ),
     "northern-america": (
-        "united states", "american", "america", "usa", "u.s.", "canada", "canadian", "alaska", "alaskan", "greenland",
+        "united states", "new mexico", "new jersey", "american", "america", "usa", "u.s.", "canada", "canadian", "alaska", "alaskan", "greenland",
         "inuit", "iroquois", "navajo", "hopi", "lakota", "sioux", "cheyenne", "apache", "cherokee", "chippewa",
         "ojibwe", "algonquian", "pueblo", "zuni", "tlingit", "haida", "kwakwaka'wakw", "kwakiutl",
         "north america", "north american", "new england", "new york", "pennsylvania", "virginia",

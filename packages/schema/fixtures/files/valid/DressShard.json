@@ -32,7 +32,8 @@
         "thumb": "img/cleveland-144-240.webp",
         "image": "img/cleveland-144-960.webp",
         "width": 640,
-        "height": 960
+        "height": 960,
+        "maker": "Fixture Maker"
       },
       {
         "id": "met:100",

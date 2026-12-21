@@ -5,7 +5,7 @@ domain only when `Is Public Domain` is True, which `pipeline.dress.licence` read
 comes from the repository's LFS endpoint. `download_csv` resumes an interrupted download from the `.part` file.
 
 A normalised record has `source`, `sourceId`, `title`, `classification`, `department`, `medium`, `credit`, `dateText`,
-`begin`, `end`, `tags`, `place` (country, culture and region text, then the department's region for the two single-region departments), `licenceField`, `objectUrl`,
+`maker`, `begin`, `end`, `tags`, `place` (country, culture and region text, then the department's region for the two single-region departments), `licenceField`, `objectUrl`,
 `wikidata`.
 """
 
@@ -51,6 +51,11 @@ def download_csv(cache: Path, log=print, *, url: str = CSV_URL, timeout: float =
             with open(part, "ab" if have else "wb") as fh:
                 while chunk := r.read(CHUNK):
                     fh.write(chunk)
+        got = part.stat().st_size
+        if got != total or total == 0:
+            raise FetchError(f"{url}: got {got} bytes, expected {total}; the partial file is kept, run again to resume it")
+    except FetchError:
+        raise
     except HTTPError as e:
         if e.code == 416 and have:  # the part is already the whole file
             atomic.replace(part, dest)
@@ -67,16 +72,21 @@ def year(value: str) -> int | None:
         return None
 
 
+def squeeze(text: str) -> str:
+    """White space runs (the CSV has line ends inside credit lines) as one space."""
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
 def normalise(row: dict) -> dict:
     tags = [t.strip() for t in (row.get("Tags") or "").split("|") if t.strip()]
     return {
-        "source": SOURCE, "sourceId": row["Object ID"].strip(), "title": row["Title"].strip() or row["Object Name"].strip(),
+        "source": SOURCE, "sourceId": row["Object ID"].strip(), "title": squeeze(row["Title"]) or squeeze(row["Object Name"]),
         "classification": row["Classification"].strip(), "department": row["Department"].strip(),
-        "medium": row["Medium"].strip(), "credit": row["Credit Line"].strip(), "dateText": row["Object Date"].strip(),
+        "medium": row["Medium"].strip(), "credit": squeeze(row["Credit Line"]), "dateText": squeeze(row["Object Date"]),
         "begin": year(row["Object Begin Date"]), "end": year(row["Object End Date"]), "tags": tags,
         "place": (row["Country"], row["Culture"], row["Region"], DEPARTMENT_PLACE.get(row["Department"].strip(), "")), "licenceField": row["Is Public Domain"],
         "objectUrl": f"https://www.metmuseum.org/art/collection/search/{row['Object ID'].strip()}",
-        "wikidata": row["Object Wikidata URL"].strip().replace("http://", "https://", 1), "museum": MUSEUM,
+        "maker": (row.get("Artist Display Name") or "").split("|")[0].strip(), "wikidata": row["Object Wikidata URL"].strip().replace("http://", "https://", 1), "museum": MUSEUM,
     }
 
 

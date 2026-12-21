@@ -335,6 +335,15 @@ const DRESS_BOUNDS: Record<string, [number, number]> = {
   'before-0': [-Infinity, 0], '0-1000': [0, 1000], '1000-1500': [1000, 1500], '1500-1800': [1500, 1800], '1800-on': [1800, Infinity],
 };
 const DRESS_SOURCE_OF: Record<string, string> = { met: 'src:met-open-access', cleveland: 'src:cleveland-open-access' };
+/** Per museum key: its name, the hosts of its object pages and the licence its records carry. */
+const DRESS_MUSEUM: Record<string, { name: string; hosts: string[]; license: string }> = {
+  met: { name: 'The Metropolitan Museum of Art', hosts: ['www.metmuseum.org'], license: 'LicenseRef-PublicDomain' },
+  cleveland: { name: 'The Cleveland Museum of Art', hosts: ['clevelandart.org', 'www.clevelandart.org'], license: 'CC0-1.0' },
+};
+const DRESS_LICENCE_URL: Record<string, string> = {
+  'CC0-1.0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+  'LicenseRef-PublicDomain': 'https://creativecommons.org/publicdomain/mark/1.0/',
+};
 
 /**
  * A clothing shard (#280): items sorted by id and unique (`file-order`, `duplicate-id`); each item's source, thumb and
@@ -358,6 +367,15 @@ function checkDress(doc: Record<string, unknown>, add: Add): void {
     if (typeof it.source === 'string') {
       used.add(it.source);
       if (it.source !== DRESS_SOURCE_OF[src]) add('file-reference', `${path}/source`, `${it.source} is not the source of ${it.id}`);
+    }
+    const museum = DRESS_MUSEUM[src];
+    if (museum) {
+      if (typeof it.museum === 'string' && it.museum !== museum.name) add('file-reference', `${path}/museum`, `${it.museum} is not the museum of ${it.id}`);
+      if (typeof it.objectUrl === 'string' && !museum.hosts.includes(it.objectUrl.split('/')[2] ?? '')) add('file-reference', `${path}/objectUrl`, `${it.objectUrl} is not a page of ${museum.name}`);
+      if (typeof it.license === 'string' && it.license !== museum.license) add('file-reference', `${path}/license`, `${it.license} is not the licence of ${src} records`);
+    }
+    if (typeof it.license === 'string' && typeof it.licenseUrl === 'string' && DRESS_LICENCE_URL[it.license] !== it.licenseUrl) {
+      add('file-reference', `${path}/licenseUrl`, `${it.licenseUrl} is not the page of ${it.license}`);
     }
     for (const [key, px] of [['thumb', 240], ['image', 960]] as const) {
       const want = `img/${src}-${num}-${px}.webp`;

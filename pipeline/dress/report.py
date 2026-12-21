@@ -13,12 +13,14 @@ REGION_NAMES = {
 }
 ERA_NAMES = {"before-0": "before 0", "0-1000": "0-1000", "1000-1500": "1000-1500", "1500-1800": "1500-1800", "1800-on": "1800+"}
 DROP_TEXT = {
+    "bad_record": "no title, a bad id or object link, or a control character",
+    "copy_dated_as_original": "a replica or copy dated before 1800: its date is the original's",
     "licence": "the record's licence field is not CC0 or public domain",
     "not_dress": "not clothing, textile, jewellery or a portrait (certainty rules)",
-    "no_place": "no place field maps to exactly one region",
-    "no_date": "no begin or end year",
+    "no_place": "no place field maps to exactly one region (or Cleveland culture entries name two)",
+    "no_date": "no begin or end year, or a Met date of 0 to 0, its blank",
     "bad_date": "a year outside the range of real objects",
-    "date_too_wide": "date range over 400 years",
+    "date_too_wide": "date range over 200 years",
     "outside_slice": "outside the cells of this slice",
 }
 

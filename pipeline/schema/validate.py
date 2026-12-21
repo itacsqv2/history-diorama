@@ -422,6 +422,11 @@ def _check_fossils(doc: Mapping, errors: list[dict]) -> None:
 _DRESS_BOUNDS = {"before-0": (float("-inf"), 0), "0-1000": (0, 1000), "1000-1500": (1000, 1500), "1500-1800": (1500, 1800),
                  "1800-on": (1800, float("inf"))}
 _DRESS_SOURCE_OF = {"met": "src:met-open-access", "cleveland": "src:cleveland-open-access"}
+# Per museum key: its name, the hosts of its object pages and the licence its records carry (as `DRESS_MUSEUM` in checks.ts).
+_DRESS_MUSEUM = {"met": ("The Metropolitan Museum of Art", ("www.metmuseum.org",), "LicenseRef-PublicDomain"),
+                 "cleveland": ("The Cleveland Museum of Art", ("clevelandart.org", "www.clevelandart.org"), "CC0-1.0")}
+_DRESS_LICENCE_URL = {"CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+                      "LicenseRef-PublicDomain": "https://creativecommons.org/publicdomain/mark/1.0/"}
 
 
 def _check_dress(doc: Mapping, errors: list[dict]) -> None:
@@ -448,6 +453,17 @@ def _check_dress(doc: Mapping, errors: list[dict]) -> None:
             used.add(it["source"])
             if it["source"] != _DRESS_SOURCE_OF.get(src):
                 errors.append(_error("file-reference", f"{path}/source", f"{it['source']} is not the source of {ident}"))
+        museum = _DRESS_MUSEUM.get(src)
+        if museum:
+            if isinstance(it.get("museum"), str) and it["museum"] != museum[0]:
+                errors.append(_error("file-reference", f"{path}/museum", f"{it['museum']} is not the museum of {ident}"))
+            url = it.get("objectUrl")
+            if isinstance(url, str) and (url.split("/") + ["", "", ""])[2] not in museum[1]:
+                errors.append(_error("file-reference", f"{path}/objectUrl", f"{url} is not a page of {museum[0]}"))
+            if isinstance(it.get("license"), str) and it["license"] != museum[2]:
+                errors.append(_error("file-reference", f"{path}/license", f"{it['license']} is not the licence of {src} records"))
+        if isinstance(it.get("license"), str) and isinstance(it.get("licenseUrl"), str) and _DRESS_LICENCE_URL.get(it["license"]) != it["licenseUrl"]:
+            errors.append(_error("file-reference", f"{path}/licenseUrl", f"{it['licenseUrl']} is not the page of {it['license']}"))
         for key, px in (("thumb", 240), ("image", 960)):
             want = f"img/{src}-{num}-{px}.webp"
             if isinstance(it.get(key), str) and it[key] != want:

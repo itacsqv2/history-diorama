@@ -165,6 +165,8 @@ def item_of(rec: dict, cls: dict, size: tuple[int, int]) -> dict:
         "thumb": f"img/{stem}-{THUMB_PX}.webp", "image": f"img/{stem}-{FULL_PX}.webp",
         "width": size[0], "height": size[1],
     }
+    if rec.get("maker"):
+        item["maker"] = rec["maker"]
     if rec.get("wikidata"):
         item["wikidata"] = rec["wikidata"]
     return item
@@ -261,14 +263,14 @@ def run(out: Path, cache: Path, retrieved: str, *, cap: int = CAP_PER_CELL, only
     for f in dress.glob("*.json"):
         if f.stem not in shards and f.name not in ("coverage.json", "sources.json"):
             f.unlink()
+    total_bytes = sum((dress / "img" / n).stat().st_size for n in kept_files)
+    if total_bytes > IMAGE_CAP_BYTES:
+        raise DressError(f"the images are {total_bytes:,} bytes, over the {IMAGE_CAP_BYTES:,} cap")
     for name, doc in shards.items():
         errors = validate_file("DressShard", doc)
         if errors:
             raise DressError(f"{name}.json is invalid: {errors[:3]}")
         canonical.write(dress / f"{name}.json", doc)
-    total_bytes = sum((dress / "img" / n).stat().st_size for n in kept_files)
-    if total_bytes > IMAGE_CAP_BYTES:
-        raise DressError(f"the images are {total_bytes:,} bytes, over the {IMAGE_CAP_BYTES:,} cap")
     shard_bytes = sum(p.stat().st_size for p in dress.glob("*-*.json") if p.stem in shards)
     counts = Counter(i["source"] for d in shards.values() for i in d["items"])
     records = source_records(retrieved, counts)
