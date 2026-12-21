@@ -577,3 +577,23 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 @media (max-width: 640px) { .cosmos h2 { font-size: 26px; } }
 .cosmos h2:focus { outline: none; }
 .cosmos h2:focus-visible { outline: 2px solid var(--space-ink); outline-offset: 4px; }
+
+/*
+ * The guided journey's plain controls (#271 part 2): a card on the left. The card, step dots and badges come with the UI (part 3).
+ */
+.journey {
+  position: absolute; z-index: 5; top: 72px; left: 16px; width: 320px; display: grid; gap: 8px; padding: 14px 16px;
+  background: var(--paper-glass); backdrop-filter: blur(8px); border: 1px solid var(--rule);
+}
+.journey-title { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 600; }
+.journey-step { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft); }
+.journey-caption { margin: 0; line-height: 1.45; }
+.journey-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.journey-button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); }
+.journey-button:hover { border-color: var(--accent); }
+.journey-button[aria-disabled='true'] { opacity: 0.45; cursor: default; }
+.journey-button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.journey .data-notice { position: static; transform: none; width: auto; }
+@media (max-width: 760px) {
+  .journey { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(var(--tl-h) + 60px); }
+}

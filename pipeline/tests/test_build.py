@@ -49,7 +49,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [w for w in written if w.startswith("paleo/")] == [
         "paleo/index.json", "paleo/merdith2021/260.json", "paleo/merdith2021/270.json", "paleo/muller2019/0.json",
         "paleo/muller2019/10.json", "paleo/muller2019/5.json"]
-    assert [w for w in written if w.startswith("journeys/")] == ["journeys/index.json"]  # #271: fixtures hold no journey; test_journeys.py
+    assert [w for w in written if w.startswith("journeys/")] == ["journeys/fixture-voyage.json", "journeys/index.json"]  # #271: the fixture path; test_journeys.py
     assert len([w for w in written if w.startswith("search/")]) == 28  # #150: test_search.py checks them
     # The event files, places archive and redirect map of #53 (test_publish_events.py and test_publish_places.py
     # check their contents).

@@ -359,5 +359,17 @@
   "cosmos.imageCredit": "Immagine: {attribution}",
   "cosmos.source": "Fonte",
   "cosmos.sources": "Fonti e licenze",
-  "cosmos.error": "Non è stato possibile caricare la tabella delle epoche. Le epoche non sono mostrate."
+  "cosmos.error": "Non è stato possibile caricare la tabella delle epoche. Le epoche non sono mostrate.",
+  "journey.label": "Percorso guidato",
+  "journey.step": "Passo {n} di {total}",
+  "journey.announce": "Passo {n} di {total}: {caption}",
+  "journey.back": "Passo precedente",
+  "journey.next": "Passo successivo",
+  "journey.play": "Avvia",
+  "journey.pause": "Pausa",
+  "journey.leave": "Esci dal percorso",
+  "journey.return": "Torna al passo",
+  "journey.untitled": "{title}, {date}",
+  "journey.loadFailed": "Impossibile caricare il percorso. La mappa non è cambiata.",
+  "journey.retry": "Riprova"
 }

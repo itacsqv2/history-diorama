@@ -23,6 +23,7 @@ import { revealAt } from '../data/reveal';
 import { SearchBox } from '../search/SearchBox';
 import type { SearchRecord } from '../search/match';
 import { pickPlan } from '../search/pick';
+import { JourneySlot, useJourneyLink } from './JourneySlot';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
 import { useHeightVar } from './useHeightVar';
@@ -52,6 +53,7 @@ export function Shell() {
   }, [panelOpen]);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
+  const [journeyLink, closeJourney] = useJourneyLink();
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
   // batch: a polity selection clears the event or place, and a new event or place request the polity.
   // Neither announces "cleared", since the new selection is announced.
@@ -189,6 +191,8 @@ export function Shell() {
           <section className="timeline" aria-label={t('timeline.label')} data-testid="timeline-area">
             <Timeline {...time} />
           </section>
+
+          <JourneySlot link={journeyLink} time={time} onLeave={closeJourney} />
 
           <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} />
 
