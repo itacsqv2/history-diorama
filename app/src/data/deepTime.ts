@@ -1,43 +1,39 @@
 /**
- * What the paleogeography card says, for the panel (#272). Before 3400 BCE the "Here & meanwhile" panel shows what
- * Earth was like then, from the same data and the same words as the card on the map: the slice and its model, and the
- * fossil counts of the stage when the fossil layer is on. The map chunk holds that data, so it reports the lines here
- * and the panel reads them without React ever importing the chunk. Like `lists.ts`, this module only bridges the two.
+ * The fossil numbers of the stage on screen, for the panel (#272). Before 3400 BCE the "Here & meanwhile" panel shows
+ * the geologic position of the date and, with the fossil layer on, the counts of the stage the map draws. The map chunk
+ * holds the fossil data, so it reports the numbers here and the panel reads them without importing the chunk. Like
+ * `lists.ts`, this module only bridges the two.
  */
 
-/** A fossil sentence cut where the stage's name stands, so the panel can set the name in its own language span. */
-export interface DeepFossil {
-  readonly before: string;
-  /** The stage's name (English in every language), or null when the sentence names no stage. */
-  readonly stage: string | null;
-  readonly after: string;
+export interface DeepFossils {
+  /** The stage's name, English in every language, and its ages in Ma. */
+  readonly stage: { readonly name: string; readonly bAge: number; readonly tAge: number };
+  readonly occurrences: number;
+  /** Hexagons with a find. */
+  readonly cells: number;
+  /** Hexagons in each of the five count classes of `FOSSIL_CLASSES`, in order. */
+  readonly classes: readonly number[];
 }
 
-export interface DeepCard {
-  /** The slice line and the "not ancient shorelines" line, in the reader's language. */
-  readonly live: readonly string[];
-  readonly fossils: readonly DeepFossil[];
-}
-
-let card: DeepCard | null = null;
+let fossils: DeepFossils | null = null;
 let key = '';
 const listeners = new Set<() => void>();
 
-/** The map shows a reconstruction (`next`), or none (null). The same lines again notify nobody. */
-export function reportDeepCard(next: DeepCard | null): void {
+/** The map draws the fossils of `next`, or none (null). The same numbers again notify nobody. */
+export function reportDeepFossils(next: DeepFossils | null): void {
   const nextKey = next === null ? '' : JSON.stringify(next);
   if (nextKey === key) return;
   key = nextKey;
-  card = next;
+  fossils = next;
   for (const l of [...listeners]) l();
 }
 
-export function deepCardSnapshot(): DeepCard | null {
-  return card;
+export function deepFossilsSnapshot(): DeepFossils | null {
+  return fossils;
 }
 
-/** For `useSyncExternalStore`: `listener` runs whenever the card changes. */
-export function subscribeDeepCard(listener: () => void): () => void {
+/** For `useSyncExternalStore`: `listener` runs whenever the numbers change. */
+export function subscribeDeepFossils(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }

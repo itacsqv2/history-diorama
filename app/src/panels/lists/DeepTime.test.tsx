@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { HISTORY_START, PRESENT } from '@diorama/time';
-import { reportDeepCard } from '../../data/deepTime';
+import { reportDeepFossils, type DeepFossils } from '../../data/deepTime';
 import { catalogues, markup } from '../testing';
 import { DeepTime, isDeepTime } from './DeepTime';
 import { HandleArea } from './Lists';
 
-/** #272: the panel before 3400 BCE. The browser proves the whole path at 270 Ma (`app/e2e/deeptime.spec.ts`). */
+/** #272: the panel before 3400 BCE. `react-dom/server` runs no effect, so the geologic ladder (loaded in an effect) is proven in the browser (`app/e2e/deeptime.spec.ts`). */
 
 const ma = (n: number) => PRESENT - n * 1e6;
-/** What `renderToStaticMarkup` writes for an apostrophe. */
-const esc = (text: string) => text.replaceAll("'", '&#x27;');
+const SPAN = 20e6;
+const FOSSILS: DeepFossils = { stage: { name: 'Telychian', bAge: 438.5, tAge: 433.4 }, occurrences: 511, cells: 10, classes: [1, 3, 4, 2, 0] };
+const show = (lang: 'en' | 'it', t: number, life: boolean) => markup(lang, <DeepTime t={t} span={SPAN} life={life} onFossils={() => {}} />);
 
 describe('isDeepTime: the switch between this panel and the two lists', () => {
   it('is false from 3400 BCE on and true just before it', () => {
@@ -26,45 +27,53 @@ describe('isDeepTime: the switch between this panel and the two lists', () => {
 });
 
 describe('the deep-time panel', () => {
-  afterEach(() => reportDeepCard(null));
+  afterEach(() => reportDeepFossils(null));
   const REGION_WORDS = Object.entries(catalogues.en).filter(([k]) => k.startsWith('region.'));
 
   for (const lang of ['en', 'it'] as const) {
     const c = catalogues[lang];
 
-    it(`names the era and the slice, the stage and its fossil counts, and no region (${lang})`, () => {
-      reportDeepCard({
-        live: ['Slice line', 'Kind line'],
-        fossils: [{ before: '', stage: 'Telychian', after: ' (438 to 433 million years ago). Fossil occurrences: 12.' }],
-      });
-      const html = markup(lang, <DeepTime t={ma(270)} life />);
-      expect(html).toContain(`data-testid="panel-deep">${esc(c['panel.deep'])}</h2>`);
-      expect(html).toContain(`data-testid="deep-era">${c['era.paleoMesozoic']}</p>`);
-      expect(html).toContain('Slice line');
+    it(`shows the stage, the numbers and a bar per count class with the layer on, and no region (${lang})`, () => {
+      reportDeepFossils(FOSSILS);
+      const html = show(lang, ma(270), true);
       expect(html).toContain('<span lang="en">Telychian</span>');
-      expect(html).not.toContain('deep-life-hint');
+      expect(html).toContain('data-testid="deep-occurrences">511<');
+      expect(html).toContain('data-testid="deep-cells">10<');
+      expect(html.split('data-testid="deep-bar"').length - 1).toBe(5);
+      expect(html).toContain('width:100%');
+      expect(html).not.toContain('deep-show-fossils');
       for (const [key] of REGION_WORDS) expect(html).not.toContain(c[key as keyof typeof c]);
       expect(html).not.toContain('list-row');
     });
 
-    it(`points to the fossil layer when it is off (${lang})`, () => {
-      expect(markup(lang, <DeepTime t={ma(270)} life={false} />)).toContain(`data-testid="deep-life-hint">${esc(c['panel.deep.life'])}</p>`);
+    it(`offers one "Show fossils" button with the layer off, inside the last 538.8 million years only (${lang})`, () => {
+      expect(show(lang, ma(66), false)).toContain(`data-testid="deep-show-fossils">${c['panel.deep.showFossils']}</button>`);
+      expect(show(lang, ma(66), false)).not.toContain('deep-fossils"');
+      expect(show(lang, ma(600), false)).not.toContain('deep-show-fossils');
+      expect(show(lang, ma(2000), false)).not.toContain('deep-show-fossils');
     });
 
-    it(`says the sources hold no borders in prehistory, and that no land is drawn beyond 1 Ga (${lang})`, () => {
-      expect(markup(lang, <DeepTime t={HISTORY_START - 1} life={false} />)).toContain(esc(c['map.prehistory.note']));
-      const deep = markup(lang, <DeepTime t={ma(2000)} life={false} />);
-      expect(deep).toContain(esc(c['map.deep.label']));
-      expect(deep).not.toContain('deep-life-hint');
+    it(`says "reconstruction" with its badge for a model's drawing only, with no sentence (${lang})`, () => {
+      const html = show(lang, ma(270), false);
+      expect(html).toContain(`data-certainty="reconstruction"`);
+      expect(html).toContain(c['certainty.reconstruction']);
+      expect(html).toContain('<svg');
+      for (const t of [HISTORY_START - 1, ma(2000), ma(10e3)]) expect(show(lang, t, false)).not.toContain('deep-certainty');
     });
 
-    it(`says there is no map in the cosmos and shows no slice left from an earlier view (${lang})`, () => {
-      reportDeepCard({ live: ['Stale slice'], fossils: [] });
-      const html = markup(lang, <DeepTime t={ma(10e3)} life />);
-      expect(html).toContain(esc(c['panel.deep.cosmos']));
-      expect(html).not.toContain('Stale slice');
+    it(`holds the era chip while the scale has not loaded, and never the old sentences (${lang})`, () => {
+      const html = show(lang, ma(10e3), true);
+      expect(html).toContain(`>${c['era.cosmos']}</span>`);
+      expect(html).not.toContain('deep-fossils"');
+      expect(html).not.toContain(c['map.prehistory.note']);
     });
   }
+
+  it('shows no fossil numbers outside the paleogeography range, even if the map reported some', () => {
+    reportDeepFossils(FOSSILS);
+    expect(show('en', ma(2000), true)).not.toContain('deep-fossils"');
+    expect(show('en', HISTORY_START - 1, true)).not.toContain('deep-fossils"');
+  });
 
   it('shows no area on the handle in deep time, whatever the last reply said', () => {
     expect(markup('en', <HandleArea eventsOn deep />)).not.toContain('panel-area');

@@ -186,7 +186,7 @@ export function Shell() {
                   @diorama/schema stays out of the initial JS (design 3.9). */}
               <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
-              {deep ? <DeepTime t={time.view.t} life={layers.life} /> : <ListSections eventsOn={layers.events} />}
+              {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <ListSections eventsOn={layers.events} />}
             </div>
           </aside>
 
