@@ -224,7 +224,7 @@ export async function publish({ plan: thePlan, local, root, versions, put, sleep
 /** The pull request that switches the site to a published version, as printed lines. */
 export function switchSteps(version) {
   return [
-    `Version ${version} is in the bucket. The site still serves the old one.`,
+    `The site serves ${version} only once DATA_VERSION names it; until then it serves the old version.`,
     'To switch, open a pull request that sets DATA_VERSION in wrangler.toml, in both places:',
     `  [env.production.vars]  DATA_VERSION = "${version}"`,
     `  [env.preview.vars]     DATA_VERSION = "${version}"`,
