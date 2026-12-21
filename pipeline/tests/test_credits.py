@@ -664,7 +664,7 @@ def test_the_geologic_sources_are_credited_with_licence_attribution_and_version(
     assert sorted(lock) == ["src:ics-chart", "src:macrostrat-intervals"]
     for source_id, entry in lock.items():
         dataset = datasets[source_id]
-        assert dataset["status"] == "shipped" and dataset["artifacts"] == (["geologic", "pbdb"] if source_id == "src:macrostrat-intervals" else ["geologic"])
+        assert dataset["status"] == "shipped" and dataset["artifacts"] == (["geologic", "pbdb", "life"] if source_id == "src:macrostrat-intervals" else ["geologic"])  # life: #247
         assert dataset["license"] == entry["license"] and dataset["attribution"] == entry["attribution"]
         assert dataset["url"] == entry["url"] and dataset["evidence"]
         assert all(e["fact"] and e["url"].startswith("https://") and DATE.match(e["checked"]) for e in dataset["evidence"])
