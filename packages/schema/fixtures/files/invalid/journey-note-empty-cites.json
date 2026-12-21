@@ -1,0 +1,53 @@
+{
+  "name": "Journey",
+  "expect": [
+    "journey-cite"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Journey",
+    "id": "fixture-path",
+    "title": {
+      "en": "A fixture path",
+      "it": "Un percorso di prova"
+    },
+    "license": "CC-BY-4.0",
+    "steps": [
+      {
+        "t": 1500,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q2",
+        "polities": [
+          "wd:Q1"
+        ],
+        "note": {
+          "en": "A fixture caption.",
+          "it": "Una didascalia di prova."
+        },
+        "cites": []
+      },
+      {
+        "t": 1510,
+        "span": 20,
+        "view": {
+          "center": [
+            -9.1,
+            38.7
+          ],
+          "zoom": 4
+        },
+        "select": "wd:Q3",
+        "polities": [
+          "wd:Q1"
+        ]
+      }
+    ]
+  }
+}

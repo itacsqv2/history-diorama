@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/Journey.schema.json",
+  "title": "Journey",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "title",
+    "license",
+    "steps"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "Journey"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "title": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "it"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "it": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      }
+    },
+    "license": {
+      "const": "CC-BY-4.0"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "span",
+          "view",
+          "select"
+        ],
+        "properties": {
+          "t": {
+            "type": "number"
+          },
+          "span": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "view": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "center",
+              "zoom"
+            ],
+            "properties": {
+              "center": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "zoom": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 24
+              }
+            }
+          },
+          "select": {
+            "type": "string",
+            "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+          },
+          "polities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+            },
+            "uniqueItems": true,
+            "maxItems": 3
+          },
+          "note": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "en",
+              "it"
+            ],
+            "properties": {
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 140
+              },
+              "it": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 140
+              }
+            }
+          },
+          "cites": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+            },
+            "uniqueItems": true,
+            "maxItems": 6
+          }
+        }
+      }
+    }
+  }
+}
