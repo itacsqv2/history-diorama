@@ -85,7 +85,7 @@ DIORAMA usa dataset reali e con licenza, e non inventa mai confini, coordinate, 
 | Intervalli della scala dei tempi geologici di [Macrostrat](https://macrostrat.org/) | La barra della scala dei tempi, ere e stadi | CC BY 4.0 |
 | [ICS International Chronostratigraphic Chart](https://stratigraphy.org/chart) v2026/06 | L'Adeano (solo i fatti; la carta non viene ridistribuita) | CC BY 4.0 |
 | Collezioni del [Paleobiology Database](https://paleobiodb.org/) | Conteggi di fossili per stadio e cella | CC0 |
-| Taxa e ritrovamenti più antichi del [Paleobiology Database](https://paleobiodb.org/) | Primi fossili noti dei gruppi animali (phyla e classi), per stadio | CC0 |
+| Taxa e ritrovamenti più antichi del [Paleobiology Database](https://paleobiodb.org/) | Primi fossili noti di gruppi di esseri viventi (phyla e classi), per stadio | CC0 |
 | [Planck 2018 results. VI](https://doi.org/10.1051/0004-6361/201833910), Tabella 2 | La vista cosmologica | Valori misurati pubblicati e citati, nessuna licenza dichiarata |
 | [Hubble Ultra Deep Field 2004](https://esahubble.org/images/heic0406a/) (heic0406a) | La vista cosmologica | CC BY 4.0 |
 | Foto di [Wikimedia Commons](https://commons.wikimedia.org/) | Foto di luoghi ed eventi | Per file: CC0, pubblico dominio, CC BY o CC BY-SA, con l'autore indicato |

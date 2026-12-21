@@ -1,4 +1,4 @@
-"""First appearances and extinction events (issue #247, part a, design 3.72).
+"""First appearances and extinction events (issue #247, part a, design 3.74).
 
     life/first-appearances.json   the phyla and classes with the stage they first appear in, the place of their oldest
                                   occurrence on each paleogeography slice the stage meets, and the extinction events
@@ -29,6 +29,7 @@ import csv
 import json
 import math
 import re
+from collections import Counter
 from pathlib import Path
 
 from . import canonical, geologic, paleo, pbdb
@@ -116,7 +117,8 @@ def read_taxa(raw: Path) -> list[dict]:
             if top < bottom or bottom < 0:
                 raise LifeError(f"{where}: the age range {top} to {bottom} Ma runs backwards or below 0")
         out.append({"id": f"txn:{r['orig_no']}", "no": r["orig_no"], "name": r["taxon_name"], "rank": r["taxon_rank"],
-                    "extant": {"extant": True, "extinct": False}.get(r["is_extant"]), "max": top, "min": bottom})
+                    "extant": {"extant": True, "extinct": False}.get(r["is_extant"]), "max": top, "min": bottom,
+                    "parent": r["parent_name"].strip()})
     return out
 
 
@@ -265,10 +267,30 @@ def match_events(events: list[dict], scale: list[dict]) -> tuple[list[dict], lis
 
 # --- The file ---------------------------------------------------------------------------------------
 
+def label_homonyms(rows: list[dict], parents: dict[str, str]) -> None:
+    """Two published taxa can share a name (a phylum and a class, or two groups of different parents): both rows then
+    show "Name (Parent)", so the list never has two lines that read the same. Rows that still read the same (one parent for both)
+    add their rank, "Name (Parent, class)", and then their taxon number, "Name (Parent, class, #722)". A row whose parent is unknown keeps its name; `check_document` stops the build if two rows still read the same."""
+    count = Counter(r["name"] for r in rows)
+    for r in rows:
+        if count[r["name"]] > 1 and parents.get(r["id"]):
+            r["name"] = f"{r['name']} ({parents[r['id']]})"
+    # The same name under the same parent (Spirotrichea, a phylum and a class of Intramacronucleata): add the rank.
+    count = Counter(r["name"] for r in rows)
+    for r in rows:
+        if count[r["name"]] > 1 and r["name"].endswith(")") and "rank" in r:
+            r["name"] = f"{r['name'][:-1]}, {r['rank']})"
+    # The same name, parent and rank (two classes Spirotrichea): the PBDB taxon number, the only thing left that differs.
+    count = Counter(r["name"] for r in rows)
+    for r in rows:
+        if count[r["name"]] > 1 and r["name"].endswith(")"):
+            r["name"] = f"{r['name'][:-1]}, #{r['id'].removeprefix('txn:')})"
+
+
 def build(raw: Path, retrieved: str | None = None) -> tuple[dict, dict]:
     """`(document, report)`. Raises `LifeError`, or `pbdb.PbdbError` for a stage or plate model that cannot be read."""
     info = read_info(raw)
-    retrieved = retrieved or pbdb.retrieved_date(raw)
+    retrieved = retrieved or retrieved_date(raw)
     taxa, oldest = read_taxa(raw), read_oldest(raw)
     stages, older = pbdb.read_stages(raw), precambrian_periods(raw)
     scale = {i["id"]: i for i in geologic.build(geologic.RAW)["intervals"]}  # the file the app reads the stages from
@@ -302,6 +324,7 @@ def build(raw: Path, retrieved: str | None = None) -> tuple[dict, dict]:
                 totals["no slice"] += 1
         appearances.append(row)
         totals["appearances"] += 1
+    label_homonyms(appearances, {t["id"]: t["parent"] for t in taxa})
     appearances.sort(key=lambda a: (-a["firstMaxMa"], -a["firstMinMa"], a["id"]))
     events, event_counts = read_extinctions(raw)
     kept, dropped, matched = match_events(events, boundaries(raw))
@@ -342,6 +365,10 @@ def check_document(doc: dict) -> None:
     ids = [a["id"] for a in doc["appearances"]] + [e["id"] for e in doc["extinctions"]]
     if len(set(ids)) != len(ids):
         raise LifeError(f"{OUTPUT}: an ID is used twice")
+    names = Counter(a["name"] for a in doc["appearances"])
+    twice = sorted(n for n, c in names.items() if c > 1)
+    if twice:
+        raise LifeError(f"{OUTPUT}: two taxa read the same, {twice[:3]}: PBDB gives no parent that tells them apart")
     keys = [(-a["firstMaxMa"], -a["firstMinMa"], a["id"]) for a in doc["appearances"]]
     if keys != sorted(keys):
         raise LifeError(f"{OUTPUT}: the appearances are not sorted by age, oldest first")
@@ -355,7 +382,15 @@ def check_document(doc: dict) -> None:
 
 
 def retrieved_date(raw: Path) -> str:
-    return pbdb.retrieved_date(raw)
+    """The date of the first PBDB answer of the first-appearance fetch, from the access times of
+    `pbdb/taxa-datainfo.json` (not the date of the collection files, which another fetch wrote). A date is the word
+    `YYYY-MM-DD` of a stamp such as "Fri 2026-12-18 01:24:09 GMT"."""
+    stamps = read_info(raw).get("accessTimes") or {}
+    dates = sorted(w for s in stamps.values() if isinstance(s, str) for w in s.split()
+                   if len(w) == 10 and w[4] == "-" and w[7] == "-")
+    if not dates:
+        raise LifeError(f"{source.INFO_FILE}: the access times {stamps!r} hold no date")
+    return dates[0]
 
 
 def publish(raw: Path, out: Path) -> dict | None:

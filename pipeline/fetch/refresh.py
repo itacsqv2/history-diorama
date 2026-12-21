@@ -225,10 +225,10 @@ def life_in(entries: list[dict]) -> bool:
     return set(life.FILES) <= listed
 
 
-def fetch_life(raw: Path, work: Path, client: PoliteClient, entries: list[dict], log=print) -> list[dict]:
+def fetch_life(raw: Path, work: Path, client: PoliteClient, entries: list[dict], log=print, retrieved: str | None = None) -> list[dict]:
     """The entries with the first-appearance files (#247) fetched under `raw` and added to the PBDB and Wikidata
     entries. About 360 PBDB requests, one second apart; a resumed refresh fetches them again."""
-    return life.attach(entries, life.fetch(raw, work / "life-download", client, log=log))
+    return life.attach(entries, life.fetch(raw, work / "life-download", client, log=log), retrieved)
 
 
 def without_stale_plate_models(entries: list[dict]) -> list[dict]:
@@ -383,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
                 fresh.append(photos)
             entries = [*kept, *fresh]
             if not life_in(entries):  # a carried lock from before #247 lists no first-appearance files
-                entries = fetch_life(raw, work, client, entries)
+                entries = fetch_life(raw, work, client, entries, retrieved=args.date)  # the new files take this date, not the carried one
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
                                 snapshot_date=args.date, noaa_client=noaa_client, previous_lock=args.lock,

@@ -15,7 +15,7 @@ from pipeline.fetch.sources import PBDB_ID
 FETCH_LIFE = refresh.fetch_life  # conftest swaps the module attribute for the fixtures
 CC0 = {"data_license": "Creative Commons CC0", "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"}
 TAXA_HEADER = ('"orig_no","taxon_no","record_type","flags","taxon_rank","taxon_name","difference","accepted_no","accepted_rank",'
-               '"accepted_name","parent_no","reference_no","is_extant","n_occs","firstapp_max_ma","firstapp_min_ma",'
+               '"accepted_name","parent_no","parent_name","reference_no","is_extant","n_occs","firstapp_max_ma","firstapp_min_ma",'
                '"lastapp_max_ma","lastapp_min_ma","early_interval","late_interval"')
 
 
@@ -25,7 +25,7 @@ def taxa_csv(rank: str, rows: list[tuple], licence: str = "Creative Commons CC0"
              '"License URL","https://creativecommons.org/publicdomain/zero/1.0/"',
              '"Access Time","Mon 2026-12-21 18:21:50 GMT"', f'"Records Found","{len(rows)}"', '"Records:"', TAXA_HEADER]
     for no, name, extant, top, bottom in rows:
-        lines.append(f'"{no}","{no}","txn","","{rank}","{name}","","{no}","{rank}","{name}","1","1","{extant}","5",'
+        lines.append(f'"{no}","{no}","txn","","{rank}","{name}","","{no}","{rank}","{name}","1","Eukaryota","1","{extant}","5",'
                      f'"{top}","{bottom}","","","Cambrian",""')
     return "\n".join(lines) + "\n"
 
@@ -103,22 +103,23 @@ def test_a_taxon_list_with_another_licence_is_refused(tmp_path, monkeypatch):
 
 
 def test_an_occurrence_answer_with_another_licence_stores_nothing(tmp_path, monkeypatch):
-    taxa = [["1", "A", "phylum", "", "500", "490", "Cambrian"]]
+    taxa = [["1", "A", "phylum", "", "500", "490", "Cambrian", "Eukaryota"]]
     client = FakeClient(lambda url, params: {**CC0, "data_license": "all rights reserved", "records": [record("2", 500, 490)]})
-    with pytest.raises(FetchError, match="base_name=A"):
+    with pytest.raises(FetchError, match=r"base_id=txn:1 \(A\)"):
         life.fetch_oldest(taxa, client)
 
 
 # --- The requests ------------------------------------------------------------------------------------
 
 def test_a_taxon_without_an_age_costs_no_request_and_one_without_an_occurrence_has_no_row():
-    taxa = [["1", "Aged", "phylum", "", "500", "490", "Cambrian"], ["2", "Undated", "phylum", "", "", "", ""],
-            ["3", "Empty", "class", "extant", "300", "290", "Pennsylvanian"]]
-    client = FakeClient(lambda url, params: {**CC0, "access_time": "t", "records": [] if params["base_name"] == "Empty" else [record("7", 500, 490)]})
+    taxa = [["1", "Aged", "phylum", "", "500", "490", "Cambrian", ""], ["2", "Undated", "phylum", "", "", "", "", ""],
+            ["3", "Empty", "class", "extant", "300", "290", "Pennsylvanian", "Aged"]]
+    client = FakeClient(lambda url, params: {**CC0, "access_time": "t", "records": [] if params["base_id"] == "txn:3" else [record("7", 500, 490)]})
     rows, stamps = life.fetch_oldest(taxa, client)
     assert rows == [["1", "7", "10.5", "40.25", 500, 490]]
-    assert [p["base_name"] for _, p, _ in client.asked] == ["Aged", "Empty"]
-    assert all(p["order"] == "max_ma.desc" and p["limit"] == life.OCCS_LIMIT and p["show"] == "coords" for _, p, _ in client.asked)
+    assert [p["base_id"] for _, p, _ in client.asked] == ["txn:1", "txn:3"]
+    assert all(p["order"] == "max_ma.desc,agespan.asc,coll_id.asc" and p["limit"] == 1 and p["show"] == "coords"
+               for _, p, _ in client.asked)
     assert all(kind == life.KIND for _, _, kind in client.asked)
     assert stamps == ["t", "t"]
 
@@ -138,7 +139,7 @@ def test_the_taxa_come_phyla_first_then_classes_and_a_row_of_the_wrong_rank_is_r
     monkeypatch.setattr(life, "download", download)
     rows, times = life.fetch_taxa(tmp_path)
     assert [(r[0], r[1], r[2]) for r in rows] == [("1", "Porifera", "phylum"), ("9", "Trilobita", "class"), ("10", "Undated", "class")]
-    assert rows[0] == ["1", "Porifera", "phylum", "extant", "1000", "720", "Cambrian"]
+    assert rows[0] == ["1", "Porifera", "phylum", "extant", "1000", "720", "Cambrian", "Eukaryota"]
     assert times == {"phylum": "Mon 2026-12-21 18:21:50 GMT", "class": "Mon 2026-12-21 18:21:50 GMT"}
     answers["class"] = taxa_csv("phylum", [("9", "Trilobita", "", "521", "514.5")])
     with pytest.raises(FetchError, match="not of the rank class"):
@@ -172,8 +173,8 @@ def test_fetch_writes_the_four_files_and_lists_each_under_its_source(tmp_path, m
     assert [f["path"] for f in files[PBDB_ID]] == ["pbdb/taxa.csv", "pbdb/oldest-occurrences.csv", "pbdb/taxa-datainfo.json"]
     assert [f["path"] for f in files["src:wikidata"]] == ["wikidata/extinctions.json"]
     assert (raw / "pbdb/taxa.csv").read_text(encoding="utf-8").splitlines()[:2] == [
-        "orig_no,taxon_name,taxon_rank,is_extant,firstapp_max_ma,firstapp_min_ma,early_interval",
-        "1,Porifera,phylum,extant,1000,720,Cambrian"]
+        "orig_no,taxon_name,taxon_rank,is_extant,firstapp_max_ma,firstapp_min_ma,early_interval,parent_name",
+        "1,Porifera,phylum,extant,1000,720,Cambrian,Eukaryota"]
     assert (raw / "pbdb/oldest-occurrences.csv").read_text(encoding="utf-8").splitlines() == [
         "orig_no,collection_no,lng,lat,max_ma,min_ma", "1,7,10.5,40.25,521,514.5", "9,7,10.5,40.25,521,514.5"]
     info = json.loads((raw / "pbdb/taxa-datainfo.json").read_text(encoding="utf-8"))
@@ -221,3 +222,41 @@ def test_a_refresh_adds_the_files_through_fetch_life(tmp_path, monkeypatch):
     out = FETCH_LIFE(tmp_path, tmp_path / "w", object(), [entry(PBDB_ID, "pbdb/collections.csv")])
     assert [f["path"] for f in out[0]["files"]] == ["pbdb/collections.csv", "pbdb/taxa.csv"]
     assert seen["work"] == tmp_path / "w" / "life-download"
+
+
+def test_two_taxa_that_share_a_name_are_asked_for_by_number_never_by_name():
+    """The rotifer class Bdelloidea (txn:374055) and a mite of the same name: `base_name=Bdelloidea` returned the mite's
+    amber. The request must carry the number of the taxon and no name."""
+    taxa = [["374055", "Bdelloidea", "class", "extant", "20.4", "13.8", "Burdigalian", "Rotifera"],
+            ["999", "Bdelloidea", "class", "extinct", "200", "190", "Pliensbachian", "Acari"]]
+    client = FakeClient(lambda url, params: {**CC0, "access_time": "t", "records": [record(params["base_id"].split(":")[1], 20, 10)]})
+    rows, _ = life.fetch_oldest(taxa, client)
+    assert [p["base_id"] for _, p, _ in client.asked] == ["txn:374055", "txn:999"]
+    assert all("base_name" not in p and "taxon_name" not in p for _, p, _ in client.asked)
+    assert [r[1] for r in rows] == ["374055", "999"]
+    assert life.occurrence_params("754")["base_id"] == "txn:754"
+
+
+def test_the_service_picks_the_occurrence_and_the_request_waits_for_a_slow_answer():
+    seen = {}
+
+    class Slow(FakeClient):
+        def get_json(self, url, params, *, kind="api", **options):
+            seen.update(options)
+            return super().get_json(url, params, kind=kind)
+
+    life.fetch_oldest([["1", "Mollusca", "phylum", "extant", "538", "530", "Terreneuvian", ""]],
+                      Slow(lambda url, params: {**CC0, "access_time": "t", "records": [record("2", 538, 530)]}))
+    assert seen["timeout"] >= 120
+
+
+def test_a_carried_entry_takes_the_date_of_the_new_files_when_that_is_later():
+    entries = [entry(PBDB_ID, "pbdb/collections.csv"), entry("src:wikidata", "w")]
+    for e in entries:
+        e["retrieved"] = "2026-12-10"
+    new = {PBDB_ID: [{"path": "pbdb/taxa.csv", "sha256": "1" * 64, "bytes": 2}]}
+    out = life.attach(entries, new, "2026-12-22")
+    assert [e["retrieved"] for e in out] == ["2026-12-22", "2026-12-10"]  # only the entry that gained files
+    assert [e["retrieved"] for e in life.attach(entries, new)] == ["2026-12-10", "2026-12-10"]
+    assert out[0]["retrieved"] != entries[0]["retrieved"]
+    assert life.attach([{**entries[0], "retrieved": "2026-12-30"}], new, "2026-12-22")[0]["retrieved"] == "2026-12-30"

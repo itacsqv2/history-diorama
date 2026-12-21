@@ -155,8 +155,8 @@ OLD_HEAD = ",".join(source.OLDEST_COLUMNS)
 
 
 def test_the_taxa_are_read_with_their_ranges_and_a_blank_age_is_none(tmp_path):
-    write_table(tmp_path, source.TAXA_FILE, TAXA_HEAD, "3,Actinopoda,phylum,,,,", "754,Rhizopodea,phylum,extant,459.7,449.9,Darriwilian",
-                "9,Trilobita,class,extinct,521,251.9,Fortunian")
+    write_table(tmp_path, source.TAXA_FILE, TAXA_HEAD, "3,Actinopoda,phylum,,,,,Eukaryota", "754,Rhizopodea,phylum,extant,459.7,449.9,Darriwilian,Eukaryota",
+                "9,Trilobita,class,extinct,521,251.9,Fortunian,Arthropoda")
     taxa = life.read_taxa(tmp_path)
     assert [(t["id"], t["name"], t["extant"], t["max"], t["min"]) for t in taxa] == [
         ("txn:3", "Actinopoda", None, None, None), ("txn:754", "Rhizopodea", True, 459.7, 449.9),
@@ -164,12 +164,12 @@ def test_the_taxa_are_read_with_their_ranges_and_a_blank_age_is_none(tmp_path):
 
 
 @pytest.mark.parametrize("line, message", [
-    ("0,A,phylum,,1,1,x", "not a new taxon number"),
-    ("1,A,order,,1,1,x", "is not accepted"),
-    ("1,A,phylum,fossil,1,1,x", "none of blank, 'extant' and 'extinct'"),
-    ("1,A,phylum,,old,1,x", "is not a number"),
-    ("1,A,phylum,,1,5,x", "runs backwards"),
-    ("1,A,phylum,,5,-1,x", "runs backwards or below 0"),
+    ("0,A,phylum,,1,1,x,P", "not a new taxon number"),
+    ("1,A,order,,1,1,x,P", "is not accepted"),
+    ("1,A,phylum,fossil,1,1,x,P", "none of blank, 'extant' and 'extinct'"),
+    ("1,A,phylum,,old,1,x,P", "is not a number"),
+    ("1,A,phylum,,1,5,x,P", "runs backwards"),
+    ("1,A,phylum,,5,-1,x,P", "runs backwards or below 0"),
 ])
 def test_a_taxon_row_that_breaks_a_rule_stops_the_build(tmp_path, line, message):
     write_table(tmp_path, source.TAXA_FILE, TAXA_HEAD, line)
@@ -177,8 +177,47 @@ def test_a_taxon_row_that_breaks_a_rule_stops_the_build(tmp_path, line, message)
         life.read_taxa(tmp_path)
 
 
+def test_two_taxa_with_the_same_name_read_name_and_parent_and_one_name_stays_bare():
+    rows = [{"id": "txn:1", "name": "Thelodonti", "rank": "class"}, {"id": "txn:2", "name": "Thelodonti", "rank": "class"}, {"id": "txn:3", "name": "Rhizopodea", "rank": "class"}]
+    life.label_homonyms(rows, {"txn:1": "Agnatha", "txn:2": "Vertebrata", "txn:3": "Eukaryota"})
+    assert [r["name"] for r in rows] == ["Thelodonti (Agnatha)", "Thelodonti (Vertebrata)", "Rhizopodea"]
+    # The same name under the same parent takes the rank too.
+    same = [{"id": "txn:1", "name": "Spirotrichea", "rank": "phylum"}, {"id": "txn:2", "name": "Spirotrichea", "rank": "class"}]
+    life.label_homonyms(same, {"txn:1": "Intramacronucleata", "txn:2": "Intramacronucleata"})
+    assert [r["name"] for r in same] == ["Spirotrichea (Intramacronucleata, phylum)", "Spirotrichea (Intramacronucleata, class)"]
+    # Same name, parent and rank: the taxon number.
+    three = [{"id": "txn:722", "name": "S", "rank": "class"}, {"id": "txn:518968", "name": "S", "rank": "class"}]
+    life.label_homonyms(three, {"txn:722": "I", "txn:518968": "I"})
+    assert [r["name"] for r in three] == ["S (I, class, #722)", "S (I, class, #518968)"]
+    # A parent PBDB does not give leaves the name as it is, and the build then stops on the twin.
+    twins = [{"id": "txn:1", "name": "A"}, {"id": "txn:2", "name": "A"}]
+    life.label_homonyms(twins, {"txn:1": "P"})
+    assert [r["name"] for r in twins] == ["A (P)", "A"]
+
+
+def test_the_taxon_parent_is_read_and_a_name_that_two_rows_share_stops_the_build(tmp_path):
+    write_table(tmp_path, source.TAXA_FILE, TAXA_HEAD, "3,Actinopoda,phylum,,,,,Eukaryota")
+    assert life.read_taxa(tmp_path)[0]["parent"] == "Eukaryota"
+    doc = {k: [] for k in life.DOCUMENT_KEYS}
+    doc["appearances"] = [{"id": "txn:1", "name": "A", "firstMaxMa": 5, "firstMinMa": 1}, {"id": "txn:2", "name": "A", "firstMaxMa": 5, "firstMinMa": 1}]
+    with pytest.raises(life.LifeError, match="two taxa read the same"):
+        life.check_document(doc)
+
+
+def test_the_retrieved_date_is_the_first_access_time_of_the_first_appearance_fetch(tmp_path):
+    info = {"dataLicense": source.LICENCE, "licenseUrl": source.LICENCE_URL,
+            "accessTimes": {"phylum": "Tue 2026-12-22 00:10:03 GMT", "class": "Tue 2026-12-22 00:10:05 GMT",
+                            "occurrencesFirst": "Tue 2026-12-22 00:10:07 GMT", "occurrencesLast": "Wed 2026-12-23 00:02:11 GMT"}}
+    (tmp_path / "pbdb").mkdir()
+    (tmp_path / source.INFO_FILE).write_text(json.dumps(info), encoding="utf-8")
+    assert life.retrieved_date(tmp_path) == "2026-12-22"  # not the date of pbdb/datainfo.json
+    (tmp_path / source.INFO_FILE).write_text(json.dumps({**info, "accessTimes": {"phylum": "soon"}}), encoding="utf-8")
+    with pytest.raises(life.LifeError, match="hold no date"):
+        life.retrieved_date(tmp_path)
+
+
 def test_a_taxon_listed_twice_or_a_wrong_header_stops_the_build(tmp_path):
-    write_table(tmp_path, source.TAXA_FILE, TAXA_HEAD, "1,A,phylum,,5,1,x", "1,B,phylum,,5,1,x")
+    write_table(tmp_path, source.TAXA_FILE, TAXA_HEAD, "1,A,phylum,,5,1,x,P", "1,B,phylum,,5,1,x,P")
     with pytest.raises(life.LifeError, match="not a new taxon number"):
         life.read_taxa(tmp_path)
     write_table(tmp_path, source.TAXA_FILE, "orig_no,name", "1,A")
@@ -228,7 +267,7 @@ def test_the_life_files_may_not_pass_the_cap(tmp_path):
     (tmp_path / life.OUTPUT).write_bytes(b"x" * (budget.LIFE_CAP + 1))
     with pytest.raises(budget.BudgetError, match=r"life/ is 150,001 B, over its 150,000 B cap"):
         budget.check(tmp_path)
-    assert budget.LIFE_CAP == 150_000  # the real data measures 94,560 B
+    assert budget.LIFE_CAP == 150_000  # the real data measures 94,729 B
 
 
 # --- The build on the fixtures -----------------------------------------------------------------------
@@ -247,8 +286,8 @@ def doc_of(out: Path) -> dict:
 def test_the_fixture_build_counts_every_taxon_and_event_it_leaves_out(built):
     _, report = built
     assert {k: v for k, v in report.items() if k not in ("dropped", "bytes")} == {
-        "taxa": 628, "no age": 266, "no stage": 4, "no occurrence": 345, "no slice": 6, "placed": 7, "appearances": 358,
-        "slices": 7, "events": 29, "no label": 0, "no date": 8, "two dates": 0, "too recent": 1, "no boundary": 7, "shipped": 13}
+        "taxa": 628, "no age": 266, "no stage": 4, "no occurrence": 344, "no slice": 8, "placed": 6, "appearances": 358,
+        "slices": 6, "events": 29, "no label": 0, "no date": 8, "two dates": 0, "too recent": 1, "no boundary": 7, "shipped": 13}
     # Every taxon is accounted for once: left out for its age or stage, or published.
     assert report["no age"] + report["no stage"] + report["appearances"] == report["taxa"]
     assert report["no occurrence"] + report["no slice"] + report["placed"] == report["appearances"]
@@ -306,6 +345,19 @@ def test_the_file_is_valid_sorted_and_names_only_stages_and_boundaries_of_the_sc
     assert doc["sourceId"] == "src:pbdb" and doc["eventSourceId"] == "src:wikidata" and doc["licence"] == "CC0-1.0"
 
 
+def test_a_name_two_taxa_share_keeps_each_taxon_its_own_collection_and_label(built):
+    """Bdelloidea (txn:374055, a rotifer class) once took a mite's collection from Campanian amber, and the phylum
+    Rhizopodea (txn:754) took the collection of its class (txn:755): the files are asked for by taxon number."""
+    out, _ = built
+    oldest = life.read_oldest(FIXTURES)
+    assert oldest["374055"]["collection"] == "124475" and oldest["374055"]["max"] == 20.45  # Burdigalian to Langhian
+    assert oldest["754"]["collection"] != oldest["755"]["collection"]
+    names = {a["id"]: a["name"] for a in doc_of(out)["appearances"]}
+    assert names["txn:754"] == "Rhizopodea (Eukaryota)" and names["txn:755"] == "Rhizopodea (Protozoa)"
+    assert names["txn:374055"] == "Bdelloidea"  # one published taxon of that name: no suffix
+    assert len(set(names.values())) == len(names)
+
+
 def test_a_stage_published_under_another_rank_keeps_the_id_the_scale_has():
     scale = {"gts:epoch:pridoli": {"id": "gts:epoch:pridoli", "name": "Pridoli", "bAge": 423.0, "tAge": 419.2},
              "gts:age:wenlock-x": {"id": "gts:age:wenlock-x", "name": "Wenlock-x", "bAge": 400.0, "tAge": 300.0}}
@@ -326,13 +378,12 @@ def test_a_precambrian_taxon_goes_to_its_period_and_a_phanerozoic_one_to_its_sta
 def test_a_place_is_the_oldest_occurrence_moved_to_each_slice_the_stage_meets(built):
     doc = doc_of(built[0])
     placed = [a for a in doc["appearances"] if "place" in a]
-    assert [a["name"] for a in placed] == ["Filicophyta", "Eutardigrada", "Heterotardigrada", "Hamamelidopsida", "Hamamelidophyceae", "Bdelloidea", "Hexanauplia"] or len(placed) == 7
+    assert len(placed) == 6
     for a in placed:
         slices = a["place"]["slices"]
         assert [s[0] for s in slices] == sorted({s[0] for s in slices})
         assert all(-180 <= s[1] <= 180 and -90 <= s[2] <= 90 for s in slices)
         assert a["place"]["rangeMa"][0] >= a["place"]["rangeMa"][1]
-    # Tithonian (152.1 to 145 Ma) is older than the fixture's last slice at 270 Ma? No: it meets the 260 Ma slice only (merdith).
     assert {a["name"]: [s[0] for s in a["place"]["slices"]] for a in placed}["Filicophyta"] == [260]
     assert doc["models"].keys() == {"muller2019", "merdith2021"}
 
@@ -340,8 +391,8 @@ def test_a_place_is_the_oldest_occurrence_moved_to_each_slice_the_stage_meets(bu
 def test_a_taxon_whose_point_lies_in_no_static_polygon_has_no_place_and_is_counted(built):
     out, report = built
     doc = doc_of(out)
-    assert report["no slice"] == 6
-    assert sum(1 for a in doc["appearances"] if "place" in a) == report["placed"] == 7
+    assert report["no slice"] == 8
+    assert sum(1 for a in doc["appearances"] if "place" in a) == report["placed"] == 6
 
 
 def test_two_builds_write_the_same_bytes(tmp_path):

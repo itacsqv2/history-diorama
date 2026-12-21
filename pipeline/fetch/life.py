@@ -5,10 +5,12 @@
 
 Three kinds of request, all part of the refresh (the build makes none, AC-20):
 
-1. `taxa/list.csv?all_taxa&rank=phylum|class&show=app&taxon_status=valid`, two requests. Each row holds the taxon's
+1. `taxa/list.csv?all_taxa&rank=phylum|class&show=app,parent&taxon_status=valid`, two requests. Each row holds the taxon's
    first-appearance age range (`firstapp_max_ma`, `firstapp_min_ma`).
-2. For each taxon with an age, `occs/list.json?base_name=<name>&show=coords&order=max_ma.desc&limit=50`: the 50
-   occurrences with the oldest upper age bound. `oldest_occurrence` picks one of them.
+2. For each taxon with an age, `occs/list.json?base_id=txn:<orig_no>&show=coords&order=max_ma.desc,agespan.asc,coll_id.asc&limit=1`:
+   the one occurrence the rule below picks. The request names the taxon by number: a name can belong to two taxa (the
+   rotifer class Bdelloidea and a mite of the same name), and `base_name` takes the wrong one. `oldest_occurrence`
+   still checks the record.
 3. One Wikidata query: the instances of "extinction event" (Q55814) with their date, English and Italian label and
    English Wikipedia article.
 
@@ -39,9 +41,12 @@ from .sources import PBDB_ID
 TAXA_API = "https://paleobiodb.org/data1.2/taxa/list.csv"
 OCCS_API = "https://paleobiodb.org/data1.2/occs/list.json"
 RANKS = ("phylum", "class")
-TAXA_COLUMNS = ("orig_no", "taxon_name", "taxon_rank", "is_extant", "firstapp_max_ma", "firstapp_min_ma", "early_interval")
+TAXA_COLUMNS = ("orig_no", "taxon_name", "taxon_rank", "is_extant", "firstapp_max_ma", "firstapp_min_ma", "early_interval",
+                "parent_name")
 OLDEST_COLUMNS = ("orig_no", "collection_no", "lng", "lat", "max_ma", "min_ma")
-OCCS_LIMIT = 50
+OCCS_LIMIT = 1
+OCCS_ORDER = "max_ma.desc,agespan.asc,coll_id.asc"
+OCCS_TIMEOUT = 120  # the answer for Mollusca takes about 30 s
 KIND = "pbdb"
 INTERVAL = 1.0
 REQUEST_CAP = 600  # 2 taxa lists are not counted; about 360 occurrence requests are expected
@@ -53,18 +58,18 @@ EXTINCTIONS_FILE = "wikidata/extinctions.json"
 FILES = (TAXA_FILE, OLDEST_FILE, INFO_FILE, EXTINCTIONS_FILE)
 PBDB_FILES = (TAXA_FILE, OLDEST_FILE, INFO_FILE)
 WIKIDATA_FILES = (EXTINCTIONS_FILE,)
-OCCURRENCE_RULE = ("of the 50 occurrences with the oldest upper age bound (`max_ma`), those with the highest `max_ma`; "
-                   "among them the one whose collection has the narrowest age range, then the lowest collection number")
+OCCURRENCE_RULE = ("the occurrence of the taxon, subtaxa included, with the highest upper age bound (`max_ma`); among those "
+                   "the narrowest age span, then the lowest collection number (the service sorts: "
+                   "`order=max_ma.desc,agespan.asc,coll_id.asc`, `limit=1`)")
 
-EXTINCTION_QUERY = """SELECT ?item ?itemLabel ?itemLabel_it ?date ?start ?article WHERE {
+EXTINCTION_QUERY = """SELECT ?item ?itemLabel ?itemLabel_it ?date ?article WHERE {
   ?item wdt:P31 wd:Q55814 .
   OPTIONAL { ?item wdt:P585 ?date }
-  OPTIONAL { ?item wdt:P580 ?start }
   OPTIONAL { ?item rdfs:label ?itemLabel_it . FILTER(LANG(?itemLabel_it) = "it") }
   OPTIONAL { ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
-ORDER BY ?item ?date ?start ?article"""
+ORDER BY ?item ?date ?article"""
 
 
 def client(counts: dict | None = None, **options) -> PoliteClient:
@@ -73,11 +78,12 @@ def client(counts: dict | None = None, **options) -> PoliteClient:
 
 
 def taxa_url(rank: str) -> str:
-    return f"{TAXA_API}?all_taxa&rank={rank}&show=app&taxon_status=valid&vocab=pbdb&datainfo&rowcount"
+    return f"{TAXA_API}?all_taxa&rank={rank}&show=app,parent&taxon_status=valid&vocab=pbdb&datainfo&rowcount"
 
 
-def occurrence_params(name: str) -> dict:
-    return {"base_name": name, "show": "coords", "order": "max_ma.desc", "limit": OCCS_LIMIT, "vocab": "pbdb",
+def occurrence_params(orig_no: str) -> dict:
+    """The request for the oldest occurrence of a taxon, named by its number (`base_id`), never by its name."""
+    return {"base_id": f"txn:{orig_no}", "show": "coords", "order": OCCS_ORDER, "limit": OCCS_LIMIT, "vocab": "pbdb",
             "datainfo": "", "rowcount": ""}
 
 
@@ -131,8 +137,8 @@ def fetch_oldest(taxa: list[list[str]], http: PoliteClient, log=print) -> tuple[
     rows, stamps = [], []
     wanted = [t for t in taxa if t[4] != ""]
     for i, t in enumerate(wanted, 1):
-        body, answer = http.get_json(OCCS_API, occurrence_params(t[1]), kind=KIND)
-        check_licence(f"{OCCS_API} base_name={t[1]}", answer)
+        body, answer = http.get_json(OCCS_API, occurrence_params(t[0]), kind=KIND, timeout=OCCS_TIMEOUT)
+        check_licence(f"{OCCS_API} base_id=txn:{t[0]} ({t[1]})", answer)
         stamps.append(answer.get("access_time", ""))
         found = oldest_occurrence(answer.get("records") or [])
         if found:
@@ -184,7 +190,7 @@ def fetch(raw: Path, work: Path, wikidata: PoliteClient, pbdb: PoliteClient | No
             "taxaWithAge": sum(1 for t in taxa if t[4] != ""), "withOccurrence": len(oldest),
             "accessTimes": {**taxa_times, "occurrencesFirst": occ_times[0], "occurrencesLast": occ_times[1]},
             "requests": {"taxa": len(RANKS), "occurrences": pbdb.counts.get(KIND, 0)},
-            "occurrenceRequest": f"{OCCS_API}?{urlencode(occurrence_params('<taxon_name>'))}",
+            "occurrenceRequest": f"{OCCS_API}?{urlencode(occurrence_params('<orig_no>'))}",
             "occurrenceRule": OCCURRENCE_RULE}
     (raw / INFO_FILE).write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     (raw / EXTINCTIONS_FILE).write_bytes(extinctions)
@@ -198,15 +204,18 @@ def file_entry(raw: Path, rel: str) -> dict:
     return {"path": rel, "sha256": sha256_file(p), "bytes": p.stat().st_size}
 
 
-def attach(entries: list[dict], files: dict[str, list[dict]]) -> list[dict]:
+def attach(entries: list[dict], files: dict[str, list[dict]], retrieved: str | None = None) -> list[dict]:
     """The lock entries with `files` added to the entry of each source, replacing a file of the same path. The other
-    files and entries stay as they are."""
+    files and entries stay as they are. With `retrieved`, an entry that gains files takes that date when it is later
+    than its own: a carried entry (`--carry-from`) must not date the new files with the carried date."""
     out = []
     for e in entries:
         add = files.get(e["id"])
         if add:
             keep = [f for f in e["files"] if f["path"] not in {a["path"] for a in add}]
             e = {**e, "files": [*keep, *add]}
+            if retrieved and retrieved > e.get("retrieved", ""):
+                e["retrieved"] = retrieved
         out.append(e)
     return out
 

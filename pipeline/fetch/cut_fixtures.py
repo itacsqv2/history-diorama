@@ -108,7 +108,7 @@ MODIFIED = {
     PBDB_ID: ("Test fixture: 200 collections of the list, six columns, chosen so that each lies on plate 101 or 701 and "
               "falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement "
               "with the record count of this file. The first-appearance files (#247) keep the whole taxon list (phyla and "
-              "classes, seven columns), the oldest occurrence of about fifty taxa and the licence statement."),
+              "classes, seven columns), the oldest occurrence of the taxa whose point falls in a fixture polygon and of a few that do not, and the licence statement."),
     COMMONS_ID: ("Test fixture: three photos of the fixtures' places and events, each a 320 px WebP thumbnail made by "
                  "the refresh from the Commons file named in `commons/photos.json`, with that file's licence and author."),
     NOAA_ID: (f"Test fixture: the rows of every page with a year from {NOAA_YEARS[0]} to {NOAA_YEARS[1]}, all fields; "
@@ -269,6 +269,9 @@ def cut_pbdb(raw: Path, tmp: Path, record) -> None:
 
 LIFE_PLACED = 40
 LIFE_UNPLACED = 6
+# Taxa kept in every cut whatever their place: two that share a name with another taxon (the rotifer class Bdelloidea
+# and a mite; the phylum Rhizopodea and its class), for the test that each takes its own collection.
+LIFE_ALWAYS = ("374055", "754", "755")
 LIFE_MIN_PLACED = 5  # only the taxa whose point lies in the few fixture static polygons can be placed
 
 
@@ -293,7 +296,7 @@ def cut_life(source: Path, dest: Path, geometry: Path, stages: Path, record) -> 
             continue
         found = first_appearances.place(point, stage, regions, plates, geometry, slice_list[-1][0])
         (placed if found else unplaced).append(t["no"])
-    keep = set(placed[:LIFE_PLACED]) | set(unplaced[:LIFE_UNPLACED])
+    keep = set(placed[:LIFE_PLACED]) | set(unplaced[:LIFE_UNPLACED]) | (set(LIFE_ALWAYS) & set(oldest))
     if len(placed) < LIFE_MIN_PLACED or len(unplaced) < LIFE_UNPLACED:
         raise FetchError(f"the first-appearance files hold too few taxa for the fixtures: {len(placed)} placed, "
                          f"{len(unplaced)} unplaced")

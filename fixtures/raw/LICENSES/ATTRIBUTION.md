@@ -82,7 +82,7 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 - Retrieved: 2026-12-18
 - Source: https://paleobiodb.org/data1.2/colls/list.csv
 - Attribution: The Paleobiology Database (https://paleobiodb.org), the list of collections with their place, age range and number of occurrences, released into the public domain (the data service states "Creative Commons CC0").
-- Modified: Test fixture: 200 collections of the list, six columns, chosen so that each lies on plate 101 or 701 and falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement with the record count of this file. The first-appearance files (#247) keep the whole taxon list (phyla and classes, seven columns), the oldest occurrence of about fifty taxa and the licence statement.
+- Modified: Test fixture: 200 collections of the list, six columns, chosen so that each lies on plate 101 or 701 and falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement with the record count of this file. The first-appearance files (#247) keep the whole taxon list (phyla and classes, seven columns), the oldest occurrence of the taxa whose point falls in a fixture polygon and of a few that do not, and the licence statement.
 - Files: 5 files under pbdb/
 
 ## Wikidata events, places and people, and labels and sitelinks of the Cliopatria items

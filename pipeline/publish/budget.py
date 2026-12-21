@@ -71,11 +71,11 @@ PALEO_CAP = 10_200_000
 # computed, so it counts as files that are not events; `check` fails when it outgrows this.
 PBDB_PREFIX = "pbdb/"
 PBDB_CAP = 1_500_000
-# life/** (#247): first appearances and extinction events. 94,560 B measured on the live PBDB and Wikidata answers of
-# 2026-12-21 (358 taxa, 347 with a place on 1,049 slices, 13 events); the plan's 40 KB estimate had counted too little per
+# life/** (#247): first appearances and extinction events. 94,729 B measured on the live PBDB and Wikidata answers of
+# 2026-12-21 (358 taxa, 347 with a place on 1,046 slices, 13 events); the plan's 40 KB estimate had counted too little per
 # taxon. Capped at 150 KB (coordinator decision: the data is served from R2, so this is only a page budget). Written
-# with the other deep-time files, before the events cap is computed, so it counts as files that are not events; `check`
-# fails when it outgrows this.
+# with the other deep-time files, before the events cap is computed, so it counts as files that are not events and
+# stays inside `TOTAL_CAP` with them; `check` fails when it outgrows this.
 LIFE_PREFIX = "life/"
 LIFE_CAP = 150_000
 EVENT_PREFIXES = ("events/", "details/")

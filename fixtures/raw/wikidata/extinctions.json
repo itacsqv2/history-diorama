@@ -1,6 +1,6 @@
 {
   "head" : {
-    "vars" : [ "item", "itemLabel", "itemLabel_it", "date", "start", "article" ]
+    "vars" : [ "item", "itemLabel", "itemLabel_it", "date", "article" ]
   },
   "results" : {
     "bindings" : [ {
@@ -521,11 +521,6 @@
         "xml:lang" : "it",
         "type" : "literal",
         "value" : "Estinzione dell'Olocene"
-      },
-      "start" : {
-        "datatype" : "http://www.w3.org/2001/XMLSchema#dateTime",
-        "type" : "literal",
-        "value" : "-10000-01-01T00:00:00Z"
       }
     }, {
       "item" : {

@@ -68,7 +68,7 @@ def _paleo_offline(monkeypatch):
     monkeypatch.setattr(refresh, "fetch_macrostrat", lambda raw, retrieved, log=print: entries_of(raw, retrieved, (MACROSTRAT_ID,))[0])
     monkeypatch.setattr(refresh, "fetch_pbdb", lambda raw, work, retrieved, log=print: entries_of(raw, retrieved, (PBDB_ID,))[0])
 
-    def fixture_life(raw, work, client, entries, log=print):
+    def fixture_life(raw, work, client, entries, log=print, retrieved=None):
         """The first-appearance files (#247) of the fixtures, in place of about 360 PBDB requests and one query."""
         from pipeline.fetch import life
         files = {}
@@ -79,7 +79,7 @@ def _paleo_offline(monkeypatch):
                 shutil.copyfile(FIXTURES / p, raw / p)
             if paths:
                 files[entry["id"]] = [refresh.file_entry(raw, p) for p in paths]
-        return life.attach(entries, files)
+        return life.attach(entries, files, retrieved)
 
     monkeypatch.setattr(refresh, "fetch_life", fixture_life)
 
