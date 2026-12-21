@@ -207,7 +207,52 @@ export function checkFile(name: string, doc: unknown): ValidationError[] {
   if (name === 'PaleoSlice') checkPaleoSlice(doc, add);
   if (name === 'CosmosEpochs') checkCosmosEpochs(doc, add);
   if (name === 'FossilOccurrences') checkFossils(doc, add);
+  if (name === 'FirstAppearances') checkFirstAppearances(doc, add);
   return errors;
+}
+
+/**
+ * The first-appearance file's rules (#247): appearances oldest first (by `firstMaxMa`, then `firstMinMa`, then ID) and extinctions
+ * oldest first (by `ageMa`, then ID), no ID twice, each age range in order, and slices youngest first with one per age.
+ */
+function checkFirstAppearances(doc: Record<string, unknown>, add: Add): void {
+  const seen = new Set<string>();
+  const once = (id: unknown, path: string) => {
+    if (typeof id !== 'string') return;
+    if (seen.has(id)) add('duplicate-id', path, `${id} is listed twice`);
+    seen.add(id);
+  };
+  let last: [number, number, string] | null = null;
+  objects(doc.appearances).forEach((a, i) => {
+    const path = `/appearances/${i}`;
+    once(a.id, `${path}/id`);
+    if (isNumber(a.firstMaxMa) && isNumber(a.firstMinMa)) {
+      if (a.firstMinMa > a.firstMaxMa) add('interval-order', path, `firstMinMa ${a.firstMinMa} is above firstMaxMa ${a.firstMaxMa}`);
+      const key: [number, number, string] = [-a.firstMaxMa, -a.firstMinMa, String(a.id)];
+      if (last && (last[0] > key[0] || (last[0] === key[0] && (last[1] > key[1] || (last[1] === key[1] && last[2] >= key[2]))))) {
+        add('file-order', path, 'appearances are not sorted by age, oldest first');
+      }
+      last = key;
+    }
+    const place = isObject(a.place) ? a.place : null;
+    if (!place) return;
+    const range = Array.isArray(place.rangeMa) ? place.rangeMa : [];
+    if (isNumber(range[0]) && isNumber(range[1]) && range[1] > range[0]) add('interval-order', `${path}/place/rangeMa`, `${range[1]} is above ${range[0]}`);
+    let lastAge = -Infinity;
+    (Array.isArray(place.slices) ? place.slices : []).forEach((s: unknown, j) => {
+      if (!Array.isArray(s) || !isNumber(s[0])) return;
+      if (!(s[0] > lastAge)) add('file-order', `${path}/place/slices/${j}`, 'slices are not youngest first, or one age repeats');
+      lastAge = s[0];
+    });
+  });
+  let lastEvent: [number, string] | null = null;
+  objects(doc.extinctions).forEach((e, i) => {
+    once(e.id, `/extinctions/${i}/id`);
+    if (!isNumber(e.ageMa)) return;
+    const key: [number, string] = [-e.ageMa, String(e.id)];
+    if (lastEvent && (lastEvent[0] > key[0] || (lastEvent[0] === key[0] && lastEvent[1] >= key[1]))) add('file-order', `/extinctions/${i}`, 'extinctions are not sorted by age, oldest first');
+    lastEvent = key;
+  });
 }
 
 const objects = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObject) : []);

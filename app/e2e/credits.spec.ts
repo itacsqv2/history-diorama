@@ -137,7 +137,7 @@ for (const lang of ['en', 'it'] as const) {
       c['credits.change.fixture_cut'], c['credits.change.photo_resized']]);
     await expect(dialog.getByTestId('credit-src:planck-2018-vi').getByTestId('credit-changes').getByRole('listitem')).toHaveText([
       c['credits.change.cosmic_time_derived']]);
-    await expect(uses('src:wikidata')).toHaveCount(7);
+    await expect(uses('src:wikidata')).toHaveCount(8);
     await expect(uses('src:wikidata').last()).toHaveText(c['credits.note.wikipediaRevisions']);
     await expect(dialog.getByTestId('credit-uses').first()).not.toHaveAttribute('lang');
     // The curated ranking signals (#157): each with its licence, its page and what it changes, in the interface language.
@@ -176,7 +176,7 @@ for (const lang of ['en', 'it'] as const) {
     // The Paleobiology Database entry (CC0) and the one that says what DIORAMA changed in it (#202).
     const pbdb = dialog.getByTestId('credit-src:pbdb');
     await expect(pbdb.getByTestId('credit-changes').getByRole('listitem')).toHaveText([
-      c['credits.change.fixture_cut'], c['credits.change.occurrences_binned']]);
+      c['credits.change.fixture_cut'], c['credits.change.occurrences_binned'], c['credits.change.first_appearance_derived']]);
     await pbdb.scrollIntoViewIfNeeded();
     await shot(page, info, `${lang}-pbdb`);
     await signals.scrollIntoViewIfNeeded();

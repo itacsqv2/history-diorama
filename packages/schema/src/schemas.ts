@@ -160,7 +160,7 @@ export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized', 'generalised',
+  'photo_resized', 'generalised', 'first_appearance_derived', 'event_date_from_ics',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
@@ -795,12 +795,94 @@ export const FossilOccurrencesSchema = record('FossilOccurrences', {
   },
 }, ['schemaVersion', 'kind', 'sourceId', 'licence', 'stageTable', 'retrieved', 'unit', 'rule', 'sliceRule', 'positions', 'grid', 'models', 'stages']);
 
-/** Every deep-time file schema, keyed by name. `PaleoSlice` is the file of one slice, `PaleoIndex` the index, `FossilOccurrences` the fossil counts. */
+const slicePoint = {
+  type: 'array',
+  prefixItems: [nat, { type: 'number', minimum: -180, maximum: 180 }, { type: 'number', minimum: -90, maximum: 90 }],
+  minItems: 3,
+  maxItems: 3,
+} as const;
+
+/**
+ * `life/first-appearances.json` (#247): the phyla and classes with the stage that holds most of their first-appearance range
+ * (PBDB's range, as published), the place of the oldest occurrence on each paleogeography slice the stage meets, and the
+ * extinction events that fall on an ICS boundary. `stageId` and `boundaryId` name intervals of `geologic-scale.json`.
+ * Checked in code: appearances oldest first and extinctions oldest first, unique IDs, each age range in order, slices youngest
+ * first and unique.
+ */
+export const FirstAppearancesSchema = record('FirstAppearances', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'FirstAppearances' },
+  sourceId: id,
+  licence: { const: 'CC0-1.0' },
+  eventSourceId: id,
+  stageTable: { type: 'object', additionalProperties: false, required: ['sourceId', 'scale'], properties: { sourceId: id, scale: text } },
+  retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+  rule: text,
+  occurrenceRule: text,
+  positions: text,
+  eventRule: text,
+  models: {
+    type: 'object',
+    propertyNames: modelKey,
+    additionalProperties: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name', 'version', 'rangeMa', 'sourceId'],
+      properties: { name: text, version: text, rangeMa: { type: 'array', prefixItems: [nat, nat], minItems: 2, maxItems: 2 }, sourceId: id },
+    },
+  },
+  appearances: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'name', 'rank', 'firstMaxMa', 'firstMinMa', 'stageId'],
+      properties: {
+        id: { type: 'string', pattern: '^txn:[1-9][0-9]*$' },
+        name: text,
+        rank: { enum: ['phylum', 'class'] },
+        /** Present only when PBDB says whether the group has living members. */
+        extant: { type: 'boolean' },
+        firstMaxMa: { type: 'number', exclusiveMinimum: 0 },
+        firstMinMa: { type: 'number', minimum: 0 },
+        stageId: { type: 'string', pattern: '^gts:[a-z]+:[a-z0-9-]+$' },
+        place: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['collection', 'rangeMa', 'slices'],
+          properties: {
+            collection: { type: 'string', pattern: '^[1-9][0-9]*$' },
+            rangeMa: { type: 'array', prefixItems: [{ type: 'number', exclusiveMinimum: 0 }, { type: 'number', minimum: 0 }], minItems: 2, maxItems: 2 },
+            slices: { type: 'array', minItems: 1, items: slicePoint },
+          },
+        },
+      },
+    },
+  },
+  extinctions: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'label', 'ageMa', 'boundaryId'],
+      properties: {
+        id: { type: 'string', pattern: WD_ID_PATTERN },
+        label: { type: 'object', additionalProperties: false, required: ['en'], properties: { en: text, it: text } },
+        ageMa: { type: 'number', exclusiveMinimum: 0 },
+        boundaryId: { type: 'string', pattern: '^gts:[a-z]+:[a-z0-9-]+$' },
+        url: url,
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'sourceId', 'licence', 'eventSourceId', 'stageTable', 'retrieved', 'rule', 'occurrenceRule', 'positions', 'eventRule', 'models', 'appearances', 'extinctions']);
+
+/** Every deep-time file schema, keyed by name. `PaleoSlice` is the file of one slice, `PaleoIndex` the index, `FossilOccurrences` the fossil counts, `FirstAppearances` the first appearances and extinction events. */
 export const FILE_SCHEMAS = {
   PaleoIndex: PaleoIndexSchema,
   PaleoSlice: PaleoSliceSchema,
   CosmosEpochs: CosmosEpochsSchema,
   FossilOccurrences: FossilOccurrencesSchema,
+  FirstAppearances: FirstAppearancesSchema,
 } as const;
 export type FileName = keyof typeof FILE_SCHEMAS;
 

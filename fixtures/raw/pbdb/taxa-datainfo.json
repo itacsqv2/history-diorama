@@ -1,0 +1,19 @@
+{
+  "accessTimes": {
+    "class": "Mon 2026-12-21 18:25:15 GMT",
+    "occurrencesFirst": "Mon 2026-12-21 18:25:16 GMT",
+    "occurrencesLast": "Mon 2026-12-21 18:33:01 GMT",
+    "phylum": "Mon 2026-12-21 18:25:14 GMT"
+  },
+  "dataLicense": "Creative Commons CC0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "occurrenceRequest": "https://paleobiodb.org/data1.2/occs/list.json?base_name=%3Ctaxon_name%3E&show=coords&order=max_ma.desc&limit=50&vocab=pbdb&datainfo=&rowcount=",
+  "occurrenceRule": "of the 50 occurrences with the oldest upper age bound (`max_ma`), those with the highest `max_ma`; among them the one whose collection has the narrowest age range, then the lowest collection number",
+  "requests": {
+    "occurrences": 362,
+    "taxa": 2
+  },
+  "taxa": 628,
+  "taxaWithAge": 362,
+  "withOccurrence": 13
+}

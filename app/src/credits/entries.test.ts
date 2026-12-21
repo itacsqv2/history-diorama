@@ -110,7 +110,7 @@ describe('credits (AC-15)', () => {
       'src:cliopatria': ['credits.artifact.borders', 'credits.artifact.details', 'credits.artifact.search'],
       'src:naturalearth': ['credits.artifact.basemap', 'credits.artifact.regions'],
       'src:wikidata': ['credits.artifact.borders', 'credits.artifact.events', 'credits.artifact.details',
-        'credits.artifact.search', 'credits.artifact.places', 'credits.artifact.redirects', 'credits.note.wikipediaRevisions'],
+        'credits.artifact.search', 'credits.artifact.places', 'credits.artifact.redirects', 'credits.artifact.life', 'credits.note.wikipediaRevisions'],
       'src:noaa-ncei-earthquakes': ['credits.artifact.events', 'credits.artifact.details', 'credits.artifact.search',
         'credits.artifact.redirects'],
     });

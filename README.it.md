@@ -78,13 +78,14 @@ DIORAMA usa dataset reali e con licenza, e non inventa mai confini, coordinate, 
 |---|---|---|
 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Entità politiche storiche e confini, dal 3400 a.C. al 2024 d.C. | CC BY 4.0 |
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Mappa di base moderna | Pubblico dominio |
-| [Wikidata](https://www.wikidata.org/) | Eventi, luoghi e nomi in molte lingue | CC0 |
+| [Wikidata](https://www.wikidata.org/) | Eventi, luoghi e nomi in molte lingue; estinzioni di massa | CC0 |
 | NOAA NCEI Significant Earthquake Database | Terremoti come eventi | Pubblico dominio |
 | Modello delle placche di [Müller et al. (2019)](https://doi.org/10.5281/zenodo.11601026), v3.0 | Slice di paleogeografia da 0 a 250 Ma | CC BY 4.0 |
 | Modello delle placche di [Merdith et al. (2021)](https://doi.org/10.5281/zenodo.13635864), v1.2.4 | Slice di paleogeografia da 260 Ma a 1 Ga | CC BY 4.0 |
 | Intervalli della scala dei tempi geologici di [Macrostrat](https://macrostrat.org/) | La barra della scala dei tempi, ere e stadi | CC BY 4.0 |
 | [ICS International Chronostratigraphic Chart](https://stratigraphy.org/chart) v2026/06 | L'Adeano (solo i fatti; la carta non viene ridistribuita) | CC BY 4.0 |
 | Collezioni del [Paleobiology Database](https://paleobiodb.org/) | Conteggi di fossili per stadio e cella | CC0 |
+| Taxa e ritrovamenti più antichi del [Paleobiology Database](https://paleobiodb.org/) | Primi fossili noti dei gruppi animali (phyla e classi), per stadio | CC0 |
 | [Planck 2018 results. VI](https://doi.org/10.1051/0004-6361/201833910), Tabella 2 | La vista cosmologica | Valori misurati pubblicati e citati, nessuna licenza dichiarata |
 | [Hubble Ultra Deep Field 2004](https://esahubble.org/images/heic0406a/) (heic0406a) | La vista cosmologica | CC BY 4.0 |
 | Foto di [Wikimedia Commons](https://commons.wikimedia.org/) | Foto di luoghi ed eventi | Per file: CC0, pubblico dominio, CC BY o CC BY-SA, con l'autore indicato |

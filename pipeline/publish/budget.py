@@ -71,6 +71,13 @@ PALEO_CAP = 10_200_000
 # computed, so it counts as files that are not events; `check` fails when it outgrows this.
 PBDB_PREFIX = "pbdb/"
 PBDB_CAP = 1_500_000
+# life/** (#247): first appearances and extinction events. 94,560 B measured on the live PBDB and Wikidata answers of
+# 2026-12-21 (358 taxa, 347 with a place on 1,049 slices, 13 events); the plan's 40 KB estimate had counted too little per
+# taxon. Capped at 150 KB (coordinator decision: the data is served from R2, so this is only a page budget). Written
+# with the other deep-time files, before the events cap is computed, so it counts as files that are not events; `check`
+# fails when it outgrows this.
+LIFE_PREFIX = "life/"
+LIFE_CAP = 150_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -136,6 +143,9 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     pbdb = sum(b for p, b in s.items() if p.startswith(PBDB_PREFIX))
     if pbdb > PBDB_CAP:
         raise BudgetError(f"pbdb/ is {pbdb:,} B, over its {PBDB_CAP:,} B cap (budget.PBDB_CAP)")
+    life = sum(b for p, b in s.items() if p.startswith(LIFE_PREFIX))
+    if life > LIFE_CAP:
+        raise BudgetError(f"life/ is {life:,} B, over its {LIFE_CAP:,} B cap (budget.LIFE_CAP)")
     media = sum(b for p, b in s.items() if p.startswith(MEDIA_PREFIX))
     if media > PHOTO_BUDGET:
         raise BudgetError(f"media/ is {media:,} B, over its {PHOTO_BUDGET:,} B budget (budget.PHOTO_BUDGET); "

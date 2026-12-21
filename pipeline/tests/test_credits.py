@@ -614,7 +614,7 @@ def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(f
         assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     assert sources["src:pbdb"]["license"] == "CC0-1.0"
-    assert sources["src:pbdb"]["changes"] == ["fixture_cut", "occurrences_binned"]
+    assert sources["src:pbdb"]["changes"] == ["fixture_cut", "occurrences_binned", "first_appearance_derived"]
     assert sources["src:commons"]["changes"] == ["fixture_cut", "photo_resized"], "the photo credit says the thumbnails are scaled copies"
     assert sources["src:macrostrat-intervals"]["license"] == "CC-BY-4.0"
     assert "changes" not in sources["src:macrostrat-intervals"]  # its files are the real ones, not a cut

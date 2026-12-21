@@ -286,6 +286,8 @@ def check_file(name: str, doc) -> list[dict]:
         _check_cosmos_epochs(doc, errors)
     if name == "FossilOccurrences":
         _check_fossils(doc, errors)
+    if name == "FirstAppearances":
+        _check_first_appearances(doc, errors)
     return errors
 
 
@@ -376,6 +378,52 @@ def _check_cosmos_epochs(doc: Mapping, errors: list[dict]) -> None:
 
 def _is_int(v) -> bool:
     return _finite(v) and float(v).is_integer()
+
+
+def _check_first_appearances(doc: Mapping, errors: list[dict]) -> None:
+    """The first-appearance file's rules (#247), as `checkFirstAppearances` in TypeScript."""
+    seen: set[str] = set()
+
+    def once(value, path: str) -> None:
+        if isinstance(value, str):
+            if value in seen:
+                errors.append(_error("duplicate-id", path, f"{value} is listed twice"))
+            seen.add(value)
+
+    last = None
+    for i, a in _objects(doc.get("appearances")):
+        path = f"/appearances/{i}"
+        once(a.get("id"), f"{path}/id")
+        top, bottom = a.get("firstMaxMa"), a.get("firstMinMa")
+        if _finite(top) and _finite(bottom):
+            if bottom > top:
+                errors.append(_error("interval-order", path, f"firstMinMa {_plain(bottom)} is above firstMaxMa {_plain(top)}"))
+            key = (-top, -bottom, str(a.get("id")))
+            if last is not None and last >= key:
+                errors.append(_error("file-order", path, "appearances are not sorted by age, oldest first"))
+            last = key
+        place = a.get("place")
+        if not isinstance(place, Mapping):
+            continue
+        span = place.get("rangeMa") if isinstance(place.get("rangeMa"), list) else []
+        if len(span) >= 2 and _finite(span[0]) and _finite(span[1]) and span[1] > span[0]:
+            errors.append(_error("interval-order", f"{path}/place/rangeMa", f"{_plain(span[1])} is above {_plain(span[0])}"))
+        last_age = float("-inf")
+        for j, s in enumerate(place.get("slices") if isinstance(place.get("slices"), list) else []):
+            if not isinstance(s, list) or not s or not _finite(s[0]):
+                continue
+            if not s[0] > last_age:
+                errors.append(_error("file-order", f"{path}/place/slices/{j}", "slices are not youngest first, or one age repeats"))
+            last_age = s[0]
+    last_event = None
+    for i, e in _objects(doc.get("extinctions")):
+        once(e.get("id"), f"/extinctions/{i}/id")
+        if not _finite(e.get("ageMa")):
+            continue
+        key = (-e["ageMa"], str(e.get("id")))
+        if last_event is not None and last_event >= key:
+            errors.append(_error("file-order", f"/extinctions/{i}", "extinctions are not sorted by age, oldest first"))
+        last_event = key
 
 
 def _check_fossils(doc: Mapping, errors: list[dict]) -> None:

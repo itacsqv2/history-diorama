@@ -66,9 +66,9 @@
   "snapshot": {
     "files": [
       {
-        "bytes": 8708,
+        "bytes": 8943,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "13dc465ed61ff0bb48feda5bd7820d6e851aa6602da75684d935255ff153be12"
+        "sha256": "2ee4024dee09849cd17f3bb989801386418d872f185ae28d96b500d005dd9cd2"
       }
     ],
     "id": "diorama-raw-2026-12-19",
@@ -209,6 +209,11 @@
           "bytes": 400,
           "path": "wikidata/redirects/wbgetentities-001.json",
           "sha256": "2612617a8fd3ba26ba3ca294e6f22eba05b67e3c1173a82f7a57ba6b7553e63a"
+        },
+        {
+          "bytes": 16302,
+          "path": "wikidata/extinctions.json",
+          "sha256": "bf63975e340e1bf3ef878ce6e9d28f24ccef80939ce261f94ed850ca0054088b"
         }
       ],
       "id": "src:wikidata",
@@ -367,6 +372,21 @@
           "bytes": 248,
           "path": "pbdb/datainfo.json",
           "sha256": "2913dc618fd63a7ffcbc4800f157435f954338918a29da9763235cf8491acce0"
+        },
+        {
+          "bytes": 621,
+          "path": "pbdb/oldest-occurrences.csv",
+          "sha256": "6da7b5f93af4b97816ffb511900523b2812cdbf62de71d04ba1941f6845e9d8f"
+        },
+        {
+          "bytes": 864,
+          "path": "pbdb/taxa-datainfo.json",
+          "sha256": "cb609cfe352f2537040dab8fb0017dec174044eb48476c9cf2142e24d79a94d5"
+        },
+        {
+          "bytes": 29510,
+          "path": "pbdb/taxa.csv",
+          "sha256": "1f34ae8eeef6ff525a8c3ec5af3d0104f8b6221edd80e0867329dbbc038b14b6"
         }
       ],
       "id": "src:pbdb",

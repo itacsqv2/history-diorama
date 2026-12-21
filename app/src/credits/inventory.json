@@ -40,6 +40,7 @@
     { "id": "paleogeography", "files": ["paleo/**"] },
     { "id": "geologic", "files": ["geologic-scale.json"] },
     { "id": "pbdb", "files": ["pbdb/**"] },
+    { "id": "life", "files": ["life/**"] },
     { "id": "media", "files": ["media/**"] }
   ],
   "software": {
@@ -139,7 +140,7 @@
     {
       "id": "src:wikidata",
       "status": "shipped",
-      "artifacts": ["borders", "events", "details", "search", "places", "redirects"],
+      "artifacts": ["borders", "events", "details", "search", "places", "redirects", "life"],
       "notes": ["wikipediaRevisions"],
       "evidence": [
         {
@@ -156,13 +157,18 @@
           "fact": "Wikidata: \"Wikidata requires a CC0 license, which is equivalent to public domain\"; no other data licence is compatible with its copyright requirements",
           "url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
           "checked": "2026-12-18"
+        },
+        {
+          "fact": "The extinction events are the instances of Q55814 (extinction event), read with one query for their label, date and English Wikipedia link. The date only picks an ICS boundary within 0.8 million years and is never shown (issue #247); the items are CC0 like all Wikidata data",
+          "url": "https://www.wikidata.org/wiki/Q55814",
+          "checked": "2026-12-21"
         }
       ]
     },
     {
       "id": "src:gplates-muller2019",
       "status": "shipped",
-      "artifacts": ["paleogeography", "pbdb"],
+      "artifacts": ["paleogeography", "pbdb", "life"],
       "evidence": [
         {
           "fact": "Licence CC BY 4.0: the Zenodo record 11601026 (version 3.0) states cc-by-4.0 and its License.txt says \"licensed under the Creative Commons Attribution 4.0 International License\"",
@@ -189,7 +195,7 @@
     {
       "id": "src:gplates-merdith2021",
       "status": "shipped",
-      "artifacts": ["paleogeography", "pbdb"],
+      "artifacts": ["paleogeography", "pbdb", "life"],
       "evidence": [
         {
           "fact": "Licence CC BY 4.0: the Zenodo record 13635864 (version 1.2.4, the latest of concept 10346399) states cc-by-4.0",
@@ -220,7 +226,7 @@
       "license": "CC-BY-4.0",
       "attribution": "Macrostrat (https://macrostrat.org), geologic time scale intervals, licensed under a Creative Commons Attribution 4.0 International License (the API reports \"CC-BY 4.0\").",
       "url": "https://macrostrat.org/api/v2/defs/intervals",
-      "artifacts": ["geologic", "pbdb"],
+      "artifacts": ["geologic", "pbdb", "life"],
       "evidence": [
         {
           "fact": "Every answer of /api/v2/defs/intervals carries \"license\":\"CC-BY 4.0\"; pipeline.geologic fails the build when it is missing (issue #197). The eons, eras, periods, epochs and ages were fetched once, 5 requests, and committed as the fixture fixtures/raw/geologic/",
@@ -242,7 +248,7 @@
     {
       "id": "src:pbdb",
       "status": "shipped",
-      "artifacts": ["pbdb"],
+      "artifacts": ["pbdb", "life"],
       "evidence": [
         {
           "fact": "Licence CC0: every answer of the data service states \"Data License: Creative Commons CC0\" with the licence URL https://creativecommons.org/publicdomain/zero/1.0/; the refresh and the build stop when it says anything else",
@@ -253,6 +259,16 @@
           "fact": "Each collection is assigned to the one stage that holds most of its age range, and the count says \"occurrences dated to this stage\": 36.1% of the placed collections span more than one stage. Positions are recomputed with the Müller et al. (2019) and Merdith et al. (2021) plate models, not taken from PBDB's own paleocoordinates",
           "url": "https://paleobiodb.org/data1.2/colls/list_doc.html",
           "checked": "2026-12-18"
+        },
+        {
+          "fact": "The taxon list answers with \"Data License\",\"Creative Commons CC0\" and \"License URL\",\"https://creativecommons.org/publicdomain/zero/1.0/\" (phyla: 217 rows; classes follow); its rows give each taxon's first-appearance age range (firstapp_max_ma, firstapp_min_ma). pipeline.fetch.life stores nothing when an answer says otherwise (issue #247)",
+          "url": "https://paleobiodb.org/data1.2/taxa/list.csv?all_taxa&rank=phylum&show=app&taxon_status=valid&vocab=pbdb&datainfo&rowcount",
+          "checked": "2026-12-21"
+        },
+        {
+          "fact": "The occurrence list answers with \"data_license\":\"Creative Commons CC0\" and the same licence URL; the oldest occurrence of each taxon is read from it (order=max_ma.desc), with its collection number, place and age range (issue #247)",
+          "url": "https://paleobiodb.org/data1.2/occs/list.json?base_name=Mollusca&show=coords&order=max_ma.desc&limit=1&vocab=pbdb&datainfo&rowcount",
+          "checked": "2026-12-21"
         }
       ]
     },

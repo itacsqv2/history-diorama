@@ -59,7 +59,9 @@
           "cosmic_time_derived",
           "image_resized",
           "photo_resized",
-          "generalised"
+          "generalised",
+          "first_appearance_derived",
+          "event_date_from_ics"
         ]
       },
       "uniqueItems": true,
