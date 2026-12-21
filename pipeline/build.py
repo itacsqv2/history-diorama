@@ -222,11 +222,11 @@ def size_line(tmp: Path, redirect_count: int) -> str:
     """The total of the temporary output against the total cap, with the places archive and the redirect map."""
     sizes = budget.sizes(tmp)
     media = sum(b for p, b in sizes.items() if p.startswith(budget.MEDIA_PREFIX))
-    return (f"public/data: {sum(sizes.values()) - media:,} B in {len(sizes)} files without media, against the {budget.TOTAL_CAP:,} B cap; "
-            f"{budget.MEDIA_PREFIX} {media:,} B of its {budget.PHOTO_BUDGET:,} B budget; "
+    return (f"public/data: {sum(sizes.values()) - media:,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
             f"{budget.PLACES_PATH} {sizes.get(budget.PLACES_PATH, 0):,} B of its {budget.PLACES_RESERVE:,} B reserve; "
             f"{search.FOLDER}/ {sum(b for p, b in sizes.items() if p.startswith(budget.SEARCH_PREFIX)):,} B of its "
             f"{budget.SEARCH_RESERVE:,} B reserve; "
+            f"{budget.MEDIA_PREFIX} {media:,} B of its {budget.PHOTO_BUDGET:,} B budget, outside the cap; "
             f"{redirects.PATH} {sizes.get(redirects.PATH, 0):,} B with {redirect_count:,} redirects; "
             f"{region_grid.PATH} {sizes.get(region_grid.PATH, 0):,} B")
 
