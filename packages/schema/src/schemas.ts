@@ -818,10 +818,12 @@ const flowPlace = {
  * `flows/flows.json` (#270): movements on the map, drawn as lines whose certainty is stated. A flow has segments; a
  * segment has a line (at most 64 vertices, `[longitude, latitude]` at 0.01 degree, with a continuous longitude, so
  * an arc across the antimeridian passes 180), the years it is drawn over (`t1` null: from `t0` on, whole), its
- * `certainty` and the `basis` of it, and the `sourceId` and `ref` (a QID) it comes from.
+ * `certainty` and the `basis` of it, and the `sourceId` and `ref` (a QID) it comes from. A vertex's longitude may pass 180, so
+ * `line[-1][0]` may differ from `to.point[0]` by 360 (the same place on another copy of the world); a flow's `from.point` and
+ * `to.point` are in [-180, 180].
  * Checked in code: a certain segment never has the basis `endpoints` or `model` (`certainty-basis`), every
  * `sourceId` is in `sources` (`file-reference`), unique ids (`duplicate-id`), `t0` before `t1` (`interval-order`),
- * flows in time order (`file-order`), and positions in range (`coordinate-range`).
+ * flows in time order (`file-order`), and positions in range (`coordinate-range`: a vertex in [-360, 360] and [-90, 90], an end point in [-180, 180] and [-90, 90]).
  */
 export const FlowsSchema = record('Flows', {
   schemaVersion: { const: 1 },
@@ -871,6 +873,8 @@ export const FlowsSchema = record('Flows', {
               basis: { enum: FLOW_BASES },
               sourceId: id,
               ref: qid,
+              /** `julian` when a date of the segment is a Julian date, converted to Gregorian by the source, as on an event (design 3.2). */
+              calendarNote: { const: 'julian' },
             },
           },
         },

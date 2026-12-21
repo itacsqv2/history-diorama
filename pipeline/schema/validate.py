@@ -452,6 +452,10 @@ def _check_flows(doc: Mapping, errors: list[dict]) -> None:
             for k, p in enumerate(s.get("line") if isinstance(s.get("line"), list) else []):
                 if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -360 or p[0] > 360 or p[1] < -90 or p[1] > 90):
                     errors.append(_error("coordinate-range", f"{path}/line/{k}", f"[{p[0]}, {p[1]}] is outside ±360, ±90"))
+        for end in ("from", "to"):
+            p = f[end].get("point") if isinstance(f.get(end), Mapping) else None
+            if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -180 or p[0] > 180 or p[1] < -90 or p[1] > 90):
+                errors.append(_error("coordinate-range", f"/flows/{i}/{end}/point", f"[{p[0]}, {p[1]}] is outside ±180, ±90"))
         segments = _objects(f.get("segments"))
         first = segments[0][1] if segments else None
         if first is not None and _finite(first.get("t0")) and isinstance(f.get("id"), str):

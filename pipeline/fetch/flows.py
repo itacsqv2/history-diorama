@@ -8,12 +8,14 @@ destination point (P1444). Two kinds of request go through `PoliteClient`, so th
 
 1. one query for every such item: its start and end times, with rank, precision and calendar model, and both points
    with their Earth coordinates and ranks;
-2. the English, Italian and multilingual labels of those items and places, 100 QIDs per request (`sparql.BATCH`).
+2. the English, Italian and multilingual labels of those items and places, 100 QIDs per request (`sparql.BATCH`);
+3. which of those places are a country, sovereign state, continent, geographic region or a close class (`AREA_CLASSES`), 100 QIDs per request.
 
-The snapshot is committed under `data/flows/` (about 100 KB) and the build reads it offline, as it does `data/cosmos/`:
+The snapshot is committed under `data/flows/` (about 130 KB) and the build reads it offline, as it does `data/cosmos/`:
 
     expeditions.json   the rows of request 1, values as the service sent them, entity and rank IRIs shortened, rows sorted
     labels.json        `{QID: {lang: label}}` from request 2
+    areas.json         `{QID: [class QIDs]}` of the places that are an area, from request 3
     flows.lock.json    one `Source` record (CC0) with the two files, their sha256, the request URLs and the
                        sha256 of each response body the service sent
 
@@ -38,6 +40,7 @@ DIR = ROOT / "data" / "flows"
 LOCK_FILE = "flows.lock.json"
 ROWS_FILE = "expeditions.json"
 LABELS_FILE = "labels.json"
+AREAS_FILE = "areas.json"
 SOURCE_ID = "src:wikidata-expeditions"
 EXPEDITION = "Q2401485"
 LABEL_LANGUAGES = ("en", "it", "mul")
@@ -49,21 +52,40 @@ MAX_ROWS = 5_000  # the query returned 248 rows on 2026-12-21; far more means th
 
 
 def rows_query() -> str:
-    """Every expedition with a start time, a start point and a destination point that both have an Earth coordinate.
-    The end time is optional. One row per combination of statements: an item with two start points has two rows."""
+    """Every expedition with a start time, a start statement (P1427) and a destination statement (P1444). The end time
+    and each place's Earth coordinate are optional, so a place without a coordinate is still seen (it makes the item
+    `no-coordinate`, or `ambiguous-endpoint` beside another place). One row per combination of statements: an item with
+    two start points has two rows."""
     return f"""SELECT ?item ?startRank ?start ?startPrecision ?startCalendar ?endRank ?end ?endPrecision ?endCalendar ?fromRank ?from ?fromCoordRank ?fromLat ?fromLon ?toRank ?to ?toCoordRank ?toLat ?toLon WHERE {{
   ?item wdt:P31/wdt:P279* wd:{EXPEDITION} .
   ?item p:P580 ?ss . ?ss wikibase:rank ?startRank ; psv:P580 ?sv .
   ?sv wikibase:timeValue ?start ; wikibase:timePrecision ?startPrecision ; wikibase:timeCalendarModel ?startCalendar .
   ?item p:P1427 ?fs . ?fs wikibase:rank ?fromRank ; ps:P1427 ?from .
-  ?from p:P625 ?fcs . ?fcs wikibase:rank ?fromCoordRank ; psv:P625 ?fcv .
-  ?fcv wikibase:geoGlobe wd:{sparql.EARTH} ; wikibase:geoLatitude ?fromLat ; wikibase:geoLongitude ?fromLon .
+  OPTIONAL {{ ?from p:P625 ?fcs . ?fcs wikibase:rank ?fromCoordRank ; psv:P625 ?fcv .
+    ?fcv wikibase:geoGlobe wd:{sparql.EARTH} ; wikibase:geoLatitude ?fromLat ; wikibase:geoLongitude ?fromLon . }}
   ?item p:P1444 ?ts . ?ts wikibase:rank ?toRank ; ps:P1444 ?to .
-  ?to p:P625 ?tcs . ?tcs wikibase:rank ?toCoordRank ; psv:P625 ?tcv .
-  ?tcv wikibase:geoGlobe wd:{sparql.EARTH} ; wikibase:geoLatitude ?toLat ; wikibase:geoLongitude ?toLon .
+  OPTIONAL {{ ?to p:P625 ?tcs . ?tcs wikibase:rank ?toCoordRank ; psv:P625 ?tcv .
+    ?tcv wikibase:geoGlobe wd:{sparql.EARTH} ; wikibase:geoLatitude ?toLat ; wikibase:geoLongitude ?toLon . }}
   OPTIONAL {{ ?item p:P582 ?es . ?es wikibase:rank ?endRank ; psv:P582 ?ev .
     ?ev wikibase:timeValue ?end ; wikibase:timePrecision ?endPrecision ; wikibase:timeCalendarModel ?endCalendar . }}
 }}"""
+
+
+#: A country, a sovereign state, a continent, a geographic region, and the close classes found among the places of the
+#: rows: a cultural region, a transcontinental region, a part of the world, a U.S. state, a subcontinent, an ethnic territory. An endpoint of one of these
+#: classes is an area, not a place: a point drawn for it would be its centroid, so the build drops the item
+#: (`area-endpoint`). Subclasses count for the first three (a historical country, a federal republic). The others are read as
+#: the item's own class only: through the subclasses of "geographic region" the query reaches cities.
+AREA_SUBCLASSED = ("Q6256", "Q3624078", "Q5107")
+AREA_DIRECT = ("Q82794", "Q3502482", "Q137186904", "Q2418896", "Q35657", "Q855697", "Q3920906")
+AREA_CLASSES = (*AREA_SUBCLASSED, *AREA_DIRECT)
+
+
+def areas_query(qids: list[str]) -> str:
+    """Which of `qids` are an instance of an area class, with the class matched."""
+    return (f"SELECT DISTINCT ?q ?class WHERE {{ VALUES ?q {{ {sparql.entity_values(qids)} }} "
+            f"{{ VALUES ?class {{ {sparql.entity_values(list(AREA_SUBCLASSED))} }} ?q wdt:P31/wdt:P279* ?class . }} UNION "
+            f"{{ VALUES ?class {{ {sparql.entity_values(list(AREA_DIRECT))} }} ?q wdt:P31 ?class . }} }}")
 
 
 def labels_query(qids: list[str]) -> str:
@@ -94,24 +116,29 @@ def row_key(row: dict) -> tuple:
     return tuple(sorted(row.items()))
 
 
+def request_url(query: str) -> str:
+    """The GET URL of a query, as the lock records it."""
+    return f"{sparql.ENDPOINT}?{urlencode(sparql.params(query))}"
+
+
 def get(client: PoliteClient, query: str, responses: list[dict]) -> list[dict]:
     """The result rows of one query; records the request URL and the sha256 of the body the service sent."""
     body, data = client.get_json(sparql.ENDPOINT, sparql.params(query), kind="sparql", timeout=sparql.QUERY_TIMEOUT,
                                  accept="application/sparql-results+json")
-    responses.append({"url": f"{sparql.ENDPOINT}?{urlencode(sparql.params(query))}", "bytes": len(body),
+    responses.append({"url": request_url(query), "bytes": len(body),
                       "sha256": hashlib.sha256(body).hexdigest()})
     return sparql.rows(data)
 
 
 def fetch(dest: Path, retrieved: str, client: PoliteClient | None = None, log=print) -> dict:
-    """Runs the requests and writes the two files and the lock under `dest`. Returns the lock."""
+    """Runs the requests and writes the three files and the lock under `dest`. Returns the lock."""
     client = client or PoliteClient(limits={"sparql": CAP})
     responses: list[dict] = []
     rows = get(client, rows_query(), responses)
     if not rows or len(rows) > MAX_ROWS:
         raise FetchError(f"the expedition query returned {len(rows)} rows, expected between 1 and {MAX_ROWS}")
     present = {k for r in rows for k in r}
-    missing = [f for f in ROW_FIELDS if f not in present and not f.startswith("end")]
+    missing = [f for f in ROW_FIELDS if f not in present and not f.startswith(("end", "fromCoord", "toCoord", "fromL", "toL"))]
     if missing:
         raise FetchError(f"the expedition rows lack {', '.join(missing)}")
     rows = [dict(r) for r in sorted({row_key(shorten(r)) for r in rows})]
@@ -120,12 +147,20 @@ def fetch(dest: Path, retrieved: str, client: PoliteClient | None = None, log=pr
     for batch in sparql.qid_batches(qids):
         for r in get(client, labels_query(batch), responses):
             labels.setdefault(sparql.qid(r["q"]), {})[r["lang"]] = r["label"]
+    places = sorted({r[k] for r in rows for k in ("from", "to")}, key=sparql.qid_key)
+    areas: dict[str, list[str]] = {}
+    for batch in sparql.qid_batches(places):
+        for r in get(client, areas_query(batch), responses):
+            areas.setdefault(sparql.qid(r["q"]), []).append(sparql.qid(r["class"]))
     dest.mkdir(parents=True, exist_ok=True)
     canonical.write(dest / ROWS_FILE, {"rows": rows})
     canonical.write(dest / LABELS_FILE, {q: labels[q] for q in sorted(labels, key=sparql.qid_key)})
+    canonical.write(dest / AREAS_FILE, {q: sorted(areas[q]) for q in sorted(areas, key=sparql.qid_key)})
     files = [{"about": "The rows of the expedition query, values as the query service sent them, with entity and rank IRIs shortened.", "path": ROWS_FILE,
               "url": responses[0]["url"]},
-             {"about": "English, Italian and multilingual labels of the items and places in the rows.", "path": LABELS_FILE}]
+             {"about": "English, Italian and multilingual labels of the items and places in the rows.", "path": LABELS_FILE},
+             {"about": "The places in the rows that are a country, sovereign state, continent, geographic region or a close class, with the class matched.",
+              "path": AREAS_FILE}]
     for f in files:
         f["sha256"], f["bytes"] = sha256_file(dest / f["path"]), (dest / f["path"]).stat().st_size
     lock = {
@@ -136,7 +171,7 @@ def fetch(dest: Path, retrieved: str, client: PoliteClient | None = None, log=pr
         "sources": [{**SOURCE, "retrieved": retrieved, "version": f"query service, retrieved {retrieved}", "files": files}],
     }
     write_json(dest / LOCK_FILE, lock)
-    log(f"flows: {len(rows)} rows, {len({r['item'] for r in rows})} items, {len(labels)} labelled QIDs, "
+    log(f"flows: {len(rows)} rows, {len({r['item'] for r in rows})} items, {len(labels)} labelled QIDs, {len(areas)} areas, "
         f"{client.counts['sparql']} requests")
     return lock
 

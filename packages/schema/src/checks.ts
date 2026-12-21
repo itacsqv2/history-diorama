@@ -337,7 +337,8 @@ function checkFossils(doc: Record<string, unknown>, add: Add): void {
  * The flows file's rules (#270): unique source, flow and segment ids; each segment's `sourceId` listed in `sources`; `t0`
  * before `t1`; a `certain` segment never on the basis `endpoints` or `model` (a drawn guess is not a fact); positions
  * inside [-360, 360] and [-90, 90] (a longitude may pass 180 so an arc across the antimeridian stays in one piece); and
- * flows ordered by the `t0` of their first segment, then by id.
+ * flows ordered by the `t0` of their first segment, then by id. A flow's `from.point` and `to.point` are inside [-180, 180] and
+ * [-90, 90]; `line[-1][0]` may still differ from `to.point[0]` by 360.
  */
 function checkFlows(doc: Record<string, unknown>, add: Add): void {
   const sources = new Set<string>();
@@ -371,6 +372,12 @@ function checkFlows(doc: Record<string, unknown>, add: Add): void {
         }
       });
     });
+    for (const end of ['from', 'to'] as const) {
+      const p = isObject(f[end]) ? f[end].point : undefined;
+      if (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && (p[0] < -180 || p[0] > 180 || p[1] < -90 || p[1] > 90)) {
+        add('coordinate-range', `/flows/${i}/${end}/point`, `[${p[0]}, ${p[1]}] is outside ±180, ±90`);
+      }
+    }
     const first = objects(f.segments)[0];
     if (first && isNumber(first.t0) && typeof f.id === 'string') {
       if (last && (first.t0 < last[0] || (first.t0 === last[0] && f.id < last[1]))) add('file-order', `/flows/${i}`, 'flows are not sorted by t0, then id');

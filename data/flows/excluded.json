@@ -1,0 +1,161 @@
+{
+  "about": "Items whose Wikidata start and destination points do not give the outbound line of the voyage (issue #270). The build drops them as `return-port`. Each entry has a reason and the evidence it rests on. Review by hand; there is no rule such as 'same country'.",
+  "excluded": [
+    {
+      "qid": "Q119129",
+      "name": "United States Exploring Expedition",
+      "reason": "P1444 is New York, the return port; the expedition explored the Pacific Ocean and surrounding lands (article).",
+      "evidence": "https://en.wikipedia.org/wiki/United_States_Exploring_Expedition"
+    },
+    {
+      "qid": "Q2750283",
+      "name": "third voyage of James Cook",
+      "reason": "P1444 is Sheerness, the port the voyage ended at; the voyage went to the North Pacific, from Plymouth (Third voyage of James Cook article).",
+      "evidence": "https://en.wikipedia.org/wiki/Third_voyage_of_James_Cook"
+    },
+    {
+      "qid": "Q3751621",
+      "name": "Loaysa Expedition",
+      "reason": "P1444 is Lisbon; the fleet sailed from La Coruña to the Spice Islands (Loaísa expedition article).",
+      "evidence": "https://en.wikipedia.org/wiki/Loa%C3%ADsa_expedition"
+    },
+    {
+      "qid": "Q5792277",
+      "name": "La Argentina privateer cruiser",
+      "reason": "Buenos Aires to Valparaíso is a line across the Andes; Bouchard's corsair cruise went round the Cape of Good Hope, Madagascar and the Philippines before the Pacific coast of the Americas (Bouchard article).",
+      "evidence": "https://en.wikipedia.org/wiki/Hip%C3%B3lito_Bouchard"
+    },
+    {
+      "qid": "Q10684786",
+      "name": "Swedish-Russian Arc-of-Meridian Expedition",
+      "reason": "P1444 is Stockholm; the expedition went to Svalbard (article).",
+      "evidence": "https://en.wikipedia.org/wiki/Swedish%E2%80%93Russian_Arc-of-Meridian_Expedition"
+    },
+    {
+      "qid": "Q20948837",
+      "name": "Jeannette expedition",
+      "reason": "P1444 is the North Pole, the goal the ship never reached; an arc would draw a course never sailed (article: a failed polar expedition).",
+      "evidence": "https://en.wikipedia.org/wiki/Jeannette_expedition"
+    },
+    {
+      "qid": "Q108887245",
+      "name": "The Maud Expedition (1918–1925)",
+      "reason": "P1444 is the North Pole, the goal the ship never reached; the Maud drifted along the Siberian coast and ended at Seattle (ship article).",
+      "evidence": "https://en.wikipedia.org/wiki/Maud_(ship)"
+    },
+    {
+      "qid": "Q112672532",
+      "name": "Nansen Legacy JC3 Winter Gaps cruise 19th February - 11th March 2022",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q112672532"
+    },
+    {
+      "qid": "Q113300900",
+      "name": "Nansen Legacy Joint Cruise 1-2 6th August - 23rd August 2018",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q113300900"
+    },
+    {
+      "qid": "Q113301318",
+      "name": "Nansen Legacy Technology Test Cruise 25th May - 31st May 2019",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q113301318"
+    },
+    {
+      "qid": "Q113301432",
+      "name": "Nansen Legacy Seasonal Study Q4 28th November - 17th December 2019",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q113301432"
+    },
+    {
+      "qid": "Q113301461",
+      "name": "Nansen Legacy Mooring Service Cruise 6th October - 27th October 2020",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q113301461"
+    },
+    {
+      "qid": "Q113301583",
+      "name": "Nansen Legacy Winter Process Cruise 9th February - 1st March 2021",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q113301583"
+    },
+    {
+      "qid": "Q113301716",
+      "name": "Nansen Legacy Seasonal Study Q2 27th April - 20th May 2021",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q113301716"
+    },
+    {
+      "qid": "Q113302355",
+      "name": "Nansen Legacy Joint Cruise 2-2 24th August - 25th September 2021",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q113302355"
+    },
+    {
+      "qid": "Q113302388",
+      "name": "Nansen Legacy A-Twain cruise 6th November 16th November 2021",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q113302388"
+    },
+    {
+      "qid": "Q114074752",
+      "name": "HHUMTL22",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q114074752"
+    },
+    {
+      "qid": "Q115284168",
+      "name": "Nansen Legacy Connenctivity in Polar Cod and Capelin cruise 12th - 21st November 2022",
+      "reason": "A research cruise: its two points are the ports it left and came back to, and the item's description names a research vessel, no destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q115284168"
+    },
+    {
+      "qid": "Q121867527",
+      "name": "Southwest Pacific Expedition 2017",
+      "reason": "A research cruise: Nouméa and Tauranga are its ports, and the item names the south-west Pacific as the area, not a destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q121867527"
+    },
+    {
+      "qid": "Q124738715",
+      "name": "New Zealand Government Trawling Expedition 1907",
+      "reason": "A trawling survey: Wellington and Auckland are ports, and the item names no destination, so no outbound line can be drawn.",
+      "evidence": "https://www.wikidata.org/wiki/Q124738715"
+    },
+    {
+      "qid": "Q124815298",
+      "name": "Dominion Museum expedition 1962–1963",
+      "reason": "P1444 is Dunedin, the port; the item's description names the Auckland Islands as the destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q124815298"
+    },
+    {
+      "qid": "Q125145124",
+      "name": "DSIR Campbell Island Expedition 1960-1961",
+      "reason": "P1444 is Dunedin, the port; the item's description names Campbell Island as the destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q125145124"
+    },
+    {
+      "qid": "Q125260395",
+      "name": "HMS Basilisk expedition",
+      "reason": "Both ports are in England; the item's description gives a survey expedition of 1871 to 1874 on HMS Basilisk, which surveyed the waters of New Guinea and eastern Australia (ship article).",
+      "evidence": "https://en.wikipedia.org/wiki/HMS_Basilisk_(1848)"
+    },
+    {
+      "qid": "Q127433321",
+      "name": "Journey of Manuel II to Western Europe",
+      "reason": "Round trip: Manuel II returned to Constantinople in 1403, and London was one stop of the journey, not its destination.",
+      "evidence": "https://en.wikipedia.org/wiki/Journey_of_Manuel_II_to_Western_Europe"
+    },
+    {
+      "qid": "Q130639025",
+      "name": "Spanish American expedition, 1799–1804",
+      "reason": "P1444 is Bordeaux, the return port; the item's description names the Americas as the destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q130639025"
+    },
+    {
+      "qid": "Q134053232",
+      "name": "Akeley Expedition to British East Africa (1909-1911)",
+      "reason": "P1444 is New York, the return port; the item's description names British East Africa as the destination.",
+      "evidence": "https://www.wikidata.org/wiki/Q134053232"
+    }
+  ]
+}

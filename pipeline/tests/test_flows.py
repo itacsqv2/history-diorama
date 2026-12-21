@@ -24,12 +24,14 @@ GREGORIAN, JULIAN = "Q1985727", "Q1985786"
 
 def row(item="Q1", *, start="1500-03-04T00:00:00Z", start_precision=11, start_rank=NORMAL, end="1502-06-01T00:00:00Z",
         end_precision=10, end_rank=NORMAL, frm="Q10", from_rank=NORMAL, from_coord=(10.0, 40.0), from_coord_rank=NORMAL,
-        to="Q20", to_rank=NORMAL, to_coord=(20.0, 45.0), to_coord_rank=NORMAL):
+        to="Q20", to_rank=NORMAL, to_coord=(20.0, 45.0), to_coord_rank=NORMAL, start_calendar=GREGORIAN):
     """One row as `data/flows/expeditions.json` stores it (IRIs shortened); `end=None` leaves the end columns out."""
-    r = {"item": item, "start": start, "startPrecision": str(start_precision), "startCalendar": GREGORIAN,
-         "startRank": start_rank, "from": frm, "fromRank": from_rank, "fromCoordRank": from_coord_rank,
-         "fromLon": str(from_coord[0]), "fromLat": str(from_coord[1]), "to": to, "toRank": to_rank,
-         "toCoordRank": to_coord_rank, "toLon": str(to_coord[0]), "toLat": str(to_coord[1])}
+    r = {"item": item, "start": start, "startPrecision": str(start_precision), "startCalendar": start_calendar,
+         "startRank": start_rank, "from": frm, "fromRank": from_rank, "to": to, "toRank": to_rank}
+    if from_coord is not None:  # a place without a coordinate has no coordinate columns (the query's OPTIONAL)
+        r |= {"fromCoordRank": from_coord_rank, "fromLon": str(from_coord[0]), "fromLat": str(from_coord[1])}
+    if to_coord is not None:
+        r |= {"toCoordRank": to_coord_rank, "toLon": str(to_coord[0]), "toLat": str(to_coord[1])}
     if end is not None:
         r |= {"end": end, "endPrecision": str(end_precision), "endCalendar": GREGORIAN, "endRank": end_rank}
     return r
@@ -38,9 +40,9 @@ def row(item="Q1", *, start="1500-03-04T00:00:00Z", start_precision=11, start_ra
 LABELS = {q: {"en": f"{q} label"} for q in ("Q1", "Q2", "Q10", "Q11", "Q20", "Q21")} | {"Q1": {"en": "Voyage", "it": "Viaggio"}}
 
 
-def outcome(rows: list[dict], labels: dict | None = None):
+def outcome(rows: list[dict], labels: dict | None = None, areas: dict | None = None, excluded: dict | None = None):
     """`(flow, None)` or `(None, reason)` for the item `Q1` of `rows`."""
-    return flows.voyage("Q1", [flows.expand(r) for r in rows], LABELS if labels is None else labels)
+    return flows.voyage("Q1", [flows.expand(r) for r in rows], LABELS if labels is None else labels, areas, excluded)
 
 
 # --- Selection -----------------------------------------------------------------------------------------
@@ -91,6 +93,8 @@ def test_the_date_rule_of_the_events_applies_to_ranks_and_precision():
     ([row(frm="Q10"), row(frm="Q11")], "ambiguous-endpoint"),
     ([row(to="Q20"), row(to="Q21")], "ambiguous-endpoint"),
     ([row(from_coord_rank=DEPRECATED)], "no-coordinate"),
+    ([row(from_coord=None)], "no-coordinate"),
+    ([row(to_coord=None)], "no-coordinate"),
     ([row(to_coord_rank=DEPRECATED)], "no-coordinate"),
     ([row(end="1499-01-01T00:00:00Z", end_precision=9)], "end-before-start"),
     ([row(to_coord=(10.0, 41.0))], "too-short"),
@@ -98,6 +102,42 @@ def test_the_date_rule_of_the_events_applies_to_ranks_and_precision():
 ])
 def test_an_item_that_fails_a_rule_is_dropped_with_that_reason(rows, reason):
     assert outcome(rows) == (None, reason)
+
+
+def test_a_place_without_a_coordinate_is_seen_so_it_makes_the_endpoint_ambiguous():
+    # Q10 has a coordinate, Q11 has none: both are statements of P1427, so which one is meant is not known. Before the
+    # query kept places without a coordinate, only Q10 was seen and the voyage was kept.
+    assert outcome([row(frm="Q10"), row(frm="Q11", from_coord=None)]) == (None, "ambiguous-endpoint")
+    assert outcome([row(to="Q20"), row(to="Q21", to_coord=None)]) == (None, "ambiguous-endpoint")
+    # A deprecated place without a coordinate is dropped like any deprecated place.
+    assert outcome([row(frm="Q10"), row(frm="Q11", from_coord=None, from_rank=DEPRECATED)])[1] is None
+
+
+def test_an_endpoint_that_is_an_area_is_dropped_and_a_centroid_is_never_drawn():
+    areas = {"Q20": ["Q6256"]}
+    assert outcome([row()], areas=areas) == (None, "area-endpoint")
+    assert outcome([row(frm="Q20", to="Q10")], areas=areas) == (None, "area-endpoint")
+    assert outcome([row()], areas={"Q99": ["Q6256"]})[1] is None
+    # The area rule comes after the endpoint rules and before the coordinate rule: an area with no coordinate is an area.
+    assert outcome([row(to_coord=None)], areas=areas) == (None, "area-endpoint")
+
+
+def test_an_item_of_the_reviewed_list_is_dropped_as_a_return_port_first():
+    excluded = {"Q1": {"qid": "Q1"}}
+    assert outcome([row()], excluded=excluded) == (None, "return-port")
+    # It wins over every other reason: the reviewer's word is the first rule.
+    assert outcome([row(start_rank=DEPRECATED)], excluded=excluded) == (None, "return-port")
+    assert outcome([row()], excluded={"Q2": {}})[1] is None
+
+
+def test_a_julian_date_gives_the_segment_a_julian_calendar_note_as_an_event_has():
+    (segment,) = outcome([row(start_calendar=JULIAN)])[0]["segments"]
+    assert segment["calendarNote"] == "julian"
+    (segment,) = outcome([row()])[0]["segments"]
+    assert "calendarNote" not in segment
+    # An end date in the Julian calendar counts too.
+    end_row = row() | {"endCalendar": JULIAN}
+    assert outcome([end_row])[0]["segments"][0]["calendarNote"] == "julian"
 
 
 def test_two_places_are_ambiguous_unless_one_is_preferred():
@@ -147,6 +187,8 @@ def test_select_counts_each_drop_once_and_orders_by_time_then_id():
     selected, dropped = flows.select(rows, labels)
     assert [f["qid"] for f in selected] == ["Q2", "Q3"]
     assert dropped["no-start"] == 1 and dropped["too-short"] == 1 and sum(dropped.values()) == 2
+    selected, dropped = flows.select(rows, labels, excluded={"Q2": {}})
+    assert [f["qid"] for f in selected] == ["Q3"] and dropped["return-port"] == 1
     assert list(dropped) == list(flows.DROP_ORDER)
 
 
@@ -281,7 +323,7 @@ def test_the_build_stops_when_a_file_differs_from_its_hash(snap):
 
 
 def test_the_build_stops_when_a_file_is_missing_or_the_lock_is_not_a_flows_lock(snap):
-    (snap / source.LABELS_FILE).unlink()
+    (snap / source.AREAS_FILE).unlink()
     with pytest.raises(flows.FlowsError, match="is missing"):
         flows.read_lock(snap)
     edit_lock(snap, lambda lock: lock["sources"][0].update(id="src:other"))
@@ -297,6 +339,53 @@ def test_the_build_stops_when_the_retrieval_date_is_missing(snap):
         flows.read_lock(snap)
 
 
+# --- The reviewed list of return ports ------------------------------------------------------------
+
+#: The items whose Wikidata destination is a port the voyage came back to, or not a destination at all. Reviewed one by one
+#: against the item's description and its article (issue #270, review of PR 1). A new entry is a decision: add it here too.
+EXCLUDED = {
+    "Q119129", "Q125145124", "Q124815298", "Q124738715", "Q121867527", "Q125260395", "Q127433321", "Q130639025",
+    "Q134053232", "Q10684786", "Q3751621", "Q2750283", "Q5792277", "Q20948837", "Q108887245",
+    "Q112672532", "Q113300900", "Q113301318", "Q113301432", "Q113301461", "Q113301583", "Q113301716", "Q113302355",
+    "Q113302388", "Q114074752", "Q115284168",
+}
+
+
+def test_the_reviewed_list_is_pinned_and_each_entry_has_a_reason_and_evidence():
+    entries = flows.read_excluded(flows.SOURCE_DIR, {r["item"] for r in flows.read_json(flows.SOURCE_DIR / source.ROWS_FILE)["rows"]})
+    assert set(entries) == EXCLUDED
+    for e in entries.values():
+        assert "\n" not in e["reason"] and len(e["reason"]) > 20 and e["evidence"].startswith("https://")
+
+
+@pytest.mark.parametrize("qid", ["Q2750283", "Q119129", "Q3751621", "Q130639025", "Q125260395", "Q134053232"])
+def test_the_return_port_voyages_named_by_the_review_do_not_ship(published, qid):
+    _, _, doc = published
+    assert qid not in {f["qid"] for f in doc["flows"]}
+
+
+def test_no_published_arc_ends_at_the_centroid_of_a_country_or_a_region(published):
+    _, _, doc = published
+    areas = flows.read_json(flows.SOURCE_DIR / source.AREAS_FILE)
+    assert not [f["qid"] for f in doc["flows"] if f["from"]["qid"] in areas or f["to"]["qid"] in areas]
+
+
+def test_the_excluded_list_refuses_a_bad_entry(tmp_path):
+    def write(entries):
+        (tmp_path / flows.EXCLUDED_FILE).write_text(json.dumps({"excluded": entries}), encoding="utf-8")
+    good = {"qid": "Q1", "name": "N", "reason": "r", "evidence": "https://example.org/"}
+    write([good])
+    assert set(flows.read_excluded(tmp_path, {"Q1"})) == {"Q1"}
+    for bad, match in [({**good, "evidence": "http://x"}, "evidence"), ({**good, "reason": " "}, "reason"),
+                       ({**good, "qid": "Q2"}, "not an item"), ({**good, "qid": "x"}, "no QID")]:
+        write([bad])
+        with pytest.raises(flows.FlowsError, match=match):
+            flows.read_excluded(tmp_path, {"Q1"})
+    write([good, good])
+    with pytest.raises(flows.FlowsError, match="twice"):
+        flows.read_excluded(tmp_path, {"Q1"})
+
+
 # --- The published file ------------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
@@ -308,12 +397,12 @@ def published(tmp_path_factory):
 
 def test_the_published_counts_are_the_ones_the_pr_states(published):
     _, counts, doc = published
-    assert counts["items"] == 153 and counts["flows"] == 72 and counts["segments"] == 72 and counts["before1700"] == 8
-    assert counts["dropped"] == {"no-start": 0, "coarse-date": 0, "no-endpoint": 0, "ambiguous-endpoint": 5, "no-coordinate": 0,
-                                 "no-label": 1, "end-before-start": 1, "too-short": 74}
+    assert counts["items"] == 166 and counts["flows"] == 28 and counts["segments"] == 28 and counts["before1700"] == 3
+    assert counts["dropped"] == {"return-port": 26, "no-start": 0, "coarse-date": 0, "no-endpoint": 0, "ambiguous-endpoint": 5,
+                                 "area-endpoint": 25, "no-coordinate": 13, "no-label": 0, "end-before-start": 1, "too-short": 68}
     assert counts["items"] == counts["flows"] + sum(counts["dropped"].values())
     assert len(doc["flows"]) == counts["flows"]
-    assert "72 flows of 153 items" in flows.report_line(counts) and "8 before 1700" in flows.report_line(counts)
+    assert "28 flows of 166 items" in flows.report_line(counts) and "3 before 1700" in flows.report_line(counts)
 
 
 def test_every_published_segment_states_certainty_basis_and_a_listed_source(published):
@@ -351,8 +440,8 @@ def test_the_published_file_is_canonical_json(published):
 def test_a_snapshot_with_a_certain_endpoint_segment_cannot_ship(snap, monkeypatch):
     real = flows.voyage
 
-    def certain(qid, rows, labels):
-        flow, why = real(qid, rows, labels)
+    def certain(qid, rows, labels, *rest):
+        flow, why = real(qid, rows, labels, *rest)
         if flow:
             flow = copy.deepcopy(flow)
             flow["segments"][0]["certainty"] = "certain"
@@ -379,15 +468,17 @@ def test_the_flows_cap_is_150000_bytes_and_the_build_fails_above_it(tmp_path):
 class FakeClient:
     """Stands in for `PoliteClient`: answers each query from a table, records the calls."""
 
-    def __init__(self, rows_body: dict, labels: list[dict]):
-        self.rows_body, self.labels = rows_body, labels
+    def __init__(self, rows_body: dict, labels: list[dict], areas: list[dict] | None = None):
+        self.rows_body, self.labels, self.areas = rows_body, labels, areas or []
         self.counts = {"sparql": 0, "api": 0}
         self.calls: list[tuple[str, dict]] = []
 
     def get_json(self, url, params, *, kind="api", **kw):
         self.counts[kind] += 1
         self.calls.append((url, params))
-        data = self.rows_body if "?startRank" in params["query"] else {"results": {"bindings": self.labels}}
+        query = params["query"]
+        data = (self.rows_body if "?startRank" in query
+                else {"results": {"bindings": self.areas}} if "?class" in query else {"results": {"bindings": self.labels}})
         return json.dumps(data).encode(), data
 
 
@@ -406,16 +497,36 @@ def service_rows():
 
 def test_the_refresh_writes_the_rows_the_labels_and_a_lock_with_the_request_hashes(tmp_path):
     labels = [binding(q=f"{sparql.ENTITY}Q1", lang="en", label="Voyage"), binding(q=f"{sparql.ENTITY}Q10", lang="it", label="Partenza")]
-    client = FakeClient(service_rows(), labels)
+    areas = [binding(q=f"{sparql.ENTITY}Q20", **{"class": f"{sparql.ENTITY}Q6256"})]
+    client = FakeClient(service_rows(), labels, areas)
     lock = source.fetch(tmp_path, "2026-12-21", client, log=lambda *_: None)
     assert json.loads((tmp_path / source.ROWS_FILE).read_text(encoding="utf-8"))["rows"][0]["item"] == "Q1"
     assert json.loads((tmp_path / source.LABELS_FILE).read_text(encoding="utf-8")) == {"Q1": {"en": "Voyage"}, "Q10": {"it": "Partenza"}}
     entry = lock["sources"][0]
     assert entry["retrieved"] == "2026-12-21" and entry["license"] == "CC0-1.0" and entry["id"] == source.SOURCE_ID
-    assert [f["path"] for f in entry["files"]] == [source.ROWS_FILE, source.LABELS_FILE]
-    assert len(lock["responses"]) == 2 and all(len(r["sha256"]) == 64 and r["url"].startswith(sparql.ENDPOINT) for r in lock["responses"])
-    assert client.counts["sparql"] == 2 and all(url == sparql.ENDPOINT for url, _ in client.calls)
+    assert json.loads((tmp_path / source.AREAS_FILE).read_text(encoding="utf-8")) == {"Q20": ["Q6256"]}
+    assert [f["path"] for f in entry["files"]] == [source.ROWS_FILE, source.LABELS_FILE, source.AREAS_FILE]
+    assert len(lock["responses"]) == 3 and all(len(r["sha256"]) == 64 and r["url"].startswith(sparql.ENDPOINT) for r in lock["responses"])
+    assert client.counts["sparql"] == 3 and all(url == sparql.ENDPOINT for url, _ in client.calls)
+    # The lock records the URL of each request: the first one is the one `rows_query()` builds today. A change of the
+    # query without a refresh would leave the committed snapshot describing another query.
+    assert lock["responses"][0]["url"] == source.request_url(source.rows_query())
+    assert lock["responses"][2]["url"] == source.request_url(source.areas_query(["Q10", "Q20"]))
     flows.read_lock(tmp_path)  # the lock it wrote passes the build's own checks
+
+
+def test_the_committed_lock_was_made_by_the_current_rows_query():
+    lock = json.loads((flows.SOURCE_DIR / flows.LOCK_FILE).read_text(encoding="utf-8"))
+    assert lock["responses"][0]["url"] == source.request_url(source.rows_query())
+
+
+def test_the_queries_keep_a_place_without_a_coordinate_and_every_statement_with_its_rank():
+    query = source.rows_query()
+    assert query.count("OPTIONAL") == 3  # from coordinate, to coordinate, end time
+    assert "wikibase:rank ?fromRank" in query and "wikibase:rank ?toRank" in query
+    areas = source.areas_query(["Q1"])
+    for cls in ("Q6256", "Q3624078", "Q5107", "Q82794"):
+        assert f"wd:{cls}" in areas
 
 
 def test_the_refresh_stops_on_an_empty_answer_or_missing_columns(tmp_path):
