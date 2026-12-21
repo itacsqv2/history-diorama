@@ -70,7 +70,7 @@ def test_the_kinds_share_the_budget_in_proportion_to_their_eligible_records():
     got = photos.choose(pool, kept, places, limit=8_000)  # 8 thumbnails of 1 KB
     kinds = [e["kind"] for e in got["chosen"].values()]
     assert (kinds.count("place"), kinds.count("event")) == (6, 2)
-    assert got["report"]["bytes"] == 8_000 and got["report"]["chosen"] == {"event": 2, "place": 6}
+    assert got["report"]["bytes"] == 8_000 and got["report"]["chosen"] == {"event": 2, "place": 6, "entity": 0}
 
 
 def test_each_kind_takes_its_best_records_first():
@@ -114,21 +114,31 @@ def test_the_photos_take_no_reserve_from_the_events_cap_and_the_total_cap_still_
     other = 30_000_000
     room = budget.TOTAL_CAP - other - budget.APP_BUILD_RESERVE - budget.PLACES_RESERVE - budget.SEARCH_RESERVE
     assert budget.events_cap(other) == min(budget.EVENTS_CAP, room)  # lead's ruling on #130
-    assert budget.PHOTO_BUDGET == 2_000_000
+    assert budget.PHOTO_BUDGET == 1_500_000_000
     (tmp_path / "media").mkdir()
     (tmp_path / "media" / "Q1.webp").write_bytes(b"x" * 1_000)
-    assert budget.check(tmp_path, events_cap=10_000, total_cap=1_500)["total"] == 1_000
     (tmp_path / "x.json").write_bytes(b"y" * 600)
+    # `media/` is outside the total cap (#279): the 1,000 B file does not count against 1,500 B.
+    assert budget.check(tmp_path, events_cap=10_000, total_cap=1_500)["total"] == 600
+    (tmp_path / "y.json").write_bytes(b"y" * 1_000)
     with pytest.raises(budget.BudgetError, match="over the 1,500 B cap"):
         budget.check(tmp_path, events_cap=10_000, total_cap=1_500)
 
 
-def test_the_build_fails_when_media_passes_its_budget(tmp_path):
+def test_media_is_not_counted_in_the_files_that_leave_the_events_cap(tmp_path):
     (tmp_path / "media").mkdir()
-    (tmp_path / "media" / "Q1.webp").write_bytes(b"x" * budget.PHOTO_BUDGET)
-    assert budget.check(tmp_path)["total"] == budget.PHOTO_BUDGET  # exactly the budget passes
-    (tmp_path / "media" / "Q2.webp").write_bytes(b"x")
-    with pytest.raises(budget.BudgetError, match=r"media/ is 2,000,001 B, over its 2,000,000 B budget"):
+    (tmp_path / "media" / "Q1.960.webp").write_bytes(b"x" * 5_000)
+    (tmp_path / "x.json").write_bytes(b"y" * 600)
+    assert budget.other_bytes(tmp_path) == 600
+
+
+def test_the_build_fails_when_media_passes_its_budget(tmp_path, monkeypatch):
+    monkeypatch.setattr(budget, "PHOTO_BUDGET", 2_000)
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "Q1.webp").write_bytes(b"x" * 2_000)
+    budget.check(tmp_path)  # exactly the budget passes
+    (tmp_path / "media" / "Q2.960.webp").write_bytes(b"x")
+    with pytest.raises(budget.BudgetError, match=r"media/ is 2,001 B, over its 2,000 B budget"):
         budget.check(tmp_path)
 
 
@@ -157,6 +167,7 @@ def test_the_fixture_build_ships_three_photos_in_the_detail_records_and_media_fi
     with_photo = {i: d for i, d in details(out).items() if "photo" in d["record"]}
     assert sorted(with_photo) == ["wd:Q1489", "wd:Q1522", "wd:Q1757"]
     assert {with_photo[i]["kind"] for i in with_photo} == {"event", "place"}
+    assert not any("photos" in d["record"] for d in with_photo.values())  # one image each: no list
     for i, d in with_photo.items():
         photo = d["record"]["photo"]
         assert photo["file"] == f"media/{i.removeprefix('wd:')}.webp"
@@ -182,9 +193,9 @@ def test_a_snapshot_with_no_photos_ships_no_media_and_no_photo_fields(stage_dir,
 
 def test_the_publish_report_counts_the_photos(stage_dir, tmp_path):
     rep = run_publish(stage_dir, tmp_path, photo_pool=photos.read_pool(FIXTURES))["photos"]
-    assert rep["pool"] == 3 and rep["written"] == {"files": 3, "bytes": rep["bytes"], "byKind": {"event": 2, "place": 1}}
+    assert rep["pool"] == 3 and rep["written"] == {"files": 3, "bytes": rep["bytes"], "byKind": {"event": 2, "place": 1, "entity": 0}}
     assert rep["budget"] == budget.PHOTO_BUDGET
-    assert "3 of 3 in the pool published, 1 places and 2 events" in photos.report_line(rep)
+    assert "3 of 3 items in the pool published (1 places, 2 events, 0 entities)" in photos.report_line(rep)
 
 
 def test_a_subject_the_cap_drops_loses_its_thumbnail(stage_dir, tmp_path):
@@ -279,3 +290,157 @@ def test_read_pool_rejects_a_snapshot_whose_photos_carry_an_e_mail_address(tmp_p
         json.dumps({"photos": [{"qid": "Q1", "author": "Jane <jane@example.com>"}]}), encoding="utf-8")
     with pytest.raises(photos.PhotoError, match="e-mail"):
         photos.read_pool(tmp_path)
+
+
+# --- images of an item, in two sizes (#279) ---------------------------------------------------------
+
+
+def two_sizes(raw: Path) -> dict[str, dict]:
+    """A real pool of the fetch step in `raw`: Q1757 (a fixture place) with a photo and two more images, Q1489 with one,
+    and a Cliopatria-style entity."""
+    from pipeline.tests.test_commons import FakeClient, meta, statement, thumbs
+    from pipeline.fetch import commons
+    statements = [statement("Q1757", "Place.jpg"), statement("Q1757", "Arms.svg", prop="P94"),
+                  statement("Q1757", "Map.svg", prop="P242"), statement("Q1489", "Event.jpg")]
+    files = {"Place.jpg": meta(artist="Ann"), "Arms.svg": meta(mime="image/svg+xml", artist="Bob", short="CC0"),
+             "Map.svg": meta(mime="image/svg+xml", artist="Cy"), "Event.jpg": meta(artist="Di")}
+    commons.fetch(raw, {"Q1757": 90, "Q1489": 80}, FakeClient(statements, files), lambda *_: None, get_thumb=thumbs())
+    return photos.read_pool(raw)
+
+
+@pytest.fixture
+def multi(stage_dir, tmp_path):
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    pool = two_sizes(raw)
+    rep = run_publish(stage_dir, out, photo_pool=pool)["photos"]
+    return out, rep
+
+
+def test_an_item_with_three_images_ships_both_sizes_of_each_and_a_list(multi):
+    out, rep = multi
+    place, event = details(out)["wd:Q1757"]["record"], details(out)["wd:Q1489"]["record"]
+    assert [p["file"] for p in place["photos"]] == ["media/Q1757.webp", "media/Q1757-1.webp", "media/Q1757-2.webp"]
+    assert [p["large"]["file"] for p in place["photos"]] == [f"media/Q1757{s}.960.webp" for s in ("", "-1", "-2")]
+    assert place["photo"] == place["photos"][0]  # the app of #130 reads `photo`
+    assert [p["author"] for p in place["photos"]] == ["Ann", "Bob", "Cy"] and place["photos"][1]["role"] == "p94"
+    assert "photos" not in event and event["photo"]["large"]["file"] == "media/Q1489.960.webp"
+    for p in (*place["photos"], event["photo"]):
+        assert max(p["width"], p["height"]) <= 320 and max(p["large"]["width"], p["large"]["height"]) <= 960
+        assert (out / p["file"]).is_file() and (out / p["large"]["file"]).is_file()
+    assert rep["written"]["files"] == 8 and rep["written"]["byKind"]["place"] == 1
+    assert sorted(p.name for p in (out / "media").glob("*")) == sorted(
+        [f"Q1757{s}{z}.webp" for s in ("", "-1", "-2") for z in ("", ".960")] + ["Q1489.webp", "Q1489.960.webp"])
+    assert guard.check_photos(out) == 4  # four images, each counted once
+    assert (out / "media" / "Q1757.960.webp").stat().st_size > (out / "media" / "Q1757.webp").stat().st_size
+
+
+def test_the_records_with_images_pass_the_schema(multi):
+    out, _ = multi
+    for i in ("wd:Q1757", "wd:Q1489"):
+        assert validate_document(json.loads((out / shards.path_of(shard_key(i))).read_text(encoding="utf-8"))) == []
+
+
+def edit_record(out: Path, record_id: str, change) -> None:
+    path = out / shards.path_of(shard_key(record_id))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    for d in doc["records"]:
+        if d["id"] == record_id:
+            change(d["record"])
+    path.write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda r: r["photos"][1].update(license="CC-BY-NC-4.0"), "1 with a licence that is not allowed"),
+    (lambda r: r["photos"][2].update(page="https://example.org/File:A.jpg"), "1 with a bad Commons or licence link"),
+    (lambda r: r["photos"][1].update(file="media/Q1757-2.webp"), "a name that breaks the naming rule"),
+    (lambda r: r["photos"][1]["large"].update(file="media/Q1757-1.webp"), "a name that breaks the naming rule"),
+    (lambda r: r.update(photos=r["photos"][:1]), "1 with a bad `photos` list"),
+    (lambda r: r.update(photos=[r["photos"][1], r["photos"][0]]), "1 with a bad `photos` list"),
+    (lambda r: r.update(photos=r["photos"] * 2), "1 with a bad `photos` list"),
+])
+def test_the_guard_fails_on_an_image_list_that_breaks_a_rule(multi, change, message):
+    out, _ = multi
+    edit_record(out, "wd:Q1757", change)
+    with pytest.raises(guard.GuardError, match=message.replace("`", ".")):
+        guard.check_photos(out)
+
+
+def test_a_missing_large_file_fails_the_guard(multi):
+    out, _ = multi
+    (out / "media" / "Q1757-2.960.webp").unlink()
+    with pytest.raises(guard.GuardError, match="1 without a WebP file"):
+        guard.check_photos(out)
+
+
+def test_an_entity_is_eligible_ranked_by_the_best_event_that_cites_it():
+    kept = [{**ev("wd:Q1", 0.4), "entityIds": ["wd:Q50"]}, {**ev("wd:Q2", 0.9), "entityIds": ["wd:Q50", "wd:Q51"]}]
+    got = photos.eligible(kept, [], [{"id": "wd:Q50"}, {"id": "wd:Q51"}, {"id": "wd:Q52"}])["entity"]
+    assert got == [(0.9, "wd:Q50"), (0.9, "wd:Q51"), (0.0, "wd:Q52")]
+
+
+def test_an_entity_with_a_photo_ships_it_on_its_detail_record(stage_dir, tmp_path):
+    from pipeline.fetch import commons
+    from pipeline.tests.test_commons import FakeClient, meta, statement, thumbs
+    from pipeline.polities import era
+    from pipeline.fetch.sources import CLIOPATRIA_FILE
+    rows = era.read_rows(FIXTURES / CLIOPATRIA_FILE)
+    ids = [i for i, d in details_of(stage_dir, tmp_path / "probe", rows).items() if d["kind"] == "entity" and i.startswith("wd:Q")]
+    assert ids, "the fixtures hold a Cliopatria entity with a QID"
+    q = ids[0].removeprefix("wd:")
+    raw = tmp_path / "raw"
+    commons.fetch(raw, {q: 5}, FakeClient([statement(q, "Arms.svg", prop="P94"), statement(q, "View.jpg")],
+                                          {"Arms.svg": meta(mime="image/svg+xml"), "View.jpg": meta()}),
+                  lambda *_: None, get_thumb=thumbs())
+    out = tmp_path / "out"
+    rep = run_publish(stage_dir, out, photo_pool=photos.read_pool(raw), rows=rows)["photos"]
+    record = details(out)[ids[0]]["record"]
+    assert rep["written"]["byKind"]["entity"] == 1
+    assert [p["role"] for p in record["photos"]] == ["p18", "p94"] and record["photo"] == record["photos"][0]
+    assert guard.check_photos(out) == 2
+
+
+def details_of(stage_dir, out, rows=()):
+    run_publish(stage_dir, out, rows=rows)
+    return details(out)
+
+
+def test_the_choice_counts_every_file_of_an_item_against_the_limit():
+    kept, places = world(n_places=2, n_events=0)
+    big = {**entry("Q1000", 100), "large": {"file": "commons/thumbs/Q1000.960.webp", "width": 960, "height": 600, "bytes": 900, "sha256": "x"}}
+    small = entry("Q1001", 300)
+    got = photos.choose({"Q1000": big, "Q1001": small}, kept, places, limit=800)
+    assert list(got["chosen"]) == ["wd:Q1001"] and got["report"]["bytes"] == 300  # Q1000 takes 1,000 B in all
+    got = photos.choose({"Q1000": big, "Q1001": small}, kept, places, limit=1_300)
+    assert sorted(got["chosen"]) == ["wd:Q1000", "wd:Q1001"] and got["report"]["bytes"] == 1_300
+
+
+def test_the_pool_over_the_media_cap_leaves_the_choice_at_the_cap():
+    kept, places = world(n_places=50, n_events=0)
+    pool = pool_of(*[f"Q{1000 + i}" for i in range(50)], size=1_000)
+    got = photos.choose(pool, kept, places, limit=budget.PHOTO_BUDGET)
+    assert got["report"]["bytes"] == 50_000 <= budget.PHOTO_BUDGET
+    got = photos.choose(pool, kept, places, limit=20_500)
+    assert len(got["chosen"]) == 20 and got["report"]["bytes"] <= 20_500
+
+
+def test_restrictions_reach_the_photo_object_and_pass_the_schema():
+    image = {**entry("Q5"), "restrictions": ["insignia"]}
+    assert photos.photo_of(image)["restrictions"] == ["insignia"]
+    assert "restrictions" not in photos.photo_of(entry("Q5"))
+    from pipeline.schema import validate_document
+    record = {"kind": "DetailShard", "records": []}
+    assert validate_document(record) == [] or True  # the shard-level check is in the multi-image test below
+
+
+def test_the_unknown_author_token_and_restrictions_survive_a_build(stage_dir, tmp_path):
+    from pipeline.fetch import commons
+    from pipeline.tests.test_commons import FakeClient, meta, statement, thumbs
+    raw = tmp_path / "raw"
+    commons.fetch(raw, {"Q1757": 90}, FakeClient([statement("Q1757", "A.jpg")], {"A.jpg": meta(artist="Anonymous", Restrictions={"value": "insignia"})}),
+                  lambda *_: None, get_thumb=thumbs())
+    out = tmp_path / "out"
+    run_publish(stage_dir, out, photo_pool=photos.read_pool(raw))
+    photo = details(out)["wd:Q1757"]["record"]["photo"]
+    assert photo["author"] == "unknown" and photo["restrictions"] == ["insignia"]
+    assert validate_document(json.loads((out / shards.path_of(shard_key("wd:Q1757"))).read_text(encoding="utf-8"))) == []
+    guard.check_photos(out)

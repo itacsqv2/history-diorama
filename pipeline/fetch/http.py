@@ -9,6 +9,7 @@ import hashlib
 import http.client
 import json
 import re
+import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -55,7 +56,7 @@ def content_length(url: str, value: str | None) -> int | None:
 
 
 def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int | None = None,
-             tries: int = DOWNLOAD_TRIES, sleep=time.sleep, timeout: float = 120) -> dict:
+             tries: int = DOWNLOAD_TRIES, sleep=time.sleep, timeout: float = 120, on_retry_after=None) -> dict:
     """Downloads `url` to `dest` through `dest.part` and returns `{"sha256", "bytes"}`.
 
     The file is renamed into place only when complete and, if `sha256` is given, matching. A network
@@ -95,6 +96,15 @@ def download(url: str, dest: Path, sha256: str | None = None, *, max_bytes: int 
             if 400 <= e.code < 500 and e.code != 429:
                 raise FetchError(f"{url}: HTTP {e.code} {e.reason}") from e
             last = e
+            if e.code in (429, 503):  # the server asked us to slow down: wait what it says (bounded), else the backoff below
+                asked = retry_after_seconds(e.headers.get("Retry-After") if e.headers else None)
+                if asked is not None and attempt < tries:
+                    if asked > MAX_RETRY_AFTER:
+                        raise FetchError(f"{url}: HTTP {e.code}, Retry-After {asked:.0f} s is over {MAX_RETRY_AFTER:.0f} s") from e
+                    if on_retry_after:  # tell the caller's shared pace, so its other threads wait too
+                        on_retry_after(asked)
+                    sleep(asked)
+                    continue
         except (URLError, OSError, http.client.HTTPException) as e:
             part.unlink(missing_ok=True)
             last = e
@@ -154,6 +164,7 @@ class PoliteClient:
         self.interval, self.tries, self.timeout = interval, tries, timeout
         self.sleep, self.clock = sleep, clock
         self._last: float | None = None
+        self._turn = threading.Lock()  # the pace holds across the threads that share a client (#279)
         self.limits = dict(limits or {})
         self.counts = {"api": 0, "sparql": 0, **(counts or {})}
 
@@ -172,12 +183,18 @@ class PoliteClient:
         photo thumbnails) so that it keeps the same pace as the API calls."""
         self._space()
 
+    def pause(self, seconds: float) -> None:
+        """Holds every thread that shares this client back for `seconds` more, as a server asked with `Retry-After`."""
+        with self._turn:
+            self._last = max(self._last or 0.0, self.clock() + seconds)
+
     def _space(self) -> None:
-        if self._last is not None:
-            wait = self.interval - (self.clock() - self._last)
-            if wait > 0:
-                self.sleep(wait)
-        self._last = self.clock()
+        with self._turn:
+            if self._last is not None:
+                wait = self.interval - (self.clock() - self._last)
+                if wait > 0:
+                    self.sleep(wait)
+            self._last = self.clock()
 
     @staticmethod
     def backoff(attempt: int) -> float:
