@@ -62,17 +62,28 @@ class FakeBucket implements BucketLike {
 class FakeCache implements CacheLike {
   readonly store = new Map<string, Response>();
   readonly puts: string[] = [];
+  /** Like `cache.match`: a Range on a stored 200 with a Content-Length is cut to a 206; If-None-Match gives a 304. */
   async match(request: Request): Promise<Response | undefined> {
-    return this.store.get(request.url)?.clone();
+    const stored = this.store.get(request.url)?.clone();
+    if (!stored) return undefined;
+    if (request.headers.get('If-None-Match') === stored.headers.get('ETag')) return new Response(null, { status: 304, headers: stored.headers });
+    const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('Range') ?? '');
+    if (!range) return stored;
+    const all = new Uint8Array(await stored.arrayBuffer());
+    const [from, to] = [Number(range[1]), Math.min(Number(range[2]), all.length - 1)];
+    const headers = new Headers(stored.headers);
+    headers.set('Content-Range', `bytes ${from}-${to}/${all.length}`);
+    headers.set('Content-Length', String(to - from + 1));
+    return new Response(all.slice(from, to + 1), { status: 206, headers });
   }
   async put(request: Request, response: Response): Promise<void> {
     if (response.status === 206) throw new TypeError('Cache API does not support 206');
     this.puts.push(request.url);
-    this.store.set(request.url, response);
+    this.store.set(request.url, new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers }));
   }
 }
 
-function setup(version = 'test') {
+function setup(version = 'test', warmLimit?: number) {
   const bucket = new FakeBucket();
   bucket.files.set(`v/${version}/polities/a.pmtiles`, BYTES);
   bucket.files.set(`v/${version}/index.json`, new TextEncoder().encode('{"a":1}'));
@@ -83,7 +94,7 @@ function setup(version = 'test') {
   const pending: Promise<unknown>[] = [];
   const env: Env = { DATA: bucket, DATA_VERSION: version };
   const call = (path: string, init: RequestInit = {}) =>
-    handleData(new Request(`${ORIGIN}${path}`, init), env, { cache, waitUntil: (p) => void pending.push(p) });
+    handleData(new Request(`${ORIGIN}${path}`, init), env, { cache, waitUntil: (p) => void pending.push(p), warmLimit });
   return { bucket, cache, env, call, settle: () => Promise.all(pending) };
 }
 
@@ -125,7 +136,7 @@ describe('full reads', () => {
   it('sends the content type and cache rule of each kind of file', async () => {
     const { call } = setup();
     const kinds: [string, string, string][] = [
-      ['/data/polities/a.pmtiles', 'application/octet-stream', 'public, max-age=31536000, immutable, no-transform'],
+      ['/data/polities/a.pmtiles', 'application/octet-stream', 'public, max-age=86400, no-transform'],
       ['/data/index.json', 'application/json; charset=utf-8', 'public, max-age=300'],
       ['/data/basemap/land.geojson', 'application/geo+json', 'public, max-age=0, must-revalidate'],
       ['/data/media/p.webp', 'image/webp', 'public, max-age=0, must-revalidate'],
@@ -313,12 +324,61 @@ describe('cache', () => {
 
   it('never stores a 206, a HEAD, a 404 or a 304', async () => {
     const { call, cache, settle } = setup();
-    await call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=0-9' } });
     await call('/data/polities/a.pmtiles', { method: 'HEAD' });
     await call('/data/none.json');
+    await call('/data/none.json', { headers: { Range: 'bytes=0-9' } });
     await call('/data/index.json', { headers: { 'If-None-Match': '"etag-v/test/index.json"' } });
     await settle();
     expect(cache.puts).toEqual([]);
+  });
+
+  it('warms the whole object after a ranged miss, then answers the next ranges from the cache', async () => {
+    const { call, cache, bucket, settle } = setup();
+    const first = await call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=10-19' } });
+    expect(first.status).toBe(206);
+    expect(first.headers.get('X-Data-Cache')).toBe('miss');
+    expect(await bytes(first)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    await settle();
+    // What was put is the full object as a 200, never the 206.
+    expect(cache.puts).toEqual([`${ORIGIN}/data/polities/a.pmtiles?v=test`]);
+    const stored = cache.store.get(cache.puts[0]!)!;
+    expect(stored.status).toBe(200);
+    expect(stored.headers.get('Content-Length')).toBe('100');
+    expect(stored.headers.get('ETag')).toBe('"etag-v/test/polities/a.pmtiles"');
+    expect(stored.headers.get('Cache-Control')).toBe('public, max-age=86400, no-transform');
+    expect(bucket.calls).toEqual(['get v/test/polities/a.pmtiles {"offset":10,"length":10}', 'get v/test/polities/a.pmtiles']);
+
+    const second = await call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=40-44' } });
+    expect(second.status).toBe(206);
+    expect(second.headers.get('X-Data-Cache')).toBe('hit');
+    expect(second.headers.get('Content-Range')).toBe('bytes 40-44/100');
+    expect(await bytes(second)).toEqual([40, 41, 42, 43, 44]);
+    expect(bucket.calls).toHaveLength(2);
+  });
+
+  it('warms a burst of ranged reads once, and keeps the first answers correct', async () => {
+    const { call, bucket, settle } = setup();
+    const answers = await Promise.all([0, 10, 20].map((n) => call('/data/polities/a.pmtiles', { headers: { Range: `bytes=${n}-${n + 1}` } })));
+    expect(answers.map((r) => r.status)).toEqual([206, 206, 206]);
+    await settle();
+    expect(bucket.calls.filter((c) => c === 'get v/test/polities/a.pmtiles')).toHaveLength(1);
+  });
+
+  it('does not warm an object over the limit, and a failed warm-up does not break the answer', async () => {
+    const big = setup('test', 50);
+    const r = await big.call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=0-9' } });
+    expect(r.status).toBe(206);
+    await big.settle();
+    expect(big.cache.puts).toEqual([]);
+    expect(big.bucket.calls).toHaveLength(1);
+
+    const broken = setup();
+    broken.cache.put = async () => {
+      throw new Error('cache is down');
+    };
+    const ok = await broken.call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=0-9' } });
+    expect(ok.status).toBe(206);
+    await expect(broken.settle()).resolves.toBeDefined();
   });
 
   it('keys the copy by data version, so a new version never serves the old copy', async () => {
@@ -352,7 +412,6 @@ describe('headers stay equal to vercel.json', () => {
   it('sends the content type of the pmtiles rule and the json cache rule', () => {
     expect(contentTypeFor('a.pmtiles')).toBe(rule('/data/(.*)\\.pmtiles')['Content-Type']);
     expect(cacheControlFor('a.json')).toBe(rule('/data/(.*)\\.json')['Cache-Control']);
-    // The pmtiles cache rule is deliberately longer than vercel.json's 86400 s (M7 #274: the version is in the R2 key).
-    expect(cacheControlFor('a.pmtiles')).toContain('no-transform');
+    expect(cacheControlFor('a.pmtiles')).toBe(rule('/data/(.*)\\.pmtiles')['Cache-Control']);
   });
 });

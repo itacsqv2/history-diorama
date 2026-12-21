@@ -36,13 +36,13 @@ test.describe('the Function over HTTP', () => {
     expect(conditional.status()).toBe(304);
   });
 
-  test('a PMTiles archive: octet-stream, immutable, 206 for one range, 416 past the end, HEAD with the size', async ({ request }) => {
+  test('a PMTiles archive: octet-stream, one day, 206 for one range, 416 past the end, HEAD with the size', async ({ request }) => {
     const size = statSync(resolve(DIST, TILES_FILE)).size;
     const head = await request.head(`/data/${TILES_FILE}`);
     expect(head.status()).toBe(200);
     expect(head.headers()['content-length']).toBe(String(size));
     expect(head.headers()['content-type']).toBe('application/octet-stream');
-    expect(head.headers()['cache-control']).toBe('public, max-age=31536000, immutable, no-transform');
+    expect(head.headers()['cache-control']).toBe('public, max-age=86400, no-transform');
     expect(head.headers()['content-encoding']).toBeUndefined();
 
     const range = await request.get(`/data/${TILES_FILE}`, { headers: { Range: 'bytes=0-6' } });

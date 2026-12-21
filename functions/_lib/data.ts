@@ -11,7 +11,9 @@
  *   when one fails: 304, or 412 for `If-Match` and `If-Unmodified-Since`.
  * - **Cache.** `caches.default` holds the full object only: `cache.put` refuses a 206, and `cache.match` cuts the
  *   range and answers conditional requests from the full copy. The key carries `DATA_VERSION`, so a version change
- *   never serves the old copy from the edge.
+ *   never serves the old copy from the edge. A PMTiles client sends only ranges, so a ranged read that misses is
+ *   served from R2 and, after the response (`waitUntil`), the Function reads the whole object once and puts it: the
+ *   next ranges come from the edge. This warm-up is for objects up to `WARM_LIMIT_BYTES`.
  * - **Protection.** Only GET, HEAD and OPTIONS. The bucket is never listed. A key that leaves `v/<DATA_VERSION>/`
  *   (`..`, an encoded slash, an empty key, a backslash, a control character) gets 400. A cross-site read gets 403:
  *   `Sec-Fetch-Site: cross-site`, or an `Origin` that is not this page's origin. A request with neither header (curl,
@@ -59,7 +61,19 @@ export interface Env {
 export interface Deps {
   cache: CacheLike;
   waitUntil: (promise: Promise<unknown>) => void;
+  /** Largest object a ranged miss warms into the cache; `WARM_LIMIT_BYTES` unless a test sets another. */
+  warmLimit?: number;
 }
+
+/**
+ * The Cache API's maximum object size is 512 MB (Workers limits, "Cache API limits"), and a warm-up reads the whole
+ * object through the Function. 64 MB keeps it far below that limit and bounds the memory of one warm-up: the largest
+ * archive today is 9 MB, and the whole data folder is about 85 MB.
+ */
+export const WARM_LIMIT_BYTES = 64 * 1024 * 1024;
+
+/** Cache keys with a warm-up in flight in this isolate, so a burst of ranged reads on a cold archive warms it once. */
+const warming = new Set<string>();
 
 const PREFIX = '/data/';
 const VERSION = /^[A-Za-z0-9._-]{1,64}$/;
@@ -81,8 +95,12 @@ const TYPES: Readonly<Record<string, string>> = {
   '.pmtiles': 'application/octet-stream',
 };
 
-/** `vercel.json`: `/data/(.*)\.pmtiles` and `/data/(.*)\.json`; every other file keeps the host's default. */
-const IMMUTABLE = 'public, max-age=31536000, immutable, no-transform';
+/**
+ * `vercel.json`: `/data/(.*)\.pmtiles` and `/data/(.*)\.json`; every other file keeps the host's default. A PMTiles URL
+ * has no version in it (the version is in the R2 key), so a year-long `immutable` would pin the old file in a browser
+ * after a data update or a rollback: the archives stay at one day and revalidate with the ETag.
+ */
+const REVALIDATING_TILES = 'public, max-age=86400, no-transform';
 const SHORT = 'public, max-age=300';
 const REVALIDATE = 'public, max-age=0, must-revalidate';
 
@@ -93,7 +111,7 @@ function extensionOf(key: string): string {
 
 export function cacheControlFor(key: string): string {
   const ext = extensionOf(key);
-  if (ext === '.pmtiles') return IMMUTABLE;
+  if (ext === '.pmtiles') return REVALIDATING_TILES;
   if (ext === '.json') return SHORT;
   return REVALIDATE;
 }
@@ -221,6 +239,7 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
     const { offset, length } = object.range;
     headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set('Content-Length', String(length));
+    if (object.size <= (deps.warmLimit ?? WARM_LIMIT_BYTES)) deps.waitUntil(warm(env.DATA, key, rel, cacheKey.url, deps.cache));
     return new Response(object.body, { status: 206, headers });
   }
   headers.set('Content-Length', String(object.size));
@@ -230,6 +249,26 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
     deps.waitUntil(deps.cache.put(new Request(cacheKey.url), response.clone()));
   }
   return response;
+}
+
+/** Reads the whole object and puts it in the cache. Best effort: a failure only means the next range misses too. */
+async function warm(bucket: BucketLike, key: string, rel: string, url: string, cache: CacheLike): Promise<void> {
+  if (warming.has(url)) return;
+  warming.add(url);
+  try {
+    const whole = await bucket.get(key);
+    if (!whole?.body) return;
+    const headers = baseHeaders(rel);
+    headers.set(CACHE_HEADER, 'miss');
+    headers.set('ETag', whole.httpEtag);
+    headers.set('Last-Modified', whole.uploaded.toUTCString());
+    headers.set('Content-Length', String(whole.size));
+    await cache.put(new Request(url), new Response(whole.body, { status: 200, headers }));
+  } catch {
+    // Nothing to report: the answer was already sent.
+  } finally {
+    warming.delete(url);
+  }
 }
 
 /** Says where an answer came from, so a test or a curl can see the edge copy work. */

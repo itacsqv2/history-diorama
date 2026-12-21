@@ -13,6 +13,26 @@ bucket_name = "diorama-bucket"
 jurisdiction = "eu"
 
 # The folder `v/<DATA_VERSION>/` of the bucket that /data/* is read from. Change it to publish a data version or to roll
-# back. "test" is the local value (the fixtures under v/test/); the production value is set when the project is created.
+# back. The top level is the local value, "test": `wrangler pages dev` serves the fixtures that scripts/pages-dev.mjs
+# puts under v/test/. Production and preview never read it (see below).
 [vars]
 DATA_VERSION = "test"
+
+# Production and preview deployments (Git integration) read the published data. Pages treats `vars` and `r2_buckets`
+# as non-inheritable: once an environment overrides one of them, it must repeat every non-inheritable key, so the
+# binding is repeated here. `functions/_lib/config.test.ts` fails if either environment reads "test" or loses the binding.
+[env.production.vars]
+DATA_VERSION = "2026-12-19"
+
+[[env.production.r2_buckets]]
+binding = "DATA"
+bucket_name = "diorama-bucket"
+jurisdiction = "eu"
+
+[env.preview.vars]
+DATA_VERSION = "2026-12-19"
+
+[[env.preview.r2_buckets]]
+binding = "DATA"
+bucket_name = "diorama-bucket"
+jurisdiction = "eu"
