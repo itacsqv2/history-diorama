@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { creditOf, type MapCredit } from '../credits/mapCredit';
+import { reportDeepCard } from '../data/deepTime';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
@@ -170,6 +171,21 @@ export default function MapView({ t, span, lang, title, projection, onProjection
     onCredit(creditOf(renderer, shownModel, fossilsDrawn));
   }, [onCredit, renderer, shownModel, fossilsDrawn]);
   const tr = useI18n().t;
+  // The paleogeography card's lines (#201, #203), shared by the card below and the panel (#272).
+  const paleoCard = renderer === 'paleogeography' && paleo.shown && paleo.index ? { live: paleoLines(paleo.shown, paleo.index, t, span, lang, tr), fossils: fossilLines(paleo.fossils, lang, tr) } : null;
+  // `reportDeepCard` compares what it is given, so a scrub step that changes no line tells the panel nothing.
+  useEffect(() => {
+    reportDeepCard(
+      paleoCard && {
+        live: paleoCard.live.live,
+        fossils: paleoCard.fossils.map((f) => {
+          const [before = '', after = ''] = f.text.split(STAGE_TOKEN);
+          return f.stage === null ? { before: f.text, stage: null, after: '' } : { before, stage: f.stage, after };
+        }),
+      },
+    );
+  });
+  useEffect(() => () => reportDeepCard(null), []);
   // The border notice and its hatch row speak of borders on screen: none while they are hidden (#62 review L3).
   const notice = shown.borders ? borderNotice(borders.load, t, lang, tr) : null;
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);
@@ -184,8 +200,8 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         </div>
       )}
       {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
-      {renderer === 'paleogeography' && paleo.shown && paleo.index && (
-        <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} fossils={fossilLines(paleo.fossils, lang, tr)} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
+      {paleoCard && paleo.shown && (
+        <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoCard.live} fossils={paleoCard.fossils} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
       )}
       <Notice
         text={paleoNotice(paleo.load, t, span, lang, tr)}
