@@ -6,7 +6,7 @@ DIORAMA moves from Vercel to Cloudflare in milestone M7. Pages serves the app, a
 
 ## Pages project
 
-The owner created the project `diorama`, linked to the GitHub repository. It deploys on every push to `main` at https://diorama.pages.dev/.
+The owner created the project `diorama`, linked to the GitHub repository. It deploys on every push to `main` at https://diorama-7qy.pages.dev/.
 
 | Setting | Value |
 |---|---|
