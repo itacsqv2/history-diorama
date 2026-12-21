@@ -12,7 +12,7 @@ L'owner ha riordinato le milestone:
 - **M9 Images and daily life:** nuova.
 
 **Cloudflare:**
-- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama.pages.dev/
+- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
 - **R2:** bucket privato `diorama-bucket` (giurisdizione EU). I dati 12-19 sono sotto `v/2026-12-19/`, con il manifest in `manifests/`.
 - **Vercel:** resta acceso fino al passaggio definitivo.
 - **Regola:** solo il coordinatore scrive sull'account Cloudflare. Gli agenti lavorano in locale o in sola lettura.
