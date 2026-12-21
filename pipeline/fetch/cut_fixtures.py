@@ -22,7 +22,7 @@ The polity Wikidata files stay plain JSON, so label changes show in a diff; the 
 zipped, one item per line (decision B2). `fixtures.lock.json` records the snapshot, the cut
 parameters and each file's sha256, and the build checks them.
 
-All fixtures together stay under `MAX_BYTES` (8,500,000 bytes, decision B2 as raised for #52 and #61). A cut at or over it
+All fixtures together stay under `MAX_BYTES` (8,600,000 bytes, decision B2 as raised for #52, #61 and #247). A cut at or over it
 fails, lists the largest files and leaves the old fixtures in place; lower `--events` to shrink the
 sample. The acceptance-criteria items always stay.
 
@@ -67,7 +67,7 @@ FROM_YEAR_MAX = 1600
 TO_YEAR_MIN = 1400
 SIMPLIFY_DEGREES = 0.01
 DECIMALS = 4
-MAX_BYTES = 8_500_000
+MAX_BYTES = 8_600_000  # 8,500,000 for #52 and #61; raised by 100 KB for the 51 KB of first-appearance fixtures (#247)
 NOAA_YEARS = (1400, 1600)
 NOAA_FILE = "noaa/earthquakes.jsonl.zip"
 LARGEST_LISTED = 8
@@ -540,7 +540,7 @@ def add_paleo(lock: dict, raw: Path, out: Path) -> dict:
 
 
 def swap_in(tmp: Path, out: Path) -> None:
-    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/` and `out/osm/`, under the 8.5 MB cap (decision B2)."""
+    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/` and `out/osm/`, under the 8.6 MB cap (decision B2)."""
     keep_calendar(out, tmp)
     sizes = sorted(((p.stat().st_size, p.relative_to(tmp).as_posix()) for p in tmp.rglob("*") if p.is_file()), reverse=True)
     total = sum(size for size, _ in sizes)
