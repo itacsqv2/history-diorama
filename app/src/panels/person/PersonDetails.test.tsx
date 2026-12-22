@@ -88,6 +88,43 @@ describe('the person view', () => {
   });
 });
 
+/** #291: a portrait, in the detail record as the pipeline writes it (the file named by the QID, both sizes, the credit). */
+const PORTRAIT = {
+  file: 'media/Q762.webp', width: 253, height: 320, author: 'Attributed to Francesco Melzi', license: 'LicenseRef-PublicDomain',
+  licenseName: 'Public domain', licenseUrl: 'https://creativecommons.org/publicdomain/mark/1.0/',
+  page: 'https://commons.wikimedia.org/wiki/File:Francesco_Melzi_-_Portrait_of_Leonardo.png', title: 'Francesco Melzi - Portrait of Leonardo.png',
+  large: { file: 'media/Q762.960.webp', width: 759, height: 960 }, role: 'p18',
+};
+
+describe('the portrait of a person (#291)', () => {
+  const with_ = person({ id: 'wd:Q762', names: { en: 'Leonardo da Vinci', it: 'Leonardo da Vinci' }, death: { value: 1519, precisionYears: 1 }, photo: PORTRAIT });
+
+  it('shows the portrait with its credit under the dates and before the sources, in both languages', () => {
+    for (const lang of ['en', 'it'] as const) {
+      const html = render(lang, with_);
+      expect(html).toContain('data-testid="event-photo"');
+      expect(html).toContain('src="/data/media/Q762.webp"');
+      expect(html).toContain(lang === 'en' ? 'alt="Picture of Leonardo da Vinci"' : 'alt="Immagine di Leonardo da Vinci"');
+      expect(html).toContain(lang === 'en' ? 'Author: ' : 'Autore: ');
+      expect(html).toContain('Attributed to Francesco Melzi');
+      expect(html).toContain('href="https://creativecommons.org/publicdomain/mark/1.0/"');
+      expect(html).toContain('href="https://commons.wikimedia.org/wiki/File:Francesco_Melzi_-_Portrait_of_Leonardo.png"');
+      const at = (s: string) => html.indexOf(s);
+      expect(at('data-testid="person-died"')).toBeLessThan(at('data-testid="event-photo"'));
+      expect(at('data-testid="event-photo"')).toBeLessThan(at('data-testid="person-sources"'));
+    }
+  });
+
+  it('shows no figure and no empty box for a person with no portrait', () => {
+    expect(render('en', WIKIDATA)).not.toContain('event-photo');
+  });
+
+  it('draws nothing for a portrait whose file is not named by the person (the panel checks the record)', () => {
+    const wrong = person({ id: 'wd:Q762', names: { en: 'L' }, photo: { ...PORTRAIT, file: 'media/Q1.webp' } });
+    expect(render('en', wrong)).not.toContain('event-photo');
+  });
+});
+
 describe('a life date', () => {
   it('names its place as a button that opens it, or "name not available"; nothing with no place', () => {
     const onOpen = vi.fn();

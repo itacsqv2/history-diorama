@@ -9,3 +9,5 @@ fixtures/review/*.json -text
 data/cosmos/** -text
 # The flows snapshot is checked by sha256 (data/flows/flows.lock.json, pipeline/flows.py): no line-end rewrite.
 data/flows/** -text
+# The roads snapshot is checked by sha256 (data/roads/roads.lock.json, pipeline/roads.py): no line-end rewrite.
+data/roads/** -text

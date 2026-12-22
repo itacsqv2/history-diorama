@@ -12,7 +12,7 @@ Il proprietario pubblica in produzione con un solo script, `scripts/deploy-verce
 powershell -ExecutionPolicy Bypass -File scripts\deploy-vercel.ps1 [-SkipData] [-KeepFullData] [-SiteUrl <url>]
 ```
 
-`-SiteUrl` è l'indirizzo di produzione, `https://diorama-theta.vercel.app` per default (#213). Lo script lo imposta come `DIORAMA_SITE_URL` per la build, così `robots.txt` ha la riga `Sitemap` e la build scrive `sitemap.xml` (issue #208). `-SkipData` salta `npm run data` quando `app\public\data` contiene già i dati completi. `-KeepFullData` lascia i dati completi al loro posto alla fine, invece di ripristinare le fixture di test. Lo script si ferma al primo passo che fallisce e stampa `STOP:` con il motivo. Fa nove cose:
+`-SiteUrl` è l'indirizzo che la build Vercel scrive nella sitemap, `https://diorama-theta.vercel.app` per default (#213). Dalla #288 l'indirizzo di produzione è `https://diorama.chscq.info` su Cloudflare Pages ([`DEPLOY-CLOUDFLARE.it.md`](DEPLOY-CLOUDFLARE.it.md)); Vercel resta acceso come riserva finché il proprietario non lo spegne. Lo script lo imposta come `DIORAMA_SITE_URL` per la build, così `robots.txt` ha la riga `Sitemap` e la build scrive `sitemap.xml` (issue #208). `-SkipData` salta `npm run data` quando `app\public\data` contiene già i dati completi. `-KeepFullData` lascia i dati completi al loro posto alla fine, invece di ripristinare le fixture di test. Lo script si ferma al primo passo che fallisce e stampa `STOP:` con il motivo. Fa nove cose:
 
 1. Controlla che il checkout sia pulito e su `main`, poi esegue `git pull --ff-only`.
 2. Esegue `npm ci` e controlla che i quattro pacchetti `@diorama` siano collegati.

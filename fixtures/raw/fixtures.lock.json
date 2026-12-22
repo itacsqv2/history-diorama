@@ -66,13 +66,13 @@
   "snapshot": {
     "files": [
       {
-        "bytes": 9000,
+        "bytes": 9038,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "61dee631eaced3cda7a1a87acce2294d7b463279805eaf8ee29673e4f00937aa"
+        "sha256": "b7c93ea8b8c1a13c87cd153651fe74675aba6e14211ccbabbae1ddcb7e4a6afb"
       }
     ],
-    "id": "diorama-raw-2026-12-19",
-    "sha256": "b7b3559c9fa13d5e4f72f624056cdfd18215abb619baee983c46b9b85a7e16f6"
+    "id": "diorama-raw-2026-12-22",
+    "sha256": "bd6f34e85b3483988f59537c228cef72b686ce239ce5034a5c586b53233d5d59"
   },
   "sources": [
     {
@@ -221,7 +221,7 @@
       "origins": [
         "wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)"
       ],
-      "retrieved": "2026-12-10",
+      "retrieved": "2026-12-22",
       "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",
       "version": "query service and wbgetentities snapshot diorama-raw-2026-12-10"
@@ -381,7 +381,7 @@
         {
           "bytes": 932,
           "path": "pbdb/taxa-datainfo.json",
-          "sha256": "1308743bd05345df23712fc76852fa28178dc1417bb39b2084945a2333a8f020"
+          "sha256": "11db3edf76c528e430b7f2b2184e0c0225303e71d37cc6880ad1ed664a151586"
         },
         {
           "bytes": 37515,
@@ -391,7 +391,7 @@
       ],
       "id": "src:pbdb",
       "license": "CC0-1.0",
-      "retrieved": "2026-12-18",
+      "retrieved": "2026-12-22",
       "title": "Paleobiology Database, collections of fossil occurrences",
       "url": "https://paleobiodb.org/data1.2/colls/list.csv",
       "version": "data service 1.2, retrieved 2026-12-18"
@@ -403,9 +403,9 @@
       ],
       "files": [
         {
-          "bytes": 4238,
+          "bytes": 4979,
           "path": "commons/photos.json",
-          "sha256": "f7af2807d81eb1664b65ecaf29b4a1376098bf62c1c139b5de42c2b1a44ddda4"
+          "sha256": "00631f0f34840307b2ed56e9f64ec3532b3d9851146d5330f28d424033257643"
         },
         {
           "bytes": 82670,
@@ -466,6 +466,16 @@
           "bytes": 8800,
           "path": "commons/thumbs/Q1757.webp",
           "sha256": "b19050aa526d56a316ce4bf25afd39f4e917ad49471d1f9bc0470cffd5220c9f"
+        },
+        {
+          "bytes": 68584,
+          "path": "commons/thumbs/Q47551.960.webp",
+          "sha256": "ad8e1ef43d11d82da5cf5a5ccde2914179c2e1986090e7708484079f527dbd1a"
+        },
+        {
+          "bytes": 2062,
+          "path": "commons/thumbs/Q47551.webp",
+          "sha256": "704fd2c083598351bf5de62f19beaac0e4e3998cb997b6591d603ef61314448e"
         }
       ],
       "id": "src:commons",
@@ -473,7 +483,7 @@
       "retrieved": "2026-12-18",
       "title": "Wikimedia Commons photos of places and events (thumbnails, authors and licences)",
       "url": "https://commons.wikimedia.org/",
-      "version": "three fixture items with up to three images each, fetched with `pipeline.fetch.commons`"
+      "version": "four fixture items (three places and events, one person) with up to three images each, fetched with `pipeline.fetch.commons`"
     }
   ]
 }

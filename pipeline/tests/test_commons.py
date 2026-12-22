@@ -689,3 +689,208 @@ def test_the_lock_version_names_the_three_properties(tmp_path, monkeypatch):
     monkeypatch.setattr(commons, "fetch", with_photo)
     entry = refresh.fetch_commons(tmp_path, None, "2026-12-31", lambda *_: None)
     assert "P18, P94 and P242" in entry["version"] and "960 and 320 px" in entry["version"]
+
+
+# --- Persons (#291) ---------------------------------------------------------------------------------------------------
+
+PEOPLE = {"Q101": 300, "Q102": 250, "Q103": 120, "Q104": 5}
+
+
+def person_run(tmp_path, statements, files, people=PEOPLE, sitelinks=SITELINKS, **kw):
+    client = FakeClient(statements, files)
+    calls = []
+    summary = commons.fetch(tmp_path, sitelinks, client, lambda *_: None, get_thumb=thumbs(calls), people=people, **kw)
+    return summary, client, calls
+
+
+def pool_ids(tmp_path):
+    return [e["qid"] for e in json.loads((tmp_path / commons.PHOTOS_FILE).read_text(encoding="utf-8"))["photos"]]
+
+
+def test_persons_are_ranked_by_their_sitelinks_and_only_the_best_cut_are_asked(tmp_path):
+    statements = [statement(q, f"{q}.jpg") for q in PEOPLE]
+    files = {f"{q}.jpg": meta() for q in PEOPLE}
+    summary, client, _ = person_run(tmp_path, statements, files, person_candidate_count=3)
+    asked = " ".join(p.get("query", "") for _, _, p in client.asked)
+    assert all(f"wd:{q} " in asked for q in ("Q101", "Q102", "Q103")) and "wd:Q104 " not in asked
+    assert summary["personCandidates"] == 3 and summary["personsWithImages"] == 3 and summary["personPool"] == 3
+    assert pool_ids(tmp_path) == ["Q101", "Q102", "Q103"]
+
+
+def test_a_person_gets_only_the_p18_never_a_coat_of_arms_or_a_map(tmp_path):
+    statements = [statement("Q101", "Face.jpg"), statement("Q101", "Arms.svg", prop="P94"),
+                  statement("Q101", "Map.svg", prop="P242"), statement("Q102", "Arms2.svg", prop="P94")]
+    files = {"Face.jpg": meta(), "Arms.svg": meta(mime="image/svg+xml"), "Map.svg": meta(mime="image/svg+xml"),
+             "Arms2.svg": meta(mime="image/svg+xml")}
+    summary, client, _ = person_run(tmp_path, statements, files)
+    entry = json.loads((tmp_path / commons.PHOTOS_FILE).read_text(encoding="utf-8"))["photos"]
+    assert [e["qid"] for e in entry] == ["Q101"] and "more" not in entry[0] and entry[0]["role"] == "p18"
+    assert summary["personsWithImages"] == 1
+
+
+def test_the_persons_have_a_pool_of_their_own_and_never_take_the_room_of_an_item(tmp_path):
+    statements = [statement(q, f"{q}.jpg") for q in (*SITELINKS, *PEOPLE)]
+    files = {f"{q}.jpg": meta() for q in (*SITELINKS, *PEOPLE)}
+    summary, _, _ = person_run(tmp_path, statements, files, pool=2, person_pool=1)
+    assert pool_ids(tmp_path) == ["Q1", "Q2", "Q101"]  # the best two items, then the best person
+    assert summary["pool"] == 3 and summary["personPool"] == 1
+
+
+def test_a_person_with_the_same_qid_as_an_item_stays_an_item(tmp_path):
+    statements = [statement("Q1", "One.jpg")]
+    summary, _, _ = person_run(tmp_path, statements, {"One.jpg": meta()}, people={"Q1": 999})
+    assert pool_ids(tmp_path) == ["Q1"] and summary["personCandidates"] == 0 and summary["personPool"] == 0
+
+
+def test_a_person_image_follows_the_licence_and_credit_rules_of_an_item(tmp_path):
+    statements = [statement("Q101", "NC.jpg"), statement("Q102", "Anon.jpg"), statement("Q103", "Free.jpg")]
+    files = {"NC.jpg": meta(short="CC BY-NC 4.0"), "Anon.jpg": meta(artist=""), "Free.jpg": meta(short="CC BY 4.0")}
+    summary, _, _ = person_run(tmp_path, statements, files)
+    assert pool_ids(tmp_path) == ["Q103"]
+    assert summary["dropped"]["licenceNotAllowed"] == 1 and summary["dropped"]["noAuthor"] == 1
+
+
+def test_the_media_cap_counts_the_items_and_the_persons_together(tmp_path):
+    statements = [statement(q, f"{q}.jpg") for q in ("Q1", "Q101")]
+    files = {f"{q}.jpg": meta() for q in ("Q1", "Q101")}
+    one = person_run(tmp_path / "a", statements[:1], files, people={})[0]["poolBytes"]
+    summary, _, _ = person_run(tmp_path / "b", statements, files, media_cap=one + 10)
+    assert pool_ids(tmp_path / "b") == ["Q1"] and summary["capped"] is True and summary["personPool"] == 0
+
+
+def test_with_no_people_the_fetch_is_the_one_of_before(tmp_path):
+    summary, _, _ = person_run(tmp_path, [statement("Q1", "One.jpg")], {"One.jpg": meta()}, people=None)
+    assert summary["personCandidates"] == 0 and summary["personsKept"] == 0 and pool_ids(tmp_path) == ["Q1"]
+
+
+def stored_people(raw, people: dict[str, tuple[bool, int | None]]):
+    """A raw folder with a people store (a P570 row for each person that has one) and an entities store."""
+    from pipeline.fetch.bodies import BodyStore
+    rows = []
+    for q, (dead, _) in people.items():
+        rows.append({"person": f"http://www.wikidata.org/entity/{q}", "prop": f"{sparql.ENTITY}P569", "rank": "http://wikiba.se/ontology#NormalRank",
+                     "time": "1500-01-01T00:00:00Z", "precision": "9"})
+        if dead:
+            rows.append({"person": f"http://www.wikidata.org/entity/{q}", "prop": f"{sparql.ENTITY}P570",
+                         "rank": "http://wikiba.se/ontology#NormalRank", "time": "1550-01-01T00:00:00Z", "precision": "9"})
+    body = {"results": {"bindings": [{k: {"type": "literal", "value": v} for k, v in r.items()} for r in rows]}}
+    BodyStore(raw, refresh.events.EVENTS_DIR, refresh.events.PEOPLE_STORE).add("p", "https://example.org", json.dumps(body).encode())
+    entities = {q: ({"id": q, "sitelinks": {f"s{i}wiki": {} for i in range(n)}} if n is not None else {"id": q, "missing": ""})
+                for q, (_, n) in people.items()}
+    BodyStore(raw, refresh.events.EVENTS_DIR, refresh.events.ENTITIES_STORE).add("e", "https://example.org", json.dumps({"entities": entities}).encode())
+
+
+def test_people_sitelinks_reads_the_stored_persons_and_the_size_of_their_sitelinks_map(tmp_path):
+    stored_people(tmp_path, {"Q7": (True, 12), "Q5": (True, 3), "Q6": (True, None), "Q8": (False, 90)})
+    # Q8 has no death date that counts (B6), so it is not a stored person; Q6's entity is missing, so it counts 0.
+    assert commons.people_sitelinks(tmp_path) == {"Q5": 3, "Q6": 0, "Q7": 12}
+
+
+def test_people_sitelinks_is_empty_without_a_people_store(tmp_path):
+    assert commons.people_sitelinks(tmp_path) == {}
+
+
+def test_the_refresh_hands_the_stored_persons_to_the_photo_fetch(tmp_path, monkeypatch):
+    stored_people(tmp_path, {"Q7": (True, 12)})
+    seen = {}
+    monkeypatch.setattr(refresh.events, "item_facts", lambda store: {})
+    monkeypatch.setattr(commons, "fetch", lambda raw, sitelinks, client, log, **kw: seen.update(kw) or {"candidates": 0, "pool": 0})
+    refresh.fetch_commons(tmp_path, None, "2026-12-31", lambda *_: None)
+    assert seen["people"] == {"Q7": 12}
+
+
+# --- Privacy rules for person portraits (#291, the coordinator's decision for the owner) ------------------------------
+
+
+def person_rows(q, death, precision="9", rank="NormalRank"):
+    return [{"person": f"http://www.wikidata.org/entity/{q}", "prop": f"{sparql.ENTITY}P569", "rank": "http://wikiba.se/ontology#NormalRank",
+             "time": "1400-01-01T00:00:00Z", "precision": "9"},
+            {"person": f"http://www.wikidata.org/entity/{q}", "prop": f"{sparql.ENTITY}P570", "rank": f"http://wikiba.se/ontology#{rank}",
+             "time": death, "precision": precision}]
+
+
+def stored_deaths(raw, deaths: dict):
+    """A raw folder whose people store holds the given P570 rows `{QID: (time, precision)}`, each person with 30 sitelinks."""
+    from pipeline.fetch.bodies import BodyStore
+    rows = [r for q, (t, p) in deaths.items() for r in person_rows(q, t, p)]
+    body = {"results": {"bindings": [{k: {"type": "literal", "value": v} for k, v in r.items()} for r in rows]}}
+    BodyStore(raw, refresh.events.EVENTS_DIR, refresh.events.PEOPLE_STORE).add("p", "https://example.org", json.dumps(body).encode())
+    entities = {q: {"id": q, "sitelinks": {f"s{i}wiki": {} for i in range(30)}} for q in deaths}
+    BodyStore(raw, refresh.events.EVENTS_DIR, refresh.events.ENTITIES_STORE).add("e", "https://example.org", json.dumps({"entities": entities}).encode())
+
+
+def test_a_person_who_died_within_25_years_of_the_snapshot_is_excluded(tmp_path):
+    stored_deaths(tmp_path, {"Q1": ("2001-05-05T00:00:00Z", "11"),   # 25 years before 2026: the last year that counts
+                             "Q2": ("2002-01-01T00:00:00Z", "9"),    # 24 years: out
+                             "Q3": ("1990-01-01T00:00:00Z", "9"),
+                             "Q4": ("2026-01-01T00:00:00Z", "11")})
+    assert set(commons.people_sitelinks(tmp_path, 2026)) == {"Q1", "Q3"}
+    assert set(commons.people_sitelinks(tmp_path)) == {"Q1", "Q2", "Q3", "Q4"}  # no snapshot year, no date rule
+
+
+def test_the_death_date_counts_with_its_precision_so_a_doubt_keeps_the_person_out(tmp_path):
+    stored_deaths(tmp_path, {"Q1": ("1990-01-01T00:00:00Z", "8"),    # the decade 1990 to 1999: may be 1999, 27 years: in
+                             "Q2": ("2000-01-01T00:00:00Z", "8"),    # may be 2009: out
+                             "Q3": ("1900-01-01T00:00:00Z", "7"),    # the century to 1999: in
+                             "Q4": ("1950-01-01T00:00:00Z", "6")})   # the millennium to 2949: out
+    assert set(commons.people_sitelinks(tmp_path, 2026)) == {"Q1", "Q3"}
+
+
+def test_the_latest_of_several_death_statements_decides_and_a_deprecated_one_is_ignored():
+    rows = person_rows("Q1", "1700-01-01T00:00:00Z") + person_rows("Q1", "2015-01-01T00:00:00Z")[1:] + person_rows("Q1", "2020-01-01T00:00:00Z", rank="DeprecatedRank")[1:]
+    assert commons.latest_death_year(rows) == 2015
+    assert commons.latest_death_year(person_rows("Q1", "2020-01-01T00:00:00Z", rank="DeprecatedRank")) is None
+
+
+def test_a_person_with_fewer_than_20_sitelinks_is_not_a_candidate(tmp_path):
+    people = {"Q101": 20, "Q102": 19, "Q103": 300}
+    statements = [statement(q, f"{q}.jpg") for q in people]
+    summary, client, _ = person_run(tmp_path, statements, {f"{q}.jpg": meta() for q in people}, people=people)
+    asked = " ".join(p.get("query", "") for _, _, p in client.asked)
+    assert "wd:Q102 " not in asked and summary["personCandidates"] == 2
+    assert pool_ids(tmp_path) == ["Q103", "Q101"]
+
+
+def test_a_person_image_with_personality_rights_is_dropped_and_the_next_image_takes_its_place(tmp_path):
+    statements = [statement("Q101", "Face.jpg", "PreferredRank"), statement("Q101", "Other.jpg"), statement("Q102", "Only.jpg")]
+    files = {"Face.jpg": meta(Restrictions={"value": "personality"}), "Other.jpg": meta(Restrictions={"value": "insignia"}),
+             "Only.jpg": meta(Restrictions={"value": "Personality|trademarked"})}
+    summary, _, _ = person_run(tmp_path, statements, files)
+    pool = json.loads((tmp_path / commons.PHOTOS_FILE).read_text(encoding="utf-8"))["photos"]
+    assert [e["qid"] for e in pool] == ["Q101"] and pool[0]["title"] == "Other.jpg" and "more" not in pool[0]
+    assert summary["personalityDropped"] == 2 and summary["personsKept"] == 1
+
+
+def test_the_same_personality_right_does_not_stop_an_item_photo(tmp_path):
+    summary, _, _ = person_run(tmp_path, [statement("Q1", "Face.jpg")], {"Face.jpg": meta(Restrictions={"value": "personality"})}, people={})
+    assert pool_ids(tmp_path) == ["Q1"] and summary["personalityDropped"] == 0
+
+
+def test_only_an_item_that_is_an_item_candidate_hides_a_person_of_the_same_qid(tmp_path):
+    items = {"Q1": 500, "Q2": 400}
+    statements = [statement("Q2", "Item.jpg"), statement("Q101", "P.jpg")]
+    files = {"Item.jpg": meta(), "P.jpg": meta()}
+    # Q2 is a stored item, but the cut keeps only Q1: as a person it is still a candidate (here under another QID check).
+    summary, client, _ = person_run(tmp_path, statements, files, people={"Q2": 300, "Q101": 200}, sitelinks=items, candidate_count=1)
+    assert pool_ids(tmp_path) == ["Q2", "Q101"]  # the persons, best first: Q2 is no item candidate here, so it is a person
+    assert summary["personCandidates"] == 2
+
+
+def test_a_redirected_person_counts_by_the_qid_the_stage_asked_for(tmp_path):
+    from pipeline.fetch.bodies import BodyStore
+    stored_deaths(tmp_path, {"Q9": ("1500-01-01T00:00:00Z", "9")})
+    # Wikidata answers a merged item under the asked key with the target's record: `id` names the target.
+    body = {"entities": {"Q9": {"id": "Q500", "sitelinks": {f"s{i}wiki": {} for i in range(44)}, "redirects": {"from": "Q9", "to": "Q500"}}}}
+    for f in (tmp_path / refresh.events.EVENTS_DIR).glob(f"{refresh.events.ENTITIES_STORE}-*.jsonl"):
+        f.unlink()
+    BodyStore(tmp_path, refresh.events.EVENTS_DIR, refresh.events.ENTITIES_STORE).add("e2", "https://example.org", json.dumps(body).encode())
+    assert commons.people_sitelinks(tmp_path, 2026) == {"Q9": 44}
+
+
+def test_the_refresh_gives_the_fetch_the_snapshot_year(tmp_path, monkeypatch):
+    stored_deaths(tmp_path, {"Q1": ("2010-01-01T00:00:00Z", "9"), "Q2": ("1500-01-01T00:00:00Z", "9")})
+    seen = {}
+    monkeypatch.setattr(refresh.events, "item_facts", lambda store: {})
+    monkeypatch.setattr(commons, "fetch", lambda raw, sitelinks, client, log, **kw: seen.update(kw) or {"candidates": 0, "pool": 0})
+    refresh.fetch_commons(tmp_path, None, "2026-12-31", lambda *_: None)
+    assert set(seen["people"]) == {"Q2"}

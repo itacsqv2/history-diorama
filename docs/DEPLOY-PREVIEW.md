@@ -12,7 +12,7 @@ The owner publishes to production with one script, `scripts/deploy-vercel.ps1`. 
 powershell -ExecutionPolicy Bypass -File scripts\deploy-vercel.ps1 [-SkipData] [-KeepFullData] [-SiteUrl <url>]
 ```
 
-`-SiteUrl` is the production address, `https://diorama-theta.vercel.app` by default (#213). The script sets it as `DIORAMA_SITE_URL` for the build, so `robots.txt` gets its `Sitemap` line and the build writes `sitemap.xml` (issue #208). `-SkipData` skips `npm run data` when `app\public\data` already holds the full data. `-KeepFullData` leaves the full data in place at the end, instead of restoring the test fixtures. The script stops at the first failed step and prints `STOP:` with the reason. It does nine things:
+`-SiteUrl` is the address the Vercel build names in its sitemap, `https://diorama-theta.vercel.app` by default (#213). Since #288 the production address is `https://diorama.chscq.info` on Cloudflare Pages ([`DEPLOY-CLOUDFLARE.md`](DEPLOY-CLOUDFLARE.md)); Vercel stays up as a fallback until the owner switches it off. The script sets it as `DIORAMA_SITE_URL` for the build, so `robots.txt` gets its `Sitemap` line and the build writes `sitemap.xml` (issue #208). `-SkipData` skips `npm run data` when `app\public\data` already holds the full data. `-KeepFullData` leaves the full data in place at the end, instead of restoring the test fixtures. The script stops at the first failed step and prints `STOP:` with the reason. It does nine things:
 
 1. Checks that the checkout is clean and on `main`, then runs `git pull --ff-only`.
 2. Runs `npm ci` and checks that the four `@diorama` packages are linked.

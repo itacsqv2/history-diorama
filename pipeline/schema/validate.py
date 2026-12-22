@@ -294,6 +294,8 @@ def check_file(name: str, doc) -> list[dict]:
         _check_dress(doc, errors)
     if name == "Flows":
         _check_flows(doc, errors)
+    if name == "Roads":
+        _check_roads(doc, errors)
     if name == "Journey":
         _check_journey(doc, errors)
     if name == "JourneyIndex":
@@ -560,6 +562,39 @@ def _check_dress(doc: Mapping, errors: list[dict]) -> None:
         errors.append(_error("file-reference", "/sources", "sources are not exactly the sources of the items"))
     if _finite(doc.get("eligible")) and isinstance(doc.get("items"), list) and doc["eligible"] < len(doc["items"]):
         errors.append(_error("file-reference", "/eligible", "eligible is below the number of items"))
+
+
+def _check_roads(doc: Mapping, errors: list[dict]) -> None:
+    """The roads file's rules (#270 PR 3), as `checkRoads` in TypeScript."""
+    sources: set[str] = set()
+    for i, s in _objects(doc.get("sources")):
+        if isinstance(s.get("id"), str):
+            if s["id"] in sources:
+                errors.append(_error("duplicate-id", f"/sources/{i}/id", f"{s['id']} is listed twice"))
+            sources.add(s["id"])
+    span = doc.get("span") if isinstance(doc.get("span"), Mapping) else None
+    ids: set = set()
+    last = -1
+    for i, r in enumerate(doc.get("roads") if isinstance(doc.get("roads"), list) else []):
+        if not isinstance(r, list) or len(r) < 8:
+            continue
+        path = f"/roads/{i}"
+        rid, dating, t0, t1, lines = r[0], r[4], r[5], r[6], r[7]
+        if _finite(rid):
+            if rid in ids:
+                errors.append(_error("duplicate-id", f"{path}/0", f"{_plain(rid)} is listed twice"))
+            ids.add(rid)
+            if rid < last:
+                errors.append(_error("file-order", path, "roads are not sorted by id"))
+            last = rid
+        if _finite(t0) and _finite(t1) and not t0 < t1:
+            errors.append(_error("interval-order", path, f"t0 {_plain(t0)} is not before t1 {_plain(t1)}"))
+        if span is not None and dating == "span" and (t0 != span.get("t0") or t1 != span.get("t1")):
+            errors.append(_error("file-reference", f"{path}/4", "a road dated by span does not carry the span of the file"))
+        for j, line in enumerate(lines if isinstance(lines, list) else []):
+            for k, p in enumerate(line if isinstance(line, list) else []):
+                if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -180 or p[0] > 180 or p[1] < -90 or p[1] > 90):
+                    errors.append(_error("coordinate-range", f"{path}/7/{j}/{k}", f"[{p[0]}, {p[1]}] is outside ±180, ±90"))
 
 
 def _check_flows(doc: Mapping, errors: list[dict]) -> None:

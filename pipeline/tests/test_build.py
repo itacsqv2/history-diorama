@@ -9,6 +9,7 @@ import pytest
 from pipeline import build, canonical, cosmos
 from pipeline.events import stage as event_stage
 from pipeline.fetch import geologic as geologic_fetch
+from pipeline.fetch import roads as roads_fetch
 from pipeline.fetch.sources import (
     FIXTURES, LOCK, SOURCES, LockError, noaa_citation, read_fixtures_lock, read_lock, sha256_file, write_json,
 )
@@ -39,13 +40,13 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     eras = ["era_-3399_0", "era_0_1000", "era_1000_1500", "era_1500_1800", "era_1800_2025"]
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
-    assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/", "journeys/", "life/"))] == [
+    assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/", "journeys/", "life/", "dress/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/land.lo.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
         "cosmos/img/hudf-2004.webp", "flows/flows.json", "geologic-scale.json",  # #270: the voyages, from the committed snapshot
         # #130, #279: the fixtures' three items, two sizes of each image (Mexico City 3 images, Helsinki 2, New Mexico 1)
-        *sorted(f"media/{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1") for large in (".960", "")),
+        *sorted(f"media/{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1", "Q47551") for large in (".960", "")),
         "places.pmtiles", *polities,
-        "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
+        "polities.changes.json", "redirects.json", "regions.json", "roads/roads.json", "sources.json"]  # #270 PR 3: the Roman roads
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
     assert [w for w in written if w.startswith("paleo/")] == [
         "paleo/index.json", "paleo/merdith2021/260.json", "paleo/merdith2021/270.json", "paleo/muller2019/0.json",
@@ -56,14 +57,16 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     # check their contents).
     assert {"events/index.json", "events/density.json", "events/density-regions.json"} < {w for w in written if w.startswith("events/")}
     assert [w for w in written if w.startswith("pbdb/")] == ["pbdb/occurrences.json"]  # #202; test_pbdb.py checks it
+    assert [w for w in written if w.startswith("dress/") and not w.startswith("dress/img/")] == ["dress/south-asia-1000-1500.json"]  # #280; test_publish_dress.py checks it
     assert [w for w in written if w.startswith("life/")] == ["life/first-appearances.json"]  # #247; test_life.py checks it
+    assert [w for w in written if w.startswith("roads/")] == ["roads/roads.json"]  # #270 PR 3; test_roads.py checks it
     assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
     # The geologic sources come from their own lock (#199), the plate models from the fixtures lock (#200).
     assert [r["id"] for r in sources["records"]] == [
-        "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
-        "src:macrostrat-intervals", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
+        "src:cleveland-open-access", "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004", "src:itinere",
+        "src:macrostrat-intervals", "src:met-open-access", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
         "src:wikidata", "src:wikidata-expeditions"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
@@ -98,7 +101,8 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
                          "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"],
                          "src:planck-2018-vi": next(r["citation"] for r in cosmos.source_records(cosmos.read_lock())
                                                     if r["id"] == "src:planck-2018-vi"),
-                         "src:ics-chart": geologic_fetch.SOURCES["src:ics-chart"]["citation"]}
+                         "src:ics-chart": geologic_fetch.SOURCES["src:ics-chart"]["citation"],
+                         "src:itinere": roads_fetch.SOURCE["citation"]}  # #270 PR 3
 
 
 def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_build):
@@ -128,7 +132,8 @@ def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkey
 def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the_fixtures():
     # Issue #34, conditions 1, 2 and 4: the snapshot lock adds no codes of its own, so Cliopatria carries
     # exactly the polity steps (label point rounding included), and no fixture wording or code ships.
-    doc = build.sources_document(read_lock(LOCK)["sources"])  # without the cosmology records (#196)
+    locked = read_lock(LOCK)["sources"]
+    doc = build.sources_document(locked)  # without the cosmology records (#196)
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": ["generalised"], "src:wikidata": None,
                        "src:noaa-ncei-earthquakes": ["titles_recased"],
@@ -139,7 +144,9 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     assert "rounded" in changes["src:cliopatria"]
     # Only the Commons photos (#130) carry a free-text change note, the scaling, besides their code.
     notes = {r["id"]: r["modified"] for r in doc["records"] if "modified" in r}
-    assert notes == {"src:commons": "Each photo is scaled to at most 960 px on the long side, with a 320 px copy, and saved as WebP."}
+    # The note is the one the released snapshot's lock carries (data-2026-12-22: 960 px with a 320 px copy, #279).
+    assert notes == {"src:commons": next(e["modified"] for e in locked if e["id"] == "src:commons")}
+    assert notes["src:commons"].startswith("Each photo is scaled to at most ") and notes["src:commons"].endswith("and saved as WebP.")
     text = canonical.dumps(doc)
     assert "fixture" not in text.lower()
 

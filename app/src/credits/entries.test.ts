@@ -118,6 +118,21 @@ describe('credits (AC-15)', () => {
     expect(creditEntries([{ ...clio, id: 'src:other' }]).datasets[0].uses).toBeUndefined();
   });
 
+  it('credits the Met and Cleveland for the clothing pictures, with the scaled-copy note (#280)', () => {
+    const [clio] = parseSources(withoutCitation);
+    const museum = (id: string, title: string) => ({ ...clio, id, title, license: 'CC0-1.0', changes: ['object_images_resized' as const] });
+    const { datasets } = creditEntries([museum('src:met-open-access', 'The Metropolitan Museum of Art'), museum('src:cleveland-open-access', 'The Cleveland Museum of Art')]);
+    expect(datasets.map((d) => [d.id, d.uses])).toEqual([
+      ['src:met-open-access', ['credits.artifact.dress']],
+      ['src:cleveland-open-access', ['credits.artifact.dress']],
+    ]);
+    expect(datasets.every((d) => d.changes?.includes('object_images_resized'))).toBe(true);
+    for (const catalogue of [en, itCatalogue] as Record<string, string>[]) {
+      expect(catalogue['credits.artifact.dress']).toBeTruthy();
+      expect(catalogue['credits.change.object_images_resized']).toMatch(/960/);
+    }
+  });
+
   it('lists the curated ranking signals from the inventory, even without sources.json (#157)', () => {
     const { signals } = creditEntries([]);
     expect(signals.map((s) => s.id)).toEqual(['signal:P1343', 'signal:P1435', 'signal:noaa-significant']);

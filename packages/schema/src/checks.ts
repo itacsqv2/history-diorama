@@ -214,6 +214,7 @@ export function checkFile(name: string, doc: unknown): ValidationError[] {
   if (name === 'FossilOccurrences') checkFossils(doc, add);
   if (name === 'DressShard') checkDress(doc, add);
   if (name === 'Flows') checkFlows(doc, add);
+  if (name === 'Roads') checkRoads(doc, add);
   if (name === 'Journey') checkJourney(doc, add);
   if (name === 'JourneyIndex') checkJourneyIndex(doc, add);
   if (name === 'FirstAppearances') checkFirstAppearances(doc, add);
@@ -466,6 +467,44 @@ function checkDress(doc: Record<string, unknown>, add: Add): void {
     add('file-reference', '/sources', 'sources are not exactly the sources of the items');
   }
   if (isNumber(doc.eligible) && Array.isArray(doc.items) && doc.eligible < doc.items.length) add('file-reference', '/eligible', 'eligible is below the number of items');
+}
+
+/**
+ * The roads file's rules (#270 PR 3): unique source and road ids; roads in id order; `t0` before `t1`; every vertex inside
+ * [-180, 180] and [-90, 90] (no road crosses the antimeridian, so there is no continuous longitude as in the flows file); and a road
+ * dated by `span` carries exactly the file's `span`, so the "undated" claim cannot be made with other numbers.
+ */
+function checkRoads(doc: Record<string, unknown>, add: Add): void {
+  const sources = new Set<string>();
+  objects(doc.sources).forEach((s, i) => {
+    if (typeof s.id !== 'string') return;
+    if (sources.has(s.id)) add('duplicate-id', `/sources/${i}/id`, `${s.id} is listed twice`);
+    sources.add(s.id);
+  });
+  const span = isObject(doc.span) ? doc.span : null;
+  const ids = new Set<number>();
+  let last = -1;
+  (Array.isArray(doc.roads) ? doc.roads : []).forEach((r: unknown, i) => {
+    if (!Array.isArray(r)) return;
+    const path = `/roads/${i}`;
+    const [id, , , , dating, t0, t1, lines] = r;
+    if (isNumber(id)) {
+      if (ids.has(id)) add('duplicate-id', `${path}/0`, `${id} is listed twice`);
+      ids.add(id);
+      if (id < last) add('file-order', path, 'roads are not sorted by id');
+      last = id;
+    }
+    if (isNumber(t0) && isNumber(t1) && !(t0 < t1)) add('interval-order', path, `t0 ${t0} is not before t1 ${t1}`);
+    if (span && dating === 'span' && (t0 !== span.t0 || t1 !== span.t1)) add('file-reference', `${path}/4`, 'a road dated by span does not carry the span of the file');
+    (Array.isArray(lines) ? lines : []).forEach((line: unknown, j) => {
+      (Array.isArray(line) ? line : []).forEach((p: unknown, k) => {
+        if (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Number.isFinite(p[0]) && Number.isFinite(p[1])
+          && (p[0] < -180 || p[0] > 180 || p[1] < -90 || p[1] > 90)) {
+          add('coordinate-range', `${path}/7/${j}/${k}`, `[${p[0]}, ${p[1]}] is outside ±180, ±90`);
+        }
+      });
+    });
+  });
 }
 
 /**
