@@ -121,9 +121,10 @@ def _checked_records(records: list[dict], path: Path, fixtures: bool) -> list[di
 
 
 def thumb_size(width: int, height: int) -> tuple[int, int]:
-    """The size of a thumbnail as the app computes it (`thumbSize` in `panels/dress/shard.ts`): the 960 px image's shape, its longer
-    side 240."""
-    k = THUMB_PX / max(width, height)
+    """The size of a thumbnail file: the 960 px image's shape, its longer side 240, but never larger than the image (the harvest
+    does not scale a small picture up; 162x192 stays 162x192). The app's `thumbSize` (`panels/dress/shard.ts`) draws the same shape
+    at a longer side of 240, so the box has the file's shape either way."""
+    k = min(1.0, THUMB_PX / max(width, height))
     return max(1, round(width * k)), max(1, round(height * k))
 
 

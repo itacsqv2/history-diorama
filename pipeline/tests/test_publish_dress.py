@@ -159,6 +159,7 @@ def test_a_thumbnail_with_the_wrong_shape_fails_and_one_pixel_of_rounding_passes
     img = harvest_dir / "img"
     # met:1001 is 640x960, so its thumbnail is 160x240; met:1002 is 960x720, so 240x180.
     assert dress.thumb_size(640, 960) == (160, 240) and dress.thumb_size(960, 720) == (240, 180)
+    assert dress.thumb_size(162, 192) == (162, 192), "a picture smaller than 240 px is not scaled up (the real Met object 309543)"
     Image.new("RGB", (161, 240)).save(img / "met-1001-240.webp", format="WEBP")
     Image.new("RGB", (240, 179)).save(img / "met-1002-240.webp", format="WEBP")
     dress.check(harvest_dir)
