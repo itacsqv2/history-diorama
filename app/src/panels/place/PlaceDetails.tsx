@@ -195,7 +195,7 @@ export function PlaceDetails({ detail, focusRow, focusRequest, focusTitle }: { d
       {/* Sources first, in the DOM as on screen (1.3.2, 2.4.3; #209). */}
       <WikidataSources id={detail.id} testId="place-sources" heading="place.sources" />
       {/* After the sources, so the photo does not push them below the phone sheet's fold (#209, #167). */}
-      <Photo photo={record.photo} photos={record.photos} id={record.id} name={pickLabel(record.names, lang)?.text ?? null} />
+      <Photo key={record.id} photo={record.photo} photos={record.photos} id={record.id} name={pickLabel(record.names, lang)?.text ?? null} />
       <dl className="event-facts">
         <dt>{t('place.type')}</dt>
         <dd data-testid="place-type"><PlaceType slug={record.placeType} /></dd>

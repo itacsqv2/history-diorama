@@ -182,7 +182,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('photo-restriction')).toContainText(lang === 'it' ? 'Stemma o insegna' : 'Coat of arms or insignia');
     const credit = page.getByTestId('event-photo-credit');
     await expect(credit).toContainText('Hxltdq');
-    await expect(credit.getByRole('link', { name: "Public domain" })).toHaveAttribute('href', 'https://creativecommons.org/publicdomain/mark/1.0/');
+    await expect(credit.getByRole('link', { name: lang === 'it' ? 'Pubblico dominio' : 'Public domain' })).toHaveAttribute('href', 'https://creativecommons.org/publicdomain/mark/1.0/');
     await expect(credit.getByRole('link', { name: 'Wikimedia Commons' })).toHaveAttribute('href', /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
     await expect(img).toHaveAttribute('alt', lang === 'it' ? /^Stemma di / : /^Coat of arms of /);
     await axe(page);
@@ -310,3 +310,51 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('photo-author')).toHaveText(lang === 'it' ? 'Autore sconosciuto' : 'Author unknown');
   });
 }
+
+test('moving to another item resets the gallery: the hero is image 0 and no lightbox is open', async ({ page }) => {
+  await page.goto(MEXICO_URL('en'));
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await hero(page);
+  await page.getByTestId('photo-thumb').nth(2).click();
+  await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('src', '/data/media/Q1489-2.webp');
+  await page.getByTestId('photo-open').click();
+  await expect(page.getByTestId('photo-lightbox')).toBeVisible();
+  // A link to another item with a gallery of its own (Helsinki, two images) while the lightbox is open.
+  await page.evaluate((id) => {
+    location.hash = `#t=1500&s=200&lang=en&sel=${id}`;
+  }, HELSINKI);
+  await expect(page.getByTestId('event-title')).toContainText('Helsinki');
+  await expect(page.getByTestId('photo-lightbox')).toHaveCount(0);
+  await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('src', '/data/media/Q1757.webp');
+  await expect(page.getByTestId('photo-thumb').first()).toHaveAttribute('aria-current', 'true');
+});
+
+test('a 960 px file that does not load falls back to the image at its own size in the lightbox', async ({ page }) => {
+  await page.route('**/data/media/*.960.webp', (route) => route.fulfill({ status: 404, body: 'gone' }));
+  await page.goto(MEXICO_URL('en'));
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await hero(page);
+  await page.getByTestId('photo-open').click();
+  const big = page.getByTestId('photo-lightbox').locator('img');
+  await expect(big).toHaveAttribute('src', '/data/media/Q1489.webp');
+  await expect.poll(() => big.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+  // The gallery is intact and the next image falls back the same way.
+  await page.keyboard.press('ArrowRight');
+  await expect(big).toHaveAttribute('src', '/data/media/Q1489-1.webp');
+  await expect.poll(() => big.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByTestId('photo-counter')).toHaveText('2 of 3');
+});
+
+test('a click on the padding of the lightbox does not close it; a click on the backdrop does', async ({ page }) => {
+  await page.goto(MEXICO_URL('en'));
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await hero(page);
+  await page.getByTestId('photo-open').click();
+  const box = page.getByTestId('photo-lightbox');
+  const inner = box.locator('.photo-lightbox-inner');
+  const b = (await inner.boundingBox())!;
+  await page.mouse.click(b.x + 3, b.y + 3); // inside the inner wrapper's own padding
+  await expect(box).toBeVisible();
+  await page.mouse.click(2, 2); // the backdrop
+  await expect(box).toHaveCount(0);
+});

@@ -37,7 +37,7 @@ describe('Photo (#130)', () => {
   it('says it in Italian', () => {
     const html = markup('it', <Photo id="wd:Q1757" photo={HELSINKI} name="Helsinki" />);
     expect(html).toContain('alt="Foto di Helsinki"');
-    expect(html).toContain('Foto: ');
+    expect(html).toContain('Autore: '); // the prefix names the author for every role, so it is not "Photo:"
   });
 
   it('renders nothing, no empty box, when the record has no photo', () => {
@@ -192,10 +192,35 @@ describe('Photo gallery (#279)', () => {
   });
 
   it('names a restriction word it has no text for, as text', () => {
-    const list = [MEXICO[0], { ...MEXICO[1], restrictions: ['insignia', 'moral rights <b>'] }];
+    const list = [MEXICO[0], { ...MEXICO[1], restrictions: ['insignia', 'moral-rights'] }];
     const html = gallery('en', 1, false, list);
-    expect(html).toContain('Commons notes a restriction on this image (moral rights &lt;b&gt;)');
-    expect(html).not.toContain('<b>');
+    expect(html).toContain('Commons notes a restriction on this image (moral-rights)');
+  });
+
+  it.each(['moral rights', '<b>x</b>', 'Insignia', '1insignia', '-x', 'a'.repeat(32), ''])('draws nothing for the restriction word %j', (word) => {
+    const bad = { ...MEXICO[1], restrictions: [word] };
+    expect(photoAllowed(bad, 'wd:Q1489', 1)).toBe(false);
+  });
+
+  it.each([['en', 'Public domain'], ['it', 'Pubblico dominio']] as const)('writes the public-domain licence through the catalogue in %s, and keeps the link', (lang, label) => {
+    const html = gallery(lang, 1);
+    expect(html).toContain(`rel="noopener noreferrer">${label}</a>`);
+    expect(html).toContain('href="https://creativecommons.org/publicdomain/mark/1.0/"');
+    expect(gallery(lang, 2)).toContain('CC BY-SA 3.0'); // a CC code keeps its own name
+  });
+
+  it('labels the dialog with the item name in each language', () => {
+    expect(gallery('en', 0, true)).toContain('aria-label="Enlarged image of Mexico City"');
+    expect(gallery('it', 0, true)).toContain('aria-label="Immagine ingrandita di Mexico City"');
+  });
+
+  it('keeps the dialog padding in an inner wrapper, so a click on it is not a backdrop click', () => {
+    expect(gallery('en', 0, true)).toMatch(/<dialog[^>]*><div class="photo-lightbox-inner">/);
+  });
+
+  it('gives the hero the aspect ratio of the tallest image of a gallery, and none to a single image', () => {
+    expect(gallery('en', 0)).toContain('style="aspect-ratio:320 / 320"');
+    expect(gallery('en', 0, false, [MEXICO[0]])).not.toContain('aspect-ratio');
   });
 
   it('opens the 960 px image in a dialog with the same credit and the restriction notice', () => {

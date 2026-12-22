@@ -70,6 +70,8 @@ export const UNKNOWN_AUTHOR = 'unknown';
 const THUMB_MAX = 320;
 const LARGE_MAX = 960;
 const MAX_IMAGES = 4;
+/** A Commons restriction word: lower case letters and hyphens, so it is a word and never markup or a sentence. */
+const RESTRICTION_WORD = /^[a-z][a-z-]{0,30}$/;
 const SWIPE_PX = 40;
 /** The thumbnails are named by their button, so the picture itself has an empty alternative text. */
 const DECORATIVE = '';
@@ -108,7 +110,7 @@ export function photoAllowed(photo: PhotoRecord, id: string, index = 0): boolean
     size(photo.height, THUMB_MAX) &&
     (large === undefined || (large.file === `media/${stem}.960.webp` && size(large.width, LARGE_MAX) && size(large.height, LARGE_MAX))) &&
     (role === undefined || ROLES.includes(role)) &&
-    (restrictions === undefined || (Array.isArray(restrictions) && restrictions.every((r) => typeof r === 'string' && r.trim() !== '')))
+    (restrictions === undefined || (Array.isArray(restrictions) && restrictions.every((r) => typeof r === 'string' && RESTRICTION_WORD.test(r))))
   );
 }
 
@@ -207,7 +209,7 @@ export function PhotoGallery({ shown, at, name, open, onAt, onOpen, onFail }: {
           data-testid="photo-open"
           aria-label={t('photo.open', { name: label })}
           aria-haspopup="dialog"
-          style={many ? { minHeight: tallest } : undefined}
+          style={many ? { aspectRatio: `${THUMB_MAX} / ${tallest}` } : undefined}
           {...swipe.handlers}
           onClick={() => {
             if (!swipe.wasSwipe()) onOpen(true);
@@ -251,7 +253,7 @@ function Caption({ photo, count, large = false }: { photo: PhotoRecord; count: n
           </>
         )}
       </span>
-      <ExternalLink href={photo.licenseUrl}>{photo.licenseName}</ExternalLink>
+      <ExternalLink href={photo.licenseUrl}>{photo.license === 'LicenseRef-PublicDomain' ? t('photo.publicDomain') : photo.licenseName}</ExternalLink>
       <ExternalLink href={photo.page}>{t('photo.commons')}</ExternalLink>
       <Restrictions photo={photo} large={large} />
     </>
@@ -265,8 +267,8 @@ function Restrictions({ photo, large }: { photo: PhotoRecord; large: boolean }) 
   if (words.length === 0) return null;
   return (
     <span className="photo-restriction" data-testid={large ? 'photo-restriction-large' : 'photo-restriction'}>
-      {words.map((w) => (
-        <span key={w}>{RESTRICTION[w] ? t(RESTRICTION[w]) : t('photo.restriction.other', { what: w })}</span>
+      {words.map((w, i) => (
+        <span key={i}>{RESTRICTION[w] ? t(RESTRICTION[w]) : t('photo.restriction.other', { what: w })}</span>
       ))}
     </span>
   );
@@ -321,6 +323,8 @@ function Strip({ shown, at, onAt, onFail }: { shown: Shown[]; at: number; onAt: 
 function Lightbox({ shown, at, name, onAt, onClose }: { shown: Shown[]; at: number; name: string | null; onAt: (i: number) => void; onClose: () => void }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
+  // A 960 px file that does not load falls back to the image's own file at its own size (the 320 px WebP).
+  const [largeFailed, setLargeFailed] = useState<ReadonlySet<string>>(new Set());
   const n = shown.length;
   const many = n > 1;
   useEffect(() => {
@@ -336,14 +340,14 @@ function Lightbox({ shown, at, name, onAt, onClose }: { shown: Shown[]; at: numb
   const next = () => onAt((at + 1) % n);
   const swipe = useSwipe(many ? next : undefined, many ? prev : undefined);
   const { photo } = shown[at];
-  const big = photo.large ?? photo;
+  const big = photo.large && !largeFailed.has(photo.large.file) ? photo.large : photo;
   const base = t(ROLE_ALT[roleOf(photo)], { name: name ?? photo.title });
   return (
     <dialog
       ref={ref}
       className="photo-lightbox"
       data-testid="photo-lightbox"
-      aria-label={t('photo.lightbox')}
+      aria-label={t('photo.lightbox', { name: name ?? photo.title })}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === e.currentTarget) close(); // a click on the backdrop
@@ -358,6 +362,8 @@ function Lightbox({ shown, at, name, onAt, onClose }: { shown: Shown[]; at: numb
         e.preventDefault();
       }}
     >
+      {/* The padding is in this wrapper, so a click on it is not a click on the dialog, which closes it as a backdrop click. */}
+      <div className="photo-lightbox-inner">
       <div className="photo-lightbox-bar">
         <span className="photo-lightbox-count" aria-live="polite" data-testid="photo-counter">
           {many ? t('photo.counter', { n: at + 1, total: n }) : ''}
@@ -381,6 +387,9 @@ function Lightbox({ shown, at, name, onAt, onClose }: { shown: Shown[]; at: numb
             alt={many ? t('photo.altOf', { alt: base, n: at + 1, total: n }) : base}
             decoding="async"
             draggable={false}
+            onError={() => {
+              if (big !== photo) setLargeFailed((f) => new Set(f).add(big.file));
+            }}
           />
         </div>
         {many && (
@@ -391,6 +400,7 @@ function Lightbox({ shown, at, name, onAt, onClose }: { shown: Shown[]; at: numb
       </div>
       <div className="photo-lightbox-caption" data-testid="photo-lightbox-credit">
         <Caption photo={photo} count={n} large />
+      </div>
       </div>
     </dialog>
   );
