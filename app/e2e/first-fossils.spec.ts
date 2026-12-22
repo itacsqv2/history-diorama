@@ -75,13 +75,13 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
 
   test(`the extinction at a stage edge is named in the card and ticked on the timeline, and a click goes to it (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
-    await open(page, `t=${at(66)}&s=600000000&c=-100,35&z=3&lang=${lang}`);
+    await open(page, `t=${at(69)}&s=800000000&c=-100,35&z=3&lang=${lang}`);
     await openCard(page);
     const ends = page.getByTestId('life-ends');
     await expect(ends).toBeVisible();
     await expect(ends).toContainText('66 Ma');
     await expect(ends.getByRole('link')).toHaveAttribute('href', /^https:\/\//);
-    // 13 events fall in the Phanerozoic: all are ticks at this width unless two are too close, in which case a tick counts them.
+    // 800 Myr around 69 Ma holds all 13 events: each is a tick, or part of a count tick where two are too close.
     const row = page.getByTestId('timeline-life');
     await expect(row).toBeVisible();
     const ticks = page.getByTestId('life-tick');
@@ -92,9 +92,9 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
       expect(box.width).toBeGreaterThanOrEqual(24);
       expect(box.height).toBeGreaterThanOrEqual(24);
     }
-    // The tick of the end-Cretaceous event sits under the needle and its name carries the age.
-    const kpg = page.locator(`[data-testid="life-tick"][aria-label*="66 Ma"]`);
-    await expect(kpg).toHaveCount(1);
+    // On a desktop the end-Cretaceous event is a tick of its own and its name carries the age; on a phone it merges with a neighbour.
+    if ((page.viewportSize()?.width ?? 0) > 760) await expect(page.locator('[data-testid="life-tick"][aria-label*="66 Ma"]')).toHaveCount(1);
+    else expect(counts.some((n) => n > 1)).toBe(true);
     await axe(page, '[data-testid="timeline-life"]');
     await axe(page, '[data-testid="paleo-note"]');
     await shot(page, info, `first-fossils-${lang}-kpg-66ma`);
@@ -103,7 +103,8 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
 }
 
 test('a click on a tick moves the needle to the event and keeps focus in the row', async ({ page }) => {
-  await open(page, wideView('en', 300));
+  // 200 Myr around 66 Ma: its neighbours are far enough apart to stay single ticks even on a phone.
+  await open(page, `t=${at(69)}&s=200000000&c=-100,35&z=3&lang=en`);
   const kpg = page.locator('[data-testid="life-tick"][aria-label*="66 Ma"]');
   await expect(kpg).toHaveCount(1);
   await kpg.focus();

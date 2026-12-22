@@ -60,13 +60,15 @@ export function LifeList({ t }: { t: number }) {
 function LifeListOpen({ groups, lang, tr }: { groups: ReturnType<typeof firstsIn>; lang: 'en' | 'it'; tr: ReturnType<typeof useI18n>['t'] }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const label = useId();
   return (
     <div className="paleo-more life-list" data-testid="life-list">
-      <button type="button" className="life-list-toggle" aria-expanded={open} aria-controls={id} data-testid="life-list-toggle" onClick={() => setOpen(!open)}>
+      <button type="button" id={label} className="life-list-toggle" aria-expanded={open} aria-controls={id} data-testid="life-list-toggle" onClick={() => setOpen(!open)}>
         {open ? tr('map.life.first.hide') : tr('map.life.first.all', { n: groups.length })}
       </button>
       {open && (
-        <ul id={id} className="life-list-items" data-testid="life-list-items">
+        // The list scrolls, so a keyboard reader must be able to reach it.
+        <ul id={id} tabIndex={0} aria-labelledby={label} className="life-list-items" data-testid="life-list-items">
           {groups.map((g) => {
             const line = groupLine(g, lang, tr);
             return (

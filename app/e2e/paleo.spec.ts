@@ -222,7 +222,8 @@ for (const lang of ['en', 'it'] as const) {
     const note = page.getByTestId('paleo-note');
     const live = page.getByTestId('paleo-note-live');
     await expect(note).toBeVisible();
-    const lines = live.locator('p');
+    // The first-fossil lines (#247) share the live region; this test is about the card's own lines.
+    const lines = live.locator('p:not([data-testid^="life-"])');
     // 600 Ma shows the 270 Ma slice, inside the model handover band [245, 270]: the label, the kind and the model change.
     // The Merdith caveat starts above 400 Ma, so it is not here.
     expect(await lines.count()).toBe(3);

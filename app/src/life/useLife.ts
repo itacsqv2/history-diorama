@@ -1,51 +1,62 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { geologicOnce, type GeoInterval } from '../timeline/geologic';
 import { loadLife, type Life } from './life';
-
-let shared: Promise<Life> | null = null;
-
-/** The file once per page; a failed load is forgotten so Retry asks again. */
-function lifeOnce(): Promise<Life> {
-  if (!shared) {
-    const p = loadLife();
-    shared = p;
-    p.catch(() => {
-      if (shared === p) shared = null;
-    });
-  }
-  return shared;
-}
 
 export interface LifeState {
   life: Life | null;
   intervals: readonly GeoInterval[];
   failed: boolean;
-  retry(): void;
 }
 
 /**
- * Loads the first-appearance file and the geologic scale the first time a component that needs them mounts, and not
- * before: the file is lazy (#247), so a reader who never opens deep time never asks for it.
+ * One store for the page: the card lines, the list, the notice and the ticks all read the same file, so a failed load
+ * shows in each of them and one Retry loads it for all.
  */
-export function useLife(): LifeState {
-  const [life, setLife] = useState<Life | null>(null);
-  const [intervals, setIntervals] = useState<readonly GeoInterval[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    lifeOnce().then(
-      (l) => live && setLife(l),
-      () => live && setFailed(true),
-    );
-    geologicOnce().then((i) => live && setIntervals(i));
-    return () => {
-      live = false;
-    };
-  }, [attempt]);
-  const retry = useCallback(() => {
-    setFailed(false);
-    setAttempt((n) => n + 1);
-  }, []);
-  return { life, intervals, failed, retry };
+let state: LifeState = { life: null, intervals: [], failed: false };
+let loading = false;
+const listeners = new Set<() => void>();
+
+function set(next: Partial<LifeState>): void {
+  state = { ...state, ...next };
+  for (const l of listeners) l();
+}
+
+function load(): void {
+  if (loading || state.life) return;
+  loading = true;
+  set({ failed: false });
+  geologicOnce().then((intervals) => set({ intervals }));
+  loadLife().then(
+    (life) => {
+      loading = false;
+      set({ life });
+    },
+    () => {
+      loading = false;
+      set({ failed: true });
+    },
+  );
+}
+
+/** Asks for the file again after a failure. */
+export function retryLife(): void {
+  load();
+}
+
+const subscribe = (l: () => void): (() => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+const snapshot = (): LifeState => state;
+
+/** The store as it stands now, for tests. */
+export const lifeStore = { snapshot, subscribe };
+
+/**
+ * Starts loading the first-appearance file and the geologic scale the first time a component that needs them mounts, and
+ * not before: the file is lazy (#247), so a reader who never opens deep time never asks for it.
+ */
+export function useLife(): LifeState & { retry(): void } {
+  useEffect(load, []);
+  return { ...useSyncExternalStore(subscribe, snapshot), retry: retryLife };
 }
