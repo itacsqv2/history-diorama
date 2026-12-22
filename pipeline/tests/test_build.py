@@ -62,8 +62,8 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert validate_document(sources) == []
     # The geologic sources come from their own lock (#199), the plate models from the fixtures lock (#200).
     assert [r["id"] for r in sources["records"]] == [
-        "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
-        "src:macrostrat-intervals", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
+        "src:cleveland-open-access", "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
+        "src:macrostrat-intervals", "src:met-open-access", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
         "src:wikidata", "src:wikidata-expeditions"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
