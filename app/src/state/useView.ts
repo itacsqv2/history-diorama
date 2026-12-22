@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { announceCamera, provideCamera, withdrawCamera, type CameraControl } from '../data/camera';
+import { provideCamera, withdrawCamera, type CameraControl } from '../data/camera';
 import { cameraEdit, DEFAULT_PROJECTION, encodeCamera, encodeSel, projectionEdit, selFromHash, type Projection, type SelKey } from './view';
 import { changesOnly, urlWriter } from './writer';
 
@@ -84,7 +84,6 @@ export function useCameraUrl(map: MapLibreMap | null): void {
       },
     };
     provideCamera(camera);
-    announceCamera();
     return () => withdrawCamera(camera);
   }, [map]);
 

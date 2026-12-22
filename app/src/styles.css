@@ -589,11 +589,15 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .journey-step { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft); }
 .journey-caption { margin: 0; line-height: 1.45; }
 .journey-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.journey:focus { outline: none; }
+.journey-caption:focus { outline: none; }
 .journey-button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); }
 .journey-button:hover { border-color: var(--accent); }
 .journey-button[aria-disabled='true'] { opacity: 0.45; cursor: default; }
 .journey-button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 .journey .data-notice { position: static; transform: none; width: auto; }
 @media (max-width: 760px) {
-  .journey { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(var(--tl-h) + 60px); }
+  /* Under the top bar, so the card never covers the bottom sheet's buttons (part 3 replaces it with the sheet). */
+  .journey { top: calc(var(--topbar-h, 52px) + 8px); left: 8px; right: 8px; width: auto; }
+  .journey .journey-controls { gap: 4px; }
 }

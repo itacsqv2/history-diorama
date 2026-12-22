@@ -797,6 +797,9 @@ export const FossilOccurrencesSchema = record('FossilOccurrences', {
 
 /** Journey limits (#271, design section 1): a step's note, the steps of a path, and the bytes of one published file. */
 export const JOURNEY_NOTE_MAX = 140;
+/** The map's own limits (Web Mercator, `maxZoom`): a step's view stays inside them, so the camera can reach it as written. */
+export const JOURNEY_MAX_ZOOM = 22;
+export const JOURNEY_MAX_LATITUDE = 85.05;
 export const JOURNEY_MAX_STEPS = 12;
 export const JOURNEY_MAX_BYTES = 8192;
 const JOURNEY_MAX_POLITIES = 3;
@@ -843,8 +846,8 @@ export const JourneySchema = record('Journey', {
           additionalProperties: false,
           required: ['center', 'zoom'],
           properties: {
-            center: { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }], minItems: 2, maxItems: 2 },
-            zoom: { type: 'number', minimum: 0, maximum: 24 },
+            center: { type: 'array', prefixItems: [{ type: 'number', minimum: -180, maximum: 180 }, { type: 'number', minimum: -JOURNEY_MAX_LATITUDE, maximum: JOURNEY_MAX_LATITUDE }], minItems: 2, maxItems: 2 },
+            zoom: { type: 'number', minimum: 0, maximum: JOURNEY_MAX_ZOOM },
           },
         },
         select: id,

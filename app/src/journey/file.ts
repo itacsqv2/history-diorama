@@ -1,3 +1,4 @@
+import { DATA_ROOT } from '../map/eras';
 import type { Lang } from '../state/lang';
 
 /**
@@ -29,10 +30,13 @@ export interface Journey {
 
 /** The limits of `JourneySchema`. */
 export const JOURNEY_MAX_STEPS = 12;
+/** The limits of the schema (`JOURNEY_MAX_ZOOM`, `JOURNEY_MAX_LATITUDE`): the map's own, so the camera reaches a view as written. */
+export const MAX_ZOOM = 22;
+export const MAX_LATITUDE = 85.05;
 export const JOURNEY_NOTE_MAX = 140;
 const MAX_POLITIES = 3;
 const MAX_CITES = 6;
-const MAX_ZOOM = 22;
+
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -49,7 +53,7 @@ function pair(v: unknown, max: number): { en: string; it: string } | null {
 function step(raw: unknown): JourneyStep | null {
   if (!isObject(raw) || !num(raw.t) || !num(raw.span) || raw.span <= 0 || !id(raw.select) || !isObject(raw.view)) return null;
   const { center, zoom } = raw.view;
-  if (!Array.isArray(center) || center.length !== 2 || !num(center[0]) || !num(center[1]) || Math.abs(center[0]) > 180 || Math.abs(center[1]) > 90) return null;
+  if (!Array.isArray(center) || center.length !== 2 || !num(center[0]) || !num(center[1]) || Math.abs(center[0]) > 180 || Math.abs(center[1]) > MAX_LATITUDE) return null;
   if (!num(zoom) || zoom < 0 || zoom > MAX_ZOOM) return null;
   const polities = raw.polities ?? [];
   const cites = raw.cites ?? [];
@@ -75,3 +79,23 @@ export function parseJourney(raw: unknown): Journey | null {
 
 /** A text in the reader's language. */
 export const inLang = (pair: { en: string; it: string }, lang: Lang): string => pair[lang === 'it' ? 'it' : 'en'];
+
+/** What `fetchJourney` gives: the journey, or that the file is missing, not a journey, or another journey's. */
+export type JourneyLoad = { status: 'ready'; journey: Journey } | { status: 'failed' };
+
+/**
+ * Reads `data/journeys/<id>.json` and checks it. A file that is missing, not JSON, not a journey, or whose `id` is not
+ * the one asked for is `failed`. `reload` asks past the HTTP cache, for Retry. An aborted read throws, so the caller can tell.
+ */
+export async function fetchJourney(id: string, signal: AbortSignal, reload: boolean, fetcher: typeof fetch = fetch): Promise<JourneyLoad> {
+  try {
+    const res = await fetcher(`${DATA_ROOT}journeys/${id}.json`, { signal, cache: reload ? 'reload' : 'default' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const journey = parseJourney((await res.json()) as unknown);
+    return journey && journey.id === id ? { status: 'ready', journey } : { status: 'failed' };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    console.error('DIORAMA: the journey could not be loaded', error);
+    return { status: 'failed' };
+  }
+}

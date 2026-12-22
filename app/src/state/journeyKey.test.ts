@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encodeJourney, journeyFromHash, MAX_JOURNEY_ID_LENGTH } from './journeyKey';
+import { encodeJourney, journeyFromHash, MAX_JOURNEY_ID_LENGTH, ownViewAtOpen, ownViewOnEdit } from './journeyKey';
 
 describe('j in the hash (#271)', () => {
   it('reads a path and its step', () => {
@@ -27,5 +27,20 @@ describe('j in the hash (#271)', () => {
     expect(encodeJourney({ id: 'a-b', n: 3 })).toEqual({ j: 'a-b.3' });
     expect(encodeJourney(null)).toEqual({ j: null });
     expect(journeyFromHash(`#j=${encodeJourney({ id: 'a-b', n: 3 }).j}`)).toEqual({ id: 'a-b', n: 3 });
+  });
+});
+
+describe('a link with a view of its own (#271)', () => {
+  it('is one when the page opens with t', () => {
+    expect(ownViewAtOpen('#t=1500&j=a.2')).toBe(true);
+    expect(ownViewAtOpen('#j=a.2&lang=it')).toBe(false);
+  });
+
+  it('is one after an edit only when the same edit changed t', () => {
+    expect(ownViewOnEdit('#t=1496&j=a.2', '#t=1500&j=a.2')).toBe(true);
+    expect(ownViewOnEdit('#t=1496&j=a.2', '#t=1496&j=a.3')).toBe(false);
+    expect(ownViewOnEdit('#t=1496&j=a.2', '#j=a.3')).toBe(true);
+    expect(ownViewOnEdit('#j=a.2', '#t=1496&j=a.2')).toBe(true);
+    expect(ownViewOnEdit('', '#j=a.2')).toBe(false);
   });
 });

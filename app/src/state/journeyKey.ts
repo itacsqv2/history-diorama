@@ -26,3 +26,13 @@ export function journeyFromHash(hash: string): JourneyLink | null {
 export function encodeJourney(link: JourneyLink | null): { j: string | null } {
   return { j: link === null ? null : `${link.id}.${link.n}` };
 }
+
+/** Whether the page opened with a view of its own: a link that carries `t` is the reader's view of the step, kept as it is. */
+export function ownViewAtOpen(hash: string): boolean {
+  return hashValue(hash, 't') !== null;
+}
+
+/** A later edit of the hash is a view of its own only when the same edit changed `t`. */
+export function ownViewOnEdit(oldHash: string, hash: string): boolean {
+  return hashValue(oldHash, 't') !== hashValue(hash, 't');
+}

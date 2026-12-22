@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { format } from '@diorama/time';
-import { cameraReady, cameraTo, readCamera, watchCamera, type CameraView } from '../data/camera';
-import { DATA_ROOT } from '../map/eras';
+import { cameraTo, readCamera, subscribeCamera, watchCamera, type CameraView } from '../data/camera';
 import { useI18n } from '../i18n/I18n';
 import { itemLabel, useItemStore } from '../panels/event/store';
+import type { StepAnnouncement } from '../shell/announce';
 import { Notice } from '../shell/Notice';
-import { hashValue } from '../state/hash';
-import { encodeJourney, type JourneyLink } from '../state/journeyKey';
+import type { OpenJourney } from '../shell/JourneySlot';
+import { encodeJourney } from '../state/journeyKey';
 import { usePrefersReducedMotion } from '../state/motion';
 import { urlWriter } from '../state/writer';
 import { displayPrecision } from '../timeline/scale';
 import type { TimeControls } from '../timeline/useTimeView';
-import { driftedFrom } from './drift';
-import { inLang, parseJourney, type Journey, type JourneyStep } from './file';
+import { driftedFrom, stepTime } from './drift';
+import { fetchJourney, inLang, type Journey, type JourneyLoad } from './file';
 import { clampStep, DWELL_MS, initialJourney, reduceJourney } from './machine';
 
 /**
@@ -23,128 +23,183 @@ import { clampStep, DWELL_MS, initialJourney, reduceJourney } from './machine';
  * The controls here are the plain ones; the card, the step dots and the certainty badges come with the UI (part 3).
  */
 
-type Load = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; journey: Journey };
+type Load = { status: 'loading' } | JourneyLoad;
 
-/** Reads and checks the journey file; a file that is missing, not JSON or not a journey is `failed` and leaves the map alone. */
+/** Reads and checks the journey file; a file that is missing, not a journey or another's is `failed` and leaves the map alone. */
 function useJourneyFile(id: string): [Load, () => void] {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const abort = new AbortController();
-    fetch(`${DATA_ROOT}journeys/${id}.json`, { signal: abort.signal, cache: attempt > 0 ? 'reload' : 'default' })
-      .then((res) => (res.ok ? (res.json() as Promise<unknown>) : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((raw) => {
-        const journey = parseJourney(raw);
-        setLoad(journey && journey.id === id ? { status: 'ready', journey } : { status: 'failed' });
-      })
-      .catch((error: unknown) => {
-        if (abort.signal.aborted) return;
-        console.error('DIORAMA: the journey could not be loaded', error);
-        setLoad({ status: 'failed' });
-      });
+    fetchJourney(id, abort.signal, attempt > 0).then(setLoad, () => {});
     return () => abort.abort();
   }, [id, attempt]);
-  return [load, () => {
-    setLoad({ status: 'loading' });
-    setAttempt((n) => n + 1);
-  }];
+  return [
+    load,
+    () => {
+      setLoad({ status: 'loading' });
+      setAttempt((n) => n + 1);
+    },
+  ];
 }
 
 export interface JourneyHostProps {
-  link: JourneyLink;
+  link: OpenJourney;
   time: TimeControls;
-  /** The journey was left: the shell forgets the link. */
-  onLeave(): void;
+  /** Leaves the journey: `j` leaves the hash, the shell forgets the link, focus goes back (`shell/leaveJourney.ts`). */
+  leave(): void;
+  onAnnounce(announcement: StepAnnouncement | null): void;
 }
 
-export default function JourneyHost({ link, time, onLeave }: JourneyHostProps) {
+export default function JourneyHost({ link, time, leave, onAnnounce }: JourneyHostProps) {
   const { t } = useI18n();
   const [load, retry] = useJourneyFile(link.id);
-  // Focus goes back to what had it when the journey opened (design 2: Escape leaves, focus back to the opener).
-  const opener = useRef<Element | null>(document.activeElement);
-  const leave = useCallback(() => {
-    urlWriter.set(encodeJourney(null));
-    onLeave();
-    const back = opener.current;
-    if (back instanceof HTMLElement && back.isConnected) back.focus();
-  }, [onLeave]);
-  if (load.status === 'ready') return <JourneyView journey={load.journey} link={link} time={time} leave={leave} />;
+  if (load.status === 'ready') return <JourneyView journey={load.journey} link={link} time={time} leave={leave} onAnnounce={onAnnounce} />;
   if (load.status === 'loading') return null;
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') leave();
+  };
   return (
-    <div className="journey journey-failed" data-testid="journey-failed">
+    <div className="journey journey-failed" data-testid="journey-failed" onKeyDown={onKeyDown}>
       <Notice text={t('journey.loadFailed')} retryLabel={t('journey.retry')} onRetry={retry} testId="journey-notice" />
       <button type="button" className="journey-button" data-testid="journey-leave" onClick={leave}>{t('journey.leave')}</button>
     </div>
   );
 }
 
-/** A step's caption: its note, or the title and date of the event it opens (design 1: with no note, the record is the caption). */
-function captionOf(step: JourneyStep, lang: 'en' | 'it', title: string | null, date: string): string {
-  return step.note ? inLang(step.note, lang) : title ? `${title}, ${date}` : date;
+/** How long to wait for a move to start before taking the camera as settled where it is. */
+const SETTLE_MS = 500;
+
+interface ViewProps extends JourneyHostProps {
+  journey: Journey;
 }
 
-function JourneyView({ journey, link, time, leave }: { journey: Journey; link: JourneyLink; time: TimeControls; leave(): void }) {
+function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   const { t, lang } = useI18n();
   const item = useItemStore();
   const reduced = usePrefersReducedMotion();
   const count = journey.steps.length;
   const [state, dispatch] = useReducer(reduceJourney, undefined, () => initialJourney(count, link.n - 1));
   const step = journey.steps[state.index]!;
-  // A link that carries the view keys (`t`, ...) is the reader's own view of the step: it is kept, and "Back to step"
-  // restores the step. A bare `j` opens the step. Read once, when the journey opens.
-  const [opened] = useState(() => hashValue(window.location.hash, 't') !== null);
 
-  const apply = useCallback((s: JourneyStep, animate: boolean) => {
+  const section = useRef<HTMLElement>(null);
+  const playButton = useRef<HTMLButtonElement>(null);
+  const caption = useRef<HTMLParagraphElement>(null);
+
+  // What the reader sees of the step: the camera as it settled after the app's own move (a flight or a clamp can end a
+  // hair away from the step's view), and whether the app is still moving it.
+  const [camera, setCamera] = useState<CameraView | null>(() => readCamera());
+  const [anchor, setAnchor] = useState<{ index: number; camera: CameraView } | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [settling, setSettling] = useState(false);
+  const live = useRef({ index: state.index, moving: false, awaiting: false, pending: null as { view: CameraView; animate: boolean } | null });
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // A step is entered once: the app moves to it, and what the announcer says waits for the title.
+  const [entry, setEntry] = useState(0);
+  const sayings = useRef({ seq: 0, spokenEntry: -1 });
+  const apply = useCallback((index: number, animate: boolean) => {
+    const s = journey.steps[index]!;
+    const view: CameraView = { center: s.view.center, zoom: s.view.zoom };
+    live.current.awaiting = true;
+    live.current.pending = null;
+    setSettling(true);
+    setEntry((n) => n + 1);
+    onAnnounce({ applying: true, text: null, seq: sayings.current.seq });
     time.setT(s.t);
     time.setSpan(s.span);
-    const view: CameraView = { center: s.view.center, zoom: s.view.zoom };
-    cameraReady(() => cameraTo(view, animate));
+    if (cameraTo(view, animate)) {
+      // No move starts when the camera is there already: the timer ends the wait.
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+      settleTimer.current = setTimeout(() => {
+        if (!live.current.moving) settle();
+      }, SETTLE_MS);
+    } else {
+      live.current.pending = { view, animate };
+    }
     item.link(s.select, 'link');
-  }, [time, item]);
-  // `apply` changes with the render; the step effect reads the latest through a ref.
+    // `settle` reads only refs and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journey, time, item, onAnnounce]);
+  function settle() {
+    live.current.awaiting = false;
+    setSettling(false);
+    const now = readCamera();
+    setCamera(now);
+    if (now) setAnchor({ index: live.current.index, camera: now });
+  }
+  // The effects below read the latest of these without restarting.
   const latest = useRef({ apply, reduced });
   useEffect(() => {
     latest.current = { apply, reduced };
+    live.current.index = state.index;
   });
+  useEffect(
+    () => () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    },
+    [],
+  );
 
-  // Each new step: its number goes into the hash, and the app moves to it. The first step of a link with its own
-  // view only writes `j`.
-  const done = useRef<number | null>(null);
+  // The link: the page opened on it, or the reader edited `j` by hand. Either way the app goes to the step the link names,
+  // unless the link carries a view of its own, which stays (and "Back to step" restores the step).
+  const entered = useRef<number | null>(null);
   useEffect(() => {
-    if (done.current === state.index) return;
-    const first = done.current === null;
-    done.current = state.index;
+    const index = clampStep(link.n - 1, count);
+    entered.current = index;
+    dispatch({ type: 'go', index });
+    urlWriter.set(encodeJourney({ id: link.id, n: index + 1 }));
+    if (!link.own) latest.current.apply(index, link.seq > 0 && !latest.current.reduced);
+  }, [link, count]);
+  // A step the reader chose with the controls.
+  useEffect(() => {
+    if (entered.current === state.index) return;
+    entered.current = state.index;
     urlWriter.set(encodeJourney({ id: link.id, n: state.index + 1 }));
-    if (first && opened) return;
-    latest.current.apply(journey.steps[state.index]!, !first && !latest.current.reduced);
-  }, [state.index, journey, link.id, opened]);
+    latest.current.apply(state.index, !latest.current.reduced);
+  }, [state.index, link.id]);
 
-  // A hand-edited hash that names another step of this journey moves there.
-  useEffect(() => {
-    dispatch({ type: 'go', index: clampStep(link.n - 1, count) });
-  }, [link.n, count]);
-
-  // The reader's own move of the map pauses Play; the camera's rest gives "Back to step" its position.
-  const [moving, setMoving] = useState(false);
-  const [camera, setCamera] = useState<CameraView | null>(null);
+  // The camera: heard while the map lives, and heard again when it is recreated (the cosmos and back).
   useEffect(() => {
     let stop = () => {};
-    const unready = cameraReady(() => {
-      setCamera(readCamera());
+    const watch = () => {
+      stop();
       stop = watchCamera(({ moving: now, user }) => {
+        live.current.moving = now;
         setMoving(now);
-        if (user) dispatch({ type: 'pause' });
-        if (!now) setCamera(readCamera());
+        if (user) {
+          live.current.awaiting = false;
+          setSettling(false);
+          dispatch({ type: 'pause' });
+        }
+        if (!now) {
+          if (live.current.awaiting && !user) settle();
+          else setCamera(readCamera());
+        }
       });
-    });
+    };
+    const onCamera = () => {
+      watch();
+      live.current.moving = false;
+      setMoving(false);
+      setCamera(readCamera());
+      const waiting = live.current.pending;
+      if (waiting) cameraTo(waiting.view, waiting.animate);
+    };
+    watch();
+    const unsubscribe = subscribeCamera(onCamera);
     return () => {
-      unready();
+      unsubscribe();
       stop();
     };
+    // `settle` reads only refs and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Play dwells `DWELL_MS` on a step, and waits while the pointer or focus is on the controls.
-  const [held, setHeld] = useState(false);
+  // Play dwells `DWELL_MS` on a step, and waits while the pointer or focus has come into the controls since it started.
+  const [pointerIn, setPointerIn] = useState(false);
+  const [focusIn, setFocusIn] = useState(false);
+  const held = pointerIn || focusIn;
   useEffect(() => {
     if (!state.playing || held) return;
     const timer = setTimeout(() => dispatch({ type: 'dwelled' }), DWELL_MS);
@@ -153,22 +208,46 @@ function JourneyView({ journey, link, time, leave }: { journey: Journey; link: J
   useEffect(() => {
     if (reduced) dispatch({ type: 'pause' });
   }, [reduced]);
+  // Pressing Play or Pause, by pointer or key, clears the hold: only what comes in afterwards holds.
+  const toggle = () => {
+    setPointerIn(false);
+    setFocusIn(false);
+    dispatch({ type: 'toggle', allowed: !reduced });
+  };
+
+  // The controls take focus when the journey opens, so Space and the arrows work at once (design 2).
+  useEffect(() => {
+    section.current?.focus({ preventScroll: true });
+  }, []);
 
   const selected = item.state.pending || item.state.failed ? null : (item.state.selected?.id ?? null);
-  const drifted = !moving && driftedFrom(step, { t: time.view.t, span: time.view.span, camera, selected });
+  const shown = anchor && anchor.index === state.index ? { ...step, view: anchor.camera } : step;
+  const drifted = !moving && !settling && driftedFrom(shown, { t: time.view.t, span: time.view.span, camera, selected });
 
+  // The caption: the note, or the title and date of the event the step opens.
   const title = item.state.selected?.id === step.select ? itemLabel(item.state.selected.detail) : null;
-  const caption = captionOf(step, lang, title ? (title[lang] ?? title.en ?? null) : null, format(step.t, displayPrecision(step.span), lang));
-  // The live region's text changes with the step (and when the title of a note-less step arrives), so it is read once.
-  const announced = t('journey.announce', { n: state.index + 1, total: count, caption });
+  const eventTitle = title ? (title[lang] ?? title.en ?? null) : null;
+  const when = stepTime(step);
+  const date = format(when.t, displayPrecision(when.span), lang);
+  const text = step.note ? inLang(step.note, lang) : eventTitle ? t('journey.untitled', { title: eventTitle, date }) : date;
+  // One sentence for each step, once its title is known (or known to be missing).
+  const titleKnown = step.note !== null || eventTitle !== null || item.state.failed?.id === step.select || item.state.unresolved === step.select;
+  const sentence = t('journey.announce', { n: state.index + 1, total: count, caption: text });
+  useEffect(() => {
+    if (!titleKnown || sayings.current.spokenEntry === entry) return;
+    sayings.current.spokenEntry = entry;
+    sayings.current.seq += 1;
+    onAnnounce({ applying: false, text: sentence, seq: sayings.current.seq });
+  }, [titleKnown, entry, sentence, onAnnounce]);
+  useEffect(() => () => onAnnounce(null), [onAnnounce]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight') dispatch({ type: 'next' });
     else if (e.key === 'ArrowLeft') dispatch({ type: 'back' });
     else if (e.key === 'Escape') leave();
-    // Space on a button already presses it.
-    else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) dispatch({ type: 'toggle', allowed: !reduced });
+    // Space on a button keeps the browser's own press.
+    else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) toggle();
     else return;
     e.preventDefault();
   };
@@ -176,25 +255,36 @@ function JourneyView({ journey, link, time, leave }: { journey: Journey; link: J
   const last = state.index === count - 1;
   return (
     <section
+      ref={section}
+      tabIndex={-1}
       className="journey"
       aria-label={t('journey.label')}
       data-testid="journey"
       onKeyDown={onKeyDown}
-      onPointerEnter={() => setHeld(true)}
-      onPointerLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
+      onPointerEnter={() => setPointerIn(true)}
+      onPointerLeave={() => setPointerIn(false)}
+      onFocus={(e) => {
+        if (e.target !== playButton.current) setFocusIn(true);
+      }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setHeld(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocusIn(false);
       }}
     >
       <h2 className="journey-title">{inLang(journey.title, lang)}</h2>
       <p className="journey-step" data-testid="journey-step">{t('journey.step', { n: state.index + 1, total: count })}</p>
-      <p className="journey-caption" data-testid="journey-caption">{caption}</p>
+      <p ref={caption} tabIndex={-1} className="journey-caption" data-testid="journey-caption">{text}</p>
       {drifted && (
-        <button type="button" className="journey-button" data-testid="journey-return" onClick={() => {
-          dispatch({ type: 'pause' });
-          apply(step, !reduced);
-        }}>
+        <button
+          type="button"
+          className="journey-button"
+          data-testid="journey-return"
+          onClick={() => {
+            dispatch({ type: 'pause' });
+            latest.current.apply(state.index, !reduced);
+            // The button goes away: focus moves to the caption, which says where the reader is.
+            caption.current?.focus();
+          }}
+        >
           {t('journey.return')}
         </button>
       )}
@@ -203,7 +293,7 @@ function JourneyView({ journey, link, time, leave }: { journey: Journey; link: J
           {t('journey.back')}
         </button>
         {!reduced && count > 1 && (
-          <button type="button" className="journey-button" data-testid="journey-play" aria-pressed={state.playing} onClick={() => dispatch({ type: 'toggle', allowed: true })}>
+          <button ref={playButton} type="button" className="journey-button" data-testid="journey-play" aria-pressed={state.playing} onClick={toggle}>
             {state.playing ? t('journey.pause') : t('journey.play')}
           </button>
         )}
@@ -212,7 +302,6 @@ function JourneyView({ journey, link, time, leave }: { journey: Journey; link: J
         </button>
         <button type="button" className="journey-button" data-testid="journey-leave" onClick={leave}>{t('journey.leave')}</button>
       </div>
-      <div role="status" aria-live="polite" className="visually-hidden" data-testid="journey-announce">{announced}</div>
     </section>
   );
 }

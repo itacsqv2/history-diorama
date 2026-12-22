@@ -27,6 +27,7 @@ import { JourneySlot, useJourneyLink } from './JourneySlot';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
 import { useHeightVar } from './useHeightVar';
+import type { StepAnnouncement } from './announce';
 import { ViewAnnouncer } from './ViewAnnouncer';
 
 
@@ -54,6 +55,7 @@ export function Shell() {
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
   const [journeyLink, closeJourney] = useJourneyLink();
+  const [stepSay, setStepSay] = useState<StepAnnouncement | null>(null);
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
   // batch: a polity selection clears the event or place, and a new event or place request the polity.
   // Neither announces "cleared", since the new selection is announced.
@@ -192,9 +194,9 @@ export function Shell() {
             <Timeline {...time} />
           </section>
 
-          <JourneySlot link={journeyLink} time={time} onLeave={closeJourney} />
+          <JourneySlot link={journeyLink} time={time} onLeave={closeJourney} onAnnounce={setStepSay} />
 
-          <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} />
+          <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} step={stepSay} />
 
           {creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}
         </div>
