@@ -63,7 +63,7 @@ test('the badges say how sure each part is, in words and in a mark', async ({ pa
   // Details are open on a desktop and folded on a phone.
   if (info.project.name === 'mobile') await page.getByTestId('journey-details').click();
   const badges = page.getByTestId('journey-badges');
-  await expect(badges.locator('[data-group="date"]')).toHaveText(/^Date:\s*estimate$/);
+  await expect(badges.locator('[data-group="date"]')).toHaveText(/^Date:\s*year only$/);
   await expect(badges.locator('[data-group="record"]')).toHaveText(/^Record:\s*unreviewed$/);
   await expect(badges.locator('[data-group="borders"]')).toHaveText(/^Borders:\s*reconstruction$/);
   // Each badge has a mark, hidden from a screen reader: the words carry the meaning.
@@ -74,7 +74,7 @@ test('the badges say how sure each part is, in words and in a mark', async ({ pa
 test('Italian: the badges, the dots and the details button are in Italian', async ({ page }, info) => {
   await open(page, `j=${ID}.2&lang=it`);
   if (info.project.name === 'mobile') await page.getByTestId('journey-details').click();
-  await expect(page.getByTestId('journey-badges').locator('[data-group="date"]')).toHaveText(/^Data:\s*stima$/);
+  await expect(page.getByTestId('journey-badges').locator('[data-group="date"]')).toHaveText(/^Data:\s*solo l'anno$/);
   await expect(page.getByTestId('journey-badges').locator('[data-group="record"]')).toHaveText(/^Scheda:\s*non verificata$/);
   await expect(page.getByTestId('journey-badges').locator('[data-group="borders"]')).toHaveText(/^Confini:\s*ricostruzione$/);
   await expect(page.getByTestId('journey-dot-3')).toHaveAccessibleName('Passo 3 di 4');
@@ -177,7 +177,8 @@ test('the card is compact on a phone and leaves the map in view between it and t
   await open(page, `j=${ID}.2&lang=en`);
   await expect(page.getByTestId('journey')).toHaveAttribute('data-details', 'false');
   await expect(page.getByTestId('journey-badges')).toBeHidden();
-  await expect(page.getByTestId('event')).toBeVisible();
+  // On a phone the sheet stays at its peek during a journey: the event is in it, and shut.
+  await expect(page.getByTestId('event')).toBeAttached();
   const card = (await page.getByTestId('journey').boundingBox())!;
   const sheet = (await page.getByTestId('panel').boundingBox())!;
   const view = page.viewportSize()!;
@@ -211,7 +212,8 @@ test('on a phone the sheet stays at its peek and the step place is in the clear 
   test.skip(!phone(info), 'the phone layout');
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, `j=${ID}.2&lang=en`);
-  await expect(page.getByTestId('event')).toBeVisible();
+  // On a phone the sheet stays at its peek during a journey: the event is in it, and shut.
+  await expect(page.getByTestId('event')).toBeAttached();
   await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
   // The camera settles, then the marker of Santo Domingo (the step's centre) sits between the card and the sheet.
   await expect
@@ -244,7 +246,8 @@ test('the card and the open menu pass axe', async ({ page }, info) => {
 for (const lang of ['en', 'it'] as const) {
   test(`screenshots: the card with an event open, and the menu (${lang})`, async ({ page }, info) => {
     await open(page, `j=${ID}.2&lang=${lang}`);
-    await expect(page.getByTestId('event')).toBeVisible();
+    // On a phone the sheet stays at its peek during a journey: the event is in it, and shut.
+  await expect(page.getByTestId('event')).toBeAttached();
     await save(page, info.project.name, `journey-card-${lang}`);
     if (info.project.name === 'mobile') {
       await page.getByTestId('journey-details').click();

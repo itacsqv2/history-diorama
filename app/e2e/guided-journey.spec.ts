@@ -334,6 +334,8 @@ test('the controls pass axe', async ({ page }) => {
 test('with an event open, the card hides no button of the bottom sheet', async ({ page }, info) => {
   await open(page, `j=${ID}.2&lang=en`);
   await mapIdle(page);
+  // A phone keeps the sheet at its peek during a journey; open it to check its buttons.
+  if (info.project.name === 'mobile') await page.getByTestId('panel-toggle').click();
   await expect(page.getByTestId('event')).toBeVisible();
   const card = (await page.getByTestId('journey').boundingBox())!;
   for (const button of await page.getByTestId('panel').getByRole('button').all()) {
