@@ -282,7 +282,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
    * controls move left of it; the attribution line, the legend and the map's notices narrow and centre in what stays clear.
    */
   .app.panel-expanded { --panel-over: calc(var(--panel-xw) - var(--panel-w)); }
-  .app.panel-expanded .map-controls { right: calc(var(--panel-over) + 16px); }
+  /*
+   * Left of the overlay the strip is too narrow for the controls beside the legend or the attribution line (at 1440 px,
+   * 458 px for a 148 px column and a 310 to 400 px line), so the controls rise above both. A hidden legend is 0 px tall.
+   */
+  .app.panel-expanded .map-controls { right: calc(var(--panel-over) + 16px); bottom: calc(8px + var(--attribution-h, 30px) + 2px + var(--legend-h, 0px) + 8px); }
   .app.panel-expanded .map-attribution { max-width: calc(100% - var(--panel-xw) - 64px); }
   .app.panel-expanded .map-legend { max-width: min(520px, calc(100% - var(--panel-over) - 32px)); }
   .app.panel-expanded .map .data-notice, .app.panel-expanded .map-notice, .app.panel-expanded .map-loading { left: calc(50% - var(--panel-over) / 2); }

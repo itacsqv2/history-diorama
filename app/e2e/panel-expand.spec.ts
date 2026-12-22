@@ -312,6 +312,14 @@ for (const [w, h] of [[1440, 900], [1280, 800]] as const) {
       expect(narrow).toBeCloseTo(defaultWidth(w), 0);
       expect((await box(page, 'panel')).width).toBeCloseTo(expandedWidth(w), 0);
       expect(fontSize).toBe('15px');
+      // Expanded, the map controls sit left of the overlay and clear of the legend and the attribution line.
+      const controls = await box(page, 'map-controls');
+      expect(controls.right).toBeLessThanOrEqual((await box(page, 'panel')).left);
+      for (const id of ['map-legend', 'map-attribution']) {
+        const other = await box(page, id);
+        const apart = controls.bottom <= other.top || controls.top >= other.bottom || controls.right <= other.left || controls.left >= other.right;
+        expect(apart, `map controls overlap ${id}`).toBe(true);
+      }
     });
   }
 }
