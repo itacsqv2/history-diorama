@@ -361,3 +361,43 @@ test('a click on the padding of the lightbox does not close it; a click on the b
   await page.mouse.click(2, 2); // the backdrop
   await expect(box).toHaveCount(0);
 });
+
+// A person's portrait (#291): Titian, whose real Commons portrait is in the fixtures (a public-domain painting by himself).
+const TITIAN = 'wd:Q47551';
+
+for (const lang of ['en', 'it'] as const) {
+  test(`a person shows a portrait with author, licence and file page, after the sources and before the events (${lang})`, async ({ page }, info) => {
+    const errors = pageErrors(page);
+    const watched = await watch(page);
+    await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${TITIAN}`);
+    await expect(page.getByTestId('event-title')).toContainText('Titian');
+    await expect(page.getByTestId('person-born')).toBeVisible();
+    await loaded(page, 'media/Q47551.webp');
+    const credit = page.getByTestId('event-photo-credit');
+    await expect(credit).toContainText('Titian');
+    await expect(credit).toContainText(lang === 'it' ? 'Autore:' : 'Author:');
+    await expect(credit.getByRole('link', { name: lang === 'it' ? 'Pubblico dominio' : 'Public domain' })).toHaveAttribute('href', 'https://creativecommons.org/publicdomain/mark/1.0/');
+    await expect(credit.getByRole('link', { name: 'Wikimedia Commons' })).toHaveAttribute('href', /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('alt', lang === 'it' ? 'Foto di Titian' : 'Photo of Titian');
+    // One image: no strip and no role label. The hero opens the 960 px file in the lightbox and Escape gives focus back.
+    await expect(page.getByTestId('photo-strip')).toHaveCount(0);
+    await expect(page.getByTestId('photo-role')).toHaveCount(0);
+    const sources = await page.getByTestId('person-sources').boundingBox();
+    const photo = await page.getByTestId('event-photo').boundingBox();
+    const events = await page.getByTestId('person-events').boundingBox();
+    expect(sources && photo && sources.y + sources.height <= photo.y + 1, 'the portrait is below the sources').toBe(true);
+    expect(photo && events && photo.y + photo.height <= events.y + 1, 'the portrait is above the events').toBe(true);
+    expect(await watched.violations()).toEqual([]);
+    expect([...watched.origins]).toEqual([new URL(page.url()).origin]);
+    expect(watched.failed).toEqual([]);
+    await axe(page);
+    await page.getByTestId('photo-open').click();
+    await expect(page.getByTestId('photo-lightbox').locator('img')).toHaveAttribute('src', '/data/media/Q47551.960.webp');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('photo-lightbox')).toHaveCount(0);
+    await expect(page.getByTestId('photo-open')).toBeFocused();
+    await mapIdle(page);
+    await shot(page, info, `photo-person-${lang}`);
+    expect(errors).toEqual([]);
+  });
+}

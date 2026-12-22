@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { DetailShard } from '@diorama/schema';
+import { pickLabel } from '@diorama/schema/labels';
 import { useI18n } from '../../i18n/I18n';
 import { calendarKey, eventWhen } from '../event/format';
 import { useNames, type Named } from '../event/names';
 import { useItemStore } from '../event/store';
 import { fill } from '../polity/PolityPanel';
+import { Photo } from '../Photo';
 import { SourceText } from '../SourceText';
 import { historyNeedle, useHistory } from '../place/history';
 import { HistoryItems, WikidataSources } from '../place/PlaceDetails';
@@ -95,6 +97,8 @@ export function PersonDetails({ detail }: { detail: PersonDetail }) {
       </dl>
       {/* The sources sit above the events, so a long list never pushes them out of view (PRD-TRU-01). */}
       <WikidataSources id={detail.id} testId="person-sources" heading="person.sources" />
+      {/* A portrait (#291): after the sources, so it does not push them below the phone sheet's fold (#209), and before the events, a list that can be long. */}
+      <Photo key={record.id} photo={record.photo} photos={record.photos} id={record.id} name={pickLabel(record.names, lang)?.text ?? null} />
       <h4 className="event-sources-heading">{t('person.events')}</h4>
       <HistoryItems history={history} onOpen={open} testId="person-events" emptyKey="person.history.empty" />
     </>

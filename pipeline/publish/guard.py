@@ -11,7 +11,7 @@
   `shard_key` shard; `relatedEvents` never repeats an ID and cites only listed chunks. An entity's
   `spatialEvents` (#125) also cite only listed chunks, never repeat an ID or one of `relatedEvents`, are in
   ID order, name only events a chunk holds, and give each sorted, disjoint `years` inside its event's interval.
-- **Photos** (#130, #279). Every `photo` is on a place, an entity or an event with an item of its own, names a licence
+- **Photos** (#130, #279, #291). Every `photo` is on a place, an entity, a person or an event with an item of its own, names a licence
   `photos.spdx_allowed` accepts, a Commons file page and a creativecommons.org licence page, and a `media/<stem>.webp` (and its `.960.webp` when the photo has a `large`)
   that exists and is a WebP; no file in `media/` is left without a record. Counts only. The size is `budget.check`'s.
 - **Redirect map** (#190). Every redirect target is a published detail.
@@ -193,11 +193,11 @@ def check_photos(folder: Path) -> int:
     for key in shards.SHARD_KEYS:
         for d in read_json(folder, shards.path_of(key))["records"]:
             record = d["record"]
-            photo = record.get("photo") if d["kind"] in ("event", "place", "entity") else None
+            photo = record.get("photo") if d["kind"] in ("event", "place", "entity", "person") else None
             if photo is None:
                 continue
             qid = d["id"].removeprefix("wd:")
-            bad["subject"] += not (d["kind"] in ("place", "entity") or published_photos.own_item(d["id"]))
+            bad["subject"] += not (d["kind"] in ("place", "entity", "person") or published_photos.own_item(d["id"]))
             listed = record.get("photos")
             if listed is not None:
                 bad["list"] += not (2 <= len(listed) <= photo_rules.MAX_IMAGES and listed[0] == photo)

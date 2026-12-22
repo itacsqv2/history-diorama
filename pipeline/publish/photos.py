@@ -3,7 +3,7 @@
 **Input.** `commons/photos.json` of the snapshot (`pipeline.fetch.commons`): the pool of free, credited images of each
 item, up to four, each as a 960 px and a 320 px WebP. A lock with no `src:commons` has no pool, and nothing here runs. The build makes no request.
 
-**Who is eligible** (owner's decision on #130; entities added in #279). A place with at least one event to publish, an
+**Who is eligible** (owner's decision on #130; entities added in #279, persons in #291). A place with at least one event to publish, an
 entity (polity or culture, every one is published), and an event with an item of its own: its ID is a bare `wd:Q…`. A `#P571`, `#P580` or `#P585` record is a point in time of a place or an
 entity, and its picture shows that item, not the event; a NOAA record has no item. Neither gets a photo.
 
@@ -15,7 +15,7 @@ that survive the cap's first cut (`kept`), before the search for K, so the detai
 already hold the `photo` fields; a chosen subject that the cap then drops loses its photo, and its thumbnail is not
 copied (`write`).
 
-**What ships.** On the event, place or entity detail record: `photo`, the hero, as before (its `file` is the 320 px
+**What ships.** On the event, place, entity or person detail record: `photo`, the hero, as before (its `file` is the 320 px
 `media/<QID>.webp`, so the app of #130 keeps working) plus `large`, the 960 px file and its size; and, only when the
 item has two or more images, `photos`, the list of all of them (2 to 4, the hero first, each in the shape of `photo`).
 Each image has its own author, licence, licence URL, Commons page and title. The files are `media/<stem>.webp` and
@@ -80,8 +80,12 @@ def photo_of(entry: dict) -> dict:
     return image_of(entry["qid"], 0, entry)
 
 
-def eligible(kept: list[dict], places: list[dict], entities: list[dict] = ()) -> dict[str, list[tuple[float, str]]]:
-    """`{"event": [(score, id)], "place": [...], "entity": [...]}` of the records that may have a photo."""
+def eligible(kept: list[dict], places: list[dict], entities: list[dict] = (),
+             people: list[dict] = ()) -> dict[str, list[tuple[float, str]]]:
+    """`{"event": [(score, id)], "place": [...], "entity": [...], "person": [...]}` of the records that may have a photo.
+
+    A person takes the best score of the kept events that list them in `personIds` (a person no kept event lists is not
+    published, so has no photo)."""
     score = {e["id"]: e["relevance"]["score"] for e in kept}
     places_out = []
     for p in places:
@@ -89,19 +93,23 @@ def eligible(kept: list[dict], places: list[dict], entities: list[dict] = ()) ->
         if scores:
             places_out.append((max(scores), p["id"]))
     cited: dict[str, float] = {}
+    by_person: dict[str, float] = {}
     for e in kept:
         for i in e.get("entityIds", ()):
             cited[i] = max(cited.get(i, 0.0), e["relevance"]["score"])
+        for i in e.get("personIds", ()):
+            by_person[i] = max(by_person.get(i, 0.0), e["relevance"]["score"])
     return {"event": [(score[i], i) for i in score if own_item(i)], "place": places_out,
-            "entity": [(cited.get(ent["id"], 0.0), ent["id"]) for ent in entities]}
+            "entity": [(cited.get(ent["id"], 0.0), ent["id"]) for ent in entities],
+            "person": [(by_person[p["id"]], p["id"]) for p in people if p["id"] in by_person]}
 
 
 def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], limit: int = budget.PHOTO_BUDGET,
-           entities: list[dict] = ()) -> dict:
+           entities: list[dict] = (), people: list[dict] = ()) -> dict:
     """`{record ID: pool entry}` of the records that get a photo, and the report.
 
     Returns `{"chosen": {...}, "report": {...}}`."""
-    by_kind = eligible(kept, places, entities)
+    by_kind = eligible(kept, places, entities, people)
     totals = {k: len(v) for k, v in by_kind.items()}
     queues = {k: sorted((x for x in v if x[1].removeprefix("wd:") in pool), key=lambda x: (-x[0], id_key(x[1])))
               for k, v in by_kind.items()}
@@ -134,7 +142,7 @@ def write(out: Path, chosen: dict[str, dict], published: set[str]) -> dict:
     """Copies the files of the published subjects to `out/media/`. Returns `{"files", "bytes", "byKind"}`
     (`byKind` counts subjects; `files` and `bytes` count every image in both sizes)."""
     files = bytes_ = 0
-    kinds = {"event": 0, "place": 0, "entity": 0}
+    kinds = {"event": 0, "place": 0, "entity": 0, "person": 0}
     for record_id, entry in sorted(chosen.items(), key=lambda kv: id_key(kv[0])):
         if record_id not in published:
             continue
@@ -170,6 +178,6 @@ def attach(chosen: dict[str, dict]) -> dict[str, dict]:
 def report_line(rep: dict) -> str:
     c, w, e = rep["chosen"], rep["written"], rep["eligible"]
     return (f"photos: {sum(w['byKind'].values())} of {rep['pool']} items in the pool published ({w['byKind']['place']} places, "
-            f"{w['byKind']['event']} events, {w['byKind']['entity']} entities), {w['files']} files, {w['bytes']:,} of "
-            f"{rep['budget']:,} B; eligible {e['place']:,} places, {e['event']:,} events and {e['entity']:,} entities, chosen "
-            f"{c['place']}, {c['event']} and {c['entity']} before the cap")
+            f"{w['byKind']['event']} events, {w['byKind']['entity']} entities, {w['byKind']['person']} persons), {w['files']} files, "
+            f"{w['bytes']:,} of {rep['budget']:,} B; eligible {e['place']:,} places, {e['event']:,} events, {e['entity']:,} "
+            f"entities and {e['person']:,} persons, chosen {c['place']}, {c['event']}, {c['entity']} and {c['person']} before the cap")

@@ -147,7 +147,7 @@ function roleLabel(photo: PhotoRecord, count: number, t: Translate): string | nu
   return count === 1 && role === 'p18' ? null : t(ROLE_LABEL[role]);
 }
 
-/** `name` is the event's or place's name in the reader's language, for the alternative text. */
+/** `name` is the event's, place's or person's name in the reader's language, for the alternative text. */
 export function Photo({ photo, photos, name, id }: {
   photo: PhotoRecord | undefined;
   photos?: readonly PhotoRecord[] | undefined;

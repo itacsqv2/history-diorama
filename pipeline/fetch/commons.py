@@ -18,6 +18,11 @@ the build reads the files below from the snapshot and makes no request.
    come from that one download (`to_webps`): the 960 px file, then the 320 px file scaled from it. Naming:
    `pipeline.events.photos.file_name`.
 
+5. **Persons** (#291). A person has no sitelink count at the items stage, so the stored persons (`people_sitelinks`) are
+   ranked by the `sitelinks` map of their entity record. The `PERSON_CANDIDATES` best are asked for their P18 only, under
+   the same licence and credit rules, and the first `PERSON_POOL` with a kept portrait follow the items in the pool
+   (`PERSON_POOL` is separate, so persons never take an event's or a place's room). The media cap counts both.
+
 Resume. A finished image leaves its two WebP files and a `<stem>.json` beside them in `commons/thumbs/`. A rerun that
 finds both files and the same Commons file name in the `.json` makes no download for it, so a stopped run goes on where it
 stopped (`refresh --resume` keeps the folder).
@@ -42,7 +47,7 @@ from pipeline import canonical
 from pipeline.events import photos
 from pipeline.events.photos import LARGE_PX, THUMB_PX
 
-from . import sparql
+from . import events, redirect_source, sparql
 from .http import FetchError, PoliteClient, RequestCap, download, sha256_file
 
 DIR = "commons"
@@ -52,6 +57,10 @@ API = "https://commons.wikimedia.org/w/api.php"
 PAGE = "https://commons.wikimedia.org/wiki/File:"
 CANDIDATES = 12000
 POOL = 3000
+# Persons (#291) are candidates and a pool of their own, so the best-known persons never push an event or a place out of
+# `POOL`. They are ranked by the sitelinks of their entity record (`people_sitelinks`), and only their P18 portraits count.
+PERSON_CANDIDATES = 4000
+PERSON_POOL = 1500
 # Commons limits concurrent thumbnail renders per client (wikitech, Thumbor): two downloads at once, no more. The pace
 # of one request a second still holds across both (`PoliteClient.wait_turn`). Items are downloaded in groups of
 # `GROUP` so the pool or the cap stops the run within a few items.
@@ -74,6 +83,22 @@ LARGE_QUALITY = 72
 THUMB_HOSTS = ("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/")
 PROPS = {"P18": "p18", "P94": "p94", "P242": "p242"}
 RANKS = {"http://wikiba.se/ontology#PreferredRank": 0, "http://wikiba.se/ontology#NormalRank": 1}
+
+
+def people_sitelinks(raw: Path) -> dict[str, int]:
+    """`{QID: sitelinks}` of the people the snapshot stores (the linked people with a death date that decision B6 lets in).
+
+    The people query carries no sitelink count, so the count is the size of the `sitelinks` map of the person's entity
+    record, which the events stage fetched for every stored person (`events.ENTITY_PROPS`). A person with no entity
+    record, or no sitelinks, counts 0 and ranks last."""
+    stored = redirect_source.store_paths(raw, events.PEOPLE_STORE)
+    rows = events.store_rows(stored, "person")
+    people = {q for q, r in sparql.group_rows(rows, "person").items() if events.has_death_date(r)}
+    counts: dict[str, int] = {}
+    for q, entity in events.iter_entities(redirect_source.store_paths(raw, events.ENTITIES_STORE)):
+        if q in people and "missing" not in entity:
+            counts[q] = len(entity.get("sitelinks") or {})
+    return {q: counts.get(q, 0) for q in sorted(people, key=sparql.qid_key)}
 
 
 def candidates(sitelinks: dict[str, int], n: int = CANDIDATES, required: Iterable[str] = ()) -> list[str]:
@@ -252,19 +277,29 @@ def entry_paths(entry: dict) -> list[str]:
 
 def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print, *, pool: int = POOL,
           candidate_count: int = CANDIDATES, get_thumb=None, media_cap: int = photos.MEDIA_CAP,
-          required: Iterable[str] = ()) -> dict:
+          required: Iterable[str] = (), people: dict[str, int] | None = None, person_candidate_count: int = PERSON_CANDIDATES,
+          person_pool: int = PERSON_POOL) -> dict:
     """Writes `commons/photos.json` and the images under `raw`, and returns the summary the refresh logs.
 
     A file whose image cannot be fetched or decoded (no URL, a failed or oversized download, a damaged or huge
     image) is counted under `thumbnail` in `dropped`, and the item goes on with its other images. A request cap
     still stops the refresh. The pool stops growing when the next item would take its files over `media_cap` bytes
-    (`capped` in the summary)."""
+    (`capped` in the summary).
+
+    `people` is `{QID: sitelinks}` of the stored persons (#291). The `person_candidate_count` with the most sitelinks
+    are asked for their P18 only and fill a pool of their own, `person_pool` items, after the items' pool; the media cap
+    counts both. An item that is also a person stays an item."""
     # A download that gets a 429 or 503 with Retry-After holds back every thread through the client's pace (`pause`).
     get_thumb = get_thumb or (lambda url, dest: download(url, dest, max_bytes=LARGE_MAX_BYTES, on_retry_after=getattr(client, "pause", None)))
     qids = candidates(sitelinks, candidate_count, required)
+    people = {q: n for q, n in (people or {}).items() if q not in sitelinks}
+    person_qids = candidates(people, person_candidate_count)
     statements = image_files(qids, client)
-    log(f"Commons: {len(qids)} candidates, {len(statements)} with a P18, P94 or P242")
-    info = imageinfo(sorted({n for roles in statements.values() for rows in roles.values() for _, n in rows}), client)
+    person_statements = {q: {"p18": roles["p18"]} for q, roles in image_files(person_qids, client).items() if "p18" in roles}
+    log(f"Commons: {len(qids)} candidates, {len(statements)} with a P18, P94 or P242; {len(person_qids)} persons, "
+        f"{len(person_statements)} with a P18")
+    named = {n for found in (statements, person_statements) for roles in found.values() for rows in roles.values() for _, n in rows}
+    info = imageinfo(sorted(named), client)
     dropped = {r: 0 for r in (*photos.REASONS, THUMBNAIL_FAILED)}
     verdict: dict[tuple[str, str], dict] = {}
 
@@ -279,11 +314,16 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
             verdict[key] = got
         return verdict[key]["ok"]
 
-    kept = []
-    for q in sorted(statements, key=lambda q: (-sitelinks[q], sparql.qid_key(q))):
-        chosen = photos.pick_images(statements[q], usable)
-        if chosen:
-            kept.append((q, chosen))
+    def keep(found: dict, rank: dict[str, int]) -> list[tuple[str, list[tuple[str, str]]]]:
+        out = []
+        for q in sorted(found, key=lambda q: (-rank[q], sparql.qid_key(q))):
+            chosen = photos.pick_images(found[q], usable)
+            if chosen:
+                out.append((q, chosen))
+        return out
+
+    kept = keep(statements, sitelinks)
+    kept_people = keep(person_statements, people)
     thumbs_dir = raw / THUMBS_DIR
     thumbs_dir.mkdir(parents=True, exist_ok=True)
     entries: list[dict] = []
@@ -309,18 +349,21 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
             images.append(image_entry(role, name, verdict[(role, name)], files, q, len(images)))
         return images, failed
 
-    with ThreadPoolExecutor(max_workers=DOWNLOADS) as workers:
-        pos = 0
-        while pos < len(kept) and len(entries) < pool and not capped:
-            group = kept[pos:pos + min(GROUP, pool - len(entries))]
+    def fill(workers, items: list, rank: dict[str, int], limit: int) -> int:
+        """Downloads `items` in order into `entries` until `limit` of them are in, or the cap stops it. Returns how many went in."""
+        nonlocal total, capped
+        stop.clear()
+        start, pos = len(entries), 0
+        while pos < len(items) and len(entries) - start < limit and not capped:
+            group = items[pos:pos + min(GROUP, limit - (len(entries) - start))]
             pos += len(group)
             for (q, _), (images, failed) in zip(group, workers.map(make_item, group)):
                 for line in failed:
                     log(line)
                     dropped[THUMBNAIL_FAILED] += 1
-                if not images or capped or len(entries) >= pool:
+                if not images or capped or len(entries) - start >= limit:
                     continue
-                entry = {"qid": q, "sitelinks": sitelinks[q], **images[0], **({"more": images[1:]} if len(images) > 1 else {})}
+                entry = {"qid": q, "sitelinks": rank[q], **images[0], **({"more": images[1:]} if len(images) > 1 else {})}
                 if total + entry_bytes(entry) > media_cap:
                     capped = True
                     stop.set()
@@ -328,18 +371,25 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
                     continue
                 total += entry_bytes(entry)
                 entries.append(entry)
-                if len(entries) >= pool:
+                if len(entries) - start >= limit:
                     stop.set()
+        return len(entries) - start
+
+    with ThreadPoolExecutor(max_workers=DOWNLOADS) as workers:
+        fill(workers, kept, sitelinks, pool)
+        person_entries = fill(workers, kept_people, people, person_pool)
     summary = {"candidates": len(qids), "withImages": len(statements), "dropped": dropped, "kept": len(kept),
                "pool": len(entries), "images": sum(1 + len(e.get("more", ())) for e in entries), "poolBytes": total,
-               "mediaCap": media_cap, "capped": capped, "thumbPx": THUMB_PX, "largePx": LARGE_PX}
+               "mediaCap": media_cap, "capped": capped, "thumbPx": THUMB_PX, "largePx": LARGE_PX,
+               "personCandidates": len(person_qids), "personsWithImages": len(person_statements),
+               "personsKept": len(kept_people), "personPool": person_entries}
     leaks = [f"{e['qid']}.{k}" for e in entries for i in (e, *e.get("more", ())) for k, v in i.items()
              if photos.has_email(str(v))]
     if leaks:  # the guard: no e-mail address enters the snapshot (#210); it names the entry and field, never the address
         raise FetchError(f"commons/photos.json would hold an e-mail address in {', '.join(leaks[:10])}; the refresh cuts "
                          "them from authors")
     canonical.write(raw / PHOTOS_FILE, {"summary": summary, "photos": entries})
-    log(f"Commons: kept {len(kept)} items, dropped {sum(dropped.values())} images ({dropped}); pool {len(entries)} items, "
+    log(f"Commons: kept {len(kept)} items and {len(kept_people)} persons, dropped {sum(dropped.values())} images ({dropped}); pool {len(entries)} items ({person_entries} persons), "
         f"{summary['images']} images, {total:,} B")
     return summary
 

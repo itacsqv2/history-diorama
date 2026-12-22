@@ -211,7 +211,7 @@ def fetch_commons(raw: Path, client: PoliteClient, retrieved: str, log=print, *,
         polity_qids = cliopatria_qids(read_geojson(raw / CLIOPATRIA_FILE))
         for q in polity_qids:
             sitelinks.setdefault(q, entity_links.get(q, 0))
-    summary = commons.fetch(raw, sitelinks, client, log, required=polity_qids)
+    summary = commons.fetch(raw, sitelinks, client, log, required=polity_qids, people=commons.people_sitelinks(raw))
     state["commons"] = summary
     save(state)
     if not summary["pool"]:
@@ -220,7 +220,7 @@ def fetch_commons(raw: Path, client: PoliteClient, retrieved: str, log=print, *,
     files = [file_entry(raw, rel) for rel in commons.file_paths(raw)]
     return source_entry(COMMONS_ID, retrieved, files, version=(
         f"P18, P94 and P242 images (960 and 320 px) of the {summary['candidates']} best-known items and every polity, "
-        f"snapshot {retrieved}"))
+        f"and P18 portraits of the best-known persons, snapshot {retrieved}"))
 
 
 def fetch_macrostrat(raw: Path, retrieved: str, log=print) -> dict:
