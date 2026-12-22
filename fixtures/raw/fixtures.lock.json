@@ -66,13 +66,13 @@
   "snapshot": {
     "files": [
       {
-        "bytes": 9038,
+        "bytes": 9039,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "b7c93ea8b8c1a13c87cd153651fe74675aba6e14211ccbabbae1ddcb7e4a6afb"
+        "sha256": "12b3497ff620c5893d9a9f963f93e201f5c2c3e74731c342caf87f5c3aae8bfd"
       }
     ],
-    "id": "diorama-raw-2026-12-22",
-    "sha256": "bd6f34e85b3483988f59537c228cef72b686ce239ce5034a5c586b53233d5d59"
+    "id": "diorama-raw-2026-12-22b",
+    "sha256": "404469de44ad53e1aa815001c87b05a4e71ee3446391e9a571411d016fec8134"
   },
   "sources": [
     {
