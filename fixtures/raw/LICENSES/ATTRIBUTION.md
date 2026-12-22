@@ -1,4 +1,4 @@
-# Test fixtures cut from diorama-raw-2026-12-19
+# Test fixtures cut from diorama-raw-2026-12-22
 
 These test fixtures are subsets of the snapshot's files, changed as each Modified line says. Each keeps its source's licence.
 
@@ -21,7 +21,7 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 - Source: https://commons.wikimedia.org/
 - Attribution: Photographs from Wikimedia Commons (https://commons.wikimedia.org/), each under its own free licence (CC0, public domain, CC BY or CC BY-SA). Each photo's author, licence and file page are shown next to it. Thumbnails are scaled copies; the pictures are otherwise unchanged.
 - Modified: Test fixture: four items of the fixtures (three places and events, one person) with one to three images each, each a 960 px and a 320 px WebP made by the refresh from the Commons file named in `commons/photos.json`, with that file's licence and author.
-- Files: commons/photos.json, commons/thumbs/Q1489-1.960.webp, commons/thumbs/Q1489-1.webp, commons/thumbs/Q1489-2.960.webp, commons/thumbs/Q1489-2.webp, commons/thumbs/Q1489.960.webp, commons/thumbs/Q1489.webp, commons/thumbs/Q1522.960.webp, commons/thumbs/Q1522.webp, commons/thumbs/Q1757-1.960.webp, commons/thumbs/Q1757-1.webp, commons/thumbs/Q1757.960.webp, commons/thumbs/Q1757.webp, commons/thumbs/Q47551.960.webp, commons/thumbs/Q47551.webp
+- Files: 15 files under commons/
 
 ## GPlates plate model of Merdith et al. (2021), global coastlines and rotations
 
@@ -79,7 +79,7 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 
 - Licence: CC0 1.0 (CC0-1.0), https://creativecommons.org/publicdomain/zero/1.0/
 - Version: data service 1.2, retrieved 2026-12-18
-- Retrieved: 2026-12-18
+- Retrieved: 2026-12-22
 - Source: https://paleobiodb.org/data1.2/colls/list.csv
 - Attribution: The Paleobiology Database (https://paleobiodb.org), the list of collections with their place, age range and number of occurrences, released into the public domain (the data service states "Creative Commons CC0").
 - Modified: Test fixture: 200 collections of the list, six columns, chosen so that each lies on plate 101 or 701 and falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement with the record count of this file. The first-appearance files (#247) keep the whole taxon list (phyla and classes, seven columns), the oldest occurrence of the taxa whose point falls in a fixture polygon and of a few that do not, and the licence statement.
@@ -89,7 +89,7 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 
 - Licence: CC0 1.0 (CC0-1.0), https://creativecommons.org/publicdomain/zero/1.0/
 - Version: query service and wbgetentities snapshot diorama-raw-2026-12-10
-- Retrieved: 2026-12-10
+- Retrieved: 2026-12-22
 - Source: https://www.wikidata.org/
 - Attribution: Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.
 - Modified: Test fixture: the items of the fixture Cliopatria rows; labels cut to it, en, mul, fr, es, de, pt, ru, zh, ja, ar unless an item has none of them; re-batched 50 per file, one item per line. A sample of events dated 1400 to 1600 across the ten regions with their links, people, classes and entities; query rows grouped per item; zipped, one item per line. One recorded props=info reply for two merged QIDs, unchanged. The query answer for the extinction events (`wikidata/extinctions.json`, #247), unchanged.

@@ -461,7 +461,11 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
             assert len(commons_section.findall(text)) == 1, rel  # #130
             text = commons_section.sub(b"", text)
             text = added_sections.sub(b"", text)
-            text = noaa_section.sub(b"", text).replace(b"diorama-raw-2026-12-19", b"diorama-raw-2026-12-10")
+            text = noaa_section.sub(b"", text).replace(flock["snapshot"]["id"].encode(), b"diorama-raw-2026-12-10")
+            # The 2026-12-22 refresh stamps Wikidata with its own date; the #49 notice had the 2026-12-10 one.
+            wikidata = next(e for e in flock["sources"] if e["id"] == "src:wikidata")
+            text = text.replace(b"- Retrieved: " + wikidata["retrieved"].encode() + b"\n- Source: https://www.wikidata.org/",
+                                b"- Retrieved: 2026-12-10\n- Source: https://www.wikidata.org/")
             text = text.replace(NOTICE_LINE_NOW, NOTICE_LINE_49)
             assert hashlib.sha256(text).hexdigest() == sha and len(text) == size, rel
             continue
