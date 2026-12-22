@@ -167,17 +167,22 @@ def test_the_fixture_build_ships_three_photos_in_the_detail_records_and_media_fi
     with_photo = {i: d for i, d in details(out).items() if "photo" in d["record"]}
     assert sorted(with_photo) == ["wd:Q1489", "wd:Q1522", "wd:Q1757"]
     assert {with_photo[i]["kind"] for i in with_photo} == {"event", "place"}
-    assert not any("photos" in d["record"] for d in with_photo.values())  # one image each: no list
+    # Mexico City has three images, Helsinki two, New Mexico one: only the first two get the list, the hero first.
+    assert {i: len(d["record"]["photos"]) for i, d in with_photo.items() if "photos" in d["record"]} == {"wd:Q1489": 3, "wd:Q1757": 2}
+    assert [p["role"] for p in with_photo["wd:Q1489"]["record"]["photos"]] == ["p18", "p94", "p242"]
+    assert with_photo["wd:Q1489"]["record"]["photos"][1]["restrictions"] == ["insignia"]
+    assert with_photo["wd:Q1489"]["record"]["photos"][0] == with_photo["wd:Q1489"]["record"]["photo"]
     for i, d in with_photo.items():
         photo = d["record"]["photo"]
         assert photo["file"] == f"media/{i.removeprefix('wd:')}.webp"
         assert (out / photo["file"]).read_bytes() == (FIXTURES / "commons" / "thumbs" / Path(photo["file"]).name).read_bytes()
         assert photo["page"].startswith("https://commons.wikimedia.org/wiki/File:") and photo["author"]
-    assert sorted(p.name for p in (out / "media").glob("*")) == ["Q1489.webp", "Q1522.webp", "Q1757.webp"]
+    assert sorted(p.name for p in (out / "media").glob("*")) == sorted(
+        f"{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1") for large in ("", ".960"))
     for i in with_photo:
         assert validate_document(json.loads((out / shards.path_of(shard_key(i))).read_text(encoding="utf-8"))) == []
     guard.check_details(out)
-    assert guard.check_photos(out) == 3
+    assert guard.check_photos(out) == 6  # images: 3 + 2 + 1
 
 
 def test_a_photo_is_in_the_detail_shards_and_never_in_the_chunks(out):
@@ -193,7 +198,7 @@ def test_a_snapshot_with_no_photos_ships_no_media_and_no_photo_fields(stage_dir,
 
 def test_the_publish_report_counts_the_photos(stage_dir, tmp_path):
     rep = run_publish(stage_dir, tmp_path, photo_pool=photos.read_pool(FIXTURES))["photos"]
-    assert rep["pool"] == 3 and rep["written"] == {"files": 3, "bytes": rep["bytes"], "byKind": {"event": 2, "place": 1, "entity": 0}}
+    assert rep["pool"] == 3 and rep["written"] == {"files": 12, "bytes": rep["bytes"], "byKind": {"event": 2, "place": 1, "entity": 0}}
     assert rep["budget"] == budget.PHOTO_BUDGET
     assert "3 of 3 items in the pool published (1 places, 2 events, 0 entities)" in photos.report_line(rep)
 
@@ -202,8 +207,9 @@ def test_a_subject_the_cap_drops_loses_its_thumbnail(stage_dir, tmp_path):
     pool = photos.read_pool(FIXTURES)
     rep = run_publish(stage_dir, tmp_path, photo_pool=pool, events_cap=1_000_000)["photos"]
     shipped = {d["id"] for d in details(tmp_path).values() if "photo" in d["record"]}
-    assert rep["written"]["files"] == len(shipped) == len(list((tmp_path / "media").glob("*"))) if shipped else True
-    assert guard.check_photos(tmp_path) == len(shipped)
+    assert rep["written"]["files"] == len(list((tmp_path / "media").glob("*"))) >= 2 * len(shipped)  # two sizes of every image
+    images = sum(len(d["record"].get("photos", [d["record"]["photo"]])) for d in details(tmp_path).values() if "photo" in d["record"])
+    assert guard.check_photos(tmp_path) == images
 
 
 # --- the guard ---------------------------------------------------------------------------------------
@@ -231,7 +237,7 @@ def edit_photo(out: Path, record_id: str, **change) -> None:
     ({"file": "media/Other.webp"}, "1 without a WebP file"),
 ])
 def test_the_guard_fails_on_a_photo_that_breaks_a_rule(out, change, message):
-    edit_photo(out, "wd:Q1757", **change)
+    edit_photo(out, "wd:Q1522", **change)  # the item with one image: no list to keep in step with the hero
     with pytest.raises(guard.GuardError, match=message):
         guard.check_photos(out)
 
