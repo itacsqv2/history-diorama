@@ -211,7 +211,7 @@ def fetch_commons(raw: Path, client: PoliteClient, retrieved: str, log=print, *,
         polity_qids = cliopatria_qids(read_geojson(raw / CLIOPATRIA_FILE))
         for q in polity_qids:
             sitelinks.setdefault(q, entity_links.get(q, 0))
-    summary = commons.fetch(raw, sitelinks, client, log, required=polity_qids, people=commons.people_sitelinks(raw))
+    summary = commons.fetch(raw, sitelinks, client, log, required=polity_qids, people=commons.people_sitelinks(raw, int(retrieved[:4])))
     state["commons"] = summary
     save(state)
     if not summary["pool"]:

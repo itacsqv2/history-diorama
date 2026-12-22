@@ -519,3 +519,23 @@ def test_the_guard_fails_on_a_person_photo_with_a_file_that_breaks_the_naming_ru
     path.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(guard.GuardError, match="naming rule"):
         guard.check_photos(out)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"role": "p94"}, "not a P18 or name personality rights"),
+    ({"role": "p242"}, "not a P18 or name personality rights"),
+    ({"restrictions": ["personality"]}, "not a P18 or name personality rights"),
+])
+def test_the_guard_fails_on_a_person_image_that_is_not_a_p18_or_names_personality_rights(stage_dir, tmp_path, change, message):
+    out = tmp_path / "out"
+    run_publish(stage_dir, out, photo_pool=photos.read_pool(FIXTURES))
+    path = out / shards.path_of(shard_key("wd:Q47551"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    next(d for d in doc["records"] if d["id"] == "wd:Q47551")["record"]["photo"].update(change)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(guard.GuardError, match=message):
+        guard.check_photos(out)
+
+
+def test_an_event_photo_may_be_a_coat_of_arms_and_may_name_other_restrictions(out):
+    assert guard.check_photos(out) == 7  # the fixture's insignia coat of arms of Mexico City passes: the rule is for persons

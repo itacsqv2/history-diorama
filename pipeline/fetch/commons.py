@@ -61,6 +61,15 @@ POOL = 3000
 # `POOL`. They are ranked by the sitelinks of their entity record (`people_sitelinks`), and only their P18 portraits count.
 PERSON_CANDIDATES = 4000
 PERSON_POOL = 1500
+# Privacy rules for person portraits (the coordinator's decision for the owner, #291): a person is a candidate only with
+# at least `PERSON_MIN_SITELINKS` sitelinks and only if they died at least `PERSON_MIN_YEARS_DEAD` years before the
+# snapshot (the latest year their death date allows counts); an image whose Commons `restrictions` name personality
+# rights is never kept for a person.
+PERSON_MIN_SITELINKS = 20
+PERSON_MIN_YEARS_DEAD = 25
+PERSONALITY = "personality"
+# The span in years a Wikidata date precision covers, from its first year: decade 9, century 99, millennium 999.
+PRECISION_SPAN = {8: 9, 7: 99, 6: 999, 5: 9_999, 4: 99_999}
 # Commons limits concurrent thumbnail renders per client (wikitech, Thumbor): two downloads at once, no more. The pace
 # of one request a second still holds across both (`PoliteClient.wait_turn`). Items are downloaded in groups of
 # `GROUP` so the pool or the cap stops the run within a few items.
@@ -85,15 +94,34 @@ PROPS = {"P18": "p18", "P94": "p94", "P242": "p242"}
 RANKS = {"http://wikiba.se/ontology#PreferredRank": 0, "http://wikiba.se/ontology#NormalRank": 1}
 
 
-def people_sitelinks(raw: Path) -> dict[str, int]:
+def latest_death_year(rows) -> int | None:
+    """The last year a person's death date allows, from their P570 rows (deprecated ones ignored): the year of the
+    value plus the span of its precision (a date known to the decade 1570 may be 1579). The latest of several statements
+    counts, so a doubt keeps the person out. None when no P570 counts."""
+    years = []
+    for r in rows:
+        if r["prop"] == f"{sparql.ENTITY}P570" and events.is_death_date(r.get("rank"), r.get("time")):
+            years.append(events.year_of(r["time"]) + PRECISION_SPAN.get(int(r.get("precision") or 11), 0))
+    return max(years) if years else None
+
+
+def people_sitelinks(raw: Path, snapshot_year: int | None = None) -> dict[str, int]:
     """`{QID: sitelinks}` of the people the snapshot stores (the linked people with a death date that decision B6 lets in).
 
+    With `snapshot_year`, a person whose death may be within `PERSON_MIN_YEARS_DEAD` years of it is left out.
+
     The people query carries no sitelink count, so the count is the size of the `sitelinks` map of the person's entity
-    record, which the events stage fetched for every stored person (`events.ENTITY_PROPS`). A person with no entity
-    record, or no sitelinks, counts 0 and ranks last."""
+    record, which the events stage fetched for every stored person (`events.ENTITY_PROPS`). The map is keyed by the QID
+    the stage asked for, also when Wikidata answers a merged item with its target's record (`id` then names the target), so
+    a redirected person counts. A person with no entity record, or no sitelinks, counts 0 and ranks last (and the
+    `PERSON_MIN_SITELINKS` floor of `fetch` then drops them)."""
     stored = redirect_source.store_paths(raw, events.PEOPLE_STORE)
     rows = events.store_rows(stored, "person")
-    people = {q for q, r in sparql.group_rows(rows, "person").items() if events.has_death_date(r)}
+    people = set()
+    for q, r in sparql.group_rows(rows, "person").items():
+        latest = latest_death_year(r)
+        if latest is not None and (snapshot_year is None or latest <= snapshot_year - PERSON_MIN_YEARS_DEAD):
+            people.add(q)
     counts: dict[str, int] = {}
     for q, entity in events.iter_entities(redirect_source.store_paths(raw, events.ENTITIES_STORE)):
         if q in people and "missing" not in entity:
@@ -292,7 +320,9 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
     # A download that gets a 429 or 503 with Retry-After holds back every thread through the client's pace (`pause`).
     get_thumb = get_thumb or (lambda url, dest: download(url, dest, max_bytes=LARGE_MAX_BYTES, on_retry_after=getattr(client, "pause", None)))
     qids = candidates(sitelinks, candidate_count, required)
-    people = {q: n for q, n in (people or {}).items() if q not in sitelinks}
+    # An item that is also a person stays an item, but only when it is an item candidate: an item outside the cut is not asked.
+    item_candidates = set(qids)
+    people = {q: n for q, n in (people or {}).items() if q not in item_candidates and n >= PERSON_MIN_SITELINKS}
     person_qids = candidates(people, person_candidate_count)
     statements = image_files(qids, client)
     person_statements = {q: {"p18": roles["p18"]} for q, roles in image_files(person_qids, client).items() if "p18" in roles}
@@ -314,16 +344,27 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
             verdict[key] = got
         return verdict[key]["ok"]
 
-    def keep(found: dict, rank: dict[str, int]) -> list[tuple[str, list[tuple[str, str]]]]:
+    def keep(found: dict, rank: dict[str, int], ok=usable) -> list[tuple[str, list[tuple[str, str]]]]:
         out = []
         for q in sorted(found, key=lambda q: (-rank[q], sparql.qid_key(q))):
-            chosen = photos.pick_images(found[q], usable)
+            chosen = photos.pick_images(found[q], ok)
             if chosen:
                 out.append((q, chosen))
         return out
 
     kept = keep(statements, sitelinks)
-    kept_people = keep(person_statements, people)
+    personality = 0
+
+    def usable_portrait(role: str, name: str) -> bool:
+        nonlocal personality
+        if not usable(role, name):
+            return False
+        if PERSONALITY in verdict[(role, name)].get("restrictions", ()):
+            personality += 1
+            return False
+        return True
+
+    kept_people = keep(person_statements, people, usable_portrait)
     thumbs_dir = raw / THUMBS_DIR
     thumbs_dir.mkdir(parents=True, exist_ok=True)
     entries: list[dict] = []
@@ -352,7 +393,7 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
     def fill(workers, items: list, rank: dict[str, int], limit: int) -> int:
         """Downloads `items` in order into `entries` until `limit` of them are in, or the cap stops it. Returns how many went in."""
         nonlocal total, capped
-        stop.clear()
+        stop.clear()  # the item pool may have set it when it filled; the persons' pool starts again
         start, pos = len(entries), 0
         while pos < len(items) and len(entries) - start < limit and not capped:
             group = items[pos:pos + min(GROUP, limit - (len(entries) - start))]
@@ -382,7 +423,7 @@ def fetch(raw: Path, sitelinks: dict[str, int], client: PoliteClient, log=print,
                "pool": len(entries), "images": sum(1 + len(e.get("more", ())) for e in entries), "poolBytes": total,
                "mediaCap": media_cap, "capped": capped, "thumbPx": THUMB_PX, "largePx": LARGE_PX,
                "personCandidates": len(person_qids), "personsWithImages": len(person_statements),
-               "personsKept": len(kept_people), "personPool": person_entries}
+               "personsKept": len(kept_people), "personPool": person_entries, "personalityDropped": personality}
     leaks = [f"{e['qid']}.{k}" for e in entries for i in (e, *e.get("more", ())) for k, v in i.items()
              if photos.has_email(str(v))]
     if leaks:  # the guard: no e-mail address enters the snapshot (#210); it names the entry and field, never the address
