@@ -1,0 +1,216 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+import { mapIdle } from './map-helpers';
+
+/**
+ * The context panel's expanded overlay (owner's request, `shell/panelState.ts`): on a desktop the panel opens at
+ * `clamp(380px, 28vw, 440px)` beside a narrowed map and widens to `min(760px, 55vw)` over it without resizing the map; on
+ * a phone the sheet rises from 42vh to the top bar. Escape first narrows it, then keeps its old meaning.
+ */
+const catalogues = { en, it } as const;
+const SUPPER = 'wd:Q128910'; // The Last Supper (AC-6)
+const MEIO = 'wd:Q4549898'; // the Meiō earthquake of 1498
+const JOURNEY = 'fixture-voyage';
+const phone = (info: TestInfo) => info.project.name === 'mobile';
+
+async function expectNoSeriousA11yViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const serious = violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+  expect(serious).toEqual([]);
+}
+
+/** `DIORAMA_SHOTS_DIR` names a folder outside `test-results`, which every Playwright run wipes. */
+async function save(page: Page, info: TestInfo, name: string): Promise<void> {
+  const dir = process.env.DIORAMA_SHOTS_DIR;
+  await page.screenshot({ path: dir ? (mkdirSync(dir, { recursive: true }), join(dir, `${name}-${info.project.name}.png`)) : `test-results/shots/panel-${name}-${info.project.name}.png` });
+}
+
+const box = (page: Page, testId: string) =>
+  page.getByTestId(testId).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+  });
+
+/** The MapLibre canvas's drawing-buffer size and its box: a resize changes both. */
+const canvasSize = (page: Page) =>
+  page.evaluate(() => {
+    const c = (window.__map as unknown as { getCanvas(): HTMLCanvasElement }).getCanvas();
+    const r = c.getBoundingClientRect();
+    return { w: c.width, h: c.height, cssW: Math.round(r.width), cssH: Math.round(r.height) };
+  });
+
+/** Waits out the width transition (at most 200 ms) and one more frame. */
+const settle = (page: Page) => page.waitForTimeout(400);
+
+for (const lang of ['en', 'it'] as const) {
+  const c = catalogues[lang];
+
+  test(`desktop: the panel opens at its default width, expands over the map without resizing it, and collapses (${lang})`, async ({ page }, info) => {
+    test.skip(phone(info), 'desktop layout');
+    await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${SUPPER}`);
+    await expect(page.getByTestId('event-title')).toBeVisible();
+    await mapIdle(page);
+    const vw = page.viewportSize()!.width;
+    const expand = page.getByTestId('panel-expand');
+    await expect(expand).toHaveAccessibleName(c['panel.expand']);
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    const target = await box(page, 'panel-expand');
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.width).toBeGreaterThanOrEqual(44);
+
+    await settle(page);
+    const defaultWidth = (await box(page, 'panel')).width;
+    expect(defaultWidth).toBeCloseTo(Math.min(440, Math.max(380, vw * 0.28)), 0);
+    const map = await box(page, 'map-area');
+    const panelBefore = await box(page, 'panel');
+    expect(map.right, 'the default panel sits beside the map').toBeLessThanOrEqual(panelBefore.left);
+    const before = await canvasSize(page);
+    await expectNoSeriousA11yViolations(page);
+    await save(page, info, `${lang}-default`);
+
+    await expand.click();
+    await expect(expand).toHaveAttribute('aria-expanded', 'true');
+    await expect(expand).toHaveAccessibleName(c['panel.collapse']);
+    await settle(page);
+    const wide = await box(page, 'panel');
+    expect(wide.width).toBeCloseTo(Math.min(760, vw * 0.55), 0);
+    expect(wide.left, 'the expanded panel lays over the map').toBeLessThan(map.right);
+    expect(wide.top).toBeCloseTo(panelBefore.top, 0);
+    expect(wide.bottom).toBeCloseTo(panelBefore.bottom, 0);
+    // The map keeps its size: the same drawing buffer and the same box as beside the default panel.
+    expect(await canvasSize(page)).toEqual(before);
+    expect(await box(page, 'map-area')).toEqual(map);
+    expect(await page.getByTestId('panel').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(246, 241, 231)');
+    // The map controls move left of the overlay, so a focused control is never under it (2.4.11).
+    const controls = await page.locator('.map-controls').evaluate((el) => el.getBoundingClientRect().right);
+    expect(controls).toBeLessThanOrEqual(wide.left);
+    await expectNoSeriousA11yViolations(page);
+    await save(page, info, `${lang}-expanded`);
+
+    await expand.click();
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await settle(page);
+    expect((await box(page, 'panel')).width).toBeCloseTo(defaultWidth, 0);
+    expect(await canvasSize(page)).toEqual(before);
+  });
+}
+
+test('Escape first narrows the expanded panel, then clears the selection as before', async ({ page }, info) => {
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${SUPPER}`);
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  if (phone(info)) await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await page.getByTestId('panel-expand').click();
+  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+  await page.getByTestId('event-title').focus();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('event-title'), 'the first Escape keeps the selection').toBeVisible();
+
+  await page.getByTestId('event-title').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('event-title'), 'the second Escape clears it').toHaveCount(0);
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('Escape on the expand button narrows the panel and leaves it open', async ({ page }) => {
+  await page.goto('/#t=1500&s=200&lang=en');
+  await page.getByTestId('panel-toggle').click();
+  await page.getByTestId('panel-expand').click();
+  await expect(page.getByTestId('panel-expand')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('panel-expand')).toBeFocused();
+});
+
+test('closing the panel resets the expansion; a new selection keeps it; it is not in the hash', async ({ page }) => {
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${SUPPER}`);
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await page.getByTestId('panel-expand').click();
+  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+  const hash = await page.evaluate(() => window.location.hash);
+  expect(hash).not.toMatch(/expand|wide|panel/);
+
+  await page.evaluate((id) => (window.location.hash = `#t=1498&s=200&lang=en&sel=${id}`), MEIO);
+  await expect(page.getByTestId('event-title')).toHaveText(/Mei/);
+  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+
+  await page.getByTestId('panel-toggle').click();
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('panel-expand')).toHaveCount(0);
+  await page.getByTestId('panel-toggle').click();
+  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'false');
+});
+
+for (const lang of ['en', 'it'] as const) {
+  const c = catalogues[lang];
+
+  test(`phone: the sheet rises from 42vh to the top bar, over the map, and comes back (${lang})`, async ({ page }, info) => {
+    test.skip(!phone(info), 'the phone layout');
+    await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${SUPPER}`);
+    await expect(page.getByTestId('event-title')).toBeVisible();
+    await mapIdle(page);
+    const vh = page.viewportSize()!.height;
+    const expand = page.getByTestId('panel-expand');
+    await expect(expand).toHaveAccessibleName(c['panel.expand']);
+    const target = await box(page, 'panel-expand');
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+    await settle(page);
+    const sheet = await box(page, 'panel');
+    expect(sheet.height).toBeCloseTo(vh * 0.42, 0);
+    const before = await canvasSize(page);
+    await expectNoSeriousA11yViolations(page);
+    await save(page, info, `${lang}-default`);
+
+    await expand.click();
+    await expect(expand).toHaveAttribute('aria-expanded', 'true');
+    await settle(page);
+    const tall = await box(page, 'panel');
+    const topbar = await page.locator('.topbar').evaluate((el) => el.getBoundingClientRect().bottom);
+    const timeline = await box(page, 'timeline-area');
+    expect(tall.top).toBeCloseTo(topbar + 8, 0);
+    expect(tall.bottom).toBeLessThanOrEqual(timeline.top);
+    expect(tall.bottom).toBeCloseTo(sheet.bottom, 0);
+    expect(tall.width).toBeCloseTo(sheet.width, 0);
+    await expect(page.getByTestId('panel-toggle'), 'the handle stays').toBeVisible();
+    expect(await canvasSize(page)).toEqual(before);
+    await expectNoSeriousA11yViolations(page);
+    await save(page, info, `${lang}-expanded`);
+
+    await expand.click();
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await settle(page);
+    expect((await box(page, 'panel')).height).toBeCloseTo(vh * 0.42, 0);
+  });
+}
+
+test('phone: a journey keeps the sheet at its peek, with no expand button', async ({ page }, info) => {
+  test.skip(!phone(info), 'the phone layout');
+  await page.goto(`/#j=${JOURNEY}.2&lang=en`);
+  await expect(page.getByTestId('journey')).toBeVisible();
+  await expect(page.getByTestId('event')).toBeAttached();
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('panel-expand')).toHaveCount(0);
+  await page.getByTestId('journey-dot-3').click();
+  await expect(page.getByTestId('journey-step')).toHaveText('Step 3 of 4');
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('with reduced motion the width changes at once', async ({ page }, info) => {
+  test.skip(phone(info), 'desktop layout');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#t=1500&s=200&lang=en');
+  await page.getByTestId('panel-toggle').click();
+  expect(await page.getByTestId('panel').evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0s/);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const duration = await page.getByTestId('panel').evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(Math.max(...duration.split(',').map((d) => parseFloat(d)))).toBeLessThanOrEqual(0.2);
+});

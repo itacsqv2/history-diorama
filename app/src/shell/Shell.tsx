@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useReducer, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { BORDERS_CREDIT, sameCredit, type MapCredit } from '../credits/mapCredit';
@@ -39,6 +39,7 @@ const FlowList = lazyPanel(() => import('../panels/flow/FlowList'));
 const RoadPanel = lazyPanel(() => import('../panels/road/RoadPanel'));
 const RoadList = lazyPanel(() => import('../panels/road/RoadList'));
 import { useHeightVar } from './useHeightVar';
+import { escapeCollapses, PANEL_CLOSED, panelReducer } from './panelState';
 import type { StepAnnouncement } from './announce';
 import { ViewAnnouncer } from './ViewAnnouncer';
 
@@ -54,7 +55,20 @@ export function Shell() {
   const { t } = useI18n();
   // Collapsed by default, so the map keeps at least 75% of the screen (PRD-NAV-01). It opens from its
   // handle; the content tasks (M2, M3) open it when it has something to show, as selecting a polity does.
-  const [panelOpen, setPanelOpen] = useState(false);
+  // The expand button widens it over the map (`panelState.ts`); closing it resets that.
+  const [panel, dispatchPanel] = useReducer(panelReducer, PANEL_CLOSED);
+  const panelOpen = panel.open;
+  const setPanelOpen = (open: boolean) => dispatchPanel({ type: 'open', open });
+  // Escape with the focus on the page itself (a click on the panel's text puts it there) narrows the expanded panel too.
+  // Escape on the map keeps its own meaning (`selection.ts`), and Escape in the panel goes through `onKeyDownCapture` below.
+  useEffect(() => {
+    if (!panel.expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && (document.activeElement === document.body || document.activeElement === null)) dispatchPanel({ type: 'escape' });
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [panel.expanded]);
   // On phones the open sheet hides the map controls, the legend and the attribution line (styles.css). A focused
   // control among them would lose focus to the page, so focus moves to the sheet's handle (2.4.3, 2.4.11; #209).
   useEffect(() => {
@@ -127,7 +141,7 @@ export function Shell() {
         item.replace();
         polity.replace();
         setRoad(null);
-        setPanelOpen(true);
+        dispatchPanel({ type: 'open', open: true });
       }
       setFlow(next);
     },
@@ -139,7 +153,7 @@ export function Shell() {
         item.replace();
         polity.replace();
         setFlow(null);
-        setPanelOpen(true);
+        dispatchPanel({ type: 'open', open: true });
       }
       setRoad(next);
     },
@@ -181,6 +195,7 @@ export function Shell() {
     },
   );
   const bodyId = useId();
+  const panelId = useId();
   // The phone's search field, open over the top bar (#155, D8): the rest of the bar is inert meanwhile.
   const [searchExpanded, setSearchExpanded] = useState(false);
   // The top bar's bottom edge, which wraps to a second row on a narrow phone: the border notice sits below it (#183).
@@ -214,7 +229,7 @@ export function Shell() {
     <PolityContext value={polity}>
       <ItemContext value={item}>
         <BordersContext value={layers.borders}>
-        <div className={panelOpen ? 'app panel-open' : 'app'}>
+        <div className={panel.expanded ? 'app panel-open panel-expanded' : panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
             <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={setActiveRoads} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
@@ -236,21 +251,48 @@ export function Shell() {
             </div>
           </header>
 
-          <aside ref={polity.panel} className={panelOpen ? 'panel open' : 'panel'} aria-label={t('panel.handle')} data-testid="panel">
-            <button
-              type="button"
-              className="panel-handle"
-              aria-expanded={panelOpen}
-              aria-controls={bodyId}
-              data-testid="panel-toggle"
-              onClick={() => setPanelOpen((open) => !open)}
-            >
-              <span>
-                {t('panel.handle')}
-                <LoadMark />
-              </span>
-              <HandleArea eventsOn={layers.events} deep={deep} />
-            </button>
+          <aside
+            ref={polity.panel}
+            id={panelId}
+            className={panel.expanded ? 'panel open expanded' : panelOpen ? 'panel open' : 'panel'}
+            aria-label={t('panel.handle')}
+            data-testid="panel"
+            onKeyDownCapture={(e) => {
+              // Escape first narrows the expanded panel and goes no further, so it does not clear the selection as well. A
+              // lightbox's Escape belongs to its dialog.
+              if (e.key !== 'Escape' || !escapeCollapses(panel) || (e.target instanceof Element && e.target.closest('dialog'))) return;
+              e.stopPropagation();
+              dispatchPanel({ type: 'escape' });
+            }}
+          >
+            <div className="panel-head">
+              <button
+                type="button"
+                className="panel-handle"
+                aria-expanded={panelOpen}
+                aria-controls={bodyId}
+                data-testid="panel-toggle"
+                onClick={() => dispatchPanel({ type: 'toggle' })}
+              >
+                <span>
+                  {t('panel.handle')}
+                  <LoadMark />
+                </span>
+                <HandleArea eventsOn={layers.events} deep={deep} />
+              </button>
+              {panelOpen && (
+                <button
+                  type="button"
+                  className="panel-expand"
+                  aria-expanded={panel.expanded}
+                  aria-controls={panelId}
+                  data-testid="panel-expand"
+                  onClick={() => dispatchPanel({ type: 'expand' })}
+                >
+                  <span className="panel-expand-text">{t(panel.expanded ? 'panel.collapse' : 'panel.expand')}</span>
+                </button>
+              )}
+            </div>
             <SelectionAnnouncer />
             <LoadAnnouncer />
             <div className="panel-body" id={bodyId}>

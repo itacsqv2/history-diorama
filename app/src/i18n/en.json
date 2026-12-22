@@ -21,6 +21,8 @@
   "panel.deep.cells": "hexagons",
   "panel.deep.bars": "Hexagons by finds per hexagon",
   "panel.deep.showFossils": "Show fossils",
+  "panel.expand": "Expand",
+  "panel.collapse": "Collapse",
   "panel.bands": "Events by region",
   "bands.note": "Each strip shows how many events a region has over the timeline's window, and the number at its end counts the events in view, checked or not. The line marks the date. Diamonds are among the region's most relevant events (up to 3 in view): press one to open it. A solid diamond is dated to the year and checked, a hollow one is an estimate. Curves with a dot at each end join regions whose events the sources link, within 25 years of each other: solid when both events are dated to the year and checked, dashed otherwise. Press a region's name to go there.",
   "bands.legend": "How sure the sources are",

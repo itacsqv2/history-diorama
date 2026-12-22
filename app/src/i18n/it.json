@@ -21,6 +21,8 @@
   "panel.deep.cells": "esagoni",
   "panel.deep.bars": "Esagoni per ritrovamenti per esagono",
   "panel.deep.showFossils": "Mostra i fossili",
+  "panel.expand": "Espandi",
+  "panel.collapse": "Riduci",
   "panel.bands": "Eventi per regione",
   "bands.note": "Ogni striscia mostra quanti eventi ha una regione nella finestra della linea del tempo, e il numero in fondo conta gli eventi in vista, verificati o no. La linea segna la data. I rombi sono tra gli eventi più rilevanti della regione (fino a 3 in vista): premine uno per aprirlo. Un rombo pieno è datato all'anno e verificato, uno vuoto è una stima. Le curve con un punto a ogni estremo uniscono regioni i cui eventi sono collegati nelle fonti, a meno di 25 anni l'uno dall'altro: continue se entrambi gli eventi sono datati all'anno e verificati, tratteggiate negli altri casi. Premi il nome di una regione per andarci.",
   "bands.legend": "Quanto sono sicure le fonti",
