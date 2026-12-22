@@ -327,7 +327,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .panel:not(.open) .panel-jump { display: none; }
 .panel-jump-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
-.panel-jump-count, .panel-jump-when { flex: none; font-size: 12px; color: var(--ink-soft); }
+.panel-jump-count, .panel-jump-when { flex: none; font-size: 12px; color: var(--ink); }
 .panel-jump-when { margin-left: auto; font-variant-numeric: tabular-nums; }
 /* The accent is under 4.5:1 on the band, so hover underlines in it instead of colouring the text. */
 .panel-jump:hover .panel-jump-label { text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
