@@ -284,3 +284,34 @@ test('Escape on the page with the layers menu open closes the menu only; the nex
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'false');
 });
+
+/** The design widths (styles.css `--panel-w`, `--panel-xw`). */
+const defaultWidth = (vw: number) => Math.min(560, Math.max(440, vw * 0.34));
+const expandedWidth = (vw: number) => Math.min(1000, vw * 0.66);
+
+for (const [w, h] of [[1440, 900], [1280, 800]] as const) {
+  for (const lang of ['en', 'it'] as const) {
+    test(`desktop ${w}x${h}: the default and expanded widths, and the panel's text one pixel larger (${lang})`, async ({ page }, info) => {
+      test.skip(phone(info), 'desktop layout');
+      // `LARGER_LABEL` names a run (before, after) for its screenshots in DIORAMA_SHOTS_DIR.
+      const label = process.env.LARGER_LABEL ?? 'after';
+      const dir = process.env.DIORAMA_SHOTS_DIR;
+      const shoot = (state: string) =>
+        page.screenshot({ path: dir ? (mkdirSync(dir, { recursive: true }), join(dir, `larger-${label}-${lang}-${w}x${h}-${state}.png`)) : `test-results/shots/larger-${label}-${lang}-${w}x${h}-${state}.png` });
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${SUPPER}`);
+      await expect(page.getByTestId('event-title')).toBeVisible();
+      await mapIdle(page);
+      await settle(page);
+      await shoot('default');
+      const narrow = (await box(page, 'panel')).width;
+      const fontSize = await page.getByTestId('event-description-text').evaluate((el) => getComputedStyle(el).fontSize);
+      await page.getByTestId('panel-expand').click();
+      await settle(page);
+      await shoot('expanded');
+      expect(narrow).toBeCloseTo(defaultWidth(w), 0);
+      expect((await box(page, 'panel')).width).toBeCloseTo(expandedWidth(w), 0);
+      expect(fontSize).toBe('15px');
+    });
+  }
+}
