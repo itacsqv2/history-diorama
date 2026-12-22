@@ -140,8 +140,9 @@ test('scrubbing with the marks drawn costs about what it does without them', asy
   await sample();
   const without = await sample();
   console.log(`[marks perf] without ${JSON.stringify(without)}; with ${JSON.stringify(withMarks)}`);
-  // A frame is 16.7 ms on a free machine; the bound is loose because the machine is shared.
-  expect(withMarks.median).toBeLessThan(without.median + 8);
+  // A step of the date costs about 200 ms with or without marks (the map and the lists follow the date); the marks' own work is
+  // measured in `marks.test.ts`. The bound is a quarter on top, because runs on a shared machine differ by about a tenth.
+  expect(withMarks.median).toBeLessThan(without.median * 1.25);
 });
 
 test('the timeline with marks passes axe', async ({ page }) => {

@@ -38,4 +38,12 @@ describe('placing the marks on the axis (#298)', () => {
     expect(placed.length).toBeGreaterThanOrEqual(1);
     for (let i = 1; i < placed.length; i++) expect(placed[i]!.x - placed[i - 1]!.x).toBeGreaterThanOrEqual(MARK_PX);
   });
+
+  it('costs next to nothing per frame: 12 marks placed 2,000 times take well under a second', () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => mark(`s${i}`, 100 + i * 37, i === 5));
+    const start = performance.now();
+    for (let i = 0; i < 2000; i++) placeMarks(twelve, x, 1000);
+    // About 0.2 ms for the lot on a free machine; the bound keeps a loaded one from failing it.
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
 });
