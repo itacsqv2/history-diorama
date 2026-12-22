@@ -7,7 +7,8 @@ import { clampView } from '../timeline/scale';
  * The first-appearance file (#247, design 3.75): `life/first-appearances.json`, built from the Paleobiology Database
  * (phyla and classes, CC0) and the Wikidata extinction events (CC0). The app reads two things from it: the groups whose
  * first known fossil falls in a stage (the card of the paleogeography view) and the extinction events, each on an ICS
- * boundary (ticks under the geologic bar). Nothing in it is a date of origin: the ranges are the oldest fossils the
+ * boundary (ticks under the geologic bar), and the place of each group's oldest occurrence on the slices (the map point,
+ * PR 3). Nothing in it is a date of origin: the ranges are the oldest fossils the
  * database holds, and the app says so.
  */
 export const LIFE_URL = '/data/life/first-appearances.json';
@@ -21,6 +22,17 @@ export interface Appearance {
   firstMinMa: number;
   /** An interval of `geologic-scale.json`: the stage holding most of the range, or a Precambrian period. */
   stageId: string;
+  /** Where the oldest occurrence was found, set only when our plate models place it on at least one slice. */
+  place?: Place;
+}
+
+export interface Place {
+  /** The PBDB collection number of the oldest occurrence. */
+  collection: string;
+  /** The collection's own age range in Ma: older bound first. */
+  rangeMa: readonly [number, number];
+  /** `[ageMa, lng, lat]` for each paleogeography slice the stage meets: the present-day place moved to that slice. */
+  slices: readonly (readonly [number, number, number])[];
 }
 
 export interface Extinction {
@@ -41,7 +53,22 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** The groups and events of a `FirstAppearances` document, or null when `data` is not one. The map point's data is not read here. */
+/** The place of an oldest occurrence, or null when it is not one: a collection number, an age range and slices with real coordinates. */
+function parsePlace(v: unknown): Place | null {
+  if (!isObject(v) || !/^\d+$/.test(String(v.collection)) || !Array.isArray(v.rangeMa) || v.rangeMa.length !== 2 || !Array.isArray(v.slices) || v.slices.length === 0) return null;
+  const [max, min] = v.rangeMa as unknown[];
+  if (!num(max) || !num(min) || min > max || min < 0) return null;
+  const slices: [number, number, number][] = [];
+  for (const s of v.slices as unknown[]) {
+    if (!Array.isArray(s) || s.length !== 3 || !s.every(num)) return null;
+    const [age, lng, lat] = s as [number, number, number];
+    if (age < 0 || lng < -180 || lng > 180 || lat < -90 || lat > 90) return null;
+    slices.push([age, lng, lat]);
+  }
+  return { collection: String(v.collection), rangeMa: [max, min], slices };
+}
+
+/** The groups and events of a `FirstAppearances` document, or null when `data` is not one. */
 export function parseLife(data: unknown): Life | null {
   if (!isObject(data) || data.schemaVersion !== 1 || data.kind !== 'FirstAppearances') return null;
   if (!Array.isArray(data.appearances) || !Array.isArray(data.extinctions)) return null;
@@ -50,8 +77,10 @@ export function parseLife(data: unknown): Life | null {
   for (const r of data.appearances as unknown[]) {
     if (!isObject(r) || !text(r.id) || seen.has(r.id) || !text(r.name) || (r.rank !== 'phylum' && r.rank !== 'class')) return null;
     if (!num(r.firstMaxMa) || !num(r.firstMinMa) || r.firstMinMa > r.firstMaxMa || r.firstMinMa < 0 || !text(r.stageId)) return null;
+    const place = r.place === undefined ? undefined : parsePlace(r.place);
+    if (place === null) return null;
     seen.add(r.id);
-    appearances.push({ id: r.id, name: r.name, rank: r.rank, firstMaxMa: r.firstMaxMa, firstMinMa: r.firstMinMa, stageId: r.stageId });
+    appearances.push({ id: r.id, name: r.name, rank: r.rank, firstMaxMa: r.firstMaxMa, firstMinMa: r.firstMinMa, stageId: r.stageId, ...(place ? { place } : {}) });
   }
   const extinctions: Extinction[] = [];
   for (const r of data.extinctions as unknown[]) {

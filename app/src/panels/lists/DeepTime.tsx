@@ -1,5 +1,6 @@
-import { lazy, memo, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import { certaintyOf } from '@diorama/schema/certainty';
+import { LazyChunk } from '../../life/LazyChunk';
 import { deepFossilsSnapshot, subscribeDeepFossils } from '../../data/deepTime';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey } from '../../i18n/catalogue';
@@ -17,7 +18,7 @@ import { ladderAt } from './ladder';
  */
 
 /** The first known fossils of the stage (#247): a lazy chunk, so the data file loads only when this panel shows deep time. */
-const LifePanel = lazy(() => import('../../life/LifePanel').then((m) => ({ default: m.LifePanel })));
+const loadLifePanel = () => import('../../life/LifePanel').then((m) => ({ default: m.LifePanel }));
 
 /** True when the date is before the first event, 3400 BCE: the one switch between this panel and the two lists. */
 export function isDeepTime(t: number): boolean {
@@ -144,9 +145,18 @@ export const DeepTime = memo(function DeepTime({ t, span, life, onFossils }: { t
         </button>
       )}
       {paleo && (
-        <Suspense fallback={null}>
-          <LifePanel t={t} />
-        </Suspense>
+        <LazyChunk
+          load={loadLifePanel}
+          props={{ t }}
+          fallback={(retry) => (
+            <div className="deep-life" data-testid="life-chunk-failed">
+              <p className="deep-life-empty">{tr('map.life.first.failed')}</p>
+              <button type="button" className="deep-life-toggle" onClick={retry} data-testid="life-chunk-retry">
+                {tr('map.retry')}
+              </button>
+            </div>
+          )}
+        />
       )}
       {paleo && <Certainty />}
     </section>

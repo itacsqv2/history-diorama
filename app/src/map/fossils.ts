@@ -19,6 +19,8 @@ export const FOSSIL_OLDEST_MA = 538.8;
 /** The layers sit between the slices (before `reference-slot`) and the lakes: over every slice, under the events. */
 export const FOSSIL_BEFORE = 'lakes';
 export const FOSSIL_PREFIX = 'fossil-';
+/** The lowest layer of the first-fossil points (#247, loaded lazily): every cell set goes under it, so a set added later never covers a point. */
+export const FIRST_POINTS_BOTTOM = `${FOSSIL_PREFIX}first-halo`;
 
 export type Cell = readonly [q: number, r: number, n: number];
 
@@ -333,7 +335,7 @@ export class FossilSwap {
     const ids = fossilIds(key);
     this.slots.set(key, { key, ageMa: set.ageMa, ids, shown: false });
     this.map.addSource(ids.source, { type: 'geojson', data: fossilGeoJson(set, this.cellSize) as GeoJSONSourceSpecification['data'] });
-    const before = this.map.getLayer(FOSSIL_BEFORE) ? FOSSIL_BEFORE : undefined;
+    const before = this.map.getLayer(FIRST_POINTS_BOTTOM) ? FIRST_POINTS_BOTTOM : this.map.getLayer(FOSSIL_BEFORE) ? FOSSIL_BEFORE : undefined;
     for (const layer of fossilLayers(ids)) this.map.addLayer(layer, before);
     this.map.triggerRepaint();
   }

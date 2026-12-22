@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { BORDERS_CREDIT, sameCredit, type MapCredit } from '../credits/mapCredit';
@@ -83,13 +83,15 @@ export function Shell() {
   const [stepSay, setStepSay] = useState<StepAnnouncement | null>(null);
   // During a journey on a phone the sheet stays at its peek (the handle only), so the step's place shows between the card and
   // the sheet (#271, design 3). The reader can still open it from the handle.
-  const journeyOn = useRef(false);
+  // Entering a journey closes the sheet: a state adjustment during render, keyed on the switch into a journey, not an effect.
+  // `keepPeek` runs in the stores' callbacks, which both stores refresh after every commit, so it reads this render's value.
   const inJourney = journeyLink !== null;
-  journeyOn.current = inJourney;
-  const keepPeek = () => journeyOn.current && window.matchMedia('(max-width: 760px)').matches;
-  useEffect(() => {
-    if (journeyLink !== null && window.matchMedia('(max-width: 760px)').matches) setPanelOpen(false);
-  }, [journeyLink !== null]);
+  const [wasInJourney, setWasInJourney] = useState(false);
+  if (inJourney !== wasInJourney) {
+    setWasInJourney(inJourney);
+    if (inJourney && window.matchMedia('(max-width: 760px)').matches) setPanelOpen(false);
+  }
+  const keepPeek = () => inJourney && window.matchMedia('(max-width: 760px)').matches;
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
   // batch: a polity selection clears the event or place, and a new event or place request the polity.
   // Neither announces "cleared", since the new selection is announced.

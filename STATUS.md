@@ -9,7 +9,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 L'owner ha riordinato le milestone:
 - **M7 Cloudflare migration:** **chiusa** il 2026-12-22.
 - **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 sono approvati.
-- **M9 Images and daily life:** nuova.
+- **M9 Images and daily life:** **chiusa** il 2026-12-22.
 
 **Cloudflare:**
 - **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
@@ -32,21 +32,22 @@ L'owner ha riordinato le milestone:
 - `--verify` sull'anteprima: 12.231 file 200 con la dimensione giusta, sha256 dei campioni uguali, Range 206, 416.
 - PR #309 mergiata: **il sito serve 2026-12-22** (verificato su diorama.chscq.info: `sources.json` identico alla build).
 - PR #311 mergiata: fixture ritagliate dallo snapshot 12-22, main di nuovo verde su test_fixtures e test_snapshot.
-- Prossima versione 2026-12-22b: ritratti, abiti e strade romane (#302). Build e dry-run in corso; l'upload lo fa il coordinatore.
+- PR #313 mergiata: refresh con `--suffix` nello stesso giorno, date `retrieved` sempre vere.
+- **Il sito serve 2026-12-22b** (PR #314, sera del 22): ritratti, abiti, strade romane, collegamenti tra regioni. 14.277 file, 689 MB; `--verify` 14.277 su 14.277; release `data-2026-12-22b`. Su R2 restano 2026-12-22 e 2026-12-22b (1,3 GB di 3).
 - Debito: 12-19 non ha manifest; si pulisce a mano. Versioni incrementali: #306 (supervised).
 
 **M8 (aggiornato 2026-12-22, 09:20):**
-- #271: mergiate #284 (schema e primo percorso) e #292 (controller). PR #300 (scheda, menu, badge di certezza): due giri di revisione fatti, approvata sul contenuto; si risolve il conflitto con #302. Segue #298 (anni dei passi sulla timeline).
+- #271: mergiate #284 (schema e primo percorso) e #292 (controller). **#300 mergiata.** In corso #298 (anni dei passi sulla timeline, piano approvato dal coordinatore).
 - #270: mergiate #286 (23 viaggi) e #294 (livello sulla mappa, lista da tastiera, inquadratura). **#302 mergiata** (strade romane da Itiner-e, datazione dalla costruzione; fuori dal tetto totale come media). Restano migrazioni, commerci, diffusione.
-- #272: mergiate #289 (tempo profondo) e #293 (fasce per regione, chiuse su telefono). PR #308 (rombi, curve, tocco sulla regione): secondo giro di correzioni (larghezza della striscia sbagliata, 404 dei collegamenti).
-- #247: mergiate #290 (dati) e #297 (prime apparizioni nel pannello del tempo profondo, estinzioni sulla timeline). Mergiata #303 (spazio nel titolo). PR #312 (punto del fossile più antico sulla mappa): richieste correzioni (ordine di disegno, conteggio, finestra).
+- #272: mergiate #289 (tempo profondo) e #293 (fasce per regione, chiuse su telefono). **#308 mergiata, #272 chiusa.**
+- #247: mergiate #290 (dati) e #297 (prime apparizioni nel pannello del tempo profondo, estinzioni sulla timeline). Mergiata #303 (spazio nel titolo). **#312 mergiata**: parte (a) completa. La parte (b), migrazioni, aspetta la scelta della fonte.
 
 **M9:**
 - #279: mergiate #287 (dati foto) e #296 (galleria e lightbox).
 - #291: **#301 mergiata** (ritratti delle persone). **Decisione del coordinatore per l'owner sulla privacy:** solo persone morte da almeno 25 anni, almeno 20 sitelink, scartate le immagini con diritti della personalità. 
 - #280: mergiate #283 (raccolta) e #295 (sezione "Come si vestivano"). **#299 mergiata** (pubblicazione dati e crediti). Raccolta reale pronta in `projects/dress-harvest-2026-12-22` (563 oggetti CC0).
-- Seconda versione dati 2026-12-22b (abiti + ritratti + strade): in preparazione.
-- Verify completo su main a fine giro: obbligatorio, perché `packages/schema` è cambiato.
+- #279 e #280 chiuse con prova: dati in produzione da #314.
+- **Verify completo su main 4ca878f: rosso.** Vitest 2.977, pytest 2.319, Playwright 1.521 passati, build e budget ok (scorrimento p50 95 ms). Falliscono: lint (4 avvisi in `Shell.tsx`, da #300) e `motion.spec.ts` su mobile (10 date invece di 15). PR di correzione in corso. Regola nuova: prima di ogni merge, `npm run lint` con `--deny-warnings`.
 
 ## Ripresa (sera del 2026-12-19)
 

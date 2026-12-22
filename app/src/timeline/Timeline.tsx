@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom';
 import { format, PRECISION, PRESENT } from '@diorama/time';
@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/I18n';
 import { changesInWindow, changeYearsOnce } from './changes';
 import { DateField } from './DateField';
 import { densityBars, densityOnce, densityPaths, type Bucket } from './density';
+import { LazyChunk } from '../life/LazyChunk';
 import { GeologicBar } from './GeologicBar';
 import { TimelineMarks } from './TimelineMarks';
 import { barVisible, geologicOnce, type GeoInterval } from './geologic';
@@ -82,7 +83,9 @@ function useCompact(): boolean {
 }
 
 /** The extinction ticks (#247) are a lazy chunk: it loads, with its data file, only when the window holds Phanerozoic time under the geologic bar. */
-const LifeTicks = lazy(() => import('../life/LifeTicks').then((m) => ({ default: m.LifeTicks })));
+const loadTicks = () => import('../life/LifeTicks').then((m) => ({ default: m.LifeTicks }));
+/** The row's room is kept while its chunk loads or when it failed (`data-life-row`), so the axis never jumps. */
+const EMPTY_LIFE_ROW = <div className="tl-life" aria-hidden="true" />;
 const PHANEROZOIC_START = PRESENT - 541e6;
 function lifeTicksShown(t: number, span: number, width: number): boolean {
   const { start, end } = windowOf(t, span);
@@ -424,11 +427,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
       </div>
 
       <GeologicBar intervals={geologic} t={t} span={span} width={width} onJump={jumpView} />
-      {lifeRow && (
-        <Suspense fallback={<div className="tl-life" aria-hidden="true" />}>
-          <LifeTicks t={t} span={span} width={width} onJump={jumpView} />
-        </Suspense>
-      )}
+      {lifeRow && <LazyChunk load={loadTicks} props={{ t, span, width, onJump: jumpView }} pending={EMPTY_LIFE_ROW} fallback={() => EMPTY_LIFE_ROW} />}
     </div>
   );
 }

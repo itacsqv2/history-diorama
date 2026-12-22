@@ -19,18 +19,25 @@ async function open(page: Page, hash: string, reducedMotion: 'reduce' | 'no-pref
   await mapIdle(page);
 }
 
-/** The distinct values of the axis's `aria-valuenow` seen every 40 ms for `ms`, read inside the page. */
-function distinctDates(page: Page, ms: number): Promise<number> {
+/**
+ * The date as the page paints it for `ms`: `frames` animation frames ran, and the axis's `aria-valuenow` took `distinct`
+ * values among them. Read on each frame, so a slow software renderer gives fewer frames, not fewer dates per frame.
+ */
+function datesPerFrame(page: Page, ms: number): Promise<{ frames: number; distinct: number }> {
   return page.evaluate(
     (duration) =>
-      new Promise<number>((resolve) => {
+      new Promise<{ frames: number; distinct: number }>((resolve) => {
         const seen = new Set<string | null>();
         const axis = document.querySelector('[data-testid="timeline-axis"]')!;
-        const timer = setInterval(() => seen.add(axis.getAttribute('aria-valuenow')), 40);
-        setTimeout(() => {
-          clearInterval(timer);
-          resolve(seen.size);
-        }, duration);
+        const end = performance.now() + duration;
+        let frames = 0;
+        const tick = (now: number) => {
+          frames += 1;
+          seen.add(axis.getAttribute('aria-valuenow'));
+          if (now < end) requestAnimationFrame(tick);
+          else resolve({ frames, distinct: seen.size });
+        };
+        requestAnimationFrame(tick);
       }),
     ms,
   );
@@ -153,19 +160,24 @@ test.describe('reduced motion', () => {
     expect(await running()).toBe(0);
   });
 
-  test('Play steps once a second instead of gliding', async ({ page }) => {
+  test('Play steps once a second instead of gliding', async ({ page }, info) => {
     await open(page, 't=1500&s=200&lang=en', 'reduce');
     await page.getByTestId('timeline-play').click();
-    const reduced = await distinctDates(page, 2_500);
+    const reduced = await datesPerFrame(page, 2_500);
     await page.getByTestId('timeline-play').click();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.reload();
     await mapIdle(page);
     await page.getByTestId('timeline-play').click();
-    const gliding = await distinctDates(page, 2_500);
+    const gliding = await datesPerFrame(page, 2_500);
     await page.getByTestId('timeline-play').click();
-    expect(reduced, 'a step per second: at most the start and three steps').toBeLessThanOrEqual(4);
-    expect(gliding, 'a glide changes the date on most samples').toBeGreaterThanOrEqual(15);
+    console.log(`[motion ${info.project.name}] reduced ${reduced.distinct} dates in ${reduced.frames} frames, glide ${gliding.distinct} dates in ${gliding.frames} frames`);
+    expect(reduced.distinct, 'a step per second: at most the start and three steps').toBeLessThanOrEqual(4);
+    // A glide moves the date on every painted frame. While the map redraws each new date, SwiftShader paints about 6 frames a
+    // second on the mobile project and 8 on desktop, so a fixed count of dates measured the renderer, not the glide.
+    // Twice the stepped ceiling keeps a glide turned into steps failing however many frames run.
+    expect(gliding.distinct, 'a glide changes the date on most frames').toBeGreaterThanOrEqual(gliding.frames * 0.75);
+    expect(gliding.distinct, 'more dates than a step per second can give').toBeGreaterThanOrEqual(8);
   });
 
   test('the timeline stays keyboard operable', async ({ page }, info) => {
