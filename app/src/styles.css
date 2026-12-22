@@ -641,7 +641,8 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .dress-fact dt { color: var(--ink-soft); min-width: 5em; }
 .dress-fact dd { margin: 0; overflow-wrap: anywhere; }
 .dress-lightbox-link { margin: 8px 0 0; font-size: 13px; }
-.dress-lightbox a, .dress-count a { display: inline-flex; align-items: center; min-height: 24px; }
+.dress-lightbox a { display: inline-flex; align-items: center; min-height: 24px; color: var(--ink); text-decoration-color: var(--accent); }
+.dress-lightbox a:hover { color: var(--accent); }
 @media (max-width: 760px) {
   .dress-lightbox-stage { flex-wrap: wrap; }
   .dress-lightbox-frame { order: -1; flex-basis: 100%; }
