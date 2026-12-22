@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { usePrefersReducedMotion } from '../state/motion';
+import { EVENT_LAYERS } from './events';
+import { claimFlowClicks, FlowController, fitPadding, flowAt, flowBounds, IDLE_FLOWS, type Flow, type FlowHitMap, type FlowMap, type FlowSnapshot } from './flows';
+import { PLACE_LAYER_ORDER } from './places';
+import { coveredBelow, isTouch } from './selection';
+
+/** What a click on a flow line is told: the flow, or null when the selection is cleared. */
+export type FlowPick = (flow: Flow | null) => void;
+
+/** The layers that win over a line: the event dots and halos, and the place squares. */
+const ABOVE = [EVENT_LAYERS.dot, EVENT_LAYERS.halo, ...PLACE_LAYER_ORDER];
+
+export interface FlowsState {
+  snapshot: FlowSnapshot;
+  retry(): void;
+}
+
+/**
+ * The flows layer on the map (#270 PR 2, `flows.ts`). It draws the voyages active at `t` while `on`, marks `selected`, and tells
+ * `onPick` which flow a click on a line chose. A click on a line is not given to the polity selection (`flowClaims`), and Escape
+ * on the map clears the flow. `onActive` is told the voyages active at the date, for the keyboard list in the panel. The file loads on the first `on`, in the lazy map chunk.
+ */
+export function useFlows(map: MapLibreMap | null, t: number, span: number, on: boolean, selected: string | null, onPick: FlowPick, onActive?: (flows: Flow[]) => void): FlowsState {
+  const [snapshot, setSnapshot] = useState<FlowSnapshot>(IDLE_FLOWS);
+  const controller = useRef<FlowController | null>(null);
+  const reduced = usePrefersReducedMotion();
+  const reducedNow = useRef(reduced);
+  const pick = useRef(onPick);
+  const chosen = useRef(selected);
+  const active = useRef(onActive);
+  useLayoutEffect(() => {
+    reducedNow.current = reduced;
+    pick.current = onPick;
+    chosen.current = selected;
+    active.current = onActive;
+  });
+
+  useLayoutEffect(() => {
+    if (!map) return;
+    const c = new FlowController(map as unknown as FlowMap, { onChange: setSnapshot, onActive: (flows) => active.current?.(flows), reducedMotion: () => reducedNow.current });
+    controller.current = c;
+    const hit = map as unknown as FlowHitMap;
+    const onClick = (e: { point: { x: number; y: number }; originalEvent?: unknown }) => {
+      const id = flowAt(hit, [e.point.x, e.point.y], isTouch(e.originalEvent), ABOVE);
+      const flow = id ? c.flow(id) : null;
+      if (flow) pick.current(flow);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && chosen.current !== null) pick.current(null);
+    };
+    const canvas = map.getCanvas();
+    map.on('click', onClick);
+    canvas.addEventListener('keydown', onKey);
+    claimFlowClicks((point, touch) => flowAt(hit, point, touch, ABOVE) !== null);
+    return () => {
+      claimFlowClicks(null);
+      map.off('click', onClick);
+      canvas.removeEventListener('keydown', onKey);
+      c.dispose();
+      controller.current = null;
+      setSnapshot(IDLE_FLOWS);
+    };
+  }, [map]);
+  useLayoutEffect(() => {
+    controller.current?.setActive(on);
+  }, [map, on]);
+  useEffect(() => {
+    controller.current?.setView(t, span);
+  }, [map, on, t, span]);
+  useEffect(() => {
+    controller.current?.setSelected(selected);
+  }, [map, on, selected]);
+  // A selected voyage is framed in the clear map: under the top bar and above the phone sheet. Two frames after the selection the
+  // sheet is open and the map has resized to it (the same wait as the reveal of an event, `revealCamera`). Reduced motion jumps.
+  useEffect(() => {
+    if (!map || !selected) return;
+    const flow = controller.current?.flow(selected);
+    if (!flow) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const canvas = map.getCanvas().getBoundingClientRect();
+        const topbar = document.querySelector('.topbar')?.getBoundingClientRect();
+        const panel = document.querySelector('[data-testid="panel"]')?.getBoundingClientRect();
+        const covered = coveredBelow(canvas, panel ?? null);
+        const [w, s, e, n] = flowBounds(flow);
+        map.fitBounds([[w, s], [e, n]], { padding: fitPadding(canvas.top, topbar?.bottom ?? canvas.top, covered), maxZoom: 8, animate: !reducedNow.current });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [map, selected]);
+  useEffect(() => {
+    controller.current?.motionChanged();
+  }, [reduced]);
+  const retry = useCallback(() => controller.current?.retry(), []);
+  return { snapshot, retry };
+}

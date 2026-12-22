@@ -42,18 +42,19 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/", "journeys/", "life/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/land.lo.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
         "cosmos/img/hudf-2004.webp", "flows/flows.json", "geologic-scale.json",  # #270: the voyages, from the committed snapshot
-        "media/Q1489.webp", "media/Q1522.webp", "media/Q1757.webp",  # #130: the fixtures' three photos
+        # #130, #279: the fixtures' three items, two sizes of each image (Mexico City 3 images, Helsinki 2, New Mexico 1)
+        *sorted(f"media/{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1") for large in (".960", "")),
         "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
     assert [w for w in written if w.startswith("paleo/")] == [
         "paleo/index.json", "paleo/merdith2021/260.json", "paleo/merdith2021/270.json", "paleo/muller2019/0.json",
         "paleo/muller2019/10.json", "paleo/muller2019/5.json"]
-    assert [w for w in written if w.startswith("journeys/")] == ["journeys/index.json"]  # #271: fixtures hold no journey; test_journeys.py
+    assert [w for w in written if w.startswith("journeys/")] == ["journeys/fixture-voyage.json", "journeys/index.json"]  # #271: the fixture path; test_journeys.py
     assert len([w for w in written if w.startswith("search/")]) == 28  # #150: test_search.py checks them
     # The event files, places archive and redirect map of #53 (test_publish_events.py and test_publish_places.py
     # check their contents).
-    assert {"events/index.json", "events/density.json"} < {w for w in written if w.startswith("events/")}
+    assert {"events/index.json", "events/density.json", "events/density-regions.json"} < {w for w in written if w.startswith("events/")}
     assert [w for w in written if w.startswith("pbdb/")] == ["pbdb/occurrences.json"]  # #202; test_pbdb.py checks it
     assert [w for w in written if w.startswith("life/")] == ["life/first-appearances.json"]  # #247; test_life.py checks it
     assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
@@ -138,7 +139,7 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     assert "rounded" in changes["src:cliopatria"]
     # Only the Commons photos (#130) carry a free-text change note, the scaling, besides their code.
     notes = {r["id"]: r["modified"] for r in doc["records"] if "modified" in r}
-    assert notes == {"src:commons": "Each photo is scaled to at most 320 px on the long side and saved as WebP."}
+    assert notes == {"src:commons": "Each photo is scaled to at most 960 px on the long side, with a 320 px copy, and saved as WebP."}
     text = canonical.dumps(doc)
     assert "fixture" not in text.lower()
 
