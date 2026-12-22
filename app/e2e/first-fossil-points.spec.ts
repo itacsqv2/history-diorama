@@ -37,7 +37,7 @@ type MapHandle = {
 function pointNames(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const map = window.__map as unknown as MapHandle;
-    return map.getLayer('fossil-first-dot') ? map.querySourceFeatures('fossil-first-src').map((f) => f.properties.name).sort() : [];
+    return map.getLayer('fossil-first-dot') ? [...new Set(map.querySourceFeatures('fossil-first-src').map((f) => f.properties.name))].sort() : [];
   });
 }
 
@@ -77,7 +77,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     const popup = page.locator('.life-popup');
     await expect(popup).toBeVisible();
     await expect(popup.locator('p')).toHaveCount(2);
-    await expect(popup.locator('[lang="la"]').first()).toHaveText('Hamamelidopsida');
+    await expect(popup.locator('[lang="la"]')).toHaveText(['Hamamelidophyceae', 'Hamamelidopsida']);
     await expect(popup).toContainText(lang === 'en' ? 'Oldest known fossil in the Paleobiology Database' : 'Fossile noto più antico nella Paleobiology Database');
     await expect(popup.getByRole('link').first()).toHaveAttribute('href', 'https://paleobiodb.org/classic/basicCollectionSearch?collection_no=48213');
     await shot(page, info, `${lang}-69ma-popup`);

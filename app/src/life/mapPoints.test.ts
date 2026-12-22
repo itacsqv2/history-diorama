@@ -78,8 +78,8 @@ describe('LifePointsLayer', () => {
     const f = fakeMap();
     const hit = vi.fn();
     new LifePointsLayer(f.map, hit).set([]);
-    f.handlers.click!({ lngLat: { lng: 3, lat: 4 }, features: [{ properties: { name: 'A', rank: 'class', collection: '9', max: 2, min: 1 } }, { properties: { name: 'bad' } }] });
-    expect(hit).toHaveBeenCalledWith([{ name: 'A', rank: 'class', collection: '9', max: 2, min: 1 }], [3, 4]);
+    f.handlers.click!({ lngLat: { lng: 3, lat: 4 }, features: [{ properties: { name: 'B', rank: 'class', collection: '9', max: 2, min: 1 } }, { properties: { name: 'bad' } }, { properties: { name: 'A', rank: 'phylum', collection: '9', max: 2, min: 1 } }] });
+    expect(hit).toHaveBeenCalledWith([{ name: 'A', rank: 'phylum', collection: '9', max: 2, min: 1 }, { name: 'B', rank: 'class', collection: '9', max: 2, min: 1 }], [3, 4]);
     hit.mockClear();
     f.handlers.click!({ features: [] });
     expect(hit).not.toHaveBeenCalled();

@@ -133,6 +133,8 @@ export class LifePointsLayer {
         hits.push({ name: p.name, rank: String(p.rank ?? ''), collection: p.collection, max: p.max, min: p.min });
       }
     }
+    // The pointer's features come in drawing order, which is not stable: the popup lists the groups by name.
+    hits.sort((a, b) => a.name.localeCompare(b.name));
     if (hits.length > 0) this.onHit(hits, e.lngLat ? [e.lngLat.lng, e.lngLat.lat] : null);
   };
   private readonly enter = (): void => {
