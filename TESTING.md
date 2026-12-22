@@ -108,8 +108,6 @@ NOAA etiquette: one HazEL request at a time, 2 s apart, `Retry-After` honoured o
 
 Rerun the `pip install` line after `pipeline/requirements.txt` changes.
 
-`spike/` is outside the workspace and outside the gate. Its own `npm run verify` in `spike/app` still works for reference.
-
 A PR is mergeable only with a green run on its head commit. Paste the summary lines (test counts, perf line, bundle size) and the commit SHA into the PR.
 
 ## What each layer proves
