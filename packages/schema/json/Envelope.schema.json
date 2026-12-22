@@ -27,6 +27,7 @@
         "EventChunkIndex",
         "DensityHistogram",
         "RegionDensity",
+        "RegionLinks",
         "DetailShard",
         "Redirect",
         "RegionGrid",

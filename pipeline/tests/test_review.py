@@ -509,7 +509,7 @@ def test_the_build_publishes_reviewed_and_changes_nothing_else(stub_tiles, tmp_p
     chunks = {p for p, _ in copies if p.startswith("events/")}
     shards = {p for p, _ in copies if p.startswith("details/")}
     assert chunks and shards
-    assert differ <= chunks | shards | {"events/index.json", "events/density-regions.json"}
+    assert differ <= chunks | shards | {"events/index.json", "events/density-regions.json", "events/region-links.json"}
     assert differ >= chunks | shards | {"events/index.json"}
 
     def totals(root):

@@ -15,7 +15,7 @@
   `long-m3399-0`. Chunk records omit `description` (decision 1), `earthquake` (#120) and `photo` (#130); the detail shards carry all three.
 - **`events/density.json`** counts the events written to at least one chunk, so an event dropped from
   every full long-items chunk it belongs to is not counted. **`events/density-regions.json`** (#272) counts the
-  same events per region and certainty (`histogram.region_density`).
+  same events per region and certainty (`histogram.region_density`). **`events/region-links.json`** (#272) holds each region's best events as pins and the cross-region links (`region_links`).
 - **`gzBytes`** is gzip level 9 with mtime 0 over the canonical bytes. It depends on the zlib version,
   so it is advisory for the loader's cache plan, not an integrity value; no test compares it with a
   committed value.
@@ -31,7 +31,7 @@ from pipeline import canonical
 from pipeline.events.records import id_key
 from pipeline.polities import era
 
-from . import histogram, select
+from . import histogram, region_links, select
 
 MAX_EVENTS = 1500
 MAX_GZ_BYTES = 300_000
@@ -43,6 +43,7 @@ LONG_PRECISION = 100
 INDEX_PATH = "events/index.json"
 DENSITY_PATH = "events/density.json"
 REGION_DENSITY_PATH = "events/density-regions.json"
+REGION_LINKS_PATH = "events/region-links.json"
 HEAD = b'{"kind":"HistoricalEvent","records":['
 TAIL = b'],"schemaVersion":1}\n'
 
@@ -224,4 +225,5 @@ def build(events: list[dict], protected: set[str], enc: Encoded | None = None,
     kept = [e for e in events if e["id"] in written]
     files[DENSITY_PATH] = (canonical.dumps(histogram.density(kept)) + "\n").encode("utf-8")
     files[REGION_DENSITY_PATH] = (canonical.dumps(histogram.region_density(kept)) + "\n").encode("utf-8")
+    files[REGION_LINKS_PATH] = (canonical.dumps(region_links.region_links(kept)) + "\n").encode("utf-8")
     return Chunks(files, index["records"], long_drops, written, members)

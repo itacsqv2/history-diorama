@@ -1,0 +1,10 @@
+{
+  "expect": ["schema"],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "RegionLinks",
+    "records": [
+      { "region": "europe", "pins": [], "links": [[0, 1916.14, 0, 1]] }
+    ]
+  }
+}

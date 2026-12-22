@@ -1,0 +1,10 @@
+{
+  "expect": ["schema"],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "RegionLinks",
+    "records": [
+      { "region": "europe", "pins": [{ "id": "wd:Q29#P571", "t": 1516, "lon": -3.5, "lat": 40.2 }], "links": [] }
+    ]
+  }
+}

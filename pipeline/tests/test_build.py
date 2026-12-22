@@ -55,7 +55,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert len([w for w in written if w.startswith("search/")]) == 28  # #150: test_search.py checks them
     # The event files, places archive and redirect map of #53 (test_publish_events.py and test_publish_places.py
     # check their contents).
-    assert {"events/index.json", "events/density.json", "events/density-regions.json"} < {w for w in written if w.startswith("events/")}
+    assert {"events/index.json", "events/density.json", "events/density-regions.json", "events/region-links.json"} < {w for w in written if w.startswith("events/")}
     assert [w for w in written if w.startswith("pbdb/")] == ["pbdb/occurrences.json"]  # #202; test_pbdb.py checks it
     assert [w for w in written if w.startswith("dress/") and not w.startswith("dress/img/")] == ["dress/south-asia-1000-1500.json"]  # #280; test_publish_dress.py checks it
     assert [w for w in written if w.startswith("life/")] == ["life/first-appearances.json"]  # #247; test_life.py checks it
