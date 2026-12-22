@@ -91,10 +91,10 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     });
     expect(covered).toBe(0);
     await shot(page, info, `${lang}-69ma-popup`);
-    const closeBox = (await popup.locator('.maplibregl-popup-close-button').boundingBox())!;
+    const closeBox = (await page.locator('.life-popup-host .maplibregl-popup-close-button').boundingBox())!;
     expect(closeBox.width).toBeGreaterThanOrEqual(24);
     expect(closeBox.height).toBeGreaterThanOrEqual(24);
-    await popup.locator('.maplibregl-popup-close-button').click();
+    await page.locator('.life-popup-host .maplibregl-popup-close-button').click();
     await expect(popup).toHaveCount(0);
 
     // The panel: each placed group has a line with its collection and the same link, reachable with the keyboard.
