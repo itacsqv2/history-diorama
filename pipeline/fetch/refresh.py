@@ -19,7 +19,9 @@ and checked by its sha256, each member is checked against the lock as it is extr
 entries (the three, or those and NOAA) are kept as they are, with their own `retrieved` dates. NOAA, when the
 lock lacks it, the two plate models (#200) and the Commons photos (#130) are fetched: the redirect
 source does not run, so no API request is made, and the carried redirect replies are kept as they are.
-The new snapshot must have another date than the carried one, so the two never share a release tag.
+The new snapshot must have another release tag than the carried one: another `--date`, or the same day with
+`--suffix b` (id `diorama-raw-<date>b`). The suffix only names the snapshot; every `retrieved` stays the date.
+A resumed carried refresh does not check the carried photo files, because the same run replaces them.
 
 Caps (issues #49, #52): 6,000 query-service requests, 15,000 API requests, 100 NOAA requests and a
 1.9 GB archive. Reaching one stops the refresh before the lock is written. Request counts survive
@@ -28,6 +30,7 @@ Caps (issues #49, #52): 6,000 query-service requests, 15,000 API requests, 100 N
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -278,7 +281,8 @@ def carry(raw: Path, carried: dict, cache: Path, log=print, *, state: dict | Non
     state = {} if state is None else state
     snap = carried["snapshot"]
     if state.get("carried") == snap["sha256"]:
-        verify_files(raw, carried["sources"])
+        # The photo pool is fetched again by this run and replaces the carried one, so its files are not checked.
+        verify_files(raw, [e for e in carried["sources"] if e["id"] != COMMONS_ID])
     else:
         log(f"Carried: {snap['id']} (sha256 {snap['sha256']})")
         archive.extract(snapshot.fetch(carried, cache), locked_files(carried), raw)
@@ -345,6 +349,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pipeline.fetch.refresh", description=__doc__.split("\n\n")[0])
     parser.add_argument("--publish", action="store_true", help="create the GitHub release and upload the archive")
     parser.add_argument("--date", default=datetime.now(UTC).strftime("%Y-%m-%d"), help="snapshot date (default: today, UTC)")
+    parser.add_argument("--suffix", default="", metavar="LETTERS",
+                        help="one to four lowercase letters or digits appended to the snapshot id, tag and work folder "
+                             "(`--suffix b` makes `diorama-raw-<date>b`), for a second snapshot on the same day; "
+                             "every retrieval date stays --date")
     parser.add_argument("--lock", type=Path, default=LOCK)
     parser.add_argument("--cache", type=Path, default=CACHE)
     parser.add_argument("--resume", action="store_true",
@@ -353,8 +361,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="keep the Cliopatria, Natural Earth and Wikidata files of this lock's archive "
                              "(checked by its sha256) and fetch what that lock lacks (NOAA, the plate models, the Commons photos)")
     args = parser.parse_args(argv)
-    names = snapshot_names(args.date)
-    work = args.cache / f"refresh-{args.date}"
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
+        parser.error("--date takes YYYY-MM-DD (use --suffix to name a second snapshot of the same day)")
+    if not re.fullmatch(r"[a-z0-9]{0,4}", args.suffix):
+        parser.error("--suffix takes at most four lowercase letters or digits")
+    label = args.date + args.suffix  # the snapshot's name; `retrieved` is always the date alone
+    names = snapshot_names(label)
+    work = args.cache / f"refresh-{label}"
     raw = work / "raw"
     state_path = work / "state.json"
     client = noaa_client = None
@@ -364,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
             carried = read_carried(args.carry_from)
             if carried["snapshot"]["tag"] == names["tag"]:
                 raise LockError(f"--carry-from {args.carry_from} holds {carried['snapshot']['id']}, the same date as "
-                                f"this refresh; give another --date so the two snapshots never share a release tag")
+                                f"this refresh; give another --date, or a --suffix, so the two snapshots never share a release tag")
         if not args.resume:
             shutil.rmtree(work, ignore_errors=True)
         work.mkdir(parents=True, exist_ok=True)
