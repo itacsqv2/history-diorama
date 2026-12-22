@@ -120,6 +120,18 @@ test('the panel is solid paper and its section headers are bands of a darker pap
   for (const g of counts) expect(new Set(g.regions)).toEqual(new Set([g.region]));
 });
 
+/**
+ * The panel's elements whose own text is `text` and that take up room on screen (a visually hidden span is 1 px): the
+ * "Meanwhile" title must show once, as the list's heading, never again in the header (owner's screenshot review).
+ */
+const shownTitles = (page: Page, text: string) =>
+  page.locator('[data-testid="panel"]').evaluate((panel, wanted) =>
+    [...panel.querySelectorAll('*')].filter((el) => {
+      if (el.children.length > 0 || el.textContent?.trim() !== wanted) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
+    }).map((el) => el.id || el.className), text);
+
 for (const lang of ['en', 'it'] as const) {
   test(`the "Meanwhile" header stays in sight with its count, never over the list, and a click jumps to the list (${lang})`, async ({ page }, info) => {
     await openBusy(page, lang);
@@ -131,6 +143,8 @@ for (const lang of ['en', 'it'] as const) {
     const count = lang === 'en' ? (rows === 1 ? '1 event' : `${rows} events`) : rows === 1 ? '1 evento' : `${rows} eventi`;
     const label = lang === 'en' ? 'Meanwhile, around the world' : 'Nel frattempo, nel mondo';
     await expect(jump).toHaveAccessibleName(`${lang === 'en' ? 'Go to' : 'Vai a'} ${label} ${count} 1500`);
+    // One visible "Meanwhile" title: the list's heading. The header shows the count and the date; its label is in its name.
+    expect(await shownTitles(page, label)).toEqual(['list-meanwhile-heading']);
     // At the top of the panel, with the selection above, and scrolled to the end: the header is in sight, below the
     // scroller, so it never covers a row or a focused control (2.4.11).
     for (const to of ['top', 'end'] as const) {
@@ -172,13 +186,7 @@ for (const lang of ['en', 'it'] as const) {
     // One visible "Meanwhile" title in the right column: the list's heading. The header row keeps the count and the date,
     // and its name still holds the label it no longer shows (2.5.3).
     const title = lang === 'en' ? en['panel.meanwhile'] : it['panel.meanwhile'];
-    const shown = await page.locator('[data-testid="panel"]').evaluate((panel, text) =>
-      [...panel.querySelectorAll('*')].filter((el) => {
-        if (el.children.length > 0 || el.textContent?.trim() !== text) return false;
-        const r = el.getBoundingClientRect();
-        return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
-      }).map((el) => el.id || el.className), title);
-    expect(shown).toEqual(['list-meanwhile-heading']);
+    expect(await shownTitles(page, title)).toEqual(['list-meanwhile-heading']);
     await expect(page.getByTestId('meanwhile-jump')).toHaveAccessibleName(new RegExp(`^${lang === 'en' ? 'Go to' : 'Vai a'} ${title} \\d+ event`));
     await expect(page.getByTestId('event-title')).toBeInViewport();
     expect(await page.getByTestId('event-title').evaluate((el) => !!el.closest('.panel-main'))).toBe(true);

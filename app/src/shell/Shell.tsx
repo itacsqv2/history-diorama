@@ -294,13 +294,12 @@ export function Shell() {
                 <button
                   type="button"
                   className="panel-expand"
-                  aria-label={t('panel.expandName')}
-                  aria-expanded={expanded}
+                  aria-label={expanded ? t('panel.collapseName') : t('panel.expandName')}
                   aria-controls={panelId}
                   data-testid="panel-expand"
                   onClick={() => dispatchPanel({ type: 'expand' })}
                 >
-                  <span className="panel-expand-text">{t('panel.expand')}</span>
+                  <span className="panel-expand-text">{expanded ? t('panel.collapse') : t('panel.expand')}</span>
                 </button>
               )}
             </div>

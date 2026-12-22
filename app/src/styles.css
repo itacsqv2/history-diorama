@@ -266,7 +266,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; border-left: 1px solid var(--rule);
 }
 .panel-expand::before { content: '\2190'; content: '\2190' / ''; font-size: 15px; font-weight: 400; letter-spacing: 0; }
-.panel-expand[aria-expanded='true']::before { content: '\2192'; content: '\2192' / ''; }
+.panel.expanded .panel-expand::before { content: '\2192'; content: '\2192' / ''; }
 .panel-expand:hover { color: var(--accent); }
 .panel-expand:focus-visible { outline-offset: -2px; }
 .panel:not(.open) .panel-body { display: none; }
@@ -331,11 +331,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   text-align: start; color: var(--ink); background: var(--panel-band); border-top: 1px solid var(--rule);
 }
 .panel:not(.open) .panel-jump { display: none; }
-.panel-jump-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
 .panel-jump-count, .panel-jump-when { font-size: 12px; color: var(--ink); white-space: nowrap; }
 .panel-jump-when { margin-left: auto; font-variant-numeric: tabular-nums; }
 /* The accent is under 4.5:1 on the band, so hover underlines in it instead of colouring the text. */
-.panel-jump:hover .panel-jump-label { text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
+.panel-jump:hover .panel-jump-count, .panel-jump:hover .panel-jump-when { text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
 .panel-jump:focus-visible { outline-offset: -2px; }
 /* A landscape phone (#185): the sheet is too short to give a row to the foot; "Meanwhile" leads the list anyway. */
 @media (max-width: 760px) and (max-height: 480px) {
@@ -358,11 +357,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .panel.expanded:has(.panel-main:empty) { grid-template-columns: minmax(0, 1fr); }
   .panel.expanded:has(.panel-main:empty) .panel-main { display: none; }
   .panel.expanded:has(.panel-main:empty) .panel-jump, .panel.expanded:has(.panel-main:empty) .panel-context { grid-column: 1; border-left: 0; }
-  /*
-   * The "Meanwhile" list leads the right column under this header, so its heading is the one visible title: the header shows
-   * the count and the date, and its label stays in the button's name ("Go to Meanwhile, around the world 10 events 1500").
-   */
-  .panel.expanded .panel-jump-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* The panel's text is one pixel larger on a wide screen (owner's request); the type and the headers stay. Phones are unchanged. */
 @media (min-width: 761px) {
@@ -682,7 +676,7 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   .panel-expand { padding: 0 10px; }
   .panel-expand-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .panel-expand::before { content: '\2191'; content: '\2191' / ''; font-size: 18px; }
-  .panel-expand[aria-expanded='true']::before { content: '\2193'; content: '\2193' / ''; }
+  .panel.expanded .panel-expand::before { content: '\2193'; content: '\2193' / ''; }
   .panel-handle { flex-direction: column; justify-content: center; gap: 6px; padding: 8px 12px 10px; }
   /* The sheet has its grip, not a +/- sign: the open rule above is more specific, so the minus showed as a lone dash under the label. */
   .panel-handle::after, .panel.open .panel-handle::after { content: none; }

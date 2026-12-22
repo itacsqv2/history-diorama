@@ -29,10 +29,17 @@ export const MeanwhileJump = memo(function MeanwhileJump({ t: year, span }: { t:
         heading?.focus({ preventScroll: true });
       }}
     >
-      {/* The name is the visible words after "Go to", so it says where the button goes and keeps its label (2.5.3). */}
-      <span className="visually-hidden">{t('lists.meanwhile.goto')}{SPACE}</span>
-      <span className="panel-jump-label">{label}</span>
-      {SPACE}
+      {/*
+        * The list's own heading is the one visible "Meanwhile" title, so the label is hidden here and the header shows the
+        * count and the date. The name is "Go to", the label, then the visible words: it says where the button goes and
+        * still holds what it shows (2.5.3).
+        */}
+      <span className="visually-hidden">
+        {t('lists.meanwhile.goto')}
+        {SPACE}
+        {label}
+        {SPACE}
+      </span>
       {count !== null && <span className="panel-jump-count" data-testid="meanwhile-jump-count">{count}</span>}
       {count !== null && SPACE}
       <span className="panel-jump-when" data-testid="meanwhile-jump-when">{when}</span>

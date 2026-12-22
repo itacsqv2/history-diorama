@@ -31,6 +31,10 @@ async function save(page: Page, info: TestInfo, name: string): Promise<void> {
   await page.screenshot({ path: dir ? (mkdirSync(dir, { recursive: true }), join(dir, `${name}-${info.project.name}.png`)) : `test-results/shots/panel-${name}-${info.project.name}.png` });
 }
 
+/** The expand button names what it will do: expand, or collapse once expanded (2.5.3: its visible word is in its name). */
+const EXPAND_NAME = new RegExp(`^(${en['panel.expandName']}|${it['panel.expandName']})$`);
+const COLLAPSE_NAME = new RegExp(`^(${en['panel.collapseName']}|${it['panel.collapseName']})$`);
+
 const box = (page: Page, testId: string) =>
   page.getByTestId(testId).evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -59,7 +63,7 @@ for (const lang of ['en', 'it'] as const) {
     const vw = page.viewportSize()!.width;
     const expand = page.getByTestId('panel-expand');
     await expect(expand).toHaveAccessibleName(c['panel.expandName']);
-    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await expect(expand).toHaveAccessibleName(EXPAND_NAME);
     const target = await box(page, 'panel-expand');
     expect(target.height).toBeGreaterThanOrEqual(44);
     expect(target.width).toBeGreaterThanOrEqual(44);
@@ -75,9 +79,10 @@ for (const lang of ['en', 'it'] as const) {
     await save(page, info, `${lang}-default`);
 
     await expand.click();
-    await expect(expand).toHaveAttribute('aria-expanded', 'true');
-    // The name stays the same; the state is aria-expanded's.
-    await expect(expand).toHaveAccessibleName(c['panel.expandName']);
+    // Expanded, the button says what it will do next: its visible word and its name both turn to "Collapse" (2.5.3).
+    await expect(expand).toHaveAccessibleName(c['panel.collapseName']);
+    await expect(expand).toHaveText(c['panel.collapse']);
+    await expect(expand).not.toHaveAttribute('aria-expanded');
     await settle(page);
     const wide = await box(page, 'panel');
     expect(wide.width).toBeCloseTo(Math.min(1000, vw * 0.66), 0);
@@ -95,7 +100,7 @@ for (const lang of ['en', 'it'] as const) {
     await save(page, info, `${lang}-expanded`);
 
     await expand.click();
-    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await expect(expand).toHaveAccessibleName(EXPAND_NAME);
     await settle(page);
     expect((await box(page, 'panel')).width).toBeCloseTo(defaultWidth, 0);
     expect(await canvasSize(page)).toEqual(before);
@@ -107,11 +112,11 @@ test('Escape first narrows the expanded panel, then clears the selection as befo
   await expect(page.getByTestId('event-title')).toBeVisible();
   if (phone(info)) await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
   await page.getByTestId('panel-expand').click();
-  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(COLLAPSE_NAME);
   await page.getByTestId('event-title').focus();
 
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(EXPAND_NAME);
   await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('event-title'), 'the first Escape keeps the selection').toBeVisible();
 
@@ -127,7 +132,7 @@ test('Escape on the expand button narrows the panel and leaves it open', async (
   await page.getByTestId('panel-expand').click();
   await expect(page.getByTestId('panel-expand')).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(EXPAND_NAME);
   await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('panel-expand')).toBeFocused();
 });
@@ -136,19 +141,19 @@ test('closing the panel resets the expansion; a new selection keeps it; it is no
   await page.goto(`/#t=1500&s=200&lang=en&sel=${SUPPER}`);
   await expect(page.getByTestId('event-title')).toBeVisible();
   await page.getByTestId('panel-expand').click();
-  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(COLLAPSE_NAME);
   const hash = await page.evaluate(() => window.location.hash);
   expect(hash).not.toMatch(/expand|wide|panel/);
 
   await page.evaluate((id) => (window.location.hash = `#t=1498&s=200&lang=en&sel=${id}`), MEIO);
   await expect(page.getByTestId('event-title')).toHaveText(/Mei/);
-  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(COLLAPSE_NAME);
 
   await page.getByTestId('panel-toggle').click();
   await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByTestId('panel-expand')).toHaveCount(0);
   await page.getByTestId('panel-toggle').click();
-  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(EXPAND_NAME);
 });
 
 for (const lang of ['en', 'it'] as const) {
@@ -172,7 +177,7 @@ for (const lang of ['en', 'it'] as const) {
     await save(page, info, `${lang}-default`);
 
     await expand.click();
-    await expect(expand).toHaveAttribute('aria-expanded', 'true');
+    await expect(expand).toHaveAccessibleName(COLLAPSE_NAME);
     await settle(page);
     const tall = await box(page, 'panel');
     const topbar = await page.locator('.topbar').evaluate((el) => el.getBoundingClientRect().bottom);
@@ -187,7 +192,7 @@ for (const lang of ['en', 'it'] as const) {
     await save(page, info, `${lang}-expanded`);
 
     await expand.click();
-    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await expect(expand).toHaveAccessibleName(EXPAND_NAME);
     await settle(page);
     expect((await box(page, 'panel')).height).toBeCloseTo(vh * 0.42, 0);
   });
@@ -226,7 +231,7 @@ test('desktop: the expand button shows from 1200 px wide, not at 1199 px', async
   await page.setViewportSize({ width: 1200, height: 800 });
   await expect(page.getByTestId('panel-expand')).toBeVisible();
   await page.getByTestId('panel-expand').click();
-  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(COLLAPSE_NAME);
   // Narrowed past the threshold, the panel goes back to its default width.
   await page.setViewportSize({ width: 1199, height: 800 });
   await expect(page.getByTestId('panel')).not.toHaveClass(/expanded/);
@@ -280,9 +285,9 @@ test('Escape on the page with the layers menu open closes the menu only; the nex
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('layers-menu')).toBeHidden();
-  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(COLLAPSE_NAME);
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(EXPAND_NAME);
 });
 
 /** The design widths (styles.css `--panel-w`, `--panel-xw`). */
