@@ -4,7 +4,8 @@ import { reportLists, reportRegionGrid, setListsShown, withdrawLists, type Lists
 import type { EventQuery, LoadOut, Reply, RowOut } from '../../data/protocol';
 import { ItemContext, type ItemStore } from '../event/store';
 import { catalogues, markup } from '../testing';
-import { areaText, byRegion, HandleArea, ListSections, listShows, MeanwhileJump, Row } from './Lists';
+import { areaText, byRegion, HandleArea, ListSections, listShows, Row } from './Lists';
+import { MeanwhileJump } from './MeanwhileJump';
 
 /**
  * #154: the "here" and "meanwhile" sections. `react-dom/server` runs no effect and no click, so a click,
