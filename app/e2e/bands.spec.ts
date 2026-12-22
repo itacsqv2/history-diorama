@@ -169,8 +169,9 @@ for (const lang of ['en', 'it'] as const) {
     const fold = page.getByTestId('bands-fold');
     await expect(fold).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByTestId('band-row')).toHaveCount(0);
-    // The first row of "What is happening here" is fully inside the sheet's body, with no scroll.
-    const first = page.getByTestId('list-here').getByTestId('list-row').first();
+    // The first event row, now of "Meanwhile", which leads the panel's lists (owner's request), is fully inside the
+    // sheet's body, with no scroll.
+    const first = page.getByTestId('list-meanwhile').getByTestId('list-row').first();
     const box = await first.boundingBox();
     const body = await page.locator('.panel-body').boundingBox();
     expect(await page.locator('.panel-body').evaluate((el) => el.scrollTop)).toBe(0);

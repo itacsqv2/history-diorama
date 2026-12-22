@@ -246,12 +246,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .panel {
   position: absolute; top: 72px; right: 16px; width: var(--panel-w);
   display: flex; flex-direction: column;
-  background: var(--paper-glass); backdrop-filter: blur(8px); border: 1px solid var(--rule);
+  background: var(--paper); border: 1px solid var(--rule);
   transition: width 180ms ease-out, height 180ms ease-out;
 }
 .panel.open { bottom: calc(var(--tl-h) + 14px); }
-/* Expanded: solid paper, so the map under it never shows through, and a soft shadow on the edge it lays over the map. */
-.panel.expanded { width: var(--panel-xw); background: var(--paper); backdrop-filter: none; box-shadow: -8px 0 24px rgba(43, 38, 33, 0.14); }
+/* Expanded: a soft shadow on the edge it lays over the map. */
+.panel.expanded { width: var(--panel-xw); box-shadow: -8px 0 24px rgba(43, 38, 33, 0.14); }
 .panel-head { display: flex; align-items: stretch; }
 .panel.open .panel-head { border-bottom: 1px solid var(--rule); }
 .panel-handle {
@@ -306,6 +306,55 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .panel-section h2 {
   margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase;
 }
+/*
+ * Readability (owner's request): the open panel is solid paper, so the map never shows behind its text. Zones are told
+ * apart by tints of the palette, never a new hue: each section's header is a band of darker paper, items are split by
+ * hairlines, and the accent marks only what responds to a click. Secondary text takes a darker --ink-soft inside the
+ * panel: 7.1:1 on paper, 6.4:1 on the band; the ink is 15:1 on paper (app/e2e/panel-readability.spec.ts).
+ */
+.panel { --panel-band: #ebe5d9; --ink-soft: #594f45; }
+.panel-section { padding-top: 0; }
+.panel-section + .panel-section { border-top: 0; margin-top: 18px; }
+.panel.open .panel-body { padding-top: 0; }
+.panel-main > :first-child, .panel-context > :first-child { margin-top: 0; }
+.panel-main:not(:empty) + .panel-context > :first-child { margin-top: 18px; }
+.panel-section > h2 { margin: 0 -20px 4px; padding: 7px 20px; background: var(--panel-band); border-block: 1px solid var(--rule); }
+.panel-main > :first-child > h2:first-child, .panel-context > :first-child > h2:first-child { border-top: 0; }
+.panel-section > h2:focus-visible { outline-offset: -2px; }
+/* "Meanwhile" with its count and the date (`MeanwhileJump`): the panel's foot, outside the scroller; the date wraps. */
+.panel-jump {
+  flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; min-height: 46px; padding: 12px 20px;
+  text-align: start; color: var(--ink); background: var(--panel-band); border-top: 1px solid var(--rule);
+}
+.panel:not(.open) .panel-jump { display: none; }
+.panel-jump-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
+.panel-jump-count, .panel-jump-when { font-size: 12px; color: var(--ink); white-space: nowrap; }
+.panel-jump-when { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* The accent is under 4.5:1 on the band, so hover underlines in it instead of colouring the text. */
+.panel-jump:hover .panel-jump-label { text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
+.panel-jump:focus-visible { outline-offset: -2px; }
+/* A landscape phone (#185): the sheet is too short to give a row to the foot; "Meanwhile" leads the list anyway. */
+@media (max-width: 760px) and (max-height: 480px) {
+  .panel-jump { display: none; }
+}
+@media (min-width: 1000px) {
+  /*
+   * Expanded: the panel is a grid. Its head spans both columns; the selection is the left column; the "Meanwhile" header
+   * and "Here and meanwhile" are the right one, each column with its own scroll. `.panel-body` gives its two parts to the grid.
+   */
+  .panel.expanded { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+  .panel.expanded > .panel-head { grid-column: 1 / -1; grid-row: 1; }
+  .panel.expanded .panel-body { display: contents; }
+  .panel.expanded .panel-main { grid-column: 1; grid-row: 2 / span 2; overflow-y: auto; padding: 0 20px 20px; }
+  .panel.expanded .panel-jump { grid-column: 2; grid-row: 2; border-top: 0; border-bottom: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+  .panel.expanded .panel-context { grid-column: 2; grid-row: 3; overflow-y: auto; padding: 0 20px 20px; border-left: 1px solid var(--rule); }
+  .panel.expanded:not(:has(> .panel-jump)) .panel-context { grid-row: 2 / span 2; }
+  .panel.expanded .panel-main:not(:empty) + .panel-context > :first-child { margin-top: 0; }
+  /* No selection and no clothing yet: one column, so the left half is not left empty. */
+  .panel.expanded:has(.panel-main:empty) { grid-template-columns: minmax(0, 1fr); }
+  .panel.expanded:has(.panel-main:empty) .panel-main { display: none; }
+  .panel.expanded:has(.panel-main:empty) .panel-jump, .panel.expanded:has(.panel-main:empty) .panel-context { grid-column: 1; border-left: 0; }
+}
 
 /* The selected polity (issue #13): at the top of the panel. */
 .polity h3 { margin: 8px 0 6px; font-family: var(--serif); font-size: 24px; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
@@ -350,7 +399,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .photo-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .photo-open img { max-width: 100%; }
 .photo-role { flex-basis: 100%; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; font-size: 10.5px; }
-.photo-restriction { flex-basis: 100%; display: block; padding: 4px 8px; border-inline-start: 3px solid var(--accent); background: var(--rule); color: var(--ink); }
+.photo-restriction { flex-basis: 100%; display: block; padding: 4px 8px; border-inline-start: 3px solid var(--ink-soft); background: var(--panel-band, var(--rule)); color: var(--ink); }
 .photo-restriction span { display: block; }
 .photo-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .photo-thumb { display: block; height: 52px; min-width: 44px; padding: 0; border: 2px solid transparent; border-radius: 4px; background: var(--rule); cursor: pointer; overflow: hidden; }
@@ -414,14 +463,23 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .panel-area { flex: 1; text-align: end; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-soft); }
 .list-area { margin: 4px 0 0; color: var(--ink-soft); font-size: 13px; }
 .list-partial {
-  margin-left: 8px; padding: 1px 6px; border: 1px solid var(--accent); color: var(--accent);
+  margin-left: 8px; padding: 1px 6px; border: 1px solid var(--ink-soft); color: var(--ink);
   font-size: 10px; letter-spacing: 0.08em; vertical-align: middle;
 }
-.list-rows { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.list-rows { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 0; }
+.list-rows > li + li { border-top: 1px solid var(--rule); }
 .list-row {
-  display: block; width: 100%; min-height: 44px; padding: 6px 10px; text-align: start; font: inherit; color: var(--ink);
-  background: transparent; border: 1px solid var(--rule); cursor: pointer; overflow-wrap: anywhere;
+  display: block; width: 100%; min-height: 44px; padding: 7px 10px; text-align: start; font: inherit; color: var(--ink);
+  background: transparent; border: 1px solid transparent; cursor: pointer; overflow-wrap: anywhere;
 }
+/* "Meanwhile" by region (Lists.tsx): the region's name and count over its rows. */
+.list-group + .list-group { margin-top: 6px; }
+.list-group-heading {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 12px 0 0; padding: 0 0 4px;
+  font-size: 13px; font-weight: 600; color: var(--ink); border-bottom: 1px solid var(--ink-soft);
+}
+.list-group-count { font-size: 12px; font-weight: 400; color: var(--ink-soft); }
+.list-group .list-rows { margin-top: 0; }
 .list-row:hover { border-color: var(--accent); }
 .list-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .list-row-title { display: block; line-height: 1.35; }
@@ -832,7 +890,7 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   line-height: 1.4; color: var(--ink); background: var(--paper); border: 1px solid var(--ink-soft);
 }
 .dress-tile .dress-badge { position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); }
-.dress-badge-depiction { border-style: solid; border-color: var(--accent); }
+.dress-badge-depiction { border-style: solid; border-color: var(--ink); }
 .dress-badge-reconstruction { border-style: dashed; }
 .dress-caption { margin: 4px 0 0; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .dress-title, .dress-date { display: block; }

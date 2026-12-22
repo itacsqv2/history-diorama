@@ -57,6 +57,8 @@
   "lists.area.offView": "Off screen",
   "lists.area.otherRegions": "Other regions",
   "lists.here.empty": "No recorded events here in this window. That is a gap in the data, not proof that nothing happened.",
+  "lists.meanwhile.count": "{n, plural, one {# event} other {# events}}",
+  "lists.meanwhile.goto": "Go to",
   "lists.meanwhile.empty": "No recorded events elsewhere in this window. That is a gap in the data, not proof that nothing happened.",
   "lists.here.emptyVerified": "No verified events here in this window. Turn off “Verified only” in Layers to see every event.",
   "lists.meanwhile.emptyVerified": "No verified events elsewhere in this window. Turn off “Verified only” in Layers to see every event.",

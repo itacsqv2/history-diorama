@@ -182,6 +182,24 @@ function ListBody({ name, shows, rows, focus, verified }: { name: ListName; show
   // With "verified only" on (#156) an empty list is the filter's doing, not a gap in the data (INV-3).
   if (shows === 'empty') return <p className="panel-note" data-testid={`list-${name}-empty`}>{t(EMPTY_KEYS[name][verified ? 1 : 0])}</p>;
   if (shows !== 'rows') return null;
+  if (name === 'meanwhile') {
+    // "Meanwhile" is grouped by region, as the bands are: each group under its region's name and count.
+    return (
+      <div className="list-groups" data-testid="list-meanwhile">
+        {byRegion(rows).map(([region, group]) => (
+          <section key={region} className="list-group" aria-labelledby={`list-group-${region}`} data-testid="list-group" data-region={region}>
+            <h3 id={`list-group-${region}`} className="list-group-heading">
+              <span>{REGION_KEYS[region] ? t(REGION_KEYS[region]) : region}</span>
+              <span className="list-group-count" data-testid="list-group-count">{t('lists.meanwhile.count', { n: group.length })}</span>
+            </h3>
+            <ul className="list-rows">
+              {group.map((row) => <Row key={row.id} row={row} onFocus={focus.onFocus} onBlur={focus.onBlur} />)}
+            </ul>
+          </section>
+        ))}
+      </div>
+    );
+  }
   return (
     <ul className="list-rows" data-testid={`list-${name}`}>
       {rows.map((row) => <Row key={row.id} row={row} onFocus={focus.onFocus} onBlur={focus.onBlur} />)}
@@ -189,49 +207,81 @@ function ListBody({ name, shows, rows, focus, verified }: { name: ListName; show
   );
 }
 
+/** Rows grouped by region, the groups in the order of their first row, so the most relevant region comes first. */
+export function byRegion(rows: readonly RowOut[]): [Region, RowOut[]][] {
+  const groups = new Map<Region, RowOut[]>();
+  for (const row of rows) {
+    const group = groups.get(row.region);
+    if (group) group.push(row);
+    else groups.set(row.region, [row]);
+  }
+  return [...groups];
+}
+
 /**
- * Both sections. The events' load notice with Retry stays under "Here" (#59), and its one Retry reloads
- * whatever failed, the region grid included (D7). "Meanwhile" carries a "Partial" mark while data failed or
- * the cache dropped events (design 2, "Load failure"). Memoised: the shell re-renders on every date change,
- * and the sections re-render only when the lists, the load status, the language or `eventsOn` change.
+ * "What is happening here" (#154). The events' load notice with Retry stays under it (#59), and its one Retry reloads
+ * whatever failed, the region grid included (D7). Memoised: the shell re-renders on every date change, and the section
+ * re-renders only when the lists, the load status, the language or `eventsOn` change.
  */
-export const ListSections = memo(function ListSections({ eventsOn }: { eventsOn: boolean }) {
+export const HereSection = memo(function HereSection({ eventsOn }: { eventsOn: boolean }) {
   const { t } = useI18n();
   const view = useLists();
   const status = useEventLoad();
-  const hereHeading = useRef<HTMLHeadingElement>(null);
-  const meanwhileHeading = useRef<HTMLHeadingElement>(null);
-  const hereFocus = useRowFocus(view.here, hereHeading);
-  const meanwhileFocus = useRowFocus(view.meanwhile, meanwhileHeading);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focus = useRowFocus(view.here, heading);
   // After a Retry that closes the events notice, focus goes to the section heading, never to the page (#59).
-  const focusHere = useCallback(() => hereHeading.current?.focus(), []);
-  const hereArea = eventsOn ? areaText('here', view.area, t) : null;
-  const meanwhileArea = eventsOn ? areaText('meanwhile', view.area, t) : null;
-  const partial = eventsOn && (status === 'failed' || status === 'partial');
-  // "Verified only" (#156): a line under each heading, from the reply shown, so it always matches the rows.
+  const focusHere = useCallback(() => heading.current?.focus(), []);
+  const area = eventsOn ? areaText('here', view.area, t) : null;
+  // "Verified only" (#156): a line under the heading, from the reply shown, so it always matches the rows.
   const verified = eventsOn && view.verified;
-  const filterLine = (name: ListName) =>
-    verified && <p className="list-area" data-testid={`list-${name}-verified`}>{t('lists.verifiedOnly')}</p>;
+  return (
+    <section className="panel-section" aria-labelledby="list-here-heading">
+      <h2 ref={heading} id="list-here-heading" tabIndex={-1} data-testid="panel-here">
+        {t('panel.here')}
+      </h2>
+      {area !== null && <p className="list-area" data-testid="list-here-area">{area}</p>}
+      {verified && <p className="list-area" data-testid="list-here-verified">{t('lists.verifiedOnly')}</p>}
+      <LoadState focusAfter={focusHere} />
+      <ListBody name="here" shows={listShows('here', status, view, eventsOn)} rows={view.here} focus={focus} verified={verified} />
+    </section>
+  );
+});
+
+/**
+ * "Meanwhile, around the world" (#154), grouped by region. It carries a "Partial" mark while data failed or the cache
+ * dropped events (design 2, "Load failure"). Memoised as `HereSection`.
+ */
+export const MeanwhileSection = memo(function MeanwhileSection({ eventsOn }: { eventsOn: boolean }) {
+  const { t } = useI18n();
+  const view = useLists();
+  const status = useEventLoad();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focus = useRowFocus(view.meanwhile, heading);
+  const area = eventsOn ? areaText('meanwhile', view.area, t) : null;
+  const partial = eventsOn && (status === 'failed' || status === 'partial');
+  const verified = eventsOn && view.verified;
+  return (
+    <section className="panel-section" aria-labelledby="list-meanwhile-heading">
+      <h2 ref={heading} id="list-meanwhile-heading" tabIndex={-1} data-testid="panel-meanwhile">
+        {t('panel.meanwhile')}
+        {partial && <span className="list-partial" data-testid="list-meanwhile-partial">{t('lists.partial')}</span>}
+      </h2>
+      {area !== null && <p className="list-area" data-testid="list-meanwhile-area">{area}</p>}
+      {verified && <p className="list-area" data-testid="list-meanwhile-verified">{t('lists.verifiedOnly')}</p>}
+      <ListBody name="meanwhile" shows={listShows('meanwhile', status, view, eventsOn)} rows={view.meanwhile} focus={focus} verified={verified} />
+    </section>
+  );
+});
+
+/**
+ * Both lists, "Meanwhile" first: the owner asked for proper room for what happened at the same time. The shell puts the
+ * region bands between them (`Shell.tsx`).
+ */
+export const ListSections = memo(function ListSections({ eventsOn }: { eventsOn: boolean }) {
   return (
     <>
-      <section className="panel-section" aria-labelledby="list-here-heading">
-        <h2 ref={hereHeading} id="list-here-heading" tabIndex={-1} data-testid="panel-here">
-          {t('panel.here')}
-        </h2>
-        {hereArea !== null && <p className="list-area" data-testid="list-here-area">{hereArea}</p>}
-        {filterLine('here')}
-        <LoadState focusAfter={focusHere} />
-        <ListBody name="here" shows={listShows('here', status, view, eventsOn)} rows={view.here} focus={hereFocus} verified={verified} />
-      </section>
-      <section className="panel-section" aria-labelledby="list-meanwhile-heading">
-        <h2 ref={meanwhileHeading} id="list-meanwhile-heading" tabIndex={-1} data-testid="panel-meanwhile">
-          {t('panel.meanwhile')}
-          {partial && <span className="list-partial" data-testid="list-meanwhile-partial">{t('lists.partial')}</span>}
-        </h2>
-        {meanwhileArea !== null && <p className="list-area" data-testid="list-meanwhile-area">{meanwhileArea}</p>}
-        {filterLine('meanwhile')}
-        <ListBody name="meanwhile" shows={listShows('meanwhile', status, view, eventsOn)} rows={view.meanwhile} focus={meanwhileFocus} verified={verified} />
-      </section>
+      <MeanwhileSection eventsOn={eventsOn} />
+      <HereSection eventsOn={eventsOn} />
     </>
   );
 });
