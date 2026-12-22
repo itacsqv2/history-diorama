@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FOCUS_FRACTION } from '@diorama/engine';
 import { REGIONS } from '@diorama/schema';
 import type { RegionCell, RegionDensity } from '../../data/regionDensity';
+import type { RegionLinksData, RegionPin } from '../../data/regionLinks';
 import { catalogues, markup } from '../testing';
 import { BandsView, NEAR_FRACTION } from './Bands';
 import { REGION_KEYS } from './Lists';
@@ -100,6 +101,48 @@ describe('the region bands (#272)', () => {
         expect(c['bands.help']).toBeTruthy();
       });
     }
+  });
+
+  describe('pins and the region button (#272, PR 3)', () => {
+    const PINS: RegionLinksData = {
+      pins: new Map<string, readonly RegionPin[]>([
+        ['europe', [
+          { id: 'wd:Q10', t: 1500, lon: 9, lat: 45, title: { en: 'Milan', it: 'Milano' } },
+          { id: 'wd:Q11', t: 1498, lon: 2, lat: 48, title: { en: 'Paris' } },
+          { id: 'wd:Q12', t: 1502, lon: 12, lat: 41, title: { en: 'Rome' } },
+          { id: 'wd:Q13', t: 1503, lon: 13, lat: 41, title: { en: 'Fourth' } },
+          { id: 'wd:Q14', t: 900, lon: 13, lat: 41, title: { en: 'Too early' } },
+        ]],
+      ]),
+      links: [],
+    };
+    const withPins = (lang: 'en' | 'it') => markup(lang, <BandsView density={DENSITY} links={PINS} t={1500} span={200} here="europe" />);
+
+    for (const lang of ['en', 'it'] as const) {
+      it(`makes each region name a button that says where it goes (${lang})`, () => {
+        const html = withPins(lang).replaceAll('&#x27;', "'");
+        const c = catalogues[lang];
+        expect(html.split('data-testid="band-goto"').length - 1).toBe(10);
+        for (const key of Object.values(REGION_KEYS)) expect(html).toContain(`aria-label="${c['bands.goto'].replace('{region}', c[key])}"`);
+      });
+    }
+
+    it('pins at most the three best events inside the window as buttons named by title and year, in the reader\'s language', () => {
+      const en = withPins('en');
+      expect(en.split('data-testid="band-pin"').length - 1).toBe(3);
+      expect(en).toContain('aria-label="Milan, 1500"');
+      expect(en).toContain('aria-label="Paris, 1498"');
+      expect(en).toContain('aria-label="Rome, 1502"');
+      expect(en).not.toContain('Fourth');
+      expect(en).not.toContain('Too early');
+      expect(withPins('it')).toContain('aria-label="Milano, 1500"');
+    });
+
+    it('draws no pin and no link list without the file', () => {
+      const html = show('en');
+      expect(html).not.toContain('band-pin');
+      expect(html).not.toContain('band-links');
+    });
   });
 });
 

@@ -3,9 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseRegionDensity } from '../src/data/regionDensity';
+import { parseRegionLinks } from '../src/data/regionLinks';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { eventsBetween } from '../src/panels/lists/bandGeometry';
+import { eventsBetween, linksInWindow, pinsInWindow } from '../src/panels/lists/bandGeometry';
 import { REGION_KEYS } from '../src/panels/lists/Lists';
 import { listsFilled, openPanel } from './lists-helpers';
 import { mapIdle, pageErrors, REGION_DENSITY_PATH, shot } from './map-helpers';
@@ -19,6 +20,7 @@ import { mapIdle, pageErrors, REGION_DENSITY_PATH, shot } from './map-helpers';
 const REGIONS = Object.keys(REGION_KEYS);
 const FILE = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'public', 'data', REGION_DENSITY_PATH), 'utf8'));
 const DENSITY = parseRegionDensity(FILE, REGIONS)!;
+const LINKS = parseRegionLinks(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'public', 'data', 'events/region-links.json'), 'utf8')), REGIONS)!;
 const hash = (lang: 'en' | 'it', t = 1500, span = 200) => `/#lang=${lang}&t=${t}&s=${span}&c=10,48&z=2`;
 
 /** The events the number counts: the cells inside `t` ± span / 40, as the engine's focus window. */
@@ -197,3 +199,95 @@ for (const lang of ['en', 'it'] as const) {
     await shot(page, info, `bands-unfolded-${lang}`);
   });
 }
+
+/** The date and window these tests share: on the fixtures Europe has five links with other regions, 1534 to 1589, and the window 1510 to 1610 holds them all. */
+test.describe('pins, arcs and the region button (#272, PR 3)', () => {
+  for (const lang of ['en', 'it'] as const) {
+    const c = (lang === 'en' ? en : it) as Record<string, string>;
+
+    test(`up to three best events are pinned on a strip, and a pin opens its event without moving the date (${lang})`, async ({ page }, info) => {
+      const errors = pageErrors(page);
+      await open(page, hash(lang, 1560, 100));
+      await openPanel(page);
+      await unfold(page);
+      await expect(page.getByTestId('band-row')).toHaveCount(10);
+      let total = 0;
+      for (const region of REGIONS) {
+        const expected = pinsInWindow(LINKS.pins.get(region) ?? [], 1510, 1610);
+        total += expected.length;
+        const pins = page.locator(`[data-testid="band-row"][data-region="${region}"] [data-testid="band-pin"]`);
+        await expect(pins).toHaveCount(expected.length);
+        expect(await pins.evaluateAll((els) => els.map((el) => el.getAttribute('data-id')))).toEqual(expected.map((p) => p.id));
+      }
+      expect(total, 'the fixtures pin some event in the window').toBeGreaterThan(0);
+      const first = page.getByTestId('band-pin').first();
+      await expect(first).toHaveAttribute('aria-label', /, \d{4}$/);
+      const box = await first.boundingBox();
+      expect(box!.width).toBeGreaterThanOrEqual(24);
+      expect(box!.height).toBeGreaterThanOrEqual(24);
+      const id = await first.getAttribute('data-id');
+      await axe(page);
+      await shot(page, info, `bands-pins-${lang}`);
+      await first.click();
+      await expect(page.getByTestId('event-title')).toBeVisible({ timeout: 30_000 });
+      await expect.poll(() => page.evaluate(() => decodeURIComponent(window.location.hash)), { timeout: 5_000 }).toContain(`sel=${id}`);
+      expect(await page.evaluate(() => window.location.hash)).toContain('t=1560');
+      expect(errors).toEqual([]);
+    });
+
+    test(`arcs join the rows of linked regions inside the window, with a text list of the pairs (${lang})`, async ({ page }, info) => {
+      await open(page, hash(lang, 1560, 100));
+      await openPanel(page);
+      await unfold(page);
+      const expected = linksInWindow(LINKS.links, 1510, 1610, 1560);
+      expect(expected.length, 'the fixtures link regions in this window').toBeGreaterThan(0);
+      await expect(page.getByTestId('band-arc')).toHaveCount(expected.length);
+      await expect(page.locator('.band-arc-estimate')).toHaveCount(expected.filter((l) => !l.certain).length);
+      await expect(page.locator('.band-arc-certain')).toHaveCount(expected.filter((l) => l.certain).length);
+      // Each arc runs between the vertical centres of the two rows it joins.
+      const [arc] = expected;
+      const [d, a, b] = await Promise.all([
+        page.getByTestId('band-arc').first().getAttribute('d'),
+        page.locator(`[data-testid="band-row"]:nth-child(${arc.a + 1})`).boundingBox(),
+        page.locator(`[data-testid="band-row"]:nth-child(${arc.b + 1})`).boundingBox(),
+      ]);
+      const rows = await page.getByTestId('band-rows').boundingBox();
+      const [y1, y2] = [a!.y + a!.height / 2 - rows!.y, b!.y + b!.height / 2 - rows!.y];
+      expect(Math.abs(Number(d!.match(/^M[-\d.]+ ([-\d.]+)/)![1]) - y1)).toBeLessThan(2);
+      expect(Math.abs(Number(d!.match(/ ([-\d.]+)$/)![1]) - y2)).toBeLessThan(2);
+      // The pairs, as text.
+      const text = await page.getByTestId('band-links').textContent();
+      for (const { a: ia, b: ib } of expected) {
+        expect(text).toContain(c[REGION_KEYS[REGIONS[ia] as keyof typeof REGION_KEYS]]!);
+        expect(text).toContain(c[REGION_KEYS[REGIONS[ib] as keyof typeof REGION_KEYS]]!);
+      }
+      await shot(page, info, `bands-arcs-${lang}`);
+      // Outside the window there are none.
+      await page.evaluate(() => { window.location.hash = '#lang=en&t=1000&s=100&c=10,48&z=2'; });
+      await expect(page.getByTestId('band-arc')).toHaveCount(0);
+      await expect(page.getByTestId('band-links')).toHaveCount(0);
+    });
+
+    test(`pressing a region's name takes the map there, keeps the date, and "Here" follows (${lang})`, async ({ page }) => {
+      await open(page, hash(lang, 1560, 100));
+      await openPanel(page);
+      await unfold(page);
+      await expect(page.getByTestId('band-row')).toHaveCount(10);
+      const oceania = page.locator('[data-testid="band-row"][data-region="oceania"] [data-testid="band-goto"]');
+      await expect(oceania).toHaveAttribute('aria-label', c['bands.goto']!.replace('{region}', c['region.oceania']!));
+      await oceania.click();
+      await expect(page.getByTestId('panel-area')).toHaveText(c['region.oceania']!, { timeout: 30_000 });
+      await expect(page.locator('[data-testid="band-row"].band-row-here')).toHaveAttribute('data-region', 'oceania');
+      const camera = () => page.evaluate(() => {
+        const m = /[#&]c=(-?[\d.]+),(-?[\d.]+)/.exec(window.location.hash);
+        const z = /[#&]z=([\d.]+)/.exec(window.location.hash);
+        return { lon: Number(m?.[1]), lat: Number(m?.[2]), z: Number(z?.[1]) };
+      });
+      await expect.poll(async () => Math.round((await camera()).lon), { timeout: 10_000 }).toBeGreaterThan(120);
+      const after = await camera();
+      expect(after.lat).toBeLessThan(0);
+      expect(after.z).toBeLessThanOrEqual(2.4);
+      expect(await page.evaluate(() => window.location.hash)).toContain('t=1560');
+    });
+  }
+});

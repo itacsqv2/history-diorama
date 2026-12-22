@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RegionCell } from '../../data/regionDensity';
-import { bandPaths, barsOf, eventsBetween, mergeCells, sharedCap } from './bandGeometry';
+import type { RegionLink, RegionPin } from '../../data/regionLinks';
+import { arcPath, bandPaths, barsOf, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap } from './bandGeometry';
 
 const cell = (start: number, years: number, certain: number, estimate: number): RegionCell => ({ start, years, certain, estimate });
 
@@ -65,5 +66,46 @@ describe('eventsBetween', () => {
     const cells = [cell(1500, 10, 10, 0), cell(1510, 10, 0, 20)];
     expect(eventsBetween(cells, 1505, 1515)).toEqual({ certain: 5, estimate: 10 });
     expect(eventsBetween(cells, 1600, 1700)).toEqual({ certain: 0, estimate: 0 });
+  });
+});
+
+const pin = (id: string, t: number): RegionPin => ({ id, t, lon: 1, lat: 2, title: { en: id } });
+const link = (a: number, b: number, t: number, certain = false): RegionLink => ({ a, b, t, certain });
+
+describe('pinsInWindow', () => {
+  it('takes the first three pins, best first, that start inside the window, edges included', () => {
+    const pins = [pin('far', 900), pin('a', 1500), pin('b', 1450), pin('c', 1550), pin('d', 1501), pin('e', 1460)];
+    expect(pinsInWindow(pins, 1450, 1550).map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    expect(pinsInWindow(pins, 1450, 1550, 5).map((p) => p.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('gives none when no pin is inside the window', () => {
+    expect(pinsInWindow([pin('far', 900)], 1450, 1550)).toEqual([]);
+  });
+});
+
+describe('linksInWindow', () => {
+  const links = [link(0, 9, 1550), link(0, 1, 1500), link(2, 3, 1600), link(0, 5, 1451), link(1, 2, 1700)];
+
+  it('keeps the links inside the window, in date order', () => {
+    expect(linksInWindow(links, 1450, 1600, 1525).map((l) => l.t)).toEqual([1451, 1500, 1550, 1600]);
+  });
+
+  it('keeps only the cap nearest the date when there are more, still in date order', () => {
+    expect(linksInWindow(links, 1450, 1700, 1500, 2).map((l) => l.t)).toEqual([1451, 1500]); // 1451 is 49 years off, 1550 is 50
+  });
+});
+
+describe('pairCounts', () => {
+  it('counts the links of each pair of regions once per pair, in the order the pairs appear', () => {
+    const got = [...pairCounts([link(0, 9, 1), link(1, 2, 2), link(0, 9, 3)]).values()];
+    expect(got).toEqual([{ a: 0, b: 9, count: 2 }, { a: 1, b: 2, count: 1 }]);
+  });
+});
+
+describe('arcPath', () => {
+  it('is a cubic curve from one row centre to another that bulges sideways, and left for a negative bulge', () => {
+    expect(arcPath(100, 10, 60, 14)).toBe('M100 10C114 10 114 60 100 60');
+    expect(arcPath(100, 10, 60, -14)).toBe('M100 10C86 10 86 60 100 60');
   });
 });

@@ -465,6 +465,44 @@ export const RegionDensitySchema = record('RegionDensity', {
   },
 }, ['region', 'buckets']);
 
+/**
+ * What the bands of the sheet draw beyond the density (#272, PR 3). One record per region, in `REGIONS` order:
+ * - `pins`: the region's most relevant events with a point, best first, at most `REGION_PINS` (30). The bands pin the
+ *   first three that fall in the window. `t` is the event's start, `lon` and `lat` its point, `title` its label map.
+ * - `links`: the event pairs of two regions that the sources link (`relatedIds`) and that start within
+ *   `REGION_LINK_YEARS` (25) of each other, as `[otherRegionIndex, t, certain]`. `t` is the later start. `certain` is 1
+ *   when both events are `certain` by `certaintyOf`. A pair sits in the record of the region with the lower index, so
+ *   `otherRegionIndex` is always above the record's own.
+ */
+export const REGION_PINS = 30;
+export const REGION_LINK_YEARS = 25;
+export const RegionLinksSchema = record('RegionLinks', {
+  region: { enum: REGIONS },
+  pins: {
+    type: 'array',
+    maxItems: REGION_PINS,
+    items: {
+      type: 'object',
+      required: ['id', 't', 'lon', 'lat', 'title'],
+      additionalProperties: false,
+      properties: { id, t: { type: 'number' }, lon: { type: 'number' }, lat: { type: 'number' }, title: langMap },
+    },
+  },
+  links: {
+    type: 'array',
+    items: {
+      type: 'array',
+      prefixItems: [
+        { type: 'integer', minimum: 1, maximum: REGIONS.length - 1 },
+        { type: 'number' },
+        { type: 'integer', minimum: 0, maximum: 1 },
+      ],
+      minItems: 3,
+      maxItems: 3,
+    },
+  },
+}, ['region', 'pins', 'links']);
+
 /** The record kinds a detail shard holds, and the schema each `record` must match. */
 export const DETAIL_KINDS = ['event', 'entity', 'place', 'person'] as const;
 export const DETAIL_RECORD_SCHEMAS = {
@@ -1185,6 +1223,7 @@ export const RECORD_SCHEMAS = {
   EventChunkIndex: EventChunkIndexSchema,
   DensityHistogram: DensityHistogramSchema,
   RegionDensity: RegionDensitySchema,
+  RegionLinks: RegionLinksSchema,
   DetailShard: DetailShardSchema,
   Redirect: RedirectSchema,
   RegionGrid: RegionGridSchema,
@@ -1194,7 +1233,7 @@ export const RECORD_SCHEMAS = {
 export const KINDS = [
   'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
   'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
-  'EventChunkIndex', 'DensityHistogram', 'RegionDensity', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
+  'EventChunkIndex', 'DensityHistogram', 'RegionDensity', 'RegionLinks', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
   'ReviewEntry',
 ] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
 export type Kind = (typeof KINDS)[number];

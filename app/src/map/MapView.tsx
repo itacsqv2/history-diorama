@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
 import type { Layers } from '../state/layers';
+import { provideGoTo, withdrawGoTo, type GoTo } from '../data/camera';
 import { useCameraUrl } from '../state/useView';
 import { mapFromHash, type Projection } from '../state/view';
 import { EVENT_LAYERS, useEvents, type EventMap } from './events';
@@ -141,6 +142,15 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const map = useMapInstance(container, title, initial);
   useCanvasTitle(map, title);
   useCameraUrl(map);
+  // A tap on a region's band (#272): the camera goes there and the zoom stays, unless it is above `maxZoom`.
+  useEffect(() => {
+    if (!map) return;
+    const move: GoTo = ([lng, lat], maxZoom) => {
+      map.easeTo({ center: [lng, lat], zoom: Math.min(map.getZoom(), maxZoom), animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
+    };
+    provideGoTo(move);
+    return () => withdrawGoTo(move);
+  }, [map]);
   useEffect(() => {
     const type = projectionType(projection);
     if (map && map.getProjection()?.type !== type) map.setProjection({ type });

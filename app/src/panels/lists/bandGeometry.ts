@@ -1,3 +1,4 @@
+import type { RegionLink, RegionPin } from '../../data/regionLinks';
 import type { RegionCell } from '../../data/regionDensity';
 import { CLAMP_PERCENTILE, percentile } from '../../timeline/density';
 
@@ -100,4 +101,45 @@ export function eventsBetween(cells: readonly RegionCell[], from: number, to: nu
     estimate += c.estimate * share;
   }
   return { certain, estimate };
+}
+
+/** The most pins a strip shows: the design's "3 best events". */
+export const MAX_PINS = 3;
+/** The most arcs the bands draw at once, the ones nearest the date: more would hide the strips under lines. */
+export const MAX_ARCS = 20;
+
+/** The first `n` of a region's pins (best first) that start inside `[start, end]`. */
+export function pinsInWindow(pins: readonly RegionPin[], start: number, end: number, n: number = MAX_PINS): RegionPin[] {
+  const out: RegionPin[] = [];
+  for (const p of pins) {
+    if (p.t < start || p.t > end) continue;
+    out.push(p);
+    if (out.length === n) break;
+  }
+  return out;
+}
+
+/** The links dated inside `[start, end]`, at most `cap`, the nearest to `t` kept, in date order. */
+export function linksInWindow(links: readonly RegionLink[], start: number, end: number, t: number, cap: number = MAX_ARCS): RegionLink[] {
+  const inside = links.filter((l) => l.t >= start && l.t <= end);
+  const nearest = inside.length > cap ? [...inside].sort((x, y) => Math.abs(x.t - t) - Math.abs(y.t - t)).slice(0, cap) : inside;
+  return [...nearest].sort((x, y) => x.t - y.t || x.a - y.a || x.b - y.b);
+}
+
+/** How many of `links` join each pair of regions, by `"a-b"` with `a` below `b`, in the order the pairs first appear. */
+export function pairCounts(links: readonly RegionLink[]): Map<string, { a: number; b: number; count: number }> {
+  const out = new Map<string, { a: number; b: number; count: number }>();
+  for (const { a, b } of links) {
+    const key = `${a}-${b}`;
+    const seen = out.get(key);
+    if (seen) seen.count++;
+    else out.set(key, { a, b, count: 1 });
+  }
+  return out;
+}
+
+/** The curve of an arc at `x` from row centre `y1` to `y2`, bulging by `bulge` px sideways (negative bulges left). */
+export function arcPath(x: number, y1: number, y2: number, bulge: number): string {
+  const r = (n: number) => Math.round(n * 100) / 100;
+  return `M${r(x)} ${r(y1)}C${r(x + bulge)} ${r(y1)} ${r(x + bulge)} ${r(y2)} ${r(x)} ${r(y2)}`;
 }

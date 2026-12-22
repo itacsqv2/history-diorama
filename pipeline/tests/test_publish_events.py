@@ -23,7 +23,7 @@ from pipeline import build, canonical, publish
 from pipeline.events import report as report_of_stage, stage
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_fixtures_lock
 from pipeline.polities import era
-from pipeline.publish import budget, chunks, guard, histogram, select, shards, spatial
+from pipeline.publish import budget, chunks, guard, histogram, region_links, select, shards, spatial
 from pipeline.schema import shard_key, validate_document
 
 # The files of the data-2026-12-11 full build that are not events, places.pmtiles or search/: 29,803,010 B
@@ -395,7 +395,7 @@ def test_ac23_the_italian_wars_are_in_every_chunk_from_1494_to_1559(fixture_out)
 def test_every_file_passes_the_validator_and_the_contract_checks(fixture_out, fixture_events):
     out, rep = fixture_out
     names = sorted(p.name for p in (out / "events").iterdir())
-    assert "index.json" in names and "density.json" in names and "density-regions.json" in names and len(names) == len(index_of(out)) + 3
+    assert "index.json" in names and "density.json" in names and "density-regions.json" in names and "region-links.json" in names and len(names) == len(index_of(out)) + 4
     for path in (out / "events").iterdir():
         assert validate_document(json.loads(path.read_text(encoding="utf-8"))) == [], path.name
     guard.check_events(out)
@@ -553,7 +553,7 @@ def test_two_publish_runs_are_byte_identical(fixture_stage, tmp_path):
 
 def test_the_inventory_covers_the_event_files():
     from pipeline.tests.test_credits import load_inventory, uncovered_data_files
-    files = ["events/index.json", "events/density.json", "events/density-regions.json", "events/1494-1500.json", "events/long-m3399-0.json"]
+    files = ["events/index.json", "events/density.json", "events/density-regions.json", "events/region-links.json", "events/1494-1500.json", "events/long-m3399-0.json"]
     assert uncovered_data_files(files, load_inventory()) == []
 
 
@@ -1333,3 +1333,70 @@ def test_the_guard_enforces_the_size_cap_of_the_region_density(fixture_out, monk
     monkeypatch.setattr(guard, "REGION_DENSITY_MAX_BYTES", 1000)
     with pytest.raises(guard.GuardError, match="over its 1,000 B cap"):
         guard.check_events(out)
+
+
+# --- The pins and links of the bands (#272, PR 3) ------------------------------------------------------------
+
+
+def linked(region, start, related=(), score=0.5, name=None, precision=1, verification="reviewed", point=True):
+    ident = name or f"wd:Q{abs(hash((region, start, score))) % 9000 + 1}"
+    geometry = {"type": "Point", "coordinates": [10.5, 45.25]} if point else {"type": "AreaRef", "id": "wd:Q1"}
+    return {"id": ident, "region": region, "precisionYears": precision, "verification": verification, "relatedIds": list(related),
+            "interval": {"start": start, "end": start}, "relevance": {"score": score}, "geometry": geometry,
+            "title": {"en": ident}}
+
+
+def test_the_pin_and_link_limits_match_the_schema():
+    ts = (Path(__file__).resolve().parents[2] / "packages" / "schema" / "src" / "schemas.ts").read_text(encoding="utf-8")
+    assert int(re.search(r"REGION_PINS = (\d+)", ts).group(1)) == region_links.REGION_PINS
+    assert int(re.search(r"REGION_LINK_YEARS = (\d+)", ts).group(1)) == region_links.REGION_LINK_YEARS
+
+
+def test_pins_are_the_best_events_with_a_point_best_first_and_capped():
+    events = [linked("europe", 1500 + i, score=i / 100, name=f"wd:Q{i + 1}") for i in range(40)]
+    events.append(linked("europe", 1500, score=0.99, name="wd:Q900", point=False))
+    pins = region_links.pins(events)
+    assert len(pins) == region_links.REGION_PINS
+    assert pins[0]["id"] == "wd:Q40" and pins[0]["t"] == 1539 and pins[0]["lon"] == 10.5 and pins[0]["lat"] == 45.25
+    assert all(p["id"] != "wd:Q900" for p in pins)  # no point, no pin
+    assert [p["id"] for p in pins[:3]] == ["wd:Q40", "wd:Q39", "wd:Q38"]
+
+
+def test_a_link_joins_two_regions_once_with_the_later_start_and_both_events_certain():
+    a = linked("europe", 1916.14, related=["wd:Q2", "wd:Q3"], name="wd:Q1")
+    b = linked("oceania", 1918.86, related=["wd:Q1"], name="wd:Q2", verification="unreviewed")
+    c = linked("east-asia", 1916.5, name="wd:Q3")
+    doc = region_links.region_links([a, b, c])
+    assert doc["kind"] == "RegionLinks" and validate_document(doc) == []
+    by = {r["region"]: r for r in doc["records"]}
+    assert list(by) == list(histogram.REGIONS)
+    # Europe is index 0, east-asia 5, oceania 9: each pair sits with the lower index, once.
+    assert by["europe"]["links"] == [[5, 1916.5, 1], [9, 1918.86, 0]]
+    assert all(r["links"] == [] for r in doc["records"] if r["region"] != "europe")
+
+
+def test_a_link_needs_two_regions_published_events_and_starts_within_25_years():
+    far = linked("europe", 1900, related=["wd:Q2", "wd:Q3", "wd:Q4"], name="wd:Q1")
+    near_but_same_region = linked("europe", 1901, name="wd:Q2")
+    too_far = linked("oceania", 1926, name="wd:Q3")
+    edge = linked("oceania", 1925, name="wd:Q4")
+    links = region_links.links([far, near_but_same_region, too_far, edge])
+    assert links[0] == [[9, 1925, 1]]  # 25 years apart still links; 26 does not; the unpublished and same-region ones never
+
+
+def test_the_guard_recomputes_the_pins_and_links_from_the_chunks(fixture_out, tmp_path):
+    out, _ = fixture_out
+    guard.check_events(out)
+    for case in ("pin", "link"):
+        copy = tmp_path / case
+        shutil.copytree(out, copy)
+        path = copy / chunks.REGION_LINKS_PATH
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if case == "pin":
+            europe = next(r for r in doc["records"] if r["region"] == "europe")
+            europe["pins"].reverse()
+        else:
+            doc["records"][0]["links"].append([1, 1500.0, 1])
+        canonical.write(path, doc)
+        with pytest.raises(guard.GuardError, match="is not what the"):
+            guard.check_events(copy)
