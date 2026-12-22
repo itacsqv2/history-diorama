@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTimelineMarks } from '../data/timelineMarks';
 import { useI18n } from '../i18n/I18n';
 import { placeMarks, MARK_PX } from './marks';
@@ -11,20 +12,35 @@ import { detailScale } from './scale';
 export function TimelineMarks({ t, span, width }: { t: number; span: number; width: number }) {
   const { t: msg } = useI18n();
   const marks = useTimelineMarks();
+  const group = useRef<HTMLDivElement>(null);
+  const shown = marks.length > 0 && width > 0;
+  // The marks stand beside the axis, not inside it, so a wheel turn over a dot would miss d3-zoom. Hand it to the axis.
+  useEffect(() => {
+    const el = group.current;
+    if (!el) return;
+    const forward = (e: WheelEvent) => {
+      const axis = el.parentElement?.querySelector('[data-testid="timeline-axis"]');
+      if (!axis) return;
+      e.preventDefault();
+      axis.dispatchEvent(new WheelEvent('wheel', e));
+    };
+    el.addEventListener('wheel', forward, { passive: false });
+    return () => el.removeEventListener('wheel', forward);
+  }, [shown]);
   if (marks.length === 0 || width <= 0) return null;
   const x = detailScale(t, span, width);
   const placed = placeMarks(marks, (year) => x(year), width);
   if (placed.length === 0) return null;
   return (
-    <div className="tl-marks" role="group" aria-label={msg('timeline.marks')} data-testid="timeline-marks">
+    <div ref={group} className="tl-marks" role="group" aria-label={msg('timeline.marks')} data-testid="timeline-marks">
       {placed.map(({ mark, x: centre }) => (
         <button
           key={mark.id}
           type="button"
           className="tl-mark"
-          style={{ left: Math.min(Math.max(centre - MARK_PX / 2, 0), width - MARK_PX) }}
+          style={{ left: centre - MARK_PX / 2 }}
           aria-label={mark.label}
-          aria-current={mark.current ? 'true' : undefined}
+          aria-current={mark.current ? 'step' : undefined}
           data-testid="timeline-mark"
           data-current={mark.current}
           onClick={mark.onActivate}

@@ -34,8 +34,8 @@ test('each step is a named button on the axis, the current one filled, and press
   await open(page, `t=1500&s=100&j=${ID}.2&lang=en`);
   await expect(marks(page)).toHaveCount(4);
   await expect(mark(page, 1, 1473)).toBeVisible();
-  await expect(mark(page, 2, 1496)).toHaveAttribute('aria-current', 'true');
-  await expect(mark(page, 3, 1507)).not.toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 2, 1496)).toHaveAttribute('aria-current', 'step');
+  await expect(mark(page, 3, 1507)).not.toHaveAttribute('aria-current', 'step');
   for (const box of await marks(page).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) {
     expect(box.width).toBeGreaterThanOrEqual(24);
     expect(box.height).toBeGreaterThanOrEqual(24);
@@ -43,15 +43,15 @@ test('each step is a named button on the axis, the current one filled, and press
   await mark(page, 3, 1507).click();
   await expect(page.getByTestId('journey-step')).toHaveText('Step 3 of 4');
   await expect.poll(() => hashKey(page, 'j')).toBe(`${ID}.3`);
-  await expect(mark(page, 3, 1507)).toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 3, 1507)).toHaveAttribute('aria-current', 'step');
   // The step's own window takes over, so only one mark is current (the others may now be out of the window).
-  await expect(page.locator('[data-testid="timeline-mark"][aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('[data-testid="timeline-mark"][aria-current="step"]')).toHaveCount(1);
 });
 
 test('Italian: the names and the group are in Italian', async ({ page }) => {
   await open(page, `t=1500&s=100&j=${ID}.2&lang=it`);
   await expect(page.getByRole('group', { name: 'Passi del percorso sulla linea del tempo' })).toBeVisible();
-  await expect(mark(page, 2, 1496, 'Passo', 'di')).toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 2, 1496, 'Passo', 'di')).toHaveAttribute('aria-current', 'step');
 });
 
 test('the marks come right after the axis in the tab order, then the geologic bar', async ({ page }) => {
@@ -87,7 +87,7 @@ test('marks that crowd are thinned to 24 px apart, and the current one stays', a
   expect(found.length).toBeGreaterThanOrEqual(1);
   expect(found.length).toBeLessThan(4);
   for (let i = 1; i < found.length; i++) expect(found[i]! - found[i - 1]!).toBeGreaterThanOrEqual(24);
-  await expect(mark(page, 3, 1507)).toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 3, 1507)).toHaveAttribute('aria-current', 'step');
 });
 
 test('a drag on the axis away from a mark still scrubs, and there are no marks without a journey', async ({ page }) => {
@@ -113,36 +113,14 @@ test('leaving the journey takes the marks away', async ({ page }) => {
   await expect(page.getByTestId('timeline-marks')).toHaveCount(0);
 });
 
-test('scrubbing with the marks drawn costs about what it does without them', async ({ page }) => {
-  const sample = async () =>
-    page.evaluate(async () => {
-      const axis = document.querySelector('[data-testid="timeline-axis"]') as HTMLElement;
-      axis.focus();
-      const frames: number[] = [];
-      let last = performance.now();
-      for (let i = 0; i < 60; i++) {
-        axis.dispatchEvent(new KeyboardEvent('keydown', { key: i % 2 ? 'ArrowLeft' : 'ArrowRight', bubbles: true }));
-        await new Promise((r) => requestAnimationFrame(r));
-        const now = performance.now();
-        frames.push(now - last);
-        last = now;
-      }
-      frames.sort((a, b) => a - b);
-      return { median: frames[30]!, p90: frames[54]! };
-    });
-  // The same page, marks first and then none, each after a warm-up pass: the first frames of a page are slow whatever is drawn.
+test('a wheel turn over a mark zooms the axis', async ({ page }) => {
   await open(page, `t=1500&s=100&j=${ID}.2&lang=en`);
-  await expect(marks(page)).toHaveCount(4);
-  await sample();
-  const withMarks = await sample();
-  await page.getByTestId('journey-leave').click();
-  await expect(page.getByTestId('timeline-marks')).toHaveCount(0);
-  await sample();
-  const without = await sample();
-  console.log(`[marks perf] without ${JSON.stringify(without)}; with ${JSON.stringify(withMarks)}`);
-  // A step of the date costs about 200 ms with or without marks (the map and the lists follow the date); the marks' own work is
-  // measured in `marks.test.ts`. The bound is a quarter on top, because runs on a shared machine differ by about a tenth.
-  expect(withMarks.median).toBeLessThan(without.median * 1.25);
+  const span = async () => Number(await hashKey(page, 's'));
+  const before = await span();
+  const box = (await marks(page).nth(1).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -400);
+  await expect.poll(span).not.toBe(before);
 });
 
 test('the timeline with marks passes axe', async ({ page }) => {

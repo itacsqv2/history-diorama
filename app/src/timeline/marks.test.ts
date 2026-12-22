@@ -8,9 +8,16 @@ const x = (t: number) => t;
 
 describe('placing the marks on the axis (#298)', () => {
   it('draws only the marks inside the window, in pixel order', () => {
-    const placed = placeMarks([mark('c', 300), mark('out-left', -5), mark('a', 50), mark('out-right', 1001), mark('edge', 1000)], x, 1000);
+    const placed = placeMarks([mark('c', 300), mark('out-left', -5), mark('a', 50), mark('out-right', 1001), mark('edge', 988)], x, 1000);
     expect(placed.map((p) => p.mark.id)).toEqual(['a', 'c', 'edge']);
-    expect(placed.map((p) => p.x)).toEqual([50, 300, 1000]);
+    expect(placed.map((p) => p.x)).toEqual([50, 300, 988]);
+  });
+
+  it('does not draw a mark whose 24 px button would overhang the axis, so no button moves off its year or overlaps another', () => {
+    const placed = placeMarks([mark('l11', 11), mark('l12', 12), mark('r988', 988), mark('r989', 989)], x, 1000);
+    expect(placed.map((p) => p.mark.id)).toEqual(['l12', 'r988']);
+    // A mark at 5 px next to one at 20 px: clamping after the spacing check would have drawn both, 15 px apart.
+    expect(placeMarks([mark('a', 5), mark('b', 20)], x, 1000).map((p) => p.mark.id)).toEqual(['b']);
   });
 
   it('draws nothing while the axis has no width', () => {
