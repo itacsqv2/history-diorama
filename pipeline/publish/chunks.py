@@ -14,7 +14,8 @@
 - **Keys** are `<start>-<end>`, with `m<abs>` for a negative year: `1494-1500`, `m500-m400`,
   `long-m3399-0`. Chunk records omit `description` (decision 1), `earthquake` (#120) and `photo` (#130); the detail shards carry all three.
 - **`events/density.json`** counts the events written to at least one chunk, so an event dropped from
-  every full long-items chunk it belongs to is not counted.
+  every full long-items chunk it belongs to is not counted. **`events/density-regions.json`** (#272) counts the
+  same events per region and certainty (`histogram.region_density`).
 - **`gzBytes`** is gzip level 9 with mtime 0 over the canonical bytes. It depends on the zlib version,
   so it is advisory for the loader's cache plan, not an integrity value; no test compares it with a
   committed value.
@@ -41,6 +42,7 @@ LONG_YEARS = 200
 LONG_PRECISION = 100
 INDEX_PATH = "events/index.json"
 DENSITY_PATH = "events/density.json"
+REGION_DENSITY_PATH = "events/density-regions.json"
 HEAD = b'{"kind":"HistoricalEvent","records":['
 TAIL = b'],"schemaVersion":1}\n'
 
@@ -219,5 +221,7 @@ def build(events: list[dict], protected: set[str], enc: Encoded | None = None,
         long_entries.append(entry(key, (a, b), True, (a, b), len(ids), data))
     index = {"schemaVersion": 1, "kind": "EventChunkIndex", "records": regular_entries + long_entries}
     files[INDEX_PATH] = (canonical.dumps(index) + "\n").encode("utf-8")
-    files[DENSITY_PATH] = (canonical.dumps(histogram.density([e for e in events if e["id"] in written])) + "\n").encode("utf-8")
+    kept = [e for e in events if e["id"] in written]
+    files[DENSITY_PATH] = (canonical.dumps(histogram.density(kept)) + "\n").encode("utf-8")
+    files[REGION_DENSITY_PATH] = (canonical.dumps(histogram.region_density(kept)) + "\n").encode("utf-8")
     return Chunks(files, index["records"], long_drops, written, members)

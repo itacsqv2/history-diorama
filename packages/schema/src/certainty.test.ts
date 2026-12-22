@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { certaintyOf, VERIFIED_STATUSES } from './certainty';
 import { VERIFICATION } from './schemas';
+import type { Verification } from './types';
 
 /** The certainty rule of #272: one function for every view that draws it. */
 describe('certaintyOf', () => {
@@ -32,5 +34,15 @@ describe('certaintyOf', () => {
     const certain = VERIFICATION.filter((verification) => certaintyOf({ precisionYears: 1, verification }) === 'certain');
     expect([...certain].sort()).toEqual(['cross-checked', 'reviewed']);
     expect([...VERIFIED_STATUSES].sort()).toEqual(['cross-checked', 'reviewed']);
+  });
+});
+
+/** The Python pipeline counts certain and estimate events per region (`is_certain`); both read this table. */
+describe('certaintyOf and the shared table', () => {
+  const table = JSON.parse(readFileSync(new URL('../fixtures/certainty.json', import.meta.url), 'utf8')) as {
+    cases: { precisionYears: number; verification: Verification; certainty: string }[];
+  };
+  it.each(table.cases)('$verification at $precisionYears years is $certainty', ({ certainty, ...subject }) => {
+    expect(certaintyOf(subject)).toBe(certainty);
   });
 });
