@@ -22,7 +22,7 @@ DATA_VERSION = "test"
 # as non-inheritable: once an environment overrides one of them, it must repeat every non-inheritable key, so the
 # binding is repeated here. `functions/_lib/config.test.ts` fails if either environment reads "test" or loses the binding.
 [env.production.vars]
-DATA_VERSION = "2026-12-22"
+DATA_VERSION = "2026-12-22b"
 
 [[env.production.r2_buckets]]
 binding = "DATA"
@@ -30,7 +30,7 @@ bucket_name = "diorama-bucket"
 jurisdiction = "eu"
 
 [env.preview.vars]
-DATA_VERSION = "2026-12-22"
+DATA_VERSION = "2026-12-22b"
 
 [[env.preview.r2_buckets]]
 binding = "DATA"
