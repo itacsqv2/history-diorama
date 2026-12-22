@@ -439,7 +439,7 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
     # Issue #130 adds the photo fixtures and their notice section, and #279 their 960 px files and second images, and nothing else.
     commons = {f["path"] for e in flock["sources"] if e["id"] == "src:commons" for f in e["files"]}
     assert commons == {"commons/photos.json", *(f"commons/thumbs/{stem}{large}.webp" for stem in (
-        "Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1") for large in ("", ".960"))}
+        "Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1", "Q47551") for large in ("", ".960"))}
     assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY, *added, *commons, *extinctions}
     assert locked[HUMANS_PATH] == HUMANS_50
     for rel, (sha, size) in CUT_49.items():

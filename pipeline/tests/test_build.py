@@ -43,7 +43,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/land.lo.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
         "cosmos/img/hudf-2004.webp", "flows/flows.json", "geologic-scale.json",  # #270: the voyages, from the committed snapshot
         # #130, #279: the fixtures' three items, two sizes of each image (Mexico City 3 images, Helsinki 2, New Mexico 1)
-        *sorted(f"media/{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1") for large in (".960", "")),
+        *sorted(f"media/{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1", "Q47551") for large in (".960", "")),
         "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
@@ -129,7 +129,8 @@ def test_an_unsafe_citation_stops_the_build_before_sources_json(tmp_path, monkey
 def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the_fixtures():
     # Issue #34, conditions 1, 2 and 4: the snapshot lock adds no codes of its own, so Cliopatria carries
     # exactly the polity steps (label point rounding included), and no fixture wording or code ships.
-    doc = build.sources_document(read_lock(LOCK)["sources"])  # without the cosmology records (#196)
+    locked = read_lock(LOCK)["sources"]
+    doc = build.sources_document(locked)  # without the cosmology records (#196)
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": list(era.CHANGES), "src:naturalearth": ["generalised"], "src:wikidata": None,
                        "src:noaa-ncei-earthquakes": ["titles_recased"],
@@ -140,7 +141,10 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     assert "rounded" in changes["src:cliopatria"]
     # Only the Commons photos (#130) carry a free-text change note, the scaling, besides their code.
     notes = {r["id"]: r["modified"] for r in doc["records"] if "modified" in r}
-    assert notes == {"src:commons": "Each photo is scaled to at most 960 px on the long side, with a 320 px copy, and saved as WebP."}
+    # The note is the one the released snapshot's lock carries (data-2026-12-19: one 320 px copy per photo). The wording in
+    # `fetch/sources.py` (960 px and a 320 px copy, #279) reaches the snapshot lock with the next data release.
+    assert notes == {"src:commons": next(e["modified"] for e in locked if e["id"] == "src:commons")}
+    assert notes["src:commons"].startswith("Each photo is scaled to at most ") and notes["src:commons"].endswith("and saved as WebP.")
     text = canonical.dumps(doc)
     assert "fixture" not in text.lower()
 

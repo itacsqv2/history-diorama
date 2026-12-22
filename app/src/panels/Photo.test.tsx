@@ -36,7 +36,7 @@ describe('Photo (#130)', () => {
 
   it('says it in Italian', () => {
     const html = markup('it', <Photo id="wd:Q1757" photo={HELSINKI} name="Helsinki" />);
-    expect(html).toContain('alt="Foto di Helsinki"');
+    expect(html).toContain('alt="Immagine di Helsinki"');
     expect(html).toContain('Autore: '); // the prefix names the author for every role, so it is not "Photo:"
   });
 
@@ -45,7 +45,7 @@ describe('Photo (#130)', () => {
   });
 
   it('names the file when the subject has no name', () => {
-    expect(markup('en', <Photo id="wd:Q1757" photo={HELSINKI} name={null} />)).toContain('alt="Photo of Helsinki Lutheran Cathedral');
+    expect(markup('en', <Photo id="wd:Q1757" photo={HELSINKI} name={null} />)).toContain('alt="Picture of Helsinki Lutheran Cathedral');
   });
 
   it('shows the author as text, never as markup', () => {
@@ -159,7 +159,7 @@ const gallery = (lang: 'en' | 'it', at: number, open = false, list = MEXICO) =>
 describe('Photo gallery (#279)', () => {
   it('shows the hero at 320 px with a role label, a strip of every image and the credit', () => {
     const html = gallery('en', 0);
-    expect(html).toContain('<img src="/data/media/Q1489.webp" width="320" height="213" alt="Photo of Mexico City, image 1 of 3" loading="lazy"');
+    expect(html).toContain('<img src="/data/media/Q1489.webp" width="320" height="213" alt="Picture of Mexico City, image 1 of 3" loading="lazy"');
     expect(html).toContain('data-testid="photo-role">Photo</span>');
     expect(html).toContain('aria-label="Image 1 of 3: Photo"');
     expect(html).toContain('aria-label="Image 2 of 3: Coat of arms"');
@@ -272,6 +272,6 @@ describe('Photo gallery (#279)', () => {
   it('draws the Photo component through its first render, closed, with every image', () => {
     const html = markup('it', <Photo id="wd:Q1489" photo={MEXICO[0]} photos={MEXICO} name="Mexico City" />);
     expect(html).toContain('role="group" aria-label="Immagini di Mexico City"');
-    expect(html).toContain('Foto di Mexico City, immagine 1 di 3');
+    expect(html).toContain('Immagine di Mexico City, immagine 1 di 3');
   });
 });

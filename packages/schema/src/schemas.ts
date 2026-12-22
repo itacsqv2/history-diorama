@@ -312,6 +312,9 @@ export const HistoricalPersonSchema = record('HistoricalPerson', {
   death: datedValue,
   birthPlaceId: id,
   deathPlaceId: id,
+  /** A portrait (#291): P18 only, in the detail shard only, under the same rules as any `photo`. */
+  photo,
+  photos,
 }, ['id', 'names']);
 
 export const KnowledgeDomainSchema = record('KnowledgeDomain', {
