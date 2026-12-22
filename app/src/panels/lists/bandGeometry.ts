@@ -143,3 +143,18 @@ export function arcPath(x: number, y1: number, y2: number, bulge: number): strin
   const r = (n: number) => Math.round(n * 100) / 100;
   return `M${r(x)} ${r(y1)}C${r(x + bulge)} ${r(y1)} ${r(x + bulge)} ${r(y2)} ${r(x)} ${r(y2)}`;
 }
+
+/**
+ * The x of each pin of one strip, left to right, kept at least `gap` px apart and inside `[lo, hi]`: two pins dated close
+ * together would otherwise lie on each other, and a touch target must not overlap another (WCAG 2.5.8). A pin that is
+ * pushed sideways keeps its place in the order; its button names its date.
+ */
+export function spreadPins(xs: readonly number[], gap: number, lo: number, hi: number): number[] {
+  const out = xs.map((x) => Math.min(hi, Math.max(lo, x)));
+  for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + gap);
+  for (let i = out.length - 1; i >= 0; i--) {
+    const room = i === out.length - 1 ? hi : out[i + 1] - gap;
+    out[i] = Math.min(out[i], room);
+  }
+  return out;
+}

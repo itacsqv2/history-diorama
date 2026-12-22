@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RegionCell } from '../../data/regionDensity';
 import type { RegionLink, RegionPin } from '../../data/regionLinks';
-import { arcPath, bandPaths, barsOf, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap } from './bandGeometry';
+import { arcPath, bandPaths, barsOf, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap, spreadPins } from './bandGeometry';
 
 const cell = (start: number, years: number, certain: number, estimate: number): RegionCell => ({ start, years, certain, estimate });
 
@@ -107,5 +107,25 @@ describe('arcPath', () => {
   it('is a cubic curve from one row centre to another that bulges sideways, and left for a negative bulge', () => {
     expect(arcPath(100, 10, 60, 14)).toBe('M100 10C114 10 114 60 100 60');
     expect(arcPath(100, 10, 60, -14)).toBe('M100 10C86 10 86 60 100 60');
+  });
+});
+
+describe('spreadPins', () => {
+  it('leaves pins that are far enough apart where they are', () => {
+    expect(spreadPins([20, 80, 150], 24, 12, 200)).toEqual([20, 80, 150]);
+  });
+
+  it('pushes pins dated close together to the gap, keeping their order', () => {
+    expect(spreadPins([100, 101, 102], 24, 12, 300)).toEqual([100, 124, 148]);
+  });
+
+  it('keeps the last pin inside the strip by moving the crowd left, never past the left edge', () => {
+    expect(spreadPins([190, 195, 199], 24, 12, 200)).toEqual([152, 176, 200]);
+    expect(spreadPins([5, 6, 7], 24, 12, 200)).toEqual([12, 36, 60]);
+  });
+
+  it('clamps one pin to the edges and gives none for none', () => {
+    expect(spreadPins([-10], 24, 12, 200)).toEqual([12]);
+    expect(spreadPins([], 24, 12, 200)).toEqual([]);
   });
 });

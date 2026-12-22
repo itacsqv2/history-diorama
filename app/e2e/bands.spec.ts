@@ -68,8 +68,8 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
       const full = c[REGION_KEYS[region as keyof typeof REGION_KEYS]]!;
       // A phone shows a short name; the full name is the title and the accessible name.
       if (narrow) {
-        await expect(row.locator('.band-name')).toHaveAttribute('title', full);
-        await expect(row.locator('.band-name .visually-hidden')).toHaveText(full);
+        await expect(row.locator('.band-name-button')).toHaveAttribute('title', full);
+        await expect(row.locator('.band-name .visually-hidden')).toContainText(full);
         await expect(row.getByTestId('band-short')).toHaveText(c[`region.short.${region}`]!);
       } else {
         await expect(row.locator('.band-name')).toHaveText(full);

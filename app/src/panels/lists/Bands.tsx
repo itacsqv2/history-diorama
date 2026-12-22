@@ -9,7 +9,7 @@ import type { MessageKey } from '../../i18n/catalogue';
 import { useI18n } from '../../i18n/I18n';
 import { eventWhen } from '../event/format';
 import { useItemStore } from '../event/store';
-import { arcPath, barsOf, bandPaths, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap } from './bandGeometry';
+import { arcPath, barsOf, bandPaths, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap, spreadPins } from './bandGeometry';
 import { REGION_KEYS, useLists } from './Lists';
 
 /**
@@ -36,6 +36,8 @@ const NARROW_QUERY = '(max-width: 760px)';
 const QUESTION = '?';
 /** A pin keeps this far from the strip's ends, so its 24 px button stays inside. */
 const PIN_EDGE = 12;
+/** Pins of one strip keep at least this far apart: the size of a touch target. */
+const PIN_GAP = 24;
 /** How far an arc bulges sideways, in px. */
 const ARC_BULGE = 14;
 /** The width of the strip before it is measured, and in tests where nothing has a size. */
@@ -125,6 +127,13 @@ export const Bands = memo(function Bands({ t, span, open }: { t: number; span: n
 });
 
 const noop = () => {};
+
+/** A strip's pins with their x in px, in date order, spread so that no two buttons overlap. */
+function spreadPinsOf(pins: readonly RegionPin[], start: number, end: number, width: number): { pin: RegionPin; x: number }[] {
+  const byDate = [...pins].sort((a, b) => a.t - b.t);
+  const xs = spreadPins(byDate.map((p) => ((p.t - start) / (end - start)) * width), PIN_GAP, PIN_EDGE, width - PIN_EDGE);
+  return byDate.map((pin, i) => ({ pin, x: xs[i] }));
+}
 
 export interface BandsViewProps {
   density: RegionDensity | null;
@@ -233,13 +242,17 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
               return (
                 <li key={region} className={region === here ? 'band-row band-row-here' : 'band-row'} data-testid="band-row" data-region={region} data-count={count}>
                   <span className="band-name">
-                    <button type="button" className="band-name-button" aria-label={tr('bands.goto', { region: full })} title={narrow ? full : undefined} data-testid="band-goto" onClick={() => onGoTo(region)}>
-                      {narrow ? (
-                        <span aria-hidden="true" data-testid="band-short">{tr(SHORT_KEYS[region as keyof typeof SHORT_KEYS])}</span>
-                      ) : (
-                        <span aria-hidden="true">{full}</span>
-                      )}
-                    </button>
+                    {narrow ? (
+                      // The visible short name is part of the accessible name, which names the full region and the action.
+                      <button type="button" className="band-name-button" title={full} data-testid="band-goto" onClick={() => onGoTo(region)}>
+                        <span data-testid="band-short">{tr(SHORT_KEYS[region as keyof typeof SHORT_KEYS])}</span>
+                        <span className="visually-hidden">{`: ${tr('bands.goto', { region: full })}`}</span>
+                      </button>
+                    ) : (
+                      <button type="button" className="band-name-button" aria-label={tr('bands.goto', { region: full })} data-testid="band-goto" onClick={() => onGoTo(region)}>
+                        {full}
+                      </button>
+                    )}
                   </span>
                   <span className="band-strip" style={{ height: rowH }} ref={i === 0 ? strip : undefined}>
                     <svg width={width} height={rowH} viewBox={`0 0 ${width} ${rowH}`} aria-hidden="true" focusable="false">
@@ -256,10 +269,9 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
                       {paths.certain !== '' && <path d={paths.certain} className="band-certain" />}
                       <line x1={width / 2} x2={width / 2} y1="0" y2={rowH} className="band-needle" />
                     </svg>
-                    {(pinsOf.get(region) ?? []).map((pin) => {
+                    {spreadPinsOf(pinsOf.get(region) ?? [], start, end, width).map(({ pin, x }) => {
                       const label = pickLabel(pin.title, lang)?.text ?? pin.id;
                       const when = eventWhen({ interval: { start: pin.t }, precisionYears: 1 }, lang, tr).text;
-                      const x = Math.min(width - PIN_EDGE, Math.max(PIN_EDGE, ((pin.t - start) / (end - start)) * width));
                       return (
                         <button key={pin.id} type="button" className="band-pin" style={{ left: x }} aria-label={`${label}, ${when}`} title={`${label}, ${when}`} data-testid="band-pin" data-id={pin.id} onClick={() => onPin(pin)}>
                           <span className="band-pin-mark" aria-hidden="true" />
