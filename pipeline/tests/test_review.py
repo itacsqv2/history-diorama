@@ -504,11 +504,18 @@ def test_the_build_publishes_reviewed_and_changes_nothing_else(stub_tiles, tmp_p
     differ = {f for f in files if (plain / f).read_bytes() != (reviewed / f).read_bytes()}
     # The event can sit in several chunks (chunks are assigned by overlap; the Italian Wars span two) and in
     # its detail shard. Those files change, and the chunk index, which records each chunk's gzipped size,
-    # changes only the `gzBytes` of those chunks. Every other file is byte-identical.
+    # changes only the `gzBytes` of those chunks. The region density moves the event from estimate to certain
+    # when the review makes a year-precise date checked, and keeps every cell's total. Every other file is byte-identical.
     chunks = {p for p, _ in copies if p.startswith("events/")}
     shards = {p for p, _ in copies if p.startswith("details/")}
     assert chunks and shards
-    assert differ == chunks | shards | {"events/index.json"}
+    assert differ <= chunks | shards | {"events/index.json", "events/density-regions.json"}
+    assert differ >= chunks | shards | {"events/index.json"}
+
+    def totals(root):
+        doc = json.loads((root / "events" / "density-regions.json").read_text(encoding="utf-8"))
+        return [(r["region"], [(c[0], c[1], c[2] + c[3]) for c in r["buckets"]]) for r in doc["records"]]
+    assert totals(plain) == totals(reviewed)
     index = {name: json.loads((root / "events" / "index.json").read_text(encoding="utf-8"))
              for name, root in (("plain", plain), ("reviewed", reviewed))}
     assert {k: v for k, v in index["plain"].items() if k != "records"} == \

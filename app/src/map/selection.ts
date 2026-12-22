@@ -10,6 +10,7 @@ import { loadRedirects, type RedirectMap } from '../data/redirects';
 import { providePolityProbe, withdrawPolityProbe, type PolityHere, type PolityProbe } from '../data/polityAt';
 import { provideReveal, withdrawReveal, type Reveal } from '../data/reveal';
 import { EVENT_LAYERS } from './events';
+import { flowClaims } from './flows';
 import { hitAt, ItemRing, ringPoint, type DotHit, type PixelBox, type RingMap, type SquareHit } from './items';
 import { PLACE_LAYERS } from './places';
 import { AGG_MAX_ZOOM, AGG_OPACITY, BASE_IDS, LABEL_SOURCE, POLITY_LAYERS, POLITY_SOURCE, polityLayers, timeFilterYear } from './style';
@@ -708,7 +709,7 @@ export function hasItem(s: ItemState): boolean {
 }
 
 /** True when a click came from a finger, or the device's main pointer is coarse. */
-function isTouch(event: unknown): boolean {
+export function isTouch(event: unknown): boolean {
   const type = (event as { pointerType?: unknown } | undefined)?.pointerType;
   if (type === 'touch' || type === 'pen') return true;
   if (type === 'mouse') return false;
@@ -957,6 +958,8 @@ export function usePolitySelection(
 
     const onClick = (e: { point: { x: number; y: number }; originalEvent?: unknown }) => {
       camera.drop();
+      // A click on a voyage line is the flow's (`useFlows`), unless an event dot or a place square is in reach.
+      if (flowClaims([e.point.x, e.point.y], isTouch(e.originalEvent))) return;
       selectAt([e.point.x, e.point.y], 'pointer', isTouch(e.originalEvent));
     };
     const onKey = (e: KeyboardEvent) => {

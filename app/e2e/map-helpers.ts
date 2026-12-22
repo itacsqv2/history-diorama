@@ -204,14 +204,16 @@ export const STANDIN_ROUTE = '**/data/events/**';
 
 /** The timeline's density histogram (#60). It sits under `events/`, but the page reads it, never the engine. */
 export const DENSITY_PATH = 'events/density.json';
+/** The per-region density behind the sheet's bands (#272): read by the page when the sheet opens, never by the engine. */
+export const REGION_DENSITY_PATH = 'events/density-regions.json';
 
 /**
  * Whether a data path, with or without its leading `/data/`, is an event chunk: under `events/`, and
- * neither the chunk index nor the density histogram.
+ * neither the chunk index nor a density file.
  */
 export function isChunkPath(path: string): boolean {
   const p = path.replace(/^\/data\//, '');
-  return p.startsWith('events/') && p !== 'events/index.json' && p !== DENSITY_PATH;
+  return p.startsWith('events/') && p !== 'events/index.json' && p !== DENSITY_PATH && p !== REGION_DENSITY_PATH;
 }
 
 /** A stand-in file, such as `index.json` or `1500-1550.json`. */

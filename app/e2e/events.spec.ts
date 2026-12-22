@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { selectChunks, SpatiotemporalEngine, type Bbox } from '@diorama/engine';
 import type { HistoricalEvent } from '@diorama/schema';
-import { DENSITY_PATH, FILL, isChunkPath, jump, LABEL, mapIdle, pageErrors, politiesAt, rendered, serveStandins, setDate, shot, shownEra, STANDIN_ROUTE, standinFile } from './map-helpers';
+import { DENSITY_PATH, FILL, isChunkPath, jump, LABEL, mapIdle, pageErrors, politiesAt, REGION_DENSITY_PATH, rendered, serveStandins, setDate, shot, shownEra, STANDIN_ROUTE, standinFile } from './map-helpers';
 
 /**
  * Issue #56: the engine runs in a same-origin module worker that answers numbered queries (design 3.7,
@@ -87,7 +87,7 @@ test('the engine worker starts from the map chunk and answers a query (#56)', as
   expect(reply.markers.every((m) => typeof m.title === 'string' && !m.title.startsWith('wd:'))).toBe(true);
   // The worker's requests went through the route: the stand-ins answered them. The timeline's density
   // strip reads `events/density.json` from the page (#60); it is not an engine request.
-  const paths = served.requests.map((r) => r.path).filter((p) => p !== DENSITY_PATH);
+  const paths = served.requests.map((r) => r.path).filter((p) => p !== DENSITY_PATH && p !== REGION_DENSITY_PATH);
   expect(paths[0]).toBe('events/index.json');
   expect(paths).toContain('events/1500-1550.json');
   expect(errors).toEqual([]);
