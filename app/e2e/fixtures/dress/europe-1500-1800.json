@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "kind": "DressShard",
+  "region": "europe",
+  "era": "1500-1800",
+  "retrieved": "2026-12-22",
+  "sources": [
+    "src:cleveland-open-access",
+    "src:met-open-access"
+  ],
+  "eligible": 4210,
+  "items": [
+    {
+      "id": "cleveland:2001",
+      "source": "src:cleveland-open-access",
+      "title": "Test doublet (fixture)",
+      "certainty": "artefact",
+      "kind": "Costumes",
+      "date": {
+        "text": "ca. 1600",
+        "begin": 1580,
+        "end": 1620
+      },
+      "place": "Fixture",
+      "museum": "The Cleveland Museum of Art",
+      "credit": "Fixture credit",
+      "objectUrl": "https://clevelandart.org/art/1900.2001",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "thumb": "img/cleveland-2001-240.webp",
+      "image": "img/cleveland-2001-960.webp",
+      "width": 640,
+      "height": 960,
+      "maker": "Fixture Workshop"
+    },
+    {
+      "id": "cleveland:2002",
+      "source": "src:cleveland-open-access",
+      "title": "Test embroidered cap (fixture)",
+      "certainty": "artefact",
+      "kind": "Costumes",
+      "date": {
+        "text": "1550-1600",
+        "begin": 1550,
+        "end": 1600
+      },
+      "place": "Fixture",
+      "museum": "The Cleveland Museum of Art",
+      "credit": "Fixture credit",
+      "objectUrl": "https://clevelandart.org/art/1900.2002",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "thumb": "img/cleveland-2002-240.webp",
+      "image": "img/cleveland-2002-960.webp",
+      "width": 960,
+      "height": 720
+    },
+    {
+      "id": "met:1001",
+      "source": "src:met-open-access",
+      "title": "Portrait of a woman in a ruff (fixture)",
+      "certainty": "depiction",
+      "kind": "Paintings",
+      "date": {
+        "text": "ca. 1610",
+        "begin": 1605,
+        "end": 1615
+      },
+      "place": "Fixture",
+      "museum": "The Metropolitan Museum of Art",
+      "credit": "Fixture credit",
+      "objectUrl": "https://www.metmuseum.org/art/collection/search/1001",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "thumb": "img/met-1001-240.webp",
+      "image": "img/met-1001-960.webp",
+      "width": 640,
+      "height": 960,
+      "maker": "Fixture Painter"
+    },
+    {
+      "id": "met:1002",
+      "source": "src:met-open-access",
+      "title": "Merchant and his wife, a very long title that must wrap over two lines in the grid (fixture)",
+      "certainty": "depiction",
+      "kind": "Paintings",
+      "date": {
+        "text": "1650",
+        "begin": 1650,
+        "end": 1650
+      },
+      "place": "Fixture",
+      "museum": "The Metropolitan Museum of Art",
+      "credit": "Fixture credit",
+      "objectUrl": "https://www.metmuseum.org/art/collection/search/1002",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "thumb": "img/met-1002-240.webp",
+      "image": "img/met-1002-960.webp",
+      "width": 960,
+      "height": 720
+    }
+  ]
+}
