@@ -408,7 +408,7 @@ def test_the_fixtures_match_the_fixtures_lock():
     verify_files(FIXTURES, [e for e in flock["sources"] if e["id"] in ("src:pbdb", "src:macrostrat-intervals")])
     entry = next(e for e in flock["sources"] if e["id"] == "src:pbdb")
     assert entry["license"] == "CC0-1.0" and sorted(f["path"] for f in entry["files"]) == [
-        "pbdb/collections.csv", "pbdb/datainfo.json"]
+        "pbdb/collections.csv", "pbdb/datainfo.json", "pbdb/oldest-occurrences.csv", "pbdb/taxa-datainfo.json", "pbdb/taxa.csv"]  # the last three: #247
 
 
 # --- Failure paths: each stops with its cause and writes nothing -----------------------------------

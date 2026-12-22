@@ -37,7 +37,7 @@ from urllib.parse import urlencode
 
 from pipeline import atomic, canonical
 
-from . import archive, commons, events, geologic, noaa, paleo, pbdb, redirect_source, regions, snapshot, wikidata
+from . import archive, commons, events, geologic, life, noaa, paleo, pbdb, redirect_source, regions, snapshot, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
 from .wikidata import cliopatria_qids
 from .sources import (
@@ -236,6 +236,18 @@ def fetch_pbdb(raw: Path, work: Path, retrieved: str, log=print) -> dict:
     return source_entry(PBDB_ID, retrieved, pbdb.fetch(raw, work, log), version=f"data service 1.2, retrieved {retrieved}")
 
 
+def life_in(entries: list[dict]) -> bool:
+    """Whether the entries already list every first-appearance file (#247): a lock from before it lists none."""
+    listed = {f["path"] for e in entries for f in e["files"]}
+    return set(life.FILES) <= listed
+
+
+def fetch_life(raw: Path, work: Path, client: PoliteClient, entries: list[dict], log=print, retrieved: str | None = None) -> list[dict]:
+    """The entries with the first-appearance files (#247) fetched under `raw` and added to the PBDB and Wikidata
+    entries. About 360 PBDB requests, one second apart; a resumed refresh fetches them again."""
+    return life.attach(entries, life.fetch(raw, work / "life-download", client, log=log), retrieved)
+
+
 def without_stale_plate_models(entries: list[dict]) -> list[dict]:
     """The carried entries minus a plate model whose files lack its static polygons (#202): the lock of #200 holds
     the model without them, so the refresh fetches the model again."""
@@ -310,7 +322,7 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
     if state["polity"]["revisions"] or summary["fallback"].get("lookups"):
         # The timestamps come from each Wikipedia's API, not Wikidata; the notice says so.
         wikidata_entry["origins"] = [WIKIPEDIA_REVISIONS_ORIGIN]
-    return [
+    entries = [
         source_entry("src:cliopatria", retrieved, clio),
         source_entry("src:naturalearth", retrieved, ne),
         wikidata_entry,
@@ -320,6 +332,7 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
         fetch_pbdb(raw, raw.parent / "pbdb-download", retrieved, log),
         *filter(None, [fetch_commons(raw, client, retrieved, log, state=state, save=save)]),
     ]
+    return fetch_life(raw, raw.parent, client, entries, log)
 
 
 def publish(cmd: list[str], snap: dict, check_dir: Path) -> None:
@@ -387,6 +400,8 @@ def main(argv: list[str] | None = None) -> int:
             if photos:
                 fresh.append(photos)
             entries = [*kept, *fresh]
+            if not life_in(entries):  # a carried lock from before #247 lists no first-appearance files
+                entries = fetch_life(raw, work, client, entries, retrieved=args.date)  # the new files take this date, not the carried one
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
                                 snapshot_date=args.date, noaa_client=noaa_client, previous_lock=args.lock,
