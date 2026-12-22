@@ -382,8 +382,7 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage, args.review, no_dress=args.no_dress)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, roads.RoadsError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
-            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, dress.DressError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
+            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, roads.RoadsError, dress.DressError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
             probes.ProbeError, journeys.JourneyError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1

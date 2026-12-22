@@ -336,3 +336,19 @@ test('a road list chunk that fails to load shows a note with Retry, the app stay
   await expect(page.getByTestId('road-list')).toBeVisible();
   await expect(page.getByTestId('lazy-failed')).toHaveCount(0);
 });
+
+test('a selected road is cleared when the date reaches the cosmos, where the map is replaced', async ({ page }) => {
+  await open(page, view('en'));
+  await loaded(page);
+  const target = await aim(page);
+  await clickCanvas(page, target.x, target.y);
+  await expect(page.getByTestId('road-panel')).toBeVisible();
+  await page.evaluate(() => {
+    window.location.hash = `t=${2000 - 13.5e9}&s=1000000000&lang=en&l=roads`;
+  });
+  await expect(page.getByTestId('road-panel')).toHaveCount(0);
+  await page.evaluate((h) => {
+    window.location.hash = h;
+  }, view('en'));
+  await expect(page.getByTestId('road-panel')).toHaveCount(0); // back on the map, nothing is selected
+});

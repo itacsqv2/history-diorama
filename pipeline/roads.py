@@ -126,8 +126,10 @@ def _year(n: str, era: str | None) -> int:
 def construction_years(period: str | None) -> tuple[int, int] | None:
     """`(first, last)` astronomical years of a construction period such as "Claudius (46 CE)", "Manius Aquilius (129-126 BCE)" or
     "Tetrarchy (293-305 CE)", or `None` when the text carries no years the build can read ("Byzantine", "Julius Caesar", a
-    pair of ranges). A range lists the years as the source writes them: the first is the year the work began. A bare number has
-    no era only inside a range whose other end names it (`129-126 BCE`); a single bare number is not read."""
+    pair of ranges, a range that runs backwards in time). A range lists the years as the source writes them: the first is the year
+    the work began, and a range whose end is before its start ("Commodus (183-85 CE)", "Lepidus (189-187 CE)", which is 187 BCE in
+    fact) is a mistake in the source, so it is not read and not swapped. A bare number has no era only inside a range whose other
+    end names it (`129-126 BCE`); a single bare number is not read."""
     m = _PERIOD.search(period or "")
     if not m:
         return None
@@ -138,7 +140,7 @@ def construction_years(period: str | None) -> tuple[int, int] | None:
     if era_a is None:
         return None
     first, last = _year(a, era_a), _year(b, era_b or era_a)
-    return (first, last) if first <= last else (last, first)
+    return (first, last) if first <= last else None
 
 
 def dates(lower: int, upper: int, period: str | None = None) -> tuple[int, int, str]:

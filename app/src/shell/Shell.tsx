@@ -71,6 +71,13 @@ export function Shell() {
   const [activeRoads, setActiveRoads] = useState<Road[]>([]);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
+  // The map unmounts in the cosmos (`MapView` is replaced there), so the stale check of the road and voyage hooks never runs there:
+  // no voyage or road stays selected when the date reaches it.
+  const inCosmos = rendererAt(time.view.t) === 'cosmos';
+  if (inCosmos && (flow || road)) {
+    setFlow(null);
+    setRoad(null);
+  }
   const [journeyLink, closeJourney] = useJourneyLink();
   const [stepSay, setStepSay] = useState<StepAnnouncement | null>(null);
   // One selection at a time (#57). Each store clears the other where the action happens, in the same

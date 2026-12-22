@@ -182,7 +182,8 @@ SOURCE = {
     "attribution": ("Itiner-e, 2024 version 1.3, by Pau de Soto, Adam Pažout, Tom Brughmans and collaborators (Universitat Autònoma "
                     "de Barcelona, Aarhus University), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). "
                     f"DIORAMA simplified the lines to {SIMPLIFY_METRES:.0f} m and rounded them to 0.001 degree, converted the "
-                    "dates to astronomical years, and gave the roads that have no date the whole span of the dataset, c. 300 BCE "
+                    "dates to astronomical years, read construction years from the period the source names (Cons_per_e) for roads "
+                    "that have no date of their own, and gave the remaining undated roads the whole span of the dataset, c. 300 BCE "
                     "to 300 CE."),
     "citation": ("de Soto, P., Pažout, A., Brughmans, T., Vahlstrup, P. B., Auir, Á., Bongers, T., Christoffersen, J. E. B., Crépy, M., Johansen, M. H., Lewis, J., Manière, L., Massa, M. R., Møller, L. M. H., Redon, B., Renda, G., Şahin, H., Sobotková, A., Spatzek, A. L., Verhagen, P., Weissova, B.. Itiner-e: A high-resolution dataset of roads of the Roman Empire. "
                  f"Scientific Data 12, 1731 (2025). https://doi.org/{PAPER_DOI}"),

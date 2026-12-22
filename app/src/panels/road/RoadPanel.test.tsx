@@ -64,7 +64,7 @@ describe('the road in the panel (#270 PR 3)', () => {
     const unread: Road = { ...base, period: 'Byzantine' };
     const html = markup('en', <RoadPanel road={unread} onClear={() => {}} />);
     expect(html).toContain('data-testid="road-period">Byzantine<');
-    expect(html).toContain('gives no date it can read');
+    expect(html).toContain('gives no date the build can read');
     expect(html).not.toContain('Claudius');
   });
 

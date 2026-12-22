@@ -75,7 +75,6 @@ def test_zero_is_not_a_date_in_this_source():
     ("Lucius Cornelius Scipio Asiaticus and Gaius Laelius (190 BCE)", (-189, -189)),
     ("Septimius Severus Caracalla and Geta (201 CE)", (201, 201)),
     ("Claudius (  44 - 47 CE )", (44, 47)),
-    ("Marcus (126-129 BCE)", (-128, -125)),  # a range written the other way round is still first to last
 ])
 def test_the_construction_period_gives_its_years(text, years):
     assert roads.construction_years(text) == years
@@ -84,6 +83,9 @@ def test_the_construction_period_gives_its_years(text, years):
 @pytest.mark.parametrize("text", [
     None, "", "Augustus", "Byzantine", "Nabatean", "Julius Caesar", "Tetrarchy or later",
     "Septimius Severus or Severus Alexander (193-211/222-235 CE)",  # a pair of ranges
+    "Commodus (183-85 CE)",  # runs backwards: not swapped to 85-183
+    "Marcus Aemilius Lepidus (189-187 CE)",  # the source's era is wrong (187 BCE): not read as 187 CE
+    "Marcus (126-129 BCE)",  # 129 BCE is before 126 BCE: also backwards
     "Claudius (46)",  # no era
     "Claudius 46 CE",  # not in brackets
     "Claudius (CE 46)", "Claudius (46 CE) and later", "Claudius ()", "Claudius (12345 CE)",
@@ -97,6 +99,12 @@ def test_a_construction_period_dates_a_road_that_has_no_source_date_of_its_own()
     assert roads.dates(NO, NO, "Manius Aquilius (129-126 BCE)") == (-128, 301, "construction")
     assert roads.dates(NO, NO, "Tetrarchy (293-305 CE)") == (293, 301, "construction")
     assert roads.dates(NO, NO, "Someone (406 CE)") == (406, 407, "construction")  # after the span: one year, as for a start
+
+
+def test_a_backwards_range_leaves_the_road_on_the_span_and_keeps_the_period():
+    for text in ("Commodus (183-85 CE)", "Marcus Aemilius Lepidus (189-187 CE)"):
+        assert roads.dates(NO, NO, text) == (-299, 301, "span")
+        assert roads.row([7, "A-B", "main", "certain", NO, NO, text, LINE]) == [7, "A-B", "main", "certain", "span", -299, 301, LINE, text]
 
 
 def test_a_period_that_cannot_be_read_leaves_the_road_on_the_span_and_the_period_is_still_carried():
