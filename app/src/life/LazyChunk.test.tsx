@@ -7,7 +7,7 @@ import { LazyChunk } from './LazyChunk';
  * what server rendering can show: the wait for the chunk, and that the fallback is not shown before a failure.
  */
 describe('LazyChunk', () => {
-  it('shows the pending content while the chunk loads, not the failure, and does not call fallback as a failure', () => {
+  it('starts one import and shows the pending content, not the fallback output, while the chunk loads', () => {
     const load = vi.fn(() => new Promise<never>(() => {}));
     const fallback = vi.fn(() => <p data-state="failed" />);
     const html = markup('en', <LazyChunk load={load} props={{}} pending={<p data-state="pending" />} fallback={fallback} />);

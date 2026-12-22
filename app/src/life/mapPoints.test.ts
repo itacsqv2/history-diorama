@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { collectionUrl, LifePointsLayer, pointGeoJson, pointsFor, POINTS_DOT, POINTS_HALO, POINTS_SOURCE, type PointsMap } from './mapPoints';
+import { collectionUrl, getDrawnIds, LifePointsLayer, setDrawnIds, subscribeDrawnIds, pointGeoJson, pointsFor, POINTS_DOT, POINTS_HALO, POINTS_SOURCE, type PointsMap } from './mapPoints';
 import { parseLife, type Life } from './life';
 
 const row = (id: string, name: string, stageId: string, place?: unknown) => ({ id, name, rank: 'class', firstMaxMa: 521, firstMinMa: 514.5, stageId, ...(place ? { place } : {}) });
@@ -66,6 +66,19 @@ function fakeMap() {
   };
   return { map: map as unknown as PointsMap, raw: map, sources, layers, handlers, canvas };
 }
+
+describe('the drawn ids', () => {
+  it('tell a subscriber which groups are on the map now, and stop after unsubscribe', () => {
+    const seen: string[][] = [];
+    const off = subscribeDrawnIds(() => seen.push([...getDrawnIds()]));
+    setDrawnIds(['txn:1', 'txn:3']);
+    setDrawnIds([]);
+    off();
+    setDrawnIds(['txn:9']);
+    expect(seen).toEqual([['txn:1', 'txn:3'], []]);
+    setDrawnIds([]);
+  });
+});
 
 describe('LifePointsLayer', () => {
   it('makes the source and two layers on the first fill, and only refills the source after', () => {

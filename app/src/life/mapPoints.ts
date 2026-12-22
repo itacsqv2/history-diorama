@@ -1,5 +1,5 @@
 import type { GeoJSONSource, GeoJSONSourceSpecification, LayerSpecification, SourceSpecification } from 'maplibre-gl';
-import { FOSSIL_PREFIX } from '../map/fossils';
+import { FIRST_POINTS_BOTTOM, FOSSIL_PREFIX } from '../map/fossils';
 import { withVisibility } from '../map/shown';
 import { firstsIn, type Appearance, type Life } from './life';
 
@@ -51,16 +51,32 @@ export function pointGeoJson(points: readonly LifePoint[]): PointCollection {
 
 /** The ids start with the fossil layer's prefix, so the Fossils layer switch shows and hides them (`visibility.ts`). */
 export const POINTS_SOURCE = `${FOSSIL_PREFIX}first-src`;
-export const POINTS_HALO = `${FOSSIL_PREFIX}first-halo`;
+export const POINTS_HALO = FIRST_POINTS_BOTTOM;
 export const POINTS_DOT = `${FOSSIL_PREFIX}first-dot`;
 const POINTS_BEFORE = 'lakes';
 
 export function pointLayers(): LayerSpecification[] {
   return [
-    withVisibility({ id: POINTS_HALO, type: 'circle', source: POINTS_SOURCE, paint: { 'circle-radius': 9, 'circle-color': '#fbf8f1', 'circle-opacity': 0.9 } }, 'life'),
+    withVisibility({ id: POINTS_HALO, type: 'circle', source: POINTS_SOURCE, paint: { 'circle-radius': 12, 'circle-color': '#fbf8f1', 'circle-opacity': 0.9 } }, 'life'),
     withVisibility({ id: POINTS_DOT, type: 'circle', source: POINTS_SOURCE, paint: { 'circle-radius': 5, 'circle-color': '#26231f', 'circle-stroke-color': '#b4472f', 'circle-stroke-width': 2 } }, 'life'),
   ];
 }
+
+/**
+ * The ids of the groups whose point is drawn now, for the panel: its rows say "marked on the map" only for these. LifePoints sets it,
+ * and clears it when it goes. A set, so one render of the panel reads one answer (`useSyncExternalStore`).
+ */
+let drawnIds: ReadonlySet<string> = new Set();
+const drawnListeners = new Set<() => void>();
+export const setDrawnIds = (ids: readonly string[]): void => {
+  drawnIds = new Set(ids);
+  for (const l of [...drawnListeners]) l();
+};
+export const getDrawnIds = (): ReadonlySet<string> => drawnIds;
+export const subscribeDrawnIds = (l: () => void): (() => void) => {
+  drawnListeners.add(l);
+  return () => void drawnListeners.delete(l);
+};
 
 /** What a click on the points tells: the groups under the pointer. */
 export interface PointHit {
@@ -109,17 +125,18 @@ export class LifePointsLayer {
     this.map.addSource(POINTS_SOURCE, { type: 'geojson', data });
     const before = this.map.getLayer(POINTS_BEFORE) ? POINTS_BEFORE : undefined;
     for (const layer of pointLayers()) this.map.addLayer(layer, before);
-    this.map.on('click', POINTS_DOT, this.click);
-    this.map.on('mouseenter', POINTS_DOT, this.enter);
-    this.map.on('mouseleave', POINTS_DOT, this.leave);
+    // The halo is the touch target (24 px across): it lies under the dot, so a tap on either lands on it.
+    this.map.on('click', POINTS_HALO, this.click);
+    this.map.on('mouseenter', POINTS_HALO, this.enter);
+    this.map.on('mouseleave', POINTS_HALO, this.leave);
     this.on = true;
   }
 
   dispose(): void {
     if (!this.on) return;
-    this.map.off('click', POINTS_DOT, this.click);
-    this.map.off('mouseenter', POINTS_DOT, this.enter);
-    this.map.off('mouseleave', POINTS_DOT, this.leave);
+    this.map.off('click', POINTS_HALO, this.click);
+    this.map.off('mouseenter', POINTS_HALO, this.enter);
+    this.map.off('mouseleave', POINTS_HALO, this.leave);
     for (const id of [POINTS_DOT, POINTS_HALO]) if (this.map.getLayer(id)) this.map.removeLayer(id);
     if (this.map.getSource(POINTS_SOURCE)) this.map.removeSource(POINTS_SOURCE);
     this.on = false;

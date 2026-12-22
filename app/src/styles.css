@@ -468,6 +468,7 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .deep-life-find a { color: var(--ink); text-decoration-color: var(--accent); }
 /* The popup sits above the map's own cards and controls, which are later siblings of the canvas: it must never be drawn under them. */
 .life-popup-host { z-index: 4; }
+.life-popup-host .maplibregl-popup-close-button { min-width: 24px; min-height: 24px; font-size: 18px; line-height: 24px; }
 .life-popup p { margin: 0 0 6px; font-size: 13px; }
 .life-popup a { color: var(--ink); text-decoration-color: var(--accent); }
 .deep-life-name { font-style: italic; overflow-wrap: anywhere; }

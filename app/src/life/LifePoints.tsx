@@ -6,7 +6,7 @@ import type { Translate } from '../i18n/catalogue';
 import type { Lang } from '../state/lang';
 import { formatAge } from '../timeline/geologic';
 import { stageAt } from './life';
-import { collectionUrl, LifePointsLayer, pointsFor, type PointHit, type PointsMap } from './mapPoints';
+import { collectionUrl, LifePointsLayer, pointsFor, setDrawnIds, type PointHit, type PointsMap } from './mapPoints';
 import { useLife } from './useLife';
 
 interface Props {
@@ -48,10 +48,9 @@ export default function LifePoints({ map, t, sliceAgeMa, onDrawn }: Props) {
   const { lang, t: tr } = useI18n();
   const { life, intervals } = useLife();
   const ageMa = (PRESENT - t) / 1e6;
-  const points = useMemo(() => {
-    const stage = life ? stageAt(intervals, ageMa) : null;
-    return life && stage ? pointsFor(life, stage, sliceAgeMa) : [];
-  }, [life, intervals, ageMa, sliceAgeMa]);
+  // Keyed on the stage, not the date: a step inside a stage keeps the points and the open popup.
+  const stageId = life ? (stageAt(intervals, ageMa)?.id ?? null) : null;
+  const points = useMemo(() => (life && stageId ? pointsFor(life, { id: stageId }, sliceAgeMa) : []), [life, stageId, sliceAgeMa]);
 
   const popup = useRef<Popup | null>(null);
   const textRef = useRef({ lang, tr });
@@ -74,6 +73,7 @@ export default function LifePoints({ map, t, sliceAgeMa, onDrawn }: Props) {
       popup.current = null;
       l.dispose();
       layer.current = null;
+      setDrawnIds([]);
       onDrawn(0);
     };
     // `onDrawn` is the parent's state setter: it does not change.
@@ -84,6 +84,7 @@ export default function LifePoints({ map, t, sliceAgeMa, onDrawn }: Props) {
     // Nothing is made until the file is in: a map with no points has no layer.
     if (!life) return;
     layer.current?.set(points);
+    setDrawnIds(points.map((p) => p.id));
     onDrawn(points.length);
   }, [life, points, onDrawn]);
   useEffect(() => {

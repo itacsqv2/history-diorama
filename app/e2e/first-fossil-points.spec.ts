@@ -55,7 +55,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect.poll(() => pointNames(page)).toEqual(['Hamamelidophyceae', 'Hamamelidopsida']);
     const card = page.getByTestId('paleo-note');
     await expect(card).toBeVisible();
-    await expect(card).toContainText(lang === 'en' ? '2 points mark the oldest known fossil' : '2 punti indicano il fossile noto più antico');
+    await expect(card).toContainText(lang === 'en' ? '2 groups of living things first seen in this stage have their oldest known fossils marked on the map' : '2 gruppi di esseri viventi comparsi in questo piano hanno il fossile noto più antico segnato sulla mappa');
     await expect(page.getByTestId('map-attribution')).toContainText('Paleobiology Database');
     // The legend of the Fossils layer and the credit speak of PBDB, and the card never says "origin".
     expect(await card.innerText()).not.toMatch(/origin|origine/i);
@@ -90,6 +90,9 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     });
     expect(covered).toBe(0);
     await shot(page, info, `${lang}-69ma-popup`);
+    const closeBox = (await popup.locator('.maplibregl-popup-close-button').boundingBox())!;
+    expect(closeBox.width).toBeGreaterThanOrEqual(24);
+    expect(closeBox.height).toBeGreaterThanOrEqual(24);
     await popup.locator('.maplibregl-popup-close-button').click();
     await expect(popup).toHaveCount(0);
 
@@ -103,6 +106,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(link).toHaveAttribute('href', 'https://paleobiodb.org/classic/basicCollectionSearch?collection_no=48213');
     await link.focus();
     await expect(link).toBeFocused();
+    await expect(finds.first()).toContainText(lang === 'en' ? 'Marked on the map.' : 'Segnato sulla mappa.');
     await axe(page, '[data-testid="deep-panel"]');
     await shot(page, info, `${lang}-69ma-panel`);
   });
@@ -112,7 +116,7 @@ test('with the Fossils layer off there is no point and no card line, and turning
   await open(page, view(69, 'en', ''));
   await expect(page.getByTestId('paleo-note')).toBeVisible();
   expect(await pointNames(page)).toEqual([]);
-  await expect(page.getByTestId('paleo-note')).not.toContainText('mark the oldest known fossil');
+  await expect(page.getByTestId('paleo-note')).not.toContainText('marked on the map');
   await page.evaluate((h) => {
     window.location.hash = h;
   }, view(69, 'en', 'life'));
@@ -126,18 +130,33 @@ test('a stage with no placed group, or a date before the slices, draws no point 
     await open(page, view(ma, 'en'));
     await expect(page.getByTestId('paleo-note')).toBeVisible();
     expect(await pointNames(page)).toEqual([]);
-    await expect(page.getByTestId('paleo-note')).not.toContainText('mark the oldest known fossil');
+    await expect(page.getByTestId('paleo-note')).not.toContainText('marked on the map');
   }
   expect(errors).toEqual([]);
 });
 
-test('the points follow the slice: a stage change swaps them in the same step', async ({ page }) => {
+/** True when every fossil cell layer is under the first-fossil dot in the map's own draw order. */
+function dotIsAboveCells(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const map = window.__map as unknown as { getStyle(): { layers: { id: string }[] } };
+    const ids = map.getStyle().layers.map((l) => l.id);
+    const dot = ids.indexOf('fossil-first-dot');
+    const cells = ids.filter((id) => id.startsWith('fossil-') && !id.startsWith('fossil-first-'));
+    return dot >= 0 && cells.length > 0 && cells.every((id) => ids.indexOf(id) < dot);
+  });
+}
+
+// The fixture's Müller slices are 0, 5 and 10 Ma, so every date older than 10 Ma draws the 10 Ma slice: this test follows the stage; the choice of slice is a unit test (`mapPoints.test.ts`).
+test('the points follow the stage, and the cell sets of a later stage are drawn under them', async ({ page }, info) => {
   await open(page, view(78, 'en'));
   await expect.poll(() => pointNames(page)).toEqual(['Heterotardigrada']);
+  await expect.poll(() => dotIsAboveCells(page)).toBe(true);
   await page.evaluate((h) => {
     window.location.hash = h;
   }, view(69, 'en'));
   await expect.poll(() => pointNames(page)).toEqual(['Hamamelidophyceae', 'Hamamelidopsida']);
+  await expect.poll(() => dotIsAboveCells(page)).toBe(true);
+  await shot(page, info, 'en-after-stage-step');
   await page.evaluate((h) => {
     window.location.hash = h;
   }, view(30, 'en'));
