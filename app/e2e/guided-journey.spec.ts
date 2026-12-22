@@ -16,7 +16,8 @@ const FILE = readFileSync(join(import.meta.dirname, '..', '..', 'fixtures', 'jou
 
 const open = async (page: Page, hash: string) => {
   await page.goto(`/#${hash}`);
-  await expect(page.getByTestId('journey')).toBeVisible();
+  // The first load of the journey chunk and its file can be slow on a loaded machine.
+  await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
 };
 
 const step = (page: Page) => page.getByTestId('journey-step');
@@ -71,7 +72,7 @@ test('Italian: the controls, the caption and the announcement are in Italian', a
   await expect(step(page)).toHaveText(`Passo 2 di ${STEPS}`);
   await expect(page.getByTestId('journey-caption')).toHaveText('1496. Viene fondata Santo Domingo.');
   await expect(said(page)).toHaveText(`Passo 2 di ${STEPS}: 1496. Viene fondata Santo Domingo.`);
-  await expect(page.getByTestId('journey-next')).toHaveText('Passo successivo');
+  await expect(page.getByTestId('journey-next')).toHaveAttribute('aria-label', 'Passo successivo');
 });
 
 test('Play is off until pressed, then dwells on each step and stops on the last, with the pointer left where it was', async ({ page }) => {
@@ -334,6 +335,8 @@ test('the controls pass axe', async ({ page }) => {
 test('with an event open, the card hides no button of the bottom sheet', async ({ page }, info) => {
   await open(page, `j=${ID}.2&lang=en`);
   await mapIdle(page);
+  // A phone keeps the sheet at its peek during a journey; open it to check its buttons.
+  if (info.project.name === 'mobile') await page.getByTestId('panel-toggle').click();
   await expect(page.getByTestId('event')).toBeVisible();
   const card = (await page.getByTestId('journey').boundingBox())!;
   for (const button of await page.getByTestId('panel').getByRole('button').all()) {

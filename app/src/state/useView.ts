@@ -66,10 +66,19 @@ export function useCameraUrl(map: MapLibreMap | null): void {
   useEffect(() => {
     if (!map) return;
     const camera: CameraControl = {
-      to: (view, animate) => {
-        const target = { center: [view.center[0], view.center[1]] as [number, number], zoom: view.zoom };
+      to: (view, animate, inset) => {
+        const target = {
+          center: [view.center[0], view.center[1]] as [number, number],
+          zoom: view.zoom,
+          ...(inset ? { padding: { top: inset.top, bottom: inset.bottom, left: 0, right: 0 } } : {}),
+        };
         if (animate) map.flyTo({ ...target, essential: false });
         else map.jumpTo(target);
+      },
+      release: (animate) => {
+        const padding = { top: 0, bottom: 0, left: 0, right: 0 };
+        if (animate) map.easeTo({ padding, essential: false });
+        else map.setPadding(padding);
       },
       read: () => ({ center: [map.getCenter().lng, map.getCenter().lat], zoom: map.getZoom() }),
       watch: (listen) => {

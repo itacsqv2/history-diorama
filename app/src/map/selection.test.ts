@@ -305,6 +305,31 @@ describe('the outline (design 3.6, "Selection")', () => {
     expect(evaluate('agg', 'line-width', hre, 'wd:Q12548', 1) as number).toBeGreaterThan(evaluate('agg', 'line-width', hre, 'wd:Q12548', 0) as number);
   });
 
+  it('outlines each polity a journey cites, shape or grouping, with or without a selection (#271)', () => {
+    const colour = (v: unknown) => (v as { toString(): string }).toString();
+    const at = (cited: string[], key: { e: string; agg: boolean } | null, e: string, agg: 0 | 1) => {
+      const o = outline('line', key, cited);
+      const parsed = createPropertyExpression(o.color, 'paint.line-color', latest.paint_line['line-color'] as never);
+      if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
+      return colour(parsed.value.evaluate({ zoom: 4 }, props(e, agg)));
+    };
+    const plain = at([], null, 'wd:Q6', 0);
+    expect(at(['wd:Q1', 'wd:Q2'], null, 'wd:Q1', 0)).not.toBe(plain);
+    expect(at(['wd:Q1', 'wd:Q2'], null, 'wd:Q2', 1)).not.toBe(plain);
+    expect(at(['wd:Q1', 'wd:Q2'], null, 'wd:Q6', 0)).toBe(plain);
+    // The selected polity and the cited ones are outlined together.
+    expect(at(['wd:Q1'], { e: 'wd:Q9', agg: false }, 'wd:Q9', 0)).not.toBe(plain);
+    expect(at(['wd:Q1'], { e: 'wd:Q9', agg: false }, 'wd:Q1', 0)).not.toBe(plain);
+  });
+
+  it('draws a cited grouping at full opacity and at every zoom, and changes nothing with no citation', () => {
+    const o = outline('agg', null, ['wd:Q12548']);
+    expect(o.maxzoom).toBe(NO_MAX_ZOOM);
+    const none = outline('agg', null, []);
+    expect(none).toEqual(outline('agg', null));
+    expect(none.maxzoom).toBe(AGG_MAX_ZOOM);
+  });
+
   it('tells an aggregate from the member row of the same entity (D1)', () => {
     const hre = { e: 'wd:Q12548', agg: true };
     expect(evaluate('line', 'line-width', hre, 'wd:Q12548', 0)).toBe(evaluate('line', 'line-width', null, 'wd:Q12548', 0));

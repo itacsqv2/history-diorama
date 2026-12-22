@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { format } from '@diorama/time';
-import { cameraTo, readCamera, subscribeCamera, watchCamera, type CameraView } from '../data/camera';
+import { cameraTo, readCamera, releaseCamera, subscribeCamera, watchCamera, type CameraInset, type CameraView } from '../data/camera';
+import { setCited } from '../data/cited';
+import { loadEraIndex } from '../map/eras';
 import { useI18n } from '../i18n/I18n';
 import { itemLabel, useItemStore } from '../panels/event/store';
 import type { StepAnnouncement } from '../shell/announce';
@@ -11,6 +13,7 @@ import { usePrefersReducedMotion } from '../state/motion';
 import { urlWriter } from '../state/writer';
 import { displayPrecision } from '../timeline/scale';
 import type { TimeControls } from '../timeline/useTimeView';
+import { badgesFor, type BordersRow } from './certainty';
 import { driftedFrom, stepTime } from './drift';
 import { fetchJourney, inLang, type Journey, type JourneyLoad } from './file';
 import { clampStep, DWELL_MS, initialJourney, reduceJourney } from './machine';
@@ -69,6 +72,57 @@ export default function JourneyHost({ link, time, leave, onAnnounce }: JourneyHo
 
 /** How long to wait for a move to start before taking the camera as settled where it is. */
 const SETTLE_MS = 500;
+const NONE: readonly string[] = [];
+
+/** Set once a step moved the camera with an inset, so leaving the journey gives the map its height back. */
+let padded = false;
+
+/**
+ * On a phone the card covers the top of the map and the sheet's handle the bottom, so the step's place goes to the middle of
+ * what is left (#271). The inset is measured, not assumed: the card is compact or folded, the sheet is at its peek. A desktop
+ * has the card at the side and the panel at the other, and needs none.
+ */
+const NO_INSET: CameraInset = { top: 0, bottom: 0 };
+
+function measureInset(): CameraInset {
+  if (!window.matchMedia('(max-width: 760px)').matches) return NO_INSET;
+  const map = document.querySelector('[data-testid="map-area"]')?.getBoundingClientRect();
+  const card = document.querySelector('[data-testid="journey"]')?.getBoundingClientRect();
+  const sheet = document.querySelector('[data-testid="panel"]')?.getBoundingClientRect();
+  if (!map || !card || !sheet) return NO_INSET;
+  const top = Math.max(0, Math.round(card.bottom - map.top + 8));
+  const bottom = Math.max(0, Math.round(map.bottom - sheet.top + 8));
+  // A card and a sheet that leave less than 120 px of map are not worth framing for.
+  if (map.height - top - bottom < 120) return NO_INSET;
+  return { top, bottom };
+}
+
+/** The inset the camera was last given, so a resize that changes nothing moves nothing. */
+let lastInset = 'none';
+
+/** The inset for a step's move, remembered. */
+function clearInset(): CameraInset {
+  const inset = measureInset();
+  lastInset = JSON.stringify(inset);
+  if (inset.top > 0 || inset.bottom > 0) padded = true;
+  return inset;
+}
+
+/**
+ * The card, the sheet or the window changed size (a rotation, the Details button): measure again and, when the inset differs,
+ * move the camera to where it is with the new one. A reader who has moved off the step, or a move in progress, is left alone.
+ */
+function reframe(busy: boolean): void {
+  if (busy) return;
+  const inset = measureInset();
+  const key = JSON.stringify(inset);
+  if (key === lastInset) return;
+  const now = readCamera();
+  if (!now) return;
+  lastInset = key;
+  if (inset.top > 0 || inset.bottom > 0) padded = true;
+  cameraTo(now, false, inset);
+}
 
 interface ViewProps extends JourneyHostProps {
   journey: Journey;
@@ -108,7 +162,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     onAnnounce({ applying: true, text: null, seq: sayings.current.seq });
     time.setT(s.t);
     time.setSpan(s.span);
-    if (cameraTo(view, animate)) {
+    if (cameraTo(view, animate, clearInset())) {
       // No move starts when the camera is there already: the timer ends the wait.
       if (settleTimer.current) clearTimeout(settleTimer.current);
       settleTimer.current = setTimeout(() => {
@@ -184,7 +238,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
       setMoving(false);
       setCamera(readCamera());
       const waiting = live.current.pending;
-      if (waiting) cameraTo(waiting.view, waiting.animate);
+      if (waiting) cameraTo(waiting.view, waiting.animate, clearInset());
     };
     watch();
     const unsubscribe = subscribeCamera(onCamera);
@@ -215,6 +269,53 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     dispatch({ type: 'toggle', allowed: !reduced });
   };
 
+  // Leaving the journey gives the map its full height back, keeping the camera's centre, so the map eases back to its middle.
+  useEffect(
+    () => () => {
+      if (!padded) return;
+      padded = false;
+      lastInset = 'none';
+      releaseCamera(!latest.current.reduced);
+    },
+    [],
+  );
+  // How sure the borders are: one status for the whole border dataset, from the era index the map has read already.
+  const [borders, setBorders] = useState<BordersRow | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadEraIndex().then(
+      (index) => live && setBorders(index.row ? { status: index.row.status, ds: index.row.ds } : null),
+      (error: unknown) => console.warn('DIORAMA: the polity era index could not load; the journey card shows no borders badge.', error),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  // The title and the badges fold away on a phone, where the card must leave the map in view (design 3).
+  const [details, setDetails] = useState(() => !window.matchMedia('(max-width: 760px)').matches);
+  const detailsId = useId();
+  // Resizing, rotating the phone and folding the details change how much of the map the card covers (rAF-throttled).
+  const busy = useRef(false);
+  useEffect(() => {
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          reframe(busy.current);
+        });
+      }
+    };
+    window.addEventListener('resize', schedule);
+    window.addEventListener('orientationchange', schedule);
+    schedule();
+    return () => {
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('orientationchange', schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [details]);
+
   // The controls take focus when the journey opens, so Space and the arrows work at once (design 2).
   useEffect(() => {
     section.current?.focus({ preventScroll: true });
@@ -223,6 +324,15 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   const selected = item.state.pending || item.state.failed ? null : (item.state.selected?.id ?? null);
   const shown = anchor && anchor.index === state.index ? { ...step, view: anchor.camera } : step;
   const drifted = !moving && !settling && driftedFrom(shown, { t: time.view.t, span: time.view.span, camera, selected });
+
+  // The polities this step cites are outlined on the map. They go while the reader is off the step, when the step changes and when
+  // the journey is left; "Back to step" brings them back.
+  busy.current = drifted || moving || settling;
+  const citedNow = drifted ? NONE : step.polities;
+  useEffect(() => {
+    setCited(citedNow);
+    return () => setCited([]);
+  }, [citedNow]);
 
   // The caption: the note, or the title and date of the event the step opens.
   const title = item.state.selected?.id === step.select ? itemLabel(item.state.selected.detail) : null;
@@ -240,6 +350,10 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     onAnnounce({ applying: false, text: sentence, seq: sayings.current.seq });
   }, [titleKnown, entry, sentence, onAnnounce]);
   useEffect(() => () => onAnnounce(null), [onAnnounce]);
+
+  // The badges describe the record the step opens (`step.select`) and, while the reader is on the step, the borders under its polities.
+  const record = item.state.selected?.id === step.select && item.state.selected.detail.kind === 'event' ? item.state.selected.detail.record : null;
+  const badges = badgesFor(record, step.polities.length > 0 && !drifted ? borders : null);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -260,6 +374,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
       className="journey"
       aria-label={t('journey.label')}
       data-testid="journey"
+      data-details={details}
       onKeyDown={onKeyDown}
       onPointerEnter={() => setPointerIn(true)}
       onPointerLeave={() => setPointerIn(false)}
@@ -270,13 +385,38 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocusIn(false);
       }}
     >
-      <h2 className="journey-title">{inLang(journey.title, lang)}</h2>
-      <p className="journey-step" data-testid="journey-step">{t('journey.step', { n: state.index + 1, total: count })}</p>
+      <div className="journey-head">
+        <p className="journey-step" data-testid="journey-step">{t('journey.step', { n: state.index + 1, total: count })}</p>
+        <button
+          type="button"
+          className="journey-fold"
+          aria-expanded={details}
+          aria-controls={detailsId}
+          data-testid="journey-details"
+          onClick={() => setDetails((d) => !d)}
+        >
+          {details ? t('journey.less') : t('journey.more')}
+        </button>
+      </div>
+      <ol className="journey-dots" aria-label={t('journey.dots')}>
+        {journey.steps.map((_, i) => (
+          <li key={i}>
+            <button
+              type="button"
+              className="journey-dot"
+              aria-label={t('journey.dot', { n: i + 1, total: count })}
+              aria-current={i === state.index ? 'step' : undefined}
+              data-testid={`journey-dot-${i + 1}`}
+              onClick={() => dispatch({ type: 'go', index: i })}
+            />
+          </li>
+        ))}
+      </ol>
       <p ref={caption} tabIndex={-1} className="journey-caption" data-testid="journey-caption">{text}</p>
       {drifted && (
         <button
           type="button"
-          className="journey-button"
+          className="journey-button journey-return"
           data-testid="journey-return"
           onClick={() => {
             dispatch({ type: 'pause' });
@@ -289,18 +429,37 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
         </button>
       )}
       <div className="journey-controls">
-        <button type="button" className="journey-button" data-testid="journey-back" aria-disabled={first} onClick={() => dispatch({ type: 'back' })}>
-          {t('journey.back')}
+        <button type="button" className="journey-icon" aria-label={t('journey.back')} data-testid="journey-back" aria-disabled={first} onClick={() => dispatch({ type: 'back' })}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M10 1 4 6l6 5zM2 1h2v10H2z" /></svg>
         </button>
         {!reduced && count > 1 && (
-          <button ref={playButton} type="button" className="journey-button" data-testid="journey-play" aria-pressed={state.playing} onClick={toggle}>
-            {state.playing ? t('journey.pause') : t('journey.play')}
+          <button ref={playButton} type="button" className="journey-icon" aria-label={state.playing ? t('journey.pause') : t('journey.play')} data-testid="journey-play" aria-pressed={state.playing} onClick={toggle}>
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+              {state.playing ? <path d="M2 1h3v10H2zM7 1h3v10H7z" /> : <path d="M2 1l9 5-9 5z" />}
+            </svg>
           </button>
         )}
-        <button type="button" className="journey-button" data-testid="journey-next" aria-disabled={last} onClick={() => dispatch({ type: 'next' })}>
-          {t('journey.next')}
+        <button type="button" className="journey-icon" aria-label={t('journey.next')} data-testid="journey-next" aria-disabled={last} onClick={() => dispatch({ type: 'next' })}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 1l6 5-6 5zM8 1h2v10H8z" /></svg>
         </button>
-        <button type="button" className="journey-button" data-testid="journey-leave" onClick={leave}>{t('journey.leave')}</button>
+        <button type="button" className="journey-icon journey-leave" aria-label={t('journey.leave')} data-testid="journey-leave" onClick={leave}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" fill="none" /></svg>
+        </button>
+      </div>
+      {/* After the buttons, so the title and badges appearing or going never move a button under the reader's finger. */}
+      <div id={detailsId} className="journey-details" hidden={!details}>
+        <h2 className="journey-title">{inLang(journey.title, lang)}</h2>
+        {badges.length > 0 && (
+          <ul className="journey-badges" data-testid="journey-badges">
+            {badges.map((b) => (
+              <li key={b.group} data-group={b.group}>
+                <span className={`cert-mark cert-${b.mark}`} aria-hidden="true" />
+                <span className="cert-group">{t(`journey.cert.${b.group}`) + ': '}</span>
+                <span className="cert-word">{t(b.word)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );

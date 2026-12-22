@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { BORDERS_CREDIT, sameCredit, type MapCredit } from '../credits/mapCredit';
@@ -29,6 +29,7 @@ import { revealAt } from '../data/reveal';
 import { SearchBox } from '../search/SearchBox';
 import type { SearchRecord } from '../search/match';
 import { pickPlan } from '../search/pick';
+import { JourneyMenu } from './JourneyMenu';
 import { JourneySlot, useJourneyLink } from './JourneySlot';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
@@ -80,6 +81,15 @@ export function Shell() {
   }
   const [journeyLink, closeJourney] = useJourneyLink();
   const [stepSay, setStepSay] = useState<StepAnnouncement | null>(null);
+  // During a journey on a phone the sheet stays at its peek (the handle only), so the step's place shows between the card and
+  // the sheet (#271, design 3). The reader can still open it from the handle.
+  const journeyOn = useRef(false);
+  const inJourney = journeyLink !== null;
+  journeyOn.current = inJourney;
+  const keepPeek = () => journeyOn.current && window.matchMedia('(max-width: 760px)').matches;
+  useEffect(() => {
+    if (journeyLink !== null && window.matchMedia('(max-width: 760px)').matches) setPanelOpen(false);
+  }, [journeyLink !== null]);
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
   // batch: a polity selection clears the event or place, and a new event or place request the polity.
   // Neither announces "cleared", since the new selection is announced.
@@ -88,7 +98,7 @@ export function Shell() {
       onSelect: () => {
         setFlow(null);
         setRoad(null);
-        setPanelOpen(true);
+        setPanelOpen(!keepPeek());
       },
       // A one-part `sel` whose detail is a polity entity becomes a polity link (Q2).
       onEntity: (e) => polity.link({ e, agg: false }),
@@ -102,7 +112,7 @@ export function Shell() {
     () => {
       setFlow(null);
       setRoad(null);
-      setPanelOpen(true);
+      setPanelOpen(!keepPeek());
       item.replace();
     },
     linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null,
@@ -216,6 +226,7 @@ export function Shell() {
             <SearchBox onPick={onSearchPick} onDate={time.setT} expanded={searchExpanded} onExpanded={setSearchExpanded} />
             <div className="topbar-rest" inert={searchExpanded}>
               <LanguageSwitch />
+              <JourneyMenu />
               <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
                 {t('credits.open')}
               </button>

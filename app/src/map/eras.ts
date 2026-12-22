@@ -76,8 +76,22 @@ export function eraAt(index: EraIndex, t: number): Era | null {
   return index.eras.find((e) => e.start <= year && year < e.end) ?? null;
 }
 
-/** Loads and checks the index. Rejects on a network error, an HTTP error or a wrong shape. */
-export async function loadEraIndex(url: string = ERA_INDEX_URL, fetchFn: typeof fetch = fetch): Promise<EraIndex> {
+let shared: Promise<EraIndex> | null = null;
+
+/**
+ * Loads and checks the index. Rejects on a network error, an HTTP error or a wrong shape. The default load is shared: the map and
+ * the journey card read the same file once, and a failure is forgotten so that Retry reads it again.
+ */
+export function loadEraIndex(url: string = ERA_INDEX_URL, fetchFn: typeof fetch = fetch): Promise<EraIndex> {
+  if (url !== ERA_INDEX_URL || fetchFn !== fetch) return readEraIndex(url, fetchFn);
+  shared ??= readEraIndex(url, fetchFn).catch((error: unknown) => {
+    shared = null;
+    throw error;
+  });
+  return shared;
+}
+
+async function readEraIndex(url: string, fetchFn: typeof fetch): Promise<EraIndex> {
   const response = await fetchFn(url);
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   const index = parseEraIndex(await response.json());
