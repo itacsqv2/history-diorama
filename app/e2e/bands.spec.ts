@@ -182,7 +182,7 @@ for (const lang of ['en', 'it'] as const) {
       expect(h).toBeLessThanOrEqual(26);
     }
     // One line each: the short name, and the legend.
-    for (const h of await page.locator('.band-name').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(h).toBeLessThanOrEqual(16);
+    for (const h of await page.locator('.band-name [data-testid="band-short"]').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(h).toBeLessThanOrEqual(16);
     expect((await page.getByTestId('band-legend').boundingBox())!.height).toBeLessThanOrEqual(24);
     // The explanation sits behind the "?".
     const help = page.getByTestId('bands-help-toggle');
@@ -217,7 +217,7 @@ test.describe('pins, arcs and the region button (#272, PR 3)', () => {
         total += expected.length;
         const pins = page.locator(`[data-testid="band-row"][data-region="${region}"] [data-testid="band-pin"]`);
         await expect(pins).toHaveCount(expected.length);
-        expect(await pins.evaluateAll((els) => els.map((el) => el.getAttribute('data-id')))).toEqual(expected.map((p) => p.id));
+        expect(await pins.evaluateAll((els) => els.map((el) => el.getAttribute('data-id')))).toEqual([...expected].sort((a, b) => a.t - b.t).map((p) => p.id));
       }
       expect(total, 'the fixtures pin some event in the window').toBeGreaterThan(0);
       const first = page.getByTestId('band-pin').first();
@@ -274,7 +274,10 @@ test.describe('pins, arcs and the region button (#272, PR 3)', () => {
       await unfold(page);
       await expect(page.getByTestId('band-row')).toHaveCount(10);
       const oceania = page.locator('[data-testid="band-row"][data-region="oceania"] [data-testid="band-goto"]');
-      await expect(oceania).toHaveAttribute('aria-label', c['bands.goto']!.replace('{region}', c['region.oceania']!));
+      const goto = c['bands.goto']!.replace('{region}', c['region.oceania']!);
+      // Wide: the name is the label. Phone: the short name shows and the hidden text names the action.
+      if ((await oceania.getAttribute('aria-label')) === null) await expect(oceania).toContainText(goto);
+      else await expect(oceania).toHaveAttribute('aria-label', goto);
       await oceania.click();
       await expect(page.getByTestId('panel-area')).toHaveText(c['region.oceania']!, { timeout: 30_000 });
       await expect(page.locator('[data-testid="band-row"].band-row-here')).toHaveAttribute('data-region', 'oceania');
