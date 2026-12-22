@@ -44,7 +44,8 @@ test('each step is a named button on the axis, the current one filled, and press
   await expect(page.getByTestId('journey-step')).toHaveText('Step 3 of 4');
   await expect.poll(() => hashKey(page, 'j')).toBe(`${ID}.3`);
   await expect(mark(page, 3, 1507)).toHaveAttribute('aria-current', 'true');
-  await expect(mark(page, 2, 1496)).not.toHaveAttribute('aria-current', 'true');
+  // The step's own window takes over, so only one mark is current (the others may now be out of the window).
+  await expect(page.locator('[data-testid="timeline-mark"][aria-current="true"]')).toHaveCount(1);
 });
 
 test('Italian: the names and the group are in Italian', async ({ page }) => {
