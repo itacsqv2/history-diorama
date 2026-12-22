@@ -37,7 +37,7 @@ L'owner ha riordinato le milestone:
 - Debito: 12-19 non ha manifest; si pulisce a mano. Versioni incrementali: #306 (supervised).
 
 **M8 (aggiornato 2026-12-22, 09:20):**
-- #271: mergiate #284 (schema e primo percorso) e #292 (controller). **#300 mergiata.** In corso #298 (anni dei passi sulla timeline, piano approvato dal coordinatore).
+- #271: mergiate #284 (schema e primo percorso) e #292 (controller). **#300 mergiata.** **#315 mergiata** (#298, anni dei passi sulla timeline, +0,30 KB). **#271 chiusa.**
 - #270: mergiate #286 (23 viaggi) e #294 (livello sulla mappa, lista da tastiera, inquadratura). **#302 mergiata** (strade romane da Itiner-e, datazione dalla costruzione; fuori dal tetto totale come media). Restano migrazioni, commerci, diffusione.
 - #272: mergiate #289 (tempo profondo) e #293 (fasce per regione, chiuse su telefono). **#308 mergiata, #272 chiusa.**
 - #247: mergiate #290 (dati) e #297 (prime apparizioni nel pannello del tempo profondo, estinzioni sulla timeline). Mergiata #303 (spazio nel titolo). **#312 mergiata**: parte (a) completa. La parte (b), migrazioni, aspetta la scelta della fonte.
@@ -47,7 +47,7 @@ L'owner ha riordinato le milestone:
 - #291: **#301 mergiata** (ritratti delle persone). **Decisione del coordinatore per l'owner sulla privacy:** solo persone morte da almeno 25 anni, almeno 20 sitelink, scartate le immagini con diritti della personalità. 
 - #280: mergiate #283 (raccolta) e #295 (sezione "Come si vestivano"). **#299 mergiata** (pubblicazione dati e crediti). Raccolta reale pronta in `projects/dress-harvest-2026-12-22` (563 oggetti CC0).
 - #279 e #280 chiuse con prova: dati in produzione da #314.
-- **Verify completo su main 4ca878f: rosso.** Vitest 2.977, pytest 2.319, Playwright 1.521 passati, build e budget ok (scorrimento p50 95 ms). Falliscono: lint (4 avvisi in `Shell.tsx`, da #300) e `motion.spec.ts` su mobile (10 date invece di 15). PR di correzione in corso. Regola nuova: prima di ogni merge, `npm run lint` con `--deny-warnings`.
+- **Verify completo su main 4ca878f: rosso.** Vitest 2.977, pytest 2.319, Playwright 1.521 passati, build e budget ok (scorrimento p50 95 ms). Falliscono: lint (4 avvisi in `Shell.tsx`, da #300) e `motion.spec.ts` su mobile (10 date invece di 15). Corretto da **#316** (lint a 0; il test di movimento conta le date per frame, perché SwiftShader disegna pochi frame, non per una regressione). Verify completo su main 3e36978 in corso. Regola nuova: prima di ogni merge, `npm run lint` con `--deny-warnings`.
 
 ## Ripresa (sera del 2026-12-19)
 
