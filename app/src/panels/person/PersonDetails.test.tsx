@@ -99,19 +99,19 @@ const PORTRAIT = {
 describe('the portrait of a person (#291)', () => {
   const with_ = person({ id: 'wd:Q762', names: { en: 'Leonardo da Vinci', it: 'Leonardo da Vinci' }, death: { value: 1519, precisionYears: 1 }, photo: PORTRAIT });
 
-  it('shows the portrait with its credit after the sources and before the events, in both languages', () => {
+  it('shows the portrait with its credit under the dates and before the sources, in both languages', () => {
     for (const lang of ['en', 'it'] as const) {
       const html = render(lang, with_);
       expect(html).toContain('data-testid="event-photo"');
       expect(html).toContain('src="/data/media/Q762.webp"');
-      expect(html).toContain(lang === 'en' ? 'alt="Photo of Leonardo da Vinci"' : 'alt="Foto di Leonardo da Vinci"');
+      expect(html).toContain(lang === 'en' ? 'alt="Picture of Leonardo da Vinci"' : 'alt="Immagine di Leonardo da Vinci"');
       expect(html).toContain(lang === 'en' ? 'Author: ' : 'Autore: ');
       expect(html).toContain('Attributed to Francesco Melzi');
       expect(html).toContain('href="https://creativecommons.org/publicdomain/mark/1.0/"');
       expect(html).toContain('href="https://commons.wikimedia.org/wiki/File:Francesco_Melzi_-_Portrait_of_Leonardo.png"');
       const at = (s: string) => html.indexOf(s);
-      expect(at('data-testid="person-sources"')).toBeLessThan(at('data-testid="event-photo"'));
-      expect(at('data-testid="event-photo"')).toBeLessThan(at('data-testid="person-events-loading"'));
+      expect(at('data-testid="person-died"')).toBeLessThan(at('data-testid="event-photo"'));
+      expect(at('data-testid="event-photo"')).toBeLessThan(at('data-testid="person-sources"'));
     }
   });
 

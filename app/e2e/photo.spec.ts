@@ -72,7 +72,7 @@ for (const lang of ['en', 'it'] as const) {
     const sourcesBox = await page.getByTestId('place-sources').boundingBox();
     const photoBox = await page.getByTestId('event-photo').boundingBox();
     expect(sourcesBox && photoBox && sourcesBox.y + sourcesBox.height <= photoBox.y + 1).toBe(true);
-    await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('alt', lang === 'it' ? /^Foto di / : /^Photo of /);
+    await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('alt', lang === 'it' ? /^Immagine di / : /^Picture of /);
     expect(await watched.violations()).toEqual([]);
     expect([...watched.origins]).toEqual([new URL(page.url()).origin]); // the picture comes from the app's own origin
     expect(watched.failed).toEqual([]);
@@ -167,7 +167,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(img).toHaveAttribute('width', '320');
     await expect(img).toHaveAttribute('height', '213');
     await expect(img).toHaveAttribute('loading', 'lazy');
-    await expect(img).toHaveAttribute('alt', lang === 'it' ? /^Foto di .*immagine 1 di 3$/ : /^Photo of .*image 1 of 3$/);
+    await expect(img).toHaveAttribute('alt', lang === 'it' ? /^Immagine di .*immagine 1 di 3$/ : /^Picture of .*image 1 of 3$/);
     await expect(page.getByTestId('photo-role')).toHaveText(lang === 'it' ? 'Foto' : 'Photo');
     const thumbs = page.getByTestId('photo-thumb');
     await expect(thumbs).toHaveCount(3);
@@ -366,7 +366,7 @@ test('a click on the padding of the lightbox does not close it; a click on the b
 const TITIAN = 'wd:Q47551';
 
 for (const lang of ['en', 'it'] as const) {
-  test(`a person shows a portrait with author, licence and file page, after the sources and before the events (${lang})`, async ({ page }, info) => {
+  test(`a person shows a portrait with author, licence and file page, under the dates and before the sources (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     const watched = await watch(page);
     const name = lang === 'it' ? 'Tiziano Vecellio' : 'Titian'; // the label chain gives Italian readers the Italian name
@@ -379,15 +379,15 @@ for (const lang of ['en', 'it'] as const) {
     await expect(credit).toContainText(lang === 'it' ? 'Autore:' : 'Author:');
     await expect(credit.getByRole('link', { name: lang === 'it' ? 'Pubblico dominio' : 'Public domain' })).toHaveAttribute('href', 'https://creativecommons.org/publicdomain/mark/1.0/');
     await expect(credit.getByRole('link', { name: 'Wikimedia Commons' })).toHaveAttribute('href', /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
-    await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('alt', lang === 'it' ? 'Foto di Tiziano Vecellio' : 'Photo of Titian');
+    await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('alt', lang === 'it' ? 'Immagine di Tiziano Vecellio' : 'Picture of Titian');
     // One image: no strip and no role label. The hero opens the 960 px file in the lightbox and Escape gives focus back.
     await expect(page.getByTestId('photo-strip')).toHaveCount(0);
     await expect(page.getByTestId('photo-role')).toHaveCount(0);
-    const sources = await page.getByTestId('person-sources').boundingBox();
+    const facts = await page.getByTestId('person-died').boundingBox();
     const photo = await page.getByTestId('event-photo').boundingBox();
-    const events = await page.getByTestId('person-events').boundingBox();
-    expect(sources && photo && sources.y + sources.height <= photo.y + 1, 'the portrait is below the sources').toBe(true);
-    expect(photo && events && photo.y + photo.height <= events.y + 1, 'the portrait is above the events').toBe(true);
+    const sources = await page.getByTestId('person-sources').boundingBox();
+    expect(facts && photo && facts.y + facts.height <= photo.y + 1, 'the portrait is below the dates').toBe(true);
+    expect(photo && sources && photo.y + photo.height <= sources.y + 1, 'the portrait is above the sources').toBe(true);
     expect(await watched.violations()).toEqual([]);
     expect([...watched.origins]).toEqual([new URL(page.url()).origin]);
     expect(watched.failed).toEqual([]);

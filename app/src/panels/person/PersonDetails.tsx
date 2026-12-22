@@ -95,10 +95,10 @@ export function PersonDetails({ detail }: { detail: PersonDetail }) {
         <dt>{t('person.died')}</dt>
         <dd data-testid="person-died"><LifeDate date={record.death} testId="person-died" place={deathPlace} onOpen={open} /></dd>
       </dl>
+      {/* A portrait (#291) comes right under the name and the dates, before the sources: pictures first, then text. */}
+      <Photo key={record.id} photo={record.photo} photos={record.photos} id={record.id} name={pickLabel(record.names, lang)?.text ?? null} />
       {/* The sources sit above the events, so a long list never pushes them out of view (PRD-TRU-01). */}
       <WikidataSources id={detail.id} testId="person-sources" heading="person.sources" />
-      {/* A portrait (#291): after the sources, so it does not push them below the phone sheet's fold (#209), and before the events, a list that can be long. */}
-      <Photo key={record.id} photo={record.photo} photos={record.photos} id={record.id} name={pickLabel(record.names, lang)?.text ?? null} />
       <h4 className="event-sources-heading">{t('person.events')}</h4>
       <HistoryItems history={history} onOpen={open} testId="person-events" emptyKey="person.history.empty" />
     </>

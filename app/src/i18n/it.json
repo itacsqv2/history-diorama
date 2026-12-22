@@ -268,7 +268,7 @@
   "event.back": "Torna al luogo",
   "event.back.polity": "Torna all'entità politica",
   "event.untitled": "Senza titolo nei dati",
-  "photo.alt": "Foto di {name}",
+  "photo.alt": "Immagine di {name}",
   "photo.alt.p94": "Stemma di {name}",
   "photo.alt.p242": "Mappa che mostra dove si trova {name}",
   "photo.altOf": "{alt}, immagine {n} di {total}",
