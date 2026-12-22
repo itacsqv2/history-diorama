@@ -264,7 +264,7 @@ test('Escape on the map clears the selected road', async ({ page }) => {
 });
 
 test('the date is a filter on the layers, not new data: the window follows the date and the dated roads are in the file', async ({ page }) => {
-  await open(page, view('en').replace('t=100', 't=-250'));
+  await open(page, view('en'));
   await loaded(page);
   const read = () =>
     page.evaluate(async () => {
@@ -274,6 +274,10 @@ test('the date is a filter on the layers, not new data: the window follows the d
       return { filter: JSON.stringify(map.getFilter('roman-road-line-estimate')), dated: t0s.filter((t) => t > -299).length, all: t0s.length };
     });
   // Year -250 with a span of 20 has a window of [-250.5, -249.5]: a road must start before its end and end after its start.
+  await page.evaluate(() => {
+    window.location.hash = window.location.hash.replace('t=100', 't=-250');
+  });
+  await expect.poll(async () => (await read()).filter).toContain('-249.5');
   const early = await read();
   expect(early.filter).toContain('-249.5');
   expect(early.filter).toContain('-250.5');
