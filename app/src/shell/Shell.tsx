@@ -84,7 +84,7 @@ export function Shell() {
   );
   const polity = usePolityState(
     () => {
-      setPanelOpen(true);
+      setPanelOpen(!keepPeek());
       item.replace();
     },
     linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null,

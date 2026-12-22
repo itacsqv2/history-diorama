@@ -1,9 +1,8 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { useI18n } from '../i18n/I18n';
-import type { Dismiss } from '../journey/JourneyList';
 import { Notice } from './Notice';
 
-type ListProps = { onPick(id: string): void; dismiss?: Dismiss };
+type ListProps = { onPick(id: string): void };
 type Load = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; List: ComponentType<ListProps> };
 
 /**
@@ -11,7 +10,7 @@ type Load = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; Li
  * that fails never reaches a render. A failure shows a notice with Retry, which tries the import again. The list is mounted
  * only while the menu holds it, and the chunk is fetched once the reader first opens it.
  */
-export function JourneyListLoader({ onPick, dismiss }: ListProps) {
+export function JourneyListLoader({ onPick }: ListProps) {
   const { t } = useI18n();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -28,7 +27,7 @@ export function JourneyListLoader({ onPick, dismiss }: ListProps) {
       live = false;
     };
   }, [attempt]);
-  if (load.status === 'ready') return <load.List onPick={onPick} dismiss={dismiss} />;
+  if (load.status === 'ready') return <load.List onPick={onPick} />;
   if (load.status === 'loading') return <p className="journeys-note">{t('journeys.loading')}</p>;
   return (
     <Notice

@@ -148,6 +148,12 @@ test('a list chunk that fails to load shows a notice, and Retry loads it', async
   await expect(page.getByTestId('journeys-chunk-notice')).toBeVisible();
   // The rest of the app still works.
   await expect(page.getByTestId('credits-open')).toBeVisible();
+  // Escape closes the menu while the chunk has failed (a desktop disclosure; the layers menu has its own Escape).
+  if (!phone(info)) {
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('journeys-menu')).toBeHidden();
+    await page.getByTestId('journeys-open').click();
+  }
   await page.unroute('**/assets/JourneyList-*.js');
   await page.getByTestId('journeys-chunk-notice').getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByTestId(`journey-open-${ID}`)).toBeVisible();
@@ -229,9 +235,13 @@ test('on a phone the sheet stays at its peek and the step place is in the clear 
       return at.y > card.y + card.height + 8 && at.y < sheet.y - 8 && at.x > 8 && at.x < 382;
     })
     .toBe(true);
-  // Leaving gives the map its height back and the sheet stays shut.
+  // The camera is padded for the card and the sheet peek, and not at all once the journey is left.
+  const padding = () => page.evaluate(() => (window.__map as unknown as { getPadding(): { top: number; bottom: number; left: number; right: number } }).getPadding());
+  expect((await padding()).top).toBeGreaterThan(40);
+  expect((await padding()).bottom).toBeGreaterThan(20);
   await page.getByTestId('journey-leave').click();
   await expect(page.getByTestId('journey')).toHaveCount(0);
+  await expect.poll(padding).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
 });
 
 test('the card and the open menu pass axe', async ({ page }, info) => {

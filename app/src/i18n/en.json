@@ -438,8 +438,6 @@
   "journey.cert.date.exact": "exact date",
   "journey.cert.date.year": "year only",
   "journey.cert.date.estimate": "estimate",
-  "journey.cert.certain": "certain",
-  "journey.cert.estimate": "estimate",
   "journeys.open": "Journeys",
   "journeys.label": "Guided journeys",
   "journeys.loading": "Loading the journeys.",
@@ -450,5 +448,6 @@
   "journey.cert.record.unreviewed": "unreviewed",
   "journey.cert.record.cross-checked": "cross-checked",
   "journey.cert.record.reviewed": "reviewed",
-  "journey.cert.record.disputed": "disputed"
+  "journey.cert.record.disputed": "disputed",
+  "journey.cert.date.month": "month only"
 }

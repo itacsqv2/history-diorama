@@ -1,7 +1,8 @@
-import { useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18n';
 import { JourneyListLoader } from './JourneyListLoader';
 import { startJourney } from './startJourney';
+import { useDismiss } from './useDismiss';
 
 /**
  * The journeys menu in the top bar (#271, design 3): a button that shows or hides the list of guided journeys, like the layers
@@ -15,7 +16,8 @@ export function JourneyMenu() {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
-  const close = () => setOpen(false);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, root, button, close);
 
   return (
     <div ref={root} className="layers journeys">
@@ -41,7 +43,6 @@ export function JourneyMenu() {
       <div id={listId} className="layers-menu journeys-menu" hidden={!open} role="group" aria-label={t('journeys.label')} data-testid="journeys-menu">
         {mounted && (
           <JourneyListLoader
-            dismiss={{ open, root, button, onClose: close }}
             onPick={(id) => {
               // Focus goes to the button first: the journey remembers what had focus when it opened, and gives it back on Leave.
               close();

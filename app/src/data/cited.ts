@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 
 /**
  * The polities a guided journey cites at its current step (#271, design 3), at most 3 entity IDs. The journey chunk sets
- * them and the map outlines them like a selected polity (`map/selection.ts`, `outline`). It is a module of the initial JS
- * for the same reason `camera.ts` is: the map and the journey are separate chunks and meet here.
+ * them and the map outlines them like a selected polity (`map/selection.ts`, `outline`). It is a small chunk of its own, shared
+ * by the map and the journey, which are separate chunks and meet here.
  */
 const NONE: readonly string[] = Object.freeze([]);
 let current: readonly string[] = NONE;

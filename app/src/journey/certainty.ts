@@ -1,4 +1,4 @@
-import { certaintyOf, type Certainty } from '@diorama/schema/certainty';
+import { PRECISION } from '@diorama/time';
 import type { MessageKey } from '../i18n/catalogue';
 
 /**
@@ -31,12 +31,13 @@ export interface BordersRow {
 }
 
 /**
- * How exact the date is, from the precision alone: a day or a month is exact, a year is a year, anything wider is an
- * estimate. A date converted from another calendar is exact when its precision is: the conversion adds no doubt.
+ * How exact the date is, from the precision alone: only a day is exact, a month is a month, a year is a year, and anything
+ * wider is an estimate. A date converted from another calendar is as exact as its precision: the conversion adds no doubt.
  */
 export function dateBadge(precisionYears: number): Badge {
-  if (precisionYears < 1) return { group: 'date', mark: 'certain', word: 'journey.cert.date.exact' };
-  if (precisionYears === 1) return { group: 'date', mark: 'plain', word: 'journey.cert.date.year' };
+  if (precisionYears <= PRECISION.day) return { group: 'date', mark: 'certain', word: 'journey.cert.date.exact' };
+  if (precisionYears <= PRECISION.month) return { group: 'date', mark: 'plain', word: 'journey.cert.date.month' };
+  if (precisionYears <= PRECISION.year) return { group: 'date', mark: 'plain', word: 'journey.cert.date.year' };
   return { group: 'date', mark: 'estimate', word: 'journey.cert.date.estimate' };
 }
 
@@ -54,23 +55,13 @@ export function recordBadge(verification: string): Badge | null {
 }
 
 /**
- * How sure the borders are. Cliopatria's are a scholar's redrawing of the past, so they are a reconstruction whatever the
- * status of a row says: the app's one rule (`certaintyOf`, #272). Borders from another dataset are certain when administered
- * and an estimate otherwise.
+ * How sure the borders are. Cliopatria's are a scholar's redrawing of the past, so they are a reconstruction whatever the status
+ * of a row says: the app's one rule, which `certaintyOf` states (#272). The app draws no other border dataset and no other has a rule, so a
+ * row from one gets no badge until a rule is decided.
  */
-export function bordersCertainty(row: BordersRow): Certainty {
-  if (row.ds.startsWith('cliopatria')) return certaintyOf({ reconstructed: true });
-  return row.status === 'administered' ? 'certain' : 'estimate';
-}
-
-const BORDERS: Readonly<Record<Certainty, Pick<Badge, 'mark' | 'word'>>> = {
-  certain: { mark: 'certain', word: 'journey.cert.certain' },
-  estimate: { mark: 'estimate', word: 'journey.cert.estimate' },
-  reconstruction: { mark: 'reconstruction', word: 'journey.cert.reconstruction' },
-};
-
-export function bordersBadge(row: BordersRow): Badge {
-  return { group: 'borders', ...BORDERS[bordersCertainty(row)] };
+export function bordersBadge(row: BordersRow): Badge | null {
+  if (!row.ds.startsWith('cliopatria')) return null;
+  return { group: 'borders', mark: 'reconstruction', word: 'journey.cert.reconstruction' };
 }
 
 /**
@@ -84,6 +75,7 @@ export function badgesFor(record: BadgeRecord | null, borders: BordersRow | null
     const verification = recordBadge(record.verification);
     if (verification) out.push(verification);
   }
-  if (borders) out.push(bordersBadge(borders));
+  const bordersMark = borders ? bordersBadge(borders) : null;
+  if (bordersMark) out.push(bordersMark);
   return out;
 }

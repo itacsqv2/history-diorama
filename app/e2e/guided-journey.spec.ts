@@ -16,7 +16,8 @@ const FILE = readFileSync(join(import.meta.dirname, '..', '..', 'fixtures', 'jou
 
 const open = async (page: Page, hash: string) => {
   await page.goto(`/#${hash}`);
-  await expect(page.getByTestId('journey')).toBeVisible();
+  // The first load of the journey chunk and its file can be slow on a loaded machine.
+  await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
 };
 
 const step = (page: Page) => page.getByTestId('journey-step');

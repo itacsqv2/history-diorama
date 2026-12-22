@@ -82,7 +82,7 @@ let padded = false;
  * what is left (#271). The inset is measured, not assumed: the card is compact or folded, the sheet is at its peek. A desktop
  * has the card at the side and the panel at the other, and needs none.
  */
-function clearInset(): CameraInset | undefined {
+function measureInset(): CameraInset | undefined {
   if (!window.matchMedia('(max-width: 760px)').matches) return undefined;
   const map = document.querySelector('[data-testid="map-area"]')?.getBoundingClientRect();
   const card = document.querySelector('[data-testid="journey"]')?.getBoundingClientRect();
@@ -92,8 +92,34 @@ function clearInset(): CameraInset | undefined {
   const bottom = Math.max(0, Math.round(map.bottom - sheet.top + 8));
   // A card and a sheet that leave less than 120 px of map are not worth framing for.
   if (map.height - top - bottom < 120) return undefined;
-  padded = true;
   return { top, bottom };
+}
+
+/** The inset the camera was last given, so a resize that changes nothing moves nothing. */
+let lastInset = 'none';
+
+/** The inset for a step's move, remembered. */
+function clearInset(): CameraInset | undefined {
+  const inset = measureInset();
+  lastInset = JSON.stringify(inset ?? null);
+  if (inset) padded = true;
+  return inset;
+}
+
+/**
+ * The card, the sheet or the window changed size (a rotation, the Details button): measure again and, when the inset differs,
+ * move the camera to where it is with the new one. A reader who has moved off the step, or a move in progress, is left alone.
+ */
+function reframe(busy: boolean): void {
+  if (busy) return;
+  const inset = measureInset();
+  const key = JSON.stringify(inset ?? null);
+  if (key === lastInset) return;
+  const now = readCamera();
+  if (!now) return;
+  lastInset = key;
+  if (inset) padded = true;
+  cameraTo(now, false, inset);
 }
 
 interface ViewProps extends JourneyHostProps {
@@ -246,6 +272,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     () => () => {
       if (!padded) return;
       padded = false;
+      lastInset = 'none';
       releaseCamera(!latest.current.reduced);
     },
     [],
@@ -256,7 +283,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     let live = true;
     loadEraIndex().then(
       (index) => live && setBorders(index.row ? { status: index.row.status, ds: index.row.ds } : null),
-      () => {},
+      (error: unknown) => console.warn('DIORAMA: the polity era index could not load; the journey card shows no borders badge.', error),
     );
     return () => {
       live = false;
@@ -265,6 +292,27 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   // The title and the badges fold away on a phone, where the card must leave the map in view (design 3).
   const [details, setDetails] = useState(() => !window.matchMedia('(max-width: 760px)').matches);
   const detailsId = useId();
+  // Resizing, rotating the phone and folding the details change how much of the map the card covers (rAF-throttled).
+  const busy = useRef(false);
+  useEffect(() => {
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          reframe(busy.current);
+        });
+      }
+    };
+    window.addEventListener('resize', schedule);
+    window.addEventListener('orientationchange', schedule);
+    schedule();
+    return () => {
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('orientationchange', schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [details]);
 
   // The controls take focus when the journey opens, so Space and the arrows work at once (design 2).
   useEffect(() => {
@@ -277,6 +325,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
 
   // The polities this step cites are outlined on the map. They go while the reader is off the step, when the step changes and when
   // the journey is left; "Back to step" brings them back.
+  busy.current = drifted || moving || settling;
   const citedNow = drifted ? NONE : step.polities;
   useEffect(() => {
     setCited(citedNow);
