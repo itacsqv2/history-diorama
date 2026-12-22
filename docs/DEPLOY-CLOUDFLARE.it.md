@@ -16,7 +16,7 @@ La build di produzione scrive `robots.txt` con la riga `Sitemap` e `sitemap.xml`
 
 Nessuno dei due indirizzi manda `Strict-Transport-Security`. Pages non lo aggiunge e `_headers` non lo imposta. HSTS è un'impostazione della zona (SSL/TLS, Edge Certificates) che può attivare solo il proprietario.
 
-Vercel (`https://diorama-theta.vercel.app`) resta acceso come riserva finché il proprietario non lo spegne. Vedi [`DEPLOY-PREVIEW.it.md`](DEPLOY-PREVIEW.it.md).
+Un vecchio deploy su Vercel (`https://diorama-theta.vercel.app`) risponde ancora con i dati del 2026-12-19. Non è l'host e non riceve dati nuovi: il suo tetto di upload di 95 MB conta `media/` e `dress/img/`, quindi i dati attuali non ci stanno. Se spegnerlo lo decide il proprietario.
 
 | Impostazione | Valore |
 |---|---|
@@ -45,13 +45,13 @@ Se un futuro log di build elenca di nuovo `python`, controlla che nessun file `.
 |---|---|---|
 | Pages | Al massimo 20.000 file e 25 MiB per file in `app/dist`; l'app senza `data/` al massimo 3,7 MB | Limiti di Pages; la riserva dell'app è #210 |
 | R2 | `data/` al massimo 3 GB per versione, avviso sopra 1 GB | Nostro budget |
-| Vercel | App più dati al massimo 95 MB | Limite di upload di 100 MB di Vercel Hobby |
+| Vercel (solo la vecchia riserva) | App più dati al massimo 95 MB, senza `data/roads` | Limite di upload di 100 MB di Vercel Hobby |
 
 Il controllo Vercel gira solo con `--target vercel`, e lo esegue `scripts/deploy-vercel.ps1`. Il limite di 35 MB per eventi più dettagli è un budget di prestazioni della pagina nella build dei dati, non un limite dell'host.
 
 ## Header
 
-`app/public/_headers` dà ai file statici gli stessi header che invia Vercel. Vite lo copia in `app/dist/_headers` e Pages lo legge da lì ([documentazione](https://developers.cloudflare.com/pages/configuration/headers/)). Pages ammette 100 regole e 2.000 caratteri per riga; il file usa 3 regole.
+`app/public/_headers` dà ai file statici gli header di `vercel.json`. Vite lo copia in `app/dist/_headers` e Pages lo legge da lì ([documentazione](https://developers.cloudflare.com/pages/configuration/headers/)). Pages ammette 100 regole e 2.000 caratteri per riga; il file usa 3 regole.
 
 | Percorso | Header |
 |---|---|
@@ -64,7 +64,7 @@ Il controllo Vercel gira solo con `--target vercel`, e lo esegue `scripts/deploy
 
 `/data/*` non è nel file. Pages non applica `_headers` alla risposta di una Function, quindi è la Function a impostare gli header dei dati (#274).
 
-`vercel.json` resta la fonte per Vercel. `app/test/pages-headers.test.ts` fallisce quando `_headers` e `vercel.json` differiscono fuori da `/data/`. Modifica i due file nella stessa PR.
+`vercel.json` resta il riferimento: `scripts/serve-static.mjs` lo usa per servire i test nel browser, e la Function ne copia gli header di sicurezza. `app/test/pages-headers.test.ts` fallisce quando `_headers` e `vercel.json` differiscono fuori da `/data/`. Modifica i due file nella stessa PR.
 
 ## Aggiornare i dati
 
@@ -78,7 +78,9 @@ Un aggiornamento dei dati è una nuova cartella nel bucket più una pull request
 | `manifests/<versione>.json` | `{"version", "files": {"<percorso>": {"size", "sha256"}}}` di quella cartella. Si scrive per ultimo: una versione senza manifest è incompleta. |
 | `manifests/index.json` | `{"versions": [...]}`, le versioni presenti nel bucket. Wrangler non sa elencare gli oggetti di R2, quindi lo script tiene questa lista da sé. |
 
-Il nome di una versione è una data, come `2026-12-19`. I nomi devono ordinarsi nell'ordine di pubblicazione, perché lo script tiene le più recenti in base al nome.
+Il nome di una versione è l'etichetta dello snapshot da cui è costruita: una data come `2026-12-22`, più fino a quattro lettere minuscole o cifre per un secondo snapshot dello stesso giorno (`2026-12-22b`, da `npm run data:refresh -- --suffix b`). I nomi devono ordinarsi nell'ordine di pubblicazione, perché lo script tiene le più recenti in base al nome. `functions/_lib/config.test.ts` controlla la forma in `wrangler.toml`.
+
+Il 2026-12-22 il sito serve `2026-12-22b` (#314). Il bucket contiene `2026-12-22` e `2026-12-22b`, entrambe con manifest ed entrambe controllate con `--verify`. Contiene anche file residui di `2026-12-19` senza manifest, che una pulizia cancellerà. In tutto sono circa 1,3 GB sui 3 GB del tetto.
 
 **Passi.**
 
@@ -113,7 +115,7 @@ node scripts/publish-data-r2.mjs --version 2026-12-19 --verify https://<hash>.di
 
 Il controllo legge `manifests/<versione>.json`, invia una HEAD per ogni file a `<base>/data/<percorso>` e richiede stato 200 e la dimensione del manifest in `Content-Length` (chiede nessuna compressione). Poi scarica 20 file, compreso il più grande, e confronta dimensione e sha256. Ritenta ogni richiesta fino a tre volte dopo un errore di rete o una risposta 5xx, ed elenca un file solo dopo l'ultimo tentativo. Elenca ogni problema ed esce con 1 se ce n'è uno. Sposta la produzione solo dopo che passa.
 
-**Velocità e limite dell'account.** Il vecchio script avviava un processo wrangler per file e impiegava circa 12 secondi a file sulla macchina del proprietario (12.231 file, circa 7 ore): il costo era l'avvio del processo, non l'upload. Un'esecuzione bulk parte una volta per lotto (misurato sulla stessa macchina, R2 locale: 600 file in 33 s in un'esecuzione, contro 17 s per ciascuno di 5 file singoli). Ora il limite è l'API Cloudflare: 1.200 richieste ogni 5 minuti per l'intero account, condivise da ogni esecuzione e strumento, e wrangler non ritenta un 429. Lo script resta a 1.000 PUT ogni 5 minuti, così lascia spazio al manifest e ad altri comandi. Non lanciare due pubblicazioni, né un altro strumento bulk, nello stesso momento. `--dry-run` stampa `about N min`, una finestra di 5 minuti ogni 1.000 file: 12.231 file richiedono circa 65 minuti, 2.000 file circa 10 minuti. Sono stime dal limite, non una misura sul bucket reale.
+**Velocità e limite dell'account.** Il vecchio script avviava un processo wrangler per file e impiegava circa 12 secondi a file sulla macchina del proprietario (12.231 file, circa 7 ore): il costo era l'avvio del processo, non l'upload. Un'esecuzione bulk parte una volta per lotto (misurato sulla stessa macchina, R2 locale: 600 file in 33 s in un'esecuzione, contro 17 s per ciascuno di 5 file singoli). Ora il limite è l'API Cloudflare: 1.200 richieste ogni 5 minuti per l'intero account, condivise da ogni esecuzione e strumento, e wrangler non ritenta un 429. Lo script resta a 1.000 PUT ogni 5 minuti, così lascia spazio al manifest e ad altri comandi. Non lanciare due pubblicazioni, né un altro strumento bulk, nello stesso momento. `--dry-run` stampa `about N min`, una finestra di 5 minuti ogni 1.000 file: 12.231 file richiedono circa 65 minuti, 2.000 file circa 10 minuti. La pubblicazione reale di `2026-12-22` ha confermato la stima: 12.231 file in circa 65 minuti, nessun lotto fallito.
 
 **Errori e versione di wrangler.** Lo script esegue il pacchetto `wrangler` installato, fissato a `4.176.1` (la `devDependency` esatta), e rifiuta un'altra versione. Non esegue mai `npx wrangler`: un `npx` senza versione ha scaricato una nuova patch a metà di un caricamento il 2026-12-21 e 35 file sono falliti. Un file che fallisce viene ritentato, poi segnalato per nome. Se anche un solo file fallisce, lo script esce con 1 e non carica il manifest, quindi la versione resta incompleta.
 

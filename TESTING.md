@@ -10,7 +10,7 @@ npm run verify
 
 Run it from the repository root with Node 24 (`.nvmrc`; Node 25 also works locally). It runs, in order, and stops at the first failure:
 
-1. `npm run lint`: `oxlint --deny-warnings` on `app/`, `packages/` and `scripts/`. It forbids literal UI text in JSX and JS `Date` in `packages/time` (INV-2).
+1. `npm run lint`: `oxlint --deny-warnings` on `app/src`, `app/e2e`, `app/test`, `packages`, `scripts` and `functions`. `--deny-warnings` makes every warning fail the step, React hook rules included (#316 fixed four that #300 had merged). It forbids literal UI text in JSX and JS `Date` in `packages/time` (INV-2). Run `npm run lint` before every merge, even when the rest of the verify is scoped.
 2. `npm run typecheck`: `tsc -b` over every workspace.
 3. `npm run data:fixtures`: the data build (`python -m pipeline.build --fixtures`) on the committed fixtures in `fixtures/raw/`, offline. It checks every fixture against `fixtures/raw/fixtures.lock.json` and writes `app/public/data/` (gitignored), which the later steps test and build. It reads the fixture review file `fixtures/review/reviewed.json` (#152), which is empty.
 4. `npm run test`: `vitest run` on `packages/*/src/**/*.test.ts`, `app/src/**/*.test.ts(x)`, `app/test/**/*.test.ts` (repository config such as `vercel.json`) and `scripts/**/*.test.ts`. Shared time fixtures live in `packages/time/fixtures/*.json`; shared schema fixtures live in `packages/schema/fixtures/`. The Python pipeline reads the same files. `app/test/polities-changes.test.ts`, `app/test/events-data.test.ts` and the other `app/test/*-data.test.ts` files read `app/public/data/`, so they need `npm run data:fixtures` first; verify runs that in step 3. A Vitest test fails if `packages/schema/json/` is stale: run `npm run schema:emit` after editing `packages/schema/src/schemas.ts`.
@@ -31,6 +31,10 @@ Decision of the owner, 2026-12-12, to shorten the queue: the full gate takes abo
 - A failure found at milestone close gets its own fix PR, which runs the scoped verify plus the failing spec. It does not reopen merged PRs.
 - The audit before a merge follows the same scope.
 
+### Data-switch PRs
+
+A PR that changes `DATA_VERSION` in `wrangler.toml`, `data/sources.lock.json` or the fixtures cut from a new snapshot runs the **full** pytest (`npm run test:py`) and the **full** Vitest (`npm run test`) before merge, not only the data tests. #314 switched the site to `2026-12-22b` with a proof from `test_fixtures`, `test_snapshot` and `test_build` only, and broke `functions/_lib/config.test.ts` and `pipeline/tests/test_lock.py`, which read the version and the snapshot ID (#317 fixed them). A version name is a date with up to four lowercase letters or digits after it (`refresh --suffix`); both tests accept that shape.
+
 When main is merged into a PR whose files main did not touch, re-run only lint, typecheck, `data:fixtures`, Vitest, pytest and build. Re-run e2e as well if the merged main changed `app/`, `packages/` or `vercel.json`.
 
 ## Python
@@ -46,6 +50,12 @@ python -m venv .venv
 ```
 
 `npm run test:py` and the `data*` scripts run Python through `scripts/python.mjs`. It uses `.venv`, or the interpreter in `DIORAMA_PYTHON` when set. Before running anything it checks that the interpreter starts, is version 3.14, imports every pinned dependency, finds every installed version equal to its pin in `pipeline/requirements.txt` (`pipeline/pins.py`), and that GDAL (bundled with pyogrio) has a writable PMTiles driver. If any check fails, it prints the setup steps above and exits 1, so `verify` stops. A Vitest test (`packages/schema/src/schema.test.ts`) proves the missing-interpreter case fails.
+
+**In a git worktree, set `DIORAMA_PYTHON`.** A worktree has no `.venv` of its own. On the owner's machine `diorama-worktree-modules.py` links a worktree's `node_modules` to the main checkout's, but it links `node_modules` only, so `npm run test:py` and the `data*` scripts stop with "no virtual environment". Point them at the main checkout's venv:
+
+```
+export DIORAMA_PYTHON=<main checkout>/.venv/Scripts/python.exe   # Windows; bin/python on macOS and Linux
+```
 
 The data build also needs Node 24 or 25 (engines >=24 <26; #153). Its probe step runs `node --import ./scripts/ts-hooks.mjs scripts/probe-views.ts` on the finished output. The build takes Node from `DIORAMA_NODE`, else from `npm_node_execpath` (set when the build runs through npm), else from `node` on PATH. Without Node the build prints `data FAILED: probe step: Node not found ...`, exits 1 and keeps the previous output. Another Node major version fails the same way with `Node 24 or 25 required (engines >=24 <26), found vX`. `pipeline/tests/test_probes.py` proves that, and some Python tests run the real Node step, so `pytest` needs Node too.
 
@@ -97,8 +107,6 @@ Wikidata etiquette: one request at a time, 1 s apart, `maxlag=5` on the API, `Re
 NOAA etiquette: one HazEL request at a time, 2 s apart, `Retry-After` honoured on 429 and 503, five tries at most, the same User-Agent. At most 100 requests, 5 MB a page and 50 MB in all per refresh.
 
 Rerun the `pip install` line after `pipeline/requirements.txt` changes.
-
-`spike/` is outside the workspace and outside the gate. Its own `npm run verify` in `spike/app` still works for reference.
 
 A PR is mergeable only with a green run on its head commit. Paste the summary lines (test counts, perf line, bundle size) and the commit SHA into the PR.
 
@@ -163,12 +171,13 @@ Issue #274 (M7, step 1): `/data/*` can be served by a Cloudflare Pages Function 
 
 - **Unit tests** (`npm run test`): `functions/_lib/data.test.ts` runs the handler against a fake bucket and a fake cache: Range 206 and 416, `HEAD`, 304 and 412, 404, the traversal cases, the cross-site refusal, content types and cache rules, the cache keyed by data version. It also reads `vercel.json` and fails if the Function's security headers differ from it.
 - **Run the e2e through the Function:** `PW_PAGES=1 npx playwright test app/e2e/journey.spec.ts app/e2e/pages-function.spec.ts --project=desktop --project=mobile`. With `PW_PAGES=1`, `playwright.config.ts` starts `scripts/pages-dev.mjs` instead of `vite preview`. The script copies `app/dist/data` into the local bucket under `v/test/` (the `DATA_VERSION` of `wrangler.toml`), then starts `wrangler pages dev` on the build. `app/e2e/pages-function.spec.ts` checks the Function over HTTP and skips without `PW_PAGES=1`. Run the fixtures first (`npm run data:fixtures`, then `grep -c fixture_cut app/public/data/sources.json` must print 1), because the bucket holds whatever `dist/data` holds.
-- **What it does not prove:** the real runtime of `*.pages.dev`, the real R2 in the EU jurisdiction, the edge cache there, and `Sec-Fetch-Site` headers from a real cross-site page (the test sets them by hand). Only the first deploy can show those (M7 step 3).
+- **What it does not prove:** the real runtime of `*.pages.dev`, the real R2 in the EU jurisdiction, the edge cache there, and `Sec-Fetch-Site` headers from a real cross-site page (the test sets them by hand). `node scripts/publish-data-r2.mjs --version <v> --verify <deployment URL>` checks a real deployment instead (see [`docs/DEPLOY-CLOUDFLARE.md`](docs/DEPLOY-CLOUDFLARE.md)).
 - **Needs:** the `wrangler` dev dependency (`npm ci`). It downloads the `workerd` binary for the platform on install.
 
 ## Notes on the environment
 
 - Headless Chromium renders WebGL through SwiftShader (software), so frame-time numbers from the `desktop` and `mobile` projects are a pessimistic floor. The `desktop-gpu` project uses ANGLE/D3D11 with the real GPU and is the one budgets are enforced on.
+- SwiftShader paints few frames while the map redraws: about 6 a second on `mobile`. A browser test must not count how many times something changed in a fixed time, because that measures the renderer. `app/e2e/motion.spec.ts` shows the pattern (#316): `datesPerFrame` reads the timeline's `aria-valuenow` on every painted frame, and a glide must change the date on at least 75% of the frames and show at least 8 dates, twice the reduced-motion ceiling of 4.
 - `verify` runs on committed fixtures: a small real subset of the locked data snapshot covering the primary journey. It needs no network and no `npm run data` (design 3.5). A full `npm run data` build on the current snapshot runs before each milestone closes. On that build, run the journey and the lists spec on desktop and mobile with `npm run e2e -- app/e2e/journey.spec.ts app/e2e/lists.spec.ts --project=desktop --project=mobile`, run the data-reading Vitest files (`app/test/*-data.test.ts`, which cover AC-19 and AC-27) (two assertions hold only on the fixtures and the tests skip them on the full build, detected with `app/test/full-data.ts`: the exact `elsewhere` count of 3 for the Duchy of Milan in `names-data.test.ts`, and the two Wikidata redirect pairs in `event-detail-data.test.ts`, where the full build checks instead that the redirect map is not empty, that the first redirect opens its target, and that every target is published: the build prunes the pairs whose target the events cap dropped, #190) and `pipeline/tests/test_credits.py` (AC-15) against it, and record the critical data of the 1500 world view with `npm run e2e -- app/e2e/journey.spec.ts --project=desktop-gpu -g "first map and critical data"`. The journey reads the build's own events and places and routes in only the synthetic reference archive. Run `npm run data:fixtures` afterwards to bring back the fixture build the other steps expect.
 - Budgets are compared only on the reference machine (see "Performance budgets").
 
@@ -276,7 +285,7 @@ GPU budget guard runs count only on AC power. On battery, prove a change with an
 
 Headless `mobile` renders in software, so it is only a worst-case floor. Before M1 closes, the owner checks a real mid-range phone. Only the owner can do this step.
 
-Over HTTPS instead of the LAN: run the steps below on a protected Vercel preview, following [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md).
+Over HTTPS instead of the LAN: open a Cloudflare Pages preview deployment of the branch (see [`docs/DEPLOY-CLOUDFLARE.md`](docs/DEPLOY-CLOUDFLARE.md)) and run steps 4 to 8 on its URL.
 
 1. Run `npm run data` to build the full data, then `npm run build`.
    Before you serve on the LAN:

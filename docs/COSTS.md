@@ -24,7 +24,7 @@ The Workers limits page documents error 1027 for Workers. The Pages pricing page
 
 ## Requests per visit, measured
 
-The spec `app/e2e/requests-per-visit.spec.ts` counts the requests whose URL path starts with `/data/`, on the full data (`npm run data`, `fixture_cut` count 0, 84 MB). It is opt-in, so the normal e2e run is unchanged:
+The spec `app/e2e/requests-per-visit.spec.ts` counts the requests whose URL path starts with `/data/`, on the full data (`npm run data`, `fixture_cut` count 0, 84 MB). The table below was measured on data 2026-12-19 and has not been re-measured since. Data `2026-12-22b` adds galleries, portraits, voyages, Roman roads, journeys and clothing, which can add requests to a visit. Re-run the spec on the current data before relying on the visit counts. It is opt-in, so the normal e2e run is unchanged:
 
 ```
 npm run data
@@ -60,9 +60,9 @@ Reading the table:
 1. Static requests are free and unlimited, so the app shell never costs anything.
 2. The Function cannot exceed 100,000 requests a day without failing, and a failed request is not billed on the free plan. The limit is a cap, not a meter.
 3. Each Function request reads at most one R2 object (a whole file or one byte range), which is one Class B operation. At the cap that is 100,000 × 31 = 3.1 million a month, under the 10 million free.
-4. Class A operations happen only when the owner uploads data with the deploy script. The full build has 613 files, so a release writes about 613 objects, far under 1 million.
+4. Class A operations happen only when the owner uploads data with `scripts/publish-data-r2.mjs`. Data `2026-12-22b` has 14,277 files, and every version uploads every file, so a release writes about 14,300 objects, far under 1 million.
 5. R2 egress is free, so the bytes in the table cost nothing.
-6. Storage is 84 MB for the full build, against 10 GB free and the owner's 3 GB cap.
+6. Data `2026-12-22b` is 689 MB. On 2026-12-22 the bucket holds `2026-12-22` and `2026-12-22b`, both with manifests and both checked with `--verify`, plus leftover `2026-12-19` files with no manifest, which a cleanup will delete. In total that is about 1.3 GB, against 10 GB free and the owner's 3 GB cap (`STORAGE_CAP` in the publish script, which keeps the three newest versions).
 
 ## What would break it
 

@@ -128,7 +128,7 @@ It is not an encyclopedia, a dashboard, or a set of article cards.
 
 ## Technical decisions
 
-See `docs/diorama/design.md` (proposed design) and, once code exists, `ARCHITECTURE.md`.
+See `docs/diorama/design.md` (proposed design) and `ARCHITECTURE.md` (the system as built).
 
 ## Testing decisions
 
