@@ -183,6 +183,7 @@ test('Escape gives focus back to what had it when the journey opened, else to th
   // A link that opened the page has no opener: focus goes to the map.
   await page.goto('about:blank');
   await open(page, `j=${ID}.1&lang=en&t=1496`);
+  await mapIdle(page);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('journey')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.querySelector('[data-testid="map-canvas"]')?.contains(document.activeElement) ?? false)).toBe(true);
