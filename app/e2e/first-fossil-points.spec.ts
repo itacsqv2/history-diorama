@@ -83,7 +83,8 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     // Nothing draws over the popup: the element at each corner of its text box and at its close button is the popup's own.
     const covered = await page.evaluate(() => {
       const el = document.querySelector('.maplibregl-popup')!;
-      const r = el.getBoundingClientRect();
+      // The text box, not the popup element: that one also holds the anchor tip, which is not part of the text.
+      const r = el.querySelector('.maplibregl-popup-content')!.getBoundingClientRect();
       const close = el.querySelector('.maplibregl-popup-close-button')!.getBoundingClientRect();
       const pts: [number, number][] = [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2], [close.left + close.width / 2, close.top + close.height / 2]];
       return pts.filter(([x, y]) => !el.contains(document.elementFromPoint(x, y))).length;
@@ -135,14 +136,14 @@ test('a stage with no placed group, or a date before the slices, draws no point 
   expect(errors).toEqual([]);
 });
 
-/** True when every fossil cell layer is under the first-fossil dot in the map's own draw order. */
-function dotIsAboveCells(page: Page): Promise<boolean> {
+/** The number of fossil cell layers, and whether every one is under the first-fossil dot in the map's own draw order. */
+function cellOrder(page: Page): Promise<{ cells: number; under: boolean }> {
   return page.evaluate(() => {
     const map = window.__map as unknown as { getStyle(): { layers: { id: string }[] } };
     const ids = map.getStyle().layers.map((l) => l.id);
     const dot = ids.indexOf('fossil-first-dot');
     const cells = ids.filter((id) => id.startsWith('fossil-') && !id.startsWith('fossil-first-'));
-    return dot >= 0 && cells.length > 0 && cells.every((id) => ids.indexOf(id) < dot);
+    return { cells: cells.length, under: dot >= 0 && cells.every((id) => ids.indexOf(id) < dot) };
   });
 }
 
@@ -150,12 +151,14 @@ function dotIsAboveCells(page: Page): Promise<boolean> {
 test('the points follow the stage, and the cell sets of a later stage are drawn under them', async ({ page }, info) => {
   await open(page, view(78, 'en'));
   await expect.poll(() => pointNames(page)).toEqual(['Heterotardigrada']);
-  await expect.poll(() => dotIsAboveCells(page)).toBe(true);
+  await expect.poll(async () => (await cellOrder(page)).under).toBe(true);
   await page.evaluate((h) => {
     window.location.hash = h;
   }, view(69, 'en'));
   await expect.poll(() => pointNames(page)).toEqual(['Hamamelidophyceae', 'Hamamelidopsida']);
-  await expect.poll(() => dotIsAboveCells(page)).toBe(true);
+  // The step added the cell sets of the new stage and its neighbours after the points were drawn: all of them are under the dot.
+  await expect.poll(async () => (await cellOrder(page)).cells).toBeGreaterThan(0);
+  expect((await cellOrder(page)).under).toBe(true);
   await shot(page, info, 'en-after-stage-step');
   await page.evaluate((h) => {
     window.location.hash = h;
