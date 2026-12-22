@@ -85,15 +85,16 @@
         "dating",
         "t0",
         "t1",
-        "lines"
+        "lines",
+        "period"
       ]
     },
     "roads": {
       "type": "array",
       "items": {
         "type": "array",
-        "minItems": 8,
-        "maxItems": 8,
+        "minItems": 9,
+        "maxItems": 9,
         "prefixItems": [
           {
             "type": "integer",
@@ -119,8 +120,11 @@
           },
           {
             "enum": [
-              "source",
-              "span"
+              "span",
+              "start",
+              "end",
+              "both",
+              "construction"
             ]
           },
           {
@@ -149,6 +153,13 @@
                 "maxItems": 2
               }
             }
+          },
+          {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
           }
         ]
       }

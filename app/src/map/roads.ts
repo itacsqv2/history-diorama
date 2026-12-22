@@ -11,7 +11,7 @@ import { withVisibility } from './shown';
  *   filter on each line layer (`t0 <= end of the focus window` and `t1 > its start`), so a change of date moves no data.
  * - The style follows the certainty, as the voyages' does: `certain` solid, `estimate` long dashes, `reconstruction` short dashes.
  *   A main road is wider than a secondary one. The ink is blue-green and the lines are thinner than a voyage's.
- * - Most roads have no date of their own (`dating: 'span'`): they are drawn over the whole span of the dataset, and the legend
+ * - Most roads have no usable date of their own (`dating: 'span'`): they are drawn over the whole span of the dataset, and the legend
  *   and the panel say so.
  * - The roads do not cross the antimeridian; MapLibre draws the world copies of a GeoJSON source by itself.
  * - The block sits directly under the voyages, or under the place squares when no voyage is on the map.
@@ -38,14 +38,21 @@ export const ROAD_INK = '#1f6671';
 export const LIST_LENGTH = 8;
 
 export type RoadClass = 'main' | 'secondary';
+export type RoadDating = 'span' | 'start' | 'end' | 'both' | 'construction';
+const DATINGS: readonly unknown[] = ['span', 'start', 'end', 'both', 'construction'];
 
 export interface Road {
   id: string;
   name: string;
   kind: RoadClass;
   certainty: Certainty;
-  /** `source`: the dataset dates the road. `span`: it does not, and the road carries the dataset's whole span. */
-  dating: 'source' | 'span';
+  /**
+   * Where `t0` and `t1` come from: `both`, `start` or `end` of the source's own dates, `construction` (the year in `period`), or `span`:
+   * nothing usable, and the road carries the dataset's whole span.
+   */
+  dating: RoadDating;
+  /** The construction period the source names, as it writes it ("Claudius (46 CE)"), or null. */
+  period: string | null;
   t0: number;
   t1: number;
   lines: readonly (readonly Position[])[];
@@ -80,12 +87,13 @@ export function distanceKm(a: Position, b: Position): number {
 export const roadId = (n: number): string => `road:itinere:${String(n).padStart(5, '0')}`;
 
 function parseRow(row: unknown): Road | null {
-  if (!Array.isArray(row) || row.length !== 8) return null;
-  const [n, name, kind, certainty, dating, t0, t1, lines] = row as unknown[];
+  if (!Array.isArray(row) || row.length !== 9) return null;
+  const [n, name, kind, certainty, dating, t0, t1, lines, period] = row as unknown[];
   if (!Number.isInteger(n) || typeof name !== 'string' || name === '') return null;
   if (kind !== 'main' && kind !== 'secondary') return null;
   if (certainty !== 'certain' && certainty !== 'estimate' && certainty !== 'reconstruction') return null;
-  if (dating !== 'source' && dating !== 'span') return null;
+  if (!DATINGS.includes(dating)) return null;
+  if (period !== null && (typeof period !== 'string' || period === '')) return null;
   if (!isNumber(t0) || !isNumber(t1) || !(t0 < t1)) return null;
   if (!Array.isArray(lines) || lines.length === 0 || !lines.every((l) => Array.isArray(l) && l.length >= 2 && l.every(isPosition))) return null;
   let w = Infinity;
@@ -103,7 +111,7 @@ function parseRow(row: unknown): Road | null {
       if (i > 0) km += distanceKm(line[i - 1]!, p);
     }
   }
-  return { id: roadId(n as number), name, kind, certainty, dating, t0, t1, lines: lines as Position[][], bbox: [w, s, e, no], km };
+  return { id: roadId(n as number), name, kind, certainty, dating: dating as RoadDating, period, t0, t1, lines: lines as Position[][], bbox: [w, s, e, no], km };
 }
 
 /**
@@ -140,6 +148,14 @@ export async function loadRoads(url: string = ROADS_URL, fetchFn: typeof fetch =
 export function roadActive(road: Pick<Road, 't0' | 't1'>, t: number, span: number): boolean {
   const [lo, hi] = focusRange(t, span);
   return road.t0 <= hi && road.t1 > lo;
+}
+
+/**
+ * Whether a selected road must be cleared: its layer is off, or the date has left its window. The panel never shows a road
+ * the map does not draw (#270 PR 3 review M2).
+ */
+export function roadStale(road: Pick<Road, 't0' | 't1'>, on: boolean, t: number, span: number): boolean {
+  return !on || !roadActive(road, t, span);
 }
 
 /** The count of roads on the map at `t` and `span`. */

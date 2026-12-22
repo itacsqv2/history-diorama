@@ -133,7 +133,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(page.getByTestId('road-class')).toHaveText(new RegExp(`${c['road.class.main']}|${c['road.class.secondary']}`));
     await expect(page.getByTestId('road-length')).toContainText(c['road.km']!.replace('{km}', '').trim().split(' ')[0]!);
     await expect(page.getByTestId('road-certainty')).toHaveAttribute('data-certainty', /certain|estimate|reconstruction/);
-    await expect(page.getByTestId('road-dating-note')).toHaveText(new RegExp(`${c['road.dating.span']!.slice(0, 20)}|${c['road.dating.source']!.slice(0, 20)}`));
+    await expect(page.getByTestId('road-dating-note')).toHaveText(new RegExp(['span', 'both', 'start', 'end', 'construction'].map((k) => c[`road.dating.${k}`]!.slice(0, 20)).join('|')));
     await expect(page.getByTestId('road-source').locator('a')).toHaveAttribute('href', 'https://doi.org/10.5281/zenodo.17122148');
     await expect(page.getByTestId('road-source')).toContainText('CC BY 4.0');
     await expect(page.getByTestId('polity-details')).toHaveCount(0);
@@ -185,10 +185,11 @@ test('the date brings the roads in and out: drawn in the year 100, gone in 1500'
   });
   await expect.poll(() => rendered(page).then((r) => r.length)).toBe(0);
   await expect(page.getByTestId('road-list')).toHaveCount(0);
+  await expect(page.getByTestId('attribution-roads')).toHaveCount(0); // no road drawn in view: Itiner-e is not credited
   await page.evaluate(() => {
     window.location.hash = window.location.hash.replace('t=1500', 't=100');
   });
-  await expect.poll(() => rendered(page).then((r) => r.length)).toBeGreaterThan(20);
+  await expect.poll(() => rendered(page).then((r) => r.length)).toBeGreaterThan(20);  await expect(page.getByTestId('attribution-roads')).toHaveText(en['attribution.roads']);
 });
 
 test('a road is reached by keyboard alone: the list names the longest roads in view, Enter opens one, and the focus stays on its button', async ({ page }) => {
@@ -294,4 +295,43 @@ test('the date is a filter on the layers, not new data: the window follows the d
     window.location.hash = window.location.hash.replace('t=-250', 't=100');
   });
   await expect.poll(async () => (await read()).filter).toContain('100.5');
+});
+
+test('a selected road is cleared when its layer is turned off, and when the date leaves the road behind', async ({ page }) => {
+  await open(page, view('en'));
+  await loaded(page);
+  const target = await aim(page);
+  await clickCanvas(page, target.x, target.y);
+  await expect(page.getByTestId('road-panel')).toBeVisible();
+  await page.evaluate(() => {
+    window.location.hash = window.location.hash.replace('t=100', 't=1500');
+  });
+  await expect(page.getByTestId('road-panel')).toHaveCount(0);
+  await page.evaluate(() => {
+    window.location.hash = window.location.hash.replace('t=1500', 't=100');
+  });
+  await expect.poll(() => rendered(page).then((r) => r.length)).toBeGreaterThan(20);
+  const again = await aim(page);
+  await clickCanvas(page, again.x, again.y);
+  await expect(page.getByTestId('road-panel')).toBeVisible();
+  await page.getByTestId('layers-open').click();
+  await page.getByTestId('layer-roads').click();
+  await expect(page.getByTestId('road-panel')).toHaveCount(0);
+  await expect(page.getByTestId('road-list')).toHaveCount(0);
+});
+
+test('a road list chunk that fails to load shows a note with Retry, the app stays, and Retry loads it', async ({ page }) => {
+  let blocked = true;
+  await page.route('**/assets/RoadList-*.js', (route) => (blocked ? route.abort() : route.fallback()));
+  await open(page, view('en'));
+  await loaded(page);
+  await openSheet(page);
+  await expect(page.getByTestId('lazy-failed')).toBeVisible();
+  await expect(page.getByTestId('lazy-failed')).toContainText(en['panel.lazyFailed']);
+  await expect(page.getByTestId('panel-toggle')).toBeVisible(); // the shell is still there
+  await expect(page.getByTestId('timeline-area')).toBeVisible();
+  blocked = false;
+  await page.getByTestId('lazy-retry').click();
+  await expect(page.getByTestId('road-list')).toBeVisible();
+  await expect(page.getByTestId('lazy-failed')).toHaveCount(0);
 });

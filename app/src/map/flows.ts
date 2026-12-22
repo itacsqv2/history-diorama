@@ -179,6 +179,11 @@ export function activeSegments(flow: Flow, t: number, span: number): FlowSegment
   return flow.segments.filter((s) => s.t0 <= hi && segmentEnd(s) > lo);
 }
 
+/** Whether a selected flow must be cleared: its layer is off, or none of its segments meets the date's window (#270 PR 3 review M2). */
+export function flowStale(flow: Flow, on: boolean, t: number, span: number): boolean {
+  return !on || activeSegments(flow, t, span).length === 0;
+}
+
 /** The flows with at least one segment on the map at `t` and `span`, each with its segments. */
 export function activeAt(doc: FlowDoc, t: number, span: number): { flow: Flow; segments: FlowSegment[] }[] {
   const out: { flow: Flow; segments: FlowSegment[] }[] = [];

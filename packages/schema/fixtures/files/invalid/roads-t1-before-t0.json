@@ -27,7 +27,8 @@
       "dating",
       "t0",
       "t1",
-      "lines"
+      "lines",
+      "period"
     ],
     "roads": [
       [
@@ -53,14 +54,15 @@
               42.3
             ]
           ]
-        ]
+        ],
+        null
       ],
       [
         1,
         "Road 1 (fixture)",
         "secondary",
         "certain",
-        "source",
+        "both",
         300,
         50,
         [
@@ -78,14 +80,15 @@
               42.3
             ]
           ]
-        ]
+        ],
+        null
       ],
       [
         2,
         "Road 2 (fixture)",
         "main",
         "reconstruction",
-        "source",
+        "both",
         -199,
         -198,
         [
@@ -109,7 +112,8 @@
               36.3
             ]
           ]
-        ]
+        ],
+        null
       ]
     ]
   }

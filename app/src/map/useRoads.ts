@@ -5,7 +5,7 @@ import { EVENT_LAYERS } from './events';
 import { fitPadding } from './flows';
 import { PLACE_LAYER_ORDER } from './places';
 import { claimRoadClicks } from './roadClaims';
-import { IDLE_ROADS, RoadController, roadAt, roadBounds, type Road, type RoadHitMap, type RoadMap, type RoadSnapshot } from './roads';
+import { IDLE_ROADS, RoadController, roadAt, roadBounds, roadStale, type Road, type RoadHitMap, type RoadMap, type RoadSnapshot } from './roads';
 import { coveredBelow, isTouch } from './selection';
 
 /** What a click on a road line is told: the road, or null when the selection is cleared. */
@@ -75,6 +75,14 @@ export function useRoads(map: MapLibreMap | null, t: number, span: number, on: b
   useEffect(() => {
     controller.current?.setSelected(selected);
   }, [map, on, selected]);
+  // A road whose layer is turned off, or that the date has left behind, is no longer selected: the panel never names a road the
+  // map does not draw.
+  useEffect(() => {
+    if (!selected) return;
+    const road = controller.current?.road(selected);
+    // Before the data is in there is no road to compare: only the layer being off clears the selection then.
+    if (road ? roadStale(road, on, t, span) : !on) pick.current(null);
+  }, [map, on, t, span, selected]);
   // A selected road is framed in the clear map, as a voyage is (`useFlows`): after two frames the sheet is open and the map has
   // resized to it. Reduced motion jumps.
   useEffect(() => {

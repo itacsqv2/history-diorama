@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { usePrefersReducedMotion } from '../state/motion';
 import { EVENT_LAYERS } from './events';
-import { claimFlowClicks, FlowController, fitPadding, flowAt, flowBounds, IDLE_FLOWS, type Flow, type FlowHitMap, type FlowMap, type FlowSnapshot } from './flows';
+import { claimFlowClicks, FlowController, fitPadding, flowAt, flowBounds, flowStale, IDLE_FLOWS, type Flow, type FlowHitMap, type FlowMap, type FlowSnapshot } from './flows';
 import { PLACE_LAYER_ORDER } from './places';
 import { coveredBelow, isTouch } from './selection';
 
@@ -72,6 +72,13 @@ export function useFlows(map: MapLibreMap | null, t: number, span: number, on: b
   useEffect(() => {
     controller.current?.setSelected(selected);
   }, [map, on, selected]);
+  // A voyage whose layer is turned off, or that the date has left behind, is no longer selected (#270 PR 3 review M2).
+  useEffect(() => {
+    if (!selected) return;
+    const flow = controller.current?.flow(selected);
+    // Before the data is in there is no flow to compare: only the layer being off clears the selection then.
+    if (flow ? flowStale(flow, on, t, span) : !on) pick.current(null);
+  }, [map, on, t, span, selected]);
   // A selected voyage is framed in the clear map: under the top bar and above the phone sheet. Two frames after the selection the
   // sheet is open and the map has resized to it (the same wait as the reveal of an event, `revealCamera`). Reduced motion jumps.
   useEffect(() => {

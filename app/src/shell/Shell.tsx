@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { BORDERS_CREDIT, sameCredit, type MapCredit } from '../credits/mapCredit';
@@ -14,6 +14,7 @@ import { EventSlot } from '../panels/event/EventSlot';
 import { setEventsShown } from '../data/eventLoad';
 import { setListsShown } from '../data/lists';
 import { LoadAnnouncer, LoadMark } from '../panels/LoadState';
+import { lazyPanel } from '../panels/lazyPanel';
 import { DeepTime, isDeepTime } from '../panels/lists/DeepTime';
 import { HandleArea, ListSections } from '../panels/lists/Lists';
 import { DressSlot } from '../panels/dress/DressSlot';
@@ -31,10 +32,11 @@ import { pickPlan } from '../search/pick';
 import { JourneySlot, useJourneyLink } from './JourneySlot';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
-const FlowPanel = lazy(() => import('../panels/flow/FlowPanel'));
-const FlowList = lazy(() => import('../panels/flow/FlowList'));
-const RoadPanel = lazy(() => import('../panels/road/RoadPanel'));
-const RoadList = lazy(() => import('../panels/road/RoadList'));
+// The voyage and road panels: a failed chunk shows a note with Retry, never a blank app (`lazyPanel`).
+const FlowPanel = lazyPanel(() => import('../panels/flow/FlowPanel'));
+const FlowList = lazyPanel(() => import('../panels/flow/FlowList'));
+const RoadPanel = lazyPanel(() => import('../panels/road/RoadPanel'));
+const RoadList = lazyPanel(() => import('../panels/road/RoadList'));
 import { useHeightVar } from './useHeightVar';
 import type { StepAnnouncement } from './announce';
 import { ViewAnnouncer } from './ViewAnnouncer';
@@ -197,7 +199,7 @@ export function Shell() {
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
             <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={setActiveRoads} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
-          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} roads={layers.roads && rendererAt(time.view.t) === 'political'} onOpen={() => setCreditsOpen(true)} />
+          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} roads={layers.roads && activeRoads.length > 0 && rendererAt(time.view.t) === 'political'} onOpen={() => setCreditsOpen(true)} />
 
           <header ref={topbar} className={searchExpanded ? 'topbar search-expanded' : 'topbar'}>
             <div className="wordmark" inert={searchExpanded}>
@@ -234,26 +236,10 @@ export function Shell() {
             <div className="panel-body" id={bodyId}>
               {/* The year the place squares are drawn in: `placeYear` in map/places.ts, not imported here so
                   @diorama/schema stays out of the initial JS (design 3.9). */}
-              {layers.flows && activeFlows.length > 0 && (
-                <Suspense fallback={null}>
-                  <FlowList flows={activeFlows} selected={flow?.id ?? null} onPick={pickFlow} />
-                </Suspense>
-              )}
-              {flow && (
-                <Suspense fallback={null}>
-                  <FlowPanel flow={flow} onClear={() => setFlow(null)} />
-                </Suspense>
-              )}
-              {layers.roads && activeRoads.length > 0 && (
-                <Suspense fallback={null}>
-                  <RoadList roads={activeRoads} selected={road?.id ?? null} onPick={pickRoad} />
-                </Suspense>
-              )}
-              {road && (
-                <Suspense fallback={null}>
-                  <RoadPanel road={road} onClear={() => setRoad(null)} />
-                </Suspense>
-              )}
+              {layers.flows && activeFlows.length > 0 && <FlowList flows={activeFlows} selected={flow?.id ?? null} onPick={pickFlow} />}
+              {flow && <FlowPanel flow={flow} onClear={() => setFlow(null)} />}
+              {layers.roads && activeRoads.length > 0 && <RoadList roads={activeRoads} selected={road?.id ?? null} onPick={pickRoad} />}
+              {road && <RoadPanel road={road} onClear={() => setRoad(null)} />}
               <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
               {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <>{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<ListSections eventsOn={layers.events} /></>}

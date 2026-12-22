@@ -992,22 +992,26 @@ export const FlowsSchema = record('Flows', {
   },
 }, ['schemaVersion', 'kind', 'sources', 'flows']);
 
-/** What a road section of the `Roads` file says about its dates: the source's own (`source`) or the whole span the dataset covers (`span`, #270). */
-export const ROAD_DATINGS = ['source', 'span'] as const;
+/**
+ * Where a road section's dates come from (#270): the source's start and end (`both`), its start only (`start`) or its end only (`end`),
+ * the construction period it names (`construction`), or none, so the whole span the dataset covers (`span`).
+ */
+export const ROAD_DATINGS = ['span', 'start', 'end', 'both', 'construction'] as const;
 export const ROAD_CLASSES = ['main', 'secondary'] as const;
 /** The columns of a road row, in order. The file names them so a reader of the bytes can follow, and the schema holds them fixed. */
-export const ROAD_COLUMNS = ['id', 'name', 'class', 'certainty', 'dating', 't0', 't1', 'lines'] as const;
+export const ROAD_COLUMNS = ['id', 'name', 'class', 'certainty', 'dating', 't0', 't1', 'lines', 'period'] as const;
 
 /**
  * `roads/roads.json` (#270 PR 3): the Roman road network of Itiner-e (CC BY 4.0) as a dated layer. One row per road section between
  * two places, as an array in the order of `columns` (14,000 objects with their keys would be 2 MB more than the file's cap): the
  * number of the section in Itiner-e (`road:itinere:` and its five digits is its id), its `name`, its `class`, `certainty`, `dating`,
  * `t0` and `t1` (astronomical years, `t1` after the last year it is drawn), and `lines`: one or more lines of
- * `[longitude, latitude]` at 0.001 degree, simplified to 200 m. `certainty` is the source's own grading of the course (Certain,
- * Conjectured, Hypothetical, as `certain`, `estimate`, `reconstruction`). `dating` says where `t0` and `t1` come from: `source` when
- * the dataset gives a start or an end date of the section, `span` when it gives none: the road then carries the dataset's whole
- * `span` (c. 300 BCE to 300 CE), which says it is not known to be off the map in those years, not that it was built at the start of
- * them. Roads are not voyages: they have their own file, kind and legend line.
+ * `[longitude, latitude]` at 0.001 degree, simplified to 200 m, and `period`: the construction period the source names, for example
+ * "Claudius (46 CE)", as the source writes it (or null). `certainty` is the source's own grading of the course (Certain,
+ * Conjectured, Hypothetical, as `certain`, `estimate`, `reconstruction`). `dating` says where `t0` and `t1` come from: `both`, `start` or
+ * `end` when the dataset gives that date of the section, `construction` when it gives none but `period` holds years, and `span` when
+ * nothing is usable: the road then carries the dataset's whole `span` (c. 300 BCE to 300 CE), which says it is not known to be off the
+ * map in those years, not that it was built at the start of them. Roads are not voyages: they have their own file, kind and legend line.
  * Checked in code: ids unique and in order (`duplicate-id`, `file-order`), `t0` before `t1` (`interval-order`), positions in range
  * (`coordinate-range`), and a road dated by `span` carries exactly the file's `span` (`file-reference`).
  */
@@ -1041,8 +1045,8 @@ export const RoadsSchema = record('Roads', {
     type: 'array',
     items: {
       type: 'array',
-      minItems: 8,
-      maxItems: 8,
+      minItems: 9,
+      maxItems: 9,
       prefixItems: [
         { type: 'integer', minimum: 0, maximum: 99999 },
         text,
@@ -1052,6 +1056,7 @@ export const RoadsSchema = record('Roads', {
         { type: 'number' },
         { type: 'number' },
         { type: 'array', minItems: 1, items: { type: 'array', minItems: 2, items: position } },
+        { type: ['string', 'null'], minLength: 1 },
       ],
     },
   },

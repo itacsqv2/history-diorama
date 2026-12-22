@@ -15,7 +15,8 @@ version and checks four things before it keeps anything:
 
 The reduction (`reduce`) is what is committed, as `data/roads/sections.json` (about 3 MB) beside `roads.lock.json`, and the build
 reads it offline, as it does `data/flows/`. For each section it keeps the id, the name, the class (`Route_Type`), the certainty
-grade (`Segment_s`) and the two dates (`Lower_Date`, `Upper_Date`; the source writes 9999 for none), and its lines: reprojected
+grade (`Segment_s`) and the two dates (`Lower_Date`, `Upper_Date`; the source writes 9999 for none), the construction period it names
+(`Cons_per_e`, kept as text), and its lines: reprojected
 from EPSG:3395 to longitude and latitude on WGS 84, simplified to `SIMPLIFY_METRES` (Douglas-Peucker, in the source's metres),
 rounded to 0.001 degree, and with the height dropped. Which dates a road is drawn over is the build's rule (`pipeline.roads`).
 """
@@ -53,7 +54,7 @@ RIGHTS_URI = "https://creativecommons.org/licenses/by/4.0/"
 FEATURES = 14_769
 SIMPLIFY_METRES = 200.0
 POSITION_DIGITS = 3
-COLUMNS = ["id", "name", "class", "certainty", "lower", "upper", "lines"]
+COLUMNS = ["id", "name", "class", "certainty", "lower", "upper", "period", "lines"]
 CLASSES = {1: "secondary", 2: "main"}
 GRADES = ("Certain", "Conjectured", "Hypothetical")
 NO_DATE = 9999
@@ -98,6 +99,26 @@ def reduce_lines(multiline: list, metres: float = SIMPLIFY_METRES, digits: int =
     return out
 
 
+def source_date(fid: int, props: dict, key: str) -> int:
+    """A section's start or end year as the source writes it: a whole number (9999 for none; a missing field is none too).
+    Anything else, text or a fraction, raises `FetchError`: a date is never guessed."""
+    value = props.get(key, NO_DATE)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value != int(value):
+        raise FetchError(f"road section {fid} has {key} {value!r}, expected a whole year or {NO_DATE}")
+    return int(value)
+
+
+def period(fid: int, props: dict) -> str | None:
+    """The construction period the source names for a section (`Cons_per_e`, for example "Claudius (46 CE)"), or `None`. The
+    text is kept as the source writes it; `pipeline.roads` reads the years from it."""
+    value = props.get("Cons_per_e")
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise FetchError(f"road section {fid} has Cons_per_e {value!r}, expected text")
+    return value.strip() or None
+
+
 def reduce_features(doc: dict) -> tuple[list[list], int]:
     """The rows of `sections.json`, sorted by id, and the number of sections left out, from the source's FeatureCollection.
     A section is left out when its lines collapse to a point at 0.001 degree: the 331 stubs of junctions, up to about 120 m
@@ -123,7 +144,8 @@ def reduce_features(doc: dict) -> tuple[list[list], int]:
         if not lines:
             dropped += 1
             continue
-        rows.append([fid, name.strip(), kind, grade.lower(), int(p.get("Lower_Date", NO_DATE)), int(p.get("Upper_Date", NO_DATE)), lines])
+        rows.append([fid, name.strip(), kind, grade.lower(), source_date(fid, p, "Lower_Date"), source_date(fid, p, "Upper_Date"),
+                     period(fid, p), lines])
     rows.sort(key=lambda r: r[0])
     return rows, dropped
 
@@ -153,7 +175,7 @@ def check_record(datacite: dict, record: dict) -> None:
 
 SOURCE = {
     "id": SOURCE_ID,
-    "title": "Itiner-e: a high-resolution dataset of roads of the Roman Empire",
+    "title": "A High-Resolution Dataset of Roads of the Roman Empire: Itiner-e static version 2024",  # the record's own title
     "url": f"https://doi.org/{DOI}",
     "license": "CC-BY-4.0",
     "licenseUrl": RIGHTS_URI,
@@ -162,8 +184,8 @@ SOURCE = {
                     f"DIORAMA simplified the lines to {SIMPLIFY_METRES:.0f} m and rounded them to 0.001 degree, converted the "
                     "dates to astronomical years, and gave the roads that have no date the whole span of the dataset, c. 300 BCE "
                     "to 300 CE."),
-    "citation": ("de Soto, P., Pažout, A., Brughmans, T. et al. A high-resolution dataset of roads of the Roman Empire: "
-                 f"Itiner-e. Scientific Data (2025). https://doi.org/{PAPER_DOI}"),
+    "citation": ("de Soto, P., Pažout, A., Brughmans, T., Vahlstrup, P. B., Auir, Á., Bongers, T., Christoffersen, J. E. B., Crépy, M., Johansen, M. H., Lewis, J., Manière, L., Massa, M. R., Møller, L. M. H., Redon, B., Renda, G., Şahin, H., Sobotková, A., Spatzek, A. L., Verhagen, P., Weissova, B.. Itiner-e: A high-resolution dataset of roads of the Roman Empire. "
+                 f"Scientific Data 12, 1731 (2025). https://doi.org/{PAPER_DOI}"),
     "changes": ["bce_to_astronomical", "rounded", "simplified", "dated_by_span"],
 }
 
@@ -205,7 +227,7 @@ def fetch(dest: Path, retrieved: str, raw_dir: Path = RAW_DIR, client: PoliteCli
                      "files": files}],
     }
     write_json(dest / LOCK_FILE, lock)
-    log(f"roads: {len(rows)} sections ({dropped} left out), {sum(len(r[6]) for r in rows)} lines, {sum(len(l) for r in rows for l in r[6]):,} vertices, "
+    log(f"roads: {len(rows)} sections ({dropped} left out), {sum(len(r[7]) for r in rows)} lines, {sum(len(l) for r in rows for l in r[7]):,} vertices, "
         f"{(dest / SECTIONS_FILE).stat().st_size:,} B")
     return lock
 

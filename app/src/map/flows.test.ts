@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  activeAt, activeSegments, endData, fitPadding, flowBounds, FLOW_LAYER_ORDER, FLOW_LAYERS, FlowController, flowAt, flowLayers, focusRange, IDLE_FLOWS, lineData, parseFlows, pointAlong, segmentEnd, tickData, TICK_PERIOD_MS, WORLD_COPIES,
+  activeAt, activeSegments, flowStale, endData, fitPadding, flowBounds, FLOW_LAYER_ORDER, FLOW_LAYERS, FlowController, flowAt, flowLayers, focusRange, IDLE_FLOWS, lineData, parseFlows, pointAlong, segmentEnd, tickData, TICK_PERIOD_MS, WORLD_COPIES,
   type Flow, type FlowDoc, type FlowMap, type FlowSnapshot, type Position,
 } from './flows';
 
@@ -54,6 +54,15 @@ describe('which flows are on the map at a date (#270 PR 2)', () => {
     expect(activeAt(DOC, -3000, 200)).toEqual([]);
     expect(activeAt(DOC, 2024, 200)).toEqual([]);
     expect(activeAt({ flows: [] }, 1947, 200)).toEqual([]);
+  });
+});
+
+describe('a selected voyage that the map no longer draws (#270 PR 3 review M2)', () => {
+  it('is cleared when its layer is off, or when the date leaves its window', () => {
+    expect(flowStale(KON_TIKI, true, 1947.4, 20)).toBe(false);
+    expect(flowStale(KON_TIKI, false, 1947.4, 20)).toBe(true);
+    expect(flowStale(KON_TIKI, true, 1700, 20)).toBe(true);
+    expect(flowStale(KON_TIKI, true, 1947.9, 1)).toBe(true);
   });
 });
 

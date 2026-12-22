@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  countActive, distanceKm, IDLE_ROADS, inView, loadRoads, longestInView, parseRoads, ROAD_LAYER_ORDER, ROAD_LAYERS, roadActive, roadAt, RoadController, roadBounds, roadData, roadId, roadLayers, timeFilter,
+  countActive, distanceKm, IDLE_ROADS, inView, loadRoads, longestInView, parseRoads, ROAD_LAYER_ORDER, ROAD_LAYERS, roadActive, roadAt, roadStale, RoadController, roadBounds, roadData, roadId, roadLayers, timeFilter,
   type Road, type RoadDoc, type RoadMap, type RoadSnapshot,
 } from './roads';
 import { claimRoadClicks, roadClaims } from './roadClaims';
 
 /** A file as `pipeline/roads.py` writes it, with three roads: undated (span), dated by the source, and a short one. */
 const ROWS = [
-  [1, 'Roma-Ostia', 'main', 'certain', 'span', -299, 301, [[[12.5, 41.9], [12.3, 41.75]]]],
-  [2, 'Lugdunum-Vienna', 'secondary', 'estimate', 'source', 50, 301, [[[4.8, 45.7], [4.9, 45.5]], [[4.9, 45.5], [5.0, 45.3]]]],
-  [3, 'Tingi-Tamuda', 'secondary', 'reconstruction', 'span', -299, 301, [[[-5.81, 35.79], [-5.8, 35.78]]]],
+  [1, 'Roma-Ostia', 'main', 'certain', 'span', -299, 301, [[[12.5, 41.9], [12.3, 41.75]]], null],
+  [2, 'Lugdunum-Vienna', 'secondary', 'estimate', 'start', 50, 301, [[[4.8, 45.7], [4.9, 45.5]], [[4.9, 45.5], [5.0, 45.3]]], 'Claudius (46 CE)'],
+  [3, 'Tingi-Tamuda', 'secondary', 'reconstruction', 'span', -299, 301, [[[-5.81, 35.79], [-5.8, 35.78]]], null],
 ];
 const FILE = { schemaVersion: 1, kind: 'Roads', sources: [{ id: 'src:itinere', licence: 'CC-BY-4.0', attribution: 'x', url: 'https://doi.org/10.5281/zenodo.17122148', retrieved: '2026-12-22' }], span: { t0: -299, t1: 301 }, columns: [], roads: ROWS };
 const DOC = parseRoads(FILE) as RoadDoc;
@@ -20,7 +20,9 @@ describe('reading roads/roads.json (#270 PR 3)', () => {
     const second = DOC.roads[1]!;
     expect(second.bbox).toEqual([4.8, 45.3, 5.0, 45.7]);
     expect(second.kind).toBe('secondary');
-    expect(second.dating).toBe('source');
+    expect(second.dating).toBe('start');
+    expect(second.period).toBe('Claudius (46 CE)');
+    expect(DOC.roads[0]!.period).toBeNull();
     // Two lines of about 24 km each.
     expect(second.km).toBeGreaterThan(40);
     expect(second.km).toBeLessThan(55);
@@ -84,6 +86,17 @@ describe('which roads are on the map at a date', () => {
     expect(filter(ROAD_LAYERS.estimate)).toEqual(['all', ['==', ['get', 'certainty'], 'estimate'], timeFilter(100, 200)]);
     expect(filter(ROAD_LAYERS.selected)).toEqual(['all', ['==', ['get', 'id'], ''], timeFilter(100, 200)]);
     expect(filter((roadLayers(100, 200, 'road:itinere:00001').find((l) => l.id === ROAD_LAYERS.selected) as { id: string }).id)).toBeDefined();
+  });
+});
+
+describe('a selected road that the map no longer draws (#270 PR 3 review M2)', () => {
+  it('is cleared when its layer is off, or when the date leaves its window', () => {
+    const lyon = DOC.roads[1]!; // dated from 50
+    expect(roadStale(lyon, true, 100, 20)).toBe(false);
+    expect(roadStale(lyon, false, 100, 20)).toBe(true);
+    expect(roadStale(lyon, true, 0, 20)).toBe(true);
+    expect(roadStale(lyon, true, 1500, 200)).toBe(true);
+    expect(roadStale(DOC.roads[0]!, true, 100, 20)).toBe(false);
   });
 });
 

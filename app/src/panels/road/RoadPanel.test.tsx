@@ -5,10 +5,10 @@ import RoadList from './RoadList';
 import RoadPanel, { roadYears } from './RoadPanel';
 
 const base: Road = {
-  id: roadId(7), name: 'Roma-Ostia', kind: 'main', certainty: 'estimate', dating: 'span', t0: -299, t1: 301,
+  id: roadId(7), name: 'Roma-Ostia', kind: 'main', certainty: 'estimate', dating: 'span', period: null, t0: -299, t1: 301,
   lines: [[[12.5, 41.9], [12.3, 41.75]]], bbox: [12.3, 41.75, 12.5, 41.9], km: 23.6,
 };
-const DATED: Road = { ...base, id: roadId(8), name: 'Lugdunum-Vienna', kind: 'secondary', certainty: 'certain', dating: 'source', t0: 50, t1: 301 };
+const DATED: Road = { ...base, id: roadId(8), name: 'Lugdunum-Vienna', kind: 'secondary', certainty: 'certain', dating: 'start', t0: 50, t1: 301 };
 const evil: Road = { ...base, name: '<img src=x onerror=alert(1)>' };
 
 describe('the list of roads in view (#270 PR 3, WCAG 2.1.1)', () => {
@@ -42,13 +42,39 @@ describe('the road in the panel (#270 PR 3)', () => {
     });
   }
 
-  it('says the source dates the road, and names the class, when it does', () => {
+  it('says what the source gives, per case: a start only is drawn from its start for N years', () => {
     const html = markup('en', <RoadPanel road={DATED} onClear={() => {}} />);
-    expect(html).toContain('data-dating="source"');
-    expect(html).toContain('Dated by the source');
+    expect(html).toContain('data-dating="start"');
+    expect(html).toContain('gives a start date and no end. Drawn from that year for 251 years');
     expect(html).not.toContain('gives no date');
+    expect(html).not.toContain('edge of the dataset');
     expect(html).toContain('>Secondary road<');
     expect(html).toContain('>Certain: within');
+  });
+
+  it('never says there is no date when the source names a construction period, and shows the period', () => {
+    const built: Road = { ...base, dating: 'construction', period: 'Claudius (46 CE)', t0: 46, t1: 301 };
+    const en = markup('en', <RoadPanel road={built} onClear={() => {}} />);
+    expect(en).toContain('data-dating="construction"');
+    expect(en).toContain('data-testid="road-period">Claudius (46 CE)<');
+    expect(en).toContain('Drawn from the first year of that period for 255 years');
+    expect(en).not.toContain('gives no date');
+    expect(markup('it', <RoadPanel road={built} onClear={() => {}} />)).toContain('data-testid="road-period">Claudius (46 CE)<');
+    // A period the build cannot read leaves the road on the span, and the panel still names the period.
+    const unread: Road = { ...base, period: 'Byzantine' };
+    const html = markup('en', <RoadPanel road={unread} onClear={() => {}} />);
+    expect(html).toContain('data-testid="road-period">Byzantine<');
+    expect(html).toContain('gives no date it can read');
+    expect(html).not.toContain('Claudius');
+  });
+
+  it('says each other case in its own words', () => {
+    const both = markup('en', <RoadPanel road={{ ...base, dating: 'both', t0: 100, t1: 121 }} onClear={() => {}} />);
+    expect(both).toContain('gives a start and an end');
+    const end = markup('en', <RoadPanel road={{ ...base, dating: 'end', t0: -299, t1: 121 }} onClear={() => {}} />);
+    expect(end).toContain('gives an end date and no start');
+    const late = markup('en', <RoadPanel road={{ ...base, dating: 'start', t0: 400, t1: 401 }} onClear={() => {}} />);
+    expect(late).toContain('Drawn for that one year only');
   });
 
   it('writes a name from the data as text, never as markup', () => {
