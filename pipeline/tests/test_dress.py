@@ -295,7 +295,7 @@ def test_a_run_writes_the_shard_the_images_the_credits_and_the_report(sources, t
     assert not any("/11.jpg" in u or "/12.jpg" in u for u in served)             # a cell that cannot reach 3 gets no downloads
     credits = json.loads((dress / "sources.json").read_text(encoding="utf-8"))
     assert [r["id"] for r in credits["records"]] == ["src:cleveland-open-access", "src:met-open-access"]
-    assert all(r["changes"] == ["photo_resized"] and r["license"] == "CC0-1.0" for r in credits["records"])
+    assert all(r["changes"] == ["object_images_resized"] and r["license"] == "CC0-1.0" for r in credits["records"])
     assert cov["drops"] == {"cleveland/licence": 1, "met/date_too_wide": 1, "met/licence": 1, "met/no_place": 1}
     assert cov["imageSkips"] == {"met/no_image": 1}
     assert cov["shards"] == 1 and cov["objects"] == 6 and cov["imageBytes"] == sum(p.stat().st_size for p in (dress / "img").iterdir())

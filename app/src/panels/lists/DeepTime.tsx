@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, useSyncExternalStore } from 'react';
+import { lazy, memo, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { certaintyOf } from '@diorama/schema/certainty';
 import { deepFossilsSnapshot, subscribeDeepFossils } from '../../data/deepTime';
 import { useI18n } from '../../i18n/I18n';
@@ -15,6 +15,9 @@ import { ladderAt } from './ladder';
  * is, so this panel does not repeat it. It shows the date's place on the geologic scale as a ladder of chips in the
  * timeline's colours, the fossil counts of the stage on screen as numbers and bars, and one line on certainty.
  */
+
+/** The first known fossils of the stage (#247): a lazy chunk, so the data file loads only when this panel shows deep time. */
+const LifePanel = lazy(() => import('../../life/LifePanel').then((m) => ({ default: m.LifePanel })));
 
 /** True when the date is before the first event, 3400 BCE: the one switch between this panel and the two lists. */
 export function isDeepTime(t: number): boolean {
@@ -139,6 +142,11 @@ export const DeepTime = memo(function DeepTime({ t, span, life, onFossils }: { t
         <button type="button" className="deep-fossil-button" data-testid="deep-show-fossils" onClick={onFossils}>
           {tr('panel.deep.showFossils')}
         </button>
+      )}
+      {paleo && (
+        <Suspense fallback={null}>
+          <LifePanel t={t} />
+        </Suspense>
       )}
       {paleo && <Certainty />}
     </section>

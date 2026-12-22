@@ -186,7 +186,7 @@ def test_npm_run_data_builds_from_a_served_snapshot(tmp_path, stub_tiles):
         }
         write_json(tmp_path / "sources.lock.json", lock)
         args = ["--snapshot", "--lock", str(tmp_path / "sources.lock.json"), "--cache", str(tmp_path / "cache"),
-                "--raw", str(tmp_path / "raw"), "--out", str(tmp_path / "out")]
+                "--raw", str(tmp_path / "raw"), "--out", str(tmp_path / "out"), "--no-dress"]
         assert build.main(args) == 0
     assert (tmp_path / "raw" / "test-snap" / "cliopatria" / "cliopatria.geojson.zip").is_file()
     assert (tmp_path / "out" / "basemap" / "land.geojson").is_file()

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "kind": "Source",
+  "records": [
+    {
+      "id": "src:cleveland-open-access",
+      "title": "The Cleveland Museum of Art, Open Access: textiles, lace, jewellery and portraits",
+      "url": "https://www.clevelandart.org/open-access",
+      "license": "CC0-1.0",
+      "attribution": "The Cleveland Museum of Art, Open Access API (https://openaccess-api.clevelandart.org/), made available under a Creative Commons Zero (CC0) designation. Only records whose share_license_status is CC0 are used. Each object links to its page on clevelandart.org.",
+      "changes": [
+        "fixture_cut",
+        "object_images_resized"
+      ],
+      "retrieved": "2026-12-22",
+      "version": "committed fixture, not a harvest"
+    },
+    {
+      "id": "src:met-open-access",
+      "title": "The Metropolitan Museum of Art, Open Access: clothing, textiles, jewellery and portraits",
+      "url": "https://github.com/metmuseum/openaccess",
+      "license": "CC0-1.0",
+      "attribution": "The Metropolitan Museum of Art, New York, Open Access dataset (https://github.com/metmuseum/openaccess), which waives all copyright and related or neighboring rights under the Creative Commons Zero license. Only objects whose record says public domain are used. Each object links to its page on metmuseum.org.",
+      "changes": [
+        "fixture_cut",
+        "object_images_resized"
+      ],
+      "retrieved": "2026-12-22",
+      "version": "committed fixture, not a harvest"
+    }
+  ]
+}

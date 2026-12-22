@@ -19,7 +19,7 @@ export const CHANGE_CODES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized', 'generalised', 'great_circle_arc', 'first_appearance_derived', 'event_date_from_ics',
+  'photo_resized', 'generalised', 'great_circle_arc', 'first_appearance_derived', 'event_date_from_ics', 'object_images_resized',
 ] as const;
 export type ChangeCode = (typeof CHANGE_CODES)[number];
 
