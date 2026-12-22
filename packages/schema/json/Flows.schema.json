@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/Flows.schema.json",
+  "title": "Flows",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "sources",
+    "flows"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "Flows"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "licence",
+          "attribution",
+          "url",
+          "retrieved"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+          },
+          "licence": {
+            "enum": [
+              "CC0-1.0",
+              "CC-BY-4.0",
+              "CC-BY-SA-4.0",
+              "LicenseRef-PublicDomain"
+            ]
+          },
+          "attribution": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          },
+          "retrieved": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+          }
+        }
+      }
+    },
+    "flows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "names",
+          "segments"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^flow:wd:Q[1-9][0-9]*$"
+          },
+          "kind": {
+            "enum": [
+              "voyage",
+              "route",
+              "migration",
+              "spread"
+            ]
+          },
+          "qid": {
+            "type": "string",
+            "pattern": "^Q[1-9][0-9]*$"
+          },
+          "names": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "en"
+            ],
+            "properties": {
+              "en": {
+                "type": "string",
+                "minLength": 1
+              },
+              "it": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "from": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "qid",
+              "names",
+              "point"
+            ],
+            "properties": {
+              "qid": {
+                "type": "string",
+                "pattern": "^Q[1-9][0-9]*$"
+              },
+              "names": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "en"
+                ],
+                "properties": {
+                  "en": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "it": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "point": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          },
+          "to": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "qid",
+              "names",
+              "point"
+            ],
+            "properties": {
+              "qid": {
+                "type": "string",
+                "pattern": "^Q[1-9][0-9]*$"
+              },
+              "names": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "en"
+                ],
+                "properties": {
+                  "en": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "it": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "point": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          },
+          "segments": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "line",
+                "t0",
+                "t1",
+                "certainty",
+                "basis",
+                "sourceId",
+                "ref"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^flow:wd:Q[1-9][0-9]*#[1-9][0-9]*$"
+                },
+                "line": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 64,
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                },
+                "t0": {
+                  "type": "number"
+                },
+                "t1": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "certainty": {
+                  "enum": [
+                    "certain",
+                    "estimate",
+                    "reconstruction"
+                  ]
+                },
+                "basis": {
+                  "enum": [
+                    "source",
+                    "endpoints",
+                    "model"
+                  ]
+                },
+                "sourceId": {
+                  "type": "string",
+                  "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+                },
+                "ref": {
+                  "type": "string",
+                  "pattern": "^Q[1-9][0-9]*$"
+                },
+                "calendarNote": {
+                  "const": "julian"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

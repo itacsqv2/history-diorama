@@ -8,7 +8,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 L'owner ha riordinato le milestone:
 - **M7 Cloudflare migration:** la nuova priorità.
-- **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 aspettano le risposte dell'owner.
+- **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 sono approvati.
 - **M9 Images and daily life:** nuova.
 
 **Cloudflare:**
@@ -25,9 +25,17 @@ L'owner ha riordinato le milestone:
 4. #278 / PR #281: **mergiata.** Da 41 a 146 richieste di dati per visita: da circa 680 a 2.400 visite al giorno gratis. I dettagli sono in `docs/COSTS.md`.
 5. Passaggio a `diorama.chscq.info`, con un CNAME su GoDaddy, e sitemap.
 
+**M8 (aggiornato 2026-12-22, notte):**
+- #271: PR #284 **mergiata** (schema e primo percorso). PR #292, il controller: correzioni dalla revisione in corso.
+- #270: PR #286 **mergiata** (23 viaggi da Wikidata). Ora PR 2, il livello sulla mappa (hd-wt-270b).
+- #272: PR #289 **mergiata** (pannello del tempo profondo con la scala geologica). Ora PR 2 (hd-wt-272b).
+- #247: PR #290 **mergiata** (prime apparizioni ed estinzioni da PBDB; i taxa si cercano per ID). Ora PR 2, la UI (Sonnet).
+
 **M9:**
-- #279: foto grandi e galleria. Prima i dati, poi la UI.
-- #280: abiti e costumi dalle collezioni open dei musei. Per ora ricerca e design.
+- #279: PR #287 **mergiata** (foto Commons 320/960 px, fino a 4 per voce). Lo scaricamento completo è in corso. Ora PR 2, la UI (hd-wt-279b). Le foto delle persone sono in #291.
+- #280: PR #283 **mergiata** (563 oggetti Met/Cleveland in CC0, 36 celle). Ora PR 2, la UI (hd-wt-280b).
+- Dopo i dati: rigenerare i dati completi e pubblicare su R2 una nuova versione, poi una PR che aggiorna `DATA_VERSION`.
+- Verify completo su main a fine giro: obbligatorio, perché `packages/schema` è cambiato.
 
 ## Ripresa (sera del 2026-12-19)
 

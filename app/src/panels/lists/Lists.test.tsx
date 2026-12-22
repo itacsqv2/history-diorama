@@ -11,7 +11,7 @@ import { areaText, HandleArea, ListSections, listShows, Row } from './Lists';
  * the map's move and focus are proven in the browser (`app/e2e/lists.spec.ts`).
  */
 
-const view = (extra: Partial<ListsView> = {}): ListsView => ({ replied: true, area: { kind: 'region', region: 'europe' }, here: [], meanwhile: [], grid: 'loaded', verified: false, ...extra });
+const view = (extra: Partial<ListsView> = {}): ListsView => ({ replied: true, area: { kind: 'region', region: 'europe' }, here: [], meanwhile: [], grid: 'loaded', verified: false, deep: false, ...extra });
 const row = (id: string, extra: Partial<RowOut> = {}): RowOut => ({
   id, lon: 9, lat: 45, title: `Title ${id}`, titleLang: 'en', fallback: false, interval: { start: 1498 }, precisionYears: 1,
   region: 'europe', domain: 'art', verification: 'reviewed', ...extra,

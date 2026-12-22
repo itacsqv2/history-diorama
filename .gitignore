@@ -12,6 +12,7 @@ coverage
 # DIORAMA data build
 data/raw/
 data/cache/
+data/dress-out/
 public/tiles/*.pmtiles
 playwright-report/
 # Local Cloudflare state: the simulated R2 bucket of scripts/pages-dev.mjs (#274)

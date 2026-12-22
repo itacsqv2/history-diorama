@@ -4,6 +4,7 @@ import {
   daysInMonth,
   EARTH_FORMS,
   fromCalendar,
+  HISTORY_START,
   PRECISION,
   PRESENT,
   toCalendar,
@@ -130,8 +131,8 @@ export const ERA_BANDS: Readonly<Record<Era, Interval>> = {
   precambrian: { start: EARTH_FORMS, end: PRESENT - 538.8e6 },
   paleoMesozoic: { start: PRESENT - 538.8e6, end: PRESENT - 66e6 },
   cenozoic: { start: PRESENT - 66e6, end: PRESENT - 300e3 },
-  prehistory: { start: PRESENT - 300e3, end: 1 - 3400 },
-  history: { start: 1 - 3400, end: TIMELINE_END },
+  prehistory: { start: PRESENT - 300e3, end: HISTORY_START },
+  history: { start: HISTORY_START, end: TIMELINE_END },
 };
 
 /** Every era band is at least this wide, the WCAG 2.2 minimum target size (SC 2.5.8). */

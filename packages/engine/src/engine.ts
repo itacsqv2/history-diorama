@@ -8,8 +8,8 @@
  * Time inputs decide only the time filter and map inputs only the spatial filter (INV-1).
  */
 import Flatbush from 'flatbush';
-import { DOMAINS, REGIONS, intervalEnd, type HistoricalEvent, type Region } from '@diorama/schema';
-import type { Interval, Year } from '@diorama/time';
+import { DOMAINS, REGIONS, VERIFIED_STATUSES, intervalEnd, type HistoricalEvent, type Region } from '@diorama/schema';
+import { HISTORY_START, type Interval, type Year } from '@diorama/time';
 import { cellOf, cellsAcross, mercatorY, splitBbox, type Bbox } from './view';
 
 /** The focus window is 1/20 of the timeline window, as the timeline draws it (design 2). */
@@ -76,6 +76,7 @@ export interface ViewQuery {
   /**
    * The macro-region under the map centre, from `regionAt` (#148). Read only below
    * `REGION_AREA_BELOW_ZOOM`; there, without it, both lists are empty and `area` is null.
+   * Before `HISTORY_START` it is never read: the date has no events and a modern region means nothing there (#272).
    */
   region?: Region | null;
   /**
@@ -87,8 +88,7 @@ export interface ViewQuery {
   verified?: boolean;
 }
 
-/** The statuses "verified only" keeps (#156): a person reviewed the event, or a second source matched it. */
-export const VERIFIED_STATUSES: readonly HistoricalEvent['verification'][] = ['reviewed', 'cross-checked'];
+export { VERIFIED_STATUSES };
 
 /** A spherical cap: every point within `radius` degrees of arc of the centre, the boundary included. */
 export interface Cap {
@@ -262,7 +262,10 @@ export class SpatiotemporalEngine {
 
     const focus = focusWindow(q.t, q.span);
     const view = splitBbox(q.bbox);
-    const area: AreaOfInterest | null = byRegion ? (region ? { kind: 'region', region } : null) : { kind: 'view' };
+    // Before 3400 BCE no event exists, and the map may show a plate-model reconstruction whose centre is no modern place:
+    // a region taken from the 0.5 degree grid would name the wrong land. So there is no area and the lists are empty (#272).
+    const deep = q.t < HISTORY_START;
+    const area: AreaOfInterest | null = deep ? null : byRegion ? (region ? { kind: 'region', region } : null) : { kind: 'view' };
     let markers: DraftMarker[] = [];
     let lists: { here: ListRow[]; meanwhile: ListRow[] } = { here: [], meanwhile: [] };
     if (this.index) {

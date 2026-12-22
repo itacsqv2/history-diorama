@@ -30,7 +30,7 @@ import pytest
 
 import mapbox_vector_tile
 
-from pipeline import cosmos
+from pipeline import cosmos, flows
 from pipeline.fetch.sources import FIXTURES, LOCK, NOAA_ID, ROOT
 from pipeline.publish import guard
 
@@ -51,6 +51,10 @@ LICENCE_FILE = re.compile(r"^(licen[sc]e|copying)(\.|-|$)", re.IGNORECASE)
 # A prefix not listed here fails the provenance guard, so a record with a new prefix cannot ship uncredited. A
 # source that reuses these prefixes, such as Aligned Cliopatria, is kept out by the lock checks instead.
 ID_SOURCES = {"wd": "src:wikidata", "geo": "src:cliopatria", "cliopatria": "src:cliopatria", "noaa-eq": NOAA_ID}
+
+
+def flows_lock() -> dict:
+    return json.loads((flows.SOURCE_DIR / flows.LOCK_FILE).read_text(encoding="utf-8"))
 
 
 def cosmos_lock() -> dict:
@@ -401,7 +405,7 @@ def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     # An optional source (photos, #130) may be missing from a lock written before it; the inventory still ships it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES
     expected = sorted({*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
-                       *(s["id"] for s in cosmos_lock()["sources"])})
+                       *(s["id"] for s in cosmos_lock()["sources"]), *(s["id"] for s in flows_lock()["sources"])})
     assert [s for s in shipped if s not in OPTIONAL_SOURCES] == [s for s in expected if s not in OPTIONAL_SOURCES]
     assert [s for s in shipped if s in OPTIONAL_SOURCES and s in expected] == [s for s in expected if s in OPTIONAL_SOURCES]
 
@@ -614,7 +618,7 @@ def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(f
         assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     assert sources["src:pbdb"]["license"] == "CC0-1.0"
-    assert sources["src:pbdb"]["changes"] == ["fixture_cut", "occurrences_binned"]
+    assert sources["src:pbdb"]["changes"] == ["fixture_cut", "occurrences_binned", "first_appearance_derived"]
     assert sources["src:commons"]["changes"] == ["fixture_cut", "photo_resized"], "the photo credit says the thumbnails are scaled copies"
     assert sources["src:macrostrat-intervals"]["license"] == "CC-BY-4.0"
     assert "changes" not in sources["src:macrostrat-intervals"]  # its files are the real ones, not a cut
@@ -623,6 +627,25 @@ def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(f
     cited = cited_sources(out, files)
     assert cited["pbdb/occurrences.json"] == {"src:pbdb", "src:macrostrat-intervals", "src:gplates-muller2019",
                                               "src:gplates-merdith2021"}
+    assert uncredited(cited, inventory) == []
+
+
+def test_the_flows_file_cites_wikidata_expeditions_which_the_inventory_credits_for_it(fixture_build):
+    """Issue #270: `flows/flows.json` cites its one source, `src:wikidata-expeditions` (CC0), on every segment. The
+    inventory credits that source for the `flows` artifact and `sources.json` says what DIORAMA changed: the arc."""
+    out, written = fixture_build
+    inventory = load_inventory()
+    datasets = {d["id"]: d for d in inventory["datasets"]}
+    assert "flows" in {a["id"] for a in inventory["artifacts"]}
+    assert datasets["src:wikidata-expeditions"]["status"] == "shipped" and datasets["src:wikidata-expeditions"]["artifacts"] == ["flows"]
+    assert datasets["src:wikidata-expeditions"]["evidence"], "a shipped source says where its licence was checked"
+    sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert sources["src:wikidata-expeditions"]["license"] == "CC0-1.0"
+    assert sources["src:wikidata-expeditions"]["changes"] == ["great_circle_arc"]
+    files = [f for f in written if f.startswith("flows/")]
+    assert files == ["flows/flows.json"]
+    cited = cited_sources(out, files)
+    assert cited["flows/flows.json"] == {"src:wikidata-expeditions"}
     assert uncredited(cited, inventory) == []
 
 
@@ -664,7 +687,7 @@ def test_the_geologic_sources_are_credited_with_licence_attribution_and_version(
     assert sorted(lock) == ["src:ics-chart", "src:macrostrat-intervals"]
     for source_id, entry in lock.items():
         dataset = datasets[source_id]
-        assert dataset["status"] == "shipped" and dataset["artifacts"] == (["geologic", "pbdb"] if source_id == "src:macrostrat-intervals" else ["geologic"])
+        assert dataset["status"] == "shipped" and dataset["artifacts"] == (["geologic", "pbdb", "life"] if source_id == "src:macrostrat-intervals" else ["geologic"])  # life: #247
         assert dataset["license"] == entry["license"] and dataset["attribution"] == entry["attribution"]
         assert dataset["url"] == entry["url"] and dataset["evidence"]
         assert all(e["fact"] and e["url"].startswith("https://") and DATE.match(e["checked"]) for e in dataset["evidence"])
@@ -910,7 +933,7 @@ def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed
     ids = {r["id"] for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     released = {s["id"] for s in json.loads(LOCK.read_text(encoding="utf-8"))["sources"]}
     fixtures = {s["id"] for s in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
-    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"]]}
+    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"], *flows_lock()["sources"]]}
     # The photos (#130) are an optional source: the fixtures lock holds them, a release lock written before the first
     # photo refresh does not, and a later refresh puts them in it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES

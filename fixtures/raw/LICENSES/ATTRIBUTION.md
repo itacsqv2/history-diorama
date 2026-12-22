@@ -82,8 +82,8 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 - Retrieved: 2026-12-18
 - Source: https://paleobiodb.org/data1.2/colls/list.csv
 - Attribution: The Paleobiology Database (https://paleobiodb.org), the list of collections with their place, age range and number of occurrences, released into the public domain (the data service states "Creative Commons CC0").
-- Modified: Test fixture: 200 collections of the list, six columns, chosen so that each lies on plate 101 or 701 and falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement with the record count of this file.
-- Files: pbdb/collections.csv, pbdb/datainfo.json
+- Modified: Test fixture: 200 collections of the list, six columns, chosen so that each lies on plate 101 or 701 and falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement with the record count of this file. The first-appearance files (#247) keep the whole taxon list (phyla and classes, seven columns), the oldest occurrence of the taxa whose point falls in a fixture polygon and of a few that do not, and the licence statement.
+- Files: 5 files under pbdb/
 
 ## Wikidata events, places and people, and labels and sitelinks of the Cliopatria items
 
@@ -92,6 +92,6 @@ These test fixtures are subsets of the snapshot's files, changed as each Modifie
 - Retrieved: 2026-12-10
 - Source: https://www.wikidata.org/
 - Attribution: Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0.
-- Modified: Test fixture: the items of the fixture Cliopatria rows; labels cut to it, en, mul, fr, es, de, pt, ru, zh, ja, ar unless an item has none of them; re-batched 50 per file, one item per line. A sample of events dated 1400 to 1600 across the ten regions with their links, people, classes and entities; query rows grouped per item; zipped, one item per line. One recorded props=info reply for two merged QIDs, unchanged.
+- Modified: Test fixture: the items of the fixture Cliopatria rows; labels cut to it, en, mul, fr, es, de, pt, ru, zh, ja, ar unless an item has none of them; re-batched 50 per file, one item per line. A sample of events dated 1400 to 1600 across the ten regions with their links, people, classes and entities; query rows grouped per item; zipped, one item per line. One recorded props=info reply for two merged QIDs, unchanged. The query answer for the extinction events (`wikidata/extinctions.json`, #247), unchanged.
 - Also from: wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)
-- Files: 15 files under wikidata/
+- Files: 16 files under wikidata/

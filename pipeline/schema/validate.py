@@ -256,7 +256,9 @@ def validate_place_tile_properties(props) -> list[dict]:
 
 
 # Fields of the deep-time files that hold a link a reader may follow (#252).
-FILE_URL_KEYS = {"doi", "licenseUrl", "sourceUrl"}
+FILE_URL_KEYS = {"doi", "licenseUrl", "sourceUrl", "objectUrl"}
+# In a record `basis` is a link (a review entry's evidence); in the flows file it is a word (`endpoints`), so the file walk leaves it out (#270).
+FILE_LINK_KEYS = (URL_KEYS | FILE_URL_KEYS) - {"basis"}
 
 
 def _plain(v) -> str:
@@ -273,9 +275,9 @@ def validate_file(name: str, doc) -> list[dict]:
 def check_file(name: str, doc) -> list[dict]:
     """The code checks of a deep-time file, as `checkFile` in TypeScript: the walk of `check_records` (with the
     links of `FILE_URL_KEYS`), then the rules of each file. Paths start at the document, for example `/slices/3`.
-    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`, `journey-cite`."""
+    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`, `journey-cite`, `certainty-basis`."""
     errors: list[dict] = []
-    _walk_value(doc, "", errors, URL_KEYS | FILE_URL_KEYS)
+    _walk_value(doc, "", errors, FILE_LINK_KEYS)
     if not isinstance(doc, Mapping):
         return errors
     if name == "PaleoIndex":
@@ -286,6 +288,12 @@ def check_file(name: str, doc) -> list[dict]:
         _check_cosmos_epochs(doc, errors)
     if name == "FossilOccurrences":
         _check_fossils(doc, errors)
+    if name == "FirstAppearances":
+        _check_first_appearances(doc, errors)
+    if name == "DressShard":
+        _check_dress(doc, errors)
+    if name == "Flows":
+        _check_flows(doc, errors)
     if name == "Journey":
         _check_journey(doc, errors)
     if name == "JourneyIndex":
@@ -404,6 +412,52 @@ def _check_journey_index(doc: Mapping, errors: list[dict]) -> None:
             errors.append(_error("interval-order", f"/journeys/{i}", f"firstYear {j['firstYear']} is after lastYear {j['lastYear']}"))
 
 
+def _check_first_appearances(doc: Mapping, errors: list[dict]) -> None:
+    """The first-appearance file's rules (#247), as `checkFirstAppearances` in TypeScript."""
+    seen: set[str] = set()
+
+    def once(value, path: str) -> None:
+        if isinstance(value, str):
+            if value in seen:
+                errors.append(_error("duplicate-id", path, f"{value} is listed twice"))
+            seen.add(value)
+
+    last = None
+    for i, a in _objects(doc.get("appearances")):
+        path = f"/appearances/{i}"
+        once(a.get("id"), f"{path}/id")
+        top, bottom = a.get("firstMaxMa"), a.get("firstMinMa")
+        if _finite(top) and _finite(bottom):
+            if bottom > top:
+                errors.append(_error("interval-order", path, f"firstMinMa {_plain(bottom)} is above firstMaxMa {_plain(top)}"))
+            key = (-top, -bottom, str(a.get("id")))
+            if last is not None and last >= key:
+                errors.append(_error("file-order", path, "appearances are not sorted by age, oldest first"))
+            last = key
+        place = a.get("place")
+        if not isinstance(place, Mapping):
+            continue
+        span = place.get("rangeMa") if isinstance(place.get("rangeMa"), list) else []
+        if len(span) >= 2 and _finite(span[0]) and _finite(span[1]) and span[1] > span[0]:
+            errors.append(_error("interval-order", f"{path}/place/rangeMa", f"{_plain(span[1])} is above {_plain(span[0])}"))
+        last_age = float("-inf")
+        for j, s in enumerate(place.get("slices") if isinstance(place.get("slices"), list) else []):
+            if not isinstance(s, list) or not s or not _finite(s[0]):
+                continue
+            if not s[0] > last_age:
+                errors.append(_error("file-order", f"{path}/place/slices/{j}", "slices are not youngest first, or one age repeats"))
+            last_age = s[0]
+    last_event = None
+    for i, e in _objects(doc.get("extinctions")):
+        once(e.get("id"), f"/extinctions/{i}/id")
+        if not _finite(e.get("ageMa")):
+            continue
+        key = (-e["ageMa"], str(e.get("id")))
+        if last_event is not None and last_event >= key:
+            errors.append(_error("file-order", f"/extinctions/{i}", "extinctions are not sorted by age, oldest first"))
+        last_event = key
+
+
 def _check_fossils(doc: Mapping, errors: list[dict]) -> None:
     """The fossil file's rules (#252), as `checkFossils` in TypeScript."""
     grid = doc.get("grid") if isinstance(doc.get("grid"), Mapping) else {}
@@ -440,3 +494,113 @@ def _check_fossils(doc: Mapping, errors: list[dict]) -> None:
                 last = (q, r)
             if _finite(w.get("occurrences")) and isinstance(w.get("cells"), list) and w["occurrences"] != total:
                 errors.append(_error("count-sum", f"{path}/occurrences", f"{_plain(w['occurrences'])} is not the sum of the cells, {total}"))
+
+
+# Era bounds in the museum's years, [from, to); the same table as `pipeline/dress/eras.py` and `DRESS_BOUNDS` in checks.ts.
+_DRESS_BOUNDS = {"before-0": (float("-inf"), 0), "0-1000": (0, 1000), "1000-1500": (1000, 1500), "1500-1800": (1500, 1800),
+                 "1800-on": (1800, float("inf"))}
+_DRESS_SOURCE_OF = {"met": "src:met-open-access", "cleveland": "src:cleveland-open-access"}
+# Per museum key: its name, the hosts of its object pages and the licence its records carry (as `DRESS_MUSEUM` in checks.ts).
+_DRESS_MUSEUM = {"met": ("The Metropolitan Museum of Art", ("www.metmuseum.org",), "CC0-1.0"),
+                 "cleveland": ("The Cleveland Museum of Art", ("clevelandart.org", "www.clevelandart.org"), "CC0-1.0")}
+_DRESS_LICENCE_URL = {"CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+                      "LicenseRef-PublicDomain": "https://creativecommons.org/publicdomain/mark/1.0/"}
+
+
+def _check_dress(doc: Mapping, errors: list[dict]) -> None:
+    """A clothing shard's rules (#280), as `checkDress` in TypeScript."""
+    era = doc.get("era")
+    bounds = _DRESS_BOUNDS.get(era) if isinstance(era, str) else None
+    seen: dict[str, int] = {}
+    used: set[str] = set()
+    last = ""
+    for i, it in _objects(doc.get("items")):
+        path = f"/items/{i}"
+        if not isinstance(it.get("id"), str):
+            continue
+        ident = it["id"]
+        if ident in seen:
+            errors.append(_error("duplicate-id", f"{path}/id", f"{ident} also at /items/{seen[ident]}"))
+        else:
+            seen[ident] = i
+        if ident < last:
+            errors.append(_error("file-order", path, "items are not sorted by id"))
+        last = ident
+        src, _, num = ident.partition(":")
+        if isinstance(it.get("source"), str):
+            used.add(it["source"])
+            if it["source"] != _DRESS_SOURCE_OF.get(src):
+                errors.append(_error("file-reference", f"{path}/source", f"{it['source']} is not the source of {ident}"))
+        museum = _DRESS_MUSEUM.get(src)
+        if museum:
+            if isinstance(it.get("museum"), str) and it["museum"] != museum[0]:
+                errors.append(_error("file-reference", f"{path}/museum", f"{it['museum']} is not the museum of {ident}"))
+            url = it.get("objectUrl")
+            if isinstance(url, str) and (url.split("/") + ["", "", ""])[2] not in museum[1]:
+                errors.append(_error("file-reference", f"{path}/objectUrl", f"{url} is not a page of {museum[0]}"))
+            if isinstance(it.get("license"), str) and it["license"] != museum[2]:
+                errors.append(_error("file-reference", f"{path}/license", f"{it['license']} is not the licence of {src} records"))
+        if isinstance(it.get("license"), str) and isinstance(it.get("licenseUrl"), str) and _DRESS_LICENCE_URL.get(it["license"]) != it["licenseUrl"]:
+            errors.append(_error("file-reference", f"{path}/licenseUrl", f"{it['licenseUrl']} is not the page of {it['license']}"))
+        for key, px in (("thumb", 240), ("image", 960)):
+            want = f"img/{src}-{num}-{px}.webp"
+            if isinstance(it.get(key), str) and it[key] != want:
+                errors.append(_error("file-reference", f"{path}/{key}", f"{it[key]} is not {want}"))
+        d = it.get("date")
+        if isinstance(d, Mapping) and _finite(d.get("begin")) and _finite(d.get("end")):
+            if d["begin"] > d["end"]:
+                errors.append(_error("interval-order", f"{path}/date", f"begin {_plain(d['begin'])} is after end {_plain(d['end'])}"))
+            elif bounds:
+                mid = (d["begin"] + d["end"]) / 2
+                if not (bounds[0] <= mid < bounds[1]):
+                    errors.append(_error("file-reference", f"{path}/date",
+                                         f"{_plain(d['begin'])} to {_plain(d['end'])} is not in the era {era}"))
+    sources = doc.get("sources")
+    if isinstance(sources, list) and (len(sources) != len(used) or not all(isinstance(s, str) and s in used for s in sources)):
+        errors.append(_error("file-reference", "/sources", "sources are not exactly the sources of the items"))
+    if _finite(doc.get("eligible")) and isinstance(doc.get("items"), list) and doc["eligible"] < len(doc["items"]):
+        errors.append(_error("file-reference", "/eligible", "eligible is below the number of items"))
+
+
+def _check_flows(doc: Mapping, errors: list[dict]) -> None:
+    """The flows file's rules (#270), as `checkFlows` in TypeScript."""
+    sources: set[str] = set()
+    for i, s in _objects(doc.get("sources")):
+        if isinstance(s.get("id"), str):
+            if s["id"] in sources:
+                errors.append(_error("duplicate-id", f"/sources/{i}/id", f"{s['id']} is listed twice"))
+            sources.add(s["id"])
+    ids: dict[str, str] = {}
+    last = None
+    for i, f in _objects(doc.get("flows")):
+        if isinstance(f.get("id"), str):
+            if f["id"] in ids:
+                errors.append(_error("duplicate-id", f"/flows/{i}/id", f"{f['id']} also at {ids[f['id']]}"))
+            else:
+                ids[f["id"]] = f"/flows/{i}"
+        for j, s in _objects(f.get("segments")):
+            path = f"/flows/{i}/segments/{j}"
+            if isinstance(s.get("id"), str):
+                if s["id"] in ids:
+                    errors.append(_error("duplicate-id", f"{path}/id", f"{s['id']} also at {ids[s['id']]}"))
+                else:
+                    ids[s["id"]] = path
+            if _finite(s.get("t0")) and _finite(s.get("t1")) and not s["t0"] < s["t1"]:
+                errors.append(_error("interval-order", path, f"t0 {_plain(s['t0'])} is not before t1 {_plain(s['t1'])}"))
+            if s.get("certainty") == "certain" and s.get("basis") in ("endpoints", "model"):
+                errors.append(_error("certainty-basis", f"{path}/certainty", f"a segment on the basis {s['basis']} is never certain"))
+            if isinstance(s.get("sourceId"), str) and s["sourceId"] not in sources:
+                errors.append(_error("file-reference", f"{path}/sourceId", f"{s['sourceId']} is not in sources"))
+            for k, p in enumerate(s.get("line") if isinstance(s.get("line"), list) else []):
+                if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -360 or p[0] > 360 or p[1] < -90 or p[1] > 90):
+                    errors.append(_error("coordinate-range", f"{path}/line/{k}", f"[{p[0]}, {p[1]}] is outside ±360, ±90"))
+        for end in ("from", "to"):
+            p = f[end].get("point") if isinstance(f.get(end), Mapping) else None
+            if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -180 or p[0] > 180 or p[1] < -90 or p[1] > 90):
+                errors.append(_error("coordinate-range", f"/flows/{i}/{end}/point", f"[{p[0]}, {p[1]}] is outside ±180, ±90"))
+        segments = _objects(f.get("segments"))
+        first = segments[0][1] if segments else None
+        if first is not None and _finite(first.get("t0")) and isinstance(f.get("id"), str):
+            if last is not None and (first["t0"] < last[0] or (first["t0"] == last[0] and f["id"] < last[1])):
+                errors.append(_error("file-order", f"/flows/{i}", "flows are not sorted by t0, then id"))
+            last = (first["t0"], f["id"])
