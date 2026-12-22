@@ -141,8 +141,7 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     assert "rounded" in changes["src:cliopatria"]
     # Only the Commons photos (#130) carry a free-text change note, the scaling, besides their code.
     notes = {r["id"]: r["modified"] for r in doc["records"] if "modified" in r}
-    # The note is the one the released snapshot's lock carries (data-2026-12-19: one 320 px copy per photo). The wording in
-    # `fetch/sources.py` (960 px and a 320 px copy, #279) reaches the snapshot lock with the next data release.
+    # The note is the one the released snapshot's lock carries (data-2026-12-22: 960 px with a 320 px copy, #279).
     assert notes == {"src:commons": next(e["modified"] for e in locked if e["id"] == "src:commons")}
     assert notes["src:commons"].startswith("Each photo is scaled to at most ") and notes["src:commons"].endswith("and saved as WebP.")
     text = canonical.dumps(doc)
