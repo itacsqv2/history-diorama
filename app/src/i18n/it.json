@@ -172,6 +172,7 @@
   "attribution.noBorders": "Dati: Natural Earth, Wikidata, NOAA NCEI",
   "attribution.paleo": "Dati: {model} (CC BY 4.0)",
   "attribution.paleoFossils": "Dati: {model} (CC BY 4.0); fossili: Paleobiology Database (CC0)",
+  "attribution.roads": "Strade romane: Itiner-e (CC BY 4.0)",
   "attribution.reference": "Riferimento moderno:",
   "map.loading": "Caricamento della mappa…",
   "map.loadError": "Non è stato possibile caricare la mappa. Controlla la connessione e riprova.",

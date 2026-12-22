@@ -30,6 +30,14 @@ describe('map attribution', () => {
     expect(html).toContain('>© OpenStreetMap contributors</a>');
   });
 
+  it('names Itiner-e (CC BY 4.0) only while the Roman roads are on the map (#270 PR 3)', () => {
+    expect(markup('en', <MapAttribution reference={false} onOpen={open} />)).not.toContain('Itiner-e');
+    const en = markup('en', <MapAttribution reference={false} onOpen={open} roads />);
+    expect(en).toContain('data-testid="attribution-roads">Roman roads: Itiner-e (CC BY 4.0)<');
+    expect(en).toContain('Cliopatria');
+    expect(markup('it', <MapAttribution reference={false} onOpen={open} roads />)).toContain('>Strade romane: Itiner-e (CC BY 4.0)<');
+  });
+
   it('names Cliopatria in the political view, and the plate model alone beside a paleogeography slice (#201, CC BY)', () => {
     const political = markup('en', <MapAttribution reference={false} onOpen={open} />);
     expect(political).toContain('Data: Cliopatria (CC BY 4.0), Natural Earth, Wikidata, NOAA NCEI');

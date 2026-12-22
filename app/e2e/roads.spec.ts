@@ -119,6 +119,9 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(legend).toBeVisible();
     await expect(legend).toHaveText(c['legend.roads']);
     await axe(page, '[data-testid="map-legend"]');
+    // The data line names Itiner-e while the roads are on.
+    await expect(page.getByTestId('attribution-roads')).toHaveText(c['attribution.roads']);
+    await expect(page.getByTestId('map-attribution')).toContainText('Cliopatria');
     const target = await aim(page);
     await shot(page, info, `roads-line-${lang}`);
     // A click on the line opens the road. No polity is selected under it.
@@ -157,12 +160,15 @@ test('the menu offers Roman roads under Voyages, off by default, and the toggle 
   expect(await roadLayerIds(page)).toEqual([]);
   await expect(page.getByTestId('legend-roads')).toHaveCount(0);
   await expect(page.getByTestId('road-list')).toHaveCount(0);
+  await expect(page.getByTestId('attribution-roads')).toHaveCount(0);
   expect(requests).toEqual([]); // off: no request
   await box.click();
   await expect.poll(() => page.evaluate(() => new URLSearchParams(window.location.hash.slice(1)).get('l'))).toBe('roads');
   await expect.poll(() => roadLayerIds(page)).toContain('roman-road-line-estimate');
+  await expect(page.getByTestId('attribution-roads')).toHaveText(en['attribution.roads']);
   expect(requests).toHaveLength(1);
   await box.click();
+  await expect(page.getByTestId('attribution-roads')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => new URLSearchParams(window.location.hash.slice(1)).get('l'))).toBeNull();
   await expect.poll(() => roadLayerIds(page)).toEqual([]);
   await box.click();

@@ -197,7 +197,7 @@ export function Shell() {
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
             <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={setActiveRoads} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
-          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} onOpen={() => setCreditsOpen(true)} />
+          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} roads={layers.roads && rendererAt(time.view.t) === 'political'} onOpen={() => setCreditsOpen(true)} />
 
           <header ref={topbar} className={searchExpanded ? 'topbar search-expanded' : 'topbar'}>
             <div className="wordmark" inert={searchExpanded}>
