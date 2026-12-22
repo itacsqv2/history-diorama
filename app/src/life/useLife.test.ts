@@ -33,6 +33,9 @@ describe('the shared life store', () => {
     retryLife();
     await flush();
     expect(lifeStore.snapshot()).toMatchObject({ life: null, failed: true });
+    const asked = fetchFn.mock.calls.length;
+    await flush();
+    expect(fetchFn.mock.calls.length).toBe(asked);
     ok = true;
     retryLife();
     expect(lifeStore.snapshot().failed).toBe(false);

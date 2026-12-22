@@ -132,6 +132,15 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const keysId = useId();
   const dateHintId = useId();
   const years = useChangeYears();
+  const lifeRow = lifeTicksShown(t, span, width);
+  // The extinction row's 28 px come out of the page's timeline height, not out of the axis (styles.css, `data-life-row`).
+  useLayoutEffect(() => {
+    if (!lifeRow) return;
+    document.documentElement.dataset.lifeRow = '';
+    return () => {
+      delete document.documentElement.dataset.lifeRow;
+    };
+  }, [lifeRow]);
   const jumpView = (to: { t: number; span: number }) => {
     setPlaying(false);
     setT(to.t);
@@ -411,8 +420,8 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
       </div>
 
       <GeologicBar intervals={geologic} t={t} span={span} width={width} onJump={jumpView} />
-      {lifeTicksShown(t, span, width) && (
-        <Suspense fallback={null}>
+      {lifeRow && (
+        <Suspense fallback={<div className="tl-life" aria-hidden="true" />}>
           <LifeTicks t={t} span={span} width={width} onJump={jumpView} />
         </Suspense>
       )}

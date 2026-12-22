@@ -14,6 +14,7 @@ export interface LifeState {
  */
 let state: LifeState = { life: null, intervals: [], failed: false };
 let loading = false;
+let started = false;
 const listeners = new Set<() => void>();
 
 function set(next: Partial<LifeState>): void {
@@ -43,6 +44,13 @@ export function retryLife(): void {
   load();
 }
 
+/** The first request: a component that mounts later, while the file has failed, must not ask again (only Retry does). */
+function start(): void {
+  if (started) return;
+  started = true;
+  load();
+}
+
 const subscribe = (l: () => void): (() => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
@@ -57,6 +65,6 @@ export const lifeStore = { snapshot, subscribe };
  * not before: the file is lazy (#247), so a reader who never opens deep time never asks for it.
  */
 export function useLife(): LifeState & { retry(): void } {
-  useEffect(load, []);
+  useEffect(start, []);
   return { ...useSyncExternalStore(subscribe, snapshot), retry: retryLife };
 }

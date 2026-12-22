@@ -67,7 +67,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
    * the credit line stand in that room, so they are not shown while the card is open; the sheet's handle stays.
    */
   .paleo-note.paleo-note-open { pointer-events: auto; max-height: calc(100% - var(--topbar-h, 52px) - 8px - 56px); overflow-y: auto; overscroll-behavior: contain; }
-  .app:has(.paleo-note-open) .map-legend, .app:has(.paleo-note-open) .map-attribution { display: none; }
+  /* Open, the card can be as wide and as tall as the room, so the projection controls would sit under it (the first-fossil lines, #247): like the legend and the credit line, they return when it closes. */
+  .app:has(.paleo-note-open) .map-legend, .app:has(.paleo-note-open) .map-attribution, .app:has(.paleo-note-open) .map-controls { display: none; }
 }
 .data-notice-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
 .data-notice button { flex: none; min-height: 44px; min-width: 44px; padding: 0 18px; border: 1px solid var(--ink); background: var(--paper); }
@@ -440,9 +441,12 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .tl-tick-label { font-size: 11px; fill: var(--ink-soft); }
 .tl-needle { stroke: var(--accent); stroke-width: 2; }
 
+/* The extinction row (#247) is 24 px and a 4 px gap: the timeline grows by that while the row shows, so the axis keeps its height. */
+:root[data-life-row] { --tl-h: 166px; }
 /* Phones: the panel becomes a bottom sheet above the timeline, opened by a labelled handle. */
 @media (max-width: 760px) {
   :root { --tl-h: 150px; }
+  :root[data-life-row] { --tl-h: 178px; }
   /*
    * The top bar (#183): the wordmark and Search on the left; the languages, Credits and Layers in one group on
    * the right. Where the row is too narrow (360 px) that group wraps, whole, to a second row on the right, so

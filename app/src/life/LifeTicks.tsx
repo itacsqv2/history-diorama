@@ -34,7 +34,8 @@ export function LifeTicks({ t, span, width, onJump }: Props) {
     if (!root || root.contains(document.activeElement)) return;
     root.querySelector<HTMLElement>(`[data-event="${id}"]`)?.focus();
   }, [ticks]);
-  if (ticks.length === 0) return null;
+  // The row's room is reserved while it shows (--tl-h), so it stays an empty row, not a jump, until there is something to draw.
+  if (ticks.length === 0) return <div className="tl-life" aria-hidden="true" />;
   return (
     <div ref={row} className="tl-life" role="group" aria-label={tr('timeline.life')} data-testid="timeline-life">
       {ticks.map((tick) => {
