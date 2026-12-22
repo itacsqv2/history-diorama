@@ -19,7 +19,7 @@ def load(path: Path):
 
 
 def test_every_file_schema_has_valid_and_invalid_fixtures():
-    names = {"PaleoIndex", "PaleoSlice", "CosmosEpochs", "FossilOccurrences", "Flows", "Journey", "JourneyIndex", "FirstAppearances"}
+    names = {"PaleoIndex", "PaleoSlice", "CosmosEpochs", "FossilOccurrences", "Flows", "Journey", "JourneyIndex", "DressShard", "FirstAppearances"}
     assert all((SCHEMA_DIR / f"{n}.schema.json").is_file() for n in names)
     assert {load(p)["name"] for p in VALID} == names
     assert {load(p)["name"] for p in INVALID} == names
