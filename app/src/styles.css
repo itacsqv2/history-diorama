@@ -237,26 +237,57 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /*
  * Context panel: a quiet column on the right, collapsed to its handle by default (PRD-NAV-01: the map
  * keeps at least 75% of the screen). When open on a wide screen, the map area narrows beside it, so the
- * panel never covers map labels.
+ * panel at its default width never covers map labels. The expand button in its head widens it over the
+ * map, a deliberate overlay the owner asked for: the map keeps the size it has beside the default panel,
+ * so expanding costs no resize or repaint (shell/panelState.ts). On phones the same button raises the
+ * sheet to the top bar.
  */
+.app { --panel-w: clamp(380px, 28vw, 440px); --panel-xw: min(760px, 55vw); }
 .panel {
-  position: absolute; top: 72px; right: 16px; width: 360px;
+  position: absolute; top: 72px; right: 16px; width: var(--panel-w);
   display: flex; flex-direction: column;
   background: var(--paper-glass); backdrop-filter: blur(8px); border: 1px solid var(--rule);
+  transition: width 180ms ease-out, height 180ms ease-out;
 }
 .panel.open { bottom: calc(var(--tl-h) + 14px); }
+/* Expanded: solid paper, so the map under it never shows through, and a soft shadow on the edge it lays over the map. */
+.panel.expanded { width: var(--panel-xw); background: var(--paper); backdrop-filter: none; box-shadow: -8px 0 24px rgba(43, 38, 33, 0.14); }
+.panel-head { display: flex; align-items: stretch; }
+.panel.open .panel-head { border-bottom: 1px solid var(--rule); }
 .panel-handle {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 1; min-width: 0; min-height: 44px;
   padding: 8px 16px; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
 }
 .panel-handle::after { content: '+'; font-size: 16px; font-weight: 400; letter-spacing: 0; }
 .panel.open .panel-handle::after { content: '\2212'; }
 .panel-handle:hover { color: var(--accent); }
+.panel-expand {
+  flex: none; display: flex; align-items: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 12px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; border-left: 1px solid var(--rule);
+}
+.panel-expand::before { content: '\2190'; content: '\2190' / ''; font-size: 15px; font-weight: 400; letter-spacing: 0; }
+.panel-expand[aria-expanded='true']::before { content: '\2192'; content: '\2192' / ''; }
+.panel-expand:hover { color: var(--accent); }
+.panel-expand:focus-visible { outline-offset: -2px; }
 .panel:not(.open) .panel-body { display: none; }
-.panel.open .panel-handle { border-bottom: 1px solid var(--rule); }
 @media (min-width: 761px) {
   .panel:not(.open) { width: auto; }
-  .app.panel-open .map { right: calc(360px + 32px); }
+  .app.panel-open .map { right: calc(var(--panel-w) + 32px); }
+  /* The attribution line (Credits in it) wraps before the panel, so the panel never covers it. */
+  .app.panel-open .map-attribution { max-width: calc(100% - var(--panel-w) - 64px); }
+}
+@media (min-width: 1000px) {
+  /*
+   * What the expanded panel lays over the map (it widens only from 1000 px, shell/panelState.ts EXPAND_QUERY): the map
+   * controls move left of it; the attribution line, the legend and the map's notices narrow and centre in what stays clear.
+   */
+  .app.panel-expanded { --panel-over: calc(var(--panel-xw) - var(--panel-w)); }
+  .app.panel-expanded .map-controls { right: calc(var(--panel-over) + 16px); }
+  .app.panel-expanded .map-attribution { max-width: calc(100% - var(--panel-xw) - 64px); }
+  .app.panel-expanded .map-legend { max-width: min(520px, calc(100% - var(--panel-over) - 32px)); }
+  .app.panel-expanded .map .data-notice, .app.panel-expanded .map-notice, .app.panel-expanded .map-loading { left: calc(50% - var(--panel-over) / 2); }
+  .app.panel-expanded .map .data-notice { width: min(440px, calc(100% - var(--panel-over) - 32px)); }
+  .app.panel-expanded .map-notice { width: min(460px, calc(100% - var(--panel-over) - 32px)); }
 }
 .panel-body { flex: 1; overflow-y: auto; padding: 6px 20px 20px; }
 .panel-section { padding-top: 14px; }
@@ -572,6 +603,12 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   .event > .polity-clear { align-self: flex-start; }
   .panel { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(var(--tl-h) + 6px); }
   .panel.open { height: 42vh; bottom: calc(var(--tl-h) + 6px); }
+  /* Expanded (shell/panelState.ts): from 8 px below the top bar down to the timeline, over the map; the handle stays. */
+  .panel.open.expanded { width: auto; height: max(42vh, calc(100dvh - var(--topbar-h, 52px) - 8px - var(--tl-h) - 6px)); box-shadow: 0 -8px 24px rgba(43, 38, 33, 0.14); }
+  .panel-expand { padding: 0 10px; }
+  .panel-expand-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .panel-expand::before { content: '\2191'; content: '\2191' / ''; font-size: 18px; }
+  .panel-expand[aria-expanded='true']::before { content: '\2193'; content: '\2193' / ''; }
   .panel-handle { flex-direction: column; justify-content: center; gap: 6px; padding: 8px 12px 10px; }
   /* The sheet has its grip, not a +/- sign: the open rule above is more specific, so the minus showed as a lone dash under the label. */
   .panel-handle::after, .panel.open .panel-handle::after { content: none; }
@@ -774,6 +811,15 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 /* "How people dressed" (#280): a grid of 240 px thumbnails with a badge each; a tile opens the 960 px picture in a dialog. */
 .dress-grid { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px 8px; }
 .dress-grid li { min-width: 0; }
+/*
+ * The expanded panel uses its room (shell/panelState.ts): wider tiles in more columns, a larger gallery picture, and text
+ * and lists held to about 72 characters a line. The type stays the same.
+ */
+.panel.expanded .dress-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px 10px; }
+.panel.expanded .photo-gallery .photo-open { max-width: 560px; }
+.panel.expanded .photo-thumb { height: 64px; }
+.panel.expanded .photo-thumb img { max-width: 120px; }
+.panel.expanded .panel-body p, .panel.expanded .list-rows, .panel.expanded .polity-facts, .panel.expanded .event-facts { max-width: 72ch; }
 .dress-tile {
   position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 132px; padding: 0;
   border: 1px solid var(--rule); background: var(--rule); color: var(--ink); cursor: zoom-in; overflow: hidden;
