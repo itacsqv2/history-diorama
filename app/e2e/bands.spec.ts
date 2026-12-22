@@ -78,7 +78,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(page.getByTestId('band-legend')).toContainText(c[narrow ? 'bands.certain.short' : 'bands.certain']!);
     await expect(page.getByTestId('band-legend')).toContainText(c[narrow ? 'bands.estimate.short' : 'bands.estimate']!);
     // The numbers are text for a screen reader too, in words.
-    const europe = page.locator('[data-testid="band-row"][data-region="europe"] .visually-hidden');
+    const europe = page.locator('[data-testid="band-row"][data-region="europe"] .band-count .visually-hidden');
     await expect(europe).toHaveText(new RegExp(String(expectedNear('europe', 1500, 200))));
     // The lists stay below the bands, never removed.
     await listsFilled(page);
