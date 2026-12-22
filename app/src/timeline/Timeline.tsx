@@ -7,6 +7,7 @@ import { changesInWindow, changeYearsOnce } from './changes';
 import { DateField } from './DateField';
 import { densityBars, densityOnce, densityPaths, type Bucket } from './density';
 import { GeologicBar } from './GeologicBar';
+import { TimelineMarks } from './TimelineMarks';
 import { barVisible, geologicOnce, type GeoInterval } from './geologic';
 import { eraNameShown } from './overview';
 import { usePrefersReducedMotion } from '../state/motion';
@@ -372,51 +373,54 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
         <div className="tl-overview-needle" style={{ left: needleX }} aria-hidden="true" />
       </div>
 
-      <div
-        ref={axisRef}
-        className="tl-axis"
-        role="slider"
-        tabIndex={0}
-        aria-label={msg('timeline.slider')}
-        aria-describedby={hasBars ? `${keysId} ${densityId}` : keysId}
-        aria-orientation="horizontal"
-        aria-valuemin={TIMELINE_START}
-        aria-valuemax={TIMELINE_END}
-        aria-valuenow={t}
-        aria-valuetext={dateText}
-        data-testid="timeline-axis"
-        onKeyDown={onKeyDown}
-      >
-        <span id={keysId} className="visually-hidden">
-          {msg('timeline.keys')}
-        </span>
-        {hasBars && (
-          <span id={densityId} className="visually-hidden">
-            {msg('timeline.density')}
+      <div className="tl-axis-wrap">
+        <div
+          ref={axisRef}
+          className="tl-axis"
+          role="slider"
+          tabIndex={0}
+          aria-label={msg('timeline.slider')}
+          aria-describedby={hasBars ? `${keysId} ${densityId}` : keysId}
+          aria-orientation="horizontal"
+          aria-valuemin={TIMELINE_START}
+          aria-valuemax={TIMELINE_END}
+          aria-valuenow={t}
+          aria-valuetext={dateText}
+          data-testid="timeline-axis"
+          onKeyDown={onKeyDown}
+        >
+          <span id={keysId} className="visually-hidden">
+            {msg('timeline.keys')}
           </span>
-        )}
-        <svg width={width} height={AXIS_H} aria-hidden="true">
-          <rect className="tl-axis-bg" x={0} y={0} width={width} height={AXIS_H} />
-          {/* Event density strip from the precomputed histogram (#60): one path per relevance band, low to high. */}
-          <g className="tl-density" data-testid="timeline-density">
-            {density.map((d, band) => (d ? <path key={band} className={`tl-density-${band}`} d={d} data-band={band} /> : null))}
-          </g>
-          <rect className="tl-focus" x={axis.focusX} y={0} width={axis.focusW} height={AXIS_H} data-testid="timeline-focus" />
-          <g data-testid="timeline-changes">
-            {axis.changes.map((px) => (
-              <line key={px} className="tl-change" x1={px} x2={px} y1={24} y2={34} />
-            ))}
-          </g>
-          {axis.ticks.map((tick) => (
-            <g key={tick.value} transform={`translate(${tick.x},0)`}>
-              <line className="tl-tick" y1={36} y2={AXIS_H} />
-              <text className="tl-tick-label" x={4} y={AXIS_H - 6}>
-                {tick.label}
-              </text>
+          {hasBars && (
+            <span id={densityId} className="visually-hidden">
+              {msg('timeline.density')}
+            </span>
+          )}
+          <svg width={width} height={AXIS_H} aria-hidden="true">
+            <rect className="tl-axis-bg" x={0} y={0} width={width} height={AXIS_H} />
+            {/* Event density strip from the precomputed histogram (#60): one path per relevance band, low to high. */}
+            <g className="tl-density" data-testid="timeline-density">
+              {density.map((d, band) => (d ? <path key={band} className={`tl-density-${band}`} d={d} data-band={band} /> : null))}
             </g>
-          ))}
-          <line className="tl-needle" x1={width / 2} x2={width / 2} y1={0} y2={AXIS_H} />
-        </svg>
+            <rect className="tl-focus" x={axis.focusX} y={0} width={axis.focusW} height={AXIS_H} data-testid="timeline-focus" />
+            <g data-testid="timeline-changes">
+              {axis.changes.map((px) => (
+                <line key={px} className="tl-change" x1={px} x2={px} y1={24} y2={34} />
+              ))}
+            </g>
+            {axis.ticks.map((tick) => (
+              <g key={tick.value} transform={`translate(${tick.x},0)`}>
+                <line className="tl-tick" y1={36} y2={AXIS_H} />
+                <text className="tl-tick-label" x={4} y={AXIS_H - 6}>
+                  {tick.label}
+                </text>
+              </g>
+            ))}
+            <line className="tl-needle" x1={width / 2} x2={width / 2} y1={0} y2={AXIS_H} />
+          </svg>
+        </div>
+        <TimelineMarks t={t} span={span} width={width} />
       </div>
 
       <GeologicBar intervals={geologic} t={t} span={span} width={width} onJump={jumpView} />

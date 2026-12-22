@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import type { TimelineMark } from '../data/timelineMarks';
+import { MARK_PX, placeMarks } from './marks';
+
+const mark = (id: string, t: number, current = false): TimelineMark => ({ id, t, label: id, current, onActivate: () => {} });
+/** One year is one pixel. */
+const x = (t: number) => t;
+
+describe('placing the marks on the axis (#298)', () => {
+  it('draws only the marks inside the window, in pixel order', () => {
+    const placed = placeMarks([mark('c', 300), mark('out-left', -5), mark('a', 50), mark('out-right', 1001), mark('edge', 1000)], x, 1000);
+    expect(placed.map((p) => p.mark.id)).toEqual(['a', 'c', 'edge']);
+    expect(placed.map((p) => p.x)).toEqual([50, 300, 1000]);
+  });
+
+  it('draws nothing while the axis has no width', () => {
+    expect(placeMarks([mark('a', 5)], x, 0)).toEqual([]);
+  });
+
+  it('drops a mark closer than 24 px to one kept, so every button keeps its size and spacing', () => {
+    const placed = placeMarks([mark('a', 100), mark('b', 110), mark('c', 123), mark('d', 124)], x, 1000);
+    expect(placed.map((p) => p.mark.id)).toEqual(['a', 'd']);
+    for (let i = 1; i < placed.length; i++) expect(placed[i]!.x - placed[i - 1]!.x).toBeGreaterThanOrEqual(MARK_PX);
+  });
+
+  it('keeps exactly 24 px apart', () => {
+    expect(placeMarks([mark('a', 100), mark('b', 124)], x, 1000)).toHaveLength(2);
+  });
+
+  it('always keeps the current mark, even when an earlier one stands next to it', () => {
+    const placed = placeMarks([mark('a', 100), mark('b', 110, true), mark('c', 200)], x, 1000);
+    expect(placed.map((p) => p.mark.id)).toEqual(['b', 'c']);
+  });
+
+  it('thins a long run of crowded marks to the spacing and leaves the others alone', () => {
+    const run = Array.from({ length: 9 }, (_, i) => mark(`s${i}`, 500 + i * 3));
+    const placed = placeMarks(run, x, 1000);
+    expect(placed.length).toBeGreaterThanOrEqual(1);
+    for (let i = 1; i < placed.length; i++) expect(placed[i]!.x - placed[i - 1]!.x).toBeGreaterThanOrEqual(MARK_PX);
+  });
+});

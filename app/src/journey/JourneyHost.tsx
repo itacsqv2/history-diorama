@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useReducer, useRef, useState, type Keybo
 import { format } from '@diorama/time';
 import { cameraTo, readCamera, releaseCamera, subscribeCamera, watchCamera, type CameraInset, type CameraView } from '../data/camera';
 import { setCited } from '../data/cited';
+import { clearTimelineMarks, setTimelineMarks } from '../data/timelineMarks';
 import { loadEraIndex } from '../map/eras';
 import { useI18n } from '../i18n/I18n';
 import { itemLabel, useItemStore } from '../panels/event/store';
@@ -340,6 +341,23 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   const when = stepTime(step);
   const date = format(when.t, displayPrecision(when.span), lang);
   const text = step.note ? inLang(step.note, lang) : eventTitle ? t('journey.untitled', { title: eventTitle, date }) : date;
+  // Each step is pinned on the timeline axis (#298), the current one filled. The marks go when the journey is left.
+  useEffect(() => {
+    setTimelineMarks(
+      'journey',
+      journey.steps.map((s, i) => {
+        const at = stepTime(s);
+        return {
+          id: `step-${i + 1}`,
+          t: at.t,
+          label: t('journey.mark', { n: i + 1, total: count, date: format(at.t, displayPrecision(at.span), lang) }),
+          current: i === state.index,
+          onActivate: () => dispatch({ type: 'go', index: i }),
+        };
+      }),
+    );
+  }, [journey, state.index, count, lang, t]);
+  useEffect(() => () => clearTimelineMarks('journey'), []);
   // One sentence for each step, once its title is known (or known to be missing).
   const titleKnown = step.note !== null || eventTitle !== null || item.state.failed?.id === step.select || item.state.unresolved === step.select;
   const sentence = t('journey.announce', { n: state.index + 1, total: count, caption: text });
