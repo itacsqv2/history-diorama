@@ -7,7 +7,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 ## Priorità dal 2026-12-21
 
 L'owner ha riordinato le milestone:
-- **M7 Cloudflare migration:** la nuova priorità.
+- **M7 Cloudflare migration:** **chiusa** il 2026-12-22.
 - **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 sono approvati.
 - **M9 Images and daily life:** nuova.
 
@@ -23,25 +23,29 @@ L'owner ha riordinato le milestone:
 2. #276 / PR #282: **mergiata.** `scripts/publish-data-r2.mjs` pubblica una versione dati e la controlla con `--verify`: 613 file su 613 in produzione.
 3. #277 / PR #285: **mergiata.** Header in `_headers`, verificati in produzione; tetti separati per Pages, R2 e Vercel; Python tolto dalla build di Pages.
 4. #278 / PR #281: **mergiata.** Da 41 a 146 richieste di dati per visita: da circa 680 a 2.400 visite al giorno gratis. I dettagli sono in `docs/COSTS.md`.
-5. #288: **dominio attivo** dal 2026-12-22 mattina: https://diorama.chscq.info risponde 200 con certificato valido; dati 200, Range 206, 416. PR #307: la build di produzione scrive sitemap e `robots.txt` per il dominio; README e doc lo nominano come indirizzo principale.
+5. #288 / PR #307: **mergiata, M7 chiusa.** Dominio attivo dal 2026-12-22 mattina: https://diorama.chscq.info risponde 200 con certificato valido; dati 200, Range 206, 416. PR #307: la build di produzione scrive sitemap e `robots.txt` per il dominio; README e doc lo nominano come indirizzo principale. Verificato dopo il merge: `robots.txt` ha la riga Sitemap e `/sitemap.xml` risponde 200 XML.
 
 **Dati 2026-12-22 (coordinatore):**
 - Build completa pronta in `hd-wt-data`: 12.231 file, 617 MB (2.620 voci con foto, 11.770 immagini; flussi, vita, fasce, percorsi). Tutti i controlli verdi. Niente `dress/` (arriva con #299).
 - Snapshot grezzo pubblicato: release `data-2026-12-22` (pre-release, 716 MB).
-- Upload su R2 `v/2026-12-22/` in corso: un processo wrangler per file, circa 26 file al minuto, fine prevista verso le 15. Poi `--verify` su un'anteprima e PR `DATA_VERSION` + `sources.lock.json`.
-- Debito: rendere l'upload incrementale o in batch (oggi 7 ore). 12-19 non ha manifest: da pulire a mano dopo il passaggio.
+- PR #305 mergiata: upload R2 in blocchi con ritmo e ripresa. 12.231 file caricati in circa 65 minuti, 0 errori, manifest scritto.
+- `--verify` sull'anteprima: 12.231 file 200 con la dimensione giusta, sha256 dei campioni uguali, Range 206, 416.
+- PR #309 mergiata: **il sito serve 2026-12-22** (verificato su diorama.chscq.info: `sources.json` identico alla build).
+- PR #311 mergiata: fixture ritagliate dallo snapshot 12-22, main di nuovo verde su test_fixtures e test_snapshot.
+- Prossima versione 2026-12-22b: ritratti, abiti e strade romane (#302). Build e dry-run in corso; l'upload lo fa il coordinatore.
+- Debito: 12-19 non ha manifest; si pulisce a mano. Versioni incrementali: #306 (supervised).
 
 **M8 (aggiornato 2026-12-22, 09:20):**
-- #271: mergiate #284 (schema e primo percorso) e #292 (controller). PR #300 (scheda, menu, stati citati): richieste correzioni (pezzo di codice lazy che fallisce = pagina bianca; data giuliana segnata "stima"; barra a due righe su telefono; luogo nascosto dal pannello). Segue #298 (anni dei passi sulla timeline).
-- #270: mergiate #286 (23 viaggi) e #294 (livello sulla mappa, lista da tastiera, inquadratura). Ora PR 3, strade romane da Itiner-e (hd-wt-270c).
-- #272: mergiate #289 (tempo profondo) e #293 (fasce per regione, chiuse su telefono). Ora PR 3 (hd-wt-272c).
-- #247: mergiate #290 (dati) e #297 (prime apparizioni nel pannello del tempo profondo, estinzioni sulla timeline). Ora una mini PR per il doppio spazio nel titolo, poi la parte b se c'è.
+- #271: mergiate #284 (schema e primo percorso) e #292 (controller). PR #300 (scheda, menu, badge di certezza): due giri di revisione fatti, approvata sul contenuto; si risolve il conflitto con #302. Segue #298 (anni dei passi sulla timeline).
+- #270: mergiate #286 (23 viaggi) e #294 (livello sulla mappa, lista da tastiera, inquadratura). **#302 mergiata** (strade romane da Itiner-e, datazione dalla costruzione; fuori dal tetto totale come media). Restano migrazioni, commerci, diffusione.
+- #272: mergiate #289 (tempo profondo) e #293 (fasce per regione, chiuse su telefono). PR #308 (rombi, curve, tocco sulla regione): secondo giro di correzioni (larghezza della striscia sbagliata, 404 dei collegamenti).
+- #247: mergiate #290 (dati) e #297 (prime apparizioni nel pannello del tempo profondo, estinzioni sulla timeline). Mergiata #303 (spazio nel titolo). PR #312 (punto del fossile più antico sulla mappa): richieste correzioni (ordine di disegno, conteggio, finestra).
 
 **M9:**
 - #279: mergiate #287 (dati foto) e #296 (galleria e lightbox).
-- #291: PR #301 (ritratti delle persone): revisione approvata. **Decisione del coordinatore per l'owner sulla privacy:** solo persone morte da almeno 25 anni, almeno 20 sitelink, scartate le immagini con diritti della personalità. Correzioni in corso.
-- #280: mergiate #283 (raccolta) e #295 (sezione "Come si vestivano"). PR #299 (pubblicazione dati e crediti): correzioni fatte, si attende pytest completo. Poi nuova raccolta reale in `projects/dress-harvest-2026-12-22`.
-- Seconda versione dati (abiti + ritratti) dopo #299 e #301.
+- #291: **#301 mergiata** (ritratti delle persone). **Decisione del coordinatore per l'owner sulla privacy:** solo persone morte da almeno 25 anni, almeno 20 sitelink, scartate le immagini con diritti della personalità. 
+- #280: mergiate #283 (raccolta) e #295 (sezione "Come si vestivano"). **#299 mergiata** (pubblicazione dati e crediti). Raccolta reale pronta in `projects/dress-harvest-2026-12-22` (563 oggetti CC0).
+- Seconda versione dati 2026-12-22b (abiti + ritratti + strade): in preparazione.
 - Verify completo su main a fine giro: obbligatorio, perché `packages/schema` è cambiato.
 
 ## Ripresa (sera del 2026-12-19)
