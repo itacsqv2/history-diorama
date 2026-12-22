@@ -548,5 +548,7 @@
   "journey.cert.record.cross-checked": "cross-checked",
   "journey.cert.record.reviewed": "reviewed",
   "journey.cert.record.disputed": "disputed",
-  "journey.cert.date.month": "month only"
+  "journey.cert.date.month": "month only",
+  "timeline.marks": "Journey steps on the timeline",
+  "journey.mark": "Step {n} of {total}, {date}"
 }

@@ -548,5 +548,7 @@
   "journey.cert.record.cross-checked": "confrontata",
   "journey.cert.record.reviewed": "verificata",
   "journey.cert.record.disputed": "controversa",
-  "journey.cert.date.month": "solo il mese"
+  "journey.cert.date.month": "solo il mese",
+  "timeline.marks": "Passi del percorso sulla linea del tempo",
+  "journey.mark": "Passo {n} di {total}, {date}"
 }
