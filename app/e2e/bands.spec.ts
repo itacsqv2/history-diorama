@@ -35,6 +35,8 @@ async function open(page: Page, url: string): Promise<void> {
 
 /** On a phone the strips start folded behind their heading (#293): unfolds them. A wide screen has nothing to unfold. */
 async function unfold(page: Page): Promise<void> {
+  // The bands appear once the density file has arrived; on a phone they are folded then.
+  await expect(page.getByTestId('bands')).toBeVisible();
   const fold = page.getByTestId('bands-fold');
   if ((await fold.count()) === 0) return;
   if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
