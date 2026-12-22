@@ -1,12 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import { openPanel } from './lists-helpers';
-import { mapIdle, pageErrors, shot } from './map-helpers';
+import { jump, mapIdle, pageErrors, shot } from './map-helpers';
 
 /**
  * Issue #280, PR 2: the "How people dressed" section on the fixture build, on desktop and mobile. The fixture build has
@@ -31,6 +31,13 @@ async function serveDress(page: Page, broken: string[] = []): Promise<string[]> 
   await page.route('**/data/dress/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/data/dress/', '');
     asked.push(path);
+    // East Asia 1500-1800 is the Europe shard under another name, with its own title, so a change of cell is visible.
+    if (path === 'east-asia-1500-1800.json') {
+      const doc = JSON.parse(readFileSync(join(ROOT, 'europe-1500-1800.json'), 'utf8')) as { region: string; items: { title: string }[] };
+      doc.region = 'east-asia';
+      doc.items = doc.items.map((i) => ({ ...i, title: `${i.title} (east)` }));
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(doc) });
+    }
     const file = join(ROOT, path);
     if (path.includes('..') || broken.includes(path) || !existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
     return route.fulfill({ status: 200, path: file });
@@ -161,4 +168,31 @@ test('a picture that does not load says so, and a failed thumbnail leaves no emp
   await expect(page.getByTestId('dress-image-failed')).toHaveText(en['dress.imageFailed']);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('dress-lightbox')).toHaveCount(0);
+});
+
+test('panning to another region with the panel open changes the area text and the shard', async ({ page }) => {
+  const asked = await serveDress(page);
+  await page.goto(EUROPE_1700('en'));
+  await mapIdle(page);
+  await openPanel(page);
+  await expect(page.getByTestId('dress-area')).toHaveText(`${en['region.europe']}, ${en['dress.era.1500-1800']}`, { timeout: 30_000 });
+  await jump(page, [120, 35], 4);
+  await expect(page.getByTestId('dress-area')).toHaveText(`${en['region.east-asia']}, ${en['dress.era.1500-1800']}`);
+  await expect(page.getByTestId('dress-title').first()).toContainText('(east)');
+  expect(asked.filter((p) => p.endsWith('.json'))).toEqual(['europe-1500-1800.json', 'east-asia-1500-1800.json']);
+});
+
+test('with the Events layer off the region still follows the map', async ({ page }) => {
+  const asked = await serveDress(page);
+  await page.goto(EUROPE_1700('en'));
+  await mapIdle(page);
+  await openPanel(page);
+  await expect(page.getByTestId('dress')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('layers-open').click();
+  await page.getByTestId('layer-events').click();
+  await expect(page.getByTestId('layer-events')).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await jump(page, [120, 35], 4);
+  await expect(page.getByTestId('dress-area')).toHaveText(`${en['region.east-asia']}, ${en['dress.era.1500-1800']}`);
+  expect(asked.filter((p) => p.endsWith('.json'))).toContain('east-asia-1500-1800.json');
 });

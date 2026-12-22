@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import e2e from '../../../e2e/fixtures/dress/europe-1500-1800.json' with { type: 'json' };
-import { dressFile, dressUrl, forgetDress, loadDress } from './load';
+import { dressFile, dressUrl, forgetDress, loadDress, shardFor, watchDress, type Loaded } from './load';
 
 /** #280: one shard per cell, fetched once; a cell without a file is "no section", a network failure is asked again. */
 
@@ -36,5 +36,43 @@ describe('loadDress', () => {
     const ok = vi.fn(reply(404, ''));
     expect(await loadDress('europe', '1800-on', ok)).toBeNull();
     expect(ok).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('watchDress', () => {
+  /** A fetch whose answers the test settles by hand, one per request, in the order asked. */
+  function held() {
+    const open: ((r: Response) => void)[] = [];
+    const get = vi.fn(() => new Promise<Response>((done) => open.push(done)));
+    return { get, settle: (i: number, body: unknown) => open[i]!(new Response(JSON.stringify(body), { status: 200 })) };
+  }
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('shows the cell the reader is in when the answer for the cell they left comes last', async () => {
+    const { get, settle } = held();
+    const shown: Loaded[] = [];
+    const stopA = watchDress('europe', '1500-1800', (l) => shown.push(l), () => undefined, get);
+    stopA(); // the reader moved on: an effect cleanup
+    watchDress('europe', '1000-1500', (l) => shown.push(l), () => undefined, get);
+    settle(1, { ...e2e, era: '1000-1500' });
+    await flush();
+    settle(0, e2e); // the slow answer for A
+    await flush();
+    expect(shown.map((l) => l.key)).toEqual(['europe-1000-1500']);
+  });
+
+  it('never pairs a shard with another cell', () => {
+    const loaded: Loaded = { key: 'europe-1500-1800', shard: null };
+    expect(shardFor(loaded, 'europe-1000-1500')).toBeNull();
+    expect(shardFor(null, 'europe-1500-1800')).toBeNull();
+  });
+
+  it('reports a failure to the live watcher only', async () => {
+    const down = vi.fn(() => Promise.reject(new Error('offline')));
+    const errors: unknown[] = [];
+    watchDress('europe', '1800-on', () => undefined, (e) => errors.push(e), down);
+    watchDress('oceania', '1800-on', () => undefined, (e) => errors.push(e), down)();
+    await flush();
+    expect(errors).toHaveLength(1);
   });
 });

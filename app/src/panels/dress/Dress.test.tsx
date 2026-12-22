@@ -44,7 +44,9 @@ describe('Lightbox', () => {
     const c = catalogues[lang];
     const html = clean(markup(lang, <Lightbox items={shard.items} at={0} onAt={noop} onClose={noop} />));
     expect(html).toContain('<img src="/data/dress/img/cleveland-2001-960.webp" alt="Test doublet (fixture)" width="640" height="960"');
-    expect(html).toContain(`aria-label="${c['dress.lightbox']}"`);
+    expect(html).toMatch(/<dialog[^>]* aria-labelledby="([^"]+)"/);
+    const id = /aria-labelledby="([^"]+)"/.exec(html)![1];
+    expect(html).toContain(`<h3 id="${id}"`);
     expect(html).toContain(c['dress.counter'].replace('{n}', '1').replace('{total}', '4'));
     expect(html).toContain('Fixture Workshop');
     expect(html).toContain('The Cleveland Museum of Art');

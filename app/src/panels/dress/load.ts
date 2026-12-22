@@ -44,6 +44,32 @@ export function loadDress(region: Region, era: DressEra, get: typeof fetch = (..
   return hit;
 }
 
+/** A shard with the cell it was loaded for (`<region>-<era>`), so a reader never pairs it with another cell. */
+export interface Loaded {
+  key: string;
+  shard: DressShard | null;
+}
+
+export function shardFor(loaded: Loaded | null, key: string): DressShard | null {
+  return loaded !== null && loaded.key === key ? loaded.shard : null;
+}
+
+/**
+ * Loads the cell and reports it to `onLoaded` unless the returned cleanup ran first. A slow answer for a cell the reader has
+ * left therefore never lands after, or over, the answer for the cell they are in. A failure goes to `onError`.
+ */
+export function watchDress(region: Region, era: DressEra, onLoaded: (l: Loaded) => void, onError: (e: unknown) => void,
+  get?: typeof fetch): () => void {
+  let live = true;
+  loadDress(region, era, get).then(
+    (shard) => live && onLoaded({ key: `${region}-${era}`, shard }),
+    (error: unknown) => live && onError(error),
+  );
+  return () => {
+    live = false;
+  };
+}
+
 /** Test only: forgets every loaded shard. */
 export function forgetDress(): void {
   cache.clear();

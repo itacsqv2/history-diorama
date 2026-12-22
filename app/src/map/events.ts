@@ -424,12 +424,9 @@ export class EventLayer {
 
   /** Sends a query for the camera and inputs as they are now, or none while events are off (-1). */
   send(): number {
-    // The region under the centre at any zoom, for the clothing section (#280); it follows the camera whether events are on or not.
-    const camera = readCamera(this.map);
-    reportCentreRegion(this.grid && !this.disposed ? regionAt(this.grid, camera.center.lng, clampLat(camera.center.lat)) : null);
     if (!this.enabled) return -1;
     const { t, span, lang, verified = false } = this.inputs();
-    const seq = this.client.query(cameraQuery(camera, t, span, lang, this.grid, verified));
+    const seq = this.client.query(cameraQuery(readCamera(this.map), t, span, lang, this.grid, verified));
     // A failed worker never replies, so its queries would never leave the map.
     if (!this.client.workerFailed) this.sentAt.set(seq, performance.now());
     return seq;
@@ -645,13 +642,23 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     // The region grid (#148, #154) loads after the first idle, so it is never critical data. A failed load
     // is reported; Retry on the panel loads it again (`provideRegionRetry`).
     let stopped = false;
+    // The region under the centre, for the clothing section (#280). It is its own reporter, not part of the query path, so it runs
+    // whether events are on or off, and it reports where a move ends, never along a fly-over.
+    let grid: RegionLookup | null = null;
+    const reportRegion = () => {
+      const { center } = readCamera(map);
+      reportCentreRegion(grid ? regionAt(grid, center.lng, clampLat(center.lat)) : null);
+    };
+    map.on('moveend', reportRegion);
     const loadGrid = () => {
       reportRegionGrid('loading');
       loadRegionGrid().then(
-        (grid) => {
+        (loaded) => {
           if (stopped) return;
+          grid = loaded;
           reportRegionGrid('loaded');
-          ev.setRegionGrid(grid);
+          reportRegion();
+          ev.setRegionGrid(loaded);
         },
         (error: unknown) => {
           if (stopped) return;
@@ -664,6 +671,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     provideRegionRetry(loadGrid);
     return () => {
       stopped = true;
+      map.off('moveend', reportRegion);
       reportCentreRegion(null);
       neighbours.current = null;
       map.off('idle', loadGrid);

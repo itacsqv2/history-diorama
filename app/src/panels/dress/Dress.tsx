@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Region } from '@diorama/schema';
 import { useI18n } from '../../i18n/I18n';
 import type { MessageKey } from '../../i18n/catalogue';
 import { ExternalLink } from '../links';
-import { dressFile, loadDress } from './load';
+import { SourceText } from '../SourceText';
+import { dressFile, shardFor, watchDress, type Loaded } from './load';
 import { dressEra, thumbSize, type DressCertainty, type DressItem, type DressShard } from './shard';
 
 /**
@@ -63,18 +64,9 @@ export function useDress(region: Region, year: number): DressShard | null {
   const era = dressEra(year);
   const key = `${region}-${era}`;
   // The shard comes with the cell it is for, so a stale one never shows beside a new cell while the next loads.
-  const [loaded, setLoaded] = useState<{ key: string; shard: DressShard | null } | null>(null);
-  useEffect(() => {
-    let live = true;
-    loadDress(region, era).then(
-      (s) => live && setLoaded({ key, shard: s }),
-      (error: unknown) => console.warn('DIORAMA: the clothing shard could not load; the section stays away.', error),
-    );
-    return () => {
-      live = false;
-    };
-  }, [region, era, key]);
-  return loaded?.key === key ? loaded.shard : null;
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  useEffect(() => watchDress(region, era, setLoaded, (error) => console.warn('DIORAMA: the clothing shard could not load; the section stays away.', error)), [region, era]);
+  return shardFor(loaded, key);
 }
 
 export function Dress({ region, year }: { region: Region; year: number }) {
@@ -88,19 +80,31 @@ export function DressView({ shard }: { shard: DressShard }) {
   // A thumbnail that fails to load is removed, so there is no empty box; the rest stay.
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const items = shard.items.filter((i) => !failed.has(i.id));
-  const [open, setOpen] = useState<string | null>(null);
-  const opener = useRef<HTMLButtonElement | null>(null);
-  const close = () => setOpen(null);
-  // The dialog is gone from the page when `open` is null; focus goes back to the tile that opened it.
-  useEffect(() => {
-    if (open === null) opener.current?.focus();
-  }, [open]);
+  const [asked, setOpen] = useState<string | null>(null);
+  // An open picture whose item has left the grid (its thumbnail failed) is closed: nothing is derived from a missing item.
+  const open = items.some((i) => i.id === asked) ? asked : null;
   const at = items.findIndex((i) => i.id === open);
+  const tiles = useRef(new Map<string, HTMLButtonElement>());
+  const heading = useRef<HTMLHeadingElement>(null);
+  const was = useRef<string | null>(null);
+  // When the dialog goes, focus returns to the tile of the picture it showed last (after arrow keys, not the first one opened), or
+  // to the section's heading when that tile is gone.
+  useEffect(() => {
+    if (open !== null) {
+      was.current = open;
+      return;
+    }
+    const id = was.current;
+    was.current = null;
+    if (id === null) return;
+    const tile = tiles.current.get(id);
+    (tile?.isConnected ? tile : heading.current)?.focus();
+  }, [open]);
   const n = new Intl.NumberFormat(lang);
   if (items.length === 0) return null;
   return (
     <section className="panel-section dress" aria-labelledby="dress-heading" data-testid="dress">
-      <h2 id="dress-heading" data-testid="panel-dress">{t('dress.heading')}</h2>
+      <h2 ref={heading} id="dress-heading" tabIndex={-1} data-testid="panel-dress">{t('dress.heading')}</h2>
       <p className="list-area" data-testid="dress-area">
         {t('dress.area', { region: t(`region.${shard.region}` as MessageKey), era: t(`dress.era.${shard.era}` as MessageKey) })}
       </p>
@@ -114,10 +118,11 @@ export function DressView({ shard }: { shard: DressShard }) {
                 className="dress-tile"
                 aria-haspopup="dialog"
                 data-testid="dress-open"
-                onClick={(e) => {
-                  opener.current = e.currentTarget;
-                  setOpen(item.id);
+                ref={(el) => {
+                  if (el) tiles.current.set(item.id, el);
+                  else tiles.current.delete(item.id);
                 }}
+                onClick={() => setOpen(item.id)}
               >
                 <img
                   src={dressFile(item.thumb)}
@@ -132,16 +137,16 @@ export function DressView({ shard }: { shard: DressShard }) {
               </button>
               <p className="dress-caption">
                 <span className="dress-title" data-testid="dress-title">{item.title}</span>
-                <span className="dress-date" data-testid="dress-date">{item.date}</span>
+                <SourceText plain={item.date} className="dress-date" testId="dress-date" />
               </p>
             </li>
           );
         })}
       </ul>
       <p className="panel-note dress-count" data-testid="dress-count">
-        {t('dress.count', { shown: n.format(shard.items.length), eligible: n.format(shard.eligible) })}
+        {t('dress.count', { shown: n.format(items.length), eligible: n.format(shard.eligible) })}
       </p>
-      {at >= 0 && <Lightbox items={items} at={at} onAt={(i) => setOpen(items[i]!.id)} onClose={close} />}
+      {at >= 0 && <Lightbox items={items} at={at} onAt={(i) => setOpen(items[i]!.id)} onClose={() => setOpen(null)} />}
     </section>
   );
 }
@@ -160,6 +165,7 @@ function Fact({ name, id, children }: { name: string; id: string; children: Reac
 export function Lightbox({ items, at, onAt, onClose }: { items: readonly DressItem[]; at: number; onAt(i: number): void; onClose(): void }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [broken, setBroken] = useState<string | null>(null);
   const item = items[at]!;
   useEffect(() => {
@@ -175,7 +181,7 @@ export function Lightbox({ items, at, onAt, onClose }: { items: readonly DressIt
       ref={ref}
       className="dress-lightbox"
       data-testid="dress-lightbox"
-      aria-label={t('dress.lightbox')}
+      aria-labelledby={titleId}
       onCancel={(e) => {
         // The browser would close the dialog on Escape; React unmounts it instead, and focus goes back to the tile.
         e.preventDefault();
@@ -208,10 +214,10 @@ export function Lightbox({ items, at, onAt, onClose }: { items: readonly DressIt
         </div>
         {items.length > 1 && <button type="button" className="dress-lightbox-button dress-lightbox-step" data-testid="dress-next" aria-label={t('dress.next')} onClick={() => step(1)}>{NEXT}</button>}
       </div>
-      <h3 className="dress-lightbox-title" data-testid="dress-lightbox-title">{item.title}</h3>
+      <h3 id={titleId} className="dress-lightbox-title" data-testid="dress-lightbox-title">{item.title}</h3>
       <p className="dress-lightbox-note"><Badge certainty={item.certainty} /> {t(BADGE_KEYS[item.certainty].note)}</p>
       <dl className="dress-facts">
-        <Fact name={t('dress.date')} id="fact-date">{item.date}</Fact>
+        <Fact name={t('dress.date')} id="fact-date"><SourceText plain={item.date} /></Fact>
         {item.maker !== null && <Fact name={t('dress.maker')} id="fact-maker">{item.maker}</Fact>}
         <Fact name={t('dress.museum')} id="fact-museum">{item.museum}</Fact>
         <Fact name={t('dress.licence')} id="fact-licence"><ExternalLink href={item.licenseUrl}>{item.licenseName}</ExternalLink></Fact>
