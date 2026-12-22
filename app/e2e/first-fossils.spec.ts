@@ -130,22 +130,24 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   });
 }
 
-test('on a phone at 390 x 844 and 320 x 640 the panel block fits the sheet or scrolls inside it, and no control is covered by it', async ({ page }) => {
+test('on a phone at 390 x 844 and 320 x 640 every part of the block can be scrolled into the sheet, and nothing sticks out sideways', async ({ page }) => {
   test.skip(!phone(page), 'a phone layout');
   for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
     await page.setViewportSize(size);
     await open(page, stageView(535, 'en'));
     await openDeepPanel(page);
-    const block = page.getByTestId('life-block');
-    await block.scrollIntoViewIfNeeded();
-    const box = (await block.boundingBox())!;
-    const sheet = (await page.getByTestId('panel').boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(sheet.x - 1);
-    expect(box.x + box.width).toBeLessThanOrEqual(sheet.x + sheet.width + 1);
-    expect(box.y + box.height).toBeLessThanOrEqual(sheet.y + sheet.height + 1);
     await page.getByTestId('life-toggle').click();
     await expect(page.getByTestId('life-row')).toHaveCount(30);
-    // No horizontal scroll from the names.
+    const body = (await page.getByTestId('panel').locator('.panel-body').boundingBox())!;
+    for (const id of ['life-heading', 'life-count', 'life-toggle', 'life-rule']) {
+      const part = page.getByTestId(id);
+      await part.scrollIntoViewIfNeeded();
+      const box = (await part.boundingBox())!;
+      expect(box.y, id).toBeGreaterThanOrEqual(body.y - 1);
+      expect(box.y + box.height, id).toBeLessThanOrEqual(body.y + body.height + 1);
+      expect(box.x, id).toBeGreaterThanOrEqual(body.x - 1);
+      expect(box.x + box.width, id).toBeLessThanOrEqual(body.x + body.width + 1);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
   }
 });
