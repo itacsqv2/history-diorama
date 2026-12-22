@@ -16,7 +16,7 @@ import { setListsShown } from '../data/lists';
 import { LoadAnnouncer, LoadMark } from '../panels/LoadState';
 import { lazyPanel } from '../panels/lazyPanel';
 import { DeepTime, isDeepTime } from '../panels/lists/DeepTime';
-import { HandleArea, ListSections } from '../panels/lists/Lists';
+import { HandleArea, ListSections, MeanwhileJump } from '../panels/lists/Lists';
 import { DressSlot } from '../panels/dress/DressSlot';
 import { Bands } from '../panels/lists/Bands';
 import { ItemContext, useItemState } from '../panels/event/store';
@@ -306,17 +306,22 @@ export function Shell() {
             <SelectionAnnouncer />
             <LoadAnnouncer />
             <div className="panel-body" id={bodyId}>
-              {/* The year the place squares are drawn in: `placeYear` in map/places.ts, not imported here so
-                  @diorama/schema stays out of the initial JS (design 3.9). */}
-              {layers.flows && activeFlows.length > 0 && <FlowList flows={activeFlows} selected={flow?.id ?? null} onPick={pickFlow} />}
-              {flow && <FlowPanel flow={flow} onClear={() => setFlow(null)} />}
-              {layers.roads && activeRoads.length > 0 && <RoadList roads={activeRoads} selected={road?.id ?? null} onPick={pickRoad} />}
-              {road && <RoadPanel road={road} onClear={() => setRoad(null)} />}
-              <EventSlot year={Math.floor(time.view.t)} />
-              <PolityDetails />
-              {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <>{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<ListSections eventsOn={layers.events} /></>}
-              {/* "How people dressed" (#280): a lazy chunk, loaded when the panel is open and the map has a region. Not in deep time. */}
-              {!deep && <DressSlot open={panelOpen} year={Math.floor(time.view.t)} />}
+              {/* The selection first, then "How people dressed", then "Here and meanwhile" (owner's request). In the
+                  expanded desktop panel the two parts are columns, each with its own scroll (styles.css). */}
+              <div className="panel-main">
+                {flow && <FlowPanel flow={flow} onClear={() => setFlow(null)} />}
+                {road && <RoadPanel road={road} onClear={() => setRoad(null)} />}
+                <EventSlot year={Math.floor(time.view.t)} />
+                <PolityDetails />
+                {/* "How people dressed" (#280): a lazy chunk, loaded when the panel is open and the map has a region. Not in deep time. */}
+                {!deep && <DressSlot open={panelOpen} year={Math.floor(time.view.t)} />}
+              </div>
+              {!deep && layers.events && <MeanwhileJump t={time.view.t} span={time.view.span} />}
+              <div className="panel-context" data-testid="panel-context">
+                {layers.flows && activeFlows.length > 0 && <FlowList flows={activeFlows} selected={flow?.id ?? null} onPick={pickFlow} />}
+                {layers.roads && activeRoads.length > 0 && <RoadList roads={activeRoads} selected={road?.id ?? null} onPick={pickRoad} />}
+                {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <>{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<ListSections eventsOn={layers.events} /></>}
+              </div>
             </div>
           </aside>
 

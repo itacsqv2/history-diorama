@@ -1,5 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react';
 import type { AreaOfInterest } from '@diorama/engine';
+import { format } from '@diorama/time';
 import type { Domain, Region, Verification } from '@diorama/schema';
 import type { LoadStatus } from '../../data/eventLoad';
 import { listsSnapshot, subscribeLists, type ListsView } from '../../data/lists';
@@ -11,6 +12,7 @@ import { eventWhen } from '../event/format';
 import { useItemStore } from '../event/store';
 import { LoadState, useEventLoad } from '../LoadState';
 import { SourceText } from '../SourceText';
+import { displayPrecision } from '../../timeline/scale';
 
 /**
  * The "What is happening here" and "Meanwhile, around the world" sections of the panel (#154, design 2
@@ -182,12 +184,68 @@ function ListBody({ name, shows, rows, focus, verified }: { name: ListName; show
   // With "verified only" on (#156) an empty list is the filter's doing, not a gap in the data (INV-3).
   if (shows === 'empty') return <p className="panel-note" data-testid={`list-${name}-empty`}>{t(EMPTY_KEYS[name][verified ? 1 : 0])}</p>;
   if (shows !== 'rows') return null;
+  if (name === 'meanwhile') {
+    // "Meanwhile" is grouped by region, as the bands are: each group under its region's name and count.
+    return (
+      <div className="list-groups" data-testid="list-meanwhile">
+        {byRegion(rows).map(([region, group]) => (
+          <section key={region} className="list-group" aria-labelledby={`list-group-${region}`} data-testid="list-group" data-region={region}>
+            <h3 id={`list-group-${region}`} className="list-group-heading">
+              <span>{REGION_KEYS[region] ? t(REGION_KEYS[region]) : region}</span>
+              <span className="list-group-count" data-testid="list-group-count">{t('lists.meanwhile.count', { n: group.length })}</span>
+            </h3>
+            <ul className="list-rows">
+              {group.map((row) => <Row key={row.id} row={row} onFocus={focus.onFocus} onBlur={focus.onBlur} />)}
+            </ul>
+          </section>
+        ))}
+      </div>
+    );
+  }
   return (
     <ul className="list-rows" data-testid={`list-${name}`}>
       {rows.map((row) => <Row key={row.id} row={row} onFocus={focus.onFocus} onBlur={focus.onBlur} />)}
     </ul>
   );
 }
+
+/** Rows grouped by region, the groups in the order of their first row, so the most relevant region comes first. */
+export function byRegion(rows: readonly RowOut[]): [Region, RowOut[]][] {
+  const groups = new Map<Region, RowOut[]>();
+  for (const row of rows) {
+    const group = groups.get(row.region);
+    if (group) group.push(row);
+    else groups.set(row.region, [row]);
+  }
+  return [...groups];
+}
+
+/**
+ * The header of the "Here and meanwhile" part of the panel (owner's request): "Meanwhile" with its count and the date. It
+ * stays in sight while the reader scrolls (sticky at the top and the bottom of the panel's scroller), so a reader always
+ * knows it is there, and a click or tap jumps to the "Meanwhile" list and focuses its heading. In the expanded panel it heads
+ * the right-hand column.
+ */
+export const MeanwhileJump = memo(function MeanwhileJump({ t: year, span }: { t: number; span: number }) {
+  const { lang, t } = useI18n();
+  const view = useLists();
+  return (
+    <button
+      type="button"
+      className="panel-jump"
+      data-testid="meanwhile-jump"
+      onClick={() => {
+        const heading = document.getElementById('list-meanwhile-heading');
+        heading?.scrollIntoView({ block: 'start' });
+        heading?.focus({ preventScroll: true });
+      }}
+    >
+      <span className="panel-jump-label">{t('panel.meanwhile')}</span>
+      <span className="panel-jump-count" data-testid="meanwhile-jump-count">{t('lists.meanwhile.count', { n: view.meanwhile.length })}</span>
+      <span className="panel-jump-when" data-testid="meanwhile-jump-when">{format(year, displayPrecision(span), lang)}</span>
+    </button>
+  );
+});
 
 /**
  * Both sections. The events' load notice with Retry stays under "Here" (#59), and its one Retry reloads

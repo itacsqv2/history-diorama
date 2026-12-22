@@ -4,7 +4,7 @@ import { reportLists, reportRegionGrid, setListsShown, withdrawLists, type Lists
 import type { EventQuery, LoadOut, Reply, RowOut } from '../../data/protocol';
 import { ItemContext, type ItemStore } from '../event/store';
 import { catalogues, markup } from '../testing';
-import { areaText, HandleArea, ListSections, listShows, Row } from './Lists';
+import { areaText, byRegion, HandleArea, ListSections, listShows, MeanwhileJump, Row } from './Lists';
 
 /**
  * #154: the "here" and "meanwhile" sections. `react-dom/server` runs no effect and no click, so a click,
@@ -201,4 +201,41 @@ describe('the list sections re-render only for what they show (#154)', () => {
       expect(c.compare).toBeNull();
     }
   });
+});
+
+describe('"Meanwhile" by region and its header (owner\'s request)', () => {
+  const client = {};
+  afterEach(() => {
+    withdrawLists(client);
+    withdrawLoad(client as never);
+  });
+
+  it('groups rows by region, the groups in the order of their first row, keeping the rows\' order', () => {
+    const rows = [row('a', { region: 'east-asia' }), row('b', { region: 'south-asia' }), row('c', { region: 'east-asia' }), row('d', { region: 'oceania' })];
+    expect(byRegion(rows).map(([region, group]) => [region, group.map((r) => r.id)])).toEqual([
+      ['east-asia', ['a', 'c']],
+      ['south-asia', ['b']],
+      ['oceania', ['d']],
+    ]);
+    expect(byRegion([])).toEqual([]);
+  });
+
+  for (const lang of ['en', 'it'] as const) {
+    const c = catalogues[lang];
+    it(`shows each region's name and count over its rows, and the header's count and date (${lang})`, () => {
+      const r = reply({ meanwhile: [row('wd:Q2', { region: 'east-asia' }), row('wd:Q3', { region: 'south-asia' }), row('wd:Q4', { region: 'east-asia' })] });
+      reportReply(client as never, r);
+      reportLists(client, r);
+      const html = markup(lang, <ItemContext value={ITEMS}><MeanwhileJump t={1500} span={200} /><ListSections eventsOn /></ItemContext>);
+      const two = lang === 'en' ? '2 events' : '2 eventi';
+      const one = lang === 'en' ? '1 event' : '1 evento';
+      const three = lang === 'en' ? '3 events' : '3 eventi';
+      expect(html).toContain(`<span>${c['region.east-asia']}</span><span class="list-group-count" data-testid="list-group-count">${two}</span>`);
+      expect(html).toContain(`<span>${c['region.south-asia']}</span><span class="list-group-count" data-testid="list-group-count">${one}</span>`);
+      expect(html.indexOf('wd:Q4')).toBeLessThan(html.indexOf('wd:Q3'));
+      expect(html).toContain(`data-testid="meanwhile-jump-count">${three}</span>`);
+      expect(html).toContain('data-testid="meanwhile-jump-when">1500</span>');
+      expect(html).toContain(`<span class="panel-jump-label">${c['panel.meanwhile']}</span>`);
+    });
+  }
 });
