@@ -20,6 +20,13 @@ export type PanelAction =
   /** Escape in the panel: narrows an expanded panel and does nothing else (`escapeCollapses`). */
   | { type: 'escape' };
 
+/**
+ * Where the panel can widen: a phone, whose sheet rises to the top bar, or a desktop at least 1000 px wide. Between the
+ * two the overlay would reach the journey card (16 px + 320 px from the left) and squeeze the attribution line, the legend
+ * and the map's notices into too little room, so the expand button is not shown there.
+ */
+export const EXPAND_QUERY = '(max-width: 760px), (min-width: 1000px)';
+
 export const PANEL_CLOSED: PanelState = { open: false, expanded: false };
 
 export function panelReducer(state: PanelState, action: PanelAction): PanelState {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useReducer, useState } from 'react';
+import { useCallback, useEffect, useId, useReducer, useState, useSyncExternalStore } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { BORDERS_CREDIT, sameCredit, type MapCredit } from '../credits/mapCredit';
@@ -39,7 +39,7 @@ const FlowList = lazyPanel(() => import('../panels/flow/FlowList'));
 const RoadPanel = lazyPanel(() => import('../panels/road/RoadPanel'));
 const RoadList = lazyPanel(() => import('../panels/road/RoadList'));
 import { useHeightVar } from './useHeightVar';
-import { escapeCollapses, PANEL_CLOSED, panelReducer } from './panelState';
+import { EXPAND_QUERY, PANEL_CLOSED, panelReducer } from './panelState';
 import type { StepAnnouncement } from './announce';
 import { ViewAnnouncer } from './ViewAnnouncer';
 
@@ -59,16 +59,9 @@ export function Shell() {
   const [panel, dispatchPanel] = useReducer(panelReducer, PANEL_CLOSED);
   const panelOpen = panel.open;
   const setPanelOpen = (open: boolean) => dispatchPanel({ type: 'open', open });
-  // Escape with the focus on the page itself (a click on the panel's text puts it there) narrows the expanded panel too.
-  // Escape on the map keeps its own meaning (`selection.ts`), and Escape in the panel goes through `onKeyDownCapture` below.
-  useEffect(() => {
-    if (!panel.expanded) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && (document.activeElement === document.body || document.activeElement === null)) dispatchPanel({ type: 'escape' });
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [panel.expanded]);
+  // The panel can widen on a phone and on a desktop at least 1000 px wide: narrower, the overlay would cover the journey
+  // card, the attribution line and the map's notices (`EXPAND_QUERY`).
+  const canExpand = useSyncExternalStore(subscribeExpandable, expandable, () => false);
   // On phones the open sheet hides the map controls, the legend and the attribution line (styles.css). A focused
   // control among them would lose focus to the page, so focus moves to the sheet's handle (2.4.3, 2.4.11; #209).
   useEffect(() => {
@@ -106,6 +99,22 @@ export function Shell() {
     if (inJourney && window.matchMedia('(max-width: 760px)').matches) setPanelOpen(false);
   }
   const keepPeek = () => inJourney && window.matchMedia('(max-width: 760px)').matches;
+  // Not during a phone journey either: the journey card would cover the head of the raised sheet.
+  const expandAllowed = panelOpen && canExpand && !keepPeek();
+  const expanded = panel.expanded && expandAllowed;
+  // Escape with the focus on the page itself (a click on the panel's text puts it there) narrows the expanded panel too,
+  // unless a top bar menu is open: that Escape closes the menu (`useDismiss`), so one Escape does one thing. Escape on the
+  // map keeps its own meaning (`selection.ts`), and Escape in the panel goes through `onKeyDownCapture` below.
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (document.activeElement !== document.body && document.activeElement !== null)) return;
+      if (document.querySelector('.topbar [aria-expanded="true"]')) return;
+      dispatchPanel({ type: 'escape' });
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [expanded]);
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
   // batch: a polity selection clears the event or place, and a new event or place request the polity.
   // Neither announces "cleared", since the new selection is announced.
@@ -229,7 +238,7 @@ export function Shell() {
     <PolityContext value={polity}>
       <ItemContext value={item}>
         <BordersContext value={layers.borders}>
-        <div className={panel.expanded ? 'app panel-open panel-expanded' : panelOpen ? 'app panel-open' : 'app'}>
+        <div className={expanded ? 'app panel-open panel-expanded' : panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
             <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={setActiveRoads} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
@@ -254,13 +263,13 @@ export function Shell() {
           <aside
             ref={polity.panel}
             id={panelId}
-            className={panel.expanded ? 'panel open expanded' : panelOpen ? 'panel open' : 'panel'}
+            className={expanded ? 'panel open expanded' : panelOpen ? 'panel open' : 'panel'}
             aria-label={t('panel.handle')}
             data-testid="panel"
             onKeyDownCapture={(e) => {
               // Escape first narrows the expanded panel and goes no further, so it does not clear the selection as well. A
               // lightbox's Escape belongs to its dialog.
-              if (e.key !== 'Escape' || !escapeCollapses(panel) || (e.target instanceof Element && e.target.closest('dialog'))) return;
+              if (e.key !== 'Escape' || !expanded || (e.target instanceof Element && e.target.closest('dialog'))) return;
               e.stopPropagation();
               dispatchPanel({ type: 'escape' });
             }}
@@ -280,16 +289,17 @@ export function Shell() {
                 </span>
                 <HandleArea eventsOn={layers.events} deep={deep} />
               </button>
-              {panelOpen && (
+              {expandAllowed && (
                 <button
                   type="button"
                   className="panel-expand"
-                  aria-expanded={panel.expanded}
+                  aria-label={t('panel.expandName')}
+                  aria-expanded={expanded}
                   aria-controls={panelId}
                   data-testid="panel-expand"
                   onClick={() => dispatchPanel({ type: 'expand' })}
                 >
-                  <span className="panel-expand-text">{t(panel.expanded ? 'panel.collapse' : 'panel.expand')}</span>
+                  <span className="panel-expand-text">{t('panel.expand')}</span>
                 </button>
               )}
             </div>
@@ -324,4 +334,16 @@ export function Shell() {
       </ItemContext>
     </PolityContext>
   );
+}
+
+/** Whether the panel can widen now (`EXPAND_QUERY`); false where there is no `matchMedia`. */
+function expandable(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia(EXPAND_QUERY).matches;
+}
+
+function subscribeExpandable(notify: () => void): () => void {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  const list = window.matchMedia(EXPAND_QUERY);
+  list.addEventListener('change', notify);
+  return () => list.removeEventListener('change', notify);
 }

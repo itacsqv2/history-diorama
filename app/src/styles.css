@@ -265,18 +265,29 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   flex: none; display: flex; align-items: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 12px;
   font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; border-left: 1px solid var(--rule);
 }
-.panel-expand::before { content: '\2190' / ''; font-size: 15px; font-weight: 400; letter-spacing: 0; }
-.panel-expand[aria-expanded='true']::before { content: '\2192' / ''; }
+.panel-expand::before { content: '\2190'; content: '\2190' / ''; font-size: 15px; font-weight: 400; letter-spacing: 0; }
+.panel-expand[aria-expanded='true']::before { content: '\2192'; content: '\2192' / ''; }
 .panel-expand:hover { color: var(--accent); }
 .panel-expand:focus-visible { outline-offset: -2px; }
 .panel:not(.open) .panel-body { display: none; }
 @media (min-width: 761px) {
   .panel:not(.open) { width: auto; }
   .app.panel-open .map { right: calc(var(--panel-w) + 32px); }
-  /* What the expanded panel lays over the map: the map controls move left of it, the map's notices centre in what stays clear. */
+  /* The attribution line (Credits in it) wraps before the panel, so the panel never covers it. */
+  .app.panel-open .map-attribution { max-width: calc(100% - var(--panel-w) - 64px); }
+}
+@media (min-width: 1000px) {
+  /*
+   * What the expanded panel lays over the map (it widens only from 1000 px, shell/panelState.ts EXPAND_QUERY): the map
+   * controls move left of it; the attribution line, the legend and the map's notices narrow and centre in what stays clear.
+   */
   .app.panel-expanded { --panel-over: calc(var(--panel-xw) - var(--panel-w)); }
   .app.panel-expanded .map-controls { right: calc(var(--panel-over) + 16px); }
+  .app.panel-expanded .map-attribution { max-width: calc(100% - var(--panel-xw) - 64px); }
+  .app.panel-expanded .map-legend { max-width: min(520px, calc(100% - var(--panel-over) - 32px)); }
   .app.panel-expanded .map .data-notice, .app.panel-expanded .map-notice, .app.panel-expanded .map-loading { left: calc(50% - var(--panel-over) / 2); }
+  .app.panel-expanded .map .data-notice { width: min(440px, calc(100% - var(--panel-over) - 32px)); }
+  .app.panel-expanded .map-notice { width: min(460px, calc(100% - var(--panel-over) - 32px)); }
 }
 .panel-body { flex: 1; overflow-y: auto; padding: 6px 20px 20px; }
 .panel-section { padding-top: 14px; }
@@ -593,11 +604,11 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   .panel { top: auto; left: 8px; right: 8px; width: auto; bottom: calc(var(--tl-h) + 6px); }
   .panel.open { height: 42vh; bottom: calc(var(--tl-h) + 6px); }
   /* Expanded (shell/panelState.ts): from 8 px below the top bar down to the timeline, over the map; the handle stays. */
-  .panel.open.expanded { width: auto; height: calc(100dvh - var(--topbar-h, 52px) - 8px - var(--tl-h) - 6px); box-shadow: 0 -8px 24px rgba(43, 38, 33, 0.14); }
+  .panel.open.expanded { width: auto; height: max(42vh, calc(100dvh - var(--topbar-h, 52px) - 8px - var(--tl-h) - 6px)); box-shadow: 0 -8px 24px rgba(43, 38, 33, 0.14); }
   .panel-expand { padding: 0 10px; }
   .panel-expand-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .panel-expand::before { content: '\2191' / ''; font-size: 18px; }
-  .panel-expand[aria-expanded='true']::before { content: '\2193' / ''; }
+  .panel-expand::before { content: '\2191'; content: '\2191' / ''; font-size: 18px; }
+  .panel-expand[aria-expanded='true']::before { content: '\2193'; content: '\2193' / ''; }
   .panel-handle { flex-direction: column; justify-content: center; gap: 6px; padding: 8px 12px 10px; }
   /* The sheet has its grip, not a +/- sign: the open rule above is more specific, so the minus showed as a lone dash under the label. */
   .panel-handle::after, .panel.open .panel-handle::after { content: none; }

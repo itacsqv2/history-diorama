@@ -58,7 +58,7 @@ for (const lang of ['en', 'it'] as const) {
     await mapIdle(page);
     const vw = page.viewportSize()!.width;
     const expand = page.getByTestId('panel-expand');
-    await expect(expand).toHaveAccessibleName(c['panel.expand']);
+    await expect(expand).toHaveAccessibleName(c['panel.expandName']);
     await expect(expand).toHaveAttribute('aria-expanded', 'false');
     const target = await box(page, 'panel-expand');
     expect(target.height).toBeGreaterThanOrEqual(44);
@@ -76,7 +76,8 @@ for (const lang of ['en', 'it'] as const) {
 
     await expand.click();
     await expect(expand).toHaveAttribute('aria-expanded', 'true');
-    await expect(expand).toHaveAccessibleName(c['panel.collapse']);
+    // The name stays the same; the state is aria-expanded's.
+    await expect(expand).toHaveAccessibleName(c['panel.expandName']);
     await settle(page);
     const wide = await box(page, 'panel');
     expect(wide.width).toBeCloseTo(Math.min(760, vw * 0.55), 0);
@@ -160,7 +161,7 @@ for (const lang of ['en', 'it'] as const) {
     await mapIdle(page);
     const vh = page.viewportSize()!.height;
     const expand = page.getByTestId('panel-expand');
-    await expect(expand).toHaveAccessibleName(c['panel.expand']);
+    await expect(expand).toHaveAccessibleName(c['panel.expandName']);
     const target = await box(page, 'panel-expand');
     expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
     await settle(page);
@@ -213,4 +214,68 @@ test('with reduced motion the width changes at once', async ({ page }, info) => 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const duration = await page.getByTestId('panel').evaluate((el) => getComputedStyle(el).transitionDuration);
   expect(Math.max(...duration.split(',').map((d) => parseFloat(d)))).toBeLessThanOrEqual(0.2);
+});
+
+test('desktop: the expand button shows from 1000 px wide, not at 999 px', async ({ page }, info) => {
+  test.skip(phone(info), 'desktop layout');
+  await page.setViewportSize({ width: 999, height: 800 });
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${SUPPER}`);
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('panel-expand')).toHaveCount(0);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect(page.getByTestId('panel-expand')).toBeVisible();
+  await page.getByTestId('panel-expand').click();
+  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+  // Narrowed past the threshold, the panel goes back to its default width.
+  await page.setViewportSize({ width: 999, height: 800 });
+  await expect(page.getByTestId('panel')).not.toHaveClass(/expanded/);
+  await expect(page.getByTestId('panel-expand')).toHaveCount(0);
+});
+
+test('desktop at 1000 px, expanded: the attribution line and its Credits button stay clear, even with a long credit', async ({ page }, info) => {
+  test.skip(phone(info), 'desktop layout');
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${SUPPER}`);
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await mapIdle(page);
+  await page.getByTestId('panel-expand').click();
+  await settle(page);
+  // A credit line longer than any the app writes.
+  await page.getByTestId('map-attribution').evaluate((el) => el.prepend(Object.assign(document.createElement('span'), { textContent: 'A very long credit line '.repeat(12) })));
+  const panel = await box(page, 'panel');
+  const line = await box(page, 'map-attribution');
+  expect(line.right).toBeLessThanOrEqual(panel.left);
+  const credits = page.getByTestId('map-attribution').getByRole('button', { name: en['credits.open'] });
+  const hit = await credits.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
+  });
+  expect(hit).toBe(true);
+  const legend = await page.locator('.map-legend').evaluate((el) => el.getBoundingClientRect().right);
+  expect(legend).toBeLessThanOrEqual(panel.left);
+});
+
+test('phone: in a journey, the sheet opened from its handle has no expand button', async ({ page }, info) => {
+  test.skip(!phone(info), 'the phone layout');
+  await page.goto(`/#j=${JOURNEY}.2&lang=en`);
+  await expect(page.getByTestId('journey')).toBeVisible();
+  await page.getByTestId('panel-toggle').click();
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('panel-expand')).toHaveCount(0);
+});
+
+test('Escape on the page with the layers menu open closes the menu only; the next one narrows the panel', async ({ page }, info) => {
+  test.skip(phone(info), 'desktop layout');
+  await page.goto('/#t=1500&s=200&lang=en');
+  await page.getByTestId('panel-toggle').click();
+  await page.getByTestId('panel-expand').click();
+  await page.getByTestId('layers-open').click();
+  await expect(page.getByTestId('layers-menu')).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('layers-menu')).toBeHidden();
+  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'false');
 });
