@@ -23,7 +23,8 @@ describe('wrangler.toml', () => {
     expect((await configFor()).vars.DATA_VERSION).toBe('test');
     for (const env of ['production', 'preview']) {
       const version = (await configFor(env)).vars.DATA_VERSION;
-      expect(version, env).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      // A date, or a date and the short suffix of a second snapshot of the same day (refresh --suffix, #313).
+      expect(version, env).toMatch(/^\d{4}-\d{2}-\d{2}[a-z0-9]{0,4}$/);
       expect(version, env).not.toBe('test');
     }
   }, 60_000);
