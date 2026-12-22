@@ -25,6 +25,7 @@ import { regionAt, type RegionLookup } from '@diorama/schema';
 import type { Interval } from '@diorama/time';
 import type { Lang } from '../state/lang';
 import { startEngine, type EngineClient } from '../data/client';
+import { reportCentreRegion } from '../data/dress';
 import { provideRegionRetry } from '../data/eventLoad';
 import { reportRegionGrid } from '../data/lists';
 import { provideLookup, withdrawLookup } from '../data/lookup';
@@ -423,9 +424,12 @@ export class EventLayer {
 
   /** Sends a query for the camera and inputs as they are now, or none while events are off (-1). */
   send(): number {
+    // The region under the centre at any zoom, for the clothing section (#280); it follows the camera whether events are on or not.
+    const camera = readCamera(this.map);
+    reportCentreRegion(this.grid && !this.disposed ? regionAt(this.grid, camera.center.lng, clampLat(camera.center.lat)) : null);
     if (!this.enabled) return -1;
     const { t, span, lang, verified = false } = this.inputs();
-    const seq = this.client.query(cameraQuery(readCamera(this.map), t, span, lang, this.grid, verified));
+    const seq = this.client.query(cameraQuery(camera, t, span, lang, this.grid, verified));
     // A failed worker never replies, so its queries would never leave the map.
     if (!this.client.workerFailed) this.sentAt.set(seq, performance.now());
     return seq;
@@ -660,6 +664,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     provideRegionRetry(loadGrid);
     return () => {
       stopped = true;
+      reportCentreRegion(null);
       neighbours.current = null;
       map.off('idle', loadGrid);
       provideRegionRetry(null);
