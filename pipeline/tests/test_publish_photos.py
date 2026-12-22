@@ -70,7 +70,7 @@ def test_the_kinds_share_the_budget_in_proportion_to_their_eligible_records():
     got = photos.choose(pool, kept, places, limit=8_000)  # 8 thumbnails of 1 KB
     kinds = [e["kind"] for e in got["chosen"].values()]
     assert (kinds.count("place"), kinds.count("event")) == (6, 2)
-    assert got["report"]["bytes"] == 8_000 and got["report"]["chosen"] == {"event": 2, "place": 6, "entity": 0}
+    assert got["report"]["bytes"] == 8_000 and got["report"]["chosen"] == {"event": 2, "place": 6, "entity": 0, "person": 0}
 
 
 def test_each_kind_takes_its_best_records_first():
@@ -178,10 +178,11 @@ def details(out: Path) -> dict[str, dict]:
             for d in json.loads((out / shards.path_of(key)).read_text(encoding="utf-8"))["records"]}
 
 
-def test_the_fixture_build_ships_three_photos_in_the_detail_records_and_media_files(out):
+def test_the_fixture_build_ships_four_photos_in_the_detail_records_and_media_files(out):
     with_photo = {i: d for i, d in details(out).items() if "photo" in d["record"]}
-    assert sorted(with_photo) == ["wd:Q1489", "wd:Q1522", "wd:Q1757"]
-    assert {with_photo[i]["kind"] for i in with_photo} == {"event", "place"}
+    assert sorted(with_photo) == ["wd:Q1489", "wd:Q1522", "wd:Q1757", "wd:Q47551"]
+    assert {with_photo[i]["kind"] for i in with_photo} == {"event", "place", "person"}
+    assert with_photo["wd:Q47551"]["kind"] == "person" and with_photo["wd:Q47551"]["record"]["photo"]["role"] == "p18"
     # Mexico City has three images, Helsinki two, New Mexico one: only the first two get the list, the hero first.
     assert {i: len(d["record"]["photos"]) for i, d in with_photo.items() if "photos" in d["record"]} == {"wd:Q1489": 3, "wd:Q1757": 2}
     assert [p["role"] for p in with_photo["wd:Q1489"]["record"]["photos"]] == ["p18", "p94", "p242"]
@@ -193,11 +194,11 @@ def test_the_fixture_build_ships_three_photos_in_the_detail_records_and_media_fi
         assert (out / photo["file"]).read_bytes() == (FIXTURES / "commons" / "thumbs" / Path(photo["file"]).name).read_bytes()
         assert photo["page"].startswith("https://commons.wikimedia.org/wiki/File:") and photo["author"]
     assert sorted(p.name for p in (out / "media").glob("*")) == sorted(
-        f"{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1") for large in ("", ".960"))
+        f"{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1", "Q47551") for large in ("", ".960"))
     for i in with_photo:
         assert validate_document(json.loads((out / shards.path_of(shard_key(i))).read_text(encoding="utf-8"))) == []
     guard.check_details(out)
-    assert guard.check_photos(out) == 6  # images: 3 + 2 + 1
+    assert guard.check_photos(out) == 7  # images: 3 + 2 + 1 + 1
 
 
 def test_a_photo_is_in_the_detail_shards_and_never_in_the_chunks(out):
@@ -213,9 +214,9 @@ def test_a_snapshot_with_no_photos_ships_no_media_and_no_photo_fields(stage_dir,
 
 def test_the_publish_report_counts_the_photos(stage_dir, tmp_path):
     rep = run_publish(stage_dir, tmp_path, photo_pool=photos.read_pool(FIXTURES))["photos"]
-    assert rep["pool"] == 3 and rep["written"] == {"files": 12, "bytes": rep["bytes"], "byKind": {"event": 2, "place": 1, "entity": 0}}
+    assert rep["pool"] == 4 and rep["written"] == {"files": 14, "bytes": rep["bytes"], "byKind": {"event": 2, "place": 1, "entity": 0, "person": 1}}
     assert rep["budget"] == budget.PHOTO_BUDGET
-    assert "3 of 3 items in the pool published (1 places, 2 events, 0 entities)" in photos.report_line(rep)
+    assert "4 of 4 items in the pool published (1 places, 2 events, 0 entities, 1 persons)" in photos.report_line(rep)
 
 
 def test_a_subject_the_cap_drops_loses_its_thumbnail(stage_dir, tmp_path):
@@ -465,3 +466,91 @@ def test_the_unknown_author_token_and_restrictions_survive_a_build(stage_dir, tm
     assert photo["author"] == "unknown" and photo["restrictions"] == ["insignia"]
     assert validate_document(json.loads((out / shards.path_of(shard_key("wd:Q1757"))).read_text(encoding="utf-8"))) == []
     guard.check_photos(out)
+
+
+# --- persons (#291) ----------------------------------------------------------------------------------
+
+
+def test_a_person_is_eligible_ranked_by_the_best_kept_event_that_lists_them():
+    kept = [{**ev("wd:Q1", 0.4), "personIds": ["wd:Q60"]}, {**ev("wd:Q2", 0.9), "personIds": ["wd:Q60", "wd:Q61"]}]
+    people = [{"id": "wd:Q60"}, {"id": "wd:Q61"}, {"id": "wd:Q62"}]
+    got = photos.eligible(kept, [], people=people)["person"]
+    assert got == [(0.9, "wd:Q60"), (0.9, "wd:Q61")]  # Q62 is listed by no kept event, so it is not published
+
+
+def test_the_persons_share_the_budget_like_any_other_kind():
+    kept = [{**ev(f"wd:Q{100 + i}", 0.9 - i / 100), "personIds": [f"wd:Q{500 + i}"]} for i in range(4)]
+    people = [{"id": f"wd:Q{500 + i}"} for i in range(4)]
+    pool = pool_of(*[f"Q{100 + i}" for i in range(4)], *[f"Q{500 + i}" for i in range(4)])
+    got = photos.choose(pool, kept, [], limit=4_000, people=people)
+    kinds = sorted(e["kind"] for e in got["chosen"].values())
+    assert kinds == ["event", "event", "person", "person"]
+    assert got["report"]["eligible"] == {"event": 4, "place": 0, "entity": 0, "person": 4}
+    assert got["report"]["chosen"] == {"event": 2, "place": 0, "entity": 0, "person": 2}
+
+
+def test_the_person_with_the_best_event_is_chosen_first():
+    kept = [{**ev("wd:Q1", 0.2), "personIds": ["wd:Q60"]}, {**ev("wd:Q2", 0.8), "personIds": ["wd:Q61"]}]
+    got = photos.choose(pool_of("Q60", "Q61"), kept, [], limit=1_000, people=[{"id": "wd:Q60"}, {"id": "wd:Q61"}])
+    assert list(got["chosen"]) == ["wd:Q61"]
+
+
+def test_a_person_with_a_photo_ships_it_on_their_detail_record_and_the_guard_passes(stage_dir, tmp_path):
+    from pipeline.fetch import commons
+    from pipeline.tests.test_commons import FakeClient, meta, statement, thumbs
+    raw = tmp_path / "raw"
+    commons.fetch(raw, {}, FakeClient([statement("Q762", "Face.jpg"), statement("Q762", "Old.jpg")],
+                                      {"Face.jpg": meta(short="CC BY 4.0", artist="Painter"), "Old.jpg": meta(short="CC0")}),
+                  lambda *_: None, get_thumb=thumbs(), people={"Q762": 309})
+    out = tmp_path / "out"
+    rep = run_publish(stage_dir, out, photo_pool=photos.read_pool(raw))["photos"]
+    record = details(out)["wd:Q762"]
+    assert record["kind"] == "person" and rep["written"]["byKind"]["person"] == 1
+    assert [p["role"] for p in record["record"]["photos"]] == ["p18", "p18"] and record["record"]["photo"] == record["record"]["photos"][0]
+    assert record["record"]["photo"]["file"] == "media/Q762.webp" and record["record"]["photos"][1]["file"] == "media/Q762-1.webp"
+    assert validate_document(json.loads((out / shards.path_of(shard_key("wd:Q762"))).read_text(encoding="utf-8"))) == []
+    assert guard.check_photos(out) == 2
+    assert not any("photo" in r for records in published(out).values() for r in records)  # the chunks never carry it
+
+
+def test_a_person_no_published_event_lists_loses_their_photo_files(stage_dir, tmp_path):
+    from pipeline.fetch import commons
+    from pipeline.tests.test_commons import FakeClient, meta, statement, thumbs
+    raw = tmp_path / "raw"
+    commons.fetch(raw, {}, FakeClient([statement("Q999999999", "Face.jpg")], {"Face.jpg": meta()}),
+                  lambda *_: None, get_thumb=thumbs(), people={"Q999999999": 5})
+    out = tmp_path / "out"
+    rep = run_publish(stage_dir, out, photo_pool=photos.read_pool(raw))["photos"]
+    assert rep["written"]["files"] == 0 and not (out / "media").exists()
+
+
+def test_the_guard_fails_on_a_person_photo_with_a_file_that_breaks_the_naming_rule(stage_dir, tmp_path):
+    out = tmp_path / "out"
+    run_publish(stage_dir, out, photo_pool=photos.read_pool(FIXTURES))
+    path = out / shards.path_of(shard_key("wd:Q47551"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    record = next(d for d in doc["records"] if d["id"] == "wd:Q47551")["record"]
+    record["photo"]["file"] = "media/Q762.webp"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(guard.GuardError, match="naming rule"):
+        guard.check_photos(out)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"role": "p94"}, "not a P18 or name personality rights"),
+    ({"role": "p242"}, "not a P18 or name personality rights"),
+    ({"restrictions": ["personality"]}, "not a P18 or name personality rights"),
+])
+def test_the_guard_fails_on_a_person_image_that_is_not_a_p18_or_names_personality_rights(stage_dir, tmp_path, change, message):
+    out = tmp_path / "out"
+    run_publish(stage_dir, out, photo_pool=photos.read_pool(FIXTURES))
+    path = out / shards.path_of(shard_key("wd:Q47551"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    next(d for d in doc["records"] if d["id"] == "wd:Q47551")["record"]["photo"].update(change)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(guard.GuardError, match=message):
+        guard.check_photos(out)
+
+
+def test_an_event_photo_may_be_a_coat_of_arms_and_may_name_other_restrictions(out):
+    assert guard.check_photos(out) == 7  # the fixture's insignia coat of arms of Mexico City passes: the rule is for persons

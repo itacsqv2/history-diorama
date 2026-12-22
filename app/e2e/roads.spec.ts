@@ -307,9 +307,10 @@ test('a selected road is cleared when its layer is turned off, and when the date
     window.location.hash = window.location.hash.replace('t=100', 't=1500');
   });
   await expect(page.getByTestId('road-panel')).toHaveCount(0);
-  await page.evaluate(() => {
-    window.location.hash = window.location.hash.replace('t=1500', 't=100');
-  });
+  // Back to the date and the view the test started in (selecting a road framed it, so the camera moved).
+  await page.evaluate((h) => {
+    window.location.hash = h;
+  }, view('en'));
   await expect.poll(() => rendered(page).then((r) => r.length)).toBeGreaterThan(20);
   const again = await aim(page);
   await clickCanvas(page, again.x, again.y);

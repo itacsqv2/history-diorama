@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { creditOf, type MapCredit } from '../credits/mapCredit';
 import { reportDeepFossils } from '../data/deepTime';
@@ -27,6 +27,9 @@ import { deepLines, fossilLines, fossilNotice, paleoLines, paleoNotice, STAGE_TO
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
+
+/** The notice for a first-appearance file that failed to load (#247): a lazy chunk that starts the file's load. */
+const LifeNotice = lazy(() => import('../life/LifeNotice').then((m) => ({ default: m.LifeNotice })));
 
 /** A fossil line with the stage's name in its own language span: the names are English in every language. */
 function FossilSentence({ line, className }: { line: FossilLine; className?: string }) {
@@ -227,6 +230,11 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         focusAfter={focusMap}
         testId="paleo-notice"
       />
+      {renderer === 'paleogeography' && (
+        <Suspense fallback={null}>
+          <LifeNotice focusAfter={focusMap} />
+        </Suspense>
+      )}
       <Notice
         text={fossilNotice(paleo.fossils, tr)}
         retryLabel={tr('map.retry')}

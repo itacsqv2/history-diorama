@@ -10,7 +10,7 @@ DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo c
 
 ## Stato
 
-DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Il proprietario verifica le build su anteprime Vercel protette; nessuna è pubblica.
+DIORAMA è in sviluppo attivo. È pubblico su <https://diorama.chscq.info>, su Cloudflare Pages.
 
 | Milestone | Contenuto | Stato |
 |---|---|---|
@@ -22,7 +22,7 @@ DIORAMA è in sviluppo attivo e **non è ancora pubblicato**. Il proprietario ve
 | M5 Tempo profondo | Cosmologia, geologia, paleogeografia, evoluzione | Costruita, non chiusa: funzionano la vista cosmologica, la scala dei tempi geologici, le slice di paleogeografia e il livello dei fossili. La chiusura, un verify completo e la tabella dei criteri del tempo profondo (#205), è aperta |
 | M6 Pubblicazione | Accessibilità, sicurezza, prestazioni, SEO, deployment | In corso: movimento ridotto e annunci per gli screen reader, l'audit WCAG 2.2 AA, i metadati SEO, la prova della build offline e i budget di prestazioni sulla build completa sono fatti. Restano aperti l'autorizzazione delle licenze, la dimensione della release dati, gli header di sicurezza su un'anteprima e la prova su un telefono vero (#210, #211, #213, #214) |
 
-Cosa esiste oggi: la timeline sempre visibile; i confini storici su globo o mappa piana, che cambiano con la data scelta; una vista crediti con tutte le fonti e le licenze; un URL condivisibile che ripristina data e vista; inglese e italiano; il modello del tempo e lo schema dei dati condivisi; una build riproducibile e offline dei dati completi a partire da snapshot bloccati; una procedura per un'anteprima Vercel protetta. Il tempo profondo e le foto hanno sezioni proprie più sotto.
+Cosa esiste oggi: la timeline sempre visibile; i confini storici su globo o mappa piana, che cambiano con la data scelta; una vista crediti con tutte le fonti e le licenze; un URL condivisibile che ripristina data e vista; inglese e italiano; il modello del tempo e lo schema dei dati condivisi; una build riproducibile e offline dei dati completi a partire da snapshot bloccati; un deploy su Cloudflare Pages con i dati in un bucket R2 privato. Il tempo profondo e le foto hanno sezioni proprie più sotto.
 
 Gli eventi sono il lavoro di M2: 17.627 eventi da Wikidata e dal database NOAA dei terremoti significativi sono ordinati per rilevanza e disegnati sulla mappa, pochi a zoom mondiale e più man mano che ingrandisci, mai più di 14 in una vista. Quelli nascosti da questo limite sono contati in un alone intorno all'evento più vicino. Seleziona un evento per vedere descrizione, date, precisione e fonti, e un link che lo ripristina. Una striscia sotto la timeline mostra quanti eventi cadono in ogni periodo; le tinte più scure indicano eventi più rilevanti. Quando alcuni dati degli eventi non si caricano, la pagina lo dice e offre Riprova. Da zoom 11 la mappa mostra i luoghi (più di 11.000) come quadratini vuoti; selezionane uno per vederne la storia. Quando più luoghi condividono lo stesso punto, la scheda del luogo dice quanti sono, e un altro clic o tocco sul punto, o "Luogo successivo qui", apre il successivo. Seleziona un'entità politica per vedere gli eventi e i luoghi collegati: prima gli eventi che i dati le collegano, poi quelli situati entro i suoi confini in quegli anni.
 
@@ -101,8 +101,8 @@ I dati grezzi sono pubblicati come snapshot versionato e con checksum (una relea
 - Un **motore spazio-temporale** indipendente dall'interfaccia e con test propri: intersezione di tempo e area, indice spaziale, ranking, clustering, limiti di densità, dettaglio progressivo, cache.
 - Un **modello del tempo** che non usa `Date` di JavaScript: un anno astronomico come numero in virgola mobile, con precisione dichiarata, valido dal Big Bang a oggi, con formattazione a.C./d.C. e geologica per lingua.
 - Una **pipeline dati ripetibile** in Python: acquisizione, normalizzazione, validazione, deduplicazione, georeferenziazione, pubblicazione.
-- Per l'hosting basta un host statico a basso costo. Per ora non c'è nulla di pubblico.
-- Per provare una build su un'anteprima Vercel protetta dal PC del proprietario, vedi [`docs/DEPLOY-PREVIEW.it.md`](docs/DEPLOY-PREVIEW.it.md) (il riferimento resta la versione inglese, [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md)). L'hosting resta una decisione del proprietario.
+- Il sito gira su Cloudflare Pages su <https://diorama.chscq.info>, con i dati in un bucket R2 privato. Vedi [`docs/DEPLOY-CLOUDFLARE.it.md`](docs/DEPLOY-CLOUDFLARE.it.md) e [`docs/COSTS.it.md`](docs/COSTS.it.md).
+- Vercel (`https://diorama-theta.vercel.app`) resta acceso come riserva finché il proprietario non lo spegne. Il suo deploy parte dal PC del proprietario: vedi [`docs/DEPLOY-PREVIEW.it.md`](docs/DEPLOY-PREVIEW.it.md) (il riferimento resta la versione inglese, [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md)).
 
 ### Struttura del repository
 

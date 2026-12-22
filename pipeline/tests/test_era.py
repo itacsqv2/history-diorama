@@ -254,7 +254,10 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
                        "src:wikidata-expeditions": ["great_circle_arc"],  # the flows snapshot (#270): real data too
                        "src:itinere": ["bce_to_astronomical", "rounded", "simplified", "dated_by_span"],  # the roads snapshot (#270 PR 3)
                        "src:ics-chart": None, "src:macrostrat-intervals": None,
-                       "src:pbdb": ["fixture_cut", "occurrences_binned", "first_appearance_derived"]}
+                       "src:pbdb": ["fixture_cut", "occurrences_binned", "first_appearance_derived"],
+                       # The clothing test shard of `fixtures/dress/` (#280), a fixture cut of the two museums' records.
+                       "src:met-open-access": ["fixture_cut", "object_images_resized"],
+                       "src:cleveland-open-access": ["fixture_cut", "object_images_resized"]}
     assert all("modified" not in r for r in doc["records"])
 
 
@@ -262,7 +265,7 @@ def test_every_polity_change_code_is_in_the_schema():
     schema = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "json" / "Source.schema.json")
                         .read_text(encoding="utf-8"))
     codes = schema["properties"]["changes"]["items"]["enum"]
-    cosmic = ("cosmic_time_derived", "image_resized")
+    cosmic = ("cosmic_time_derived", "image_resized", "object_images_resized")
     from pipeline.events import photos
     assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES, *pbdb.CHANGES, *photos.CHANGES, *cosmic,
                                           *build.NATURAL_EARTH_CHANGES, *build.flows.CHANGES, *(c for c in build.roads.CHANGES if c not in era.CHANGES), *life.CHANGES_PBDB, *life.CHANGES_WIKIDATA)] == list(era.CHANGES)

@@ -10,7 +10,7 @@ It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a m
 
 ## Status
 
-DIORAMA is under active development and **is not yet published**. The owner checks builds on protected Vercel previews; none is public.
+DIORAMA is under active development. It is public at <https://diorama.chscq.info>, on Cloudflare Pages.
 
 | Milestone | Scope | State |
 |---|---|---|
@@ -22,7 +22,7 @@ DIORAMA is under active development and **is not yet published**. The owner chec
 | M5 Deep time | Cosmology, geology, paleogeography, evolution | Built, not closed: the cosmological view, the geologic time scale, the paleogeography slices and the fossil layer work. The closing run, a full verify and the table of the deep-time criteria (#205), is open |
 | M6 Public release | Accessibility, security, performance, SEO, deployment | In progress: reduced motion and screen-reader announcements, the WCAG 2.2 AA audit, SEO metadata, the offline build proof and the full-build performance budgets are done. Licence clearance, the size of the data release, security headers on a preview and the real-phone check are open (#210, #211, #213, #214) |
 
-What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a procedure for a protected Vercel preview. Deep time and photos have their own sections below.
+What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a deployment on Cloudflare Pages with the data in a private R2 bucket. Deep time and photos have their own sections below.
 
 Events are the work of M2: 17,627 events from Wikidata and the NOAA significant earthquake database are ranked by relevance and drawn on the map, a few at world zoom and more as you zoom in, never more than 14 in a view. The ones hidden by that limit are counted in a halo around the nearest event. Select an event for its description, dates, precision and sources, and a link that restores it. A strip under the timeline shows how many events fall in each period; darker shades mark more relevant events. When some event data cannot be loaded, the page says so and offers Retry. From zoom 11 the map shows places (more than 11,000) as hollow squares; select one for its history. When several places share one point, the place view says how many there are, and another click or tap on the point, or "Next place here", opens the next one. Select a polity to see the events and places related to it: first the events the data links to it, then the events located inside its borders in those years.
 
@@ -101,8 +101,8 @@ Raw data is published as a versioned, checksummed snapshot (a GitHub release tag
 - A **spatiotemporal engine** independent of the UI, with its own tests: time and area intersection, spatial index, ranking, clustering, density limits, progressive disclosure, caching.
 - A **time model** that does not use JavaScript `Date`: one astronomical year as a float, with stated precision, valid from the Big Bang to today, with BCE/CE and geological units formatted per language.
 - A **repeatable data pipeline** in Python: fetch, normalise, validate, deduplicate, georeference, publish.
-- Hosting can be any static host with low cost. Nothing is public yet.
-- To try a build on a protected Vercel preview from the owner's PC, see [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md). Hosting stays the owner's decision.
+- The site runs on Cloudflare Pages at <https://diorama.chscq.info>, with the data in a private R2 bucket. See [`docs/DEPLOY-CLOUDFLARE.md`](docs/DEPLOY-CLOUDFLARE.md) and [`docs/COSTS.md`](docs/COSTS.md).
+- Vercel (`https://diorama-theta.vercel.app`) stays up as a fallback until the owner switches it off. Its deploy runs from the owner's PC: see [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md).
 
 ### Repository layout
 

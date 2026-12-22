@@ -1,19 +1,28 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  addProgress,
+  BATCH_BACKOFF_MS,
+  batches,
   buildManifest,
   contentTypeFor,
+  createPacer,
   deleteCommands,
+  estimateMinutes,
   indexAfter,
   isVersionName,
   listFiles,
   manifestBytes,
   parseSize,
   plan,
+  probePresent,
+  proveServes,
   publish,
+  putBatch,
+  readProgress,
   refusal,
   STORAGE_CAP,
   switchSteps,
@@ -21,6 +30,7 @@ import {
   WRANGLER_VERSION,
   type Manifest,
   type Put,
+  type PutMany,
 } from './publish-data-r2.mjs';
 
 const sha = (c: string) => c.repeat(64);
@@ -242,6 +252,18 @@ describe('command line', () => {
     expect(run('--dry-run').status).toBe(1);
     expect(run('--version', '../x', '--dry-run').stderr).toMatch(/--version <name> is required/);
   });
+
+  it('documents --resume and --progress in the usage, and no longer --base', () => {
+    const out = run('--help').stdout;
+    expect(out).toMatch(/--resume <base url>/);
+    expect(out).toMatch(/--progress <file>/);
+    expect(out).not.toMatch(/--base|--full/);
+  });
+
+  it('refuses --base and --full, which are gone', () => {
+    expect(run('--version', 'v2', '--base', 'v1', '--dry-run').stderr).toMatch(/unknown argument --base/);
+    expect(run('--version', 'v2', '--full', '--dry-run').stderr).toMatch(/unknown argument --full/);
+  });
 });
 
 describe('verify a site that serves the version', () => {
@@ -336,5 +358,373 @@ describe('verify a site that serves the version', () => {
 describe('wrangler pin', () => {
   it('is an exact version number', () => {
     expect(WRANGLER_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});
+
+describe('batched upload', () => {
+  const rels = ['a.json', 'b.json', 'c.json', 'd.webp', 'e.pmtiles', 'f.json'];
+  const local = manifest('v2', Object.fromEntries(rels.map((r, i) => [r, [1, String.fromCharCode(97 + i)]])) as Record<string, [number, string]>);
+  const noSleep = async () => {};
+
+  it('groups by content type and cuts batches of the given size, in a stable order', () => {
+    expect(batches(rels, 2)).toEqual([
+      { contentType: 'application/json; charset=utf-8', rels: ['a.json', 'b.json'] },
+      { contentType: 'application/json; charset=utf-8', rels: ['c.json', 'f.json'] },
+      { contentType: 'application/octet-stream', rels: ['e.pmtiles'] },
+      { contentType: 'image/webp', rels: ['d.webp'] },
+    ]);
+    expect(batches([])).toEqual([]);
+  });
+
+  it('uploads every planned file through putMany, then the manifest, then the index', async () => {
+    const thePlan = plan({ local, remote: null, present: new Set(['a.json']), bucketBytes: 0, versions: ['v1'] });
+    const events: string[] = [];
+    const putMany: PutMany = async (items, type) => void events.push(`many ${type} ${items.map((i) => i.key).join(',')}`);
+    const put: Put = async (key, source) => void events.push(`put ${key} ${'text' in source ? source.text.includes('a.json') : ''}`);
+    const result = await publish({ plan: thePlan, local, root: '/data', versions: ['v1'], put, putMany, sleep: noSleep, batchSize: 3 });
+    expect(result).toEqual({ ok: true, failures: [] });
+    expect(events).toEqual([
+      'many application/json; charset=utf-8 v/v2/b.json,v/v2/c.json,v/v2/f.json',
+      'many application/octet-stream v/v2/e.pmtiles',
+      'many image/webp v/v2/d.webp',
+      'put manifests/v2.json true',
+      'put manifests/index.json false',
+    ]);
+  });
+
+  it('passes the local path of each file to the batch', async () => {
+    const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
+    const seen: string[] = [];
+    await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany: async (items) => void seen.push(...items.map((i) => i.path.replaceAll('\\', '/'))), sleep: noSleep });
+    expect(seen.sort()).toEqual(rels.map((r) => `/data/${r}`).sort());
+  });
+
+  it('retries a failing batch as a whole after the 5 minute back-off, and finishes', async () => {
+    const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
+    let calls = 0;
+    const sleeps: number[] = [];
+    const putMany: PutMany = async () => {
+      if (++calls === 1) throw new Error('429 rate limited');
+    };
+    const result = await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: async (ms) => void sleeps.push(ms), attempts: 3 });
+    expect(result.ok).toBe(true);
+    expect(calls).toBe(4); // json (retried once), pmtiles, webp
+    expect(sleeps).toEqual([300_000]);
+    expect(BATCH_BACKOFF_MS).toBe(300_000);
+  });
+
+  it('stops at the first batch that keeps failing, writes no manifest and no index, and names every file of it', async () => {
+    const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
+    const puts: string[] = [];
+    const types: string[] = [];
+    const putMany: PutMany = async (_items, type) => {
+      types.push(type);
+      if (type === 'application/json; charset=utf-8') throw new Error('429');
+    };
+    const result = await publish({ plan: thePlan, local, root: '/data', versions: [], put: async (key) => void puts.push(key), putMany, sleep: noSleep, attempts: 2 });
+    expect(result.ok).toBe(false);
+    expect(result.failures.map((f) => f.rel)).toEqual(['a.json', 'b.json', 'c.json', 'f.json']);
+    expect(result.failures[0]!.message).toBe('429');
+    expect(types).toEqual(['application/json; charset=utf-8', 'application/json; charset=utf-8']); // no later batch was tried
+    expect(puts).toEqual([]);
+  });
+
+  it('paces every try, a retry included, and reports each batch that went up', async () => {
+    const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
+    const paced: number[] = [];
+    const done: string[][] = [];
+    let calls = 0;
+    const putMany: PutMany = async () => {
+      if (++calls === 1) throw new Error('boom');
+    };
+    await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: noSleep, pace: async (n) => { paced.push(n); return () => {}; }, onBatch: (r) => void done.push(r) });
+    expect(paced).toEqual([4, 4, 1, 1]);
+    expect(done).toEqual([['a.json', 'b.json', 'c.json', 'f.json'], ['e.pmtiles'], ['d.webp']]);
+  });
+
+  it('estimates the time at the paced speed', () => {
+    expect(estimateMinutes(0)).toBe(0);
+    expect(estimateMinutes(1)).toBe(5);
+    expect(estimateMinutes(1000)).toBe(5);
+    expect(estimateMinutes(1001)).toBe(10);
+    expect(estimateMinutes(12_231)).toBe(65);
+    expect(estimateMinutes(2_000)).toBe(10);
+  });
+});
+
+describe('pacing on a fake clock', () => {
+  const clock = () => {
+    let t = 0;
+    const sleeps: number[] = [];
+    return { now: () => t, sleep: async (ms: number) => { sleeps.push(ms); t += ms; }, sleeps, advance: (ms: number) => void (t += ms) };
+  };
+
+  /** Run one batch of `n` requests that takes `ms`: pace, work, settle. Returns when it settled. */
+  const batch = async (c: ReturnType<typeof clock>, pace: ReturnType<typeof createPacer>, n: number, ms: number) => {
+    const settle = await pace(n);
+    last.start = c.now(); // after any wait: the batch starts sending now
+    c.advance(ms);
+    settle();
+    return c.now();
+  };
+  const last = { start: 0 };
+
+  it('lets 1,000 requests through at once and holds the next until the window rolls over', async () => {
+    const c = clock();
+    const pace = createPacer({ now: c.now, sleep: c.sleep });
+    await batch(c, pace, 500, 0);
+    await batch(c, pace, 500, 0);
+    expect(c.sleeps).toEqual([]);
+    await batch(c, pace, 1, 0);
+    expect(c.sleeps).toEqual([300_000]);
+    expect(c.now()).toBe(300_000);
+  });
+
+  it('counts a batch from the moment it returns: a slow batch does not leave the window while it runs', async () => {
+    const c = clock();
+    const pace = createPacer({ now: c.now, sleep: c.sleep });
+    await batch(c, pace, 500, 200_000); // runs 0 to 200 s, counts from 200 s
+    await batch(c, pace, 500, 200_000); // runs 200 to 400 s, counts from 400 s
+    await batch(c, pace, 500, 0); // stamped at the start, the first batch would leave at 300 s
+    expect(c.sleeps).toEqual([100_000]);
+    expect(c.now()).toBe(500_000);
+  });
+
+  it('counts a batch that failed too, from the moment it failed', async () => {
+    const c = clock();
+    const pace = createPacer({ limit: 10, windowMs: 100, now: c.now, sleep: c.sleep });
+    const settle = await pace(10);
+    c.advance(30);
+    settle(); // a failed try: the caller settles in `finally`
+    await pace(1);
+    expect(c.now()).toBe(130);
+  });
+
+  it('never sends more than the limit in any 5 minute window across 12,000 files of batches that take a while', async () => {
+    const c = clock();
+    const pace = createPacer({ now: c.now, sleep: c.sleep });
+    const log: { start: number; end: number; n: number }[] = [];
+    for (let i = 0; i < 24; i++) {
+      const end = await batch(c, pace, 500, 90_000 + (i % 3) * 60_000);
+      log.push({ start: last.start, end, n: 500 });
+    }
+    // The requests of a batch are somewhere between its start and its end: the worst case puts them all inside the window.
+    for (const { start } of log) {
+      const inWindow = log.filter((e) => e.end > start && e.start < start + 300_000).reduce((sum, e) => sum + e.n, 0);
+      expect(inWindow).toBeLessThanOrEqual(1000);
+    }
+    expect(c.now()).toBeGreaterThanOrEqual(11 * 300_000); // 12,000 files take about an hour
+  });
+
+  it('counts a spent request again after the window, and waits only as long as needed', async () => {
+    const c = clock();
+    const pace = createPacer({ limit: 10, windowMs: 100, now: c.now, sleep: c.sleep });
+    await batch(c, pace, 6, 0);
+    c.advance(40);
+    await batch(c, pace, 4, 0);
+    c.advance(10); // t = 50: 10 used
+    await batch(c, pace, 6, 0); // the first 6 leave at t = 100
+    expect(c.sleeps).toEqual([50]);
+    expect(c.now()).toBe(100);
+  });
+
+  it('lets a batch bigger than the limit through when nothing else is in the window', async () => {
+    const c = clock();
+    await createPacer({ limit: 10, now: c.now, sleep: c.sleep })(25);
+    expect(c.sleeps).toEqual([]);
+  });
+});
+
+describe('progress file', () => {
+  const local = manifest('v2', { 'a.json': [1, 'a'], 'b.json': [1, 'b'] });
+  const file = () => join(mkdtempSync(join(tmpdir(), 'r2-progress-')), 'p.json');
+
+  it('keeps the batches that went up and returns them to a rerun', () => {
+    const f = file();
+    expect(readProgress(f, local)).toEqual([]);
+    addProgress(f, local, ['a.json']);
+    addProgress(f, local, ['b.json']);
+    expect(readProgress(f, local).sort()).toEqual(['a.json', 'b.json']);
+  });
+
+  it('ignores a file whose content changed, another version, and a damaged file', () => {
+    const f = file();
+    addProgress(f, local, ['a.json', 'b.json']);
+    const changed = manifest('v2', { 'a.json': [1, 'a'], 'b.json': [1, 'z'] });
+    expect(readProgress(f, changed)).toEqual(['a.json']);
+    expect(readProgress(f, manifest('v3', { 'a.json': [1, 'a'] }))).toEqual([]);
+    writeFileSync(f, '{not json');
+    expect(readProgress(f, local)).toEqual([]);
+    addProgress(f, local, ['a.json']); // starts again over the damaged file
+    expect(readProgress(f, local)).toEqual(['a.json']);
+  });
+
+  it('is not carried over to another version', () => {
+    const f = file();
+    addProgress(f, local, ['a.json']);
+    addProgress(f, manifest('v3', { 'a.json': [1, 'a'] }), ['a.json']);
+    expect(readProgress(f, local)).toEqual([]);
+  });
+
+  it('makes the plan skip the confirmed files', () => {
+    const f = file();
+    addProgress(f, local, ['a.json']);
+    const result = plan({ local, remote: null, present: new Set(readProgress(f, local)), bucketBytes: 0, versions: [] });
+    expect(result.skipped).toEqual(['a.json']);
+    expect(result.uploads).toEqual(['b.json']);
+  });
+});
+
+describe('resume an upload that stopped before its manifest', () => {
+  const local = manifest('v2', { 'a.json': [5, 'a'], 'b.json': [5, 'b'], 'c.webp': [5, 'c'], 'd.json': [5, 'd'] });
+  const noSleep = async () => {};
+  const answer = (status: number, length: string | null = '5') => async () => ({ status, headers: new Headers(length === null ? {} : { 'content-length': length }) });
+
+  it('lists the files whose HEAD answers 200 with the manifest size, and no other', async () => {
+    const seen: string[] = [];
+    const byPath: Record<string, () => Promise<unknown>> = {
+      'a.json': answer(200),
+      'b.json': answer(200, '4'), // another size
+      'c.webp': answer(404),
+      'd.json': answer(200, null), // no length
+    };
+    const fetchFn = (async (url: string, init: { method?: string; headers?: Record<string, string> }) => {
+      seen.push(`${init.method} ${init.headers?.['Accept-Encoding']} ${url}`);
+      return byPath[new URL(url).pathname.replace('/data/', '')]!();
+    }) as unknown as typeof fetch;
+    const present = await probePresent({ rels: Object.keys(local.files), manifest: local, base: 'https://x.pages.dev/', fetchFn, sleep: noSleep });
+    expect([...present]).toEqual(['a.json']);
+    expect(seen).toContain('HEAD identity https://x.pages.dev/data/a.json');
+    expect(seen).toHaveLength(4);
+  });
+
+  it('retries a 5xx and a network error, then counts the file as missing', async () => {
+    let calls = 0;
+    const fetchFn = (async () => {
+      calls++;
+      if (calls === 1) throw new Error('reset');
+      if (calls === 2) return { status: 503, headers: new Headers() };
+      return { status: 200, headers: new Headers({ 'content-length': '5' }) };
+    }) as unknown as typeof fetch;
+    expect([...(await probePresent({ rels: ['a.json'], manifest: local, base: 'https://x', fetchFn, sleep: noSleep }))]).toEqual(['a.json']);
+    const down = (async () => {
+      throw new Error('offline');
+    }) as unknown as typeof fetch;
+    expect((await probePresent({ rels: ['a.json'], manifest: local, base: 'https://x', fetchFn: down, sleep: noSleep, attempts: 2 })).size).toBe(0);
+  });
+
+  it('encodes each path segment and reports progress', async () => {
+    const urls: string[] = [];
+    const progress: number[] = [];
+    const m = manifest('v2', { 'a b/c#d.json': [5, 'a'] });
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      return { status: 404, headers: new Headers() };
+    }) as unknown as typeof fetch;
+    await probePresent({ rels: ['a b/c#d.json'], manifest: m, base: 'https://x', fetchFn, sleep: noSleep, onProgress: (d) => void progress.push(d) });
+    expect(urls).toEqual(['https://x/data/a%20b/c%23d.json']);
+    expect(progress).toEqual([1]);
+  });
+
+  it('skips the present files in the plan and uploads the rest', () => {
+    const present = new Set(['a.json', 'c.webp']);
+    const result = plan({ local, remote: null, present, bucketBytes: 0, versions: [] });
+    expect(result.skipped).toEqual(['a.json', 'c.webp']);
+    expect(result.uploads).toEqual(['b.json', 'd.json']);
+    expect(result.manifest.files['a.json']).toEqual({ size: 5, sha256: sha('a') });
+    expect(result.uploadBytes).toBe(10);
+  });
+
+  it('accepts a file only when the ETag is the local MD5, and falls back to the size when the ETag is not an MD5', async () => {
+    const md5: Record<string, string> = { 'a.json': 'a'.repeat(32), 'b.json': 'b'.repeat(32), 'c.webp': 'c'.repeat(32), 'd.json': 'd'.repeat(32) };
+    const etags: Record<string, string | null> = {
+      'a.json': `"${'a'.repeat(32)}"`, // same size, same MD5
+      'b.json': `"${'f'.repeat(32)}"`, // same size, stale content
+      'c.webp': '"0123456789abcdef0123456789abcdef-3"', // multipart: size only
+      'd.json': null, // no ETag: size only
+    };
+    const fetchFn = (async (url: string) => {
+      const rel = new URL(url).pathname.replace('/data/', '');
+      return { status: 200, headers: new Headers({ 'content-length': '5', ...(etags[rel] ? { etag: etags[rel]! } : {}) }) };
+    }) as unknown as typeof fetch;
+    const present = await probePresent({ rels: Object.keys(local.files), manifest: local, base: 'https://x', fetchFn, md5Of: async (rel) => md5[rel]!, sleep: noSleep });
+    expect([...present].sort()).toEqual(['a.json', 'c.webp', 'd.json']);
+  });
+
+  it('ignores the ETag when no local MD5 is given', async () => {
+    const fetchFn = (async () => ({ status: 200, headers: new Headers({ 'content-length': '5', etag: `"${'f'.repeat(32)}"` }) })) as unknown as typeof fetch;
+    expect((await probePresent({ rels: ['a.json'], manifest: local, base: 'https://x', fetchFn, sleep: noSleep })).size).toBe(1);
+  });
+
+  describe('proof that the preview serves this version', () => {
+    const body = new TextEncoder().encode('hello');
+    const good = { size: 5, sha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824' };
+    const proof: Manifest = { version: 'v2', files: { 'sources.json': good, 'z.json': { size: 1, sha256: sha('z') } } };
+    const site = (status: number, bytes: Uint8Array = body) =>
+      (async () => ({ status, headers: new Headers(), arrayBuffer: async () => bytes.slice().buffer })) as unknown as typeof fetch;
+
+    it('passes when sources.json matches its sha256', async () => {
+      expect(await proveServes({ manifest: proof, base: 'https://x', fetchFn: site(200) })).toEqual({ ok: true, rel: 'sources.json', reason: null });
+    });
+
+    it('refuses a preview of another version: sources.json differs', async () => {
+      const result = await proveServes({ manifest: proof, base: 'https://x', fetchFn: site(200, new TextEncoder().encode('older')) });
+      expect(result.ok).toBe(false);
+      expect(result.reason).toMatch(/serves another version/);
+    });
+
+    it('refuses a 404 and a network error', async () => {
+      expect((await proveServes({ manifest: proof, base: 'https://x', fetchFn: site(404) })).reason).toMatch(/answers 404/);
+      const down = (async () => {
+        throw new Error('offline');
+      }) as unknown as typeof fetch;
+      expect((await proveServes({ manifest: proof, base: 'https://x', fetchFn: down })).reason).toMatch(/offline/);
+    });
+
+    it('uses the smallest file when there is no sources.json', async () => {
+      const m: Manifest = { version: 'v2', files: { 'b.json': { size: 9, sha256: sha('b') }, 'a.json': { size: 2, sha256: sha('a') } } };
+      expect((await proveServes({ manifest: m, base: 'https://x', fetchFn: site(200) })).rel).toBe('a.json');
+    });
+  });
+
+  it('needs a URL after --resume', () => {
+    const script = join(import.meta.dirname, 'publish-data-r2.mjs');
+    const out = spawnSync(process.execPath, [script, '--version', 'v2', '--resume', 'nope', '--dry-run'], { encoding: 'utf-8' });
+    expect(out.stderr).toMatch(/--resume needs a base URL/);
+  });
+});
+
+describe('putBatch runs wrangler bulk put', () => {
+  it('passes the list, the content type, the concurrency, --force and the EU remote bucket, and writes the key and file of each item', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fake-wrangler-'));
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: WRANGLER_VERSION, bin: 'bin/wrangler.js' }));
+    const record = join(dir, 'record.json');
+    writeFileSync(
+      join(dir, 'bin', 'wrangler.js'),
+      `const fs = require('fs'); const a = process.argv.slice(2); const list = a[a.indexOf('--filename') + 1];
+       fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ args: a, list: JSON.parse(fs.readFileSync(list, 'utf-8')) }));
+       if (process.env.FAKE_WRANGLER_FAIL) { console.error('429 Too Many Requests'); process.exit(1); }`,
+    );
+    const before = process.env.DIORAMA_WRANGLER;
+    process.env.DIORAMA_WRANGLER = join(dir, 'bin', 'wrangler.js');
+    try {
+      await putBatch([{ key: 'v/v2/a.json', path: '/data/a.json' }, { key: 'v/v2/b/c.json', path: '/data/b/c.json' }], 'application/json; charset=utf-8');
+      const got = JSON.parse(readFileSync(record, 'utf-8'));
+      const args: string[] = got.args;
+      expect(args.slice(0, 4)).toEqual(['r2', 'bulk', 'put', 'diorama-bucket']);
+      expect(args[args.indexOf('--content-type') + 1]).toBe('application/json; charset=utf-8');
+      expect(args[args.indexOf('--concurrency') + 1]).toBe('20');
+      expect(args).toContain('--force');
+      expect(args[args.indexOf('--jurisdiction') + 1]).toBe('eu');
+      expect(args).toContain('--remote');
+      expect(got.list).toEqual([{ key: 'v/v2/a.json', file: '/data/a.json' }, { key: 'v/v2/b/c.json', file: '/data/b/c.json' }]);
+      process.env.FAKE_WRANGLER_FAIL = '1';
+      await expect(putBatch([{ key: 'v/v2/a.json', path: '/data/a.json' }], 'application/json')).rejects.toThrow();
+    } finally {
+      delete process.env.FAKE_WRANGLER_FAIL;
+      if (before === undefined) delete process.env.DIORAMA_WRANGLER;
+      else process.env.DIORAMA_WRANGLER = before;
+    }
   });
 });
