@@ -104,4 +104,24 @@ describe('the lists store (#154)', () => {
     reportLists(client, done);
     expect(loadStatus()).toBe('empty');
   });
+
+  it('never counts a missing area before 3400 BCE as a gap in the region grid, a failed one included (#272)', () => {
+    const deep = reply({ query: { ...QUERY, t: 2000 - 270e6 }, area: null, here: [], meanwhile: [] });
+    reportRegionGrid('failed');
+    reportReply(source, deep);
+    reportLists(client, deep);
+    expect(listsSnapshot().deep).toBe(true);
+    expect(loadStatus()).not.toBe('failed');
+    // One year later than the first event's date the area is expected again, and a failed grid counts again.
+    const first = reply({ seq: 2, query: { ...QUERY, t: 1 - 3400 }, area: null, here: [], meanwhile: [] });
+    reportReply(source, first);
+    reportLists(client, first);
+    expect(listsSnapshot().deep).toBe(false);
+    expect(loadStatus()).toBe('failed');
+    const justBefore = reply({ seq: 3, query: { ...QUERY, t: 1 - 3400 - 1e-6 }, area: null, here: [], meanwhile: [] });
+    reportReply(source, justBefore);
+    reportLists(client, justBefore);
+    expect(listsSnapshot().deep).toBe(true);
+    expect(loadStatus()).not.toBe('failed');
+  });
 });

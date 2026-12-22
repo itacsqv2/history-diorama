@@ -1,6 +1,7 @@
 /** The "here" and "meanwhile" lists (design 3.7, #149; AC-7, AC-19, PRD-MWA-03, PRD-MWA-04). */
 import { describe, expect, it } from 'vitest';
 import { DOMAINS, REGIONS, intervalEnd, type HistoricalEvent } from '@diorama/schema';
+import { HISTORY_START } from '@diorama/time';
 import {
   SpatiotemporalEngine, LIST_REGION_CAP, LIST_ROWS, REGION_AREA_BELOW_ZOOM, byRank, dedupe, focusWindow,
   type Cap, type QueryResult, type Region, type ViewQuery,
@@ -444,5 +445,35 @@ describe('determinism', () => {
         expect(list.every((row) => row.event.relevance.score !== 0.001)).toBe(true);
       }
     }
+  });
+});
+
+describe('deep time: no area before 3400 BCE (#272)', () => {
+  // An event at the very start of history, so the window of a date just before it reaches it: the empty list is the date's doing.
+  const first = point({ id: 'test:first', ...CITY.europe, start: HISTORY_START, score: 0.9, region: 'europe' });
+  const engine = new SpatiotemporalEngine([first, ev('late', 'east-asia', 0.5)]);
+  const at = (t: number, zoom: number, region: Region | null) => engine.query({ t, span: 100, bbox: WORLD, zoom, region });
+
+  it('gives no area and no rows just before 3400 BCE, below and from zoom 3, even with a region sent', () => {
+    for (const zoom of [1, REGION_AREA_BELOW_ZOOM, 8]) {
+      const r = at(HISTORY_START - 1e-6, zoom, 'europe');
+      expect(r.area).toBeNull();
+      expect(r.here).toEqual([]);
+      expect(r.meanwhile).toEqual([]);
+    }
+  });
+
+  it('gives no area at 270 Ma, in a paleo view', () => {
+    const r = at(2000 - 270e6, 2, 'west-asia-north-africa');
+    expect(r.area).toBeNull();
+    expect(r.here).toEqual([]);
+  });
+
+  it('keeps the area and the rows from 3400 BCE on', () => {
+    const r = at(HISTORY_START, 2, 'europe');
+    expect(r.area).toEqual({ kind: 'region', region: 'europe' });
+    expect(hereIds(r)).toEqual(['test:first']);
+    expect(at(HISTORY_START + 1e-6, 5, null).area).toEqual({ kind: 'view' });
+    expect(at(1500.5, 2, 'europe').area).toEqual({ kind: 'region', region: 'europe' });
   });
 });
