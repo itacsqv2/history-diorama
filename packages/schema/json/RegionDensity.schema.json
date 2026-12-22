@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/RegionDensity.schema.json",
+  "title": "RegionDensity",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "region",
+    "buckets"
+  ],
+  "properties": {
+    "region": {
+      "enum": [
+        "europe",
+        "west-asia-north-africa",
+        "sub-saharan-africa",
+        "central-asia",
+        "south-asia",
+        "east-asia",
+        "southeast-asia",
+        "northern-america",
+        "latin-america-caribbean",
+        "oceania"
+      ]
+    },
+    "buckets": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "integer",
+            "minimum": 1
+          },
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "type": "integer",
+            "minimum": 0
+          }
+        ],
+        "minItems": 4,
+        "maxItems": 4
+      }
+    }
+  }
+}

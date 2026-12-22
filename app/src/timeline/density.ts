@@ -123,7 +123,7 @@ export function densityBars(buckets: readonly Bucket[], start: number, end: numb
 }
 
 /** The nearest-rank percentile `p` of `values`, or 0 when there are none. */
-function percentile(values: number[], p: number): number {
+export function percentile(values: number[], p: number): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];

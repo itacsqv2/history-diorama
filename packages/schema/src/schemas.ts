@@ -442,6 +442,29 @@ export const DensityHistogramSchema = record('DensityHistogram', {
   },
 }, ['start', 'years', 'counts']);
 
+/**
+ * One region's event density (#272, design "Here & meanwhile"): the buckets of the density histogram's year grid in
+ * which the region has events, as `[start, years, certain, estimate]`. `certain` and `estimate` count the region's
+ * events starting in `[start, start + years)` by `certaintyOf`. Empty buckets are left out, in ascending order.
+ */
+export const RegionDensitySchema = record('RegionDensity', {
+  region: { enum: REGIONS },
+  buckets: {
+    type: 'array',
+    items: {
+      type: 'array',
+      prefixItems: [
+        { type: 'integer' },
+        { type: 'integer', minimum: 1 },
+        { type: 'integer', minimum: 0 },
+        { type: 'integer', minimum: 0 },
+      ],
+      minItems: 4,
+      maxItems: 4,
+    },
+  },
+}, ['region', 'buckets']);
+
 /** The record kinds a detail shard holds, and the schema each `record` must match. */
 export const DETAIL_KINDS = ['event', 'entity', 'place', 'person'] as const;
 export const DETAIL_RECORD_SCHEMAS = {
@@ -1161,6 +1184,7 @@ export const RECORD_SCHEMAS = {
   HistoricalRelationship: HistoricalRelationshipSchema,
   EventChunkIndex: EventChunkIndexSchema,
   DensityHistogram: DensityHistogramSchema,
+  RegionDensity: RegionDensitySchema,
   DetailShard: DetailShardSchema,
   Redirect: RedirectSchema,
   RegionGrid: RegionGridSchema,
@@ -1170,7 +1194,7 @@ export const RECORD_SCHEMAS = {
 export const KINDS = [
   'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
   'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
-  'EventChunkIndex', 'DensityHistogram', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
+  'EventChunkIndex', 'DensityHistogram', 'RegionDensity', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
   'ReviewEntry',
 ] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
 export type Kind = (typeof KINDS)[number];
