@@ -20,7 +20,8 @@ import { REGION_KEYS, useLists } from './Lists';
  * the strips are decoration for the eye, and each row carries its numbers as text.
  *
  * The region of "Here" is marked. The strips read only `events/density-regions.json`; without it there are no bands.
- * The number counts the region's events in the window the strips show, so a row that has pins never reads 0.
+ * The number counts the region's events in the window the strips show, checked or not. It is never below the pins the row
+ * shows, so a row that has a pin never reads 0.
  *
  * PR 3 adds, from `events/region-links.json`: up to three pins on a strip, among the region's most relevant events
  * inside the window (not the three best of the window), each a button that opens the event (the date stays), solid
@@ -180,7 +181,9 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
   const [help, setHelp] = useState(false);
   const shown = !narrow || unfolded;
   const rowH = narrow ? ROW_H_NARROW : ROW_H;
-  const [strip, measured] = useWidth<HTMLSpanElement>(shown);
+  // The rows exist once there is a file with events: that is when the strip can be measured and watched.
+  const ready = density !== null && density.size > 0;
+  const [strip, measured] = useWidth<HTMLSpanElement>(shown && ready);
   const width = measured > 0 ? measured : FALLBACK_W;
   const pattern = `band-stipple-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   const start = t - span / 2;
@@ -224,7 +227,7 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
     return () => {
       live = false;
     };
-  }, [hasArcs, width, rowH, narrow, shown, strip, lang]);
+  }, [hasArcs, ready, width, rowH, narrow, shown, strip, lang]);
   // No file, or a file with no event at all: no bands, and no empty frame either.
   if (!density || density.size === 0) return null;
   const names = REGIONS.map((region) => tr(REGION_KEYS[region as keyof typeof REGION_KEYS]));
@@ -263,7 +266,10 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
             </div>
           )}
           <ul className="band-rows" data-testid="band-rows" ref={list}>
-            {rows.map(({ region, paths, count }, i) => {
+            {rows.map(({ region, paths, count: counted }, i) => {
+              const pinned = spreadPinsOf(pinsOf.get(region) ?? [], start, end, width);
+              // Never below the pins shown: the density rounds, and a pin is an event the row has.
+              const count = Math.max(counted, pinned.length);
               const full = tr(REGION_KEYS[region as keyof typeof REGION_KEYS]);
               return (
                 <li key={region} className={region === here ? 'band-row band-row-here' : 'band-row'} data-testid="band-row" data-region={region} data-count={count}>
@@ -295,7 +301,7 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
                       {paths.certain !== '' && <path d={paths.certain} className="band-certain" />}
                       <line x1={width / 2} x2={width / 2} y1="0" y2={rowH} className="band-needle" />
                     </svg>
-                    {spreadPinsOf(pinsOf.get(region) ?? [], start, end, width).map(({ pin, x, at }) => {
+                    {pinned.map(({ pin, x, at }) => {
                       const label = pickLabel(pin.title, lang)?.text ?? pin.id;
                       const when = eventWhen({ interval: { start: pin.t }, precisionYears: pin.precisionYears }, lang, tr).text;
                       const name = pin.certain ? `${label}, ${when}` : `${label}, ${when} (${tr('bands.estimate.short').toLowerCase()})`;

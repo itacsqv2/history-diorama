@@ -23,10 +23,11 @@ const DENSITY = parseRegionDensity(FILE, REGIONS)!;
 const LINKS = parseRegionLinks(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'public', 'data', 'events/region-links.json'), 'utf8')), REGIONS)!;
 const hash = (lang: 'en' | 'it', t = 1500, span = 200) => `/#lang=${lang}&t=${t}&s=${span}&c=10,48&z=2`;
 
-/** The events the number counts: the cells inside the window the strips show, `t` ± span / 2. */
+/** The events the number counts: the cells inside the window the strips show, `t` ± span / 2, and never fewer than the pins shown. */
 function expectedInView(region: string, t: number, span: number): number {
   const inView = eventsBetween(DENSITY.get(region) ?? [], t - span / 2, t + span / 2);
-  return Math.round(inView.certain + inView.estimate);
+  const pins = pinsInWindow(LINKS.pins.get(region) ?? [], t - span / 2, t + span / 2).length;
+  return Math.max(Math.round(inView.certain + inView.estimate), pins);
 }
 
 async function open(page: Page, url: string): Promise<void> {
@@ -223,6 +224,22 @@ test.describe('pins, arcs and the region button (#272, PR 3)', () => {
         expect(await pins.evaluateAll((els) => els.map((el) => el.getAttribute('data-id')))).toEqual([...expected].sort((a, b) => a.t - b.t).map((p) => p.id));
       }
       expect(total, 'the fixtures pin some event in the window').toBeGreaterThan(0);
+      // The strip is measured once the rows are there: every pin lies inside its own strip, and a pin that was not moved sits at its date.
+      for (const region of REGIONS) {
+        const row = page.locator(`[data-testid="band-row"][data-region="${region}"]`);
+        const strip = (await row.locator('.band-strip').boundingBox())!;
+        for (const pin of await row.getByTestId('band-pin').all()) {
+          const box = (await pin.boundingBox())!;
+          expect(box.x, `${region} pin left edge`).toBeGreaterThanOrEqual(strip.x - 0.5);
+          expect(box.x + box.width, `${region} pin right edge`).toBeLessThanOrEqual(strip.x + strip.width + 0.5);
+          const pinId = await pin.getAttribute('data-id');
+          const known = LINKS.pins.get(region)!.find((p) => p.id === pinId)!;
+          const at = strip.x + ((known.t - 1510) / 100) * strip.width;
+          const ticks = await row.getByTestId('band-pin-tick').count();
+          // Within the edge margin and the spreading: the pin is at its date, or a tick marks the date.
+          if (Math.abs(box.x + box.width / 2 - at) > 2 && at > strip.x + 12 && at < strip.x + strip.width - 12) expect(ticks, `${region} moved pin has a tick`).toBeGreaterThan(0);
+        }
+      }
       const first = page.getByTestId('band-pin').first();
       // Named by its date at its own precision, and an estimate says so; drawn hollow when it is one.
       const firstId = await first.getAttribute('data-id');
@@ -268,6 +285,13 @@ test.describe('pins, arcs and the region button (#272, PR 3)', () => {
       const rows = await page.getByTestId('band-rows').boundingBox();
       const [y1, y2] = [a!.y + a!.height / 2 - rows!.y, b!.y + b!.height / 2 - rows!.y];
       expect(Math.abs(Number(d!.match(/^M[-\d.]+ ([-\d.]+)/)![1]) - y1)).toBeLessThan(2);
+      // Its x is its date on the strip's scale (the strip's real width, not the one before it was measured).
+      const strip = (await page.locator('[data-testid="band-row"] .band-strip').first().boundingBox())!;
+      const arcX = Number(d!.match(/^M([-\d.]+) /)![1]);
+      expect(Math.abs(arcX - (strip.x - rows!.x + ((arc.t - 1510) / 100) * strip.width))).toBeLessThan(2);
+      // No arc end dot sits over the counts: every dot is left of the count column.
+      const count = (await page.getByTestId('band-count').first().boundingBox())!;
+      for (const dot of await page.getByTestId('band-arc-dot').all()) expect((await dot.boundingBox())!.x + (await dot.boundingBox())!.width).toBeLessThanOrEqual(count.x + 1);
       expect(Math.abs(Number(d!.match(/ ([-\d.]+)$/)![1]) - y2)).toBeLessThan(2);
       // The pairs, as text.
       const text = await page.getByTestId('band-links').textContent();

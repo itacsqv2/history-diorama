@@ -50,6 +50,15 @@ describe('loadRegionLinks', () => {
     expect((await loadRegionLinks(REGIONS, '/x', answer(JSON.stringify(doc(GOOD))))).links).toHaveLength(3);
   });
 
+  it('reads a 404 as no pins and no links, without a warning and without a failure to retry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const got = await loadRegionLinks(REGIONS, '/x', answer('not found', 404));
+    expect(got.failed).toBeUndefined();
+    expect(got.links).toEqual([]);
+    expect(got.pins.size).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['an HTTP error', answer('nope', 500)],
     ['invalid JSON', answer('{')],

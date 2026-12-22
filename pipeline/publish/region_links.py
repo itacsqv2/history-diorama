@@ -20,9 +20,7 @@ The constants below equal `REGION_PINS` and `REGION_LINK_YEARS` in `packages/sch
 
 from pipeline.events.records import id_key
 
-from .histogram import REGIONS, is_certain
-
-VERIFIED = ('reviewed', 'cross-checked')
+from .histogram import REGIONS, VERIFIED, is_certain
 
 REGION_PINS = 30
 REGION_LINK_YEARS = 25

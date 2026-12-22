@@ -164,6 +164,16 @@ describe('the region bands (#272)', () => {
       expect(withPins('en', false, alone)).not.toContain('band-pin-tick');
     });
 
+    it('never shows a count below the pins of the row, whatever the density says', () => {
+      const lonely: RegionLinksData = {
+        pins: new Map([['oceania', [{ id: 'wd:Q5', t: 1500, lon: 150, lat: -30, title: { en: 'Sydney' }, precisionYears: 1, verified: true, certain: true }]]]),
+        links: [],
+      };
+      const html = withPins('en', false, lonely);
+      expect(html).toMatch(/data-region="oceania" data-count="1"/);
+      expect(html).toContain('1 event in view');
+    });
+
     it('offers a retry when the pins and links failed to load, and only then', () => {
       const failed: RegionLinksData = { pins: new Map(), links: [], failed: true };
       expect(withPins('en', false, failed)).toContain('data-testid="band-retry"');

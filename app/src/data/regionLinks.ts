@@ -3,6 +3,7 @@
  * `pipeline/publish/region_links.py`) has one record per region: its best events with a point (`pins`, best first)
  * and the links its events have with events of regions after it in the list (`links`). Like the density file, it is read
  * only by the page, when the sheet opens, and never rejects: a failure gives no pins and no links, and a console warning.
+ * A 404 is the file not being there (older data): no pins and no links, no warning and no retry.
  */
 export const REGION_LINKS_URL = '/data/events/region-links.json';
 
@@ -91,6 +92,8 @@ export function parseRegionLinks(data: unknown, regions: readonly string[]): Reg
 export async function loadRegionLinks(regions: readonly string[], url: string = REGION_LINKS_URL, fetchFn: typeof fetch = fetch): Promise<RegionLinksData> {
   try {
     const response = await fetchFn(url);
+    // Data published before the file existed has none: no pins and no arcs, which is not a failure to retry.
+    if (response.status === 404) return NO_LINKS;
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const parsed = parseRegionLinks(await response.json(), regions);
     if (!parsed) throw new Error('not a RegionLinks of one record per region');
