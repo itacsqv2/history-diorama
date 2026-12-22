@@ -43,6 +43,7 @@
     { "id": "pbdb", "files": ["pbdb/**"] },
     { "id": "life", "files": ["life/**"] },
     { "id": "flows", "files": ["flows/**"] },
+    { "id": "dress", "files": ["dress/**"] },
     { "id": "media", "files": ["media/**"] }
   ],
   "software": {
@@ -337,6 +338,42 @@
           "fact": "A snapshot lock written before photos has no src:commons entry and builds with no photos; the published `sources.json` lists the source only once a snapshot holds it",
           "url": "https://commons.wikimedia.org/wiki/Commons:Licensing",
           "checked": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "id": "src:met-open-access",
+      "status": "shipped",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "artifacts": ["dress"],
+      "evidence": [
+        {
+          "fact": "The Met's Open Access page: \"The Metropolitan Museum of Art has waived all copyright and related or neighboring rights to this dataset using the Creative Commons Zero license\"; the dataset is MetObjects.csv with the public-domain flag of each object (issue #280)",
+          "url": "https://metmuseum.github.io/",
+          "checked": "2026-12-22"
+        },
+        {
+          "fact": "The Met's open-access policy: images of public-domain works are released under CC0 and the object API returns isPublicDomain and primaryImage for each; DIORAMA ships an object only when isPublicDomain is true, with a link to its page on metmuseum.org",
+          "url": "https://www.metmuseum.org/about-the-met/policies-and-documents/open-access",
+          "checked": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "src:cleveland-open-access",
+      "status": "shipped",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "artifacts": ["dress"],
+      "evidence": [
+        {
+          "fact": "The Cleveland Museum of Art's Open Access page: \"made available under a Creative Commons Zero (CC0) designation\"; the open-access API v4 gives each object a share_license_status of CC0 (issue #280)",
+          "url": "https://www.clevelandart.org/open-access",
+          "checked": "2026-12-22"
+        },
+        {
+          "fact": "The API documentation describes the same CC0 data and the image URLs of each object; DIORAMA ships an object only when its share_license_status is CC0, with a link to its page on clevelandart.org",
+          "url": "https://openaccess-api.clevelandart.org/",
+          "checked": "2026-12-22"
         }
       ]
     },

@@ -13,13 +13,15 @@ const catalogues: Record<Lang, Record<string, string>> = { en, it };
 const SOURCES_URL = '**/data/sources.json';
 const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9';
 /** In `sources.json` order, by source ID. */
-const DATASETS = ['Cliopatria, Seshat Global History Databank',
+const DATASETS = ['The Cleveland Museum of Art, Open Access: textiles, lace, jewellery and portraits',
+  'Cliopatria, Seshat Global History Databank',
   'Wikimedia Commons photos of places and events (thumbnails, authors and licences)',
   'GPlates plate model of Merdith et al. (2021), global coastlines and rotations',
   'GPlates plate model of Müller et al. (2019), global coastlines and rotations',
   'ICS International Chronostratigraphic Chart',
   'Hubble Ultra Deep Field 2004 (heic0406a)',
   'Macrostrat geologic time scale intervals (international eons, eras, periods, epochs, ages)',
+  'The Metropolitan Museum of Art, Open Access: clothing, textiles, jewellery and portraits',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',
   'NCEI/WDS Global Significant Earthquake Database',
   'Paleobiology Database, collections of fossil occurrences',
@@ -103,6 +105,14 @@ for (const lang of ['en', 'it'] as const) {
     await expect(changes).not.toHaveAttribute('lang');
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-changes').getByRole('listitem'))
       .toHaveText([c['credits.change.fixture_cut'], c['credits.change.generalised']]);
+    // The Met and Cleveland (#280): CC0, linked to the licence, with the note on the scaled copies and the clothing artifact.
+    for (const id of ['src:met-open-access', 'src:cleveland-open-access']) {
+      const museum = dialog.getByTestId(`credit-${id}`);
+      await expect(museum.getByRole('link', { name: 'CC0 1.0' })).toHaveAttribute('href', 'https://creativecommons.org/publicdomain/zero/1.0/');
+      await expect(museum.getByTestId('credit-changes').getByRole('listitem'))
+        .toHaveText([c['credits.change.fixture_cut'], c['credits.change.object_images_resized']]);
+      await expect(museum.getByTestId('credit-uses').getByRole('listitem')).toHaveText([c['credits.artifact.dress']]);
+    }
     await expect(dialog.getByTestId('credit-modified')).toHaveCount(0);
     // Cliopatria (#29) and NOAA NCEI (#52) have a citation; the others have none.
     await expect(dialog.getByTestId('credit-src:naturalearth').getByTestId('credit-citation')).toHaveCount(0);

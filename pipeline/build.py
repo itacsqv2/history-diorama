@@ -67,7 +67,7 @@ from pipeline.events.read import ReadError
 from pipeline.events.stage import StageError
 from pipeline.events.validate import StageValidationError
 from pipeline.polities import era
-from pipeline.publish import budget, guard, journeys, probes, redirects
+from pipeline.publish import budget, dress, guard, journeys, probes, redirects
 from pipeline.publish import regions as region_grid
 from pipeline.publish import search
 from pipeline.publish.chunks import ChunkError
@@ -225,7 +225,8 @@ def size_line(tmp: Path, redirect_count: int) -> str:
     """The total of the temporary output against the total cap, with the places archive and the redirect map."""
     sizes = budget.sizes(tmp)
     media = sum(b for p, b in sizes.items() if p.startswith(budget.MEDIA_PREFIX))
-    return (f"public/data: {sum(sizes.values()) - media:,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
+    dress_images = sum(b for p, b in sizes.items() if p.startswith(budget.DRESS_IMG_PREFIX))
+    return (f"public/data: {sum(sizes.values()) - media - dress_images:,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
             f"{budget.PLACES_PATH} {sizes.get(budget.PLACES_PATH, 0):,} B of its {budget.PLACES_RESERVE:,} B reserve; "
             f"{search.FOLDER}/ {sum(b for p, b in sizes.items() if p.startswith(budget.SEARCH_PREFIX)):,} B of its "
             f"{budget.SEARCH_RESERVE:,} B reserve; "
@@ -246,7 +247,7 @@ def review_file(raw: Path) -> Path:
 
 
 def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, review_path: Path | None = None,
-          cosmos_dir: Path | None = None) -> list[Path]:
+          cosmos_dir: Path | None = None, dress_dir: Path | None = None) -> list[Path]:
     """Builds from `raw` into `out`, and the event stage into `stage_out` (default `event_stage.STAGE`),
     with the review file at `review_path` (default `review_file(raw)`) and the cosmology snapshot at `cosmos_dir`
     (default `data/cosmos`, committed, read by both modes). Returns the written files, relative to `out`."""
@@ -269,7 +270,9 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         locked = {e["id"] for e in lock["sources"]}
         sources = [*lock["sources"], *(e for e in geologic.source_entries() if e["id"] not in locked)]
         cosmos_lock = cosmos.read_lock(cosmos_dir or cosmos.SOURCE_DIR)
-        committed_sources = [*cosmos.source_records(cosmos_lock), *flows.source_records(flows.read_lock())]
+        # The clothing harvest (#280): `data/dress-out/dress/` for a snapshot build, the test shard for fixtures, or `dress_dir`; its Met and Cleveland records are credited.
+        dress_src = dress_dir if dress_dir is not None else dress.source_dir(event_stage.is_snapshot(raw))
+        committed_sources = [*cosmos.source_records(cosmos_lock), *flows.source_records(flows.read_lock()), *dress.source_records(dress_src)]
         sources_document(sources, extra=committed_sources)
         rows, italian = era.read_rows(find_file(raw, CLIOPATRIA_FILE)), era.italian_labels(raw, lock)
         report = era.publish(raw, lock, tmp, rows, italian)
@@ -285,6 +288,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         pbdb_report = pbdb.publish(raw, tmp)  # same: the occurrence counts too (#202)
         life_report = life.publish(raw, tmp)  # same: first appearances and extinction events (#247); None before the files are in the snapshot
         flows_report = flows.publish(tmp)  # same: the voyages, from the committed snapshot `data/flows/` (#270)
+        dress_report = dress.publish(tmp, dress_src)  # same: the clothing shards count as not events; its images have their own budget (#280)
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian,
                                      photo_pool=publish.photos.read_pool(raw))
@@ -310,6 +314,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         print(pbdb.report_line(pbdb_report))
         print(life.report_line(life_report))
         print(flows.report_line(flows_report))
+        print(dress.report_line(dress_report))
         print(search.report_line(search_counts))
         print(cosmos.report_line(cosmos_counts))
         print(journeys.report_line(journey_counts))
@@ -371,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage, args.review)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
+            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, dress.DressError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
             probes.ProbeError, journeys.JourneyError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
