@@ -25,29 +25,32 @@ const open = async (page: Page, hash: string) => {
 };
 
 const marks = (page: Page) => page.getByTestId('timeline-mark');
+/** A mark by its step and year. The name ends with the step's date as the caption writes it, "January 1496" at month precision. */
+const mark = (page: Page, n: number, year: number, word = 'Step', of = 'of') =>
+  page.getByTestId('timeline-marks').getByRole('button', { name: new RegExp(`^${word} ${n} ${of} 4, (?:\\p{L}+ )?${year}$`, 'u') });
 const centres = (page: Page) => marks(page).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left + e.getBoundingClientRect().width / 2)));
 
 test('each step is a named button on the axis, the current one filled, and pressing one goes to its step', async ({ page }) => {
   await open(page, `t=1500&s=100&j=${ID}.2&lang=en`);
   await expect(marks(page)).toHaveCount(4);
-  await expect(page.getByRole('button', { name: 'Step 1 of 4, 1473' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Step 2 of 4, 1496' })).toHaveAttribute('aria-current', 'true');
-  await expect(page.getByRole('button', { name: 'Step 3 of 4, 1507' })).not.toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 1, 1473)).toBeVisible();
+  await expect(mark(page, 2, 1496)).toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 3, 1507)).not.toHaveAttribute('aria-current', 'true');
   for (const box of await marks(page).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) {
     expect(box.width).toBeGreaterThanOrEqual(24);
     expect(box.height).toBeGreaterThanOrEqual(24);
   }
-  await page.getByRole('button', { name: 'Step 3 of 4, 1507' }).click();
+  await mark(page, 3, 1507).click();
   await expect(page.getByTestId('journey-step')).toHaveText('Step 3 of 4');
   await expect.poll(() => hashKey(page, 'j')).toBe(`${ID}.3`);
-  await expect(page.getByRole('button', { name: 'Step 3 of 4, 1507' })).toHaveAttribute('aria-current', 'true');
-  await expect(page.getByRole('button', { name: 'Step 2 of 4, 1496' })).not.toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 3, 1507)).toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 2, 1496)).not.toHaveAttribute('aria-current', 'true');
 });
 
 test('Italian: the names and the group are in Italian', async ({ page }) => {
   await open(page, `t=1500&s=100&j=${ID}.2&lang=it`);
   await expect(page.getByRole('group', { name: 'Passi del percorso sulla linea del tempo' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Passo 2 di 4, 1496' })).toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 2, 1496, 'Passo', 'di')).toHaveAttribute('aria-current', 'true');
 });
 
 test('the marks come right after the axis in the tab order, then the geologic bar', async ({ page }) => {
@@ -55,7 +58,7 @@ test('the marks come right after the axis in the tab order, then the geologic ba
   await page.getByTestId('timeline-axis').focus();
   for (let i = 1; i <= 4; i++) {
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: new RegExp(`^Step ${i} of 4`) })).toBeFocused();
+    await expect(marks(page).nth(i - 1)).toBeFocused();
   }
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).not.toBe('timeline-mark');
@@ -64,7 +67,7 @@ test('the marks come right after the axis in the tab order, then the geologic ba
 
 test('Enter on a focused mark goes to its step', async ({ page }) => {
   await open(page, `t=1500&s=100&j=${ID}.2&lang=en`);
-  await page.getByRole('button', { name: 'Step 4 of 4, 1515' }).focus();
+  await mark(page, 4, 1515).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('journey-step')).toHaveText('Step 4 of 4');
 });
@@ -73,8 +76,8 @@ test('a step outside the window is not drawn', async ({ page }) => {
   // The window 1490 to 1510 holds steps 2 and 3 only.
   await open(page, `t=1500&s=20&j=${ID}.2&lang=en`);
   await expect(marks(page)).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'Step 1 of 4, 1473' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Step 4 of 4, 1515' })).toHaveCount(0);
+  await expect(mark(page, 1, 1473)).toHaveCount(0);
+  await expect(mark(page, 4, 1515)).toHaveCount(0);
 });
 
 test('marks that crowd are thinned to 24 px apart, and the current one stays', async ({ page }) => {
@@ -83,7 +86,7 @@ test('marks that crowd are thinned to 24 px apart, and the current one stays', a
   expect(found.length).toBeGreaterThanOrEqual(1);
   expect(found.length).toBeLessThan(4);
   for (let i = 1; i < found.length; i++) expect(found[i]! - found[i - 1]!).toBeGreaterThanOrEqual(24);
-  await expect(page.getByRole('button', { name: 'Step 3 of 4, 1507' })).toHaveAttribute('aria-current', 'true');
+  await expect(mark(page, 3, 1507)).toHaveAttribute('aria-current', 'true');
 });
 
 test('a drag on the axis away from a mark still scrubs, and there are no marks without a journey', async ({ page }) => {
@@ -126,11 +129,15 @@ test('scrubbing with the marks drawn costs about what it does without them', asy
       frames.sort((a, b) => a - b);
       return { median: frames[30]!, p90: frames[54]! };
     });
-  await page.goto('/#t=1500&s=100&lang=en');
-  await mapIdle(page);
-  const without = await sample();
+  // The same page, marks first and then none, each after a warm-up pass: the first frames of a page are slow whatever is drawn.
   await open(page, `t=1500&s=100&j=${ID}.2&lang=en`);
+  await expect(marks(page)).toHaveCount(4);
+  await sample();
   const withMarks = await sample();
+  await page.getByTestId('journey-leave').click();
+  await expect(page.getByTestId('timeline-marks')).toHaveCount(0);
+  await sample();
+  const without = await sample();
   console.log(`[marks perf] without ${JSON.stringify(without)}; with ${JSON.stringify(withMarks)}`);
   // A frame is 16.7 ms on a free machine; the bound is loose because the machine is shared.
   expect(withMarks.median).toBeLessThan(without.median + 8);
