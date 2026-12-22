@@ -311,6 +311,8 @@ export interface FlowDeps {
   load?: () => Promise<FlowDoc>;
   /** Called when the status or the number of flows drawn changes. */
   onChange: (snapshot: FlowSnapshot) => void;
+  /** Called with the flows active at the date (the keyboard list, #270) when they change; an empty list when the layer is off. */
+  onActive?: (flows: Flow[]) => void;
   /** Reduced motion is asked for now: no tick runs. */
   reducedMotion: () => boolean;
   /** One animation frame; defaults to `requestAnimationFrame`. */
@@ -343,6 +345,7 @@ export class FlowController {
   private shown: Active = [];
   private frameId: number | null = null;
   private last = '';
+  private lastIds = '';
   private lastData = '';
   private readonly map: FlowMap;
   private readonly deps: FlowDeps;
@@ -512,6 +515,12 @@ export class FlowController {
 
   private emit(): void {
     const s = this.snapshot();
+    const flows = s.status === 'ready' ? this.shown.map((a) => a.flow) : [];
+    const ids = flows.map((f) => f.id).join(',');
+    if (ids !== this.lastIds) {
+      this.lastIds = ids;
+      this.deps.onActive?.(flows);
+    }
     const key = `${s.status}|${s.drawn}`;
     if (key === this.last) return;
     this.last = key;

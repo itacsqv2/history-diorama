@@ -27,6 +27,7 @@ import { pickPlan } from '../search/pick';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
 const FlowPanel = lazy(() => import('../panels/flow/FlowPanel'));
+const FlowList = lazy(() => import('../panels/flow/FlowList'));
 import { useHeightVar } from './useHeightVar';
 import { ViewAnnouncer } from './ViewAnnouncer';
 
@@ -54,6 +55,7 @@ export function Shell() {
   }, [panelOpen]);
   // The selected voyage (#270): the map reports a click on a line, and the panel shows it from a lazy chunk. It is not in the hash.
   const [flow, setFlow] = useState<Flow | null>(null);
+  const [activeFlows, setActiveFlows] = useState<Flow[]>([]);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
@@ -161,7 +163,7 @@ export function Shell() {
         <BordersContext value={layers.borders}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} fossils={credit.kind === 'paleo' && credit.fossils} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
           <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} onOpen={() => setCreditsOpen(true)} />
 
@@ -200,6 +202,11 @@ export function Shell() {
             <div className="panel-body" id={bodyId}>
               {/* The year the place squares are drawn in: `placeYear` in map/places.ts, not imported here so
                   @diorama/schema stays out of the initial JS (design 3.9). */}
+              {layers.flows && activeFlows.length > 0 && (
+                <Suspense fallback={null}>
+                  <FlowList flows={activeFlows} selected={flow?.id ?? null} onPick={pickFlow} />
+                </Suspense>
+              )}
               {flow && (
                 <Suspense fallback={null}>
                   <FlowPanel flow={flow} onClear={() => setFlow(null)} />

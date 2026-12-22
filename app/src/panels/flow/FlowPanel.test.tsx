@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Flow } from '../../map/flows';
 import { catalogues, markup } from '../testing';
+import FlowList from './FlowList';
 import FlowPanel, { voyageYears } from './FlowPanel';
 
 const KON_TIKI: Flow = {
@@ -8,6 +9,16 @@ const KON_TIKI: Flow = {
   from: { qid: 'Q1', names: { en: 'Callao', it: 'Callao' }, point: [-77.1, -12.05] }, to: { qid: 'Q2', names: { en: 'Raroia' }, point: [-142.4, -16.05] },
   segments: [{ id: 'flow:wd:Q66666935#1', line: [[-77.1, -12.05], [-142.4, -16.05]], t0: 1947.25, t1: 1947.667, certainty: 'reconstruction', basis: 'endpoints', sourceId: 'src:wikidata-expeditions', ref: 'Q66666935' }],
 };
+
+describe('the list of voyages at the date (#270 PR 2, WCAG 2.1.1)', () => {
+  it('has one button per voyage, in the reader language, and marks the selected one', () => {
+    const it = markup('it', <FlowList flows={[KON_TIKI]} selected={KON_TIKI.id} onPick={() => {}} />);
+    expect(it).toContain(catalogues.it['flow.list' as keyof typeof catalogues.it]);
+    expect(it).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Spedizione Kon-Tiki<\/button>/);
+    const en = markup('en', <FlowList flows={[KON_TIKI]} selected={null} onPick={() => {}} />);
+    expect(en).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Kon-Tiki expedition<\/button>/);
+  });
+});
 
 describe('the voyage in the panel (#270 PR 2)', () => {
   for (const lang of ['en', 'it'] as const) {

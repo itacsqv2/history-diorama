@@ -7,6 +7,7 @@ import type { Projection } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import type { CosmosViewProps } from '../cosmos/CosmosView';
 import type { MapViewProps } from './MapView';
+import type { Flow } from './flows';
 import type { FlowPick } from './useFlows';
 import type { ReferenceView } from './reference';
 import { FOSSIL_CLASSES, FOSSIL_FILL_OPACITY, fossilClassLabels } from './fossilClasses';
@@ -221,7 +222,7 @@ function useFocusAcrossBoundary(cosmos: boolean): void {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn, flow, onFlow, fossils = false }: {
+export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn, flow, onFlow, onFlows, fossils = false }: {
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
@@ -239,6 +240,7 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   /** The id of the selected voyage (#270), and the click that selects one. */
   flow: string | null;
   onFlow: FlowPick;
+  onFlows(flows: Flow[]): void;
   /** Whether fossil cells are on screen (#203): the legend names their classes only then. */
   fossils?: boolean;
 }) {
@@ -296,7 +298,7 @@ export function MapArea({ view, projection, onProjection, reference, onReference
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} />
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} onFlows={onFlows} />
         </MapBoundary>
       )}
       <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} fossils={fossils} flows={layers.flows} />

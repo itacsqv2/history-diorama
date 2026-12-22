@@ -298,6 +298,7 @@
   "flow.certainty.reconstruction": "Ricostruzione",
   "flow.notRoute": "La linea è un arco che DIORAMA traccia tra i due punti registrati da Wikidata. Nessuna rotta è registrata: mostra la direzione, non il percorso seguito.",
   "flow.source": "Fonte: Wikidata {qid} (CC0)",
+  "flow.list": "Viaggi in questa data",
   "flow.clear": "Annulla la selezione",
   "flow.announce": "Viaggio selezionato: {name}",
   "event.loading": "Caricamento dei dettagli…",

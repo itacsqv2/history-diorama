@@ -178,6 +178,48 @@ test('the tick runs along the line, and reduced motion stops it while the ring a
   await expect.poll(() => ticks(page)).toBe(3);
 });
 
+test('the voyage is reached by keyboard alone: the list names it, Enter opens it, and the focus stays on its button', async ({ page }) => {
+  await open(page, view('en'));
+  const item = page.getByTestId('flow-list-item');
+  // On a phone the sheet starts closed: its handle is a button, opened with Enter.
+  const handle = page.getByTestId('panel-toggle');
+  if ((await handle.getAttribute('aria-expanded')) === 'false') {
+    await handle.focus();
+    await page.keyboard.press('Enter');
+  }
+  await expect(page.getByTestId('flow-list')).toBeVisible();
+  await expect(item).toHaveCount(1);
+  await expect(item).toHaveText('Kon-Tiki expedition');
+  await expect(item).toHaveAttribute('aria-pressed', 'false');
+  await axe(page, '[data-testid="flow-list"]');
+  // Tab to the button from the top of the page: no pointer is used.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.evaluate(() => window.scrollTo(0, 0));
+  let reached = false;
+  for (let i = 0; i < 80 && !reached; i += 1) {
+    await page.keyboard.press('Tab');
+    reached = await item.evaluate((el) => el === document.activeElement);
+  }
+  expect(reached, 'Tab reaches the voyage button').toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('flow-panel')).toBeVisible();
+  await expect(page.getByTestId('flow-title')).toContainText('Kon-Tiki');
+  await expect(item).toHaveAttribute('aria-pressed', 'true');
+  await expect(item).toBeFocused();
+  // The same voyage is selected on the map: the highlight layer filters on it.
+  await page.getByTestId('flow-clear').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('flow-panel')).toHaveCount(0);
+  await expect(item).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('no list while the layer is off or the date has no voyage', async ({ page }) => {
+  await open(page, 't=1947.4&s=20&c=-110,-14&z=3&lang=en');
+  await expect(page.getByTestId('flow-list')).toHaveCount(0);
+  await open(page, view('en').replace('t=1947.4', 't=1700'));
+  await expect(page.getByTestId('flow-list')).toHaveCount(0);
+});
+
 test('Escape on the map clears the selected voyage', async ({ page }) => {
   await open(page, view('en'));
   const drawn = await line(page);

@@ -169,16 +169,18 @@ function setup(reduced = false) {
   const map = new FakeMap();
   const load = vi.fn(() => Promise.resolve(DOC));
   const seen: FlowSnapshot[] = [];
+  const actives: string[][] = [];
   const frames: ((now: number) => void)[] = [];
   const state = { reduced };
   const c = new FlowController(map, {
     load,
     onChange: (s) => seen.push(s),
+    onActive: (flows) => actives.push(flows.map((f) => f.id)),
     reducedMotion: () => state.reduced,
     frame: (fn) => frames.push(fn),
     cancelFrame: () => frames.pop(),
   });
-  return { map, c, load, seen, frames, state };
+  return { map, c, load, seen, actives, frames, state };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const tickSets = (map: FakeMap) => map.sources.get('flow-ticks') ?? [];
@@ -207,6 +209,22 @@ describe('FlowController', () => {
     c.setActive(true);
     await settle();
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the list the voyages active at the date, an empty list when the date has none or the layer is off', async () => {
+    const { c, actives } = setup(true);
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    expect(actives.at(-1)).toEqual(['flow:wd:Q66666935']);
+    const n = actives.length;
+    c.setView(1947.45, 20);
+    expect(actives.length).toBe(n); // the same voyages: no new call
+    c.setView(1700, 20);
+    expect(actives.at(-1)).toEqual([]);
+    c.setView(1947.4, 20);
+    c.setActive(false);
+    expect(actives.at(-1)).toEqual([]);
   });
 
   it('follows the date without touching the layers, and redraws only when the set of flows changes', async () => {
