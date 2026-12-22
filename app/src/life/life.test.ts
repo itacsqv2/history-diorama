@@ -19,10 +19,11 @@ const stage = (id: string, bAge: number, tAge: number): GeoInterval => ({ id, na
 const ev = (id: string, ageMa: number): Extinction => ({ id, label: { en: id }, ageMa, boundaryId: 'gts:x' });
 
 describe('parseLife', () => {
-  it('reads the groups and events and ignores the map point', () => {
+  it('reads the groups, the place of the oldest occurrence and the events', () => {
     const life = parseLife(doc())!;
     expect(life.appearances.map((a) => a.name)).toEqual(['Trilobita', 'Porifera', 'Echinoidea']);
-    expect(life.appearances[0]).not.toHaveProperty('place');
+    expect(life.appearances[0]!.place).toEqual({ collection: '1', rangeMa: [521, 514.5], slices: [[520, 1, 2]] });
+    expect(life.appearances[1]).not.toHaveProperty('place');
     expect(life.extinctions[0]).toMatchObject({ id: 'wd:Q1', ageMa: 251.902, url: 'https://en.wikipedia.org/wiki/x' });
   });
 
@@ -34,6 +35,10 @@ describe('parseLife', () => {
     ['a rank that is neither phylum nor class', doc({ appearances: [{ id: 'txn:1', name: 'A', rank: 'order', firstMaxMa: 2, firstMinMa: 1, stageId: 's' }] })],
     ['a range that runs backwards', doc({ appearances: [{ id: 'txn:1', name: 'A', rank: 'class', firstMaxMa: 1, firstMinMa: 2, stageId: 's' }] })],
     ['an ID twice', doc({ appearances: [{ id: 'txn:1', name: 'A', rank: 'class', firstMaxMa: 2, firstMinMa: 1, stageId: 's' }, { id: 'txn:1', name: 'B', rank: 'class', firstMaxMa: 2, firstMinMa: 1, stageId: 's' }] })],
+    ['a place with no slice', doc({ appearances: [{ id: 'txn:1', name: 'A', rank: 'class', firstMaxMa: 2, firstMinMa: 1, stageId: 's', place: { collection: '1', rangeMa: [2, 1], slices: [] } }] })],
+    ['a place with a latitude out of range', doc({ appearances: [{ id: 'txn:1', name: 'A', rank: 'class', firstMaxMa: 2, firstMinMa: 1, stageId: 's', place: { collection: '1', rangeMa: [2, 1], slices: [[1, 0, 91]] } }] })],
+    ['a place with a range that runs backwards', doc({ appearances: [{ id: 'txn:1', name: 'A', rank: 'class', firstMaxMa: 2, firstMinMa: 1, stageId: 's', place: { collection: '1', rangeMa: [1, 2], slices: [[1, 0, 0]] } }] })],
+    ['a place with a collection that is not a number', doc({ appearances: [{ id: 'txn:1', name: 'A', rank: 'class', firstMaxMa: 2, firstMinMa: 1, stageId: 's', place: { collection: 'x', rangeMa: [2, 1], slices: [[1, 0, 0]] } }] })],
     ['an event with no English label', doc({ extinctions: [{ id: 'wd:Q1', label: { it: 'x' }, ageMa: 1, boundaryId: 'b' }] })],
     ['an event link that is not https', doc({ extinctions: [{ id: 'wd:Q1', label: { en: 'x' }, ageMa: 1, boundaryId: 'b', url: 'http://x' }] })],
     ['an event with no age', doc({ extinctions: [{ id: 'wd:Q1', label: { en: 'x' }, boundaryId: 'b' }] })],

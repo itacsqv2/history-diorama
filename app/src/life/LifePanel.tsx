@@ -3,6 +3,7 @@ import { Fragment, useId, useMemo, useState } from 'react';
 import { useI18n } from '../i18n/I18n';
 import { formatAge } from '../timeline/geologic';
 import { firstsIn, stageAt } from './life';
+import { collectionUrl } from './mapPoints';
 import { edgeLines, EVENT_TOKEN, groupRow, NAMES_SHOWN, type EdgeLine } from './lifeText';
 import { useLife } from './useLife';
 
@@ -67,7 +68,7 @@ export function LifePanel({ t }: { t: number }) {
 }
 
 function Groups({ groups }: { groups: ReturnType<typeof firstsIn> }) {
-  const { t: tr } = useI18n();
+  const { lang, t: tr } = useI18n();
   const [open, setOpen] = useState(false);
   const id = useId();
   const shown = open ? groups : groups.slice(0, NAMES_SHOWN);
@@ -80,6 +81,15 @@ function Groups({ groups }: { groups: ReturnType<typeof firstsIn> }) {
             <li key={g.id} data-testid="life-row">
               <span lang="la" className="deep-life-name">{row.name}</span>
               <span className="deep-rank">{row.rank}</span>
+              {g.place && (
+                <span className="deep-life-find" data-testid="life-find">
+                  {tr('panel.life.find', { from: formatAge(g.place.rangeMa[0], lang), to: formatAge(g.place.rangeMa[1], lang) })}
+                  {SPACE}
+                  <a href={collectionUrl(g.place.collection)} target="_blank" rel="noreferrer noopener">
+                    {tr('map.life.point.link', { id: g.place.collection })}
+                  </a>
+                </span>
+              )}
             </li>
           );
         })}
