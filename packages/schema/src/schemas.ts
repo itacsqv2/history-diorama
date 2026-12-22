@@ -819,6 +819,67 @@ export const FossilOccurrencesSchema = record('FossilOccurrences', {
   },
 }, ['schemaVersion', 'kind', 'sourceId', 'licence', 'stageTable', 'retrieved', 'unit', 'rule', 'sliceRule', 'positions', 'grid', 'models', 'stages']);
 
+
+/** The five eras a clothing cell is binned into (`pipeline/dress/eras.py`). The code check `checkDress` reads the bounds from here. */
+export const DRESS_ERAS = ['before-0', '0-1000', '1000-1500', '1500-1800', '1800-on'] as const;
+export const DRESS_CERTAINTY = ['artefact', 'depiction', 'reconstruction'] as const;
+const DRESS_SOURCES = ['src:met-open-access', 'src:cleveland-open-access'] as const;
+const DRESS_LICENCES = ['CC0-1.0', 'LicenseRef-PublicDomain'] as const;
+const DRESS_LICENCE_URLS = ['https://creativecommons.org/publicdomain/zero/1.0/', 'https://creativecommons.org/publicdomain/mark/1.0/'] as const;
+
+/**
+ * `dress/<region>-<era>.json` (#280): the clothing, textile and jewellery objects of one region and era, from the Met and
+ * Cleveland open-access records. `certainty` is computed from source fields (`pipeline/dress/certainty.py`). A cell with
+ * fewer than 3 objects has no file. `thumb` (240 px) and `image` (960 px) are WebP files of the same folder. Checked in
+ * code: items sorted by id and unique, a source, thumb and image that agree with the id, a date range inside the era
+ * after its mid-point, a museum, object link host and licence that belong to the source (and a licence link that belongs to the
+ * licence), `sources` equal to the sources of the items, and `eligible` at least the number of items.
+ */
+export const DressShardSchema = record('DressShard', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'DressShard' },
+  region: { enum: REGIONS },
+  era: { enum: DRESS_ERAS },
+  retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+  sources: { type: 'array', minItems: 1, items: { enum: DRESS_SOURCES }, uniqueItems: true },
+  eligible: { type: 'integer', minimum: 3 },
+  items: {
+    type: 'array',
+    minItems: 3,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'source', 'title', 'certainty', 'kind', 'date', 'place', 'museum', 'credit', 'objectUrl', 'license', 'licenseUrl', 'thumb', 'image', 'width', 'height'],
+      properties: {
+        id: { type: 'string', pattern: '^(met|cleveland):[0-9]+$' },
+        source: { enum: DRESS_SOURCES },
+        title: text,
+        certainty: { enum: DRESS_CERTAINTY },
+        kind: text,
+        date: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['text', 'begin', 'end'],
+          properties: { text: { type: 'string' }, begin: { type: 'integer' }, end: { type: 'integer' } },
+        },
+        place: text,
+        /** The maker, from the museum's artist field. Optional: most objects have none. */
+        maker: text,
+        museum: { enum: ['The Metropolitan Museum of Art', 'The Cleveland Museum of Art'] },
+        credit: { type: 'string' },
+        objectUrl: { type: 'string', pattern: '^https://(www\\.metmuseum\\.org/art/collection/search/[0-9]+|(www\\.)?clevelandart\\.org/art/[A-Za-z0-9._-]+)$' },
+        license: { enum: DRESS_LICENCES },
+        licenseUrl: { enum: DRESS_LICENCE_URLS },
+        thumb: { type: 'string', pattern: '^img/(met|cleveland)-[0-9]+-240\\.webp$' },
+        image: { type: 'string', pattern: '^img/(met|cleveland)-[0-9]+-960\\.webp$' },
+        width: { type: 'integer', minimum: 1, maximum: 960 },
+        height: { type: 'integer', minimum: 1, maximum: 960 },
+        wikidata: { type: 'string', pattern: '^https://www\\.wikidata\\.org/wiki/Q[1-9][0-9]*$' },
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'region', 'era', 'retrieved', 'sources', 'eligible', 'items']);
+
 /** A certainty a drawn segment can have, and the reason for it (#270). `certain` with `endpoints` or `model` is refused in code (`certainty-basis`). */
 export const FLOW_CERTAINTIES = ['certain', 'estimate', 'reconstruction'] as const;
 export const FLOW_BASES = ['source', 'endpoints', 'model'] as const;
@@ -997,6 +1058,7 @@ export const FILE_SCHEMAS = {
   PaleoSlice: PaleoSliceSchema,
   CosmosEpochs: CosmosEpochsSchema,
   FossilOccurrences: FossilOccurrencesSchema,
+  DressShard: DressShardSchema,
   Flows: FlowsSchema,
   Journey: JourneySchema,
   JourneyIndex: JourneyIndexSchema,
