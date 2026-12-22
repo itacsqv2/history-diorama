@@ -288,8 +288,11 @@ test('a sideways swipe on the hero changes the image without opening the lightbo
   await expect(page.getByTestId('photo-lightbox')).toHaveCount(0);
   await open.click();
   const frame = page.getByTestId('photo-lightbox').locator('.photo-lightbox-frame');
+  const big = page.getByTestId('photo-lightbox').locator('img');
   await swipe(page, frame, -120);
   await expect(page.getByTestId('photo-counter')).toHaveText('2 of 3');
+  await expect(big).toHaveAttribute('src', '/data/media/Q1489-1.960.webp');
+  await expect.poll(() => big.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0); // the new image is in place before the next touch
   await swipe(page, frame, 120);
   await expect(page.getByTestId('photo-counter')).toHaveText('1 of 3');
 });
