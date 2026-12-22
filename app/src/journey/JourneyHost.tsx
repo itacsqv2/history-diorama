@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { format } from '@diorama/time';
 import { cameraTo, readCamera, subscribeCamera, watchCamera, type CameraView } from '../data/camera';
+import { setCited } from '../data/cited';
+import { loadEraIndex } from '../map/eras';
 import { useI18n } from '../i18n/I18n';
 import { itemLabel, useItemStore } from '../panels/event/store';
 import type { StepAnnouncement } from '../shell/announce';
@@ -11,6 +13,7 @@ import { usePrefersReducedMotion } from '../state/motion';
 import { urlWriter } from '../state/writer';
 import { displayPrecision } from '../timeline/scale';
 import type { TimeControls } from '../timeline/useTimeView';
+import { bordersCertainty, CERTAINTY_KEYS, DATE_KEYS, dateReading } from './certainty';
 import { driftedFrom, stepTime } from './drift';
 import { fetchJourney, inLang, type Journey, type JourneyLoad } from './file';
 import { clampStep, DWELL_MS, initialJourney, reduceJourney } from './machine';
@@ -215,6 +218,27 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     dispatch({ type: 'toggle', allowed: !reduced });
   };
 
+  // The polities this step cites are outlined on the map; they go when the step does, or the journey is left.
+  useEffect(() => {
+    setCited(step.polities);
+    return () => setCited([]);
+  }, [step]);
+  // How sure the borders are: one status for the whole border dataset, from the era index the map has read already.
+  const [borders, setBorders] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadEraIndex().then(
+      (index) => live && setBorders(index.row?.status ?? null),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  // The title and the badges fold away on a phone, where the card must leave the map in view (design 3).
+  const [details, setDetails] = useState(() => !window.matchMedia('(max-width: 760px)').matches);
+  const detailsId = useId();
+
   // The controls take focus when the journey opens, so Space and the arrows work at once (design 2).
   useEffect(() => {
     section.current?.focus({ preventScroll: true });
@@ -241,6 +265,18 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   }, [titleKnown, entry, sentence, onAnnounce]);
   useEffect(() => () => onAnnounce(null), [onAnnounce]);
 
+  // The badges: from the record the step opens, which its note cites. Each pairs a mark with a word.
+  const record = item.state.selected?.id === step.select && item.state.selected.detail.kind === 'event' ? item.state.selected.detail.record : null;
+  const badges: Badge[] = [];
+  if (record) {
+    badges.push({ group: 'date', mark: dateReading(record) === 'exact' ? 'certain' : dateReading(record) === 'year' ? 'plain' : 'estimate', word: t(DATE_KEYS[dateReading(record)]) });
+    badges.push({ group: 'record', mark: record.verification === 'reviewed' || record.verification === 'cross-checked' ? 'certain' : record.verification === 'disputed' ? 'estimate' : 'plain', word: t(VERIFICATION_KEYS[record.verification] ?? 'event.verification.unreviewed') });
+  }
+  if (step.polities.length > 0 && borders !== null) {
+    const level = bordersCertainty(borders);
+    badges.push({ group: 'borders', mark: level === 'certain' ? 'certain' : level === 'estimate' ? 'estimate' : 'reconstruction', word: t(CERTAINTY_KEYS[level]) });
+  }
+
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight') dispatch({ type: 'next' });
@@ -260,6 +296,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
       className="journey"
       aria-label={t('journey.label')}
       data-testid="journey"
+      data-details={details}
       onKeyDown={onKeyDown}
       onPointerEnter={() => setPointerIn(true)}
       onPointerLeave={() => setPointerIn(false)}
@@ -270,13 +307,52 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocusIn(false);
       }}
     >
-      <h2 className="journey-title">{inLang(journey.title, lang)}</h2>
-      <p className="journey-step" data-testid="journey-step">{t('journey.step', { n: state.index + 1, total: count })}</p>
+      <div className="journey-head">
+        <p className="journey-step" data-testid="journey-step">{t('journey.step', { n: state.index + 1, total: count })}</p>
+        <button
+          type="button"
+          className="journey-fold"
+          aria-expanded={details}
+          aria-controls={detailsId}
+          data-testid="journey-details"
+          onClick={() => setDetails((d) => !d)}
+        >
+          {details ? t('journey.less') : t('journey.more')}
+        </button>
+      </div>
+      <ol className="journey-dots" aria-label={t('journey.dots')}>
+        {journey.steps.map((_, i) => (
+          <li key={i}>
+            <button
+              type="button"
+              className="journey-dot"
+              aria-label={t('journey.dot', { n: i + 1, total: count })}
+              aria-current={i === state.index ? 'step' : undefined}
+              data-testid={`journey-dot-${i + 1}`}
+              onClick={() => dispatch({ type: 'go', index: i })}
+            />
+          </li>
+        ))}
+      </ol>
       <p ref={caption} tabIndex={-1} className="journey-caption" data-testid="journey-caption">{text}</p>
+      <div id={detailsId} className="journey-details" hidden={!details}>
+        <h2 className="journey-title">{inLang(journey.title, lang)}</h2>
+        {badges.length > 0 && (
+          <ul className="journey-badges" data-testid="journey-badges">
+            {badges.map((b) => (
+              <li key={b.group} data-group={b.group}>
+                <span className={`cert-mark cert-${b.mark}`} aria-hidden="true" />
+                <span className="cert-group">{t(`journey.cert.${b.group}`)}</span>
+                <span className="cert-word">{b.word}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {drifted && (
         <button
           type="button"
-          className="journey-button"
+          className="journey-button journey-return"
           data-testid="journey-return"
           onClick={() => {
             dispatch({ type: 'pause' });
@@ -289,19 +365,38 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
         </button>
       )}
       <div className="journey-controls">
-        <button type="button" className="journey-button" data-testid="journey-back" aria-disabled={first} onClick={() => dispatch({ type: 'back' })}>
-          {t('journey.back')}
+        <button type="button" className="journey-icon" aria-label={t('journey.back')} data-testid="journey-back" aria-disabled={first} onClick={() => dispatch({ type: 'back' })}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M10 1 4 6l6 5zM2 1h2v10H2z" /></svg>
         </button>
         {!reduced && count > 1 && (
-          <button ref={playButton} type="button" className="journey-button" data-testid="journey-play" aria-pressed={state.playing} onClick={toggle}>
-            {state.playing ? t('journey.pause') : t('journey.play')}
+          <button ref={playButton} type="button" className="journey-icon" aria-label={state.playing ? t('journey.pause') : t('journey.play')} data-testid="journey-play" aria-pressed={state.playing} onClick={toggle}>
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+              {state.playing ? <path d="M2 1h3v10H2zM7 1h3v10H7z" /> : <path d="M2 1l9 5-9 5z" />}
+            </svg>
           </button>
         )}
-        <button type="button" className="journey-button" data-testid="journey-next" aria-disabled={last} onClick={() => dispatch({ type: 'next' })}>
-          {t('journey.next')}
+        <button type="button" className="journey-icon" aria-label={t('journey.next')} data-testid="journey-next" aria-disabled={last} onClick={() => dispatch({ type: 'next' })}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 1l6 5-6 5zM8 1h2v10H8z" /></svg>
         </button>
-        <button type="button" className="journey-button" data-testid="journey-leave" onClick={leave}>{t('journey.leave')}</button>
+        <button type="button" className="journey-icon journey-leave" aria-label={t('journey.leave')} data-testid="journey-leave" onClick={leave}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" fill="none" /></svg>
+        </button>
       </div>
     </section>
   );
 }
+
+interface Badge {
+  group: 'date' | 'record' | 'borders';
+  /** The shape of the mark: `certain` solid, `plain` open, `estimate` open and dashed, `reconstruction` striped. */
+  mark: 'certain' | 'plain' | 'estimate' | 'reconstruction';
+  word: string;
+}
+
+/** The existing words for a record's verification (`panels/event/EventDetails.tsx`). */
+const VERIFICATION_KEYS: Record<string, 'event.verification.unreviewed' | 'event.verification.cross-checked' | 'event.verification.reviewed' | 'event.verification.disputed'> = {
+  unreviewed: 'event.verification.unreviewed',
+  'cross-checked': 'event.verification.cross-checked',
+  reviewed: 'event.verification.reviewed',
+  disputed: 'event.verification.disputed',
+};

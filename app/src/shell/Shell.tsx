@@ -25,6 +25,7 @@ import { revealAt } from '../data/reveal';
 import { SearchBox } from '../search/SearchBox';
 import type { SearchRecord } from '../search/match';
 import { pickPlan } from '../search/pick';
+import { JourneyMenu } from './JourneyMenu';
 import { JourneySlot, useJourneyLink } from './JourneySlot';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
@@ -162,6 +163,7 @@ export function Shell() {
             <SearchBox onPick={onSearchPick} onDate={time.setT} expanded={searchExpanded} onExpanded={setSearchExpanded} />
             <div className="topbar-rest" inert={searchExpanded}>
               <LanguageSwitch />
+              <JourneyMenu />
               <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
                 {t('credits.open')}
               </button>

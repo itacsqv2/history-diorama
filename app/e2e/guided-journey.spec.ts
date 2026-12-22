@@ -71,7 +71,7 @@ test('Italian: the controls, the caption and the announcement are in Italian', a
   await expect(step(page)).toHaveText(`Passo 2 di ${STEPS}`);
   await expect(page.getByTestId('journey-caption')).toHaveText('1496. Viene fondata Santo Domingo.');
   await expect(said(page)).toHaveText(`Passo 2 di ${STEPS}: 1496. Viene fondata Santo Domingo.`);
-  await expect(page.getByTestId('journey-next')).toHaveText('Passo successivo');
+  await expect(page.getByTestId('journey-next')).toHaveAttribute('aria-label', 'Passo successivo');
 });
 
 test('Play is off until pressed, then dwells on each step and stops on the last, with the pointer left where it was', async ({ page }) => {

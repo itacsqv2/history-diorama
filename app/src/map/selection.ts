@@ -6,6 +6,7 @@ import type { RowFields } from './eras';
 import type { ArchiveYear } from './usePolities';
 import { usePolityStore, type PendingSelection, type PolityDetail, type PolityName, type Reopen, type Selected, type Via } from '../panels/polity/store';
 import { useItemStore, type ItemState, type ItemVia } from '../panels/event/store';
+import { useCited } from '../data/cited';
 import { loadRedirects, type RedirectMap } from '../data/redirects';
 import { providePolityProbe, withdrawPolityProbe, type PolityHere, type PolityProbe } from '../data/polityAt';
 import { provideReveal, withdrawReveal, type Reveal } from '../data/reveal';
@@ -355,13 +356,15 @@ export interface Outline {
  * A selected aggregate is drawn at full opacity and at every zoom; other aggregates keep their faint
  * outline below `AGG_MAX_ZOOM` and are hidden above it, as without a selection.
  */
-export function outline(kind: BorderKind, key: { e: string; agg: boolean } | null): Outline {
+export function outline(kind: BorderKind, key: { e: string; agg: boolean } | null, cited: readonly string[] = []): Outline {
   const base = BASE[kind];
-  const sel = key ? isSelected(key.e, key.agg) : null;
+  // A guided journey cites up to 3 polities (#271): each is outlined like the selected one, whichever of its rows (shape or grouping).
+  const parts: ExpressionSpecification[] = [...(key ? [isSelected(key.e, key.agg)] : []), ...cited.map((e): ExpressionSpecification => ['==', ['get', 'e'], e])];
+  const sel: ExpressionSpecification | null = parts.length === 0 ? null : parts.length === 1 ? parts[0]! : (['any', ...parts] as unknown as ExpressionSpecification);
   const color = sel ? emphasise(base.colour, sel, () => SELECTED_COLOUR) : base.colour;
   const width = sel ? emphasise(base.width, sel, widen) : base.width;
   if (kind === 'line') return { color, width };
-  if (!sel || !key?.agg) return { color, width, opacity: AGG_OPACITY, maxzoom: AGG_MAX_ZOOM };
+  if (!sel || !(key?.agg || cited.length > 0)) return { color, width, opacity: AGG_OPACITY, maxzoom: AGG_MAX_ZOOM };
   const opacity = ['step', ['zoom'], ['case', sel, 1, AGG_OPACITY], AGG_MAX_ZOOM, ['case', sel, 1, 0]] as unknown as ExpressionSpecification;
   return { color, width, opacity, maxzoom: NO_MAX_ZOOM };
 }
@@ -390,11 +393,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * same IDs, and the new layers start with the style's paint. A layer already right is left alone, so
  * this costs nothing when called on every style change.
  */
-export function applyOutline(map: OutlineMap, key: { e: string; agg: boolean } | null): void {
+export function applyOutline(map: OutlineMap, key: { e: string; agg: boolean } | null, cited: readonly string[] = []): void {
   for (const id of map.getLayersOrder()) {
     const kind = borderKind(id);
     if (!kind) continue;
-    const o = outline(kind, key);
+    const o = outline(kind, key, cited);
     if (!same(map.getPaintProperty(id, 'line-color'), o.color)) map.setPaintProperty(id, 'line-color', o.color);
     if (!same(map.getPaintProperty(id, 'line-width'), o.width)) map.setPaintProperty(id, 'line-width', o.width);
     if (o.opacity === undefined || o.maxzoom === undefined) continue;
@@ -1060,12 +1063,13 @@ export function usePolitySelection(
     if (map && pending) restoreNow.current?.(pending);
   }, [map, pending, target]);
 
+  const cited = useCited();
   // The outline, on every border layer, shown or hidden, so a swap shows it at once. The crossing adds
   // and removes layers as the date moves, so it is brought up to date on every style change.
   useEffect(() => {
     if (!map) return;
     const key = keyE === null ? null : { e: keyE, agg: keyAgg };
-    const apply = () => applyOutline(map as unknown as OutlineMap, key);
+    const apply = () => applyOutline(map as unknown as OutlineMap, key, cited);
     apply();
     // `styledata` fires after MapLibre has computed the frame's paint, so a swap would draw one frame
     // with the new archive's own aggregate paint, every aggregate at every zoom. The crossing calls
@@ -1076,7 +1080,7 @@ export function usePolitySelection(
       map.off('styledata', apply);
       if (afterSwapRef?.current === apply) afterSwapRef.current = null;
     };
-  }, [map, keyE, keyAgg, afterSwapRef]);
+  }, [map, keyE, keyAgg, cited, afterSwapRef]);
 }
 
 /**
