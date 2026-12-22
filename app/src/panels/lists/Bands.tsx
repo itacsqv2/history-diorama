@@ -246,7 +246,7 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
                       // The visible short name is part of the accessible name, which names the full region and the action.
                       <button type="button" className="band-name-button" title={full} data-testid="band-goto" onClick={() => onGoTo(region)}>
                         <span data-testid="band-short">{tr(SHORT_KEYS[region as keyof typeof SHORT_KEYS])}</span>
-                        <span className="visually-hidden">{`: ${tr('bands.goto', { region: full })}`}</span>
+                        <span className="visually-hidden">{tr('bands.goto', { region: full })}</span>
                       </button>
                     ) : (
                       <button type="button" className="band-name-button" aria-label={tr('bands.goto', { region: full })} data-testid="band-goto" onClick={() => onGoTo(region)}>
