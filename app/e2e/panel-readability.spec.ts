@@ -2,6 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
 import { darkestBackdrop, panelContrast } from './contrast-helpers';
 import { listsFilled } from './lists-helpers';
 import { mapIdle } from './map-helpers';
@@ -65,7 +67,7 @@ for (const lang of ['en', 'it'] as const) {
     for (const width of ['default', 'expanded'] as const) {
       if (width === 'expanded') {
         await page.getByTestId('panel-expand').click();
-        await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(lang === 'en' ? en['panel.collapseName'] : it['panel.collapseName']);
       }
       // Measured at rest: no hover state counts.
       await page.mouse.move(0, 0);
@@ -118,6 +120,15 @@ test('the panel is solid paper and its section headers are bands of a darker pap
   for (const g of counts) expect(new Set(g.regions)).toEqual(new Set([g.region]));
 });
 
+/** The panel's elements whose own text is `text` and that take up room on screen (a visually hidden span is 1 px). */
+const shownTitles = (page: Page, text: string) =>
+  page.locator('[data-testid="panel"]').evaluate((panel, wanted) =>
+    [...panel.querySelectorAll('*')].filter((el) => {
+      if (el.children.length > 0 || el.textContent?.trim() !== wanted) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
+    }).map((el) => el.id || el.className), text);
+
 for (const lang of ['en', 'it'] as const) {
   test(`the "Meanwhile" header stays in sight with its count, never over the list, and a click jumps to the list (${lang})`, async ({ page }, info) => {
     await openBusy(page, lang);
@@ -129,6 +140,9 @@ for (const lang of ['en', 'it'] as const) {
     const count = lang === 'en' ? (rows === 1 ? '1 event' : `${rows} events`) : rows === 1 ? '1 evento' : `${rows} eventi`;
     const label = lang === 'en' ? 'Meanwhile, around the world' : 'Nel frattempo, nel mondo';
     await expect(jump).toHaveAccessibleName(`${lang === 'en' ? 'Go to' : 'Vai a'} ${label} ${count} 1500`);
+    // At the default width and on a phone the foot keeps its label, so it says what it is (2.4.6); only the expanded
+    // grid, where the header heads the list, shows the title once.
+    expect(await shownTitles(page, label)).toEqual(['list-meanwhile-heading', 'panel-jump-label']);
     // At the top of the panel, with the selection above, and scrolled to the end: the header is in sight, below the
     // scroller, so it never covers a row or a focused control (2.4.11).
     for (const to of ['top', 'end'] as const) {
@@ -167,6 +181,11 @@ for (const lang of ['en', 'it'] as const) {
     expect(Math.abs(jump.left - context.left)).toBeLessThan(2);
     expect(jump.bottom).toBeLessThanOrEqual(context.top + 1);
     expect(jump.top).toBeLessThan(context.top);
+    // One visible "Meanwhile" title in the right column: the list's heading. The header row keeps the count and the date,
+    // and its name still holds the label it no longer shows (2.5.3).
+    const title = lang === 'en' ? en['panel.meanwhile'] : it['panel.meanwhile'];
+    expect(await shownTitles(page, title)).toEqual(['list-meanwhile-heading']);
+    await expect(page.getByTestId('meanwhile-jump')).toHaveAccessibleName(new RegExp(`^${lang === 'en' ? 'Go to' : 'Vai a'} ${title} \\d+ event`));
     await expect(page.getByTestId('event-title')).toBeInViewport();
     expect(await page.getByTestId('event-title').evaluate((el) => !!el.closest('.panel-main'))).toBe(true);
     expect(await page.locator('#list-meanwhile-heading').evaluate((el) => !!el.closest('.panel-context'))).toBe(true);

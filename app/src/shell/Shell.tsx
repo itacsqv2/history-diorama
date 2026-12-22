@@ -60,7 +60,7 @@ export function Shell() {
   const [panel, dispatchPanel] = useReducer(panelReducer, PANEL_CLOSED);
   const panelOpen = panel.open;
   const setPanelOpen = (open: boolean) => dispatchPanel({ type: 'open', open });
-  // The panel can widen on a phone and on a desktop at least 1000 px wide: narrower, the overlay would cover the journey
+  // The panel can widen on a phone and on a desktop at least 1200 px wide: narrower, the overlay would cover the journey
   // card, the attribution line and the map's notices (`EXPAND_QUERY`).
   const canExpand = useSyncExternalStore(subscribeExpandable, expandable, () => false);
   // On phones the open sheet hides the map controls, the legend and the attribution line (styles.css). A focused
@@ -294,13 +294,12 @@ export function Shell() {
                 <button
                   type="button"
                   className="panel-expand"
-                  aria-label={t('panel.expandName')}
-                  aria-expanded={expanded}
+                  aria-label={expanded ? t('panel.collapseName') : t('panel.expandName')}
                   aria-controls={panelId}
                   data-testid="panel-expand"
                   onClick={() => dispatchPanel({ type: 'expand' })}
                 >
-                  <span className="panel-expand-text">{t('panel.expand')}</span>
+                  <span className="panel-expand-text">{expanded ? t('panel.collapse') : t('panel.expand')}</span>
                 </button>
               )}
             </div>
