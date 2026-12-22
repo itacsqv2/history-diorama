@@ -445,5 +445,10 @@
   "journeys.loading": "Caricamento dei percorsi.",
   "journeys.failed": "Impossibile caricare l'elenco dei percorsi.",
   "journeys.empty": "Ancora nessun percorso.",
-  "journeys.meta": "{steps, plural, one {# passo} other {# passi}}, da {first} a {last}"
+  "journeys.meta": "{steps, plural, one {# passo} other {# passi}}, da {first} a {last}",
+  "journey.cert.reconstruction": "ricostruzione",
+  "journey.cert.record.unreviewed": "non verificata",
+  "journey.cert.record.cross-checked": "confrontata",
+  "journey.cert.record.reviewed": "verificata",
+  "journey.cert.record.disputed": "controversa"
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { format } from '@diorama/time';
-import { cameraTo, readCamera, subscribeCamera, watchCamera, type CameraView } from '../data/camera';
+import { cameraTo, readCamera, releaseCamera, subscribeCamera, watchCamera, type CameraInset, type CameraView } from '../data/camera';
 import { setCited } from '../data/cited';
 import { loadEraIndex } from '../map/eras';
 import { useI18n } from '../i18n/I18n';
@@ -13,7 +13,7 @@ import { usePrefersReducedMotion } from '../state/motion';
 import { urlWriter } from '../state/writer';
 import { displayPrecision } from '../timeline/scale';
 import type { TimeControls } from '../timeline/useTimeView';
-import { bordersCertainty, CERTAINTY_KEYS, DATE_KEYS, dateReading } from './certainty';
+import { badgesFor, type BordersRow } from './certainty';
 import { driftedFrom, stepTime } from './drift';
 import { fetchJourney, inLang, type Journey, type JourneyLoad } from './file';
 import { clampStep, DWELL_MS, initialJourney, reduceJourney } from './machine';
@@ -72,6 +72,29 @@ export default function JourneyHost({ link, time, leave, onAnnounce }: JourneyHo
 
 /** How long to wait for a move to start before taking the camera as settled where it is. */
 const SETTLE_MS = 500;
+const NONE: readonly string[] = [];
+
+/** Set once a step moved the camera with an inset, so leaving the journey gives the map its height back. */
+let padded = false;
+
+/**
+ * On a phone the card covers the top of the map and the sheet's handle the bottom, so the step's place goes to the middle of
+ * what is left (#271). The inset is measured, not assumed: the card is compact or folded, the sheet is at its peek. A desktop
+ * has the card at the side and the panel at the other, and needs none.
+ */
+function clearInset(): CameraInset | undefined {
+  if (!window.matchMedia('(max-width: 760px)').matches) return undefined;
+  const map = document.querySelector('[data-testid="map-area"]')?.getBoundingClientRect();
+  const card = document.querySelector('[data-testid="journey"]')?.getBoundingClientRect();
+  const sheet = document.querySelector('[data-testid="panel"]')?.getBoundingClientRect();
+  if (!map || !card || !sheet) return undefined;
+  const top = Math.max(0, Math.round(card.bottom - map.top + 8));
+  const bottom = Math.max(0, Math.round(map.bottom - sheet.top + 8));
+  // A card and a sheet that leave less than 120 px of map are not worth framing for.
+  if (map.height - top - bottom < 120) return undefined;
+  padded = true;
+  return { top, bottom };
+}
 
 interface ViewProps extends JourneyHostProps {
   journey: Journey;
@@ -111,7 +134,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     onAnnounce({ applying: true, text: null, seq: sayings.current.seq });
     time.setT(s.t);
     time.setSpan(s.span);
-    if (cameraTo(view, animate)) {
+    if (cameraTo(view, animate, clearInset())) {
       // No move starts when the camera is there already: the timer ends the wait.
       if (settleTimer.current) clearTimeout(settleTimer.current);
       settleTimer.current = setTimeout(() => {
@@ -187,7 +210,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
       setMoving(false);
       setCamera(readCamera());
       const waiting = live.current.pending;
-      if (waiting) cameraTo(waiting.view, waiting.animate);
+      if (waiting) cameraTo(waiting.view, waiting.animate, clearInset());
     };
     watch();
     const unsubscribe = subscribeCamera(onCamera);
@@ -218,17 +241,21 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     dispatch({ type: 'toggle', allowed: !reduced });
   };
 
-  // The polities this step cites are outlined on the map; they go when the step does, or the journey is left.
-  useEffect(() => {
-    setCited(step.polities);
-    return () => setCited([]);
-  }, [step]);
+  // Leaving the journey gives the map its full height back, keeping the camera's centre, so the map eases back to its middle.
+  useEffect(
+    () => () => {
+      if (!padded) return;
+      padded = false;
+      releaseCamera(!latest.current.reduced);
+    },
+    [],
+  );
   // How sure the borders are: one status for the whole border dataset, from the era index the map has read already.
-  const [borders, setBorders] = useState<string | null>(null);
+  const [borders, setBorders] = useState<BordersRow | null>(null);
   useEffect(() => {
     let live = true;
     loadEraIndex().then(
-      (index) => live && setBorders(index.row?.status ?? null),
+      (index) => live && setBorders(index.row ? { status: index.row.status, ds: index.row.ds } : null),
       () => {},
     );
     return () => {
@@ -248,6 +275,14 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   const shown = anchor && anchor.index === state.index ? { ...step, view: anchor.camera } : step;
   const drifted = !moving && !settling && driftedFrom(shown, { t: time.view.t, span: time.view.span, camera, selected });
 
+  // The polities this step cites are outlined on the map. They go while the reader is off the step, when the step changes and when
+  // the journey is left; "Back to step" brings them back.
+  const citedNow = drifted ? NONE : step.polities;
+  useEffect(() => {
+    setCited(citedNow);
+    return () => setCited([]);
+  }, [citedNow]);
+
   // The caption: the note, or the title and date of the event the step opens.
   const title = item.state.selected?.id === step.select ? itemLabel(item.state.selected.detail) : null;
   const eventTitle = title ? (title[lang] ?? title.en ?? null) : null;
@@ -265,17 +300,9 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   }, [titleKnown, entry, sentence, onAnnounce]);
   useEffect(() => () => onAnnounce(null), [onAnnounce]);
 
-  // The badges: from the record the step opens, which its note cites. Each pairs a mark with a word.
+  // The badges describe the record the step opens (`step.select`) and, while the reader is on the step, the borders under its polities.
   const record = item.state.selected?.id === step.select && item.state.selected.detail.kind === 'event' ? item.state.selected.detail.record : null;
-  const badges: Badge[] = [];
-  if (record) {
-    badges.push({ group: 'date', mark: dateReading(record) === 'exact' ? 'certain' : dateReading(record) === 'year' ? 'plain' : 'estimate', word: t(DATE_KEYS[dateReading(record)]) });
-    badges.push({ group: 'record', mark: record.verification === 'reviewed' || record.verification === 'cross-checked' ? 'certain' : record.verification === 'disputed' ? 'estimate' : 'plain', word: t(VERIFICATION_KEYS[record.verification] ?? 'event.verification.unreviewed') });
-  }
-  if (step.polities.length > 0 && borders !== null) {
-    const level = bordersCertainty(borders);
-    badges.push({ group: 'borders', mark: level === 'certain' ? 'certain' : level === 'estimate' ? 'estimate' : 'reconstruction', word: t(CERTAINTY_KEYS[level]) });
-  }
+  const badges = badgesFor(record, step.polities.length > 0 && !drifted ? borders : null);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -343,7 +370,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
               <li key={b.group} data-group={b.group}>
                 <span className={`cert-mark cert-${b.mark}`} aria-hidden="true" />
                 <span className="cert-group">{t(`journey.cert.${b.group}`) + ': '}</span>
-                <span className="cert-word">{b.word}</span>
+                <span className="cert-word">{t(b.word)}</span>
               </li>
             ))}
           </ul>
@@ -385,18 +412,3 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     </section>
   );
 }
-
-interface Badge {
-  group: 'date' | 'record' | 'borders';
-  /** The shape of the mark: `certain` solid, `plain` open, `estimate` open and dashed, `reconstruction` striped. */
-  mark: 'certain' | 'plain' | 'estimate' | 'reconstruction';
-  word: string;
-}
-
-/** The existing words for a record's verification (`panels/event/EventDetails.tsx`). */
-const VERIFICATION_KEYS: Record<string, 'event.verification.unreviewed' | 'event.verification.cross-checked' | 'event.verification.reviewed' | 'event.verification.disputed'> = {
-  unreviewed: 'event.verification.unreviewed',
-  'cross-checked': 'event.verification.cross-checked',
-  reviewed: 'event.verification.reviewed',
-  disputed: 'event.verification.disputed',
-};

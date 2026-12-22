@@ -1,12 +1,12 @@
-import { lazy, Suspense, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18n';
-
-/** The popover, the list and the hash write are one lazy chunk (#271, design 3.9): the top bar holds the button only. */
-const JourneyPopover = lazy(() => import('./JourneyPopover'));
+import { JourneyListLoader } from './JourneyListLoader';
+import { startJourney } from './startJourney';
 
 /**
  * The journeys menu in the top bar (#271, design 3): a button that shows or hides the list of guided journeys, like the layers
- * menu. The first opening loads the popover; it reads `journeys/index.json` and keeps both for later openings.
+ * menu. The first opening loads the list chunk; it reads `journeys/index.json` and both stay for later openings. On a phone this
+ * button is hidden (one top bar row at 390 px) and the same list opens from the layers menu.
  */
 export function JourneyMenu() {
   const { t } = useI18n();
@@ -15,6 +15,7 @@ export function JourneyMenu() {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
+  const close = () => setOpen(false);
 
   return (
     <div ref={root} className="layers journeys">
@@ -39,9 +40,15 @@ export function JourneyMenu() {
       </button>
       <div id={listId} className="layers-menu journeys-menu" hidden={!open} role="group" aria-label={t('journeys.label')} data-testid="journeys-menu">
         {mounted && (
-          <Suspense fallback={<p className="journeys-note">{t('journeys.loading')}</p>}>
-            <JourneyPopover open={open} root={root} button={button} onClose={() => setOpen(false)} />
-          </Suspense>
+          <JourneyListLoader
+            dismiss={{ open, root, button, onClose: close }}
+            onPick={(id) => {
+              // Focus goes to the button first: the journey remembers what had focus when it opened, and gives it back on Leave.
+              close();
+              button.current?.focus();
+              startJourney(id);
+            }}
+          />
         )}
       </div>
     </div>

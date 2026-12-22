@@ -445,5 +445,10 @@
   "journeys.loading": "Loading the journeys.",
   "journeys.failed": "The list of journeys could not be loaded.",
   "journeys.empty": "No journeys yet.",
-  "journeys.meta": "{steps, plural, one {# step} other {# steps}}, {first} to {last}"
+  "journeys.meta": "{steps, plural, one {# step} other {# steps}}, {first} to {last}",
+  "journey.cert.reconstruction": "reconstruction",
+  "journey.cert.record.unreviewed": "unreviewed",
+  "journey.cert.record.cross-checked": "cross-checked",
+  "journey.cert.record.reviewed": "reviewed",
+  "journey.cert.record.disputed": "disputed"
 }

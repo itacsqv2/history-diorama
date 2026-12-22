@@ -671,6 +671,15 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 }
 
 /* The journeys menu in the top bar (#271): the list of paths. It shares the layers menu's button and popover. */
+.layers-journeys { margin-top: 4px; border-top: 1px solid var(--rule); }
+.layers-journeys-button {
+  display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 13px; text-align: left; cursor: pointer;
+}
+.layers-journeys-button[aria-expanded='true'] { font-weight: 600; }
+.layers-journeys .journeys-list { margin: 0 0 4px; }
+/* The entry lives in the layers menu on phones and as its own top bar button elsewhere (#271): one row at 390 px. */
+@media (min-width: 761px) { .layers-journeys { display: none; } }
+@media (max-width: 760px) { .journeys { display: none; } }
 .journeys-menu { min-width: 240px; max-width: min(320px, calc(100vw - 16px)); padding: 6px; }
 .journeys-note { margin: 8px; font-size: 13px; color: var(--ink-soft); }
 .journeys-list { list-style: none; margin: 0; padding: 0; }

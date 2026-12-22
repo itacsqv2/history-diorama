@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cameraTo, provideCamera, readCamera, subscribeCamera, watchCamera, withdrawCamera, type CameraControl } from './camera';
+import { cameraTo, provideCamera, readCamera, releaseCamera, subscribeCamera, watchCamera, withdrawCamera, type CameraControl } from './camera';
 
 const make = (lon = 1): CameraControl => ({
   to: vi.fn(),
+  release: vi.fn(),
   read: () => ({ center: [lon, 2], zoom: 3 }),
   watch: vi.fn(() => () => {}),
 });
@@ -16,6 +17,7 @@ describe('the camera the map provides (#271)', () => {
   it('does nothing and reads nothing while there is no map', () => {
     expect(cameraTo({ center: [0, 0], zoom: 1 }, true)).toBe(false);
     expect(readCamera()).toBeNull();
+    expect(() => releaseCamera(true)).not.toThrow();
     expect(watchCamera(() => {})()).toBeUndefined();
   });
 
@@ -24,7 +26,11 @@ describe('the camera the map provides (#271)', () => {
     provideCamera(camera);
     cleanup.push(() => withdrawCamera(camera));
     expect(cameraTo({ center: [5, 6], zoom: 7 }, false)).toBe(true);
-    expect(camera.to).toHaveBeenCalledWith({ center: [5, 6], zoom: 7 }, false);
+    expect(camera.to).toHaveBeenCalledWith({ center: [5, 6], zoom: 7 }, false, undefined);
+    expect(cameraTo({ center: [5, 6], zoom: 7 }, true, { top: 120, bottom: 70 })).toBe(true);
+    expect(camera.to).toHaveBeenLastCalledWith({ center: [5, 6], zoom: 7 }, true, { top: 120, bottom: 70 });
+    releaseCamera(true);
+    expect(camera.release).toHaveBeenCalledWith(true);
     expect(readCamera()).toEqual({ center: [1, 2], zoom: 3 });
     watchCamera(() => {});
     expect(camera.watch).toHaveBeenCalledOnce();

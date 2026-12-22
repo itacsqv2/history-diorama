@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { format, PRECISION } from '@diorama/time';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
@@ -10,8 +10,49 @@ import { fetchJourneyIndex, type JourneyListing } from './index';
  */
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; list: readonly JourneyListing[] };
 
-export default function JourneyList({ onPick }: { onPick(id: string): void }) {
+/** The rules of a disclosure, for the top bar's menu (the layers menu has its own): where it lives, and how it closes. */
+export interface Dismiss {
+  open: boolean;
+  root: RefObject<HTMLElement | null>;
+  button: RefObject<HTMLElement | null>;
+  onClose(): void;
+}
+
+/**
+ * Not a modal: focus stays on the button when it opens and Tab goes on into the list. Escape closes it and returns focus to the
+ * button when focus was in it; a click or tap outside closes it.
+ */
+function useDismiss(dismiss: Dismiss | undefined): void {
+  const open = dismiss?.open ?? false;
+  const root = dismiss?.root;
+  const button = dismiss?.button;
+  const onClose = dismiss?.onClose;
+  useEffect(() => {
+    if (!open || !root || !button || !onClose) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const active = document.activeElement;
+      const inside = root.current?.contains(active) ?? false;
+      // Escape on the map clears its selection (`selection.ts`): the menu closes only for its own Escape.
+      if (!inside && active !== document.body && active !== null) return;
+      onClose();
+      if (inside) button.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, root, button, onClose]);
+}
+
+export default function JourneyList({ onPick, dismiss }: { onPick(id: string): void; dismiss?: Dismiss }) {
   const { t, lang } = useI18n();
+  useDismiss(dismiss);
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

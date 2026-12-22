@@ -17,9 +17,17 @@ export interface CameraActivity {
   user: boolean;
 }
 
+/** Pixels of the map the journey's own cards cover, so the step's place lands in the clear part (phones, #271). */
+export interface CameraInset {
+  top: number;
+  bottom: number;
+}
+
 export interface CameraControl {
-  /** Moves to `view`: a glide, or a jump when `animate` is false (reduced motion). */
-  to(view: CameraView, animate: boolean): void;
+  /** Moves to `view`: a glide, or a jump when `animate` is false (reduced motion). The view's centre is the middle of the map less `inset`. */
+  to(view: CameraView, animate: boolean, inset?: CameraInset): void;
+  /** Takes the inset away again, keeping the view's centre. Optional: a camera without an inset has nothing to release. */
+  release?(animate: boolean): void;
   read(): CameraView;
   /** Calls `listen` at the start and the end of every move. Returns the function that stops it. */
   watch(listen: (activity: CameraActivity) => void): () => void;
@@ -55,10 +63,15 @@ export function subscribeCamera(onChange: () => void): () => void {
 }
 
 /** Moves the camera to `view`; returns false, and moves nothing, while there is no map. */
-export function cameraTo(view: CameraView, animate: boolean): boolean {
+export function cameraTo(view: CameraView, animate: boolean, inset?: CameraInset): boolean {
   if (!current) return false;
-  current.to(view, animate);
+  current.to(view, animate, inset);
   return true;
+}
+
+/** Gives the map back its full height after a move with an inset. */
+export function releaseCamera(animate: boolean): void {
+  current?.release?.(animate);
 }
 
 /** Where the camera is now, or null while there is no map. */

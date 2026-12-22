@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18n';
+import { JourneyLayersEntry } from './JourneyLayersEntry';
 import { LAYER_IDS, type LayerId, type Layers } from '../state/layers';
 
 /**
@@ -75,6 +76,12 @@ export function LayersMenu({ layers, onToggle }: { layers: Layers; onToggle(id: 
           </Fragment>
         ))}
         <p id={hintId} className="layers-hint" data-testid="layer-verified-hint">{t('layers.verifiedHint')}</p>
+        <JourneyLayersEntry
+          onPick={() => {
+            setOpen(false);
+            button.current?.focus();
+          }}
+        />
       </fieldset>
     </div>
   );

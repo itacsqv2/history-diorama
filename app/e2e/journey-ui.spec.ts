@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { hashKey } from './lists-helpers';
@@ -18,6 +18,17 @@ async function save(page: Page, project: string, name: string): Promise<void> {
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   await page.screenshot({ path: join(dir, `${name}-${project}.png`) });
+}
+
+/** The way to the list: its own top bar button on a desktop, an item in the layers menu on a phone (one row at 390 px). */
+const phone = (info: TestInfo) => info.project.name === 'mobile';
+async function openList(page: Page, info: TestInfo): Promise<void> {
+  if (phone(info)) {
+    await page.getByTestId('layers-open').click();
+    await page.getByTestId('journeys-layers-open').click();
+  } else {
+    await page.getByTestId('journeys-open').click();
+  }
 }
 
 const open = async (page: Page, hash: string) => {
@@ -52,9 +63,9 @@ test('the badges say how sure each part is, in words and in a mark', async ({ pa
   // Details are open on a desktop and folded on a phone.
   if (info.project.name === 'mobile') await page.getByTestId('journey-details').click();
   const badges = page.getByTestId('journey-badges');
-  await expect(badges.locator('[data-group="date"]')).toHaveText(/Date:\s*estimate/);
-  await expect(badges.locator('[data-group="record"]')).toHaveText(/Record:\s*Unreviewed/);
-  await expect(badges.locator('[data-group="borders"]')).toHaveText(/Borders:\s*Reconstruction/);
+  await expect(badges.locator('[data-group="date"]')).toHaveText(/^Date:\s*estimate$/);
+  await expect(badges.locator('[data-group="record"]')).toHaveText(/^Record:\s*unreviewed$/);
+  await expect(badges.locator('[data-group="borders"]')).toHaveText(/^Borders:\s*reconstruction$/);
   // Each badge has a mark, hidden from a screen reader: the words carry the meaning.
   await expect(badges.locator('.cert-mark')).toHaveCount(3);
   await expect(badges.locator('.cert-mark').first()).toHaveAttribute('aria-hidden', 'true');
@@ -63,9 +74,9 @@ test('the badges say how sure each part is, in words and in a mark', async ({ pa
 test('Italian: the badges, the dots and the details button are in Italian', async ({ page }, info) => {
   await open(page, `j=${ID}.2&lang=it`);
   if (info.project.name === 'mobile') await page.getByTestId('journey-details').click();
-  await expect(page.getByTestId('journey-badges').locator('[data-group="date"]')).toHaveText(/Data:\s*stima/);
-  await expect(page.getByTestId('journey-badges').locator('[data-group="record"]')).toHaveText(/Scheda:\s*Non verificato/);
-  await expect(page.getByTestId('journey-badges').locator('[data-group="borders"]')).toHaveText(/Confini:\s*Ricostruzione/);
+  await expect(page.getByTestId('journey-badges').locator('[data-group="date"]')).toHaveText(/^Data:\s*stima$/);
+  await expect(page.getByTestId('journey-badges').locator('[data-group="record"]')).toHaveText(/^Scheda:\s*non verificata$/);
+  await expect(page.getByTestId('journey-badges').locator('[data-group="borders"]')).toHaveText(/^Confini:\s*ricostruzione$/);
   await expect(page.getByTestId('journey-dot-3')).toHaveAccessibleName('Passo 3 di 4');
   await expect(page.getByTestId('journey-details')).toHaveText('Nascondi i dettagli');
 });
@@ -82,11 +93,11 @@ test('the polities a step cites are outlined on the map, and the outline follows
   await expect.poll(() => lineColour(page)).not.toContain(CASTILE);
 });
 
-test('the journeys menu lists the paths, opens one at its first step, and closes', async ({ page }) => {
+test('the journeys menu lists the paths, opens one at its first step, and closes', async ({ page }, info) => {
   await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
-  await expect(page.getByTestId('journeys-menu')).toBeHidden();
-  await page.getByTestId('journeys-open').click();
+  await expect(page.getByTestId(phone(info) ? 'layers-menu' : 'journeys-menu')).toBeHidden();
+  await openList(page, info);
   const row = page.getByTestId(`journey-open-${ID}`);
   await expect(row).toBeVisible();
   await expect(row).toContainText('A fixture journey (test data)');
@@ -95,19 +106,54 @@ test('the journeys menu lists the paths, opens one at its first step, and closes
   await expect(page.getByTestId('journey')).toBeVisible();
   await expect(page.getByTestId('journey-step')).toHaveText('Step 1 of 4');
   await expect.poll(() => hashKey(page, 'j')).toBe(`${ID}.1`);
-  await expect(page.getByTestId('journeys-menu')).toBeHidden();
+  await expect(page.getByTestId(phone(info) ? 'layers-menu' : 'journeys-menu')).toBeHidden();
 });
 
-test('Italian: the menu names, the title and the count are in Italian', async ({ page }) => {
+test('Italian: the menu names, the title and the count are in Italian', async ({ page }, info) => {
   await page.goto('/#t=1500&lang=it');
   await mapIdle(page);
-  await page.getByTestId('journeys-open').click();
+  await openList(page, info);
   const row = page.getByTestId(`journey-open-${ID}`);
   await expect(row).toContainText('Un percorso di prova (dati di test)');
   await expect(row).toContainText('4 passi, da 1473 a 1515');
 });
 
-test('the menu: Escape closes it and returns focus; a failed list shows a notice and Retry reads it again', async ({ page }) => {
+test('the cited outline and the borders badge go while the reader is off the step, and come back with Back to step', async ({ page }, info) => {
+  await open(page, `t=1500&s=20&j=${ID}.2&lang=en`);
+  await expect(page.getByTestId('journey-return')).toBeVisible();
+  await expect.poll(() => lineColour(page)).not.toContain(CASTILE);
+  if (phone(info)) await page.getByTestId('journey-details').click();
+  await expect(page.getByTestId('journey-badges').locator('[data-group="borders"]')).toHaveCount(0);
+  await page.getByTestId('journey-return').click();
+  await expect.poll(() => lineColour(page)).toContain(CASTILE);
+  await expect(page.getByTestId('journey-badges').locator('[data-group="borders"]')).toHaveCount(1);
+});
+
+test('after a pick from the menu, Leave gives focus back to the button that opened it', async ({ page }, info) => {
+  await page.goto('/#t=1500&lang=en');
+  await mapIdle(page);
+  await openList(page, info);
+  await page.getByTestId(`journey-open-${ID}`).click();
+  await expect(page.getByTestId('journey')).toBeVisible();
+  await page.getByTestId('journey-leave').click();
+  await expect(page.getByTestId('journey')).toHaveCount(0);
+  await expect(page.getByTestId(phone(info) ? 'layers-open' : 'journeys-open')).toBeFocused();
+});
+
+test('a list chunk that fails to load shows a notice, and Retry loads it', async ({ page }, info) => {
+  await page.route('**/assets/JourneyList-*.js', (route) => route.abort());
+  await page.goto('/#t=1500&lang=en');
+  await mapIdle(page);
+  await openList(page, info);
+  await expect(page.getByTestId('journeys-chunk-notice')).toBeVisible();
+  // The rest of the app still works.
+  await expect(page.getByTestId('credits-open')).toBeVisible();
+  await page.unroute('**/assets/JourneyList-*.js');
+  await page.getByTestId('journeys-chunk-notice').getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByTestId(`journey-open-${ID}`)).toBeVisible();
+});
+
+test('the menu: Escape closes it and returns focus; a failed list shows a notice and Retry reads it again', async ({ page }, info) => {
   let reads = 0;
   await page.route('**/data/journeys/index.json', (route) => {
     reads += 1;
@@ -115,14 +161,14 @@ test('the menu: Escape closes it and returns focus; a failed list shows a notice
   });
   await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
-  await page.getByTestId('journeys-open').click();
+  await openList(page, info);
   await expect(page.getByTestId('journeys-notice')).toBeVisible();
   await page.getByTestId('journeys-notice').getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByTestId(`journey-open-${ID}`)).toBeVisible();
   await page.getByTestId(`journey-open-${ID}`).focus();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('journeys-menu')).toBeHidden();
-  await expect(page.getByTestId('journeys-open')).toBeFocused();
+  await expect(page.getByTestId(phone(info) ? 'layers-menu' : 'journeys-menu')).toBeHidden();
+  await expect(page.getByTestId(phone(info) ? 'layers-open' : 'journeys-open')).toBeFocused();
   expect(reads).toBe(2);
 });
 
@@ -145,12 +191,53 @@ test('the card is compact on a phone and leaves the map in view between it and t
   await expect(page.getByTestId('journey-badges')).toBeHidden();
 });
 
+test('at 390 x 844 the top bar is one row, and the journeys entry is in the layers menu', async ({ page }, info) => {
+  test.skip(!phone(info), 'the phone layout');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#t=1500&lang=en');
+  await mapIdle(page);
+  const bar = (await page.locator('header.topbar').boundingBox())!;
+  // One row: 44 px controls, 8 px from the top, no wrap. Two rows were 100 px.
+  expect(bar.height).toBeLessThanOrEqual(46);
+  const tops = await page.locator('header.topbar').locator('button:visible').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+  await expect(page.getByTestId('journeys-open')).toBeHidden();
+  await page.getByTestId('layers-open').click();
+  await page.getByTestId('journeys-layers-open').click();
+  await expect(page.getByTestId(`journey-open-${ID}`)).toBeVisible();
+});
+
+test('on a phone the sheet stays at its peek and the step place is in the clear part of the map', async ({ page }, info) => {
+  test.skip(!phone(info), 'the phone layout');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, `j=${ID}.2&lang=en`);
+  await expect(page.getByTestId('event')).toBeVisible();
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
+  // The camera settles, then the marker of Santo Domingo (the step's centre) sits between the card and the sheet.
+  await expect
+    .poll(async () => {
+      const at = await page.evaluate(() => {
+        const map = window.__map as unknown as { project(p: [number, number]): { x: number; y: number } };
+        const p = map.project([-69.94, 18.46]);
+        const area = document.querySelector('[data-testid="map-area"]')!.getBoundingClientRect();
+        return { x: p.x, y: p.y + area.top };
+      });
+      const card = (await page.getByTestId('journey').boundingBox())!;
+      const sheet = (await page.getByTestId('panel').boundingBox())!;
+      return at.y > card.y + card.height + 8 && at.y < sheet.y - 8 && at.x > 8 && at.x < 382;
+    })
+    .toBe(true);
+  // Leaving gives the map its height back and the sheet stays shut.
+  await page.getByTestId('journey-leave').click();
+  await expect(page.getByTestId('journey')).toHaveCount(0);
+});
+
 test('the card and the open menu pass axe', async ({ page }, info) => {
   await open(page, `j=${ID}.2&lang=en`);
   if (info.project.name === 'mobile') await page.getByTestId('journey-details').click();
-  await page.getByTestId('journeys-open').click();
+  await openList(page, info);
   await expect(page.getByTestId(`journey-open-${ID}`)).toBeVisible();
-  const { violations } = await new AxeBuilder({ page }).include('[data-testid="journey"]').include('[data-testid="journeys-menu"]').analyze();
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="journey"]').include(phone(info) ? '[data-testid="layers-menu"]' : '[data-testid="journeys-menu"]').analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
 });
 
@@ -163,7 +250,7 @@ for (const lang of ['en', 'it'] as const) {
       await page.getByTestId('journey-details').click();
       await save(page, info.project.name, `journey-card-details-${lang}`);
     }
-    await page.getByTestId('journeys-open').click();
+    await openList(page, info);
     await expect(page.getByTestId(`journey-open-${ID}`)).toBeVisible();
     await save(page, info.project.name, `journey-menu-${lang}`);
   });
