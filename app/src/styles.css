@@ -142,10 +142,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .layers-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 5; min-width: 240px; margin: 0; padding: 4px 12px 8px;
   display: grid; background: var(--paper); border: 1px solid var(--rule);
-  /* Seven rows and two hints are taller than a phone leaves above the map controls (#270): the list stops above them and scrolls. */
-  max-height: calc(100dvh - var(--topbar-h, 64px) - 340px); overflow-y: auto;
 }
 .layers-menu[hidden] { display: none; }
+@media (max-width: 760px) {
+  /* Seven rows and two hints reach the map controls on a phone (#270): the list stops above them, about 420 px from the bottom, and scrolls. */
+  .layers-menu { max-height: calc(100dvh - var(--topbar-h, 52px) - 420px); overflow-y: auto; overscroll-behavior: contain; }
+}
 .layers-menu legend {
   float: left; width: 100%; padding: 6px 0 2px;
   font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
