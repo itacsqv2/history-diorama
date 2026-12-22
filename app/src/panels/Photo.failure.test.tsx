@@ -1,9 +1,11 @@
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { PhotoFigure, type PhotoRecord } from './Photo';
+import { PhotoGallery, shownImages, type PhotoRecord } from './Photo';
 
-// The figure is called as a function here, with the translator stubbed, so the test reads its `<img onError>` without a DOM.
+// The gallery is called as a function here, with the translator and `useRef` stubbed, so the test reads its `<img onError>`
+// without a DOM (the repository has no DOM test environment; the browser behaviour is in app/e2e/photo.spec.ts).
 vi.mock('../i18n/I18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), useRef: <T,>(current: T) => ({ current }) }));
 
 const PHOTO: PhotoRecord = {
   file: 'media/Q1757.webp',
@@ -17,19 +19,22 @@ const PHOTO: PhotoRecord = {
   title: 'Helsinki.jpg',
 };
 
-describe('PhotoFigure onError (#130)', () => {
-  it('reports the file that failed, so the panel removes the figure instead of leaving a broken box', () => {
+type Node = ReactElement<{ children?: Node | Node[]; onError?: () => void; src?: string }>;
+
+describe('the gallery image onError (#130, #279)', () => {
+  it('reports the file that failed, so the panel removes the image instead of leaving a broken box', () => {
     const onFail = vi.fn();
-    const figure = PhotoFigure({ photo: PHOTO, name: 'Helsinki', id: 'wd:Q1757', failed: null, onFail }) as ReactElement<{
-      children: ReactElement<{ onError: () => void; src: string }>[];
-    }>;
-    const img = figure.props.children[0];
+    const shown = shownImages(PHOTO, undefined, 'wd:Q1757', new Set());
+    const root = PhotoGallery({ shown, at: 0, name: 'Helsinki', open: false, onAt: vi.fn(), onOpen: vi.fn(), onFail }) as Node;
+    const figure = (root.props.children as Node[])[0];
+    const button = (figure.props.children as Node[])[0];
+    const img = button.props.children as Node;
     expect(img.props.src).toBe('/data/media/Q1757.webp');
-    img.props.onError();
+    img.props.onError!();
     expect(onFail).toHaveBeenCalledExactlyOnceWith('media/Q1757.webp');
   });
 
-  it('returns null once that file is marked as failed', () => {
-    expect(PhotoFigure({ photo: PHOTO, name: 'Helsinki', id: 'wd:Q1757', failed: 'media/Q1757.webp', onFail: vi.fn() })).toBeNull();
+  it('leaves out a file marked as failed, and the gallery is empty when it was the only one', () => {
+    expect(shownImages(PHOTO, undefined, 'wd:Q1757', new Set(['media/Q1757.webp']))).toEqual([]);
   });
 });

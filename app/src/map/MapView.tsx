@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { creditOf, type MapCredit } from '../credits/mapCredit';
+import { reportDeepFossils } from '../data/deepTime';
 import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
@@ -15,6 +16,7 @@ import { useReference, type ReferenceView } from './reference';
 import { startsWithPreview, useFirstMapDone, useFullBasemap } from './basemap';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { rendererAt, rendererHides } from './renderers';
+import { classOf, FOSSIL_CLASSES } from './fossilClasses';
 import { usePaleo } from './usePaleo';
 import type { Flow } from './flows';
 import { useFlows, type FlowPick } from './useFlows';
@@ -181,6 +183,18 @@ export default function MapView({ t, span, lang, title, projection, onProjection
     onCredit(creditOf(renderer, shownModel, fossilsDrawn));
   }, [onCredit, renderer, shownModel, fossilsDrawn]);
   const tr = useI18n().t;
+  // The panel shows the numbers of the stage the map draws (#272), and nothing while no fossil cells are drawn.
+  const drawn = paleo.fossils.drawn;
+  useEffect(() => {
+    if (renderer !== 'paleogeography' || !drawn) {
+      reportDeepFossils(null);
+      return;
+    }
+    const classes = FOSSIL_CLASSES.map(() => 0);
+    for (const [, , n] of drawn.set.cells) classes[classOf(n)]!++;
+    reportDeepFossils({ stage: { name: drawn.stage.name, bAge: drawn.stage.bAge, tAge: drawn.stage.tAge }, occurrences: drawn.set.occurrences, cells: drawn.set.cells.length, classes });
+  }, [renderer, drawn]);
+  useEffect(() => () => reportDeepFossils(null), []);
   // The border notice and its hatch row speak of borders on screen: none while they are hidden (#62 review L3).
   const notice = shown.borders ? borderNotice(borders.load, t, lang, tr) : null;
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);

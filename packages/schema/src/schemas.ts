@@ -172,6 +172,7 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `photo_resized` marks the Commons photo thumbnails (`pipeline/events/photos.py`, `CHANGES`, issue #211).
  * `generalised` marks Natural Earth's coarse land outline for the first frame (`pipeline/build.py`, issue #240).
  * `great_circle_arc` marks the voyage lines of `flows/flows.json`, an arc DIORAMA draws between two recorded points (`pipeline/flows.py`, issue #270).
+ * `first_appearance_derived` and `event_date_from_ics` mark `life/first-appearances.json` (`pipeline/life.py`, issue #247).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  * `cosmic_time_derived` marks epoch times computed from the quoted Planck parameters, and `image_resized`
  * an image scaled down and re-encoded (`pipeline/cosmos.py`, issue #196).
@@ -180,7 +181,7 @@ export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized', 'generalised', 'great_circle_arc',
+  'photo_resized', 'generalised', 'great_circle_arc', 'first_appearance_derived', 'event_date_from_ics',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
@@ -440,6 +441,29 @@ export const DensityHistogramSchema = record('DensityHistogram', {
     maxItems: 3,
   },
 }, ['start', 'years', 'counts']);
+
+/**
+ * One region's event density (#272, design "Here & meanwhile"): the buckets of the density histogram's year grid in
+ * which the region has events, as `[start, years, certain, estimate]`. `certain` and `estimate` count the region's
+ * events starting in `[start, start + years)` by `certaintyOf`. Empty buckets are left out, in ascending order.
+ */
+export const RegionDensitySchema = record('RegionDensity', {
+  region: { enum: REGIONS },
+  buckets: {
+    type: 'array',
+    items: {
+      type: 'array',
+      prefixItems: [
+        { type: 'integer' },
+        { type: 'integer', minimum: 1 },
+        { type: 'integer', minimum: 0 },
+        { type: 'integer', minimum: 0 },
+      ],
+      minItems: 4,
+      maxItems: 4,
+    },
+  },
+}, ['region', 'buckets']);
 
 /** The record kinds a detail shard holds, and the schema each `record` must match. */
 export const DETAIL_KINDS = ['event', 'entity', 'place', 'person'] as const;
@@ -819,6 +843,67 @@ export const FossilOccurrencesSchema = record('FossilOccurrences', {
   },
 }, ['schemaVersion', 'kind', 'sourceId', 'licence', 'stageTable', 'retrieved', 'unit', 'rule', 'sliceRule', 'positions', 'grid', 'models', 'stages']);
 
+
+/** The five eras a clothing cell is binned into (`pipeline/dress/eras.py`). The code check `checkDress` reads the bounds from here. */
+export const DRESS_ERAS = ['before-0', '0-1000', '1000-1500', '1500-1800', '1800-on'] as const;
+export const DRESS_CERTAINTY = ['artefact', 'depiction', 'reconstruction'] as const;
+const DRESS_SOURCES = ['src:met-open-access', 'src:cleveland-open-access'] as const;
+const DRESS_LICENCES = ['CC0-1.0', 'LicenseRef-PublicDomain'] as const;
+const DRESS_LICENCE_URLS = ['https://creativecommons.org/publicdomain/zero/1.0/', 'https://creativecommons.org/publicdomain/mark/1.0/'] as const;
+
+/**
+ * `dress/<region>-<era>.json` (#280): the clothing, textile and jewellery objects of one region and era, from the Met and
+ * Cleveland open-access records. `certainty` is computed from source fields (`pipeline/dress/certainty.py`). A cell with
+ * fewer than 3 objects has no file. `thumb` (240 px) and `image` (960 px) are WebP files of the same folder. Checked in
+ * code: items sorted by id and unique, a source, thumb and image that agree with the id, a date range inside the era
+ * after its mid-point, a museum, object link host and licence that belong to the source (and a licence link that belongs to the
+ * licence), `sources` equal to the sources of the items, and `eligible` at least the number of items.
+ */
+export const DressShardSchema = record('DressShard', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'DressShard' },
+  region: { enum: REGIONS },
+  era: { enum: DRESS_ERAS },
+  retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+  sources: { type: 'array', minItems: 1, items: { enum: DRESS_SOURCES }, uniqueItems: true },
+  eligible: { type: 'integer', minimum: 3 },
+  items: {
+    type: 'array',
+    minItems: 3,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'source', 'title', 'certainty', 'kind', 'date', 'place', 'museum', 'credit', 'objectUrl', 'license', 'licenseUrl', 'thumb', 'image', 'width', 'height'],
+      properties: {
+        id: { type: 'string', pattern: '^(met|cleveland):[0-9]+$' },
+        source: { enum: DRESS_SOURCES },
+        title: text,
+        certainty: { enum: DRESS_CERTAINTY },
+        kind: text,
+        date: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['text', 'begin', 'end'],
+          properties: { text: { type: 'string' }, begin: { type: 'integer' }, end: { type: 'integer' } },
+        },
+        place: text,
+        /** The maker, from the museum's artist field. Optional: most objects have none. */
+        maker: text,
+        museum: { enum: ['The Metropolitan Museum of Art', 'The Cleveland Museum of Art'] },
+        credit: { type: 'string' },
+        objectUrl: { type: 'string', pattern: '^https://(www\\.metmuseum\\.org/art/collection/search/[0-9]+|(www\\.)?clevelandart\\.org/art/[A-Za-z0-9._-]+)$' },
+        license: { enum: DRESS_LICENCES },
+        licenseUrl: { enum: DRESS_LICENCE_URLS },
+        thumb: { type: 'string', pattern: '^img/(met|cleveland)-[0-9]+-240\\.webp$' },
+        image: { type: 'string', pattern: '^img/(met|cleveland)-[0-9]+-960\\.webp$' },
+        width: { type: 'integer', minimum: 1, maximum: 960 },
+        height: { type: 'integer', minimum: 1, maximum: 960 },
+        wikidata: { type: 'string', pattern: '^https://www\\.wikidata\\.org/wiki/Q[1-9][0-9]*$' },
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'region', 'era', 'retrieved', 'sources', 'eligible', 'items']);
+
 /** A certainty a drawn segment can have, and the reason for it (#270). `certain` with `endpoints` or `model` is refused in code (`certainty-basis`). */
 export const FLOW_CERTAINTIES = ['certain', 'estimate', 'reconstruction'] as const;
 export const FLOW_BASES = ['source', 'endpoints', 'model'] as const;
@@ -991,12 +1076,95 @@ export const JourneyIndexSchema = record('JourneyIndex', {
   },
 }, ['schemaVersion', 'kind', 'journeys']);
 
+const slicePoint = {
+  type: 'array',
+  prefixItems: [nat, { type: 'number', minimum: -180, maximum: 180 }, { type: 'number', minimum: -90, maximum: 90 }],
+  minItems: 3,
+  maxItems: 3,
+} as const;
+
+/**
+ * `life/first-appearances.json` (#247): the phyla and classes with the stage that holds most of their first-appearance range
+ * (PBDB's range, as published), the place of the oldest occurrence on each paleogeography slice the stage meets, and the
+ * extinction events that fall on an ICS boundary. `stageId` and `boundaryId` name intervals of `geologic-scale.json`.
+ * Checked in code: appearances oldest first and extinctions oldest first, unique IDs, each age range in order, slices youngest
+ * first and unique.
+ */
+export const FirstAppearancesSchema = record('FirstAppearances', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'FirstAppearances' },
+  sourceId: id,
+  licence: { const: 'CC0-1.0' },
+  eventSourceId: id,
+  stageTable: { type: 'object', additionalProperties: false, required: ['sourceId', 'scale'], properties: { sourceId: id, scale: text } },
+  retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+  rule: text,
+  occurrenceRule: text,
+  positions: text,
+  eventRule: text,
+  models: {
+    type: 'object',
+    propertyNames: modelKey,
+    additionalProperties: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name', 'version', 'rangeMa', 'sourceId'],
+      properties: { name: text, version: text, rangeMa: { type: 'array', prefixItems: [nat, nat], minItems: 2, maxItems: 2 }, sourceId: id },
+    },
+  },
+  appearances: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'name', 'rank', 'firstMaxMa', 'firstMinMa', 'stageId'],
+      properties: {
+        id: { type: 'string', pattern: '^txn:[1-9][0-9]*$' },
+        name: text,
+        rank: { enum: ['phylum', 'class'] },
+        /** Present only when PBDB says whether the group has living members. */
+        extant: { type: 'boolean' },
+        firstMaxMa: { type: 'number', exclusiveMinimum: 0 },
+        firstMinMa: { type: 'number', minimum: 0 },
+        stageId: { type: 'string', pattern: '^gts:[a-z]+:[a-z0-9-]+$' },
+        place: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['collection', 'rangeMa', 'slices'],
+          properties: {
+            collection: { type: 'string', pattern: '^[1-9][0-9]*$' },
+            rangeMa: { type: 'array', prefixItems: [{ type: 'number', exclusiveMinimum: 0 }, { type: 'number', minimum: 0 }], minItems: 2, maxItems: 2 },
+            slices: { type: 'array', minItems: 1, items: slicePoint },
+          },
+        },
+      },
+    },
+  },
+  extinctions: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'label', 'ageMa', 'boundaryId'],
+      properties: {
+        id: { type: 'string', pattern: WD_ID_PATTERN },
+        label: { type: 'object', additionalProperties: false, required: ['en'], properties: { en: text, it: text } },
+        ageMa: { type: 'number', exclusiveMinimum: 0 },
+        boundaryId: { type: 'string', pattern: '^gts:[a-z]+:[a-z0-9-]+$' },
+        url: url,
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'sourceId', 'licence', 'eventSourceId', 'stageTable', 'retrieved', 'rule', 'occurrenceRule', 'positions', 'eventRule', 'models', 'appearances', 'extinctions']);
+
 /** Every deep-time file schema, keyed by name. `PaleoSlice` is the file of one slice, `PaleoIndex` the index, `FossilOccurrences` the fossil counts. */
 export const FILE_SCHEMAS = {
   PaleoIndex: PaleoIndexSchema,
   PaleoSlice: PaleoSliceSchema,
   CosmosEpochs: CosmosEpochsSchema,
   FossilOccurrences: FossilOccurrencesSchema,
+  FirstAppearances: FirstAppearancesSchema,
+  DressShard: DressShardSchema,
   Flows: FlowsSchema,
   Journey: JourneySchema,
   JourneyIndex: JourneyIndexSchema,
@@ -1016,6 +1184,7 @@ export const RECORD_SCHEMAS = {
   HistoricalRelationship: HistoricalRelationshipSchema,
   EventChunkIndex: EventChunkIndexSchema,
   DensityHistogram: DensityHistogramSchema,
+  RegionDensity: RegionDensitySchema,
   DetailShard: DetailShardSchema,
   Redirect: RedirectSchema,
   RegionGrid: RegionGridSchema,
@@ -1025,7 +1194,7 @@ export const RECORD_SCHEMAS = {
 export const KINDS = [
   'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
   'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
-  'EventChunkIndex', 'DensityHistogram', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
+  'EventChunkIndex', 'DensityHistogram', 'RegionDensity', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
   'ReviewEntry',
 ] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
 export type Kind = (typeof KINDS)[number];

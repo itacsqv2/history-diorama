@@ -31,11 +31,13 @@ def rows():
     return read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"]
 
 
-def test_under_8_5_mb():
-    """Decision B2: all fixtures together, calendar evidence included, stay under 8,500,000 bytes.
+def test_under_9_1_mb():
+    """Decision B2: all fixtures together, calendar evidence included, stay under 9,100,000 bytes.
 
-    Raised from 8,000,000 as one limit shared by #52 (NOAA rows) and #61 (decision 8 on both issues)."""
-    assert MAX_BYTES == 8_500_000
+    Raised from 8,000,000 as one limit shared by #52 (NOAA rows) and #61 (decision 8 on both issues), to 8,500,000, by
+    100 KB for the 51 KB of the first-appearance fixtures (#247: the whole real taxon list and extinction answer), and by
+    500 KB for the 960 px photo fixtures (#279)."""
+    assert MAX_BYTES == 9_100_000
     total = sum(p.stat().st_size for p in FIXTURES.rglob("*") if p.is_file())
     assert total < MAX_BYTES, f"fixtures measure {total} bytes"
 
@@ -408,10 +410,12 @@ CUT_49 = {
     "wikidata/events/first-revisions.json": ("ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356", 3),
 }
 HUMANS_PATH = f"wikidata/events/{event_sample.HUMANS_FILE}.jsonl.zip"
-NOTICE_LINE_49, NOTICE_LINE_NOW = b"- Files: 13 files under wikidata/", b"- Files: 15 files under wikidata/"
+NOTICE_LINE_49, NOTICE_LINE_NOW = b"- Files: 13 files under wikidata/", b"- Files: 16 files under wikidata/"  # 15, and the extinction answer of #247
 # Issue #69: the recorded props=info reply, kept across cuts, and the sentence the notice gains for it.
 REDIRECTS_REPLY = "wikidata/redirects/wbgetentities-001.json"
 REDIRECTS_SENTENCE = b" One recorded props=info reply for two merged QIDs, unchanged."
+# Issue #247: the sentence the Wikidata section gains for the extinction answer.
+EXTINCTIONS_SENTENCE = b" The query answer for the extinction events (`wikidata/extinctions.json`, #247), unchanged."
 
 
 # The linked-humans file as the #50 re-cut wrote it (main at 4f68866). Issue #52's cut must keep it too.
@@ -428,11 +432,15 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
     # Issues #200 and #202 add the plate-model, fossil and stage fixtures, added by `cut_fixtures --paleo-only`, and
     # nothing else.
     added = {f["path"] for e in flock["sources"] if e["id"] in (*PALEO_IDS, *STAGE_IDS) for f in e["files"]}
-    assert len(added) == 9 + 2 + 5 and {p.split("/")[0] for p in added} == {"paleo", "pbdb", "geologic"}
-    # Issue #130 adds the three photo fixtures and their notice section, and nothing else.
+    # Issue #247 adds the three PBDB first-appearance files and the whole Wikidata extinction answer
+    # (`cut_fixtures --life-from`), and nothing else.
+    assert len(added) == 9 + 2 + 5 + 3 and {p.split("/")[0] for p in added} == {"paleo", "pbdb", "geologic"}
+    extinctions = {"wikidata/extinctions.json"}
+    # Issue #130 adds the photo fixtures and their notice section, and #279 their 960 px files and second images, and nothing else.
     commons = {f["path"] for e in flock["sources"] if e["id"] == "src:commons" for f in e["files"]}
-    assert commons == {"commons/photos.json", *(f"commons/thumbs/{q}.webp" for q in ("Q1489", "Q1522", "Q1757"))}
-    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY, *added, *commons}
+    assert commons == {"commons/photos.json", *(f"commons/thumbs/{stem}{large}.webp" for stem in (
+        "Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1") for large in ("", ".960"))}
+    assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY, *added, *commons, *extinctions}
     assert locked[HUMANS_PATH] == HUMANS_50
     for rel, (sha, size) in CUT_49.items():
         if rel == NOTICE_FILE:
@@ -442,7 +450,8 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
             noaa_section = re.compile(rb"## NCEI/WDS Global Significant Earthquake Database\n.*?\n\n", re.DOTALL)
             assert len(noaa_section.findall(text)) == 1 and text.count(NOTICE_LINE_NOW) == 1, rel
             assert text.count(REDIRECTS_SENTENCE) == 1, rel
-            text = text.replace(REDIRECTS_SENTENCE, b"")
+            assert text.count(EXTINCTIONS_SENTENCE) == 1, rel
+            text = text.replace(EXTINCTIONS_SENTENCE, b"").replace(REDIRECTS_SENTENCE, b"")
             # Issues #200 and #202: the sections of the two plate models, Macrostrat and the Paleobiology Database,
             # and the new snapshot id.
             added_sections = re.compile(rb"## (GPlates plate model of|Macrostrat|Paleobiology Database).*?\n\n.*?\n\n",

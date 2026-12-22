@@ -35,8 +35,8 @@ CSV_FILE = f"{FOLDER}/collections.csv"
 INFO_FILE = f"{FOLDER}/datainfo.json"
 
 
-def parse(path: Path) -> tuple[dict, list[list[str]]]:
-    """The metadata block and the six columns of every row of a downloaded list. Raises `FetchError`."""
+def parse(path: Path, columns: tuple[str, ...] = COLUMNS) -> tuple[dict, list[list[str]]]:
+    """The metadata block and the `columns` of every row of a downloaded list. Raises `FetchError`."""
     meta: dict[str, str] = {}
     rows: list[list[str]] = []
     with open(path, encoding="utf-8", newline="") as fh:
@@ -49,9 +49,9 @@ def parse(path: Path) -> tuple[dict, list[list[str]]]:
         else:
             raise FetchError(f"{path.name}: no `Records:` line, so no collection table")
         header = next(reader, None)
-        if not header or any(c not in header for c in COLUMNS):
-            raise FetchError(f"{path.name}: the collection table lacks a column of {list(COLUMNS)}: {header}")
-        at = [header.index(c) for c in COLUMNS]
+        if not header or any(c not in header for c in columns):
+            raise FetchError(f"{path.name}: the table lacks a column of {list(columns)}: {header}")
+        at = [header.index(c) for c in columns]
         rows = [[r[i] for i in at] for r in reader if r]
     if meta.get("Data License") != LICENCE:
         raise FetchError(f"{path.name}: Data License is {meta.get('Data License')!r}, expected {LICENCE!r}; "

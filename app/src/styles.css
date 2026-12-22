@@ -307,6 +307,40 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .event-photo img { display: block; max-width: 100%; height: auto; border-radius: 4px; background: var(--rule); }
 .event-photo figcaption a { display: inline-flex; align-items: center; min-height: 24px; } /* WCAG 2.5.8: the caption links are 24 px tall */
 .event-photo figcaption { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; color: var(--ink-soft); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+/* The gallery (#279): the hero opens the lightbox; the strip picks the image; a sideways swipe on the hero changes it. */
+.photo-gallery { margin: 6px 0 10px; }
+.photo-gallery .event-photo { margin: 0; }
+.photo-gallery .photo-open { max-width: 320px; }
+.photo-open { display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; background: var(--rule); border-radius: 4px; cursor: zoom-in; touch-action: pan-y; }
+.photo-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.photo-open img { max-width: 100%; }
+.photo-role { flex-basis: 100%; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; font-size: 10.5px; }
+.photo-restriction { flex-basis: 100%; display: block; padding: 4px 8px; border-inline-start: 3px solid var(--accent); background: var(--rule); color: var(--ink); }
+.photo-restriction span { display: block; }
+.photo-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.photo-thumb { display: block; height: 52px; min-width: 44px; padding: 0; border: 2px solid transparent; border-radius: 4px; background: var(--rule); cursor: pointer; overflow: hidden; }
+.photo-thumb img { display: block; height: 100%; width: auto; max-width: 96px; object-fit: cover; }
+.photo-thumb[aria-current="true"] { border-color: var(--accent); }
+.photo-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.photo-lightbox { width: min(1000px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); margin: auto; padding: 0; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); overflow: auto; }
+.photo-lightbox-inner { padding: 8px 12px 12px; }
+.photo-lightbox::backdrop { background: rgba(43, 38, 33, 0.72); }
+.photo-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.photo-lightbox-count { color: var(--ink-soft); font-size: 13px; }
+.photo-lightbox-close, .photo-lightbox-step { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+.photo-lightbox-close:hover, .photo-lightbox-step:hover { border-color: var(--accent); }
+.photo-lightbox-stage { display: flex; align-items: center; gap: 8px; }
+.photo-lightbox-step { flex: none; font-size: 28px; line-height: 1; padding: 0; }
+.photo-lightbox-frame { flex: 1; min-width: 0; display: flex; justify-content: center; touch-action: pan-y; }
+.photo-lightbox-frame img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 190px); background: var(--rule); }
+.photo-lightbox-caption { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px; color: var(--ink-soft); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.photo-lightbox-caption a { display: inline-flex; align-items: center; min-height: 24px; }
+@media (max-width: 640px) { /* a phone: the image takes the width, the step buttons sit under it, and a swipe also works */
+  .photo-lightbox-stage { flex-wrap: wrap; }
+  .photo-lightbox-frame { order: -1; flex-basis: 100%; }
+  .photo-lightbox-step { flex: 1; }
+  .photo-lightbox-frame img { max-height: calc(100dvh - 260px); }
+}
 .event-description { margin: 0 0 8px; line-height: 1.45; overflow-wrap: anywhere; }
 .event-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 12px; line-height: 1.45; }
 .event-facts dt { color: var(--ink-soft); }
@@ -585,3 +619,65 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 @media (max-width: 640px) { .cosmos h2 { font-size: 26px; } }
 .cosmos h2:focus { outline: none; }
 .cosmos h2:focus-visible { outline: 2px solid var(--space-ink); outline-offset: 4px; }
+
+/* The deep-time panel (#272): the geologic ladder, the fossil numbers and one line on certainty. */
+.deep-panel { display: flex; flex-direction: column; gap: 7px; }
+.deep-panel h2 { margin: 0; }
+.deep-ladder { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: 4px 2px; }
+.deep-ladder li { display: flex; align-items: stretch; }
+.deep-sep { align-self: center; padding: 0 2px; color: var(--ink-soft); }
+.deep-chip { display: flex; flex-direction: column; justify-content: center; padding: 3px 8px; font-size: 13px; line-height: 1.15; }
+.deep-chip-plain { background: var(--rule); color: var(--ink); }
+.deep-rank { font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; }
+.deep-chip-zoomed { outline: 2px solid var(--ink); outline-offset: 1px; font-weight: 600; }
+.deep-fossils { display: flex; flex-direction: column; gap: 6px; }
+.deep-stage { margin: 0; display: flex; gap: 8px; align-items: baseline; font-weight: 600; }
+.deep-age { font-weight: 400; font-size: 12px; color: var(--ink-soft); }
+.deep-numbers { margin: 0; display: flex; gap: 16px; color: var(--ink-soft); font-size: 12px; }
+.deep-numbers b { font-size: 16px; color: var(--ink); font-weight: 600; }
+.deep-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.deep-bars li { display: grid; grid-template-columns: 64px 1fr 36px; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
+.deep-bar-track { height: 8px; background: var(--rule); }
+.deep-bar-fill { display: block; height: 100%; }
+.deep-bar-count { text-align: end; color: var(--ink); }
+.deep-fossil-button { align-self: flex-start; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.deep-fossil-button:hover { background: var(--rule); }
+.deep-fossil-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deep-certainty { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+
+/* The region bands at the top of the sheet (#272): a name, a strip on the timeline's window, the events near the date. */
+.bands h2 { margin: 0; }
+.band-legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-soft); }
+.band-legend li { display: flex; align-items: center; gap: 6px; }
+.band-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.band-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 30px; align-items: center; gap: 8px; min-height: 28px; font-size: 12px; line-height: 1.15; }
+.band-row + .band-row { border-top: 1px solid var(--rule); }
+.band-name { color: var(--ink-soft); }
+.band-row-here .band-name { color: var(--ink); font-weight: 600; }
+.band-strip { display: block; min-width: 0; height: 28px; overflow: hidden; }
+.band-strip svg { display: block; width: 100%; height: 100%; }
+.band-certain { fill: var(--ink); }
+.band-paper { fill: var(--rule); }
+.band-dot { fill: var(--ink); }
+.band-estimate { stroke: none; }
+.band-base { stroke: var(--rule); stroke-width: 1; }
+.band-needle { stroke: var(--accent); stroke-width: 1.5; }
+.band-count { text-align: end; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* The phone layout of the bands (#293): folded by default, rows of 24 px, short names on one line, one legend line. */
+.bands-fold {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; text-align: start;
+}
+.bands-fold::after { content: '+'; font-size: 16px; font-weight: 400; letter-spacing: 0; }
+.bands-fold[aria-expanded='true']::after { content: '\2212'; }
+.bands-fold:focus-visible, .band-help-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.band-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.band-help-toggle { flex: none; width: 28px; height: 28px; border: 1px solid var(--ink-soft); border-radius: 50%; font: inherit; font-size: 13px; color: var(--ink); }
+.band-help-toggle[aria-expanded='true'] { background: var(--ink); color: var(--paper); }
+.band-help { margin-top: 4px; }
+.band-help p { margin: 4px 0 0; }
+.bands-narrow .band-legend { margin-top: 0; flex-wrap: nowrap; gap: 12px; }
+.bands-narrow .band-rows { margin-top: 4px; }
+.bands-narrow .band-row { grid-template-columns: 96px minmax(0, 1fr) 28px; gap: 6px; min-height: 24px; font-size: 11px; }
+.bands-narrow .band-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bands-narrow .band-strip { height: 24px; }

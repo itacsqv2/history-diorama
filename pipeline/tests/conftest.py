@@ -68,6 +68,21 @@ def _paleo_offline(monkeypatch):
     monkeypatch.setattr(refresh, "fetch_macrostrat", lambda raw, retrieved, log=print: entries_of(raw, retrieved, (MACROSTRAT_ID,))[0])
     monkeypatch.setattr(refresh, "fetch_pbdb", lambda raw, work, retrieved, log=print: entries_of(raw, retrieved, (PBDB_ID,))[0])
 
+    def fixture_life(raw, work, client, entries, log=print, retrieved=None):
+        """The first-appearance files (#247) of the fixtures, in place of about 360 PBDB requests and one query."""
+        from pipeline.fetch import life
+        files = {}
+        for entry in read_fixtures_lock()["sources"]:
+            paths = [f["path"] for f in entry["files"] if f["path"] in life.FILES]
+            for p in paths:
+                (raw / p).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(FIXTURES / p, raw / p)
+            if paths:
+                files[entry["id"]] = [refresh.file_entry(raw, p) for p in paths]
+        return life.attach(entries, files, retrieved)
+
+    monkeypatch.setattr(refresh, "fetch_life", fixture_life)
+
 
 # The polity report of the shared fixture build, which `build.build` prints but does not return.
 _REPORTS: list[dict] = []

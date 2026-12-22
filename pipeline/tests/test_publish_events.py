@@ -12,6 +12,7 @@ import dataclasses
 import gzip
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 
@@ -394,7 +395,7 @@ def test_ac23_the_italian_wars_are_in_every_chunk_from_1494_to_1559(fixture_out)
 def test_every_file_passes_the_validator_and_the_contract_checks(fixture_out, fixture_events):
     out, rep = fixture_out
     names = sorted(p.name for p in (out / "events").iterdir())
-    assert "index.json" in names and "density.json" in names and len(names) == len(index_of(out)) + 2
+    assert "index.json" in names and "density.json" in names and "density-regions.json" in names and len(names) == len(index_of(out)) + 3
     for path in (out / "events").iterdir():
         assert validate_document(json.loads(path.read_text(encoding="utf-8"))) == [], path.name
     guard.check_events(out)
@@ -552,7 +553,7 @@ def test_two_publish_runs_are_byte_identical(fixture_stage, tmp_path):
 
 def test_the_inventory_covers_the_event_files():
     from pipeline.tests.test_credits import load_inventory, uncovered_data_files
-    files = ["events/index.json", "events/density.json", "events/1494-1500.json", "events/long-m3399-0.json"]
+    files = ["events/index.json", "events/density.json", "events/density-regions.json", "events/1494-1500.json", "events/long-m3399-0.json"]
     assert uncovered_data_files(files, load_inventory()) == []
 
 
@@ -1244,3 +1245,91 @@ def test_check_details_fails_on_each_bad_spatial_events_field(tmp_path, case, ma
     with pytest.raises(guard.GuardError, match=match) as e:
         guard.check_details(out)
     assert "test:" not in str(e.value)
+
+
+# --- The region density (#272) ----------------------------------------------------------------------------
+
+
+def dense(region, start, precision=1, verification="reviewed", score=0.5):
+    return {"id": f"test:{region}:{start}:{precision}:{verification}", "region": region, "precisionYears": precision,
+            "verification": verification, "interval": {"start": start, "end": start}, "relevance": {"score": score}}
+
+
+def test_the_region_list_matches_the_schema():
+    ts = (Path(__file__).resolve().parents[2] / "packages" / "schema" / "src" / "schemas.ts").read_text(encoding="utf-8")
+    listed = re.search(r"export const REGIONS = \[(.*?)\]", ts, re.S).group(1)
+    assert tuple(re.findall(r"'([a-z-]+)'", listed)) == histogram.REGIONS
+
+
+def test_the_certainty_rule_matches_the_schema_fixture():
+    """`certaintyOf` in TypeScript and `is_certain` here read one table: packages/schema/fixtures/certainty.json."""
+    table = json.loads((Path(__file__).resolve().parents[2] / "packages" / "schema" / "fixtures" / "certainty.json").read_text(encoding="utf-8"))
+    for case in table["cases"]:
+        got = "certain" if histogram.is_certain(case) else "estimate"
+        assert got == case["certainty"], case
+
+
+def test_region_density_counts_events_per_region_cell_and_certainty():
+    events = [
+        dense("europe", 1500), dense("europe", 1501, verification="unreviewed"), dense("europe", 1502, precision=10),
+        dense("europe", 1700, verification="disputed"), dense("oceania", 1500, verification="cross-checked"),
+    ]
+    doc = histogram.region_density(events)
+    assert doc["kind"] == "RegionDensity" and validate_document(doc) == []
+    by = {r["region"]: r["buckets"] for r in doc["records"]}
+    assert list(by) == list(histogram.REGIONS)
+    assert by["europe"] == [[1500, 5, 1, 2], [1700, 5, 0, 1]]
+    assert by["oceania"] == [[1500, 5, 1, 0]]
+    assert by["east-asia"] == []
+
+
+def test_region_density_of_no_events_has_ten_empty_regions():
+    doc = histogram.region_density([])
+    assert validate_document(doc) == [] and [r["buckets"] for r in doc["records"]] == [[]] * 10
+
+
+def test_region_density_splits_the_histogram_cell_by_cell(fixture_out):
+    out, _ = fixture_out
+    density = json.loads((out / chunks.DENSITY_PATH).read_text(encoding="utf-8"))["records"]
+    regions = json.loads((out / chunks.REGION_DENSITY_PATH).read_text(encoding="utf-8"))["records"]
+    total = {b["start"]: sum(b["counts"]) for b in density if sum(b["counts"])}
+    split: dict[int, int] = {}
+    for r in regions:
+        for start, _years, certain, estimate in r["buckets"]:
+            split[start] = split.get(start, 0) + certain + estimate
+    assert split == total
+
+
+def test_the_region_density_stays_far_under_its_cap(fixture_out):
+    """The owner capped it at 300 KB on the full build (#272); on the fixtures it is far below."""
+    out, _ = fixture_out
+    assert (out / chunks.REGION_DENSITY_PATH).stat().st_size < 30_000
+
+
+def test_the_guard_catches_a_region_density_that_disagrees_with_the_histogram(fixture_out, tmp_path):
+    out, _ = fixture_out
+    for case, match in (("order", "ten regions in order"), ("cell", "not a cell of"), ("sum", "count other events"), ("empty", "empty cell")):
+        copy = tmp_path / case
+        shutil.copytree(out, copy)
+        path = copy / chunks.REGION_DENSITY_PATH
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        europe = doc["records"][0]["buckets"]
+        if case == "order":
+            doc["records"].reverse()
+        elif case == "cell":
+            europe[0][0] += 1
+        elif case == "sum":
+            europe[0][2] += 1
+        else:
+            europe[0][2] = europe[0][3] = 0
+        canonical.write(path, doc)
+        with pytest.raises(guard.GuardError, match=match):
+            guard.check_events(copy)
+
+
+def test_the_guard_enforces_the_size_cap_of_the_region_density(fixture_out, monkeypatch):
+    out, _ = fixture_out
+    guard.check_events(out)
+    monkeypatch.setattr(guard, "REGION_DENSITY_MAX_BYTES", 1000)
+    with pytest.raises(guard.GuardError, match="over its 1,000 B cap"):
+        guard.check_events(out)

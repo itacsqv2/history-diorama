@@ -21,7 +21,7 @@ import { SourceText } from '../SourceText';
  * The keys below are spelled out, so `@diorama/schema`'s lists stay out of the initial JS.
  */
 
-const REGION_KEYS: Record<Region, MessageKey> = {
+export const REGION_KEYS: Record<Region, MessageKey> = {
   europe: 'region.europe',
   'west-asia-north-africa': 'region.west-asia-north-africa',
   'sub-saharan-africa': 'region.sub-saharan-africa',
@@ -91,10 +91,11 @@ export function useLists(): ListsView {
  * The area on the panel handle (lead's condition on D4): the panel starts collapsed, and the handle names
  * the area its lists cover, so a reader sees there is content without opening it.
  */
-export const HandleArea = memo(function HandleArea({ eventsOn }: { eventsOn: boolean }) {
+export const HandleArea = memo(function HandleArea({ eventsOn, deep = false }: { eventsOn: boolean; deep?: boolean }) {
   const { t } = useI18n();
   const { area, verified } = useLists();
-  const text = eventsOn ? areaText('here', area, t) : null;
+  // Before 3400 BCE no area is named, whatever the last reply said (#272).
+  const text = eventsOn && !deep ? areaText('here', area, t) : null;
   if (text === null) return null;
   // With "verified only" on (#156) the handle says so, so a reader with the panel closed knows why the map is sparse.
   return <span className="panel-area" data-testid="panel-area">{verified ? `${text} · ${t('lists.verifiedOnly')}` : text}</span>;

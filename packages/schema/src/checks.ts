@@ -1,5 +1,5 @@
 import { findDuplicateIds } from './ids';
-import { REGION_GRID, REGIONS } from './schemas';
+import { DRESS_ERAS, REGION_GRID, REGIONS } from './schemas';
 import { hasForbiddenChars } from './text';
 
 /**
@@ -190,7 +190,7 @@ export function checkPlaceTileProperties(props: unknown): ValidationError[] {
 }
 
 /** Fields of the deep-time files that hold a link a reader may follow (#252). */
-const FILE_URL_KEYS = new Set(['doi', 'licenseUrl', 'sourceUrl']);
+const FILE_URL_KEYS = new Set(['doi', 'licenseUrl', 'sourceUrl', 'objectUrl']);
 /** In a record `basis` is a link (a review entry's evidence); in the flows file it is a word (`endpoints`), so the file walk leaves it out (#270). */
 const FILE_LINK_KEYS = new Set([...URL_KEYS, ...FILE_URL_KEYS].filter((k) => k !== 'basis'));
 
@@ -212,10 +212,56 @@ export function checkFile(name: string, doc: unknown): ValidationError[] {
   if (name === 'PaleoSlice') checkPaleoSlice(doc, add);
   if (name === 'CosmosEpochs') checkCosmosEpochs(doc, add);
   if (name === 'FossilOccurrences') checkFossils(doc, add);
+  if (name === 'DressShard') checkDress(doc, add);
   if (name === 'Flows') checkFlows(doc, add);
   if (name === 'Journey') checkJourney(doc, add);
   if (name === 'JourneyIndex') checkJourneyIndex(doc, add);
+  if (name === 'FirstAppearances') checkFirstAppearances(doc, add);
   return errors;
+}
+
+/**
+ * The first-appearance file's rules (#247): appearances oldest first (by `firstMaxMa`, then `firstMinMa`, then ID) and extinctions
+ * oldest first (by `ageMa`, then ID), no ID twice, each age range in order, and slices youngest first with one per age.
+ */
+function checkFirstAppearances(doc: Record<string, unknown>, add: Add): void {
+  const seen = new Set<string>();
+  const once = (id: unknown, path: string) => {
+    if (typeof id !== 'string') return;
+    if (seen.has(id)) add('duplicate-id', path, `${id} is listed twice`);
+    seen.add(id);
+  };
+  let last: [number, number, string] | null = null;
+  objects(doc.appearances).forEach((a, i) => {
+    const path = `/appearances/${i}`;
+    once(a.id, `${path}/id`);
+    if (isNumber(a.firstMaxMa) && isNumber(a.firstMinMa)) {
+      if (a.firstMinMa > a.firstMaxMa) add('interval-order', path, `firstMinMa ${a.firstMinMa} is above firstMaxMa ${a.firstMaxMa}`);
+      const key: [number, number, string] = [-a.firstMaxMa, -a.firstMinMa, String(a.id)];
+      if (last && (last[0] > key[0] || (last[0] === key[0] && (last[1] > key[1] || (last[1] === key[1] && last[2] >= key[2]))))) {
+        add('file-order', path, 'appearances are not sorted by age, oldest first');
+      }
+      last = key;
+    }
+    const place = isObject(a.place) ? a.place : null;
+    if (!place) return;
+    const range = Array.isArray(place.rangeMa) ? place.rangeMa : [];
+    if (isNumber(range[0]) && isNumber(range[1]) && range[1] > range[0]) add('interval-order', `${path}/place/rangeMa`, `${range[1]} is above ${range[0]}`);
+    let lastAge = -Infinity;
+    (Array.isArray(place.slices) ? place.slices : []).forEach((s: unknown, j) => {
+      if (!Array.isArray(s) || !isNumber(s[0])) return;
+      if (!(s[0] > lastAge)) add('file-order', `${path}/place/slices/${j}`, 'slices are not youngest first, or one age repeats');
+      lastAge = s[0];
+    });
+  });
+  let lastEvent: [number, string] | null = null;
+  objects(doc.extinctions).forEach((e, i) => {
+    once(e.id, `/extinctions/${i}/id`);
+    if (!isNumber(e.ageMa)) return;
+    const key: [number, string] = [-e.ageMa, String(e.id)];
+    if (lastEvent && (lastEvent[0] > key[0] || (lastEvent[0] === key[0] && lastEvent[1] >= key[1]))) add('file-order', `/extinctions/${i}`, 'extinctions are not sorted by age, oldest first');
+    lastEvent = key;
+  });
 }
 
 const objects = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObject) : []);
@@ -354,6 +400,72 @@ function checkFossils(doc: Record<string, unknown>, add: Add): void {
       if (isNumber(w.occurrences) && Array.isArray(w.cells) && w.occurrences !== sum) add('count-sum', `${path}/occurrences`, `${w.occurrences} is not the sum of the cells, ${sum}`);
     });
   });
+}
+
+/** Era bounds in the museum's years, `[from, to)`, in the order of `DRESS_ERAS`. Same table as `pipeline/dress/eras.py`. */
+const DRESS_BOUNDS: Record<string, [number, number]> = {
+  'before-0': [-Infinity, 0], '0-1000': [0, 1000], '1000-1500': [1000, 1500], '1500-1800': [1500, 1800], '1800-on': [1800, Infinity],
+};
+const DRESS_SOURCE_OF: Record<string, string> = { met: 'src:met-open-access', cleveland: 'src:cleveland-open-access' };
+/** Per museum key: its name, the hosts of its object pages and the licence its records carry. */
+const DRESS_MUSEUM: Record<string, { name: string; hosts: string[]; license: string }> = {
+  met: { name: 'The Metropolitan Museum of Art', hosts: ['www.metmuseum.org'], license: 'CC0-1.0' },
+  cleveland: { name: 'The Cleveland Museum of Art', hosts: ['clevelandart.org', 'www.clevelandart.org'], license: 'CC0-1.0' },
+};
+const DRESS_LICENCE_URL: Record<string, string> = {
+  'CC0-1.0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+  'LicenseRef-PublicDomain': 'https://creativecommons.org/publicdomain/mark/1.0/',
+};
+
+/**
+ * A clothing shard (#280): items sorted by id and unique (`file-order`, `duplicate-id`); each item's source, thumb and
+ * image agree with its id (`file-reference`); its `begin` is not after its `end` (`interval-order`) and the mid-point is in the
+ * shard's era (`file-reference`); `sources` lists exactly the sources of the items and `eligible` is not below the number
+ * of items (`file-reference`).
+ */
+function checkDress(doc: Record<string, unknown>, add: Add): void {
+  const bounds = typeof doc.era === 'string' && (DRESS_ERAS as readonly string[]).includes(doc.era) ? DRESS_BOUNDS[doc.era] : null;
+  const seen = new Map<string, number>();
+  const used = new Set<string>();
+  let last = '';
+  objects(doc.items).forEach((it, i) => {
+    const path = `/items/${i}`;
+    if (typeof it.id !== 'string') return;
+    if (seen.has(it.id)) add('duplicate-id', `${path}/id`, `${it.id} also at /items/${seen.get(it.id)}`);
+    else seen.set(it.id, i);
+    if (it.id < last) add('file-order', path, 'items are not sorted by id');
+    last = it.id;
+    const [src, num] = it.id.split(':');
+    if (typeof it.source === 'string') {
+      used.add(it.source);
+      if (it.source !== DRESS_SOURCE_OF[src]) add('file-reference', `${path}/source`, `${it.source} is not the source of ${it.id}`);
+    }
+    const museum = DRESS_MUSEUM[src];
+    if (museum) {
+      if (typeof it.museum === 'string' && it.museum !== museum.name) add('file-reference', `${path}/museum`, `${it.museum} is not the museum of ${it.id}`);
+      if (typeof it.objectUrl === 'string' && !museum.hosts.includes(it.objectUrl.split('/')[2] ?? '')) add('file-reference', `${path}/objectUrl`, `${it.objectUrl} is not a page of ${museum.name}`);
+      if (typeof it.license === 'string' && it.license !== museum.license) add('file-reference', `${path}/license`, `${it.license} is not the licence of ${src} records`);
+    }
+    if (typeof it.license === 'string' && typeof it.licenseUrl === 'string' && DRESS_LICENCE_URL[it.license] !== it.licenseUrl) {
+      add('file-reference', `${path}/licenseUrl`, `${it.licenseUrl} is not the page of ${it.license}`);
+    }
+    for (const [key, px] of [['thumb', 240], ['image', 960]] as const) {
+      const want = `img/${src}-${num}-${px}.webp`;
+      if (typeof it[key] === 'string' && it[key] !== want) add('file-reference', `${path}/${key}`, `${it[key]} is not ${want}`);
+    }
+    const d = it.date;
+    if (isObject(d) && isNumber(d.begin) && isNumber(d.end)) {
+      if (d.begin > d.end) add('interval-order', `${path}/date`, `begin ${d.begin} is after end ${d.end}`);
+      else if (bounds) {
+        const mid = (d.begin + d.end) / 2;
+        if (!(mid >= bounds[0] && mid < bounds[1])) add('file-reference', `${path}/date`, `${d.begin} to ${d.end} is not in the era ${String(doc.era)}`);
+      }
+    }
+  });
+  if (Array.isArray(doc.sources) && (doc.sources.length !== used.size || !doc.sources.every((s) => typeof s === 'string' && used.has(s)))) {
+    add('file-reference', '/sources', 'sources are not exactly the sources of the items');
+  }
+  if (isNumber(doc.eligible) && Array.isArray(doc.items) && doc.eligible < doc.items.length) add('file-reference', '/eligible', 'eligible is below the number of items');
 }
 
 /**
