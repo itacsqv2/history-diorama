@@ -2,7 +2,7 @@
 
 > **Status:** Approved by the owner on 2026-12-09, with the M0 gate recommendations D1–D8 (`m0-gate.md`). (Revision 3.3: revision 3.2 was approved by independent architecture review on the fifth round; 3.3 adds Italian and English and the measured numbers, and approved by independent review after one round of corrections)
 
-Requirements are defined in [`PRODUCT.md`](../../PRODUCT.md) (`PRD-*` IDs). Evidence for the numbers below comes from the M0 feasibility spike in [`spike/`](../../spike/) and the M0 research notes in [`docs/research/`](../research/). Section 6 lists what changed in each revision.
+Requirements are defined in [`PRODUCT.md`](../../PRODUCT.md) (`PRD-*` IDs). Evidence for the numbers below comes from the M0 feasibility spike and the M0 research notes in [`docs/research/`](../research/). The spike was removed from the tree after M5; it stays in git history (`spike/` at commit `8a4861f`), as does the UX research note `docs/research/research-ux-tech.md`. Section 6 lists what changed in each revision.
 
 ## 1. Requirements: what and why
 
@@ -402,7 +402,7 @@ Build stages:
    - the search index, the redirect map and attributions.
 8. **Report**: counts by region, domain and precision; dropped records with reasons; score distribution by region; balance checks.
 
-**Border-change years.** `public/data/polities.changes.json` is a JSON array of integer astronomical years in strictly ascending order, for example `[1305, 1314, 1326]`. It lists every year at which the polity layer can differ from the year before: each row's start year and the year after its last year (Cliopatria `FromYear` and `ToYear + 1`), across all eras. This is the spike's shape (`spike/pipeline/build_polities.py`; 509 years from Cliopatria v0.2.2). The spike wrote Cliopatria's signed years unchanged. The pipeline converts them to astronomical years (3.2; evidence in 3.6, "Cliopatria years"), so every BCE year is one higher than in the spike: the first is -3399, not -3400. The app reads the file once. If it is missing, fails to load or has another shape, the timeline draws no ticks and logs a warning.
+**Border-change years.** `public/data/polities.changes.json` is a JSON array of integer astronomical years in strictly ascending order, for example `[1305, 1314, 1326]`. It lists every year at which the polity layer can differ from the year before: each row's start year and the year after its last year (Cliopatria `FromYear` and `ToYear + 1`), across all eras. This is the spike's shape (`spike/pipeline/build_polities.py` in git history; 509 years from Cliopatria v0.2.2). The spike wrote Cliopatria's signed years unchanged. The pipeline converts them to astronomical years (3.2; evidence in 3.6, "Cliopatria years"), so every BCE year is one higher than in the spike: the first is -3399, not -3400. The app reads the file once. If it is missing, fails to load or has another shape, the timeline draws no ticks and logs a warning.
 
 **Determinism.** Two builds from the same input are compared as follows: JSON outputs must be byte-identical (sorted keys and arrays); PMTiles are compared as decoded tile contents (feature properties and geometries per tile, sorted), not bytes, because GDAL may order features differently between runs. Issue #4 confirmed this comparison: `pipeline/tests/test_determinism.py` writes the fixture polities twice with GDAL's PMTiles driver and finds every decoded tile equal, and a one-property change unequal.
 
@@ -485,7 +485,7 @@ The publish step writes them (`pipeline/publish/shards.py`, `entities.py`, #53 P
 
 ### 3.6 Polity rendering and time
 
-Spike measurements: one documented border change to the next idle frame, 30 steps over 120 years around Europe at zoom 3.2 (`spike/app/e2e/journey.spec.ts`). Measured by `npm run verify` in `spike/app` on commit `d128ca7`, on the owner's Windows PC. `desktop-gpu` uses the real GPU through ANGLE/D3D11; `desktop` and `mobile` (Pixel 7 profile) render in software with SwiftShader.
+Spike measurements: one documented border change to the next idle frame, 30 steps over 120 years around Europe at zoom 3.2 (`spike/app/e2e/journey.spec.ts`, in git history at `8a4861f`). Measured by `npm run verify` in `spike/app` on commit `d128ca7`, on the owner's Windows PC. `desktop-gpu` uses the real GPU through ANGLE/D3D11; `desktop` and `mobile` (Pixel 7 profile) render in software with SwiftShader.
 
 | Variant | desktop-gpu p50 / p95 | desktop (software) p50 / p95 | mobile (software) p50 / p95 | Meets 100 / 250 ms budget? |
 |---|---|---|---|---|
@@ -558,7 +558,7 @@ The map side is built (#61 map PR B, `app/src/map/reference.ts`); the data, `/da
 - **Output:** markers with cluster counts, "here", "meanwhile", and the load state of the data it used.
 - **Latest reply only.** Each query carries a sequence number. The worker drops a queued query when a newer one arrives, and the app ignores replies older than the last one it applied. Compare mode (#158) has two maps, panes `a` and `b`, on one worker. The worker keeps the newest query of each pane, and the app numbers and gates each pane's queries on its own, so a reply for one pane never moves or blocks the other. Only pane `a` moves the focus window. Pane `b` is answered from the chunks loaded for pane `a`, so it never aborts or evicts them; both panes share the date and window, and when pane `b` asks for another window its reply is marked partial, not failed. One chunk cache serves both. When pane `b`'s map closes, the app sends `release`: the worker forgets that pane's query, and the app drops replies to queries sent before it. A message without `pane` is pane `a`, and a message naming any other value is dropped. A page with one map sends and receives exactly the messages it did before. Only pane `a`'s replies reach the map's callback and the panel's load state and lists, until compare mode adds pane `b`'s (`app/src/data/host.ts`, `client.ts`).
 
-The spike implementation and its 21 tests are the starting point (`spike/app/src/engine`).
+The spike implementation and its 21 tests are the starting point (`spike/app/src/engine`, in git history at `8a4861f`).
 
 The spike's event set is evidence that the engine works, not an editorial selection. Its limits are:
 
