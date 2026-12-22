@@ -1,0 +1,395 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  activeAt, activeSegments, endData, fitPadding, flowBounds, FLOW_LAYER_ORDER, FLOW_LAYERS, FlowController, flowAt, flowLayers, focusRange, IDLE_FLOWS, lineData, parseFlows, pointAlong, segmentEnd, tickData, TICK_PERIOD_MS, WORLD_COPIES,
+  type Flow, type FlowDoc, type FlowMap, type FlowSnapshot, type Position,
+} from './flows';
+
+const seg = (id: string, t0: number, t1: number | null, line: Position[], certainty: Flow['segments'][number]['certainty'] = 'reconstruction') => ({
+  id: `${id}#1`, line, t0, t1, certainty, basis: 'endpoints' as const, sourceId: 'src:wikidata-expeditions', ref: 'Q1',
+});
+const flow = (qid: string, segments: ReturnType<typeof seg>[]): Flow => ({
+  id: `flow:wd:${qid}`, kind: 'voyage', qid, names: { en: qid },
+  from: { qid: 'Q10', names: { en: 'A' }, point: segments[0]!.line[0]! }, to: { qid: 'Q20', names: { en: 'B' }, point: segments[0]!.line.at(-1)! }, segments,
+});
+
+// Kon-Tiki ran from April to August 1947; Cook's third voyage from 1776 to 1780; a voyage with no end is one year long.
+const KON_TIKI = flow('Q66666935', [seg('flow:wd:Q66666935', 1947.25, 1947.667, [[-77, -12], [-120, -10], [-140.5, -16.8]])]);
+const COOK = flow('Q2750283', [seg('flow:wd:Q2750283', 1776.5, 1780.8, [[-4, 50], [10, 40]])]);
+const OPEN = flow('Q5', [seg('flow:wd:Q5', 1900, null, [[0, 0], [10, 0]])]);
+const DOC: FlowDoc = { flows: [COOK, KON_TIKI, OPEN] };
+
+describe('which flows are on the map at a date (#270 PR 2)', () => {
+  it('uses the focus window of the events: span / 20, centred on the date', () => {
+    expect(focusRange(1947, 200)).toEqual([1942, 1952]);
+    expect(focusRange(1500, 4000)).toEqual([1400, 1600]);
+  });
+
+  it('keeps a flow while its interval meets the window, and drops it when the window has passed it', () => {
+    // A 10-year window (span 200) around 1947.4: inside the voyage.
+    expect(activeAt(DOC, 1947.4, 20).map((a) => a.flow.qid)).toEqual(['Q66666935']);
+    // The window [1942, 1952] still meets the voyage; [1948, 1958] does not.
+    expect(activeAt(DOC, 1947, 200).map((a) => a.flow.qid)).toEqual(['Q66666935']);
+    expect(activeAt(DOC, 1953, 200)).toEqual([]);
+    expect(activeAt(DOC, 1900, 200).map((a) => a.flow.qid)).toEqual(['Q5']);
+  });
+
+  it('treats the end as open: a segment ends where its last bucket ends', () => {
+    // Window [1947.667, 1947.667 + 0.1]: the voyage ended at 1947.667 exactly, so it is gone.
+    const s = KON_TIKI.segments[0]!;
+    expect(activeSegments(KON_TIKI, 1947.667 + 0.05, 1)).toEqual([]);
+    expect(activeSegments(KON_TIKI, 1947.667 - 0.05, 1)).toEqual([s]);
+    // It starts when the window reaches `t0`: the start is closed.
+    expect(activeSegments(KON_TIKI, 1947.25 - 0.025, 1)).toEqual([s]);
+    expect(activeSegments(KON_TIKI, 1947.25 - 0.03, 1)).toEqual([]);
+  });
+
+  it('gives a voyage with no end one year, from its start', () => {
+    expect(segmentEnd(OPEN.segments[0]!)).toBe(1901);
+    expect(activeSegments(OPEN, 1900.5, 0.1)).toHaveLength(1);
+    expect(activeSegments(OPEN, 1901.5, 0.1)).toEqual([]);
+    expect(activeSegments(OPEN, 1899.5, 0.1)).toEqual([]);
+  });
+
+  it('shows nothing before the first voyage and after the last', () => {
+    expect(activeAt(DOC, -3000, 200)).toEqual([]);
+    expect(activeAt(DOC, 2024, 200)).toEqual([]);
+    expect(activeAt({ flows: [] }, 1947, 200)).toEqual([]);
+  });
+});
+
+describe('world copies and the antimeridian', () => {
+  // An arc from Kamchatka to Alaska: the file's longitude is continuous, so it runs past 180 (170 to 200, then 205 for 155 W).
+  const ACROSS = flow('Q9', [seg('flow:wd:Q9', 1900, 1901, [[170, 55], [185, 58], [200, 60], [205, 62]])]);
+
+  it('draws every line at -360, 0 and +360 degrees of longitude, so the line shows on both sides of the antimeridian', () => {
+    const active = activeAt({ flows: [ACROSS] }, 1900.5, 20);
+    const lines = lineData(active).features;
+    expect(lines).toHaveLength(3);
+    expect(WORLD_COPIES).toEqual([-360, 0, 360]);
+    const [west, here, east] = lines.map((f) => (f.geometry as { coordinates: number[][] }).coordinates);
+    expect(here![2]).toEqual([200, 60]);
+    expect(west![2]).toEqual([-160, 60]);
+    expect(east![2]).toEqual([560, 60]);
+    // The copy at -360 puts the part past 180 where the western map has it (160 W to 155 W), as a vertex in [-190, -155].
+    expect(west!.map((p) => p[0])).toEqual([-190, -175, -160, -155]);
+  });
+
+  it('puts the start ring and the destination dot at the ends of the drawn line, not at the places', () => {
+    // `to.point` is -155 (inside [-180, 180]) while the last vertex is 205: the dot comes from the line.
+    const f: Flow = { ...ACROSS, to: { ...ACROSS.to, point: [-155, 62] } };
+    const ends = endData(activeAt({ flows: [f] }, 1900.5, 20)).features;
+    expect(ends).toHaveLength(6);
+    const dots = ends.filter((e) => e.properties.end === 'end').map((e) => (e.geometry as { coordinates: number[] }).coordinates[0]);
+    expect(dots).toEqual([-155, 205, 565]);
+    const rings = ends.filter((e) => e.properties.end === 'start').map((e) => (e.geometry as { coordinates: number[] }).coordinates[0]);
+    expect(rings).toEqual([-190, 170, 530]);
+  });
+
+  it('carries the flow id and the certainty on each feature, so a click reads the flow and the style the line', () => {
+    const f = lineData(activeAt(DOC, 1947.4, 20)).features;
+    expect(new Set(f.map((x) => x.properties.id))).toEqual(new Set(['flow:wd:Q66666935']));
+    expect(new Set(f.map((x) => x.properties.certainty))).toEqual(new Set(['reconstruction']));
+  });
+});
+
+describe('framing a selected voyage', () => {
+  it('takes the box of every vertex, past 180 degrees too', () => {
+    const f = { segments: [{ line: [[-77, -12], [-142, -16]] }] } as unknown as Flow;
+    expect(flowBounds(f)).toEqual([-142, -16, -77, -12]);
+    const over = { segments: [{ line: [[170, -30], [185, -20]] }, { line: [[190, -10], [175, -40]] }] } as unknown as Flow;
+    expect(flowBounds(over)).toEqual([170, -40, 190, -10]);
+  });
+
+  it('pads under the top bar and above the sheet', () => {
+    expect(fitPadding(0, 70, 380)).toEqual({ top: 102, bottom: 412, left: 32, right: 32 });
+    // A top bar above the canvas costs nothing.
+    expect(fitPadding(100, 70, 0)).toEqual({ top: 32, bottom: 32, left: 32, right: 32 });
+  });
+});
+
+describe('the tick', () => {
+  const line: Position[] = [[0, 0], [10, 0], [10, 10]];
+  it('walks the line by length from the start to the destination', () => {
+    expect(pointAlong(line, 0)).toEqual([0, 0]);
+    expect(pointAlong(line, 0.5)).toEqual([10, 0]);
+    expect(pointAlong(line, 1)).toEqual([10, 10]);
+    expect(pointAlong(line, 0.75)).toEqual([10, 5]);
+    expect(pointAlong(line, -1)).toEqual([0, 0]);
+    expect(pointAlong(line, 2)).toEqual([10, 10]);
+    expect(pointAlong([[3, 4], [3, 4]], 0.5)).toEqual([3, 4]);
+  });
+  it('has one point per world copy and per segment', () => {
+    expect(tickData(activeAt(DOC, 1947.4, 20), 0.5).features).toHaveLength(3);
+  });
+});
+
+describe('the style', () => {
+  it('is solid for certain, long dashes for an estimate and short dashes for a reconstruction', () => {
+    const layers = flowLayers(null);
+    const paint = (id: string) => layers.find((l) => l.id === id)!.paint as Record<string, unknown>;
+    expect(paint(FLOW_LAYERS.certain)['line-dasharray']).toBeUndefined();
+    expect(paint(FLOW_LAYERS.estimate)['line-dasharray']).toEqual([4, 2]);
+    expect(paint(FLOW_LAYERS.reconstruction)['line-dasharray']).toEqual([1.5, 2]);
+    expect(layers.map((l) => l.id)).toEqual([...FLOW_LAYER_ORDER]);
+  });
+  it('marks the selected flow by its id', () => {
+    const layers = flowLayers('flow:wd:Q1');
+    expect((layers.find((l) => l.id === FLOW_LAYERS.selected) as { filter?: unknown }).filter).toEqual(['==', ['get', 'id'], 'flow:wd:Q1']);
+  });
+});
+
+describe('parseFlows', () => {
+  const ok = { schemaVersion: 1, kind: 'Flows', sources: [], flows: DOC.flows };
+  it('accepts the shape the pipeline writes', () => {
+    expect(parseFlows(ok)?.flows).toHaveLength(3);
+  });
+  it('rejects a file that is not a flows file, or that has one bad flow, as a whole', () => {
+    expect(parseFlows(null)).toBeNull();
+    expect(parseFlows({ ...ok, kind: 'Other' })).toBeNull();
+    expect(parseFlows({ ...ok, flows: 5 })).toBeNull();
+    const bad = JSON.parse(JSON.stringify(ok));
+    bad.flows[1].segments[0].certainty = 'sure';
+    expect(parseFlows(bad)).toBeNull();
+    const noLine = JSON.parse(JSON.stringify(ok));
+    noLine.flows[0].segments[0].line = [[1, 2]];
+    expect(parseFlows(noLine)).toBeNull();
+    const backwards = JSON.parse(JSON.stringify(ok));
+    backwards.flows[0].segments[0].t1 = 1;
+    expect(parseFlows(backwards)).toBeNull();
+  });
+});
+
+// --- The controller, on a fake map --------------------------------------------------------------------------
+
+class FakeMap implements FlowMap {
+  layers: string[] = ['sea', 'polity-fill@1500', 'polity-label@1500', 'place-square', 'event-halo', 'event-dot'];
+  sources = new Map<string, unknown[]>();
+  filters = new Map<string, unknown>();
+  styledata = new Set<() => void>();
+  addSource(id: string) { this.sources.set(id, []); }
+  getSource(id: string) { return this.sources.has(id) ? { setData: (d: unknown) => this.sources.get(id)!.push(d) } : undefined; }
+  removeSource(id: string) { this.sources.delete(id); }
+  addLayer(layer: { id: string }, before?: string) { this.layers.splice(before ? this.layers.indexOf(before) : this.layers.length, 0, layer.id); }
+  getLayer(id: string) { return this.layers.includes(id) ? {} : undefined; }
+  removeLayer(id: string) { this.layers = this.layers.filter((l) => l !== id); }
+  moveLayer(id: string, before?: string) { this.layers = this.layers.filter((l) => l !== id); this.layers.splice(before ? this.layers.indexOf(before) : this.layers.length, 0, id); }
+  getLayersOrder() { return [...this.layers]; }
+  setFilter(id: string, f: unknown) { this.filters.set(id, f); }
+  on(_: 'styledata', fn: () => void) { this.styledata.add(fn); }
+  off(_: 'styledata', fn: () => void) { this.styledata.delete(fn); }
+  restyle() { for (const f of [...this.styledata]) f(); }
+}
+
+function setup(reduced = false) {
+  const map = new FakeMap();
+  const load = vi.fn(() => Promise.resolve(DOC));
+  const seen: FlowSnapshot[] = [];
+  const actives: string[][] = [];
+  const frames: ((now: number) => void)[] = [];
+  const state = { reduced };
+  const c = new FlowController(map, {
+    load,
+    onChange: (s) => seen.push(s),
+    onActive: (flows) => actives.push(flows.map((f) => f.id)),
+    reducedMotion: () => state.reduced,
+    frame: (fn) => frames.push(fn),
+    cancelFrame: () => frames.pop(),
+  });
+  return { map, c, load, seen, actives, frames, state };
+}
+const settle = () => new Promise((r) => setTimeout(r, 0));
+const tickSets = (map: FakeMap) => map.sources.get('flow-ticks') ?? [];
+
+describe('FlowController', () => {
+  it('does nothing while the layer is off: no request, no layer, an idle snapshot', async () => {
+    const { map, c, load } = setup();
+    c.setView(1947.4, 20);
+    await settle();
+    expect(load).not.toHaveBeenCalled();
+    expect(map.sources.size).toBe(0);
+    expect(c.snapshot()).toBe(IDLE_FLOWS);
+  });
+
+  it('loads the file once, on the first turn on, and draws the flows of the date', async () => {
+    const { map, c, load, seen } = setup(true);
+    c.setView(1947.4, 20);
+    c.setActive(true);
+    expect(c.snapshot()).toEqual({ status: 'loading', drawn: 0 });
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 1 });
+    expect(seen.at(-1)).toEqual({ status: 'ready', drawn: 1 });
+    expect(map.sources.get('flow-lines')!.at(-1)).toMatchObject({ features: expect.arrayContaining([expect.objectContaining({ properties: expect.objectContaining({ id: 'flow:wd:Q66666935' }) })]) });
+    c.setActive(false);
+    c.setActive(true);
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the list the voyages active at the date, an empty list when the date has none or the layer is off', async () => {
+    const { c, actives } = setup(true);
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    expect(actives.at(-1)).toEqual(['flow:wd:Q66666935']);
+    const n = actives.length;
+    c.setView(1947.45, 20);
+    expect(actives.length).toBe(n); // the same voyages: no new call
+    c.setView(1700, 20);
+    expect(actives.at(-1)).toEqual([]);
+    c.setView(1947.4, 20);
+    c.setActive(false);
+    expect(actives.at(-1)).toEqual([]);
+  });
+
+  it('follows the date without touching the layers, and redraws only when the set of flows changes', async () => {
+    const { map, c } = setup(true);
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    const writes = map.sources.get('flow-lines')!.length;
+    c.setView(1947.45, 20);
+    expect(map.sources.get('flow-lines')!.length).toBe(writes);
+    c.setView(1700, 20);
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 0 });
+    expect(map.sources.get('flow-lines')!.at(-1)).toMatchObject({ features: [] });
+  });
+
+  it('puts its layers in one block under the place squares, and puts them back after an era crossing adds layers on top', async () => {
+    const { map, c } = setup(true);
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    const at = map.layers.indexOf('place-square');
+    expect(map.layers.slice(at - FLOW_LAYER_ORDER.length, at)).toEqual([...FLOW_LAYER_ORDER]);
+    // The crossing adds a new archive on top of everything.
+    map.addLayer({ id: 'polity-fill@1000' });
+    map.moveLayer('polity-fill@1000');
+    map.restyle();
+    // The event layer then moves its tail (the squares, the halo, the dots) back to the top, and the style changes again.
+    for (const id of ['place-square', 'event-halo', 'event-dot']) map.moveLayer(id);
+    map.restyle();
+    const now = map.layers.indexOf('place-square');
+    expect(map.layers.slice(now - FLOW_LAYER_ORDER.length, now)).toEqual([...FLOW_LAYER_ORDER]);
+    expect(map.layers.indexOf('polity-fill@1000')).toBeLessThan(now - FLOW_LAYER_ORDER.length);
+  });
+
+  it('removes its layers and sources when turned off, and stops the tick', async () => {
+    const { map, c, frames } = setup(false);
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    expect(frames).toHaveLength(1);
+    c.setActive(false);
+    expect(map.layers.filter((l) => l.startsWith('flow-'))).toEqual([]);
+    expect(map.sources.size).toBe(0);
+    expect(frames).toHaveLength(0);
+    expect(map.styledata.size).toBe(0);
+  });
+
+  it('runs the tick only while reduced motion is off', async () => {
+    const off = setup(false);
+    off.c.setActive(true);
+    off.c.setView(1947.4, 20);
+    await settle();
+    expect(off.frames).toHaveLength(1);
+    // A frame moves the tick along the line and asks for the next one.
+    off.frames.shift()!(TICK_PERIOD_MS / 2);
+    expect(off.frames).toHaveLength(1);
+    expect(tickSets(off.map).at(-1)).toMatchObject({ features: expect.arrayContaining([expect.objectContaining({ geometry: expect.objectContaining({ type: 'Point' }) })]) });
+    // The reader asks for reduced motion: the loop ends and the tick is cleared.
+    off.state.reduced = true;
+    off.c.motionChanged();
+    expect(off.frames).toHaveLength(0);
+    expect(tickSets(off.map).at(-1)).toMatchObject({ features: [] });
+
+    const on = setup(true);
+    on.c.setActive(true);
+    on.c.setView(1947.4, 20);
+    await settle();
+    expect(on.frames).toHaveLength(0);
+    expect(tickSets(on.map).at(-1)).toMatchObject({ features: [] });
+    // The destination dot and the start ring are still drawn: the direction reads without motion.
+    expect(on.map.sources.get('flow-ends')!.at(-1)).toMatchObject({ features: expect.arrayContaining([expect.objectContaining({ properties: expect.objectContaining({ end: 'end' }) })]) });
+    // Motion allowed again: the loop starts.
+    on.state.reduced = false;
+    on.c.motionChanged();
+    expect(on.frames).toHaveLength(1);
+  });
+
+  it('does not run the tick when no flow is on the map', async () => {
+    const { c, frames } = setup(false);
+    c.setActive(true);
+    c.setView(1500, 20);
+    await settle();
+    expect(frames).toHaveLength(0);
+  });
+
+  it('marks the selected flow with a filter, also for a flow chosen before the layers exist', async () => {
+    const { map, c } = setup(true);
+    c.setSelected('flow:wd:Q1');
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    c.setSelected('flow:wd:Q66666935');
+    expect(map.filters.get('flow-selected')).toEqual(['==', ['get', 'id'], 'flow:wd:Q66666935']);
+    c.setSelected(null);
+    expect(map.filters.get('flow-selected')).toEqual(['==', ['get', 'id'], '']);
+  });
+
+  it('says it failed, logs, and tries again on Retry', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const map = new FakeMap();
+    let fail = true;
+    const load = vi.fn(() => (fail ? Promise.reject(new Error('down')) : Promise.resolve(DOC)));
+    const c = new FlowController(map, { load, onChange: () => {}, reducedMotion: () => true });
+    c.setView(1947.4, 20);
+    c.setActive(true);
+    await settle();
+    expect(c.snapshot()).toEqual({ status: 'failed', drawn: 0 });
+    expect(error).toHaveBeenCalled();
+    fail = false;
+    c.retry();
+    await settle();
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 1 });
+    expect(load).toHaveBeenCalledTimes(2);
+    error.mockRestore();
+  });
+
+  it('finds a flow by its id', async () => {
+    const { c } = setup(true);
+    c.setActive(true);
+    await settle();
+    expect(c.flow('flow:wd:Q2750283')?.qid).toBe('Q2750283');
+    expect(c.flow('flow:wd:Q404')).toBeNull();
+  });
+});
+
+describe('a click on the map', () => {
+  const fake = (hits: Record<string, string[]>, present = true) => ({
+    getLayer: () => (present ? {} : undefined),
+    queryRenderedFeatures: (_box: unknown, o: { layers: string[] }) => {
+      const out: { properties: { id: string } }[] = [];
+      for (const l of o.layers) for (const id of hits[l] ?? []) out.push({ properties: { id } });
+      return out;
+    },
+  });
+  it('selects the flow whose line is within reach', () => {
+    expect(flowAt(fake({ 'flow-line-reconstruction': ['flow:wd:Q1'] }), [10, 10], false, ['event-dot'])).toBe('flow:wd:Q1');
+  });
+  it('leaves the click to an event dot or a place square in reach: the line is behind them', () => {
+    expect(flowAt(fake({ 'flow-line-reconstruction': ['flow:wd:Q1'], 'event-dot': ['e'] }), [10, 10], false, ['event-dot', 'place-square'])).toBeNull();
+    expect(flowAt(fake({ 'flow-line-reconstruction': ['flow:wd:Q1'], 'place-square': ['p'] }), [10, 10], true, ['event-dot', 'place-square'])).toBeNull();
+  });
+  it('finds nothing with no line in reach, or while the layer is off', () => {
+    expect(flowAt(fake({}), [10, 10], false, [])).toBeNull();
+    expect(flowAt(fake({ 'flow-line-certain': ['x'] }, false), [10, 10], false, [])).toBeNull();
+  });
+  it('reaches further for a finger than for a mouse', () => {
+    const boxes: unknown[] = [];
+    const map = { getLayer: () => ({}), queryRenderedFeatures: (box: unknown) => (boxes.push(box), []) };
+    flowAt(map, [100, 100], false, []);
+    flowAt(map, [100, 100], true, []);
+    expect(boxes).toEqual([[[93, 93], [107, 107]], [[86, 86], [114, 114]]]);
+  });
+});

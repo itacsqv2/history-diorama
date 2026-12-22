@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useState } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { BORDERS_CREDIT, sameCredit, type MapCredit } from '../credits/mapCredit';
@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/I18n';
 import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
+import type { Flow } from '../map/flows';
 import type { ReferenceView } from '../map/reference';
 import { rendererAt, rendererHides } from '../map/renderers';
 import { EventSlot } from '../panels/event/EventSlot';
@@ -28,6 +29,8 @@ import { pickPlan } from '../search/pick';
 import { JourneySlot, useJourneyLink } from './JourneySlot';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
+const FlowPanel = lazy(() => import('../panels/flow/FlowPanel'));
+const FlowList = lazy(() => import('../panels/flow/FlowList'));
 import { useHeightVar } from './useHeightVar';
 import type { StepAnnouncement } from './announce';
 import { ViewAnnouncer } from './ViewAnnouncer';
@@ -54,6 +57,9 @@ export function Shell() {
       document.querySelector<HTMLElement>('[data-testid="panel-toggle"]')?.focus();
     }
   }, [panelOpen]);
+  // The selected voyage (#270): the map reports a click on a line, and the panel shows it from a lazy chunk. It is not in the hash.
+  const [flow, setFlow] = useState<Flow | null>(null);
+  const [activeFlows, setActiveFlows] = useState<Flow[]>([]);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
   const [journeyLink, closeJourney] = useJourneyLink();
@@ -63,7 +69,10 @@ export function Shell() {
   // Neither announces "cleared", since the new selection is announced.
   const item = useItemState(
     {
-      onSelect: () => setPanelOpen(true),
+      onSelect: () => {
+        setFlow(null);
+        setPanelOpen(true);
+      },
       // A one-part `sel` whose detail is a polity entity becomes a polity link (Q2).
       onEntity: (e) => polity.link({ e, agg: false }),
       onRequest: () => polity.replace(),
@@ -74,10 +83,23 @@ export function Shell() {
   );
   const polity = usePolityState(
     () => {
+      setFlow(null);
       setPanelOpen(true);
       item.replace();
     },
     linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null,
+  );
+  // A click on a voyage line replaces the event or polity selection, and any of those replaces the voyage.
+  const pickFlow = useCallback(
+    (next: Flow | null) => {
+      if (next) {
+        item.replace();
+        polity.replace();
+        setPanelOpen(true);
+      }
+      setFlow(next);
+    },
+    [item, polity],
   );
   const [creditsOpen, setCreditsOpen] = useState(false);
   // The modern reference (#61): the map reports it; the attribution credits it while it shows, and the
@@ -150,7 +172,7 @@ export function Shell() {
         <BordersContext value={layers.borders}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} fossils={credit.kind === 'paleo' && credit.fossils} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
           <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} onOpen={() => setCreditsOpen(true)} />
 
@@ -189,6 +211,16 @@ export function Shell() {
             <div className="panel-body" id={bodyId}>
               {/* The year the place squares are drawn in: `placeYear` in map/places.ts, not imported here so
                   @diorama/schema stays out of the initial JS (design 3.9). */}
+              {layers.flows && activeFlows.length > 0 && (
+                <Suspense fallback={null}>
+                  <FlowList flows={activeFlows} selected={flow?.id ?? null} onPick={pickFlow} />
+                </Suspense>
+              )}
+              {flow && (
+                <Suspense fallback={null}>
+                  <FlowPanel flow={flow} onClear={() => setFlow(null)} />
+                </Suspense>
+              )}
               <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
               {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <>{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<ListSections eventsOn={layers.events} /></>}
