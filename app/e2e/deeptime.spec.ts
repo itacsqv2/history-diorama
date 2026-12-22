@@ -119,6 +119,8 @@ test('beyond 1 Ga and in prehistory the panel holds the ladder or the era chip, 
 
 test('the sheet fits at 390 x 844 without scrolling, for the fullest panel and with the layer off', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // The first-fossil block (#247) is the panel's one part that may scroll inside the sheet; it is tested in first-fossils.spec.ts.
+  await page.route('**/data/life/first-appearances.json', (route) => route.abort());
   for (const [ma, layer] of [[435, 'life'], [270, ''], [66, '']] as const) {
     await open(page, view(at(ma), 'en', layer));
     await openPanel(page);
