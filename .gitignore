@@ -32,3 +32,5 @@ data/stage/
 app/public/.data.*
 .vercel
 .env*
+# Untracked build output of the removed M0 spike that may remain in old checkouts
+/spike/
