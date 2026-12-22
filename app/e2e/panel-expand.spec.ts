@@ -260,8 +260,13 @@ test('phone: in a journey, the sheet opened from its handle has no expand button
   test.skip(!phone(info), 'the phone layout');
   await page.goto(`/#j=${JOURNEY}.2&lang=en`);
   await expect(page.getByTestId('journey')).toBeVisible();
+  // The step's selection loads first and keeps the sheet at its peek; the reader then opens it.
+  await expect(page.getByTestId('event-title')).toBeAttached();
+  await mapIdle(page);
+  await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
   await page.getByTestId('panel-toggle').click();
   await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('event-title')).toBeVisible();
   await expect(page.getByTestId('panel-expand')).toHaveCount(0);
 });
 
