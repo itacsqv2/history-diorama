@@ -78,7 +78,7 @@ DIORAMA uses real, licensed datasets and never invents borders, coordinates, eve
 |---|---|---|
 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Historical polities and borders, 3400 BCE to 2024 CE | CC BY 4.0 |
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Modern basemap | Public domain |
-| [Wikidata](https://www.wikidata.org/) | Events, places and names in many languages | CC0 |
+| [Wikidata](https://www.wikidata.org/) | Events, places and names in many languages; mass extinction events | CC0 |
 | [Wikidata](https://www.wikidata.org/) expeditions | Voyage start, destination and dates (data only until the Movements layer ships); the line between the two points is drawn by DIORAMA | CC0 |
 | NOAA NCEI Significant Earthquake Database | Earthquakes as events | Public domain |
 | [Müller et al. (2019)](https://doi.org/10.5281/zenodo.11601026) plate model, v3.0 | Paleogeography slices from 0 to 250 Ma | CC BY 4.0 |
@@ -86,6 +86,7 @@ DIORAMA uses real, licensed datasets and never invents borders, coordinates, eve
 | [Macrostrat](https://macrostrat.org/) geologic time scale intervals | The time scale bar, eras and stages | CC BY 4.0 |
 | [ICS International Chronostratigraphic Chart](https://stratigraphy.org/chart) v2026/06 | The Hadean (facts only; the chart is not redistributed) | CC BY 4.0 |
 | [Paleobiology Database](https://paleobiodb.org/) collections | Fossil counts per stage and cell | CC0 |
+| [Paleobiology Database](https://paleobiodb.org/) taxa and oldest occurrences | First known fossils of groups of living things (phyla and classes), by stage | CC0 |
 | [Planck 2018 results. VI](https://doi.org/10.1051/0004-6361/201833910), Table 2 | The cosmological view | Published measured values, cited, no licence claimed |
 | [Hubble Ultra Deep Field 2004](https://esahubble.org/images/heic0406a/) (heic0406a) | The cosmological view | CC BY 4.0 |
 | [Wikimedia Commons](https://commons.wikimedia.org/) photos | Photos of places and events | Per file: CC0, public domain, CC BY or CC BY-SA, with the author named |

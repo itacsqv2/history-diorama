@@ -1,0 +1,100 @@
+{
+  "name": "FirstAppearances",
+  "document": {
+    "schemaVersion": 1,
+    "kind": "FirstAppearances",
+    "sourceId": "src:pbdb",
+    "licence": "CC0-1.0",
+    "eventSourceId": "src:wikidata",
+    "stageTable": {
+      "sourceId": "src:macrostrat-intervals",
+      "scale": "international ages of the Phanerozoic and periods of the Precambrian"
+    },
+    "retrieved": "2026-12-21",
+    "rule": "each taxon goes to the stage that holds most of its first-appearance range; a tie goes to the older stage",
+    "occurrenceRule": "the occurrence with the highest upper age bound, then the narrowest range, then the lowest collection number",
+    "positions": "the present-day point of the oldest occurrence, moved by the plate model named in models to the age of each slice the stage meets",
+    "eventRule": "an event takes the ICS boundary within 0.8 Ma of its Wikidata date",
+    "models": {
+      "muller2019": {
+        "name": "Müller et al. 2019",
+        "version": "v3.0",
+        "rangeMa": [
+          0,
+          250
+        ],
+        "sourceId": "src:gplates-muller2019"
+      }
+    },
+    "appearances": [
+      {
+        "id": "txn:3",
+        "name": "Porifera",
+        "rank": "phylum",
+        "firstMaxMa": 1000.0,
+        "firstMinMa": 720.0,
+        "stageId": "gts:period:tonian"
+      },
+      {
+        "id": "txn:1",
+        "name": "Trilobita",
+        "rank": "class",
+        "extant": false,
+        "firstMaxMa": 521.0,
+        "firstMinMa": 600.0,
+        "stageId": "gts:age:stage-3"
+      },
+      {
+        "id": "txn:2",
+        "name": "Mollusca",
+        "rank": "phylum",
+        "extant": true,
+        "firstMaxMa": 66.0,
+        "firstMinMa": 56.0,
+        "stageId": "gts:age:danian",
+        "place": {
+          "collection": "254",
+          "rangeMa": [
+            66.0,
+            56.0
+          ],
+          "slices": [
+            [
+              0,
+              -75.5,
+              43.2
+            ],
+            [
+              5,
+              -74.0,
+              42.9
+            ]
+          ]
+        }
+      }
+    ],
+    "extinctions": [
+      {
+        "id": "wd:Q141118",
+        "label": {
+          "en": "Permian-Triassic mass extinction",
+          "it": "Estinzione di massa del Permiano-Triassico"
+        },
+        "ageMa": 251.9,
+        "boundaryId": "gts:period:triassic",
+        "url": "https://en.wikipedia.org/wiki/Permian%E2%80%93Triassic_extinction_event"
+      },
+      {
+        "id": "wd:Q55811",
+        "label": {
+          "en": "Cretaceous-Paleogene mass extinction"
+        },
+        "ageMa": 66.0,
+        "boundaryId": "gts:period:paleogene"
+      }
+    ]
+  },
+  "expect": [
+    "interval-order"
+  ]
+}

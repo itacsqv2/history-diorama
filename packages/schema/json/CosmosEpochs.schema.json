@@ -248,7 +248,9 @@
                 "image_resized",
                 "photo_resized",
                 "generalised",
-                "great_circle_arc"
+                "great_circle_arc",
+                "first_appearance_derived",
+                "event_date_from_ics"
               ]
             },
             "uniqueItems": true

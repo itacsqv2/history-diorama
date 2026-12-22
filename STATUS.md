@@ -25,15 +25,16 @@ L'owner ha riordinato le milestone:
 4. #278 / PR #281: **mergiata.** Da 41 a 146 richieste di dati per visita: da circa 680 a 2.400 visite al giorno gratis. I dettagli sono in `docs/COSTS.md`.
 5. Passaggio a `diorama.chscq.info`, con un CNAME su GoDaddy, e sitemap.
 
-**M8 (aggiornato 2026-12-22):**
-- #271: PR #284 **mergiata**. Schema dei percorsi, controllo in build, primo percorso (iberici 1494-1521). Ora PR 2, il controller.
-- #270: PR #286, i viaggi (23 da Wikidata). Approvata; si risolvono i conflitti con #284.
-- #272: PR #289, il pannello del tempo profondo. In ridisegno grafico.
-- #247: PR #290, le prime apparizioni della vita. Correzione dei nomi doppi in PBDB (ora per ID).
+**M8 (aggiornato 2026-12-22, notte):**
+- #271: PR #284 **mergiata** (schema e primo percorso). PR #292, il controller: correzioni dalla revisione in corso.
+- #270: PR #286 **mergiata** (23 viaggi da Wikidata). Ora PR 2, il livello sulla mappa (hd-wt-270b).
+- #272: PR #289 **mergiata** (pannello del tempo profondo con la scala geologica). Ora PR 2 (hd-wt-272b).
+- #247: PR #290 **mergiata** (prime apparizioni ed estinzioni da PBDB; i taxa si cercano per ID). Ora PR 2, la UI (Sonnet).
 
 **M9:**
-- #279: PR #287 **mergiata**. Foto da Commons in 320 e 960 px, fino a 4 per voce, con controllo licenze. Lo scaricamento completo è in corso. Ora PR 2, la UI. Le foto delle persone arrivano dopo (#291).
-- #280: PR #283, gli abiti dai musei Met e Cleveland. Secondo giro di correzioni.
+- #279: PR #287 **mergiata** (foto Commons 320/960 px, fino a 4 per voce). Lo scaricamento completo è in corso. Ora PR 2, la UI (hd-wt-279b). Le foto delle persone sono in #291.
+- #280: PR #283 **mergiata** (563 oggetti Met/Cleveland in CC0, 36 celle). Ora PR 2, la UI (hd-wt-280b).
+- Dopo i dati: rigenerare i dati completi e pubblicare su R2 una nuova versione, poi una PR che aggiorna `DATA_VERSION`.
 - Verify completo su main a fine giro: obbligatorio, perché `packages/schema` è cambiato.
 
 ## Ripresa (sera del 2026-12-19)
