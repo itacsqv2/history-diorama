@@ -38,6 +38,7 @@ export function plan(args: {
   local: Manifest;
   remote: Manifest | null;
   base?: Manifest | null;
+  present?: Set<string>;
   bucketBytes: number;
   versions: string[];
   storageCap?: number;
@@ -46,6 +47,16 @@ export function plan(args: {
 export function indexAfter(versions: string[], version: string): { versions: string[] };
 export function deleteCommands(retire: string[], manifests: Record<string, Manifest | null>, kept?: Manifest[]): string[];
 export function chooseBase(versions: string[], version: string, wanted: string | undefined, manifests: Record<string, Manifest | null>): string | null;
+export function probePresent(args: {
+  rels: string[];
+  manifest: Manifest;
+  base: string;
+  fetchFn?: typeof fetch;
+  concurrency?: number;
+  attempts?: number;
+  sleep?: (ms: number) => Promise<void>;
+  onProgress?: (done: number, total: number) => void;
+}): Promise<Set<string>>;
 export function estimateMinutes(fileCount: number): number;
 export function batches(rels: string[], size?: number): { contentType: string; rels: string[] }[];
 export function switchSteps(version: string): string[];

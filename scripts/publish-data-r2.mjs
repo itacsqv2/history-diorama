@@ -133,6 +133,8 @@ export function manifestBytes(manifest) {
  * - `base`: the manifest of an older, complete version, or null. A file whose sha256 and size match it is not uploaded:
  *   the entry gets `from`, the version whose folder holds the bytes (the base's own `from` when the base shares it too,
  *   so a chain never grows). The Function reads such a file from that folder (`functions/_lib/data.ts`).
+ * - `present`: files already in `v/<version>/` with the manifest's size, found by `probePresent` for a run that resumes an
+ *   upload which stopped before its manifest. They are skipped, and their entries are the version's own (no `from`).
  * - `bucketBytes`: bytes now in the whole bucket (every kept version).
  * - `versions`: the versions known to the bucket, from `manifests/index.json`. The new version is added to them.
  *
@@ -140,7 +142,7 @@ export function manifestBytes(manifest) {
  * `manifest` is what goes to the bucket: `local` plus `from` on the shared files. `problems` is empty when the publish may go
  * ahead. `retire` is the versions beyond the newest `keepVersions`, oldest first; names sort by date.
  */
-export function plan({ local, remote, base = null, bucketBytes, versions, storageCap = STORAGE_CAP, keepVersions = KEEP_VERSIONS }) {
+export function plan({ local, remote, base = null, present = new Set(), bucketBytes, versions, storageCap = STORAGE_CAP, keepVersions = KEEP_VERSIONS }) {
   const uploads = [];
   const skipped = [];
   const shared = [];
@@ -152,6 +154,9 @@ export function plan({ local, remote, base = null, bucketBytes, versions, storag
     if (same(old, file)) {
       skipped.push(rel);
       files[rel] = old.from ? { ...file, from: old.from } : { ...file };
+    } else if (present.has(rel)) {
+      skipped.push(rel);
+      files[rel] = { ...file };
     } else if (same(other, file)) {
       shared.push(rel);
       files[rel] = { ...file, from: other.from ?? base.version };
@@ -183,6 +188,35 @@ export function chooseBase(versions, version, wanted, manifests) {
   if (wanted !== undefined) return wanted;
   const older = versions.filter((v) => v !== version && manifests[v]).sort();
   return older.at(-1) ?? null;
+}
+
+/**
+ * Which of `rels` are already in the folder of the version, as a site that serves it shows (`--resume <base url>`): the HEAD
+ * of `<base>/data/<path>` answers 200 with the manifest's size in `Content-Length`. Wrangler has no listing command, so
+ * this is the only way to ask without a new credential. Use it only for a version with no manifest, where the Function
+ * reads the version's own folder and nothing else (a miss is a 404, never a file of another version). The size is the
+ * test, not the hash: R2 writes an object whole, so a half-written object does not exist, but a stale object of the same
+ * size would pass. Any other answer, or a network error after the tries, means "upload it".
+ */
+export async function probePresent({ rels, manifest, base, fetchFn = fetch, concurrency = 20, attempts = VERIFY_ATTEMPTS, sleep = sleepFor, onProgress = () => {} }) {
+  const root = base.replace(/\/+$/, '');
+  const url = (rel) => `${root}/data/${rel.split('/').map(encodeURIComponent).join('/')}`;
+  const present = new Set();
+  let done = 0;
+  await inParallel(rels, concurrency, async (rel) => {
+    for (let tries = 1; ; tries++) {
+      try {
+        const response = await fetchFn(url(rel), { method: 'HEAD', headers: { 'Accept-Encoding': 'identity' } });
+        if (response.status === 200 && Number(response.headers.get('content-length')) === manifest.files[rel].size) present.add(rel);
+        if (response.status < 500 || tries >= attempts) break;
+      } catch {
+        if (tries >= attempts) break;
+      }
+      await sleep(500 * tries);
+    }
+    onProgress(++done, rels.length);
+  });
+  return present;
 }
 
 /** A rough time for the uploads: wrangler sends 1,100 requests per 5 minutes in one run, and runs follow one another. */
@@ -501,13 +535,15 @@ const USAGE = `Usage:
       Upload <folder> (default app/public/data) to v/<name>/ of the bucket. --dry-run prints the plan and writes nothing.
       A file that did not change since the base version (default: the newest other version) is not uploaded again: the
       manifest says which folder holds it. --base names another base; --full uploads every file.
+      --resume <base url>: for a version whose upload stopped before its manifest. Asks the site at <base url> (a preview that
+      serves this version) which files are already in v/<name>/ with the right size, and uploads only the others.
   node scripts/publish-data-r2.mjs --version <name> --verify <base url>
       Read only. Check that the site at <base url> serves v/<name>/ as published (HEAD of every file, sha256 of a sample).
   --help   Print this text.
 See docs/DEPLOY-CLOUDFLARE.md.`;
 
 function parseArgs(argv) {
-  const out = { data: 'app/public/data', version: undefined, dryRun: false, verify: undefined, base: undefined, full: false };
+  const out = { data: 'app/public/data', version: undefined, dryRun: false, verify: undefined, base: undefined, full: false, resume: undefined };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') out.help = true;
@@ -517,6 +553,7 @@ function parseArgs(argv) {
     else if (arg === '--verify') out.verify = argv[++i];
     else if (arg === '--base') out.base = argv[++i];
     else if (arg === '--full') out.full = true;
+    else if (arg === '--resume') out.resume = argv[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
   if (out.help) return out;
@@ -525,6 +562,7 @@ function parseArgs(argv) {
   }
   if (out.base !== undefined && (!isVersionName(out.base) || out.base === out.version)) throw new Error('--base needs the name of another version');
   if (out.base !== undefined && out.full) throw new Error('--base and --full exclude each other');
+  if (out.resume !== undefined && !/^https?:\/\/[^\s/]+/.test(out.resume)) throw new Error('--resume needs a base URL, such as https://<hash>.diorama-7qy.pages.dev');
   if (out.verify !== undefined && !/^https?:\/\/[^\s/]+/.test(out.verify)) throw new Error('--verify needs a base URL, such as https://<hash>.diorama-7qy.pages.dev');
   return out;
 }
@@ -532,7 +570,7 @@ function parseArgs(argv) {
 const n = (value) => value.toLocaleString('en-US');
 
 async function main(argv) {
-  const { data, version, dryRun, verify, help, base: wantedBase, full } = parseArgs(argv);
+  const { data, version, dryRun, verify, help, base: wantedBase, full, resume } = parseArgs(argv);
   if (help) {
     console.log(USAGE);
     return;
@@ -568,8 +606,21 @@ async function main(argv) {
     baseManifest = others[baseName] ?? (await getJson(`manifests/${baseName}.json`));
     if (!baseManifest) throw new Error(`the base version ${baseName} has no manifest: it is not published, so nothing can be shared with it`);
   }
+  let present = new Set();
+  if (resume !== undefined) {
+    if (remote) throw new Error(`--resume is for a version with no manifest, and manifests/${version}.json exists: run the command without it, which skips by sha256`);
+    present = await probePresent({
+      rels: Object.keys(local.files),
+      manifest: local,
+      base: resume,
+      onProgress: (done, total) => {
+        if (done % 1000 === 0 || done === total) console.log(`resume: asked ${done}/${total}`);
+      },
+    });
+    console.log(`resume: ${present.size} files are already in v/${version}/ with the right size at ${resume}`);
+  }
   const listed = Object.values(others).reduce((sum, m) => sum + (m ? manifestBytes(m) : 0), 0) + (remote ? manifestBytes(remote) : 0);
-  const thePlan = plan({ local, remote, base: baseManifest, bucketBytes: Math.max(bytes, listed), versions });
+  const thePlan = plan({ local, remote, base: baseManifest, present, bucketBytes: Math.max(bytes, listed), versions });
 
   console.log(`bucket ${BUCKET} (${JURISDICTION}): ${n(Math.max(bytes, listed))} B now (wrangler reports ${n(bytes)}, the manifests add up to ${n(listed)}), known versions: ${versions.join(', ') || 'none recorded'}`);
   console.log(remote ? `v/${version}/ is already published: ${thePlan.skipped.length} unchanged files skipped` : `v/${version}/ is new`);

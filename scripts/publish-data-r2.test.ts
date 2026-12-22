@@ -15,6 +15,7 @@ import {
   listFiles,
   manifestBytes,
   parseSize,
+  probePresent,
   plan,
   publish,
   refusal,
@@ -488,5 +489,74 @@ describe('batched upload', () => {
     expect(estimateMinutes(1101)).toBe(10);
     expect(estimateMinutes(12_231)).toBe(60);
     expect(estimateMinutes(2_000)).toBe(10);
+  });
+});
+
+describe('resume an upload that stopped before its manifest', () => {
+  const local = manifest('v2', { 'a.json': [5, 'a'], 'b.json': [5, 'b'], 'c.webp': [5, 'c'], 'd.json': [5, 'd'] });
+  const noSleep = async () => {};
+  const answer = (status: number, length: string | null = '5') => async () => ({ status, headers: new Headers(length === null ? {} : { 'content-length': length }) });
+
+  it('lists the files whose HEAD answers 200 with the manifest size, and no other', async () => {
+    const seen: string[] = [];
+    const byPath: Record<string, () => Promise<unknown>> = {
+      'a.json': answer(200),
+      'b.json': answer(200, '4'), // another size
+      'c.webp': answer(404),
+      'd.json': answer(200, null), // no length
+    };
+    const fetchFn = (async (url: string, init: { method?: string; headers?: Record<string, string> }) => {
+      seen.push(`${init.method} ${init.headers?.['Accept-Encoding']} ${url}`);
+      return byPath[new URL(url).pathname.replace('/data/', '')]!();
+    }) as unknown as typeof fetch;
+    const present = await probePresent({ rels: Object.keys(local.files), manifest: local, base: 'https://x.pages.dev/', fetchFn, sleep: noSleep });
+    expect([...present]).toEqual(['a.json']);
+    expect(seen).toContain('HEAD identity https://x.pages.dev/data/a.json');
+    expect(seen).toHaveLength(4);
+  });
+
+  it('retries a 5xx and a network error, then counts the file as missing', async () => {
+    let calls = 0;
+    const fetchFn = (async () => {
+      calls++;
+      if (calls === 1) throw new Error('reset');
+      if (calls === 2) return { status: 503, headers: new Headers() };
+      return { status: 200, headers: new Headers({ 'content-length': '5' }) };
+    }) as unknown as typeof fetch;
+    expect([...(await probePresent({ rels: ['a.json'], manifest: local, base: 'https://x', fetchFn, sleep: noSleep }))]).toEqual(['a.json']);
+    const down = (async () => {
+      throw new Error('offline');
+    }) as unknown as typeof fetch;
+    expect((await probePresent({ rels: ['a.json'], manifest: local, base: 'https://x', fetchFn: down, sleep: noSleep, attempts: 2 })).size).toBe(0);
+  });
+
+  it('encodes each path segment and reports progress', async () => {
+    const urls: string[] = [];
+    const progress: number[] = [];
+    const m = manifest('v2', { 'a b/c#d.json': [5, 'a'] });
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      return { status: 404, headers: new Headers() };
+    }) as unknown as typeof fetch;
+    await probePresent({ rels: ['a b/c#d.json'], manifest: m, base: 'https://x', fetchFn, sleep: noSleep, onProgress: (d) => void progress.push(d) });
+    expect(urls).toEqual(['https://x/data/a%20b/c%23d.json']);
+    expect(progress).toEqual([1]);
+  });
+
+  it('skips the present files in the plan, keeps them as the version`s own, and uploads the rest', () => {
+    const present = new Set(['a.json', 'c.webp']);
+    const base = manifest('v1', { 'b.json': [5, 'b'] });
+    const result = plan({ local, remote: null, base, present, bucketBytes: 0, versions: [] });
+    expect(result.skipped).toEqual(['a.json', 'c.webp']);
+    expect(result.shared).toEqual(['b.json']);
+    expect(result.uploads).toEqual(['d.json']);
+    expect(result.manifest.files['a.json']).toEqual({ size: 5, sha256: sha('a') });
+    expect(result.uploadBytes).toBe(5);
+  });
+
+  it('needs a URL after --resume', () => {
+    const script = join(import.meta.dirname, 'publish-data-r2.mjs');
+    const out = spawnSync(process.execPath, [script, '--version', 'v2', '--resume', 'nope', '--dry-run'], { encoding: 'utf-8' });
+    expect(out.stderr).toMatch(/--resume needs a base URL/);
   });
 });
