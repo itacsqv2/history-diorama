@@ -70,7 +70,7 @@ export function useCameraUrl(map: MapLibreMap | null): void {
         const target = {
           center: [view.center[0], view.center[1]] as [number, number],
           zoom: view.zoom,
-          padding: { top: inset?.top ?? 0, bottom: inset?.bottom ?? 0, left: 0, right: 0 },
+          ...(inset ? { padding: { top: inset.top, bottom: inset.bottom, left: 0, right: 0 } } : {}),
         };
         if (animate) map.flyTo({ ...target, essential: false });
         else map.jumpTo(target);

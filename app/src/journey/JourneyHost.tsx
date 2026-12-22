@@ -82,16 +82,18 @@ let padded = false;
  * what is left (#271). The inset is measured, not assumed: the card is compact or folded, the sheet is at its peek. A desktop
  * has the card at the side and the panel at the other, and needs none.
  */
-function measureInset(): CameraInset | undefined {
-  if (!window.matchMedia('(max-width: 760px)').matches) return undefined;
+const NO_INSET: CameraInset = { top: 0, bottom: 0 };
+
+function measureInset(): CameraInset {
+  if (!window.matchMedia('(max-width: 760px)').matches) return NO_INSET;
   const map = document.querySelector('[data-testid="map-area"]')?.getBoundingClientRect();
   const card = document.querySelector('[data-testid="journey"]')?.getBoundingClientRect();
   const sheet = document.querySelector('[data-testid="panel"]')?.getBoundingClientRect();
-  if (!map || !card || !sheet) return undefined;
+  if (!map || !card || !sheet) return NO_INSET;
   const top = Math.max(0, Math.round(card.bottom - map.top + 8));
   const bottom = Math.max(0, Math.round(map.bottom - sheet.top + 8));
   // A card and a sheet that leave less than 120 px of map are not worth framing for.
-  if (map.height - top - bottom < 120) return undefined;
+  if (map.height - top - bottom < 120) return NO_INSET;
   return { top, bottom };
 }
 
@@ -99,10 +101,10 @@ function measureInset(): CameraInset | undefined {
 let lastInset = 'none';
 
 /** The inset for a step's move, remembered. */
-function clearInset(): CameraInset | undefined {
+function clearInset(): CameraInset {
   const inset = measureInset();
-  lastInset = JSON.stringify(inset ?? null);
-  if (inset) padded = true;
+  lastInset = JSON.stringify(inset);
+  if (inset.top > 0 || inset.bottom > 0) padded = true;
   return inset;
 }
 
@@ -113,12 +115,12 @@ function clearInset(): CameraInset | undefined {
 function reframe(busy: boolean): void {
   if (busy) return;
   const inset = measureInset();
-  const key = JSON.stringify(inset ?? null);
+  const key = JSON.stringify(inset);
   if (key === lastInset) return;
   const now = readCamera();
   if (!now) return;
   lastInset = key;
-  if (inset) padded = true;
+  if (inset.top > 0 || inset.bottom > 0) padded = true;
   cameraTo(now, false, inset);
 }
 

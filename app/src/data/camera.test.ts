@@ -26,7 +26,7 @@ describe('the camera the map provides (#271)', () => {
     provideCamera(camera);
     cleanup.push(() => withdrawCamera(camera));
     expect(cameraTo({ center: [5, 6], zoom: 7 }, false)).toBe(true);
-    expect(camera.to).toHaveBeenCalledWith({ center: [5, 6], zoom: 7 }, false, undefined);
+    expect(camera.to).toHaveBeenCalledWith({ center: [5, 6], zoom: 7 }, false);
     expect(cameraTo({ center: [5, 6], zoom: 7 }, true, { top: 120, bottom: 70 })).toBe(true);
     expect(camera.to).toHaveBeenLastCalledWith({ center: [5, 6], zoom: 7 }, true, { top: 120, bottom: 70 });
     releaseCamera(true);
