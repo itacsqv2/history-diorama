@@ -14,6 +14,7 @@ export type HistoricalRelationship = FromSchema<typeof S.HistoricalRelationshipS
 export type EventChunkIndex = FromSchema<typeof S.EventChunkIndexSchema>;
 export type DensityHistogram = FromSchema<typeof S.DensityHistogramSchema>;
 export type RegionDensity = FromSchema<typeof S.RegionDensitySchema>;
+export type RegionLinks = FromSchema<typeof S.RegionLinksSchema>;
 export type Redirect = FromSchema<typeof S.RedirectSchema>;
 export type RegionGrid = FromSchema<typeof S.RegionGridSchema>;
 export type SearchEntry = FromSchema<typeof S.SearchEntrySchema>;
@@ -46,6 +47,7 @@ export type RecordOf = {
   EventChunkIndex: EventChunkIndex;
   DensityHistogram: DensityHistogram;
   RegionDensity: RegionDensity;
+  RegionLinks: RegionLinks;
   DetailShard: DetailShard;
   Redirect: Redirect;
   RegionGrid: RegionGrid;

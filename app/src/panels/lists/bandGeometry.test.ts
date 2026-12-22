@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RegionCell } from '../../data/regionDensity';
-import { bandPaths, barsOf, eventsBetween, mergeCells, sharedCap } from './bandGeometry';
+import type { RegionLink, RegionPin } from '../../data/regionLinks';
+import { arcPath, bandPaths, barsOf, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap, spreadPins, verifiedLinks, verifiedPins } from './bandGeometry';
 
 const cell = (start: number, years: number, certain: number, estimate: number): RegionCell => ({ start, years, certain, estimate });
 
@@ -65,5 +66,83 @@ describe('eventsBetween', () => {
     const cells = [cell(1500, 10, 10, 0), cell(1510, 10, 0, 20)];
     expect(eventsBetween(cells, 1505, 1515)).toEqual({ certain: 5, estimate: 10 });
     expect(eventsBetween(cells, 1600, 1700)).toEqual({ certain: 0, estimate: 0 });
+  });
+});
+
+const pin = (id: string, t: number): RegionPin => ({ id, t, lon: 1, lat: 2, title: { en: id }, precisionYears: 1, verified: true, certain: true });
+const link = (a: number, b: number, t: number, certain = false, n = 1): RegionLink => ({ a, b, t, certain, n });
+
+describe('pinsInWindow', () => {
+  it('takes the first three pins, best first, that start inside the window, edges included', () => {
+    const pins = [pin('far', 900), pin('a', 1500), pin('b', 1450), pin('c', 1550), pin('d', 1501), pin('e', 1460)];
+    expect(pinsInWindow(pins, 1450, 1550).map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    expect(pinsInWindow(pins, 1450, 1550, 5).map((p) => p.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('gives none when no pin is inside the window', () => {
+    expect(pinsInWindow([pin('far', 900)], 1450, 1550)).toEqual([]);
+  });
+});
+
+describe('linksInWindow', () => {
+  const links = [link(0, 9, 1550), link(0, 1, 1500), link(2, 3, 1600), link(0, 5, 1451), link(1, 2, 1700)];
+
+  it('keeps the links inside the window, in date order', () => {
+    expect(linksInWindow(links, 1450, 1600, 1525).map((l) => l.t)).toEqual([1451, 1500, 1550, 1600]);
+  });
+
+  it('keeps only the cap nearest the date when there are more, still in date order', () => {
+    expect(linksInWindow(links, 1450, 1700, 1500, 2).map((l) => l.t)).toEqual([1451, 1500]); // 1451 is 49 years off, 1550 is 50
+  });
+});
+
+describe('pairCounts', () => {
+  it('counts the links of each pair of regions once per pair, in the order the pairs appear', () => {
+    const got = [...pairCounts([link(0, 9, 1), link(1, 2, 2), link(0, 9, 3)]).values()];
+    expect(got).toEqual([{ a: 0, b: 9, count: 2 }, { a: 1, b: 2, count: 1 }]);
+  });
+
+  it('adds up the pairs a folded row stands for', () => {
+    const got = [...pairCounts([link(0, 9, 1, true, 3), link(0, 9, 2, false, 2)]).values()];
+    expect(got).toEqual([{ a: 0, b: 9, count: 5 }]);
+  });
+});
+
+describe('arcPath', () => {
+  it('is a cubic curve from one row centre to another that bulges sideways, and left for a negative bulge', () => {
+    expect(arcPath(100, 10, 60, 14)).toBe('M100 10C114 10 114 60 100 60');
+    expect(arcPath(100, 10, 60, -14)).toBe('M100 10C86 10 86 60 100 60');
+  });
+});
+
+describe('spreadPins', () => {
+  it('leaves pins that are far enough apart where they are', () => {
+    expect(spreadPins([20, 80, 150], 24, 12, 200)).toEqual([20, 80, 150]);
+  });
+
+  it('pushes pins dated close together to the gap, keeping their order', () => {
+    expect(spreadPins([100, 101, 102], 24, 12, 300)).toEqual([100, 124, 148]);
+  });
+
+  it('keeps the last pin inside the strip by moving the crowd left, never past the left edge', () => {
+    expect(spreadPins([190, 195, 199], 24, 12, 200)).toEqual([152, 176, 200]);
+    expect(spreadPins([5, 6, 7], 24, 12, 200)).toEqual([12, 36, 60]);
+  });
+
+  it('clamps one pin to the edges and gives none for none', () => {
+    expect(spreadPins([-10], 24, 12, 200)).toEqual([12]);
+    expect(spreadPins([], 24, 12, 200)).toEqual([]);
+  });
+});
+
+describe('what "verified only" keeps', () => {
+  it('keeps the verified pins, in order', () => {
+    const pins = [{ ...pin('a', 1), verified: false }, pin('b', 2), { ...pin('c', 3), verified: false }, pin('d', 4)];
+    expect(verifiedPins(pins).map((p) => p.id)).toEqual(['b', 'd']);
+  });
+
+  it('keeps only the links of two certain events: an arc cannot say that one end is checked', () => {
+    const links = [link(0, 1, 1, true), link(0, 2, 2, false), link(1, 2, 3, true)];
+    expect(verifiedLinks(links).map((l) => l.t)).toEqual([1, 3]);
   });
 });
