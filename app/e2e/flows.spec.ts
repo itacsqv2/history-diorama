@@ -107,6 +107,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(legend).toBeVisible();
     await expect(legend).toHaveText(c['legend.flows']);
     await axe(page, '[data-testid="map-legend"]');
+    await shot(page, info, `flows-line-${lang}`);
     // A click on the line opens the voyage.
     await clickCanvas(page, drawn.x, drawn.y);
     const panel = page.getByTestId('flow-panel');
