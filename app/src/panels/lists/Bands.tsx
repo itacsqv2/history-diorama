@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { pickLabel } from '@diorama/schema/labels';
 import { goTo } from '../../data/camera';
 import { REGION_CENTRES, REGION_TAP_ZOOM } from '../../data/regionCentres';
@@ -9,7 +9,7 @@ import type { MessageKey } from '../../i18n/catalogue';
 import { useI18n } from '../../i18n/I18n';
 import { eventWhen } from '../event/format';
 import { useItemStore } from '../event/store';
-import { arcPath, barsOf, bandPaths, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap, spreadPins } from './bandGeometry';
+import { arcPath, barsOf, bandPaths, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap, spreadPins, verifiedLinks, verifiedPins } from './bandGeometry';
 import { REGION_KEYS, useLists } from './Lists';
 
 /**
@@ -20,11 +20,15 @@ import { REGION_KEYS, useLists } from './Lists';
  * the strips are decoration for the eye, and each row carries its numbers as text.
  *
  * The region of "Here" is marked. The strips read only `events/density-regions.json`; without it there are no bands.
+ * The number counts the region's events in the window the strips show, so a row that has pins never reads 0.
  *
- * PR 3 adds, from `events/region-links.json`: up to three pins on a strip, the region's best events inside the window,
- * each a button that opens the event (the date stays); thin arcs between two rows for events of two regions that the
- * sources link and that start within 25 years of each other, solid when both are certain and dashed otherwise; and a
- * tap on a region's name, which takes the map there. The arcs are decoration: a hidden list says which regions they join.
+ * PR 3 adds, from `events/region-links.json`: up to three pins on a strip, among the region's most relevant events
+ * inside the window (not the three best of the window), each a button that opens the event (the date stays), solid
+ * when the date is to the year and checked and hollow otherwise, named by its date at its own precision ("14th
+ * century"); thin arcs with a dot at each end between two rows for events of two regions that the sources link and
+ * that start within 25 years of each other, solid when both are certain and dashed otherwise; and a tap on a region's
+ * name, which takes the map there. The arcs are decoration: a hidden list says which regions they join. "Verified
+ * only" hides the pins of unreviewed events and the dashed arcs.
  */
 
 /** Strip height in px: 28 on a wide screen, 24 on a phone (#293). The bars leave 1 px of baseline. */
@@ -42,8 +46,8 @@ const PIN_GAP = 24;
 const ARC_BULGE = 14;
 /** The width of the strip before it is measured, and in tests where nothing has a size. */
 const FALLBACK_W = 240;
-/** The window around the date that the number counts, as a share of the span: the engine's `FOCUS_FRACTION`. */
-export const NEAR_FRACTION = 1 / 20;
+/** How far a pin may sit from its date before a leader tick marks the date, in px. */
+const TICK_MIN = 2;
 const REGIONS = Object.keys(REGION_KEYS);
 
 /** The short names of the phone layout, one line each; the full name stays the accessible name. */
@@ -92,9 +96,10 @@ function useWidth<T extends HTMLElement>(attached: boolean): [React.RefObject<T 
 }
 
 /** The files of the bands, loaded once for the page, the first time the sheet is open; null until each arrives. */
-function useBandFiles(open: boolean): { density: RegionDensity | null; links: RegionLinksData | null } {
+function useBandFiles(open: boolean): { density: RegionDensity | null; links: RegionLinksData | null; retry: () => void } {
   const [density, setDensity] = useState<RegionDensity | null>(null);
   const [links, setLinks] = useState<RegionLinksData | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -103,14 +108,19 @@ function useBandFiles(open: boolean): { density: RegionDensity | null; links: Re
     return () => {
       live = false;
     };
-  }, [open]);
-  return { density, links };
+  }, [open, attempt]);
+  // The pins and links are the optional part: a failed load is offered again, the strips stay.
+  const retry = useCallback(() => {
+    setLinks(null);
+    setAttempt((n) => n + 1);
+  }, []);
+  return { density, links, retry };
 }
 
 /** The sheet's bands: loads the file when the sheet first opens (a visit that never opens it never fetches it), then draws it. */
 export const Bands = memo(function Bands({ t, span, open }: { t: number; span: number; open: boolean }) {
-  const { density, links } = useBandFiles(open);
-  const { area } = useLists();
+  const { density, links, retry } = useBandFiles(open);
+  const { area, verified } = useLists();
   const narrow = useNarrow();
   const { link } = useItemStore();
   const onPin = useCallback((pin: RegionPin) => {
@@ -123,16 +133,17 @@ export const Bands = memo(function Bands({ t, span, open }: { t: number; span: n
     if (centre) goTo(centre, REGION_TAP_ZOOM);
   }, []);
   // A closed sheet draws nothing, so a scrub with the sheet shut never recomputes the strips.
-  return open ? <BandsView density={density} links={links} t={t} span={span} here={area?.kind === 'region' ? area.region : null} narrow={narrow} onPin={onPin} onGoTo={onGoTo} /> : null;
+  return open ? <BandsView density={density} links={links} t={t} span={span} here={area?.kind === 'region' ? area.region : null} narrow={narrow} verified={verified} onPin={onPin} onGoTo={onGoTo} onRetry={retry} /> : null;
 });
 
 const noop = () => {};
 
-/** A strip's pins with their x in px, in date order, spread so that no two buttons overlap. */
-function spreadPinsOf(pins: readonly RegionPin[], start: number, end: number, width: number): { pin: RegionPin; x: number }[] {
+/** A strip's pins in date order with their x in px, spread so that no two buttons overlap, and `at`, the x of their date. */
+function spreadPinsOf(pins: readonly RegionPin[], start: number, end: number, width: number): { pin: RegionPin; x: number; at: number }[] {
   const byDate = [...pins].sort((a, b) => a.t - b.t);
-  const xs = spreadPins(byDate.map((p) => ((p.t - start) / (end - start)) * width), PIN_GAP, PIN_EDGE, width - PIN_EDGE);
-  return byDate.map((pin, i) => ({ pin, x: xs[i] }));
+  const at = byDate.map((p) => ((p.t - start) / (end - start)) * width);
+  const xs = spreadPins(at, PIN_GAP, PIN_EDGE, width - PIN_EDGE);
+  return byDate.map((pin, i) => ({ pin, x: xs[i], at: at[i] }));
 }
 
 export interface BandsViewProps {
@@ -143,6 +154,10 @@ export interface BandsViewProps {
   span: number;
   here: string | null;
   narrow?: boolean;
+  /** "Verified only" is on: unreviewed pins and the dashed arcs are hidden. */
+  verified?: boolean;
+  /** The retry of a failed pins-and-links load was pressed. */
+  onRetry?: () => void;
   /** A pin was pressed. */
   onPin?: (pin: RegionPin) => void;
   /** A region's name was pressed. */
@@ -157,7 +172,7 @@ export interface BandsViewProps {
  * stays on screen, and one tap opens the strips. Open, the rows are 24 px, a region has a short name on one line (its
  * full name stays the accessible name and the title), the legend is one line, and the explanation sits behind a "?".
  */
-export function BandsView({ density, links = null, t, span, here, narrow = false, onPin = noop, onGoTo = noop }: BandsViewProps) {
+export function BandsView({ density, links = null, t, span, here, narrow = false, verified = false, onPin = noop, onGoTo = noop, onRetry = noop }: BandsViewProps) {
   const { t: tr, lang } = useI18n();
   const bodyId = useId();
   const helpId = useId();
@@ -176,29 +191,40 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
     const cap = sharedCap(merged);
     return REGIONS.map((region, i) => {
       const paths = bandPaths(barsOf(merged[i], cap, rowH - 4), rowH - 1);
-      const near = eventsBetween(density.get(region) ?? [], t - (span * NEAR_FRACTION) / 2, t + (span * NEAR_FRACTION) / 2);
-      return { region, paths, count: Math.round(near.certain + near.estimate) };
+      const inView = eventsBetween(density.get(region) ?? [], start, end);
+      return { region, paths, count: Math.round(inView.certain + inView.estimate) };
     });
-  }, [density, shown, start, end, width, t, span, rowH]);
+  }, [density, shown, start, end, width, rowH]);
   const pinsOf = useMemo(() => {
     const byRegion = new Map<string, RegionPin[]>();
-    if (links && shown) for (const region of REGIONS) byRegion.set(region, pinsInWindow(links.pins.get(region) ?? [], start, end));
+    if (links && shown) for (const region of REGIONS) byRegion.set(region, pinsInWindow(verified ? verifiedPins(links.pins.get(region) ?? []) : (links.pins.get(region) ?? []), start, end));
     return byRegion;
-  }, [links, shown, start, end]);
-  const arcs = useMemo(() => (links && shown ? linksInWindow(links.links, start, end, t) : []), [links, shown, start, end, t]);
+  }, [links, shown, start, end, verified]);
+  const arcs = useMemo(() => (links && shown ? linksInWindow(verified ? verifiedLinks(links.links) : links.links, start, end, t) : []), [links, shown, start, end, t, verified]);
+  const hasArcs = arcs.length > 0;
   // Where the rows are on the page, so the arcs can join their centres: measured, since a name may wrap on a wide screen.
   const list = useRef<HTMLUListElement>(null);
   const [place, setPlace] = useState<{ left: number; height: number; centres: number[] }>({ left: 0, height: 0, centres: [] });
+  // Measured when the rows, the width or the fonts change, not on every date: a scrub moves the arcs, not the rows.
   useLayoutEffect(() => {
     const ul = list.current;
     const first = strip.current;
-    if (!ul || !first || arcs.length === 0) return;
-    const centres = [...ul.querySelectorAll(':scope > .band-row')].map((li) => (li as HTMLElement).offsetTop + (li as HTMLElement).offsetHeight / 2);
-    setPlace((now) => {
-      const same = now.left === first.offsetLeft && now.height === ul.offsetHeight && now.centres.join() === centres.join();
-      return same ? now : { left: first.offsetLeft, height: ul.offsetHeight, centres };
-    });
-  }, [arcs, width, rowH, narrow, shown, strip]);
+    if (!ul || !first || !hasArcs) return;
+    let live = true;
+    const measure = () => {
+      if (!live) return;
+      const centres = [...ul.querySelectorAll(':scope > .band-row')].map((li) => (li as HTMLElement).offsetTop + (li as HTMLElement).offsetHeight / 2);
+      setPlace((now) => {
+        const same = now.left === first.offsetLeft && now.height === ul.offsetHeight && now.centres.join() === centres.join();
+        return same ? now : { left: first.offsetLeft, height: ul.offsetHeight, centres };
+      });
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+    return () => {
+      live = false;
+    };
+  }, [hasArcs, width, rowH, narrow, shown, strip, lang]);
   // No file, or a file with no event at all: no bands, and no empty frame either.
   if (!density || density.size === 0) return null;
   const names = REGIONS.map((region) => tr(REGION_KEYS[region as keyof typeof REGION_KEYS]));
@@ -220,8 +246,8 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
           {!narrow && <p className="list-area">{tr('bands.note')}</p>}
           <div className="band-key">
             <ul className="band-legend" aria-label={tr('bands.legend')} data-testid="band-legend">
-              <li><svg width="14" height="10" aria-hidden="true"><rect width="14" height="10" className="band-certain" /></svg>{tr(narrow ? 'bands.certain.short' : 'bands.certain')}</li>
-              <li><svg width="14" height="10" aria-hidden="true"><rect width="14" height="10" fill={`url(#${pattern})`} className="band-estimate" /></svg>{tr(narrow ? 'bands.estimate.short' : 'bands.estimate')}</li>
+              <li><svg width="14" height="10" aria-hidden="true"><rect width="14" height="10" className="band-certain" /></svg><span className="band-pin-mark band-pin-legend" aria-hidden="true" />{tr(narrow ? 'bands.certain.short' : 'bands.certain')}</li>
+              <li><svg width="14" height="10" aria-hidden="true"><rect width="14" height="10" fill={`url(#${pattern})`} className="band-estimate" /></svg><span className="band-pin-mark band-pin-estimate band-pin-legend" aria-hidden="true" />{tr(narrow ? 'bands.estimate.short' : 'bands.estimate')}</li>
             </ul>
             {narrow && (
               <button type="button" className="band-help-toggle" aria-expanded={help} aria-controls={helpId} aria-label={tr('bands.help')} data-testid="bands-help-toggle" onClick={() => setHelp((h) => !h)}>
@@ -269,13 +295,17 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
                       {paths.certain !== '' && <path d={paths.certain} className="band-certain" />}
                       <line x1={width / 2} x2={width / 2} y1="0" y2={rowH} className="band-needle" />
                     </svg>
-                    {spreadPinsOf(pinsOf.get(region) ?? [], start, end, width).map(({ pin, x }) => {
+                    {spreadPinsOf(pinsOf.get(region) ?? [], start, end, width).map(({ pin, x, at }) => {
                       const label = pickLabel(pin.title, lang)?.text ?? pin.id;
-                      const when = eventWhen({ interval: { start: pin.t }, precisionYears: 1 }, lang, tr).text;
+                      const when = eventWhen({ interval: { start: pin.t }, precisionYears: pin.precisionYears }, lang, tr).text;
+                      const name = pin.certain ? `${label}, ${when}` : `${label}, ${when} (${tr('bands.estimate.short').toLowerCase()})`;
                       return (
-                        <button key={pin.id} type="button" className="band-pin" style={{ left: x }} aria-label={`${label}, ${when}`} title={`${label}, ${when}`} data-testid="band-pin" data-id={pin.id} onClick={() => onPin(pin)}>
-                          <span className="band-pin-mark" aria-hidden="true" />
-                        </button>
+                        <Fragment key={pin.id}>
+                          {Math.abs(x - at) > TICK_MIN && <span className="band-pin-tick" style={{ left: at }} aria-hidden="true" data-testid="band-pin-tick" />}
+                          <button type="button" className="band-pin" style={{ left: x }} aria-label={name} title={name} data-testid="band-pin" data-id={pin.id} data-certain={pin.certain ? 'true' : 'false'} onClick={() => onPin(pin)}>
+                            <span className={pin.certain ? 'band-pin-mark' : 'band-pin-mark band-pin-estimate'} aria-hidden="true" />
+                          </button>
+                        </Fragment>
                       );
                     })}
                   </span>
@@ -292,12 +322,25 @@ export function BandsView({ density, links = null, t, span, here, narrow = false
                   {arcs.map((l) => {
                     const x = place.left + ((l.t - start) / (end - start)) * width;
                     const bulge = x > place.left + width / 2 ? -ARC_BULGE : ARC_BULGE;
-                    return <path key={`${l.a}-${l.b}-${l.t}`} d={arcPath(x, place.centres[l.a], place.centres[l.b], bulge)} className={l.certain ? 'band-arc band-arc-certain' : 'band-arc band-arc-estimate'} data-testid="band-arc" />;
+                    const kind = l.certain ? 'certain' : 'estimate';
+                    return (
+                      <g key={`${l.a}-${l.b}-${l.t}-${kind}`} className="band-arc-group">
+                        <path d={arcPath(x, place.centres[l.a], place.centres[l.b], bulge)} className={`band-arc band-arc-${kind}`} data-testid="band-arc" />
+                        <circle cx={x} cy={place.centres[l.a]} r="2.5" className="band-arc-dot" data-testid="band-arc-dot" />
+                        <circle cx={x} cy={place.centres[l.b]} r="2.5" className="band-arc-dot" data-testid="band-arc-dot" />
+                      </g>
+                    );
                   })}
                 </svg>
               </li>
             )}
           </ul>
+          {links?.failed && (
+            <p className="list-area band-retry" data-testid="band-retry">
+              {tr('bands.failed')}
+              <button type="button" className="band-retry-button" onClick={onRetry}>{tr('bands.retry')}</button>
+            </p>
+          )}
           {pairs.length > 0 && (
             <ul className="visually-hidden" aria-label={tr('bands.links')} data-testid="band-links">
               {pairs.map(({ a, b, count }) => <li key={`${a}-${b}`}>{tr('bands.link', { a: names[a], b: names[b], count })}</li>)}

@@ -15,6 +15,12 @@ export interface RegionPin {
   lat: number;
   /** The label map, as published; the reader's label comes from `pickLabel`. */
   title: Readonly<Record<string, string>>;
+  /** The precision of the date, in years: 100 reads "14th century", not "1301". */
+  precisionYears: number;
+  /** A person reviewed it or a second source matched it: what "verified only" keeps. */
+  verified: boolean;
+  /** Dated to the year or finer and verified (`certaintyOf`). */
+  certain: boolean;
 }
 
 /** A link between two regions, by their positions in the region list, `a` below `b`. */
@@ -25,6 +31,8 @@ export interface RegionLink {
   t: number;
   /** Both events are certain (`certaintyOf`). */
   certain: boolean;
+  /** How many event pairs this row stands for. */
+  n: number;
 }
 
 export interface RegionLinksData {
@@ -32,20 +40,24 @@ export interface RegionLinksData {
   pins: ReadonlyMap<string, readonly RegionPin[]>;
   /** Every link, by date. */
   links: readonly RegionLink[];
+  /** The file could not be loaded: the sheet offers a retry. */
+  failed?: boolean;
 }
 
 export const NO_LINKS: RegionLinksData = { pins: new Map(), links: [] };
+const FAILED: RegionLinksData = { pins: new Map(), links: [], failed: true };
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function pinOf(v: unknown): RegionPin | null {
   if (!isObject(v)) return null;
-  const { id, t, lon, lat, title } = v;
+  const { id, t, lon, lat, title, precisionYears, verified, certain } = v;
   if (typeof id !== 'string' || !isNumber(t) || !isNumber(lon) || !isNumber(lat) || !isObject(title)) return null;
+  if (!isNumber(precisionYears) || precisionYears <= 0 || (verified !== 0 && verified !== 1) || (certain !== 0 && certain !== 1)) return null;
   const labels = Object.entries(title);
   if (labels.length === 0 || labels.some(([, text]) => typeof text !== 'string')) return null;
-  return { id, t, lon, lat, title: title as Record<string, string> };
+  return { id, t, lon, lat, title: title as Record<string, string>, precisionYears, verified: verified === 1, certain: certain === 1 };
 }
 
 /** The data if `data` is a `RegionLinks` envelope with one record per region of `regions`, in order, else null. */
@@ -64,18 +76,18 @@ export function parseRegionLinks(data: unknown, regions: readonly string[]): Reg
     }
     pins.set(regions[i], list);
     for (const l of r.links as unknown[]) {
-      if (!Array.isArray(l) || l.length !== 3) return null;
-      const [other, t, certain] = l as unknown[];
+      if (!Array.isArray(l) || l.length !== 4) return null;
+      const [other, t, certain, n] = l as unknown[];
       if (!Number.isInteger(other) || (other as number) <= i || (other as number) >= regions.length) return null;
-      if (!isNumber(t) || (certain !== 0 && certain !== 1)) return null;
-      links.push({ a: i, b: other as number, t, certain: certain === 1 });
+      if (!isNumber(t) || (certain !== 0 && certain !== 1) || !Number.isInteger(n) || (n as number) < 1) return null;
+      links.push({ a: i, b: other as number, t, certain: certain === 1, n: n as number });
     }
   }
   links.sort((x, y) => x.t - y.t || x.a - y.a || x.b - y.b);
   return { pins, links };
 }
 
-/** Loads the file for `regions`. It never rejects: any failure gives no pins, no links and a console warning. */
+/** Loads the file for `regions`. It never rejects: any failure gives no pins, no links, `failed` and a console warning. */
 export async function loadRegionLinks(regions: readonly string[], url: string = REGION_LINKS_URL, fetchFn: typeof fetch = fetch): Promise<RegionLinksData> {
   try {
     const response = await fetchFn(url);
@@ -85,13 +97,20 @@ export async function loadRegionLinks(regions: readonly string[], url: string = 
     return parsed;
   } catch (error) {
     console.warn(`DIORAMA: region pins and links unavailable (${url}); the bands show no pins and no arcs.`, error);
-    return NO_LINKS;
+    return FAILED;
   }
 }
 
 let shared: Promise<RegionLinksData> | null = null;
 
-/** `loadRegionLinks` once per page. */
+/** `loadRegionLinks` once per page; a failure is not kept, so the next call tries again (the sheet's retry). */
 export function regionLinksOnce(regions: readonly string[]): Promise<RegionLinksData> {
-  return (shared ??= loadRegionLinks(regions));
+  if (!shared) {
+    const load = loadRegionLinks(regions).then((data) => {
+      if (data.failed && shared === load) shared = null;
+      return data;
+    });
+    shared = load;
+  }
+  return shared;
 }

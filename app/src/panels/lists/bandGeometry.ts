@@ -119,6 +119,16 @@ export function pinsInWindow(pins: readonly RegionPin[], start: number, end: num
   return out;
 }
 
+/** The pins "verified only" keeps (#156): the events a person reviewed or a second source matched. */
+export function verifiedPins(pins: readonly RegionPin[]): RegionPin[] {
+  return pins.filter((p) => p.verified);
+}
+
+/** The links "verified only" keeps: the certain ones, whose two events are both verified. A link says nothing about one end alone. */
+export function verifiedLinks(links: readonly RegionLink[]): RegionLink[] {
+  return links.filter((l) => l.certain);
+}
+
 /** The links dated inside `[start, end]`, at most `cap`, the nearest to `t` kept, in date order. */
 export function linksInWindow(links: readonly RegionLink[], start: number, end: number, t: number, cap: number = MAX_ARCS): RegionLink[] {
   const inside = links.filter((l) => l.t >= start && l.t <= end);
@@ -129,11 +139,11 @@ export function linksInWindow(links: readonly RegionLink[], start: number, end: 
 /** How many of `links` join each pair of regions, by `"a-b"` with `a` below `b`, in the order the pairs first appear. */
 export function pairCounts(links: readonly RegionLink[]): Map<string, { a: number; b: number; count: number }> {
   const out = new Map<string, { a: number; b: number; count: number }>();
-  for (const { a, b } of links) {
+  for (const { a, b, n } of links) {
     const key = `${a}-${b}`;
     const seen = out.get(key);
-    if (seen) seen.count++;
-    else out.set(key, { a, b, count: 1 });
+    if (seen) seen.count += n;
+    else out.set(key, { a, b, count: n });
   }
   return out;
 }

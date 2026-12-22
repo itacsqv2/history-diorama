@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RegionCell } from '../../data/regionDensity';
 import type { RegionLink, RegionPin } from '../../data/regionLinks';
-import { arcPath, bandPaths, barsOf, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap, spreadPins } from './bandGeometry';
+import { arcPath, bandPaths, barsOf, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap, spreadPins, verifiedLinks, verifiedPins } from './bandGeometry';
 
 const cell = (start: number, years: number, certain: number, estimate: number): RegionCell => ({ start, years, certain, estimate });
 
@@ -69,8 +69,8 @@ describe('eventsBetween', () => {
   });
 });
 
-const pin = (id: string, t: number): RegionPin => ({ id, t, lon: 1, lat: 2, title: { en: id } });
-const link = (a: number, b: number, t: number, certain = false): RegionLink => ({ a, b, t, certain });
+const pin = (id: string, t: number): RegionPin => ({ id, t, lon: 1, lat: 2, title: { en: id }, precisionYears: 1, verified: true, certain: true });
+const link = (a: number, b: number, t: number, certain = false, n = 1): RegionLink => ({ a, b, t, certain, n });
 
 describe('pinsInWindow', () => {
   it('takes the first three pins, best first, that start inside the window, edges included', () => {
@@ -101,6 +101,11 @@ describe('pairCounts', () => {
     const got = [...pairCounts([link(0, 9, 1), link(1, 2, 2), link(0, 9, 3)]).values()];
     expect(got).toEqual([{ a: 0, b: 9, count: 2 }, { a: 1, b: 2, count: 1 }]);
   });
+
+  it('adds up the pairs a folded row stands for', () => {
+    const got = [...pairCounts([link(0, 9, 1, true, 3), link(0, 9, 2, false, 2)]).values()];
+    expect(got).toEqual([{ a: 0, b: 9, count: 5 }]);
+  });
 });
 
 describe('arcPath', () => {
@@ -127,5 +132,17 @@ describe('spreadPins', () => {
   it('clamps one pin to the edges and gives none for none', () => {
     expect(spreadPins([-10], 24, 12, 200)).toEqual([12]);
     expect(spreadPins([], 24, 12, 200)).toEqual([]);
+  });
+});
+
+describe('what "verified only" keeps', () => {
+  it('keeps the verified pins, in order', () => {
+    const pins = [{ ...pin('a', 1), verified: false }, pin('b', 2), { ...pin('c', 3), verified: false }, pin('d', 4)];
+    expect(verifiedPins(pins).map((p) => p.id)).toEqual(['b', 'd']);
+  });
+
+  it('keeps only the links of two certain events: an arc cannot say that one end is checked', () => {
+    const links = [link(0, 1, 1, true), link(0, 2, 2, false), link(1, 2, 3, true)];
+    expect(verifiedLinks(links).map((l) => l.t)).toEqual([1, 3]);
   });
 });

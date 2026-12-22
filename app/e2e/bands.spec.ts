@@ -6,14 +6,14 @@ import { parseRegionDensity } from '../src/data/regionDensity';
 import { parseRegionLinks } from '../src/data/regionLinks';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { eventsBetween, linksInWindow, pinsInWindow } from '../src/panels/lists/bandGeometry';
+import { eventsBetween, linksInWindow, pinsInWindow, verifiedLinks, verifiedPins } from '../src/panels/lists/bandGeometry';
 import { REGION_KEYS } from '../src/panels/lists/Lists';
 import { listsFilled, openPanel } from './lists-helpers';
 import { mapIdle, pageErrors, REGION_DENSITY_PATH, shot } from './map-helpers';
 
 /**
  * Issue #272, PR 2 (the region bands): at the top of the sheet, one strip per region on the timeline's window, with a needle
- * at the date, the events near the date as a number, and the two lists kept below. The strips read `events/density-regions.json`,
+ * at the date, the events in view as a number, and the two lists kept below. The strips read `events/density-regions.json`,
  * which the page fetches the first time the sheet opens. The expected numbers below are computed from the built file itself.
  */
 
@@ -23,10 +23,10 @@ const DENSITY = parseRegionDensity(FILE, REGIONS)!;
 const LINKS = parseRegionLinks(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'public', 'data', 'events/region-links.json'), 'utf8')), REGIONS)!;
 const hash = (lang: 'en' | 'it', t = 1500, span = 200) => `/#lang=${lang}&t=${t}&s=${span}&c=10,48&z=2`;
 
-/** The events the number counts: the cells inside `t` ± span / 40, as the engine's focus window. */
-function expectedNear(region: string, t: number, span: number): number {
-  const near = eventsBetween(DENSITY.get(region) ?? [], t - span / 40, t + span / 40);
-  return Math.round(near.certain + near.estimate);
+/** The events the number counts: the cells inside the window the strips show, `t` ± span / 2. */
+function expectedInView(region: string, t: number, span: number): number {
+  const inView = eventsBetween(DENSITY.get(region) ?? [], t - span / 2, t + span / 2);
+  return Math.round(inView.certain + inView.estimate);
 }
 
 async function open(page: Page, url: string): Promise<void> {
@@ -74,7 +74,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
       } else {
         await expect(row.locator('.band-name')).toHaveText(full);
       }
-      await expect(row).toHaveAttribute('data-count', String(expectedNear(region, 1500, 200)));
+      await expect(row).toHaveAttribute('data-count', String(expectedInView(region, 1500, 200)));
     }
     // The strips are drawn: some region has bars at 1500, and every row has its needle on the date.
     await expect(page.locator('[data-testid="band-row"] .band-certain, [data-testid="band-row"] .band-estimate').first()).toBeAttached();
@@ -83,7 +83,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(page.getByTestId('band-legend')).toContainText(c[narrow ? 'bands.estimate.short' : 'bands.estimate']!);
     // The numbers are text for a screen reader too, in words.
     const europe = page.locator('[data-testid="band-row"][data-region="europe"] .band-count .visually-hidden');
-    await expect(europe).toHaveText(new RegExp(String(expectedNear('europe', 1500, 200))));
+    await expect(europe).toHaveText(new RegExp(String(expectedInView('europe', 1500, 200))));
     // The lists stay below the bands, never removed.
     await listsFilled(page);
     const order = await page.evaluate(() => {
@@ -108,7 +108,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(page.getByTestId('band-row')).toHaveCount(10);
     const before = await page.locator('[data-testid="band-row"][data-region="europe"] svg').innerHTML();
     await page.evaluate(() => { window.location.hash = '#lang=en&t=1800&s=400&c=10,48&z=2'; });
-    await expect(page.locator('[data-testid="band-row"][data-region="europe"]')).toHaveAttribute('data-count', String(expectedNear('europe', 1800, 400)));
+    await expect(page.locator('[data-testid="band-row"][data-region="europe"]')).toHaveAttribute('data-count', String(expectedInView('europe', 1800, 400)));
     expect(await page.locator('[data-testid="band-row"][data-region="europe"] svg').innerHTML()).not.toBe(before);
   });
 }
@@ -223,7 +223,15 @@ test.describe('pins, arcs and the region button (#272, PR 3)', () => {
       }
       expect(total, 'the fixtures pin some event in the window').toBeGreaterThan(0);
       const first = page.getByTestId('band-pin').first();
-      await expect(first).toHaveAttribute('aria-label', /, \d{4}$/);
+      // Named by its date at its own precision, and an estimate says so; drawn hollow when it is one.
+      const firstId = await first.getAttribute('data-id');
+      const firstPin = [...LINKS.pins.values()].flat().find((p) => p.id === firstId)!;
+      await expect(first).toHaveAttribute('data-certain', String(firstPin.certain));
+      if (firstPin.certain) await expect(first).toHaveAttribute('aria-label', /, -?\d+( BCE| CE)?$/);
+      else await expect(first).toHaveAttribute('aria-label', new RegExp(`\\(${c['bands.estimate.short']!.toLowerCase()}\\)$`));
+      await expect(first.locator('.band-pin-mark')).toHaveClass(firstPin.certain ? /^band-pin-mark$/ : /band-pin-estimate/);
+      // The legend shows both marks.
+      await expect(page.getByTestId('band-legend').locator('.band-pin-mark')).toHaveCount(2);
       const box = await first.boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(24);
       expect(box!.height).toBeGreaterThanOrEqual(24);
@@ -247,6 +255,8 @@ test.describe('pins, arcs and the region button (#272, PR 3)', () => {
       await expect(page.getByTestId('band-arc')).toHaveCount(expected.length);
       await expect(page.locator('.band-arc-estimate')).toHaveCount(expected.filter((l) => !l.certain).length);
       await expect(page.locator('.band-arc-certain')).toHaveCount(expected.filter((l) => l.certain).length);
+      // A dot at each end tells a sighted reader which two rows an arc joins.
+      await expect(page.getByTestId('band-arc-dot')).toHaveCount(expected.length * 2);
       // Each arc runs between the vertical centres of the two rows it joins.
       const [arc] = expected;
       const [d, a, b] = await Promise.all([
@@ -269,6 +279,34 @@ test.describe('pins, arcs and the region button (#272, PR 3)', () => {
       await page.evaluate(() => { window.location.hash = '#lang=en&t=1000&s=100&c=10,48&z=2'; });
       await expect(page.getByTestId('band-arc')).toHaveCount(0);
       await expect(page.getByTestId('band-links')).toHaveCount(0);
+    });
+
+    test(`"verified only" hides the pins of unreviewed events and the dashed arcs (${lang})`, async ({ page }) => {
+      await open(page, `${hash(lang, 1560, 100)}&l=verified`);
+      await openPanel(page);
+      await unfold(page);
+      await expect(page.getByTestId('band-row')).toHaveCount(10);
+      const pins = REGIONS.flatMap((r) => pinsInWindow(verifiedPins(LINKS.pins.get(r) ?? []), 1510, 1610));
+      await expect(page.getByTestId('band-pin')).toHaveCount(pins.length);
+      const arcs = linksInWindow(verifiedLinks(LINKS.links), 1510, 1610, 1560);
+      await expect(page.getByTestId('band-arc')).toHaveCount(arcs.length);
+      await expect(page.locator('.band-arc-estimate')).toHaveCount(0);
+    });
+
+    test(`a failed pins-and-links load is offered again, and the strips stay (${lang})`, async ({ page }) => {
+      let calls = 0;
+      await page.route('**/data/events/region-links.json', (route) => (++calls === 1 ? route.fulfill({ status: 500, body: 'test failure' }) : route.continue()));
+      await open(page, hash(lang, 1560, 100));
+      await openPanel(page);
+      await unfold(page);
+      await expect(page.getByTestId('band-row')).toHaveCount(10);
+      const retry = page.getByTestId('band-retry');
+      await expect(retry).toBeVisible();
+      await expect(page.getByTestId('band-pin')).toHaveCount(0);
+      await retry.getByRole('button').click();
+      await expect(retry).toHaveCount(0);
+      await expect(page.getByTestId('band-pin').first()).toBeVisible();
+      expect(calls).toBe(2);
     });
 
     test(`pressing a region's name takes the map there, keeps the date, and "Here" follows (${lang})`, async ({ page }) => {

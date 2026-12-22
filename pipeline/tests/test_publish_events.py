@@ -1371,8 +1371,28 @@ def test_a_link_joins_two_regions_once_with_the_later_start_and_both_events_cert
     by = {r["region"]: r for r in doc["records"]}
     assert list(by) == list(histogram.REGIONS)
     # Europe is index 0, east-asia 5, oceania 9: each pair sits with the lower index, once.
-    assert by["europe"]["links"] == [[5, 1916.5, 1], [9, 1918.86, 0]]
+    assert by["europe"]["links"] == [[5, 1916.5, 1, 1], [9, 1918.86, 0, 1]]
     assert all(r["links"] == [] for r in doc["records"] if r["region"] != "europe")
+
+
+def test_a_pin_says_how_sure_the_sources_are_of_its_date():
+    sure = linked("europe", 1500, name="wd:Q1", score=0.9)
+    coarse = linked("europe", 1301, name="wd:Q2", score=0.8, precision=100)
+    unchecked = linked("europe", 1400, name="wd:Q3", score=0.7, verification="unreviewed")
+    pins = {p["id"]: p for p in region_links.pins([sure, coarse, unchecked])}
+    assert (pins["wd:Q1"]["precisionYears"], pins["wd:Q1"]["verified"], pins["wd:Q1"]["certain"]) == (1, 1, 1)
+    assert (pins["wd:Q2"]["precisionYears"], pins["wd:Q2"]["verified"], pins["wd:Q2"]["certain"]) == (100, 1, 0)  # checked, but a century
+    assert (pins["wd:Q3"]["precisionYears"], pins["wd:Q3"]["verified"], pins["wd:Q3"]["certain"]) == (1, 0, 0)
+
+
+def test_links_that_are_alike_fold_into_one_row_with_a_count():
+    a = linked("europe", 1900, related=["wd:Q3", "wd:Q4"], name="wd:Q1")
+    b = linked("europe", 1900, related=["wd:Q3"], name="wd:Q2")
+    c = linked("oceania", 1910, name="wd:Q3")
+    d = linked("oceania", 1910, name="wd:Q4")
+    doc = region_links.region_links([a, b, c, d])
+    assert validate_document(doc) == []
+    assert doc["records"][0]["links"] == [[9, 1910, 1, 3]]  # three pairs, one row
 
 
 def test_a_link_needs_two_regions_published_events_and_starts_within_25_years():
@@ -1381,7 +1401,7 @@ def test_a_link_needs_two_regions_published_events_and_starts_within_25_years():
     too_far = linked("oceania", 1926, name="wd:Q3")
     edge = linked("oceania", 1925, name="wd:Q4")
     links = region_links.links([far, near_but_same_region, too_far, edge])
-    assert links[0] == [[9, 1925, 1]]  # 25 years apart still links; 26 does not; the unpublished and same-region ones never
+    assert links[0] == [[9, 1925, 1, 1]]  # 25 years apart still links; 26 does not; the unpublished and same-region ones never
 
 
 def test_the_guard_recomputes_the_pins_and_links_from_the_chunks(fixture_out, tmp_path):
@@ -1396,7 +1416,7 @@ def test_the_guard_recomputes_the_pins_and_links_from_the_chunks(fixture_out, tm
             europe = next(r for r in doc["records"] if r["region"] == "europe")
             europe["pins"].reverse()
         else:
-            doc["records"][0]["links"].append([1, 1500.0, 1])
+            doc["records"][0]["links"].append([1, 1500.0, 1, 1])
         canonical.write(path, doc)
         with pytest.raises(guard.GuardError, match="is not what the"):
             guard.check_events(copy)

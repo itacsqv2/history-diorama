@@ -34,7 +34,10 @@
           "t",
           "lon",
           "lat",
-          "title"
+          "title",
+          "precisionYears",
+          "verified",
+          "certain"
         ],
         "additionalProperties": false,
         "properties": {
@@ -61,6 +64,20 @@
               "minLength": 1
             },
             "minProperties": 1
+          },
+          "precisionYears": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "verified": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "certain": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
           }
         }
       }
@@ -82,10 +99,14 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1
+          },
+          {
+            "type": "integer",
+            "minimum": 1
           }
         ],
-        "minItems": 3,
-        "maxItems": 3
+        "minItems": 4,
+        "maxItems": 4
       }
     }
   }

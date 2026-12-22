@@ -5,9 +5,9 @@
     {
       "region": "europe",
       "pins": [
-        { "id": "wd:Q29#P571", "t": 1516.2267759562842, "lon": -3.5, "lat": 40.2, "title": { "en": "Spain", "it": "Spagna" } }
+        { "id": "wd:Q29#P571", "t": 1516.2267759562842, "lon": -3.5, "lat": 40.2, "title": { "en": "Spain", "it": "Spagna" }, "precisionYears": 100, "verified": 0, "certain": 0 }
       ],
-      "links": [[9, 1916.14, 0], [1, 1943.2, 1]]
+      "links": [[9, 1916.14, 0, 2], [1, 1943.2, 1, 1]]
     },
     { "region": "oceania", "pins": [], "links": [] }
   ]
