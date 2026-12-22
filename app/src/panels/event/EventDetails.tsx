@@ -253,7 +253,7 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
       <h4 className="event-sources-heading">{t('event.sources')}</h4>
       <Sources cites={record.sources} />
       {/* The photo comes after the sources: on a phone it must not push them below the fold (#209, #167). */}
-      <Photo photo={record.photo} id={record.id} name={pickLabel(record.title, lang)?.text ?? null} />
+      <Photo key={record.id} photo={record.photo} photos={record.photos} id={record.id} name={pickLabel(record.title, lang)?.text ?? null} />
       <dl className="event-facts">
         <dt>{t('event.domain')}</dt>
         <dd data-testid="event-domain"><Slug value={record.domain} known={DOMAINS} prefix="domain" /></dd>
