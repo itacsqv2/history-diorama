@@ -33,6 +33,14 @@ async function open(page: Page, url: string): Promise<void> {
   await mapIdle(page);
 }
 
+/** On a phone the strips start folded behind their heading (#293): unfolds them. A wide screen has nothing to unfold. */
+async function unfold(page: Page): Promise<void> {
+  const fold = page.getByTestId('bands-fold');
+  if ((await fold.count()) === 0) return;
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+}
+
 async function axe(page: Page): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).include('[data-testid="panel"]').options({ rules: { 'target-size': { enabled: true } } }).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.help}`)).toEqual([]);
@@ -47,18 +55,28 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await openPanel(page);
     await expect(page.getByTestId('bands')).toBeVisible();
     await expect(page.locator('#bands-heading')).toHaveText(c['panel.bands']!);
+    await unfold(page);
+    const narrow = info.project.name === 'mobile';
     const rows = page.getByTestId('band-row');
     await expect(rows).toHaveCount(10);
     for (const region of REGIONS) {
       const row = page.locator(`[data-testid="band-row"][data-region="${region}"]`);
-      await expect(row.locator('.band-name')).toHaveText(c[REGION_KEYS[region as keyof typeof REGION_KEYS]]!);
+      const full = c[REGION_KEYS[region as keyof typeof REGION_KEYS]]!;
+      // A phone shows a short name; the full name is the title and the accessible name.
+      if (narrow) {
+        await expect(row.locator('.band-name')).toHaveAttribute('title', full);
+        await expect(row.locator('.band-name .visually-hidden')).toHaveText(full);
+        await expect(row.getByTestId('band-short')).toHaveText(c[`region.short.${region}`]!);
+      } else {
+        await expect(row.locator('.band-name')).toHaveText(full);
+      }
       await expect(row).toHaveAttribute('data-count', String(expectedNear(region, 1500, 200)));
     }
     // The strips are drawn: some region has bars at 1500, and every row has its needle on the date.
     await expect(page.locator('[data-testid="band-row"] .band-certain, [data-testid="band-row"] .band-estimate').first()).toBeAttached();
     await expect(page.locator('[data-testid="band-row"] .band-needle')).toHaveCount(10);
-    await expect(page.getByTestId('band-legend')).toContainText(c['bands.certain']!);
-    await expect(page.getByTestId('band-legend')).toContainText(c['bands.estimate']!);
+    await expect(page.getByTestId('band-legend')).toContainText(c[narrow ? 'bands.certain.short' : 'bands.certain']!);
+    await expect(page.getByTestId('band-legend')).toContainText(c[narrow ? 'bands.estimate.short' : 'bands.estimate']!);
     // The numbers are text for a screen reader too, in words.
     const europe = page.locator('[data-testid="band-row"][data-region="europe"] .visually-hidden');
     await expect(europe).toHaveText(new RegExp(String(expectedNear('europe', 1500, 200))));
@@ -73,7 +91,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     // The region of "Here" is marked, and it is the one the panel names.
     const marked = page.locator('[data-testid="band-row"].band-row-here');
     await expect(marked).toHaveCount(1);
-    await expect(marked.locator('.band-name')).toHaveText((await page.getByTestId('list-here-area').innerText()).trim());
+    await expect(marked.locator('.band-name')).toHaveText(new RegExp((await page.getByTestId('list-here-area').innerText()).trim()));
     await axe(page);
     expect(errors).toEqual([]);
     await shot(page, info, `bands-${lang}`);
@@ -82,6 +100,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   test(`the strips follow the timeline: another date and window move the numbers and the bars (${lang})`, async ({ page }) => {
     await open(page, hash(lang));
     await openPanel(page);
+    await unfold(page);
     await expect(page.getByTestId('band-row')).toHaveCount(10);
     const before = await page.locator('[data-testid="band-row"][data-region="europe"] svg').innerHTML();
     await page.evaluate(() => { window.location.hash = '#lang=en&t=1800&s=400&c=10,48&z=2'; });
@@ -99,6 +118,7 @@ test('the density file is fetched when the sheet first opens, once, and never by
   await page.waitForTimeout(500);
   expect(requests).toHaveLength(0);
   await openPanel(page);
+  await unfold(page);
   await expect(page.getByTestId('band-row')).toHaveCount(10);
   await page.getByTestId('panel-toggle').click();
   await openPanel(page);
@@ -129,15 +149,49 @@ test('with events off, and before 3400 BCE, the sheet has no bands (#272)', asyn
   await expect(page.getByTestId('bands')).toHaveCount(0);
 });
 
-test('on a phone the ten strips are 28 px tall, fill the sheet width and never scroll it sideways (#272)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile', 'the phone layout');
-  await open(page, hash('en'));
-  await openPanel(page);
-  const rows = page.getByTestId('band-row');
-  await expect(rows).toHaveCount(10);
-  for (const box of await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(28);
-  const body = await page.locator('.panel-body').evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
-  expect(body.scroll).toBeLessThanOrEqual(body.client);
-  const strip = await page.locator('.band-strip').first().boundingBox();
-  expect(strip!.width).toBeGreaterThan(100);
-});
+for (const lang of ['en', 'it'] as const) {
+  const c = (lang === 'en' ? en : it) as Record<string, string>;
+
+  test(`on a phone at 390x844 the first event row is on screen with the strips folded, and the strips unfold compact (${lang}, #293)`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'the phone layout');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, hash(lang));
+    await openPanel(page);
+    await listsFilled(page);
+    const fold = page.getByTestId('bands-fold');
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('band-row')).toHaveCount(0);
+    // The first row of "What is happening here" is fully inside the sheet's body, with no scroll.
+    const first = page.getByTestId('list-here').getByTestId('list-row').first();
+    const box = await first.boundingBox();
+    const body = await page.locator('.panel-body').boundingBox();
+    expect(await page.locator('.panel-body').evaluate((el) => el.scrollTop)).toBe(0);
+    expect(box!.y).toBeGreaterThanOrEqual(body!.y);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(body!.y + body!.height);
+    await shot(page, info, `bands-folded-${lang}`);
+
+    await fold.click();
+    const rows = page.getByTestId('band-row');
+    await expect(rows).toHaveCount(10);
+    for (const h of await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) {
+      expect(h).toBeGreaterThanOrEqual(24);
+      expect(h).toBeLessThanOrEqual(26);
+    }
+    // One line each: the short name, and the legend.
+    for (const h of await page.locator('.band-name').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(h).toBeLessThanOrEqual(16);
+    expect((await page.getByTestId('band-legend').boundingBox())!.height).toBeLessThanOrEqual(24);
+    // The explanation sits behind the "?".
+    const help = page.getByTestId('bands-help-toggle');
+    await expect(page.getByTestId('bands-help')).toHaveCount(0);
+    await help.click();
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('bands-help')).toContainText(c['bands.note']!);
+    await help.click();
+    await expect(page.getByTestId('bands-help')).toHaveCount(0);
+    const size = await page.locator('.panel-body').evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(size.scroll).toBeLessThanOrEqual(size.client);
+    expect((await page.locator('.band-strip').first().boundingBox())!.width).toBeGreaterThan(100);
+    await axe(page);
+    await shot(page, info, `bands-unfolded-${lang}`);
+  });
+}

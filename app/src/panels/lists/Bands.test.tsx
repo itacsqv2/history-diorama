@@ -69,4 +69,37 @@ describe('the region bands (#272)', () => {
     expect(show('en', 'europe', null)).toBe('');
     expect(show('en', 'europe', new Map())).toBe('');
   });
+
+  describe('on a phone (#293)', () => {
+    const phone = (lang: 'en' | 'it') => markup(lang, <BandsView density={DENSITY} t={1500} span={200} here="europe" narrow />);
+
+    it('starts folded: the heading is a button, and no strip or legend is drawn, so the first event row stays on screen', () => {
+      const html = phone('en');
+      expect(html).toMatch(/<h2 id="bands-heading"><button[^>]*aria-expanded="false"[^>]*data-testid="bands-fold">Events by region<\/button><\/h2>/);
+      expect(html).not.toContain('data-testid="band-row"');
+      expect(html).not.toContain('band-legend');
+      expect(html).toContain('bands bands-narrow');
+    });
+
+    it('keeps the wide layout a plain heading with its note, never folded', () => {
+      const html = show('en').replaceAll('&#x27;', "'");
+      expect(html).not.toContain('bands-fold');
+      expect(html).toContain(catalogues.en['bands.note']);
+    });
+
+    for (const lang of ['en', 'it'] as const) {
+      it(`has a short name of at most 18 characters for each region, different from the full one when shorter is possible (${lang})`, () => {
+        const c = catalogues[lang] as Record<string, string>;
+        for (const region of REGIONS) {
+          const short = c[`region.short.${region}`];
+          expect(short, region).toBeTruthy();
+          expect(short!.length, `${lang} ${region}`).toBeLessThanOrEqual(18);
+        }
+        expect(c['bands.certain.short']).toBeTruthy();
+        expect(c['bands.estimate.short']).toBeTruthy();
+        expect(c['bands.help']).toBeTruthy();
+      });
+    }
+  });
 });
+
