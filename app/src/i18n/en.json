@@ -415,5 +415,17 @@
   "cosmos.imageCredit": "Image: {attribution}",
   "cosmos.source": "Source",
   "cosmos.sources": "Sources and licences",
-  "cosmos.error": "The epoch table could not be loaded. The epochs are not shown."
+  "cosmos.error": "The epoch table could not be loaded. The epochs are not shown.",
+  "journey.label": "Guided journey",
+  "journey.step": "Step {n} of {total}",
+  "journey.announce": "Step {n} of {total}: {caption}",
+  "journey.back": "Previous step",
+  "journey.next": "Next step",
+  "journey.play": "Play",
+  "journey.pause": "Pause",
+  "journey.leave": "Leave the journey",
+  "journey.return": "Back to step",
+  "journey.untitled": "{title}, {date}",
+  "journey.loadFailed": "The journey could not be loaded. The map is unchanged.",
+  "journey.retry": "Retry"
 }
