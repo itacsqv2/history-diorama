@@ -237,8 +237,8 @@ describe('"Meanwhile" by region and its header (owner\'s request)', () => {
       expect(html).toContain(`data-testid="meanwhile-jump-count">${three}</span>`);
       expect(html).toContain('data-testid="meanwhile-jump-when">1500</span>');
       expect(html).toContain(`<span class="panel-jump-label">${c['panel.meanwhile']}</span>`);
-      // Its name says where it goes, with the visible words in it (2.5.3).
-      expect(html).toContain(`aria-label="${lang === 'en' ? 'Go to' : 'Vai a'} ${c['panel.meanwhile']}: ${three}, 1500"`);
+      // Its name says where it goes: a hidden "Go to" before the visible words (2.5.3).
+      expect(html).toContain(`<span class="visually-hidden">${lang === 'en' ? 'Go to' : 'Vai a'} </span><span class="panel-jump-label">`);
       // "Meanwhile" comes before "Here".
       expect(html.indexOf('list-meanwhile-heading')).toBeLessThan(html.indexOf('list-here-heading'));
     });
@@ -249,7 +249,7 @@ describe('"Meanwhile" by region and its header (owner\'s request)', () => {
       reportLists(client, r);
       const html = markup(lang, <ItemContext value={ITEMS}><MeanwhileJump t={1500} span={200} /></ItemContext>);
       expect(html).not.toContain('meanwhile-jump-count');
-      expect(html).toContain(`aria-label="${lang === 'en' ? 'Go to' : 'Vai a'} ${c['panel.meanwhile']}, 1500"`);
+      expect(html).toContain('data-testid="meanwhile-jump-when">1500</span>');
     });
   }
 });

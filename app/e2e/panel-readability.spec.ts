@@ -128,7 +128,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('meanwhile-jump-when')).toHaveText('1500');
     const count = lang === 'en' ? (rows === 1 ? '1 event' : `${rows} events`) : rows === 1 ? '1 evento' : `${rows} eventi`;
     const label = lang === 'en' ? 'Meanwhile, around the world' : 'Nel frattempo, nel mondo';
-    await expect(jump).toHaveAccessibleName(`${lang === 'en' ? 'Go to' : 'Vai a'} ${label}: ${count}, 1500`);
+    await expect(jump).toHaveAccessibleName(`${lang === 'en' ? 'Go to' : 'Vai a'} ${label} ${count} 1500`);
     // At the top of the panel, with the selection above, and scrolled to the end: the header is in sight, below the
     // scroller, so it never covers a row or a focused control (2.4.11).
     for (const to of ['top', 'end'] as const) {

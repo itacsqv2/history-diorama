@@ -9,6 +9,8 @@ import { useLists } from './Lists';
  * panel, outside its scroller, so it is always in sight and never covers a row; a click or tap jumps to the "Meanwhile" list
  * and focuses its heading. In the expanded desktop panel it heads the right-hand column.
  */
+const SPACE = ' ';
+
 export const MeanwhileJump = memo(function MeanwhileJump({ t: year, span }: { t: number; span: number }) {
   const { lang, t } = useI18n();
   const view = useLists();
@@ -20,7 +22,6 @@ export const MeanwhileJump = memo(function MeanwhileJump({ t: year, span }: { t:
     <button
       type="button"
       className="panel-jump"
-      aria-label={count === null ? t('lists.meanwhile.jumpEmpty', { label, when }) : t('lists.meanwhile.jump', { label, count, when })}
       data-testid="meanwhile-jump"
       onClick={() => {
         const heading = document.getElementById('list-meanwhile-heading');
@@ -28,8 +29,12 @@ export const MeanwhileJump = memo(function MeanwhileJump({ t: year, span }: { t:
         heading?.focus({ preventScroll: true });
       }}
     >
+      {/* The name is the visible words after "Go to", so it says where the button goes and keeps its label (2.5.3). */}
+      <span className="visually-hidden">{t('lists.meanwhile.goto')}{SPACE}</span>
       <span className="panel-jump-label">{label}</span>
+      {SPACE}
       {count !== null && <span className="panel-jump-count" data-testid="meanwhile-jump-count">{count}</span>}
+      {count !== null && SPACE}
       <span className="panel-jump-when" data-testid="meanwhile-jump-when">{when}</span>
     </button>
   );
