@@ -12,7 +12,8 @@ L'owner ha riordinato le milestone:
 - **M9 Images and daily life:** nuova.
 
 **Cloudflare:**
-- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
+- **Sito:** https://diorama.chscq.info, dominio personalizzato del progetto Pages (#288).
+- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main, anche su https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
 - **R2:** bucket privato `diorama-bucket` (giurisdizione EU). I dati 12-19 sono sotto `v/2026-12-19/`, con il manifest in `manifests/`.
 - **Vercel:** resta acceso fino al passaggio definitivo.
 - **Regola:** mai `npm ci` nel checkout principale mentre gli agenti lavorano: i worktree linkano i suoi `node_modules`. Usare `npm install`.
@@ -23,7 +24,7 @@ L'owner ha riordinato le milestone:
 2. #276 / PR #282: **mergiata.** `scripts/publish-data-r2.mjs` pubblica una versione dati e la controlla con `--verify`: 613 file su 613 in produzione.
 3. #277 / PR #285: **mergiata.** Header in `_headers`, verificati in produzione; tetti separati per Pages, R2 e Vercel; Python tolto dalla build di Pages.
 4. #278 / PR #281: **mergiata.** Da 41 a 146 richieste di dati per visita: da circa 680 a 2.400 visite al giorno gratis. I dettagli sono in `docs/COSTS.md`.
-5. Passaggio a `diorama.chscq.info`, con un CNAME su GoDaddy, e sitemap.
+5. #288: dominio `diorama.chscq.info` attivo e verificato (header, 200, 206, 416, 403 cross-site, cache). La PR fa scrivere sitemap e `robots.txt` per il dominio alla build di produzione e aggiorna i documenti.
 
 **M8 (aggiornato 2026-12-22, notte):**
 - #271: PR #284 **mergiata** (schema e primo percorso). PR #292, il controller: correzioni dalla revisione in corso.

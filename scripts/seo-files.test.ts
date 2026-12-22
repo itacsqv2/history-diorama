@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import seoFiles, { robotsTxt, siteRoot, sitemapXml } from './seo-files.mjs';
+import seoFiles, { PRODUCTION_SITE_URL, robotsTxt, siteRoot, siteUrl, sitemapXml } from './seo-files.mjs';
 
 describe('seo files', () => {
   it('has no site root when DIORAMA_SITE_URL is unset or blank', () => {
@@ -47,5 +47,31 @@ describe('seo files', () => {
     plugin.generateBundle.call({ emitFile: (f) => (emitted[f.fileName] = f.source) });
     expect(Object.keys(emitted).sort()).toEqual(['robots.txt', 'sitemap.xml']);
     expect(emitted['robots.txt']).toContain('Sitemap: https://example.org/sitemap.xml');
+  });
+
+  it('uses the custom domain on a Cloudflare Pages build of main', () => {
+    expect(PRODUCTION_SITE_URL).toBe('https://diorama.chscq.info');
+    expect(siteUrl({ CF_PAGES: '1', CF_PAGES_BRANCH: 'main' })).toBe('https://diorama.chscq.info');
+  });
+
+  it('leaves Pages preview builds and local builds without a site address', () => {
+    expect(siteUrl({ CF_PAGES: '1', CF_PAGES_BRANCH: 'm7/custom-domain' })).toBeUndefined();
+    expect(siteUrl({ CF_PAGES_BRANCH: 'main' })).toBeUndefined();
+    expect(siteUrl({})).toBeUndefined();
+  });
+
+  it('lets DIORAMA_SITE_URL win over the Pages default', () => {
+    expect(siteUrl({ DIORAMA_SITE_URL: 'https://diorama-theta.vercel.app', CF_PAGES: '1', CF_PAGES_BRANCH: 'main' })).toBe('https://diorama-theta.vercel.app');
+    expect(siteUrl({ DIORAMA_SITE_URL: '  ', CF_PAGES: '1', CF_PAGES_BRANCH: 'main' })).toBe('https://diorama.chscq.info');
+  });
+
+  it('emits the sitemap for the custom domain on a Pages production build', () => {
+    const emitted: Record<string, string> = {};
+    const plugin = seoFiles({ CF_PAGES: '1', CF_PAGES_BRANCH: 'main' }) as unknown as {
+      generateBundle: (this: { emitFile: (f: { fileName: string; source: string }) => void }) => void;
+    };
+    plugin.generateBundle.call({ emitFile: (f) => (emitted[f.fileName] = f.source) });
+    expect(emitted['robots.txt']).toContain('Sitemap: https://diorama.chscq.info/sitemap.xml');
+    expect(emitted['sitemap.xml']).toContain('<loc>https://diorama.chscq.info/</loc>');
   });
 });
