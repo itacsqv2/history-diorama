@@ -669,6 +669,52 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .deep-fossil-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deep-certainty { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
 
+/* "How people dressed" (#280): a grid of 240 px thumbnails with a badge each; a tile opens the 960 px picture in a dialog. */
+.dress-grid { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px 8px; }
+.dress-grid li { min-width: 0; }
+.dress-tile {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 132px; padding: 0;
+  border: 1px solid var(--rule); background: var(--rule); color: var(--ink); cursor: zoom-in; overflow: hidden;
+}
+.dress-tile:hover { border-color: var(--accent); }
+.dress-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dress-tile img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.dress-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em;
+  line-height: 1.4; color: var(--ink); background: var(--paper); border: 1px solid var(--ink-soft);
+}
+.dress-tile .dress-badge { position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); }
+.dress-badge-depiction { border-style: solid; border-color: var(--accent); }
+.dress-badge-reconstruction { border-style: dashed; }
+.dress-caption { margin: 4px 0 0; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.dress-title, .dress-date { display: block; }
+.dress-title { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dress-date { color: var(--ink-soft); }
+.dress-lightbox { width: min(820px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); margin: auto; padding: 8px 12px 12px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); overflow: auto; }
+.dress-lightbox::backdrop { background: rgba(43, 38, 33, 0.72); }
+.dress-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.dress-lightbox-count { color: var(--ink-soft); font-size: 13px; }
+.dress-lightbox-button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+.dress-lightbox-button:hover { border-color: var(--accent); }
+.dress-lightbox-stage { display: flex; align-items: center; gap: 8px; }
+.dress-lightbox-step { flex: none; font-size: 28px; line-height: 1; padding: 0; }
+.dress-lightbox-frame { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.dress-lightbox-frame img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 330px); background: var(--rule); object-fit: contain; }
+.dress-lightbox-title { margin: 10px 0 4px; font-family: var(--serif); font-size: 19px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.dress-lightbox-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; color: var(--ink-soft); font-size: 13px; line-height: 1.4; }
+.dress-facts { display: grid; gap: 2px; margin: 0; font-size: 13px; }
+.dress-fact { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.dress-fact dt { color: var(--ink-soft); min-width: 5em; }
+.dress-fact dd { margin: 0; overflow-wrap: anywhere; }
+.dress-lightbox-link { margin: 8px 0 0; font-size: 13px; }
+.dress-lightbox a { display: inline-flex; align-items: center; min-height: 24px; color: var(--ink); text-decoration-color: var(--accent); }
+.dress-lightbox a:hover { color: var(--accent); }
+@media (max-width: 760px) {
+  .dress-lightbox-stage { flex-wrap: wrap; }
+  .dress-lightbox-frame { order: -1; flex-basis: 100%; }
+  .dress-lightbox-step { flex: 1; }
+  .dress-lightbox-frame img { max-height: calc(100dvh - 400px); }
+}
 /* The region bands at the top of the sheet (#272): a name, a strip on the timeline's window, the events near the date. */
 .bands h2 { margin: 0; }
 .band-legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-soft); }

@@ -15,6 +15,7 @@ import { setListsShown } from '../data/lists';
 import { LoadAnnouncer, LoadMark } from '../panels/LoadState';
 import { DeepTime, isDeepTime } from '../panels/lists/DeepTime';
 import { HandleArea, ListSections } from '../panels/lists/Lists';
+import { DressSlot } from '../panels/dress/DressSlot';
 import { Bands } from '../panels/lists/Bands';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
@@ -224,6 +225,8 @@ export function Shell() {
               <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
               {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <>{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<ListSections eventsOn={layers.events} /></>}
+              {/* "How people dressed" (#280): a lazy chunk, loaded when the panel is open and the map has a region. Not in deep time. */}
+              {!deep && <DressSlot open={panelOpen} year={Math.floor(time.view.t)} />}
             </div>
           </aside>
 
