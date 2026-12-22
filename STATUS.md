@@ -4,6 +4,18 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 **Aggiornato:** 2026-12-17 sera · **main:** `c9d168f`
 
+
+## Notte 22–23 dicembre: richieste del proprietario sul pannello
+
+- **#318** pannello più largo e pulsante Espandi (sovrapposto alla mappa, mappa ferma).
+- **#319** leggibilità: fondo pieno, bande di sezione, testo secondario 7,1:1 (prima 4,59:1); «Nel frattempo» in testa, raggruppato per regione, piede sempre visibile, due colonne da espanso.
+- **#321** pannello ancora più grande: 440–560 px (sotto 900 px resta 380–440), espanso fino a 1000 px da 1200 px di schermo, testo +1 px; «Riduci» da espanso.
+- **#320** documentazione: nuovo `ARCHITECTURE.md`, README IT/EN, TESTING, guide deploy e costi.
+- **#322** pulizia: tolti `spike/`, due documenti chiusi, una chiave i18n morta.
+- **#317** test per versioni dati con suffisso.
+- In corso: verify completo su main 19b6287; video guida + pulsante Guida + README (pubblicazione su R2 dal coordinatore).
+- Da decidere (proprietario): spegnere il sito Vercel di riserva.
+
 ## Priorità dal 2026-12-21
 
 L'owner ha riordinato le milestone:
