@@ -25,7 +25,8 @@ def lock():
 
 def test_the_snapshot_fields_name_a_release_asset_of_this_repository(lock):
     snap = lock["snapshot"]
-    date = re.fullmatch(r"diorama-raw-(\d{4}-\d{2}-\d{2})", snap["id"]).group(1)
+    # A date, or a date and the short suffix of a second snapshot of the same day (refresh --suffix, #313).
+    date = re.fullmatch(r"diorama-raw-(\d{4}-\d{2}-\d{2}[a-z0-9]{0,4})", snap["id"]).group(1)
     assert {k: snap[k] for k in ("id", "tag", "asset", "url")} == snapshot_names(date)
     assert snap["url"].startswith("https://github.com/itacsqv2/history-diorama/releases/download/")
     assert re.fullmatch(r"[0-9a-f]{64}", snap["sha256"]) and snap["bytes"] > 0
@@ -43,7 +44,8 @@ def test_only_the_nine_licensed_sources_are_locked(lock):
 def test_every_entry_is_a_valid_source_record(lock):
     records = [source_record(e) for e in lock["sources"]]
     assert validate_document({"schemaVersion": 1, "kind": "Source", "records": records}) == []
-    date = lock["snapshot"]["id"].removeprefix("diorama-raw-")
+    # The snapshot's date, without the suffix of a second snapshot of the same day (#313): `retrieved` is always a date.
+    date = re.fullmatch(r"diorama-raw-(\d{4}-\d{2}-\d{2})[a-z0-9]{0,4}", lock["snapshot"]["id"]).group(1)
     for e in lock["sources"]:
         # Issue #52, decision 6: entries carried from an earlier snapshot keep their own retrieval date, the plate models
         # (#200), the stage table and the fossil list (#202) included. The photo pool (#130) is fetched again for every
