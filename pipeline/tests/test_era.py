@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import shapely
 
-from pipeline import build, canonical, paleo, pbdb
+from pipeline import build, canonical, life, paleo, pbdb
 from pipeline.events import noaa
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
 from pipeline.polities import colour, era
@@ -245,14 +245,15 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
     assert validate_document(doc) == []
     changes = {r["id"]: r.get("changes") for r in doc["records"]}
     assert changes == {"src:cliopatria": ["fixture_cut", *fixture_report["changes"]],
-                       "src:naturalearth": ["fixture_cut", "generalised"], "src:wikidata": ["fixture_cut"], "src:commons": ["fixture_cut", "photo_resized"],
+                       "src:naturalearth": ["fixture_cut", "generalised"], "src:wikidata": ["fixture_cut", "event_date_from_ics"], "src:commons": ["fixture_cut", "photo_resized"],
                        "src:noaa-ncei-earthquakes": ["fixture_cut", "titles_recased"],
                        "src:gplates-muller2019": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
                        "src:gplates-merdith2021": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
                        # The cosmology snapshot (#196) is real data with its own codes, not a fixture cut.
                        "src:planck-2018-vi": ["cosmic_time_derived"], "src:img-hudf-2004": ["image_resized"],
+                       "src:wikidata-expeditions": ["great_circle_arc"],  # the flows snapshot (#270): real data too
                        "src:ics-chart": None, "src:macrostrat-intervals": None,
-                       "src:pbdb": ["fixture_cut", "occurrences_binned"]}
+                       "src:pbdb": ["fixture_cut", "occurrences_binned", "first_appearance_derived"]}
     assert all("modified" not in r for r in doc["records"])
 
 
@@ -263,11 +264,11 @@ def test_every_polity_change_code_is_in_the_schema():
     cosmic = ("cosmic_time_derived", "image_resized")
     from pipeline.events import photos
     assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES, *pbdb.CHANGES, *photos.CHANGES, *cosmic,
-                                          *build.NATURAL_EARTH_CHANGES)] == list(era.CHANGES)
+                                          *build.NATURAL_EARTH_CHANGES, *build.flows.CHANGES, *life.CHANGES_PBDB, *life.CHANGES_WIKIDATA)] == list(era.CHANGES)
     assert set(build.NATURAL_EARTH_CHANGES) <= set(codes)
     assert set(noaa.CHANGES) <= set(codes) and set(paleo.CHANGES) <= set(codes) and set(pbdb.CHANGES) <= set(codes)
     assert set(photos.CHANGES) <= set(codes)
-    assert set(cosmic) <= set(codes)
+    assert set(cosmic) <= set(codes) and set(build.flows.CHANGES) <= set(codes)
 
 
 # --- Aggregate rows (#39) ---

@@ -96,12 +96,16 @@ const url = { type: 'string', minLength: 1 } as const;
 const mediaPath = { type: 'string', pattern: '^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$' } as const;
 
 /**
- * A photo of an event or place (#130), in the detail shard only: chunk records omit it. `file` is the self-hosted
- * WebP thumbnail (long side at most 320 px); `license` is an SPDX id and `licenseName` its short name; `page` is the
- * file's Commons page and `title` its Commons file name. Every field is required: a photo without its author,
- * licence and source page is never published.
+ * A photo of an event, place or entity (#130, #279), in the detail shard only: chunk records omit it. `file` is the
+ * self-hosted WebP thumbnail (long side at most 320 px), `width` and `height` its size; `large` is the same image at up
+ * to 960 px (`media/<stem>.960.webp`, naming rule in `pipeline/events/photos.py`); `license` is an SPDX id and
+ * `licenseName` its short name; `page` is the file's Commons page and `title` its Commons file name; `role` says which
+ * Wikidata property named it (P18 photo, P94 coat of arms, P242 locator map). The credit fields are required: a photo
+ * without its author, licence and source page is never published.
  */
 export const PHOTO_MAX_PX = 320;
+export const PHOTO_LARGE_MAX_PX = 960;
+export const PHOTO_MAX_COUNT = 4;
 /** The licences a photo may carry: CC0, public domain, CC BY and CC BY-SA of any version and port (a country code or
  * IGO; not NC, ND, GFDL). The same pattern is in `pipeline/events/photos.py` and `app/src/panels/Photo.tsx`. */
 const photoLicence = {
@@ -116,6 +120,19 @@ const photo = {
     file: mediaPath,
     width: { type: 'integer', minimum: 1, maximum: PHOTO_MAX_PX },
     height: { type: 'integer', minimum: 1, maximum: PHOTO_MAX_PX },
+    large: {
+      type: 'object',
+      required: ['file', 'width', 'height'],
+      additionalProperties: false,
+      properties: {
+        file: mediaPath,
+        width: { type: 'integer', minimum: 1, maximum: PHOTO_LARGE_MAX_PX },
+        height: { type: 'integer', minimum: 1, maximum: PHOTO_LARGE_MAX_PX },
+      },
+    },
+    role: { enum: ['p18', 'p94', 'p242'] },
+    /** Commons' usage restrictions of the file (for example `personality`, `insignia`), lower case; the app shows a notice. */
+    restrictions: { type: 'array', items: text, uniqueItems: true },
     author: text,
     license: photoLicence,
     licenseName: text,
@@ -124,6 +141,8 @@ const photo = {
     title: text,
   },
 } as const;
+/** Every image of an item with two or more (#279): the hero (equal to `photo`) first, at most `PHOTO_MAX_COUNT`. */
+const photos = { type: 'array', minItems: 2, maxItems: PHOTO_MAX_COUNT, items: photo } as const;
 
 export const VERIFICATION = ['unreviewed', 'cross-checked', 'reviewed', 'disputed'] as const;
 export const BORDER_STATUS = ['administered', 'claimed', 'contested', 'approximate', 'unknown'] as const;
@@ -152,6 +171,8 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `occurrences_binned` marks the fossil occurrence counts (`pipeline/pbdb.py`, `CHANGES`, issue #202).
  * `photo_resized` marks the Commons photo thumbnails (`pipeline/events/photos.py`, `CHANGES`, issue #211).
  * `generalised` marks Natural Earth's coarse land outline for the first frame (`pipeline/build.py`, issue #240).
+ * `great_circle_arc` marks the voyage lines of `flows/flows.json`, an arc DIORAMA draws between two recorded points (`pipeline/flows.py`, issue #270).
+ * `first_appearance_derived` and `event_date_from_ics` mark `life/first-appearances.json` (`pipeline/life.py`, issue #247).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  * `cosmic_time_derived` marks epoch times computed from the quoted Planck parameters, and `image_resized`
  * an image scaled down and re-encoded (`pipeline/cosmos.py`, issue #196).
@@ -160,7 +181,7 @@ export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized', 'generalised',
+  'photo_resized', 'generalised', 'great_circle_arc', 'first_appearance_derived', 'event_date_from_ics',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
@@ -219,6 +240,7 @@ export const HistoricalEventSchema = record('HistoricalEvent', {
     },
   },
   photo,
+  photos,
 }, [
   'id', 'title', 'interval', 'precisionYears', 'geometry', 'entityIds', 'personIds', 'domain', 'region',
   'relevance', 'minZoom', 'relatedIds', 'sources', 'mediaIds', 'verification',
@@ -232,6 +254,8 @@ export const HistoricalEntitySchema = record('HistoricalEntity', {
   parentIds: ids,
   memberIds: ids,
   sources: sourceRefs,
+  photo,
+  photos,
 }, ['id', 'names', 'interval', 'type', 'parentIds', 'memberIds', 'sources']);
 
 export const TemporalGeometrySchema = {
@@ -277,6 +301,7 @@ export const HistoricalPlaceSchema = record('HistoricalPlace', {
   placeType: slug,
   eventIds: ids,
   photo,
+  photos,
 }, ['id', 'names', 'point', 'placeType', 'eventIds']);
 
 export const HistoricalPersonSchema = record('HistoricalPerson', {
@@ -795,6 +820,154 @@ export const FossilOccurrencesSchema = record('FossilOccurrences', {
   },
 }, ['schemaVersion', 'kind', 'sourceId', 'licence', 'stageTable', 'retrieved', 'unit', 'rule', 'sliceRule', 'positions', 'grid', 'models', 'stages']);
 
+
+/** The five eras a clothing cell is binned into (`pipeline/dress/eras.py`). The code check `checkDress` reads the bounds from here. */
+export const DRESS_ERAS = ['before-0', '0-1000', '1000-1500', '1500-1800', '1800-on'] as const;
+export const DRESS_CERTAINTY = ['artefact', 'depiction', 'reconstruction'] as const;
+const DRESS_SOURCES = ['src:met-open-access', 'src:cleveland-open-access'] as const;
+const DRESS_LICENCES = ['CC0-1.0', 'LicenseRef-PublicDomain'] as const;
+const DRESS_LICENCE_URLS = ['https://creativecommons.org/publicdomain/zero/1.0/', 'https://creativecommons.org/publicdomain/mark/1.0/'] as const;
+
+/**
+ * `dress/<region>-<era>.json` (#280): the clothing, textile and jewellery objects of one region and era, from the Met and
+ * Cleveland open-access records. `certainty` is computed from source fields (`pipeline/dress/certainty.py`). A cell with
+ * fewer than 3 objects has no file. `thumb` (240 px) and `image` (960 px) are WebP files of the same folder. Checked in
+ * code: items sorted by id and unique, a source, thumb and image that agree with the id, a date range inside the era
+ * after its mid-point, a museum, object link host and licence that belong to the source (and a licence link that belongs to the
+ * licence), `sources` equal to the sources of the items, and `eligible` at least the number of items.
+ */
+export const DressShardSchema = record('DressShard', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'DressShard' },
+  region: { enum: REGIONS },
+  era: { enum: DRESS_ERAS },
+  retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+  sources: { type: 'array', minItems: 1, items: { enum: DRESS_SOURCES }, uniqueItems: true },
+  eligible: { type: 'integer', minimum: 3 },
+  items: {
+    type: 'array',
+    minItems: 3,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'source', 'title', 'certainty', 'kind', 'date', 'place', 'museum', 'credit', 'objectUrl', 'license', 'licenseUrl', 'thumb', 'image', 'width', 'height'],
+      properties: {
+        id: { type: 'string', pattern: '^(met|cleveland):[0-9]+$' },
+        source: { enum: DRESS_SOURCES },
+        title: text,
+        certainty: { enum: DRESS_CERTAINTY },
+        kind: text,
+        date: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['text', 'begin', 'end'],
+          properties: { text: { type: 'string' }, begin: { type: 'integer' }, end: { type: 'integer' } },
+        },
+        place: text,
+        /** The maker, from the museum's artist field. Optional: most objects have none. */
+        maker: text,
+        museum: { enum: ['The Metropolitan Museum of Art', 'The Cleveland Museum of Art'] },
+        credit: { type: 'string' },
+        objectUrl: { type: 'string', pattern: '^https://(www\\.metmuseum\\.org/art/collection/search/[0-9]+|(www\\.)?clevelandart\\.org/art/[A-Za-z0-9._-]+)$' },
+        license: { enum: DRESS_LICENCES },
+        licenseUrl: { enum: DRESS_LICENCE_URLS },
+        thumb: { type: 'string', pattern: '^img/(met|cleveland)-[0-9]+-240\\.webp$' },
+        image: { type: 'string', pattern: '^img/(met|cleveland)-[0-9]+-960\\.webp$' },
+        width: { type: 'integer', minimum: 1, maximum: 960 },
+        height: { type: 'integer', minimum: 1, maximum: 960 },
+        wikidata: { type: 'string', pattern: '^https://www\\.wikidata\\.org/wiki/Q[1-9][0-9]*$' },
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'region', 'era', 'retrieved', 'sources', 'eligible', 'items']);
+
+/** A certainty a drawn segment can have, and the reason for it (#270). `certain` with `endpoints` or `model` is refused in code (`certainty-basis`). */
+export const FLOW_CERTAINTIES = ['certain', 'estimate', 'reconstruction'] as const;
+export const FLOW_BASES = ['source', 'endpoints', 'model'] as const;
+const qid = { type: 'string', pattern: '^Q[1-9][0-9]*$' } as const;
+const position = { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }], minItems: 2, maxItems: 2 } as const;
+const flowNames = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['en'],
+  properties: { en: text, it: text },
+} as const;
+const flowPlace = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['qid', 'names', 'point'],
+  properties: { qid, names: flowNames, point: position },
+} as const;
+
+/**
+ * `flows/flows.json` (#270): movements on the map, drawn as lines whose certainty is stated. A flow has segments; a
+ * segment has a line (at most 64 vertices, `[longitude, latitude]` at 0.01 degree, with a continuous longitude, so
+ * an arc across the antimeridian passes 180), the years it is drawn over (`t1` null: from `t0` on, whole), its
+ * `certainty` and the `basis` of it, and the `sourceId` and `ref` (a QID) it comes from. A vertex's longitude may pass 180, so
+ * `line[-1][0]` may differ from `to.point[0]` by 360 (the same place on another copy of the world); a flow's `from.point` and
+ * `to.point` are in [-180, 180].
+ * Checked in code: a certain segment never has the basis `endpoints` or `model` (`certainty-basis`), every
+ * `sourceId` is in `sources` (`file-reference`), unique ids (`duplicate-id`), `t0` before `t1` (`interval-order`),
+ * flows in time order (`file-order`), and positions in range (`coordinate-range`: a vertex in [-360, 360] and [-90, 90], an end point in [-180, 180] and [-90, 90]).
+ */
+export const FlowsSchema = record('Flows', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'Flows' },
+  sources: {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'licence', 'attribution', 'url', 'retrieved'],
+      properties: {
+        id,
+        licence: { enum: ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'LicenseRef-PublicDomain'] },
+        attribution: text,
+        url: text,
+        retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+      },
+    },
+  },
+  flows: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'kind', 'names', 'segments'],
+      properties: {
+        id: { type: 'string', pattern: '^flow:wd:Q[1-9][0-9]*$' },
+        kind: { enum: ['voyage', 'route', 'migration', 'spread'] },
+        qid,
+        names: flowNames,
+        from: flowPlace,
+        to: flowPlace,
+        segments: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['id', 'line', 't0', 't1', 'certainty', 'basis', 'sourceId', 'ref'],
+            properties: {
+              id: { type: 'string', pattern: '^flow:wd:Q[1-9][0-9]*#[1-9][0-9]*$' },
+              line: { type: 'array', minItems: 2, maxItems: 64, items: position },
+              t0: { type: 'number' },
+              t1: { type: ['number', 'null'] },
+              certainty: { enum: FLOW_CERTAINTIES },
+              basis: { enum: FLOW_BASES },
+              sourceId: id,
+              ref: qid,
+              /** `julian` when a date of the segment is a Julian date, converted to Gregorian by the source, as on an event (design 3.2). */
+              calendarNote: { const: 'julian' },
+            },
+          },
+        },
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'sources', 'flows']);
+
 /** Journey limits (#271, design section 1): a step's note, the steps of a path, and the bytes of one published file. */
 export const JOURNEY_NOTE_MAX = 140;
 /** The map's own limits (Web Mercator, `maxZoom`): a step's view stays inside them, so the camera can reach it as written. */
@@ -883,12 +1056,96 @@ export const JourneyIndexSchema = record('JourneyIndex', {
   },
 }, ['schemaVersion', 'kind', 'journeys']);
 
+const slicePoint = {
+  type: 'array',
+  prefixItems: [nat, { type: 'number', minimum: -180, maximum: 180 }, { type: 'number', minimum: -90, maximum: 90 }],
+  minItems: 3,
+  maxItems: 3,
+} as const;
+
+/**
+ * `life/first-appearances.json` (#247): the phyla and classes with the stage that holds most of their first-appearance range
+ * (PBDB's range, as published), the place of the oldest occurrence on each paleogeography slice the stage meets, and the
+ * extinction events that fall on an ICS boundary. `stageId` and `boundaryId` name intervals of `geologic-scale.json`.
+ * Checked in code: appearances oldest first and extinctions oldest first, unique IDs, each age range in order, slices youngest
+ * first and unique.
+ */
+export const FirstAppearancesSchema = record('FirstAppearances', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'FirstAppearances' },
+  sourceId: id,
+  licence: { const: 'CC0-1.0' },
+  eventSourceId: id,
+  stageTable: { type: 'object', additionalProperties: false, required: ['sourceId', 'scale'], properties: { sourceId: id, scale: text } },
+  retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+  rule: text,
+  occurrenceRule: text,
+  positions: text,
+  eventRule: text,
+  models: {
+    type: 'object',
+    propertyNames: modelKey,
+    additionalProperties: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name', 'version', 'rangeMa', 'sourceId'],
+      properties: { name: text, version: text, rangeMa: { type: 'array', prefixItems: [nat, nat], minItems: 2, maxItems: 2 }, sourceId: id },
+    },
+  },
+  appearances: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'name', 'rank', 'firstMaxMa', 'firstMinMa', 'stageId'],
+      properties: {
+        id: { type: 'string', pattern: '^txn:[1-9][0-9]*$' },
+        name: text,
+        rank: { enum: ['phylum', 'class'] },
+        /** Present only when PBDB says whether the group has living members. */
+        extant: { type: 'boolean' },
+        firstMaxMa: { type: 'number', exclusiveMinimum: 0 },
+        firstMinMa: { type: 'number', minimum: 0 },
+        stageId: { type: 'string', pattern: '^gts:[a-z]+:[a-z0-9-]+$' },
+        place: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['collection', 'rangeMa', 'slices'],
+          properties: {
+            collection: { type: 'string', pattern: '^[1-9][0-9]*$' },
+            rangeMa: { type: 'array', prefixItems: [{ type: 'number', exclusiveMinimum: 0 }, { type: 'number', minimum: 0 }], minItems: 2, maxItems: 2 },
+            slices: { type: 'array', minItems: 1, items: slicePoint },
+          },
+        },
+      },
+    },
+  },
+  extinctions: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'label', 'ageMa', 'boundaryId'],
+      properties: {
+        id: { type: 'string', pattern: WD_ID_PATTERN },
+        label: { type: 'object', additionalProperties: false, required: ['en'], properties: { en: text, it: text } },
+        ageMa: { type: 'number', exclusiveMinimum: 0 },
+        boundaryId: { type: 'string', pattern: '^gts:[a-z]+:[a-z0-9-]+$' },
+        url: url,
+      },
+    },
+  },
+}, ['schemaVersion', 'kind', 'sourceId', 'licence', 'eventSourceId', 'stageTable', 'retrieved', 'rule', 'occurrenceRule', 'positions', 'eventRule', 'models', 'appearances', 'extinctions']);
+
 /** Every deep-time file schema, keyed by name. `PaleoSlice` is the file of one slice, `PaleoIndex` the index, `FossilOccurrences` the fossil counts. */
 export const FILE_SCHEMAS = {
   PaleoIndex: PaleoIndexSchema,
   PaleoSlice: PaleoSliceSchema,
   CosmosEpochs: CosmosEpochsSchema,
   FossilOccurrences: FossilOccurrencesSchema,
+  FirstAppearances: FirstAppearancesSchema,
+  DressShard: DressShardSchema,
+  Flows: FlowsSchema,
   Journey: JourneySchema,
   JourneyIndex: JourneyIndexSchema,
 } as const;

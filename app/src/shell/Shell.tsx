@@ -12,6 +12,7 @@ import { EventSlot } from '../panels/event/EventSlot';
 import { setEventsShown } from '../data/eventLoad';
 import { setListsShown } from '../data/lists';
 import { LoadAnnouncer, LoadMark } from '../panels/LoadState';
+import { DeepTime, isDeepTime } from '../panels/lists/DeepTime';
 import { HandleArea, ListSections } from '../panels/lists/Lists';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
@@ -139,6 +140,9 @@ export function Shell() {
     item.link(plan.select.id, 'panel');
   };
 
+  // Before 3400 BCE the panel tells what Earth was like then, not the lists (#272).
+  const deep = isDeepTime(time.view.t);
+
   return (
     <PolityContext value={polity}>
       <ItemContext value={item}>
@@ -177,7 +181,7 @@ export function Shell() {
                 {t('panel.handle')}
                 <LoadMark />
               </span>
-              <HandleArea eventsOn={layers.events} />
+              <HandleArea eventsOn={layers.events} deep={deep} />
             </button>
             <SelectionAnnouncer />
             <LoadAnnouncer />
@@ -186,7 +190,7 @@ export function Shell() {
                   @diorama/schema stays out of the initial JS (design 3.9). */}
               <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
-              <ListSections eventsOn={layers.events} />
+              {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <ListSections eventsOn={layers.events} />}
             </div>
           </aside>
 

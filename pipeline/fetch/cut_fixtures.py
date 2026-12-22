@@ -22,7 +22,7 @@ The polity Wikidata files stay plain JSON, so label changes show in a diff; the 
 zipped, one item per line (decision B2). `fixtures.lock.json` records the snapshot, the cut
 parameters and each file's sha256, and the build checks them.
 
-All fixtures together stay under `MAX_BYTES` (8,500,000 bytes, decision B2 as raised for #52 and #61). A cut at or over it
+All fixtures together stay under `MAX_BYTES` (8,600,000 bytes, decision B2 as raised for #52, #61 and #247). A cut at or over it
 fails, lists the largest files and leaves the old fixtures in place; lower `--events` to shrink the
 sample. The acceptance-criteria items always stay.
 
@@ -48,10 +48,12 @@ import shapely
 from shapely.geometry import mapping, shape
 
 from pipeline import atomic, canonical
+from pipeline import life as first_appearances
 from pipeline import paleo as slices
 from pipeline import pbdb as occurrences
 
 from . import event_sample, noaa, paleo, pbdb, snapshot, wikidata
+from . import life as life_source
 from .archive import ArchiveError
 from .http import FetchError, sha256_file
 from .refresh import cliopatria_qids
@@ -65,7 +67,7 @@ FROM_YEAR_MAX = 1600
 TO_YEAR_MIN = 1400
 SIMPLIFY_DEGREES = 0.01
 DECIMALS = 4
-MAX_BYTES = 8_500_000
+MAX_BYTES = 8_600_000  # 8,500,000 for #52 and #61; raised by 100 KB for the 51 KB of first-appearance fixtures (#247)
 NOAA_YEARS = (1400, 1600)
 NOAA_FILE = "noaa/earthquakes.jsonl.zip"
 LARGEST_LISTED = 8
@@ -95,7 +97,8 @@ MODIFIED = {
                      f"{', '.join(wikidata.LABEL_LANGUAGES)} unless an item has none of them; re-batched 50 per file, one item per line. "
                      f"A sample of events dated {event_sample.FROM_YEAR} to {event_sample.TO_YEAR} across the ten regions with "
                      "their links, people, classes and entities; query rows grouped per item; zipped, one item per line. "
-                     "One recorded props=info reply for two merged QIDs, unchanged."),
+                     "One recorded props=info reply for two merged QIDs, unchanged. The query answer for the extinction events "
+                     "(`wikidata/extinctions.json`, #247), unchanged."),
     MULLER_ID: ("Test fixture: the coastline features of plates 101 and 701 only, and the rotation lines of those plates "
                 "and the plates they are fixed to; the static polygons that hold a fossil fixture point; a three-slice schedule (0, 5 and "
                 "10 Ma) beside them."),
@@ -104,7 +107,8 @@ MODIFIED = {
                  "270 Ma) beside them."),
     PBDB_ID: ("Test fixture: 200 collections of the list, six columns, chosen so that each lies on plate 101 or 701 and "
               "falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement "
-              "with the record count of this file."),
+              "with the record count of this file. The first-appearance files (#247) keep the whole taxon list (phyla and "
+              "classes, seven columns), the oldest occurrence of the taxa whose point falls in a fixture polygon and of a few that do not, and the licence statement."),
     COMMONS_ID: ("Test fixture: three photos of the fixtures' places and events, each a 320 px WebP thumbnail made by "
                  "the refresh from the Commons file named in `commons/photos.json`, with that file's licence and author."),
     NOAA_ID: (f"Test fixture: the rows of every page with a year from {NOAA_YEARS[0]} to {NOAA_YEARS[1]}, all fields; "
@@ -263,6 +267,91 @@ def cut_pbdb(raw: Path, tmp: Path, record) -> None:
     record(PBDB_ID, pbdb.INFO_FILE)
 
 
+LIFE_PLACED = 40
+LIFE_UNPLACED = 6
+# Taxa kept in every cut whatever their place: two that share a name with another taxon (the rotifer class Bdelloidea
+# and a mite; the phylum Rhizopodea and its class), for the test that each takes its own collection.
+LIFE_ALWAYS = ("374055", "754", "755")
+LIFE_MIN_PLACED = 5  # only the taxa whose point lies in the few fixture static polygons can be placed
+
+
+def cut_life(source: Path, dest: Path, geometry: Path, stages: Path, record) -> dict:
+    """The first-appearance fixtures (#247): the real taxon list whole, the oldest occurrence of each taxon whose point
+    lies in the fixture static polygons (`geometry` holds the cut plate models), at most `LIFE_PLACED` of them, plus
+    `LIFE_UNPLACED` real ones that lie outside, so the build's count of unplaced taxa is exercised. The extinction
+    answer and the licence statement are kept whole. `stages` holds the Macrostrat tables. Returns the counts."""
+    taxa = first_appearances.read_taxa(source)
+    oldest = first_appearances.read_oldest(source)
+    stage_table, periods = occurrences.read_stages(stages), first_appearances.precambrian_periods(stages)
+    slice_list = occurrences.slice_schedule(geometry)  # the fixture schedule
+    regions = occurrences.slice_regions(slice_list)
+    plates: dict = {}
+    placed, unplaced = [], []
+    for t in taxa:
+        point = oldest.get(t["no"])
+        if point is None or t["max"] is None:
+            continue
+        stage = first_appearances.stage_of(t["max"], t["min"], stage_table, periods)
+        if stage is None:
+            continue
+        found = first_appearances.place(point, stage, regions, plates, geometry, slice_list[-1][0])
+        (placed if found else unplaced).append(t["no"])
+    keep = set(placed[:LIFE_PLACED]) | set(unplaced[:LIFE_UNPLACED]) | (set(LIFE_ALWAYS) & set(oldest))
+    if len(placed) < LIFE_MIN_PLACED or len(unplaced) < LIFE_UNPLACED:
+        raise FetchError(f"the first-appearance files hold too few taxa for the fixtures: {len(placed)} placed, "
+                         f"{len(unplaced)} unplaced")
+    (dest / pbdb.FOLDER).mkdir(parents=True, exist_ok=True)
+    (dest / "wikidata").mkdir(parents=True, exist_ok=True)
+    rows = list(life_source.table_rows(source / life_source.TAXA_FILE))
+    chosen = [r for r in life_source.table_rows(source / life_source.OLDEST_FILE) if r[0] in keep]
+    (dest / life_source.TAXA_FILE).write_bytes(life_source.csv_bytes(life_source.TAXA_COLUMNS, rows))
+    (dest / life_source.OLDEST_FILE).write_bytes(life_source.csv_bytes(life_source.OLDEST_COLUMNS, chosen))
+    info = json.loads((source / life_source.INFO_FILE).read_text(encoding="utf-8"))
+    info["withOccurrence"] = len(chosen)
+    (dest / life_source.INFO_FILE).write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    shutil.copyfile(source / life_source.EXTINCTIONS_FILE, dest / life_source.EXTINCTIONS_FILE)
+    record(PBDB_ID, life_source.TAXA_FILE)
+    record(PBDB_ID, life_source.OLDEST_FILE)
+    record(PBDB_ID, life_source.INFO_FILE)
+    record("src:wikidata", life_source.EXTINCTIONS_FILE)
+    return {"taxa": len(rows), "occurrences": len(chosen), "placed": len(keep & set(placed)), "unplaced": len(keep & set(unplaced))}
+
+
+def add_life(source: Path, out: Path) -> dict:
+    """Adds the first-appearance fixtures to the fixtures in `out`, from the files `pipeline.fetch.life` wrote under
+    `source`, and rewrites their lock and notice, leaving every other fixture file as it is (until a snapshot holds
+    these files, a full re-cut cannot make them)."""
+    old = json.loads((out / "fixtures.lock.json").read_text(encoding="utf-8"))
+    tmp = out.with_name(out.name + ".life")
+    shutil.rmtree(tmp, ignore_errors=True)
+    files: dict[str, list[dict]] = {PBDB_ID: [], "src:wikidata": []}
+
+    def record(source_id: str, rel: str) -> None:
+        files[source_id].append({"path": rel, "sha256": sha256_file(tmp / rel), "bytes": (tmp / rel).stat().st_size})
+
+    counts = cut_life(source, tmp, out, out, record)
+    for rel in life_source.FILES:
+        shutil.copyfile(tmp / rel, out / rel)
+    shutil.rmtree(tmp, ignore_errors=True)
+    entries = []
+    for e in old["sources"]:
+        if e["id"] in files:
+            keep = [f for f in e["files"] if f["path"] not in life_source.FILES]
+            e = {**e, "files": sorted([*keep, *files[e["id"]]], key=lambda f: f["path"]) if e["id"] == PBDB_ID else [*keep, *files[e["id"]]]}
+        entries.append(e)
+    check_sources(entries, "fixtures")
+    (out / NOTICE_FILE).write_bytes(notice_text(
+        [{**e, **({"modified": MODIFIED[e["id"]]} if e["id"] in MODIFIED else {})} for e in entries],
+        f"Test fixtures cut from {old['snapshot']['id']}",
+        "These test fixtures are subsets of the snapshot's files, changed as each Modified line says. "
+        "Each keeps its source's licence.").encode("utf-8"))
+    new = {**old, "sources": entries,
+           "snapshot": {**old["snapshot"], "files": [{"path": NOTICE_FILE, "sha256": sha256_file(out / NOTICE_FILE),
+                                                      "bytes": (out / NOTICE_FILE).stat().st_size}]}}
+    write_json(out / "fixtures.lock.json", new)
+    return counts
+
+
 def csv_rows(path: Path):
     import csv
     with open(path, encoding="utf-8", newline="") as fh:
@@ -374,6 +463,8 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
     record(NOAA_ID, NOAA_FILE)
     cut_paleo(raw, tmp, record)
     cut_pbdb(raw, tmp, record)
+    if first_appearances.present(raw):  # a snapshot cut before #247 has no first-appearance files
+        cut_life(raw, tmp, tmp, raw, record)
 
     entries = []
     for e in lock["sources"]:
@@ -452,7 +543,7 @@ def add_paleo(lock: dict, raw: Path, out: Path) -> dict:
 
 
 def swap_in(tmp: Path, out: Path) -> None:
-    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/` and `out/osm/`, under the 8.5 MB cap (decision B2)."""
+    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/` and `out/osm/`, under the 8.6 MB cap (decision B2)."""
     keep_calendar(out, tmp)
     sizes = sorted(((p.stat().st_size, p.relative_to(tmp).as_posix()) for p in tmp.rglob("*") if p.is_file()), reverse=True)
     total = sum(size for size, _ in sizes)
@@ -473,10 +564,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--paleo-only", action="store_true",
                         help="add only the plate-model, fossil and stage fixtures (#200, #202) to the existing fixtures; "
                              "the rest stays as it is")
+    parser.add_argument("--life-from", type=Path, metavar="FOLDER",
+                        help="add only the first-appearance fixtures (#247) to the existing fixtures, from the files "
+                             "`python -m pipeline.fetch.life` wrote under FOLDER; the rest stays as it is")
     parser.add_argument("--events", type=int, default=event_sample.DEFAULT_EVENTS,
                         help="events in the sample, acceptance-criteria items included (lower it when over the cap)")
     args = parser.parse_args(argv)
     try:
+        if args.life_from:
+            counts = add_life(args.life_from, args.out)
+            print(f"fixtures: first-appearance files added to {args.out}: {counts}")
+            return 0
         lock = read_lock(args.lock)
         if args.archive:
             if sha256_file(args.archive) != lock["snapshot"]["sha256"]:

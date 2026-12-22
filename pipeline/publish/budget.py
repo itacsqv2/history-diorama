@@ -25,6 +25,8 @@ years, sources) take 52,465,870 B.
 import json
 from pathlib import Path
 
+from pipeline.events import photos as photo_rules
+
 from .places import PATH as PLACES_PATH
 
 # One upload holds the data and the app build, and Vercel Hobby's CLI upload limit is 100 MB. The owner's rule (D1, #210)
@@ -49,10 +51,10 @@ PLACES_RESERVE = 1_600_000
 # (lead's condition on #150). The build's other files leave the events cap at 35 MB with it. `check` fails above it.
 SEARCH_RESERVE = 9_406_941
 SEARCH_PREFIX = "search/"
-# The photo thumbnails (#130, owner's decision): `media/**` is at most 2.0 MB, about 150 to 200 WebP files of at
-# most 320 px. It has no reserve in the events cap (lead's ruling on #130): the 92 MB total cap holds the files, and
-# `check` fails when `media/**` passes this budget or the total passes the cap.
-PHOTO_BUDGET = 2_000_000
+# The photos (#130, #279): `media/**` is at most 1.5 GB, the 320 px and 960 px WebP files of the chosen items. It is
+# outside the events cap and the total cap: the data is served from R2, not from the 95 MB deploy, so the files that count
+# against `TOTAL_CAP` are the ones outside `media/`. `check` fails when `media/**` passes this budget.
+PHOTO_BUDGET = photo_rules.MEDIA_CAP
 MEDIA_PREFIX = "media/"
 # cosmos/** (#196): epochs.json and the images, 86,412 B in the fixtures, with room for a second image under the
 # 100 KB image cap. Written after the selection like places and search, so the cap takes it off first.
@@ -71,6 +73,18 @@ PALEO_CAP = 10_200_000
 # computed, so it counts as files that are not events; `check` fails when it outgrows this.
 PBDB_PREFIX = "pbdb/"
 PBDB_CAP = 1_500_000
+# life/** (#247): first appearances and extinction events. 94,729 B measured on the live PBDB and Wikidata answers of
+# 2026-12-21 (358 taxa, 347 with a place on 1,046 slices, 13 events); the plan's 40 KB estimate had counted too little per
+# taxon. Capped at 150 KB (coordinator decision: the data is served from R2, so this is only a page budget). Written
+# with the other deep-time files, before the events cap is computed, so it counts as files that are not events and
+# stays inside `TOTAL_CAP` with them; `check` fails when it outgrows this.
+LIFE_PREFIX = "life/"
+LIFE_CAP = 150_000
+# flows/** (#270, owner decision: the data lives on R2, so this is a page budget, not a host limit): the app loads the
+# file in one request. About 100 voyages of at most 64 vertices each. Written before the events cap is computed, so it
+# counts as files that are not events; `check` fails when it outgrows this.
+FLOWS_PREFIX = "flows/"
+FLOWS_CAP = 150_000
 # journeys/** (#271): the guided paths and their index. A file is at most 8 KB and a path has at most 12 steps, so 100 KB
 # holds more than a dozen paths. It has no reserve in the events cap, like `media/`: the total cap holds the files.
 JOURNEYS_PREFIX = "journeys/"
@@ -105,8 +119,8 @@ def sizes(folder: Path) -> dict[str, int]:
 
 
 def other_bytes(folder: Path) -> int:
-    """Bytes of the files under `folder` that are not events."""
-    return sum(b for p, b in sizes(folder).items() if not p.startswith(EVENT_PREFIXES))
+    """Bytes of the files under `folder` that are neither events nor media (`media/` has its own budget)."""
+    return sum(b for p, b in sizes(folder).items() if not p.startswith((*EVENT_PREFIXES, MEDIA_PREFIX)))
 
 
 def largest(sizes_: dict[str, int], n: int = LARGEST) -> str:
@@ -115,12 +129,14 @@ def largest(sizes_: dict[str, int], n: int = LARGEST) -> str:
 
 
 def check(folder: Path, events_cap: int | None = None, total_cap: int | None = None) -> dict[str, int]:
-    """Fails when the files under `folder` break a cap. Returns `{"events": bytes, "total": bytes}`."""
+    """Fails when the files under `folder` break a cap. Returns `{"events": bytes, "total": bytes}`; `total` leaves out
+    `media/`, which has `PHOTO_BUDGET`."""
     events_cap = EVENTS_CAP if events_cap is None else events_cap
     total_cap = TOTAL_CAP if total_cap is None else total_cap
     s = sizes(folder)
     events = {p: b for p, b in s.items() if p.startswith(EVENT_PREFIXES)}
-    totals = {"events": sum(events.values()), "total": sum(s.values())}
+    core = {p: b for p, b in s.items() if not p.startswith(MEDIA_PREFIX)}
+    totals = {"events": sum(events.values()), "total": sum(core.values())}
     if totals["events"] > events_cap:
         raise BudgetError(f"events are {totals['events']:,} B, over the {events_cap:,} B events budget (a page performance "
                           f"budget and a share of the total cap, not a host limit); largest: {largest(events)}")
@@ -141,6 +157,12 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     pbdb = sum(b for p, b in s.items() if p.startswith(PBDB_PREFIX))
     if pbdb > PBDB_CAP:
         raise BudgetError(f"pbdb/ is {pbdb:,} B, over its {PBDB_CAP:,} B cap (budget.PBDB_CAP)")
+    life = sum(b for p, b in s.items() if p.startswith(LIFE_PREFIX))
+    if life > LIFE_CAP:
+        raise BudgetError(f"life/ is {life:,} B, over its {LIFE_CAP:,} B cap (budget.LIFE_CAP)")
+    flows = sum(b for p, b in s.items() if p.startswith(FLOWS_PREFIX))
+    if flows > FLOWS_CAP:
+        raise BudgetError(f"flows/ is {flows:,} B, over its {FLOWS_CAP:,} B cap (budget.FLOWS_CAP)")
     journeys = sum(b for p, b in s.items() if p.startswith(JOURNEYS_PREFIX))
     if journeys > JOURNEYS_CAP:
         raise BudgetError(f"journeys/ is {journeys:,} B, over its {JOURNEYS_CAP:,} B cap (budget.JOURNEYS_CAP)")
@@ -149,8 +171,8 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
         raise BudgetError(f"media/ is {media:,} B, over its {PHOTO_BUDGET:,} B budget (budget.PHOTO_BUDGET); "
                           f"largest: {largest({p: b for p, b in s.items() if p.startswith(MEDIA_PREFIX)})}")
     if totals["total"] > total_cap:
-        raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(s)}")
+        raise BudgetError(f"public/data is {totals['total']:,} B, over the {total_cap:,} B cap; largest: {largest(core)}")
     if totals["total"] > WARN_TOTAL:
         print(f"WARNING: public/data is {totals['total']:,} B, over the {WARN_TOTAL:,} B ceiling checked for #150 "
-              f"(not enforced; the {total_cap:,} B cap is); largest: {largest(s)}")
+              f"(not enforced; the {total_cap:,} B cap is); largest: {largest(core)}")
     return totals

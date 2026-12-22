@@ -37,7 +37,7 @@ from urllib.parse import urlencode
 
 from pipeline import atomic, canonical
 
-from . import archive, commons, events, geologic, noaa, paleo, pbdb, redirect_source, regions, snapshot, wikidata
+from . import archive, commons, events, geologic, life, noaa, paleo, pbdb, redirect_source, regions, snapshot, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
 from .wikidata import cliopatria_qids
 from .sources import (
@@ -187,6 +187,13 @@ def fetch_paleo(raw: Path, work: Path, retrieved: str, log=print) -> list[dict]:
             for source_id in (MULLER_ID, MERDITH_ID)]
 
 
+def prepare_commons_folder(raw: Path, resume: bool) -> None:
+    """A carried refresh fetches the photos again: it removes `raw/commons`, unless `--resume` keeps the finished images of
+    the stopped run for `commons.fetch` to reuse (#279)."""
+    if not resume:
+        shutil.rmtree(raw / "commons", ignore_errors=True)
+
+
 def fetch_commons(raw: Path, client: PoliteClient, retrieved: str, log=print, *, state: dict | None = None,
                   save=lambda state: None) -> dict | None:
     """The photo candidates' P18 files, licences and thumbnails (#130), and the lock entry, or None when no photo
@@ -196,14 +203,24 @@ def fetch_commons(raw: Path, client: PoliteClient, retrieved: str, log=print, *,
     # Read the files, never a `BodyStore`: its `files()` rewrites the store to the keys a stage planned, and this
     # step plans none, so it would empty the items the archive keeps.
     facts = events.item_facts(redirect_source.store_paths(raw, "items"))
-    summary = commons.fetch(raw, {q: f.sitelinks for q, f in facts.items()}, client, log)
+    sitelinks = {q: f.sitelinks for q, f in facts.items()}
+    # Every Cliopatria entity has a panel too (#279): its QID is a candidate, ranked by its own sitelinks.
+    polity_qids: list[str] = []
+    if (raw / CLIOPATRIA_FILE).is_file():
+        entity_links = wikidata.sitelink_counts(raw)
+        polity_qids = cliopatria_qids(read_geojson(raw / CLIOPATRIA_FILE))
+        for q in polity_qids:
+            sitelinks.setdefault(q, entity_links.get(q, 0))
+    summary = commons.fetch(raw, sitelinks, client, log, required=polity_qids)
     state["commons"] = summary
     save(state)
     if not summary["pool"]:
         (raw / commons.PHOTOS_FILE).unlink(missing_ok=True)
         return None
     files = [file_entry(raw, rel) for rel in commons.file_paths(raw)]
-    return source_entry(COMMONS_ID, retrieved, files, version=f"P18 of the {summary['candidates']} best-known items, snapshot {retrieved}")
+    return source_entry(COMMONS_ID, retrieved, files, version=(
+        f"P18, P94 and P242 images (960 and 320 px) of the {summary['candidates']} best-known items and every polity, "
+        f"snapshot {retrieved}"))
 
 
 def fetch_macrostrat(raw: Path, retrieved: str, log=print) -> dict:
@@ -217,6 +234,18 @@ def fetch_macrostrat(raw: Path, retrieved: str, log=print) -> dict:
 def fetch_pbdb(raw: Path, work: Path, retrieved: str, log=print) -> dict:
     """The Paleobiology Database collection list, cut to six columns, and its lock entry (issue #202)."""
     return source_entry(PBDB_ID, retrieved, pbdb.fetch(raw, work, log), version=f"data service 1.2, retrieved {retrieved}")
+
+
+def life_in(entries: list[dict]) -> bool:
+    """Whether the entries already list every first-appearance file (#247): a lock from before it lists none."""
+    listed = {f["path"] for e in entries for f in e["files"]}
+    return set(life.FILES) <= listed
+
+
+def fetch_life(raw: Path, work: Path, client: PoliteClient, entries: list[dict], log=print, retrieved: str | None = None) -> list[dict]:
+    """The entries with the first-appearance files (#247) fetched under `raw` and added to the PBDB and Wikidata
+    entries. About 360 PBDB requests, one second apart; a resumed refresh fetches them again."""
+    return life.attach(entries, life.fetch(raw, work / "life-download", client, log=log), retrieved)
 
 
 def without_stale_plate_models(entries: list[dict]) -> list[dict]:
@@ -293,7 +322,7 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
     if state["polity"]["revisions"] or summary["fallback"].get("lookups"):
         # The timestamps come from each Wikipedia's API, not Wikidata; the notice says so.
         wikidata_entry["origins"] = [WIKIPEDIA_REVISIONS_ORIGIN]
-    return [
+    entries = [
         source_entry("src:cliopatria", retrieved, clio),
         source_entry("src:naturalearth", retrieved, ne),
         wikidata_entry,
@@ -303,6 +332,7 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
         fetch_pbdb(raw, raw.parent / "pbdb-download", retrieved, log),
         *filter(None, [fetch_commons(raw, client, retrieved, log, state=state, save=save)]),
     ]
+    return fetch_life(raw, raw.parent, client, entries, log)
 
 
 def publish(cmd: list[str], snap: dict, check_dir: Path) -> None:
@@ -353,8 +383,9 @@ def main(argv: list[str] | None = None) -> int:
             kept = carry(raw, carried, args.cache, state=state, save=save)
             kept = without_stale_plate_models(kept)
             # The photos are always fetched again (#130): a carried `src:commons` and its files give way to the new ones.
+            # With `--resume` the images of the stopped run stay, and `commons.fetch` reuses the finished ones (#279).
             kept = [e for e in kept if e["id"] != COMMONS_ID]
-            shutil.rmtree(raw / "commons", ignore_errors=True)
+            prepare_commons_folder(raw, args.resume)
             have = {e["id"] for e in kept}
             fresh = [] if NOAA_ID in have else [
                 fetch_noaa(raw, noaa_client, args.date, state=state, save=save, resume=args.resume)]
@@ -369,6 +400,8 @@ def main(argv: list[str] | None = None) -> int:
             if photos:
                 fresh.append(photos)
             entries = [*kept, *fresh]
+            if not life_in(entries):  # a carried lock from before #247 lists no first-appearance files
+                entries = fetch_life(raw, work, client, entries, retrieved=args.date)  # the new files take this date, not the carried one
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
                                 snapshot_date=args.date, noaa_client=noaa_client, previous_lock=args.lock,
