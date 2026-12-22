@@ -66,9 +66,9 @@
   "snapshot": {
     "files": [
       {
-        "bytes": 9320,
+        "bytes": 9454,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "3b349834f8d4466c466ef686a646004d90afc790c8038f0a0391819290c2dfc3"
+        "sha256": "640dd0aac8ee9c0df4bb8349feec3239e4c911cb15218db9b593ea0691d88828"
       }
     ],
     "id": "diorama-raw-2026-12-19",

@@ -240,3 +240,27 @@ def test_only_fails_when_a_wanted_member_is_missing_and_skips_the_rest(tmp_path)
     del files["b.txt"]
     archive.extract(tmp_path / "x.tar.zst", files, tmp_path / "out", only=True)
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["a.txt"]
+
+
+# --- The committed fixtures match their lock ---------------------------------------------------------
+
+def test_every_fixture_file_matches_its_fixtures_lock_entry():
+    # Twice a PR changed a fixture file (`LICENSES/ATTRIBUTION.md`, the photos) and left its lock entry stale, and only the
+    # slow snapshot test noticed, after the merge. This is the cheap check, on every file the lock lists.
+    lock = read_fixtures_lock()
+    entries = [(e["id"], f) for e in lock["sources"] for f in e["files"]] + [("snapshot", f) for f in lock["snapshot"]["files"]]
+    stale = []
+    for owner, f in entries:
+        path = FIXTURES / f["path"]
+        if not path.is_file():
+            stale.append(f"{f['path']} ({owner}): missing")
+            continue
+        data = path.read_bytes()
+        if len(data) != f["bytes"] or hashlib.sha256(data).hexdigest() != f["sha256"]:
+            stale.append(f"{f['path']} ({owner}): {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}; the lock says "
+                         f"{f['bytes']} bytes, {f['sha256']}")
+    assert not stale, (
+        "fixtures/raw differs from fixtures/raw/fixtures.lock.json. Cut the fixtures again with "
+        "`python -m pipeline.fetch.cut_fixtures`, or, for a file you changed by hand, write its new size and sha256 into the lock "
+        "entry. Stale: " + "; ".join(stale)
+    )
