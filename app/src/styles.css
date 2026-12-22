@@ -463,6 +463,27 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .deep-life-rule, .deep-life-empty, .deep-life-edge { margin: 0; font-size: 12px; color: var(--ink-soft); }
 .deep-life-edge a { color: var(--ink); text-decoration-color: var(--accent); }
 .deep-life-edge a:hover { color: var(--accent); }
+.tl-bracket {
+  position: absolute; top: -2px; bottom: -2px; border: 1.5px solid var(--ink); pointer-events: none;
+}
+.tl-overview-needle { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+
+/* Detail axis: linear, centred on the fixed needle. d3-zoom handles drag, wheel and pinch. */
+.tl-axis { position: relative; flex: 1; min-height: 0; cursor: grab; touch-action: none; user-select: none; }
+.tl-axis:active { cursor: grabbing; }
+.tl-axis svg { display: block; overflow: hidden; }
+.tl-axis:focus-visible { outline-offset: -2px; }
+.tl-axis-bg { fill: rgba(43, 38, 33, 0.035); }
+.tl-focus { fill: rgba(180, 71, 47, 0.12); }
+/* Density strip (#60): darker ink for more relevant bands. */
+.tl-density-0 { fill: rgba(43, 38, 33, 0.16); }
+.tl-density-1 { fill: rgba(43, 38, 33, 0.34); }
+.tl-density-2 { fill: rgba(43, 38, 33, 0.58); }
+.tl-change { stroke: var(--accent); stroke-width: 1.5; }
+.tl-tick { stroke: rgba(43, 38, 33, 0.35); }
+.tl-tick-label { font-size: 11px; fill: var(--ink-soft); }
+.tl-needle { stroke: var(--accent); stroke-width: 2; }
+
 /* The extinction row (#247) is 24 px and a 4 px gap: the timeline grows by that while the row shows, so the axis keeps its height. */
 :root[data-life-row] { --tl-h: 166px; }
 /* Phones: the panel becomes a bottom sheet above the timeline, opened by a labelled handle. */
