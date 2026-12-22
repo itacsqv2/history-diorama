@@ -25,7 +25,7 @@ from pipeline.publish import chunks, shards
 from pipeline.schema import normalize_text
 from pipeline.fetch.http import USER_AGENT, FetchError, RequestCap, sha256_file
 from pipeline.fetch.sources import (
-    FIXTURES, NOAA_CITATION, NOAA_ID, PALEO_IDS, SOURCES, STAGE_IDS, LockError, locked_files, noaa_citation, read_lock, snapshot_names,
+    FIXTURES, NOAA_CITATION, NOAA_ID, PALEO_IDS, SOURCES, STAGE_IDS, LockError, locked_files, noaa_citation, read_lock, snapshot_names, verify_files,
     write_json,
 )
 from pipeline.tests.loopback import Loopback
@@ -360,6 +360,60 @@ def test_carry_from_refuses_the_carried_date(tmp_path, carried, noaa_server, cap
     assert carry_run(tmp_path, carried_lock, cache, new_lock, CARRIED_DATE) == 1
     assert not new_lock.exists() and noaa_server.requests == []
     assert "the same date as this refresh" in capsys.readouterr().err
+
+
+def test_carry_from_on_the_same_day_takes_a_suffix_and_records_the_true_date(tmp_path, carried, noaa_server, monkeypatch):
+    """A second snapshot of the carried day is named with --suffix; every retrieval date stays the real one."""
+    carried_lock, cache = carried
+    new_lock = tmp_path / "sources.lock.json"
+    seen = []
+
+    def fake_commons(raw, client, retrieved, log=print, **kw):
+        seen.append(retrieved)
+        (raw / "commons").mkdir(exist_ok=True)
+        (raw / "commons" / "photos.json").write_bytes(b"{}\n")
+        return refresh.source_entry("src:commons", retrieved, [refresh.file_entry(raw, "commons/photos.json")],
+                                    version="test pool")
+
+    monkeypatch.setattr(refresh, "fetch_commons", fake_commons)
+    assert carry_run(tmp_path, carried_lock, cache, new_lock, CARRIED_DATE, "--suffix", "b") == 0
+    lock = read_lock(new_lock)
+    snap = lock["snapshot"]
+    assert (snap["id"], snap["tag"], snap["asset"]) == (f"diorama-raw-{CARRIED_DATE}b", f"data-{CARRIED_DATE}b",
+                                                       f"diorama-raw-{CARRIED_DATE}b.tar.zst")
+    assert snap["url"].endswith(f"/data-{CARRIED_DATE}b/diorama-raw-{CARRIED_DATE}b.tar.zst")
+    assert (cache / f"refresh-{CARRIED_DATE}b" / snap["asset"]).is_file()
+    assert seen == [CARRIED_DATE]
+    by_id = {e["id"]: e for e in lock["sources"]}
+    assert by_id["src:commons"]["retrieved"] == CARRIED_DATE and by_id[NOAA_ID]["retrieved"] == CARRIED_DATE
+
+
+def test_a_suffix_that_is_not_letters_or_digits_is_refused(tmp_path, carried, noaa_server):
+    carried_lock, cache = carried
+    with pytest.raises(SystemExit):
+        carry_run(tmp_path, carried_lock, cache, tmp_path / "x.lock.json", "2026-12-31", "--suffix", "B/../")
+    with pytest.raises(SystemExit):
+        carry_run(tmp_path, carried_lock, cache, tmp_path / "x.lock.json", "2026-12-31b")
+
+
+def test_a_resumed_carry_does_not_check_the_photo_files_the_run_replaces(tmp_path, carried):
+    """After a stopped run the carried `src:commons` files on disk are the new pool, not the carried bytes. A resumed
+    carry checks the other sources and goes on."""
+    carried_lock, cache = carried
+    lock = refresh.read_carried(carried_lock)
+    raw = tmp_path / "work" / "raw"
+    state = {}
+    refresh.carry(raw, lock, cache, state=state)  # the first run: extracts and checks the carried files
+    (raw / "commons").mkdir()
+    (raw / "commons" / "photos.json").write_bytes(b"the new pool\n")
+    with_commons = {**lock, "sources": [*lock["sources"], {
+        "id": "src:commons", "files": [{"path": "commons/photos.json", "bytes": 3, "sha256": "0" * 64}]}]}
+    with pytest.raises(LockError, match="src:commons"):  # a check of the carried pool would stop the run
+        verify_files(raw, with_commons["sources"])
+    assert len(refresh.carry(raw, with_commons, cache, state=state)) == len(with_commons["sources"])  # the resume
+    (raw / lock["sources"][0]["files"][0]["path"]).write_bytes(b"damaged")  # another carried file is still checked
+    with pytest.raises(LockError):
+        refresh.carry(raw, with_commons, cache, state=state)
 
 
 def test_carry_from_checks_the_archive_sha256(tmp_path, carried, noaa_server, capsys):
