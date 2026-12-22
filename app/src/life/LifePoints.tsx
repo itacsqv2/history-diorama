@@ -63,7 +63,7 @@ export default function LifePoints({ map, t, sliceAgeMa, onDrawn }: Props) {
     const l = new LifePointsLayer(map as unknown as PointsMap, (hits, at) => {
       popup.current?.remove();
       const where = at ?? [0, 0];
-      popup.current = new Popup({ closeButton: true, maxWidth: '280px' })
+      popup.current = new Popup({ closeButton: true, maxWidth: '280px', className: 'life-popup-host' })
         .setLngLat(where)
         .setDOMContent(popupContent(hits, textRef.current.lang, textRef.current.tr))
         .addTo(map);

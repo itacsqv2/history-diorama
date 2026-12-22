@@ -78,9 +78,20 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(popup).toBeVisible();
     await expect(popup.locator('p')).toHaveCount(2);
     await expect(popup.locator('[lang="la"]')).toHaveText(['Hamamelidophyceae', 'Hamamelidopsida']);
-    await expect(popup).toContainText(lang === 'en' ? 'Oldest known fossil in the Paleobiology Database' : 'Fossile noto più antico nella Paleobiology Database');
+    await expect(popup).toContainText(lang === 'en' ? 'Oldest known fossil in the Paleobiology Database' : 'Fossile noto più antico nel Paleobiology Database');
     await expect(popup.getByRole('link').first()).toHaveAttribute('href', 'https://paleobiodb.org/classic/basicCollectionSearch?collection_no=48213');
+    // Nothing draws over the popup: the element at each corner of its text box and at its close button is the popup's own.
+    const covered = await page.evaluate(() => {
+      const el = document.querySelector('.maplibregl-popup')!;
+      const r = el.getBoundingClientRect();
+      const close = el.querySelector('.maplibregl-popup-close-button')!.getBoundingClientRect();
+      const pts: [number, number][] = [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2], [close.left + close.width / 2, close.top + close.height / 2]];
+      return pts.filter(([x, y]) => !el.contains(document.elementFromPoint(x, y))).length;
+    });
+    expect(covered).toBe(0);
     await shot(page, info, `${lang}-69ma-popup`);
+    await popup.locator('.maplibregl-popup-close-button').click();
+    await expect(popup).toHaveCount(0);
 
     // The panel: each placed group has a line with its collection and the same link, reachable with the keyboard.
     await openPanel(page);

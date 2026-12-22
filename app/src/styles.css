@@ -466,6 +466,8 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .deep-life-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; font-size: 13px; }
 .deep-life-find { flex: 1 0 100%; font-size: 12px; color: var(--ink-soft); }
 .deep-life-find a { color: var(--ink); text-decoration-color: var(--accent); }
+/* The popup sits above the map's own cards and controls, which are later siblings of the canvas: it must never be drawn under them. */
+.life-popup-host { z-index: 4; }
 .life-popup p { margin: 0 0 6px; font-size: 13px; }
 .life-popup a { color: var(--ink); text-decoration-color: var(--accent); }
 .deep-life-name { font-style: italic; overflow-wrap: anywhere; }

@@ -24,6 +24,13 @@ describe('pointsFor', () => {
     expect(pointsFor(life, { id: 's:3' }, 400)).toEqual([]);
     expect(pointsFor(life, { id: 's:9' }, 520)).toEqual([]);
   });
+  it('picks the position by the slice on screen, never by the age of the stage or of the date', () => {
+    // The stage 515 to 521 Ma has a position only on the 515 slice for txn:3: a slice at the stage's own age finds none.
+    expect(pointsFor(life, { id: 's:3' }, 518).map((p) => p.name)).toEqual([]);
+    // The same group takes the position of whichever slice is drawn.
+    expect(pointsFor(life, { id: 's:3' }, 520)[0]).toMatchObject({ lng: 10.5, lat: 20.25 });
+    expect(pointsFor(life, { id: 's:3' }, 515)[0]).toMatchObject({ lng: 11, lat: 21 });
+  });
   it('carries the collection and its own age range, never the group origin', () => {
     expect(pointsFor(life, { id: 's:3' }, 520)[0]).toMatchObject({ collection: '11', rangeMa: [521, 514.5] });
   });
