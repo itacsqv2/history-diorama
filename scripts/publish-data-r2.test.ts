@@ -1,13 +1,15 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  addProgress,
+  BATCH_BACKOFF_MS,
   batches,
   buildManifest,
-  chooseBase,
   contentTypeFor,
+  createPacer,
   deleteCommands,
   estimateMinutes,
   indexAfter,
@@ -15,9 +17,11 @@ import {
   listFiles,
   manifestBytes,
   parseSize,
-  probePresent,
   plan,
+  probePresent,
   publish,
+  putBatch,
+  readProgress,
   refusal,
   STORAGE_CAP,
   switchSteps,
@@ -248,14 +252,16 @@ describe('command line', () => {
     expect(run('--version', '../x', '--dry-run').stderr).toMatch(/--version <name> is required/);
   });
 
-  it('refuses a base that is not another version, and --base with --full', () => {
-    expect(run('--version', 'v2', '--base', 'v2', '--dry-run').stderr).toMatch(/--base needs the name of another version/);
-    expect(run('--version', 'v2', '--base', '../x', '--dry-run').stderr).toMatch(/--base needs the name of another version/);
-    expect(run('--version', 'v2', '--base', 'v1', '--full', '--dry-run').stderr).toMatch(/exclude each other/);
+  it('documents --resume and --progress in the usage, and no longer --base', () => {
+    const out = run('--help').stdout;
+    expect(out).toMatch(/--resume <base url>/);
+    expect(out).toMatch(/--progress <file>/);
+    expect(out).not.toMatch(/--base|--full/);
   });
 
-  it('documents --base and --full in the usage', () => {
-    expect(run('--help').stdout).toMatch(/--base <version> \| --full/);
+  it('refuses --base and --full, which are gone', () => {
+    expect(run('--version', 'v2', '--base', 'v1', '--dry-run').stderr).toMatch(/unknown argument --base/);
+    expect(run('--version', 'v2', '--full', '--dry-run').stderr).toMatch(/unknown argument --full/);
   });
 });
 
@@ -354,72 +360,6 @@ describe('wrangler pin', () => {
   });
 });
 
-describe('files shared with a base version', () => {
-  const local = manifest('v3', { 'a.json': [10, 'a'], 'b.json': [20, 'b'], 'c.pmtiles': [30, 'c'], 'd.json': [5, 'd'] });
-
-  it('does not upload a file that did not change, and points its manifest entry at the base folder', () => {
-    const base = manifest('v2', { 'a.json': [10, 'a'], 'b.json': [20, 'x'], 'c.pmtiles': [30, 'c'] });
-    const result = plan({ local, remote: null, base, bucketBytes: 100, versions: ['v2'] });
-    expect(result.shared).toEqual(['a.json', 'c.pmtiles']);
-    expect(result.uploads).toEqual(['b.json', 'd.json']);
-    expect(result.uploadBytes).toBe(25);
-    expect(result.sharedBytes).toBe(40);
-    expect(result.projectedBytes).toBe(125);
-    expect(result.manifest.files['a.json']).toEqual({ size: 10, sha256: sha('a'), from: 'v2' });
-    expect(result.manifest.files['b.json']).toEqual({ size: 20, sha256: sha('b') });
-    expect(Object.keys(result.manifest.files)).toEqual(Object.keys(local.files));
-  });
-
-  it('shares from the folder that holds the bytes, so a chain of versions does not grow', () => {
-    const base: Manifest = { version: 'v2', files: { 'a.json': { size: 10, sha256: sha('a'), from: 'v1' } } };
-    expect(plan({ local, remote: null, base, bucketBytes: 0, versions: [] }).manifest.files['a.json'].from).toBe('v1');
-  });
-
-  it('needs the same size and the same hash, and never shares with itself', () => {
-    expect(plan({ local, remote: null, base: manifest('v2', { 'a.json': [11, 'a'], 'b.json': [20, 'x'] }), bucketBytes: 0, versions: [] }).shared).toEqual([]);
-    expect(plan({ local, remote: null, base: manifest('v3', { 'a.json': [10, 'a'] }), bucketBytes: 0, versions: [] }).shared).toEqual([]);
-  });
-
-  it('keeps `from` of a file the version`s own manifest already has, on a second run', () => {
-    const remote: Manifest = { version: 'v3', files: { 'a.json': { size: 10, sha256: sha('a'), from: 'v2' }, 'b.json': { size: 20, sha256: sha('b') } } };
-    const result = plan({ local, remote, base: manifest('v2', { 'a.json': [10, 'a'] }), bucketBytes: 0, versions: [] });
-    expect(result.skipped).toEqual(['a.json', 'b.json']);
-    expect(result.manifest.files['a.json'].from).toBe('v2');
-    expect(result.manifest.files['b.json'].from).toBeUndefined();
-  });
-
-  it('counts only the uploaded bytes against the storage cap', () => {
-    const base = manifest('v2', { 'a.json': [10, 'a'], 'b.json': [20, 'b'], 'c.pmtiles': [30, 'c'] });
-    expect(plan({ local, remote: null, base, bucketBytes: STORAGE_CAP - 5, versions: [] }).problems).toEqual([]);
-    expect(plan({ local, remote: null, base, bucketBytes: STORAGE_CAP - 4, versions: [] }).problems).toHaveLength(1);
-  });
-
-  it('picks the newest other version that has a manifest, or the one asked for', () => {
-    const manifests = { v1: manifest('v1', {}), v2: null, v3: manifest('v3', {}) };
-    expect(chooseBase(['v1', 'v2', 'v3', 'v4'], 'v4', undefined, manifests)).toBe('v3');
-    expect(chooseBase(['v1', 'v2', 'v3'], 'v3', undefined, manifests)).toBe('v1');
-    expect(chooseBase(['v1'], 'v1', undefined, { v1: null })).toBeNull();
-    expect(chooseBase(['v1', 'v3'], 'v4', 'v1', manifests)).toBe('v1');
-  });
-
-  it('does not delete a file of a retired version that a kept version reads from there', () => {
-    const old = manifest('v0', { 'a.json': [1, 'a'], 'b.json': [1, 'b'] });
-    const keptManifest: Manifest = { version: 'v3', files: { 'a.json': { size: 1, sha256: sha('a'), from: 'v0' }, 'b.json': { size: 1, sha256: sha('x') } } };
-    const lines = deleteCommands(['v0'], { v0: old }, [keptManifest]);
-    expect(lines).toEqual([
-      'wrangler r2 object delete diorama-bucket/v/v0/b.json --jurisdiction eu --remote',
-      '# 1 files of v/v0/ stay: a kept version reads them from there',
-      'wrangler r2 object delete diorama-bucket/manifests/v0.json --jurisdiction eu --remote',
-    ]);
-  });
-
-  it('leaves out a retired entry that points to another folder: that folder`s turn deletes it', () => {
-    const old: Manifest = { version: 'v1', files: { 'a.json': { size: 1, sha256: sha('a'), from: 'v0' }, 'b.json': { size: 1, sha256: sha('b') } } };
-    const lines = deleteCommands(['v1'], { v1: old });
-    expect(lines.filter((l) => l.includes('/v/v1/'))).toEqual(['wrangler r2 object delete diorama-bucket/v/v1/b.json --jurisdiction eu --remote']);
-  });
-});
-
 describe('batched upload', () => {
   const rels = ['a.json', 'b.json', 'c.json', 'd.webp', 'e.pmtiles', 'f.json'];
   const local = manifest('v2', Object.fromEntries(rels.map((r, i) => [r, [1, String.fromCharCode(97 + i)]])) as Record<string, [number, string]>);
@@ -435,12 +375,11 @@ describe('batched upload', () => {
     expect(batches([])).toEqual([]);
   });
 
-  it('uploads every planned file through putMany, then the manifest of the plan with its `from`, then the index', async () => {
-    const base = manifest('v1', { 'a.json': [1, 'a'] });
-    const thePlan = plan({ local, remote: null, base, bucketBytes: 0, versions: ['v1'] });
+  it('uploads every planned file through putMany, then the manifest, then the index', async () => {
+    const thePlan = plan({ local, remote: null, present: new Set(['a.json']), bucketBytes: 0, versions: ['v1'] });
     const events: string[] = [];
     const putMany: PutMany = async (items, type) => void events.push(`many ${type} ${items.map((i) => i.key).join(',')}`);
-    const put: Put = async (key, source) => void events.push(`put ${key} ${'text' in source ? source.text.includes('"from": "v1"') : ''}`);
+    const put: Put = async (key, source) => void events.push(`put ${key} ${'text' in source ? source.text.includes('a.json') : ''}`);
     const result = await publish({ plan: thePlan, local, root: '/data', versions: ['v1'], put, putMany, sleep: noSleep, batchSize: 3 });
     expect(result).toEqual({ ok: true, failures: [] });
     expect(events).toEqual([
@@ -459,36 +398,149 @@ describe('batched upload', () => {
     expect(seen.sort()).toEqual(rels.map((r) => `/data/${r}`).sort());
   });
 
-  it('retries a failing batch as a whole and finishes', async () => {
+  it('retries a failing batch as a whole after the 5 minute back-off, and finishes', async () => {
     const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
     let calls = 0;
+    const sleeps: number[] = [];
     const putMany: PutMany = async () => {
-      if (++calls === 1) throw new Error('rate limited');
+      if (++calls === 1) throw new Error('429 rate limited');
     };
-    const result = await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: noSleep, attempts: 3 });
+    const result = await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: async (ms) => void sleeps.push(ms), attempts: 3 });
     expect(result.ok).toBe(true);
     expect(calls).toBe(4); // json (retried once), pmtiles, webp
+    expect(sleeps).toEqual([300_000]);
+    expect(BATCH_BACKOFF_MS).toBe(300_000);
   });
 
-  it('writes no manifest and no index when a batch keeps failing, and names every file of it', async () => {
+  it('stops at the first batch that keeps failing, writes no manifest and no index, and names every file of it', async () => {
     const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
     const puts: string[] = [];
+    const types: string[] = [];
     const putMany: PutMany = async (_items, type) => {
-      if (type === 'image/webp') throw new Error('boom');
+      types.push(type);
+      if (type === 'application/json; charset=utf-8') throw new Error('429');
     };
     const result = await publish({ plan: thePlan, local, root: '/data', versions: [], put: async (key) => void puts.push(key), putMany, sleep: noSleep, attempts: 2 });
     expect(result.ok).toBe(false);
-    expect(result.failures).toEqual([{ rel: 'd.webp', message: 'boom' }]);
+    expect(result.failures.map((f) => f.rel)).toEqual(['a.json', 'b.json', 'c.json', 'f.json']);
+    expect(result.failures[0]!.message).toBe('429');
+    expect(types).toEqual(['application/json; charset=utf-8', 'application/json; charset=utf-8']); // no later batch was tried
     expect(puts).toEqual([]);
   });
 
-  it('estimates the time from the rate limit of one wrangler run', () => {
+  it('paces every try, a retry included, and reports each batch that went up', async () => {
+    const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
+    const paced: number[] = [];
+    const done: string[][] = [];
+    let calls = 0;
+    const putMany: PutMany = async () => {
+      if (++calls === 1) throw new Error('boom');
+    };
+    await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: noSleep, pace: async (n) => void paced.push(n), onBatch: (r) => void done.push(r) });
+    expect(paced).toEqual([4, 4, 1, 1]);
+    expect(done).toEqual([['a.json', 'b.json', 'c.json', 'f.json'], ['e.pmtiles'], ['d.webp']]);
+  });
+
+  it('estimates the time at the paced speed', () => {
     expect(estimateMinutes(0)).toBe(0);
     expect(estimateMinutes(1)).toBe(5);
-    expect(estimateMinutes(1100)).toBe(5);
-    expect(estimateMinutes(1101)).toBe(10);
-    expect(estimateMinutes(12_231)).toBe(60);
+    expect(estimateMinutes(1000)).toBe(5);
+    expect(estimateMinutes(1001)).toBe(10);
+    expect(estimateMinutes(12_231)).toBe(65);
     expect(estimateMinutes(2_000)).toBe(10);
+  });
+});
+
+describe('pacing on a fake clock', () => {
+  const clock = () => {
+    let t = 0;
+    const sleeps: number[] = [];
+    return { now: () => t, sleep: async (ms: number) => { sleeps.push(ms); t += ms; }, sleeps, advance: (ms: number) => void (t += ms) };
+  };
+
+  it('lets 1,000 requests through at once and holds the next until the window rolls over', async () => {
+    const c = clock();
+    const pace = createPacer({ now: c.now, sleep: c.sleep });
+    await pace(500);
+    await pace(500);
+    expect(c.sleeps).toEqual([]);
+    await pace(1);
+    expect(c.sleeps).toEqual([300_000]);
+    expect(c.now()).toBe(300_000);
+  });
+
+  it('never sends more than the limit in any 5 minute window across 12,000 files', async () => {
+    const c = clock();
+    const pace = createPacer({ now: c.now, sleep: c.sleep });
+    const log: { at: number; n: number }[] = [];
+    for (let i = 0; i < 24; i++) {
+      await pace(500);
+      log.push({ at: c.now(), n: 500 });
+      c.advance(20_000); // an upload takes a while
+    }
+    for (const { at } of log) {
+      const inWindow = log.filter((e) => e.at >= at && e.at < at + 300_000).reduce((sum, e) => sum + e.n, 0);
+      expect(inWindow).toBeLessThanOrEqual(1000);
+    }
+    expect(c.now()).toBeGreaterThanOrEqual(11 * 300_000 - 24 * 20_000); // 12,000 files take about an hour
+  });
+
+  it('counts a spent request again after the window, and waits only as long as needed', async () => {
+    const c = clock();
+    const pace = createPacer({ limit: 10, windowMs: 100, now: c.now, sleep: c.sleep });
+    await pace(6);
+    c.advance(40);
+    await pace(4);
+    c.advance(10); // t = 50: 10 used
+    await pace(6); // the first 6 leave at t = 100
+    expect(c.sleeps).toEqual([50]);
+    expect(c.now()).toBe(100);
+  });
+
+  it('lets a batch bigger than the limit through when nothing else is in the window', async () => {
+    const c = clock();
+    await createPacer({ limit: 10, now: c.now, sleep: c.sleep })(25);
+    expect(c.sleeps).toEqual([]);
+  });
+});
+
+describe('progress file', () => {
+  const local = manifest('v2', { 'a.json': [1, 'a'], 'b.json': [1, 'b'] });
+  const file = () => join(mkdtempSync(join(tmpdir(), 'r2-progress-')), 'p.json');
+
+  it('keeps the batches that went up and returns them to a rerun', () => {
+    const f = file();
+    expect(readProgress(f, local)).toEqual([]);
+    addProgress(f, local, ['a.json']);
+    addProgress(f, local, ['b.json']);
+    expect(readProgress(f, local).sort()).toEqual(['a.json', 'b.json']);
+  });
+
+  it('ignores a file whose content changed, another version, and a damaged file', () => {
+    const f = file();
+    addProgress(f, local, ['a.json', 'b.json']);
+    const changed = manifest('v2', { 'a.json': [1, 'a'], 'b.json': [1, 'z'] });
+    expect(readProgress(f, changed)).toEqual(['a.json']);
+    expect(readProgress(f, manifest('v3', { 'a.json': [1, 'a'] }))).toEqual([]);
+    writeFileSync(f, '{not json');
+    expect(readProgress(f, local)).toEqual([]);
+    addProgress(f, local, ['a.json']); // starts again over the damaged file
+    expect(readProgress(f, local)).toEqual(['a.json']);
+  });
+
+  it('is not carried over to another version', () => {
+    const f = file();
+    addProgress(f, local, ['a.json']);
+    addProgress(f, manifest('v3', { 'a.json': [1, 'a'] }), ['a.json']);
+    expect(readProgress(f, local)).toEqual([]);
+  });
+
+  it('makes the plan skip the confirmed files', () => {
+    const f = file();
+    addProgress(f, local, ['a.json']);
+    const result = plan({ local, remote: null, present: new Set(readProgress(f, local)), bucketBytes: 0, versions: [] });
+    expect(result.skipped).toEqual(['a.json']);
+    expect(result.uploads).toEqual(['b.json']);
   });
 });
 
@@ -543,20 +595,53 @@ describe('resume an upload that stopped before its manifest', () => {
     expect(progress).toEqual([1]);
   });
 
-  it('skips the present files in the plan, keeps them as the version`s own, and uploads the rest', () => {
+  it('skips the present files in the plan and uploads the rest', () => {
     const present = new Set(['a.json', 'c.webp']);
-    const base = manifest('v1', { 'b.json': [5, 'b'] });
-    const result = plan({ local, remote: null, base, present, bucketBytes: 0, versions: [] });
+    const result = plan({ local, remote: null, present, bucketBytes: 0, versions: [] });
     expect(result.skipped).toEqual(['a.json', 'c.webp']);
-    expect(result.shared).toEqual(['b.json']);
-    expect(result.uploads).toEqual(['d.json']);
+    expect(result.uploads).toEqual(['b.json', 'd.json']);
     expect(result.manifest.files['a.json']).toEqual({ size: 5, sha256: sha('a') });
-    expect(result.uploadBytes).toBe(5);
+    expect(result.uploadBytes).toBe(10);
   });
 
   it('needs a URL after --resume', () => {
     const script = join(import.meta.dirname, 'publish-data-r2.mjs');
     const out = spawnSync(process.execPath, [script, '--version', 'v2', '--resume', 'nope', '--dry-run'], { encoding: 'utf-8' });
     expect(out.stderr).toMatch(/--resume needs a base URL/);
+  });
+});
+
+describe('putBatch runs wrangler bulk put', () => {
+  it('passes the list, the content type, the concurrency, --force and the EU remote bucket, and writes the key and file of each item', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fake-wrangler-'));
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: WRANGLER_VERSION, bin: 'bin/wrangler.js' }));
+    const record = join(dir, 'record.json');
+    writeFileSync(
+      join(dir, 'bin', 'wrangler.js'),
+      `const fs = require('fs'); const a = process.argv.slice(2); const list = a[a.indexOf('--filename') + 1];
+       fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ args: a, list: JSON.parse(fs.readFileSync(list, 'utf-8')) }));
+       if (process.env.FAKE_WRANGLER_FAIL) { console.error('429 Too Many Requests'); process.exit(1); }`,
+    );
+    const before = process.env.DIORAMA_WRANGLER;
+    process.env.DIORAMA_WRANGLER = join(dir, 'bin', 'wrangler.js');
+    try {
+      await putBatch([{ key: 'v/v2/a.json', path: '/data/a.json' }, { key: 'v/v2/b/c.json', path: '/data/b/c.json' }], 'application/json; charset=utf-8');
+      const got = JSON.parse(readFileSync(record, 'utf-8'));
+      const args: string[] = got.args;
+      expect(args.slice(0, 4)).toEqual(['r2', 'bulk', 'put', 'diorama-bucket']);
+      expect(args[args.indexOf('--content-type') + 1]).toBe('application/json; charset=utf-8');
+      expect(args[args.indexOf('--concurrency') + 1]).toBe('20');
+      expect(args).toContain('--force');
+      expect(args[args.indexOf('--jurisdiction') + 1]).toBe('eu');
+      expect(args).toContain('--remote');
+      expect(got.list).toEqual([{ key: 'v/v2/a.json', file: '/data/a.json' }, { key: 'v/v2/b/c.json', file: '/data/b/c.json' }]);
+      process.env.FAKE_WRANGLER_FAIL = '1';
+      await expect(putBatch([{ key: 'v/v2/a.json', path: '/data/a.json' }], 'application/json')).rejects.toThrow();
+    } finally {
+      delete process.env.FAKE_WRANGLER_FAIL;
+      if (before === undefined) delete process.env.DIORAMA_WRANGLER;
+      else process.env.DIORAMA_WRANGLER = before;
+    }
   });
 });

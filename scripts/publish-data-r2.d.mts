@@ -8,16 +8,15 @@ export const BATCH_SIZE: number;
 export const BULK_CONCURRENCY: number;
 export const BULK_REQUESTS_PER_WINDOW: number;
 export const BULK_WINDOW_MINUTES: number;
+export const BATCH_BACKOFF_MS: number;
 export interface Manifest {
   version: string;
-  files: Record<string, { size: number; sha256: string; from?: string }>;
+  files: Record<string, { size: number; sha256: string }>;
 }
 export interface Plan {
   uploads: string[];
   skipped: string[];
-  shared: string[];
   uploadBytes: number;
-  sharedBytes: number;
   projectedBytes: number;
   manifest: Manifest;
   keep: string[];
@@ -37,7 +36,6 @@ export function parseSize(text: unknown): number | null;
 export function plan(args: {
   local: Manifest;
   remote: Manifest | null;
-  base?: Manifest | null;
   present?: Set<string>;
   bucketBytes: number;
   versions: string[];
@@ -45,8 +43,11 @@ export function plan(args: {
   keepVersions?: number;
 }): Plan;
 export function indexAfter(versions: string[], version: string): { versions: string[] };
-export function deleteCommands(retire: string[], manifests: Record<string, Manifest | null>, kept?: Manifest[]): string[];
-export function chooseBase(versions: string[], version: string, wanted: string | undefined, manifests: Record<string, Manifest | null>): string | null;
+export function deleteCommands(retire: string[], manifests: Record<string, Manifest | null>): string[];
+export function createPacer(args?: { limit?: number; windowMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> }): (count: number) => Promise<void>;
+export const putBatch: PutMany;
+export function readProgress(file: string, local: Manifest): string[];
+export function addProgress(file: string, local: Manifest, rels: string[]): void;
 export function probePresent(args: {
   rels: string[];
   manifest: Manifest;
@@ -67,6 +68,9 @@ export function publish(args: {
   versions: string[];
   put: Put;
   putMany?: PutMany;
+  pace?: (count: number) => Promise<void>;
+  backoffMs?: number;
+  onBatch?: (rels: string[]) => void;
   batchSize?: number;
   sleep?: (ms: number) => Promise<void>;
   concurrency?: number;

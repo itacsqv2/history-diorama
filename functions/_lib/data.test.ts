@@ -146,10 +146,9 @@ describe('full reads', () => {
     const { call, bucket } = setup();
     const r = await call('/data/nope.json');
     expect(r.status).toBe(404);
-    // A miss also looks for the manifest of the version, to see whether the file is shared with an older one; it never lists.
-    expect(bucket.calls).toEqual(['get v/test/nope.json', 'get manifests/test.json']);
+    expect(bucket.calls).toEqual(['get v/test/nope.json']);
     expect((await call('/data/')).status).toBe(400);
-    expect(bucket.calls.every((c) => /^(get|head) (v\/test|manifests)\/[^/]/.test(c))).toBe(true);
+    expect(bucket.calls.every((c) => /^(get|head) v\/test\/[^/]/.test(c))).toBe(true);
   });
 
   it('sends the content type and cache rule of each kind of file', async () => {
@@ -411,7 +410,7 @@ describe('the cache key', () => {
     const dots = await call('/data/%252e%252e/data/index.json');
     expect(dots.status).toBe(404);
     expect(dots.headers.get('X-Data-Cache')).toBeNull();
-    expect(bucket.calls.at(-2)).toBe('get v/test/%2e%2e/data/index.json');
+    expect(bucket.calls.at(-1)).toBe('get v/test/%2e%2e/data/index.json');
     expect(cache.asked.map((r) => r.url)).toEqual([`${ORIGIN}/data/%252e%252e/data/index.json?v=test`]);
 
     bucket.files.set('v/test/index?v=t#.json', new TextEncoder().encode('odd'));
@@ -656,99 +655,5 @@ describe('headers stay equal to vercel.json', () => {
     expect(contentTypeFor('a.pmtiles')).toBe(rule('/data/(.*)\\.pmtiles')['Content-Type']);
     expect(cacheControlFor('a.json')).toBe(rule('/data/(.*)\\.json')['Cache-Control']);
     expect(cacheControlFor('a.pmtiles')).toBe(rule('/data/(.*)\\.pmtiles')['Cache-Control']);
-  });
-});
-
-describe('files shared with an older version', () => {
-  const OLD = '2026-12-19';
-  const NEW = '2026-12-22';
-  const manifest = (files: Record<string, { from?: unknown }>) => new TextEncoder().encode(JSON.stringify({ version: NEW, files }));
-
-  /** The new version owns `index.json`; `polities/a.pmtiles` and `media/p.webp` live in the old folder. */
-  function shared(files: Record<string, { from?: unknown }> = { 'index.json': {}, 'polities/a.pmtiles': { from: OLD }, 'media/p.webp': { from: OLD } }) {
-    const s = setup(NEW);
-    for (const k of [...s.bucket.files.keys()]) s.bucket.files.delete(k);
-    s.bucket.files.set(`v/${NEW}/index.json`, new TextEncoder().encode('{"new":1}'));
-    s.bucket.files.set(`v/${OLD}/polities/a.pmtiles`, BYTES);
-    s.bucket.files.set(`v/${OLD}/media/p.webp`, BYTES);
-    s.bucket.files.set(`v/${OLD}/gone.json`, new TextEncoder().encode('{}'));
-    s.bucket.files.set(`manifests/${NEW}.json`, manifest(files));
-    return s;
-  }
-
-  it('serves a file from the older folder when the manifest names it, with that object`s own validators', async () => {
-    const { call, bucket } = shared();
-    const r = await call('/data/polities/a.pmtiles');
-    expect(r.status).toBe(200);
-    expect(await bytes(r)).toEqual([...BYTES]);
-    expect(r.headers.get('ETag')).toBe(`"etag-v/${OLD}/polities/a.pmtiles"`);
-    expect(bucket.calls).toEqual([`get v/${NEW}/polities/a.pmtiles`, `get manifests/${NEW}.json`, `get v/${OLD}/polities/a.pmtiles`]);
-  });
-
-  it('answers HEAD and a range of a shared file', async () => {
-    const { call } = shared();
-    const head = await call('/data/polities/a.pmtiles', { method: 'HEAD' });
-    expect([head.status, head.headers.get('Content-Length')]).toEqual([200, '100']);
-    const part = await call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=10-19' } });
-    expect(part.status).toBe(206);
-    expect(part.headers.get('Content-Range')).toBe('bytes 10-19/100');
-    expect(await bytes(part)).toEqual([...BYTES.slice(10, 20)]);
-  });
-
-  it('answers 416 for a range past the end of a shared file', async () => {
-    const { call } = shared();
-    const r = await call('/data/polities/a.pmtiles', { headers: { Range: 'bytes=500-600' } });
-    expect([r.status, r.headers.get('Content-Range')]).toEqual([416, 'bytes */100']);
-  });
-
-  it('never reads the manifest for a file the version owns', async () => {
-    const { call, bucket } = shared();
-    expect((await call('/data/index.json')).status).toBe(200);
-    expect(bucket.calls).toEqual([`get v/${NEW}/index.json`]);
-  });
-
-  it('reads the manifest once for several shared files inside the minute', async () => {
-    const { call, bucket } = shared();
-    await call('/data/polities/a.pmtiles');
-    await call('/data/media/p.webp');
-    expect(bucket.calls.filter((c) => c.startsWith('get manifests/'))).toHaveLength(1);
-  });
-
-  it('keeps a deleted file deleted: a path the manifest does not list is a 404 though an older folder holds it', async () => {
-    const { call } = shared();
-    expect((await call('/data/gone.json')).status).toBe(404);
-  });
-
-  it('is a 404 with no manifest, a manifest that is not JSON, or an entry with no `from`', async () => {
-    const none = shared();
-    none.bucket.files.delete(`manifests/${NEW}.json`);
-    expect((await none.call('/data/polities/a.pmtiles')).status).toBe(404);
-    const broken = shared();
-    broken.bucket.files.set(`manifests/${NEW}.json`, new TextEncoder().encode('not json'));
-    expect((await broken.call('/data/polities/a.pmtiles')).status).toBe(404);
-    const owned = shared({ 'polities/a.pmtiles': {} });
-    expect((await owned.call('/data/polities/a.pmtiles')).status).toBe(404);
-  });
-
-  it('ignores a `from` that is not a version name or is the version itself', async () => {
-    const bad = shared({ 'polities/a.pmtiles': { from: '../x' }, 'media/p.webp': { from: NEW }, 'index.json': { from: 7 } });
-    expect((await bad.call('/data/polities/a.pmtiles')).status).toBe(404);
-    expect((await bad.call('/data/media/p.webp')).status).toBe(404);
-  });
-
-  it('answers 502 when the store fails while the manifest is read, and does not remember a guess', async () => {
-    const { call, bucket } = shared();
-    bucket.failure = new Error('R2 down');
-    expect((await call('/data/polities/a.pmtiles')).status).toBe(502);
-    bucket.failure = null;
-    expect((await call('/data/polities/a.pmtiles')).status).toBe(200);
-  });
-
-  it('keeps the edge copy under the requested version, whichever folder the bytes came from', async () => {
-    const { call, cache, settle } = shared();
-    await call('/data/polities/a.pmtiles');
-    await settle();
-    // `.pmtiles` is reusable, so the copy is stored under the new version`s key.
-    expect([...cache.store.keys()]).toEqual([`${ORIGIN}/data/polities/a.pmtiles?v=${NEW}`]);
   });
 });
