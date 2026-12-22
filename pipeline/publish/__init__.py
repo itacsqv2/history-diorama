@@ -70,7 +70,7 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     started = time.perf_counter()
     matches = spatial.matches(list(rows), kept)  # once: each detail build keeps its published events (#125)
     spatial_seconds = time.perf_counter() - started
-    picked = photos.choose(photo_pool or {}, kept, places)
+    picked = photos.choose(photo_pool or {}, kept, places, entities=ents.records)
     details = shards.Details(kept, places, people, ents.records, read_records(stage / "relationships.json"), matches,
                              photos.attach(picked["chosen"]))
 
@@ -104,7 +104,7 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
                               k, k_minus_one_fits, before, budget.events_bytes(files), result)
     pub_places, pub_people, _ = details.published(result.ids)
     place_report = place_tiles.publish(out, pub_places)
-    photo_report = {**picked["report"], "written": photos.write(out, picked["chosen"], result.ids | {p["id"] for p in pub_places})}
+    photo_report = {**picked["report"], "written": photos.write(out, picked["chosen"], result.ids | {p["id"] for p in pub_places} | {e["id"] for e in ents.records})}
     details_bytes = sum(len(d) for p, d in files.items() if p.startswith(shards.FOLDER + "/"))
     rep.update({
         "descriptionsTrimmed": trim,

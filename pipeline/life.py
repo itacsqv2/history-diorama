@@ -1,4 +1,4 @@
-"""First appearances and extinction events (issue #247, part a, design 3.74).
+"""First appearances and extinction events (issue #247, part a, design 3.75).
 
     life/first-appearances.json   the phyla and classes with the stage they first appear in, the place of their oldest
                                   occurrence on each paleogeography slice the stage meets, and the extinction events

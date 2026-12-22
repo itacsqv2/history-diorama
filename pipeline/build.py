@@ -19,7 +19,7 @@ that are records of this build (`redirect_targets`), and from the NOAA rows merg
 The paleogeography slices `paleo/` (#200, `pipeline.paleo`) are reconstructed with pyGPlates from the two plate
 models in the snapshot, before the events cap is computed. The first appearances and extinction events `life/first-appearances.json` (#247, `pipeline.life`) come from the same files plus the PBDB taxon list and the Wikidata extinction query; a snapshot cut before #247 has none and builds without it. The fossil occurrence counts `pbdb/occurrences.json` (#202, `pipeline.pbdb`) come from the Paleobiology Database list and the same plate models, also before the cap. The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
 from the published details. The cosmology table (#196, `pipeline.cosmos`) writes `cosmos/epochs.json` and its images from the committed
-snapshot `data/cosmos/`. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
+snapshot `data/cosmos/`. The voyages `flows/flows.json` (#270, `pipeline.flows`) come from the committed snapshot `data/flows/`, also read by both modes, before the events cap is computed. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
 snapshot and `fixtures/review/reviewed.json` for any other folder (`--review` for another), goes into the
 event stage, which marks each reviewed event `reviewed`; the file itself is never published. A missing
 file fails the build.
@@ -49,7 +49,7 @@ from pathlib import Path
 from shapely import make_valid, simplify
 from shapely.geometry import MultiPolygon, mapping, shape
 
-from pipeline import atomic, canonical, cosmos, geologic, glyphs, life, offline, paleo, pbdb, publish, review
+from pipeline import atomic, canonical, cosmos, flows, geologic, glyphs, life, offline, paleo, pbdb, publish, review
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -67,7 +67,7 @@ from pipeline.events.read import ReadError
 from pipeline.events.stage import StageError
 from pipeline.events.validate import StageValidationError
 from pipeline.polities import era
-from pipeline.publish import budget, guard, probes, redirects
+from pipeline.publish import budget, guard, journeys, probes, redirects
 from pipeline.publish import regions as region_grid
 from pipeline.publish import search
 from pipeline.publish.chunks import ChunkError
@@ -166,12 +166,13 @@ def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str,
     gains `polity_changes`, the codes of the steps the polity build ran (`era.publish`, issue #34). NOAA's
     record gains `noaa_events.CHANGES`, the title re-casing every NOAA-only event goes through (#117). The
     fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`. `extra` holds
-    finished `Source` records of the cosmology snapshot (#196), which has its own lock. `with_life` adds the change codes
-    of the first-appearance file (#247) to PBDB and Wikidata: only a snapshot that holds its files publishes it."""
+    finished `Source` records of the committed snapshots (cosmology #196, flows #270), which have their own locks.
+    `with_life` adds the change codes of the first-appearance file (#247) to PBDB and Wikidata: only a snapshot that holds its
+    files publishes it."""
     added = {era.SOURCE_ID: list(polity_changes), NATURAL_EARTH_ID: list(NATURAL_EARTH_CHANGES), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
              **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE},
-             pbdb.PBDB_ID: [*pbdb.CHANGES, *(life.CHANGES_PBDB if with_life else ())], COMMONS_ID: list(photo_rules.CHANGES),
-             "src:wikidata": list(life.CHANGES_WIKIDATA if with_life else ())}
+             pbdb.PBDB_ID: [*pbdb.CHANGES, *(life.CHANGES_PBDB if with_life else ())],
+             "src:wikidata": list(life.CHANGES_WIKIDATA if with_life else ()), flows.SOURCE_ID: list(flows.CHANGES), COMMONS_ID: list(photo_rules.CHANGES)}
     records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
     doc = {"schemaVersion": 1, "kind": "Source", "records": sorted([*records, *extra], key=lambda r: r["id"])}
     errors = validate_document(doc)
@@ -223,10 +224,12 @@ def redirect_targets(raw: Path, stage_dir: Path) -> set[str]:
 def size_line(tmp: Path, redirect_count: int) -> str:
     """The total of the temporary output against the total cap, with the places archive and the redirect map."""
     sizes = budget.sizes(tmp)
-    return (f"public/data: {sum(sizes.values()):,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
+    media = sum(b for p, b in sizes.items() if p.startswith(budget.MEDIA_PREFIX))
+    return (f"public/data: {sum(sizes.values()) - media:,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
             f"{budget.PLACES_PATH} {sizes.get(budget.PLACES_PATH, 0):,} B of its {budget.PLACES_RESERVE:,} B reserve; "
             f"{search.FOLDER}/ {sum(b for p, b in sizes.items() if p.startswith(budget.SEARCH_PREFIX)):,} B of its "
             f"{budget.SEARCH_RESERVE:,} B reserve; "
+            f"{budget.MEDIA_PREFIX} {media:,} B of its {budget.PHOTO_BUDGET:,} B budget, outside the cap; "
             f"{redirects.PATH} {sizes.get(redirects.PATH, 0):,} B with {redirect_count:,} redirects; "
             f"{region_grid.PATH} {sizes.get(region_grid.PATH, 0):,} B")
 
@@ -266,14 +269,14 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         locked = {e["id"] for e in lock["sources"]}
         sources = [*lock["sources"], *(e for e in geologic.source_entries() if e["id"] not in locked)]
         cosmos_lock = cosmos.read_lock(cosmos_dir or cosmos.SOURCE_DIR)
-        cosmos_sources = cosmos.source_records(cosmos_lock)
-        sources_document(sources, extra=cosmos_sources)
+        committed_sources = [*cosmos.source_records(cosmos_lock), *flows.source_records(flows.read_lock())]
+        sources_document(sources, extra=committed_sources)
         rows, italian = era.read_rows(find_file(raw, CLIOPATRIA_FILE)), era.italian_labels(raw, lock)
         report = era.publish(raw, lock, tmp, rows, italian)
         stage_dir = stage_out or event_stage.STAGE
         events_report, barred = event_stage.run(raw, stage_dir, review_path or review_file(raw))
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
-        canonical.write(tmp / "sources.json", sources_document(sources, report["changes"], cosmos_sources, life.present(raw)))
+        canonical.write(tmp / "sources.json", sources_document(sources, report["changes"], committed_sources, life.present(raw)))
         geologic.publish(tmp)
         redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir),
                                             publish.read_records(stage_dir / "events.json"))
@@ -281,6 +284,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         paleo_report = paleo.publish(raw, tmp)  # same: the slices count as not events (#200)
         pbdb_report = pbdb.publish(raw, tmp)  # same: the occurrence counts too (#202)
         life_report = life.publish(raw, tmp)  # same: first appearances and extinction events (#247); None before the files are in the snapshot
+        flows_report = flows.publish(tmp)  # same: the voyages, from the committed snapshot `data/flows/` (#270)
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian,
                                      photo_pool=publish.photos.read_pool(raw))
@@ -291,6 +295,8 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         search_counts = search.publish(tmp, publish.read_records(stage_dir / "places.json"), rows)
         # After the selection, like places and search: its reserve (`budget.COSMOS_RESERVE`) is in the cap (#196).
         cosmos_counts = cosmos.publish(tmp, cosmos_dir or cosmos.SOURCE_DIR)
+        # After the selection and the sources, because a journey may name only what this build published (#271); it adds under 100 KB.
+        journey_counts = journeys.publish(tmp, journeys.journeys_dir(event_stage.is_snapshot(raw)))
         # Printed before the output checks, so a run that fails a cap or a guard still shows its numbers.
         print("\n".join(era.report_lines(report)))
         print("\n".join(event_stage.report.summary_lines(events_report)))
@@ -303,8 +309,10 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         print(paleo.report_line(paleo_report))
         print(pbdb.report_line(pbdb_report))
         print(life.report_line(life_report))
+        print(flows.report_line(flows_report))
         print(search.report_line(search_counts))
         print(cosmos.report_line(cosmos_counts))
+        print(journeys.report_line(journey_counts))
         print(size_line(tmp, redirect_counts["redirects"]))
         # The probe step reads the finished folder. A step that cannot run still writes the report, with its
         # cause, so no stale report from an earlier build is left beside a failed one.
@@ -363,8 +371,8 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage, args.review)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
-            probes.ProbeError) as e:
+            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
+            probes.ProbeError, journeys.JourneyError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")

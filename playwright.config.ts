@@ -2,6 +2,13 @@ import { defineConfig, devices } from '@playwright/test';
 
 /** Port of the preview server. Parallel worktrees set PW_PORT so their verify runs do not collide. */
 const PORT = Number(process.env.PW_PORT ?? 4173);
+/**
+ * `PW_PAGES=1` runs the first server as the Cloudflare Pages Function of #274 (`wrangler pages dev` on the build, with
+ * a local R2 bucket holding the build's `dist/data`) instead of `vite preview`, so the same specs prove the app against
+ * `/data/*` served from R2 (TESTING.md, "Against the Pages Function"). Everything stays on this machine.
+ */
+const PAGES = process.env.PW_PAGES === '1';
+
 /** Port of the static server that applies the vercel.json headers to the same build (issue #16). */
 const STATIC_PORT = PORT + 10;
 /**
@@ -46,7 +53,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `npm run build -w app && npm run preview -w app -- --port ${PORT} --strictPort`,
+      command: PAGES
+        ? `npm run build -w app && node scripts/pages-dev.mjs --port ${PORT}`
+        : `npm run build -w app && npm run preview -w app -- --port ${PORT} --strictPort`,
       url: `http://localhost:${PORT}`,
       reuseExistingServer: false,
       timeout: 180_000,

@@ -79,6 +79,7 @@ DIORAMA uses real, licensed datasets and never invents borders, coordinates, eve
 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Historical polities and borders, 3400 BCE to 2024 CE | CC BY 4.0 |
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Modern basemap | Public domain |
 | [Wikidata](https://www.wikidata.org/) | Events, places and names in many languages; mass extinction events | CC0 |
+| [Wikidata](https://www.wikidata.org/) expeditions | Voyage start, destination and dates (data only until the Movements layer ships); the line between the two points is drawn by DIORAMA | CC0 |
 | NOAA NCEI Significant Earthquake Database | Earthquakes as events | Public domain |
 | [Müller et al. (2019)](https://doi.org/10.5281/zenodo.11601026) plate model, v3.0 | Paleogeography slices from 0 to 250 Ma | CC BY 4.0 |
 | [Merdith et al. (2021)](https://doi.org/10.5281/zenodo.13635864) plate model, v1.2.4 | Paleogeography slices from 260 Ma to 1 Ga | CC BY 4.0 |
@@ -119,7 +120,7 @@ Raw data is published as a versioned, checksummed snapshot (a GitHub release tag
 
 ## Getting started
 
-Requirements: Node 24 (see `.nvmrc`) and Python 3.14 (see `.python-version`).
+Requirements: Node 24 (see `.nvmrc`) and Python 3.14 (see `pipeline/.python-version`).
 
 ```bash
 npm ci

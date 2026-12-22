@@ -257,6 +257,8 @@ def validate_place_tile_properties(props) -> list[dict]:
 
 # Fields of the deep-time files that hold a link a reader may follow (#252).
 FILE_URL_KEYS = {"doi", "licenseUrl", "sourceUrl"}
+# In a record `basis` is a link (a review entry's evidence); in the flows file it is a word (`endpoints`), so the file walk leaves it out (#270).
+FILE_LINK_KEYS = (URL_KEYS | FILE_URL_KEYS) - {"basis"}
 
 
 def _plain(v) -> str:
@@ -273,9 +275,9 @@ def validate_file(name: str, doc) -> list[dict]:
 def check_file(name: str, doc) -> list[dict]:
     """The code checks of a deep-time file, as `checkFile` in TypeScript: the walk of `check_records` (with the
     links of `FILE_URL_KEYS`), then the rules of each file. Paths start at the document, for example `/slices/3`.
-    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`."""
+    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`, `journey-cite`, `certainty-basis`."""
     errors: list[dict] = []
-    _walk_value(doc, "", errors, URL_KEYS | FILE_URL_KEYS)
+    _walk_value(doc, "", errors, FILE_LINK_KEYS)
     if not isinstance(doc, Mapping):
         return errors
     if name == "PaleoIndex":
@@ -288,6 +290,12 @@ def check_file(name: str, doc) -> list[dict]:
         _check_fossils(doc, errors)
     if name == "FirstAppearances":
         _check_first_appearances(doc, errors)
+    if name == "Flows":
+        _check_flows(doc, errors)
+    if name == "Journey":
+        _check_journey(doc, errors)
+    if name == "JourneyIndex":
+        _check_journey_index(doc, errors)
     return errors
 
 
@@ -380,6 +388,28 @@ def _is_int(v) -> bool:
     return _finite(v) and float(v).is_integer()
 
 
+def _check_journey(doc: Mapping, errors: list[dict]) -> None:
+    """A journey step that has a note cites at least one record (#271), as `checkJourney` in TypeScript."""
+    for i, s in _objects(doc.get("steps")):
+        if "note" in s and not (isinstance(s.get("cites"), list) and s["cites"]):
+            errors.append(_error("journey-cite", f"/steps/{i}", "a step with a note cites no record"))
+
+
+def _check_journey_index(doc: Mapping, errors: list[dict]) -> None:
+    """The journey list is sorted by `id`, one row per path (#271), as `checkJourneyIndex` in TypeScript."""
+    previous = None
+    for i, j in _objects(doc.get("journeys")):
+        if not isinstance(j.get("id"), str):
+            continue
+        if previous == j["id"]:
+            errors.append(_error("duplicate-id", f"/journeys/{i}/id", f"{j['id']} is listed twice"))
+        elif previous is not None and previous > j["id"]:
+            errors.append(_error("file-order", f"/journeys/{i}", "journeys are not sorted by id"))
+        previous = j["id"]
+        if _finite(j.get("firstYear")) and _finite(j.get("lastYear")) and j["firstYear"] > j["lastYear"]:
+            errors.append(_error("interval-order", f"/journeys/{i}", f"firstYear {j['firstYear']} is after lastYear {j['lastYear']}"))
+
+
 def _check_first_appearances(doc: Mapping, errors: list[dict]) -> None:
     """The first-appearance file's rules (#247), as `checkFirstAppearances` in TypeScript."""
     seen: set[str] = set()
@@ -462,3 +492,47 @@ def _check_fossils(doc: Mapping, errors: list[dict]) -> None:
                 last = (q, r)
             if _finite(w.get("occurrences")) and isinstance(w.get("cells"), list) and w["occurrences"] != total:
                 errors.append(_error("count-sum", f"{path}/occurrences", f"{_plain(w['occurrences'])} is not the sum of the cells, {total}"))
+
+
+def _check_flows(doc: Mapping, errors: list[dict]) -> None:
+    """The flows file's rules (#270), as `checkFlows` in TypeScript."""
+    sources: set[str] = set()
+    for i, s in _objects(doc.get("sources")):
+        if isinstance(s.get("id"), str):
+            if s["id"] in sources:
+                errors.append(_error("duplicate-id", f"/sources/{i}/id", f"{s['id']} is listed twice"))
+            sources.add(s["id"])
+    ids: dict[str, str] = {}
+    last = None
+    for i, f in _objects(doc.get("flows")):
+        if isinstance(f.get("id"), str):
+            if f["id"] in ids:
+                errors.append(_error("duplicate-id", f"/flows/{i}/id", f"{f['id']} also at {ids[f['id']]}"))
+            else:
+                ids[f["id"]] = f"/flows/{i}"
+        for j, s in _objects(f.get("segments")):
+            path = f"/flows/{i}/segments/{j}"
+            if isinstance(s.get("id"), str):
+                if s["id"] in ids:
+                    errors.append(_error("duplicate-id", f"{path}/id", f"{s['id']} also at {ids[s['id']]}"))
+                else:
+                    ids[s["id"]] = path
+            if _finite(s.get("t0")) and _finite(s.get("t1")) and not s["t0"] < s["t1"]:
+                errors.append(_error("interval-order", path, f"t0 {_plain(s['t0'])} is not before t1 {_plain(s['t1'])}"))
+            if s.get("certainty") == "certain" and s.get("basis") in ("endpoints", "model"):
+                errors.append(_error("certainty-basis", f"{path}/certainty", f"a segment on the basis {s['basis']} is never certain"))
+            if isinstance(s.get("sourceId"), str) and s["sourceId"] not in sources:
+                errors.append(_error("file-reference", f"{path}/sourceId", f"{s['sourceId']} is not in sources"))
+            for k, p in enumerate(s.get("line") if isinstance(s.get("line"), list) else []):
+                if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -360 or p[0] > 360 or p[1] < -90 or p[1] > 90):
+                    errors.append(_error("coordinate-range", f"{path}/line/{k}", f"[{p[0]}, {p[1]}] is outside ±360, ±90"))
+        for end in ("from", "to"):
+            p = f[end].get("point") if isinstance(f.get(end), Mapping) else None
+            if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -180 or p[0] > 180 or p[1] < -90 or p[1] > 90):
+                errors.append(_error("coordinate-range", f"/flows/{i}/{end}/point", f"[{p[0]}, {p[1]}] is outside ±180, ±90"))
+        segments = _objects(f.get("segments"))
+        first = segments[0][1] if segments else None
+        if first is not None and _finite(first.get("t0")) and isinstance(f.get("id"), str):
+            if last is not None and (first["t0"] < last[0] or (first["t0"] == last[0] and f["id"] < last[1])):
+                errors.append(_error("file-order", f"/flows/{i}", "flows are not sorted by t0, then id"))
+            last = (first["t0"], f["id"])

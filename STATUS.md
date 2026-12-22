@@ -8,25 +8,33 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 L'owner ha riordinato le milestone:
 - **M7 Cloudflare migration:** la nuova priorità.
-- **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 aspettano le risposte dell'owner.
+- **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 sono approvati.
 - **M9 Images and daily life:** nuova.
 
 **Cloudflare:**
-- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama.pages.dev/
+- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
 - **R2:** bucket privato `diorama-bucket` (giurisdizione EU). I dati 12-19 sono sotto `v/2026-12-19/`, con il manifest in `manifests/`.
 - **Vercel:** resta acceso fino al passaggio definitivo.
+- **Regola:** mai `npm ci` nel checkout principale mentre gli agenti lavorano: i worktree linkano i suoi `node_modules`. Usare `npm install`.
 - **Regola:** solo il coordinatore scrive sull'account Cloudflare. Gli agenti lavorano in locale o in sola lettura.
 
 **M7, i passi:**
-1. #274 / PR #275: Function `/data/*` da R2 (Sonnet).
-2. #276: pubblicazione delle versioni dati.
-3. #277: header statici e tetti separati per app e dati.
-4. #278: richieste per visita, costi e anti-abuso.
+1. #274 / PR #275: **mergiata.** La Function `/data/*` legge da R2 ed è in produzione su diorama-7qy.pages.dev con i dati completi. Verificati: 200, Range 206, 416, 403 cross-site, header e cache.
+2. #276 / PR #282: **mergiata.** `scripts/publish-data-r2.mjs` pubblica una versione dati e la controlla con `--verify`: 613 file su 613 in produzione.
+3. #277 / PR #285: **mergiata.** Header in `_headers`, verificati in produzione; tetti separati per Pages, R2 e Vercel; Python tolto dalla build di Pages.
+4. #278 / PR #281: **mergiata.** Da 41 a 146 richieste di dati per visita: da circa 680 a 2.400 visite al giorno gratis. I dettagli sono in `docs/COSTS.md`.
 5. Passaggio a `diorama.chscq.info`, con un CNAME su GoDaddy, e sitemap.
 
+**M8 (aggiornato 2026-12-22):**
+- #271: PR #284 **mergiata**. Schema dei percorsi, controllo in build, primo percorso (iberici 1494-1521). Ora PR 2, il controller.
+- #270: PR #286, i viaggi (23 da Wikidata). Approvata; si risolvono i conflitti con #284.
+- #272: PR #289, il pannello del tempo profondo. In ridisegno grafico.
+- #247: PR #290, le prime apparizioni della vita. Correzione dei nomi doppi in PBDB (ora per ID).
+
 **M9:**
-- #279: foto grandi e galleria. Prima i dati, poi la UI.
-- #280: abiti e costumi dalle collezioni open dei musei. Per ora ricerca e design.
+- #279: PR #287 **mergiata**. Foto da Commons in 320 e 960 px, fino a 4 per voce, con controllo licenze. Lo scaricamento completo è in corso. Ora PR 2, la UI. Le foto delle persone arrivano dopo (#291).
+- #280: PR #283, gli abiti dai musei Met e Cleveland. Secondo giro di correzioni.
+- Verify completo su main a fine giro: obbligatorio, perché `packages/schema` è cambiato.
 
 ## Ripresa (sera del 2026-12-19)
 
