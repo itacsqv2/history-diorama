@@ -87,8 +87,13 @@ FLOWS_PREFIX = "flows/"
 FLOWS_CAP = 150_000
 # roads/** (#270 PR 3): the Itiner-e network, one file, one request on the lazy layer. 14,438 sections measured at 200 m and
 # 0.001 degree; capped at 5 MB (coordinator decision: its own cap, data on R2). Written before the events cap is computed.
+# Like `media/`, it is outside the events cap and `TOTAL_CAP`: the data is served from R2, not from the 95 MB deploy, so adding
+# it must not trim the events (coordinator decision on #302). The Vercel fallback upload leaves `data/roads` out
+# (`scripts/deploy-vercel.ps1`), and the layer then shows its notice with Retry.
 ROADS_PREFIX = "roads/"
 ROADS_CAP = 5_000_000
+#: Folders that count against neither the events cap nor the total cap; each has a budget of its own.
+OUTSIDE_TOTAL = (MEDIA_PREFIX, ROADS_PREFIX)
 # journeys/** (#271): the guided paths and their index. A file is at most 8 KB and a path has at most 12 steps, so 100 KB
 # holds more than a dozen paths. It has no reserve in the events cap, like `media/`: the total cap holds the files.
 JOURNEYS_PREFIX = "journeys/"
@@ -123,8 +128,8 @@ def sizes(folder: Path) -> dict[str, int]:
 
 
 def other_bytes(folder: Path) -> int:
-    """Bytes of the files under `folder` that are neither events nor media (`media/` has its own budget)."""
-    return sum(b for p, b in sizes(folder).items() if not p.startswith((*EVENT_PREFIXES, MEDIA_PREFIX)))
+    """Bytes of the files under `folder` that are neither events nor in a folder with its own budget (`media/`, `roads/`)."""
+    return sum(b for p, b in sizes(folder).items() if not p.startswith((*EVENT_PREFIXES, *OUTSIDE_TOTAL)))
 
 
 def largest(sizes_: dict[str, int], n: int = LARGEST) -> str:
@@ -134,12 +139,12 @@ def largest(sizes_: dict[str, int], n: int = LARGEST) -> str:
 
 def check(folder: Path, events_cap: int | None = None, total_cap: int | None = None) -> dict[str, int]:
     """Fails when the files under `folder` break a cap. Returns `{"events": bytes, "total": bytes}`; `total` leaves out
-    `media/`, which has `PHOTO_BUDGET`."""
+    `media/` (`PHOTO_BUDGET`) and `roads/` (`ROADS_CAP`)."""
     events_cap = EVENTS_CAP if events_cap is None else events_cap
     total_cap = TOTAL_CAP if total_cap is None else total_cap
     s = sizes(folder)
     events = {p: b for p, b in s.items() if p.startswith(EVENT_PREFIXES)}
-    core = {p: b for p, b in s.items() if not p.startswith(MEDIA_PREFIX)}
+    core = {p: b for p, b in s.items() if not p.startswith(OUTSIDE_TOTAL)}
     totals = {"events": sum(events.values()), "total": sum(core.values())}
     if totals["events"] > events_cap:
         raise BudgetError(f"events are {totals['events']:,} B, over the {events_cap:,} B events budget (a page performance "
