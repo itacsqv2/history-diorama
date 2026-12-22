@@ -342,7 +342,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
             {badges.map((b) => (
               <li key={b.group} data-group={b.group}>
                 <span className={`cert-mark cert-${b.mark}`} aria-hidden="true" />
-                <span className="cert-group">{t(`journey.cert.${b.group}`)}</span>
+                <span className="cert-group">{t(`journey.cert.${b.group}`) + ': '}</span>
                 <span className="cert-word">{b.word}</span>
               </li>
             ))}

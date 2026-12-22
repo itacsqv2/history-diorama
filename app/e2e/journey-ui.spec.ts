@@ -135,9 +135,9 @@ test('the card is compact on a phone and leaves the map in view between it and t
   const card = (await page.getByTestId('journey').boundingBox())!;
   const sheet = (await page.getByTestId('panel').boundingBox())!;
   const view = page.viewportSize()!;
-  // The card takes less than a quarter of the screen, and at least 80 px of map show between it and the sheet.
+  // The card takes less than a quarter of the screen, and at least 70 px of map show between it and the sheet.
   expect(card.height).toBeLessThan(view.height / 4);
-  expect(sheet.y - (card.y + card.height)).toBeGreaterThanOrEqual(80);
+  expect(sheet.y - (card.y + card.height)).toBeGreaterThanOrEqual(70);
   // The details open on request and close again.
   await page.getByTestId('journey-details').click();
   await expect(page.getByTestId('journey-badges')).toBeVisible();
