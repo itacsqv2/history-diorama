@@ -1,0 +1,113 @@
+{
+  "name": "Roads",
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Roads",
+    "sources": [
+      {
+        "id": "test:roads",
+        "licence": "CC-BY-4.0",
+        "attribution": "Synthetic fixture (fixture)",
+        "url": "https://example.org/roads",
+        "retrieved": "2026-12-22"
+      }
+    ],
+    "span": {
+      "t0": -299,
+      "t1": 301
+    },
+    "columns": [
+      "id",
+      "name",
+      "class",
+      "certainty",
+      "dating",
+      "t0",
+      "t1",
+      "lines"
+    ],
+    "roads": [
+      [
+        0,
+        "Road 0 (fixture)",
+        "main",
+        "estimate",
+        "span",
+        -299,
+        301,
+        [
+          [
+            [
+              12.5,
+              41.9
+            ],
+            [
+              12.6,
+              42.0
+            ],
+            [
+              12.9,
+              42.3
+            ]
+          ]
+        ]
+      ],
+      [
+        1,
+        "Road 1 (fixture)",
+        "secondary",
+        "certain",
+        "source",
+        50,
+        301,
+        [
+          [
+            [
+              12.5,
+              41.9
+            ],
+            [
+              12.6,
+              42.0
+            ],
+            [
+              12.9,
+              42.3
+            ]
+          ]
+        ]
+      ],
+      [
+        2,
+        "Road 2 (fixture)",
+        "main",
+        "reconstruction",
+        "source",
+        -199,
+        -198,
+        [
+          [
+            [
+              -5.1,
+              36.0
+            ],
+            [
+              -5.0,
+              36.1
+            ]
+          ],
+          [
+            [
+              -4.9,
+              36.2
+            ],
+            [
+              -4.8,
+              36.3
+            ]
+          ]
+        ]
+      ]
+    ]
+  }
+}

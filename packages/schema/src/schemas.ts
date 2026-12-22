@@ -172,6 +172,7 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `photo_resized` marks the Commons photo thumbnails (`pipeline/events/photos.py`, `CHANGES`, issue #211).
  * `generalised` marks Natural Earth's coarse land outline for the first frame (`pipeline/build.py`, issue #240).
  * `great_circle_arc` marks the voyage lines of `flows/flows.json`, an arc DIORAMA draws between two recorded points (`pipeline/flows.py`, issue #270).
+ * `dated_by_span` marks the roads of `roads/roads.json` that have no date in Itiner-e and carry the whole span of the dataset (`pipeline/roads.py`, issue #270).
  * `first_appearance_derived` and `event_date_from_ics` mark `life/first-appearances.json` (`pipeline/life.py`, issue #247).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  * `cosmic_time_derived` marks epoch times computed from the quoted Planck parameters, and `image_resized`
@@ -181,7 +182,7 @@ export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized', 'generalised', 'great_circle_arc', 'first_appearance_derived', 'event_date_from_ics',
+  'photo_resized', 'generalised', 'great_circle_arc', 'first_appearance_derived', 'event_date_from_ics', 'dated_by_span',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
@@ -991,6 +992,71 @@ export const FlowsSchema = record('Flows', {
   },
 }, ['schemaVersion', 'kind', 'sources', 'flows']);
 
+/** What a road section of the `Roads` file says about its dates: the source's own (`source`) or the whole span the dataset covers (`span`, #270). */
+export const ROAD_DATINGS = ['source', 'span'] as const;
+export const ROAD_CLASSES = ['main', 'secondary'] as const;
+/** The columns of a road row, in order. The file names them so a reader of the bytes can follow, and the schema holds them fixed. */
+export const ROAD_COLUMNS = ['id', 'name', 'class', 'certainty', 'dating', 't0', 't1', 'lines'] as const;
+
+/**
+ * `roads/roads.json` (#270 PR 3): the Roman road network of Itiner-e (CC BY 4.0) as a dated layer. One row per road section between
+ * two places, as an array in the order of `columns` (14,000 objects with their keys would be 2 MB more than the file's cap): the
+ * number of the section in Itiner-e (`road:itinere:` and its five digits is its id), its `name`, its `class`, `certainty`, `dating`,
+ * `t0` and `t1` (astronomical years, `t1` after the last year it is drawn), and `lines`: one or more lines of
+ * `[longitude, latitude]` at 0.001 degree, simplified to 200 m. `certainty` is the source's own grading of the course (Certain,
+ * Conjectured, Hypothetical, as `certain`, `estimate`, `reconstruction`). `dating` says where `t0` and `t1` come from: `source` when
+ * the dataset gives a start or an end date of the section, `span` when it gives none: the road then carries the dataset's whole
+ * `span` (c. 300 BCE to 300 CE), which says it is not known to be off the map in those years, not that it was built at the start of
+ * them. Roads are not voyages: they have their own file, kind and legend line.
+ * Checked in code: ids unique and in order (`duplicate-id`, `file-order`), `t0` before `t1` (`interval-order`), positions in range
+ * (`coordinate-range`), and a road dated by `span` carries exactly the file's `span` (`file-reference`).
+ */
+export const RoadsSchema = record('Roads', {
+  schemaVersion: { const: 1 },
+  kind: { const: 'Roads' },
+  sources: {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'licence', 'attribution', 'url', 'retrieved'],
+      properties: {
+        id,
+        licence: { enum: ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'LicenseRef-PublicDomain'] },
+        attribution: text,
+        url: text,
+        retrieved: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' },
+      },
+    },
+  },
+  span: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['t0', 't1'],
+    properties: { t0: { type: 'number' }, t1: { type: 'number' } },
+  },
+  columns: { const: ROAD_COLUMNS },
+  roads: {
+    type: 'array',
+    items: {
+      type: 'array',
+      minItems: 8,
+      maxItems: 8,
+      prefixItems: [
+        { type: 'integer', minimum: 0, maximum: 99999 },
+        text,
+        { enum: ROAD_CLASSES },
+        { enum: FLOW_CERTAINTIES },
+        { enum: ROAD_DATINGS },
+        { type: 'number' },
+        { type: 'number' },
+        { type: 'array', minItems: 1, items: { type: 'array', minItems: 2, items: position } },
+      ],
+    },
+  },
+}, ['schemaVersion', 'kind', 'sources', 'span', 'columns', 'roads']);
+
 /** Journey limits (#271, design section 1): a step's note, the steps of a path, and the bytes of one published file. */
 export const JOURNEY_NOTE_MAX = 140;
 /** The map's own limits (Web Mercator, `maxZoom`): a step's view stays inside them, so the camera can reach it as written. */
@@ -1169,6 +1235,7 @@ export const FILE_SCHEMAS = {
   FirstAppearances: FirstAppearancesSchema,
   DressShard: DressShardSchema,
   Flows: FlowsSchema,
+  Roads: RoadsSchema,
   Journey: JourneySchema,
   JourneyIndex: JourneyIndexSchema,
 } as const;

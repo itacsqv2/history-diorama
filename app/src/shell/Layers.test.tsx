@@ -16,7 +16,7 @@ describe('layer menu', () => {
       expect(html).toMatch(/<svg class="layers-icon"[^>]*aria-hidden="true"/);
       expect(html).toMatch(/<fieldset id="[^"]+" class="layers-menu" hidden=""/);
       expect(html).toContain(`<legend>${c['layers.label']}</legend>`);
-      for (const id of MAP_LAYER_IDS.filter((l) => l !== 'life' && l !== 'flows')) {
+      for (const id of MAP_LAYER_IDS.filter((l) => l !== 'life' && l !== 'flows' && l !== 'roads')) {
         expect(html).toContain(`<input type="checkbox" data-testid="layer-${id}" checked=""/>${c[`layers.${id}`]}`);
       }
       // The fossil layer is off by default, and its checkbox is described by the line saying where it applies (#203).
@@ -25,6 +25,9 @@ describe('layer menu', () => {
       expect(html).toContain(`<input type="checkbox" data-testid="layer-life" aria-describedby="${life?.[1]}"/>${c['layers.life']}`);
       // The voyage layer is off by default (#270).
       expect(html).toContain(`<input type="checkbox" data-testid="layer-flows"/>${c['layers.flows']}`);
+      // The Roman roads are off by default, under the voyages (#270 PR 3).
+      expect(html).toContain(`<input type="checkbox" data-testid="layer-roads"/>${c['layers.roads']}`);
+      expect(html.indexOf('layer-flows')).toBeLessThan(html.indexOf('layer-roads'));
       // "Verified only" is off, and its checkbox is described by the line saying what it keeps.
       const hint = html.match(/<p id="([^"]+)" class="layers-hint" data-testid="layer-verified-hint">([^<]+)<\/p>/);
       expect(hint?.[2]).toBe(c['layers.verifiedHint']);

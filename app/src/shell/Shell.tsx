@@ -7,6 +7,7 @@ import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
 import type { Flow } from '../map/flows';
+import type { Road } from '../map/roads';
 import type { ReferenceView } from '../map/reference';
 import { rendererAt, rendererHides } from '../map/renderers';
 import { EventSlot } from '../panels/event/EventSlot';
@@ -31,6 +32,8 @@ import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
 const FlowPanel = lazy(() => import('../panels/flow/FlowPanel'));
 const FlowList = lazy(() => import('../panels/flow/FlowList'));
+const RoadPanel = lazy(() => import('../panels/road/RoadPanel'));
+const RoadList = lazy(() => import('../panels/road/RoadList'));
 import { useHeightVar } from './useHeightVar';
 import type { StepAnnouncement } from './announce';
 import { ViewAnnouncer } from './ViewAnnouncer';
@@ -60,6 +63,9 @@ export function Shell() {
   // The selected voyage (#270): the map reports a click on a line, and the panel shows it from a lazy chunk. It is not in the hash.
   const [flow, setFlow] = useState<Flow | null>(null);
   const [activeFlows, setActiveFlows] = useState<Flow[]>([]);
+  // The selected Roman road and the longest roads in view (#270 PR 3), the same way. Not in the hash.
+  const [road, setRoad] = useState<Road | null>(null);
+  const [activeRoads, setActiveRoads] = useState<Road[]>([]);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
   const [journeyLink, closeJourney] = useJourneyLink();
@@ -71,6 +77,7 @@ export function Shell() {
     {
       onSelect: () => {
         setFlow(null);
+        setRoad(null);
         setPanelOpen(true);
       },
       // A one-part `sel` whose detail is a polity entity becomes a polity link (Q2).
@@ -84,20 +91,35 @@ export function Shell() {
   const polity = usePolityState(
     () => {
       setFlow(null);
+      setRoad(null);
       setPanelOpen(true);
       item.replace();
     },
     linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null,
   );
-  // A click on a voyage line replaces the event or polity selection, and any of those replaces the voyage.
+  // A click on a voyage line replaces the event or polity selection, and any of those replaces the voyage. A road does the same,
+  // and a voyage and a road replace each other.
   const pickFlow = useCallback(
     (next: Flow | null) => {
       if (next) {
         item.replace();
         polity.replace();
+        setRoad(null);
         setPanelOpen(true);
       }
       setFlow(next);
+    },
+    [item, polity],
+  );
+  const pickRoad = useCallback(
+    (next: Road | null) => {
+      if (next) {
+        item.replace();
+        polity.replace();
+        setFlow(null);
+        setPanelOpen(true);
+      }
+      setRoad(next);
     },
     [item, polity],
   );
@@ -172,7 +194,7 @@ export function Shell() {
         <BordersContext value={layers.borders}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} fossils={credit.kind === 'paleo' && credit.fossils} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={setActiveRoads} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
           <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} onOpen={() => setCreditsOpen(true)} />
 
@@ -219,6 +241,16 @@ export function Shell() {
               {flow && (
                 <Suspense fallback={null}>
                   <FlowPanel flow={flow} onClear={() => setFlow(null)} />
+                </Suspense>
+              )}
+              {layers.roads && activeRoads.length > 0 && (
+                <Suspense fallback={null}>
+                  <RoadList roads={activeRoads} selected={road?.id ?? null} onPick={pickRoad} />
+                </Suspense>
+              )}
+              {road && (
+                <Suspense fallback={null}>
+                  <RoadPanel road={road} onClear={() => setRoad(null)} />
                 </Suspense>
               )}
               <EventSlot year={Math.floor(time.view.t)} />

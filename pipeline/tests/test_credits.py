@@ -30,7 +30,7 @@ import pytest
 
 import mapbox_vector_tile
 
-from pipeline import cosmos, flows
+from pipeline import cosmos, flows, roads
 from pipeline.fetch.sources import FIXTURES, LOCK, NOAA_ID, ROOT
 from pipeline.publish import guard
 
@@ -55,6 +55,10 @@ ID_SOURCES = {"wd": "src:wikidata", "geo": "src:cliopatria", "cliopatria": "src:
 
 def flows_lock() -> dict:
     return json.loads((flows.SOURCE_DIR / flows.LOCK_FILE).read_text(encoding="utf-8"))
+
+
+def roads_lock() -> dict:
+    return json.loads((roads.SOURCE_DIR / roads.LOCK_FILE).read_text(encoding="utf-8"))
 
 
 def cosmos_lock() -> dict:
@@ -175,6 +179,8 @@ def cited_sources(folder: Path, files: list[str], own: list[str] | None = None) 
         elif path.suffix in {".json", ".geojson"}:
             doc = json.loads(path.read_text(encoding="utf-8"))
             _source_ids(doc, found)
+            if isinstance(doc, dict) and doc.get("kind") == "Roads":  # the roads file lists its source as `sources[].id` (#270 PR 3)
+                found |= {s["id"] for s in doc["sources"]}
             if isinstance(doc, dict) and doc.get("type") == "FeatureCollection":
                 found |= {id_source(ft["properties"]["id"]) for ft in doc["features"]
                           if isinstance((ft.get("properties") or {}).get("id"), str)}
@@ -405,7 +411,8 @@ def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     # An optional source (photos, #130) may be missing from a lock written before it; the inventory still ships it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES
     expected = sorted({*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
-                       *(s["id"] for s in cosmos_lock()["sources"]), *(s["id"] for s in flows_lock()["sources"])})
+                       *(s["id"] for s in cosmos_lock()["sources"]), *(s["id"] for s in flows_lock()["sources"]),
+                       *(s["id"] for s in roads_lock()["sources"])})
     assert [s for s in shipped if s not in OPTIONAL_SOURCES] == [s for s in expected if s not in OPTIONAL_SOURCES]
     assert [s for s in shipped if s in OPTIONAL_SOURCES and s in expected] == [s for s in expected if s in OPTIONAL_SOURCES]
 
@@ -646,6 +653,28 @@ def test_the_flows_file_cites_wikidata_expeditions_which_the_inventory_credits_f
     assert files == ["flows/flows.json"]
     cited = cited_sources(out, files)
     assert cited["flows/flows.json"] == {"src:wikidata-expeditions"}
+    assert uncredited(cited, inventory) == []
+
+
+def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture_build):
+    """Issue #270 PR 3: `roads/roads.json` lists its one source, `src:itinere` (CC BY 4.0, which asks for attribution). The
+    inventory credits that source for the `roads` artifact with where the licence was checked, and `sources.json` says
+    what DIORAMA changed: simplified, rounded, astronomical years, and the span given to undated roads."""
+    out, written = fixture_build
+    inventory = load_inventory()
+    datasets = {d["id"]: d for d in inventory["datasets"]}
+    assert "roads" in {a["id"] for a in inventory["artifacts"]}
+    assert datasets["src:itinere"]["status"] == "shipped" and datasets["src:itinere"]["artifacts"] == ["roads"]
+    assert datasets["src:itinere"]["evidence"], "a shipped source says where its licence was checked"
+    sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
+    assert sources["src:itinere"]["license"] == "CC-BY-4.0" and "10.1038/s41597-025-06140-z" in sources["src:itinere"]["citation"]
+    assert sources["src:itinere"]["changes"] == ["bce_to_astronomical", "rounded", "simplified", "dated_by_span"]
+    files = [f for f in written if f.startswith("roads/")]
+    assert files == ["roads/roads.json"]
+    doc = json.loads((out / "roads" / "roads.json").read_text(encoding="utf-8"))
+    assert {s["id"] for s in doc["sources"]} == {"src:itinere"}
+    cited = cited_sources(out, files)
+    assert cited["roads/roads.json"] == {"src:itinere"}
     assert uncredited(cited, inventory) == []
 
 
@@ -933,7 +962,7 @@ def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed
     ids = {r["id"] for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     released = {s["id"] for s in json.loads(LOCK.read_text(encoding="utf-8"))["sources"]}
     fixtures = {s["id"] for s in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
-    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"], *flows_lock()["sources"]]}
+    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"], *flows_lock()["sources"], *roads_lock()["sources"]]}
     # The photos (#130) are an optional source: the fixtures lock holds them, a release lock written before the first
     # photo refresh does not, and a later refresh puts them in it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES

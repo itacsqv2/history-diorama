@@ -85,6 +85,10 @@ LIFE_CAP = 150_000
 # counts as files that are not events; `check` fails when it outgrows this.
 FLOWS_PREFIX = "flows/"
 FLOWS_CAP = 150_000
+# roads/** (#270 PR 3): the Itiner-e network, one file, one request on the lazy layer. 14,438 sections measured at 200 m and
+# 0.001 degree; capped at 5 MB (coordinator decision: its own cap, data on R2). Written before the events cap is computed.
+ROADS_PREFIX = "roads/"
+ROADS_CAP = 5_000_000
 # journeys/** (#271): the guided paths and their index. A file is at most 8 KB and a path has at most 12 steps, so 100 KB
 # holds more than a dozen paths. It has no reserve in the events cap, like `media/`: the total cap holds the files.
 JOURNEYS_PREFIX = "journeys/"
@@ -163,6 +167,9 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     flows = sum(b for p, b in s.items() if p.startswith(FLOWS_PREFIX))
     if flows > FLOWS_CAP:
         raise BudgetError(f"flows/ is {flows:,} B, over its {FLOWS_CAP:,} B cap (budget.FLOWS_CAP)")
+    roads = sum(b for p, b in s.items() if p.startswith(ROADS_PREFIX))
+    if roads > ROADS_CAP:
+        raise BudgetError(f"roads/ is {roads:,} B, over its {ROADS_CAP:,} B cap (budget.ROADS_CAP)")
     journeys = sum(b for p, b in s.items() if p.startswith(JOURNEYS_PREFIX))
     if journeys > JOURNEYS_CAP:
         raise BudgetError(f"journeys/ is {journeys:,} B, over its {JOURNEYS_CAP:,} B cap (budget.JOURNEYS_CAP)")

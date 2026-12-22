@@ -1,0 +1,49 @@
+{
+  "lockVersion": 1,
+  "origin": {
+    "bytes": 78054413,
+    "doi": "10.5281/zenodo.17122148",
+    "file": "itinere_roads.geojson",
+    "leftOut": 331,
+    "md5": "1316a6aa975b5e3db2e3c9e90fb3714b",
+    "paper": "https://doi.org/10.1038/s41597-025-06140-z",
+    "positionDigits": 3,
+    "record": 17122148,
+    "rights": "https://creativecommons.org/licenses/by/4.0/",
+    "sections": 14769,
+    "sha256": "4f8f5cf99f387bab2c509b1bf50143e9a3117691e316f2f46a9bb1d3d4b1cc34",
+    "simplifyMetres": 200.0,
+    "url": "https://zenodo.org/api/records/17122148/files/itinere_roads.geojson/content",
+    "version": "1.3"
+  },
+  "purpose": "Itiner-e Roman roads for the roads file (issue #270): committed, read offline by the build.",
+  "retrieved": "2026-12-22",
+  "sources": [
+    {
+      "attribution": "Itiner-e, 2024 version 1.3, by Pau de Soto, Adam Pažout, Tom Brughmans and collaborators (Universitat Autònoma de Barcelona, Aarhus University), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). DIORAMA simplified the lines to 200 m and rounded them to 0.001 degree, converted the dates to astronomical years, and gave the roads that have no date the whole span of the dataset, c. 300 BCE to 300 CE.",
+      "changes": [
+        "bce_to_astronomical",
+        "rounded",
+        "simplified",
+        "dated_by_span"
+      ],
+      "citation": "de Soto, P., Pažout, A., Brughmans, T. et al. A high-resolution dataset of roads of the Roman Empire: Itiner-e. Scientific Data (2025). https://doi.org/10.1038/s41597-025-06140-z",
+      "files": [
+        {
+          "about": "One row per road section of Itiner-e, in the order of `columns`: lines reprojected to WGS 84, simplified to 200 m and rounded to 0.001 degree; dates as the source gives them (9999 for none).",
+          "bytes": 3778349,
+          "path": "sections.json",
+          "sha256": "e14961f213b1a904b5edbf490acd581bd93adca945e89a84c3aa4143e7ac296a",
+          "url": "https://zenodo.org/api/records/17122148/files/itinere_roads.geojson/content"
+        }
+      ],
+      "id": "src:itinere",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "retrieved": "2026-12-22",
+      "title": "Itiner-e: a high-resolution dataset of roads of the Roman Empire",
+      "url": "https://doi.org/10.5281/zenodo.17122148",
+      "version": "1.3 (Zenodo record 17122148, 2024 canonical version)"
+    }
+  ]
+}
