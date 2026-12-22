@@ -369,8 +369,9 @@ for (const lang of ['en', 'it'] as const) {
   test(`a person shows a portrait with author, licence and file page, after the sources and before the events (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     const watched = await watch(page);
+    const name = lang === 'it' ? 'Tiziano Vecellio' : 'Titian'; // the label chain gives Italian readers the Italian name
     await page.goto(`/#t=1500&s=200&lang=${lang}&sel=${TITIAN}`);
-    await expect(page.getByTestId('event-title')).toContainText('Titian');
+    await expect(page.getByTestId('event-title')).toContainText(name);
     await expect(page.getByTestId('person-born')).toBeVisible();
     await loaded(page, 'media/Q47551.webp');
     const credit = page.getByTestId('event-photo-credit');
@@ -378,7 +379,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(credit).toContainText(lang === 'it' ? 'Autore:' : 'Author:');
     await expect(credit.getByRole('link', { name: lang === 'it' ? 'Pubblico dominio' : 'Public domain' })).toHaveAttribute('href', 'https://creativecommons.org/publicdomain/mark/1.0/');
     await expect(credit.getByRole('link', { name: 'Wikimedia Commons' })).toHaveAttribute('href', /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
-    await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('alt', lang === 'it' ? 'Foto di Titian' : 'Photo of Titian');
+    await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('alt', lang === 'it' ? 'Foto di Tiziano Vecellio' : 'Photo of Titian');
     // One image: no strip and no role label. The hero opens the 960 px file in the lightbox and Escape gives focus back.
     await expect(page.getByTestId('photo-strip')).toHaveCount(0);
     await expect(page.getByTestId('photo-role')).toHaveCount(0);
