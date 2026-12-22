@@ -39,7 +39,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     eras = ["era_-3399_0", "era_0_1000", "era_1000_1500", "era_1500_1800", "era_1800_2025"]
     polities = sorted([f"polities/{e}.labels.json" for e in eras]
                       + [f"polities/{e}.pmtiles" for e in eras if e != "era_-3399_0"] + ["polities/index.json"])
-    assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/", "journeys/", "life/"))] == [
+    assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/", "journeys/", "life/", "dress/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/land.lo.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
         "cosmos/img/hudf-2004.webp", "flows/flows.json", "geologic-scale.json",  # #270: the voyages, from the committed snapshot
         # #130, #279: the fixtures' three items, two sizes of each image (Mexico City 3 images, Helsinki 2, New Mexico 1)
@@ -56,14 +56,15 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     # check their contents).
     assert {"events/index.json", "events/density.json", "events/density-regions.json"} < {w for w in written if w.startswith("events/")}
     assert [w for w in written if w.startswith("pbdb/")] == ["pbdb/occurrences.json"]  # #202; test_pbdb.py checks it
+    assert [w for w in written if w.startswith("dress/") and not w.startswith("dress/img/")] == ["dress/south-asia-1000-1500.json"]  # #280; test_publish_dress.py checks it
     assert [w for w in written if w.startswith("life/")] == ["life/first-appearances.json"]  # #247; test_life.py checks it
     assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
     # The geologic sources come from their own lock (#199), the plate models from the fixtures lock (#200).
     assert [r["id"] for r in sources["records"]] == [
-        "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
-        "src:macrostrat-intervals", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
+        "src:cleveland-open-access", "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
+        "src:macrostrat-intervals", "src:met-open-access", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
         "src:wikidata", "src:wikidata-expeditions"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000

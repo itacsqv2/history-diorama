@@ -942,4 +942,6 @@ def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed
     # Macrostrat is in both: the snapshot holds its stage table (#202) and the geologic lock its intervals (#199). The
     # build keeps one record of it, so `ids` below counts it once.
     assert released & committed == {"src:macrostrat-intervals"}
-    assert ids == released | committed | (fixtures & set(OPTIONAL_SOURCES))
+    # The clothing shard (#280) is committed in `fixtures/dress/` with its own two records, in no lock.
+    from pipeline.fetch.sources import DRESS_IDS
+    assert ids == released | committed | (fixtures & set(OPTIONAL_SOURCES)) | set(DRESS_IDS)

@@ -72,7 +72,7 @@ A version name is a date such as `2026-12-19`. Names must sort in publish order,
 
 **Steps.**
 
-1. Build the full data: `npm run data`. The test fixtures are not enough.
+1. Build the full data: `npm run data`. The test fixtures are not enough. The build needs the clothing harvest in `data/dress-out/dress/` (`python -m pipeline.dress.harvest`); without it the build fails. To publish with no clothing section, run `python -m pipeline.build --snapshot --no-dress`.
 2. Check the plan, which writes nothing:
 
    ```
