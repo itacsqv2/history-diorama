@@ -82,6 +82,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .map-legend {
   position: absolute; left: 16px; bottom: calc(8px + var(--attribution-h, 30px) + 2px); margin: 0; padding: 4px 10px 6px;
   font-size: 11px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
+  /* Long lines (voyages, roads) wrap before they reach the map controls. */
+  max-width: min(520px, calc(100% - 32px));
 }
 .map-legend summary {
   cursor: pointer; min-height: 24px; display: flex; align-items: center; gap: 6px;
@@ -99,6 +101,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .legend-agg { height: 0; border: 0; border-top: 1px dashed rgba(107, 90, 72, 0.33); }
 /* The modern reference's roads (map/reference.ts ROAD, REFERENCE_OPACITY.roads): a thin grey line. */
 .legend-flows { height: 0; border: 0; border-top: 2px dashed #8c3a1c; }
+/* The Roman roads (map/roads.ts ROAD_INK): thinner than a voyage, in blue-green. */
+.legend-roads { height: 0; border: 0; border-top: 2px dashed #1f6671; }
 .legend-reference { height: 0; border: 0; border-top: 2px solid rgba(111, 103, 92, 0.5); }
 
 /* Top bar: floats over the map and takes no layout space. */
@@ -365,6 +369,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* The voyages active at the date (panels/flow/FlowList.tsx, #270). */
 .flow-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .flow-list .event-related-button[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.road-list-km { color: var(--ink-soft); font-size: 13px; }
+.flow-list .event-related-button[aria-pressed='true'] .road-list-km { color: inherit; }
 /* Verification (design 3.3): an open circle for unreviewed, filled for checked, a ring for disputed. */
 .verification-mark {
   display: inline-block; width: 9px; height: 9px; margin-right: 6px; border: 1.5px solid var(--ink-soft);

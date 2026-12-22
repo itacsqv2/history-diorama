@@ -20,6 +20,7 @@ const DATASETS = ['The Cleveland Museum of Art, Open Access: textiles, lace, jew
   'GPlates plate model of Müller et al. (2019), global coastlines and rotations',
   'ICS International Chronostratigraphic Chart',
   'Hubble Ultra Deep Field 2004 (heic0406a)',
+  'A High-Resolution Dataset of Roads of the Roman Empire: Itiner-e static version 2024',
   'Macrostrat geologic time scale intervals (international eons, eras, periods, epochs, ages)',
   'The Metropolitan Museum of Art, Open Access: clothing, textiles, jewellery and portraits',
   'Natural Earth 1:50m physical vectors (land, lakes, rivers) and 1:110m admin-0 countries',

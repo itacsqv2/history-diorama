@@ -9,6 +9,7 @@ import pytest
 from pipeline import build, canonical, cosmos
 from pipeline.events import stage as event_stage
 from pipeline.fetch import geologic as geologic_fetch
+from pipeline.fetch import roads as roads_fetch
 from pipeline.fetch.sources import (
     FIXTURES, LOCK, SOURCES, LockError, noaa_citation, read_fixtures_lock, read_lock, sha256_file, write_json,
 )
@@ -45,7 +46,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
         # #130, #279: the fixtures' three items, two sizes of each image (Mexico City 3 images, Helsinki 2, New Mexico 1)
         *sorted(f"media/{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1", "Q47551") for large in (".960", "")),
         "places.pmtiles", *polities,
-        "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
+        "polities.changes.json", "redirects.json", "regions.json", "roads/roads.json", "sources.json"]  # #270 PR 3: the Roman roads
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
     assert [w for w in written if w.startswith("paleo/")] == [
         "paleo/index.json", "paleo/merdith2021/260.json", "paleo/merdith2021/270.json", "paleo/muller2019/0.json",
@@ -58,12 +59,13 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [w for w in written if w.startswith("pbdb/")] == ["pbdb/occurrences.json"]  # #202; test_pbdb.py checks it
     assert [w for w in written if w.startswith("dress/") and not w.startswith("dress/img/")] == ["dress/south-asia-1000-1500.json"]  # #280; test_publish_dress.py checks it
     assert [w for w in written if w.startswith("life/")] == ["life/first-appearances.json"]  # #247; test_life.py checks it
+    assert [w for w in written if w.startswith("roads/")] == ["roads/roads.json"]  # #270 PR 3; test_roads.py checks it
     assert [w for w in written if w.startswith("details/")] == [f"details/{i:02x}.json" for i in range(256)]
     sources = json.loads((out / "sources.json").read_text(encoding="utf-8"))
     assert validate_document(sources) == []
     # The geologic sources come from their own lock (#199), the plate models from the fixtures lock (#200).
     assert [r["id"] for r in sources["records"]] == [
-        "src:cleveland-open-access", "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004",
+        "src:cleveland-open-access", "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004", "src:itinere",
         "src:macrostrat-intervals", "src:met-open-access", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
         "src:wikidata", "src:wikidata-expeditions"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
@@ -99,7 +101,8 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
                          "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"],
                          "src:planck-2018-vi": next(r["citation"] for r in cosmos.source_records(cosmos.read_lock())
                                                     if r["id"] == "src:planck-2018-vi"),
-                         "src:ics-chart": geologic_fetch.SOURCES["src:ics-chart"]["citation"]}
+                         "src:ics-chart": geologic_fetch.SOURCES["src:ics-chart"]["citation"],
+                         "src:itinere": roads_fetch.SOURCE["citation"]}  # #270 PR 3
 
 
 def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_build):

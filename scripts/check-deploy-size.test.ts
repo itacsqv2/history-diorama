@@ -100,6 +100,16 @@ describe('deploy size check per target', () => {
     expect(pagesFailures({ app: APP_RESERVE + 1, files: 1, largest: none })[0]).toContain('over its 3,700,000 B reserve');
   });
 
+  it('leaves data/roads out of the Vercel check, because the fallback upload has no roads (#302)', () => {
+    const dist = build(1_000_000, 90_000_000);
+    mkdirSync(join(dist, 'data', 'roads'));
+    truncateSync((writeFileSync(join(dist, 'data', 'roads', 'roads.json'), ''), join(dist, 'data', 'roads', 'roads.json')), 4_000_000);
+    expect(measure(dist).total).toBe(95_000_000);
+    expect(runTarget('vercel', dist).problems).toEqual([]); // 91 MB without the roads
+    expect(runTarget('vercel', dist).line).toContain('= 91,000,000 B');
+    expect(runTarget('r2', dist).line).toContain('data 94,000,000 B'); // R2 holds the roads
+  });
+
   it('does not apply the 95 MB Vercel cap to the Pages check', () => {
     const dist = build(3_000_000, 96_000_000, 8);
     expect(runTarget('pages', dist).problems).toEqual([]);

@@ -9,6 +9,8 @@ import type { CosmosViewProps } from '../cosmos/CosmosView';
 import type { MapViewProps } from './MapView';
 import type { Flow } from './flows';
 import type { FlowPick } from './useFlows';
+import type { Road } from './roads';
+import type { RoadPick } from './useRoads';
 import type { ReferenceView } from './reference';
 import { FOSSIL_CLASSES, FOSSIL_FILL_OPACITY, fossilClassLabels } from './fossilClasses';
 import { legendFor, rendererAt, rendererHides, type RendererId } from './renderers';
@@ -107,7 +109,7 @@ export const LEGEND_OPEN_QUERY = '(min-width: 761px)';
  * The legend names only what the map can draw: with borders off (#62) the stipple and the aggregate
  * outline are gone, and with nothing left to name the legend is hidden, keeping its open state.
  */
-function Legend({ borders, reference, renderer, fossils, flows }: { borders: boolean; reference: boolean; renderer: RendererId; fossils: boolean; flows: boolean }) {
+function Legend({ borders, reference, renderer, fossils, flows, roads }: { borders: boolean; reference: boolean; renderer: RendererId; fossils: boolean; flows: boolean; roads: boolean }) {
   const { t, lang } = useI18n();
   const names = legendFor(renderer, fossils);
   const unrecorded = borders && names.unrecorded;
@@ -116,9 +118,11 @@ function Legend({ borders, reference, renderer, fossils, flows }: { borders: boo
   reference &&= !rendererHides(renderer).includes('reference');
   // Voyages are all of 1399 and later: only the political view can have one on screen.
   flows &&= renderer === 'political';
+  // The Roman roads are of 300 BCE to 300 CE, and the political view covers them too.
+  roads &&= renderer === 'political';
   const [open] = useState(() => window.matchMedia(LEGEND_OPEN_QUERY).matches);
   return (
-    <details className="map-legend" open={open} hidden={!unrecorded && !aggregate && !reference && !names.fossils && !flows} data-testid="map-legend">
+    <details className="map-legend" open={open} hidden={!unrecorded && !aggregate && !reference && !names.fossils && !flows && !roads} data-testid="map-legend">
       <summary data-testid="map-legend-toggle">{t('legend.label')}</summary>
       <div role="group" aria-label={t('legend.label')}>
         {unrecorded && (
@@ -148,6 +152,12 @@ function Legend({ borders, reference, renderer, fossils, flows }: { borders: boo
           <p data-testid="legend-flows">
             <span className="legend-swatch legend-flows" aria-hidden="true" />
             {t('legend.flows')}
+          </p>
+        )}
+        {roads && (
+          <p data-testid="legend-roads">
+            <span className="legend-swatch legend-roads" aria-hidden="true" />
+            {t('legend.roads')}
           </p>
         )}
         {reference && (
@@ -222,7 +232,7 @@ function useFocusAcrossBoundary(cosmos: boolean): void {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn, flow, onFlow, onFlows, fossils = false }: {
+export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn, flow, onFlow, onFlows, road, onRoad, onRoads, fossils = false }: {
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
@@ -241,6 +251,10 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   flow: string | null;
   onFlow: FlowPick;
   onFlows(flows: Flow[]): void;
+  /** The id of the selected Roman road (#270 PR 3), the click that selects one, and the longest roads in view. */
+  road: string | null;
+  onRoad: RoadPick;
+  onRoads(roads: Road[]): void;
   /** Whether fossil cells are on screen (#203): the legend names their classes only then. */
   fossils?: boolean;
 }) {
@@ -298,10 +312,10 @@ export function MapArea({ view, projection, onProjection, reference, onReference
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} onFlows={onFlows} />
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} onFlows={onFlows} road={road} onRoad={onRoad} onRoads={onRoads} />
         </MapBoundary>
       )}
-      <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} fossils={fossils} flows={layers.flows} />
+      <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} fossils={fossils} flows={layers.flows} roads={layers.roads} />
     </>
   );
 }

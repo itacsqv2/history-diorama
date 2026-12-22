@@ -43,6 +43,7 @@
     { "id": "pbdb", "files": ["pbdb/**"] },
     { "id": "life", "files": ["life/**"] },
     { "id": "flows", "files": ["flows/**"] },
+    { "id": "roads", "files": ["roads/**"] },
     { "id": "dress", "files": ["dress/**"] },
     { "id": "media", "files": ["media/**"] }
   ],
@@ -289,6 +290,28 @@
           "fact": "Wikidata holds no route between the two points. The line drawn is a great-circle arc made by DIORAMA, marked as a reconstruction on the basis of endpoints, never as certain",
           "url": "https://www.wikidata.org/wiki/Property:P1427",
           "checked": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "id": "src:itinere",
+      "status": "shipped",
+      "artifacts": ["roads"],
+      "evidence": [
+        {
+          "fact": "DataCite, the registry of the Zenodo record, gives the rights of 10.5281/zenodo.17122148 (Itiner-e, 2024 canonical version 1.3) as \"CC BY 4.0\" with the URI https://creativecommons.org/licenses/by/4.0/; pipeline.fetch.roads stops the refresh when it says anything else",
+          "url": "https://api.datacite.org/dois/10.5281/zenodo.17122148",
+          "checked": "2026-12-22"
+        },
+        {
+          "fact": "The record page shows the Creative Commons Attribution 4.0 International licence for itinere_roads.geojson (78,054,413 B, md5 1316a6aa975b5e3db2e3c9e90fb3714b); the file is pinned by size, md5 and sha256",
+          "url": "https://zenodo.org/records/17122148",
+          "checked": "2026-12-22"
+        },
+        {
+          "fact": "The dataset is described by de Soto, Pa\u017eout, Brughmans et al., Scientific Data (2025), which asks to be cited; each section is graded Certain, Conjectured or Hypothetical for the accuracy of its course, and few sections are dated (the field guide: \"Few roads can be dated with certainty\")",
+          "url": "https://doi.org/10.1038/s41597-025-06140-z",
+          "checked": "2026-12-22"
         }
       ]
     },

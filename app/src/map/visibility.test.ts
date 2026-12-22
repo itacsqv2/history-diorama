@@ -7,6 +7,7 @@ import { fossilIds, fossilLayers } from './fossils';
 import { ringLayer } from './items';
 import { LABEL_FONT_FACES } from './fonts';
 import { placeLayers } from './places';
+import { roadLayers } from './roads';
 import { referenceLayers } from './reference';
 import { baseStyle, polityIds, polityLayers } from './style';
 import { setShownLayers, withVisibility } from './shown';
@@ -28,7 +29,7 @@ function styleIds(): string[] {
   ids.push(polityLayers(ARCHIVE, 1500, 'en', polityIds(1500, 1)).below[0].id);
   ids.push(failedLayer().id, ...referenceLayers('en').map((l) => l.id), ...placeLayers(1500, 'en').map((l) => l.id));
   ids.push(...fossilLayers(fossilIds('gts:age:tortonian@5')).map((l) => l.id), ...fossilLayers(fossilIds('gts:age:tortonian@10')).map((l) => l.id));
-  ids.push(...flowLayers(null).map((l) => l.id));
+  ids.push(...flowLayers(null).map((l) => l.id), ...roadLayers(1, 100, null).map((l) => l.id));
   ids.push(...eventLayers().map((l) => l.id), ringLayer().id);
   return ids;
 }
@@ -41,6 +42,7 @@ const EXPECTED: Record<MapLayerId, (id: string) => boolean> = {
   reference: (id) => id.startsWith('ref-'),
   life: (id) => id.startsWith('fossil-'),
   flows: (id) => id.startsWith('flow-'),
+  roads: (id) => id.startsWith('roman-road-'),
 };
 
 function fakeMap(ids: string[]) {
@@ -64,7 +66,7 @@ function fakeMap(ids: string[]) {
 }
 
 /** Every toggle on: the fossils (#203) are off by default, so the tests that look for a layer on screen turn them on. */
-const ALL_ON: Layers = { ...DEFAULT_LAYERS, life: true, flows: true };
+const ALL_ON: Layers = { ...DEFAULT_LAYERS, life: true, flows: true, roads: true };
 
 describe('layer toggles on the map (#62)', () => {
   const ids = styleIds();
@@ -102,7 +104,7 @@ describe('layer toggles on the map (#62)', () => {
   it('hides the fossil layers by default, since the layer is off until the reader turns it on (#203)', () => {
     const f = fakeMap(ids);
     applyVisibility(f.map, DEFAULT_LAYERS);
-    expect(f.hidden()).toEqual(ids.filter((id) => EXPECTED.life(id) || EXPECTED.flows(id)));
+    expect(f.hidden()).toEqual(ids.filter((id) => EXPECTED.life(id) || EXPECTED.flows(id) || EXPECTED.roads(id)));
     expect(f.hidden().length).toBeGreaterThan(0);
   });
 

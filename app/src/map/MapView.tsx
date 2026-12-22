@@ -19,7 +19,9 @@ import { rendererAt, rendererHides } from './renderers';
 import { classOf, FOSSIL_CLASSES } from './fossilClasses';
 import { usePaleo } from './usePaleo';
 import type { Flow } from './flows';
+import type { Road } from './roads';
 import { useFlows, type FlowPick } from './useFlows';
+import { useRoads, type RoadPick } from './useRoads';
 import { useModernLand } from './modernLand';
 import { deepLines, fossilLines, fossilNotice, paleoLines, paleoNotice, STAGE_TOKEN, type FossilLine } from './paleoText';
 import { usePolities } from './usePolities';
@@ -130,6 +132,10 @@ export interface MapViewProps {
   onFlow: FlowPick;
   /** The voyages active at the date, for the list that makes them reachable without a mouse (#270). */
   onFlows(flows: Flow[]): void;
+  /** The id of the selected Roman road (#270 PR 3), the click on a road line that selects one, and the longest roads in view for the keyboard list. */
+  road: string | null;
+  onRoad: RoadPick;
+  onRoads(roads: Road[]): void;
 }
 
 /**
@@ -145,10 +151,11 @@ export interface MapViewProps {
  * it shows, so the attribution credits OpenStreetMap only then (#61, `reference.ts`).
  * `useFlows` draws the voyages of `flows/flows.json` active at the date while the layer is on, and a click on a line selects the
  * flow (#270, `flows.ts`).
+ * `useRoads` does the same for the Roman roads of `roads/roads.json`, under the voyages (#270 PR 3, `roads.ts`).
  * `useLayerVisibility` hides the layers the reader turned off, and `useEvents` stops querying while events
  * are off (#62, `visibility.ts`).
  */
-export default function MapView({ t, span, lang, title, projection, onProjection, onReference, onCredit, layers, onDrawn, flow, onFlow, onFlows }: MapViewProps) {
+export default function MapView({ t, span, lang, title, projection, onProjection, onReference, onCredit, layers, onDrawn, flow, onFlow, onFlows, road, onRoad, onRoads }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
   const map = useMapInstance(container, title, initial);
@@ -179,6 +186,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const paleo = usePaleo(map, t, renderer === 'paleogeography', shown.life);
   useModernLand(map, renderer);
   const flows = useFlows(map, t, span, shown.flows, flow, onFlow, onFlows);
+  const roads = useRoads(map, t, span, shown.roads, road, onRoad, onRoads);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
   // The Paleobiology Database is credited only while its cells are on screen (#203).
   const fossilsDrawn = shownModel !== null && paleo.fossils.drawn !== null;
@@ -235,6 +243,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         testId="fossil-notice"
       />
       <Notice text={flows.snapshot.status === 'failed' ? tr('map.flows.failed') : null} retryLabel={tr('map.retry')} onRetry={flows.retry} focusAfter={focusMap} testId="flow-notice" />
+      <Notice text={roads.snapshot.status === 'failed' ? tr('map.roads.failed') : null} retryLabel={tr('map.retry')} onRetry={roads.retry} focusAfter={focusMap} testId="road-notice" />
       <Notice
         text={notice?.text ?? null}
         hatchLabel={notice?.hatched ? tr('map.partial.hatch') : undefined}

@@ -125,6 +125,21 @@ def test_the_photos_take_no_reserve_from_the_events_cap_and_the_total_cap_still_
         budget.check(tmp_path, events_cap=10_000, total_cap=1_500)
 
 
+def test_roads_are_outside_the_total_and_leave_the_events_cap_where_it_is(tmp_path):
+    # #302: roads/ is served from R2 like media/, so a 4 MB roads.json must not trim the events.
+    (tmp_path / "x.json").write_bytes(b"y" * 39_113_797)  # the 12-22 full build's files before the events cap is computed
+    before = budget.events_cap(budget.other_bytes(tmp_path))
+    (tmp_path / "roads").mkdir()
+    (tmp_path / "roads" / "roads.json").write_bytes(b"r" * 3_988_330)
+    assert budget.other_bytes(tmp_path) == 39_113_797
+    assert budget.events_cap(budget.other_bytes(tmp_path)) == before == budget.EVENTS_CAP
+    totals = budget.check(tmp_path, events_cap=budget.EVENTS_CAP)
+    assert totals["total"] == 39_113_797  # not counted against TOTAL_CAP
+    (tmp_path / "roads" / "roads.json").write_bytes(b"r" * (budget.ROADS_CAP + 1))
+    with pytest.raises(budget.BudgetError, match="roads/ is 5,000,001 B"):
+        budget.check(tmp_path)
+
+
 def test_media_is_not_counted_in_the_files_that_leave_the_events_cap(tmp_path):
     (tmp_path / "media").mkdir()
     (tmp_path / "media" / "Q1.960.webp").write_bytes(b"x" * 5_000)

@@ -19,7 +19,7 @@ that are records of this build (`redirect_targets`), and from the NOAA rows merg
 The paleogeography slices `paleo/` (#200, `pipeline.paleo`) are reconstructed with pyGPlates from the two plate
 models in the snapshot, before the events cap is computed. The first appearances and extinction events `life/first-appearances.json` (#247, `pipeline.life`) come from the same files plus the PBDB taxon list and the Wikidata extinction query; a snapshot cut before #247 has none and builds without it. The fossil occurrence counts `pbdb/occurrences.json` (#202, `pipeline.pbdb`) come from the Paleobiology Database list and the same plate models, also before the cap. The search index `search/<bucket>.json` (#150, `pipeline.publish.search`) is written after the selection,
 from the published details. The cosmology table (#196, `pipeline.cosmos`) writes `cosmos/epochs.json` and its images from the committed
-snapshot `data/cosmos/`. The voyages `flows/flows.json` (#270, `pipeline.flows`) come from the committed snapshot `data/flows/`, also read by both modes, before the events cap is computed. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
+snapshot `data/cosmos/`. The voyages `flows/flows.json` (#270, `pipeline.flows`) and the Roman roads `roads/roads.json` (#270 PR 3, `pipeline.roads`) come from the committed snapshots `data/flows/` and `data/roads/`, also read by both modes, before the events cap is computed. The review file (#152, `pipeline.review`), `data/review/reviewed.json` for a
 snapshot and `fixtures/review/reviewed.json` for any other folder (`--review` for another), goes into the
 event stage, which marks each reviewed event `reviewed`; the file itself is never published. A missing
 file fails the build.
@@ -49,7 +49,7 @@ from pathlib import Path
 from shapely import make_valid, simplify
 from shapely.geometry import MultiPolygon, mapping, shape
 
-from pipeline import atomic, canonical, cosmos, flows, geologic, glyphs, life, offline, paleo, pbdb, publish, review
+from pipeline import atomic, canonical, cosmos, flows, geologic, glyphs, life, offline, paleo, pbdb, publish, review, roads
 from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
@@ -172,7 +172,7 @@ def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str,
     added = {era.SOURCE_ID: list(polity_changes), NATURAL_EARTH_ID: list(NATURAL_EARTH_CHANGES), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
              **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE},
              pbdb.PBDB_ID: [*pbdb.CHANGES, *(life.CHANGES_PBDB if with_life else ())],
-             "src:wikidata": list(life.CHANGES_WIKIDATA if with_life else ()), flows.SOURCE_ID: list(flows.CHANGES), COMMONS_ID: list(photo_rules.CHANGES)}
+             "src:wikidata": list(life.CHANGES_WIKIDATA if with_life else ()), flows.SOURCE_ID: list(flows.CHANGES), roads.SOURCE_ID: list(roads.CHANGES), COMMONS_ID: list(photo_rules.CHANGES)}
     records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
     doc = {"schemaVersion": 1, "kind": "Source", "records": sorted([*records, *extra], key=lambda r: r["id"])}
     errors = validate_document(doc)
@@ -225,12 +225,14 @@ def size_line(tmp: Path, redirect_count: int) -> str:
     """The total of the temporary output against the total cap, with the places archive and the redirect map."""
     sizes = budget.sizes(tmp)
     media = sum(b for p, b in sizes.items() if p.startswith(budget.MEDIA_PREFIX))
+    roads = sum(b for p, b in sizes.items() if p.startswith(budget.ROADS_PREFIX))
     dress_images = sum(b for p, b in sizes.items() if p.startswith(budget.DRESS_IMG_PREFIX))
-    return (f"public/data: {sum(sizes.values()) - media - dress_images:,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
+    return (f"public/data: {sum(sizes.values()) - media - roads - dress_images:,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
             f"{budget.PLACES_PATH} {sizes.get(budget.PLACES_PATH, 0):,} B of its {budget.PLACES_RESERVE:,} B reserve; "
             f"{search.FOLDER}/ {sum(b for p, b in sizes.items() if p.startswith(budget.SEARCH_PREFIX)):,} B of its "
             f"{budget.SEARCH_RESERVE:,} B reserve; "
             f"{budget.MEDIA_PREFIX} {media:,} B of its {budget.PHOTO_BUDGET:,} B budget, outside the cap; "
+            f"{budget.ROADS_PREFIX} {roads:,} B of its {budget.ROADS_CAP:,} B cap, outside the cap; "
             f"{redirects.PATH} {sizes.get(redirects.PATH, 0):,} B with {redirect_count:,} redirects; "
             f"{region_grid.PATH} {sizes.get(region_grid.PATH, 0):,} B")
 
@@ -273,7 +275,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         # The clothing harvest (#280): `data/dress-out/dress/` for a snapshot build, the test shard for fixtures, or `dress_dir`; its Met and Cleveland records are credited.
         # A snapshot build with no harvest fails unless `no_dress` (`--no-dress`) says it goes without on purpose.
         dress_src = dress.locate(event_stage.is_snapshot(raw), dress_dir, no_dress)
-        committed_sources = [*cosmos.source_records(cosmos_lock), *flows.source_records(flows.read_lock()), *dress.source_records(dress_src)]
+        committed_sources = [*cosmos.source_records(cosmos_lock), *flows.source_records(flows.read_lock()), *dress.source_records(dress_src), *roads.source_records(roads.read_lock())]
         sources_document(sources, extra=committed_sources)
         rows, italian = era.read_rows(find_file(raw, CLIOPATRIA_FILE)), era.italian_labels(raw, lock)
         report = era.publish(raw, lock, tmp, rows, italian)
@@ -289,6 +291,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         pbdb_report = pbdb.publish(raw, tmp)  # same: the occurrence counts too (#202)
         life_report = life.publish(raw, tmp)  # same: first appearances and extinction events (#247); None before the files are in the snapshot
         flows_report = flows.publish(tmp)  # same: the voyages, from the committed snapshot `data/flows/` (#270)
+        roads_report = roads.publish(tmp)  # same: the Roman roads, from the committed snapshot `data/roads/` (#270 PR 3)
         dress_report = dress.publish(tmp, dress_src)  # same: the clothing shards count as not events; its images have their own budget (#280)
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian,
@@ -379,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
         written = build(lock, raw, args.out, args.stage, args.review, no_dress=args.no_dress)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
-            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, dress.DressError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
+            PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, roads.RoadsError, dress.DressError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
             probes.ProbeError, journeys.JourneyError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1

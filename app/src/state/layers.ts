@@ -7,7 +7,7 @@ import { changesOnly, urlWriter } from './writer';
  * `layers` part of the view state, kept in the hash as `l`.
  *
  * - `l` lists only the layers that differ from the default: `-<id>` turns a layer off, `<id>` turns on a
- *   layer whose default is off. Every map layer is on by default except `life` (the fossils, #203) and `flows` (the voyages, #270), and
+ *   layer whose default is off. Every map layer is on by default except `life` (the fossils, #203), `flows` (the voyages, #270) and `roads` (the Roman roads, #270 PR 3), and
  *   `verified` is off, so a default view writes no `l`, and a link made before a layer existed still opens with that layer at its default.
  * - An ID this version does not know is ignored, so a link from a later version still opens.
  * - A malformed value (bad syntax, an empty entry, an ID named twice) is invalid as a whole: the page
@@ -15,7 +15,7 @@ import { changesOnly, urlWriter } from './writer';
  */
 
 /** The toggles that show or hide MapLibre layers (`map/visibility.ts`). */
-export const MAP_LAYER_IDS = ['borders', 'events', 'places', 'reference', 'life', 'flows'] as const;
+export const MAP_LAYER_IDS = ['borders', 'events', 'places', 'reference', 'life', 'flows', 'roads'] as const;
 export type MapLayerId = (typeof MAP_LAYER_IDS)[number];
 
 /**
@@ -26,7 +26,7 @@ export const LAYER_IDS = [...MAP_LAYER_IDS, 'verified'] as const;
 export type LayerId = (typeof LAYER_IDS)[number];
 export type Layers = Readonly<Record<LayerId, boolean>>;
 
-export const DEFAULT_LAYERS: Layers = { borders: true, events: true, places: true, reference: true, life: false, flows: false, verified: false };
+export const DEFAULT_LAYERS: Layers = { borders: true, events: true, places: true, reference: true, life: false, flows: false, roads: false, verified: false };
 
 /**
  * Whether the borders are on, for the panels (#62 review S1). With borders hidden the map loads no polity
