@@ -2,11 +2,21 @@
 
 > Italiano: [DEPLOY-CLOUDFLARE.it.md](DEPLOY-CLOUDFLARE.it.md).
 
-DIORAMA runs on Cloudflare Pages. The site is the static build in `app/dist`. The data is not in the build: it sits in the private R2 bucket `diorama-bucket` (EU jurisdiction), and a Pages Function serves `/data/*` from it (`functions/data/[[path]].ts`, #274). The Pages project is `diorama` at <https://diorama-7qy.pages.dev>. Only the owner and the coordinator run the commands on this page. Agents run `--dry-run` and never write to the account.
+DIORAMA runs on Cloudflare Pages. The site is the static build in `app/dist`. The data is not in the build: it sits in the private R2 bucket `diorama-bucket` (EU jurisdiction), and a Pages Function serves `/data/*` from it (`functions/data/[[path]].ts`, #274). The site is <https://diorama.chscq.info>, a custom domain of the Pages project `diorama`, which also answers at <https://diorama-7qy.pages.dev>. Only the owner and the coordinator run the commands on this page. Agents run `--dry-run` and never write to the account.
 
 ## Pages project
 
 The owner created the project `diorama`, linked to the GitHub repository. It deploys on every push to `main` at https://diorama-7qy.pages.dev/.
+
+### Custom domain
+
+The production address is `https://diorama.chscq.info` (#288). The owner added it as a custom domain of the project; it is a CNAME to `diorama-7qy.pages.dev`. Cloudflare issues its certificate and redirects `http://` to `https://` with a 301. Both addresses serve the same deployment, with the same headers.
+
+The production build writes `robots.txt` with a `Sitemap` line and `sitemap.xml` for the custom domain. `scripts/seo-files.mjs` takes the address from `DIORAMA_SITE_URL` if set. Otherwise, on a Pages build (`CF_PAGES=1`) of the branch `main`, it uses `PRODUCTION_SITE_URL`, `https://diorama.chscq.info`. Preview builds get no sitemap. To move the site to another domain, change `PRODUCTION_SITE_URL` and this section in one pull request.
+
+Neither address sends `Strict-Transport-Security`. Pages does not add it, and `_headers` does not set it. HSTS is a zone setting (SSL/TLS, Edge Certificates) that only the owner can turn on.
+
+Vercel (`https://diorama-theta.vercel.app`) stays up as a fallback until the owner switches it off. See [`DEPLOY-PREVIEW.md`](DEPLOY-PREVIEW.md).
 
 | Setting | Value |
 |---|---|

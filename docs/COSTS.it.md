@@ -4,7 +4,7 @@
 
 DIORAMA su Cloudflare costa 0 al mese, e il progetto non può generare costi senza una modifica che il proprietario fa a mano. Questa pagina spiega perché, con i numeri su cui si basa, ed elenca cosa romperebbe questa garanzia.
 
-Il sito è `https://diorama-7qy.pages.dev` (Cloudflare Pages). I dati stanno in un bucket R2 privato, `diorama-bucket` (UE), letto solo da una Pages Function tramite il suo binding. Ogni richiesta con percorso che inizia per `/data/` passa da quella Function. La shell dell'app (HTML, JS, CSS, font) è servita come asset statici di Pages.
+Il sito è `https://diorama.chscq.info`, un dominio personalizzato del progetto Cloudflare Pages, che risponde anche su `https://diorama-7qy.pages.dev`. I due indirizzi consumano le stesse soglie gratuite. I dati stanno in un bucket R2 privato, `diorama-bucket` (UE), letto solo da una Pages Function tramite il suo binding. Ogni richiesta con percorso che inizia per `/data/` passa da quella Function. La shell dell'app (HTML, JS, CSS, font) è servita come asset statici di Pages.
 
 ## Cosa è gratuito e il limite che conta
 

@@ -23,7 +23,7 @@ L'owner ha riordinato le milestone:
 2. #276 / PR #282: **mergiata.** `scripts/publish-data-r2.mjs` pubblica una versione dati e la controlla con `--verify`: 613 file su 613 in produzione.
 3. #277 / PR #285: **mergiata.** Header in `_headers`, verificati in produzione; tetti separati per Pages, R2 e Vercel; Python tolto dalla build di Pages.
 4. #278 / PR #281: **mergiata.** Da 41 a 146 richieste di dati per visita: da circa 680 a 2.400 visite al giorno gratis. I dettagli sono in `docs/COSTS.md`.
-5. #288: **dominio attivo** dal 2026-12-22 mattina: https://diorama.chscq.info risponde 200 con certificato valido; dati 200, Range 206, 416. PR con indirizzo del sito e doc in corso.
+5. #288: **dominio attivo** dal 2026-12-22 mattina: https://diorama.chscq.info risponde 200 con certificato valido; dati 200, Range 206, 416. PR #307: la build di produzione scrive sitemap e `robots.txt` per il dominio; README e doc lo nominano come indirizzo principale.
 
 **Dati 2026-12-22 (coordinatore):**
 - Build completa pronta in `hd-wt-data`: 12.231 file, 617 MB (2.620 voci con foto, 11.770 immagini; flussi, vita, fasce, percorsi). Tutti i controlli verdi. Niente `dress/` (arriva con #299).

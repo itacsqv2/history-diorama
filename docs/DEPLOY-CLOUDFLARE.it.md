@@ -2,11 +2,21 @@
 
 > Il riferimento è la versione inglese, [DEPLOY-CLOUDFLARE.md](DEPLOY-CLOUDFLARE.md). Questo file la traduce. Se le due versioni non coincidono, vale quella inglese.
 
-DIORAMA gira su Cloudflare Pages. Il sito è la build statica in `app/dist`. I dati non sono nella build: stanno nel bucket R2 privato `diorama-bucket` (giurisdizione UE) e una Function di Pages serve `/data/*` da lì (`functions/data/[[path]].ts`, #274). Il progetto Pages è `diorama` su <https://diorama-7qy.pages.dev>. I comandi di questa pagina li eseguono solo il proprietario e il coordinatore. Gli agenti eseguono `--dry-run` e non scrivono mai sull'account.
+DIORAMA gira su Cloudflare Pages. Il sito è la build statica in `app/dist`. I dati non sono nella build: stanno nel bucket R2 privato `diorama-bucket` (giurisdizione UE) e una Function di Pages serve `/data/*` da lì (`functions/data/[[path]].ts`, #274). Il sito è <https://diorama.chscq.info>, un dominio personalizzato del progetto Pages `diorama`, che risponde anche su <https://diorama-7qy.pages.dev>. I comandi di questa pagina li eseguono solo il proprietario e il coordinatore. Gli agenti eseguono `--dry-run` e non scrivono mai sull'account.
 
 ## Progetto Pages
 
 Il proprietario ha creato il progetto `diorama`, collegato al repository GitHub. Pubblica a ogni push su `main` su https://diorama-7qy.pages.dev/.
+
+### Dominio personalizzato
+
+L'indirizzo di produzione è `https://diorama.chscq.info` (#288). Il proprietario l'ha aggiunto come dominio personalizzato del progetto; è un CNAME verso `diorama-7qy.pages.dev`. Cloudflare emette il certificato e reindirizza `http://` su `https://` con un 301. I due indirizzi servono lo stesso deploy, con gli stessi header.
+
+La build di produzione scrive `robots.txt` con la riga `Sitemap` e `sitemap.xml` per il dominio personalizzato. `scripts/seo-files.mjs` prende l'indirizzo da `DIORAMA_SITE_URL`, se impostata. Altrimenti, in una build di Pages (`CF_PAGES=1`) del branch `main`, usa `PRODUCTION_SITE_URL`, `https://diorama.chscq.info`. Le build di anteprima non hanno sitemap. Per spostare il sito su un altro dominio, cambiare `PRODUCTION_SITE_URL` e questa sezione nella stessa pull request.
+
+Nessuno dei due indirizzi manda `Strict-Transport-Security`. Pages non lo aggiunge e `_headers` non lo imposta. HSTS è un'impostazione della zona (SSL/TLS, Edge Certificates) che può attivare solo il proprietario.
+
+Vercel (`https://diorama-theta.vercel.app`) resta acceso come riserva finché il proprietario non lo spegne. Vedi [`DEPLOY-PREVIEW.it.md`](DEPLOY-PREVIEW.it.md).
 
 | Impostazione | Valore |
 |---|---|
