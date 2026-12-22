@@ -12,10 +12,15 @@ import { useLists } from './Lists';
 export const MeanwhileJump = memo(function MeanwhileJump({ t: year, span }: { t: number; span: number }) {
   const { lang, t } = useI18n();
   const view = useLists();
+  const label = t('panel.meanwhile');
+  const when = format(year, displayPrecision(span), lang);
+  // The count only while the list shows rows: an empty, loading or failed list says so itself.
+  const count = view.meanwhile.length > 0 ? t('lists.meanwhile.count', { n: view.meanwhile.length }) : null;
   return (
     <button
       type="button"
       className="panel-jump"
+      aria-label={count === null ? t('lists.meanwhile.jumpEmpty', { label, when }) : t('lists.meanwhile.jump', { label, count, when })}
       data-testid="meanwhile-jump"
       onClick={() => {
         const heading = document.getElementById('list-meanwhile-heading');
@@ -23,9 +28,9 @@ export const MeanwhileJump = memo(function MeanwhileJump({ t: year, span }: { t:
         heading?.focus({ preventScroll: true });
       }}
     >
-      <span className="panel-jump-label">{t('panel.meanwhile')}</span>
-      <span className="panel-jump-count" data-testid="meanwhile-jump-count">{t('lists.meanwhile.count', { n: view.meanwhile.length })}</span>
-      <span className="panel-jump-when" data-testid="meanwhile-jump-when">{format(year, displayPrecision(span), lang)}</span>
+      <span className="panel-jump-label">{label}</span>
+      {count !== null && <span className="panel-jump-count" data-testid="meanwhile-jump-count">{count}</span>}
+      <span className="panel-jump-when" data-testid="meanwhile-jump-when">{when}</span>
     </button>
   );
 });

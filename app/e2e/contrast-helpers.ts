@@ -99,9 +99,13 @@ export function panelContrast(page: Page, backdrop: Rgb): Promise<ContrastPair[]
       const cs = getComputedStyle(el);
       if (r.width < 2 || r.height < 2 || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
       if (cs.clipPath === 'inset(50%)' || cs.clip === 'rect(0px, 0px, 0px, 0px)') continue;
-      // Only text the panel's scroller actually shows.
-      const body = panel.querySelector('.panel-body')?.getBoundingClientRect();
-      if (body && el.closest('.panel-body') && (r.bottom < body.top || r.top > body.bottom)) continue;
+      // Only text its scroller actually shows: the nearest ancestor inside the panel that scrolls.
+      let scroller: HTMLElement | null = el.parentElement;
+      while (scroller && scroller !== panel && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+      if (scroller && scroller !== panel) {
+        const view = scroller.getBoundingClientRect();
+        if (r.bottom < view.top || r.top > view.bottom) continue;
+      }
       const layers: Rgba[] = [];
       for (let n: HTMLElement | null = el; n; n = n.parentElement) {
         const c = parse(getComputedStyle(n).backgroundColor);

@@ -58,6 +58,8 @@
   "lists.area.otherRegions": "Altre regioni",
   "lists.here.empty": "Nessun evento registrato qui in questa finestra. È una lacuna nei dati, non la prova che non sia successo nulla.",
   "lists.meanwhile.count": "{n, plural, one {# evento} other {# eventi}}",
+  "lists.meanwhile.jump": "Vai a {label}: {count}, {when}",
+  "lists.meanwhile.jumpEmpty": "Vai a {label}, {when}",
   "lists.meanwhile.empty": "Nessun evento registrato altrove in questa finestra. È una lacuna nei dati, non la prova che non sia successo nulla.",
   "lists.here.emptyVerified": "Nessun evento verificato qui in questa finestra. Disattiva “Solo verificati” in Livelli per vedere tutti gli eventi.",
   "lists.meanwhile.emptyVerified": "Nessun evento verificato altrove in questa finestra. Disattiva “Solo verificati” in Livelli per vedere tutti gli eventi.",

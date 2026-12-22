@@ -33,8 +33,28 @@ async function openBusy(page: Page, lang: 'en' | 'it') {
   await listsFilled(page);
 }
 
+/** Waits until the panel's width and height stop changing (its transition is at most 200 ms). */
+async function settled(page: Page) {
+  await page.getByTestId('panel').evaluate(
+    (el) =>
+      new Promise<void>((done) => {
+        let last = '';
+        let still = 0;
+        const tick = () => {
+          const r = el.getBoundingClientRect();
+          const now = `${r.width}x${r.height}`;
+          still = now === last ? still + 1 : 0;
+          last = now;
+          if (still >= 3) done();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+}
+
 async function measure(page: Page) {
-  await page.waitForTimeout(400); // the width transition
+  await settled(page);
   return panelContrast(page, await darkestBackdrop(page));
 }
 
@@ -47,13 +67,16 @@ for (const lang of ['en', 'it'] as const) {
         await page.getByTestId('panel-expand').click();
         await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
       }
+      // Measured at rest: no hover state counts.
+      await page.mouse.move(0, 0);
       // Scroll through the panel so every section is measured where the reader sees it.
       const scrollers = page.locator('[data-testid="panel"] .panel-body, [data-testid="panel"] .panel-main, [data-testid="panel"] .panel-context');
       const pairs = [];
       const shot = keep(info, `${lang}-${width}`);
-      await page.waitForTimeout(400);
+      await settled(page);
       await page.screenshot({ path: shot ?? `test-results/shots/readability-${label}-${lang}-${width}-${info.project.name}.png` });
-      for (let step = 0; step < 6; step++) {
+      // Until no scroller moves (a cap of 40 steps guards against a scroller that never ends).
+      for (let step = 0; step < 40; step++) {
         pairs.push(...(await measure(page)));
         const more = await scrollers.evaluateAll((els) =>
           els.map((el) => {
@@ -103,6 +126,9 @@ for (const lang of ['en', 'it'] as const) {
     const rows = await page.getByTestId('list-meanwhile').getByTestId('list-row').count();
     await expect(page.getByTestId('meanwhile-jump-count')).toHaveText(lang === 'en' ? (rows === 1 ? '1 event' : `${rows} events`) : rows === 1 ? '1 evento' : `${rows} eventi`);
     await expect(page.getByTestId('meanwhile-jump-when')).toHaveText('1500');
+    const count = lang === 'en' ? (rows === 1 ? '1 event' : `${rows} events`) : rows === 1 ? '1 evento' : `${rows} eventi`;
+    const label = lang === 'en' ? 'Meanwhile, around the world' : 'Nel frattempo, nel mondo';
+    await expect(jump).toHaveAccessibleName(`${lang === 'en' ? 'Go to' : 'Vai a'} ${label}: ${count}, 1500`);
     // At the top of the panel, with the selection above, and scrolled to the end: the header is in sight, below the
     // scroller, so it never covers a row or a focused control (2.4.11).
     for (const to of ['top', 'end'] as const) {
@@ -132,7 +158,7 @@ for (const lang of ['en', 'it'] as const) {
     test.skip(phone(info), 'the desktop layout');
     await openBusy(page, lang);
     await page.getByTestId('panel-expand').click();
-    await page.waitForTimeout(400);
+    await settled(page);
     const main = await rect(page, '[data-testid="panel"] .panel-main');
     const context = await rect(page, '[data-testid="panel-context"]');
     const jump = await rect(page, '[data-testid="meanwhile-jump"]');
@@ -164,17 +190,41 @@ for (const lang of ['en', 'it'] as const) {
   });
 }
 
-test('expanded with nothing selected, the lists take the whole width', async ({ page }, info) => {
+test('expanded with nothing selected and no clothing, the lists take the whole width in one column', async ({ page }, info) => {
   test.skip(phone(info), 'the desktop layout');
+  // No "How people dressed": its chunk fails, so the slot stays empty (DressSlot.tsx).
+  await page.route(/\/assets\/Dress-[\w-]+\.js$/, (route) => route.abort());
   await page.goto('/#t=1500&s=200&p=flat&c=12,47&z=4.5&lang=en');
   await page.getByTestId('panel-toggle').click();
   await page.getByTestId('panel-expand').click();
   await listsFilled(page);
-  await page.waitForTimeout(400);
-  // Without a selection the left column holds at most "How people dressed"; empty, it gives way to one column.
-  const layout = await page.locator('[data-testid="panel"] .panel-body').evaluate((el) => ({
+  await settled(page);
+  const layout = await page.getByTestId('panel').evaluate((el) => ({
     columns: getComputedStyle(el).gridTemplateColumns.split(' ').length,
-    empty: el.querySelector('.panel-main')!.childElementCount === 0,
+    empty: el.querySelector('.panel-main')!.childElementCount,
   }));
-  expect(layout.columns).toBe(layout.empty ? 1 : 2);
+  expect(layout.empty).toBe(0);
+  expect(layout.columns).toBe(1);
+  const panel = await rect(page, '[data-testid="panel"]');
+  const context = await rect(page, '[data-testid="panel-context"]');
+  expect(context.width).toBeGreaterThan(panel.width - 4);
+});
+
+test('on a landscape phone the sheet has no foot, and its scroller shows at least two rows', async ({ page }, info) => {
+  test.skip(!phone(info), 'the phone layout');
+  await page.setViewportSize({ width: 740, height: 360 });
+  await page.goto('/#t=1500&s=200&lang=en');
+  await page.getByTestId('panel-toggle').click();
+  await listsFilled(page);
+  await expect(page.getByTestId('meanwhile-jump')).toBeHidden();
+  const height = await page.locator('[data-testid="panel"] .panel-body').evaluate((el) => el.clientHeight);
+  expect(height).toBeGreaterThanOrEqual(88);
+});
+
+test('"Meanwhile" leads "Here and meanwhile": its list, then the region bands, then "Here"', async ({ page }) => {
+  await openBusy(page, 'en');
+  const order = await page.getByTestId('panel-context').evaluate((el) =>
+    [...el.querySelectorAll('#list-meanwhile-heading, [data-testid="bands"], #list-here-heading')].map((n) => n.id || n.getAttribute('data-testid')),
+  );
+  expect(order).toEqual(['list-meanwhile-heading', 'bands', 'list-here-heading']);
 });

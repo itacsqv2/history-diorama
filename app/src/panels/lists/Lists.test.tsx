@@ -4,7 +4,7 @@ import { reportLists, reportRegionGrid, setListsShown, withdrawLists, type Lists
 import type { EventQuery, LoadOut, Reply, RowOut } from '../../data/protocol';
 import { ItemContext, type ItemStore } from '../event/store';
 import { catalogues, markup } from '../testing';
-import { areaText, byRegion, HandleArea, ListSections, listShows, Row } from './Lists';
+import { areaText, byRegion, HandleArea, HereSection, ListSections, listShows, MeanwhileSection, Row } from './Lists';
 import { MeanwhileJump } from './MeanwhileJump';
 
 /**
@@ -197,7 +197,7 @@ describe('the list sections re-render only for what they show (#154)', () => {
   // checks the mechanism: the sections are memoised with React's default shallow compare, so the same
   // `eventsOn` skips them. The browser proves the behaviour (lists.spec, budget.spec's panel-open scrub).
   it('wraps ListSections, Row and HandleArea in memo with the default compare', () => {
-    for (const c of [ListSections, Row, HandleArea] as unknown as { $$typeof: symbol; compare: unknown }[]) {
+    for (const c of [ListSections, HereSection, MeanwhileSection, Row, HandleArea] as unknown as { $$typeof: symbol; compare: unknown }[]) {
       expect(c.$$typeof).toBe(Symbol.for('react.memo'));
       expect(c.compare).toBeNull();
     }
@@ -237,6 +237,19 @@ describe('"Meanwhile" by region and its header (owner\'s request)', () => {
       expect(html).toContain(`data-testid="meanwhile-jump-count">${three}</span>`);
       expect(html).toContain('data-testid="meanwhile-jump-when">1500</span>');
       expect(html).toContain(`<span class="panel-jump-label">${c['panel.meanwhile']}</span>`);
+      // Its name says where it goes, with the visible words in it (2.5.3).
+      expect(html).toContain(`aria-label="${lang === 'en' ? 'Go to' : 'Vai a'} ${c['panel.meanwhile']}: ${three}, 1500"`);
+      // "Meanwhile" comes before "Here".
+      expect(html.indexOf('list-meanwhile-heading')).toBeLessThan(html.indexOf('list-here-heading'));
+    });
+
+    it(`shows no count while "Meanwhile" has no row (${lang})`, () => {
+      const r = reply({ here: [row('wd:Q1')] });
+      reportReply(client as never, r);
+      reportLists(client, r);
+      const html = markup(lang, <ItemContext value={ITEMS}><MeanwhileJump t={1500} span={200} /></ItemContext>);
+      expect(html).not.toContain('meanwhile-jump-count');
+      expect(html).toContain(`aria-label="${lang === 'en' ? 'Go to' : 'Vai a'} ${c['panel.meanwhile']}, 1500"`);
     });
   }
 });

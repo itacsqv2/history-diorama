@@ -16,7 +16,7 @@ import { setListsShown } from '../data/lists';
 import { LoadAnnouncer, LoadMark } from '../panels/LoadState';
 import { lazyPanel } from '../panels/lazyPanel';
 import { DeepTime, isDeepTime } from '../panels/lists/DeepTime';
-import { HandleArea, ListSections } from '../panels/lists/Lists';
+import { HandleArea, HereSection, MeanwhileSection } from '../panels/lists/Lists';
 import { MeanwhileJump } from '../panels/lists/MeanwhileJump';
 import { DressSlot } from '../panels/dress/DressSlot';
 import { Bands } from '../panels/lists/Bands';
@@ -309,7 +309,7 @@ export function Shell() {
             <div className="panel-body" id={bodyId}>
               {/* The selection first, then "How people dressed", then "Here and meanwhile" (owner's request). In the
                   expanded desktop panel the two parts are columns, each with its own scroll, and the "Meanwhile" header
-                  below heads the right one (styles.css). */}
+                  below is the right one's first row (styles.css). */}
               <div className="panel-main">
                 {flow && <FlowPanel flow={flow} onClear={() => setFlow(null)} />}
                 {road && <RoadPanel road={road} onClear={() => setRoad(null)} />}
@@ -319,9 +319,10 @@ export function Shell() {
                 {!deep && <DressSlot open={panelOpen} year={Math.floor(time.view.t)} />}
               </div>
               <div className="panel-context" data-testid="panel-context">
+                {/* "Meanwhile" leads, then the region bands, then "Here" (owner's request), then the voyages and roads in view. */}
+                {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <><MeanwhileSection eventsOn={layers.events} />{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<HereSection eventsOn={layers.events} /></>}
                 {layers.flows && activeFlows.length > 0 && <FlowList flows={activeFlows} selected={flow?.id ?? null} onPick={pickFlow} />}
                 {layers.roads && activeRoads.length > 0 && <RoadList roads={activeRoads} selected={road?.id ?? null} onPick={pickRoad} />}
-                {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <>{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<ListSections eventsOn={layers.events} /></>}
               </div>
             </div>
             {/* Outside the scroller, so it never covers a row or a focused control (2.4.11). */}
