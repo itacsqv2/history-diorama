@@ -110,7 +110,7 @@ for (const lang of ['en', 'it'] as const) {
     await shot(page, info, `dress-lightbox-${lang}`);
     await axeSection(page);
 
-    // Next picture: a depiction, with no maker row; then Escape closes and focus returns to the tile that opened it.
+    // Next picture: a depiction, with no maker row; then Escape closes and focus returns to the tile of the picture shown.
     await page.getByTestId('dress-next').click();
     await page.getByTestId('dress-next').click();
     await expect(page.getByTestId('dress-lightbox-title')).toHaveText('Portrait of a woman in a ruff (fixture)');
@@ -119,7 +119,8 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('dress-counter')).toContainText('2');
     await page.keyboard.press('Escape');
     await expect(box).toHaveCount(0);
-    await expect(first).toBeFocused();
+    // Focus goes to the tile of the picture the dialog showed last (the second, after the arrow keys), not the one that opened it.
+    await expect(page.getByTestId('dress-open').nth(1)).toBeFocused();
     // Escape closed the dialog only: the panel stays open.
     await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
     // The close button does the same for a different tile.
