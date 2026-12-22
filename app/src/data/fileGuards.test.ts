@@ -3,6 +3,7 @@ import en from '../i18n/en.json' with { type: 'json' };
 import { parseEpochs } from '../cosmos/epochs';
 import { parseFossils } from '../map/fossils';
 import { parsePaleoIndex } from '../map/paleo';
+import { parseDress, type DressEra } from '../panels/dress/shard';
 
 /**
  * The app's hand-written guards against the deep-time file fixtures (#252). The schema validators run in the pipeline
@@ -20,6 +21,10 @@ const guards: Record<string, (doc: unknown) => unknown> = {
   PaleoIndex: (doc) => parsePaleoIndex(doc),
   CosmosEpochs: (doc) => parseEpochs(doc, has),
   FossilOccurrences: (doc) => parseFossils(doc),
+  DressShard: (doc) => {
+    const d = doc as { region: Parameters<typeof parseDress>[1]; era: DressEra };
+    return parseDress(doc, d.region, d.era);
+  },
 };
 const invalid = Object.keys(files).filter((p) => p.startsWith(`${PREFIX}invalid/`)).map((p) => p.slice(`${PREFIX}invalid/`.length));
 const guarded = invalid.filter((f) => read('invalid', f).name in guards);
