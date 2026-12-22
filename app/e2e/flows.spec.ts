@@ -1,0 +1,189 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
+import { mapIdle, pageErrors, shot } from './map-helpers';
+
+/**
+ * Issue #270 PR 2 (the voyage layer): the voyages of `flows/flows.json` drawn as dashed lines between a recorded start (ring) and
+ * destination (dot), a tick that runs along each line unless the reader asks for reduced motion, a click that opens the voyage in the
+ * panel, and a legend and a panel line that say the line is not the route. The layer is off by default and the file is requested only
+ * with it on. On the fixture build the file is the committed snapshot, which holds the Kon-Tiki expedition (Callao to Raroia, April
+ * to August 1947) and no other voyage in 1947.
+ */
+
+type Geo = { features: { geometry: { type: string; coordinates: unknown }; properties?: Record<string, unknown> }[] };
+type MapHandle = {
+  getLayer(id: string): unknown;
+  getLayoutProperty(id: string, name: string): unknown;
+  getPaintProperty(id: string, name: string): unknown;
+  getStyle(): { layers: { id: string }[] };
+  getSource(id: string): { getData(): Promise<Geo> } | undefined;
+  project(ll: [number, number]): { x: number; y: number };
+  queryRenderedFeatures(geometry?: unknown, o?: { layers: string[] }): { properties: Record<string, unknown> }[];
+};
+
+const KON_TIKI = 'flow:wd:Q66666935';
+const view = (lang: 'en' | 'it', layers = 'flows') => `t=1947.4&s=20&c=-110,-14&z=3&l=${layers}&lang=${lang}`;
+
+/**
+ * Opens the page. A running tick repaints the map every frame, so it is never idle while a voyage is on screen: the tests that need an
+ * idle map ask for reduced motion first, and the one that watches the tick waits for the layers instead (`openMoving`).
+ */
+async function open(page: Page, hash: string): Promise<void> {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('about:blank');
+  await page.goto(`/#${hash}`);
+  await mapIdle(page);
+}
+
+async function openMoving(page: Page, hash: string): Promise<void> {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('about:blank');
+  await page.goto(`/#${hash}`);
+  await page.waitForFunction(() => !!window.__map, null, { timeout: 60_000 });
+  await expect.poll(() => flowLayerIds(page), { timeout: 60_000 }).toContain('flow-tick');
+}
+
+function requestsTo(page: Page, part: string): string[] {
+  const urls: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes(part)) urls.push(r.url());
+  });
+  return urls;
+}
+
+const flowLayerIds = (page: Page) => page.evaluate(() => (window.__map as unknown as MapHandle).getStyle().layers.map((l) => l.id).filter((id) => id.startsWith('flow-')));
+
+/** The drawn line of Kon-Tiki, world copy 0: its middle vertex in canvas pixels, and how many world copies the source holds. */
+async function line(page: Page): Promise<{ x: number; y: number; copies: number; dash: unknown }> {
+  await expect.poll(() => page.evaluate(async () => ((await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.length ?? 0))).toBeGreaterThan(0);
+  return page.evaluate(async (id) => {
+    const map = window.__map as unknown as MapHandle;
+    const data = await map.getSource('flow-lines')!.getData();
+    const mine = data.features.filter((f) => f.properties?.id === id);
+    const here = mine.find((f) => f.properties?.copy === 0)!;
+    const coords = here.geometry.coordinates as number[][];
+    const mid = coords[Math.floor(coords.length / 2)]!;
+    const { x, y } = map.project([mid[0]!, mid[1]!]);
+    return { x, y, copies: mine.length, dash: map.getPaintProperty('flow-line-reconstruction', 'line-dasharray') };
+  }, KON_TIKI);
+}
+
+/** True when a flow line is drawn at the canvas point. */
+const lineAt = (page: Page, x: number, y: number) =>
+  page.evaluate(([px, py]) => (window.__map as unknown as MapHandle).queryRenderedFeatures([px!, py!], { layers: ['flow-line-reconstruction'] }).length > 0, [x, y]);
+
+async function axe(page: Page, include: string): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).include(include).options({ rules: { 'target-size': { enabled: true } } }).analyze();
+  const serious = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+  expect(serious).toEqual([]);
+}
+
+/** Clicks the map canvas at a canvas pixel. */
+async function clickCanvas(page: Page, x: number, y: number): Promise<void> {
+  const box = (await page.locator('[data-testid="map-canvas"] canvas').boundingBox())!;
+  await page.mouse.click(box.x + x, box.y + y);
+}
+
+for (const [lang, cat] of [['en', en], ['it', it]] as const) {
+  const c = cat as Record<string, string>;
+
+  test(`the voyage is a dashed line with a ring and a dot, a click opens it in the panel, and legend and panel say it is not the route (${lang})`, async ({ page }, info) => {
+    const errors = pageErrors(page);
+    await open(page, view(lang));
+    // Drawn: the layers are on the map, visible, and the line is under the pixel of its middle vertex, in three world copies.
+    expect(await flowLayerIds(page)).toEqual(expect.arrayContaining(['flow-casing', 'flow-line-reconstruction', 'flow-ends', 'flow-tick']));
+    const drawn = await line(page);
+    expect(drawn.copies).toBe(3);
+    expect(drawn.dash).toEqual([1.5, 2]); // a reconstruction is dashed
+    expect(await page.evaluate(() => (window.__map as unknown as MapHandle).getLayoutProperty('flow-line-reconstruction', 'visibility') ?? 'visible')).toBe('visible');
+    await expect.poll(() => lineAt(page, drawn.x, drawn.y)).toBe(true);
+    // The legend names the voyage line and says it is not the route.
+    // On a phone the legend starts closed: open it.
+    const details = page.getByTestId('map-legend');
+    if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) await page.getByTestId('map-legend-toggle').click();
+    const legend = page.getByTestId('legend-flows');
+    await expect(legend).toBeVisible();
+    await expect(legend).toHaveText(c['legend.flows']);
+    await axe(page, '[data-testid="map-legend"]');
+    // A click on the line opens the voyage.
+    await clickCanvas(page, drawn.x, drawn.y);
+    const panel = page.getByTestId('flow-panel');
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('flow-title')).toContainText(lang === 'it' ? 'Kon-Tiki' : 'Kon-Tiki expedition');
+    await expect(page.getByTestId('flow-route')).toHaveText(c['flow.route'].replace('{from}', 'Callao').replace('{to}', 'Raroia'));
+    await expect(page.getByTestId('flow-when')).toHaveText('1947');
+    await expect(page.getByTestId('flow-certainty')).toHaveText(c['flow.certainty.reconstruction']);
+    await expect(page.getByTestId('flow-not-route')).toHaveText(c['flow.notRoute']);
+    await expect(page.getByTestId('flow-source').locator('a')).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q66666935');
+    await expect(page.getByTestId('flow-source')).toContainText('CC0');
+    // The selected voyage has its highlight.
+    expect(await page.evaluate(() => (window.__map as unknown as MapHandle).getLayer('flow-selected') !== undefined)).toBe(true);
+    await axe(page, '[data-testid="flow-panel"]');
+    await shot(page, info, `flows-${lang}`);
+    // Clear selection closes the voyage.
+    await page.getByTestId('flow-clear').click();
+    await expect(panel).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('the menu offers Voyages, off by default, and the toggle writes l=flows and loads the file once', async ({ page }) => {
+  await open(page, 't=1947.4&s=20&c=-110,-14&z=3&lang=en');
+  const requests = requestsTo(page, '/data/flows/flows.json');
+  await page.getByTestId('layers-open').click();
+  const box = page.getByTestId('layer-flows');
+  await expect(box).not.toBeChecked();
+  await expect(box).toHaveAccessibleName(en['layers.flows']);
+  await axe(page, '[data-testid="layers-menu"]');
+  expect(await flowLayerIds(page)).toEqual([]);
+  await expect(page.getByTestId('legend-flows')).toHaveCount(0);
+  expect(requests).toEqual([]); // off: no request
+  await box.click();
+  await expect.poll(() => page.evaluate(() => new URLSearchParams(window.location.hash.slice(1)).get('l'))).toBe('flows');
+  await expect.poll(() => flowLayerIds(page)).toContain('flow-line-reconstruction');
+  expect(requests).toHaveLength(1);
+  await box.click();
+  await expect.poll(() => page.evaluate(() => new URLSearchParams(window.location.hash.slice(1)).get('l'))).toBeNull();
+  await expect.poll(() => flowLayerIds(page)).toEqual([]);
+  await box.click();
+  await expect.poll(() => flowLayerIds(page)).toContain('flow-line-reconstruction');
+  expect(requests).toHaveLength(1); // turned on again: the file is not requested again
+});
+
+test('a date with no voyage draws no line, and the date brings the voyage in and out', async ({ page }) => {
+  await open(page, view('en').replace('t=1947.4', 't=1700'));
+  await expect.poll(async () => page.evaluate(async () => ((await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.length ?? -1))).toBe(0);
+  await page.evaluate(() => {
+    window.location.hash = window.location.hash.replace('t=1700', 't=1947.4');
+  });
+  await expect.poll(async () => page.evaluate(async () => ((await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.length ?? -1))).toBe(3);
+});
+
+test('the tick runs along the line, and reduced motion stops it while the ring and the dot stay', async ({ page }) => {
+  const ticks = (p: Page) => p.evaluate(async () => ((await (window.__map as unknown as MapHandle).getSource('flow-ticks')?.getData())?.features.length ?? -1));
+  await openMoving(page, view('en'));
+  await expect.poll(() => ticks(page)).toBe(3);
+  const at = () => page.evaluate(async () => JSON.stringify((await (window.__map as unknown as MapHandle).getSource('flow-ticks')!.getData()).features[0]!.geometry.coordinates));
+  const first = await at();
+  await expect.poll(at).not.toBe(first); // it moves
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => ticks(page)).toBe(0);
+  const ends = await page.evaluate(async () => ((await (window.__map as unknown as MapHandle).getSource('flow-ends')?.getData())?.features.map((f) => f.properties?.end)) ?? []);
+  expect(ends).toEqual(expect.arrayContaining(['start', 'end']));
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect.poll(() => ticks(page)).toBe(3);
+});
+
+test('Escape on the map clears the selected voyage', async ({ page }) => {
+  await open(page, view('en'));
+  const drawn = await line(page);
+  await clickCanvas(page, drawn.x, drawn.y);
+  await expect(page.getByTestId('flow-panel')).toBeVisible();
+  await page.locator('[data-testid="map-canvas"] canvas').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('flow-panel')).toHaveCount(0);
+});

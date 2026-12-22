@@ -98,6 +98,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* The map's aggregate outline (map/style.ts AGG_COLOUR, AGG_OPACITY): faint and dashed. */
 .legend-agg { height: 0; border: 0; border-top: 1px dashed rgba(107, 90, 72, 0.33); }
 /* The modern reference's roads (map/reference.ts ROAD, REFERENCE_OPACITY.roads): a thin grey line. */
+.legend-flows { height: 0; border: 0; border-top: 2px dashed #8c3a1c; }
 .legend-reference { height: 0; border: 0; border-top: 2px solid rgba(111, 103, 92, 0.5); }
 
 /* Top bar: floats over the map and takes no layout space. */
@@ -141,6 +142,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .layers-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 5; min-width: 240px; margin: 0; padding: 4px 12px 8px;
   display: grid; background: var(--paper); border: 1px solid var(--rule);
+  /* Seven rows and two hints are taller than a 600 px phone leaves above the map controls (#270): the list scrolls instead of covering them. */
+  max-height: calc(100dvh - var(--topbar-h, 64px) - 140px); overflow-y: auto;
 }
 .layers-menu[hidden] { display: none; }
 .layers-menu legend {
