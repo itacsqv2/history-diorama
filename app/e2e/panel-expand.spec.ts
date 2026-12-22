@@ -8,7 +8,7 @@ import { mapIdle } from './map-helpers';
 
 /**
  * The context panel's expanded overlay (owner's request, `shell/panelState.ts`): on a desktop the panel opens at
- * `clamp(380px, 28vw, 440px)` beside a narrowed map and widens to `min(760px, 55vw)` over it without resizing the map; on
+ * `clamp(440px, 34vw, 560px)` beside a narrowed map and widens to `min(1000px, 66vw)` over it without resizing the map; on
  * a phone the sheet rises from 42vh to the top bar. Escape first narrows it, then keeps its old meaning.
  */
 const catalogues = { en, it } as const;
@@ -66,7 +66,7 @@ for (const lang of ['en', 'it'] as const) {
 
     await settle(page);
     const defaultWidth = (await box(page, 'panel')).width;
-    expect(defaultWidth).toBeCloseTo(Math.min(440, Math.max(380, vw * 0.28)), 0);
+    expect(defaultWidth).toBeCloseTo(Math.min(560, Math.max(440, vw * 0.34)), 0);
     const map = await box(page, 'map-area');
     const panelBefore = await box(page, 'panel');
     expect(map.right, 'the default panel sits beside the map').toBeLessThanOrEqual(panelBefore.left);
@@ -80,7 +80,7 @@ for (const lang of ['en', 'it'] as const) {
     await expect(expand).toHaveAccessibleName(c['panel.expandName']);
     await settle(page);
     const wide = await box(page, 'panel');
-    expect(wide.width).toBeCloseTo(Math.min(760, vw * 0.55), 0);
+    expect(wide.width).toBeCloseTo(Math.min(1000, vw * 0.66), 0);
     expect(wide.left, 'the expanded panel lays over the map').toBeLessThan(map.right);
     expect(wide.top).toBeCloseTo(panelBefore.top, 0);
     expect(wide.bottom).toBeCloseTo(panelBefore.bottom, 0);
@@ -216,26 +216,26 @@ test('with reduced motion the width changes at once', async ({ page }, info) => 
   expect(Math.max(...duration.split(',').map((d) => parseFloat(d)))).toBeLessThanOrEqual(0.2);
 });
 
-test('desktop: the expand button shows from 1000 px wide, not at 999 px', async ({ page }, info) => {
+test('desktop: the expand button shows from 1200 px wide, not at 1199 px', async ({ page }, info) => {
   test.skip(phone(info), 'desktop layout');
-  await page.setViewportSize({ width: 999, height: 800 });
+  await page.setViewportSize({ width: 1199, height: 800 });
   await page.goto(`/#t=1500&s=200&lang=en&sel=${SUPPER}`);
   await expect(page.getByTestId('event-title')).toBeVisible();
   await expect(page.getByTestId('panel-toggle')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('panel-expand')).toHaveCount(0);
-  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.setViewportSize({ width: 1200, height: 800 });
   await expect(page.getByTestId('panel-expand')).toBeVisible();
   await page.getByTestId('panel-expand').click();
   await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
   // Narrowed past the threshold, the panel goes back to its default width.
-  await page.setViewportSize({ width: 999, height: 800 });
+  await page.setViewportSize({ width: 1199, height: 800 });
   await expect(page.getByTestId('panel')).not.toHaveClass(/expanded/);
   await expect(page.getByTestId('panel-expand')).toHaveCount(0);
 });
 
-test('desktop at 1000 px, expanded: the attribution line and its Credits button stay clear, even with a long credit', async ({ page }, info) => {
+test('desktop at 1200 px, expanded: the attribution line and its Credits button stay clear, even with a long credit', async ({ page }, info) => {
   test.skip(phone(info), 'desktop layout');
-  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.setViewportSize({ width: 1200, height: 800 });
   await page.goto(`/#t=1500&s=200&lang=en&sel=${SUPPER}`);
   await expect(page.getByTestId('event-title')).toBeVisible();
   await mapIdle(page);

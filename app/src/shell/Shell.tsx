@@ -60,7 +60,7 @@ export function Shell() {
   const [panel, dispatchPanel] = useReducer(panelReducer, PANEL_CLOSED);
   const panelOpen = panel.open;
   const setPanelOpen = (open: boolean) => dispatchPanel({ type: 'open', open });
-  // The panel can widen on a phone and on a desktop at least 1000 px wide: narrower, the overlay would cover the journey
+  // The panel can widen on a phone and on a desktop at least 1200 px wide: narrower, the overlay would cover the journey
   // card, the attribution line and the map's notices (`EXPAND_QUERY`).
   const canExpand = useSyncExternalStore(subscribeExpandable, expandable, () => false);
   // On phones the open sheet hides the map controls, the legend and the attribution line (styles.css). A focused

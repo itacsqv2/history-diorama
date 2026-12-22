@@ -242,7 +242,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
  * so expanding costs no resize or repaint (shell/panelState.ts). On phones the same button raises the
  * sheet to the top bar.
  */
-.app { --panel-w: clamp(380px, 28vw, 440px); --panel-xw: min(760px, 55vw); }
+.app { --panel-w: clamp(440px, 34vw, 560px); --panel-xw: min(1000px, 66vw); }
 .panel {
   position: absolute; top: 72px; right: 16px; width: var(--panel-w);
   display: flex; flex-direction: column;
@@ -276,9 +276,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   /* The attribution line (Credits in it) wraps before the panel, so the panel never covers it. */
   .app.panel-open .map-attribution { max-width: calc(100% - var(--panel-w) - 64px); }
 }
-@media (min-width: 1000px) {
+@media (min-width: 1200px) {
   /*
-   * What the expanded panel lays over the map (it widens only from 1000 px, shell/panelState.ts EXPAND_QUERY): the map
+   * What the expanded panel lays over the map (it widens only from 1200 px, shell/panelState.ts EXPAND_QUERY): the map
    * controls move left of it; the attribution line, the legend and the map's notices narrow and centre in what stays clear.
    */
   .app.panel-expanded { --panel-over: calc(var(--panel-xw) - var(--panel-w)); }
@@ -337,7 +337,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @media (max-width: 760px) and (max-height: 480px) {
   .panel-jump { display: none; }
 }
-@media (min-width: 1000px) {
+@media (min-width: 1200px) {
   /*
    * Expanded: the panel is a grid. Its head spans both columns; the selection is the left column; the "Meanwhile" header
    * and "Here and meanwhile" are the right one, each column with its own scroll. `.panel-body` gives its two parts to the grid.
@@ -354,6 +354,18 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .panel.expanded:has(.panel-main:empty) { grid-template-columns: minmax(0, 1fr); }
   .panel.expanded:has(.panel-main:empty) .panel-main { display: none; }
   .panel.expanded:has(.panel-main:empty) .panel-jump, .panel.expanded:has(.panel-main:empty) .panel-context { grid-column: 1; border-left: 0; }
+  /*
+   * The "Meanwhile" list leads the right column under this header, so its heading is the one visible title: the header shows
+   * the count and the date, and its label stays in the button's name ("Go to Meanwhile, around the world 10 events 1500").
+   */
+  .panel.expanded .panel-jump-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* The panel's text is one pixel larger on a wide screen (owner's request); the type and the headers stay. Phones are unchanged. */
+@media (min-width: 761px) {
+  .panel-body { font-size: 15px; }
+  .panel .event-photo figcaption, .panel-jump-count, .panel-jump-when, .panel .list-group-count { font-size: 13px; }
+  .panel .list-row-meta, .panel .dress-caption { font-size: 13.5px; }
+  .panel .event-note, .panel .event-sources-heading, .panel .event-locator, .panel .road-list-km, .panel .list-area, .panel .list-group-heading { font-size: 14px; }
 }
 
 /* The selected polity (issue #13): at the top of the panel. */

@@ -2,6 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import it from '../src/i18n/it.json' with { type: 'json' };
 import { darkestBackdrop, panelContrast } from './contrast-helpers';
 import { listsFilled } from './lists-helpers';
 import { mapIdle } from './map-helpers';
@@ -167,6 +169,17 @@ for (const lang of ['en', 'it'] as const) {
     expect(Math.abs(jump.left - context.left)).toBeLessThan(2);
     expect(jump.bottom).toBeLessThanOrEqual(context.top + 1);
     expect(jump.top).toBeLessThan(context.top);
+    // One visible "Meanwhile" title in the right column: the list's heading. The header row keeps the count and the date,
+    // and its name still holds the label it no longer shows (2.5.3).
+    const title = lang === 'en' ? en['panel.meanwhile'] : it['panel.meanwhile'];
+    const shown = await page.locator('[data-testid="panel"]').evaluate((panel, text) =>
+      [...panel.querySelectorAll('*')].filter((el) => {
+        if (el.children.length > 0 || el.textContent?.trim() !== text) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
+      }).map((el) => el.id || el.className), title);
+    expect(shown).toEqual(['list-meanwhile-heading']);
+    await expect(page.getByTestId('meanwhile-jump')).toHaveAccessibleName(new RegExp(`^${lang === 'en' ? 'Go to' : 'Vai a'} ${title} \\d+ event`));
     await expect(page.getByTestId('event-title')).toBeInViewport();
     expect(await page.getByTestId('event-title').evaluate((el) => !!el.closest('.panel-main'))).toBe(true);
     expect(await page.locator('#list-meanwhile-heading').evaluate((el) => !!el.closest('.panel-context'))).toBe(true);
