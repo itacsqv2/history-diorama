@@ -21,6 +21,8 @@ def harvest_dir(tmp_path) -> Path:
     """A copy of the test shard that a test may break."""
     src = tmp_path / "harvest"
     shutil.copytree(FIXTURE, src)
+    # A real harvest carries one change code; `fixture_cut` is the committed test shard's own.
+    edit(src / "sources.json", lambda d: [r.update(changes=["object_images_resized"]) for r in d["records"]])
     return src
 
 
@@ -51,6 +53,34 @@ def test_a_build_without_a_harvest_publishes_nothing_and_says_so(tmp_path):
     assert dress.source_records(None) == [] and dress.source_records(tmp_path) == []
 
 
+def test_a_snapshot_build_with_no_harvest_fails_unless_it_says_no_dress(tmp_path):
+    missing = tmp_path / "missing"
+    with pytest.raises(dress.DressError, match="no clothing harvest at .*--no-dress"):
+        dress.locate(True, missing)
+    with pytest.raises(dress.DressError, match="no clothing harvest"):
+        dress.locate(True, tmp_path)  # an empty folder is no harvest
+    assert dress.locate(True, missing, skip=True) is None
+    assert dress.locate(False, None) == FIXTURE, "a fixtures build never needs a harvest"
+
+
+def test_a_folder_with_files_and_no_shard_is_an_error_not_an_absence(tmp_path):
+    (tmp_path / "img").mkdir()
+    (tmp_path / "img" / "met-1-240.webp").write_bytes(b"x")
+    with pytest.raises(dress.DressError, match="holds files but no shard"):
+        dress.publish(tmp_path / "out", tmp_path)
+    with pytest.raises(dress.DressError, match="holds files but no shard"):
+        dress.locate(True, tmp_path)
+    assert dress.locate(True, tmp_path, skip=True) is None, "--no-dress ignores the folder"
+
+
+def test_the_build_takes_the_no_dress_flag():
+    import inspect
+
+    from pipeline import build
+    assert "no_dress" in inspect.signature(build.build).parameters
+    assert "--no-dress" in inspect.getsource(build.main) and "no_dress=args.no_dress" in inspect.getsource(build.main)
+
+
 def test_a_snapshot_build_reads_the_local_harvest_and_a_fixtures_build_the_test_shard():
     assert dress.source_dir(True) == ROOT / "data" / "dress-out" / "dress"
     assert dress.source_dir(False) == FIXTURE
@@ -63,6 +93,26 @@ def test_the_records_come_from_the_harvest_sources_file():
 
 
 # --- the check ---------------------------------------------------------------------------------------
+
+
+def test_the_harvest_records_must_be_the_two_museums_under_cc0_with_the_scaled_copy_code(harvest_dir):
+    def records(change):
+        edit(harvest_dir / "sources.json", change)
+        with pytest.raises(dress.DressError) as e:
+            dress.source_records(harvest_dir)
+        return str(e.value)
+    assert "src:other is not the Met or Cleveland" in records(lambda d: d["records"][0].update(id="src:other"))
+    edit(harvest_dir / "sources.json", lambda d: d["records"][0].update(id="src:cleveland-open-access"))
+    assert "is CC-BY-4.0, not CC0-1.0" in records(lambda d: d["records"][0].update(license="CC-BY-4.0"))
+    edit(harvest_dir / "sources.json", lambda d: d["records"][0].update(license="CC0-1.0"))
+    old = records(lambda d: d["records"][0].update(changes=["photo_resized"]))
+    assert "not ['object_images_resized']" in old and "run it again" in old
+    assert "not ['object_images_resized']" in records(lambda d: d["records"][0].update(changes=["fixture_cut", "object_images_resized"]))
+    assert "duplicate-id" in records(lambda d: d["records"].append(dict(d["records"][0])))
+
+
+def test_the_fixture_shard_alone_may_carry_fixture_cut():
+    assert all(r["changes"] == ["fixture_cut", "object_images_resized"] for r in dress.source_records(FIXTURE))
 
 
 def test_a_harvest_without_its_sources_file_fails(harvest_dir):
@@ -103,6 +153,36 @@ def test_an_image_that_is_not_webp_or_not_an_image_fails(harvest_dir):
     with pytest.raises(dress.DressError) as e:
         dress.check(harvest_dir)
     assert "met-1002-240.webp is PNG, not WebP" in str(e.value) and "met-1001-240.webp is not an image" in str(e.value)
+
+
+def test_a_thumbnail_with_the_wrong_shape_fails_and_one_pixel_of_rounding_passes(harvest_dir):
+    img = harvest_dir / "img"
+    # met:1001 is 640x960, so its thumbnail is 160x240; met:1002 is 960x720, so 240x180.
+    assert dress.thumb_size(640, 960) == (160, 240) and dress.thumb_size(960, 720) == (240, 180)
+    Image.new("RGB", (161, 240)).save(img / "met-1001-240.webp", format="WEBP")
+    Image.new("RGB", (240, 179)).save(img / "met-1002-240.webp", format="WEBP")
+    dress.check(harvest_dir)
+    Image.new("RGB", (240, 160)).save(img / "met-1001-240.webp", format="WEBP")  # square-ish: another shape
+    Image.new("RGB", (240, 177)).save(img / "met-1002-240.webp", format="WEBP")
+    with pytest.raises(dress.DressError) as e:
+        dress.check(harvest_dir)
+    assert "met-1001-240.webp is 240x160, but the shape of its item makes 160x240" in str(e.value)
+    assert "met-1002-240.webp is 240x177" in str(e.value)
+
+
+def test_a_folder_or_a_link_in_img_fails(harvest_dir):
+    (harvest_dir / "img" / "sub").mkdir()
+    problems = "img/sub is a folder"
+    try:
+        (harvest_dir / "img" / "link.webp").symlink_to(harvest_dir / "img" / "met-1001-240.webp")
+        problems += "|img/link.webp is a link"
+    except (OSError, NotImplementedError):
+        pass  # a machine that may not make links (Windows without the privilege) still checks the folder
+    with pytest.raises(dress.DressError, match=problems):
+        dress.check(harvest_dir)
+    with pytest.raises(dress.DressError) as e:
+        dress.check(harvest_dir)
+    assert "only plain image files may be in img/" in str(e.value)
 
 
 def test_a_large_image_with_the_wrong_size_or_a_big_thumbnail_fails(harvest_dir):

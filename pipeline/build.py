@@ -247,7 +247,7 @@ def review_file(raw: Path) -> Path:
 
 
 def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, review_path: Path | None = None,
-          cosmos_dir: Path | None = None, dress_dir: Path | None = None) -> list[Path]:
+          cosmos_dir: Path | None = None, dress_dir: Path | None = None, no_dress: bool = False) -> list[Path]:
     """Builds from `raw` into `out`, and the event stage into `stage_out` (default `event_stage.STAGE`),
     with the review file at `review_path` (default `review_file(raw)`) and the cosmology snapshot at `cosmos_dir`
     (default `data/cosmos`, committed, read by both modes). Returns the written files, relative to `out`."""
@@ -271,7 +271,8 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         sources = [*lock["sources"], *(e for e in geologic.source_entries() if e["id"] not in locked)]
         cosmos_lock = cosmos.read_lock(cosmos_dir or cosmos.SOURCE_DIR)
         # The clothing harvest (#280): `data/dress-out/dress/` for a snapshot build, the test shard for fixtures, or `dress_dir`; its Met and Cleveland records are credited.
-        dress_src = dress_dir if dress_dir is not None else dress.source_dir(event_stage.is_snapshot(raw))
+        # A snapshot build with no harvest fails unless `no_dress` (`--no-dress`) says it goes without on purpose.
+        dress_src = dress.locate(event_stage.is_snapshot(raw), dress_dir, no_dress)
         committed_sources = [*cosmos.source_records(cosmos_lock), *flows.source_records(flows.read_lock()), *dress.source_records(dress_src)]
         sources_document(sources, extra=committed_sources)
         rows, italian = era.read_rows(find_file(raw, CLIOPATRIA_FILE)), era.italian_labels(raw, lock)
@@ -359,6 +360,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache", type=Path, default=snapshot.CACHE)
     parser.add_argument("--raw", type=Path, default=snapshot.RAW)
     parser.add_argument("--stage", type=Path, default=None, help="event stage folder (default: data/stage/wikidata)")
+    parser.add_argument("--no-dress", action="store_true",
+                        help="a snapshot build without the clothing harvest (data/dress-out/dress/): publish no clothing section")
     parser.add_argument("--review", type=Path, default=None,
                         help="review file (default: fixtures/review/reviewed.json or data/review/reviewed.json)")
     args = parser.parse_args(argv)
@@ -373,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
             archive = snapshot.fetch(lock, args.cache)
             raw = snapshot.extract(lock, archive, args.raw)
             offline.install()
-        written = build(lock, raw, args.out, args.stage, args.review)
+        written = build(lock, raw, args.out, args.stage, args.review, no_dress=args.no_dress)
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
             PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, dress.DressError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,

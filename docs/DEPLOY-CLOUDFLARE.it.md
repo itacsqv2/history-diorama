@@ -72,7 +72,7 @@ Il nome di una versione è una data, come `2026-12-19`. I nomi devono ordinarsi 
 
 **Passi.**
 
-1. Costruisci i dati completi: `npm run data`. Le fixture di test non bastano.
+1. Costruisci i dati completi: `npm run data`. La build richiede la raccolta degli abiti in `data/dress-out/dress/` (`python -m pipeline.dress.harvest`); senza, la build fallisce. Per pubblicare senza la sezione sugli abiti, esegui `python -m pipeline.build --snapshot --no-dress`.
 2. Controlla il piano, che non scrive nulla:
 
    ```

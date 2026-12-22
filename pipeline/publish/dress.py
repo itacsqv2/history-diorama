@@ -2,8 +2,9 @@
 
 `python -m pipeline.dress.harvest` writes the shards, the 240 px and 960 px images and `sources.json` to `data/dress-out/dress/`
 (git-ignored: it is a local run, like the raw caches). A snapshot build copies that folder into the published data when it
-exists, after checking it, so a bad or half-written harvest fails the build and never reaches the host. A build without the folder
-publishes no clothing and the app shows no section. A fixtures build publishes the small test shard of `fixtures/dress/` (four
+exists, after checking it, so a bad or half-written harvest fails the build and never reaches the host. A snapshot build with no
+harvest fails too, unless it is run with `--no-dress`, which publishes no clothing (the app then shows no section); a folder with
+files but no shard is a failure, not an absence. A fixtures build publishes the small test shard of `fixtures/dress/` (four
 invented-title objects with synthetic images, for South Asia 1000 to 1500), so the credits and budget checks see the folder.
 `build(..., dress_dir=...)` names another folder.
 
@@ -31,7 +32,7 @@ from pathlib import Path
 from PIL import Image, UnidentifiedImageError
 
 from pipeline import canonical
-from pipeline.fetch.sources import ROOT
+from pipeline.fetch.sources import DRESS_IDS, ROOT
 from pipeline.schema import validate_document, validate_file
 
 from . import budget
@@ -61,8 +62,28 @@ def _shard_files(src: Path) -> list[Path]:
 
 
 def present(src: Path | None) -> bool:
-    """True when `src` holds a harvest with at least one shard."""
-    return src is not None and src.is_dir() and bool(_shard_files(src))
+    """True when `src` holds a harvest with at least one shard. A folder with files but no shard is an error, not an absence:
+    it is a harvest that went wrong, and publishing nothing would hide it."""
+    if src is None or not src.is_dir():
+        return False
+    if _shard_files(src):
+        return True
+    if any(src.iterdir()):
+        raise DressError(f"{src} holds files but no shard: a half-written or broken harvest (remove the folder or run "
+                         "`python -m pipeline.dress.harvest` again)")
+    return False
+
+
+def locate(snapshot: bool, dress_dir: Path | None = None, skip: bool = False) -> Path | None:
+    """The harvest folder a build reads. A snapshot build must have one: with none it fails, unless `skip` (`--no-dress`) says
+    the build goes without clothing on purpose. A fixtures build reads the committed test shard. `dress_dir` names another."""
+    src = dress_dir if dress_dir is not None else source_dir(snapshot)
+    if skip:
+        return None
+    if snapshot and not present(src):
+        raise DressError(f"no clothing harvest at {src}: run `python -m pipeline.dress.harvest`, or build with --no-dress to "
+                         "publish no clothing section")
+    return src
 
 
 def source_records(src: Path | None) -> list[dict]:
@@ -79,7 +100,31 @@ def source_records(src: Path | None) -> list[dict]:
     errors = validate_document(doc)
     if errors:
         raise DressError(f"{path} is not a valid Source document: {errors[:3]}")
-    return doc["records"]
+    return _checked_records(doc["records"], path, src == FIXTURES_DIR)
+
+
+def _checked_records(records: list[dict], path: Path, fixtures: bool) -> list[dict]:
+    """The records a harvest may credit: the two museums (the schema already refuses an id twice), under CC0 1.0, with the code that says the images were scaled
+    (and `fixture_cut` before it in the test shard only)."""
+    want = ["fixture_cut", "object_images_resized"] if fixtures else ["object_images_resized"]
+    problems = []
+    for r in records:
+        if r["id"] not in DRESS_IDS:
+            problems.append(f"{r['id']} is not the Met or Cleveland")
+        if r.get("license") != "CC0-1.0":
+            problems.append(f"{r['id']} is {r.get('license')}, not CC0-1.0")
+        if r.get("changes") != want:
+            problems.append(f"{r['id']} changes are {r.get('changes')}, not {want}")
+    if problems:
+        raise DressError(f"{path}: {'; '.join(problems)} (an old harvest wrote photo_resized: run it again)")
+    return records
+
+
+def thumb_size(width: int, height: int) -> tuple[int, int]:
+    """The size of a thumbnail as the app computes it (`thumbSize` in `panels/dress/shard.ts`): the 960 px image's shape, its longer
+    side 240."""
+    k = THUMB_PX / max(width, height)
+    return max(1, round(width * k)), max(1, round(height * k))
 
 
 def _image_problems(path: Path, want: tuple[int, int] | None, thumb: bool) -> list[str]:
@@ -93,6 +138,8 @@ def _image_problems(path: Path, want: tuple[int, int] | None, thumb: bool) -> li
     if thumb:
         if max(size) > THUMB_PX:
             return [f"{path.name} is {size[0]}x{size[1]}, over {THUMB_PX} px"]
+        if want is not None and any(abs(a - b) > 1 for a, b in zip(size, want)):
+            return [f"{path.name} is {size[0]}x{size[1]}, but the shape of its item makes {want[0]}x{want[1]} (within 1 px)"]
     elif want is not None and size != want:
         return [f"{path.name} is {size[0]}x{size[1]}, but its item says {want[0]}x{want[1]}"]
     return []
@@ -129,15 +176,21 @@ def check(src: Path) -> dict:
                     problems.append(f"{path.name}: {item['id']} has no file {item[key]}")
                     continue
                 used.add(item[key])
-                problems += [f"{path.name}: {p}" for p in
-                             _image_problems(file, (item["width"], item["height"]), thumb)]
+                want = thumb_size(item["width"], item["height"]) if thumb else (item["width"], item["height"])
+                problems += [f"{path.name}: {p}" for p in _image_problems(file, want, thumb)]
     img = src / "img"
-    files = sorted(p for p in img.iterdir() if p.is_file()) if img.is_dir() else []
+    entries = sorted(img.iterdir()) if img.is_dir() else []
+    for p in entries:
+        if p.is_symlink() or not p.is_file():
+            problems.append(f"img/{p.name} is {'a link' if p.is_symlink() else 'a folder'}: only plain image files may be in img/")
+    files = [p for p in entries if p.is_file() and not p.is_symlink()]
     for p in files:
         if f"img/{p.name}" not in used:
             problems.append(f"img/{p.name} belongs to no item")
     for p in sorted(src.iterdir()):
-        if p.is_dir() and p.name != "img":
+        if p.is_symlink():
+            problems.append(f"{p.name} is a link: only plain files may be in a harvest")
+        elif p.is_dir() and p.name != "img":
             problems.append(f"{p.name}/ is not part of a harvest")
         elif p.is_file() and p.suffix != ".json":
             problems.append(f"{p.name} is not a shard or a record file")
