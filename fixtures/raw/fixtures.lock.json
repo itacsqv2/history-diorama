@@ -403,24 +403,69 @@
       ],
       "files": [
         {
-          "bytes": 1748,
+          "bytes": 4238,
           "path": "commons/photos.json",
-          "sha256": "c49f44fd89dc98c088b55150e6e56e8398ed8142cedf7e1251bbc5fa80279085"
+          "sha256": "f7af2807d81eb1664b65ecaf29b4a1376098bf62c1c139b5de42c2b1a44ddda4"
         },
         {
-          "bytes": 15654,
+          "bytes": 82670,
+          "path": "commons/thumbs/Q1489-1.960.webp",
+          "sha256": "b2497f2b9a07af85b0e37aabfde915aa0c9d2031c285b8409de35c94c798ea2a"
+        },
+        {
+          "bytes": 20226,
+          "path": "commons/thumbs/Q1489-1.webp",
+          "sha256": "3b10f9c85f576d98dbd65aaa8c199c019e4ba6108dd3816e99e1bc193b9ed5b0"
+        },
+        {
+          "bytes": 28082,
+          "path": "commons/thumbs/Q1489-2.960.webp",
+          "sha256": "2f9f5674c6fc2842126ddb5d4915c9900f2b4f7d36f00d8ca6bfea47485500b1"
+        },
+        {
+          "bytes": 5686,
+          "path": "commons/thumbs/Q1489-2.webp",
+          "sha256": "2ebdb04e45a4456a0873354078b7a6b8d8562f5bd1bc8860640e8dc1173d0069"
+        },
+        {
+          "bytes": 137780,
+          "path": "commons/thumbs/Q1489.960.webp",
+          "sha256": "afea3392f3b72b7f59f0a19f402d55908fdcb42a75e52de1beb4c973159ef570"
+        },
+        {
+          "bytes": 12850,
           "path": "commons/thumbs/Q1489.webp",
-          "sha256": "9d0d3807ccb4b7f4e83fbef0a8c6501157e6d6aaed7fd1b92ea39fa028eabc3f"
+          "sha256": "a54559a86e9658addad151d86f71a5bbdadd95391c6a030f6df8a6069afd0ae6"
         },
         {
-          "bytes": 10370,
+          "bytes": 77968,
+          "path": "commons/thumbs/Q1522.960.webp",
+          "sha256": "75375035ab12f37775dbfe76b71e97e7a00e9e02e74975faeb34e59a98da0d77"
+        },
+        {
+          "bytes": 8042,
           "path": "commons/thumbs/Q1522.webp",
-          "sha256": "2646eb5b119988c6d762b24b50dd3dce5a681746a952d0e6f37929464334aa71"
+          "sha256": "f24351afa6c1fd042872e994048cefb454e6b23a5d671f33e847f865f1a03cf3"
         },
         {
-          "bytes": 10844,
+          "bytes": 30428,
+          "path": "commons/thumbs/Q1757-1.960.webp",
+          "sha256": "075c6043eddd6231d277579ee7374d3c08351cad0293023ced30bc82ac2eeab8"
+        },
+        {
+          "bytes": 3690,
+          "path": "commons/thumbs/Q1757-1.webp",
+          "sha256": "94bc7e215184ec7465306d5eb935a2796b94daf99663c95a04d7f896410a1ace"
+        },
+        {
+          "bytes": 96096,
+          "path": "commons/thumbs/Q1757.960.webp",
+          "sha256": "f37f5a3184641663cb8df48e981ecb14eb6a8820c402bb9f0c4748af8c7f0b3e"
+        },
+        {
+          "bytes": 8800,
           "path": "commons/thumbs/Q1757.webp",
-          "sha256": "9ab66a50fe1aeea28f6bf88d2c59926c4811de8a76fee2fd528bc77906b517c7"
+          "sha256": "b19050aa526d56a316ce4bf25afd39f4e917ad49471d1f9bc0470cffd5220c9f"
         }
       ],
       "id": "src:commons",
@@ -428,7 +473,7 @@
       "retrieved": "2026-12-18",
       "title": "Wikimedia Commons photos of places and events (thumbnails, authors and licences)",
       "url": "https://commons.wikimedia.org/",
-      "version": "three fixture photos, fetched with `pipeline.fetch.commons`"
+      "version": "three fixture items with up to three images each, fetched with `pipeline.fetch.commons`"
     }
   ]
 }

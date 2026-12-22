@@ -21,7 +21,7 @@ import { SourceText } from '../SourceText';
  * The keys below are spelled out, so `@diorama/schema`'s lists stay out of the initial JS.
  */
 
-const REGION_KEYS: Record<Region, MessageKey> = {
+export const REGION_KEYS: Record<Region, MessageKey> = {
   europe: 'region.europe',
   'west-asia-north-africa': 'region.west-asia-north-africa',
   'sub-saharan-africa': 'region.sub-saharan-africa',

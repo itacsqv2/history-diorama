@@ -98,6 +98,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* The map's aggregate outline (map/style.ts AGG_COLOUR, AGG_OPACITY): faint and dashed. */
 .legend-agg { height: 0; border: 0; border-top: 1px dashed rgba(107, 90, 72, 0.33); }
 /* The modern reference's roads (map/reference.ts ROAD, REFERENCE_OPACITY.roads): a thin grey line. */
+.legend-flows { height: 0; border: 0; border-top: 2px dashed #8c3a1c; }
 .legend-reference { height: 0; border: 0; border-top: 2px solid rgba(111, 103, 92, 0.5); }
 
 /* Top bar: floats over the map and takes no layout space. */
@@ -143,6 +144,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   display: grid; background: var(--paper); border: 1px solid var(--rule);
 }
 .layers-menu[hidden] { display: none; }
+@media (max-width: 760px) {
+  /* Seven rows and two hints reach the map controls on a phone (#270): the list stops above them, about 420 px from the bottom, and scrolls. */
+  .layers-menu { max-height: calc(100dvh - var(--topbar-h, 52px) - 420px); overflow-y: auto; overscroll-behavior: contain; }
+}
 .layers-menu legend {
   float: left; width: 100%; padding: 6px 0 2px;
   font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
@@ -302,6 +307,40 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .event-photo img { display: block; max-width: 100%; height: auto; border-radius: 4px; background: var(--rule); }
 .event-photo figcaption a { display: inline-flex; align-items: center; min-height: 24px; } /* WCAG 2.5.8: the caption links are 24 px tall */
 .event-photo figcaption { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; color: var(--ink-soft); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+/* The gallery (#279): the hero opens the lightbox; the strip picks the image; a sideways swipe on the hero changes it. */
+.photo-gallery { margin: 6px 0 10px; }
+.photo-gallery .event-photo { margin: 0; }
+.photo-gallery .photo-open { max-width: 320px; }
+.photo-open { display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; background: var(--rule); border-radius: 4px; cursor: zoom-in; touch-action: pan-y; }
+.photo-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.photo-open img { max-width: 100%; }
+.photo-role { flex-basis: 100%; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; font-size: 10.5px; }
+.photo-restriction { flex-basis: 100%; display: block; padding: 4px 8px; border-inline-start: 3px solid var(--accent); background: var(--rule); color: var(--ink); }
+.photo-restriction span { display: block; }
+.photo-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.photo-thumb { display: block; height: 52px; min-width: 44px; padding: 0; border: 2px solid transparent; border-radius: 4px; background: var(--rule); cursor: pointer; overflow: hidden; }
+.photo-thumb img { display: block; height: 100%; width: auto; max-width: 96px; object-fit: cover; }
+.photo-thumb[aria-current="true"] { border-color: var(--accent); }
+.photo-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.photo-lightbox { width: min(1000px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); margin: auto; padding: 0; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); overflow: auto; }
+.photo-lightbox-inner { padding: 8px 12px 12px; }
+.photo-lightbox::backdrop { background: rgba(43, 38, 33, 0.72); }
+.photo-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.photo-lightbox-count { color: var(--ink-soft); font-size: 13px; }
+.photo-lightbox-close, .photo-lightbox-step { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+.photo-lightbox-close:hover, .photo-lightbox-step:hover { border-color: var(--accent); }
+.photo-lightbox-stage { display: flex; align-items: center; gap: 8px; }
+.photo-lightbox-step { flex: none; font-size: 28px; line-height: 1; padding: 0; }
+.photo-lightbox-frame { flex: 1; min-width: 0; display: flex; justify-content: center; touch-action: pan-y; }
+.photo-lightbox-frame img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 190px); background: var(--rule); }
+.photo-lightbox-caption { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px; color: var(--ink-soft); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.photo-lightbox-caption a { display: inline-flex; align-items: center; min-height: 24px; }
+@media (max-width: 640px) { /* a phone: the image takes the width, the step buttons sit under it, and a swipe also works */
+  .photo-lightbox-stage { flex-wrap: wrap; }
+  .photo-lightbox-frame { order: -1; flex-basis: 100%; }
+  .photo-lightbox-step { flex: 1; }
+  .photo-lightbox-frame img { max-height: calc(100dvh - 260px); }
+}
 .event-description { margin: 0 0 8px; line-height: 1.45; overflow-wrap: anywhere; }
 .event-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 12px; line-height: 1.45; }
 .event-facts dt { color: var(--ink-soft); }
@@ -323,6 +362,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .event-related-button { display: block; width: 100%; min-height: 44px; padding: 6px 10px; text-align: start; font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--rule); cursor: pointer; overflow-wrap: anywhere; }
 .event-related-button:hover { border-color: var(--accent); }
 .event-related-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The voyages active at the date (panels/flow/FlowList.tsx, #270). */
+.flow-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.flow-list .event-related-button[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 /* Verification (design 3.3): an open circle for unreviewed, filled for checked, a ring for disputed. */
 .verification-mark {
   display: inline-block; width: 9px; height: 9px; margin-right: 6px; border: 1.5px solid var(--ink-soft);
@@ -578,6 +620,30 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .cosmos h2:focus { outline: none; }
 .cosmos h2:focus-visible { outline: 2px solid var(--space-ink); outline-offset: 4px; }
 
+/*
+ * The guided journey's plain controls (#271 part 2): a card on the left. The card, step dots and badges come with the UI (part 3).
+ */
+.journey {
+  position: absolute; z-index: 5; top: 72px; left: 16px; width: 320px; display: grid; gap: 8px; padding: 14px 16px;
+  background: var(--paper-glass); backdrop-filter: blur(8px); border: 1px solid var(--rule);
+}
+.journey-title { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 600; }
+.journey-step { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft); }
+.journey-caption { margin: 0; line-height: 1.45; }
+.journey-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.journey:focus { outline: none; }
+.journey-caption:focus { outline: none; }
+.journey-button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); }
+.journey-button:hover { border-color: var(--accent); }
+.journey-button[aria-disabled='true'] { opacity: 0.45; cursor: default; }
+.journey-button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.journey .data-notice { position: static; transform: none; width: auto; }
+@media (max-width: 760px) {
+  /* Under the top bar, so the card never covers the bottom sheet's buttons (part 3 replaces it with the sheet). */
+  .journey { top: calc(var(--topbar-h, 52px) + 8px); left: 8px; right: 8px; width: auto; }
+  .journey .journey-controls { gap: 4px; }
+}
+
 /* The deep-time panel (#272): the geologic ladder, the fossil numbers and one line on certainty. */
 .deep-panel { display: flex; flex-direction: column; gap: 7px; }
 .deep-panel h2 { margin: 0; }
@@ -602,3 +668,86 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .deep-fossil-button:hover { background: var(--rule); }
 .deep-fossil-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deep-certainty { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+
+/* "How people dressed" (#280): a grid of 240 px thumbnails with a badge each; a tile opens the 960 px picture in a dialog. */
+.dress-grid { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px 8px; }
+.dress-grid li { min-width: 0; }
+.dress-tile {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 132px; padding: 0;
+  border: 1px solid var(--rule); background: var(--rule); color: var(--ink); cursor: zoom-in; overflow: hidden;
+}
+.dress-tile:hover { border-color: var(--accent); }
+.dress-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dress-tile img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.dress-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em;
+  line-height: 1.4; color: var(--ink); background: var(--paper); border: 1px solid var(--ink-soft);
+}
+.dress-tile .dress-badge { position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); }
+.dress-badge-depiction { border-style: solid; border-color: var(--accent); }
+.dress-badge-reconstruction { border-style: dashed; }
+.dress-caption { margin: 4px 0 0; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.dress-title, .dress-date { display: block; }
+.dress-title { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dress-date { color: var(--ink-soft); }
+.dress-lightbox { width: min(820px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); margin: auto; padding: 8px 12px 12px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); overflow: auto; }
+.dress-lightbox::backdrop { background: rgba(43, 38, 33, 0.72); }
+.dress-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.dress-lightbox-count { color: var(--ink-soft); font-size: 13px; }
+.dress-lightbox-button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+.dress-lightbox-button:hover { border-color: var(--accent); }
+.dress-lightbox-stage { display: flex; align-items: center; gap: 8px; }
+.dress-lightbox-step { flex: none; font-size: 28px; line-height: 1; padding: 0; }
+.dress-lightbox-frame { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.dress-lightbox-frame img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 330px); background: var(--rule); object-fit: contain; }
+.dress-lightbox-title { margin: 10px 0 4px; font-family: var(--serif); font-size: 19px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.dress-lightbox-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; color: var(--ink-soft); font-size: 13px; line-height: 1.4; }
+.dress-facts { display: grid; gap: 2px; margin: 0; font-size: 13px; }
+.dress-fact { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.dress-fact dt { color: var(--ink-soft); min-width: 5em; }
+.dress-fact dd { margin: 0; overflow-wrap: anywhere; }
+.dress-lightbox-link { margin: 8px 0 0; font-size: 13px; }
+.dress-lightbox a { display: inline-flex; align-items: center; min-height: 24px; color: var(--ink); text-decoration-color: var(--accent); }
+.dress-lightbox a:hover { color: var(--accent); }
+@media (max-width: 760px) {
+  .dress-lightbox-stage { flex-wrap: wrap; }
+  .dress-lightbox-frame { order: -1; flex-basis: 100%; }
+  .dress-lightbox-step { flex: 1; }
+  .dress-lightbox-frame img { max-height: calc(100dvh - 400px); }
+}
+/* The region bands at the top of the sheet (#272): a name, a strip on the timeline's window, the events near the date. */
+.bands h2 { margin: 0; }
+.band-legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-soft); }
+.band-legend li { display: flex; align-items: center; gap: 6px; }
+.band-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.band-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 30px; align-items: center; gap: 8px; min-height: 28px; font-size: 12px; line-height: 1.15; }
+.band-row + .band-row { border-top: 1px solid var(--rule); }
+.band-name { color: var(--ink-soft); }
+.band-row-here .band-name { color: var(--ink); font-weight: 600; }
+.band-strip { display: block; min-width: 0; height: 28px; overflow: hidden; }
+.band-strip svg { display: block; width: 100%; height: 100%; }
+.band-certain { fill: var(--ink); }
+.band-paper { fill: var(--rule); }
+.band-dot { fill: var(--ink); }
+.band-estimate { stroke: none; }
+.band-base { stroke: var(--rule); stroke-width: 1; }
+.band-needle { stroke: var(--accent); stroke-width: 1.5; }
+.band-count { text-align: end; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* The phone layout of the bands (#293): folded by default, rows of 24 px, short names on one line, one legend line. */
+.bands-fold {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; text-align: start;
+}
+.bands-fold::after { content: '+'; font-size: 16px; font-weight: 400; letter-spacing: 0; }
+.bands-fold[aria-expanded='true']::after { content: '\2212'; }
+.bands-fold:focus-visible, .band-help-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.band-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.band-help-toggle { flex: none; width: 28px; height: 28px; border: 1px solid var(--ink-soft); border-radius: 50%; font: inherit; font-size: 13px; color: var(--ink); }
+.band-help-toggle[aria-expanded='true'] { background: var(--ink); color: var(--paper); }
+.band-help { margin-top: 4px; }
+.band-help p { margin: 4px 0 0; }
+.bands-narrow .band-legend { margin-top: 0; flex-wrap: nowrap; gap: 12px; }
+.bands-narrow .band-rows { margin-top: 4px; }
+.bands-narrow .band-row { grid-template-columns: 96px minmax(0, 1fr) 28px; gap: 6px; min-height: 24px; font-size: 11px; }
+.bands-narrow .band-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bands-narrow .band-strip { height: 24px; }

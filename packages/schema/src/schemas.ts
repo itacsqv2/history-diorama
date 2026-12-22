@@ -443,6 +443,29 @@ export const DensityHistogramSchema = record('DensityHistogram', {
   },
 }, ['start', 'years', 'counts']);
 
+/**
+ * One region's event density (#272, design "Here & meanwhile"): the buckets of the density histogram's year grid in
+ * which the region has events, as `[start, years, certain, estimate]`. `certain` and `estimate` count the region's
+ * events starting in `[start, start + years)` by `certaintyOf`. Empty buckets are left out, in ascending order.
+ */
+export const RegionDensitySchema = record('RegionDensity', {
+  region: { enum: REGIONS },
+  buckets: {
+    type: 'array',
+    items: {
+      type: 'array',
+      prefixItems: [
+        { type: 'integer' },
+        { type: 'integer', minimum: 1 },
+        { type: 'integer', minimum: 0 },
+        { type: 'integer', minimum: 0 },
+      ],
+      minItems: 4,
+      maxItems: 4,
+    },
+  },
+}, ['region', 'buckets']);
+
 /** The record kinds a detail shard holds, and the schema each `record` must match. */
 export const DETAIL_KINDS = ['event', 'entity', 'place', 'person'] as const;
 export const DETAIL_RECORD_SCHEMAS = {
@@ -971,6 +994,9 @@ export const FlowsSchema = record('Flows', {
 
 /** Journey limits (#271, design section 1): a step's note, the steps of a path, and the bytes of one published file. */
 export const JOURNEY_NOTE_MAX = 140;
+/** The map's own limits (Web Mercator, `maxZoom`): a step's view stays inside them, so the camera can reach it as written. */
+export const JOURNEY_MAX_ZOOM = 22;
+export const JOURNEY_MAX_LATITUDE = 85.05;
 export const JOURNEY_MAX_STEPS = 12;
 export const JOURNEY_MAX_BYTES = 8192;
 const JOURNEY_MAX_POLITIES = 3;
@@ -1017,8 +1043,8 @@ export const JourneySchema = record('Journey', {
           additionalProperties: false,
           required: ['center', 'zoom'],
           properties: {
-            center: { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }], minItems: 2, maxItems: 2 },
-            zoom: { type: 'number', minimum: 0, maximum: 24 },
+            center: { type: 'array', prefixItems: [{ type: 'number', minimum: -180, maximum: 180 }, { type: 'number', minimum: -JOURNEY_MAX_LATITUDE, maximum: JOURNEY_MAX_LATITUDE }], minItems: 2, maxItems: 2 },
+            zoom: { type: 'number', minimum: 0, maximum: JOURNEY_MAX_ZOOM },
           },
         },
         select: id,
@@ -1162,6 +1188,7 @@ export const RECORD_SCHEMAS = {
   HistoricalRelationship: HistoricalRelationshipSchema,
   EventChunkIndex: EventChunkIndexSchema,
   DensityHistogram: DensityHistogramSchema,
+  RegionDensity: RegionDensitySchema,
   DetailShard: DetailShardSchema,
   Redirect: RedirectSchema,
   RegionGrid: RegionGridSchema,
@@ -1171,7 +1198,7 @@ export const RECORD_SCHEMAS = {
 export const KINDS = [
   'HistoricalEvent', 'HistoricalEntity', 'TemporalGeometry', 'HistoricalPlace', 'HistoricalPerson',
   'KnowledgeDomain', 'Source', 'MediaAsset', 'HistoricalRelationship',
-  'EventChunkIndex', 'DensityHistogram', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
+  'EventChunkIndex', 'DensityHistogram', 'RegionDensity', 'DetailShard', 'Redirect', 'RegionGrid', 'SearchEntry',
   'ReviewEntry',
 ] as const satisfies readonly (keyof typeof RECORD_SCHEMAS)[];
 export type Kind = (typeof KINDS)[number];

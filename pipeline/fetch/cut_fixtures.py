@@ -22,7 +22,7 @@ The polity Wikidata files stay plain JSON, so label changes show in a diff; the 
 zipped, one item per line (decision B2). `fixtures.lock.json` records the snapshot, the cut
 parameters and each file's sha256, and the build checks them.
 
-All fixtures together stay under `MAX_BYTES` (8,600,000 bytes, decision B2 as raised for #52, #61 and #247). A cut at or over it
+All fixtures together stay under `MAX_BYTES` (9,100,000 bytes, decision B2 as raised for #52, #61, #247 and #279: the 960 px images of the photo fixtures add about 0.5 MB). A cut at or over it
 fails, lists the largest files and leaves the old fixtures in place; lower `--events` to shrink the
 sample. The acceptance-criteria items always stay.
 
@@ -67,7 +67,7 @@ FROM_YEAR_MAX = 1600
 TO_YEAR_MIN = 1400
 SIMPLIFY_DEGREES = 0.01
 DECIMALS = 4
-MAX_BYTES = 8_600_000  # 8,500,000 for #52 and #61; raised by 100 KB for the 51 KB of first-appearance fixtures (#247)
+MAX_BYTES = 9_100_000  # 8,500,000 for #52 and #61; +100 KB for the first-appearance fixtures (#247); +500 KB for the 960 px photo fixtures (#279)
 NOAA_YEARS = (1400, 1600)
 NOAA_FILE = "noaa/earthquakes.jsonl.zip"
 LARGEST_LISTED = 8
@@ -80,7 +80,7 @@ GEOLOGIC_DIR = "geologic"
 SYNTHETIC_DIR = "osm"
 # Kept across cuts, never rewritten, but listed in the fixtures lock (issue #69's recorded reply).
 REDIRECTS_DIR = "wikidata/redirects"
-# Kept across cuts and listed in the fixtures lock under `src:commons` (#130): three real thumbnails of free Commons
+# Kept across cuts and listed in the fixtures lock under `src:commons` (#130): real images of free Commons
 # files, fetched by `pipeline.fetch.commons` and chosen by hand for the fixtures' published places and events.
 COMMONS_FIXTURE_DIR = "commons"
 
@@ -109,7 +109,7 @@ MODIFIED = {
               "falls in one of four stages, plus five dated before the Phanerozoic; the service's licence statement "
               "with the record count of this file. The first-appearance files (#247) keep the whole taxon list (phyla and "
               "classes, seven columns), the oldest occurrence of the taxa whose point falls in a fixture polygon and of a few that do not, and the licence statement."),
-    COMMONS_ID: ("Test fixture: three photos of the fixtures' places and events, each a 320 px WebP thumbnail made by "
+    COMMONS_ID: ("Test fixture: three items of the fixtures with one to three images each, each a 960 px and a 320 px WebP made by "
                  "the refresh from the Commons file named in `commons/photos.json`, with that file's licence and author."),
     NOAA_ID: (f"Test fixture: the rows of every page with a year from {NOAA_YEARS[0]} to {NOAA_YEARS[1]}, all fields; "
               "one row per line in id order; zipped."),
@@ -408,7 +408,7 @@ def commons_entry(files: list[dict], previous: dict | None, retrieved: str) -> d
     """The fixtures lock entry of the kept Commons files; it keeps an earlier entry's `retrieved` and `version`."""
     meta = {k: v for k, v in SOURCES[COMMONS_ID].items() if k not in ("licenseUrl", "modified")}
     return {**meta, "id": COMMONS_ID, "retrieved": (previous or {}).get("retrieved", retrieved),
-            "version": (previous or {}).get("version", "three fixture photos, fetched with `pipeline.fetch.commons`"),
+            "version": (previous or {}).get("version", "three fixture items with up to three images each, fetched with `pipeline.fetch.commons`"),
             "changes": FIXTURE_CHANGES, "files": files}
 
 
@@ -543,7 +543,7 @@ def add_paleo(lock: dict, raw: Path, out: Path) -> dict:
 
 
 def swap_in(tmp: Path, out: Path) -> None:
-    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/` and `out/osm/`, under the 8.6 MB cap (decision B2)."""
+    """Replaces `out` with the new cut in `tmp`, keeping `out/calendar/` and `out/osm/`, under the 9.1 MB cap (decision B2)."""
     keep_calendar(out, tmp)
     sizes = sorted(((p.stat().st_size, p.relative_to(tmp).as_posix()) for p in tmp.rglob("*") if p.is_file()), reverse=True)
     total = sum(size for size, _ in sizes)

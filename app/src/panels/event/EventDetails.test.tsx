@@ -89,6 +89,14 @@ describe('the event panel', () => {
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', page: 'https://commons.wikimedia.org/wiki/File:Helsinki.jpg', title: 'Helsinki.jpg',
   };
 
+  it('passes the whole image list to the gallery, so an item with several images shows its strip (#279)', () => {
+    const second = { ...PHOTO, file: 'media/Q1757-1.webp', role: 'p242', title: 'Map.svg', page: 'https://commons.wikimedia.org/wiki/File:Map.svg' };
+    const withList = { ...SMG, id: 'wd:Q1757', description: { en: 'A church' }, photo: PHOTO, photos: [PHOTO, second] };
+    const html = render('en', selected(withList));
+    expect(html).toContain('data-testid="photo-strip"');
+    expect(html.match(/data-testid="photo-thumb"/g)).toHaveLength(2);
+  });
+
   it.each(['en', 'it'] as const)('shows the photo of an event with its credit, after the sources and before the facts, in %s (#130)', (lang) => {
     const withPhoto = { ...SMG, id: 'wd:Q1757', description: { en: 'A church', it: 'Una chiesa' }, photo: PHOTO };
     const html = render(lang, selected(withPhoto));

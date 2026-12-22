@@ -498,9 +498,12 @@ test.describe('"Here" and "Meanwhile" panels open, recorded (#154)', () => {
       await expect(page.getByTestId('list-row').first()).toBeVisible({ timeout: 30_000 });
     });
     const rows = await page.getByTestId('list-row').count();
+    // The sheet also draws the ten region bands (#272); every date step redraws them beside the lists.
+    const bands = await page.getByTestId('band-row').count();
     expect(samples.length, 'border changes were timed').toBeGreaterThan(0);
     expect(rows, 'the lists show rows at the end of the scrub').toBeGreaterThan(0);
-    report('scrub step ms, 1400-1600 with the panel open (filter change -> idle), 1 run, recorded only', { ...quantiles(samples), rows });
+    expect(bands, 'the sheet shows the ten region strips at the end of the scrub').toBe(10);
+    report('scrub step ms, 1400-1600 with the panel open, lists and ten region bands (filter change -> idle), 1 run, recorded only', { ...quantiles(samples), rows, bands });
   });
 });
 

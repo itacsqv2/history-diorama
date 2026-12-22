@@ -4,9 +4,10 @@
   `it`, `en` and `mul` when present plus at most one chain language (`fr` … `ar`), or else exactly one
   earliest-edition label. The event stage makes the cut; this re-checks it on what is published.
 - **Event files** (design 3.5, "What the schemas cannot check"). Each file under `events/` passes the
-  schema validator; index keys match paths, are unique and are never `index` or `density`; each entry's
+  schema validator; index keys match paths, are unique and are never `index`, `density` or `density-regions`; each entry's
   `era` is an era of `polities/index.json`; chunks of one kind do not overlap; every listed chunk exists
-  with `count` records and no chunk file is unlisted; histogram buckets are contiguous.
+  with `count` records and no chunk file is unlisted; histogram buckets are contiguous; the region density lists the ten regions in order, in ascending cells of
+  the histogram, and counts the same events as the histogram, cell by cell,, and is at most 300,000 B.
 - **Detail shards** (design 3.5). All 256 shards exist and pass the validator; each detail sits in its
   `shard_key` shard; `relatedEvents` never repeats an ID and cites only listed chunks. An entity's
   `spatialEvents` (#125) also cite only listed chunks, never repeat an ID or one of `relatedEvents`, are in
@@ -43,10 +44,12 @@ from pipeline.events.stage import QID_TEXT
 from pipeline.schema import interval_end, shard_key, validate_document, validate_place_tile_properties
 
 from . import photos as published_photos, places, redirects, search, shards
-from .chunks import DENSITY_PATH, INDEX_PATH
+from .chunks import DENSITY_PATH, INDEX_PATH, REGION_DENSITY_PATH
+from .histogram import REGIONS
 
 LABEL_FIELDS = ("title", "description", "names")
-RESERVED_KEYS = {"index", "density"}
+REGION_DENSITY_MAX_BYTES = 300_000  # the owner's cap on `events/density-regions.json`, measured on the full build (#272)
+RESERVED_KEYS = {"index", "density", "density-regions"}
 
 
 class GuardError(Exception):
@@ -116,12 +119,38 @@ def check_events(folder: Path) -> None:
     for long in (False, True):
         if overlapping([(r["interval"]["start"], r["interval"]["end"]) for r in index if r["long"] is long]):
             raise GuardError(f"{INDEX_PATH}: two {'long-items' if long else 'regular'} chunks overlap")
-    unlisted = set(names) - set(paths) - {INDEX_PATH, DENSITY_PATH}
+    unlisted = set(names) - set(paths) - {INDEX_PATH, DENSITY_PATH, REGION_DENSITY_PATH}
     if unlisted:
         raise GuardError(f"events/ holds {len(unlisted)} chunk files the index does not list: {sorted(unlisted)[:3]}")
     buckets = read_json(folder, DENSITY_PATH)["records"]
     if any(b["start"] != a["start"] + a["years"] for a, b in zip(buckets, buckets[1:])):
         raise GuardError(f"{DENSITY_PATH}: the buckets are not contiguous")
+    check_region_density(folder, buckets)
+
+
+def check_region_density(folder: Path, buckets: list[dict]) -> None:
+    """The region density is the histogram split by region: same cells, same events (#272). Counts only."""
+    size = (folder / REGION_DENSITY_PATH).stat().st_size
+    if size > REGION_DENSITY_MAX_BYTES:
+        raise GuardError(f"{REGION_DENSITY_PATH} is {size:,} B, over its {REGION_DENSITY_MAX_BYTES:,} B cap")
+    records = read_json(folder, REGION_DENSITY_PATH)["records"]
+    if [r["region"] for r in records] != list(REGIONS):
+        raise GuardError(f"{REGION_DENSITY_PATH}: the records are not the ten regions in order")
+    cells = {b["start"]: b for b in buckets}
+    sums: dict[int, int] = {}
+    for r in records:
+        starts = [c[0] for c in r["buckets"]]
+        if starts != sorted(set(starts)):
+            raise GuardError(f"{REGION_DENSITY_PATH}: a region's cells are not in ascending order")
+        for start, years, certain, estimate in r["buckets"]:
+            if start not in cells or cells[start]["years"] != years:
+                raise GuardError(f"{REGION_DENSITY_PATH}: a cell is not a cell of {DENSITY_PATH}")
+            if certain + estimate == 0:
+                raise GuardError(f"{REGION_DENSITY_PATH}: an empty cell is listed")
+            sums[start] = sums.get(start, 0) + certain + estimate
+    wrong = [s for s, b in cells.items() if sums.get(s, 0) != sum(b["counts"])]
+    if wrong:
+        raise GuardError(f"{REGION_DENSITY_PATH}: {len(wrong)} cells count other events than {DENSITY_PATH}")
 
 
 def check_details(folder: Path) -> None:

@@ -1,0 +1,13 @@
+{
+  "note": "The certainty rule of #272, read by certaintyOf (packages/schema/src/certainty.test.ts) and by is_certain (pipeline/tests/test_publish_events.py). certain: a precision of 1 year or finer and verification reviewed or cross-checked; estimate otherwise.",
+  "cases": [
+    { "precisionYears": 1, "verification": "reviewed", "certainty": "certain" },
+    { "precisionYears": 1, "verification": "cross-checked", "certainty": "certain" },
+    { "precisionYears": 0.003, "verification": "reviewed", "certainty": "certain" },
+    { "precisionYears": 1, "verification": "unreviewed", "certainty": "estimate" },
+    { "precisionYears": 1, "verification": "disputed", "certainty": "estimate" },
+    { "precisionYears": 1.5, "verification": "reviewed", "certainty": "estimate" },
+    { "precisionYears": 10, "verification": "cross-checked", "certainty": "estimate" },
+    { "precisionYears": 100, "verification": "unreviewed", "certainty": "estimate" }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "kind": "Journey",
+  "id": "fixture-voyage",
+  "title": {
+    "en": "A fixture journey (test data)",
+    "it": "Un percorso di prova (dati di test)"
+  },
+  "license": "CC-BY-4.0",
+  "steps": [
+    {
+      "t": 1473,
+      "span": 20,
+      "view": {
+        "center": [
+          12.47,
+          41.89
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q586329#P571",
+      "polities": [],
+      "note": {
+        "en": "1473. Ponte Sisto is founded.",
+        "it": "1473. Viene fondato Ponte Sisto."
+      },
+      "cites": [
+        "wd:Q586329#P571"
+      ]
+    },
+    {
+      "t": 1496,
+      "span": 20,
+      "view": {
+        "center": [
+          -69.94,
+          18.46
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q34820#P571",
+      "polities": [
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "1496. Santo Domingo is founded.",
+        "it": "1496. Viene fondata Santo Domingo."
+      },
+      "cites": [
+        "wd:Q34820#P571"
+      ]
+    },
+    {
+      "t": 1507,
+      "span": 20,
+      "view": {
+        "center": [
+          72.88,
+          19.08
+        ],
+        "zoom": 4
+      },
+      "select": "wd:Q1156#P571",
+      "polities": [
+        "wd:Q200464"
+      ]
+    },
+    {
+      "t": 1515,
+      "span": 20,
+      "view": {
+        "center": [
+          -82.36,
+          23.14
+        ],
+        "zoom": 5
+      },
+      "select": "wd:Q1563#P571",
+      "polities": [
+        "wd:Q217196"
+      ],
+      "note": {
+        "en": "1515. Havana is founded.",
+        "it": "1515. Viene fondata L'Avana."
+      },
+      "cites": [
+        "wd:Q1563#P571"
+      ]
+    }
+  ]
+}

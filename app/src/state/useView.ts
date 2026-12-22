@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { provideCamera, withdrawCamera, type CameraControl } from '../data/camera';
 import { cameraEdit, DEFAULT_PROJECTION, encodeCamera, encodeSel, projectionEdit, selFromHash, type Projection, type SelKey } from './view';
 import { changesOnly, urlWriter } from './writer';
 
@@ -58,6 +59,32 @@ export function useCameraUrl(map: MapLibreMap | null): void {
     return () => {
       map.off('move', onMove);
     };
+  }, [map]);
+
+  // The guided journey moves and reads the camera through this (#271, `data/camera.ts`). A move with an
+  // `originalEvent` is the reader's own.
+  useEffect(() => {
+    if (!map) return;
+    const camera: CameraControl = {
+      to: (view, animate) => {
+        const target = { center: [view.center[0], view.center[1]] as [number, number], zoom: view.zoom };
+        if (animate) map.flyTo({ ...target, essential: false });
+        else map.jumpTo(target);
+      },
+      read: () => ({ center: [map.getCenter().lng, map.getCenter().lat], zoom: map.getZoom() }),
+      watch: (listen) => {
+        const start = (e: { originalEvent?: unknown }) => listen({ moving: true, user: e.originalEvent !== undefined });
+        const end = () => listen({ moving: false, user: false });
+        map.on('movestart', start);
+        map.on('moveend', end);
+        return () => {
+          map.off('movestart', start);
+          map.off('moveend', end);
+        };
+      },
+    };
+    provideCamera(camera);
+    return () => withdrawCamera(camera);
   }, [map]);
 
   useHashChange((hash) => {
