@@ -66,13 +66,13 @@
   "snapshot": {
     "files": [
       {
-        "bytes": 9320,
+        "bytes": 9038,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "3b349834f8d4466c466ef686a646004d90afc790c8038f0a0391819290c2dfc3"
+        "sha256": "b7c93ea8b8c1a13c87cd153651fe74675aba6e14211ccbabbae1ddcb7e4a6afb"
       }
     ],
-    "id": "diorama-raw-2026-12-19",
-    "sha256": "b7b3559c9fa13d5e4f72f624056cdfd18215abb619baee983c46b9b85a7e16f6"
+    "id": "diorama-raw-2026-12-22",
+    "sha256": "bd6f34e85b3483988f59537c228cef72b686ce239ce5034a5c586b53233d5d59"
   },
   "sources": [
     {
@@ -221,7 +221,7 @@
       "origins": [
         "wikidata/first-revisions.json: first-revision timestamps of Wikipedia sitelinks, from each Wikipedia's MediaWiki API (action=query, prop=revisions), for the earliest-edition label fallback (design 3.10)"
       ],
-      "retrieved": "2026-12-10",
+      "retrieved": "2026-12-22",
       "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",
       "url": "https://www.wikidata.org/",
       "version": "query service and wbgetentities snapshot diorama-raw-2026-12-10"
@@ -381,7 +381,7 @@
         {
           "bytes": 932,
           "path": "pbdb/taxa-datainfo.json",
-          "sha256": "1308743bd05345df23712fc76852fa28178dc1417bb39b2084945a2333a8f020"
+          "sha256": "11db3edf76c528e430b7f2b2184e0c0225303e71d37cc6880ad1ed664a151586"
         },
         {
           "bytes": 37515,
@@ -391,7 +391,7 @@
       ],
       "id": "src:pbdb",
       "license": "CC0-1.0",
-      "retrieved": "2026-12-18",
+      "retrieved": "2026-12-22",
       "title": "Paleobiology Database, collections of fossil occurrences",
       "url": "https://paleobiodb.org/data1.2/colls/list.csv",
       "version": "data service 1.2, retrieved 2026-12-18"
