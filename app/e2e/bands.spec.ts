@@ -139,6 +139,8 @@ test('without the density file the sheet shows no bands, warns once, and the lis
   await openPanel(page);
   await listsFilled(page);
   await expect(page.getByTestId('bands')).toHaveCount(0);
+  await expect.poll(() => warnings.length).toBe(1);
+  await page.waitForTimeout(500);
   expect(warnings).toHaveLength(1);
 });
 
