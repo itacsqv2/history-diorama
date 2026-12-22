@@ -89,7 +89,7 @@ SOURCES = {
         "attribution": ("Photographs from Wikimedia Commons (https://commons.wikimedia.org/), each under its own free "
                         "licence (CC0, public domain, CC BY or CC BY-SA). Each photo's author, licence and file page "
                         "are shown next to it. Thumbnails are scaled copies; the pictures are otherwise unchanged."),
-        "modified": "Each photo is scaled to at most 320 px on the long side and saved as WebP.",
+        "modified": "Each photo is scaled to at most 960 px on the long side, with a 320 px copy, and saved as WebP.",
     },
     "src:wikidata": {
         "title": "Wikidata events, places and people, and labels and sitelinks of the Cliopatria items",

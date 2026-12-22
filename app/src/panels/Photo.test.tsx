@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { Photo, PhotoFigure, licenceFacts, photoAllowed, type PhotoRecord } from './Photo';
+import { describe, expect, it } from 'vitest';
+import { Photo, PhotoGallery, UNKNOWN_AUTHOR, licenceFacts, photoAllowed, shownImages, type PhotoRecord } from './Photo';
 import { catalogues, markup } from './testing';
 
 /**
@@ -126,12 +126,127 @@ describe('Photo (#130)', () => {
   });
 
   it('draws nothing once the file has failed to load, and only for that file', () => {
-    const onFail = vi.fn();
-    expect(markup('en', <PhotoFigure photo={HELSINKI} name="Helsinki" id="wd:Q1757" failed="media/Q1757.webp" onFail={onFail} />)).toBe('');
-    expect(markup('en', <PhotoFigure photo={HELSINKI} name="Helsinki" id="wd:Q1757" failed="media/Q9.webp" onFail={onFail} />)).toContain('event-photo');
+    expect(shownImages(HELSINKI, undefined, 'wd:Q1757', new Set(['media/Q1757.webp']))).toEqual([]);
+    expect(shownImages(HELSINKI, undefined, 'wd:Q1757', new Set(['media/Q9.webp']))).toHaveLength(1);
   });
 
   it.each(['CC0-1.0', 'LicenseRef-PublicDomain', 'CC-BY-2.0', 'CC-BY-SA-3.0-DE', 'CC-BY-SA-4.0', 'CC-BY-3.0-IGO'])('accepts %s', (license) => {
     expect(photoAllowed({ ...HELSINKI, license, ...(licenceFacts(license) && { licenseName: licenceFacts(license)!.name, licenseUrl: licenceFacts(license)!.url }) }, 'wd:Q1757')).toBe(true);
+  });
+});
+
+/** #279: the gallery. The records are the fixture's own (Mexico City, Q1489: a photo, a coat of arms with a restriction, a locator map). */
+const large = (stem: string, width: number, height: number) => ({ file: `media/${stem}.960.webp`, width, height });
+const MEXICO: PhotoRecord[] = [
+  {
+    file: 'media/Q1489.webp', width: 320, height: 213, large: large('Q1489', 960, 640), role: 'p18', author: 'Gobierno CDMX', license: 'CC0-1.0',
+    licenseName: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', page: 'https://commons.wikimedia.org/wiki/File:A.jpg', title: 'A.jpg',
+  },
+  {
+    file: 'media/Q1489-1.webp', width: 266, height: 320, large: large('Q1489-1', 799, 960), role: 'p94', restrictions: ['insignia'], author: UNKNOWN_AUTHOR,
+    license: 'LicenseRef-PublicDomain', licenseName: 'Public domain', licenseUrl: 'https://creativecommons.org/publicdomain/mark/1.0/',
+    page: 'https://commons.wikimedia.org/wiki/File:B.svg', title: 'B.svg',
+  },
+  {
+    file: 'media/Q1489-2.webp', width: 320, height: 209, large: large('Q1489-2', 960, 627), role: 'p242', author: 'TUBS', license: 'CC-BY-SA-3.0',
+    licenseName: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/', page: 'https://commons.wikimedia.org/wiki/File:C.svg', title: 'C.svg',
+  },
+];
+const noop = () => undefined;
+const gallery = (lang: 'en' | 'it', at: number, open = false, list = MEXICO) =>
+  markup(lang, <PhotoGallery shown={shownImages(list[0], list, 'wd:Q1489', new Set())} at={at} name="Mexico City" open={open} onAt={noop} onOpen={noop} onFail={noop} />);
+
+describe('Photo gallery (#279)', () => {
+  it('shows the hero at 320 px with a role label, a strip of every image and the credit', () => {
+    const html = gallery('en', 0);
+    expect(html).toContain('<img src="/data/media/Q1489.webp" width="320" height="213" alt="Photo of Mexico City, image 1 of 3" loading="lazy"');
+    expect(html).toContain('data-testid="photo-role">Photo</span>');
+    expect(html).toContain('aria-label="Image 1 of 3: Photo"');
+    expect(html).toContain('aria-label="Image 2 of 3: Coat of arms"');
+    expect(html).toContain('aria-label="Image 3 of 3: Locator map"');
+    expect(html.match(/data-testid="photo-thumb"/g)).toHaveLength(3);
+    expect(html).toContain('aria-current="true"');
+    expect(html).toContain('Gobierno CDMX');
+    expect(html).not.toContain('data-testid="photo-lightbox"'); // closed
+  });
+
+  it('labels the coat of arms and the locator map and writes their alternative text', () => {
+    expect(gallery('en', 1)).toContain('alt="Coat of arms of Mexico City, image 2 of 3"');
+    expect(gallery('en', 2)).toContain('alt="Map showing where Mexico City is, image 3 of 3"');
+    expect(gallery('it', 1)).toContain('alt="Stemma di Mexico City, immagine 2 di 3"');
+    expect(gallery('it', 1)).toContain('data-testid="photo-role">Stemma</span>');
+    expect(gallery('it', 2)).toContain('Mappa di localizzazione');
+  });
+
+  it.each([
+    ['en', 'Author unknown', 'Coat of arms or insignia'],
+    ['it', 'Autore sconosciuto', 'Stemma o insegna'],
+  ] as const)('shows an unknown author and the insignia notice in %s', (lang, unknown, notice) => {
+    const html = gallery(lang, 1);
+    expect(html).toContain(`data-testid="photo-author">${unknown}</span>`);
+    expect(html).not.toContain('>unknown<');
+    expect(html).toContain('data-testid="photo-restriction"');
+    expect(html).toContain(notice);
+    expect(html).toContain('href="https://creativecommons.org/publicdomain/mark/1.0/"');
+    expect(gallery(lang, 0)).not.toContain('photo-restriction');
+  });
+
+  it('names a restriction word it has no text for, as text', () => {
+    const list = [MEXICO[0], { ...MEXICO[1], restrictions: ['insignia', 'moral rights <b>'] }];
+    const html = gallery('en', 1, false, list);
+    expect(html).toContain('Commons notes a restriction on this image (moral rights &lt;b&gt;)');
+    expect(html).not.toContain('<b>');
+  });
+
+  it('opens the 960 px image in a dialog with the same credit and the restriction notice', () => {
+    const html = gallery('en', 1, true);
+    expect(html).toContain('<dialog');
+    expect(html).toContain('src="/data/media/Q1489-1.960.webp" width="799" height="960"');
+    expect(html).toContain('data-testid="photo-lightbox-credit"');
+    expect(html).toContain('data-testid="photo-restriction-large"');
+    expect(html).toContain('2 of 3');
+    expect(html).toContain('aria-label="Next image"');
+    expect(gallery('it', 0, true)).toContain('Chiudi');
+  });
+
+  it('falls back to the 320 px file in the lightbox when the record has no large file (data before #279)', () => {
+    const old = [{ ...MEXICO[0], large: undefined, role: undefined }];
+    expect(gallery('en', 0, true, old)).toContain('src="/data/media/Q1489.webp"');
+    // One image: no strip, no steps, no label for a plain photo.
+    const html = gallery('en', 0, false, old);
+    expect(html).not.toContain('photo-strip');
+    expect(html).not.toContain('photo-role');
+    expect(gallery('en', 0, true, old)).not.toContain('photo-prev');
+  });
+
+  it('keeps `photo` alone when the list has fewer than two images, and shows at most four', () => {
+    expect(shownImages(MEXICO[0], [MEXICO[0]], 'wd:Q1489', new Set())).toHaveLength(1);
+    const five = [...MEXICO, { ...MEXICO[2], file: 'media/Q1489-3.webp', large: large('Q1489-3', 960, 627) }, { ...MEXICO[2], file: 'media/Q1489-4.webp' }];
+    expect(shownImages(five[0], five, 'wd:Q1489', new Set())).toHaveLength(4);
+  });
+
+  it('draws an image only at its own position: a file name from another position is dropped', () => {
+    const swapped = [MEXICO[0], MEXICO[2], MEXICO[1]]; // -2 at position 1, -1 at position 2
+    expect(shownImages(swapped[0], swapped, 'wd:Q1489', new Set()).map((s) => s.photo.file)).toEqual(['media/Q1489.webp']);
+  });
+
+  it.each([
+    ['a large file of another stem', { large: large('Q1489-9', 960, 640) }],
+    ['a large file outside media/', { large: { file: 'https://upload.wikimedia.org/x.webp', width: 960, height: 640 } }],
+    ['a large width of 961', { large: large('Q1489', 961, 640) }],
+    ['a large height of 0', { large: large('Q1489', 960, 0) }],
+    ['a role that is not a property', { role: 'p999' }],
+    ['an empty restriction', { restrictions: ['insignia', ' '] }],
+    ['a restriction that is not text', { restrictions: [1] }],
+  ] as const)('draws nothing for %s', (_name, change) => {
+    const bad = { ...MEXICO[0], ...change } as unknown as PhotoRecord;
+    expect(photoAllowed(bad, 'wd:Q1489')).toBe(false);
+    expect(markup('en', <Photo id="wd:Q1489" photo={bad} name="Mexico City" />)).toBe('');
+  });
+
+  it('draws the Photo component through its first render, closed, with every image', () => {
+    const html = markup('it', <Photo id="wd:Q1489" photo={MEXICO[0]} photos={MEXICO} name="Mexico City" />);
+    expect(html).toContain('role="group" aria-label="Immagini di Mexico City"');
+    expect(html).toContain('Foto di Mexico City, immagine 1 di 3');
   });
 });

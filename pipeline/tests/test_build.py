@@ -42,7 +42,8 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [w for w in written if not w.startswith(("events/", "details/", "search/", "paleo/", "pbdb/", "journeys/"))] == [
         "basemap/lakes.geojson", "basemap/land.geojson", "basemap/land.lo.geojson", "basemap/rivers.geojson", "cosmos/epochs.json",
         "cosmos/img/hudf-2004.webp", "geologic-scale.json",
-        "media/Q1489.webp", "media/Q1522.webp", "media/Q1757.webp",  # #130: the fixtures' three photos
+        # #130, #279: the fixtures' three items, two sizes of each image (Mexico City 3 images, Helsinki 2, New Mexico 1)
+        *sorted(f"media/{stem}{large}.webp" for stem in ("Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1") for large in (".960", "")),
         "places.pmtiles", *polities,
         "polities.changes.json", "redirects.json", "regions.json", "sources.json"]
     # #200: the plate-model slices of the fixtures' short schedule and their index (test_paleo.py checks them).
@@ -137,7 +138,7 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
     assert "rounded" in changes["src:cliopatria"]
     # Only the Commons photos (#130) carry a free-text change note, the scaling, besides their code.
     notes = {r["id"]: r["modified"] for r in doc["records"] if "modified" in r}
-    assert notes == {"src:commons": "Each photo is scaled to at most 320 px on the long side and saved as WebP."}
+    assert notes == {"src:commons": "Each photo is scaled to at most 960 px on the long side, with a 320 px copy, and saved as WebP."}
     text = canonical.dumps(doc)
     assert "fixture" not in text.lower()
 

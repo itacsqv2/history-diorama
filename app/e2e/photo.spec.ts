@@ -116,10 +116,197 @@ test('the published record, not the panel, decides: the photo is in the detail s
   for (const { path } of index.records) expect(await (await page.request.get(`/data/${path}`)).text()).not.toContain('"photo"');
 });
 
-test('a thumbnail that does not load removes the figure instead of leaving a broken box', async ({ page }) => {
-  await page.route('**/data/media/Q1757.webp', (route) => route.fulfill({ status: 404, body: 'gone' }));
-  await page.goto(`/#t=1500&s=200&lang=en&sel=${HELSINKI}`);
+test('a thumbnail that does not load leaves the gallery instead of a broken box', async ({ page }) => {
+  // Q1522 has one image: when it fails the figure goes and no <img> is left.
+  await page.route('**/data/media/Q1522.webp', (route) => route.fulfill({ status: 404, body: 'gone' }));
+  await page.goto('/#t=1912&s=200&lang=en&sel=wd:Q1522');
   await expect(page.getByTestId('event-title')).toBeVisible();
   await expect(page.getByTestId('event-photo')).toHaveCount(0);
   await expect(page.getByTestId('event').locator('img')).toHaveCount(0);
 });
+
+test('when the hero fails to load, the next image of the gallery takes its place', async ({ page }) => {
+  await page.route('**/data/media/Q1757.webp', (route) => route.fulfill({ status: 404, body: 'gone' }));
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${HELSINKI}`);
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('src', '/data/media/Q1757-1.webp');
+  await expect(page.getByTestId('photo-strip')).toHaveCount(0); // one image left: no strip
+});
+
+// --- The gallery and the lightbox (#279). Mexico City (Q1489): a photo, a coat of arms with a restriction, a locator map. ---
+
+const MEXICO_URL = (lang: string) => `/#t=1521&s=200&lang=${lang}&sel=${MEXICO_CITY}`;
+
+/** A sideways swipe on `target` by real touch events (CDP), which Chromium turns into pointer events. */
+async function swipe(page: Page, target: ReturnType<Page['getByTestId']>, dx: number) {
+  const box = (await target.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const x = box.x + box.width / 2;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 5; i += 1) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / 5, y }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+async function hero(page: Page) {
+  const img = page.getByTestId('event-photo').locator('img');
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+  return img;
+}
+
+for (const lang of ['en', 'it'] as const) {
+  test(`an item with three images shows a hero, a strip, role labels, credits and the restriction notice (${lang})`, async ({ page }, info) => {
+    const errors = pageErrors(page);
+    const watched = await watch(page);
+    await page.goto(MEXICO_URL(lang));
+    await expect(page.getByTestId('event-title')).toBeVisible();
+    const img = await hero(page);
+    await expect(img).toHaveAttribute('src', '/data/media/Q1489.webp');
+    // Width and height are set, so the layout does not move when the picture arrives; the picture is lazy.
+    await expect(img).toHaveAttribute('width', '320');
+    await expect(img).toHaveAttribute('height', '213');
+    await expect(img).toHaveAttribute('loading', 'lazy');
+    await expect(img).toHaveAttribute('alt', lang === 'it' ? /^Foto di .*immagine 1 di 3$/ : /^Photo of .*image 1 of 3$/);
+    await expect(page.getByTestId('photo-role')).toHaveText(lang === 'it' ? 'Foto' : 'Photo');
+    const thumbs = page.getByTestId('photo-thumb');
+    await expect(thumbs).toHaveCount(3);
+    await expect(thumbs.nth(1)).toHaveAccessibleName(lang === 'it' ? 'Immagine 2 di 3: Stemma' : 'Image 2 of 3: Coat of arms');
+    await expect(thumbs.nth(2)).toHaveAccessibleName(lang === 'it' ? 'Immagine 3 di 3: Mappa di localizzazione' : 'Image 3 of 3: Locator map');
+    await expect(page.getByTestId('photo-restriction')).toHaveCount(0); // the photo has none
+
+    // The coat of arms: its role, its credit and the insignia notice.
+    await thumbs.nth(1).click();
+    await expect(img).toHaveAttribute('src', '/data/media/Q1489-1.webp');
+    await expect(page.getByTestId('photo-role')).toHaveText(lang === 'it' ? 'Stemma' : 'Coat of arms');
+    await expect(page.getByTestId('photo-restriction')).toContainText(lang === 'it' ? 'Stemma o insegna' : 'Coat of arms or insignia');
+    const credit = page.getByTestId('event-photo-credit');
+    await expect(credit).toContainText('Hxltdq');
+    await expect(credit.getByRole('link', { name: "Public domain" })).toHaveAttribute('href', 'https://creativecommons.org/publicdomain/mark/1.0/');
+    await expect(credit.getByRole('link', { name: 'Wikimedia Commons' })).toHaveAttribute('href', /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    await expect(img).toHaveAttribute('alt', lang === 'it' ? /^Stemma di / : /^Coat of arms of /);
+    await axe(page);
+    await page.getByTestId('photo-gallery').scrollIntoViewIfNeeded();
+    await mapIdle(page);
+    await shot(page, info, `gallery-${lang}`);
+    expect(await watched.violations()).toEqual([]);
+    expect(watched.failed).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test(`the lightbox opens the 960 px image, moves with the arrows, closes on Escape and gives focus back (${lang})`, async ({ page }, info) => {
+    const errors = pageErrors(page);
+    const watched = await watch(page);
+    await page.goto(MEXICO_URL(lang));
+    await expect(page.getByTestId('event-title')).toBeVisible();
+    await hero(page);
+    const opener = page.getByTestId('photo-open');
+    await opener.click();
+    const box = page.getByTestId('photo-lightbox');
+    await expect(box).toBeVisible();
+    const big = box.locator('img');
+    await expect(big).toHaveAttribute('src', '/data/media/Q1489.960.webp');
+    await expect.poll(() => big.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(320);
+    expect(await big.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeLessThanOrEqual(960);
+    await expect(big).toHaveAttribute('width', '960');
+    await expect(page.getByTestId('photo-counter')).toHaveText(lang === 'it' ? '1 di 3' : '1 of 3');
+    await expect(page.getByTestId('photo-lightbox-credit')).toContainText('Gobierno CDMX');
+    expect(await watched.violations()).toEqual([]);
+
+    // The arrows move through the images; the coat of arms carries its notice in the lightbox too.
+    await page.keyboard.press('ArrowRight');
+    await expect(big).toHaveAttribute('src', '/data/media/Q1489-1.960.webp');
+    await expect(page.getByTestId('photo-restriction-large')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(big).toHaveAttribute('src', '/data/media/Q1489-2.960.webp');
+    await page.keyboard.press('ArrowRight'); // wraps
+    await expect(big).toHaveAttribute('src', '/data/media/Q1489.960.webp');
+    await page.keyboard.press('ArrowLeft'); // wraps back
+    await expect(big).toHaveAttribute('src', '/data/media/Q1489-2.960.webp');
+    await page.getByTestId('photo-prev').click();
+    await expect(page.getByTestId('photo-counter')).toHaveText(lang === 'it' ? '2 di 3' : '2 of 3');
+    await expect(page.getByTestId('photo-restriction-large')).toBeVisible();
+    await expect.poll(() => big.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+
+    // Focus stays inside the dialog while it is open.
+    for (let i = 0; i < 6; i += 1) await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[data-testid="photo-lightbox"]'))).toBe(true);
+    const violations = (await new AxeBuilder({ page }).include('[data-testid="photo-lightbox"]').analyze()).violations;
+    expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await shot(page, info, `lightbox-${lang}`);
+
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    // The hero followed the lightbox to the image it was left on.
+    await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('src', '/data/media/Q1489-1.webp');
+
+    // The Close button closes it too, and focus returns again.
+    await opener.click();
+    await expect(box).toBeVisible();
+    await page.getByTestId('photo-lightbox-close').click();
+    await expect(box).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+}
+
+test('the strip is one tab stop and the arrow keys move between the images', async ({ page }) => {
+  await page.goto(MEXICO_URL('en'));
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await hero(page);
+  const thumbs = page.getByTestId('photo-thumb');
+  await thumbs.first().focus();
+  await expect(thumbs.first()).toHaveAttribute('aria-current', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(thumbs.nth(1)).toBeFocused();
+  await expect(page.getByTestId('event-photo').locator('img')).toHaveAttribute('src', '/data/media/Q1489-1.webp');
+  await page.keyboard.press('End');
+  await expect(thumbs.nth(2)).toBeFocused();
+  await page.keyboard.press('ArrowRight'); // wraps
+  await expect(thumbs.first()).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(thumbs.nth(2)).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(thumbs.first()).toBeFocused();
+  // Roving focus: only the current thumbnail is in the tab order.
+  expect(await thumbs.evaluateAll((els) => els.map((e) => e.getAttribute('tabindex')))).toEqual(['0', '-1', '-1']);
+});
+
+test('a sideways swipe on the hero changes the image without opening the lightbox; a swipe in the lightbox moves on', async ({ page }) => {
+  await page.goto(MEXICO_URL('en'));
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await hero(page);
+  const img = page.getByTestId('event-photo').locator('img');
+  const open = page.getByTestId('photo-open');
+  await open.scrollIntoViewIfNeeded();
+  await swipe(page, open, -120);
+  await expect(img).toHaveAttribute('src', '/data/media/Q1489-1.webp');
+  await expect(page.getByTestId('photo-lightbox')).toHaveCount(0);
+  await swipe(page, open, 120);
+  await expect(img).toHaveAttribute('src', '/data/media/Q1489.webp');
+  await expect(page.getByTestId('photo-lightbox')).toHaveCount(0);
+  await open.click();
+  const frame = page.getByTestId('photo-lightbox').locator('.photo-lightbox-frame');
+  await swipe(page, frame, -120);
+  await expect(page.getByTestId('photo-counter')).toHaveText('2 of 3');
+  await swipe(page, frame, 120);
+  await expect(page.getByTestId('photo-counter')).toHaveText('1 of 3');
+});
+
+for (const lang of ['en', 'it'] as const) {
+  test(`an anonymous work shows "Author unknown" in the reader's language (${lang})`, async ({ page }) => {
+    // The fixture images name their authors, so the shard is rewritten here to carry the pipeline's token.
+    await page.route(`**/data/details/${shardKey(MEXICO_CITY)}.json`, async (route) => {
+      const response = await route.fetch();
+      const doc = (await response.json()) as { records: { id: string; record: { photo: { author: string }; photos: { author: string }[] } }[] };
+      const record = doc.records.find((d) => d.id === MEXICO_CITY)!.record;
+      record.photo.author = 'unknown';
+      record.photos[0]!.author = 'unknown';
+      await route.fulfill({ response, json: doc });
+    });
+    await page.goto(MEXICO_URL(lang));
+    await expect(page.getByTestId('event-title')).toBeVisible();
+    await expect(page.getByTestId('photo-author')).toHaveText(lang === 'it' ? 'Autore sconosciuto' : 'Author unknown');
+  });
+}

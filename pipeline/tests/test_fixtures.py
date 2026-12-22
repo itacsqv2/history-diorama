@@ -31,11 +31,11 @@ def rows():
     return read_geojson(FIXTURES / CLIOPATRIA_FILE)["features"]
 
 
-def test_under_8_5_mb():
-    """Decision B2: all fixtures together, calendar evidence included, stay under 8,500,000 bytes.
+def test_under_9_5_mb():
+    """Decision B2: all fixtures together, calendar evidence included, stay under 9,500,000 bytes (raised from 8.5 MB for the 960 px photo fixtures, #279).
 
     Raised from 8,000,000 as one limit shared by #52 (NOAA rows) and #61 (decision 8 on both issues)."""
-    assert MAX_BYTES == 8_500_000
+    assert MAX_BYTES == 9_500_000
     total = sum(p.stat().st_size for p in FIXTURES.rglob("*") if p.is_file())
     assert total < MAX_BYTES, f"fixtures measure {total} bytes"
 
@@ -429,9 +429,10 @@ def test_the_re_cut_leaves_every_other_fixture_file_byte_identical(flock):
     # nothing else.
     added = {f["path"] for e in flock["sources"] if e["id"] in (*PALEO_IDS, *STAGE_IDS) for f in e["files"]}
     assert len(added) == 9 + 2 + 5 and {p.split("/")[0] for p in added} == {"paleo", "pbdb", "geologic"}
-    # Issue #130 adds the three photo fixtures and their notice section, and nothing else.
+    # Issue #130 adds the photo fixtures and their notice section, and #279 their 960 px files and second images, and nothing else.
     commons = {f["path"] for e in flock["sources"] if e["id"] == "src:commons" for f in e["files"]}
-    assert commons == {"commons/photos.json", *(f"commons/thumbs/{q}.webp" for q in ("Q1489", "Q1522", "Q1757"))}
+    assert commons == {"commons/photos.json", *(f"commons/thumbs/{stem}{large}.webp" for stem in (
+        "Q1489", "Q1489-1", "Q1489-2", "Q1522", "Q1757", "Q1757-1") for large in ("", ".960"))}
     assert set(locked) == {*CUT_49, HUMANS_PATH, NOAA_FILE, REDIRECTS_REPLY, *added, *commons}
     assert locked[HUMANS_PATH] == HUMANS_50
     for rel, (sha, size) in CUT_49.items():
