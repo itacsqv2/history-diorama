@@ -411,20 +411,6 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
         ))}
       </ol>
       <p ref={caption} tabIndex={-1} className="journey-caption" data-testid="journey-caption">{text}</p>
-      <div id={detailsId} className="journey-details" hidden={!details}>
-        <h2 className="journey-title">{inLang(journey.title, lang)}</h2>
-        {badges.length > 0 && (
-          <ul className="journey-badges" data-testid="journey-badges">
-            {badges.map((b) => (
-              <li key={b.group} data-group={b.group}>
-                <span className={`cert-mark cert-${b.mark}`} aria-hidden="true" />
-                <span className="cert-group">{t(`journey.cert.${b.group}`) + ': '}</span>
-                <span className="cert-word">{t(b.word)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
       {drifted && (
         <button
           type="button"
@@ -457,6 +443,21 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
         <button type="button" className="journey-icon journey-leave" aria-label={t('journey.leave')} data-testid="journey-leave" onClick={leave}>
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" fill="none" /></svg>
         </button>
+      </div>
+      {/* After the buttons, so the title and badges appearing or going never move a button under the reader's finger. */}
+      <div id={detailsId} className="journey-details" hidden={!details}>
+        <h2 className="journey-title">{inLang(journey.title, lang)}</h2>
+        {badges.length > 0 && (
+          <ul className="journey-badges" data-testid="journey-badges">
+            {badges.map((b) => (
+              <li key={b.group} data-group={b.group}>
+                <span className={`cert-mark cert-${b.mark}`} aria-hidden="true" />
+                <span className="cert-group">{t(`journey.cert.${b.group}`) + ': '}</span>
+                <span className="cert-word">{t(b.word)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );
