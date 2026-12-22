@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { mapIdle, pageErrors, shot } from './map-helpers';
+import { openPanel } from './lists-helpers';
+import { mapIdle, pageErrors } from './map-helpers';
 
 /**
  * Issue #247, part a, PR 2: the first known fossils of the stage under the date (in the paleogeography card) and the
@@ -38,53 +39,80 @@ async function axe(page: Page, include: string): Promise<void> {
   expect(serious).toEqual([]);
 }
 
-/** On a phone the card shows its first line only; the button opens the rest. */
-async function openCard(page: Page): Promise<void> {
-  const toggle = page.getByTestId('paleo-note-toggle');
-  if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+const SHOTS = process.env.SHOTS_DIR ?? 'test-results/shots';
+function shot(page: Page, info: TestInfo, name: string) {
+  return page.screenshot({ path: `${SHOTS}/first-fossils-${name}-${info.project.name}.png` });
+}
+const phone = (page: Page): boolean => (page.viewportSize()?.width ?? 0) <= 760;
+
+/** The deep-time panel, open: the side panel on a desktop, the sheet on a phone. */
+async function openDeepPanel(page: Page): Promise<void> {
+  await openPanel(page);
+  await expect(page.getByTestId('deep-panel')).toBeVisible();
 }
 
 for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   const c = cat as Record<string, string>;
 
-  test(`the card lists the groups whose first known fossil falls in the stage, with the caveat and a full list (${lang})`, async ({ page }, info) => {
+  test(`the panel lists the groups whose first known fossil falls in the stage: five rows, the caveat, a button for all (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     await open(page, stageView(535, lang));
-    await openCard(page);
-    const first = page.getByTestId('life-first');
-    await expect(first).toBeVisible();
-    await expect(first).toContainText(lang === 'en' ? '30 groups of living things' : '30 gruppi di esseri viventi');
-    await expect(first).toContainText('Fortunian');
-    await expect(first.locator('[lang="la"]')).toHaveCount(1);
-    await expect(page.getByTestId('life-rule')).toContainText(c['map.life.first.rule']!);
-    // Eight names in the sentence, the rest behind "and n more" and the button.
-    const names = (await first.locator('[lang="la"]').innerText()).split(', ');
-    expect(names).toHaveLength(8);
-    await expect(first).toContainText(lang === 'en' ? 'and 22 more' : 'e altri 22');
-    const toggle = page.getByTestId('life-list-toggle');
-    await expect(toggle).toHaveText(c['map.life.first.all']!.replace('{n}', '30'));
+    await openDeepPanel(page);
+    const block = page.getByTestId('life-block');
+    await expect(block).toBeVisible();
+    await expect(page.getByTestId('life-heading')).toContainText(c['panel.life.heading']!.split('{')[0]!.trim());
+    await expect(page.getByTestId('life-heading').locator('[lang="en"]')).toHaveText('Fortunian');
+    await expect(page.getByTestId('life-count')).toHaveText('30');
+    await expect(block).toContainText(lang === 'en' ? 'groups of living things' : 'gruppi di esseri viventi');
+    const rows = page.getByTestId('life-row');
+    await expect(rows).toHaveCount(5);
+    await expect(rows.first().locator('[lang="la"]')).toHaveText('Chaetognatha');
+    await expect(page.getByTestId('life-rule')).toHaveText(c['panel.life.rule']!);
+    const toggle = page.getByTestId('life-toggle');
+    await expect(toggle).toHaveText(c['panel.life.all']!.replace('{n}', '30'));
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await shot(page, info, `${lang}-535ma-panel`);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByTestId('life-list-items').getByRole('listitem')).toHaveCount(30);
-    await expect(page.getByTestId('life-list-items').getByRole('listitem').first()).toContainText(lang === 'en' ? 'first known fossil' : 'primo fossile noto');
-    await axe(page, '[data-testid="paleo-note"]');
-    await shot(page, info, `first-fossils-${lang}-fortunian`);
+    await expect(toggle).toHaveText(c['panel.life.hide']!);
+    await expect(rows).toHaveCount(30);
+    await axe(page, '[data-testid="deep-panel"]');
+    await shot(page, info, `${lang}-535ma-panel-all`);
+    await toggle.click();
+    await expect(rows).toHaveCount(5);
     expect(errors).toEqual([]);
   });
 
-  test(`the extinction at a stage edge is named in the card and ticked on the timeline, and a click goes to it (${lang})`, async ({ page }, info) => {
+  test(`the map card keeps no first-fossil text, and on a phone stays short enough to leave the map visible (${lang})`, async ({ page }, info) => {
+    await open(page, stageView(535, lang));
+    const note = page.getByTestId('paleo-note');
+    await expect(note).toBeVisible();
+    await openDeepPanel(page);
+    await expect(page.getByTestId('life-block')).toBeVisible();
+    expect(await note.innerText()).not.toContain(c['panel.life.heading']!.split('{')[0]!.trim());
+    if (phone(page)) {
+      // The card is collapsed to its first line: the map stays the larger part of the screen.
+      const h = (await note.boundingBox())!.height;
+      expect(h).toBeLessThan((page.viewportSize()!.height) * 0.3);
+    }
+    await shot(page, info, `${lang}-535ma-card`);
+  });
+
+  test(`the end-Cretaceous edge: the panel names the extinction with its date and a link in the app's style, the timeline ticks all 13 events (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     await open(page, `t=${at(69)}&s=800000000&c=-100,35&z=3&lang=${lang}`);
-    await openCard(page);
+    await openDeepPanel(page);
     const ends = page.getByTestId('life-ends');
     await expect(ends).toBeVisible();
     await expect(ends).toContainText('66 Ma');
-    await expect(ends.getByRole('link')).toHaveAttribute('href', /^https:\/\//);
+    const link = ends.getByRole('link');
+    await expect(link).toHaveAttribute('href', /^https:\/\//);
+    await expect(link).toHaveAttribute('target', '_blank');
+    // The app's link style (ink, accent underline), not the browser's default blue.
+    expect(await link.evaluate((el) => getComputedStyle(el).color)).not.toBe('rgb(0, 0, 238)');
     // 800 Myr around 69 Ma holds all 13 events: each is a tick, or part of a count tick where two are too close.
-    const row = page.getByTestId('timeline-life');
-    await expect(row).toBeVisible();
     const ticks = page.getByTestId('life-tick');
+    await expect(page.getByTestId('timeline-life')).toBeVisible();
     const counts = await ticks.evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-count'))));
     expect(counts.reduce((a, b) => a + b, 0)).toBe(13);
     for (const tick of await ticks.all()) {
@@ -93,14 +121,34 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
       expect(box.height).toBeGreaterThanOrEqual(24);
     }
     // On a desktop the end-Cretaceous event is a tick of its own and its name carries the age; on a phone it merges with a neighbour.
-    if ((page.viewportSize()?.width ?? 0) > 760) await expect(page.locator('[data-testid="life-tick"][aria-label*="66 Ma"]')).toHaveCount(1);
+    if (!phone(page)) await expect(page.locator('[data-testid="life-tick"][aria-label*="66 Ma"]')).toHaveCount(1);
     else expect(counts.some((n) => n > 1)).toBe(true);
     await axe(page, '[data-testid="timeline-life"]');
-    await axe(page, '[data-testid="paleo-note"]');
-    await shot(page, info, `first-fossils-${lang}-kpg-66ma`);
+    await axe(page, '[data-testid="deep-panel"]');
+    await shot(page, info, `${lang}-69ma-panel`);
     expect(errors).toEqual([]);
   });
 }
+
+test('on a phone at 390 x 844 and 320 x 640 the panel block fits the sheet or scrolls inside it, and no control is covered by it', async ({ page }) => {
+  test.skip(!phone(page), 'a phone layout');
+  for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(size);
+    await open(page, stageView(535, 'en'));
+    await openDeepPanel(page);
+    const block = page.getByTestId('life-block');
+    await block.scrollIntoViewIfNeeded();
+    const box = (await block.boundingBox())!;
+    const sheet = (await page.getByTestId('panel').boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(sheet.x - 1);
+    expect(box.x + box.width).toBeLessThanOrEqual(sheet.x + sheet.width + 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(sheet.y + sheet.height + 1);
+    await page.getByTestId('life-toggle').click();
+    await expect(page.getByTestId('life-row')).toHaveCount(30);
+    // No horizontal scroll from the names.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+  }
+});
 
 test('a click on a tick moves the needle to the event and keeps focus in the row', async ({ page }) => {
   // 200 Myr around 66 Ma: its neighbours are far enough apart to stay single ticks even on a phone.
@@ -130,7 +178,8 @@ test('the file is requested once, and not before deep time shows', async ({ page
   await page.evaluate((h) => {
     window.location.hash = h;
   }, stageView(535, 'en'));
-  await expect(page.getByTestId('life-first')).toBeVisible();
+  await openDeepPanel(page);
+  await expect(page.getByTestId('life-block')).toBeVisible();
   await page.evaluate((h) => {
     window.location.hash = h;
   }, stageView(300, 'en'));
@@ -142,25 +191,27 @@ test('the file is requested once, and not before deep time shows', async ({ page
   expect(requests).toHaveLength(1);
 });
 
-test('a file that fails to load shows a notice with Retry, hides the ticks and the list, and leaves the card and the map alone', async ({ page }) => {
+test('a file that fails to load shows a notice with Retry, hides the ticks and the block, and leaves the card and the map alone', async ({ page }) => {
   await page.route(`**${LIFE}`, (route) => route.abort());
   await open(page, stageView(535, 'en'));
   const notice = page.getByTestId('life-notice');
   await expect(notice).toContainText(en['map.life.first.failed']);
-  await expect(page.getByTestId('life-first')).toHaveCount(0);
+  await openDeepPanel(page);
+  await expect(page.getByTestId('life-block')).toHaveCount(0);
   await expect(page.getByTestId('timeline-life')).toHaveCount(0);
-  await expect(page.getByTestId('paleo-note')).toBeVisible();
+  await expect(page.getByTestId('deep-ladder')).toBeVisible();
   await page.unroute(`**${LIFE}`);
   await notice.getByRole('button', { name: en['map.retry'] }).click();
-  await expect(page.getByTestId('life-first')).toBeVisible();
+  await expect(page.getByTestId('life-block')).toBeVisible();
   await expect(page.getByTestId('life-notice')).toHaveCount(0);
 });
 
 test('a stage no group points at says so, names the extinction on its edge and shows no list', async ({ page }) => {
   const errors = pageErrors(page);
   await open(page, stageView(30, 'en'));
-  await openCard(page);
-  await expect(page.getByTestId('life-first')).toContainText('No group of living things has its first known fossil in the Rupelian');
+  await openDeepPanel(page);
+  await expect(page.getByTestId('life-empty')).toHaveText(en['panel.life.empty']);
+  await expect(page.getByTestId('life-heading').locator('[lang="en"]')).toHaveText('Rupelian');
   await expect(page.getByTestId('life-begins')).toContainText('33.9 Ma');
   await expect(page.getByTestId('life-list')).toHaveCount(0);
   await expect(page.getByTestId('life-notice')).toHaveCount(0);

@@ -67,8 +67,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
    * the credit line stand in that room, so they are not shown while the card is open; the sheet's handle stays.
    */
   .paleo-note.paleo-note-open { pointer-events: auto; max-height: calc(100% - var(--topbar-h, 52px) - 8px - 56px); overflow-y: auto; overscroll-behavior: contain; }
-  /* Open, the card can be as wide and as tall as the room, so the projection controls would sit under it (the first-fossil lines, #247): like the legend and the credit line, they return when it closes. */
-  .app:has(.paleo-note-open) .map-legend, .app:has(.paleo-note-open) .map-attribution, .app:has(.paleo-note-open) .map-controls { display: none; }
+  .app:has(.paleo-note-open) .map-legend, .app:has(.paleo-note-open) .map-attribution { display: none; }
 }
 .data-notice-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
 .data-notice button { flex: none; min-height: 44px; min-width: 44px; padding: 0 18px; border: 1px solid var(--ink); background: var(--paper); }
@@ -450,31 +449,20 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .tl-life-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 12px; height: 12px; padding: 0 2px; box-sizing: border-box; font-size: 9px; line-height: 1; font-weight: 700; background: var(--ink); color: var(--paper); transform: rotate(0deg); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .tl-life-tick[data-count]:not([data-count="1"]) .tl-life-mark { min-width: 18px; height: 18px; clip-path: none; border-radius: 9px; }
 .tl-life-tick:hover .tl-life-mark { background: var(--accent, var(--ink)); }
-/* The full list of first known fossils (#247), behind a button inside the paleogeography card. */
-.life-list-toggle { min-height: 24px; padding: 2px 0; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; pointer-events: auto; text-align: left; }
-.life-list-items { margin: 4px 0 0; padding-left: 18px; max-height: 30vh; overflow-y: auto; pointer-events: auto; }
-.life-list { pointer-events: auto; }
-.tl-bracket {
-  position: absolute; top: -2px; bottom: -2px; border: 1.5px solid var(--ink); pointer-events: none;
-}
-.tl-overview-needle { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
-
-/* Detail axis: linear, centred on the fixed needle. d3-zoom handles drag, wheel and pinch. */
-.tl-axis { position: relative; flex: 1; min-height: 0; cursor: grab; touch-action: none; user-select: none; }
-.tl-axis:active { cursor: grabbing; }
-.tl-axis svg { display: block; overflow: hidden; }
-.tl-axis:focus-visible { outline-offset: -2px; }
-.tl-axis-bg { fill: rgba(43, 38, 33, 0.035); }
-.tl-focus { fill: rgba(180, 71, 47, 0.12); }
-/* Density strip (#60): darker ink for more relevant bands. */
-.tl-density-0 { fill: rgba(43, 38, 33, 0.16); }
-.tl-density-1 { fill: rgba(43, 38, 33, 0.34); }
-.tl-density-2 { fill: rgba(43, 38, 33, 0.58); }
-.tl-change { stroke: var(--accent); stroke-width: 1.5; }
-.tl-tick { stroke: rgba(43, 38, 33, 0.35); }
-.tl-tick-label { font-size: 11px; fill: var(--ink-soft); }
-.tl-needle { stroke: var(--accent); stroke-width: 2; }
-
+/* First known fossils of the stage (#247), a block of the deep-time panel: five rows, the rest behind a button. */
+.deep-life { display: flex; flex-direction: column; gap: 6px; }
+.deep-life-heading { margin: 0; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; font-size: inherit; font-weight: 600; }
+.deep-life-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.deep-life-list-open { max-height: 30vh; overflow-y: auto; }
+.deep-life-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; }
+.deep-life-name { font-style: italic; overflow-wrap: anywhere; }
+.deep-life-list .deep-rank { color: var(--ink-soft); white-space: nowrap; }
+.deep-life-toggle { align-self: flex-start; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.deep-life-toggle:hover { background: var(--rule); }
+.deep-life-toggle:focus-visible, .deep-life-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deep-life-rule, .deep-life-empty, .deep-life-edge { margin: 0; font-size: 12px; color: var(--ink-soft); }
+.deep-life-edge a { color: var(--ink); text-decoration-color: var(--accent); }
+.deep-life-edge a:hover { color: var(--accent); }
 /* The extinction row (#247) is 24 px and a 4 px gap: the timeline grows by that while the row shows, so the axis keeps its height. */
 :root[data-life-row] { --tl-h: 166px; }
 /* Phones: the panel becomes a bottom sheet above the timeline, opened by a labelled handle. */

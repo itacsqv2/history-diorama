@@ -1,62 +1,37 @@
 import type { Translate } from '../i18n/catalogue';
 import type { Lang } from '../state/lang';
 import { formatAge, type GeoInterval } from '../timeline/geologic';
-import { eventName, eventsAround, firstsIn, type Appearance, type Extinction, type Life } from './life';
+import { eventName, eventsAround, type Appearance, type Extinction, type Life } from './life';
 
-/** Group names shown in the card's sentence; the rest wait behind "and n more" and the list. */
-export const NAMES_SHOWN = 8;
+/** Group names shown before "Show all": the block stays short on a phone. */
+export const NAMES_SHOWN = 5;
 
-/** Stand where a stage name, the group names and an event name go in a sentence, so the card can set each in its own language span. */
-export const STAGE_TOKEN = '\u0001';
-export const NAMES_TOKEN = '\u0002';
+/** Stand where an event name goes in a sentence, so the panel can set it in its own language and link it. */
 export const EVENT_TOKEN = '\u0003';
 
-export interface LifeLine {
-  /** The sentence with the tokens above where a name goes. */
+export interface EdgeLine {
+  /** The sentence with `EVENT_TOKEN` where the event's name goes. */
   text: string;
-  stage?: string;
-  names?: string;
-  event?: { name: string; fallback: boolean; url?: string };
-  /** `first` for the groups, `rule` for the caveat, `ends` and `begins` for the events at the stage's edges. */
-  kind: 'first' | 'rule' | 'ends' | 'begins';
+  event: { name: string; fallback: boolean; url?: string };
+  /** `ends` at the stage's top edge, `begins` at its base. */
+  kind: 'ends' | 'begins';
 }
 
-/**
- * What the card says about the first known fossils of the stage under the date (#247): the groups, the caveat that
- * these are the oldest fossils the Paleobiology Database holds and no date of origin, and the extinction events on
- * the stage's edges. Empty when no group has its first fossil in the stage. The text depends on the stage only, so the
- * live region announces on a stage change and not on every step of a scrub.
- */
-export function lifeLines(life: Life, stage: GeoInterval, lang: Lang, tr: Translate): LifeLine[] {
-  const groups = firstsIn(life, stage);
-  const shown = groups.slice(0, NAMES_SHOWN).map((g) => g.name).join(', ');
-  const more = groups.length > NAMES_SHOWN ? tr('map.life.first.more', { n: groups.length - NAMES_SHOWN }) : '';
-  const lines: LifeLine[] = [];
-  if (groups.length === 0) {
-    lines.push({ kind: 'first', text: tr('map.life.first.empty', { stage: STAGE_TOKEN }), stage: stage.name });
-  } else {
-    lines.push(
-      {
-        kind: 'first',
-        text: tr('map.life.first.stage', { stage: STAGE_TOKEN, from: formatAge(stage.bAge, lang), to: formatAge(stage.tAge, lang), n: groups.length, names: NAMES_TOKEN, more }),
-        stage: stage.name,
-        names: shown,
-      },
-      { kind: 'rule', text: tr('map.life.first.rule') },
-    );
-  }
+/** The extinction events on the stage's edges, each as a sentence with its date (#247). Order: those that end the stage, then those that start it. */
+export function edgeLines(life: Life, stage: GeoInterval, lang: Lang, tr: Translate): EdgeLine[] {
   const { ends, begins } = eventsAround(life, stage);
+  const lines: EdgeLine[] = [];
   for (const [kind, list] of [['ends', ends], ['begins', begins]] as const) {
     for (const e of list) {
-      lines.push({ kind, text: tr(kind === 'ends' ? 'map.life.first.ends' : 'map.life.first.begins', { event: EVENT_TOKEN, age: formatAge(e.ageMa, lang) }), event: { ...eventName(e, lang), ...(e.url ? { url: e.url } : {}) } });
+      lines.push({ kind, text: tr(kind === 'ends' ? 'panel.life.ends' : 'panel.life.begins', { event: EVENT_TOKEN, age: formatAge(e.ageMa, lang) }), event: { ...eventName(e, lang), ...(e.url ? { url: e.url } : {}) } });
     }
   }
   return lines;
 }
 
-/** One entry of the full list: the group, its rank and the range of its first known fossil. */
-export function groupLine(g: Appearance, lang: Lang, tr: Translate): { name: string; rest: string } {
-  return { name: g.name, rest: ', ' + tr('map.life.first.item', { rank: tr(g.rank === 'phylum' ? 'map.life.first.phylum' : 'map.life.first.class'), from: formatAge(g.firstMaxMa, lang), to: formatAge(g.firstMinMa, lang) }) };
+/** One group of the list: its name and rank. */
+export function groupRow(g: Appearance, tr: Translate): { name: string; rank: string } {
+  return { name: g.name, rank: tr(g.rank === 'phylum' ? 'panel.life.phylum' : 'panel.life.class') };
 }
 
 /** The tick's accessible name: one event, or the events a cluster stands for. */
