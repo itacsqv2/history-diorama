@@ -7,6 +7,8 @@ import { edgeLines, EVENT_TOKEN, groupRow, NAMES_SHOWN, type EdgeLine } from './
 import { useLife } from './useLife';
 
 const STAGE_TOKEN = '\u0001';
+/** One space between the heading's words and the stage's range, as a text node: the stage name sits in its own span. */
+const SPACE = ' ';
 
 function Edge({ line, lang }: { line: EdgeLine; lang: string }) {
   const [before, after] = line.text.split(EVENT_TOKEN);
@@ -41,6 +43,7 @@ export function LifePanel({ t }: { t: number }) {
         {heading[0]}
         <span lang="en">{stage.name}</span>
         {heading[1]}
+        {SPACE}
         <span className="deep-age">{range}</span>
       </h3>
       {groups.length === 0 ? (
