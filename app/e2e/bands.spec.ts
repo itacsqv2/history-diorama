@@ -241,6 +241,7 @@ test.describe('pins, arcs and the region button (#272, PR 3)', () => {
       await open(page, hash(lang, 1560, 100));
       await openPanel(page);
       await unfold(page);
+      await expect(page.getByTestId('band-row')).toHaveCount(10);
       const expected = linksInWindow(LINKS.links, 1510, 1610, 1560);
       expect(expected.length, 'the fixtures link regions in this window').toBeGreaterThan(0);
       await expect(page.getByTestId('band-arc')).toHaveCount(expected.length);
