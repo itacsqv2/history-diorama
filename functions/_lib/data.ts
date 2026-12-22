@@ -22,6 +22,13 @@
  *   ETag through R2 (a 304 costs no body); an `s-maxage` copy would serve a changed file for its lifetime.
  * - **Cache key.** Built from the raw, validated request path, never from the decoded key, so `%252e%252e` or an
  *   encoded `?` cannot reach another file's entry.
+ * - **Shared files.** A version may leave a file out of its own folder when an older version holds the same bytes
+ *   (`scripts/publish-data-r2.mjs`: the manifest entry says `"from": "<version>"`). The Function reads
+ *   `v/<DATA_VERSION>/<path>` first. Only when that key is missing does it read `manifests/<DATA_VERSION>.json` (kept
+ *   in the isolate for 60 s) and, if the entry has `from`, the object at `v/<from>/<path>`. A path the manifest does
+ *   not list is a 404 even if an older folder holds it, so a deleted file stays deleted. The edge copy and its key are
+ *   those of the requested version, whichever folder the bytes came from. A request that hits its own folder never reads
+ *   the manifest.
  * - **Protection.** Only GET, HEAD and OPTIONS. The bucket is never listed. A key that leaves `v/<DATA_VERSION>/`
  *   (`..`, an encoded slash, an empty key, a backslash, a control character) gets 400. A cross-site read gets 403:
  *   `Sec-Fetch-Site: cross-site`, or an `Origin` that is not this page's origin. A key over 1024 bytes (R2's limit)
@@ -65,6 +72,62 @@ export interface Env {
   DATA: BucketLike;
   /** The data version served: the folder `v/<DATA_VERSION>/` of the bucket. */
   DATA_VERSION: string;
+}
+
+/** How long an isolate keeps the shared-file part of a manifest before it reads it again. */
+export const MANIFEST_TTL_MS = 60_000;
+
+/** Per bucket (so a test gets its own): version to the files that live in another version's folder, and when it was read. */
+const sharedCache = new WeakMap<BucketLike, Map<string, { at: number; from: Map<string, string> }>>();
+
+/**
+ * The version whose folder holds `rel` for `version`, or null when the file is not shared, the manifest is missing or the
+ * path is not in it. Throws when the store fails, so the caller answers 502 and does not cache a guess.
+ */
+async function sharedFrom(bucket: BucketLike, version: string, rel: string): Promise<string | null> {
+  let versions = sharedCache.get(bucket);
+  if (!versions) sharedCache.set(bucket, (versions = new Map()));
+  let entry = versions.get(version);
+  if (!entry || Date.now() - entry.at > MANIFEST_TTL_MS) {
+    const object = await bucket.get(`manifests/${version}.json`);
+    const from = new Map<string, string>();
+    if (object?.body) {
+      try {
+        const files = (JSON.parse(await new Response(object.body).text()) as { files?: Record<string, { from?: unknown }> }).files ?? {};
+        for (const [path, file] of Object.entries(files)) {
+          if (typeof file?.from === 'string' && VERSION.test(file.from) && file.from !== version) from.set(path, file.from);
+        }
+      } catch {
+        // A manifest that is not JSON maps nothing: the file is a 404, as it was before shared files existed.
+      }
+    }
+    versions.set(version, (entry = { at: Date.now(), from }));
+  }
+  return entry.from.get(rel) ?? null;
+}
+
+/** The bucket as the version sees it: a miss on `v/<version>/<rel>` falls back to the folder the manifest names. */
+function withShared(bucket: BucketLike, version: string, rel: string): BucketLike {
+  const own = `v/${version}/${rel}`;
+  const other = async (key: string): Promise<string | null> => {
+    if (key !== own) return null;
+    const from = await sharedFrom(bucket, version, rel);
+    return from === null ? null : `v/${from}/${rel}`;
+  };
+  return {
+    async get(key, options) {
+      const found = await bucket.get(key, options);
+      if (found) return found;
+      const alt = await other(key);
+      return alt === null ? null : bucket.get(alt, options);
+    },
+    async head(key) {
+      const found = await bucket.head(key);
+      if (found) return found;
+      const alt = await other(key);
+      return alt === null ? null : bucket.head(alt);
+    },
+  };
 }
 
 export interface Deps {
@@ -259,6 +322,7 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
   const rel = relativeKey(url.pathname);
   if (rel === null) return plain(400, 'Bad path.');
   const key = `v/${env.DATA_VERSION}/${rel}`;
+  const store = withShared(env.DATA, env.DATA_VERSION, rel);
   if (new TextEncoder().encode(key).length > MAX_KEY_BYTES) return plain(400, 'Path too long.');
   let range = method === 'GET' && request.headers.has('Range') ? parseRange(request.headers.get('Range')!) : 'ignore';
 
@@ -266,7 +330,7 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
   const ifRange = request.headers.get('If-Range');
   if (typeof range === 'object' && ifRange !== null) {
     try {
-      const current = await env.DATA.head(key);
+      const current = await store.head(key);
       if (!current) return plain(404, 'Not found.');
       if (!ifRangeHolds(ifRange, current.httpEtag, current.uploaded)) range = 'ignore';
     } catch {
@@ -290,13 +354,13 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
   headers.set(CACHE_HEADER, 'miss');
   let object: R2ObjectLike | null;
   try {
-    if (method === 'HEAD' || range === 'invalid') object = await env.DATA.head(key);
-    else if (range === 'ignore') object = await env.DATA.get(key, { onlyIf: request.headers });
-    else object = await env.DATA.get(key, { range, onlyIf: request.headers });
+    if (method === 'HEAD' || range === 'invalid') object = await store.head(key);
+    else if (range === 'ignore') object = await store.get(key, { onlyIf: request.headers });
+    else object = await store.get(key, { range, onlyIf: request.headers });
   } catch (error) {
     if (!isRangeOutOfBounds(error)) return storeError();
     try {
-      const current = await env.DATA.head(key);
+      const current = await store.head(key);
       return current ? rangeNotSatisfiable(current.size) : plain(404, 'Not found.');
     } catch {
       return storeError();
@@ -319,7 +383,7 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
     headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set('Content-Length', String(length));
     if (canStore && object.size <= (deps.warmLimit ?? WARM_LIMIT_BYTES)) {
-      deps.waitUntil(warm(env.DATA, key, rel, cacheKey.url, deps.cache));
+      deps.waitUntil(warm(store, key, rel, cacheKey.url, deps.cache));
     }
     return new Response(object.body, { status: 206, headers });
   }

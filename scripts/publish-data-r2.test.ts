@@ -4,9 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  batches,
   buildManifest,
+  chooseBase,
   contentTypeFor,
   deleteCommands,
+  estimateMinutes,
   indexAfter,
   isVersionName,
   listFiles,
@@ -21,6 +24,7 @@ import {
   WRANGLER_VERSION,
   type Manifest,
   type Put,
+  type PutMany,
 } from './publish-data-r2.mjs';
 
 const sha = (c: string) => c.repeat(64);
@@ -242,6 +246,16 @@ describe('command line', () => {
     expect(run('--dry-run').status).toBe(1);
     expect(run('--version', '../x', '--dry-run').stderr).toMatch(/--version <name> is required/);
   });
+
+  it('refuses a base that is not another version, and --base with --full', () => {
+    expect(run('--version', 'v2', '--base', 'v2', '--dry-run').stderr).toMatch(/--base needs the name of another version/);
+    expect(run('--version', 'v2', '--base', '../x', '--dry-run').stderr).toMatch(/--base needs the name of another version/);
+    expect(run('--version', 'v2', '--base', 'v1', '--full', '--dry-run').stderr).toMatch(/exclude each other/);
+  });
+
+  it('documents --base and --full in the usage', () => {
+    expect(run('--help').stdout).toMatch(/--base <version> \| --full/);
+  });
 });
 
 describe('verify a site that serves the version', () => {
@@ -336,5 +350,143 @@ describe('verify a site that serves the version', () => {
 describe('wrangler pin', () => {
   it('is an exact version number', () => {
     expect(WRANGLER_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});
+
+describe('files shared with a base version', () => {
+  const local = manifest('v3', { 'a.json': [10, 'a'], 'b.json': [20, 'b'], 'c.pmtiles': [30, 'c'], 'd.json': [5, 'd'] });
+
+  it('does not upload a file that did not change, and points its manifest entry at the base folder', () => {
+    const base = manifest('v2', { 'a.json': [10, 'a'], 'b.json': [20, 'x'], 'c.pmtiles': [30, 'c'] });
+    const result = plan({ local, remote: null, base, bucketBytes: 100, versions: ['v2'] });
+    expect(result.shared).toEqual(['a.json', 'c.pmtiles']);
+    expect(result.uploads).toEqual(['b.json', 'd.json']);
+    expect(result.uploadBytes).toBe(25);
+    expect(result.sharedBytes).toBe(40);
+    expect(result.projectedBytes).toBe(125);
+    expect(result.manifest.files['a.json']).toEqual({ size: 10, sha256: sha('a'), from: 'v2' });
+    expect(result.manifest.files['b.json']).toEqual({ size: 20, sha256: sha('b') });
+    expect(Object.keys(result.manifest.files)).toEqual(Object.keys(local.files));
+  });
+
+  it('shares from the folder that holds the bytes, so a chain of versions does not grow', () => {
+    const base: Manifest = { version: 'v2', files: { 'a.json': { size: 10, sha256: sha('a'), from: 'v1' } } };
+    expect(plan({ local, remote: null, base, bucketBytes: 0, versions: [] }).manifest.files['a.json'].from).toBe('v1');
+  });
+
+  it('needs the same size and the same hash, and never shares with itself', () => {
+    expect(plan({ local, remote: null, base: manifest('v2', { 'a.json': [11, 'a'], 'b.json': [20, 'x'] }), bucketBytes: 0, versions: [] }).shared).toEqual([]);
+    expect(plan({ local, remote: null, base: manifest('v3', { 'a.json': [10, 'a'] }), bucketBytes: 0, versions: [] }).shared).toEqual([]);
+  });
+
+  it('keeps `from` of a file the version`s own manifest already has, on a second run', () => {
+    const remote: Manifest = { version: 'v3', files: { 'a.json': { size: 10, sha256: sha('a'), from: 'v2' }, 'b.json': { size: 20, sha256: sha('b') } } };
+    const result = plan({ local, remote, base: manifest('v2', { 'a.json': [10, 'a'] }), bucketBytes: 0, versions: [] });
+    expect(result.skipped).toEqual(['a.json', 'b.json']);
+    expect(result.manifest.files['a.json'].from).toBe('v2');
+    expect(result.manifest.files['b.json'].from).toBeUndefined();
+  });
+
+  it('counts only the uploaded bytes against the storage cap', () => {
+    const base = manifest('v2', { 'a.json': [10, 'a'], 'b.json': [20, 'b'], 'c.pmtiles': [30, 'c'] });
+    expect(plan({ local, remote: null, base, bucketBytes: STORAGE_CAP - 5, versions: [] }).problems).toEqual([]);
+    expect(plan({ local, remote: null, base, bucketBytes: STORAGE_CAP - 4, versions: [] }).problems).toHaveLength(1);
+  });
+
+  it('picks the newest other version that has a manifest, or the one asked for', () => {
+    const manifests = { v1: manifest('v1', {}), v2: null, v3: manifest('v3', {}) };
+    expect(chooseBase(['v1', 'v2', 'v3', 'v4'], 'v4', undefined, manifests)).toBe('v3');
+    expect(chooseBase(['v1', 'v2', 'v3'], 'v3', undefined, manifests)).toBe('v1');
+    expect(chooseBase(['v1'], 'v1', undefined, { v1: null })).toBeNull();
+    expect(chooseBase(['v1', 'v3'], 'v4', 'v1', manifests)).toBe('v1');
+  });
+
+  it('does not delete a file of a retired version that a kept version reads from there', () => {
+    const old = manifest('v0', { 'a.json': [1, 'a'], 'b.json': [1, 'b'] });
+    const keptManifest: Manifest = { version: 'v3', files: { 'a.json': { size: 1, sha256: sha('a'), from: 'v0' }, 'b.json': { size: 1, sha256: sha('x') } } };
+    const lines = deleteCommands(['v0'], { v0: old }, [keptManifest]);
+    expect(lines).toEqual([
+      'wrangler r2 object delete diorama-bucket/v/v0/b.json --jurisdiction eu --remote',
+      '# 1 files of v/v0/ stay: a kept version reads them from there',
+      'wrangler r2 object delete diorama-bucket/manifests/v0.json --jurisdiction eu --remote',
+    ]);
+  });
+
+  it('leaves out a retired entry that points to another folder: that folder`s turn deletes it', () => {
+    const old: Manifest = { version: 'v1', files: { 'a.json': { size: 1, sha256: sha('a'), from: 'v0' }, 'b.json': { size: 1, sha256: sha('b') } } };
+    const lines = deleteCommands(['v1'], { v1: old });
+    expect(lines.filter((l) => l.includes('/v/v1/'))).toEqual(['wrangler r2 object delete diorama-bucket/v/v1/b.json --jurisdiction eu --remote']);
+  });
+});
+
+describe('batched upload', () => {
+  const rels = ['a.json', 'b.json', 'c.json', 'd.webp', 'e.pmtiles', 'f.json'];
+  const local = manifest('v2', Object.fromEntries(rels.map((r, i) => [r, [1, String.fromCharCode(97 + i)]])) as Record<string, [number, string]>);
+  const noSleep = async () => {};
+
+  it('groups by content type and cuts batches of the given size, in a stable order', () => {
+    expect(batches(rels, 2)).toEqual([
+      { contentType: 'application/json; charset=utf-8', rels: ['a.json', 'b.json'] },
+      { contentType: 'application/json; charset=utf-8', rels: ['c.json', 'f.json'] },
+      { contentType: 'application/octet-stream', rels: ['e.pmtiles'] },
+      { contentType: 'image/webp', rels: ['d.webp'] },
+    ]);
+    expect(batches([])).toEqual([]);
+  });
+
+  it('uploads every planned file through putMany, then the manifest of the plan with its `from`, then the index', async () => {
+    const base = manifest('v1', { 'a.json': [1, 'a'] });
+    const thePlan = plan({ local, remote: null, base, bucketBytes: 0, versions: ['v1'] });
+    const events: string[] = [];
+    const putMany: PutMany = async (items, type) => void events.push(`many ${type} ${items.map((i) => i.key).join(',')}`);
+    const put: Put = async (key, source) => void events.push(`put ${key} ${'text' in source ? source.text.includes('"from": "v1"') : ''}`);
+    const result = await publish({ plan: thePlan, local, root: '/data', versions: ['v1'], put, putMany, sleep: noSleep, batchSize: 3 });
+    expect(result).toEqual({ ok: true, failures: [] });
+    expect(events).toEqual([
+      'many application/json; charset=utf-8 v/v2/b.json,v/v2/c.json,v/v2/f.json',
+      'many application/octet-stream v/v2/e.pmtiles',
+      'many image/webp v/v2/d.webp',
+      'put manifests/v2.json true',
+      'put manifests/index.json false',
+    ]);
+  });
+
+  it('passes the local path of each file to the batch', async () => {
+    const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
+    const seen: string[] = [];
+    await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany: async (items) => void seen.push(...items.map((i) => i.path.replaceAll('\\', '/'))), sleep: noSleep });
+    expect(seen.sort()).toEqual(rels.map((r) => `/data/${r}`).sort());
+  });
+
+  it('retries a failing batch as a whole and finishes', async () => {
+    const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
+    let calls = 0;
+    const putMany: PutMany = async () => {
+      if (++calls === 1) throw new Error('rate limited');
+    };
+    const result = await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: noSleep, attempts: 3 });
+    expect(result.ok).toBe(true);
+    expect(calls).toBe(4); // json (retried once), pmtiles, webp
+  });
+
+  it('writes no manifest and no index when a batch keeps failing, and names every file of it', async () => {
+    const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
+    const puts: string[] = [];
+    const putMany: PutMany = async (_items, type) => {
+      if (type === 'image/webp') throw new Error('boom');
+    };
+    const result = await publish({ plan: thePlan, local, root: '/data', versions: [], put: async (key) => void puts.push(key), putMany, sleep: noSleep, attempts: 2 });
+    expect(result.ok).toBe(false);
+    expect(result.failures).toEqual([{ rel: 'd.webp', message: 'boom' }]);
+    expect(puts).toEqual([]);
+  });
+
+  it('estimates the time from the rate limit of one wrangler run', () => {
+    expect(estimateMinutes(0)).toBe(0);
+    expect(estimateMinutes(1)).toBe(5);
+    expect(estimateMinutes(1100)).toBe(5);
+    expect(estimateMinutes(1101)).toBe(10);
+    expect(estimateMinutes(12_231)).toBe(60);
+    expect(estimateMinutes(2_000)).toBe(10);
   });
 });

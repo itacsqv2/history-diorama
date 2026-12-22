@@ -64,8 +64,8 @@ A data update is a new folder in the bucket plus a pull request that points the 
 
 | Key | Holds |
 |---|---|
-| `v/<version>/<path>` | One full copy of `app/public/data`. The Function reads `/data/<path>` from `v/<DATA_VERSION>/<path>`. |
-| `manifests/<version>.json` | `{"version", "files": {"<path>": {"size", "sha256"}}}` for that folder. Written last: a version without a manifest is incomplete. |
+| `v/<version>/<path>` | The files of `app/public/data` that changed since the base version (all of them for the first version). The Function reads `/data/<path>` from `v/<DATA_VERSION>/<path>`. |
+| `manifests/<version>.json` | `{"version", "files": {"<path>": {"size", "sha256", "from"?}}}`: every file of the version. `from` names the older version whose folder holds an unchanged file. Written last: a version without a manifest is incomplete. |
 | `manifests/index.json` | `{"versions": [...]}`, the versions the bucket holds. R2 has no listing command in wrangler, so the script keeps this list itself. |
 
 A version name is a date such as `2026-12-19`. Names must sort in publish order, because the script keeps the newest by name.
@@ -89,9 +89,11 @@ A version name is a date such as `2026-12-19`. Names must sort in publish order,
 
 - It refuses a folder whose `sources.json` is missing, has no records, or holds `fixture_cut` (the test fixtures).
 - It writes the manifest: the size and sha256 of every file.
-- It uploads every file to `v/<version>/` with its content type (the same table as the Function), six at a time, each retried up to four times. If a file still fails, it uploads no manifest and exits 1. Run the same command again.
+- It reads the manifest of the base version: the newest other version in the index, or the one named with `--base <version>`. A file with the same size and sha256 there is not uploaded. Its manifest entry gets `"from": "<version>"`, the version whose folder holds the bytes (never a chain: if the base shares the file too, `from` is the original folder). `--full` ignores the base and uploads everything.
+- It uploads the other files to `v/<version>/` with `wrangler r2 bulk put`: one wrangler process per batch of up to 500 files of one content type (the same table as the Function), 20 uploads at a time, batches one after another. A batch that fails is retried whole, up to four times. If a file still fails, it uploads no manifest and exits 1. Run the same command again.
 - It uploads `manifests/<version>.json`, then `manifests/index.json`.
-- It skips a file only when `manifests/<version>.json` already exists and has the same sha256 for it. That makes a second run for the same version cheap. A file unchanged since an older version is still uploaded: the Function reads one folder, so every folder holds every file.
+- It skips a file when `manifests/<version>.json` already exists and has the same sha256 for it. That makes a second run for the same version cheap.
+- `--dry-run` prints how many files are uploaded and how many are shared, and an estimate of the time.
 
 **Check before the switch.** Publishing a version changes nothing live. To see that a site can serve it, point a preview at it first: open a pull request that sets `DATA_VERSION` under `[env.preview.vars]`, wait for the Pages preview deployment, then run:
 
@@ -101,10 +103,14 @@ node scripts/publish-data-r2.mjs --version 2026-12-19 --verify https://<hash>.di
 
 The check reads `manifests/<version>.json`, sends a HEAD for every file to `<base>/data/<path>`, and requires status 200 and the manifest size in `Content-Length` (it asks for no compression). Then it downloads 20 files, the largest among them, and compares size and sha256. It tries each request up to three times on a network error or a 5xx answer, and lists a file only after the last try. It lists every problem and exits 1 if there is one. Switch production only after it passes.
 
+**Speed.** The old script started one wrangler process per file and took about 12 seconds a file on the owner's machine (12,231 files, about 7 hours): the start of the process, not the upload, was the cost. A bulk run starts once for a batch (measured on the same machine, local R2: 600 files in 33 s in one run, against 17 s for each of 5 single files). The limit now is wrangler's own rate limit for a run, 1,100 requests per 5 minutes, and the Cloudflare API's 1,200 per 5 minutes for the account. The script prints `about N min` as one 5-minute window per 1,100 files: a full upload of 12,000 files is about 60 minutes at worst, and a version with 2,000 changed files about 10 minutes.
+
+**Shared files and the Function.** The Function reads `v/<DATA_VERSION>/<path>` first. Only when that key is missing does it read `manifests/<DATA_VERSION>.json` (kept in the Worker for 60 seconds) and, if the entry has `from`, the file in `v/<from>/<path>`. A path that the manifest does not list is a 404, even if an older folder holds it. A version published before this change has no `from` entries, so it is read as before. The edge cache key still carries the requested version.
+
 **Failures and the wrangler version.** The script runs the installed `wrangler` package, pinned to `4.176.1` (the exact `devDependency`), and refuses another version. It never runs `npx wrangler`: a bare `npx` fetched a new patch release in the middle of an upload on 2026-12-21 and 35 files failed. A failed file is retried, then reported by name. If any file fails, the script exits 1 and uploads no manifest, so the version stays incomplete.
 
 **The storage cap.** The bucket may hold 3 GB (decimal) across all versions. Before it uploads, the script adds the bytes it would write to the bucket size and stops if the sum is over the cap. It takes the bucket size from `wrangler r2 bucket info`, which is rounded and lags an upload by a few minutes. It also adds up the manifests of the versions in `manifests/index.json` and uses the larger figure.
 
-**Old versions.** The script keeps the three newest versions. For older ones it prints `wrangler r2 object delete` commands, one per file, and never runs them. Run them once the site no longer reads that version. A version with no manifest cannot be listed; the script says so.
+**Old versions.** The script keeps the three newest versions. For older ones it prints `wrangler r2 object delete` commands, one per file, and never runs them. Run them once the site no longer reads that version. A file of a retired version that a kept version reads through `from` is not in the list, and the script says how many it left out. A version with no manifest cannot be listed; the script says so. Delete a version only when no other version in the index reads its folder.
 
 **Check after the switch.** Open the site and the `/data/...` paths it loads (DevTools, Network): they answer 200 with the headers of `functions/_lib/data.ts`.
