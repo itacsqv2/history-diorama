@@ -18,17 +18,22 @@ DIORAMA is under active development. It is public at <https://diorama.chscq.info
 | M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | Done |
 | M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | Done: events, places, polity detail, the timeline density strip, a Retry for events that fail to load, and layer toggles work |
 | M3 Meanwhile, around the world | Contemporary events elsewhere, balanced across regions and domains, search, a trust view | Done: the Here and Meanwhile panels, search, the person view, a verified-only filter and complete attributions work |
-| M4 Enrichment | More datasets, entity pages, sources and media with licences, side-by-side comparison of two dates | Mostly done: photos of events and places with their licences, Julian-calendar notes on dates and stable keys for open-ended rows work. Compare mode (#158) has an approved design (two areas at one date) and is planned after the M6 close; its GPU and memory cost is measured first |
-| M5 Deep time | Cosmology, geology, paleogeography, evolution | Built, not closed: the cosmological view, the geologic time scale, the paleogeography slices and the fossil layer work. The closing run, a full verify and the table of the deep-time criteria (#205), is open |
-| M6 Public release | Accessibility, security, performance, SEO, deployment | In progress: reduced motion and screen-reader announcements, the WCAG 2.2 AA audit, SEO metadata, the offline build proof and the full-build performance budgets are done. Licence clearance, the size of the data release, security headers on a preview and the real-phone check are open (#210, #211, #213, #214) |
+| M4 Enrichment | More datasets, entity pages, sources and media with licences, side-by-side comparison of two dates | Mostly done: photos of events and places with their licences, Julian-calendar notes on dates and stable keys for open-ended rows work. Compare mode (#158) has an approved design (two areas at one date) and is not built; its GPU and memory cost is measured first |
+| M5 Deep time | Cosmology, geology, paleogeography, evolution | Done (closed 2026-12-19): the cosmological view, the geologic time scale, the paleogeography slices and the fossil layer |
+| M6 Public release | Accessibility, security, performance, SEO, deployment | Done (closed 2026-12-21): reduced motion, screen-reader announcements, the WCAG 2.2 AA audit, SEO metadata, the offline build proof, performance budgets, licence clearance, security headers and the real-phone check |
+| M7 Cloudflare migration | Pages, the data in R2, the custom domain | Done (closed 2026-12-22): the site is <https://diorama.chscq.info> |
+| M8 Flows, journeys, contemporaneity | Movements on the map, guided journeys, what happened at the same time | In progress: voyages, Roman roads, guided journeys, region bands with pins and arcs, and first known fossils work. Migrations, trade and diffusion are open (#270, #247 part b) |
+| M9 Images and daily life | Image galleries, portraits, clothing | Done (closed 2026-12-22): galleries with a lightbox, portraits of persons, "How people dressed" |
 
-What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a deployment on Cloudflare Pages with the data in a private R2 bucket. Deep time and photos have their own sections below.
+What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a deployment on Cloudflare Pages with the data in a private R2 bucket. Deep time, images, movements and journeys have their own sections below.
 
 Events are the work of M2: 17,627 events from Wikidata and the NOAA significant earthquake database are ranked by relevance and drawn on the map, a few at world zoom and more as you zoom in, never more than 14 in a view. The ones hidden by that limit are counted in a halo around the nearest event. Select an event for its description, dates, precision and sources, and a link that restores it. A strip under the timeline shows how many events fall in each period; darker shades mark more relevant events. When some event data cannot be loaded, the page says so and offers Retry. From zoom 11 the map shows places (more than 11,000) as hollow squares; select one for its history. When several places share one point, the place view says how many there are, and another click or tap on the point, or "Next place here", opens the next one. Select a polity to see the events and places related to it: first the events the data links to it, then the events located inside its borders in those years.
 
-The Layers menu turns borders, events, places and the modern reference, where available, on and off, and the URL keeps the choice. The modern reference draws today's streets and water under the borders from zoom 10, for the Milan area only. No build ships it yet. The browser tests use a synthetic archive of invented streets, and a real OpenStreetMap extract waits until the owner confirms how its ODbL licence is met.
+The Layers menu turns borders, events, places, the modern reference (where available), fossils, voyages and Roman roads on and off, and the URL keeps the choice. Fossils, voyages and roads are off by default. The modern reference draws today's streets and water under the borders from zoom 10, for the Milan area only. No build ships it yet. The browser tests use a synthetic archive of invented streets, and a real OpenStreetMap extract waits until the owner confirms how its ODbL licence is met.
 
-M3 adds what was happening elsewhere at the same time. A panel under the map, closed at first, shows two lists for the area on screen: "What is happening here" and "Meanwhile, around the world". Below zoom 3 "here" is the macro-region at the centre of the view, and "meanwhile" holds events from the other regions, with no region taking more than half of the rows. Pick a row and the map flies to the event and keeps the date. The search field finds places, polities, events and people by name, and a date typed in it moves the timeline; a pick moves the date and the map the way the kind of item needs, and keeps your zoom. A person has their own view, with the people and places linked to them. An earthquake shows its magnitude and the number of deaths. The Layers menu has a "Verified only" filter that keeps events a person reviewed or that a second source confirms; no event is reviewed by hand yet, so for now it keeps only the earthquakes found in both Wikidata and NOAA. The credits view lists every dataset, font and file the app ships. The data the app ships on the 2026-12-11 snapshot holds 17,627 events, 11,331 places, 1,466 people and 1,526 polities in 74.4 MB, and the search covers 63,504 names. Comparing two dates side by side is moved to M4. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
+M3 adds what was happening elsewhere at the same time. A panel under the map, closed at first, shows two lists for the area on screen: "What is happening here" and "Meanwhile, around the world". Below zoom 3 "here" is the macro-region at the centre of the view, and "meanwhile" holds events from the other regions, with no region taking more than half of the rows. Pick a row and the map flies to the event and keeps the date. The search field finds places, polities, events and people by name, and a date typed in it moves the timeline; a pick moves the date and the map the way the kind of item needs, and keeps your zoom. A person has their own view, with the people and places linked to them. An earthquake shows its magnitude and the number of deaths. The Layers menu has a "Verified only" filter that keeps events a person reviewed or that a second source confirms; no event is reviewed by hand yet, so for now it keeps only the earthquakes found in both Wikidata and NOAA. The credits view lists every dataset, font and file the app ships. At the M3 close, on the 2026-12-11 snapshot, the data held 17,627 events, 11,331 places, 1,466 people and 1,526 polities in 74.4 MB, and the search covered 63,504 names.
+
+Under the lists, ten region bands show how many events each macro-region has in the window, split into certain and estimated. Pins mark each region's best events, arcs join events in two regions that the sources link and that start within 25 years of each other, and a tap on a region name takes the map there. The panel beside the map opens at `clamp(380px, 28vw, 440px)`; its Expand button widens it over the map, up to `min(760px, 55vw)`, and on a phone raises the sheet to the top bar. Comparing two dates side by side is moved to M4. A throwaway prototype in [`spike/`](spike/) showed that the core interaction works on real data.
 
 ## Deep time
 
@@ -46,15 +51,25 @@ The time scale bar under the timeline reads the geologic intervals: Macrostrat's
 
 The **Fossils (PBDB)** toggle in Layers is off by default. It draws counts of fossil collections from the Paleobiology Database (CC0) in hexagonal cells of about 3 degrees, over the paleogeography slice, for dates 538.8 Ma ago or younger. Each collection is dated to the stage that covers most of its age range (older on a tie), and its position is recomputed with the same plate model as the slice, so the fossils sit on the coasts that are drawn. 36.1% of the placed collections span more than one stage, so the screen says "dated to this stage". On the real data the file holds 180 sets of cells, 40,906 cells in all, in 469,781 B, under a 1.5 MB cap.
 
+The deep-time panel names the first known fossils of groups of living things (phyla and classes) for the stage under the date, from PBDB's oldest occurrences, and the timeline marks the mass extinctions from Wikidata. On the map each group gets one small point at its oldest occurrence, moved by the build to the slice on screen. The point says "oldest fossil the database holds", never "where the group began".
+
 Sources: the era table is design 3.53, 3.59 and 3.60; the cosmological view 3.61 and 3.62; the slices 3.57; the fossils 3.63, 3.64, 3.66 and 3.67, all in [`docs/diorama/design.md`](docs/diorama/design.md). The sources and licences are in the table in Data below and in the credits view.
 
-## Photos
+## Images and daily life
 
-The detail panel of a place or an event shows a small photo when a free one exists. The refresh reads the Wikidata image (P18) of the 3,000 items with the most sitelinks, asks the Wikimedia Commons API for each file's licence and author, and keeps only files under CC0, public domain, CC BY or CC BY-SA (any version) that name an author. Each kept file is scaled to a WebP of at most 320 px and hosted with the app: the browser never loads a picture from Commons. The build chooses the most relevant ones inside a fixed 2 MB budget, shared between places and events in proportion to how many of each can have one. Only a place, or an event whose ID is a bare Wikidata item, can have a photo; a founding record shows its item and never a photo.
+The detail panel shows up to four free images of an item: up to three Wikidata photos (P18), then one coat of arms (P94) and one locator map (P242). The refresh asks the Wikimedia Commons API for each file's licence and author, and keeps only files under CC0, public domain, CC BY or CC BY-SA (any version) that name an author. Each kept file is scaled to a 320 px and a 960 px WebP and served with the data: the browser never loads a picture from Commons. A gallery shows the images, and a lightbox opens the large copy. All images together stay under 1.5 GB (`MEDIA_CAP`).
 
-Under each photo the panel shows its author, its licence (linked to the Creative Commons page) and a link to the Commons file page, and the credits view lists the photos as their own artifact. The author is plain text from Commons, never rendered as HTML. A photo that fails to load removes its figure.
+A person's view shows a portrait (P18) under the same rules, plus a privacy rule: only persons with at least 20 sitelinks who died at least 25 years before the snapshot.
 
-On a trial full build of the 2026-12-17 snapshot plus a fetched pool, 155 photos fit the budget: 115 places and 40 events, 1,998,438 of 2,000,000 B. The photos are not in a published data release yet: the locked snapshot has no Commons source, and a build from it has no photos. The next data release (#210) adds them.
+Under each image the panel shows its author, its licence (linked to the Creative Commons page) and a link to the Commons file page, and the credits view lists the images as their own artifact. The author is plain text from Commons, never rendered as HTML. An image that fails to load removes its figure.
+
+"How people dressed" shows clothing, textiles and jewellery from the open-access collections of the Metropolitan Museum of Art and the Cleveland Museum of Art, for the macro-region under the map centre and the era of the date. Only CC0 objects are used. A region and era with fewer than 3 objects shows nothing. The images stay under 200 MB.
+
+## Movements and journeys
+
+The **Voyages** layer draws expeditions from Wikidata that record a start and a destination, as a straight line between the two: the sources give no route. The **Roman roads** layer draws the Itiner-e network (CC BY 4.0, 14,438 sections). Each road is solid, long-dashed or short-dashed by the source's own grade (certain, conjectured, hypothetical), and is drawn from the years the source gives for it, or across the dataset's span (about 300 BCE to 300 CE) when it gives none; the panel says which.
+
+A **guided journey** is a short path of up to 12 steps through events already in the data. Each step sets the date, the window and the camera, opens an event and shows a cited note. The card shows how sure the sources are of the date, the record and the borders, computed from the data. The step years are pinned on the timeline. A journey is a JSON file in `journeys/`, and the build fails if any step names a record that is not published or a date outside its event. The first one is "Iberia reaches the Americas and Asia, 1494-1521". Open it from the Journeys menu; a link keeps the step as `j=<id>.<step>`.
 
 ## The idea
 
@@ -79,7 +94,8 @@ DIORAMA uses real, licensed datasets and never invents borders, coordinates, eve
 | [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat), v0.2.2 | Historical polities and borders, 3400 BCE to 2024 CE | CC BY 4.0 |
 | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Modern basemap | Public domain |
 | [Wikidata](https://www.wikidata.org/) | Events, places and names in many languages; mass extinction events | CC0 |
-| [Wikidata](https://www.wikidata.org/) expeditions | Voyage start, destination and dates (data only until the Movements layer ships); the line between the two points is drawn by DIORAMA | CC0 |
+| [Wikidata](https://www.wikidata.org/) expeditions | Voyage start, destination and dates; the line between the two points is drawn by DIORAMA | CC0 |
+| [Itiner-e](https://zenodo.org/records/17122148) v1.3 | Roman roads | CC BY 4.0 |
 | NOAA NCEI Significant Earthquake Database | Earthquakes as events | Public domain |
 | [Müller et al. (2019)](https://doi.org/10.5281/zenodo.11601026) plate model, v3.0 | Paleogeography slices from 0 to 250 Ma | CC BY 4.0 |
 | [Merdith et al. (2021)](https://doi.org/10.5281/zenodo.13635864) plate model, v1.2.4 | Paleogeography slices from 260 Ma to 1 Ga | CC BY 4.0 |
@@ -89,11 +105,12 @@ DIORAMA uses real, licensed datasets and never invents borders, coordinates, eve
 | [Paleobiology Database](https://paleobiodb.org/) taxa and oldest occurrences | First known fossils of groups of living things (phyla and classes), by stage | CC0 |
 | [Planck 2018 results. VI](https://doi.org/10.1051/0004-6361/201833910), Table 2 | The cosmological view | Published measured values, cited, no licence claimed |
 | [Hubble Ultra Deep Field 2004](https://esahubble.org/images/heic0406a/) (heic0406a) | The cosmological view | CC BY 4.0 |
-| [Wikimedia Commons](https://commons.wikimedia.org/) photos | Photos of places and events | Per file: CC0, public domain, CC BY or CC BY-SA, with the author named |
+| [Wikimedia Commons](https://commons.wikimedia.org/) images | Photos, coats of arms and locator maps of items; portraits of persons | Per file: CC0, public domain, CC BY or CC BY-SA, with the author named |
+| [The Met](https://github.com/metmuseum/openaccess) and [Cleveland Museum of Art](https://openaccess-api.clevelandart.org/) open access | How people dressed | CC0 (only CC0 objects are used) |
 
 Cliopatria is described in Bennett et al. (2025), *Scientific Data* 12, 247, <https://doi.org/10.1038/s41597-025-04516-9>.
 
-Raw data is published as a versioned, checksummed snapshot (a GitHub release tagged `data-<date>`). The build downloads it, verifies the checksum and then runs **offline**, so the same inputs always give the same outputs. Other sources (OpenHistoricalMap, Historical Basemaps, CShapes and others) were evaluated for licence, coverage and quality; the findings are in [`docs/research/`](docs/research/). Sources whose terms do not allow redistribution, or are not yet verified, are not shipped.
+Raw data is published as a versioned, checksummed snapshot (a GitHub release tagged `data-<version>`, where the version is a date with an optional suffix for a second snapshot of the same day, such as `data-2026-12-22b`). The build downloads it, verifies the checksum and then runs **offline**, so the same inputs always give the same outputs. The site serves one published data version from R2, named by `DATA_VERSION` in `wrangler.toml`. Other sources (OpenHistoricalMap, Historical Basemaps, CShapes and others) were evaluated for licence, coverage and quality; the findings are in [`docs/research/`](docs/research/). Sources whose terms do not allow redistribution, or are not yet verified, are not shipped.
 
 ## How it is built
 
@@ -102,7 +119,8 @@ Raw data is published as a versioned, checksummed snapshot (a GitHub release tag
 - A **time model** that does not use JavaScript `Date`: one astronomical year as a float, with stated precision, valid from the Big Bang to today, with BCE/CE and geological units formatted per language.
 - A **repeatable data pipeline** in Python: fetch, normalise, validate, deduplicate, georeference, publish.
 - The site runs on Cloudflare Pages at <https://diorama.chscq.info>, with the data in a private R2 bucket. See [`docs/DEPLOY-CLOUDFLARE.md`](docs/DEPLOY-CLOUDFLARE.md) and [`docs/COSTS.md`](docs/COSTS.md).
-- Vercel (`https://diorama-theta.vercel.app`) stays up as a fallback until the owner switches it off. Its deploy runs from the owner's PC: see [`docs/DEPLOY-PREVIEW.md`](docs/DEPLOY-PREVIEW.md).
+- An old Vercel deployment (`https://diorama-theta.vercel.app`) still answers with data 2026-12-19. It is not the host and gets no new data.
+- The architecture is described in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ### Repository layout
 
@@ -113,7 +131,10 @@ Raw data is published as a versioned, checksummed snapshot (a GitHub release tag
 | `packages/schema` | Shared data records and identifiers (TypeScript and Python validation) |
 | `packages/engine` | The spatiotemporal engine: time and area queries, ranking, density grid, the 14-marker limit |
 | `pipeline/` | The data pipeline (Python) |
-| `data/` | The lock file for the data snapshot |
+| `functions/` | The Cloudflare Pages Function that serves `/data/*` from R2 |
+| `journeys/` | The guided journeys, one JSON file each |
+| `scripts/` | Build checks, the R2 publish script, test servers |
+| `data/` | The lock file for the data snapshot and small committed snapshots (cosmos, voyages, roads) |
 | `fixtures/` | Small real-data fixtures for offline tests |
 | `docs/` | Design, gate decisions and research |
 | `spike/` | The M0 prototype, kept for reference, not part of the product |
@@ -141,9 +162,12 @@ Other useful commands:
 | `npm run data` | Downloads the locked data snapshot, checks its checksum and builds offline |
 | `npm run data:fixtures` | Builds from the committed fixtures only |
 | `npm run data:refresh` | Fetches fresh sources and prepares a new snapshot (does not publish by default) |
+| `npm run data:dress` | Harvests the clothing data from the Met and Cleveland collections |
 | `npm run schema:emit` | Regenerates the JSON schemas used by Python |
 
 The data build needs Node 24 or 25 (engines >=24 <26) as well as Python: its last step runs the engine in Node on fixed probe views for the balance report (#153). Without Node the build fails and keeps the previous output.
+
+Deploying: Cloudflare Pages builds and deploys `main` on every push. A data update is a new version uploaded to R2 with `scripts/publish-data-r2.mjs`, then a pull request that changes `DATA_VERSION`. Only the owner and the coordinator write to the Cloudflare account. See [`docs/DEPLOY-CLOUDFLARE.md`](docs/DEPLOY-CLOUDFLARE.md).
 
 ## Quality
 
@@ -159,7 +183,7 @@ The code is released under the [MIT licence](LICENSE). Each dataset keeps its ow
 
 The MIT licence covers the code only. Every published data file keeps the licence of its source: CC BY 4.0, CC0, public domain, or published measured values, cited, for which no licence is claimed (the Planck numbers). The fonts are under the SIL Open Font License 1.1 and the npm packages under permissive licences (MIT, ISC, BSD), with their texts in `third-party-licenses.txt` at the root of the build.
 
-- No data file carries a share-alike or non-commercial licence, and no file is merged into another with a different licence. The one exception is the Commons photos of places and events (#130): each ships as its own file under `media/` with its author, its licence and links to the licence and to its Commons page, and the licence is CC0, public domain, CC BY or CC BY-SA, per file. A share-alike photo does not change the licence of any other file. A test fails if a published photo carries any other licence, such as a non-commercial one.
+- No data file carries a share-alike or non-commercial licence, and no file is merged into another with a different licence. The one exception is the Commons images (#130, #279, #291): each ships as its own file under `media/` with its author, its licence and links to the licence and to its Commons page, and the licence is CC0, public domain, CC BY or CC BY-SA, per file. A share-alike photo does not change the licence of any other file. A test fails if a published photo carries any other licence, such as a non-commercial one.
 - OpenStreetMap (ODbL) and the Smithsonian Global Volcanism Program data are not shipped. A test fails if either is named in a lock file, in `sources.json`, in the credits inventory or in the name of a published file, or if a `.pmtiles` basemap appears that no lock names.
 - Where to read the full list: the credits view in the app, `sources.json` in the build, and `LICENSES/ATTRIBUTION.md` in each data release (`data-<date>`). A test checks that the function that writes that notice lists every source of the lock; the refresh itself needs the network and is not run in the tests.
 - Where a source asks for it, the credits say what DIORAMA changed: clipping, simplification, reprojection, re-casing of titles, resizing of an image.

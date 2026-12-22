@@ -16,7 +16,7 @@ The production build writes `robots.txt` with a `Sitemap` line and `sitemap.xml`
 
 Neither address sends `Strict-Transport-Security`. Pages does not add it, and `_headers` does not set it. HSTS is a zone setting (SSL/TLS, Edge Certificates) that only the owner can turn on.
 
-Vercel (`https://diorama-theta.vercel.app`) stays up as a fallback until the owner switches it off. See [`DEPLOY-PREVIEW.md`](DEPLOY-PREVIEW.md).
+An old Vercel deployment (`https://diorama-theta.vercel.app`) still answers with data 2026-12-19. It is not the host and gets no new data: its 95 MB upload cap counts `media/` and `dress/img/`, so current data does not fit it. Whether to switch it off is the owner's decision.
 
 | Setting | Value |
 |---|---|
@@ -45,13 +45,13 @@ If a future build log lists `python` again, check that no `.python-version`, `ru
 |---|---|---|
 | Pages | At most 20,000 files and 25 MiB per file in `app/dist`; the app without `data/` at most 3.7 MB | Pages limits; the app reserve is #210 |
 | R2 | `data/` at most 3 GB per version, a warning above 1 GB | Our budget |
-| Vercel | App plus data at most 95 MB | Vercel Hobby's 100 MB upload limit |
+| Vercel (old fallback only) | App plus data at most 95 MB, `data/roads` left out | Vercel Hobby's 100 MB upload limit |
 
 The Vercel check runs only with `--target vercel`. `scripts/deploy-vercel.ps1` runs it. The 35 MB limit on events plus details is a page performance budget in the data build, not a host limit.
 
 ## Headers
 
-`app/public/_headers` gives the static files the same headers Vercel sends. Vite copies it to `app/dist/_headers`, and Pages reads it from there ([docs](https://developers.cloudflare.com/pages/configuration/headers/)). Pages allows 100 rules and 2,000 characters per line; the file uses 3 rules.
+`app/public/_headers` gives the static files the headers of `vercel.json`. Vite copies it to `app/dist/_headers`, and Pages reads it from there ([docs](https://developers.cloudflare.com/pages/configuration/headers/)). Pages allows 100 rules and 2,000 characters per line; the file uses 3 rules.
 
 | Path | Header |
 |---|---|
@@ -64,7 +64,7 @@ The Vercel check runs only with `--target vercel`. `scripts/deploy-vercel.ps1` r
 
 `/data/*` is not in the file. Pages does not apply `_headers` to a Function's response, so the Function sets the data headers itself (#274).
 
-`vercel.json` stays the source for Vercel. `app/test/pages-headers.test.ts` fails when `_headers` and `vercel.json` differ outside `/data/`. Change both files in the same PR.
+`vercel.json` stays the reference: `scripts/serve-static.mjs` serves the browser tests with it, and the Function copies its security headers. `app/test/pages-headers.test.ts` fails when `_headers` and `vercel.json` differ outside `/data/`. Change both files in the same PR.
 
 ## Updating the data
 
@@ -78,7 +78,9 @@ A data update is a new folder in the bucket plus a pull request that points the 
 | `manifests/<version>.json` | `{"version", "files": {"<path>": {"size", "sha256"}}}` for that folder. Written last: a version without a manifest is incomplete. |
 | `manifests/index.json` | `{"versions": [...]}`, the versions the bucket holds. R2 has no listing command in wrangler, so the script keeps this list itself. |
 
-A version name is a date such as `2026-12-19`. Names must sort in publish order, because the script keeps the newest by name.
+A version name is the label of the snapshot it was built from: a date such as `2026-12-22`, plus up to four lowercase letters or digits for a second snapshot of the same day (`2026-12-22b`, from `npm run data:refresh -- --suffix b`). Names must sort in publish order, because the script keeps the newest by name. `functions/_lib/config.test.ts` checks the shape in `wrangler.toml`.
+
+On 2026-12-22 the site serves `2026-12-22b` (#314). The bucket also holds `2026-12-22` and `2026-12-19`; `2026-12-19` has no manifest, so the script cannot list its files and it is cleaned by hand.
 
 **Steps.**
 
@@ -113,7 +115,7 @@ node scripts/publish-data-r2.mjs --version 2026-12-19 --verify https://<hash>.di
 
 The check reads `manifests/<version>.json`, sends a HEAD for every file to `<base>/data/<path>`, and requires status 200 and the manifest size in `Content-Length` (it asks for no compression). Then it downloads 20 files, the largest among them, and compares size and sha256. It tries each request up to three times on a network error or a 5xx answer, and lists a file only after the last try. It lists every problem and exits 1 if there is one. Switch production only after it passes.
 
-**Speed and the account limit.** The old script started one wrangler process per file and took about 12 seconds a file on the owner's machine (12,231 files, about 7 hours): the start of the process, not the upload, was the cost. A bulk run starts once for a batch (measured on the same machine, local R2: 600 files in 33 s in one run, against 17 s for each of 5 single files). The limit now is the Cloudflare API: 1,200 requests per 5 minutes for the whole account, shared by every run and tool, and wrangler does not retry a 429. The script keeps to 1,000 PUTs per 5 minutes, so it leaves room for the manifest and other commands. Do not run two publishes, or another bulk tool, at the same time. `--dry-run` prints `about N min`, one 5-minute window per 1,000 files: 12,231 files take about 65 minutes, and 2,000 files about 10 minutes. These are estimates from the limit, not a measurement against the real bucket.
+**Speed and the account limit.** The old script started one wrangler process per file and took about 12 seconds a file on the owner's machine (12,231 files, about 7 hours): the start of the process, not the upload, was the cost. A bulk run starts once for a batch (measured on the same machine, local R2: 600 files in 33 s in one run, against 17 s for each of 5 single files). The limit now is the Cloudflare API: 1,200 requests per 5 minutes for the whole account, shared by every run and tool, and wrangler does not retry a 429. The script keeps to 1,000 PUTs per 5 minutes, so it leaves room for the manifest and other commands. Do not run two publishes, or another bulk tool, at the same time. `--dry-run` prints `about N min`, one 5-minute window per 1,000 files: 12,231 files take about 65 minutes, and 2,000 files about 10 minutes. The real publish of `2026-12-22` matched the estimate: 12,231 files in about 65 minutes, with no failed batch.
 
 **Failures and the wrangler version.** The script runs the installed `wrangler` package, pinned to `4.176.1` (the exact `devDependency`), and refuses another version. It never runs `npx wrangler`: a bare `npx` fetched a new patch release in the middle of an upload on 2026-12-21 and 35 files failed. A failed file is retried, then reported by name. If any file fails, the script exits 1 and uploads no manifest, so the version stays incomplete.
 

@@ -24,7 +24,7 @@ La pagina dei limiti dei Workers documenta l'errore 1027 per i Workers. La pagin
 
 ## Richieste per visita, misurate
 
-Lo spec `app/e2e/requests-per-visit.spec.ts` conta le richieste il cui percorso inizia per `/data/`, sui dati completi (`npm run data`, `fixture_cut` a 0, 84 MB). È opt-in, quindi la normale esecuzione e2e non cambia:
+Lo spec `app/e2e/requests-per-visit.spec.ts` conta le richieste il cui percorso inizia per `/data/`, sui dati completi (`npm run data`, `fixture_cut` a 0, 84 MB). La tabella sotto è misurata sui dati del 2026-12-19 e non è stata più rimisurata. I dati `2026-12-22b` aggiungono gallerie, ritratti, viaggi, strade romane, percorsi e abiti, che possono aggiungere richieste a una visita. Rilancia lo spec sui dati attuali prima di contare sui numeri delle visite. È opt-in, quindi la normale esecuzione e2e non cambia:
 
 ```
 npm run data
@@ -60,9 +60,9 @@ Come leggere la tabella:
 1. Le richieste statiche sono gratuite e illimitate, quindi la shell dell'app non costa mai nulla.
 2. La Function non può superare 100.000 richieste al giorno senza fallire, e una richiesta fallita non viene addebitata nel piano gratuito. Il limite è un tetto, non un contatore.
 3. Ogni richiesta alla Function legge al più un oggetto R2 (un file intero o un intervallo di byte), cioè una operazione Class B. Al tetto sono 100.000 × 31 = 3,1 milioni al mese, sotto i 10 milioni gratuiti.
-4. Le operazioni Class A avvengono solo quando il proprietario carica i dati con lo script di deploy. La build completa ha 613 file, quindi un rilascio scrive circa 613 oggetti, molto sotto 1 milione.
+4. Le operazioni Class A avvengono solo quando il proprietario carica i dati con `scripts/publish-data-r2.mjs`. I dati `2026-12-22b` hanno 14.277 file, e ogni versione carica tutti i file, quindi un rilascio scrive circa 14.300 oggetti, molto sotto 1 milione.
 5. L'egress di R2 è gratuito, quindi i byte in tabella non costano nulla.
-6. Lo spazio è 84 MB per la build completa, contro 10 GB gratuiti e il tetto di 3 GB del proprietario.
+6. I dati `2026-12-22b` pesano 689 MB. Le due versioni nel bucket il 2026-12-22 occupano circa 1,3 GB, contro 10 GB gratuiti e il tetto di 3 GB del proprietario (`STORAGE_CAP` nello script di pubblicazione, che tiene le tre versioni più recenti).
 
 ## Cosa lo romperebbe
 
