@@ -173,6 +173,7 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `generalised` marks Natural Earth's coarse land outline for the first frame (`pipeline/build.py`, issue #240).
  * `great_circle_arc` marks the voyage lines of `flows/flows.json`, an arc DIORAMA draws between two recorded points (`pipeline/flows.py`, issue #270).
  * `first_appearance_derived` and `event_date_from_ics` mark `life/first-appearances.json` (`pipeline/life.py`, issue #247).
+ * `object_images_resized` marks the museum object images of `dress/img/`, scaled to 960 and 240 pixels (`pipeline/dress/harvest.py`, issue #280).
  * `fixture_cut` marks the committed test fixtures and never appears in a snapshot build.
  * `cosmic_time_derived` marks epoch times computed from the quoted Planck parameters, and `image_resized`
  * an image scaled down and re-encoded (`pipeline/cosmos.py`, issue #196).
@@ -181,7 +182,7 @@ export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized', 'generalised', 'great_circle_arc', 'first_appearance_derived', 'event_date_from_ics',
+  'photo_resized', 'generalised', 'great_circle_arc', 'first_appearance_derived', 'event_date_from_ics', 'object_images_resized',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
@@ -311,6 +312,9 @@ export const HistoricalPersonSchema = record('HistoricalPerson', {
   death: datedValue,
   birthPlaceId: id,
   deathPlaceId: id,
+  /** A portrait (#291): P18 only, in the detail shard only, under the same rules as any `photo`. */
+  photo,
+  photos,
 }, ['id', 'names']);
 
 export const KnowledgeDomainSchema = record('KnowledgeDomain', {

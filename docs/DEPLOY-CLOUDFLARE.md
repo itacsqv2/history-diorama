@@ -82,7 +82,7 @@ A version name is a date such as `2026-12-19`. Names must sort in publish order,
 
 **Steps.**
 
-1. Build the full data: `npm run data`. The test fixtures are not enough.
+1. Build the full data: `npm run data`. The test fixtures are not enough. The build needs the clothing harvest in `data/dress-out/dress/` (`python -m pipeline.dress.harvest`); without it the build fails. To publish with no clothing section, run `python -m pipeline.build --snapshot --no-dress`.
 2. Check the plan, which writes nothing:
 
    ```
@@ -99,9 +99,11 @@ A version name is a date such as `2026-12-19`. Names must sort in publish order,
 
 - It refuses a folder whose `sources.json` is missing, has no records, or holds `fixture_cut` (the test fixtures).
 - It writes the manifest: the size and sha256 of every file.
-- It uploads every file to `v/<version>/` with its content type (the same table as the Function), six at a time, each retried up to four times. If a file still fails, it uploads no manifest and exits 1. Run the same command again.
+- It uploads every file to `v/<version>/` with `wrangler r2 bulk put` (the content types are the same table as the Function): one wrangler process per batch of up to 500 files of one content type, 20 uploads at a time, batches one after another. Every file goes up on every version: the Function reads one folder, so each folder holds every file. The script paces the PUTs to at most 1,000 per 5 minutes. A batch that fails (a 429 included) waits 5 minutes and is tried again, up to four times. If it still fails, the script uploads no manifest, exits 1 and names the files of the batch. Run the same command again.
+- It writes a progress file (`diorama-r2-progress-<version>.json` in the temp folder, or the file named by `--progress`) with the sha256 of each file whose batch went up. A rerun for the same version skips those files, so a stopped upload continues where it stopped instead of starting from zero. The script deletes the file after it publishes the manifest. A file whose sha256 changed is uploaded again.
+- `--resume <base url>` does the same when there is no progress file, for example after an upload by the older per-file script. Wrangler cannot list a bucket, so the script sends a HEAD for each file to a preview that serves this version (`<base url>/data/<path>`). A file that answers 200 with the manifest size counts as uploaded and is skipped. Before it trusts the preview, the script downloads `sources.json` (or the smallest file) and compares its sha256: if it differs, it refuses. When a file's ETag is an MD5 (a single-part object), it must match the local MD5, so a stale object of the same size does not pass; any other ETag falls back to the size alone. The script refuses `--resume` when the version already has a manifest.
 - It uploads `manifests/<version>.json`, then `manifests/index.json`.
-- It skips a file only when `manifests/<version>.json` already exists and has the same sha256 for it. That makes a second run for the same version cheap. A file unchanged since an older version is still uploaded: the Function reads one folder, so every folder holds every file.
+- It skips a file when `manifests/<version>.json` already exists and has the same sha256 for it. That makes a second run for the same version cheap. Never publish changed content under a version name that was already uploaded, not even in part: the skip checks (a progress file, `--resume`, an existing manifest) can keep an old file. Use a new version name.
 
 **Check before the switch.** Publishing a version changes nothing live. To see that a site can serve it, point a preview at it first: open a pull request that sets `DATA_VERSION` under `[env.preview.vars]`, wait for the Pages preview deployment, then run:
 
@@ -110,6 +112,8 @@ node scripts/publish-data-r2.mjs --version 2026-12-19 --verify https://<hash>.di
 ```
 
 The check reads `manifests/<version>.json`, sends a HEAD for every file to `<base>/data/<path>`, and requires status 200 and the manifest size in `Content-Length` (it asks for no compression). Then it downloads 20 files, the largest among them, and compares size and sha256. It tries each request up to three times on a network error or a 5xx answer, and lists a file only after the last try. It lists every problem and exits 1 if there is one. Switch production only after it passes.
+
+**Speed and the account limit.** The old script started one wrangler process per file and took about 12 seconds a file on the owner's machine (12,231 files, about 7 hours): the start of the process, not the upload, was the cost. A bulk run starts once for a batch (measured on the same machine, local R2: 600 files in 33 s in one run, against 17 s for each of 5 single files). The limit now is the Cloudflare API: 1,200 requests per 5 minutes for the whole account, shared by every run and tool, and wrangler does not retry a 429. The script keeps to 1,000 PUTs per 5 minutes, so it leaves room for the manifest and other commands. Do not run two publishes, or another bulk tool, at the same time. `--dry-run` prints `about N min`, one 5-minute window per 1,000 files: 12,231 files take about 65 minutes, and 2,000 files about 10 minutes. These are estimates from the limit, not a measurement against the real bucket.
 
 **Failures and the wrangler version.** The script runs the installed `wrangler` package, pinned to `4.176.1` (the exact `devDependency`), and refuses another version. It never runs `npx wrangler`: a bare `npx` fetched a new patch release in the middle of an upload on 2026-12-21 and 35 files failed. A failed file is retried, then reported by name. If any file fails, the script exits 1 and uploads no manifest, so the version stays incomplete.
 

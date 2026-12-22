@@ -12,8 +12,7 @@ L'owner ha riordinato le milestone:
 - **M9 Images and daily life:** nuova.
 
 **Cloudflare:**
-- **Sito:** https://diorama.chscq.info, dominio personalizzato del progetto Pages (#288).
-- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main, anche su https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
+- **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
 - **R2:** bucket privato `diorama-bucket` (giurisdizione EU). I dati 12-19 sono sotto `v/2026-12-19/`, con il manifest in `manifests/`.
 - **Vercel:** resta acceso fino al passaggio definitivo.
 - **Regola:** mai `npm ci` nel checkout principale mentre gli agenti lavorano: i worktree linkano i suoi `node_modules`. Usare `npm install`.
@@ -24,18 +23,25 @@ L'owner ha riordinato le milestone:
 2. #276 / PR #282: **mergiata.** `scripts/publish-data-r2.mjs` pubblica una versione dati e la controlla con `--verify`: 613 file su 613 in produzione.
 3. #277 / PR #285: **mergiata.** Header in `_headers`, verificati in produzione; tetti separati per Pages, R2 e Vercel; Python tolto dalla build di Pages.
 4. #278 / PR #281: **mergiata.** Da 41 a 146 richieste di dati per visita: da circa 680 a 2.400 visite al giorno gratis. I dettagli sono in `docs/COSTS.md`.
-5. #288: dominio `diorama.chscq.info` attivo e verificato (header, 200, 206, 416, 403 cross-site, cache). La PR fa scrivere sitemap e `robots.txt` per il dominio alla build di produzione e aggiorna i documenti.
+5. #288: **dominio attivo** dal 2026-12-22 mattina: https://diorama.chscq.info risponde 200 con certificato valido; dati 200, Range 206, 416. PR #307: la build di produzione scrive sitemap e `robots.txt` per il dominio; README e doc lo nominano come indirizzo principale.
 
-**M8 (aggiornato 2026-12-22, notte):**
-- #271: PR #284 **mergiata** (schema e primo percorso). PR #292, il controller: correzioni dalla revisione in corso.
-- #270: PR #286 **mergiata** (23 viaggi da Wikidata). Ora PR 2, il livello sulla mappa (hd-wt-270b).
-- #272: PR #289 **mergiata** (pannello del tempo profondo con la scala geologica). Ora PR 2 (hd-wt-272b).
-- #247: PR #290 **mergiata** (prime apparizioni ed estinzioni da PBDB; i taxa si cercano per ID). Ora PR 2, la UI (Sonnet).
+**Dati 2026-12-22 (coordinatore):**
+- Build completa pronta in `hd-wt-data`: 12.231 file, 617 MB (2.620 voci con foto, 11.770 immagini; flussi, vita, fasce, percorsi). Tutti i controlli verdi. Niente `dress/` (arriva con #299).
+- Snapshot grezzo pubblicato: release `data-2026-12-22` (pre-release, 716 MB).
+- Upload su R2 `v/2026-12-22/` in corso: un processo wrangler per file, circa 26 file al minuto, fine prevista verso le 15. Poi `--verify` su un'anteprima e PR `DATA_VERSION` + `sources.lock.json`.
+- Debito: rendere l'upload incrementale o in batch (oggi 7 ore). 12-19 non ha manifest: da pulire a mano dopo il passaggio.
+
+**M8 (aggiornato 2026-12-22, 09:20):**
+- #271: mergiate #284 (schema e primo percorso) e #292 (controller). PR #300 (scheda, menu, stati citati): richieste correzioni (pezzo di codice lazy che fallisce = pagina bianca; data giuliana segnata "stima"; barra a due righe su telefono; luogo nascosto dal pannello). Segue #298 (anni dei passi sulla timeline).
+- #270: mergiate #286 (23 viaggi) e #294 (livello sulla mappa, lista da tastiera, inquadratura). Ora PR 3, strade romane da Itiner-e (hd-wt-270c).
+- #272: mergiate #289 (tempo profondo) e #293 (fasce per regione, chiuse su telefono). Ora PR 3 (hd-wt-272c).
+- #247: mergiate #290 (dati) e #297 (prime apparizioni nel pannello del tempo profondo, estinzioni sulla timeline). Ora una mini PR per il doppio spazio nel titolo, poi la parte b se c'è.
 
 **M9:**
-- #279: PR #287 **mergiata** (foto Commons 320/960 px, fino a 4 per voce). Lo scaricamento completo è in corso. Ora PR 2, la UI (hd-wt-279b). Le foto delle persone sono in #291.
-- #280: PR #283 **mergiata** (563 oggetti Met/Cleveland in CC0, 36 celle). Ora PR 2, la UI (hd-wt-280b).
-- Dopo i dati: rigenerare i dati completi e pubblicare su R2 una nuova versione, poi una PR che aggiorna `DATA_VERSION`.
+- #279: mergiate #287 (dati foto) e #296 (galleria e lightbox).
+- #291: PR #301 (ritratti delle persone): revisione approvata. **Decisione del coordinatore per l'owner sulla privacy:** solo persone morte da almeno 25 anni, almeno 20 sitelink, scartate le immagini con diritti della personalità. Correzioni in corso.
+- #280: mergiate #283 (raccolta) e #295 (sezione "Come si vestivano"). PR #299 (pubblicazione dati e crediti): correzioni fatte, si attende pytest completo. Poi nuova raccolta reale in `projects/dress-harvest-2026-12-22`.
+- Seconda versione dati (abiti + ritratti) dopo #299 e #301.
 - Verify completo su main a fine giro: obbligatorio, perché `packages/schema` è cambiato.
 
 ## Ripresa (sera del 2026-12-19)

@@ -808,7 +808,7 @@ def test_every_published_photo_has_an_allowed_licence_an_author_and_links_and_an
     public domain, CC BY or CC BY-SA, its author, the licence link and the Commons page, and a file in `media/`."""
     out, _ = fixture_build
     photos = published_photos(out)
-    assert len(photos) == 3 and all((out / p["file"]).is_file() for p in photos)
+    assert len(photos) == 4 and all((out / p["file"]).is_file() for p in photos)
     assert photo_problems(photos) == []
     good = photos[0]
     for bad in ("CC-BY-NC-4.0", "CC-BY-NC-SA-4.0", "CC-BY-ND-4.0", "GFDL-1.2-or-later", "LicenseRef-AllRightsReserved", ""):
@@ -942,4 +942,6 @@ def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed
     # Macrostrat is in both: the snapshot holds its stage table (#202) and the geologic lock its intervals (#199). The
     # build keeps one record of it, so `ids` below counts it once.
     assert released & committed == {"src:macrostrat-intervals"}
-    assert ids == released | committed | (fixtures & set(OPTIONAL_SOURCES))
+    # The clothing shard (#280) is committed in `fixtures/dress/` with its own two records, in no lock.
+    from pipeline.fetch.sources import DRESS_IDS
+    assert ids == released | committed | (fixtures & set(OPTIONAL_SOURCES)) | set(DRESS_IDS)

@@ -35,6 +35,7 @@ from PIL import Image
 from pipeline import atomic, canonical
 from pipeline.fetch import sources as fetch_sources
 from pipeline.fetch.http import FetchError, PoliteClient, RequestCap, download
+from pipeline.publish import budget
 from pipeline.schema import validate_document, validate_file
 
 from . import cleveland, met, report
@@ -46,7 +47,7 @@ CACHE = ROOT / "data" / "cache" / "dress"
 OUT = ROOT / "data" / "dress-out"
 MIN_CELL = 3
 CAP_PER_CELL = 16
-IMAGE_CAP_BYTES = 200_000_000
+IMAGE_CAP_BYTES = budget.DRESS_IMAGE_CAP  # the build checks the same cap (pipeline/publish/budget.py)
 INTERVAL = 0.2
 SOURCE_ID = {"met": fetch_sources.MET_ID, "cleveland": fetch_sources.CLEVELAND_ID}
 MUSEUM_OF = {"met": met.MUSEUM, "cleveland": cleveland.MUSEUM}
@@ -192,7 +193,7 @@ def source_records(retrieved: str, counts: Counter) -> list[dict]:
     for sid in fetch_sources.DRESS_IDS:
         if counts[sid]:
             entry = {**fetch_sources.SOURCES[sid], "id": sid, "retrieved": retrieved, "version": versions[sid],
-                     "changes": ["photo_resized"]}
+                     "changes": ["object_images_resized"]}
             records.append(fetch_sources.source_record(entry))
     return sorted(records, key=lambda r: r["id"])
 
