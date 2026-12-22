@@ -67,7 +67,7 @@ for (const lang of ['en', 'it'] as const) {
     for (const width of ['default', 'expanded'] as const) {
       if (width === 'expanded') {
         await page.getByTestId('panel-expand').click();
-        await expect(page.getByTestId('panel-expand')).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(lang === 'en' ? en['panel.collapseName'] : it['panel.collapseName']);
       }
       // Measured at rest: no hover state counts.
       await page.mouse.move(0, 0);
@@ -120,10 +120,7 @@ test('the panel is solid paper and its section headers are bands of a darker pap
   for (const g of counts) expect(new Set(g.regions)).toEqual(new Set([g.region]));
 });
 
-/**
- * The panel's elements whose own text is `text` and that take up room on screen (a visually hidden span is 1 px): the
- * "Meanwhile" title must show once, as the list's heading, never again in the header (owner's screenshot review).
- */
+/** The panel's elements whose own text is `text` and that take up room on screen (a visually hidden span is 1 px). */
 const shownTitles = (page: Page, text: string) =>
   page.locator('[data-testid="panel"]').evaluate((panel, wanted) =>
     [...panel.querySelectorAll('*')].filter((el) => {
@@ -143,8 +140,9 @@ for (const lang of ['en', 'it'] as const) {
     const count = lang === 'en' ? (rows === 1 ? '1 event' : `${rows} events`) : rows === 1 ? '1 evento' : `${rows} eventi`;
     const label = lang === 'en' ? 'Meanwhile, around the world' : 'Nel frattempo, nel mondo';
     await expect(jump).toHaveAccessibleName(`${lang === 'en' ? 'Go to' : 'Vai a'} ${label} ${count} 1500`);
-    // One visible "Meanwhile" title: the list's heading. The header shows the count and the date; its label is in its name.
-    expect(await shownTitles(page, label)).toEqual(['list-meanwhile-heading']);
+    // At the default width and on a phone the foot keeps its label, so it says what it is (2.4.6); only the expanded
+    // grid, where the header heads the list, shows the title once.
+    expect(await shownTitles(page, label)).toEqual(['list-meanwhile-heading', 'panel-jump-label']);
     // At the top of the panel, with the selection above, and scrolled to the end: the header is in sight, below the
     // scroller, so it never covers a row or a focused control (2.4.11).
     for (const to of ['top', 'end'] as const) {

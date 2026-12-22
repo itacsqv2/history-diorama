@@ -259,6 +259,10 @@ test('desktop at 1200 px, expanded: the attribution line and its Credits button 
   expect(hit).toBe(true);
   const legend = await page.locator('.map-legend').evaluate((el) => el.getBoundingClientRect().right);
   expect(legend).toBeLessThanOrEqual(panel.left);
+  // Both wrap before the map controls, which stay at the bottom left of the overlay.
+  const controls = await box(page, 'map-controls');
+  expect(line.right).toBeLessThanOrEqual(controls.left);
+  expect(legend).toBeLessThanOrEqual(controls.left);
 });
 
 test('phone: in a journey, the sheet opened from its handle has no expand button', async ({ page }, info) => {
@@ -328,3 +332,77 @@ for (const [w, h] of [[1440, 900], [1280, 800]] as const) {
     });
   }
 }
+
+type Box = Awaited<ReturnType<typeof box>>;
+const apart = (a: Box, b: Box) => a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right;
+/** True when the centre of the element is the element itself: nothing lies over it. */
+const onTop = (page: Page, testId: string) =>
+  page.getByTestId(testId).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
+  });
+
+test('desktop 1280 x 720 in a journey, expanded: the map controls clear the journey card, the top bar, the legend and the attribution line, and Globe takes a click', async ({ page }, info) => {
+  test.skip(phone(info), 'desktop layout');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`/#j=${JOURNEY}.2&lang=en`);
+  await expect(page.getByTestId('journey')).toBeVisible();
+  await expect(page.getByTestId('event-title')).toBeAttached();
+  await mapIdle(page);
+  if ((await page.getByTestId('panel-toggle').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('panel-toggle').click();
+  await page.getByTestId('panel-expand').click();
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(COLLAPSE_NAME);
+  await settle(page);
+  const controls = await box(page, 'map-controls');
+  expect(controls.right).toBeLessThanOrEqual((await box(page, 'panel')).left);
+  const topbar = await page.locator('.topbar').evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(controls.top).toBeGreaterThanOrEqual(topbar);
+  for (const id of ['journey', 'map-legend', 'map-attribution']) expect(apart(controls, await box(page, id)), `map controls overlap ${id}`).toBe(true);
+  expect(await onTop(page, 'projection-globe')).toBe(true);
+  await page.getByTestId('projection-globe').click();
+  await expect(page.getByTestId('projection-globe')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('desktop, expanded: a layer that adds legend lines keeps the legend clear of the map controls', async ({ page }, info) => {
+  test.skip(phone(info), 'desktop layout');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#t=100&s=20&c=12.5,42.2&z=6&lang=en');
+  await mapIdle(page);
+  await page.getByTestId('panel-toggle').click();
+  await page.getByTestId('panel-expand').click();
+  await settle(page);
+  const before = await box(page, 'map-legend');
+  await page.getByTestId('layers-open').click();
+  await page.getByTestId('layer-roads').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('legend-roads')).toBeVisible();
+  await expect(page.getByTestId('panel-expand')).toHaveAccessibleName(COLLAPSE_NAME);
+  await settle(page);
+  const after = await box(page, 'map-legend');
+  expect(after.height).toBeGreaterThan(before.height);
+  const controls = await box(page, 'map-controls');
+  for (const id of ['map-legend', 'map-attribution']) expect(apart(controls, await box(page, id)), `map controls overlap ${id}`).toBe(true);
+  expect(await onTop(page, 'projection-globe')).toBe(true);
+});
+
+test('desktop at 761 px: the narrower default clears the journey card and the text is 15 px; at 760 px (phone) it is 14 px', async ({ page }, info) => {
+  test.skip(phone(info), 'desktop layout');
+  await page.setViewportSize({ width: 761, height: 800 });
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${SUPPER}`);
+  await expect(page.getByTestId('event-title')).toBeVisible();
+  await mapIdle(page);
+  await settle(page);
+  expect((await box(page, 'panel')).width).toBeCloseTo(380, 0);
+  const text = () => page.getByTestId('event-description-text').evaluate((el) => getComputedStyle(el).fontSize);
+  expect(await text()).toBe('15px');
+  await page.goto(`/#j=${JOURNEY}.2&lang=en`);
+  await expect(page.getByTestId('journey')).toBeVisible();
+  await expect(page.getByTestId('event-title')).toBeAttached();
+  if ((await page.getByTestId('panel-toggle').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('panel-toggle').click();
+  await settle(page);
+  expect((await box(page, 'journey')).right).toBeLessThanOrEqual((await box(page, 'panel')).left);
+  await page.setViewportSize({ width: 760, height: 800 });
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${SUPPER}`);
+  await expect(page.getByTestId('event-title')).toBeAttached();
+  expect(await text()).toBe('14px');
+});

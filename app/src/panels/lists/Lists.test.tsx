@@ -236,10 +236,9 @@ describe('"Meanwhile" by region and its header (owner\'s request)', () => {
       expect(html.indexOf('wd:Q4')).toBeLessThan(html.indexOf('wd:Q3'));
       expect(html).toContain(`data-testid="meanwhile-jump-count">${three}</span>`);
       expect(html).toContain('data-testid="meanwhile-jump-when">1500</span>');
-      // Its name says where it goes: a hidden "Go to" and the label before the visible count and date (2.5.3). The list's
-      // heading is the one visible title.
-      expect(html).toContain(`<span class="visually-hidden">${lang === 'en' ? 'Go to' : 'Vai a'} ${c['panel.meanwhile']} </span><span class="panel-jump-count"`);
-      expect(html).not.toContain('panel-jump-label');
+      expect(html).toContain(`<span class="panel-jump-label">${c['panel.meanwhile']}</span>`);
+      // Its name says where it goes: a hidden "Go to" before the visible words (2.5.3).
+      expect(html).toContain(`<span class="visually-hidden">${lang === 'en' ? 'Go to' : 'Vai a'} </span><span class="panel-jump-label">`);
       // "Meanwhile" comes before "Here".
       expect(html.indexOf('list-meanwhile-heading')).toBeLessThan(html.indexOf('list-here-heading'));
     });

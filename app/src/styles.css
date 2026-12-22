@@ -242,7 +242,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
  * so expanding costs no resize or repaint (shell/panelState.ts). On phones the same button raises the
  * sheet to the top bar.
  */
-.app { --panel-w: clamp(440px, 34vw, 560px); --panel-xw: min(1000px, 66vw); }
+/* Below 900 px the narrower default keeps the panel clear of the journey card (16 px + 320 px from the left) at 761 px. */
+.app { --panel-w: clamp(380px, 28vw, 440px); --panel-xw: min(1000px, 66vw); }
+@media (min-width: 900px) { .app { --panel-w: clamp(440px, 34vw, 560px); } }
 .panel {
   position: absolute; top: 72px; right: 16px; width: var(--panel-w);
   display: flex; flex-direction: column;
@@ -283,12 +285,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
    */
   .app.panel-expanded { --panel-over: calc(var(--panel-xw) - var(--panel-w)); }
   /*
-   * Left of the overlay the strip is too narrow for the controls beside the legend or the attribution line (at 1440 px,
-   * 458 px for a 148 px column and a 310 to 400 px line), so the controls rise above both. A hidden legend is 0 px tall.
+   * The map controls stay at the bottom, left of the overlay, and the legend and the attribution line wrap before them:
+   * --controls-room is the controls' column (at most 150 px, "Schermo intero") and a 12 px gap. Lifting the controls
+   * instead would take them under the journey card or the top bar on a short window.
    */
-  .app.panel-expanded .map-controls { right: calc(var(--panel-over) + 16px); bottom: calc(8px + var(--attribution-h, 30px) + 2px + var(--legend-h, 0px) + 8px); }
-  .app.panel-expanded .map-attribution { max-width: calc(100% - var(--panel-xw) - 64px); }
-  .app.panel-expanded .map-legend { max-width: min(520px, calc(100% - var(--panel-over) - 32px)); }
+  .app.panel-expanded { --controls-room: 162px; }
+  .app.panel-expanded .map-controls { right: calc(var(--panel-over) + 16px); }
+  .app.panel-expanded .map-attribution { max-width: calc(100% - var(--panel-xw) - 64px - var(--controls-room)); }
+  .app.panel-expanded .map-legend { max-width: min(520px, calc(100% - var(--panel-over) - 32px - var(--controls-room))); }
   .app.panel-expanded .map .data-notice, .app.panel-expanded .map-notice, .app.panel-expanded .map-loading { left: calc(50% - var(--panel-over) / 2); }
   .app.panel-expanded .map .data-notice { width: min(440px, calc(100% - var(--panel-over) - 32px)); }
   .app.panel-expanded .map-notice { width: min(460px, calc(100% - var(--panel-over) - 32px)); }
@@ -331,10 +335,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   text-align: start; color: var(--ink); background: var(--panel-band); border-top: 1px solid var(--rule);
 }
 .panel:not(.open) .panel-jump { display: none; }
+.panel-jump-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
 .panel-jump-count, .panel-jump-when { font-size: 12px; color: var(--ink); white-space: nowrap; }
 .panel-jump-when { margin-left: auto; font-variant-numeric: tabular-nums; }
 /* The accent is under 4.5:1 on the band, so hover underlines in it instead of colouring the text. */
-.panel-jump:hover .panel-jump-count, .panel-jump:hover .panel-jump-when { text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
+.panel-jump:hover .panel-jump-label { text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
 .panel-jump:focus-visible { outline-offset: -2px; }
 /* A landscape phone (#185): the sheet is too short to give a row to the foot; "Meanwhile" leads the list anyway. */
 @media (max-width: 760px) and (max-height: 480px) {
@@ -357,6 +362,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .panel.expanded:has(.panel-main:empty) { grid-template-columns: minmax(0, 1fr); }
   .panel.expanded:has(.panel-main:empty) .panel-main { display: none; }
   .panel.expanded:has(.panel-main:empty) .panel-jump, .panel.expanded:has(.panel-main:empty) .panel-context { grid-column: 1; border-left: 0; }
+  /*
+   * The "Meanwhile" list leads the right column under this header, so its heading is the one visible title there: the
+   * header shows the count and the date, and its label stays in the button's name ("Go to Meanwhile, around the world
+   * 10 events 1500"). At the default width and on a phone the header keeps its label, so the foot says what it is.
+   */
+  .panel.expanded .panel-jump-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* The panel's text is one pixel larger on a wide screen (owner's request); the type and the headers stay. Phones are unchanged. */
 @media (min-width: 761px) {

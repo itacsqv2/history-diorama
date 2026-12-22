@@ -14,7 +14,6 @@ import type { RoadPick } from './useRoads';
 import type { ReferenceView } from './reference';
 import { FOSSIL_CLASSES, FOSSIL_FILL_OPACITY, fossilClassLabels } from './fossilClasses';
 import { legendFor, rendererAt, rendererHides, type RendererId } from './renderers';
-import { useHeightVar } from '../shell/useHeightVar';
 
 /** The cosmological view is its own lazy chunk too: it loads only when the date falls before 4.54 Ga (#198). */
 const importCosmosView = () => import('../cosmos/CosmosView');
@@ -122,10 +121,8 @@ function Legend({ borders, reference, renderer, fossils, flows, roads }: { borde
   // The Roman roads are of 300 BCE to 300 CE, and the political view covers them too.
   roads &&= renderer === 'political';
   const [open] = useState(() => window.matchMedia(LEGEND_OPEN_QUERY).matches);
-  // The expanded panel lifts the map controls above the legend (styles.css, `--legend-h`).
-  const box = useHeightVar<HTMLDetailsElement>('--legend-h');
   return (
-    <details ref={box} className="map-legend" open={open} hidden={!unrecorded && !aggregate && !reference && !names.fossils && !flows && !roads} data-testid="map-legend">
+    <details className="map-legend" open={open} hidden={!unrecorded && !aggregate && !reference && !names.fossils && !flows && !roads} data-testid="map-legend">
       <summary data-testid="map-legend-toggle">{t('legend.label')}</summary>
       <div role="group" aria-label={t('legend.label')}>
         {unrecorded && (
