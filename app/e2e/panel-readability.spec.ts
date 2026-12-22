@@ -96,36 +96,34 @@ test('the panel is solid paper and its section headers are bands of a darker pap
 });
 
 for (const lang of ['en', 'it'] as const) {
-  test(`the "Meanwhile" header stays in sight with its count, and a click jumps to the list (${lang})`, async ({ page }, info) => {
+  test(`the "Meanwhile" header stays in sight with its count, never over the list, and a click jumps to the list (${lang})`, async ({ page }, info) => {
     await openBusy(page, lang);
     const jump = page.getByTestId('meanwhile-jump');
     const body = page.locator('[data-testid="panel"] .panel-body');
     const rows = await page.getByTestId('list-meanwhile').getByTestId('list-row').count();
     await expect(page.getByTestId('meanwhile-jump-count')).toHaveText(lang === 'en' ? (rows === 1 ? '1 event' : `${rows} events`) : rows === 1 ? '1 evento' : `${rows} eventi`);
     await expect(page.getByTestId('meanwhile-jump-when')).toHaveText('1500');
-    // At the top of the panel, with the selection above, the header is pinned to the bottom of the scroller and in sight.
+    // At the top of the panel, with the selection above, and scrolled to the end: the header is in sight, below the
+    // scroller, so it never covers a row or a focused control (2.4.11).
+    for (const to of ['top', 'end'] as const) {
+      await body.evaluate((el, end) => (el.scrollTop = end ? el.scrollHeight : 0), to === 'end');
+      await expect(jump).toBeInViewport();
+      const scroller = await rect(page, '[data-testid="panel"] .panel-body');
+      const at = await rect(page, '[data-testid="meanwhile-jump"]');
+      expect(at.top).toBeGreaterThanOrEqual(scroller.bottom - 1);
+      expect(at.height).toBeGreaterThanOrEqual(44);
+    }
     await body.evaluate((el) => (el.scrollTop = 0));
-    const scroller = await rect(page, '[data-testid="panel"] .panel-body');
-    let at = await rect(page, '[data-testid="meanwhile-jump"]');
-    expect(at.bottom).toBeLessThanOrEqual(scroller.bottom + 1);
-    expect(at.top).toBeGreaterThanOrEqual(scroller.top - 1);
-    expect(at.height).toBeGreaterThanOrEqual(44);
-    await page.screenshot({ path: keep(info, `${lang}-sticky`) ?? `test-results/shots/readability-${lang}-sticky-${info.project.name}.png` });
-    // Scrolled to the end, it is pinned to the top.
-    await body.evaluate((el) => (el.scrollTop = el.scrollHeight));
-    at = await rect(page, '[data-testid="meanwhile-jump"]');
-    expect(at.top).toBeGreaterThanOrEqual(scroller.top - 1);
-    expect(at.bottom).toBeLessThanOrEqual(scroller.bottom + 1);
+    await page.screenshot({ path: keep(info, `${lang}-meanwhile-header`) ?? `test-results/shots/readability-${lang}-meanwhile-header-${info.project.name}.png` });
 
-    await body.evaluate((el) => (el.scrollTop = 0));
     await jump.click();
     const heading = page.locator('#list-meanwhile-heading');
     await expect(heading).toBeFocused();
-    // The heading is in view below the sticky header, not under it (2.4.11).
+    await expect(heading).toBeInViewport();
     const h = await rect(page, '#list-meanwhile-heading');
-    at = await rect(page, '[data-testid="meanwhile-jump"]');
-    expect(h.top).toBeGreaterThanOrEqual(at.bottom - 1);
-    expect(h.bottom).toBeLessThanOrEqual(scroller.bottom);
+    const scroller = await rect(page, '[data-testid="panel"] .panel-body');
+    expect(h.top).toBeGreaterThanOrEqual(scroller.top - 1);
+    expect(h.bottom).toBeLessThanOrEqual(scroller.bottom + 1);
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="panel"]').analyze();
     expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
   });
@@ -140,8 +138,9 @@ for (const lang of ['en', 'it'] as const) {
     const jump = await rect(page, '[data-testid="meanwhile-jump"]');
     expect(main.right).toBeLessThanOrEqual(context.left + 1);
     expect(Math.abs(main.width - context.width)).toBeLessThan(2);
-    expect(jump.left).toBeCloseTo(context.left, 0);
+    expect(Math.abs(jump.left - context.left)).toBeLessThan(2);
     expect(jump.bottom).toBeLessThanOrEqual(context.top + 1);
+    expect(jump.top).toBeLessThan(context.top);
     await expect(page.getByTestId('event-title')).toBeInViewport();
     expect(await page.getByTestId('event-title').evaluate((el) => !!el.closest('.panel-main'))).toBe(true);
     expect(await page.locator('#list-meanwhile-heading').evaluate((el) => !!el.closest('.panel-context'))).toBe(true);

@@ -315,35 +315,38 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .panel { --panel-band: #ebe5d9; --ink-soft: #594f45; }
 .panel-section { padding-top: 0; }
 .panel-section + .panel-section { border-top: 0; margin-top: 18px; }
-.panel-main > :first-child, .panel-context > :first-child { margin-top: 14px; }
-.panel-section > h2 { margin: 0 -20px 6px; padding: 9px 20px; background: var(--panel-band); border-block: 1px solid var(--rule); }
-/* "Meanwhile" with its count and the date (Lists.tsx `MeanwhileJump`): sticky at both ends of the scroller, so it stays in sight. */
+.panel.open .panel-body { padding-top: 0; }
+.panel-main > :first-child, .panel-context > :first-child { margin-top: 0; }
+.panel-main:not(:empty) + .panel-context > :first-child { margin-top: 18px; }
+.panel-section > h2 { margin: 0 -20px 4px; padding: 7px 20px; background: var(--panel-band); border-block: 1px solid var(--rule); }
+.panel-main > :first-child > h2:first-child, .panel-context > :first-child > h2:first-child { border-top: 0; }
+/* "Meanwhile" with its count and the date (`MeanwhileJump`): the panel's foot, outside the scroller, one line. */
 .panel-jump {
-  position: sticky; top: 0; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px;
-  width: calc(100% + 40px); min-height: 44px; margin: 18px -20px 0; padding: 11px 20px; text-align: start;
-  color: var(--ink); background: var(--panel-band); border-block: 1px solid var(--rule);
+  flex: none; display: flex; align-items: baseline; gap: 10px; min-width: 0; height: 46px; padding: 14px 20px 0;
+  text-align: start; white-space: nowrap; color: var(--ink); background: var(--panel-band); border-top: 1px solid var(--rule);
 }
-.panel-jump-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
-.panel-jump-label::after { content: ' \2193' / ''; letter-spacing: 0; }
-.panel-jump-count, .panel-jump-when { font-size: 12px; color: var(--ink-soft); }
+.panel:not(.open) .panel-jump { display: none; }
+.panel-jump-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
+.panel-jump-count, .panel-jump-when { flex: none; font-size: 12px; color: var(--ink-soft); }
 .panel-jump-when { margin-left: auto; font-variant-numeric: tabular-nums; }
-.panel-jump:hover .panel-jump-label { color: var(--accent); }
+/* The accent is under 4.5:1 on the band, so hover underlines in it instead of colouring the text. */
+.panel-jump:hover .panel-jump-label { text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
 .panel-jump:focus-visible { outline-offset: -2px; }
-/* The jump scrolls the heading clear of the sticky header. */
-#list-meanwhile-heading { scroll-margin-top: 52px; }
-.panel-main:empty + .panel-jump { margin-top: 0; }
-@media (min-width: 761px) {
-  /* Expanded: the selection on the left, "Here and meanwhile" on the right, each column with its own scroll. */
-  .panel.expanded .panel-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: 0; overflow: hidden; }
-  .panel.expanded .panel-main { grid-column: 1; grid-row: 1 / span 2; overflow-y: auto; padding: 0 20px 20px; }
-  .panel.expanded .panel-jump { grid-column: 2; grid-row: 1; position: static; width: auto; margin: 0; border-top: 0; border-left: 1px solid var(--rule); }
-  .panel.expanded .panel-jump-label::after { content: none; }
-  .panel.expanded .panel-context { grid-column: 2; grid-row: 2; overflow-y: auto; padding: 0 20px 20px; border-left: 1px solid var(--rule); }
-  .panel.expanded .panel-body:not(:has(> .panel-jump)) .panel-context { grid-row: 1 / span 2; }
-  /* No selection and no clothing yet: one column, so the right half is not left empty. */
+@media (min-width: 1000px) {
+  /*
+   * Expanded: the selection on the left, "Here and meanwhile" on the right, each column with its own scroll. The
+   * "Meanwhile" header moves to the top of the right column, under the panel's head (44 px and its rule).
+   */
+  .panel.expanded .panel-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 0; overflow: hidden; }
+  .panel.expanded .panel-main { overflow-y: auto; padding: 0 20px 20px; }
+  .panel.expanded .panel-context { overflow-y: auto; padding: 0 20px 20px; border-left: 1px solid var(--rule); }
+  .panel.expanded:has(> .panel-jump) .panel-context { margin-top: 46px; }
+  .panel.expanded .panel-main:not(:empty) + .panel-context > :first-child { margin-top: 0; }
+  .panel.expanded .panel-jump { position: absolute; top: 45px; right: 0; width: 50%; border-top: 0; border-bottom: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+  /* No selection and no clothing yet: one column, so the left half is not left empty. */
   .panel.expanded .panel-body:has(> .panel-main:empty) { grid-template-columns: minmax(0, 1fr); }
-  .panel.expanded .panel-body:has(> .panel-main:empty) > .panel-jump, .panel.expanded .panel-body:has(> .panel-main:empty) > .panel-context { grid-column: 1; border-left: 0; }
-  .panel.expanded #list-meanwhile-heading { scroll-margin-top: 0; }
+  .panel.expanded .panel-body:has(> .panel-main:empty) > .panel-context { border-left: 0; }
+  .panel.expanded:has(.panel-main:empty) .panel-jump { width: 100%; border-left: 0; }
 }
 
 /* The selected polity (issue #13): at the top of the panel. */

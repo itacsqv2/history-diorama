@@ -5,10 +5,9 @@ import { displayPrecision } from '../../timeline/scale';
 import { useLists } from './Lists';
 
 /**
- * The header of the "Here and meanwhile" part of the panel (owner's request): "Meanwhile" with its count and the date. It
- * stays in sight while the reader scrolls (sticky at the top and the bottom of the panel's scroller), so a reader always
- * knows it is there, and a click or tap jumps to the "Meanwhile" list and focuses its heading. In the expanded panel it heads
- * the right-hand column.
+ * The header of "Here and meanwhile" (owner's request): "Meanwhile" with its count and the date. It sits at the foot of the
+ * panel, outside its scroller, so it is always in sight and never covers a row; a click or tap jumps to the "Meanwhile" list
+ * and focuses its heading. In the expanded desktop panel it heads the right-hand column.
  */
 export const MeanwhileJump = memo(function MeanwhileJump({ t: year, span }: { t: number; span: number }) {
   const { lang, t } = useI18n();
