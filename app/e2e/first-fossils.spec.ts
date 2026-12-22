@@ -62,6 +62,9 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await expect(block).toBeVisible();
     await expect(page.getByTestId('life-heading')).toContainText(c['panel.life.heading']!.split('{')[0]!.trim());
     await expect(page.getByTestId('life-heading').locator('[lang="en"]')).toHaveText('Fortunian');
+    // The exact words and one space between each: the stage name in its own span must not add a second one.
+    const heading = lang === 'en' ? 'First known fossils in the Fortunian 538.8 Ma \u2013 529 Ma' : 'Primi fossili noti nel Fortunian 538,8 Ma \u2013 529 Ma';
+    expect(await page.getByTestId('life-heading').evaluate((el) => el.textContent)).toBe(heading);
     await expect(page.getByTestId('life-count')).toHaveText('30');
     await expect(block).toContainText(lang === 'en' ? 'groups of living things' : 'gruppi di esseri viventi');
     const rows = page.getByTestId('life-row');
