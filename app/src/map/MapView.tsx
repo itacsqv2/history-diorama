@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { creditOf, type MapCredit } from '../credits/mapCredit';
 import { reportDeepFossils } from '../data/deepTime';
@@ -24,6 +24,11 @@ import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
 
+/** The first-fossil lines, list and notice of the card (#247): a lazy chunk that loads its data file when the card first shows. */
+const LifeLines = lazy(() => import('../life/LifeCard').then((m) => ({ default: m.LifeLines })));
+const LifeList = lazy(() => import('../life/LifeCard').then((m) => ({ default: m.LifeList })));
+const LifeNotice = lazy(() => import('../life/LifeCard').then((m) => ({ default: m.LifeNotice })));
+
 /** A fossil line with the stage's name in its own language span: the names are English in every language. */
 function FossilSentence({ line, className }: { line: FossilLine; className?: string }) {
   const [before, after] = line.text.split(STAGE_TOKEN);
@@ -47,6 +52,8 @@ function FossilSentence({ line, className }: { line: FossilLine; className?: str
 function PaleoNote({
   lines,
   fossils = [],
+  life = null,
+  lifeList = null,
   sliceKey = null,
   more = '',
   less = '',
@@ -55,6 +62,9 @@ function PaleoNote({
   lines: { live: string[]; date: string | null };
   /** The fossil lines (#203), in the live region after the slice lines. */
   fossils?: FossilLine[];
+  /** The first-fossil lines (#247), in the live region after the fossil lines, and the list behind its button, outside it. */
+  life?: ReactNode;
+  lifeList?: ReactNode;
   /** Set for a collapsible card: the card is open for this slice only. */
   sliceKey?: string | null;
   more?: string;
@@ -79,7 +89,9 @@ function PaleoNote({
         {fossils.map((line) => (
           <FossilSentence key={line.text} line={line} className={more_} />
         ))}
+        {life}
       </div>
+      {lifeList}
       {lines.date && (
         <p id={`${id}-date`} className={more_} data-testid={`${testId}-date`}>
           {lines.date}
@@ -199,7 +211,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
       )}
       {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
-        <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} fossils={fossilLines(paleo.fossils, lang, tr)} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
+        <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} fossils={fossilLines(paleo.fossils, lang, tr)} life={<Suspense fallback={null}><LifeLines t={t} /></Suspense>} lifeList={<Suspense fallback={null}><LifeList t={t} /></Suspense>} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
       )}
       <Notice
         text={paleoNotice(paleo.load, t, span, lang, tr)}
@@ -208,6 +220,11 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         focusAfter={focusMap}
         testId="paleo-notice"
       />
+      {renderer === 'paleogeography' && (
+        <Suspense fallback={null}>
+          <LifeNotice focusAfter={focusMap} />
+        </Suspense>
+      )}
       <Notice
         text={fossilNotice(paleo.fossils, tr)}
         retryLabel={tr('map.retry')}

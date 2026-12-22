@@ -1,13 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom';
-import { format, PRECISION } from '@diorama/time';
+import { format, PRECISION, PRESENT } from '@diorama/time';
 import { useI18n } from '../i18n/I18n';
 import { changesInWindow, changeYearsOnce } from './changes';
 import { DateField } from './DateField';
 import { densityBars, densityOnce, densityPaths, type Bucket } from './density';
 import { GeologicBar } from './GeologicBar';
-import { geologicOnce, type GeoInterval } from './geologic';
+import { barVisible, geologicOnce, type GeoInterval } from './geologic';
 import { eraNameShown } from './overview';
 import { usePrefersReducedMotion } from '../state/motion';
 import { startPlay } from './play';
@@ -80,6 +80,14 @@ function useCompact(): boolean {
   return compact;
 }
 
+/** The extinction ticks (#247) are a lazy chunk: it loads, with its data file, only when the window holds Phanerozoic time under the geologic bar. */
+const LifeTicks = lazy(() => import('../life/LifeTicks').then((m) => ({ default: m.LifeTicks })));
+const PHANEROZOIC_START = PRESENT - 541e6;
+function lifeTicksShown(t: number, span: number, width: number): boolean {
+  const { start, end } = windowOf(t, span);
+  return width > 0 && barVisible(start, end) && end > PHANEROZOIC_START;
+}
+
 function useGeologic(): readonly GeoInterval[] {
   const [intervals, setIntervals] = useState<readonly GeoInterval[]>([]);
   useEffect(() => {
@@ -124,6 +132,11 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const keysId = useId();
   const dateHintId = useId();
   const years = useChangeYears();
+  const jumpView = (to: { t: number; span: number }) => {
+    setPlaying(false);
+    setT(to.t);
+    setSpan(to.span);
+  };
   const buckets = useDensity();
   const geologic = useGeologic();
   const densityId = useId();
@@ -397,17 +410,12 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
         </svg>
       </div>
 
-      <GeologicBar
-        intervals={geologic}
-        t={t}
-        span={span}
-        width={width}
-        onJump={(view) => {
-          setPlaying(false);
-          setT(view.t);
-          setSpan(view.span);
-        }}
-      />
+      <GeologicBar intervals={geologic} t={t} span={span} width={width} onJump={jumpView} />
+      {lifeTicksShown(t, span, width) && (
+        <Suspense fallback={null}>
+          <LifeTicks t={t} span={span} width={width} onJump={jumpView} />
+        </Suspense>
+      )}
     </div>
   );
 }

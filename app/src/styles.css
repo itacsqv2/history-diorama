@@ -408,6 +408,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .tl-geo-band:focus-visible { z-index: 1; outline-offset: -2px; }
 button.tl-geo-band:hover { filter: brightness(0.95); }
+/* Mass extinction ticks (#247): a 24 px row under the geologic bar, one 24 px button for each event or cluster. */
+.tl-life { position: relative; height: 24px; flex: none; }
+.tl-life-tick { position: absolute; top: 0; height: 24px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.tl-life-tick:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.tl-life-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 12px; height: 12px; padding: 0 2px; box-sizing: border-box; font-size: 9px; line-height: 1; font-weight: 700; background: var(--ink); color: var(--paper); transform: rotate(0deg); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.tl-life-tick[data-count]:not([data-count="1"]) .tl-life-mark { min-width: 18px; height: 18px; clip-path: none; border-radius: 9px; }
+.tl-life-tick:hover .tl-life-mark { background: var(--accent, var(--ink)); }
+/* The full list of first known fossils (#247), behind a button inside the paleogeography card. */
+.life-list-toggle { min-height: 24px; padding: 2px 0; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; pointer-events: auto; text-align: left; }
+.life-list-items { margin: 4px 0 0; padding-left: 18px; max-height: 30vh; overflow-y: auto; pointer-events: auto; }
+.life-list { pointer-events: auto; }
 .tl-bracket {
   position: absolute; top: -2px; bottom: -2px; border: 1.5px solid var(--ink); pointer-events: none;
 }
