@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  activeAt, activeSegments, endData, FLOW_LAYER_ORDER, FLOW_LAYERS, FlowController, flowAt, flowLayers, focusRange, IDLE_FLOWS, lineData, parseFlows, pointAlong, segmentEnd, tickData, TICK_PERIOD_MS, WORLD_COPIES,
+  activeAt, activeSegments, endData, fitPadding, flowBounds, FLOW_LAYER_ORDER, FLOW_LAYERS, FlowController, flowAt, flowLayers, focusRange, IDLE_FLOWS, lineData, parseFlows, pointAlong, segmentEnd, tickData, TICK_PERIOD_MS, WORLD_COPIES,
   type Flow, type FlowDoc, type FlowMap, type FlowSnapshot, type Position,
 } from './flows';
 
@@ -89,6 +89,21 @@ describe('world copies and the antimeridian', () => {
     const f = lineData(activeAt(DOC, 1947.4, 20)).features;
     expect(new Set(f.map((x) => x.properties.id))).toEqual(new Set(['flow:wd:Q66666935']));
     expect(new Set(f.map((x) => x.properties.certainty))).toEqual(new Set(['reconstruction']));
+  });
+});
+
+describe('framing a selected voyage', () => {
+  it('takes the box of every vertex, past 180 degrees too', () => {
+    const f = { segments: [{ line: [[-77, -12], [-142, -16]] }] } as unknown as Flow;
+    expect(flowBounds(f)).toEqual([-142, -16, -77, -12]);
+    const over = { segments: [{ line: [[170, -30], [185, -20]] }, { line: [[190, -10], [175, -40]] }] } as unknown as Flow;
+    expect(flowBounds(over)).toEqual([170, -40, 190, -10]);
+  });
+
+  it('pads under the top bar and above the sheet', () => {
+    expect(fitPadding(0, 70, 380)).toEqual({ top: 102, bottom: 412, left: 32, right: 32 });
+    // A top bar above the canvas costs nothing.
+    expect(fitPadding(100, 70, 0)).toEqual({ top: 32, bottom: 32, left: 32, right: 32 });
   });
 });
 

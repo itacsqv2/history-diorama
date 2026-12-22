@@ -214,6 +214,39 @@ test('the voyage is reached by keyboard alone: the list names it, Enter opens it
   await expect(item).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('selecting a voyage frames it: both ends are inside the map the top bar and the sheet leave clear', async ({ page }, info) => {
+  // Start from a view that shows neither end, at a world zoom, so the camera must move.
+  await open(page, `t=1947.4&s=20&c=60,40&z=2&l=flows&lang=it`);
+  const handle = page.getByTestId('panel-toggle');
+  if ((await handle.getAttribute('aria-expanded')) === 'false') await handle.click();
+  await page.getByTestId('flow-list-item').click();
+  await expect(page.getByTestId('flow-panel')).toBeVisible();
+  const clear = () =>
+    page.evaluate(
+      ([id]) => {
+        const map = window.__map as unknown as MapHandle & { getCanvas(): HTMLCanvasElement };
+        const canvas = map.getCanvas().getBoundingClientRect();
+        const topbar = document.querySelector('.topbar')!.getBoundingClientRect();
+        const panel = document.querySelector('[data-testid="panel"]')!.getBoundingClientRect();
+        // The sheet covers the bottom of the map on a phone; beside the map on a wide screen it covers nothing of it.
+        const sheet = panel.top > canvas.top + canvas.height / 3 && panel.left <= canvas.left + 1 ? panel.top : canvas.bottom;
+        return map.getSource('flow-lines')!.getData().then((d) => {
+          const f = d.features.find((x) => x.properties?.id === id && x.properties?.copy === 0)!;
+          const line = f.geometry.coordinates as number[][];
+          return [line[0]!, line[line.length - 1]!].map(([lng, lat]) => {
+            const p = map.project([lng!, lat!]);
+            const x = p.x + canvas.left;
+            const y = p.y + canvas.top;
+            return x >= canvas.left && x <= canvas.right && y >= topbar.bottom && y <= sheet;
+          });
+        });
+      },
+      [KON_TIKI],
+    );
+  await expect.poll(clear).toEqual([true, true]);
+  await shot(page, info, 'flows-selected-it');
+});
+
 test('no list while the layer is off or the date has no voyage', async ({ page }) => {
   await open(page, 't=1947.4&s=20&c=-110,-14&z=3&lang=en');
   await expect(page.getByTestId('flow-list')).toHaveCount(0);

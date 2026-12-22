@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { usePrefersReducedMotion } from '../state/motion';
 import { EVENT_LAYERS } from './events';
-import { claimFlowClicks, FlowController, flowAt, IDLE_FLOWS, type Flow, type FlowHitMap, type FlowMap, type FlowSnapshot } from './flows';
+import { claimFlowClicks, FlowController, fitPadding, flowAt, flowBounds, IDLE_FLOWS, type Flow, type FlowHitMap, type FlowMap, type FlowSnapshot } from './flows';
 import { PLACE_LAYER_ORDER } from './places';
-import { isTouch } from './selection';
+import { coveredBelow, isTouch } from './selection';
 
 /** What a click on a flow line is told: the flow, or null when the selection is cleared. */
 export type FlowPick = (flow: Flow | null) => void;
@@ -72,6 +72,24 @@ export function useFlows(map: MapLibreMap | null, t: number, span: number, on: b
   useEffect(() => {
     controller.current?.setSelected(selected);
   }, [map, on, selected]);
+  // A selected voyage is framed in the clear map: under the top bar and above the phone sheet. Two frames after the selection the
+  // sheet is open and the map has resized to it (the same wait as the reveal of an event, `revealCamera`). Reduced motion jumps.
+  useEffect(() => {
+    if (!map || !selected) return;
+    const flow = controller.current?.flow(selected);
+    if (!flow) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const canvas = map.getCanvas().getBoundingClientRect();
+        const topbar = document.querySelector('.topbar')?.getBoundingClientRect();
+        const panel = document.querySelector('[data-testid="panel"]')?.getBoundingClientRect();
+        const covered = coveredBelow(canvas, panel ?? null);
+        const [w, s, e, n] = flowBounds(flow);
+        map.fitBounds([[w, s], [e, n]], { padding: fitPadding(canvas.top, topbar?.bottom ?? canvas.top, covered), maxZoom: 8, animate: !reducedNow.current });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [map, selected]);
   useEffect(() => {
     controller.current?.motionChanged();
   }, [reduced]);

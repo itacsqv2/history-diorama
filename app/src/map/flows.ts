@@ -19,6 +19,31 @@ import { withVisibility } from './shown';
  */
 export const FLOWS_URL = `${DATA_ROOT}flows/flows.json`;
 
+/**
+ * The box a selected voyage fits in, `[west, south, east, north]` over every segment's line. The file's longitude is continuous,
+ * so a voyage over the antimeridian has an east past 180 and the camera frames it in one piece.
+ */
+export function flowBounds(flow: Flow): [number, number, number, number] {
+  let w = Infinity;
+  let s = Infinity;
+  let e = -Infinity;
+  let n = -Infinity;
+  for (const seg of flow.segments) {
+    for (const [lng, lat] of seg.line) {
+      if (lng! < w) w = lng!;
+      if (lng! > e) e = lng!;
+      if (lat! < s) s = lat!;
+      if (lat! > n) n = lat!;
+    }
+  }
+  return [w, s, e, n];
+}
+
+/** The padding (px) that keeps a fitted voyage in the clear map: under the top bar, above the sheet, and a margin all round. */
+export function fitPadding(canvasTop: number, topbarBottom: number, covered: number, margin = 32): { top: number; bottom: number; left: number; right: number } {
+  return { top: Math.max(0, topbarBottom - canvasTop) + margin, bottom: covered + margin, left: margin, right: margin };
+}
+
 export const FLOW_PREFIX = 'flow-';
 export const FLOW_SOURCE = 'flow-lines';
 export const FLOW_END_SOURCE = 'flow-ends';
