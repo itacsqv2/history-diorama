@@ -14,6 +14,7 @@ import { setListsShown } from '../data/lists';
 import { LoadAnnouncer, LoadMark } from '../panels/LoadState';
 import { DeepTime, isDeepTime } from '../panels/lists/DeepTime';
 import { HandleArea, ListSections } from '../panels/lists/Lists';
+import { Bands } from '../panels/lists/Bands';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
 import { PolityContext, usePolityState } from '../panels/polity/store';
@@ -24,9 +25,11 @@ import { revealAt } from '../data/reveal';
 import { SearchBox } from '../search/SearchBox';
 import type { SearchRecord } from '../search/match';
 import { pickPlan } from '../search/pick';
+import { JourneySlot, useJourneyLink } from './JourneySlot';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
 import { useHeightVar } from './useHeightVar';
+import type { StepAnnouncement } from './announce';
 import { ViewAnnouncer } from './ViewAnnouncer';
 
 
@@ -53,6 +56,8 @@ export function Shell() {
   }, [panelOpen]);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
+  const [journeyLink, closeJourney] = useJourneyLink();
+  const [stepSay, setStepSay] = useState<StepAnnouncement | null>(null);
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
   // batch: a polity selection clears the event or place, and a new event or place request the polity.
   // Neither announces "cleared", since the new selection is announced.
@@ -186,7 +191,7 @@ export function Shell() {
                   @diorama/schema stays out of the initial JS (design 3.9). */}
               <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
-              {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <ListSections eventsOn={layers.events} />}
+              {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <>{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<ListSections eventsOn={layers.events} /></>}
             </div>
           </aside>
 
@@ -194,7 +199,9 @@ export function Shell() {
             <Timeline {...time} />
           </section>
 
-          <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} />
+          <JourneySlot link={journeyLink} time={time} onLeave={closeJourney} onAnnounce={setStepSay} />
+
+          <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} step={stepSay} />
 
           {creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}
         </div>

@@ -8,6 +8,12 @@ hold it is cut to `[-3399, -3375)`. Events that start earlier never reach the gr
 `events/density.json` (`DensityHistogram`) has one bucket per cell, contiguous from the cell of the
 earliest start to the cell of the latest. Each event counts once, in the cell of its start year, in one
 of three score bands: below 0.33, below 0.66, and from 0.66.
+
+`events/density-regions.json` (`RegionDensity`, #272) counts the same events per region instead of per score band.
+It has one record for each of the ten regions, in `REGIONS` order. A record lists the cells in which the region has
+events as `[start, years, certain, estimate]`, so an empty cell costs nothing. `certain` and `estimate` follow
+`certaintyOf` (`packages/schema/src/certainty.ts`): an event is certain when its precision is one year or finer and
+a person reviewed it or a second source matched it, and an estimate otherwise.
 """
 
 import bisect
@@ -17,6 +23,11 @@ from pipeline.polities import era
 
 from .select import FIRST_YEAR
 BAND_CUTS = (0.33, 0.66)
+REGIONS = (
+    "europe", "west-asia-north-africa", "sub-saharan-africa", "central-asia", "south-asia",
+    "east-asia", "southeast-asia", "northern-america", "latin-america-caribbean", "oceania",
+)  # `REGIONS` in packages/schema/src/schemas.ts; test_publish_events checks they match
+VERIFIED = ("reviewed", "cross-checked")  # `VERIFIED_STATUSES` in packages/schema/src/certainty.ts
 
 
 def cell_end(start: int) -> int:
@@ -63,3 +74,23 @@ def density(events: list[dict]) -> dict:
     records = [{"start": bounds[i], "years": bounds[i + 1] - bounds[i], "counts": counts[i - first]}
                for i in range(first, last + 1)]
     return {"schemaVersion": 1, "kind": "DensityHistogram", "records": records}
+
+
+def is_certain(event: dict) -> bool:
+    """`certaintyOf(event) == 'certain'` (packages/schema/src/certainty.ts): a year or finer, and checked."""
+    return event["precisionYears"] <= 1 and event["verification"] in VERIFIED
+
+
+def region_density(events: list[dict]) -> dict:
+    """The `RegionDensity` envelope of `events`: one record per region, cells as in `density`."""
+    if not events:
+        return {"schemaVersion": 1, "kind": "RegionDensity", "records": [{"region": r, "buckets": []} for r in REGIONS]}
+    starts = [e["interval"]["start"] for e in events]
+    bounds = boundaries(math.floor(max(starts)) + 1)
+    cells: dict[str, dict[int, list[int]]] = {r: {} for r in REGIONS}
+    for e in events:
+        counts = cells[e["region"]].setdefault(cell_of(e["interval"]["start"], bounds), [0, 0])
+        counts[0 if is_certain(e) else 1] += 1
+    records = [{"region": r, "buckets": [[bounds[i], bounds[i + 1] - bounds[i], *cells[r][i]] for i in sorted(cells[r])]}
+               for r in REGIONS]
+    return {"schemaVersion": 1, "kind": "RegionDensity", "records": records}

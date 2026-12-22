@@ -1,0 +1,10 @@
+{
+  "expect": ["schema"],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "RegionDensity",
+    "records": [
+      { "region": "europe", "buckets": [[1400, 10, 3]] }
+    ]
+  }
+}

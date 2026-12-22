@@ -615,6 +615,30 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .cosmos h2:focus { outline: none; }
 .cosmos h2:focus-visible { outline: 2px solid var(--space-ink); outline-offset: 4px; }
 
+/*
+ * The guided journey's plain controls (#271 part 2): a card on the left. The card, step dots and badges come with the UI (part 3).
+ */
+.journey {
+  position: absolute; z-index: 5; top: 72px; left: 16px; width: 320px; display: grid; gap: 8px; padding: 14px 16px;
+  background: var(--paper-glass); backdrop-filter: blur(8px); border: 1px solid var(--rule);
+}
+.journey-title { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 600; }
+.journey-step { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft); }
+.journey-caption { margin: 0; line-height: 1.45; }
+.journey-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.journey:focus { outline: none; }
+.journey-caption:focus { outline: none; }
+.journey-button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); }
+.journey-button:hover { border-color: var(--accent); }
+.journey-button[aria-disabled='true'] { opacity: 0.45; cursor: default; }
+.journey-button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.journey .data-notice { position: static; transform: none; width: auto; }
+@media (max-width: 760px) {
+  /* Under the top bar, so the card never covers the bottom sheet's buttons (part 3 replaces it with the sheet). */
+  .journey { top: calc(var(--topbar-h, 52px) + 8px); left: 8px; right: 8px; width: auto; }
+  .journey .journey-controls { gap: 4px; }
+}
+
 /* The deep-time panel (#272): the geologic ladder, the fossil numbers and one line on certainty. */
 .deep-panel { display: flex; flex-direction: column; gap: 7px; }
 .deep-panel h2 { margin: 0; }
@@ -639,3 +663,40 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .deep-fossil-button:hover { background: var(--rule); }
 .deep-fossil-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deep-certainty { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+
+/* The region bands at the top of the sheet (#272): a name, a strip on the timeline's window, the events near the date. */
+.bands h2 { margin: 0; }
+.band-legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-soft); }
+.band-legend li { display: flex; align-items: center; gap: 6px; }
+.band-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.band-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 30px; align-items: center; gap: 8px; min-height: 28px; font-size: 12px; line-height: 1.15; }
+.band-row + .band-row { border-top: 1px solid var(--rule); }
+.band-name { color: var(--ink-soft); }
+.band-row-here .band-name { color: var(--ink); font-weight: 600; }
+.band-strip { display: block; min-width: 0; height: 28px; overflow: hidden; }
+.band-strip svg { display: block; width: 100%; height: 100%; }
+.band-certain { fill: var(--ink); }
+.band-paper { fill: var(--rule); }
+.band-dot { fill: var(--ink); }
+.band-estimate { stroke: none; }
+.band-base { stroke: var(--rule); stroke-width: 1; }
+.band-needle { stroke: var(--accent); stroke-width: 1.5; }
+.band-count { text-align: end; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* The phone layout of the bands (#293): folded by default, rows of 24 px, short names on one line, one legend line. */
+.bands-fold {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; text-align: start;
+}
+.bands-fold::after { content: '+'; font-size: 16px; font-weight: 400; letter-spacing: 0; }
+.bands-fold[aria-expanded='true']::after { content: '\2212'; }
+.bands-fold:focus-visible, .band-help-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.band-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.band-help-toggle { flex: none; width: 28px; height: 28px; border: 1px solid var(--ink-soft); border-radius: 50%; font: inherit; font-size: 13px; color: var(--ink); }
+.band-help-toggle[aria-expanded='true'] { background: var(--ink); color: var(--paper); }
+.band-help { margin-top: 4px; }
+.band-help p { margin: 4px 0 0; }
+.bands-narrow .band-legend { margin-top: 0; flex-wrap: nowrap; gap: 12px; }
+.bands-narrow .band-rows { margin-top: 4px; }
+.bands-narrow .band-row { grid-template-columns: 96px minmax(0, 1fr) 28px; gap: 6px; min-height: 24px; font-size: 11px; }
+.bands-narrow .band-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bands-narrow .band-strip { height: 24px; }
