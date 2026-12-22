@@ -497,7 +497,7 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   .topbar.search-expanded .wordmark, .topbar.search-expanded .topbar-rest > * { visibility: hidden; }
   .search-popup { width: 100%; max-width: none; max-height: calc(100dvh - var(--tl-h) - 72px); }
   /* The open menu stays above the map controls, which the focus must not run under (2.4.11): it scrolls when it is taller. */
-  .layers-menu { max-height: calc(100dvh - var(--tl-h) - var(--attribution-h, 30px) - var(--topbar-h, 52px) - 130px); overflow-y: auto; }
+  .layers-menu { max-height: max(160px, calc(100dvh - var(--tl-h) - var(--attribution-h, 30px) - var(--topbar-h, 52px) - 220px)); overflow-y: auto; }
   .layers-text, .lang-name { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .map-attribution { left: 8px; max-width: calc(100% - 16px); bottom: calc(var(--tl-h) + 6px + 44px + 6px); }
   /*
