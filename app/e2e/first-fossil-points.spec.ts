@@ -17,7 +17,7 @@ function shot(page: Page, info: TestInfo, name: string) {
   return page.screenshot({ path: `${SHOTS}/first-fossil-points-${name}-${info.project.name}.png` });
 }
 const at = (ma: number) => 2000 - ma * 1e6;
-const view = (ma: number, lang: 'en' | 'it', layers = 'life') => `t=${at(ma)}&s=20000000&c=-101.6,46.7&z=4&l=${layers}&lang=${lang}`;
+const view = (ma: number, lang: 'en' | 'it', layers = 'life') => `t=${at(ma)}&s=20000000&c=-101.6,52&z=4&l=${layers}&lang=${lang}`;
 const phone = (page: Page): boolean => (page.viewportSize()?.width ?? 0) <= 760;
 
 async function open(page: Page, hash: string): Promise<void> {
