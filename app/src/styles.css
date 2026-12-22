@@ -82,6 +82,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .map-legend {
   position: absolute; left: 16px; bottom: calc(8px + var(--attribution-h, 30px) + 2px); margin: 0; padding: 4px 10px 6px;
   font-size: 11px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
+  /* Long lines (voyages, roads) wrap before they reach the map controls. */
+  max-width: min(520px, calc(100% - 32px));
 }
 .map-legend summary {
   cursor: pointer; min-height: 24px; display: flex; align-items: center; gap: 6px;
@@ -98,6 +100,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* The map's aggregate outline (map/style.ts AGG_COLOUR, AGG_OPACITY): faint and dashed. */
 .legend-agg { height: 0; border: 0; border-top: 1px dashed rgba(107, 90, 72, 0.33); }
 /* The modern reference's roads (map/reference.ts ROAD, REFERENCE_OPACITY.roads): a thin grey line. */
+.legend-flows { height: 0; border: 0; border-top: 2px dashed #8c3a1c; }
+/* The Roman roads (map/roads.ts ROAD_INK): thinner than a voyage, in blue-green. */
+.legend-roads { height: 0; border: 0; border-top: 2px dashed #1f6671; }
 .legend-reference { height: 0; border: 0; border-top: 2px solid rgba(111, 103, 92, 0.5); }
 
 /* Top bar: floats over the map and takes no layout space. */
@@ -143,6 +148,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   display: grid; background: var(--paper); border: 1px solid var(--rule);
 }
 .layers-menu[hidden] { display: none; }
+@media (max-width: 760px) {
+  /* Seven rows and two hints reach the map controls on a phone (#270): the list stops above them, about 420 px from the bottom, and scrolls. */
+  .layers-menu { max-height: calc(100dvh - var(--topbar-h, 52px) - 420px); overflow-y: auto; overscroll-behavior: contain; }
+}
 .layers-menu legend {
   float: left; width: 100%; padding: 6px 0 2px;
   font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
@@ -357,6 +366,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .event-related-button { display: block; width: 100%; min-height: 44px; padding: 6px 10px; text-align: start; font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--rule); cursor: pointer; overflow-wrap: anywhere; }
 .event-related-button:hover { border-color: var(--accent); }
 .event-related-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The voyages active at the date (panels/flow/FlowList.tsx, #270). */
+.flow-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.flow-list .event-related-button[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.road-list-km { color: var(--ink-soft); font-size: 13px; }
+.flow-list .event-related-button[aria-pressed='true'] .road-list-km { color: inherit; }
 /* Verification (design 3.3): an open circle for unreviewed, filled for checked, a ring for disputed. */
 .verification-mark {
   display: inline-block; width: 9px; height: 9px; margin-right: 6px; border: 1.5px solid var(--ink-soft);
@@ -442,6 +456,28 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .tl-geo-band:focus-visible { z-index: 1; outline-offset: -2px; }
 button.tl-geo-band:hover { filter: brightness(0.95); }
+/* Mass extinction ticks (#247): a 24 px row under the geologic bar, one 24 px button for each event or cluster. */
+.tl-life { position: relative; height: 24px; flex: none; }
+.tl-life-tick { position: absolute; top: 0; height: 24px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.tl-life-tick:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.tl-life-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 12px; height: 12px; padding: 0 2px; box-sizing: border-box; font-size: 9px; line-height: 1; font-weight: 700; background: var(--ink); color: var(--paper); transform: rotate(0deg); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.tl-life-tick[data-count]:not([data-count="1"]) .tl-life-mark { min-width: 18px; height: 18px; clip-path: none; border-radius: 9px; }
+.tl-life-tick:hover .tl-life-mark { background: var(--accent, var(--ink)); }
+/* First known fossils of the stage (#247), a block of the deep-time panel: five rows, the rest behind a button. */
+.deep-life { display: flex; flex-direction: column; gap: 6px; }
+.deep-life-heading { margin: 0; font-size: inherit; font-weight: 600; }
+.deep-life-heading .deep-age { margin-inline-start: 4px; }
+.deep-life-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.deep-life-list-open { max-height: 30vh; overflow-y: auto; }
+.deep-life-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; }
+.deep-life-name { font-style: italic; overflow-wrap: anywhere; }
+.deep-life-list .deep-rank { color: var(--ink-soft); white-space: nowrap; }
+.deep-life-toggle { align-self: flex-start; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.deep-life-toggle:hover { background: var(--rule); }
+.deep-life-toggle:focus-visible, .deep-life-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deep-life-rule, .deep-life-empty, .deep-life-edge { margin: 0; font-size: 12px; color: var(--ink-soft); }
+.deep-life-edge a { color: var(--ink); text-decoration-color: var(--accent); }
+.deep-life-edge a:hover { color: var(--accent); }
 .tl-bracket {
   position: absolute; top: -2px; bottom: -2px; border: 1.5px solid var(--ink); pointer-events: none;
 }
@@ -463,9 +499,12 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .tl-tick-label { font-size: 11px; fill: var(--ink-soft); }
 .tl-needle { stroke: var(--accent); stroke-width: 2; }
 
+/* The extinction row (#247) is 24 px and a 4 px gap: the timeline grows by that while the row shows, so the axis keeps its height. */
+:root[data-life-row] { --tl-h: 166px; }
 /* Phones: the panel becomes a bottom sheet above the timeline, opened by a labelled handle. */
 @media (max-width: 760px) {
   :root { --tl-h: 150px; }
+  :root[data-life-row] { --tl-h: 178px; }
   /*
    * The top bar (#183): the wordmark and Search on the left; the languages, Credits and Layers in one group on
    * the right. Where the row is too narrow (360 px) that group wraps, whole, to a second row on the right, so
@@ -612,6 +651,30 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .cosmos h2:focus { outline: none; }
 .cosmos h2:focus-visible { outline: 2px solid var(--space-ink); outline-offset: 4px; }
 
+/*
+ * The guided journey's plain controls (#271 part 2): a card on the left. The card, step dots and badges come with the UI (part 3).
+ */
+.journey {
+  position: absolute; z-index: 5; top: 72px; left: 16px; width: 320px; display: grid; gap: 8px; padding: 14px 16px;
+  background: var(--paper-glass); backdrop-filter: blur(8px); border: 1px solid var(--rule);
+}
+.journey-title { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 600; }
+.journey-step { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft); }
+.journey-caption { margin: 0; line-height: 1.45; }
+.journey-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.journey:focus { outline: none; }
+.journey-caption:focus { outline: none; }
+.journey-button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); }
+.journey-button:hover { border-color: var(--accent); }
+.journey-button[aria-disabled='true'] { opacity: 0.45; cursor: default; }
+.journey-button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.journey .data-notice { position: static; transform: none; width: auto; }
+@media (max-width: 760px) {
+  /* Under the top bar, so the card never covers the bottom sheet's buttons (part 3 replaces it with the sheet). */
+  .journey { top: calc(var(--topbar-h, 52px) + 8px); left: 8px; right: 8px; width: auto; }
+  .journey .journey-controls { gap: 4px; }
+}
+
 /* The deep-time panel (#272): the geologic ladder, the fossil numbers and one line on certainty. */
 .deep-panel { display: flex; flex-direction: column; gap: 7px; }
 .deep-panel h2 { margin: 0; }
@@ -637,6 +700,52 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .deep-fossil-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deep-certainty { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
 
+/* "How people dressed" (#280): a grid of 240 px thumbnails with a badge each; a tile opens the 960 px picture in a dialog. */
+.dress-grid { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px 8px; }
+.dress-grid li { min-width: 0; }
+.dress-tile {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 132px; padding: 0;
+  border: 1px solid var(--rule); background: var(--rule); color: var(--ink); cursor: zoom-in; overflow: hidden;
+}
+.dress-tile:hover { border-color: var(--accent); }
+.dress-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dress-tile img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.dress-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em;
+  line-height: 1.4; color: var(--ink); background: var(--paper); border: 1px solid var(--ink-soft);
+}
+.dress-tile .dress-badge { position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); }
+.dress-badge-depiction { border-style: solid; border-color: var(--accent); }
+.dress-badge-reconstruction { border-style: dashed; }
+.dress-caption { margin: 4px 0 0; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.dress-title, .dress-date { display: block; }
+.dress-title { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dress-date { color: var(--ink-soft); }
+.dress-lightbox { width: min(820px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); margin: auto; padding: 8px 12px 12px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); overflow: auto; }
+.dress-lightbox::backdrop { background: rgba(43, 38, 33, 0.72); }
+.dress-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.dress-lightbox-count { color: var(--ink-soft); font-size: 13px; }
+.dress-lightbox-button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+.dress-lightbox-button:hover { border-color: var(--accent); }
+.dress-lightbox-stage { display: flex; align-items: center; gap: 8px; }
+.dress-lightbox-step { flex: none; font-size: 28px; line-height: 1; padding: 0; }
+.dress-lightbox-frame { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.dress-lightbox-frame img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 330px); background: var(--rule); object-fit: contain; }
+.dress-lightbox-title { margin: 10px 0 4px; font-family: var(--serif); font-size: 19px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.dress-lightbox-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; color: var(--ink-soft); font-size: 13px; line-height: 1.4; }
+.dress-facts { display: grid; gap: 2px; margin: 0; font-size: 13px; }
+.dress-fact { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.dress-fact dt { color: var(--ink-soft); min-width: 5em; }
+.dress-fact dd { margin: 0; overflow-wrap: anywhere; }
+.dress-lightbox-link { margin: 8px 0 0; font-size: 13px; }
+.dress-lightbox a { display: inline-flex; align-items: center; min-height: 24px; color: var(--ink); text-decoration-color: var(--accent); }
+.dress-lightbox a:hover { color: var(--accent); }
+@media (max-width: 760px) {
+  .dress-lightbox-stage { flex-wrap: wrap; }
+  .dress-lightbox-frame { order: -1; flex-basis: 100%; }
+  .dress-lightbox-step { flex: 1; }
+  .dress-lightbox-frame img { max-height: calc(100dvh - 400px); }
+}
 /* The region bands at the top of the sheet (#272): a name, a strip on the timeline's window, the events near the date. */
 .bands h2 { margin: 0; }
 .band-legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-soft); }

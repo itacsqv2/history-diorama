@@ -6,14 +6,18 @@ import { useI18n } from '../i18n/I18n';
 import { Timeline } from '../timeline/Timeline';
 import { useTimeView } from '../timeline/useTimeView';
 import { MapArea } from '../map/MapArea';
+import type { Flow } from '../map/flows';
+import type { Road } from '../map/roads';
 import type { ReferenceView } from '../map/reference';
 import { rendererAt, rendererHides } from '../map/renderers';
 import { EventSlot } from '../panels/event/EventSlot';
 import { setEventsShown } from '../data/eventLoad';
 import { setListsShown } from '../data/lists';
 import { LoadAnnouncer, LoadMark } from '../panels/LoadState';
+import { lazyPanel } from '../panels/lazyPanel';
 import { DeepTime, isDeepTime } from '../panels/lists/DeepTime';
 import { HandleArea, ListSections } from '../panels/lists/Lists';
+import { DressSlot } from '../panels/dress/DressSlot';
 import { Bands } from '../panels/lists/Bands';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
@@ -25,9 +29,16 @@ import { revealAt } from '../data/reveal';
 import { SearchBox } from '../search/SearchBox';
 import type { SearchRecord } from '../search/match';
 import { pickPlan } from '../search/pick';
+import { JourneySlot, useJourneyLink } from './JourneySlot';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
+// The voyage and road panels: a failed chunk shows a note with Retry, never a blank app (`lazyPanel`).
+const FlowPanel = lazyPanel(() => import('../panels/flow/FlowPanel'));
+const FlowList = lazyPanel(() => import('../panels/flow/FlowList'));
+const RoadPanel = lazyPanel(() => import('../panels/road/RoadPanel'));
+const RoadList = lazyPanel(() => import('../panels/road/RoadList'));
 import { useHeightVar } from './useHeightVar';
+import type { StepAnnouncement } from './announce';
 import { ViewAnnouncer } from './ViewAnnouncer';
 
 
@@ -52,14 +63,33 @@ export function Shell() {
       document.querySelector<HTMLElement>('[data-testid="panel-toggle"]')?.focus();
     }
   }, [panelOpen]);
+  // The selected voyage (#270): the map reports a click on a line, and the panel shows it from a lazy chunk. It is not in the hash.
+  const [flow, setFlow] = useState<Flow | null>(null);
+  const [activeFlows, setActiveFlows] = useState<Flow[]>([]);
+  // The selected Roman road and the longest roads in view (#270 PR 3), the same way. Not in the hash.
+  const [road, setRoad] = useState<Road | null>(null);
+  const [activeRoads, setActiveRoads] = useState<Road[]>([]);
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
+  // The map unmounts in the cosmos (`MapView` is replaced there), so the stale check of the road and voyage hooks never runs there:
+  // no voyage or road stays selected when the date reaches it.
+  const inCosmos = rendererAt(time.view.t) === 'cosmos';
+  if (inCosmos && (flow || road)) {
+    setFlow(null);
+    setRoad(null);
+  }
+  const [journeyLink, closeJourney] = useJourneyLink();
+  const [stepSay, setStepSay] = useState<StepAnnouncement | null>(null);
   // One selection at a time (#57). Each store clears the other where the action happens, in the same
   // batch: a polity selection clears the event or place, and a new event or place request the polity.
   // Neither announces "cleared", since the new selection is announced.
   const item = useItemState(
     {
-      onSelect: () => setPanelOpen(true),
+      onSelect: () => {
+        setFlow(null);
+        setRoad(null);
+        setPanelOpen(true);
+      },
       // A one-part `sel` whose detail is a polity entity becomes a polity link (Q2).
       onEntity: (e) => polity.link({ e, agg: false }),
       onRequest: () => polity.replace(),
@@ -70,10 +100,38 @@ export function Shell() {
   );
   const polity = usePolityState(
     () => {
+      setFlow(null);
+      setRoad(null);
       setPanelOpen(true);
       item.replace();
     },
     linkSel?.kind === 'polity' ? { e: linkSel.e, agg: linkSel.agg } : null,
+  );
+  // A click on a voyage line replaces the event or polity selection, and any of those replaces the voyage. A road does the same,
+  // and a voyage and a road replace each other.
+  const pickFlow = useCallback(
+    (next: Flow | null) => {
+      if (next) {
+        item.replace();
+        polity.replace();
+        setRoad(null);
+        setPanelOpen(true);
+      }
+      setFlow(next);
+    },
+    [item, polity],
+  );
+  const pickRoad = useCallback(
+    (next: Road | null) => {
+      if (next) {
+        item.replace();
+        polity.replace();
+        setFlow(null);
+        setPanelOpen(true);
+      }
+      setRoad(next);
+    },
+    [item, polity],
   );
   const [creditsOpen, setCreditsOpen] = useState(false);
   // The modern reference (#61): the map reports it; the attribution credits it while it shows, and the
@@ -146,9 +204,9 @@ export function Shell() {
         <BordersContext value={layers.borders}>
         <div className={panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} fossils={credit.kind === 'paleo' && credit.fossils} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={setActiveRoads} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
-          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} onOpen={() => setCreditsOpen(true)} />
+          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} roads={layers.roads && activeRoads.length > 0 && rendererAt(time.view.t) === 'political'} onOpen={() => setCreditsOpen(true)} />
 
           <header ref={topbar} className={searchExpanded ? 'topbar search-expanded' : 'topbar'}>
             <div className="wordmark" inert={searchExpanded}>
@@ -185,9 +243,15 @@ export function Shell() {
             <div className="panel-body" id={bodyId}>
               {/* The year the place squares are drawn in: `placeYear` in map/places.ts, not imported here so
                   @diorama/schema stays out of the initial JS (design 3.9). */}
+              {layers.flows && activeFlows.length > 0 && <FlowList flows={activeFlows} selected={flow?.id ?? null} onPick={pickFlow} />}
+              {flow && <FlowPanel flow={flow} onClear={() => setFlow(null)} />}
+              {layers.roads && activeRoads.length > 0 && <RoadList roads={activeRoads} selected={road?.id ?? null} onPick={pickRoad} />}
+              {road && <RoadPanel road={road} onClear={() => setRoad(null)} />}
               <EventSlot year={Math.floor(time.view.t)} />
               <PolityDetails />
               {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <>{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<ListSections eventsOn={layers.events} /></>}
+              {/* "How people dressed" (#280): a lazy chunk, loaded when the panel is open and the map has a region. Not in deep time. */}
+              {!deep && <DressSlot open={panelOpen} year={Math.floor(time.view.t)} />}
             </div>
           </aside>
 
@@ -195,7 +259,9 @@ export function Shell() {
             <Timeline {...time} />
           </section>
 
-          <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} />
+          <JourneySlot link={journeyLink} time={time} onLeave={closeJourney} onAnnounce={setStepSay} />
+
+          <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} step={stepSay} />
 
           {creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}
         </div>

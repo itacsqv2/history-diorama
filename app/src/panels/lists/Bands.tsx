@@ -1,6 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { pickLabel } from '@diorama/schema/labels';
-import { goTo } from '../../data/camera';
+import { goTo } from '../../data/regionGoTo';
 import { REGION_CENTRES, REGION_TAP_ZOOM } from '../../data/regionCentres';
 import { regionDensityOnce, type RegionDensity } from '../../data/regionDensity';
 import { regionLinksOnce, type RegionLinksData, type RegionPin } from '../../data/regionLinks';

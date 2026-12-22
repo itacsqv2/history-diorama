@@ -81,7 +81,7 @@ class Details:
                  relationships: list[dict], spatial: dict[str, dict[str, list[tuple[float, float]]]] | None = None,
                  photos: dict[str, dict] | None = None):
         self.spatial = spatial or {}
-        self.photos = photos or {}  # the `photo` (and `photos`) fields by event, place or entity ID (#130, #279), detail records only
+        self.photos = photos or {}  # the `photo` (and `photos`) fields by event, place, entity or person ID (#130, #279, #291), detail records only
         self.events = {e["id"]: e for e in events}
         self.places = places
         self.people = {p["id"]: p for p in people}
@@ -162,7 +162,8 @@ class Details:
             add(p["id"], "place", canonical.dumps({**p, **self.photos[p["id"]]} if p["id"] in self.photos else p),
                 related(p["eventIds"]))
         for i in people:
-            add(i, "person", canonical.dumps(self.people[i]), related(citing.get(i, ())))
+            add(i, "person", canonical.dumps({**self.people[i], **self.photos[i]} if i in self.photos else self.people[i]),
+                related(citing.get(i, ())))
         for ent in self.entities:
             linked = related(citing.get(ent["id"], ()))
             add(ent["id"], "entity", self._static[ent["id"]], linked, spatial(ent["id"], linked))

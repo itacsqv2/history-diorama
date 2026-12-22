@@ -6,10 +6,18 @@ import { DEFAULT_LAYERS, encodeLayers, LAYER_IDS, layersEdit, MAP_LAYER_IDS, par
 const off = (...ids: (typeof LAYER_IDS)[number][]): Layers => ({ ...DEFAULT_LAYERS, ...Object.fromEntries(ids.map((id) => [id, false])) });
 
 describe('layers in the hash (#62, design 3.8)', () => {
-  it('has the four map layers on, the fossils and "verified only" off by default, and a default view writes no `l`', () => {
-    expect(LAYER_IDS).toEqual(['borders', 'events', 'places', 'reference', 'life', 'verified']);
+  it('has the four map layers on, the fossils, the voyages and "verified only" off by default, and a default view writes no `l`', () => {
+    expect(LAYER_IDS).toEqual(['borders', 'events', 'places', 'reference', 'life', 'flows', 'roads', 'verified']);
     expect(MAP_LAYER_IDS.filter((id) => DEFAULT_LAYERS[id])).toEqual(['borders', 'events', 'places', 'reference']);
     expect(DEFAULT_LAYERS.life).toBe(false);
+    // The voyage layer (#270) is off by default too, and a difference from the default only when it is on.
+    expect(DEFAULT_LAYERS.flows).toBe(false);
+    expect(encodeLayers({ ...DEFAULT_LAYERS, flows: true })).toBe('flows');
+    expect(parseLayers('flows')).toEqual({ ...DEFAULT_LAYERS, flows: true });
+    // So is the Roman road layer (#270 PR 3), which sits under the voyages in the menu.
+    expect(DEFAULT_LAYERS.roads).toBe(false);
+    expect(encodeLayers({ ...DEFAULT_LAYERS, roads: true })).toBe('roads');
+    expect(parseLayers('flows,roads')).toEqual({ ...DEFAULT_LAYERS, flows: true, roads: true });
     expect(DEFAULT_LAYERS.verified).toBe(false);
     // The fossil layer is a difference from the default only when it is on (#203).
     expect(encodeLayers({ ...DEFAULT_LAYERS, life: true })).toBe('life');

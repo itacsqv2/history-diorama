@@ -83,5 +83,6 @@
         "height": 960
       }
     ]
-  }
+  },
+  "appGuard": "rejects"
 }

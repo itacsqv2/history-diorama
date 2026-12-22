@@ -105,6 +105,10 @@ export function r2Result(data, cap = R2_VERSION_CAP, warn = R2_VERSION_WARN) {
 export function runTarget(target, dist) {
   const sizes = measure(dist);
   if (target === 'vercel') {
+    // The Vercel upload leaves `data/roads` out (scripts/deploy-vercel.ps1): the roads are served from R2 only, and the layer shows its notice.
+    const roads = folderBytes(join(dist, 'data', 'roads'));
+    sizes.data -= roads;
+    sizes.total -= roads;
     const line = `deploy (vercel): app ${n(sizes.app)} + data ${n(sizes.data)} = ${n(sizes.total)} B of ${n(DEPLOY_CAP)} (margin ${n(DEPLOY_CAP - sizes.total)}; app ${n(sizes.app)} of its ${n(APP_RESERVE)} reserve)`;
     return { line, problems: failures(sizes), warnings: [] };
   }

@@ -85,10 +85,27 @@ LIFE_CAP = 150_000
 # counts as files that are not events; `check` fails when it outgrows this.
 FLOWS_PREFIX = "flows/"
 FLOWS_CAP = 150_000
+# roads/** (#270 PR 3): the Itiner-e network, one file, one request on the lazy layer. 14,438 sections measured at 200 m and
+# 0.001 degree; capped at 5 MB (coordinator decision: its own cap, data on R2). Written before the events cap is computed.
+# Like `media/`, it is outside the events cap and `TOTAL_CAP`: the data is served from R2, not from the 95 MB deploy, so adding
+# it must not trim the events (coordinator decision on #302). The Vercel fallback upload leaves `data/roads` out
+# (`scripts/deploy-vercel.ps1`), and the layer then shows its notice with Retry.
+ROADS_PREFIX = "roads/"
+ROADS_CAP = 5_000_000
 # journeys/** (#271): the guided paths and their index. A file is at most 8 KB and a path has at most 12 steps, so 100 KB
 # holds more than a dozen paths. It has no reserve in the events cap, like `media/`: the total cap holds the files.
 JOURNEYS_PREFIX = "journeys/"
 JOURNEYS_CAP = 100_000
+# dress/** (#280, PR 3): the clothing shards, `dress/<region>-<era>.json`, are a few hundred KB (36 shards, 328,886 B on the
+# 2026-12-21 run) and count in the total cap with the files that are not events; `DRESS_JSON_CAP` is about three times that.
+# The images, `dress/img/**`, are the 240 px and 960 px WebP files, served from R2 like `media/`: they are outside the total
+# cap and have their own budget, the owner's 200 MB for #280 (39,506,196 B on the same run). `check` fails above either.
+DRESS_PREFIX = "dress/"
+DRESS_IMG_PREFIX = "dress/img/"
+#: Folders that count against neither the events cap nor the total cap; each has a budget of its own.
+OUTSIDE_TOTAL = (MEDIA_PREFIX, ROADS_PREFIX, DRESS_IMG_PREFIX)
+DRESS_JSON_CAP = 1_000_000
+DRESS_IMAGE_CAP = 200_000_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -119,8 +136,8 @@ def sizes(folder: Path) -> dict[str, int]:
 
 
 def other_bytes(folder: Path) -> int:
-    """Bytes of the files under `folder` that are neither events nor media (`media/` has its own budget)."""
-    return sum(b for p, b in sizes(folder).items() if not p.startswith((*EVENT_PREFIXES, MEDIA_PREFIX)))
+    """Bytes of the files under `folder` that are neither events nor in a folder with its own budget (`media/`, `roads/`, `dress/img/`)."""
+    return sum(b for p, b in sizes(folder).items() if not p.startswith((*EVENT_PREFIXES, *OUTSIDE_TOTAL)))
 
 
 def largest(sizes_: dict[str, int], n: int = LARGEST) -> str:
@@ -130,12 +147,12 @@ def largest(sizes_: dict[str, int], n: int = LARGEST) -> str:
 
 def check(folder: Path, events_cap: int | None = None, total_cap: int | None = None) -> dict[str, int]:
     """Fails when the files under `folder` break a cap. Returns `{"events": bytes, "total": bytes}`; `total` leaves out
-    `media/`, which has `PHOTO_BUDGET`."""
+    `media/` (`PHOTO_BUDGET`), `roads/` (`ROADS_CAP`) and `dress/img/` (`DRESS_IMAGE_CAP`)."""
     events_cap = EVENTS_CAP if events_cap is None else events_cap
     total_cap = TOTAL_CAP if total_cap is None else total_cap
     s = sizes(folder)
     events = {p: b for p, b in s.items() if p.startswith(EVENT_PREFIXES)}
-    core = {p: b for p, b in s.items() if not p.startswith(MEDIA_PREFIX)}
+    core = {p: b for p, b in s.items() if not p.startswith(OUTSIDE_TOTAL)}
     totals = {"events": sum(events.values()), "total": sum(core.values())}
     if totals["events"] > events_cap:
         raise BudgetError(f"events are {totals['events']:,} B, over the {events_cap:,} B events budget (a page performance "
@@ -163,9 +180,19 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     flows = sum(b for p, b in s.items() if p.startswith(FLOWS_PREFIX))
     if flows > FLOWS_CAP:
         raise BudgetError(f"flows/ is {flows:,} B, over its {FLOWS_CAP:,} B cap (budget.FLOWS_CAP)")
+    roads = sum(b for p, b in s.items() if p.startswith(ROADS_PREFIX))
+    if roads > ROADS_CAP:
+        raise BudgetError(f"roads/ is {roads:,} B, over its {ROADS_CAP:,} B cap (budget.ROADS_CAP)")
     journeys = sum(b for p, b in s.items() if p.startswith(JOURNEYS_PREFIX))
     if journeys > JOURNEYS_CAP:
         raise BudgetError(f"journeys/ is {journeys:,} B, over its {JOURNEYS_CAP:,} B cap (budget.JOURNEYS_CAP)")
+    dress_json = sum(b for p, b in s.items() if p.startswith(DRESS_PREFIX) and not p.startswith(DRESS_IMG_PREFIX))
+    if dress_json > DRESS_JSON_CAP:
+        raise BudgetError(f"dress/ is {dress_json:,} B without its images, over its {DRESS_JSON_CAP:,} B cap (budget.DRESS_JSON_CAP)")
+    dress_images = sum(b for p, b in s.items() if p.startswith(DRESS_IMG_PREFIX))
+    if dress_images > DRESS_IMAGE_CAP:
+        raise BudgetError(f"dress/img/ is {dress_images:,} B, over its {DRESS_IMAGE_CAP:,} B budget (budget.DRESS_IMAGE_CAP); "
+                          f"largest: {largest({p: b for p, b in s.items() if p.startswith(DRESS_IMG_PREFIX)})}")
     media = sum(b for p, b in s.items() if p.startswith(MEDIA_PREFIX))
     if media > PHOTO_BUDGET:
         raise BudgetError(f"media/ is {media:,} B, over its {PHOTO_BUDGET:,} B budget (budget.PHOTO_BUDGET); "

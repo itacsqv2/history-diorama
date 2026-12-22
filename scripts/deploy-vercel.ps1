@@ -102,6 +102,9 @@ $out = '.vercel\output'
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Path $out | Out-Null
 Copy-Item -Recurse 'app\dist' (Join-Path $out 'static')
+# The roads (#302) are served from R2 only: this fallback upload has none, and the layer shows its notice with Retry.
+$roadsDir = Join-Path $out 'static\data\roads'
+if (Test-Path $roadsDir) { Remove-Item -Recurse -Force $roadsDir }
 
 $vj = Get-Content 'vercel.json' -Raw -Encoding UTF8 | ConvertFrom-Json
 $routes = @()

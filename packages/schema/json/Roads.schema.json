@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diorama.local/schema/Roads.schema.json",
+  "title": "Roads",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "sources",
+    "span",
+    "columns",
+    "roads"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "Roads"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "licence",
+          "attribution",
+          "url",
+          "retrieved"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(wd:Q[1-9][0-9]*(#P[1-9][0-9]*)?|geo:[0-9a-f]{16}|(?!wd:|geo:)[a-z][a-z0-9-]*:([A-Za-z0-9._~-]|%[0-9A-F]{2})+)$"
+          },
+          "licence": {
+            "enum": [
+              "CC0-1.0",
+              "CC-BY-4.0",
+              "CC-BY-SA-4.0",
+              "LicenseRef-PublicDomain"
+            ]
+          },
+          "attribution": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          },
+          "retrieved": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+          }
+        }
+      }
+    },
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "t0",
+        "t1"
+      ],
+      "properties": {
+        "t0": {
+          "type": "number"
+        },
+        "t1": {
+          "type": "number"
+        }
+      }
+    },
+    "columns": {
+      "const": [
+        "id",
+        "name",
+        "class",
+        "certainty",
+        "dating",
+        "t0",
+        "t1",
+        "lines",
+        "period"
+      ]
+    },
+    "roads": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 9,
+        "maxItems": 9,
+        "prefixItems": [
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99999
+          },
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "enum": [
+              "main",
+              "secondary"
+            ]
+          },
+          {
+            "enum": [
+              "certain",
+              "estimate",
+              "reconstruction"
+            ]
+          },
+          {
+            "enum": [
+              "span",
+              "start",
+              "end",
+              "both",
+              "construction"
+            ]
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          },
+          {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        ]
+      }
+    }
+  }
+}

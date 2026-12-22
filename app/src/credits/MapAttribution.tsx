@@ -18,9 +18,10 @@ const CLOSE = ')';
  * The map's compact attribution line (issue #14): it names Cliopatria, whose CC BY 4.0 licence requires
  * visible credit, and opens the full credits view. While the modern reference shows (`reference`, #61) it
  * also credits OpenStreetMap under ODbL, the notice a Produced Work needs (ODbL 1.0, section 4.3). Where the map
- * draws no polity, the line names what it does draw (`mapCredit.ts`).
+ * draws no polity, the line names what it does draw (`mapCredit.ts`). While Roman roads are drawn in the map view at the date
+ * (`roads`, #270 PR 3) it also names Itiner-e, whose CC BY 4.0 licence asks for it; with the layer on but no road in view, it does not.
  */
-export function MapAttribution({ reference, onOpen, credit = BORDERS_CREDIT }: { reference: boolean; onOpen: () => void; credit?: MapCredit }) {
+export function MapAttribution({ reference, onOpen, credit = BORDERS_CREDIT, roads = false }: { reference: boolean; onOpen: () => void; credit?: MapCredit; roads?: boolean }) {
   const { t } = useI18n();
   // The legend and the map controls stand above the line however many rows it wraps to (#183).
   const line = useHeightVar<HTMLElement>('--attribution-h');
@@ -30,6 +31,9 @@ export function MapAttribution({ reference, onOpen, credit = BORDERS_CREDIT }: {
         <span data-testid="attribution-data">
           {credit.kind === 'paleo' ? t(credit.fossils ? 'attribution.paleoFossils' : 'attribution.paleo', { model: credit.model }) : credit.kind === 'noBorders' ? t('attribution.noBorders') : t('attribution.compact')}
         </span>
+      )}
+      {roads && (
+        <span data-testid="attribution-roads">{t('attribution.roads')}</span>
       )}
       {reference && (
         <span data-testid="attribution-reference">

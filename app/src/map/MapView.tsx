@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { creditOf, type MapCredit } from '../credits/mapCredit';
 import { reportDeepFossils } from '../data/deepTime';
@@ -6,7 +6,6 @@ import { useI18n } from '../i18n/I18n';
 import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
 import type { Layers } from '../state/layers';
-import { provideGoTo, withdrawGoTo, type GoTo } from '../data/camera';
 import { useCameraUrl } from '../state/useView';
 import { mapFromHash, type Projection } from '../state/view';
 import { EVENT_LAYERS, useEvents, type EventMap } from './events';
@@ -19,11 +18,18 @@ import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './u
 import { rendererAt, rendererHides } from './renderers';
 import { classOf, FOSSIL_CLASSES } from './fossilClasses';
 import { usePaleo } from './usePaleo';
+import type { Flow } from './flows';
+import type { Road } from './roads';
+import { useFlows, type FlowPick } from './useFlows';
+import { useRoads, type RoadPick } from './useRoads';
 import { useModernLand } from './modernLand';
 import { deepLines, fossilLines, fossilNotice, paleoLines, paleoNotice, STAGE_TOKEN, type FossilLine } from './paleoText';
 import { usePolities } from './usePolities';
 import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
+
+/** The notice for a first-appearance file that failed to load (#247): a lazy chunk that starts the file's load. */
+const LifeNotice = lazy(() => import('../life/LifeNotice').then((m) => ({ default: m.LifeNotice })));
 
 /** A fossil line with the stage's name in its own language span: the names are English in every language. */
 function FossilSentence({ line, className }: { line: FossilLine; className?: string }) {
@@ -120,6 +126,16 @@ export interface MapViewProps {
   layers: Layers;
   /** Told the layers once the map has drawn a frame with them, so the credit never leaves early (#62). */
   onDrawn(layers: Layers): void;
+  /** The id of the selected voyage (#270), or null. */
+  flow: string | null;
+  /** A click on a voyage line chose this flow, or Escape on the map cleared it. */
+  onFlow: FlowPick;
+  /** The voyages active at the date, for the list that makes them reachable without a mouse (#270). */
+  onFlows(flows: Flow[]): void;
+  /** The id of the selected Roman road (#270 PR 3), the click on a road line that selects one, and the longest roads in view for the keyboard list. */
+  road: string | null;
+  onRoad: RoadPick;
+  onRoads(roads: Road[]): void;
 }
 
 /**
@@ -133,24 +149,18 @@ export interface MapViewProps {
  * `usePlaces` draws the place squares from zoom 11, filtered by date, under the event dots (#58, `places.ts`).
  * `useReference` draws today's streets for the Milan area from zoom 10, under the borders, and reports when
  * it shows, so the attribution credits OpenStreetMap only then (#61, `reference.ts`).
+ * `useFlows` draws the voyages of `flows/flows.json` active at the date while the layer is on, and a click on a line selects the
+ * flow (#270, `flows.ts`).
+ * `useRoads` does the same for the Roman roads of `roads/roads.json`, under the voyages (#270 PR 3, `roads.ts`).
  * `useLayerVisibility` hides the layers the reader turned off, and `useEvents` stops querying while events
  * are off (#62, `visibility.ts`).
  */
-export default function MapView({ t, span, lang, title, projection, onProjection, onReference, onCredit, layers, onDrawn }: MapViewProps) {
+export default function MapView({ t, span, lang, title, projection, onProjection, onReference, onCredit, layers, onDrawn, flow, onFlow, onFlows, road, onRoad, onRoads }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
   const map = useMapInstance(container, title, initial);
   useCanvasTitle(map, title);
   useCameraUrl(map);
-  // A tap on a region's band (#272): the camera goes there and the zoom stays, unless it is above `maxZoom`.
-  useEffect(() => {
-    if (!map) return;
-    const move: GoTo = ([lng, lat], maxZoom) => {
-      map.easeTo({ center: [lng, lat], zoom: Math.min(map.getZoom(), maxZoom), animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
-    };
-    provideGoTo(move);
-    return () => withdrawGoTo(move);
-  }, [map]);
   useEffect(() => {
     const type = projectionType(projection);
     if (map && map.getProjection()?.type !== type) map.setProjection({ type });
@@ -175,6 +185,8 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   useLayerVisibility(map, shown, onDrawn);
   const paleo = usePaleo(map, t, renderer === 'paleogeography', shown.life);
   useModernLand(map, renderer);
+  const flows = useFlows(map, t, span, shown.flows, flow, onFlow, onFlows);
+  const roads = useRoads(map, t, span, shown.roads, road, onRoad, onRoads);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
   // The Paleobiology Database is credited only while its cells are on screen (#203).
   const fossilsDrawn = shownModel !== null && paleo.fossils.drawn !== null;
@@ -218,6 +230,11 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         focusAfter={focusMap}
         testId="paleo-notice"
       />
+      {renderer === 'paleogeography' && (
+        <Suspense fallback={null}>
+          <LifeNotice focusAfter={focusMap} />
+        </Suspense>
+      )}
       <Notice
         text={fossilNotice(paleo.fossils, tr)}
         retryLabel={tr('map.retry')}
@@ -225,6 +242,8 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         focusAfter={focusMap}
         testId="fossil-notice"
       />
+      <Notice text={flows.snapshot.status === 'failed' ? tr('map.flows.failed') : null} retryLabel={tr('map.retry')} onRetry={flows.retry} focusAfter={focusMap} testId="flow-notice" />
+      <Notice text={roads.snapshot.status === 'failed' ? tr('map.roads.failed') : null} retryLabel={tr('map.retry')} onRetry={roads.retry} focusAfter={focusMap} testId="road-notice" />
       <Notice
         text={notice?.text ?? null}
         hatchLabel={notice?.hatched ? tr('map.partial.hatch') : undefined}
