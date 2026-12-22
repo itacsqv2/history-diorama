@@ -1,8 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { creditOf, type MapCredit } from '../credits/mapCredit';
 import { reportDeepFossils } from '../data/deepTime';
 import { useI18n } from '../i18n/I18n';
+import { LazyChunk } from '../life/LazyChunk';
 import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
 import type { Layers } from '../state/layers';
@@ -29,7 +30,8 @@ import { useLayerVisibility } from './visibility';
 import { useItemRing, usePolitySelection } from './selection';
 
 /** The notice for a first-appearance file that failed to load (#247): a lazy chunk that starts the file's load. */
-const LifeNotice = lazy(() => import('../life/LifeNotice').then((m) => ({ default: m.LifeNotice })));
+const loadLifeNotice = () => import('../life/LifeNotice').then((m) => ({ default: m.LifeNotice }));
+const loadLifePoints = () => import('../life/LifePoints');
 
 /** A fossil line with the stage's name in its own language span: the names are English in every language. */
 function FossilSentence({ line, className }: { line: FossilLine; className?: string }) {
@@ -189,7 +191,8 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   const roads = useRoads(map, t, span, shown.roads, road, onRoad, onRoads);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
   // The Paleobiology Database is credited only while its cells are on screen (#203).
-  const fossilsDrawn = shownModel !== null && paleo.fossils.drawn !== null;
+  const [pointsDrawn, setPointsDrawn] = useState(0);
+  const fossilsDrawn = shownModel !== null && (paleo.fossils.drawn !== null || pointsDrawn > 0);
   useEffect(() => {
     onCredit(creditOf(renderer, shownModel, fossilsDrawn));
   }, [onCredit, renderer, shownModel, fossilsDrawn]);
@@ -221,7 +224,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
       )}
       {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
       {renderer === 'paleogeography' && paleo.shown && paleo.index && (
-        <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} fossils={fossilLines(paleo.fossils, lang, tr)} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
+        <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} fossils={[...fossilLines(paleo.fossils, lang, tr), ...(pointsDrawn > 0 ? [{ text: tr('map.life.points', { n: pointsDrawn }), stage: null }] : [])]} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
       )}
       <Notice
         text={paleoNotice(paleo.load, t, span, lang, tr)}
@@ -230,10 +233,13 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         focusAfter={focusMap}
         testId="paleo-notice"
       />
-      {renderer === 'paleogeography' && (
-        <Suspense fallback={null}>
-          <LifeNotice focusAfter={focusMap} />
-        </Suspense>
+      {renderer === 'paleogeography' && <LazyChunk load={loadLifeNotice} props={{ focusAfter: focusMap }} fallback={() => null} />}
+      {map && renderer === 'paleogeography' && shown.life && paleo.shown && (
+        <LazyChunk
+          load={loadLifePoints}
+          props={{ map, t, sliceAgeMa: paleo.shown.ageMa, onDrawn: setPointsDrawn }}
+          fallback={(retry) => <Notice text={tr('map.life.points.failed')} retryLabel={tr('map.retry')} onRetry={retry} focusAfter={focusMap} testId="life-points-notice" />}
+        />
       )}
       <Notice
         text={fossilNotice(paleo.fossils, tr)}

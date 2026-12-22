@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerSpecification } from 'maplibre-gl';
 import { PRESENT } from '@diorama/time';
-import { neighbourSets, classOf, FOSSIL_CLASSES, antimeridianShifts, fossilGeoJson, fossilIds, fossilLayers, FossilSwap, hexRing, parseFossils, pickFossils, stageAt, type FossilDoc, type FossilMap, type FossilSet } from './fossils';
+import { neighbourSets, classOf, FOSSIL_CLASSES, antimeridianShifts, fossilGeoJson, fossilIds, fossilLayers, FIRST_POINTS_BOTTOM, FossilSwap, hexRing, parseFossils, pickFossils, stageAt, type FossilDoc, type FossilMap, type FossilSet } from './fossils';
 import { fossilClassLabels } from './fossilClasses';
 import { layerGroup } from './visibility';
 import { PALEO_LAND } from './paleo';
@@ -290,6 +290,19 @@ const entry = (doc: FossilDoc, stage: string, age: number) => {
 describe('FossilSwap', () => {
   const A = entry(DOC, 'gts:age:tortonian', 5);
   const B = entry(DOC, 'gts:age:tortonian', 10);
+
+  it('puts a set added after the first-fossil points under them, so a later stage or slice never covers a point', () => {
+    const map = new FakeMap();
+    map.layers.splice(map.layers.indexOf('lakes'), 0, FIRST_POINTS_BOTTOM, 'fossil-first-dot');
+    const swap = new FossilSwap(map);
+    swap.apply(A, [B], DOC.cellSize);
+    const at = (id: string) => map.layers.indexOf(id);
+    for (const e of [A, B]) {
+      expect(at(fossilIds(e.key).fill)).toBeLessThan(at(FIRST_POINTS_BOTTOM));
+      expect(at(fossilIds(e.key).line)).toBeLessThan(at(FIRST_POINTS_BOTTOM));
+    }
+    expect(at('fossil-first-dot')).toBeLessThan(at('lakes'));
+  });
 
   it('draws a set above the slices and below the lakes and the events, hidden until it is loaded', () => {
     const map = new FakeMap();
