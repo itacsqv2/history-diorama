@@ -110,6 +110,13 @@ export function listFiles(root) {
   return out.sort();
 }
 
+function md5File(path) {
+  return new Promise((done, fail) => {
+    const hash = createHash('md5');
+    createReadStream(path).on('data', (chunk) => hash.update(chunk)).on('end', () => done(hash.digest('hex'))).on('error', fail);
+  });
+}
+
 function sha256Of(path) {
   return new Promise((done, fail) => {
     const hash = createHash('sha256');
@@ -174,11 +181,12 @@ export function plan({ local, remote, present = new Set(), bucketBytes, versions
 /**
  * Which of `rels` are already in the folder of the version, as a site that serves it shows (`--resume <base url>`): the HEAD
  * of `<base>/data/<path>` answers 200 with the manifest's size in `Content-Length`. Wrangler has no listing command, so
- * this is the only way to ask without a new credential. The size is the
- * test, not the hash: R2 writes an object whole, so a half-written object does not exist, but a stale object of the same
- * size would pass. Any other answer, or a network error after the tries, means "upload it".
+ * this is the only way to ask without a new credential. A single-part R2 object has its MD5 as ETag: when the ETag is an
+ * MD5 and `md5Of(rel)` (the MD5 of the local file) is given, it must match too, so a stale object of the same size does not
+ * pass. Any other ETag (a multipart object) falls back to the size alone. Any other answer, or a network error after the
+ * tries, means "upload it". Call `proveServes` first: this trusts that the site reads the folder of the version.
  */
-export async function probePresent({ rels, manifest, base, fetchFn = fetch, concurrency = 20, attempts = VERIFY_ATTEMPTS, sleep = sleepFor, onProgress = () => {} }) {
+export async function probePresent({ rels, manifest, base, md5Of = null, fetchFn = fetch, concurrency = 20, attempts = VERIFY_ATTEMPTS, sleep = sleepFor, onProgress = () => {} }) {
   const root = base.replace(/\/+$/, '');
   const url = (rel) => `${root}/data/${rel.split('/').map(encodeURIComponent).join('/')}`;
   const present = new Set();
@@ -187,7 +195,12 @@ export async function probePresent({ rels, manifest, base, fetchFn = fetch, conc
     for (let tries = 1; ; tries++) {
       try {
         const response = await fetchFn(url(rel), { method: 'HEAD', headers: { 'Accept-Encoding': 'identity' } });
-        if (response.status === 200 && Number(response.headers.get('content-length')) === manifest.files[rel].size) present.add(rel);
+        if (response.status === 200 && Number(response.headers.get('content-length')) === manifest.files[rel].size) {
+          const etag = (response.headers.get('etag') ?? '').replace(/^W\//, '').replace(/"/g, '').toLowerCase();
+          if (md5Of && /^[0-9a-f]{32}$/.test(etag)) {
+            if ((await md5Of(rel)) === etag) present.add(rel);
+          } else present.add(rel);
+        }
         if (response.status < 500 || tries >= attempts) break;
       } catch {
         if (tries >= attempts) break;
@@ -197,6 +210,29 @@ export async function probePresent({ rels, manifest, base, fetchFn = fetch, conc
     onProgress(++done, rels.length);
   });
   return present;
+}
+
+/**
+ * Prove that the site at `base` reads the version of `manifest` before `--resume` trusts it: download one file by GET and
+ * compare its sha256 with the manifest. The file is `sources.json` (it holds the records of this build), else the smallest
+ * file. Returns `{ ok, rel, reason }`. A 404 counts as a failure too: either the site serves another version or that file
+ * is not uploaded yet, and in both cases a HEAD answer cannot be trusted.
+ */
+export async function proveServes({ manifest, base, fetchFn = fetch }) {
+  const rels = Object.keys(manifest.files);
+  const rel = 'sources.json' in manifest.files ? 'sources.json' : rels.sort((a, b) => manifest.files[a].size - manifest.files[b].size)[0];
+  if (rel === undefined) return { ok: false, rel: null, reason: 'the manifest has no files' };
+  const root = base.replace(/\/+$/, '');
+  let response;
+  try {
+    response = await fetchFn(`${root}/data/${rel.split('/').map(encodeURIComponent).join('/')}`, { headers: { 'Accept-Encoding': 'identity' } });
+  } catch (error) {
+    return { ok: false, rel, reason: `${rel} could not be read: ${error.message}` };
+  }
+  if (response.status !== 200) return { ok: false, rel, reason: `${rel} answers ${response.status}: the site does not serve this version, or that file is not uploaded yet` };
+  const got = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
+  if (got !== manifest.files[rel].sha256) return { ok: false, rel, reason: `${rel} differs from this version (sha256): the site serves another version` };
+  return { ok: true, rel, reason: null };
 }
 
 /** A rough time for the uploads at the paced speed. */
@@ -251,22 +287,28 @@ async function inParallel(items, limit, task) {
 }
 
 /**
- * A rolling window over the PUTs this run sends: `await pace(n)` returns when `n` more fit in `limit` per `windowMs`,
- * and counts them. Batches call it before every try, a retry included, because a failed try spent requests too.
- * `now` and `sleep` are arguments so a test runs on a fake clock.
+ * A rolling window over the PUTs this run sends: `const settle = await pace(n)` returns when `n` more fit in `limit` per
+ * `windowMs`, and reserves them. Call `settle()` when the batch returns, failed or not: the requests count from that
+ * moment, because a slow batch sends its PUTs until it ends, and stamping them at the start would let them leave the
+ * window while they still run. A reserved batch counts in full until it settles. Batches call `pace` before every try, a
+ * retry included, because a failed try spent requests too. `now` and `sleep` are arguments so a test runs on a fake clock.
  */
 export function createPacer({ limit = BULK_REQUESTS_PER_WINDOW, windowMs = BULK_WINDOW_MINUTES * 60_000, now = Date.now, sleep = sleepFor } = {}) {
   const sent = [];
   return async (count) => {
     for (;;) {
       const at = now();
-      while (sent.length > 0 && sent[0].at <= at - windowMs) sent.shift();
+      for (let k = sent.length - 1; k >= 0; k--) if (sent[k].at !== null && sent[k].at <= at - windowMs) sent.splice(k, 1);
       const used = sent.reduce((sum, entry) => sum + entry.count, 0);
       if (used === 0 || used + count <= limit) {
-        sent.push({ at, count });
-        return;
+        const entry = { at: null, count }; // in flight: it stays in the window until `settle`
+        sent.push(entry);
+        return () => {
+          entry.at = now();
+        };
       }
-      await sleep(sent[0].at + windowMs - at);
+      const leaving = sent.filter((entry) => entry.at !== null).map((entry) => entry.at + windowMs - at);
+      await sleep(leaving.length > 0 ? Math.max(1, Math.min(...leaving)) : 1000);
     }
   };
 }
@@ -303,7 +345,7 @@ export function batches(rels, size = BATCH_SIZE) {
  * parallel. If any file still fails, nothing else is written and the result lists the failures: the version has no
  * manifest, so it is not published. Otherwise the manifest of the plan goes up, then the index, one after the other.
  */
-export async function publish({ plan: thePlan, local, root, versions, put, putMany, sleep = sleepFor, pace = async () => {}, backoffMs = BATCH_BACKOFF_MS, onBatch = () => {}, concurrency = CONCURRENCY, attempts = ATTEMPTS, batchSize = BATCH_SIZE, onProgress = () => {} }) {
+export async function publish({ plan: thePlan, local, root, versions, put, putMany, sleep = sleepFor, pace = async () => () => {}, backoffMs = BATCH_BACKOFF_MS, onBatch = () => {}, concurrency = CONCURRENCY, attempts = ATTEMPTS, batchSize = BATCH_SIZE, onProgress = () => {} }) {
   let done = 0;
   const total = thePlan.uploads.length;
   const at = (rel) => join(root, ...rel.split('/'));
@@ -314,15 +356,17 @@ export async function publish({ plan: thePlan, local, root, versions, put, putMa
       const items = rels.map((rel) => ({ key: `v/${local.version}/${rel}`, path: at(rel) }));
       let failed = null;
       for (let attempt = 1; attempt <= attempts; attempt++) {
-        await pace(items.length);
+        const settle = await pace(items.length);
         try {
           await putMany(items, contentType);
           failed = null;
           break;
         } catch (error) {
           failed = error;
-          if (attempt < attempts) await sleep(backoffMs);
+        } finally {
+          settle();
         }
+        if (attempt < attempts) await sleep(backoffMs);
       }
       if (failed) {
         for (const rel of rels) failures.push({ item: rel, error: failed });
@@ -632,10 +676,14 @@ async function main(argv) {
   if (present.size > 0) console.log(`progress: ${present.size} files were confirmed by an earlier run (${progressFile})`);
   if (resume !== undefined) {
     if (remote) throw new Error(`--resume is for a version with no manifest, and manifests/${version}.json exists: run the command without it, which skips by sha256`);
+    const proof = await proveServes({ manifest: local, base: resume });
+    if (!proof.ok) throw new Error(`--resume refused: ${proof.reason}. Point it at a preview whose DATA_VERSION is ${version}, or rerun without --resume to use the progress file`);
+    console.log(`resume: ${resume} serves this version (${proof.rel} matches its sha256)`);
     const probed = await probePresent({
       rels: Object.keys(local.files),
       manifest: local,
       base: resume,
+      md5Of: (rel) => md5File(join(root, ...rel.split('/'))),
       onProgress: (done, total) => {
         if (done % 1000 === 0 || done === total) console.log(`resume: asked ${done}/${total}`);
       },
@@ -658,7 +706,7 @@ async function main(argv) {
 
   if (dryRun) {
     console.log('dry run: nothing was uploaded');
-    printRetire(thePlan.retire, await oldManifests(thePlan.retire), thePlan.keep);
+    printRetire(thePlan.retire, await oldManifests(thePlan.retire));
     for (const line of switchSteps(version)) console.log(line);
     return;
   }
@@ -681,7 +729,7 @@ async function main(argv) {
   }
   rmSync(progressFile, { force: true });
   console.log(`published v/${version}/ and manifests/${version}.json`);
-  printRetire(thePlan.retire, await oldManifests(thePlan.retire), thePlan.keep);
+  printRetire(thePlan.retire, await oldManifests(thePlan.retire));
   for (const line of switchSteps(version)) console.log(line);
 }
 

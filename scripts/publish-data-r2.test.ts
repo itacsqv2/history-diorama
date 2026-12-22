@@ -19,6 +19,7 @@ import {
   parseSize,
   plan,
   probePresent,
+  proveServes,
   publish,
   putBatch,
   readProgress,
@@ -436,7 +437,7 @@ describe('batched upload', () => {
     const putMany: PutMany = async () => {
       if (++calls === 1) throw new Error('boom');
     };
-    await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: noSleep, pace: async (n) => void paced.push(n), onBatch: (r) => void done.push(r) });
+    await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: noSleep, pace: async (n) => { paced.push(n); return () => {}; }, onBatch: (r) => void done.push(r) });
     expect(paced).toEqual([4, 4, 1, 1]);
     expect(done).toEqual([['a.json', 'b.json', 'c.json', 'f.json'], ['e.pmtiles'], ['d.webp']]);
   });
@@ -458,41 +459,71 @@ describe('pacing on a fake clock', () => {
     return { now: () => t, sleep: async (ms: number) => { sleeps.push(ms); t += ms; }, sleeps, advance: (ms: number) => void (t += ms) };
   };
 
+  /** Run one batch of `n` requests that takes `ms`: pace, work, settle. Returns when it settled. */
+  const batch = async (c: ReturnType<typeof clock>, pace: ReturnType<typeof createPacer>, n: number, ms: number) => {
+    const settle = await pace(n);
+    last.start = c.now(); // after any wait: the batch starts sending now
+    c.advance(ms);
+    settle();
+    return c.now();
+  };
+  const last = { start: 0 };
+
   it('lets 1,000 requests through at once and holds the next until the window rolls over', async () => {
     const c = clock();
     const pace = createPacer({ now: c.now, sleep: c.sleep });
-    await pace(500);
-    await pace(500);
+    await batch(c, pace, 500, 0);
+    await batch(c, pace, 500, 0);
     expect(c.sleeps).toEqual([]);
-    await pace(1);
+    await batch(c, pace, 1, 0);
     expect(c.sleeps).toEqual([300_000]);
     expect(c.now()).toBe(300_000);
   });
 
-  it('never sends more than the limit in any 5 minute window across 12,000 files', async () => {
+  it('counts a batch from the moment it returns: a slow batch does not leave the window while it runs', async () => {
     const c = clock();
     const pace = createPacer({ now: c.now, sleep: c.sleep });
-    const log: { at: number; n: number }[] = [];
+    await batch(c, pace, 500, 200_000); // runs 0 to 200 s, counts from 200 s
+    await batch(c, pace, 500, 200_000); // runs 200 to 400 s, counts from 400 s
+    await batch(c, pace, 500, 0); // stamped at the start, the first batch would leave at 300 s
+    expect(c.sleeps).toEqual([100_000]);
+    expect(c.now()).toBe(500_000);
+  });
+
+  it('counts a batch that failed too, from the moment it failed', async () => {
+    const c = clock();
+    const pace = createPacer({ limit: 10, windowMs: 100, now: c.now, sleep: c.sleep });
+    const settle = await pace(10);
+    c.advance(30);
+    settle(); // a failed try: the caller settles in `finally`
+    await pace(1);
+    expect(c.now()).toBe(130);
+  });
+
+  it('never sends more than the limit in any 5 minute window across 12,000 files of batches that take a while', async () => {
+    const c = clock();
+    const pace = createPacer({ now: c.now, sleep: c.sleep });
+    const log: { start: number; end: number; n: number }[] = [];
     for (let i = 0; i < 24; i++) {
-      await pace(500);
-      log.push({ at: c.now(), n: 500 });
-      c.advance(20_000); // an upload takes a while
+      const end = await batch(c, pace, 500, 90_000 + (i % 3) * 60_000);
+      log.push({ start: last.start, end, n: 500 });
     }
-    for (const { at } of log) {
-      const inWindow = log.filter((e) => e.at >= at && e.at < at + 300_000).reduce((sum, e) => sum + e.n, 0);
+    // The requests of a batch are somewhere between its start and its end: the worst case puts them all inside the window.
+    for (const { start } of log) {
+      const inWindow = log.filter((e) => e.end > start && e.start < start + 300_000).reduce((sum, e) => sum + e.n, 0);
       expect(inWindow).toBeLessThanOrEqual(1000);
     }
-    expect(c.now()).toBeGreaterThanOrEqual(11 * 300_000 - 24 * 20_000); // 12,000 files take about an hour
+    expect(c.now()).toBeGreaterThanOrEqual(11 * 300_000); // 12,000 files take about an hour
   });
 
   it('counts a spent request again after the window, and waits only as long as needed', async () => {
     const c = clock();
     const pace = createPacer({ limit: 10, windowMs: 100, now: c.now, sleep: c.sleep });
-    await pace(6);
+    await batch(c, pace, 6, 0);
     c.advance(40);
-    await pace(4);
+    await batch(c, pace, 4, 0);
     c.advance(10); // t = 50: 10 used
-    await pace(6); // the first 6 leave at t = 100
+    await batch(c, pace, 6, 0); // the first 6 leave at t = 100
     expect(c.sleeps).toEqual([50]);
     expect(c.now()).toBe(100);
   });
@@ -602,6 +633,58 @@ describe('resume an upload that stopped before its manifest', () => {
     expect(result.uploads).toEqual(['b.json', 'd.json']);
     expect(result.manifest.files['a.json']).toEqual({ size: 5, sha256: sha('a') });
     expect(result.uploadBytes).toBe(10);
+  });
+
+  it('accepts a file only when the ETag is the local MD5, and falls back to the size when the ETag is not an MD5', async () => {
+    const md5: Record<string, string> = { 'a.json': 'a'.repeat(32), 'b.json': 'b'.repeat(32), 'c.webp': 'c'.repeat(32), 'd.json': 'd'.repeat(32) };
+    const etags: Record<string, string | null> = {
+      'a.json': `"${'a'.repeat(32)}"`, // same size, same MD5
+      'b.json': `"${'f'.repeat(32)}"`, // same size, stale content
+      'c.webp': '"0123456789abcdef0123456789abcdef-3"', // multipart: size only
+      'd.json': null, // no ETag: size only
+    };
+    const fetchFn = (async (url: string) => {
+      const rel = new URL(url).pathname.replace('/data/', '');
+      return { status: 200, headers: new Headers({ 'content-length': '5', ...(etags[rel] ? { etag: etags[rel]! } : {}) }) };
+    }) as unknown as typeof fetch;
+    const present = await probePresent({ rels: Object.keys(local.files), manifest: local, base: 'https://x', fetchFn, md5Of: async (rel) => md5[rel]!, sleep: noSleep });
+    expect([...present].sort()).toEqual(['a.json', 'c.webp', 'd.json']);
+  });
+
+  it('ignores the ETag when no local MD5 is given', async () => {
+    const fetchFn = (async () => ({ status: 200, headers: new Headers({ 'content-length': '5', etag: `"${'f'.repeat(32)}"` }) })) as unknown as typeof fetch;
+    expect((await probePresent({ rels: ['a.json'], manifest: local, base: 'https://x', fetchFn, sleep: noSleep })).size).toBe(1);
+  });
+
+  describe('proof that the preview serves this version', () => {
+    const body = new TextEncoder().encode('hello');
+    const good = { size: 5, sha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824' };
+    const proof: Manifest = { version: 'v2', files: { 'sources.json': good, 'z.json': { size: 1, sha256: sha('z') } } };
+    const site = (status: number, bytes: Uint8Array = body) =>
+      (async () => ({ status, headers: new Headers(), arrayBuffer: async () => bytes.slice().buffer })) as unknown as typeof fetch;
+
+    it('passes when sources.json matches its sha256', async () => {
+      expect(await proveServes({ manifest: proof, base: 'https://x', fetchFn: site(200) })).toEqual({ ok: true, rel: 'sources.json', reason: null });
+    });
+
+    it('refuses a preview of another version: sources.json differs', async () => {
+      const result = await proveServes({ manifest: proof, base: 'https://x', fetchFn: site(200, new TextEncoder().encode('older')) });
+      expect(result.ok).toBe(false);
+      expect(result.reason).toMatch(/serves another version/);
+    });
+
+    it('refuses a 404 and a network error', async () => {
+      expect((await proveServes({ manifest: proof, base: 'https://x', fetchFn: site(404) })).reason).toMatch(/answers 404/);
+      const down = (async () => {
+        throw new Error('offline');
+      }) as unknown as typeof fetch;
+      expect((await proveServes({ manifest: proof, base: 'https://x', fetchFn: down })).reason).toMatch(/offline/);
+    });
+
+    it('uses the smallest file when there is no sources.json', async () => {
+      const m: Manifest = { version: 'v2', files: { 'b.json': { size: 9, sha256: sha('b') }, 'a.json': { size: 2, sha256: sha('a') } } };
+      expect((await proveServes({ manifest: m, base: 'https://x', fetchFn: site(200) })).rel).toBe('a.json');
+    });
   });
 
   it('needs a URL after --resume', () => {

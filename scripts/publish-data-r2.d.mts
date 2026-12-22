@@ -44,7 +44,7 @@ export function plan(args: {
 }): Plan;
 export function indexAfter(versions: string[], version: string): { versions: string[] };
 export function deleteCommands(retire: string[], manifests: Record<string, Manifest | null>): string[];
-export function createPacer(args?: { limit?: number; windowMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> }): (count: number) => Promise<void>;
+export function createPacer(args?: { limit?: number; windowMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> }): (count: number) => Promise<() => void>;
 export const putBatch: PutMany;
 export function readProgress(file: string, local: Manifest): string[];
 export function addProgress(file: string, local: Manifest, rels: string[]): void;
@@ -52,12 +52,14 @@ export function probePresent(args: {
   rels: string[];
   manifest: Manifest;
   base: string;
+  md5Of?: ((rel: string) => Promise<string>) | null;
   fetchFn?: typeof fetch;
   concurrency?: number;
   attempts?: number;
   sleep?: (ms: number) => Promise<void>;
   onProgress?: (done: number, total: number) => void;
 }): Promise<Set<string>>;
+export function proveServes(args: { manifest: Manifest; base: string; fetchFn?: typeof fetch }): Promise<{ ok: boolean; rel: string | null; reason: string | null }>;
 export function estimateMinutes(fileCount: number): number;
 export function batches(rels: string[], size?: number): { contentType: string; rels: string[] }[];
 export function switchSteps(version: string): string[];
@@ -68,7 +70,7 @@ export function publish(args: {
   versions: string[];
   put: Put;
   putMany?: PutMany;
-  pace?: (count: number) => Promise<void>;
+  pace?: (count: number) => Promise<() => void>;
   backoffMs?: number;
   onBatch?: (rels: string[]) => void;
   batchSize?: number;
