@@ -80,7 +80,7 @@ Un aggiornamento dei dati è una nuova cartella nel bucket più una pull request
 
 Il nome di una versione è l'etichetta dello snapshot da cui è costruita: una data come `2026-12-22`, più fino a quattro lettere minuscole o cifre per un secondo snapshot dello stesso giorno (`2026-12-22b`, da `npm run data:refresh -- --suffix b`). I nomi devono ordinarsi nell'ordine di pubblicazione, perché lo script tiene le più recenti in base al nome. `functions/_lib/config.test.ts` controlla la forma in `wrangler.toml`.
 
-Il 2026-12-22 il sito serve `2026-12-22b` (#314). Il bucket contiene anche `2026-12-22` e `2026-12-19`; `2026-12-19` non ha manifest, quindi lo script non può elencarne i file e si pulisce a mano.
+Il 2026-12-22 il sito serve `2026-12-22b` (#314). Il bucket contiene `2026-12-22` e `2026-12-22b`, entrambe con manifest ed entrambe controllate con `--verify`. Contiene anche file residui di `2026-12-19` senza manifest, che una pulizia cancellerà. In tutto sono circa 1,3 GB sui 3 GB del tetto.
 
 **Passi.**
 

@@ -134,7 +134,7 @@ I dati grezzi sono pubblicati come snapshot versionato e con checksum (una relea
 | `functions/` | La Pages Function di Cloudflare che serve `/data/*` da R2 |
 | `journeys/` | I percorsi guidati, un file JSON ciascuno |
 | `scripts/` | Controlli della build, lo script di pubblicazione su R2, server per i test |
-| `data/` | Il file di lock dello snapshot dei dati e piccoli snapshot committati (cosmo, viaggi, strade) |
+| `data/` | Il file di lock dello snapshot dei dati e piccoli snapshot committati (`cosmos/`, `flows/`, `roads/`, `review/`) |
 | `fixtures/` | Piccole fixture di dati reali per i test offline |
 | `docs/` | Progetto, decisioni di gate e ricerca |
 | `spike/` | Il prototipo di M0, conservato come riferimento, non fa parte del prodotto |

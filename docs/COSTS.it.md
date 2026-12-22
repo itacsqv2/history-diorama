@@ -62,7 +62,7 @@ Come leggere la tabella:
 3. Ogni richiesta alla Function legge al più un oggetto R2 (un file intero o un intervallo di byte), cioè una operazione Class B. Al tetto sono 100.000 × 31 = 3,1 milioni al mese, sotto i 10 milioni gratuiti.
 4. Le operazioni Class A avvengono solo quando il proprietario carica i dati con `scripts/publish-data-r2.mjs`. I dati `2026-12-22b` hanno 14.277 file, e ogni versione carica tutti i file, quindi un rilascio scrive circa 14.300 oggetti, molto sotto 1 milione.
 5. L'egress di R2 è gratuito, quindi i byte in tabella non costano nulla.
-6. I dati `2026-12-22b` pesano 689 MB. Le due versioni nel bucket il 2026-12-22 occupano circa 1,3 GB, contro 10 GB gratuiti e il tetto di 3 GB del proprietario (`STORAGE_CAP` nello script di pubblicazione, che tiene le tre versioni più recenti).
+6. I dati `2026-12-22b` pesano 689 MB. Il 2026-12-22 il bucket contiene `2026-12-22` e `2026-12-22b`, entrambe con manifest ed entrambe controllate con `--verify`, più file residui di `2026-12-19` senza manifest, che una pulizia cancellerà. In tutto sono circa 1,3 GB, contro 10 GB gratuiti e il tetto di 3 GB del proprietario (`STORAGE_CAP` nello script di pubblicazione, che tiene le tre versioni più recenti).
 
 ## Cosa lo romperebbe
 

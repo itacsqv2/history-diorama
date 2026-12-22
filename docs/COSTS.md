@@ -62,7 +62,7 @@ Reading the table:
 3. Each Function request reads at most one R2 object (a whole file or one byte range), which is one Class B operation. At the cap that is 100,000 × 31 = 3.1 million a month, under the 10 million free.
 4. Class A operations happen only when the owner uploads data with `scripts/publish-data-r2.mjs`. Data `2026-12-22b` has 14,277 files, and every version uploads every file, so a release writes about 14,300 objects, far under 1 million.
 5. R2 egress is free, so the bytes in the table cost nothing.
-6. Data `2026-12-22b` is 689 MB. The two versions in the bucket on 2026-12-22 take about 1.3 GB, against 10 GB free and the owner's 3 GB cap (`STORAGE_CAP` in the publish script, which keeps the three newest versions).
+6. Data `2026-12-22b` is 689 MB. On 2026-12-22 the bucket holds `2026-12-22` and `2026-12-22b`, both with manifests and both checked with `--verify`, plus leftover `2026-12-19` files with no manifest, which a cleanup will delete. In total that is about 1.3 GB, against 10 GB free and the owner's 3 GB cap (`STORAGE_CAP` in the publish script, which keeps the three newest versions).
 
 ## What would break it
 
