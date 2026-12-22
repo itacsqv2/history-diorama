@@ -612,8 +612,8 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 .band-row + .band-row { border-top: 1px solid var(--rule); }
 .band-name { color: var(--ink-soft); }
 .band-row-here .band-name { color: var(--ink); font-weight: 600; }
-.band-strip { display: block; min-width: 0; height: 28px; }
-.band-strip svg { display: block; }
+.band-strip { display: block; min-width: 0; height: 28px; overflow: hidden; }
+.band-strip svg { display: block; width: 100%; height: 28px; }
 .band-certain { fill: var(--ink); }
 .band-paper { fill: var(--rule); }
 .band-dot { fill: var(--ink); }
