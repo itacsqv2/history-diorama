@@ -12,6 +12,7 @@
  * Retry, the handle mark, the announcer), so a missing region never looks like a gap in history (INV-3).
  */
 import type { AreaOfInterest } from '@diorama/engine';
+import { HISTORY_START } from '@diorama/time';
 import { reportRegionGap } from './eventLoad';
 import type { Reply, RowOut } from './protocol';
 
@@ -31,9 +32,14 @@ export interface ListsView {
    * menu, so the empty texts and the filter line always describe the rows on screen.
    */
   readonly verified: boolean;
+  /**
+   * Whether the reply shown was for a date before 3400 BCE (#272). The engine gives no area there, by design, so
+   * a null area is no gap in the region grid and must not raise the region notice.
+   */
+  readonly deep: boolean;
 }
 
-const NOTHING: ListsView = { replied: false, area: null, here: [], meanwhile: [], grid: 'loading', verified: false };
+const NOTHING: ListsView = { replied: false, area: null, here: [], meanwhile: [], grid: 'loading', verified: false, deep: false };
 
 let view: ListsView = NOTHING;
 let key = '';
@@ -46,7 +52,7 @@ const areaKey = (area: AreaOfInterest | null) => (area === null ? '-' : area.kin
 
 function publish(next: ListsView): void {
   view = next;
-  reportRegionGap(!next.replied || next.area !== null ? 'none' : next.grid === 'failed' ? 'failed' : 'loading');
+  reportRegionGap(!next.replied || next.area !== null || next.deep ? 'none' : next.grid === 'failed' ? 'failed' : 'loading');
   for (const l of [...listeners]) l();
 }
 
@@ -55,10 +61,11 @@ export function reportLists(from: object, reply: Reply): void {
   if (!shown) return;
   source = from;
   const verified = reply.query.verified === true;
-  const nextKey = `${reply.query.lang}|${verified ? 'v' : '-'}|${areaKey(reply.area)}|${ids(reply.here)}|${ids(reply.meanwhile)}`;
+  const deep = reply.query.t < HISTORY_START;
+  const nextKey = `${reply.query.lang}|${verified ? 'v' : '-'}|${deep ? 'd' : '-'}|${areaKey(reply.area)}|${ids(reply.here)}|${ids(reply.meanwhile)}`;
   if (view.replied && nextKey === key) return;
   key = nextKey;
-  publish({ replied: true, area: reply.area, here: reply.here, meanwhile: reply.meanwhile, grid: view.grid, verified });
+  publish({ replied: true, area: reply.area, here: reply.here, meanwhile: reply.meanwhile, grid: view.grid, verified, deep });
 }
 
 /** The client stopped: the lists say nothing about events it no longer has. */

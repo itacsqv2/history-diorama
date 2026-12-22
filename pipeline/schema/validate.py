@@ -257,6 +257,8 @@ def validate_place_tile_properties(props) -> list[dict]:
 
 # Fields of the deep-time files that hold a link a reader may follow (#252).
 FILE_URL_KEYS = {"doi", "licenseUrl", "sourceUrl", "objectUrl"}
+# In a record `basis` is a link (a review entry's evidence); in the flows file it is a word (`endpoints`), so the file walk leaves it out (#270).
+FILE_LINK_KEYS = (URL_KEYS | FILE_URL_KEYS) - {"basis"}
 
 
 def _plain(v) -> str:
@@ -273,9 +275,9 @@ def validate_file(name: str, doc) -> list[dict]:
 def check_file(name: str, doc) -> list[dict]:
     """The code checks of a deep-time file, as `checkFile` in TypeScript: the walk of `check_records` (with the
     links of `FILE_URL_KEYS`), then the rules of each file. Paths start at the document, for example `/slices/3`.
-    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`, `journey-cite`."""
+    Error kinds: `file-order`, `file-reference`, `duplicate-id`, `interval-order`, `coordinate-range`, `ring-open`, `cell-id`, `count-sum`, `journey-cite`, `certainty-basis`."""
     errors: list[dict] = []
-    _walk_value(doc, "", errors, URL_KEYS | FILE_URL_KEYS)
+    _walk_value(doc, "", errors, FILE_LINK_KEYS)
     if not isinstance(doc, Mapping):
         return errors
     if name == "PaleoIndex":
@@ -288,6 +290,8 @@ def check_file(name: str, doc) -> list[dict]:
         _check_fossils(doc, errors)
     if name == "DressShard":
         _check_dress(doc, errors)
+    if name == "Flows":
+        _check_flows(doc, errors)
     if name == "Journey":
         _check_journey(doc, errors)
     if name == "JourneyIndex":
@@ -508,3 +512,47 @@ def _check_dress(doc: Mapping, errors: list[dict]) -> None:
         errors.append(_error("file-reference", "/sources", "sources are not exactly the sources of the items"))
     if _finite(doc.get("eligible")) and isinstance(doc.get("items"), list) and doc["eligible"] < len(doc["items"]):
         errors.append(_error("file-reference", "/eligible", "eligible is below the number of items"))
+
+
+def _check_flows(doc: Mapping, errors: list[dict]) -> None:
+    """The flows file's rules (#270), as `checkFlows` in TypeScript."""
+    sources: set[str] = set()
+    for i, s in _objects(doc.get("sources")):
+        if isinstance(s.get("id"), str):
+            if s["id"] in sources:
+                errors.append(_error("duplicate-id", f"/sources/{i}/id", f"{s['id']} is listed twice"))
+            sources.add(s["id"])
+    ids: dict[str, str] = {}
+    last = None
+    for i, f in _objects(doc.get("flows")):
+        if isinstance(f.get("id"), str):
+            if f["id"] in ids:
+                errors.append(_error("duplicate-id", f"/flows/{i}/id", f"{f['id']} also at {ids[f['id']]}"))
+            else:
+                ids[f["id"]] = f"/flows/{i}"
+        for j, s in _objects(f.get("segments")):
+            path = f"/flows/{i}/segments/{j}"
+            if isinstance(s.get("id"), str):
+                if s["id"] in ids:
+                    errors.append(_error("duplicate-id", f"{path}/id", f"{s['id']} also at {ids[s['id']]}"))
+                else:
+                    ids[s["id"]] = path
+            if _finite(s.get("t0")) and _finite(s.get("t1")) and not s["t0"] < s["t1"]:
+                errors.append(_error("interval-order", path, f"t0 {_plain(s['t0'])} is not before t1 {_plain(s['t1'])}"))
+            if s.get("certainty") == "certain" and s.get("basis") in ("endpoints", "model"):
+                errors.append(_error("certainty-basis", f"{path}/certainty", f"a segment on the basis {s['basis']} is never certain"))
+            if isinstance(s.get("sourceId"), str) and s["sourceId"] not in sources:
+                errors.append(_error("file-reference", f"{path}/sourceId", f"{s['sourceId']} is not in sources"))
+            for k, p in enumerate(s.get("line") if isinstance(s.get("line"), list) else []):
+                if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -360 or p[0] > 360 or p[1] < -90 or p[1] > 90):
+                    errors.append(_error("coordinate-range", f"{path}/line/{k}", f"[{p[0]}, {p[1]}] is outside ±360, ±90"))
+        for end in ("from", "to"):
+            p = f[end].get("point") if isinstance(f.get(end), Mapping) else None
+            if isinstance(p, list) and len(p) >= 2 and _finite(p[0]) and _finite(p[1]) and (p[0] < -180 or p[0] > 180 or p[1] < -90 or p[1] > 90):
+                errors.append(_error("coordinate-range", f"/flows/{i}/{end}/point", f"[{p[0]}, {p[1]}] is outside ±180, ±90"))
+        segments = _objects(f.get("segments"))
+        first = segments[0][1] if segments else None
+        if first is not None and _finite(first.get("t0")) and isinstance(f.get("id"), str):
+            if last is not None and (first["t0"] < last[0] or (first["t0"] == last[0] and f["id"] < last[1])):
+                errors.append(_error("file-order", f"/flows/{i}", "flows are not sorted by t0, then id"))
+            last = (first["t0"], f["id"])

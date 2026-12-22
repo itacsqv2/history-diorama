@@ -461,6 +461,46 @@
                     "minimum": 1,
                     "maximum": 320
                   },
+                  "large": {
+                    "type": "object",
+                    "required": [
+                      "file",
+                      "width",
+                      "height"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                      },
+                      "width": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 960
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 960
+                      }
+                    }
+                  },
+                  "role": {
+                    "enum": [
+                      "p18",
+                      "p94",
+                      "p242"
+                    ]
+                  },
+                  "restrictions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
                   "author": {
                     "type": "string",
                     "minLength": 1
@@ -486,6 +526,108 @@
                   "title": {
                     "type": "string",
                     "minLength": 1
+                  }
+                }
+              },
+              "photos": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "file",
+                    "width",
+                    "height",
+                    "author",
+                    "license",
+                    "licenseName",
+                    "licenseUrl",
+                    "page",
+                    "title"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 320
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 320
+                    },
+                    "large": {
+                      "type": "object",
+                      "required": [
+                        "file",
+                        "width",
+                        "height"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 960
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 960
+                        }
+                      }
+                    },
+                    "role": {
+                      "enum": [
+                        "p18",
+                        "p94",
+                        "p242"
+                      ]
+                    },
+                    "restrictions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "uniqueItems": true
+                    },
+                    "author": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "license": {
+                      "type": "string",
+                      "pattern": "^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-(?!ND$|NC$)[A-Z]{2}|-IGO)?)$"
+                    },
+                    "licenseName": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "licenseUrl": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^https://creativecommons\\.org/"
+                    },
+                    "page": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^https://commons\\.wikimedia\\.org/wiki/File:"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1
+                    }
                   }
                 }
               }
@@ -592,6 +734,205 @@
                   }
                 },
                 "minItems": 1
+              },
+              "photo": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "width",
+                  "height",
+                  "author",
+                  "license",
+                  "licenseName",
+                  "licenseUrl",
+                  "page",
+                  "title"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 320
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 320
+                  },
+                  "large": {
+                    "type": "object",
+                    "required": [
+                      "file",
+                      "width",
+                      "height"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                      },
+                      "width": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 960
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 960
+                      }
+                    }
+                  },
+                  "role": {
+                    "enum": [
+                      "p18",
+                      "p94",
+                      "p242"
+                    ]
+                  },
+                  "restrictions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "author": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "license": {
+                    "type": "string",
+                    "pattern": "^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-(?!ND$|NC$)[A-Z]{2}|-IGO)?)$"
+                  },
+                  "licenseName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "licenseUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^https://creativecommons\\.org/"
+                  },
+                  "page": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^https://commons\\.wikimedia\\.org/wiki/File:"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "photos": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "file",
+                    "width",
+                    "height",
+                    "author",
+                    "license",
+                    "licenseName",
+                    "licenseUrl",
+                    "page",
+                    "title"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 320
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 320
+                    },
+                    "large": {
+                      "type": "object",
+                      "required": [
+                        "file",
+                        "width",
+                        "height"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 960
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 960
+                        }
+                      }
+                    },
+                    "role": {
+                      "enum": [
+                        "p18",
+                        "p94",
+                        "p242"
+                      ]
+                    },
+                    "restrictions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "uniqueItems": true
+                    },
+                    "author": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "license": {
+                      "type": "string",
+                      "pattern": "^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-(?!ND$|NC$)[A-Z]{2}|-IGO)?)$"
+                    },
+                    "licenseName": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "licenseUrl": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^https://creativecommons\\.org/"
+                    },
+                    "page": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^https://commons\\.wikimedia\\.org/wiki/File:"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
               }
             }
           }
@@ -719,6 +1060,46 @@
                     "minimum": 1,
                     "maximum": 320
                   },
+                  "large": {
+                    "type": "object",
+                    "required": [
+                      "file",
+                      "width",
+                      "height"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                      },
+                      "width": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 960
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 960
+                      }
+                    }
+                  },
+                  "role": {
+                    "enum": [
+                      "p18",
+                      "p94",
+                      "p242"
+                    ]
+                  },
+                  "restrictions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
                   "author": {
                     "type": "string",
                     "minLength": 1
@@ -744,6 +1125,108 @@
                   "title": {
                     "type": "string",
                     "minLength": 1
+                  }
+                }
+              },
+              "photos": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "file",
+                    "width",
+                    "height",
+                    "author",
+                    "license",
+                    "licenseName",
+                    "licenseUrl",
+                    "page",
+                    "title"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 320
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 320
+                    },
+                    "large": {
+                      "type": "object",
+                      "required": [
+                        "file",
+                        "width",
+                        "height"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "pattern": "^(?!.*\\.\\.)media/[A-Za-z0-9._/-]+$"
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 960
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 960
+                        }
+                      }
+                    },
+                    "role": {
+                      "enum": [
+                        "p18",
+                        "p94",
+                        "p242"
+                      ]
+                    },
+                    "restrictions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "uniqueItems": true
+                    },
+                    "author": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "license": {
+                      "type": "string",
+                      "pattern": "^(CC0-1\\.0|LicenseRef-PublicDomain|CC-BY(-SA)?-[1-4]\\.[05](-(?!ND$|NC$)[A-Z]{2}|-IGO)?)$"
+                    },
+                    "licenseName": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "licenseUrl": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^https://creativecommons\\.org/"
+                    },
+                    "page": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^https://commons\\.wikimedia\\.org/wiki/File:"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1
+                    }
                   }
                 }
               }

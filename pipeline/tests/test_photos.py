@@ -133,8 +133,8 @@ def test_the_author_becomes_plain_text():
     artist = ("<a href=\"//commons.wikimedia.org/wiki/User:A\" title=\"User:A\">Ann &amp; Bo</a><script>alert(1)</script>"
               "  <br> \u202eevil\u202c &lt;b&gt;")
     got = photos.classify(info(artist=artist))
-    assert got["author"] == "Ann & Bo alert(1) evil <b>"
-    assert "\u202e" not in got["author"] and "<a" not in got["author"] and "&amp;" not in got["author"]
+    assert got["author"] == "Ann & Bo alert(1) evil"  # an escaped tag is decoded first, then stripped (#279)
+    assert "<" not in got["author"] and "\u202e" not in got["author"] and "<a" not in got["author"] and "&amp;" not in got["author"]
 
 
 def test_a_kept_file_keeps_its_size_and_type():

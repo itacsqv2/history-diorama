@@ -8,7 +8,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 L'owner ha riordinato le milestone:
 - **M7 Cloudflare migration:** la nuova priorità.
-- **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 aspettano le risposte dell'owner.
+- **M8 Flows, journeys, contemporaneity:** la vecchia M7. I design di #270, #271 e #272 sono approvati.
 - **M9 Images and daily life:** nuova.
 
 **Cloudflare:**
@@ -25,9 +25,16 @@ L'owner ha riordinato le milestone:
 4. #278 / PR #281: **mergiata.** Da 41 a 146 richieste di dati per visita: da circa 680 a 2.400 visite al giorno gratis. I dettagli sono in `docs/COSTS.md`.
 5. Passaggio a `diorama.chscq.info`, con un CNAME su GoDaddy, e sitemap.
 
+**M8 (aggiornato 2026-12-22):**
+- #271: PR #284 **mergiata**. Schema dei percorsi, controllo in build, primo percorso (iberici 1494-1521). Ora PR 2, il controller.
+- #270: PR #286, i viaggi (23 da Wikidata). Approvata; si risolvono i conflitti con #284.
+- #272: PR #289, il pannello del tempo profondo. In ridisegno grafico.
+- #247: PR #290, le prime apparizioni della vita. Correzione dei nomi doppi in PBDB (ora per ID).
+
 **M9:**
-- #279: foto grandi e galleria. Prima i dati, poi la UI.
-- #280: abiti e costumi dalle collezioni open dei musei. Per ora ricerca e design.
+- #279: PR #287 **mergiata**. Foto da Commons in 320 e 960 px, fino a 4 per voce, con controllo licenze. Lo scaricamento completo è in corso. Ora PR 2, la UI. Le foto delle persone arrivano dopo (#291).
+- #280: PR #283, gli abiti dai musei Met e Cleveland. Secondo giro di correzioni.
+- Verify completo su main a fine giro: obbligatorio, perché `packages/schema` è cambiato.
 
 ## Ripresa (sera del 2026-12-19)
 

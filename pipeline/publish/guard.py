@@ -11,8 +11,8 @@
   `shard_key` shard; `relatedEvents` never repeats an ID and cites only listed chunks. An entity's
   `spatialEvents` (#125) also cite only listed chunks, never repeat an ID or one of `relatedEvents`, are in
   ID order, name only events a chunk holds, and give each sorted, disjoint `years` inside its event's interval.
-- **Photos** (#130). Every `photo` is on a place or on an event with an item of its own, names a licence
-  `photos.spdx_allowed` accepts, a Commons file page and a creativecommons.org licence page, and a `media/<QID>.webp`
+- **Photos** (#130, #279). Every `photo` is on a place, an entity or an event with an item of its own, names a licence
+  `photos.spdx_allowed` accepts, a Commons file page and a creativecommons.org licence page, and a `media/<stem>.webp` (and its `.960.webp` when the photo has a `large`)
   that exists and is a WebP; no file in `media/` is left without a record. Counts only. The size is `budget.check`'s.
 - **Redirect map** (#190). Every redirect target is a published detail.
 - **Places archive** (decision B4). `places.pmtiles` exists, has tiles at zoom 11 only and one layer,
@@ -176,36 +176,52 @@ def check_redirects(folder: Path) -> None:
         raise GuardError(f"{redirects.PATH}: {missing} of {len(pairs)} redirects point at a record that is not published")
 
 
+def webp_ok(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    head = path.read_bytes()[:12]
+    return head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+
+
 def check_photos(folder: Path) -> int:
-    """The photo checks (module docstring, #130). Returns the number of photos."""
+    """The photo checks (module docstring, #130, #279). Returns the number of images (each counted once, in both sizes)."""
     media = (folder / published_photos.FOLDER)
     files = {p.name for p in media.glob("*") if p.is_file()} if media.is_dir() else set()
     used: set[str] = set()
-    bad = {"subject": 0, "licence": 0, "link": 0, "file": 0}
+    images = 0
+    bad = {"subject": 0, "licence": 0, "link": 0, "file": 0, "list": 0}
     for key in shards.SHARD_KEYS:
         for d in read_json(folder, shards.path_of(key))["records"]:
-            photo = d["record"].get("photo") if d["kind"] in ("event", "place") else None
+            record = d["record"]
+            photo = record.get("photo") if d["kind"] in ("event", "place", "entity") else None
             if photo is None:
                 continue
             qid = d["id"].removeprefix("wd:")
-            bad["subject"] += not (d["kind"] == "place" or published_photos.own_item(d["id"]))
-            facts = photo_rules.licence_facts(photo["license"])
-            bad["licence"] += facts is None or (photo["licenseName"], photo["licenseUrl"]) != facts
-            bad["link"] += not (photo["page"].startswith("https://commons.wikimedia.org/wiki/File:")
-                                and photo["licenseUrl"].startswith("https://creativecommons.org/"))
-            path = folder / photo["file"]
-            ok = photo["file"] == f"{published_photos.FOLDER}/{qid}.webp" and path.is_file()
-            if ok:
-                head = path.read_bytes()[:12]
-                ok = head[:4] == b"RIFF" and head[8:12] == b"WEBP"
-                used.add(path.name)
-            bad["file"] += not ok
+            bad["subject"] += not (d["kind"] in ("place", "entity") or published_photos.own_item(d["id"]))
+            listed = record.get("photos")
+            if listed is not None:
+                bad["list"] += not (2 <= len(listed) <= photo_rules.MAX_IMAGES and listed[0] == photo)
+            for index, image in enumerate(listed if listed is not None else [photo]):
+                images += 1
+                facts = photo_rules.licence_facts(image["license"])
+                bad["licence"] += facts is None or (image["licenseName"], image["licenseUrl"]) != facts
+                bad["link"] += not (image["page"].startswith("https://commons.wikimedia.org/wiki/File:")
+                                    and image["licenseUrl"].startswith("https://creativecommons.org/"))
+                wanted = [(image["file"], photo_rules.file_name(qid, index, False))]
+                if "large" in image:
+                    wanted.append((image["large"]["file"], photo_rules.file_name(qid, index, True)))
+                for file, name in wanted:
+                    ok = file == f"{published_photos.FOLDER}/{name}" and webp_ok(folder / file)
+                    if ok:
+                        used.add(name)
+                    bad["file"] += not ok
     orphans = len(files - used)
     if any(bad.values()) or orphans:
         raise GuardError(f"photos: {bad['subject']} on a record that may not have one, {bad['licence']} with a licence "
                          f"that is not allowed, {bad['link']} with a bad Commons or licence link, {bad['file']} without "
-                         f"a WebP file, {orphans} files in {published_photos.FOLDER}/ that no record uses")
-    return len(used)
+                         f"a WebP file or with a name that breaks the naming rule, {bad['list']} with a bad `photos` list, "
+                         f"{orphans} files in {published_photos.FOLDER}/ that no record uses")
+    return images
 
 
 def event_intervals(folder: Path) -> dict[str, dict]:
