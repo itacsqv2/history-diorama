@@ -12,7 +12,7 @@
   `shard_key` shard; `relatedEvents` never repeats an ID and cites only listed chunks. An entity's
   `spatialEvents` (#125) also cite only listed chunks, never repeat an ID or one of `relatedEvents`, are in
   ID order, name only events a chunk holds, and give each sorted, disjoint `years` inside its event's interval.
-- **Photos** (#130, #279). Every `photo` is on a place, an entity or an event with an item of its own, names a licence
+- **Photos** (#130, #279, #291). Every `photo` is on a place, an entity, a person or an event with an item of its own, names a licence
   `photos.spdx_allowed` accepts, a Commons file page and a creativecommons.org licence page, and a `media/<stem>.webp` (and its `.960.webp` when the photo has a `large`)
   that exists and is a WebP; no file in `media/` is left without a record. Counts only. The size is `budget.check`'s.
 - **Redirect map** (#190). Every redirect target is a published detail.
@@ -218,20 +218,22 @@ def check_photos(folder: Path) -> int:
     files = {p.name for p in media.glob("*") if p.is_file()} if media.is_dir() else set()
     used: set[str] = set()
     images = 0
-    bad = {"subject": 0, "licence": 0, "link": 0, "file": 0, "list": 0}
+    bad = {"subject": 0, "licence": 0, "link": 0, "file": 0, "list": 0, "role": 0}
     for key in shards.SHARD_KEYS:
         for d in read_json(folder, shards.path_of(key))["records"]:
             record = d["record"]
-            photo = record.get("photo") if d["kind"] in ("event", "place", "entity") else None
+            photo = record.get("photo") if d["kind"] in ("event", "place", "entity", "person") else None
             if photo is None:
                 continue
             qid = d["id"].removeprefix("wd:")
-            bad["subject"] += not (d["kind"] in ("place", "entity") or published_photos.own_item(d["id"]))
+            bad["subject"] += not (d["kind"] in ("place", "entity", "person") or published_photos.own_item(d["id"]))
             listed = record.get("photos")
             if listed is not None:
                 bad["list"] += not (2 <= len(listed) <= photo_rules.MAX_IMAGES and listed[0] == photo)
             for index, image in enumerate(listed if listed is not None else [photo]):
                 images += 1
+                # A person's image is a P18 (a coat of arms or a map says nothing about a person) and never names personality rights (#291).
+                bad["role"] += d["kind"] == "person" and (image.get("role") != "p18" or "personality" in image.get("restrictions", ()))
                 facts = photo_rules.licence_facts(image["license"])
                 bad["licence"] += facts is None or (image["licenseName"], image["licenseUrl"]) != facts
                 bad["link"] += not (image["page"].startswith("https://commons.wikimedia.org/wiki/File:")
@@ -248,7 +250,7 @@ def check_photos(folder: Path) -> int:
     if any(bad.values()) or orphans:
         raise GuardError(f"photos: {bad['subject']} on a record that may not have one, {bad['licence']} with a licence "
                          f"that is not allowed, {bad['link']} with a bad Commons or licence link, {bad['file']} without "
-                         f"a WebP file or with a name that breaks the naming rule, {bad['list']} with a bad `photos` list, "
+                         f"a WebP file or with a name that breaks the naming rule, {bad['list']} with a bad `photos` list, {bad['role']} person images that are not a P18 or name personality rights, "
                          f"{orphans} files in {published_photos.FOLDER}/ that no record uses")
     return images
 

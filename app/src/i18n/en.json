@@ -307,7 +307,7 @@
   "event.back": "Back to the place",
   "event.back.polity": "Back to the polity",
   "event.untitled": "Untitled in the data",
-  "photo.alt": "Photo of {name}",
+  "photo.alt": "Picture of {name}",
   "photo.alt.p94": "Coat of arms of {name}",
   "photo.alt.p242": "Map showing where {name} is",
   "photo.altOf": "{alt}, image {n} of {total}",
