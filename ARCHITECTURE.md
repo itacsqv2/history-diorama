@@ -22,8 +22,9 @@ The product is described in [`PRODUCT.md`](PRODUCT.md). The design history and t
                      |  binding DATA, jurisdiction "eu"
                      v
                   R2 bucket diorama-bucket (private)
-                     v/<DATA_VERSION>/<path>     one full copy of the data per version
-                     manifests/<version>.json    size and sha256 of every file
+                     index/<DATA_VERSION>/<00..ff>.json  which object holds each path
+                     v/<version>/<path>          the files that were new or changed in that version
+                     manifests/<version>.json    size, sha256 and key of every file
                      manifests/index.json        versions the bucket holds
                      guide/<GUIDE_VERSION>/<file> the video guide, outside every version
 
@@ -90,9 +91,9 @@ A reader's request for `/data/<path>` takes this path:
 
 1. Pages matches `app/public/_routes.json` (`include: ["/data/*"]`). Every other path is a static file.
 2. `functions/data/[[path]].ts` calls `functions/_lib/data.ts`. It allows GET, HEAD and OPTIONS only.
-3. The Function rejects a path that leaves `v/<DATA_VERSION>/` (`..`, an encoded slash, a backslash, a control character, an empty key, a key over 1,024 bytes) with 400. It rejects a cross-site read (`Sec-Fetch-Site: cross-site`, or a foreign `Origin`) with 403. A request with neither header is allowed.
+3. The Function rejects a path that leaves the data folder (`..`, an encoded slash, a backslash, a control character, an empty key, a key over 1,024 bytes) with 400. It rejects a cross-site read (`Sec-Fetch-Site: cross-site`, or a foreign `Origin`) with 403. A request with neither header is allowed.
 4. It looks in the edge cache (`caches.default`). The cache key includes `DATA_VERSION`, so a version switch never serves an old copy.
-5. On a miss it reads `v/<DATA_VERSION>/<path>` from R2, or `guide/<path>` for a path under `/data/guide/` (the video guide, see "The app"). It serves one byte range (206), or 416 past the end, and evaluates `If-Match`, `If-None-Match` and the date preconditions through R2. A ranged miss warms the cache with the whole object afterwards (not `.geojson` or `.webp`), for objects up to 64 MiB (`WARM_LIMIT_BYTES`).
+5. On a miss it finds the R2 key of the path in the index of `DATA_VERSION` and reads that object, or `guide/<path>` for a path under `/data/guide/` (the video guide, see "The app"). The index is 256 small files, and a hash of the path picks one (`functions/_lib/dataIndex.ts`). The Function keeps the index files it read in memory and in the edge cache. A path that the index does not list gets 404. A missing index file gets 502, because the version is not published. The Function then serves one byte range (206), or 416 past the end, and evaluates `If-Match`, `If-None-Match` and the date preconditions through R2. A ranged miss warms the cache with the whole object afterwards (not `.geojson` or `.webp`), for objects up to 64 MiB (`WARM_LIMIT_BYTES`).
 6. It sets the security headers itself, because Pages does not apply `_headers` to a Function's response. `functions/_lib/data.test.ts` fails if they drift from `vercel.json`.
 
 Cache rules: `.pmtiles` 24 hours, JSON 5 minutes, `.geojson` and `.webp` revalidate on every read. Files under `guide/` are immutable for a year and warm the edge cache, since a new recording gets a new folder.
@@ -101,9 +102,9 @@ The bucket has no public URL. The binding is its only reader, so every read is a
 
 ### Data versions
 
-A data version is a folder `v/<version>/` in R2. Its name is the snapshot label, a date with an optional suffix (`2026-12-22b`). Names must sort in publish order.
+A data version is an index and a manifest in R2. They name the object of every file, which may be in the folder of an older version when the bytes are the same (#306). The version name is the snapshot label, a date with an optional suffix (`2026-12-22b`). Names must sort in publish order.
 
-1. `node scripts/publish-data-r2.mjs --version <v>` refuses fixture data, writes the manifest, and uploads with `wrangler r2 bulk put` in batches of 500, at most 1,000 PUTs per 5 minutes. A failed batch waits 5 minutes and is tried again, up to 4 tries in all. A progress file lets a rerun skip what went up; `--resume <url>` does the same from a serving preview. The manifest goes up last, so a version without one is incomplete.
+1. `node scripts/publish-data-r2.mjs --version <v>` refuses fixture data, compares size and sha256 with the kept versions, and uploads only new and changed files with `wrangler r2 bulk put` in batches of 500, at most 1,000 PUTs per 5 minutes. A failed batch waits 5 minutes and is tried again, up to 4 tries in all. A progress file lets a rerun skip what went up. The 256 index files follow, and the manifest goes up last, so a version without one is incomplete.
 2. `--verify <url>` checks a serving site: a HEAD for every file against the manifest size, then size and sha256 of 20 downloads.
 3. A pull request sets `DATA_VERSION` under both `[env.production.vars]` and `[env.preview.vars]` in `wrangler.toml`. Pages deploys on merge. A rollback reverts that PR.
 

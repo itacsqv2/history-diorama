@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * Runs the Pages Function of issue #274 locally, for tests only: `wrangler pages dev` on `app/dist`, with a local R2
- * bucket that holds the build's `dist/data` under `v/<DATA_VERSION>/` (`wrangler.toml` names the version, `test`).
+ * bucket that holds the build's `dist/data` as the version `DATA_VERSION` (`wrangler.toml` names it, `test`). About half of
+ * the files go to the folder of an older version, `v/<DATA_VERSION>-older/`, with a wrong object left at their place in
+ * `v/<DATA_VERSION>/`, so every run also proves that the Function follows the index (#306).
  *
  * Everything stays on this machine. The bucket is the one wrangler simulates in `.wrangler/state`; this script never
  * logs in, never passes an account, and runs no `wrangler r2`, `deploy` or `pages project` command. It seeds the local
@@ -14,6 +16,7 @@ import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { indexFiles, shardOf } from '../functions/_lib/dataIndex.ts';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -51,12 +54,17 @@ async function seed({ dist, state }) {
     const version = proxy.env.DATA_VERSION;
     if (!/^[A-Za-z0-9._-]+$/.test(version)) throw new Error(`DATA_VERSION ${version} is not a plain name`);
     const data = join(dist, 'data');
+    const keys = {};
     let count = 0;
     for (const rel of filesUnder(data)) {
-      await proxy.env.DATA.put(`v/${version}/${rel}`, readFileSync(join(data, rel)));
+      const older = parseInt(shardOf(rel), 16) % 2 === 1;
+      keys[rel] = `v/${version}${older ? '-older' : ''}/${rel}`;
+      await proxy.env.DATA.put(keys[rel], readFileSync(join(data, rel)));
+      if (older) await proxy.env.DATA.put(`v/${version}/${rel}`, 'stale: the index names another object');
       count += 1;
     }
-    console.log(`pages-dev: ${count} files from ${relative(repoRoot, data)} into the local bucket under v/${version}/`);
+    for (const { key, text } of indexFiles(version, keys)) await proxy.env.DATA.put(key, text);
+    console.log(`pages-dev: ${count} files from ${relative(repoRoot, data)} into the local bucket as version ${version}`);
   } finally {
     await proxy.dispose();
   }

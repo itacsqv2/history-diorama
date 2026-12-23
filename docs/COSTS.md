@@ -59,8 +59,8 @@ Reading the table:
 
 1. Static requests are free and unlimited, so the app shell never costs anything.
 2. The Function cannot exceed 100,000 requests a day without failing, and a failed request is not billed on the free plan. The limit is a cap, not a meter.
-3. Each Function request reads at most one R2 object (a whole file or one byte range), which is one Class B operation. At the cap that is 100,000 × 31 = 3.1 million a month, under the 10 million free.
-4. Class A operations happen only when the owner uploads data with `scripts/publish-data-r2.mjs`. Data `2026-12-22b` has 14,277 files, and every version uploads every file, so a release writes about 14,300 objects, far under 1 million.
+3. Each Function request reads one R2 object (a whole file or one byte range) and, when neither the memory nor the edge cache has it, one index file (#306). That is at most two Class B operations. At the cap that is 100,000 × 31 × 2 = 6.2 million a month, under the 10 million free.
+4. Class A operations happen only when the owner uploads data with `scripts/publish-data-r2.mjs`. Data `2026-12-22b` has 14,277 files, and a version uploads only new and changed files plus 256 index files, so a release writes at most about 14,500 objects, far under 1 million.
 5. R2 egress is free, so the bytes in the table cost nothing.
 6. Data `2026-12-22b` is 689 MB. On 2026-12-22 the bucket holds `2026-12-22` and `2026-12-22b`, both with manifests and both checked with `--verify`, plus leftover `2026-12-19` files with no manifest, which a cleanup will delete. In total that is about 1.3 GB, against 10 GB free and the owner's 3 GB cap (`STORAGE_CAP` in the publish script, which keeps the three newest versions).
 

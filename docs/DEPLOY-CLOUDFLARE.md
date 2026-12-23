@@ -68,14 +68,15 @@ The Vercel check runs only with `--target vercel`. `scripts/deploy-vercel.ps1` r
 
 ## Updating the data
 
-A data update is a new folder in the bucket plus a pull request that points the site at it.
+A data update is a new version in the bucket plus a pull request that points the site at it. A version stores only its new and changed files and shares the rest with older versions (#306).
 
 **How the bucket is laid out.**
 
 | Key | Holds |
 |---|---|
-| `v/<version>/<path>` | One full copy of `app/public/data`. The Function reads `/data/<path>` from `v/<DATA_VERSION>/<path>`. |
-| `manifests/<version>.json` | `{"version", "files": {"<path>": {"size", "sha256"}}}` for that folder. Written last: a version without a manifest is incomplete. |
+| `v/<version>/<path>` | The files that were new or changed in that version. Versions up to `2026-12-22b` hold every file. |
+| `index/<version>/<00..ff>.json` | `{"<path>": "<R2 key>"}`: which object holds each path. A hash of the path picks one of the 256 files (`functions/_lib/dataIndex.ts`). The Function reads `/data/<path>` through the index of `DATA_VERSION`. |
+| `manifests/<version>.json` | `{"version", "files": {"<path>": {"size", "sha256", "key"}}}`, where `key` is the R2 key that holds the bytes. Written after the files and the index: a version without a manifest is incomplete. |
 | `manifests/index.json` | `{"versions": [...]}`, the versions the bucket holds. R2 has no listing command in wrangler, so the script keeps this list itself. |
 
 A version name is the label of the snapshot it was built from: a date such as `2026-12-22`, plus up to four lowercase letters or digits for a second snapshot of the same day (`2026-12-22b`, from `npm run data:refresh -- --suffix b`). Names must sort in publish order, because the script keeps the newest by name. `functions/_lib/config.test.ts` checks the shape in `wrangler.toml`.
@@ -95,17 +96,21 @@ On 2026-12-22 the site serves `2026-12-22b` (#314). The bucket holds `2026-12-22
 3. Publish: run the same command without `--dry-run`.
 4. Check the version through a Pages preview before you switch (see "Check before the switch" below).
 5. Switch the site. The script prints this step at the end. Open a pull request that sets `DATA_VERSION` in `wrangler.toml` under both `[env.production.vars]` and `[env.preview.vars]`. Pages deploys on merge.
-6. Roll back by reverting that pull request. The old folder stays in the bucket as long as it is among the three newest.
+6. Roll back by reverting that pull request. The files of the old version stay in the bucket as long as it is among the three newest.
 
 **What the script checks and does.**
 
 - It refuses a folder whose `sources.json` is missing, has no records, or holds `fixture_cut` (the test fixtures).
 - It writes the manifest: the size and sha256 of every file.
-- It uploads every file to `v/<version>/` with `wrangler r2 bulk put` (the content types are the same table as the Function): one wrangler process per batch of up to 500 files of one content type, 20 uploads at a time, batches one after another. Every file goes up on every version: the Function reads one folder, so each folder holds every file. The script paces the PUTs to at most 1,000 per 5 minutes. A batch that fails (a 429 included) waits 5 minutes and is tried again, up to four times. If it still fails, the script uploads no manifest, exits 1 and names the files of the batch. Run the same command again.
+- It compares the size and sha256 of every file with the three newest versions. A file that one of them holds is shared: the new version names the same object. `--dry-run` prints how many files are shared.
+- It uploads the other files to `v/<version>/` with `wrangler r2 bulk put` (the content types are the same table as the Function): one wrangler process per batch of up to 500 files of one content type, 20 uploads at a time, batches one after another. The script paces the PUTs to at most 1,000 per 5 minutes. A batch that fails (a 429 included) waits 5 minutes and is tried again, up to four times. If it still fails, the script uploads no manifest, exits 1 and names the files of the batch. Run the same command again.
 - It writes a progress file (`diorama-r2-progress-<version>.json` in the temp folder, or the file named by `--progress`) with the sha256 of each file whose batch went up. A rerun for the same version skips those files, so a stopped upload continues where it stopped instead of starting from zero. The script deletes the file after it publishes the manifest. A file whose sha256 changed is uploaded again.
-- `--resume <base url>` does the same when there is no progress file, for example after an upload by the older per-file script. Wrangler cannot list a bucket, so the script sends a HEAD for each file to a preview that serves this version (`<base url>/data/<path>`). A file that answers 200 with the manifest size counts as uploaded and is skipped. Before it trusts the preview, the script downloads `sources.json` (or the smallest file) and compares its sha256: if it differs, it refuses. When a file's ETag is an MD5 (a single-part object), it must match the local MD5, so a stale object of the same size does not pass; any other ETag falls back to the size alone. The script refuses `--resume` when the version already has a manifest.
-- It uploads `manifests/<version>.json`, then `manifests/index.json`.
-- It skips a file when `manifests/<version>.json` already exists and has the same sha256 for it. That makes a second run for the same version cheap. Never publish changed content under a version name that was already uploaded, not even in part: the skip checks (a progress file, `--resume`, an existing manifest) can keep an old file. Use a new version name.
+- It uploads the 256 index files, then `manifests/<version>.json`, then `manifests/index.json`.
+- It skips a file when `manifests/<version>.json` already exists and has the same sha256 for it. That makes a second run for the same version cheap. Never publish changed content under a version name that was already uploaded, not even in part: the skip checks (a progress file, an existing manifest) can keep an old file, and another version may share the object. The script refuses to overwrite an object that another version uses. Use a new version name.
+
+**A version from before the index.** The Function answers 502 for a version that has no index files. `node scripts/publish-data-r2.mjs --version 2026-12-22b --write-index` writes them from the manifest, and adds the keys to the manifest. It changes no data file. Run it for `2026-12-22` and `2026-12-22b` before the first deploy of the Function from #306.
+
+**Rolling back the Function.** The Function from before #306 reads only `v/<DATA_VERSION>/`. It can serve `2026-12-22` and `2026-12-22b`, whose folders are complete, but no later version.
 
 **Check before the switch.** Publishing a version changes nothing live. To see that a site can serve it, point a preview at it first: open a pull request that sets `DATA_VERSION` under `[env.preview.vars]`, wait for the Pages preview deployment, then run:
 
@@ -115,13 +120,13 @@ node scripts/publish-data-r2.mjs --version 2026-12-19 --verify https://<hash>.di
 
 The check reads `manifests/<version>.json`, sends a HEAD for every file to `<base>/data/<path>`, and requires status 200 and the manifest size in `Content-Length` (it asks for no compression). Then it downloads 20 files, the largest among them, and compares size and sha256. It tries each request up to three times on a network error or a 5xx answer, and lists a file only after the last try. It lists every problem and exits 1 if there is one. Switch production only after it passes.
 
-**Speed and the account limit.** The old script started one wrangler process per file and took about 12 seconds a file on the owner's machine (12,231 files, about 7 hours): the start of the process, not the upload, was the cost. A bulk run starts once for a batch (measured on the same machine, local R2: 600 files in 33 s in one run, against 17 s for each of 5 single files). The limit now is the Cloudflare API: 1,200 requests per 5 minutes for the whole account, shared by every run and tool, and wrangler does not retry a 429. The script keeps to 1,000 PUTs per 5 minutes, so it leaves room for the manifest and other commands. Do not run two publishes, or another bulk tool, at the same time. `--dry-run` prints `about N min`, one 5-minute window per 1,000 files: 12,231 files take about 65 minutes, and 2,000 files about 10 minutes. The real publish of `2026-12-22` matched the estimate: 12,231 files in about 65 minutes, with no failed batch.
+**Speed and the account limit.** The old script started one wrangler process per file and took about 12 seconds a file on the owner's machine (12,231 files, about 7 hours): the start of the process, not the upload, was the cost. A bulk run starts once for a batch (measured on the same machine, local R2: 600 files in 33 s in one run, against 17 s for each of 5 single files). The limit now is the Cloudflare API: 1,200 requests per 5 minutes for the whole account, shared by every run and tool, and wrangler does not retry a 429. The script keeps to 1,000 PUTs per 5 minutes, so it leaves room for the manifest and other commands. The 256 index files count too. Do not run two publishes, or another bulk tool, at the same time. `--dry-run` prints `about N min`, one 5-minute window per 1,000 files: 12,231 files take about 65 minutes, and 2,000 files about 10 minutes. The real publish of `2026-12-22` matched the estimate: 12,231 files in about 65 minutes, with no failed batch.
 
 **Failures and the wrangler version.** The script runs the installed `wrangler` package, pinned to `4.176.1` (the exact `devDependency`), and refuses another version. It never runs `npx wrangler`: a bare `npx` fetched a new patch release in the middle of an upload on 2026-12-21 and 35 files failed. A failed file is retried, then reported by name. If any file fails, the script exits 1 and uploads no manifest, so the version stays incomplete.
 
-**The storage cap.** The bucket may hold 3 GB (decimal) across all versions. Before it uploads, the script adds the bytes it would write to the bucket size and stops if the sum is over the cap. It takes the bucket size from `wrangler r2 bucket info`, which is rounded and lags an upload by a few minutes. It also adds up the manifests of the versions in `manifests/index.json` and uses the larger figure.
+**The storage cap.** The bucket may hold 3 GB (decimal) across all versions. Before it uploads, the script adds the bytes it would write to the bucket size and stops if the sum is over the cap. It takes the bucket size from `wrangler r2 bucket info`, which is rounded and lags an upload by a few minutes. It also adds up the manifests of the versions in `manifests/index.json`, counting each shared object once, and uses the larger figure.
 
-**Old versions.** The script keeps the three newest versions. For older ones it prints `wrangler r2 object delete` commands, one per file, and never runs them. Run them once the site no longer reads that version. A version with no manifest cannot be listed; the script says so.
+**Old versions.** The script keeps the three newest versions. For older ones it prints `wrangler r2 object delete` commands and never runs them. The list holds only the objects that no kept version uses, then the index files and the manifest of the old version. Run them once the site no longer reads that version, and before the next publish. A version with no manifest cannot be listed; the script says so. If a kept version has no manifest, the script lists nothing, because that version may use any file.
 
 **Check after the switch.** Open the site and the `/data/...` paths it loads (DevTools, Network): they answer 200 with the headers of `functions/_lib/data.ts`.
 
