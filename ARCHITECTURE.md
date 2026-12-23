@@ -35,7 +35,7 @@ The product is described in [`PRODUCT.md`](PRODUCT.md). The design history and t
 
 Pages builds and deploys `main` on every push. The Pages build runs `npm run build` only. It has no Python and no full data: `app/public/data` is gitignored and lives in R2.
 
-A Vercel deployment (`https://diorama-theta.vercel.app`) still answers as a fallback. It serves an older build with data 2026-12-19 and is not part of this architecture. See "Verification".
+A Vercel deployment (`https://diorama-theta.vercel.app`) holds an older build with data 2026-12-19. The owner paused its project on 2026-12-23: it answers 503 `DEPLOYMENT_PAUSED` until someone resumes it in Vercel, under Settings, General. It is not part of this architecture. See "Verification".
 
 ### Dependency hierarchy
 
@@ -154,7 +154,7 @@ The 91.3 MB and 35 MB caps come from the time the whole site fit one Vercel uplo
 | Build and caps | `pipeline/build.py`, `pipeline/publish/budget.py`, `pipeline/publish/guard.py` |
 | Data serving | `functions/_lib/data.ts`, `app/public/_routes.json`, `wrangler.toml` |
 | Publishing a version | `scripts/publish-data-r2.mjs` |
-| Static headers | `app/public/_headers` (Pages), `vercel.json` (the Vercel fallback and the tests' reference) |
+| Static headers | `app/public/_headers` (Pages), `vercel.json` (the paused Vercel deployment and the tests' reference) |
 | View state | `app/src/state/` |
 | Era renderers | `app/src/map/renderers.ts` |
 | Journeys | `journeys/`, `pipeline/publish/journeys.py`, `app/src/journey/` |
@@ -166,4 +166,4 @@ The 91.3 MB and 35 MB caps come from the time the whole site fit one Vercel uplo
 - `scripts/publish-data-r2.test.ts` covers the publish plan, pacing, resume and verify. `scripts/check-deploy-size.test.ts` covers the size limits.
 - `pipeline/tests/test_determinism.py` proves two builds of the same input give the same bytes.
 - Gap: the real R2 in the EU jurisdiction and the real Pages edge cache are proven only by `--verify` runs against a deployment, not by an automated test.
-- Gap: the Vercel fallback serves data 2026-12-19. `scripts/deploy-vercel.ps1` leaves out `roads/` only, so its 95 MB check counts `media/` and `dress/img/`, and a build of current data does not fit it.
+- Gap: the paused Vercel deployment holds data 2026-12-19, so it is not a working fallback. `scripts/deploy-vercel.ps1` leaves out `roads/` only, so its 95 MB check counts `media/` and `dress/img/`, and a build of current data does not fit it.
