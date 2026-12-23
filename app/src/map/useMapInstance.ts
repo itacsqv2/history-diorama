@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, Protocol, TileType } from 'pmtiles';
@@ -94,7 +95,9 @@ export function useMapInstance(container: RefObject<HTMLDivElement | null>, titl
     });
     let live = true;
     // A lost context leaves a blank canvas: report it, so the map area shows the error notice with Retry.
-    map.on('webglcontextlost', () => live && setLost(true));
+    // MapLibre has dropped the style by now, and `getProjection()` throws without one. `flushSync` unmounts the map inside
+    // this event, so no frame or late load of a hook can read it in between (#329).
+    map.on('webglcontextlost', () => live && flushSync(() => setLost(true)));
     map.once('load', () => {
       if (!live) return;
       Object.defineProperty(window, '__map', { value: map, configurable: true, writable: false });
