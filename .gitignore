@@ -34,3 +34,5 @@ app/public/.data.*
 .env*
 # Untracked build output of the removed M0 spike that may remain in old checkouts
 /spike/
+# The video guide's recording and encodes (npm run guide:record); they go to R2, not to git
+/guide-out/

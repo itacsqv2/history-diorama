@@ -235,6 +235,27 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .credits-software a:hover { color: var(--accent); }
 
 /*
+ * The video guide (guide/): a button in the top bar (an entry in the layers menu on phones), the dialog, and the
+ * first-visit hint under the top bar on the left. The hint makes way for anything that needs that corner: a data notice,
+ * a journey card, the cosmos scene and the phone's open search. The panel and the menus paint over it.
+ */
+.guide { width: min(1040px, calc(100vw - 32px)); }
+.guide-video { display: block; width: 100%; height: auto; margin: 14px 0 0; background: var(--ink); }
+.guide-failed p { margin: 18px 0 0; }
+.guide-failed .credits-error { display: flex; gap: 8px; }
+.guide-hint {
+  position: absolute; top: calc(100% + 8px); left: 0; display: flex; align-items: stretch;
+  background: var(--paper); border: 1px solid var(--rule); border-left: 3px solid var(--accent);
+}
+.guide-hint-open { min-height: 44px; padding: 0 4px 0 12px; font-size: 13px; text-align: left; }
+.guide-hint-open:hover { color: var(--accent); text-decoration: underline; }
+.guide-hint-close { flex: none; width: 44px; min-height: 44px; font-size: 20px; line-height: 1; }
+.guide-hint-close::before { content: '\00d7'; content: '\00d7' / ''; }
+.guide-hint-close:hover { color: var(--accent); }
+.app:has(.data-notice, .journey, .cosmos) .guide-hint, .topbar.search-expanded .guide-hint { display: none; }
+@media (max-width: 760px) { .guide-open { display: none; } }
+
+/*
  * Context panel: a quiet column on the right, collapsed to its handle by default (PRD-NAV-01: the map
  * keeps at least 75% of the screen). When open on a wide screen, the map area narrows beside it, so the
  * panel at its default width never covers map labels. The expand button in its head widens it over the

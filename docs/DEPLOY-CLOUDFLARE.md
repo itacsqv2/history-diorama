@@ -124,3 +124,36 @@ The check reads `manifests/<version>.json`, sends a HEAD for every file to `<bas
 **Old versions.** The script keeps the three newest versions. For older ones it prints `wrangler r2 object delete` commands, one per file, and never runs them. Run them once the site no longer reads that version. A version with no manifest cannot be listed; the script says so.
 
 **Check after the switch.** Open the site and the `/data/...` paths it loads (DevTools, Network): they answer 200 with the headers of `functions/_lib/data.ts`.
+
+## The video guide
+
+The Guide button plays a video from R2, not from Pages: the app reserve has about 100 kB left. The files sit outside every data version, under `guide/<GUIDE_VERSION>/`, and the Function serves `/data/guide/<path>` from the key `guide/<path>` whatever `DATA_VERSION` says (`functions/_lib/data.ts`). A data update therefore never copies or loses them.
+
+| Key | Content type |
+|---|---|
+| `guide/<GUIDE_VERSION>/guide.webm` | `video/webm` |
+| `guide/<GUIDE_VERSION>/guide.it.vtt` | `text/vtt; charset=utf-8` |
+| `guide/<GUIDE_VERSION>/guide.en.vtt` | `text/vtt; charset=utf-8` |
+| `guide/<GUIDE_VERSION>/poster.webp` | `image/webp` |
+
+The Function sets the content type from the extension, so the one stored with the object does not matter; the commands set it anyway. Browsers show captions only from `text/vtt`.
+
+**Steps.**
+
+1. Record: `npm run guide:record` (about 6 minutes; it runs the scenario twice against the live site, read-only, and holds the shared machine's heavy lock). It writes the files to `guide-out/`, plus `docs/media/guide-preview.webp` and `docs/media/guide-poster.webp` for the README, and prints the duration.
+2. Pick a new folder name, the recording date (`2026-12-23`), and set `GUIDE_VERSION` and `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Never upload changed files under a folder name that is already live.
+3. Upload, from the repository root, before the pull request merges:
+
+   ```
+   V=2026-12-23
+   W="node node_modules/wrangler/bin/wrangler.js r2 object put --jurisdiction eu --remote"
+   $W diorama-bucket/guide/$V/guide.webm   --file guide-out/guide.webm   --content-type video/webm
+   $W diorama-bucket/guide/$V/guide.it.vtt --file guide-out/guide.it.vtt --content-type "text/vtt; charset=utf-8"
+   $W diorama-bucket/guide/$V/guide.en.vtt --file guide-out/guide.en.vtt --content-type "text/vtt; charset=utf-8"
+   $W diorama-bucket/guide/$V/poster.webp  --file guide-out/poster.webp  --content-type image/webp
+   ```
+
+4. Check through the pull request's Pages preview: `curl -sI https://<hash>.diorama-7qy.pages.dev/data/guide/$V/guide.webm` answers 200, `video/webm` and the file size, and the dialog plays with captions.
+5. Merge. The old folder stays until no deployed commit names it; then `wrangler r2 object delete` removes its four keys.
+
+The guide adds about 12 MB to the bucket, outside the per-version manifests. The storage cap check of `publish-data-r2.mjs` reads the bucket size, so it counts them.

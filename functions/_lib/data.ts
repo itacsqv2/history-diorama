@@ -3,7 +3,10 @@
  * app keeps asking for `/data/...` on its own origin and the CSP stays `'self'`.
  *
  * - **Key.** `/data/<path>` is read from the key `v/<DATA_VERSION>/<path>`. A new data version is a new prefix in
- *   the bucket and a new value of the variable: no frontend build, and a rollback is the old value.
+ *   the bucket and a new value of the variable: no frontend build, and a rollback is the old value. One exception:
+ *   `/data/guide/<path>` is read from `guide/<path>`, outside every version. The video guide shows the app, not a data
+ *   version, so it is uploaded once per recording, never copied into each version, and the app names its folder
+ *   (`app/src/guide/guide.ts`).
  * - **Range.** One range per request: 206 with `Content-Range`, or 416 with `Content-Range: bytes * /<size>` when it
  *   starts past the end (R2 throws error 10039 for that). Several ranges are ignored and the whole object is sent,
  *   which RFC 9110 allows (the cache lookup leaves the Range out too, so it never answers a multipart 206).
@@ -85,6 +88,8 @@ export const WARM_LIMIT_BYTES = 64 * 1024 * 1024;
 const warming = new Set<string>();
 
 const PREFIX = '/data/';
+/** The unversioned folder of the video guide: `/data/guide/<path>` reads `guide/<path>` (see the header). */
+const GUIDE = 'guide/';
 const VERSION = /^[A-Za-z0-9._-]{1,64}$/;
 const ALLOWED = 'GET, HEAD, OPTIONS';
 
@@ -102,6 +107,10 @@ const TYPES: Readonly<Record<string, string>> = {
   '.geojson': 'application/geo+json',
   '.webp': 'image/webp',
   '.pmtiles': 'application/octet-stream',
+  // The video guide (`guide/`): a browser shows captions only from `text/vtt`.
+  '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
+  '.vtt': 'text/vtt; charset=utf-8',
 };
 
 /**
@@ -149,6 +158,11 @@ export function relativeKey(pathname: string): string | null {
     if (s === '' || s === '.' || s === '..' || hasForbiddenCharacter(s)) return null;
   }
   return decoded;
+}
+
+/** The bucket key for a checked relative path: the guide's own folder, or the data version's. */
+export function bucketKey(rel: string, version: string): string {
+  return rel.startsWith(GUIDE) ? rel : `v/${version}/${rel}`;
 }
 
 /** A backslash or a control character (code 0 to 31, or 127) in a decoded segment. */
@@ -258,7 +272,7 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
   const url = new URL(request.url);
   const rel = relativeKey(url.pathname);
   if (rel === null) return plain(400, 'Bad path.');
-  const key = `v/${env.DATA_VERSION}/${rel}`;
+  const key = bucketKey(rel, env.DATA_VERSION);
   if (new TextEncoder().encode(key).length > MAX_KEY_BYTES) return plain(400, 'Path too long.');
   let range = method === 'GET' && request.headers.has('Range') ? parseRange(request.headers.get('Range')!) : 'ignore';
 

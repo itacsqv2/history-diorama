@@ -10,7 +10,7 @@ import { LAYER_IDS, type LayerId, type Layers } from '../state/layers';
  * goes on into the list. Escape closes it and returns focus to the button when focus was in it; a click
  * or tap outside closes it and leaves focus where the reader put it.
  */
-export function LayersMenu({ layers, onToggle }: { layers: Layers; onToggle(id: LayerId, on: boolean): void }) {
+export function LayersMenu({ layers, onToggle, onGuide }: { layers: Layers; onToggle(id: LayerId, on: boolean): void; onGuide(): void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -82,6 +82,22 @@ export function LayersMenu({ layers, onToggle }: { layers: Layers; onToggle(id: 
             button.current?.focus();
           }}
         />
+        {/* The guide on a phone, where the top bar has no room for its button: focus goes to this menu's button, which gets it back. */}
+        <div className="layers-journeys">
+          <button
+            type="button"
+            className="layers-journeys-button"
+            aria-haspopup="dialog"
+            data-testid="guide-layers-open"
+            onClick={() => {
+              setOpen(false);
+              button.current?.focus();
+              onGuide();
+            }}
+          >
+            {t('guide.open')}
+          </button>
+        </div>
       </fieldset>
     </div>
   );

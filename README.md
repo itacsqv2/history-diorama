@@ -2,11 +2,33 @@
 
 **Explore the world through time.**
 
+[![A 12-second loop from the video guide: the timeline moves and the borders of Europe change with the year](docs/media/guide-preview.webp)](https://diorama.chscq.info/?guide#lang=en)
+
+*Click the loop to watch the full 1:30 guide on the live site. [Guide](#guide) lists what it shows.*
+
 DIORAMA is a public web application that works like a world atlas with a fourth dimension: time. A full-screen map is the main interface and a timeline is always within reach. Move the date and the borders, cities and events on the map change with it. Zoom the map and the detail of what you see changes. Zoom the timeline and the granularity of events changes. The two zooms are independent: moving one never moves the other. This paragraph describes the finished product; the Status section says what exists today.
 
 > Italiano: [README.it.md](README.it.md)
 
 It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a map you can travel through, from the Big Bang to the present day.
+
+## Guide
+
+A 1:30 video without sound shows how to move around DIORAMA. Open it from **Guide** in the top bar (on a phone, from the Layers menu), or follow a link:
+
+- [Watch with English captions](https://diorama.chscq.info/?guide#lang=en)
+- [Guarda con i sottotitoli in italiano](https://diorama.chscq.info/?guide#lang=it)
+
+The interface in the video is Italian; the English captions give each control's English name. What it shows:
+
+1. The timeline: drag it to change the year, use the wheel to narrow or widen the period, and press Play.
+2. The map: zoom and pan, and the borders changing with the year.
+3. An event: click it on the map; the panel shows its date, place, photo and sources.
+4. The panel: Expand and Collapse, and "Meanwhile", what was happening elsewhere.
+5. A guided journey from the Journeys menu, two steps.
+6. Search, the Layers menu and "How people dressed".
+
+`npm run guide:record` records it again from the live site and writes the files the coordinator uploads to R2 ([docs/DEPLOY-CLOUDFLARE.md](docs/DEPLOY-CLOUDFLARE.md#the-video-guide)).
 
 ## Status
 

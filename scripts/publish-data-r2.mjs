@@ -66,6 +66,9 @@ const TYPES = {
   '.geojson': 'application/geo+json',
   '.webp': 'image/webp',
   '.pmtiles': 'application/octet-stream',
+  '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
+  '.vtt': 'text/vtt; charset=utf-8',
 };
 
 export function contentTypeFor(rel) {
