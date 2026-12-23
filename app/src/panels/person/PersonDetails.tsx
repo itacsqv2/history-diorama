@@ -89,16 +89,20 @@ export function PersonDetails({ detail }: { detail: PersonDetail }) {
   const deathPlace = usePlace(record.deathPlaceId);
   return (
     <>
+      {/*
+        The sources come first, right under the name, as in the event and the place (#167, #209): on the phone sheet the
+        dates (up to six lines with their notes and places) and the "Meanwhile" foot (#319) left no room for them above the
+        fold (PRD-TRU-01). In the DOM as on screen (1.3.2, 2.4.3).
+      */}
+      <WikidataSources id={detail.id} testId="person-sources" heading="person.sources" />
       <dl className="event-facts">
         <dt>{t('person.born')}</dt>
         <dd data-testid="person-born"><LifeDate date={record.birth} testId="person-born" place={birthPlace} onOpen={open} /></dd>
         <dt>{t('person.died')}</dt>
         <dd data-testid="person-died"><LifeDate date={record.death} testId="person-died" place={deathPlace} onOpen={open} /></dd>
       </dl>
-      {/* A portrait (#291) comes right under the name and the dates, before the sources: pictures first, then text. */}
+      {/* A portrait (#291) comes right under the dates, after the sources, so it never pushes them below the fold. */}
       <Photo key={record.id} photo={record.photo} photos={record.photos} id={record.id} name={pickLabel(record.names, lang)?.text ?? null} />
-      {/* The sources sit above the events, so a long list never pushes them out of view (PRD-TRU-01). */}
-      <WikidataSources id={detail.id} testId="person-sources" heading="person.sources" />
       <h4 className="event-sources-heading">{t('person.events')}</h4>
       <HistoryItems history={history} onOpen={open} testId="person-events" emptyKey="person.history.empty" />
     </>
