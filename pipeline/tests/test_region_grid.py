@@ -8,6 +8,7 @@ bytes is proven by `test_determinism.py`, which builds twice with different hash
 `regions.json` byte for byte; a third grid run here would add its time for no extra proof.
 """
 
+import json
 import random
 
 import pytest
@@ -56,8 +57,14 @@ def test_the_document_is_valid_and_every_row_covers_the_globe(cells):
 
 def test_the_committed_table_is_current(index, cells):
     """Rewrite it with `python -m pipeline.publish.regions --write-table`."""
-    expected = region_grid.table_text(region_grid.table(index, cells))
-    assert region_grid.TABLE.read_text(encoding="utf-8").replace("\r\n", "\n") == expected
+    expected = region_grid.table(index, cells)
+    text = region_grid.TABLE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    committed = json.loads(text)
+    assert region_grid.table_text(committed) == text  # the layout `--write-table` writes, one point per line
+    # `math.asin` may differ in the last digit between Windows and Linux, so only `lat` has a tolerance.
+    for row in expected["sample"]:
+        row["lat"] = pytest.approx(row["lat"], rel=0, abs=1e-12)
+    assert committed == expected
 
 
 def test_the_sample_meets_the_exact_point_floor_and_the_mid_atlantic_centre_takes_the_nearest_region(index, cells):

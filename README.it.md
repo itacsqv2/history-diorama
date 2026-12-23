@@ -141,7 +141,7 @@ I dati grezzi sono pubblicati come snapshot versionato e con checksum (una relea
 - Un **modello del tempo** che non usa `Date` di JavaScript: un anno astronomico come numero in virgola mobile, con precisione dichiarata, valido dal Big Bang a oggi, con formattazione a.C./d.C. e geologica per lingua.
 - Una **pipeline dati ripetibile** in Python: acquisizione, normalizzazione, validazione, deduplicazione, georeferenziazione, pubblicazione.
 - Il sito gira su Cloudflare Pages su <https://diorama.chscq.info>, con i dati in un bucket R2 privato. Vedi [`docs/DEPLOY-CLOUDFLARE.it.md`](docs/DEPLOY-CLOUDFLARE.it.md) e [`docs/COSTS.it.md`](docs/COSTS.it.md).
-- Un vecchio deploy su Vercel (`https://diorama-theta.vercel.app`) risponde ancora con i dati del 2026-12-19. Non è l'host e non riceve dati nuovi.
+- Un vecchio deploy su Vercel (`https://diorama-theta.vercel.app`) è in pausa dal 2026-12-23 e risponde 503. Non è l'host e non riceve dati nuovi.
 - L'architettura è descritta in [`ARCHITECTURE.md`](ARCHITECTURE.md) (in inglese).
 
 ### Struttura del repository

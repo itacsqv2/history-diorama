@@ -16,7 +16,7 @@ La build di produzione scrive `robots.txt` con la riga `Sitemap` e `sitemap.xml`
 
 Nessuno dei due indirizzi manda `Strict-Transport-Security`. Pages non lo aggiunge e `_headers` non lo imposta. HSTS è un'impostazione della zona (SSL/TLS, Edge Certificates) che può attivare solo il proprietario.
 
-Un vecchio deploy su Vercel (`https://diorama-theta.vercel.app`) risponde ancora con i dati del 2026-12-19. Non è l'host e non riceve dati nuovi: il suo tetto di upload di 95 MB conta `media/` e `dress/img/`, quindi i dati attuali non ci stanno. Se spegnerlo lo decide il proprietario.
+Un vecchio deploy su Vercel (`https://diorama-theta.vercel.app`) contiene i dati del 2026-12-19. Il proprietario ha messo in pausa il progetto il 2026-12-23: risponde 503 `DEPLOYMENT_PAUSED` e si riattiva in Vercel, in Settings, General. Non è l'host e non riceve dati nuovi: il suo tetto di upload di 95 MB conta `media/` e `dress/img/`, quindi i dati attuali non ci stanno.
 
 | Impostazione | Valore |
 |---|---|

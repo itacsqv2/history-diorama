@@ -17,7 +17,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **#326** (issue #325): in un percorso la foto di un evento restava sotto le tappe successive (due elementi con la stessa chiave React); corretto.
 - **#323** video guida (1:28, sottotitoli IT/EN) dal pulsante Guida, avviso alla prima visita, anteprima nel README; file su R2 in `guide/2026-12-23/`. Approvata dal proprietario dopo la visione.
 - In corso: nulla. Prossimo verify completo su main da fare (#323 non ha avuto l'e2e completo).
-- Da decidere (proprietario): spegnere il sito Vercel di riserva.
+- Vercel: il proprietario ha messo in pausa il sito di riserva il 2026-12-23.
 
 ## Priorità dal 2026-12-21
 
@@ -29,7 +29,7 @@ L'owner ha riordinato le milestone:
 **Cloudflare:**
 - **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
 - **R2:** bucket privato `diorama-bucket` (giurisdizione EU). I dati 12-19 sono sotto `v/2026-12-19/`, con il manifest in `manifests/`.
-- **Vercel:** resta acceso fino al passaggio definitivo.
+- **Vercel:** in pausa dal 2026-12-23 (503 `DEPLOYMENT_PAUSED`); si riattiva in Vercel, in Settings, General.
 - **Regola:** mai `npm ci` nel checkout principale mentre gli agenti lavorano: i worktree linkano i suoi `node_modules`. Usare `npm install`.
 - **Regola:** solo il coordinatore scrive sull'account Cloudflare. Gli agenti lavorano in locale o in sola lettura.
 
@@ -66,7 +66,7 @@ L'owner ha riordinato le milestone:
 
 ## Ripresa (sera del 2026-12-19)
 
-**Online:** https://diorama-theta.vercel.app/
+**Online allora:** https://diorama-theta.vercel.app/ (in pausa dal 2026-12-23)
 - Produzione pubblica, per decisione dell'owner.
 - Deploy fatto con `scripts/deploy-vercel.ps1` (#273). Su questo PC la CLI nativa non riesce a eseguire `vercel build` (`spawn cmd.exe ENOENT`).
 - Header, Range e dati completi verificati: #213 chiusa.
