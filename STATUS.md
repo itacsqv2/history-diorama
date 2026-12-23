@@ -13,7 +13,8 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **#320** documentazione: nuovo `ARCHITECTURE.md`, README IT/EN, TESTING, guide deploy e costi.
 - **#322** pulizia: tolti `spike/`, due documenti chiusi, una chiave i18n morta.
 - **#317** test per versioni dati con suffisso.
-- In corso: verify completo su main 19b6287; video guida + pulsante Guida + README (pubblicazione su R2 dal coordinatore).
+- Verify completo su main 19b6287: lint, tipi, Vitest 3003, pytest 2322, build ok; Playwright 1620 passati, 3 falliti (telefono, fonti della persona sotto la piega: regressione di #319). **#324** la corregge: fonti della persona subito sotto il nome, come per eventi e luoghi.
+- In corso: video guida + pulsante Guida + README (pubblicazione su R2 dal coordinatore).
 - Da decidere (proprietario): spegnere il sito Vercel di riserva.
 
 ## Priorità dal 2026-12-21
