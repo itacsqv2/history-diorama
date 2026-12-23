@@ -4,9 +4,9 @@ import { DEFAULT_SPAN, DEFAULT_T, MAX_SPAN, MIN_SPAN, minSpanAt, TIMELINE_END } 
 import { encodeTime, hashWithTime, timeFromHash } from './url';
 
 describe('date and window in the URL hash (design 3.8)', () => {
-  it('opens at 1500 with a 200-year window when the hash has no time', () => {
+  it('opens on the last date of the borders with a 200-year window when the hash has no time', () => {
     expect(timeFromHash('')).toEqual({ t: DEFAULT_T, span: DEFAULT_SPAN });
-    expect(timeFromHash('#lang=it')).toEqual({ t: 1500, span: 200 });
+    expect(timeFromHash('#lang=it')).toEqual({ t: DEFAULT_T, span: 200 });
   });
 
   it('reads t and s among other keys', () => {
@@ -15,9 +15,9 @@ describe('date and window in the URL hash (design 3.8)', () => {
   });
 
   it('falls back field by field on an invalid value, and clamps to the axis', () => {
-    expect(timeFromHash('#t=abc&s=50')).toEqual({ t: 1500, span: 50 });
+    expect(timeFromHash('#t=abc&s=50')).toEqual({ t: DEFAULT_T, span: 50 });
     expect(timeFromHash('#t=1600&s=')).toEqual({ t: 1600, span: 200 });
-    expect(timeFromHash('#t=1e3&s=0')).toEqual({ t: 1500, span: 200 });
+    expect(timeFromHash('#t=1e3&s=0')).toEqual({ t: DEFAULT_T, span: 200 });
     expect(timeFromHash('#t=9999&s=1')).toEqual({ t: TIMELINE_END, span: 1 });
     expect(timeFromHash('#t=-99999999999&s=99999999999')).toEqual({ t: BIG_BANG, span: MAX_SPAN });
     expect(timeFromHash('#t=1500&s=0.0001')).toEqual({ t: 1500, span: MIN_SPAN });

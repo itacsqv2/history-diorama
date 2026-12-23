@@ -346,7 +346,7 @@ for (const lang of ['en', 'it'] as const) {
   test.describe(`journey (${lang})`, () => {
     test(`steps 1 and 2: the world at 1500 shows real polities on stippled land and events; Europe shows more events (AC-1, AC-3, AC-5, AC-9) (${lang})`, async ({ page }, info) => {
       const errors = pageErrors(page);
-      await page.goto(`/#lang=${lang}`);
+      await page.goto(`/#t=1500&lang=${lang}`);
       await mapIdle(page);
       await politiesAt(page, 1500);
       await expect(page.getByTestId('timeline-date')).toHaveText('1500');
@@ -381,7 +381,7 @@ for (const lang of ['en', 'it'] as const) {
     });
 
     test(`step 3: Italy at zoom 5.6 shows the Duchy of Milan, the Republic of Venice and more events; the Duchy lists The Last Supper (AC-3, AC-5, #125) (${lang})`, async ({ page }, info) => {
-      await page.goto(`/#lang=${lang}`);
+      await page.goto(`/#t=1500&lang=${lang}`);
       await mapIdle(page);
       await jump(page, EUROPE.center, EUROPE.zoom);
       const europe = await eventsAt(page, 1500, EUROPE.zoom, { pixelShare: 0.5 });
@@ -430,7 +430,7 @@ for (const lang of ['en', 'it'] as const) {
 
     test(`step 3b: a name without an Italian label is marked EN in Italian, never shown silently (design 3.10) (${lang})`, async ({ page }, info) => {
       // The Kingdom of Hungary (wd:Q16056854) has no Italian label in the snapshot at 1500.
-      await page.goto(`/#lang=${lang}`);
+      await page.goto(`/#t=1500&lang=${lang}`);
       await mapIdle(page);
       await jump(page, [19.5, 47], 5);
       await politiesAt(page, 1500);
@@ -455,7 +455,7 @@ for (const lang of ['en', 'it'] as const) {
       const c = catalogues[lang];
       const point = await smgPoint(page);
       // The world view's markers, to compare Milan's with (AC-5).
-      await page.goto(`/#lang=${lang}`);
+      await page.goto(`/#t=1500&lang=${lang}`);
       await mapIdle(page);
       const world = await eventsAt(page, 1500, (await camera(page)).zoom, { pixelShare: 0.5 });
 
@@ -549,7 +549,7 @@ for (const lang of ['en', 'it'] as const) {
     });
 
     test(`step 6: North Italy follows the date and the map stays put (AC-2, AC-4) (${lang})`, async ({ page }, info) => {
-      await page.goto(`/#lang=${lang}`);
+      await page.goto(`/#t=1500&lang=${lang}`);
       await mapIdle(page);
       await jump(page, ITALY.center, ITALY.zoom);
       const before = await camera(page);
@@ -588,7 +588,7 @@ for (const lang of ['en', 'it'] as const) {
     test(`step 7: Meanwhile at 1500 is balanced, and a pick flies to the event and keeps the date (AC-2, AC-7, PRD-MWA-05) (${lang})`, async ({ page }, info) => {
       test.skip(info.project.name === 'desktop-gpu', 'the journey is proven on desktop and mobile; desktop-gpu runs the budgets');
       const errors = pageErrors(page);
-      await page.goto(`/#lang=${lang}`);
+      await page.goto(`/#t=1500&lang=${lang}`);
       await mapIdle(page);
       // Europe below zoom 3: "here" is the centre's macro-region, so most other regions lie beyond the view.
       await jump(page, [10, 48], 2.5);
@@ -649,7 +649,7 @@ for (const lang of ['en', 'it'] as const) {
         const m = /\/data\/search\/([^/]+)\.json$/.exec(new URL(r.url()).pathname);
         if (m) buckets.push(m[1]);
       });
-      await page.goto(`/#lang=${lang}`);
+      await page.goto(`/#t=1500&lang=${lang}`);
       await mapIdle(page);
       await expect(page.getByTestId('timeline-date')).toHaveText('1500');
       const search = async () => {
@@ -706,7 +706,7 @@ for (const lang of ['en', 'it'] as const) {
     test(`step 9: deep time at 270 Ma shows the reconstruction with its card, and 1500 brings the borders back (AC-13, PRD-DTM-02, PRD-DTM-04) (${lang})`, async ({ page }, info) => {
       test.skip(info.project.name === 'desktop-gpu', 'the journey is proven on desktop and mobile; desktop-gpu runs the budgets');
       const errors = pageErrors(page);
-      await page.goto(`/#lang=${lang}`);
+      await page.goto(`/#t=1500&lang=${lang}`);
       await mapIdle(page);
       await expect(page.getByTestId('timeline-date')).toHaveText('1500');
       const map = page.getByTestId('map-canvas');
@@ -755,7 +755,7 @@ for (const lang of ['en', 'it'] as const) {
 }
 
 test('switching language relabels the map and keeps the date and the camera (AC-33)', async ({ page }) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await jump(page, ITALY.center, ITALY.zoom);
   const before = await camera(page);

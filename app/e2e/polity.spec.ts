@@ -96,7 +96,7 @@ function fill(text: string, vars: Record<string, string>): string {
 }
 
 async function italyAt1500(page: Page, lang: Lang) {
-  await page.goto(`/#lang=${lang}`);
+  await page.goto(`/#t=1500&lang=${lang}`);
   await mapIdle(page);
   await jump(page, ITALY.center, ITALY.zoom);
   await politiesAt(page, 1500);
@@ -163,7 +163,7 @@ for (const lang of ['en', 'it'] as const) {
 }
 
 test('the keyboard selects the polity at the centre, focus moves to it, and Escape or Clear give focus back to the map', async ({ page }) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   const ll = await labelPoint(page, MILAN.id);
   await jump(page, ll, 6);
@@ -202,7 +202,7 @@ test('the keyboard selects the polity at the centre, focus moves to it, and Esca
 });
 
 test('an Enter that comes before the reveal has moved the map waits for it, and selects at the clear centre the reader then sees (#78)', async ({ page }) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await jump(page, await labelPoint(page, MILAN.id), 6);
   await politiesAt(page, 1500);
@@ -230,7 +230,7 @@ test('an Enter that comes before the reveal has moved the map waits for it, and 
 });
 
 test('in Italian a polity without an Italian label shows its English name, marked EN, with lang="en" (AC-32)', async ({ page }, info) => {
-  await page.goto('/#lang=it');
+  await page.goto('/#t=1500&lang=it');
   await mapIdle(page);
   const ll = await labelPoint(page, HUNGARY.id);
   await jump(page, ll, 5);
@@ -252,7 +252,7 @@ test('in Italian a polity without an Italian label shows its English name, marke
 });
 
 test('an aggregate is labelled as a grouping of polities, not an administration (D1)', async ({ page }, info) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await jump(page, [12, 49], 4);
   await politiesAt(page, 1500);
@@ -371,7 +371,7 @@ test('a RELATION outline is no click target: with Joseon selected, a click on "(
 });
 
 test('the outline survives an archive that the crossing removes and adds again (review on #13)', async ({ page }, info) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   const venice = await labelPoint(page, VENICE.id);
   await jump(page, venice, 5.6);
@@ -396,7 +396,7 @@ test('the outline survives an archive that the crossing removes and adds again (
 });
 
 test('selecting the same polity twice announces it twice', async ({ page }, info) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   const milanPoint = await labelPoint(page, MILAN.id);
   // Milan in the upper part of the map, which the phone's bottom sheet leaves uncovered.
@@ -596,7 +596,7 @@ async function axePanel(page: Page): Promise<void> {
 async function selectAt1500(page: Page, info: TestInfo, lang: Lang, row: { id: string; e: string }, center: [number, number]): Promise<void> {
   // A fresh load: a second goto to a new hash only changes the hash, and the phone's open sheet would stay.
   await page.goto('about:blank');
-  await page.goto(`/#lang=${lang}`);
+  await page.goto(`/#t=1500&lang=${lang}`);
   await mapIdle(page);
   await jump(page, center, 5.6);
   await politiesAt(page, 1500);

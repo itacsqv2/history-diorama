@@ -80,7 +80,7 @@ test('a link restores an aggregate selection apart from its member row', async (
 test('each invalid field falls back to its own default and the valid ones stay (AC-12)', async ({ page }, info) => {
   await page.goto('/#t=abc&s=100&c=999,0&z=5&p=bogus&sel=nope&lang=en');
   await mapIdle(page);
-  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  await expect(page.getByTestId('timeline-date')).toHaveText('2024');
   await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.decades']);
   const cam = await camera(page);
   expect(Math.abs(cam.lng - 20)).toBeLessThan(1e-6); // WORLD_CENTER
@@ -222,7 +222,7 @@ test('panning and zooming the map never change the date, window or resolution (A
 });
 
 test('changing the date or window never moves the map or its URL keys (AC-2, INV-1)', async ({ page }) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await jump(page, ITALY.center, ITALY.zoom);
   // The link takes the jump on the writer's 150 ms timer: wait for it, or `hashBefore` may be the old link (#181).
@@ -255,7 +255,7 @@ test('the URL is written with replaceState, at most once per 150 ms, during a co
       replace(...args);
     };
   });
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   const length = await page.evaluate(() => history.length);
   // The page records each write's time and the time of the first and last camera move. A loaded machine
@@ -289,7 +289,7 @@ test('the URL is written with replaceState, at most once per 150 ms, during a co
 });
 
 test('a URL made by moving around opens on the same view (round trip)', async ({ page, context }) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await jump(page, ITALY.center, ITALY.zoom);
   await setDate(page, '1525');
@@ -318,7 +318,7 @@ test('a URL made by moving around opens on the same view (round trip)', async ({
 });
 
 test('a hand-edited hash moves the map and the timeline without a reload', async ({ page }) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await page.evaluate(() => (window as unknown as { __marker: boolean }).__marker = true);
   await page.evaluate(() => (window.location.hash = '#lang=en&t=1450&s=100&c=10.25,45.25&z=5.6&p=flat'));
@@ -413,7 +413,7 @@ test('switching language keeps date, window, centre and zoom, in the page and in
 for (const lang of ['en', 'it'] as const) {
   test(`the globe/flat toggle and full screen work from the keyboard (${lang})`, async ({ page }, info) => {
     const c = lang === 'en' ? en : it;
-    await page.goto(`/#lang=${lang}`);
+    await page.goto(`/#t=1500&lang=${lang}`);
     await mapIdle(page);
     await jump(page, ITALY.center, 3);
     const before = await camera(page);

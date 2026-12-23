@@ -28,8 +28,11 @@ export const TIMELINE_END: Year = __AXIS_END_YEAR__;
 export const MIN_SPAN = 2 * PRECISION.day;
 export const MAX_SPAN = TIMELINE_END - TIMELINE_START;
 
-/** Opening view (design 2): 1500 CE with a 200-year window. */
-export const DEFAULT_T: Year = 1500;
+/** The end of the borders data: the last of `BOUNDARIES` in `pipeline/polities/era.py`. From here on the map has no borders. */
+export const BORDERS_END: Year = 2025;
+
+/** Opening view (design 2): the last day the borders cover, 31 December 2024, with a 200-year window. */
+export const DEFAULT_T: Year = fromCalendar(BORDERS_END - 1, 12, 31);
 export const DEFAULT_SPAN = 200;
 
 /** The focus window is 1/20 of the window; play moves 1/12 of the window per second. */

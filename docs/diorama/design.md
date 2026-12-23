@@ -21,9 +21,9 @@ Out of scope is listed in `PRODUCT.md`. In particular: no interpolated or animat
 
 ## 2. User experience
 
-**Opening.** The reader lands on a globe at 1500 CE with a 200-year timeline window.
+**Opening.** A link without `t` lands on a globe at 31 December 2024, the last day the borders cover (#330), with a 200-year timeline window. The date follows the last era boundary of `pipeline/polities/era.py` (`BORDERS_END` in `app/src/timeline/scale.ts`; a unit test fails if the two differ).
 
-- Polities of 1500 are coloured in muted print tones with soft reconstructed edges.
+- Polities of the date are coloured in muted print tones with soft reconstructed edges.
 - Land where the sources record no polity is stippled paper. The legend says "no polity recorded in the sources" and never presents it as empty land.
 - In M1 to M3 the borders source (Cliopatria) cannot tell "no data" from "no polity", so both show as this one state. `PRD-GEO-04` is partly met until a source that marks surveyed-but-unclaimed land is added (section 5).
 - About a dozen of the world's most relevant events of the focus window appear as dots with italic labels.
@@ -701,7 +701,7 @@ The selection then goes through the item store as a panel row (focus on the titl
 
 | Key | Value | Default when missing or invalid |
 |---|---|---|
-| `t` | Date, astronomical decimal year | 1500 |
+| `t` | Date, astronomical decimal year | 31 December 2024, the last day the borders cover |
 | `s` | Window width in years | 200, widened to the narrowest window allowed at `t` |
 | `c` | Map centre, `longitude,latitude` in degrees, 5 decimals | The world view centre |
 | `z` | Map zoom, 0 to 22, 3 decimals | The world view zoom for the screen |
