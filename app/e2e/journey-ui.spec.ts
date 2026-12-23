@@ -206,7 +206,8 @@ test('at 390 x 844 the top bar is one row, and the journeys entry is in the laye
   const bar = (await page.locator('header.topbar').boundingBox())!;
   // One row: 44 px controls, 8 px from the top, no wrap. Two rows were 100 px.
   expect(bar.height).toBeLessThanOrEqual(46);
-  const tops = await page.locator('header.topbar').locator('button:visible').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  // The first-visit guide hint hangs under the bar, out of its row.
+  const tops = await page.locator('header.topbar > :not(.guide-hint)').locator('button:visible').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
   await expect(page.getByTestId('journeys-open')).toBeHidden();
   await page.getByTestId('layers-open').click();

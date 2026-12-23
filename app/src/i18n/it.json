@@ -555,5 +555,12 @@
   "journey.cert.record.disputed": "controversa",
   "journey.cert.date.month": "solo il mese",
   "timeline.marks": "Passi del percorso sulla linea del tempo",
-  "journey.mark": "Passo {n} di {total}, {date}"
+  "journey.mark": "Passo {n} di {total}, {date}",
+  "guide.open": "Guida",
+  "guide.title": "Come muoversi in DIORAMA",
+  "guide.intro": "Un giro di un minuto e mezzo senza audio: la linea del tempo, la mappa, un evento e il suo pannello, un percorso guidato, la ricerca e i livelli. I sottotitoli sono attivi; il menu del lettore li cambia.",
+  "guide.close": "Chiudi",
+  "guide.hint": "Prima volta? Guarda la guida ({duration})",
+  "guide.hintDismiss": "Nascondi il suggerimento della guida",
+  "guide.videoFailed": "Non è stato possibile caricare il video. Questo browser potrebbe non riprodurre video WebM, o la connessione è caduta: riprova, o usa un altro browser."
 }

@@ -124,3 +124,36 @@ Il controllo legge `manifests/<versione>.json`, invia una HEAD per ogni file a `
 **Versioni vecchie.** Lo script tiene le tre versioni più recenti. Per le più vecchie stampa i comandi `wrangler r2 object delete`, uno per file, e non li esegue mai. Eseguili quando il sito non legge più quella versione. Una versione senza manifest non si può elencare: lo script lo segnala.
 
 **Controllo dopo il cambio.** Apri il sito e i percorsi `/data/...` che carica (DevTools, Network): rispondono 200 con gli header di `functions/_lib/data.ts`.
+
+## La guida video
+
+Il pulsante Guida riproduce un video da R2, non da Pages: la riserva dell'app ha circa 100 kB liberi. I file stanno fuori da ogni versione dei dati, sotto `guide/<GUIDE_VERSION>/`, e la Function serve `/data/guide/<percorso>` dalla chiave `guide/<percorso>` qualunque sia `DATA_VERSION` (`functions/_lib/data.ts`). Un aggiornamento dei dati quindi non li copia e non li perde.
+
+| Chiave | Content type |
+|---|---|
+| `guide/<GUIDE_VERSION>/guide.webm` | `video/webm` |
+| `guide/<GUIDE_VERSION>/guide.it.vtt` | `text/vtt; charset=utf-8` |
+| `guide/<GUIDE_VERSION>/guide.en.vtt` | `text/vtt; charset=utf-8` |
+| `guide/<GUIDE_VERSION>/poster.webp` | `image/webp` |
+
+La Function ricava il content type dall'estensione, quindi quello salvato con l'oggetto non conta; i comandi lo impostano comunque. I browser mostrano i sottotitoli solo da `text/vtt`.
+
+**Passi.**
+
+1. Registra: `npm run guide:record` (circa 6 minuti; esegue lo scenario due volte sul sito, in sola lettura, e tiene il lock pesante della macchina condivisa). Scrive i file in `guide-out/`, più `docs/media/guide-preview.webp` e `docs/media/guide-poster.webp` per il README, e stampa la durata.
+2. Scegli un nuovo nome di cartella, la data della registrazione (`2026-12-23`), e imposta `GUIDE_VERSION` e `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Non caricare mai file cambiati sotto un nome di cartella già in uso: la Function serve `guide/` come `immutable` per un anno, quindi browser ed edge tengono i vecchi file.
+3. Carica, dalla radice del repository, prima del merge della pull request:
+
+   ```
+   V=2026-12-23
+   W="node node_modules/wrangler/bin/wrangler.js r2 object put --jurisdiction eu --remote"
+   $W diorama-bucket/guide/$V/guide.webm   --file guide-out/guide.webm   --content-type video/webm
+   $W diorama-bucket/guide/$V/guide.it.vtt --file guide-out/guide.it.vtt --content-type "text/vtt; charset=utf-8"
+   $W diorama-bucket/guide/$V/guide.en.vtt --file guide-out/guide.en.vtt --content-type "text/vtt; charset=utf-8"
+   $W diorama-bucket/guide/$V/poster.webp  --file guide-out/poster.webp  --content-type image/webp
+   ```
+
+4. Controlla dall'anteprima Pages della pull request: `curl -sI https://<hash>.diorama-7qy.pages.dev/data/guide/$V/guide.webm` risponde 200, `video/webm` e la dimensione del file, e il dialogo riproduce il video con i sottotitoli.
+5. Fai il merge. La vecchia cartella resta finché nessun commit pubblicato la nomina; poi `wrangler r2 object delete` toglie le sue quattro chiavi.
+
+La guida aggiunge circa 12 MB al bucket, fuori dai manifest delle versioni. Il controllo del limite di spazio di `publish-data-r2.mjs` legge la dimensione del bucket, quindi li conta.

@@ -34,6 +34,9 @@ import { JourneyMenu } from './JourneyMenu';
 import { JourneySlot, useJourneyLink } from './JourneySlot';
 import { LanguageSwitch } from './LanguageSwitch';
 import { LayersMenu } from './Layers';
+import { GuideHint } from '../guide/GuideHint';
+import { GuideHost } from '../guide/GuideHost';
+import { dismissHint, guideLinked, hintDismissed } from '../guide/guide';
 // The voyage and road panels: a failed chunk shows a note with Retry, never a blank app (`lazyPanel`).
 const FlowPanel = lazyPanel(() => import('../panels/flow/FlowPanel'));
 const FlowList = lazyPanel(() => import('../panels/flow/FlowList'));
@@ -170,6 +173,22 @@ export function Shell() {
     [item, polity],
   );
   const [creditsOpen, setCreditsOpen] = useState(false);
+  // The video guide: a top bar button (in the layers menu on phones) and, until the reader acts on it once, a hint. A `?guide`
+  // link opens it at once and counts as acting on the hint.
+  const [guideOpen, setGuideOpen] = useState(guideLinked);
+  const [guideHint, setGuideHint] = useState(() => {
+    if (!guideLinked()) return !hintDismissed();
+    dismissHint();
+    return false;
+  });
+  const endHint = () => {
+    dismissHint();
+    setGuideHint(false);
+  };
+  const openGuide = () => {
+    endHint();
+    setGuideOpen(true);
+  };
   // The modern reference (#61): the map reports it; the attribution credits it while it shows, and the
   // legend says where it is available while its archive exists and the zoom is at least 10 (B5).
   const [reference, setReference] = useState<ReferenceView>({ shown: false, legend: false });
@@ -254,11 +273,27 @@ export function Shell() {
             <div className="topbar-rest" inert={searchExpanded}>
               <LanguageSwitch />
               <JourneyMenu />
+              <button type="button" className="topbar-button guide-open" aria-haspopup="dialog" data-testid="guide-open" onClick={openGuide}>
+                {t('guide.open')}
+              </button>
               <button type="button" className="topbar-button" aria-haspopup="dialog" data-testid="credits-open" onClick={() => setCreditsOpen(true)}>
                 {t('credits.open')}
               </button>
-              <LayersMenu layers={layers} onToggle={toggleLayer} />
+              <LayersMenu layers={layers} onToggle={toggleLayer} onGuide={openGuide} />
             </div>
+            {/* The hint goes when it is used or dismissed; focus moves to the guide's own button first, so it is never lost. */}
+            {guideHint && (
+              <GuideHint
+                onOpen={() => {
+                  focusGuideEntry();
+                  openGuide();
+                }}
+                onDismiss={() => {
+                  focusGuideEntry();
+                  endHint();
+                }}
+              />
+            )}
           </header>
 
           <aside
@@ -337,11 +372,18 @@ export function Shell() {
           <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} step={stepSay} />
 
           {creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}
+          {guideOpen && <GuideHost onClose={() => setGuideOpen(false)} />}
         </div>
         </BordersContext>
       </ItemContext>
     </PolityContext>
   );
+}
+
+/** The guide's button in the top bar, or on a phone, where that button is hidden, the layers button that holds its entry. */
+function focusGuideEntry(): void {
+  const button = document.querySelector<HTMLElement>('[data-testid="guide-open"]');
+  (button?.offsetParent ? button : document.querySelector<HTMLElement>('[data-testid="layers-open"]'))?.focus();
 }
 
 /** Whether the panel can widen now (`EXPAND_QUERY`); false where there is no `matchMedia`. */

@@ -10,7 +10,7 @@ describe('layer menu', () => {
   for (const lang of ['en', 'it'] as const) {
     it(`lists borders, events, places and the modern reference, all on, in ${lang}`, () => {
       const c = catalogues[lang] as Record<string, string>;
-      const html = markup(lang, <LayersMenu layers={DEFAULT_LAYERS} onToggle={toggle} />);
+      const html = markup(lang, <LayersMenu layers={DEFAULT_LAYERS} onToggle={toggle} onGuide={() => {}} />);
       expect(html).toMatch(/<button type="button" class="topbar-button" aria-expanded="false" aria-controls="([^"]+)"[^>]*>/);
       expect(html).toContain(`<span class="layers-text">${c['layers.open']}</span></button>`);
       expect(html).toMatch(/<svg class="layers-icon"[^>]*aria-hidden="true"/);
@@ -36,13 +36,13 @@ describe('layer menu', () => {
   }
 
   it('shows a turned-off layer unchecked', () => {
-    const html = markup('en', <LayersMenu layers={{ ...DEFAULT_LAYERS, events: false }} onToggle={toggle} />);
+    const html = markup('en', <LayersMenu layers={{ ...DEFAULT_LAYERS, events: false }} onToggle={toggle} onGuide={() => {}} />);
     expect(html).toContain('<input type="checkbox" data-testid="layer-events"/>Events');
     expect(html).toContain('<input type="checkbox" data-testid="layer-borders" checked=""/>Borders');
   });
 
   it('shows "Verified only" checked when it is on (#156)', () => {
-    const html = markup('en', <LayersMenu layers={{ ...DEFAULT_LAYERS, verified: true }} onToggle={toggle} />);
+    const html = markup('en', <LayersMenu layers={{ ...DEFAULT_LAYERS, verified: true }} onToggle={toggle} onGuide={() => {}} />);
     expect(html).toMatch(/<input type="checkbox" data-testid="layer-verified" aria-describedby="[^"]+" checked=""\/>Verified only/);
   });
 });

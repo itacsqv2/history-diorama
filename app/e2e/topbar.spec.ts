@@ -35,6 +35,8 @@ function controls(c: Record<string, string>, phone: boolean): { id: string; sele
     { id: 'italiano', selector: '[data-testid="lang-it"]', name: c['lang.it'] },
     // A phone has no Journeys button: the list opens from the layers menu, so the top bar stays one row (#271).
     ...(phone ? [] : [{ id: 'journeys', selector: '[data-testid="journeys-open"]', name: c['journeys.open'] }]),
+    // Nor a Guide button: the guide opens from the layers menu there, and from the first-visit hint.
+    ...(phone ? [] : [{ id: 'guide', selector: '[data-testid="guide-open"]', name: c['guide.open'] }]),
     { id: 'credits', selector: '[data-testid="credits-open"]', name: c['credits.open'] },
     { id: 'layers', selector: '[data-testid="layers-open"]', name: c['layers.open'] },
   ];
@@ -104,9 +106,9 @@ async function expectTopBar(page: Page, lang: Lang, phone: boolean): Promise<num
   return new Set(Object.values(boxes).map((b) => Math.round(b.y))).size;
 }
 
-/** Tab goes Search, English, Italiano, Journeys (desktop), Credits, Layers, as in the DOM. */
+/** Tab goes Search, English, Italiano, Journeys and Guide (desktop), Credits, Layers, as in the DOM. */
 async function expectTabOrder(page: Page, phone: boolean): Promise<void> {
-  const order = [phone ? 'search-toggle' : 'search-input', 'lang-en', 'lang-it', ...(phone ? [] : ['journeys-open']), 'credits-open', 'layers-open'];
+  const order = [phone ? 'search-toggle' : 'search-input', 'lang-en', 'lang-it', ...(phone ? [] : ['journeys-open', 'guide-open']), 'credits-open', 'layers-open'];
   await page.getByTestId(order[0]).focus();
   for (const id of order.slice(1)) {
     await page.keyboard.press('Tab');

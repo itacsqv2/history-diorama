@@ -555,5 +555,12 @@
   "journey.cert.record.disputed": "disputed",
   "journey.cert.date.month": "month only",
   "timeline.marks": "Journey steps on the timeline",
-  "journey.mark": "Step {n} of {total}, {date}"
+  "journey.mark": "Step {n} of {total}, {date}",
+  "guide.open": "Guide",
+  "guide.title": "How to move around DIORAMA",
+  "guide.intro": "A 1½-minute tour without sound: the timeline, the map, an event and its panel, a guided journey, search and the layers. Captions are on; the player's menu switches them.",
+  "guide.close": "Close",
+  "guide.hint": "First time? Watch the guide ({duration})",
+  "guide.hintDismiss": "Dismiss the guide hint",
+  "guide.videoFailed": "The video could not load. This browser may not play WebM video, or the connection dropped: try again, or another browser."
 }

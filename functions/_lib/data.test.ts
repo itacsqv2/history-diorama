@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  bucketKey,
   cacheControlFor,
   contentTypeFor,
   failedPrecondition,
@@ -168,6 +169,59 @@ describe('full reads', () => {
     }
     expect(contentTypeFor('X.PMTILES')).toBe('application/octet-stream');
     expect(cacheControlFor('a/B.JSON')).toBe('public, max-age=300');
+  });
+});
+
+describe('the video guide', () => {
+  it('reads /data/guide/<path> from guide/<path>, the same under every data version', async () => {
+    for (const version of ['2026-12-22b', '2027-01-05']) {
+      const { call, bucket } = setup(version);
+      bucket.files.set('guide/2026-12-23/guide.webm', BYTES);
+      const r = await call('/data/guide/2026-12-23/guide.webm');
+      expect(r.status).toBe(200);
+      expect(await bytes(r)).toEqual([...BYTES]);
+      expect(bucket.calls).toEqual(['get guide/2026-12-23/guide.webm']);
+    }
+  });
+
+  it('serves the video, its captions and its poster with types a browser plays, and byte ranges for seeking', async () => {
+    const { call, bucket } = setup();
+    for (const f of ['guide.webm', 'guide.mp4', 'guide.en.vtt', 'poster.webp']) bucket.files.set(`guide/x/${f}`, BYTES);
+    const kinds: [string, string][] = [
+      ['guide.webm', 'video/webm'],
+      ['guide.mp4', 'video/mp4'],
+      ['guide.en.vtt', 'text/vtt; charset=utf-8'],
+      ['poster.webp', 'image/webp'],
+    ];
+    for (const [f, type] of kinds) {
+      const r = await call(`/data/guide/x/${f}`);
+      expect(r.headers.get('Content-Type'), f).toBe(type);
+      expect(r.headers.get('Cache-Control'), f).toBe('public, max-age=31536000, immutable');
+    }
+    const part = await call('/data/guide/x/guide.webm', { headers: { Range: 'bytes=10-19' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('Content-Range')).toBe('bytes 10-19/100');
+  });
+
+  it('lets the edge keep a guide file: a ranged miss warms it, and the next range comes from the cache', async () => {
+    const { call, bucket, cache, settle } = setup();
+    bucket.files.set('guide/x/guide.webm', BYTES);
+    expect((await call('/data/guide/x/guide.webm', { headers: { Range: 'bytes=0-9' } })).status).toBe(206);
+    await settle();
+    const next = await call('/data/guide/x/guide.webm', { headers: { Range: 'bytes=20-29' } });
+    expect(next.status).toBe(206);
+    expect(next.headers.get('X-Data-Cache')).toBe('hit');
+    expect(cache.puts).toHaveLength(1);
+  });
+
+  it('keeps the guide inside its folder and every other path inside the version', () => {
+    expect(bucketKey('guide/a/b.vtt', 'v1')).toBe('guide/a/b.vtt');
+    expect(bucketKey('guide', 'v1')).toBe('v/v1/guide');
+    expect(bucketKey('guides/a.json', 'v1')).toBe('v/v1/guides/a.json');
+    expect(bucketKey('events/guide/a.json', 'v1')).toBe('v/v1/events/guide/a.json');
+    // Traversal out of guide/ never reaches bucketKey: relativeKey refuses it first.
+    expect(relativeKey('/data/guide/../v/other/a.json')).toBeNull();
+    expect(relativeKey('/data/guide/%2e%2e/manifests/index.json')).toBeNull();
   });
 });
 

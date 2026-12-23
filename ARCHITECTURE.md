@@ -25,6 +25,7 @@ The product is described in [`PRODUCT.md`](PRODUCT.md). The design history and t
                      v/<DATA_VERSION>/<path>     one full copy of the data per version
                      manifests/<version>.json    size and sha256 of every file
                      manifests/index.json        versions the bucket holds
+                     guide/<GUIDE_VERSION>/<file> the video guide, outside every version
 
  owner's machine (not part of the runtime)
    npm run data:refresh  -> raw snapshot -> GitHub release data-<version>
@@ -91,10 +92,10 @@ A reader's request for `/data/<path>` takes this path:
 2. `functions/data/[[path]].ts` calls `functions/_lib/data.ts`. It allows GET, HEAD and OPTIONS only.
 3. The Function rejects a path that leaves `v/<DATA_VERSION>/` (`..`, an encoded slash, a backslash, a control character, an empty key, a key over 1,024 bytes) with 400. It rejects a cross-site read (`Sec-Fetch-Site: cross-site`, or a foreign `Origin`) with 403. A request with neither header is allowed.
 4. It looks in the edge cache (`caches.default`). The cache key includes `DATA_VERSION`, so a version switch never serves an old copy.
-5. On a miss it reads `v/<DATA_VERSION>/<path>` from R2. It serves one byte range (206), or 416 past the end, and evaluates `If-Match`, `If-None-Match` and the date preconditions through R2. A ranged miss warms the cache with the whole object afterwards (not `.geojson` or `.webp`), for objects up to 64 MiB (`WARM_LIMIT_BYTES`).
+5. On a miss it reads `v/<DATA_VERSION>/<path>` from R2, or `guide/<path>` for a path under `/data/guide/` (the video guide, see "The app"). It serves one byte range (206), or 416 past the end, and evaluates `If-Match`, `If-None-Match` and the date preconditions through R2. A ranged miss warms the cache with the whole object afterwards (not `.geojson` or `.webp`), for objects up to 64 MiB (`WARM_LIMIT_BYTES`).
 6. It sets the security headers itself, because Pages does not apply `_headers` to a Function's response. `functions/_lib/data.test.ts` fails if they drift from `vercel.json`.
 
-Cache rules: `.pmtiles` 24 hours, JSON 5 minutes, `.geojson` and `.webp` revalidate on every read.
+Cache rules: `.pmtiles` 24 hours, JSON 5 minutes, `.geojson` and `.webp` revalidate on every read. Files under `guide/` are immutable for a year and warm the edge cache, since a new recording gets a new folder.
 
 The bucket has no public URL. The binding is its only reader, so every read is a Function request and the Workers Free daily cap bounds them; over the cap the Function fails closed and nothing is billed. See [`docs/COSTS.md`](docs/COSTS.md).
 
@@ -118,6 +119,7 @@ The app is a Vite build of React and TypeScript in `app/src`. It starts from `ma
 - **Timeline** (`timeline/`). The detail axis, the density strip, the geologic bar, and `TimelineMarks.tsx`, which draws the marks that an overlay pins on the axis (`data/timelineMarks.ts`). A guided journey pins its step years there.
 - **Context panel** (`panels/`). Event, place, polity, person, voyage and road details; the photo gallery and lightbox (`panels/Photo.tsx`); "How people dressed" (`panels/dress/`); the Here and Meanwhile lists with region bands, pins and arcs (`panels/lists/`). On a desktop the panel is `clamp(380px, 28vw, 440px)` wide and the map narrows beside it (`--panel-w` in `styles.css`). The Expand button widens it to `min(760px, 55vw)` as an overlay; the map keeps its size underneath. The button shows on a phone and on a desktop at least 1000 px wide (`EXPAND_QUERY` in `shell/panelState.ts`). On a phone it raises the bottom sheet to the top bar.
 - **Guided journeys** (`journey/`). A curator writes `journeys/<id>.json` (`Journey` in `packages/schema`: at most 12 steps, notes of at most 140 characters per language, every note cited). The build checks that every selected event, polity and cite is published and that each step's date fits its event (`pipeline/publish/journeys.py`). In the app, `journey/machine.ts` holds the step and Play state, `journey/file.ts` guards the file shape, `journey/certainty.ts` computes the card's badges from the records, never from curator text, and `journey/drift.ts` decides when "Back to step" shows. The Journeys menu reads `journeys/index.json` only when opened.
+- **Video guide** (`guide/`). A Guide button in the top bar (on a phone, an entry in the Layers menu) opens a modal `<dialog>` with a `<video>` and captions in both languages, the interface language on. The dialog is a lazy chunk behind an error boundary with Retry (`GuideHost.tsx`, `panels/lazyPanel.ts`). The media are not in the Pages build: they sit in R2 under `guide/<GUIDE_VERSION>/` (`guide/guide.ts`), outside every data version, because the video shows the app and changes with it, not with the data. A new recording (`npm run guide:record`) goes to a new folder, and a PR moves `GUIDE_VERSION`. A first-visit hint under the top bar remembers its dismissal in `localStorage` (`diorama.guide.hint`), the only thing the app stores in the browser. `?guide` in the address opens the guide on load and is then dropped.
 - **Deep time and life** (`cosmos/`, `life/`). The first-known-fossil card, extinction ticks on the timeline, and one map point per group at its oldest occurrence, moved by the build to the slice on screen (`life/mapPoints.ts`).
 
 Untrusted text from sources renders as React text through `panels/SourceText.tsx`; `react/no-danger` makes `dangerouslySetInnerHTML` a lint error. The CSP allows no other origin: only `'self'`, plus `data:` images and inline styles.

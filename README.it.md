@@ -2,11 +2,33 @@
 
 **Esplora il mondo attraverso il tempo.**
 
+[![Un ciclo di 12 secondi dalla guida video: la linea del tempo si muove e i confini dell'Europa cambiano con l'anno](docs/media/guide-preview.webp)](https://diorama.chscq.info/?guide#lang=it)
+
+*Clicca il ciclo per guardare la guida completa di 1:28 sul sito. La sezione [Guida](#guida) dice cosa mostra.*
+
 DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo con una quarta dimensione: il tempo. Una mappa a tutto schermo è l'interfaccia principale e una timeline è sempre a portata di mano. Sposta la data e confini, città ed eventi sulla mappa cambiano di conseguenza. Fai zoom sulla mappa e cambia il dettaglio di ciò che vedi. Fai zoom sulla timeline e cambia la granularità degli eventi. I due zoom sono indipendenti: muoverne uno non sposta mai l'altro. Questo paragrafo descrive il prodotto finito; la sezione Stato dice cosa esiste oggi.
 
 > English: [README.md](README.md)
 
 **Non** è un'enciclopedia, una dashboard o una raccolta di schede. È una mappa in cui viaggiare, dal Big Bang a oggi.
+
+## Guida
+
+Un video di 1:28, senza audio, mostra come muoversi in DIORAMA. Aprilo da **Guida** nella barra in alto (sul telefono, dal menu Livelli), oppure da un link:
+
+- [Guarda con i sottotitoli in italiano](https://diorama.chscq.info/?guide#lang=it)
+- [Watch with English captions](https://diorama.chscq.info/?guide#lang=en)
+
+Cosa mostra:
+
+1. La linea del tempo: trascinala per cambiare anno, usa la rotella per stringere o allargare il periodo e premi Riproduci.
+2. La mappa: zoom e spostamento, e i confini che cambiano con l'anno.
+3. Un evento: cliccalo sulla mappa; il pannello mostra data, luogo, foto e fonti.
+4. Il pannello: Espandi e Riduci, e «Nel frattempo», cosa accadeva altrove.
+5. Un percorso guidato dal menu Percorsi, due tappe.
+6. La ricerca, il menu Livelli e «Come si vestiva».
+
+`npm run guide:record` la registra di nuovo dal sito e scrive i file che il coordinatore carica su R2 ([docs/DEPLOY-CLOUDFLARE.it.md](docs/DEPLOY-CLOUDFLARE.it.md#la-guida-video)).
 
 ## Stato
 
