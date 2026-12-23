@@ -18,7 +18,7 @@ The site is `https://diorama.chscq.info`, a custom domain of the Cloudflare Page
 | R2 Class B (reads, `GetObject`) | 10 million a month | [R2 pricing](https://developers.cloudflare.com/r2/pricing/) |
 | R2 egress | Free | [R2 pricing](https://developers.cloudflare.com/r2/pricing/) |
 
-Past the R2 free tier, Class B costs $0.36 per million and storage $0.0185 per GB-month ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). The design never gets there.
+Past the R2 free tier, Class B costs $0.36 per million and storage $0.0185 per GB-month ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). Normal use does not get there.
 
 The Workers limits page documents error 1027 for Workers. The Pages pricing page says Pages Functions count against the same Workers Free quota, but does not repeat the error. Read the Pages case as the same behaviour. The owner can confirm it once the site is live, in Functions Metrics (see "What the owner does").
 

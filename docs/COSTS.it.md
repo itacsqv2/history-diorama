@@ -18,7 +18,7 @@ Il sito è `https://diorama.chscq.info`, un dominio personalizzato del progetto 
 | R2 Class B (letture, `GetObject`) | 10 milioni al mese | [R2 pricing](https://developers.cloudflare.com/r2/pricing/) |
 | Egress R2 | Gratuito | [R2 pricing](https://developers.cloudflare.com/r2/pricing/) |
 
-Oltre la quota gratuita di R2, la Class B costa 0,36 $ al milione e lo spazio 0,0185 $ per GB-mese ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). Il progetto non ci arriva mai.
+Oltre la quota gratuita di R2, la Class B costa 0,36 $ al milione e lo spazio 0,0185 $ per GB-mese ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). L'uso normale non ci arriva.
 
 La pagina dei limiti dei Workers documenta l'errore 1027 per i Workers. La pagina prezzi di Pages dice che le Pages Functions contano sulla stessa quota Workers Free, ma non ripete l'errore. Il caso Pages va letto come lo stesso comportamento. Il proprietario può confermarlo a sito attivo, in Functions Metrics (vedi "Cosa fa il proprietario").
 

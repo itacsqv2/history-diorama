@@ -161,11 +161,11 @@ const newest = (versions, count) => [...new Set(versions)].sort().slice(-count);
  * - `local`: the manifest of the folder to publish.
  * - `remote`: `manifests/<version>.json` when the version is already published, else null. A file with the same size and
  *   sha256 there keeps its key.
+ *   A published version never changes: sites keep its index for a day and other versions share its objects. So a file
+ *   that is new, changed or missing against this manifest is a problem.
  * - `others`: the manifests of the other known versions, null for one that has none. A file with the same size and sha256
  *   in one of the newest `keepVersions` is shared. Older versions are not used: their delete commands were already
  *   printed, so their objects may be gone.
- *   A published version never changes: sites keep its index for a day and other versions share its objects. So a file
- *   that is new, changed or missing against this manifest is a problem.
  * - `present`: files that an earlier run of this version uploaded (progress file). They are skipped.
  * - `bucketBytes`: bytes now in the whole bucket (every kept version).
  * - `versions`: the versions known to the bucket, from `manifests/index.json`. The new version is added to them.
