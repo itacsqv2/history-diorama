@@ -185,5 +185,9 @@ test('a video that does not load says so in the dialog', async ({ page }, info) 
   await page.route(`**${GUIDE_BASE}**`, (route) => route.fulfill({ status: 404, body: 'Not found.' }));
   await open(page, 'en');
   await openGuide(page, info);
+  const video = page.getByTestId('guide-video');
+  await expect(video).toBeVisible();
+  // NETWORK_NO_SOURCE (3): the browser gave up on every source.
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.networkState), { timeout: 15_000 }).toBe(3);
   await expect(page.getByTestId('guide-video-failed')).toHaveText(en['guide.videoFailed']);
 });

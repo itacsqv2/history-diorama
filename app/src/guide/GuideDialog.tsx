@@ -22,6 +22,18 @@ export default function GuideDialog({ onClose }: { onClose(): void }) {
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
 
+  // A failed source fires `error` on the <source>, not on the video. The video's network state covers a failure that came first.
+  const source = useRef<HTMLSourceElement>(null);
+  useEffect(() => {
+    const s = source.current;
+    const video = s?.parentElement;
+    if (!s || !(video instanceof HTMLVideoElement)) return;
+    const fail = () => setFailed(true);
+    s.addEventListener('error', fail);
+    if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) fail();
+    return () => s.removeEventListener('error', fail);
+  }, []);
+
   return (
     <dialog ref={ref} className="credits guide" aria-labelledby={titleId} onClose={onClose} data-testid="guide">
       <div className="credits-head">
@@ -43,7 +55,7 @@ export default function GuideDialog({ onClose }: { onClose(): void }) {
         poster={`${GUIDE_BASE}poster.webp`}
         data-testid="guide-video"
       >
-        <source src={`${GUIDE_BASE}guide.webm`} type="video/webm" onError={() => setFailed(true)} />
+        <source ref={source} src={`${GUIDE_BASE}guide.webm`} type="video/webm" />
         {LANGS.map((code) => (
           <track key={code} kind="captions" srcLang={code} label={t(`lang.${code}`)} src={`${GUIDE_BASE}guide.${code}.vtt`} default={code === lang} />
         ))}
