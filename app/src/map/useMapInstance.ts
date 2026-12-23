@@ -3,6 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, Protocol, TileType } from 'pmtiles';
 import { LABEL_FONT_FACES } from './fonts';
+import { contextLost } from './lostContext';
 import { stipplePixels } from './stipple';
 import type { MapHashView, Projection } from '../state/view';
 import { startsWithPreview } from './basemap';
@@ -94,7 +95,7 @@ export function useMapInstance(container: RefObject<HTMLDivElement | null>, titl
     });
     let live = true;
     // A lost context leaves a blank canvas: report it, so the map area shows the error notice with Retry.
-    map.on('webglcontextlost', () => live && setLost(true));
+    map.on('webglcontextlost', () => live && contextLost(map, () => setLost(true)));
     map.once('load', () => {
       if (!live) return;
       Object.defineProperty(window, '__map', { value: map, configurable: true, writable: false });

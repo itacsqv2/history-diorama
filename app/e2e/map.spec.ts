@@ -211,9 +211,13 @@ test('a lost WebGL context shows the error notice with Retry, and Retry brings t
   await mapIdle(page);
   await page.evaluate(() => {
     const map = window.__map as unknown as { getCanvas(): HTMLCanvasElement };
+    const w = window as unknown as { __goneInEvent?: boolean };
+    // Added after MapLibre's own listener, so it runs right after it: the map must be gone already (#329).
+    map.getCanvas().addEventListener('webglcontextlost', () => (w.__goneInEvent = window.__map === undefined));
     const gl = map.getCanvas().getContext('webgl2');
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
   });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __goneInEvent?: boolean }).__goneInEvent)).toBe(true);
   const notice = page.getByTestId('map-error');
   await expect(notice).toBeVisible();
   await expect(page.getByTestId('timeline-date')).toHaveText('1500');
