@@ -141,7 +141,7 @@ La Function ricava il content type dall'estensione, quindi quello salvato con l'
 **Passi.**
 
 1. Registra: `npm run guide:record` (circa 6 minuti; esegue lo scenario due volte sul sito, in sola lettura, e tiene il lock pesante della macchina condivisa). Scrive i file in `guide-out/`, più `docs/media/guide-preview.webp` e `docs/media/guide-poster.webp` per il README, e stampa la durata.
-2. Scegli un nuovo nome di cartella, la data della registrazione (`2026-12-23`), e imposta `GUIDE_VERSION` e `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Non caricare mai file cambiati sotto un nome di cartella già in uso.
+2. Scegli un nuovo nome di cartella, la data della registrazione (`2026-12-23`), e imposta `GUIDE_VERSION` e `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Non caricare mai file cambiati sotto un nome di cartella già in uso: la Function serve `guide/` come `immutable` per un anno, quindi browser ed edge tengono i vecchi file.
 3. Carica, dalla radice del repository, prima del merge della pull request:
 
    ```

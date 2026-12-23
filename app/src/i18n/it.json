@@ -562,5 +562,5 @@
   "guide.close": "Chiudi",
   "guide.hint": "Prima volta? Guarda la guida ({duration})",
   "guide.hintDismiss": "Nascondi il suggerimento della guida",
-  "guide.videoFailed": "Non è stato possibile caricare il video. Controlla la connessione e riapri la guida."
+  "guide.videoFailed": "Non è stato possibile caricare il video. Questo browser potrebbe non riprodurre video WebM, o la connessione è caduta: riprova, o usa un altro browser."
 }

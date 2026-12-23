@@ -562,5 +562,5 @@
   "guide.close": "Close",
   "guide.hint": "First time? Watch the guide ({duration})",
   "guide.hintDismiss": "Dismiss the guide hint",
-  "guide.videoFailed": "The video could not load. Check the connection and open the guide again."
+  "guide.videoFailed": "The video could not load. This browser may not play WebM video, or the connection dropped: try again, or another browser."
 }

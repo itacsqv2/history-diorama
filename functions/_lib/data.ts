@@ -121,6 +121,7 @@ const TYPES: Readonly<Record<string, string>> = {
 const REVALIDATING_TILES = 'public, max-age=86400, no-transform';
 const SHORT = 'public, max-age=300';
 const REVALIDATE = 'public, max-age=0, must-revalidate';
+const GUIDE_CACHE = 'public, max-age=31536000, immutable';
 
 function extensionOf(key: string): string {
   const dot = key.lastIndexOf('.');
@@ -128,6 +129,8 @@ function extensionOf(key: string): string {
 }
 
 export function cacheControlFor(key: string): string {
+  // A guide folder never changes once uploaded (a new recording gets a new folder), so the browser and the edge keep it.
+  if (key.startsWith(GUIDE)) return GUIDE_CACHE;
   const ext = extensionOf(key);
   if (ext === '.pmtiles') return REVALIDATING_TILES;
   if (ext === '.json') return SHORT;

@@ -95,7 +95,7 @@ A reader's request for `/data/<path>` takes this path:
 5. On a miss it reads `v/<DATA_VERSION>/<path>` from R2, or `guide/<path>` for a path under `/data/guide/` (the video guide, see "The app"). It serves one byte range (206), or 416 past the end, and evaluates `If-Match`, `If-None-Match` and the date preconditions through R2. A ranged miss warms the cache with the whole object afterwards (not `.geojson` or `.webp`), for objects up to 64 MiB (`WARM_LIMIT_BYTES`).
 6. It sets the security headers itself, because Pages does not apply `_headers` to a Function's response. `functions/_lib/data.test.ts` fails if they drift from `vercel.json`.
 
-Cache rules: `.pmtiles` 24 hours, JSON 5 minutes, `.geojson`, `.webp` and the guide's `.webm`, `.mp4` and `.vtt` revalidate on every read.
+Cache rules: `.pmtiles` 24 hours, JSON 5 minutes, `.geojson` and `.webp` revalidate on every read. Files under `guide/` are immutable for a year and warm the edge cache, since a new recording gets a new folder.
 
 The bucket has no public URL. The binding is its only reader, so every read is a Function request and the Workers Free daily cap bounds them; over the cap the Function fails closed and nothing is billed. See [`docs/COSTS.md`](docs/COSTS.md).
 

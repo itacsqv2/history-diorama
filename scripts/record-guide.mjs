@@ -394,7 +394,9 @@ async function scenario(page, base, lang, mark) {
 // --- Encoding -----------------------------------------------------------------------------------
 
 function playwrightFfmpeg() {
-  const dir = join(process.env.LOCALAPPDATA ?? join(process.env.HOME ?? '', '.cache'), 'ms-playwright');
+  const home = process.env.HOME ?? process.env.USERPROFILE ?? '';
+  const cache = process.env.LOCALAPPDATA ?? (process.platform === 'darwin' ? join(home, 'Library', 'Caches') : join(home, '.cache'));
+  const dir = process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(cache, 'ms-playwright');
   const found = existsSync(dir) ? readdirSync(dir).filter((d) => d.startsWith('ffmpeg-')).sort().at(-1) : undefined;
   const exe = found && readdirSync(join(dir, found)).find((f) => f.startsWith('ffmpeg'));
   if (!exe) throw new Error(`no Playwright ffmpeg under ${dir}: run "npx playwright install ffmpeg"`);
@@ -439,8 +441,8 @@ function encode(out, scenes) {
   const media = join(root, 'docs', 'media');
   mkdirSync(media, { recursive: true });
   const py = process.env.DIORAMA_PYTHON || join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  const venvPy = existsSync(py) ? py : join(root, '..', 'history-diorama', '.venv', 'Scripts', 'python.exe');
-  run(venvPy, [join(root, 'scripts', 'guide-images.py'), join(out, 'poster.png'), frames, out, media, String(Math.round(1000 / PREVIEW.fps))]);
+  if (!existsSync(py)) throw new Error(`no Python at ${py}: set DIORAMA_PYTHON or create the venv (TESTING.md, "Python"); Pillow comes from pipeline/requirements.txt`);
+  run(py, [join(root, 'scripts', 'guide-images.py'), join(out, 'poster.png'), frames, out, media, String(Math.round(1000 / PREVIEW.fps))]);
   rmSync(frames, { recursive: true, force: true });
   rmSync(join(out, 'poster.png'));
 

@@ -196,11 +196,22 @@ describe('the video guide', () => {
     for (const [f, type] of kinds) {
       const r = await call(`/data/guide/x/${f}`);
       expect(r.headers.get('Content-Type'), f).toBe(type);
-      expect(r.headers.get('Cache-Control'), f).toBe('public, max-age=0, must-revalidate');
+      expect(r.headers.get('Cache-Control'), f).toBe('public, max-age=31536000, immutable');
     }
     const part = await call('/data/guide/x/guide.webm', { headers: { Range: 'bytes=10-19' } });
     expect(part.status).toBe(206);
     expect(part.headers.get('Content-Range')).toBe('bytes 10-19/100');
+  });
+
+  it('lets the edge keep a guide file: a ranged miss warms it, and the next range comes from the cache', async () => {
+    const { call, bucket, cache, settle } = setup();
+    bucket.files.set('guide/x/guide.webm', BYTES);
+    expect((await call('/data/guide/x/guide.webm', { headers: { Range: 'bytes=0-9' } })).status).toBe(206);
+    await settle();
+    const next = await call('/data/guide/x/guide.webm', { headers: { Range: 'bytes=20-29' } });
+    expect(next.status).toBe(206);
+    expect(next.headers.get('X-Data-Cache')).toBe('hit');
+    expect(cache.puts).toHaveLength(1);
   });
 
   it('keeps the guide inside its folder and every other path inside the version', () => {

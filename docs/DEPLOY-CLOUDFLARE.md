@@ -141,7 +141,7 @@ The Function sets the content type from the extension, so the one stored with th
 **Steps.**
 
 1. Record: `npm run guide:record` (about 6 minutes; it runs the scenario twice against the live site, read-only, and holds the shared machine's heavy lock). It writes the files to `guide-out/`, plus `docs/media/guide-preview.webp` and `docs/media/guide-poster.webp` for the README, and prints the duration.
-2. Pick a new folder name, the recording date (`2026-12-23`), and set `GUIDE_VERSION` and `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Never upload changed files under a folder name that is already live.
+2. Pick a new folder name, the recording date (`2026-12-23`), and set `GUIDE_VERSION` and `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Never upload changed files under a folder name that is already live: the Function serves `guide/` as `immutable` for a year, so browsers and the edge keep the old files.
 3. Upload, from the repository root, before the pull request merges:
 
    ```
