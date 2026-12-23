@@ -46,7 +46,7 @@ export const CUES = [
   { id: 'play', it: 'Riproduci fa scorrere gli anni; premi di nuovo per fermarli.', en: 'Play (Riproduci) runs the years; press it again to stop.' },
   { id: 'zoom-map', it: '2 · La mappa. Rotella o pizzico per ingrandire.', en: '2 · The map. Wheel or pinch to zoom in.' },
   { id: 'pan', it: 'Trascina per spostarti.', en: 'Drag to move around.' },
-  { id: 'borders', it: 'I confini cambiano con l’anno scelto sulla linea del tempo.', en: 'The borders change with the year on the timeline.' },
+  { id: 'borders', it: 'I confini cambiano con l’anno. Clicca la data per scriverne uno.', en: 'The borders change with the year. Click the date to type one.' },
   { id: 'event', it: '3 · Clicca un evento sulla mappa.', en: '3 · Click an event on the map.' },
   { id: 'panel', it: 'Il pannello mostra data, luogo, foto e fonti.', en: 'The panel shows the date, the place, photos and sources.' },
   { id: 'expand', it: '4 · Espandi allarga il pannello.', en: '4 · Expand (Espandi) widens the panel.' },
@@ -139,13 +139,16 @@ function pacer(page) {
   let at = { x: SIZE.width / 2, y: SIZE.height / 2 };
   const wait = (ms) => page.waitForTimeout(ms);
   const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+  /** Eased by the clock, not by a step count: a busy page that answers each move slowly does not stretch the move. */
   async function glide(x, y, ms) {
     const from = at;
-    const steps = Math.max(8, Math.round(ms / 16));
-    for (let i = 1; i <= steps; i++) {
-      const k = ease(i / steps);
-      await page.mouse.move(from.x + (x - from.x) * k, from.y + (y - from.y) * k);
-      await wait(ms / steps);
+    const t0 = Date.now();
+    for (;;) {
+      const k = Math.min(1, (Date.now() - t0) / ms);
+      const e = ease(k);
+      await page.mouse.move(from.x + (x - from.x) * e, from.y + (y - from.y) * e);
+      if (k >= 1) break;
+      await wait(12);
     }
     at = { x, y };
   }
@@ -202,10 +205,11 @@ function pacer(page) {
 // --- The scenario -------------------------------------------------------------------------------
 
 async function settle(page, ms = 600) {
+  // At most 4 s: the warm-up run filled the cache, and a video must not stall on a slow tile.
   await page.waitForFunction(() => {
     const map = window.__map;
     return !map || (map.loaded() && !map.isMoving());
-  }, undefined, { timeout: 60_000 }).catch(() => {});
+  }, undefined, { timeout: 4000 }).catch(() => {});
   await page.waitForTimeout(ms);
 }
 
@@ -253,25 +257,25 @@ async function scenario(page, base, lang, mark) {
   mark('start');
   mark('intro');
   await p.moveTo(720, 380);
-  await p.wait(2600);
+  await p.wait(2200);
 
   // 1. The timeline: drag, zoom, Play.
   const axis = await p.centre(tid('timeline-axis'));
   mark('drag');
-  await p.drag(axis.x, axis.y, axis.x - 260, axis.y, 2600);
+  await p.drag(axis.x, axis.y, axis.x - 260, axis.y, 2200);
+  await p.wait(300);
+  await p.drag(axis.x - 40, axis.y, axis.x + 180, axis.y, 1600);
   await p.wait(500);
-  await p.drag(axis.x - 40, axis.y, axis.x + 180, axis.y, 2000);
-  await settle(page, 400);
   mark('zoom-time');
-  await p.wheel(axis.x + 120, axis.y, -200, 5, 260);
-  await p.wait(1000);
-  await p.wheel(axis.x + 120, axis.y, 200, 5, 260);
+  await p.wheel(axis.x + 120, axis.y, -200, 5, 220);
   await p.wait(800);
+  await p.wheel(axis.x + 120, axis.y, 200, 5, 220);
+  await p.wait(500);
   mark('play');
   await p.clickOn(tid('timeline-play'));
-  await p.wait(4200);
+  await p.wait(3800);
   await p.clickOn(tid('timeline-play'));
-  await settle(page, 600);
+  await settle(page, 300);
 
   // 2. The map: zoom, pan, borders through time.
   const europe = await page.evaluate(() => {
@@ -281,113 +285,134 @@ async function scenario(page, base, lang, mark) {
   });
   mark('zoom-map');
   await p.wheel(europe.x, europe.y, -240, 5, 220);
-  await settle(page, 700);
+  await settle(page, 500);
   mark('pan');
-  await p.drag(760, 420, 600, 470, 1800);
-  await settle(page, 700);
+  await p.drag(760, 420, 600, 470, 1500);
+  await settle(page, 400);
   mark('borders');
   const axis2 = await p.centre(tid('timeline-axis'));
-  await p.drag(axis2.x, axis2.y, axis2.x + 300, axis2.y, 4500);
+  await p.drag(axis2.x, axis2.y, axis2.x + 300, axis2.y, 3200);
+  await settle(page, 400);
+  await p.drag(axis2.x + 300, axis2.y, axis2.x + 120, axis2.y, 1600);
+  await settle(page, 300);
+  // A drag lands on a slightly different year each run; typing the year makes scene 3 the same every time.
+  await p.clickOn(tid('timeline-date'));
+  await tid('timeline-date-input').waitFor({ state: 'visible' });
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('1580', { delay: 120 });
+  await page.keyboard.press('Enter');
   await settle(page, 900);
-  await p.drag(axis2.x + 300, axis2.y, axis2.x + 120, axis2.y, 2500);
-  await settle(page, 1200);
 
   // 3. An event: the panel, its photo and sources.
   const canvas = await page.evaluate(() => window.__map.getCanvas().getBoundingClientRect().toJSON());
-  const candidates = await eventsWithPhoto(page, { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 }, SIZE.width - 520);
-  if (candidates.length === 0) throw new Error('no event with a photo and sources on screen for scene 3');
+  // The markers of the new date may still be on their way (always in the warm-up run): look again for up to 20 s.
+  let candidates = [];
+  for (let tries = 0; tries < 40 && candidates.length === 0; tries++) {
+    if (tries > 0) await p.wait(500);
+    candidates = await eventsWithPhoto(page, { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 }, SIZE.width - 520);
+  }
+  if (candidates.length === 0) {
+    const state = await page.evaluate(() => ({
+      date: document.querySelector('[data-testid="timeline-date"]')?.textContent,
+      zoom: window.__map.getZoom(),
+      center: window.__map.getCenter(),
+      markers: (window.__events?.markers ?? []).length,
+    }));
+    await page.screenshot({ path: join(root, 'guide-out', 'scene3-failed.png') });
+    throw new Error(`no event with a photo and sources on screen for scene 3: ${JSON.stringify(state)}`);
+  }
   const pick = candidates[0];
   console.log(`scene 3: ${pick.id} ${pick.title}`);
   mark('event');
   await p.moveTo(pick.x - 80, pick.y - 50);
-  await p.wait(500);
+  await p.wait(300);
   await p.click(pick.x, pick.y);
   await tid('event').waitFor({ state: 'visible', timeout: 30_000 });
-  await settle(page, 400);
+  await settle(page, 300);
   mark('panel');
+  await p.hover(tid('event-sources'));
+  await p.wait(1500);
   await tid('event-photo').waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
   await p.hover(tid('event-photo').or(tid('event-title')).first());
-  await p.wait(1600);
-  const body = await p.centre(page.locator('.panel-body'));
-  for (let i = 0; i < 6; i++) {
-    await p.wheel(body.x, body.y, 140, 1);
-    await p.wait(260);
-  }
-  await tid('event-sources').scrollIntoViewIfNeeded().catch(() => {});
-  await p.hover(tid('event-sources'));
-  await p.wait(2000);
+  await p.wait(1800);
 
   // 4. The panel: Expand, Meanwhile, Collapse.
   mark('expand');
   await p.clickOn(tid('panel-expand'));
-  await p.wait(1600);
+  await p.wait(1300);
   mark('meanwhile');
   const meanwhile = page.locator('#list-meanwhile-heading, [data-testid="panel-context"] h2').first();
   await p.hover(meanwhile);
-  await p.wait(800);
+  await p.wait(500);
   const context = await p.centre(tid('panel-context'));
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     await p.wheel(context.x, context.y + 80, 160, 1);
-    await p.wait(380);
+    await p.wait(300);
   }
-  await p.wait(1200);
+  await p.wait(700);
   mark('collapse');
   await p.clickOn(tid('panel-expand'));
-  await p.wait(1400);
+  await p.wait(900);
+  // A journey selects its own events: the event above is cleared first.
+  const clear = tid('event-clear');
+  if (await clear.isVisible()) {
+    await clear.scrollIntoViewIfNeeded();
+    await p.clickOn(clear);
+  }
 
   // 5. A guided journey, two steps.
   mark('journeys');
   await p.clickOn(tid('journeys-open'));
   const row = page.locator('[data-testid^="journey-open-"]').first();
   await row.waitFor({ state: 'visible', timeout: 30_000 });
-  await p.wait(900);
+  await p.wait(600);
   await p.clickOn(row);
   await tid('journey').waitFor({ state: 'visible', timeout: 30_000 });
-  await settle(page, 2600);
+  await settle(page, 1800);
   mark('step');
   await p.hover(tid('journey-caption'));
-  await p.wait(1200);
+  await p.wait(900);
   await p.clickOn(tid('journey-next'));
-  await settle(page, 3200);
+  await settle(page, 2400);
   await p.clickOn(tid('journey-leave'));
-  await settle(page, 800);
+  await settle(page, 400);
 
   // 6. Search, Layers, "How they dressed".
   mark('search');
   await p.clickOn(tid('search-input'));
-  await page.keyboard.type('Firenze', { delay: 140 });
+  await page.keyboard.type('Firenze', { delay: 120 });
   const option = page.getByRole('option').first();
   await option.waitFor({ state: 'visible', timeout: 30_000 });
-  await p.wait(900);
+  await p.wait(600);
   await p.clickOn(option);
-  await settle(page, 2200);
+  await settle(page, 1600);
   mark('layers');
   await p.clickOn(tid('layers-open'));
-  await p.wait(700);
+  await p.wait(500);
   const roads = tid('layer-roads');
   await p.clickOn(roads);
-  await settle(page, 1600);
+  await settle(page, 1200);
   await p.clickOn(roads);
-  await p.wait(500);
+  await p.wait(300);
   await p.clickOn(tid('layers-open'));
-  await settle(page, 500);
+  await p.wait(300);
   mark('dress');
   if (!(await tid('panel').evaluate((e) => e.classList.contains('open')))) await p.clickOn(tid('panel-toggle'));
   const dress = tid('panel-dress');
   await dress.waitFor({ state: 'attached', timeout: 30_000 });
   await dress.scrollIntoViewIfNeeded();
-  await p.wait(600);
+  await p.wait(400);
   await p.hover(dress);
-  await p.wait(900);
+  await p.wait(600);
   const item = tid('dress-open').first();
   await p.clickOn(item);
   await tid('dress-lightbox').waitFor({ state: 'visible', timeout: 30_000 });
-  await p.wait(2200);
+  await p.wait(1800);
   await p.clickOn(tid('dress-close'));
-  await p.wait(800);
+  await p.wait(500);
   mark('end');
   await p.moveTo(720, 420);
-  await p.wait(3200);
+  await p.wait(3000);
   mark('stop');
 }
 
