@@ -159,7 +159,7 @@ export function contentTypeFor(key: string): string {
 }
 
 /**
- * The path below `v/<version>/` for a request path, or null when it is not a plain file path. The raw path is
+ * The path inside the data folder for a request path, or null when it is not a plain file path. The raw path is
  * checked first (an encoded slash or backslash is refused before it can be decoded into a separator), then each
  * decoded segment.
  */
@@ -203,7 +203,8 @@ async function resolveKey(rel: string, env: Env, deps: Deps, origin: string): Pr
 async function readIndexFile(key: string, bucket: BucketLike, deps: Deps, origin: string): Promise<Record<string, unknown>> {
   const url = `${origin}/.data-${key}`;
   const hit = await deps.cache.match(new Request(url)).catch(() => undefined);
-  if (hit) return (await hit.json()) as Record<string, unknown>;
+  const cached = hit && ((await hit.json().catch(() => undefined)) as Record<string, unknown> | undefined);
+  if (cached) return cached; // a copy that does not parse is replaced from R2
   const object = await bucket.get(key);
   if (!object?.body) throw new Error(`${key} is not in the bucket: the data version is not published`);
   const text = await new Response(object.body).text();

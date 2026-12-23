@@ -222,7 +222,7 @@ describe('small helpers', () => {
     expect(lines.filter((l) => !l.includes('/index/v0/'))).toEqual([
       'wrangler r2 object delete diorama-bucket/v/v0/a.json --jurisdiction eu --remote',
       'wrangler r2 object delete diorama-bucket/manifests/v0.json --jurisdiction eu --remote',
-      '# v/v1/ has no manifest, so its files cannot be listed here: delete them by hand',
+      '# v/v1/ has no manifest, so its files cannot be listed here. No kept version uses the folder',
     ]);
   });
 
@@ -624,6 +624,48 @@ describe('sharing unchanged files between versions (#306)', () => {
     const second = publishPlan(v2, { v1 }).manifest;
     const again = plan({ local: manifest('v1', { 'a.json': [10, 'q'] }), remote: v1, others: { v2: second }, bucketBytes: 0, versions: ['v1', 'v2'] });
     expect(again.problems.join()).toMatch(/v\/v1\/a\.json is used by another version/);
+  });
+
+  it('refuses a changed, added or removed file in a published version', () => {
+    const run = (files: Record<string, [number, string]>) => plan({ local: manifest('v1', files), remote: v1, bucketBytes: 0, versions: ['v1'] }).problems;
+    const all: Record<string, [number, string]> = { 'a.json': [10, 'a'], 'b.json': [20, 'b'], 'c.json': [30, 'c'] };
+    expect(run(all)).toEqual([]);
+    expect(run({ ...all, 'a.json': [10, 'q'] }).join()).toMatch(/already published and 1 files differ .*a\.json/);
+    expect(run({ ...all, 'new.json': [1, 'n'] }).join()).toMatch(/new\.json/);
+    expect(run({ 'a.json': [10, 'a'], 'b.json': [20, 'b'] }).join()).toMatch(/c\.json/);
+  });
+
+  it('never asks to delete the folder of a cleaned-up version that kept versions still use', () => {
+    // The owner publishes A to E and runs the printed commands each time. A's manifest goes away; its shared file stays.
+    const manifests: Record<string, Manifest | null> = {};
+    const stored = new Set<string>();
+    let notes: string[] = [];
+    for (const name of ['A', 'B', 'C', 'D', 'E']) {
+      const local = manifest(name, { 'same.json': [10, 'same'], 'own.json': [20, `own-${name}`] });
+      const result = publishPlan(local, { ...manifests });
+      for (const rel of result.uploads) stored.add(keyOf(result.manifest, rel));
+      manifests[name] = result.manifest;
+      const lines = deleteCommands(result.retire, manifests);
+      notes = lines.filter((line) => line.startsWith('#'));
+      for (const line of lines) {
+        const key = / object delete diorama-bucket\/(\S+)/.exec(line)?.[1];
+        if (key) stored.delete(key);
+        const gone = /^manifests\/(.+)\.json$/.exec(key ?? '')?.[1];
+        if (gone) manifests[gone] = null;
+      }
+      for (const version of result.keep) {
+        for (const rel of Object.keys(manifests[version]!.files)) expect(stored).toContain(keyOf(manifests[version]!, rel));
+      }
+    }
+    expect(notes).toEqual(['# v/A/ has no manifest and holds 1 files that kept versions use: do NOT delete the folder']);
+  });
+
+  it('says that the version is published but not listed when only the last write fails', async () => {
+    const thePlan = publishPlan(manifest('v2', {}), { v1 });
+    const put = async (key: string) => {
+      if (key === 'manifests/index.json') throw new Error('429');
+    };
+    await expect(publish({ plan: thePlan, root: '.', versions: ['v1'], put, sleep: noSleep })).rejects.toThrow(/v2 is published but not listed .*429.*same command again/);
   });
 
   it('keeps the shared keys when a published version is run again', () => {

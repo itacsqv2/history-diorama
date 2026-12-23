@@ -105,7 +105,7 @@ class FakeCache implements CacheLike {
     const etag = stored.headers.get('ETag');
     const ifMatch = request.headers.get('If-Match');
     if (ifMatch !== null && ifMatch !== etag) return new Response(null, { status: 412, headers: stored.headers });
-    if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: stored.headers });
+    if (etag !== null && request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: stored.headers });
     const ifRange = request.headers.get('If-Range');
     const range = ifRange !== null && ifRange !== etag ? null : /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('Range') ?? '');
     if (!range) return stored;
@@ -802,6 +802,16 @@ describe('the index of the version (#306)', () => {
     expect((await call('/data/a.json')).status).toBe(200);
   });
 
+  it('replaces an edge copy of an index file that does not parse', async () => {
+    const { call, bucket, cache, settle } = sharing();
+    const id = indexKey('new', shardOf('a.json'));
+    cache.store.set(`${ORIGIN}/.data-${id}`, new Response('<html>', { headers: { 'Cache-Control': 'public, max-age=86400' } }));
+    expect((await call('/data/a.json')).status).toBe(200);
+    await settle();
+    expect(bucket.indexCalls).toEqual([id]);
+    expect(await cache.store.get(`${ORIGIN}/.data-${id}`)!.clone().json()).toMatchObject({ 'a.json': 'v/new/a.json' });
+  });
+
   it('reads an index file once per isolate, then from the edge cache, and not at all on an edge hit', async () => {
     const { call, bucket, cache, indexMemory, settle } = sharing();
     const id = indexKey('new', shardOf('media/p.webp'));
@@ -811,7 +821,7 @@ describe('the index of the version (#306)', () => {
     expect(bucket.indexCalls).toEqual([id]);
     expect(cache.indexPuts).toEqual([`${ORIGIN}/.data-${id}`]);
     indexMemory.clear(); // another isolate in the same place
-    await call('/data/media/p.webp');
+    expect((await call('/data/media/p.webp')).status).toBe(200);
     expect(bucket.indexCalls).toEqual([id]);
 
     await (await call('/data/a.json')).arrayBuffer();

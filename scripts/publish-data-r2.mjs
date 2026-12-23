@@ -164,6 +164,8 @@ const newest = (versions, count) => [...new Set(versions)].sort().slice(-count);
  * - `others`: the manifests of the other known versions, null for one that has none. A file with the same size and sha256
  *   in one of the newest `keepVersions` is shared. Older versions are not used: their delete commands were already
  *   printed, so their objects may be gone.
+ *   A published version never changes: sites keep its index for a day and other versions share its objects. So a file
+ *   that is new, changed or missing against this manifest is a problem.
  * - `present`: files that an earlier run of this version uploaded (progress file). They are skipped.
  * - `bucketBytes`: bytes now in the whole bucket (every kept version).
  * - `versions`: the versions known to the bucket, from `manifests/index.json`. The new version is added to them.
@@ -203,6 +205,12 @@ export function plan({ local, remote, others = {}, present = new Set(), bucketBy
     }
     files[rel] = { size: file.size, sha256: file.sha256, key };
   }
+  if (remote) {
+    const changed = [...new Set([...Object.keys(local.files), ...Object.keys(remote.files)])].filter((rel) => !local.files[rel] || !same(remote.files[rel], local.files[rel]));
+    if (changed.length > 0) {
+      problems.push(`${local.version} is already published and ${changed.length} files differ from it (such as ${changed[0]}): publish under a new version name`);
+    }
+  }
   const uploadBytes = uploads.reduce((sum, rel) => sum + local.files[rel].size, 0);
   const projectedBytes = bucketBytes + uploadBytes;
   const all = [...new Set([...versions, local.version])].sort();
@@ -234,7 +242,8 @@ export function indexAfter(versions, version) {
 /**
  * The delete commands for versions that fall out of the kept set: every object that no kept version names, then the index
  * files and the manifest of each retired version. `manifests` maps every known version, kept ones and the new one
- * included, to its manifest, or to null when it has none. A retired version without a manifest cannot be listed. A kept
+ * included, to its manifest, or to null when it has none. A retired version without a manifest cannot be listed: its commands
+ * were run already, or it never had one, and its folder may still hold files that kept versions share. A kept
  * version without one may use any object, so then nothing is listed at all. Printed, never run.
  */
 export function deleteCommands(retire, manifests) {
@@ -245,11 +254,17 @@ export function deleteCommands(retire, manifests) {
   if (retire.length > 0 && unknown.length > 0) {
     return [`# ${unknown.join(', ')} is kept but has no manifest, so the files it uses are not known: delete nothing`];
   }
-  const done = new Set(kept.flatMap((version) => Object.keys(manifests[version].files).map((rel) => keyOf(manifests[version], rel))));
+  const inUse = new Set(kept.flatMap((version) => Object.keys(manifests[version].files).map((rel) => keyOf(manifests[version], rel))));
+  const done = new Set(inUse);
   for (const version of retire) {
     const manifest = manifests[version];
     if (!manifest) {
-      lines.push(`# v/${version}/ has no manifest, so its files cannot be listed here: delete them by hand`);
+      const used = [...inUse].filter((key) => key.startsWith(`v/${version}/`)).length;
+      lines.push(
+        used > 0
+          ? `# v/${version}/ has no manifest and holds ${used} files that kept versions use: do NOT delete the folder`
+          : `# v/${version}/ has no manifest, so its files cannot be listed here. No kept version uses the folder`,
+      );
       continue;
     }
     for (const rel of Object.keys(manifest.files)) {
@@ -370,7 +385,12 @@ export async function publish({ plan: thePlan, root, versions, put, putMany, sle
   }
   const failures = await writeIndex(thePlan.manifest, send);
   if (failures.length > 0) return failed(failures);
-  await withRetries(() => put('manifests/index.json', { text: JSON.stringify(indexAfter(versions, version), null, 1) }, JSON_TYPE), attempts, sleep);
+  try {
+    await withRetries(() => put('manifests/index.json', { text: JSON.stringify(indexAfter(versions, version), null, 1) }, JSON_TYPE), attempts, sleep);
+  } catch (error) {
+    // An unlisted version is unknown to the next publish, whose delete commands could then name its files.
+    throw new Error(`${version} is published but not listed in manifests/index.json (${error?.message ?? error}): run the same command again before any other publish`);
+  }
   return { ok: true, failures: [] };
 }
 
@@ -739,7 +759,8 @@ async function main(argv) {
 
   if (dryRun) {
     console.log('dry run: nothing was uploaded');
-    printRetire(thePlan.retire, { ...others, [version]: thePlan.manifest });
+    // No commands before the publish: run early, they could delete files that the new version is about to share.
+    if (thePlan.retire.length > 0) console.log(`the publish will print the delete commands for ${thePlan.retire.join(', ')}`);
     for (const line of switchSteps(version)) console.log(line);
     return;
   }
