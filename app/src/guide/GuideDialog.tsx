@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18n';
 import { LANGS } from '../state/lang';
 import { prefersReducedMotion } from '../state/motion';
@@ -22,16 +22,22 @@ export default function GuideDialog({ onClose }: { onClose(): void }) {
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
 
-  // A failed source fires `error` on the <source>, not on the video. The video's network state covers a failure that came first.
-  const source = useRef<HTMLSourceElement>(null);
-  useEffect(() => {
-    const s = source.current;
-    const video = s?.parentElement;
-    if (!s || !(video instanceof HTMLVideoElement)) return;
+  // A failed source fires `error` on the <source>, not on the video. React may yield between building the video and attaching
+  // this ref, and the source can fail in that gap, so one task later the video's network state is checked too. Not sooner: a
+  // freshly inserted source sets NETWORK_NO_SOURCE until the browser reaches a stable state and starts loading; after that,
+  // NETWORK_NO_SOURCE means every source failed.
+  const watchSource = useCallback((s: HTMLSourceElement | null) => {
+    if (!s) return;
     const fail = () => setFailed(true);
     s.addEventListener('error', fail);
-    if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) fail();
-    return () => s.removeEventListener('error', fail);
+    const late = setTimeout(() => {
+      const video = s.parentElement;
+      if (video instanceof HTMLMediaElement && video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) fail();
+    });
+    return () => {
+      clearTimeout(late);
+      s.removeEventListener('error', fail);
+    };
   }, []);
 
   return (
@@ -55,7 +61,7 @@ export default function GuideDialog({ onClose }: { onClose(): void }) {
         poster={`${GUIDE_BASE}poster.webp`}
         data-testid="guide-video"
       >
-        <source ref={source} src={`${GUIDE_BASE}guide.webm`} type="video/webm" />
+        <source ref={watchSource} src={`${GUIDE_BASE}guide.webm`} type="video/webm" />
         {LANGS.map((code) => (
           <track key={code} kind="captions" srcLang={code} label={t(`lang.${code}`)} src={`${GUIDE_BASE}guide.${code}.vtt`} default={code === lang} />
         ))}

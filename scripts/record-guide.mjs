@@ -298,7 +298,7 @@ async function scenario(page, base, lang, mark) {
   // A drag lands on a slightly different year each run; typing the year makes scene 3 the same every time.
   await p.clickOn(tid('timeline-date'));
   await tid('timeline-date-input').waitFor({ state: 'visible' });
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('1580', { delay: 120 });
   await page.keyboard.press('Enter');
   await settle(page, 900);

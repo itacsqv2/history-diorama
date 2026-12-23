@@ -87,6 +87,9 @@ for (const lang of ['en', 'it'] as const) {
       .poll(() => video.evaluate((v: HTMLVideoElement) => [...v.textTracks].map((t, i) => `${t.language}:${t.mode}:${(v.querySelectorAll('track')[i] as HTMLTrackElement).readyState}`).join(' ')))
       .toBe(lang === 'en' ? 'en:showing:2 it:disabled:0' : 'en:disabled:0 it:showing:2');
     expect(await video.evaluate((v: HTMLVideoElement) => v.autoplay)).toBe(true);
+    // A working video shows no failure note.
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(0);
+    await expect(page.getByTestId('guide-video-failed')).toHaveCount(0);
     await expect(page.getByTestId('guide-close')).toHaveText(c['guide.close']);
     expect(await seriousViolations(page)).toEqual([]);
     await page.screenshot({ path: `test-results/shots/guide-${lang}-${info.project.name}.png` });
@@ -94,6 +97,13 @@ for (const lang of ['en', 'it'] as const) {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(page.getByTestId(opener)).toBeFocused();
+
+    // A second open renders from the loaded chunk at once; a fresh video is not taken for a failed one.
+    await openGuide(page, info);
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(0);
+    await expect(page.getByTestId('guide-video-failed')).toHaveCount(0);
+    expect(chunks).toHaveLength(1);
   });
 }
 
