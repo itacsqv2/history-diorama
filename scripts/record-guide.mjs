@@ -454,9 +454,12 @@ function encode(out, scenes) {
   run(ff, ['-y', '-loglevel', 'error', '-i', raw, '-ss', String(trim), '-t', String(duration), ...vp9, '-pass', '1', '-passlogfile', passlog, '-f', 'webm', join(out, 'pass1.webm')]);
   run(ff, ['-y', '-loglevel', 'error', '-i', raw, '-ss', String(trim), '-t', String(duration), ...vp9, '-pass', '2', '-passlogfile', passlog, video]);
   for (const f of readdirSync(out)) if (f.startsWith('vp9pass') || f === 'pass1.webm') rmSync(join(out, f));
+  // The encoded file can end a little before the last mark (the recorder stops with the page): its own length is the truth.
+  const probed = /Duration: (\d+):(\d+):([\d.]+)/.exec(spawnSync(ff, ['-hide_banner', '-i', video], { encoding: 'utf8' }).stderr);
+  const length = probed ? Number(probed[1]) * 3600 + Number(probed[2]) * 60 + Number(probed[3]) : duration;
 
-  writeFileSync(join(out, 'guide.it.vtt'), buildVtt('it', marks, duration));
-  writeFileSync(join(out, 'guide.en.vtt'), buildVtt('en', marks, duration));
+  writeFileSync(join(out, 'guide.it.vtt'), buildVtt('it', marks, length));
+  writeFileSync(join(out, 'guide.en.vtt'), buildVtt('en', marks, length));
 
   const frames = join(out, 'frames');
   rmSync(frames, { recursive: true, force: true });
@@ -479,11 +482,11 @@ function encode(out, scenes) {
     console.log('encode: no ffmpeg with libx264 on the PATH, so no guide.mp4 (nothing was installed)');
   }
 
-  writeFileSync(join(out, 'scenes.json'), `${JSON.stringify({ ...scenes, trim, duration: Math.round(duration * 1000) / 1000, marks }, null, 2)}\n`);
+  writeFileSync(join(out, 'scenes.json'), `${JSON.stringify({ ...scenes, trim, duration: Math.round(length * 1000) / 1000, marks }, null, 2)}\n`);
   for (const f of [...readdirSync(out).filter((f) => f !== 'raw.webm').map((f) => join(out, f)), join(media, 'guide-preview.webp'), join(media, 'guide-poster.webp')]) {
     if (existsSync(f) && statSync(f).isFile()) console.log(`  ${f}: ${statSync(f).size.toLocaleString('en')} B`);
   }
-  console.log(`duration: ${duration.toFixed(2)} s (GUIDE_SECONDS in app/src/guide/guide.ts)`);
+  console.log(`duration: ${length.toFixed(2)} s (GUIDE_SECONDS in app/src/guide/guide.ts)`);
 }
 
 // --- Main ---------------------------------------------------------------------------------------

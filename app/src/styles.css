@@ -252,6 +252,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .guide-hint-close { flex: none; width: 44px; min-height: 44px; font-size: 20px; line-height: 1; }
 .guide-hint-close::before { content: '\00d7'; content: '\00d7' / ''; }
 .guide-hint-close:hover { color: var(--accent); }
+.guide-hint:focus-within { z-index: 7; } /* 2.4.11: a focused hint rises over the panel and the menus. */
 .app:has(.data-notice, .journey, .cosmos) .guide-hint, .topbar.search-expanded .guide-hint { display: none; }
 @media (max-width: 760px) { .guide-open { display: none; } }
 

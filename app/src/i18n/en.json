@@ -558,7 +558,7 @@
   "journey.mark": "Step {n} of {total}, {date}",
   "guide.open": "Guide",
   "guide.title": "How to move around DIORAMA",
-  "guide.intro": "A 90-second tour without sound: the timeline, the map, an event and its panel, a guided journey, search and the layers. Captions are on; the player's menu switches them.",
+  "guide.intro": "A 1½-minute tour without sound: the timeline, the map, an event and its panel, a guided journey, search and the layers. Captions are on; the player's menu switches them.",
   "guide.close": "Close",
   "guide.hint": "First time? Watch the guide ({duration})",
   "guide.hintDismiss": "Dismiss the guide hint",

@@ -4,7 +4,7 @@
 
 [![A 12-second loop from the video guide: the timeline moves and the borders of Europe change with the year](docs/media/guide-preview.webp)](https://diorama.chscq.info/?guide#lang=en)
 
-*Click the loop to watch the full 1:30 guide on the live site. [Guide](#guide) lists what it shows.*
+*Click the loop to watch the full 1:28 guide on the live site. [Guide](#guide) lists what it shows.*
 
 DIORAMA is a public web application that works like a world atlas with a fourth dimension: time. A full-screen map is the main interface and a timeline is always within reach. Move the date and the borders, cities and events on the map change with it. Zoom the map and the detail of what you see changes. Zoom the timeline and the granularity of events changes. The two zooms are independent: moving one never moves the other. This paragraph describes the finished product; the Status section says what exists today.
 
@@ -14,7 +14,7 @@ It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a m
 
 ## Guide
 
-A 1:30 video without sound shows how to move around DIORAMA. Open it from **Guide** in the top bar (on a phone, from the Layers menu), or follow a link:
+A 1:28 video without sound shows how to move around DIORAMA. Open it from **Guide** in the top bar (on a phone, from the Layers menu), or follow a link:
 
 - [Watch with English captions](https://diorama.chscq.info/?guide#lang=en)
 - [Guarda con i sottotitoli in italiano](https://diorama.chscq.info/?guide#lang=it)

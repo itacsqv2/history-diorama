@@ -7,7 +7,7 @@
 export const GUIDE_VERSION = '2026-12-23';
 export const GUIDE_BASE = `/data/guide/${GUIDE_VERSION}/`;
 /** The length of the video in seconds, as `scripts/record-guide.mjs` printed it. The first-visit hint shows it. */
-export const GUIDE_SECONDS = 90;
+export const GUIDE_SECONDS = 88;
 
 /** `90` → `1:30`. */
 export function clock(seconds: number): string {
