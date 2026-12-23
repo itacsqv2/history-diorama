@@ -366,7 +366,7 @@ test('a click on the padding of the lightbox does not close it; a click on the b
 const TITIAN = 'wd:Q47551';
 
 for (const lang of ['en', 'it'] as const) {
-  test(`a person shows a portrait with author, licence and file page, under the dates and before the sources (${lang})`, async ({ page }, info) => {
+  test(`a person shows a portrait with author, licence and file page, under the sources and the dates (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     const watched = await watch(page);
     const name = lang === 'it' ? 'Tiziano Vecellio' : 'Titian'; // the label chain gives Italian readers the Italian name
@@ -387,7 +387,9 @@ for (const lang of ['en', 'it'] as const) {
     const photo = await page.getByTestId('event-photo').boundingBox();
     const sources = await page.getByTestId('person-sources').boundingBox();
     expect(facts && photo && facts.y + facts.height <= photo.y + 1, 'the portrait is below the dates').toBe(true);
-    expect(photo && sources && photo.y + photo.height <= sources.y + 1, 'the portrait is above the sources').toBe(true);
+    expect(sources && facts && sources.y + sources.height <= facts.y + 1, 'the sources are above the dates, so the portrait never pushes them below the fold').toBe(true);
+    // With a portrait too, the first source link is on screen as the panel opens, on the phone sheet as well (PRD-TRU-01).
+    await expect(page.getByTestId('person-sources').getByRole('link').first()).toBeInViewport();
     expect(await watched.violations()).toEqual([]);
     expect([...watched.origins]).toEqual([new URL(page.url()).origin]);
     expect(watched.failed).toEqual([]);

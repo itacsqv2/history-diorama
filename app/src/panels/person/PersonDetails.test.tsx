@@ -86,6 +86,16 @@ describe('the person view', () => {
     expect(synthetic).toContain('data-testid="person-sources"><li><span lang="en">src:wikidata</span></li></ul>');
     expect(synthetic).not.toContain('wikidata.org');
   });
+
+  it('puts the sources first, right under the name and above the dates and the events, so they sit above the phone sheet\'s fold (PRD-TRU-01)', () => {
+    for (const lang of ['en', 'it'] as const) {
+      const html = render(lang, WIKIDATA);
+      const at = (s: string) => html.indexOf(s);
+      expect(at('data-testid="person-sources"')).toBeGreaterThanOrEqual(0);
+      expect(at('data-testid="person-sources"')).toBeLessThan(at('data-testid="person-born"'));
+      expect(at('data-testid="person-born"')).toBeLessThan(at(`>${catalogues[lang]['person.events']}</h4>`));
+    }
+  });
 });
 
 /** #291: a portrait, in the detail record as the pipeline writes it (the file named by the QID, both sizes, the credit). */
@@ -99,7 +109,7 @@ const PORTRAIT = {
 describe('the portrait of a person (#291)', () => {
   const with_ = person({ id: 'wd:Q762', names: { en: 'Leonardo da Vinci', it: 'Leonardo da Vinci' }, death: { value: 1519, precisionYears: 1 }, photo: PORTRAIT });
 
-  it('shows the portrait with its credit under the dates and before the sources, in both languages', () => {
+  it('shows the portrait with its credit under the sources and the dates, in both languages', () => {
     for (const lang of ['en', 'it'] as const) {
       const html = render(lang, with_);
       expect(html).toContain('data-testid="event-photo"');
@@ -110,8 +120,8 @@ describe('the portrait of a person (#291)', () => {
       expect(html).toContain('href="https://creativecommons.org/publicdomain/mark/1.0/"');
       expect(html).toContain('href="https://commons.wikimedia.org/wiki/File:Francesco_Melzi_-_Portrait_of_Leonardo.png"');
       const at = (s: string) => html.indexOf(s);
+      expect(at('data-testid="person-sources"')).toBeLessThan(at('data-testid="person-died"'));
       expect(at('data-testid="person-died"')).toBeLessThan(at('data-testid="event-photo"'));
-      expect(at('data-testid="event-photo"')).toBeLessThan(at('data-testid="person-sources"'));
     }
   });
 
