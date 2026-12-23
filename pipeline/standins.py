@@ -165,6 +165,9 @@ def make_event(qid: str, rows: list[dict], links: list[dict], entity: dict, inde
     return {"event": event, "qid": qid, "sitelinks": sitelinks}
 
 
+GZ_TOLERANCE = 0.005  # the largest difference seen between two zlib builds on these files is 0.11%
+
+
 def km(a: tuple[float, float], b: tuple[float, float]) -> float:
     return regions.haversine_km(a[0], a[1], b[0], b[1])
 
@@ -248,6 +251,23 @@ def build() -> dict[str, bytes]:
     return chunk_files(choose(candidates, ac))
 
 
+def same(name: str, committed: bytes | None, fresh: bytes | None) -> bool:
+    """Byte equality, except `gzBytes` in the index: its value depends on the zlib Python was built with, so a
+    committed size within `GZ_TOLERANCE` of the fresh one counts as equal."""
+    if committed == fresh:
+        return True
+    if name != "index.json" or committed is None or fresh is None:
+        return False
+    old, new = json.loads(committed), json.loads(fresh)
+    if (canonical.dumps(old) + "\n").encode("utf-8") != committed or len(old["records"]) != len(new["records"]):
+        return False
+    for a, b in zip(old["records"], new["records"]):
+        if abs(a["gzBytes"] - b["gzBytes"]) > GZ_TOLERANCE * b["gzBytes"]:
+            return False
+        a["gzBytes"] = b["gzBytes"]
+    return old == new
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--check", action="store_true", help="compare with the committed files instead of writing")
@@ -255,8 +275,8 @@ def main(argv: list[str] | None = None) -> int:
     files = build()
     if args.check:
         on_disk = {p.name: p.read_bytes() for p in OUT.glob("*.json")}
-        if on_disk != files:
-            changed = sorted(n for n in set(on_disk) | set(files) if on_disk.get(n) != files.get(n))
+        changed = sorted(n for n in set(on_disk) | set(files) if not same(n, on_disk.get(n), files.get(n)))
+        if changed:
             print(f"stand-ins out of date: {', '.join(changed)}; run python -m pipeline.standins", file=sys.stderr)
             return 1
         print(f"stand-ins match: {len(files)} files")
