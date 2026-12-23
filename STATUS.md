@@ -14,7 +14,8 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **#322** pulizia: tolti `spike/`, due documenti chiusi, una chiave i18n morta.
 - **#317** test per versioni dati con suffisso.
 - Verify completo su main 19b6287: lint, tipi, Vitest 3003, pytest 2322, build ok; Playwright 1620 passati, 3 falliti (telefono, fonti della persona sotto la piega: regressione di #319). **#324** la corregge: fonti della persona subito sotto il nome, come per eventi e luoghi.
-- In corso: video guida + pulsante Guida + README (pubblicazione su R2 dal coordinatore).
+- **#326** (issue #325): in un percorso la foto di un evento restava sotto le tappe successive (due elementi con la stessa chiave React); corretto.
+- In corso: video guida: PR #323 pronta, file già su R2 (`guide/2026-12-23/`), attende il via del proprietario dopo la visione dell'anteprima.
 - Da decidere (proprietario): spegnere il sito Vercel di riserva.
 
 ## Priorità dal 2026-12-21
