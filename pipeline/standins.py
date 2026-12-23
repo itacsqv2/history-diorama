@@ -165,7 +165,7 @@ def make_event(qid: str, rows: list[dict], links: list[dict], entity: dict, inde
     return {"event": event, "qid": qid, "sitelinks": sitelinks}
 
 
-GZ_TOLERANCE = 0.02  # zlib and zlib-ng differ by well under 1% on these files
+GZ_TOLERANCE = 0.005  # the largest difference seen between two zlib builds on these files is 0.11%
 
 
 def km(a: tuple[float, float], b: tuple[float, float]) -> float:

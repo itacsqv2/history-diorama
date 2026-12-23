@@ -58,7 +58,9 @@ def test_the_document_is_valid_and_every_row_covers_the_globe(cells):
 def test_the_committed_table_is_current(index, cells):
     """Rewrite it with `python -m pipeline.publish.regions --write-table`."""
     expected = region_grid.table(index, cells)
-    committed = json.loads(region_grid.TABLE.read_text(encoding="utf-8"))
+    text = region_grid.TABLE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    committed = json.loads(text)
+    assert region_grid.table_text(committed) == text  # the layout `--write-table` writes, one point per line
     # `math.asin` may differ in the last digit between Windows and Linux, so only `lat` has a tolerance.
     for row in expected["sample"]:
         row["lat"] = pytest.approx(row["lat"], rel=0, abs=1e-12)
