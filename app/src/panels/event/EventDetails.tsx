@@ -238,7 +238,7 @@ export function RelatedItems({ events, onSelect, onRetry, onFocusInside, ref }: 
   );
 }
 
-function EventFacts({ record, related, focusTitle }: { record: EventRecord; related: DetailShard['relatedEvents']; focusTitle: () => void }) {
+export function EventFacts({ record, related, focusTitle }: { record: EventRecord; related: DetailShard['relatedEvents']; focusTitle: () => void }) {
   const { lang, t } = useI18n();
   const { link } = useItemStore();
   const when = eventWhen(record, lang, t);
@@ -252,8 +252,10 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
       {/* The sources come first, in the DOM as on screen: the phone sheet is short, and CSS `order` would split the reading and focus order from what is seen (1.3.2, 2.4.3; #209). */}
       <h4 className="event-sources-heading">{t('event.sources')}</h4>
       <Sources cites={record.sources} />
-      {/* The photo comes after the sources: on a phone it must not push them below the fold (#209, #167). */}
-      <Photo key={record.id} photo={record.photo} photos={record.photos} id={record.id} name={pickLabel(record.title, lang)?.text ?? null} />
+      {/* The photo comes after the sources: on a phone it must not push them below the fold (#209, #167). The photo and the
+          related list are keyed on the record so a new event resets them; each key has its own prefix, because two siblings
+          with the same key break React's reconciliation and kept the last event's photo on screen (#325). */}
+      <Photo key={`photo:${record.id}`} photo={record.photo} photos={record.photos} id={record.id} name={pickLabel(record.title, lang)?.text ?? null} />
       <dl className="event-facts">
         <dt>{t('event.domain')}</dt>
         <dd data-testid="event-domain"><Slug value={record.domain} known={DOMAINS} prefix="domain" /></dd>
@@ -294,7 +296,7 @@ function EventFacts({ record, related, focusTitle }: { record: EventRecord; rela
           {verificationKey ? t(verificationKey) : <span lang="en">{record.verification}</span>}
         </dd>
       </dl>
-      <Related key={record.id} related={related} onGone={focusTitle} />
+      <Related key={`related:${record.id}`} related={related} onGone={focusTitle} />
     </>
   );
 }
