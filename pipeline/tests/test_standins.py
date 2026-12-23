@@ -12,8 +12,26 @@ TIME_FIXTURES = ROOT / "packages" / "time" / "fixtures"
 
 
 def test_committed_stand_ins_equal_a_fresh_run():
-    # No hand edit can hide in the committed files: they must be byte for byte what the script writes.
+    # No hand edit can hide in the committed files: they must be byte for byte what the script writes, except
+    # `gzBytes`, which depends on the zlib of the Python build.
     assert standins.main(["--check"]) == 0
+
+
+def test_the_check_tolerates_only_a_small_gz_size_change_in_the_index():
+    fresh = (standins.OUT / "index.json").read_bytes()
+
+    def edited(**change) -> bytes:
+        doc = json.loads(fresh)
+        doc["records"][1].update(change)
+        return (standins.canonical.dumps(doc) + "\n").encode("utf-8")
+
+    size, count = (json.loads(fresh)["records"][1][k] for k in ("gzBytes", "count"))
+    assert standins.same("index.json", edited(gzBytes=size + 6), fresh)
+    assert not standins.same("index.json", edited(gzBytes=size * 2), fresh)
+    assert not standins.same("index.json", edited(count=count + 1), fresh)
+    assert not standins.same("index.json", fresh.rstrip(b"\n"), fresh)
+    assert not standins.same("index.json", None, fresh)
+    assert not standins.same("1400-1450.json", edited(gzBytes=size + 6), fresh)
 
 
 def test_bucket_matches_the_time_package_fixtures():

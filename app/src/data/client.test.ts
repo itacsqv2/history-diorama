@@ -24,6 +24,9 @@ class FakeWorker implements WorkerLike {
   }
 }
 
+/** What a failed worker sends. Node 24 has no global `ErrorEvent`; Node 25 does. */
+const errorEvent = (message = ''): ErrorEvent => Object.assign(new Event('error'), { message }) as ErrorEvent;
+
 const reply = (seq: number, t = QUERY.t): Reply => ({
   type: 'reply',
   seq,
@@ -102,7 +105,7 @@ describe('EngineClient (#56): numbered queries and the stale-reply gate (design 
   it('marks the worker failed and logs when it errors, without throwing on the page', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { worker, client } = setup();
-    expect(() => worker.onerror?.(new ErrorEvent('error', { message: 'boom' }))).not.toThrow();
+    expect(() => worker.onerror?.(errorEvent('boom'))).not.toThrow();
     expect(client.workerFailed).toBe(true);
     expect(error).toHaveBeenCalledTimes(1);
   });
@@ -155,7 +158,7 @@ describe('EngineClient (#57 PR 2): lookups under their own numbers', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const failed = setup();
     const pending = failed.client.lookup([ITEM], 'en');
-    failed.worker.onerror?.(new ErrorEvent('error', { message: 'boom' }));
+    failed.worker.onerror?.(errorEvent('boom'));
     await expect(pending).rejects.toThrow('worker failed');
     await expect(failed.client.lookup([ITEM], 'en')).rejects.toThrow('worker failed');
 
@@ -232,7 +235,7 @@ describe('EngineClient (#59): the panel\'s load state and Retry', () => {
     expect(client.retry()).toBe(true);
     expect(worker.sent.at(-1)).toEqual({ type: 'retry' });
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    worker.onerror?.(new ErrorEvent('error'));
+    worker.onerror?.(errorEvent());
     const count = worker.sent.length;
     expect(client.retry()).toBe(false);
     expect(worker.sent.length).toBe(count);
@@ -242,7 +245,7 @@ describe('EngineClient (#59): the panel\'s load state and Retry', () => {
   it('reports a failed load when the worker fails, so the panel never says loading for ever (L1)', () => {
     const { worker, client } = setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    worker.onerror?.(new ErrorEvent('error'));
+    worker.onerror?.(errorEvent());
     expect(loadStatus()).toBe('failed');
     client.dispose();
     expect(loadStatus()).toBe('none');
