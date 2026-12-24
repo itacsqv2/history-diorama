@@ -71,3 +71,19 @@ export interface StepAnnouncement {
   text: string | null;
   seq: number;
 }
+
+/** The date sentence last said, and the number of the step sentence it came after. */
+export interface Spoken {
+  text: string;
+  afterStep: number;
+}
+
+/**
+ * What the live region shows, and what it keeps of the date sentence. A step sentence newer than the date sentence shows
+ * in its place and drops it: an old date must not come back while the next step's title loads, or after the journey is
+ * left (#342). `keep` is `spoken` itself when nothing is dropped.
+ */
+export function regionContent(spoken: Spoken, stepText: string | null, stepSeq: number): { shown: string; keep: Spoken } {
+  if (stepText === null || stepSeq <= spoken.afterStep) return { shown: spoken.text, keep: spoken };
+  return { shown: stepText, keep: spoken.text ? { text: '', afterStep: spoken.afterStep } : spoken };
+}
