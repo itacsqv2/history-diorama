@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { camera, mapIdle, pageErrors, shot } from './map-helpers';
+import { camera, MAP_CLOSED, mapIdle, pageErrors, shot } from './map-helpers';
 
 /**
  * Issue #198 (PRD-DTM-01, AC-13): before 4.54 Ga there is no map. A dark scene says how old the universe is at the date,
@@ -129,7 +129,7 @@ test('crossing 4.54 Ga: one step back removes the map, one step forward brings i
   const before = await camera(page);
   await page.getByTestId('timeline-axis').focus();
   await page.keyboard.press('ArrowLeft'); // 1e7 years a step on a 1 Ga window
-  await expect(page.getByTestId('cosmos')).toBeVisible();
+  await expect(page.getByTestId('cosmos')).toBeVisible(MAP_CLOSED);
   await expect(page.getByTestId('map-canvas')).toHaveCount(0);
   await expect(page.locator('canvas')).toHaveCount(0);
   await page.keyboard.press('ArrowRight');
@@ -176,7 +176,7 @@ test('focus left on the map when the date crosses 4.54 Ga goes to the scene head
   await page.locator('.maplibregl-canvas').focus();
   const press = (key: string) => page.getByTestId('timeline-axis').evaluate((el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })), key);
   for (let i = 0; i < 3; i++) await press('ArrowLeft'); // focus stays on the map canvas, which then unmounts
-  await expect(page.getByTestId('cosmos-date')).toBeFocused();
+  await expect(page.getByTestId('cosmos-date')).toBeFocused(MAP_CLOSED);
   for (let i = 0; i < 3; i++) await press('ArrowRight');
   await expect(page.locator('.maplibregl-canvas')).toBeFocused();
 });
@@ -186,7 +186,7 @@ test('focus on the timeline stays there when the date crosses 4.54 Ga', async ({
   await mapIdle(page);
   await page.getByTestId('timeline-axis').focus();
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
-  await expect(page.getByTestId('cosmos-date')).toBeVisible();
+  await expect(page.getByTestId('cosmos-date')).toBeVisible(MAP_CLOSED);
   await expect(page.getByTestId('timeline-axis')).toBeFocused();
 });
 
@@ -195,7 +195,7 @@ test('a round trip 1500 -> 13 Ga -> 1500 gives the same view', async ({ page }) 
   await mapIdle(page);
   const before = { camera: await camera(page), hash: await page.evaluate(() => location.hash) };
   await page.evaluate((t) => (location.hash = `#t=${t}&s=${1e9}&c=14,48&z=3&lang=en`), 2000 - 13e9);
-  await expect(page.getByTestId('cosmos-date')).toBeVisible();
+  await expect(page.getByTestId('cosmos-date')).toBeVisible(MAP_CLOSED);
   await expect(page.getByTestId('map-canvas')).toHaveCount(0);
   await page.evaluate(() => (location.hash = '#t=1500&s=200&c=14,48&z=3&lang=en'));
   await expect(page.getByTestId('cosmos')).toHaveCount(0);

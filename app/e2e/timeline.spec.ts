@@ -4,6 +4,7 @@ import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import changeYears from '../src/timeline/fixtures/polities.changes.json' with { type: 'json' };
 import { densityBars, densityPaths, parseDensity } from '../src/timeline/density';
+import { MAP_CLOSED } from './map-helpers';
 
 type Lang = 'en' | 'it';
 const catalogues: Record<Lang, Record<string, string>> = { en, it };
@@ -149,7 +150,7 @@ test('keyboard: arrows step, + and - zoom, space plays (AC-16), and only t and s
   // Home and End go to the ends of the axis. At the Big Bang the window widens to its narrowest
   // allowed there (1 billion years), so the readout and ticks stay meaningful (review I1).
   await page.keyboard.press('Home');
-  await expect(axis).toHaveAttribute('aria-valuenow', (await axis.getAttribute('aria-valuemin'))!);
+  await expect(axis).toHaveAttribute('aria-valuenow', (await axis.getAttribute('aria-valuemin'))!, MAP_CLOSED);
   await expect(axis).toHaveAttribute('aria-valuetext', /billion years ago$/);
   await expect(page.getByTestId('timeline-resolution')).toHaveText(en['timeline.res.eons']);
   await page.keyboard.press('End');
@@ -563,7 +564,7 @@ test.describe('density strip (#60)', () => {
     await page.getByTestId('timeline-area').screenshot({ path: `test-results/shots/timeline-density-zoomed-out-${info.project.name}.png` });
     // At the Big Bang the window holds no bucket: no bars, so no description.
     await page.keyboard.press('Home');
-    await expect(page.getByTestId('timeline-density').locator('path')).toHaveCount(0);
+    await expect(page.getByTestId('timeline-density').locator('path')).toHaveCount(0, MAP_CLOSED);
     await expect(slider(page)).toHaveAccessibleDescription(en['timeline.keys']);
     // Let any late request show up before reading the log.
     await page.waitForTimeout(500);
