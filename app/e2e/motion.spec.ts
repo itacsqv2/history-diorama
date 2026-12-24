@@ -31,12 +31,13 @@ async function recordSentences(page: Page): Promise<() => Promise<string[]>> {
 }
 
 /**
- * The date as the page paints it for `ms`: `frames` animation frames ran, and the axis's `aria-valuenow` took `distinct`
- * values among them. Read on each frame, so a slow software renderer gives fewer frames, not fewer dates per frame.
+ * The date as the page paints it for `ms`, or until `limit` frames ran: `frames` animation frames ran, and the axis's
+ * `aria-valuenow` took `distinct` values among them. Read on each frame, so a slow software renderer gives fewer frames,
+ * not fewer dates per frame.
  */
-function datesPerFrame(page: Page, ms: number): Promise<{ frames: number; distinct: number }> {
+function datesPerFrame(page: Page, ms: number, limit = Infinity): Promise<{ frames: number; distinct: number }> {
   return page.evaluate(
-    (duration) =>
+    ([duration, most]) =>
       new Promise<{ frames: number; distinct: number }>((resolve) => {
         const seen = new Set<string | null>();
         const axis = document.querySelector('[data-testid="timeline-axis"]')!;
@@ -45,12 +46,12 @@ function datesPerFrame(page: Page, ms: number): Promise<{ frames: number; distin
         const tick = (now: number) => {
           frames += 1;
           seen.add(axis.getAttribute('aria-valuenow'));
-          if (now < end) requestAnimationFrame(tick);
+          if (now < end && frames < most) requestAnimationFrame(tick);
           else resolve({ frames, distinct: seen.size });
         };
         requestAnimationFrame(tick);
       }),
-    ms,
+    [ms, limit],
   );
 }
 
@@ -198,15 +199,16 @@ test.describe('reduced motion', () => {
     await page.reload();
     await mapIdle(page);
     await page.getByTestId('timeline-play').click();
-    const gliding = await datesPerFrame(page, 2_500);
+    // Counted in painted frames: a loaded machine painted only 5 or 6 in 2.5 s (#346).
+    const gliding = await datesPerFrame(page, 6_000, 12);
     await page.getByTestId('timeline-play').click();
     console.log(`[motion ${info.project.name}] reduced ${reduced.distinct} dates in ${reduced.frames} frames, glide ${gliding.distinct} dates in ${gliding.frames} frames`);
     expect(reduced.distinct, 'a step per second: at most the start and three steps').toBeLessThanOrEqual(4);
     // A glide moves the date on every painted frame. While the map redraws each new date, SwiftShader paints about 6 frames a
     // second on the mobile project and 8 on desktop, so a fixed count of dates measured the renderer, not the glide.
-    // Twice the stepped ceiling keeps a glide turned into steps failing however many frames run.
+    // A step per second gives at most 8 dates in the 6 s cap, so a glide turned into steps fails however few frames run.
     expect(gliding.distinct, 'a glide changes the date on most frames').toBeGreaterThanOrEqual(gliding.frames * 0.75);
-    expect(gliding.distinct, 'more dates than a step per second can give').toBeGreaterThanOrEqual(8);
+    expect(gliding.distinct, 'more dates than a step per second can give').toBeGreaterThanOrEqual(9);
   });
 
   // Each step comes 1 s after the one before, longer than the announcer's pause, so this needs no slow machine (#336).
