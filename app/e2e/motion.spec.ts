@@ -230,9 +230,12 @@ test.describe('reduced motion', () => {
     await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000 }).toBe(sentence);
   });
 
-  // Both runs are paused before the first step, so they end on the date the page opened on (#336).
+  // Both runs are paused before the first step, so they end on the date the page opened on (#336). The page's clock stands
+  // still between the two clicks: the first step comes 1 s after Play, and a loaded machine can take longer (#346).
   test('each Play run is heard once, also when the date did not change', async ({ page }) => {
+    await page.clock.install();
     await open(page, 't=1500&s=200&lang=en', 'reduce');
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
     const sentences = await recordSentences(page);
     const sentence = en['announce.date'].replace('{date}', '1500').replace('{resolution}', en['timeline.res.decades']);
     const play = page.getByTestId('timeline-play');
@@ -240,8 +243,15 @@ test.describe('reduced motion', () => {
       await play.click();
       await expect(play).toHaveAttribute('aria-label', en['timeline.pause']);
       await play.click();
-      await expect.poll(async () => (await sentences()).length, { timeout: 5_000 }).toBe(run);
-      await page.waitForTimeout(1_500);
+      await expect(play).toHaveAttribute('aria-label', en['timeline.play']);
+      // The clock moves only here: past the announcer's pause, then on for long enough to hear a second sentence.
+      await expect
+        .poll(async () => {
+          await page.clock.runFor(100);
+          return (await sentences()).length;
+        }, { timeout: 10_000 })
+        .toBe(run);
+      await page.clock.runFor(1_500);
       expect(await sentences()).toEqual(Array(run).fill(sentence));
     }
     await expect(page.getByTestId('timeline-date')).toHaveText('1500');
