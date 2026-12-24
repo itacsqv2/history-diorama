@@ -271,6 +271,8 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   }, [reduced]);
   // Pressing Play or Pause, by pointer or key, clears the hold: only what comes in afterwards holds.
   const toggle = () => {
+    // The journey's Play replaces the timeline's (#339).
+    if (!state.playing && !reduced && count > 1) time.stopPlay();
     setPointerIn(false);
     setFocusIn(false);
     dispatch({ type: 'toggle', allowed: !reduced });
@@ -323,6 +325,13 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     };
   }, [details]);
 
+  // A dot or a timeline mark. The current step's goes back to its date and view, as "Back to step" does (#339).
+  const pick = useCallback((index: number) => {
+    if (index !== live.current.index) return dispatch({ type: 'go', index });
+    dispatch({ type: 'pause' });
+    latest.current.apply(index, !latest.current.reduced);
+  }, []);
+
   // The controls take focus when the journey opens, so Space and the arrows work at once (design 2).
   useEffect(() => {
     section.current?.focus({ preventScroll: true });
@@ -358,11 +367,11 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
           t: at.t,
           label: t('journey.mark', { n: i + 1, total: count, date: format(at.t, displayPrecision(at.span), lang) }),
           current: i === state.index,
-          onActivate: () => dispatch({ type: 'go', index: i }),
+          onActivate: () => pick(i),
         };
       }),
     );
-  }, [journey, state.index, count, lang, t]);
+  }, [journey, state.index, count, lang, t, pick]);
   useEffect(() => () => clearTimelineMarks('journey'), []);
   // One sentence for each step, once its title is known (or known to be missing).
   const titleKnown = step.note !== null || eventTitle !== null || item.state.failed?.id === step.select || item.state.unresolved === step.select;
@@ -431,7 +440,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
               aria-label={t('journey.dot', { n: i + 1, total: count })}
               aria-current={i === state.index ? 'step' : undefined}
               data-testid={`journey-dot-${i + 1}`}
-              onClick={() => dispatch({ type: 'go', index: i })}
+              onClick={() => pick(i)}
             />
           </li>
         ))}

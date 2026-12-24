@@ -123,7 +123,7 @@ function useWidth<T extends HTMLElement>() {
  * years with era bands, and a detail axis with a fixed needle. It changes only the date and
  * the window, through `setT` and `setSpan` (INV-1).
  */
-export function Timeline({ view, setT, setSpan, onPlaying }: TimeControls & { onPlaying: (playing: boolean) => void }) {
+export function Timeline({ view, setT, setSpan, playDate, holdPlay, onPlaying }: TimeControls & { onPlaying: (playing: boolean) => void }) {
   const { lang, t: msg } = useI18n();
   const { t, span } = view;
   const [playing, setPlaying] = useState(false);
@@ -161,9 +161,9 @@ export function Timeline({ view, setT, setSpan, onPlaying }: TimeControls & { on
   const densityId = useId();
 
   // Latest values for gesture and animation handlers, written after render.
-  const live = useRef({ view, setT, setSpan });
+  const live = useRef({ view, setT, setSpan, playDate });
   useLayoutEffect(() => {
-    live.current = { view, setT, setSpan };
+    live.current = { view, setT, setSpan, playDate };
   });
 
   const precision = displayPrecision(span);
@@ -173,11 +173,11 @@ export function Timeline({ view, setT, setSpan, onPlaying }: TimeControls & { on
   // motion it steps once per second instead of gliding (#206).
   useEffect(() => {
     if (!playing) return;
-    return startPlay(
+    const stop = startPlay(
       live.current.view.t,
       {
         span: () => live.current.view.span,
-        setT: (t) => live.current.setT(t),
+        setT: (t) => live.current.playDate(t),
         onEnd: () => setPlaying(false),
         now: () => performance.now(),
         raf: (cb) => requestAnimationFrame(cb),
@@ -185,7 +185,15 @@ export function Timeline({ view, setT, setSpan, onPlaying }: TimeControls & { on
       },
       reduced,
     );
-  }, [playing, reduced]);
+    const release = holdPlay(() => {
+      stop();
+      setPlaying(false);
+    });
+    return () => {
+      release();
+      stop();
+    };
+  }, [playing, reduced, holdPlay]);
 
   // Drag, wheel and pinch through d3-zoom. The needle is fixed, so a zoom changes only the
   // window and a drag only the date; d3's own transform is a delta source, reset after each gesture.
