@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18n';
-import { sayWhenSettled, takeSentence, type Memory, type Settled, type StepAnnouncement } from './announce';
+import { regionContent, sayWhenSettled, takeSentence, type Memory, type Settled, type Spoken, type StepAnnouncement } from './announce';
 
 /**
  * A polite live region that says the date, the resolution and the projection after they change (#206).
@@ -12,7 +12,7 @@ import { sayWhenSettled, takeSentence, type Memory, type Settled, type StepAnnou
 export function ViewAnnouncer({ view, playing, step = null }: { view: Settled; playing: boolean; step?: StepAnnouncement | null }) {
   const { lang, t } = useI18n();
   // The date sentence, and the step's sentence it came after: a newer step sentence shows in its place.
-  const [spoken, setSpoken] = useState({ text: '', afterStep: 0 });
+  const [spoken, setSpoken] = useState<Spoken>({ text: '', afterStep: 0 });
   const memory = useRef<Memory>({ said: view, ran: false });
   const latest = useRef({ lang, t, view, applying: false, stepSeq: 0 });
   useEffect(() => {
@@ -28,6 +28,8 @@ export function ViewAnnouncer({ view, playing, step = null }: { view: Settled; p
     setWasPlaying(playing);
     if (playing) setSpoken({ text: '', afterStep: stepSeq });
   }
+  const { shown, keep } = regionContent(spoken, stepText, stepSeq);
+  if (keep !== spoken) setSpoken(keep);
   // A step's sentence says the date already: the date sentence that would follow it is taken as said.
   useEffect(() => {
     if (stepText === null) return;
@@ -45,7 +47,7 @@ export function ViewAnnouncer({ view, playing, step = null }: { view: Settled; p
   );
   return (
     <div role="status" aria-live="polite" className="visually-hidden" data-testid="view-announce">
-      {stepText !== null && stepSeq > spoken.afterStep ? stepText : spoken.text}
+      {shown}
     </div>
   );
 }

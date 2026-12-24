@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../i18n/en.json';
 import it_ from '../i18n/it.json';
 import { translator, type Catalogue } from '../i18n/catalogue';
-import { ANNOUNCE_MS, announcement, sayWhenSettled, takeSentence, type Memory, type Settled } from './announce';
+import { ANNOUNCE_MS, announcement, regionContent, sayWhenSettled, takeSentence, type Memory, type Settled, type Spoken } from './announce';
 
 const tEn = translator(en as Catalogue, 'en');
 const tIt = translator(it_ as Catalogue, 'it');
@@ -111,5 +111,29 @@ describe('the projection after a Play run (#336)', () => {
     expect(takeSentence(memory, base, 'en', tEn)).toBe('Date 1500, viewing decades');
     memory.ran = true;
     expect(takeSentence(memory, { ...base, projection: 'flat' }, 'en', tEn)).toBe('Map shown as a flat map. Date 1500, viewing decades');
+  });
+});
+
+describe('an old date sentence does not come back (#342)', () => {
+  it('drops the date sentence once a newer step sentence shows, while the next title loads and after leaving', () => {
+    let spoken: Spoken = { text: 'Date 1500', afterStep: 1 };
+    const show = (stepText: string | null, seq: number) => {
+      const { shown, keep } = regionContent(spoken, stepText, seq);
+      spoken = keep;
+      return shown;
+    };
+    // The next step's title loads: the region has not changed, so nothing is said.
+    expect(show(null, 1)).toBe('Date 1500');
+    expect(show('Step 2', 2)).toBe('Step 2');
+    expect(show(null, 2)).toBe('');
+    expect(show('Step 3', 3)).toBe('Step 3');
+    expect(show(null, 0)).toBe('');
+  });
+
+  it('keeps a date sentence said after the step, and changes nothing while it shows', () => {
+    const spoken: Spoken = { text: 'Date 1600', afterStep: 2 };
+    const { shown, keep } = regionContent(spoken, 'Step 2', 2);
+    expect(shown).toBe('Date 1600');
+    expect(keep).toBe(spoken);
   });
 });
