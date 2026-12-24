@@ -23,13 +23,14 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Gesti sulla timeline** (#350, PR #351, merge `50d05f4`): su un dispositivo lento trascinamenti, rotella e pizzico non perdono più i movimenti arrivati prima che la pagina si ridisegni.
 
 **PR aperte:**
-- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo, che è in corso. La documentazione è stata rivista e approvata su `5c4f69a`.
-  - Verify completo su `5c4f69a`: _______. Merge: `_______`.
+- **#353** (issue #352): un tasto premuto nell'istante in cui si apre un percorso guidato andava perso (per esempio Esc non usciva). Trovato dal verify completo di #348 (1 fallito su 1249). Revisione indipendente approvata su `aa552dd`. Va unita prima di #348 e #333. Verify: _______. Merge: `_______`.
+- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Non è ancora unita: dopo #353 riceve main e un nuovo verify completo. La documentazione è stata rivista e approvata su `5c4f69a`.
+  - Verify completo su `5c4f69a`: 1 fallito su 1249 (il caso di #353). Nuovo verify completo su `_______`: _______. Merge: `_______`.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
   - Fatto: su R2 (l'archivio dei dati su Cloudflare) ci sono gli indici per `2026-12-22` e `2026-12-22b` (256 file ciascuno; nessun file di dati cambiato). L'anteprima di `be9a0d3` funziona nel browser a misura desktop e telefono, senza errori.
   - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
   - Controlli sull'anteprima completati: `--verify` su tutti i 14.277 file (rispondono 200 con la dimensione giusta; i 20 scaricati hanno lo sha256 uguale) e tempo di CPU della Function al massimo 2 ms (14 richieste).
-  - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale.
+  - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale. Viene dopo #348, con main unito.
   - Secondo verify completo su `_______`: _______. Merge: `_______`.
 
 **Problemi noti:**
