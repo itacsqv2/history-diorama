@@ -155,6 +155,31 @@ test('a journey opened after a date sentence says its steps from the first one (
   await expect(said(page)).toHaveText(new RegExp(`^Step 1 of ${STEPS}: `));
 });
 
+test('an old date sentence does not come back during the journey or after leaving it (#342)', async ({ page }) => {
+  await open(page, `j=${ID}.1&lang=en`);
+  await expect(said(page)).toHaveText(new RegExp(`^Step 1 of ${STEPS}: `));
+  // Every change of the region, not only what it holds when a check looks.
+  await page.evaluate(() => {
+    const region = document.querySelector('[data-testid="view-announce"]')!;
+    const changes: string[] = [];
+    (window as unknown as { __said: string[] }).__said = changes;
+    new MutationObserver(() => changes.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+  await page.getByTestId('timeline-axis').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(said(page)).toHaveText(/^Date /);
+  // Step 3 has no note, so the region waits for the event's title before it says the step.
+  for (let n = 2; n <= 3; n++) {
+    await page.getByTestId('journey-next').click();
+    await expect(said(page)).toHaveText(new RegExp(`^Step ${n} of ${STEPS}: `));
+  }
+  await page.getByTestId('journey-leave').click();
+  await expect(page.getByTestId('journey')).toHaveCount(0);
+  await page.waitForTimeout(1_500);
+  const dates = await page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter((s) => s.startsWith('Date ')));
+  expect(dates).toHaveLength(1);
+});
+
 test('Italian: the controls, the caption and the announcement are in Italian', async ({ page }) => {
   await open(page, `j=${ID}.2&lang=it`);
   await expect(step(page)).toHaveText(`Passo 2 di ${STEPS}`);
