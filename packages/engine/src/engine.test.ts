@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DOMAINS, REGIONS, type HistoricalEvent } from '@diorama/schema';
 import { validateDocument } from '@diorama/schema/validate';
 import {
-  SpatiotemporalEngine, BALANCE_BELOW_ZOOM, DOMAIN_SHARE_PERCENT, MAX_MARKERS, MIN_MARKERS, REGION_SHARE_PERCENT, byRank, dedupe, focusWindow,
+  SpatiotemporalEngine, BALANCE_BELOW_ZOOM, DOMAIN_SHARE_PERCENT, MAX_MARKERS, MIN_MARKERS, REGION_SHARE_PERCENT, byRank, dedupe, focusWindow, placeSubject,
   type Cap, type QueryResult, type ViewQuery,
 } from './engine';
 import { BENCH_QUERY, mixedEvents, point, seeded, seededEvents } from './fixtures';
@@ -505,6 +505,50 @@ describe('world view balance below zoom 3 (AC-27, #126)', () => {
     // The disclosed event comes first in the pool, then the held ones: 3 politics and 8 others.
     expect(ids(r)).toEqual(nth(0, 1, 2, ...range(10, 18), 19));
     expect(total(r)).toBe(12);
+  });
+
+  /** `grid` with a title for each event; every domain and region in turn. */
+  const titled = (titles: (i: number) => string, minZoom = 0) =>
+    grid((i) => ({ domain: DOMAINS[i % DOMAINS.length], region: REGIONS[i % REGIONS.length] }), minZoom)
+      .map((e, i) => ({ ...e, title: { en: titles(i) } }));
+
+  it('gives one marker to a subject told country by country, and counts the rest as hidden (#347)', () => {
+    const covid = ['COVID-19 pandemic in Europe', '2020 COVID-19 pandemic in Serbia', 'COVID-19 pandemic', 'COVID-19 pandemic in the United States'];
+    const r = new SpatiotemporalEngine(titled((i) => covid[i] ?? `Event ${i}`)).query(query(2));
+    expect(ids(r)).toEqual(nth(0, ...range(4, 17)));
+    expect(total(r)).toBe(20);
+  });
+
+  it('shows fewer than 12 markers instead of a repeated subject, also among held events', () => {
+    for (const minZoom of [0, 9]) {
+      const r = new SpatiotemporalEngine(titled((i) => (i < 15 ? `COVID-19 pandemic in Place${i}` : `Event ${i}`), minZoom)).query(query(2));
+      expect(ids(r)).toEqual(nth(0, ...range(15, 20)));
+      expect(total(r)).toBe(minZoom === 0 ? 20 : 6);
+    }
+  });
+
+  it('gives the cell of a repeated subject to the next event there', () => {
+    const events = titled((i) => (i < 2 ? `COVID-19 pandemic in Place${i}` : `Event ${i}`));
+    events[19] = { ...events[19], geometry: events[1].geometry };
+    const r = new SpatiotemporalEngine(events.filter((_, i) => i < 5 || i === 19)).query(query(2));
+    expect(ids(r)).toEqual(nth(0, 2, 3, 4, 19));
+    expect(total(r)).toBe(6);
+  });
+
+  it('keeps every country of a subject from zoom 3', () => {
+    const r = new SpatiotemporalEngine(titled((i) => `COVID-19 pandemic in Place${i}`)).query(query(3));
+    expect(r.markers).toHaveLength(MAX_MARKERS);
+  });
+
+  it.each([
+    ['COVID-19 pandemic in Italy', 'covid-19 pandemic'],
+    ['2020 COVID-19 pandemic in the Czech Republic', 'covid-19 pandemic'],
+    ['War in Darfur', null],
+    ['COVID-19 pandemic', null],
+    ['Protests in late 2019', null],
+    [undefined, null],
+  ])('reads the subject of %s as %s', (title, subject) => {
+    expect(placeSubject(title)).toBe(subject);
   });
 
   it('returns no markers for an empty view', () => {
