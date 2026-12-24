@@ -88,7 +88,7 @@ Person portraits follow a privacy rule (#291): a person is a candidate only with
 
 A reader's request for `/data/<path>` takes this path:
 
-1. Pages matches `app/public/_routes.json` (`include: ["/data/*"]`). Every other path is a static file.
+1. Pages matches `app/public/_routes.json` (`include: ["/data/*"]`). Every other path is a static file, and one that does not exist gets `app/public/404.html` with status 404 (#354).
 2. `functions/data/[[path]].ts` calls `functions/_lib/data.ts`. It allows GET, HEAD and OPTIONS only.
 3. The Function rejects a path that leaves `v/<DATA_VERSION>/` (`..`, an encoded slash, a backslash, a control character, an empty key, a key over 1,024 bytes) with 400. It rejects a cross-site read (`Sec-Fetch-Site: cross-site`, or a foreign `Origin`) with 403. A request with neither header is allowed.
 4. It looks in the edge cache (`caches.default`). The cache key includes `DATA_VERSION`, so a version switch never serves an old copy.
