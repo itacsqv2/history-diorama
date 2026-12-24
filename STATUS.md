@@ -24,7 +24,6 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Gesti sulla timeline** (#350, PR #351, merge `50d05f4`): su un dispositivo lento trascinamenti, rotella e pizzico non perdono più i movimenti arrivati prima che la pagina si ridisegni.
 
 **PR aperte:**
-- **#354** (issue aperta, `supervised`: aspetta l'approvazione del proprietario): su Cloudflare, chiedendo un file di codice che non esiste si riceve la pagina HTML con risposta 200, che il browser può tenere in cache per un anno. È la causa **probabile, non dimostrata**, di una visita fallita il 24 alle 11:15, pochi secondi dopo la pubblicazione di `f0f424a` (la mappa non si caricava; le 8 visite dalle 11:16 alle 11:18 sono andate bene). Piano proposto nell'issue: aggiungere una pagina 404.
 - **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Non è ancora unita: ha ricevuto main dopo #353 (head `0ffa43c`, stessa differenza da main già approvata) e il nuovo verify completo è in corso. La documentazione è stata rivista e approvata su `5c4f69a`.
   - Verify completo su `5c4f69a`: 1 fallito su 1249 (il caso di #353). Nuovo verify completo su `0ffa43c`: _______. Merge: `_______`.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
@@ -32,6 +31,9 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
   - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
   - Controlli sull'anteprima completati: `--verify` su tutti i 14.277 file (rispondono 200 con la dimensione giusta; i 20 scaricati hanno lo sha256 uguale) e tempo di CPU della Function al massimo 2 ms (14 richieste).
   - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale. Viene dopo #348, con main unito.
+
+**Issue aperte che aspettano il proprietario:**
+- **#354** (issue aperta, `supervised`: aspetta l'approvazione del proprietario): su Cloudflare, chiedendo un file di codice che non esiste si riceve la pagina HTML con risposta 200, che il browser può tenere in cache per un anno. È la causa **probabile, non dimostrata**, di una visita fallita il 24 alle 11:15, pochi secondi dopo la pubblicazione di `f0f424a` (la mappa non si caricava; le 8 visite dalle 11:16 alle 11:18 sono andate bene). Piano proposto nell'issue: aggiungere una pagina 404.
   - Secondo verify completo su `_______`: _______. Merge: `_______`.
 
 **Problemi noti:**
