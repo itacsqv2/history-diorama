@@ -10,7 +10,8 @@ import { useI18n } from '../../i18n/I18n';
 import { eventWhen } from '../event/format';
 import { useItemStore } from '../event/store';
 import { arcPath, barsOf, bandPaths, eventsBetween, linksInWindow, mergeCells, pairCounts, pinsInWindow, sharedCap, spreadPins, verifiedLinks, verifiedPins } from './bandGeometry';
-import { REGION_KEYS, useLists } from './Lists';
+import { useLists } from './Lists';
+import { REGION_KEYS } from './regionKeys';
 
 /**
  * The region bands at the top of the sheet (#272, design "Here & meanwhile", option A). One strip per region on the

@@ -4,7 +4,7 @@ import type { RegionCell, RegionDensity } from '../../data/regionDensity';
 import type { RegionLinksData, RegionPin } from '../../data/regionLinks';
 import { catalogues, markup } from '../testing';
 import { BandsView } from './Bands';
-import { REGION_KEYS } from './Lists';
+import { REGION_KEYS } from './regionKeys';
 
 const CELLS: Record<string, RegionCell[]> = {
   europe: [{ start: 1495, years: 10, certain: 6, estimate: 4 }, { start: 1505, years: 5, certain: 0, estimate: 5 }],
