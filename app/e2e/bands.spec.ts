@@ -7,7 +7,7 @@ import { parseRegionLinks } from '../src/data/regionLinks';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
 import { eventsBetween, linksInWindow, pinsInWindow, verifiedLinks, verifiedPins } from '../src/panels/lists/bandGeometry';
-import { REGION_KEYS } from '../src/panels/lists/Lists';
+import { REGION_KEYS } from '../src/panels/lists/regionKeys';
 import { listsFilled, openPanel } from './lists-helpers';
 import { mapIdle, pageErrors, REGION_DENSITY_PATH, shot } from './map-helpers';
 
