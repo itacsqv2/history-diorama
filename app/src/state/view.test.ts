@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashWith } from './hash';
 import { cameraEdit, DEFAULT_PROJECTION, projectionEdit, encodeCamera, encodeSel, mapFromHash, MAX_ENTITY_LENGTH, selFromHash, type Camera, type SelKey } from './view';
-import { resolutionOf } from '../timeline/scale';
+import { DEFAULT_T, resolutionOf } from '../timeline/scale';
 import { hashWithTime, timeFromHash } from '../timeline/url';
 
 describe('map view in the URL hash (design 3.8, AC-12)', () => {
@@ -157,7 +157,7 @@ describe('the whole view in one hash (AC-12, INV-1)', () => {
 
   it('keeps every valid field when one is invalid', () => {
     const hash = '#t=abc&s=50&c=10,45&z=oops&p=flat&sel=nope&lang=it';
-    expect(timeFromHash(hash)).toEqual({ t: 1500, span: 50 });
+    expect(timeFromHash(hash)).toEqual({ t: DEFAULT_T, span: 50 });
     expect(mapFromHash(hash)).toEqual({ center: [10, 45], zoom: null, projection: 'flat' });
     expect(selFromHash(hash)).toBeNull();
   });

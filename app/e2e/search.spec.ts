@@ -105,7 +105,7 @@ for (const lang of ['en', 'it'] as const) {
   test(`"Firenze" loads one bucket, none on load or focus, and lists both Florentine records (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     const requests = searchRequests(page);
-    await open(page, `lang=${lang}`);
+    await open(page, `t=1500&lang=${lang}`);
     const input = await field(page, info);
     await input.focus();
     // Focus alone loads nothing: the first letter is not known yet.
@@ -180,7 +180,7 @@ test('"Milano" far from its years: the pick moves the date inside them, keeps th
 
 test('"orabi" finds "Aḥmad ʿOrābī" through the browser\'s fold of U+02BF (a routed bucket)', async ({ page }, info) => {
   await serveBucket(page, 'o', [{ id: 'wd:Q4115251', k: 3, n: { en: 'Aḥmad ʿOrābī' }, f: 1841, t: 1911, p: 1 }]);
-  await open(page, 'lang=en');
+  await open(page, 't=1500&lang=en');
   const input = await field(page, info);
   await input.pressSequentially('orabi', { delay: 40 });
   await expect(page.getByTestId('search-option')).toHaveCount(1);
@@ -254,7 +254,7 @@ for (const lang of ['en', 'it'] as const) {
     const c = catalogues[lang];
     let fail = true;
     await page.route('**/data/search/f.json', (route) => (fail ? route.abort() : route.fallback()));
-    await open(page, `lang=${lang}`);
+    await open(page, `t=1500&lang=${lang}`);
     const input = await field(page, info);
     await input.pressSequentially('firenze', { delay: 40 });
     await expect(page.getByTestId('search-notice')).toContainText(c['search.failed']);
@@ -283,7 +283,7 @@ test('a search chunk that fails to load shows the failed notice, and Retry impor
     hits.push(new URL(route.request().url()).pathname);
     return route.abort();
   });
-  await open(page, 'lang=en');
+  await open(page, 't=1500&lang=en');
   const input = await field(page, info);
   await input.pressSequentially('firenze', { delay: 40 });
   await expect(page.getByTestId('search-notice')).toContainText(en['search.failed']);
@@ -296,7 +296,7 @@ test('a search chunk that fails to load shows the failed notice, and Retry impor
 });
 
 test('offline: a bucket already loaded still answers; a new one fails with Retry, which works once back online', async ({ page, context }, info) => {
-  await open(page, 'lang=it');
+  await open(page, 't=1500&lang=it');
   const input = await field(page, info);
   await input.pressSequentially('firenze', { delay: 40 });
   await expect(page.getByTestId('search-option').first()).toBeVisible();
@@ -311,7 +311,7 @@ test('offline: a bucket already loaded still answers; a new one fails with Retry
 });
 
 test('keyboard: Down and Up move, Escape closes then clears (then folds the phone field), Tab closes, Enter picks the first', async ({ page }, info) => {
-  await open(page, 'lang=en');
+  await open(page, 't=1500&lang=en');
   const input = await field(page, info);
   await input.pressSequentially('firenze', { delay: 40 });
   await answered(page);
@@ -351,7 +351,7 @@ test('keyboard: Down and Up move, Escape closes then clears (then folds the phon
 
 for (const lang of ['en', 'it'] as const) {
   test(`the empty state and axe on the phone's open field (${lang})`, async ({ page }, info) => {
-    await open(page, `lang=${lang}`);
+    await open(page, `t=1500&lang=${lang}`);
     const input = await field(page, info);
     await input.pressSequentially('zzqx', { delay: 40 });
     await expect(page.getByTestId('search-empty')).toHaveText(catalogues[lang]['search.empty'].replace(/\{query\}/, 'zzqx'));
@@ -365,7 +365,7 @@ for (const lang of ['en', 'it'] as const) {
 }
 
 test('recorded, not enforced: the "c" keystroke to the first options, the longest long task and the worker cache', async ({ page }, info) => {
-  await open(page, 'lang=en');
+  await open(page, 't=1500&lang=en');
   const input = await field(page, info);
   await page.evaluate(() => {
     const w = window as unknown as { __longest: number };

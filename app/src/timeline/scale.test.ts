@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BIG_BANG, EARTH_FORMS, format, PRECISION, PRESENT } from '@diorama/time';
 import {
+  BORDERS_END,
+  DEFAULT_SPAN,
+  DEFAULT_T,
   clampSpan,
   clampTime,
   clampView,
@@ -29,6 +33,19 @@ import {
 
 const labels = (t: number, span: number, count: number, lang: 'en' | 'it' = 'en') =>
   detailTicks(t, span, count).map((tick) => format(tick.value, tick.precision, lang));
+
+describe('the opening date (design 2)', () => {
+  it('follows the last era boundary of the border data', () => {
+    const era = readFileSync(new URL('../../../pipeline/polities/era.py', import.meta.url), 'utf8');
+    const boundaries = /^BOUNDARIES = \((.*)\)$/m.exec(era)?.[1];
+    expect(Number(boundaries?.split(',').at(-1))).toBe(BORDERS_END);
+  });
+
+  it('is 31 December 2024', () => {
+    expect(format(DEFAULT_T, PRECISION.day, 'en')).toBe('31 December 2024');
+    expect(format(DEFAULT_T, displayPrecision(DEFAULT_SPAN), 'en')).toBe('2024');
+  });
+});
 
 describe('window limits (PRD-NAV-04)', () => {
   it('runs from the Big Bang to the end of the axis, and from two days to the whole axis', () => {

@@ -92,6 +92,7 @@ export function Shell() {
   }
   const [journeyLink, closeJourney] = useJourneyLink();
   const [stepSay, setStepSay] = useState<StepAnnouncement | null>(null);
+  const [playing, setPlaying] = useState(false);
   // During a journey on a phone the sheet stays at its peek (the handle only), so the step's place shows between the card and
   // the sheet (#271, design 3). The reader can still open it from the handle.
   // Entering a journey closes the sheet: a state adjustment during render, keyed on the switch into a journey, not an effect.
@@ -364,12 +365,12 @@ export function Shell() {
           </aside>
 
           <section className="timeline" aria-label={t('timeline.label')} data-testid="timeline-area">
-            <Timeline {...time} />
+            <Timeline {...time} onPlaying={setPlaying} />
           </section>
 
           <JourneySlot link={journeyLink} time={time} onLeave={closeJourney} onAnnounce={setStepSay} />
 
-          <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} step={stepSay} />
+          <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} playing={playing} step={stepSay} />
 
           {creditsOpen && <Credits onClose={() => setCreditsOpen(false)} />}
           {guideOpen && <GuideHost onClose={() => setGuideOpen(false)} />}

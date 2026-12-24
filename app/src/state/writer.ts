@@ -1,3 +1,4 @@
+import { withTimeKeys } from '../timeline/url';
 import { hashValue, hashWith } from './hash';
 
 /** The URL is rewritten at most once in this many milliseconds (design 3.8). */
@@ -37,8 +38,14 @@ export interface HashWriter {
  * it knows of: its own write, a `hashchange` it was told of, or another writer's. A hash that differs at
  * write time is a reader's edit whose `hashchange` has not run yet: the write forgets first, as the event
  * would have made it.
+ *
+ * `complete` may add keys to a write, from the hash before it and the hash about to be written.
  */
-export function createHashWriter(env: HashEnv, interval = URL_WRITE_INTERVAL_MS): HashWriter {
+export function createHashWriter(
+  env: HashEnv,
+  interval = URL_WRITE_INTERVAL_MS,
+  complete: (before: string, after: string) => string = (_, after) => after,
+): HashWriter {
   let pending: Record<string, string | null> | null = null;
   // Seeded by the page when it loads (below); a writer that was never seeded reads it at its first change.
   let known: string | null = null;
@@ -54,7 +61,7 @@ export function createHashWriter(env: HashEnv, interval = URL_WRITE_INTERVAL_MS)
     pending = null;
     const next = hashWith(current, values);
     // `hashWith` drops empty segments even with no change, so compare without them.
-    if (next !== hashWith(current, {})) env.write(next);
+    if (next !== hashWith(current, {})) env.write(complete(current, next));
     known = env.read();
   };
   return {
@@ -87,12 +94,19 @@ export function changesOnly<T>(initial: T, write: (value: T) => void): (value: T
   };
 }
 
-/** The page's writer: `replaceState`, so the view adds no history entry and never reloads. */
-export const urlWriter: HashWriter = createHashWriter({
-  read: () => window.location.hash,
-  write: (hash) => window.history.replaceState(window.history.state, '', hash),
-  setTimer: (run, ms) => window.setTimeout(run, ms),
-});
+/**
+ * The page's writer: `replaceState`, so the view adds no history entry and never reloads. A link to a
+ * view always carries its date (`withTimeKeys`, #330). `lang` does not pass through here.
+ */
+export const urlWriter: HashWriter = createHashWriter(
+  {
+    read: () => window.location.hash,
+    write: (hash) => window.history.replaceState(window.history.state, '', hash),
+    setTimer: (run, ms) => window.setTimeout(run, ms),
+  },
+  URL_WRITE_INTERVAL_MS,
+  withTimeKeys,
+);
 
 // Registered when the module loads, before any component's `hashchange` listener, so the queue is
 // cleared before the view reads the edit and queues its own values.
