@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-24 · **main:** `50d05f4`
+**Aggiornato:** 2026-12-24 · **main:** `f0f424a`
 
 ## 24 dicembre: dove siamo
 
@@ -17,15 +17,16 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Lettori di schermo nei percorsi guidati** (#338, PR #340): dopo aver lasciato un percorso e averne aperto uno, i primi passi ora vengono letti.
 - **Chi cambia la data** (#339, PR #341): mentre Play scorre, ogni altro cambio di data ferma Play e la data scelta resta.
 - Prove fatte insieme per #340 e #341 (albero `edecd86`): lint, tipi, Vitest 3058, pytest 2323, build (JS iniziale 140,5 KB di 450). Test nel browser mirati, desktop e telefono: 355 passati, 10 saltati, 3 falliti. Due erano un errore nel test di #338, corretto, poi `guided-journey.spec` 62 passati; il terzo era un test sui tempi a macchina carica, poi 10 su 10.
+- **Un tasto premuto all'apertura di un percorso guidato non si perde più** (issue #352, PR #353, unita come `f0f424a`). Prima, per esempio, Esc premuto in quell'istante non usciva dal percorso. Lo ha trovato il verify completo di #348.
 - **La suite completa dei test nel browser riparte** (PR #344). Dalla #334 non veniva caricato nessun test, perché un file importava un componente che usa una costante definita solo da Vite; i controlli mirati non l'avevano visto. `npm run e2e:list` ora controlla in pochi secondi che tutti i file si carichino, e il verify lo esegue. Prove: Vitest 3058, pytest 2323, `bands`, `map`, `timeline` e `headers` nel browser 198 passati e 4 saltati.
 - **Vecchia data nei percorsi guidati** (#342, PR #345): il lettore di schermo non ripete più una data non più vera. Prove su `76a75f4`: Vitest 3060, pytest 2323, `guided-journey`, `motion`, `map`, `timeline` e `headers` desktop e telefono 245 passati, 2 saltati, 1 fallito; quello fallito è un test sui tempi a macchina carica, poi 20 su 20 da solo.
 - **Test che non dipendono più dalla velocità della macchina** (#346, PR #349, merge `0e86024`): cambiano solo i test nel browser, non l'app.
 - **Gesti sulla timeline** (#350, PR #351, merge `50d05f4`): su un dispositivo lento trascinamenti, rotella e pizzico non perdono più i movimenti arrivati prima che la pagina si ridisegni.
 
 **PR aperte:**
-- **#353** (issue #352): un tasto premuto nell'istante in cui si apre un percorso guidato andava perso (per esempio Esc non usciva). Trovato dal verify completo di #348 (1 fallito su 1249). Revisione indipendente approvata su `aa552dd`. Va unita prima di #348 e #333. Verify: _______. Merge: `_______`.
-- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Non è ancora unita: dopo #353 riceve main e un nuovo verify completo. La documentazione è stata rivista e approvata su `5c4f69a`.
-  - Verify completo su `5c4f69a`: 1 fallito su 1249 (il caso di #353). Nuovo verify completo su `_______`: _______. Merge: `_______`.
+- **#354** (issue aperta, `supervised`: aspetta l'approvazione del proprietario): su Cloudflare, chiedendo un file di codice che non esiste si riceve la pagina HTML con risposta 200, che il browser può tenere in cache per un anno. È la causa **probabile, non dimostrata**, di una visita fallita il 24 alle 11:15, pochi secondi dopo la pubblicazione di `f0f424a` (la mappa non si caricava; le 8 visite dalle 11:16 alle 11:18 sono andate bene). Piano proposto nell'issue: aggiungere una pagina 404.
+- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Non è ancora unita: ha ricevuto main dopo #353 (head `0ffa43c`, stessa differenza da main già approvata) e il nuovo verify completo è in corso. La documentazione è stata rivista e approvata su `5c4f69a`.
+  - Verify completo su `5c4f69a`: 1 fallito su 1249 (il caso di #353). Nuovo verify completo su `0ffa43c`: _______. Merge: `_______`.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
   - Fatto: su R2 (l'archivio dei dati su Cloudflare) ci sono gli indici per `2026-12-22` e `2026-12-22b` (256 file ciascuno; nessun file di dati cambiato). L'anteprima di `be9a0d3` funziona nel browser a misura desktop e telefono, senza errori.
   - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
