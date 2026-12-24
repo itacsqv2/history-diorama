@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hashKey } from './lists-helpers';
-import { camera, mapIdle, shot } from './map-helpers';
+import { camera, MAP_CLOSED, mapIdle, shot } from './map-helpers';
 
 /**
  * The guided journey controller (#271, part 2), on the fixture path `fixtures/journeys/fixture-voyage.json`: four steps,
@@ -365,7 +365,7 @@ test('the map recreated, through the cosmos and back, is heard again', async ({ 
   await mapIdle(page);
   await expect.poll(() => tOf(page)).toBe(STEP_YEARS[1]);
   await edit(page, (h) => h.replace(/t=[^&]+/, 't=-6000000000').replace(/s=[^&]+/, 's=1000000000'));
-  await expect(page.getByTestId('cosmos')).toBeVisible();
+  await expect(page.getByTestId('cosmos')).toBeVisible(MAP_CLOSED);
   await edit(page, (h) => h.replace(/t=[^&]+/, 't=1496').replace(/s=[^&]+/, 's=20'));
   await expect(page.getByTestId('cosmos')).toHaveCount(0);
   await mapIdle(page);

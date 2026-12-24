@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { mapIdle, pageErrors, shot } from './map-helpers';
+import { MAP_CLOSED, mapIdle, pageErrors, shot } from './map-helpers';
 
 /**
  * Issue #270 PR 3 (the Roman roads layer): the road network of `roads/roads.json` (Itiner-e, CC BY 4.0) drawn as thin blue-green
@@ -346,7 +346,7 @@ test('a selected road is cleared when the date reaches the cosmos, where the map
   await page.evaluate(() => {
     window.location.hash = `t=${2000 - 13.5e9}&s=1000000000&lang=en&l=roads`;
   });
-  await expect(page.getByTestId('road-panel')).toHaveCount(0);
+  await expect(page.getByTestId('road-panel')).toHaveCount(0, MAP_CLOSED);
   await page.evaluate((h) => {
     window.location.hash = h;
   }, view('en'));
