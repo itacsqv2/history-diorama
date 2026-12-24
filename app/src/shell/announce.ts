@@ -11,19 +11,50 @@ export interface Settled {
   projection: Projection;
 }
 
-/** The pause after the last change before a screen reader hears it, so a drag, a held key or Play says one thing. */
+/** The pause after the last change before a screen reader hears it, so a drag or a held key says one thing. */
 export const ANNOUNCE_MS = 600;
+
+/** What the announcer keeps between sentences: the view it said last, and whether Play ran since (#336). */
+export interface Memory {
+  said: Settled;
+  ran: boolean;
+}
+
+/**
+ * Runs `say` once the view has rested for `ANNOUNCE_MS`, and returns the cancel function for the next change.
+ * While Play runs nothing is scheduled (#336): a slow frame, or the 1 s step with reduced motion, outlasts the
+ * pause. It notes the run instead, and the call with `playing` false, after the last step, says the final date once.
+ */
+export function sayWhenSettled(memory: Memory, playing: boolean, say: () => void): (() => void) | undefined {
+  if (playing) {
+    memory.ran = true;
+    return undefined;
+  }
+  const timer = setTimeout(say, ANNOUNCE_MS);
+  return () => clearTimeout(timer);
+}
+
+/**
+ * The sentence for the view `after`, which becomes the last one said. A Play run since the last sentence says the date
+ * even when it equals that one: Play can end on the date it began from (#336).
+ */
+export function takeSentence(memory: Memory, after: Settled, lang: Lang, t: Translate): string | null {
+  const sentence = announcement(memory.said, after, lang, t, memory.ran);
+  memory.said = after;
+  memory.ran = false;
+  return sentence;
+}
 
 /**
  * The sentence for the change from `before` to `after`, or null when nothing the reader perceives changed.
  * A date or window change says the date and the resolution; a projection change says the projection. Both
- * at once say both, the projection first.
+ * at once say both, the projection first. `sayDate` says the date even when it did not change.
  */
-export function announcement(before: Settled, after: Settled, lang: Lang, t: Translate): string | null {
+export function announcement(before: Settled, after: Settled, lang: Lang, t: Translate, sayDate = false): string | null {
   const parts: string[] = [];
   if (before.projection !== after.projection) parts.push(t(`announce.projection.${after.projection}`));
   const resolution: Resolution = resolutionOf(after.span);
-  if (before.t !== after.t || resolutionOf(before.span) !== resolution) {
+  if (sayDate || before.t !== after.t || resolutionOf(before.span) !== resolution) {
     const date = format(after.t, displayPrecision(after.span), lang);
     parts.push(t('announce.date', { date, resolution: t(`timeline.res.${resolution}`) }));
   }

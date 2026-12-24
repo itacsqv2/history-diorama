@@ -180,6 +180,50 @@ test.describe('reduced motion', () => {
     expect(gliding.distinct, 'more dates than a step per second can give').toBeGreaterThanOrEqual(8);
   });
 
+  // Each step comes 1 s after the one before, longer than the announcer's pause, so this needs no slow machine (#336).
+  test('Play says nothing between its steps, and the final date once when a key stops it', async ({ page }) => {
+    await open(page, 't=1500&s=200&lang=en', 'reduce');
+    await page.getByTestId('timeline-play').click();
+    const texts = new Set<string>();
+    const until = Date.now() + 3_500;
+    while (Date.now() < until) {
+      texts.add((await announce(page).textContent()) ?? '');
+      await page.waitForTimeout(100);
+    }
+    expect([...texts]).toEqual(['']);
+    await expect(page.getByTestId('timeline-date')).not.toHaveText('1500'); // it did step
+    // An arrow key stops Play and moves the date: one sentence, for the date where it rests.
+    await page.getByTestId('timeline-axis').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('timeline-play')).toHaveAttribute('aria-label', en['timeline.play']);
+    const date = (await page.getByTestId('timeline-date').textContent())!;
+    const sentence = en['announce.date'].replace('{date}', date).replace('{resolution}', en['timeline.res.decades']);
+    await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000 }).toBe(sentence);
+  });
+
+  // Both runs are paused before the first step, so they end on the date the page opened on (#336).
+  test('each Play run is heard once, also when the date did not change', async ({ page }) => {
+    await open(page, 't=1500&s=200&lang=en', 'reduce');
+    await page.evaluate(() => {
+      const region = document.querySelector('[data-testid="view-announce"]')!;
+      const changes: string[] = [];
+      (window as unknown as { __said: string[] }).__said = changes;
+      new MutationObserver(() => changes.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
+    });
+    const sentences = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter(Boolean));
+    const sentence = en['announce.date'].replace('{date}', '1500').replace('{resolution}', en['timeline.res.decades']);
+    const play = page.getByTestId('timeline-play');
+    for (const run of [1, 2]) {
+      await play.click();
+      await expect(play).toHaveAttribute('aria-label', en['timeline.pause']);
+      await play.click();
+      await expect.poll(async () => (await sentences()).length, { timeout: 5_000 }).toBe(run);
+      await page.waitForTimeout(1_500);
+      expect(await sentences()).toEqual(Array(run).fill(sentence));
+    }
+    await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  });
+
   test('the timeline stays keyboard operable', async ({ page }, info) => {
     await open(page, 't=1500&s=200&lang=it', 'reduce');
     const axis = page.getByTestId('timeline-axis');

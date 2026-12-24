@@ -43,6 +43,8 @@ Out of scope is listed in `PRODUCT.md`. In particular: no interpolated or animat
 
 Play advances the needle at 1/12 of the window per second. Arrow keys step, space plays, and the axis is a focusable slider with a readable value.
 
+**Screen readers (#206, #336).** A polite live region says the date, the resolution and the projection 600 ms after they last change. When Play starts, the region is emptied, and it stays silent while Play runs, however slow the frames are and with reduced motion. Each run ends with one date sentence, when Play ends, is paused or is stopped by a drag, a key or a typed date. The sentence is said even if the date equals the last one said, as after a pause before the first step, or a run that restarts one window before its end date.
+
 **Independence (INV-1).** Panning or zooming the map never changes the date, the window or the resolution. Moving or zooming the timeline never moves the map.
 
 Only actions whose purpose is to go somewhere move the map: picking a "Meanwhile" event, a search result or a compared area. A "Meanwhile" pick or a compared area keeps the date. A search result for a dated item also sets the date to that item, because the reader asked for that item.
