@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { format } from '@diorama/time';
 import { cameraTo, readCamera, releaseCamera, subscribeCamera, watchCamera, type CameraInset, type CameraView } from '../data/camera';
 import { setCited } from '../data/cited';
@@ -332,8 +332,9 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     latest.current.apply(index, !latest.current.reduced);
   }, []);
 
-  // The controls take focus when the journey opens, so Space and the arrows work at once (design 2).
-  useEffect(() => {
+  // The controls take focus when the journey opens, so Space and the arrows work at once (design 2). A layout effect: with a
+  // later one, a key pressed as the controls show went to what had focus before, and was lost (#352).
+  useLayoutEffect(() => {
     section.current?.focus({ preventScroll: true });
   }, []);
 
