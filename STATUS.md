@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-24 · **main:** `4d95742`
+**Aggiornato:** 2026-12-24 · **main:** `dafaeb1`
 
 ## 24 dicembre: dove siamo
 
@@ -12,9 +12,13 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Contesto WebGL perso** (#329, PR #331). Quando il browser toglie alla mappa la grafica 3D, l'app poteva leggere per un istante una mappa già distrutta e dare un errore in console. Ora la smonta subito. A schermo non cambia nulla.
 - Le prove fatte insieme per #328 e #331: lint, tipi, Vitest 3020, build (JS iniziale 139,8 KB di 450), `timeline.spec` e `headers.spec` desktop e telefono 118 passati e 2 saltati; pytest 2323 su `6ab0338`.
 
+- **Apertura sull'ultima data con confini** (#330, PR #334): l'app si apre sul 31 dicembre 2024 invece che sul 1500.
+- **Lettori di schermo e Play** (#336, PR #337): non sentono più una data a ogni passo di Play; sentono solo quella finale.
+- Verify fatto insieme per #334 e #337 (albero `b0d66ac`): Vitest 3055, pytest 2323, test nel browser 390 passati, 11 saltati, 3 falliti con la macchina carica; quei tre, ripetuti, 30 passati su 30.
+
 **PR aperte:**
-- **#334** (issue #330): l'app si apre sull'ultima data coperta dai confini, il 31 dicembre 2024, invece che sul 1500.
-- **#337** (issue #336): chi usa un lettore di schermo non sente più una data a ogni passo di Play; sente solo quella finale.
+- **#340** (issue #338): nei percorsi guidati, dopo averne lasciato uno e aperto un altro, il lettore di schermo non leggeva i primi passi.
+- **#341** (issue #339): mentre Play scorre, ogni altro cambio di data ora ferma Play e la data scelta resta.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main. Prima del merge servono, in quest'ordine:
   1. il verify completo, con i test nel browser;
   2. il login Cloudflare del proprietario e la scrittura dell'indice per le versioni `2026-12-22` e `2026-12-22b` (senza, il sito risponderebbe 502 su tutti i dati);
@@ -22,8 +26,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
   4. l'ok del proprietario al merge.
 
 **Problemi noti:**
-- **#338** (percorsi guidati): dopo aver lasciato un percorso e averne aperto uno, il lettore di schermo può non leggere i primi passi. Riprodotto su main; aperta.
-- **#339** (percorsi guidati): con Play della timeline acceso, scegliere un passo non lo ferma, e la data si allontana da quella del passo. Riprodotto su main; aperta.
+- **#342** (percorsi guidati): il lettore di schermo può ripetere una vecchia data, non più vera. Riprodotto su main; aperta.
 - **#335:** `cosmos.spec.ts:193` (andata e ritorno tra 1500 e 13 miliardi di anni fa) a volte fallisce su Linux perché la scena non compare entro 5 secondi. La causa non è nota.
 - **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. Va eseguito su un PC Windows prima di chiudere una milestone.
 
