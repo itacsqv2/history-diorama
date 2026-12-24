@@ -64,7 +64,7 @@ export function announcement(before: Settled, after: Settled, lang: Lang, t: Tra
 /**
  * What a journey asks the announcer to say (#271): one sentence for each step, through the same live region as the date.
  * `applying` holds the date announcement back while a step moves the date, and `text` says the step once its title is known.
- * `seq` is new for each sentence, so the same words are said again.
+ * `seq` grows with each sentence, across journeys too (#338), so the same words are said again.
  */
 export interface StepAnnouncement {
   applying: boolean;

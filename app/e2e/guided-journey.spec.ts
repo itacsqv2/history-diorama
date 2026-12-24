@@ -67,6 +67,24 @@ test('each step is said once, through the announcer, once its title is known', a
   await expect(said(page)).toHaveText(new RegExp(`^Step 3 of ${STEPS}: Mumbai, `));
 });
 
+test('a journey opened after a date sentence says its steps from the first one (#338)', async ({ page }) => {
+  await open(page, `j=${ID}.1&lang=en`);
+  for (let n = 2; n <= 3; n++) {
+    await page.getByTestId('journey-next').click();
+    await expect(said(page)).toHaveText(new RegExp(`^Step ${n} of ${STEPS}: `));
+  }
+  await page.getByTestId('timeline-axis').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(said(page)).toHaveText(/^Date /);
+  await page.getByTestId('journey-leave').click();
+  await expect(page.getByTestId('journey')).toHaveCount(0);
+  // The writer is throttled: `j` leaves the hash a moment after the card does, and a second `j` would be ignored.
+  await expect.poll(() => hashKey(page, 'j')).toBeNull();
+  await edit(page, (h) => `${h}&j=fixture-voyage.1`);
+  await expect(page.getByTestId('journey-step')).toHaveText(`Step 1 of ${STEPS}`);
+  await expect(said(page)).toHaveText(new RegExp(`^Step 1 of ${STEPS}: `));
+});
+
 test('Italian: the controls, the caption and the announcement are in Italian', async ({ page }) => {
   await open(page, `j=${ID}.2&lang=it`);
   await expect(step(page)).toHaveText(`Passo 2 di ${STEPS}`);
