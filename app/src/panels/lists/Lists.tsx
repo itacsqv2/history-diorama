@@ -11,6 +11,7 @@ import { eventWhen } from '../event/format';
 import { useItemStore } from '../event/store';
 import { LoadState, useEventLoad } from '../LoadState';
 import { SourceText } from '../SourceText';
+import { REGION_KEYS } from './regionKeys';
 
 /**
  * The "What is happening here" and "Meanwhile, around the world" sections of the panel (#154, design 2
@@ -20,19 +21,6 @@ import { SourceText } from '../SourceText';
  *
  * The keys below are spelled out, so `@diorama/schema`'s lists stay out of the initial JS.
  */
-
-export const REGION_KEYS: Record<Region, MessageKey> = {
-  europe: 'region.europe',
-  'west-asia-north-africa': 'region.west-asia-north-africa',
-  'sub-saharan-africa': 'region.sub-saharan-africa',
-  'central-asia': 'region.central-asia',
-  'south-asia': 'region.south-asia',
-  'east-asia': 'region.east-asia',
-  'southeast-asia': 'region.southeast-asia',
-  'northern-america': 'region.northern-america',
-  'latin-america-caribbean': 'region.latin-america-caribbean',
-  oceania: 'region.oceania',
-};
 
 const DOMAIN_KEYS: Record<Domain, MessageKey> = {
   politics: 'domain.politics',
