@@ -196,7 +196,7 @@ Un job pesante alla volta. Prima le prestazioni, perché sbloccano la modalità 
 | — | #185 Controlli sovrapposti alla top bar su telefono in orizzontale | auto | **Chiusa** (#194): un blocco CSS, test con bounding box |
 | — | #174 "event near America" per il terremoto Meiō | auto | **Chiusa, non nostra:** è la descrizione inglese su Wikidata. La correzione si fa lì (azione pubblica, a scelta dell'owner) |
 | 4 | #158 Modalità confronto (due mappe) | supervised | Solo se #191 libera margine GPU |
-| 5 | #164, #119, #23, #130 Calendario giuliano, anno 0 NOAA, chiavi stabili, foto | supervised | Da pianificare |
+| 5 | #164, #119, #23, #130 Calendario giuliano, anno 0 NOAA, chiavi stabili, foto | supervised | **Chiuse** #164, #23 e #130. Aperta #119 (anno 0 NOAA) |
 
 ## Decisioni da owner
 
