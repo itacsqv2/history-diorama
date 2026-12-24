@@ -24,15 +24,17 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Gesti sulla timeline** (#350, PR #351, merge `50d05f4`): su un dispositivo lento trascinamenti, rotella e pizzico non perdono più i movimenti arrivati prima che la pagina si ridisegni.
 
 **PR aperte:**
-- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Non è ancora unita: ha ricevuto main dopo #353 (head `0ffa43c`, stessa differenza da main già approvata) e il nuovo verify completo è in corso. La documentazione è stata rivista e approvata su `5c4f69a`.
-  - Verify completo su `5c4f69a`: 1 fallito su 1249 (il caso di #353). Nuovo verify completo su `0ffa43c`: _______. Merge: `_______`.
-- **#355** (issue #354): su Cloudflare un file mancante ora risponde 404 invece della pagina dell'app con risposta 200, che il browser poteva tenere in cache per un anno. È la causa **probabile, non dimostrata**, della visita fallita il 24 alle 11:15, pochi secondi dopo la pubblicazione di `f0f424a`. Il piano è approvato dal proprietario; revisione indipendente approvata su `ec0d120`. Prima del merge va eseguito il test nuovo (richiede `PW_PAGES=1`, che il verify normale non usa). Si unisce dopo #348.
+- **#357** (issue #356): due test nel browser fallivano per la macchina lenta all'avvio o per una connessione rimasta ferma; l'app non cambia. Revisione indipendente approvata su `bbe3929`. Si unisce per prima.
   - Verify su `_______`: _______. Merge: `_______`.
+- **#355** (issue #354): su Cloudflare un file mancante ora risponde 404 invece della pagina dell'app con risposta 200, che il browser poteva tenere in cache per un anno. È la causa **probabile, non dimostrata**, della visita fallita il 24 alle 11:15, pochi secondi dopo la pubblicazione di `f0f424a`. Il piano è approvato dal proprietario; revisione indipendente approvata su `ec0d120`. Prima del merge va eseguito il test nuovo (richiede `PW_PAGES=1`, che il verify normale non usa). Si unisce dopo #357 e prima di #348.
+  - Verify su `_______`: _______. Merge: `_______`.
+- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Non è ancora unita: aspetta #357 e #355, poi un nuovo verify completo. La documentazione è stata rivista e approvata su `5c4f69a`.
+  - Verify completo su `5c4f69a`: 1 fallito su 1249 (il caso di #353). Verify completo su `0ffa43c`: 1249 passati, 2 falliti (i due test di #356). Nuovo verify completo su `_______`: _______. Merge: `_______`.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
   - Fatto: su R2 (l'archivio dei dati su Cloudflare) ci sono gli indici per `2026-12-22` e `2026-12-22b` (256 file ciascuno; nessun file di dati cambiato). L'anteprima di `be9a0d3` funziona nel browser a misura desktop e telefono, senza errori.
   - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
   - Controlli sull'anteprima completati: `--verify` su tutti i 14.277 file (rispondono 200 con la dimensione giusta; i 20 scaricati hanno lo sha256 uguale) e tempo di CPU della Function al massimo 2 ms (14 richieste).
-  - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale. Ordine dei merge: #348, #355, #333, ognuna con main unito.
+  - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale. Ordine dei merge: #357, #355, #348, #333.
   - Secondo verify completo su `_______`: _______. Merge: `_______`.
 
 **Problemi noti:**
