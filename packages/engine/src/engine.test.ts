@@ -527,6 +527,16 @@ describe('world view balance below zoom 3 (AC-27, #126)', () => {
     }
   });
 
+  it('fills the places of disclosed repeats with held events, up to 12', () => {
+    // 14 disclosed cells tell one subject; 6 held events are in other cells and one is in the cell of a repeat.
+    const events = titled((i) => (i < 14 ? `COVID-19 pandemic in Place${i}` : `Event ${i}`))
+      .map((e, i) => (i < 14 ? e : { ...e, minZoom: 9 }));
+    events.push({ ...events[19], id: 'test:g20', geometry: events[1].geometry });
+    const r = new SpatiotemporalEngine(events).query(query(2));
+    expect(ids(r).sort()).toEqual(nth(0, ...range(14, 21)));
+    expect(total(r)).toBe(14 + 7);
+  });
+
   it('gives the cell of a repeated subject to the next event there', () => {
     const events = titled((i) => (i < 2 ? `COVID-19 pandemic in Place${i}` : `Event ${i}`));
     events[19] = { ...events[19], geometry: events[1].geometry };

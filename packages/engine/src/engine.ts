@@ -419,12 +419,13 @@ export class SpatiotemporalEngine {
    * The world view below `BALANCE_BELOW_ZOOM` (#126). It returns as many markers as the path above,
    * from the same candidates: every disclosed cell's best event in rank order and, only when fewer than
    * `MIN_MARKERS` cells are disclosed (when the fill to 12 runs), the best held event of every free cell
-   * in rank order. With 12 or more disclosed cells no event shows above its `minZoom`. Pass 1 keeps a candidate while its region and its domain are both
+   * in rank order. With 12 or more disclosed candidates no event shows above its `minZoom`. Pass 1 keeps a candidate while its region and its domain are both
    * under their caps; pass 2 fills any slot left with the skipped candidates in the same order, so a view
    * with one region or one domain gives the rank-only result. Every disclosed cell not kept folds into
    * the nearest kept marker, as past the 14-marker limit. Held events join no halo.
    * A subject told country by country takes one candidate, its best (#347). The others leave their cell to the next
-   * event there, and a view may then hold fewer than `MIN_MARKERS` markers. A disclosed one still counts as hidden.
+   * event there. So the candidates can be fewer than the disclosed cells: held events then fill up to `MIN_MARKERS`, and
+   * the view holds fewer markers when they run out. A disclosed repeat still counts as hidden.
    */
   private balanced(visible: (i: number) => boolean, across: number, zoom: number): DraftMarker[] {
     const { minZoom, lon, lat, mercY, ranked, subject, ux, uy, uz } = this;
@@ -469,7 +470,7 @@ export class SpatiotemporalEngine {
         members.push(0);
       }
     }
-    // The count of the path above: the limit when 12 or more cells are disclosed, else the fill to 12.
+    // The count of the path above: the limit with 12 or more disclosed candidates, else the fill to 12. Repeated subjects (#347) are no candidates.
     const n = disclosed >= MIN_MARKERS ? Math.min(MAX_MARKERS, disclosed) : Math.min(MIN_MARKERS, pool.length);
     if (n === 0) return [];
     // Integer arithmetic, so 30% of 10 is exactly 3.
