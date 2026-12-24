@@ -49,6 +49,31 @@ test('Next and Back move through the path, and the hash follows each step', asyn
   await expect.poll(() => tOf(page)).toBe(STEP_YEARS[0]);
 });
 
+// Play keeps its own position and writes it on each frame, so a step must stop it or lose its date (#339).
+test('a journey step stops the timeline Play, and the date stays on the step (#339)', async ({ page }) => {
+  await open(page, `j=${ID}.1&lang=en`);
+  await expect.poll(() => tOf(page)).toBe(STEP_YEARS[0]);
+  const play = page.getByTestId('timeline-play');
+  await play.click();
+  await expect(play).toHaveAttribute('aria-label', 'Pause');
+  await page.getByTestId('journey-next').click();
+  await expect(play).toHaveAttribute('aria-label', 'Play');
+  await expect.poll(() => tOf(page)).toBe(STEP_YEARS[1]);
+  await page.waitForTimeout(1_500);
+  expect(await tOf(page)).toBe(STEP_YEARS[1]);
+});
+
+test('opening a journey on a link with its own view stops the timeline Play (#339)', async ({ page }) => {
+  await page.goto('/#lang=en&t=1400&s=20');
+  await mapIdle(page);
+  const play = page.getByTestId('timeline-play');
+  await play.click();
+  await expect(play).toHaveAttribute('aria-label', 'Pause');
+  await edit(page, (h) => `${h}&j=fixture-voyage.2`);
+  await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
+  await expect(play).toHaveAttribute('aria-label', 'Play');
+});
+
 test('a link to step 3 opens step 3, and a step with no note is captioned by its record', async ({ page }) => {
   await open(page, `j=${ID}.3&lang=en`);
   await expect(step(page)).toHaveText(`Step 3 of ${STEPS}`);

@@ -43,12 +43,13 @@ type Load = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; Ho
 interface Props {
   link: OpenJourney | null;
   time: TimeControls;
+  stopPlay(): void;
   onLeave(): void;
   onAnnounce(announcement: StepAnnouncement | null): void;
 }
 
 /** Loads the journey chunk once a journey is named, and says so when it cannot (the map stays as it is). */
-export function JourneySlot({ link, time, onLeave, onAnnounce }: Props) {
+export function JourneySlot({ link, time, stopPlay, onLeave, onAnnounce }: Props) {
   const { t } = useI18n();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -79,7 +80,7 @@ export function JourneySlot({ link, time, onLeave, onAnnounce }: Props) {
     leaveJourney(back, onLeave);
   }, [onLeave, onAnnounce]);
   if (!link) return null;
-  if (load.status === 'ready') return <load.Host key={link.id} link={link} time={time} leave={leave} onAnnounce={onAnnounce} />;
+  if (load.status === 'ready') return <load.Host key={link.id} link={link} time={time} stopPlay={stopPlay} leave={leave} onAnnounce={onAnnounce} />;
   if (load.status === 'loading') return null;
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') leave();

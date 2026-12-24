@@ -50,15 +50,17 @@ function useJourneyFile(id: string): [Load, () => void] {
 export interface JourneyHostProps {
   link: OpenJourney;
   time: TimeControls;
+  /** Stops the timeline's Play: a step sets the date, and Play must not move it on (#339). */
+  stopPlay(): void;
   /** Leaves the journey: `j` leaves the hash, the shell forgets the link, focus goes back (`shell/leaveJourney.ts`). */
   leave(): void;
   onAnnounce(announcement: StepAnnouncement | null): void;
 }
 
-export default function JourneyHost({ link, time, leave, onAnnounce }: JourneyHostProps) {
+export default function JourneyHost({ link, time, stopPlay, leave, onAnnounce }: JourneyHostProps) {
   const { t } = useI18n();
   const [load, retry] = useJourneyFile(link.id);
-  if (load.status === 'ready') return <JourneyView journey={load.journey} link={link} time={time} leave={leave} onAnnounce={onAnnounce} />;
+  if (load.status === 'ready') return <JourneyView journey={load.journey} link={link} time={time} stopPlay={stopPlay} leave={leave} onAnnounce={onAnnounce} />;
   if (load.status === 'loading') return null;
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') leave();
@@ -129,7 +131,7 @@ interface ViewProps extends JourneyHostProps {
   journey: Journey;
 }
 
-function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
+function JourneyView({ journey, link, time, stopPlay, leave, onAnnounce }: ViewProps) {
   const { t, lang } = useI18n();
   const item = useItemStore();
   const reduced = usePrefersReducedMotion();
@@ -161,6 +163,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     setSettling(true);
     setEntry((n) => n + 1);
     onAnnounce({ applying: true, text: null, seq: sayings.current.seq });
+    stopPlay();
     time.setT(s.t);
     time.setSpan(s.span);
     if (cameraTo(view, animate, clearInset())) {
@@ -175,7 +178,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     item.link(s.select, 'link');
     // `settle` reads only refs and setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [journey, time, item, onAnnounce]);
+  }, [journey, time, stopPlay, item, onAnnounce]);
   function settle() {
     live.current.awaiting = false;
     setSettling(false);
@@ -204,8 +207,10 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     entered.current = index;
     dispatch({ type: 'go', index });
     urlWriter.set(encodeJourney({ id: link.id, n: index + 1 }));
+    // Opening a journey stops Play, also when the link brings its own view and no step is applied.
+    stopPlay();
     if (!link.own) latest.current.apply(index, link.seq > 0 && !latest.current.reduced);
-  }, [link, count]);
+  }, [link, count, stopPlay]);
   // A step the reader chose with the controls.
   useEffect(() => {
     if (entered.current === state.index) return;
