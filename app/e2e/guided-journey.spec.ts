@@ -303,6 +303,26 @@ test('Escape gives focus back to what had it when the journey opened, else to th
   await expect.poll(() => page.evaluate(() => document.querySelector('[data-testid="map-canvas"]')?.contains(document.activeElement) ?? false)).toBe(true);
 });
 
+test('the controls have focus from the moment they show, so a quick Escape is not lost', async ({ page }) => {
+  // Presses Escape on whatever has focus in the same task that adds the controls, before any later effect can run.
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector('[data-testid="journey"]')) return;
+      observer.disconnect();
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      document.documentElement.dataset.quickEscape = 'sent';
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('/#lang=en&t=1496&s=20');
+  await mapIdle(page);
+  await page.getByTestId('credits-open').focus();
+  await edit(page, (h) => `${h}&j=fixture-voyage.2`);
+  await expect(page.locator('html[data-quick-escape="sent"]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.getByTestId('journey')).toHaveCount(0);
+  await expect.poll(() => hashKey(page, 'j')).toBeNull();
+  await expect(page.getByTestId('credits-open')).toBeFocused();
+});
+
 test('editing j by hand goes to that step, also back to one already seen', async ({ page }) => {
   await open(page, `j=${ID}.2&lang=en`);
   await expect.poll(() => tOf(page)).toBe(STEP_YEARS[1]);
