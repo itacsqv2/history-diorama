@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-24 · **main:** `dafaeb1`
+**Aggiornato:** 2026-12-24 · **main:** `82bf995`
 
 ## 24 dicembre: dove siamo
 
@@ -11,16 +11,16 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Primo verify su Linux e Node 24** (#327, PR #328). Il verify è il controllo locale completo: lint, tipi, test e build. Su un checkout Linux pulito era rosso per colpa di test e dipendenze, non dell'app. Ora Vitest (test JavaScript) e pytest (test della pipeline dati) passano anche lì.
 - **Contesto WebGL perso** (#329, PR #331). Quando il browser toglie alla mappa la grafica 3D, l'app poteva leggere per un istante una mappa già distrutta e dare un errore in console. Ora la smonta subito. A schermo non cambia nulla.
 - Le prove fatte insieme per #328 e #331: lint, tipi, Vitest 3020, build (JS iniziale 139,8 KB di 450), `timeline.spec` e `headers.spec` desktop e telefono 118 passati e 2 saltati; pytest 2323 su `6ab0338`.
-
 - **Apertura sull'ultima data con confini** (#330, PR #334): l'app si apre sul 31 dicembre 2024 invece che sul 1500.
 - **Lettori di schermo e Play** (#336, PR #337): non sentono più una data a ogni passo di Play; sentono solo quella finale.
 - Verify fatto insieme per #334 e #337 (albero `b0d66ac`): Vitest 3055, pytest 2323, test nel browser 390 passati, 11 saltati, 3 falliti con la macchina carica; quei tre, ripetuti, 30 passati su 30.
+- **Lettori di schermo nei percorsi guidati** (#338, PR #340): dopo aver lasciato un percorso e averne aperto uno, i primi passi ora vengono letti.
+- **Chi cambia la data** (#339, PR #341): mentre Play scorre, ogni altro cambio di data ferma Play e la data scelta resta.
+- Prove fatte insieme per #340 e #341 (albero `edecd86`): lint, tipi, Vitest 3058, pytest 2323, build (JS iniziale 140,5 KB di 450). Test nel browser mirati, desktop e telefono: 355 passati, 10 saltati, 3 falliti. Due erano un errore nel test di #338, corretto, poi `guided-journey.spec` 62 passati; il terzo era un test sui tempi a macchina carica, poi 10 su 10.
 
 **PR aperte:**
-- **#340** (issue #338): nei percorsi guidati, dopo averne lasciato uno e aperto un altro, il lettore di schermo non leggeva i primi passi.
-- **#341** (issue #339): mentre Play scorre, ogni altro cambio di data ora ferma Play e la data scelta resta.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main. Prima del merge servono, in quest'ordine:
-  1. il verify completo, con i test nel browser;
+  1. il verify completo, con i test nel browser (in corso);
   2. il login Cloudflare del proprietario e la scrittura dell'indice per le versioni `2026-12-22` e `2026-12-22b` (senza, il sito risponderebbe 502 su tutti i dati);
   3. il controllo dell'anteprima;
   4. l'ok del proprietario al merge.
