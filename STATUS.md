@@ -23,8 +23,8 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Gesti sulla timeline** (#350, PR #351, merge `50d05f4`): su un dispositivo lento trascinamenti, rotella e pizzico non perdono più i movimenti arrivati prima che la pagina si ridisegni.
 
 **PR aperte:**
-- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo, che è in corso.
-  - Verify completo su `_______`: _______. Merge: `_______`.
+- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo, che è in corso. La documentazione è stata rivista e approvata su `5c4f69a`.
+  - Verify completo su `5c4f69a`: _______. Merge: `_______`.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
   - Fatto: su R2 (l'archivio dei dati su Cloudflare) ci sono gli indici per `2026-12-22` e `2026-12-22b` (256 file ciascuno; nessun file di dati cambiato). L'anteprima di `be9a0d3` funziona nel browser a misura desktop e telefono, senza errori.
   - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
