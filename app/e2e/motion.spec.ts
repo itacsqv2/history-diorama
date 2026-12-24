@@ -201,6 +201,29 @@ test.describe('reduced motion', () => {
     await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000 }).toBe(sentence);
   });
 
+  // Both runs are paused before the first step, so they end on the date the page opened on (#336).
+  test('each Play run is heard once, also when the date did not change', async ({ page }) => {
+    await open(page, 't=1500&s=200&lang=en', 'reduce');
+    await page.evaluate(() => {
+      const region = document.querySelector('[data-testid="view-announce"]')!;
+      const changes: string[] = [];
+      (window as unknown as { __said: string[] }).__said = changes;
+      new MutationObserver(() => changes.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
+    });
+    const sentences = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter(Boolean));
+    const sentence = en['announce.date'].replace('{date}', '1500').replace('{resolution}', en['timeline.res.decades']);
+    const play = page.getByTestId('timeline-play');
+    for (const run of [1, 2]) {
+      await play.click();
+      await expect(play).toHaveAttribute('aria-label', en['timeline.pause']);
+      await play.click();
+      await expect.poll(async () => (await sentences()).length, { timeout: 5_000 }).toBe(run);
+      await page.waitForTimeout(1_500);
+      expect(await sentences()).toEqual(Array(run).fill(sentence));
+    }
+    await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  });
+
   test('the timeline stays keyboard operable', async ({ page }, info) => {
     await open(page, 't=1500&s=200&lang=it', 'reduce');
     const axis = page.getByTestId('timeline-axis');

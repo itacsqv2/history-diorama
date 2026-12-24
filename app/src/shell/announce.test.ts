@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../i18n/en.json';
 import it_ from '../i18n/it.json';
 import { translator, type Catalogue } from '../i18n/catalogue';
-import { ANNOUNCE_MS, announcement, sayWhenSettled, type Settled } from './announce';
+import { ANNOUNCE_MS, announcement, sayWhenSettled, takeSentence, type Memory, type Settled } from './announce';
 
 const tEn = translator(en as Catalogue, 'en');
 const tIt = translator(it_ as Catalogue, 'it');
@@ -41,34 +41,75 @@ describe('the view announcement (#206)', () => {
 describe('waiting for the view to rest (#336)', () => {
   /** What the announcer's effect does: each new date or playing state cancels the wait before and starts its own. */
   function announcer() {
-    const said: number[] = [];
+    const memory: Memory = { said: base, ran: false };
+    const said: string[] = [];
     let cancel: (() => void) | undefined;
     return {
       said,
       show(t: number, playing: boolean) {
         cancel?.();
-        cancel = sayWhenSettled(playing, () => said.push(t));
+        cancel = sayWhenSettled(memory, playing, () => {
+          const sentence = takeSentence(memory, { ...base, t }, 'en', tEn);
+          if (sentence) said.push(sentence);
+        });
       },
     };
   }
+  const at = (year: number) => `Date ${year}, viewing decades`;
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
 
   it('says nothing while Play runs, with steps slower than the pause, and the final date once when it stops', () => {
-    vi.useFakeTimers();
-    try {
-      const a = announcer();
-      // A slow frame, or the 1 s step with reduced motion.
-      for (const t of [1500, 1510, 1520]) {
-        a.show(t, true);
-        vi.advanceTimersByTime(ANNOUNCE_MS + 400);
-      }
-      expect(a.said).toEqual([]);
-      a.show(1520, false);
-      vi.advanceTimersByTime(ANNOUNCE_MS - 1);
-      expect(a.said).toEqual([]);
-      vi.advanceTimersByTime(10 * ANNOUNCE_MS);
-      expect(a.said).toEqual([1520]);
-    } finally {
-      vi.useRealTimers();
+    const a = announcer();
+    // A slow frame, or the 1 s step with reduced motion.
+    for (const t of [1500, 1510, 1520]) {
+      a.show(t, true);
+      vi.advanceTimersByTime(ANNOUNCE_MS + 400);
     }
+    expect(a.said).toEqual([]);
+    a.show(1520, false);
+    vi.advanceTimersByTime(ANNOUNCE_MS - 1);
+    expect(a.said).toEqual([]);
+    vi.advanceTimersByTime(10 * ANNOUNCE_MS);
+    expect(a.said).toEqual([at(1520)]);
+  });
+
+  it('speaks once for a run that ends on the date it began from, and again for a second run', () => {
+    const a = announcer();
+    // Play from the last date restarts one window earlier and ends on the last date.
+    for (const t of [1300, 1400, 1500]) a.show(t, true);
+    a.show(1500, false);
+    vi.advanceTimersByTime(10 * ANNOUNCE_MS);
+    expect(a.said).toEqual([at(1500)]);
+    // A pause before the date has moved.
+    a.show(1500, true);
+    a.show(1500, false);
+    vi.advanceTimersByTime(10 * ANNOUNCE_MS);
+    expect(a.said).toEqual([at(1500), at(1500)]);
+  });
+
+  it('keeps the sentence for a run when the date still moves after Play stops, and says nothing more for the same date', () => {
+    const a = announcer();
+    a.show(1500, true);
+    a.show(1500, false);
+    vi.advanceTimersByTime(ANNOUNCE_MS - 1);
+    a.show(1600, false);
+    a.show(1500, false);
+    vi.advanceTimersByTime(10 * ANNOUNCE_MS);
+    expect(a.said).toEqual([at(1500)]);
+    a.show(1600, false);
+    a.show(1500, false);
+    vi.advanceTimersByTime(10 * ANNOUNCE_MS);
+    expect(a.said).toEqual([at(1500)]);
+  });
+});
+
+describe('the projection after a Play run (#336)', () => {
+  it('is said only when it changed', () => {
+    const memory: Memory = { said: base, ran: true };
+    expect(takeSentence(memory, base, 'en', tEn)).toBe('Date 1500, viewing decades');
+    memory.ran = true;
+    expect(takeSentence(memory, { ...base, projection: 'flat' }, 'en', tEn)).toBe('Map shown as a flat map. Date 1500, viewing decades');
   });
 });
