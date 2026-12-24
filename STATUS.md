@@ -22,6 +22,8 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
   4. l'ok del proprietario al merge.
 
 **Problemi noti:**
+- **#338** (percorsi guidati): dopo aver lasciato un percorso e averne aperto uno, il lettore di schermo può non leggere i primi passi. Riprodotto su main; aperta.
+- **#339** (percorsi guidati): con Play della timeline acceso, scegliere un passo non lo ferma, e la data si allontana da quella del passo. Riprodotto su main; aperta.
 - **#335:** `cosmos.spec.ts:193` (andata e ritorno tra 1500 e 13 miliardi di anni fa) a volte fallisce su Linux perché la scena non compare entro 5 secondi. La causa non è nota.
 - **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. Va eseguito su un PC Windows prima di chiudere una milestone.
 
