@@ -49,30 +49,74 @@ test('Next and Back move through the path, and the hash follows each step', asyn
   await expect.poll(() => tOf(page)).toBe(STEP_YEARS[0]);
 });
 
-// Play keeps its own position and writes it on each frame, so a step must stop it or lose its date (#339).
-test('a journey step stops the timeline Play, and the date stays on the step (#339)', async ({ page }) => {
+// While Play runs only Play moves the date: every other change stops it, and the new date stays (#339).
+const timelinePlay = (page: Page) => page.getByTestId('timeline-play');
+async function startTimelinePlay(page: Page) {
+  await timelinePlay(page).click();
+  await expect(timelinePlay(page)).toHaveAttribute('aria-label', 'Pause');
+}
+async function stoppedAt(page: Page, year: number) {
+  await expect(timelinePlay(page)).toHaveAttribute('aria-label', 'Play');
+  await expect.poll(() => tOf(page)).toBe(year);
+  await page.waitForTimeout(1_500);
+  expect(await tOf(page)).toBe(year);
+}
+
+for (const [control, testId, year] of [
+  ['Next', 'journey-next', STEP_YEARS[1]],
+  ["the current step's dot", 'journey-dot-1', STEP_YEARS[0]],
+] as const) {
+  test(`${control} stops the timeline Play, and the date is the step's (#339)`, async ({ page }) => {
+    await open(page, `j=${ID}.1&lang=en`);
+    await expect.poll(() => tOf(page)).toBe(STEP_YEARS[0]);
+    await startTimelinePlay(page);
+    await page.getByTestId(testId).click();
+    await stoppedAt(page, year!);
+  });
+}
+
+test("the journey's own Play stops the timeline Play (#339)", async ({ page }) => {
   await open(page, `j=${ID}.1&lang=en`);
   await expect.poll(() => tOf(page)).toBe(STEP_YEARS[0]);
-  const play = page.getByTestId('timeline-play');
-  await play.click();
-  await expect(play).toHaveAttribute('aria-label', 'Pause');
-  await page.getByTestId('journey-next').click();
-  await expect(play).toHaveAttribute('aria-label', 'Play');
-  await expect.poll(() => tOf(page)).toBe(STEP_YEARS[1]);
-  await page.waitForTimeout(1_500);
-  expect(await tOf(page)).toBe(STEP_YEARS[1]);
+  await startTimelinePlay(page);
+  await page.getByTestId('journey-play').click();
+  await expect(timelinePlay(page)).toHaveAttribute('aria-label', 'Play');
 });
 
-test('opening a journey on a link with its own view stops the timeline Play (#339)', async ({ page }) => {
-  await page.goto('/#lang=en&t=1400&s=20');
-  await mapIdle(page);
-  const play = page.getByTestId('timeline-play');
-  await play.click();
-  await expect(play).toHaveAttribute('aria-label', 'Pause');
-  await edit(page, (h) => `${h}&j=fixture-voyage.2`);
-  await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
-  await expect(play).toHaveAttribute('aria-label', 'Play');
-});
+for (const [edited, suffix] of [
+  ['a hand-edited t', ''],
+  ['a link that changes t and opens a journey', `&j=${ID}.2`],
+] as const) {
+  test(`${edited} stops the timeline Play, and the new date stays (#339)`, async ({ page }) => {
+    await page.goto('/#lang=en&t=1400&s=20');
+    await mapIdle(page);
+    await startTimelinePlay(page);
+    // Not `edit`: the new hash is built in the page, on the date Play has written by then.
+    await page.evaluate((add) => {
+      window.location.hash = window.location.hash.replace(/t=[^&]+/, 't=1450') + add;
+    }, suffix);
+    await stoppedAt(page, 1450);
+  });
+}
+
+for (const [what, testId] of [
+  ['a search result', 'search-option'],
+  ['a date from the search box', 'search-date'],
+] as const) {
+  test(`${what} stops the timeline Play, and its date stays (#339)`, async ({ page }, info) => {
+    const records = [{ id: 'wd:Q1', k: 0, n: { en: '1556 Shaanxi earthquake' }, f: 1556.06, p: 1 / 365, x: [109.7, 34.5] }];
+    await page.route('**/data/search/0.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ kind: 'SearchEntry', schemaVersion: 1, records }) }),
+    );
+    await page.goto('/#lang=en&t=1400&s=20');
+    await mapIdle(page);
+    await startTimelinePlay(page);
+    if (info.project.name === 'mobile') await page.getByTestId('search-toggle').click();
+    await page.getByTestId('search-input').fill('1556');
+    await page.getByTestId(testId).click();
+    await stoppedAt(page, 1556);
+  });
+}
 
 test('a link to step 3 opens step 3, and a step with no note is captioned by its record', async ({ page }) => {
   await open(page, `j=${ID}.3&lang=en`);

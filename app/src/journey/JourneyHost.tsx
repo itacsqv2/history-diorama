@@ -50,17 +50,15 @@ function useJourneyFile(id: string): [Load, () => void] {
 export interface JourneyHostProps {
   link: OpenJourney;
   time: TimeControls;
-  /** Stops the timeline's Play: a step sets the date, and Play must not move it on (#339). */
-  stopPlay(): void;
   /** Leaves the journey: `j` leaves the hash, the shell forgets the link, focus goes back (`shell/leaveJourney.ts`). */
   leave(): void;
   onAnnounce(announcement: StepAnnouncement | null): void;
 }
 
-export default function JourneyHost({ link, time, stopPlay, leave, onAnnounce }: JourneyHostProps) {
+export default function JourneyHost({ link, time, leave, onAnnounce }: JourneyHostProps) {
   const { t } = useI18n();
   const [load, retry] = useJourneyFile(link.id);
-  if (load.status === 'ready') return <JourneyView journey={load.journey} link={link} time={time} stopPlay={stopPlay} leave={leave} onAnnounce={onAnnounce} />;
+  if (load.status === 'ready') return <JourneyView journey={load.journey} link={link} time={time} leave={leave} onAnnounce={onAnnounce} />;
   if (load.status === 'loading') return null;
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') leave();
@@ -131,7 +129,7 @@ interface ViewProps extends JourneyHostProps {
   journey: Journey;
 }
 
-function JourneyView({ journey, link, time, stopPlay, leave, onAnnounce }: ViewProps) {
+function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   const { t, lang } = useI18n();
   const item = useItemStore();
   const reduced = usePrefersReducedMotion();
@@ -163,7 +161,6 @@ function JourneyView({ journey, link, time, stopPlay, leave, onAnnounce }: ViewP
     setSettling(true);
     setEntry((n) => n + 1);
     onAnnounce({ applying: true, text: null, seq: sayings.current.seq });
-    stopPlay();
     time.setT(s.t);
     time.setSpan(s.span);
     if (cameraTo(view, animate, clearInset())) {
@@ -178,7 +175,7 @@ function JourneyView({ journey, link, time, stopPlay, leave, onAnnounce }: ViewP
     item.link(s.select, 'link');
     // `settle` reads only refs and setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [journey, time, stopPlay, item, onAnnounce]);
+  }, [journey, time, item, onAnnounce]);
   function settle() {
     live.current.awaiting = false;
     setSettling(false);
@@ -207,10 +204,8 @@ function JourneyView({ journey, link, time, stopPlay, leave, onAnnounce }: ViewP
     entered.current = index;
     dispatch({ type: 'go', index });
     urlWriter.set(encodeJourney({ id: link.id, n: index + 1 }));
-    // Opening a journey stops Play, also when the link brings its own view and no step is applied.
-    stopPlay();
     if (!link.own) latest.current.apply(index, link.seq > 0 && !latest.current.reduced);
-  }, [link, count, stopPlay]);
+  }, [link, count]);
   // A step the reader chose with the controls.
   useEffect(() => {
     if (entered.current === state.index) return;
@@ -270,6 +265,8 @@ function JourneyView({ journey, link, time, stopPlay, leave, onAnnounce }: ViewP
   }, [reduced]);
   // Pressing Play or Pause, by pointer or key, clears the hold: only what comes in afterwards holds.
   const toggle = () => {
+    // The journey's Play replaces the timeline's (#339).
+    if (!state.playing && !reduced) time.stopPlay();
     setPointerIn(false);
     setFocusIn(false);
     dispatch({ type: 'toggle', allowed: !reduced });
@@ -322,6 +319,13 @@ function JourneyView({ journey, link, time, stopPlay, leave, onAnnounce }: ViewP
     };
   }, [details]);
 
+  // A dot or a timeline mark. The current step's goes back to its date and view, as "Back to step" does (#339).
+  const pick = useCallback((index: number) => {
+    if (index !== live.current.index) return dispatch({ type: 'go', index });
+    dispatch({ type: 'pause' });
+    latest.current.apply(index, !latest.current.reduced);
+  }, []);
+
   // The controls take focus when the journey opens, so Space and the arrows work at once (design 2).
   useEffect(() => {
     section.current?.focus({ preventScroll: true });
@@ -357,11 +361,11 @@ function JourneyView({ journey, link, time, stopPlay, leave, onAnnounce }: ViewP
           t: at.t,
           label: t('journey.mark', { n: i + 1, total: count, date: format(at.t, displayPrecision(at.span), lang) }),
           current: i === state.index,
-          onActivate: () => dispatch({ type: 'go', index: i }),
+          onActivate: () => pick(i),
         };
       }),
     );
-  }, [journey, state.index, count, lang, t]);
+  }, [journey, state.index, count, lang, t, pick]);
   useEffect(() => () => clearTimelineMarks('journey'), []);
   // One sentence for each step, once its title is known (or known to be missing).
   const titleKnown = step.note !== null || eventTitle !== null || item.state.failed?.id === step.select || item.state.unresolved === step.select;
@@ -430,7 +434,7 @@ function JourneyView({ journey, link, time, stopPlay, leave, onAnnounce }: ViewP
               aria-label={t('journey.dot', { n: i + 1, total: count })}
               aria-current={i === state.index ? 'step' : undefined}
               data-testid={`journey-dot-${i + 1}`}
-              onClick={() => dispatch({ type: 'go', index: i })}
+              onClick={() => pick(i)}
             />
           </li>
         ))}

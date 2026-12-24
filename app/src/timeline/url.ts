@@ -20,6 +20,11 @@ export function timeFromHash(hash: string): TimeView {
   return clampView(t ?? DEFAULT_T, span === null || span <= 0 ? DEFAULT_SPAN : span);
 }
 
+/** Whether an edit of the hash changes the date: a hand edit or a pasted link that moves `t` stops Play (#339). */
+export function dateEdited(before: string, after: string): boolean {
+  return timeFromHash(before).t !== timeFromHash(after).t;
+}
+
 /** Plain decimal text, never exponent notation (the hash parser does not read it). */
 function decimal(value: number, maxFractionDigits: number): string {
   return value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: maxFractionDigits });

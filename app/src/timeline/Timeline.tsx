@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom';
 import { format, PRECISION, PRESENT } from '@diorama/time';
@@ -118,18 +118,12 @@ function useWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
-type TimelineProps = TimeControls & {
-  onPlaying: (playing: boolean) => void;
-  /** Holds the stop of the running Play, for the actions outside the timeline that set the date (#339). Null while Play is off. */
-  stopRef: RefObject<(() => void) | null>;
-};
-
 /**
  * The always-visible timeline (design 2, "Timeline"): the date, an overview of 13.8 billion
  * years with era bands, and a detail axis with a fixed needle. It changes only the date and
  * the window, through `setT` and `setSpan` (INV-1).
  */
-export function Timeline({ view, setT, setSpan, onPlaying, stopRef }: TimelineProps) {
+export function Timeline({ view, setT, setSpan, playDate, holdPlay, onPlaying }: TimeControls & { onPlaying: (playing: boolean) => void }) {
   const { lang, t: msg } = useI18n();
   const { t, span } = view;
   const [playing, setPlaying] = useState(false);
@@ -167,9 +161,9 @@ export function Timeline({ view, setT, setSpan, onPlaying, stopRef }: TimelinePr
   const densityId = useId();
 
   // Latest values for gesture and animation handlers, written after render.
-  const live = useRef({ view, setT, setSpan });
+  const live = useRef({ view, setT, setSpan, playDate });
   useLayoutEffect(() => {
-    live.current = { view, setT, setSpan };
+    live.current = { view, setT, setSpan, playDate };
   });
 
   const precision = displayPrecision(span);
@@ -183,7 +177,7 @@ export function Timeline({ view, setT, setSpan, onPlaying, stopRef }: TimelinePr
       live.current.view.t,
       {
         span: () => live.current.view.span,
-        setT: (t) => live.current.setT(t),
+        setT: (t) => live.current.playDate(t),
         onEnd: () => setPlaying(false),
         now: () => performance.now(),
         raf: (cb) => requestAnimationFrame(cb),
@@ -191,16 +185,15 @@ export function Timeline({ view, setT, setSpan, onPlaying, stopRef }: TimelinePr
       },
       reduced,
     );
-    // Stops the frames at once, not at the next render: a frame between the two would write Play's date over the new one.
-    stopRef.current = () => {
+    const release = holdPlay(() => {
       stop();
       setPlaying(false);
-    };
+    });
     return () => {
-      stopRef.current = null;
+      release();
       stop();
     };
-  }, [playing, reduced, stopRef]);
+  }, [playing, reduced, holdPlay]);
 
   // Drag, wheel and pinch through d3-zoom. The needle is fixed, so a zoom changes only the
   // window and a drag only the date; d3's own transform is a delta source, reset after each gesture.

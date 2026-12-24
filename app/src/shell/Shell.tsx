@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useReducer, useState, useSyncExternalStore } from 'react';
 import { Credits } from '../credits/Credits';
 import { MapAttribution } from '../credits/MapAttribution';
 import { BORDERS_CREDIT, sameCredit, type MapCredit } from '../credits/mapCredit';
@@ -93,8 +93,6 @@ export function Shell() {
   const [journeyLink, closeJourney] = useJourneyLink();
   const [stepSay, setStepSay] = useState<StepAnnouncement | null>(null);
   const [playing, setPlaying] = useState(false);
-  const stopPlayRef = useRef<(() => void) | null>(null);
-  const stopPlay = useCallback(() => stopPlayRef.current?.(), []);
   // During a journey on a phone the sheet stays at its peek (the handle only), so the step's place shows between the card and
   // the sheet (#271, design 3). The reader can still open it from the handle.
   // Entering a journey closes the sheet: a state adjustment during render, keyed on the switch into a journey, not an effect.
@@ -367,10 +365,10 @@ export function Shell() {
           </aside>
 
           <section className="timeline" aria-label={t('timeline.label')} data-testid="timeline-area">
-            <Timeline {...time} onPlaying={setPlaying} stopRef={stopPlayRef} />
+            <Timeline {...time} onPlaying={setPlaying} />
           </section>
 
-          <JourneySlot link={journeyLink} time={time} stopPlay={stopPlay} onLeave={closeJourney} onAnnounce={setStepSay} />
+          <JourneySlot link={journeyLink} time={time} onLeave={closeJourney} onAnnounce={setStepSay} />
 
           <ViewAnnouncer view={{ t: time.view.t, span: time.view.span, projection }} playing={playing} step={stepSay} />
 

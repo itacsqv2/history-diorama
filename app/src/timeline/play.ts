@@ -16,6 +16,30 @@ export interface PlayHost {
 export const STEP_MS = 1000;
 
 /**
+ * The rule of who moves the date (#339): only Play, while it runs. `playDate` is Play's own setter. `setDate` is
+ * everyone else's: it stops Play at once, not at the next render, since a frame in between would write Play's date
+ * over the new one. `hold` keeps the stop of the running Play and returns its release.
+ */
+export function playGate(playDate: (t: number) => void) {
+  let running: (() => void) | null = null;
+  const stopPlay = () => running?.();
+  return {
+    playDate,
+    stopPlay,
+    setDate(t: number) {
+      stopPlay();
+      playDate(t);
+    },
+    hold(stop: () => void): () => void {
+      running = stop;
+      return () => {
+        if (running === stop) running = null;
+      };
+    },
+  };
+}
+
+/**
  * Advances the date from `start` by 1/12 of the window per second until the end of the axis, and
  * returns a stop function. With `stepped` (the reader asks for reduced motion, #206) the date does not
  * glide: it jumps by the same amount once per `STEP_MS`, so no needle or border is in continuous motion. Play keeps its own position: when the main thread is busy (the map
