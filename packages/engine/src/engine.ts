@@ -423,7 +423,7 @@ export class SpatiotemporalEngine {
    * under their caps; pass 2 fills any slot left with the skipped candidates in the same order, so a view
    * with one region or one domain gives the rank-only result. Every disclosed cell not kept folds into
    * the nearest kept marker, as past the 14-marker limit. Held events join no halo.
-   * A subject told country by country takes one candidate, its best (#347). The others leave their cell to the next
+   * A subject told country by country takes at most one candidate: its best in a cell that has none yet (#347). The others leave their cell to the next
    * event there. So the candidates can be fewer than the disclosed cells: held events then fill up to `MIN_MARKERS`, and
    * the view holds fewer markers when they run out. A disclosed repeat still counts as hidden.
    */
