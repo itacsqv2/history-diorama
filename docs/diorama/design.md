@@ -41,7 +41,7 @@ Out of scope is listed in `PRODUCT.md`. In particular: no interpolated or animat
    - A shaded band around the needle shows the focus window: the slice of time whose events are on the map, 1/20 of the window.
    - Under the axis, a density strip shows where events are, and small red ticks mark years in which a border changes in the data.
 
-Play advances the needle at 1/12 of the window per second. Arrow keys step, space plays, and the axis is a focusable slider with a readable value. While Play runs, only Play moves the date: any other change of the date (a date control, a search pick, a journey step, a hand-edited or pasted `t`) stops Play at once, and the new date stays. A change of the window alone does not (#339).
+Play advances the needle at 1/12 of the window per second. Arrow keys step, space plays, and the axis is a focusable slider with a readable value. While Play runs, only Play moves the date: any other change of the date (a date control, a search pick, a journey step, a hand-edited or pasted `t`) stops Play at once, and the new date stays. Zooming on the timeline (`+`, `-`, the wheel, a pinch) also stops Play; an edit of `s` alone in the link does not (#339).
 
 **Screen readers (#206, #336).** A polite live region says the date, the resolution and the projection 600 ms after they last change. When Play starts, the region is emptied, and it stays silent while Play runs, however slow the frames are and with reduced motion. Each run ends with one date sentence, when Play ends, is paused or is stopped by a drag, a key or a typed date. The sentence is said even if the date equals the last one said, as after a pause before the first step, or a run that restarts one window before its end date.
 

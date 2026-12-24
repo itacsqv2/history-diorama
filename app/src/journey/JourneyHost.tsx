@@ -266,7 +266,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   // Pressing Play or Pause, by pointer or key, clears the hold: only what comes in afterwards holds.
   const toggle = () => {
     // The journey's Play replaces the timeline's (#339).
-    if (!state.playing && !reduced) time.stopPlay();
+    if (!state.playing && !reduced && count > 1) time.stopPlay();
     setPointerIn(false);
     setFocusIn(false);
     dispatch({ type: 'toggle', allowed: !reduced });

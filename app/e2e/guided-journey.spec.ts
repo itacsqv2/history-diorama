@@ -95,6 +95,7 @@ for (const [edited, suffix] of [
     await page.evaluate((add) => {
       window.location.hash = window.location.hash.replace(/t=[^&]+/, 't=1450') + add;
     }, suffix);
+    if (suffix) await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
     await stoppedAt(page, 1450);
   });
 }
