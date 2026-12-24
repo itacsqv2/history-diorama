@@ -75,6 +75,12 @@ export default function JourneyHost({ link, time, leave, onAnnounce }: JourneyHo
 const SETTLE_MS = 500;
 const NONE: readonly string[] = [];
 
+/**
+ * The number of the last step sentence. It never restarts while the page lives: the announcer compares it with the number
+ * it had at its last date sentence, so a journey opened after another is still heard (#338).
+ */
+let lastSeq = 0;
+
 /** Set once a step moved the camera with an inset, so leaving the journey gives the map its height back. */
 let padded = false;
 
@@ -152,7 +158,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
 
   // A step is entered once: the app moves to it, and what the announcer says waits for the title.
   const [entry, setEntry] = useState(0);
-  const sayings = useRef({ seq: 0, spokenEntry: -1 });
+  const sayings = useRef({ spokenEntry: -1 });
   const apply = useCallback((index: number, animate: boolean) => {
     const s = journey.steps[index]!;
     const view: CameraView = { center: s.view.center, zoom: s.view.zoom };
@@ -160,7 +166,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     live.current.pending = null;
     setSettling(true);
     setEntry((n) => n + 1);
-    onAnnounce({ applying: true, text: null, seq: sayings.current.seq });
+    onAnnounce({ applying: true, text: null, seq: lastSeq });
     time.setT(s.t);
     time.setSpan(s.span);
     if (cameraTo(view, animate, clearInset())) {
@@ -265,6 +271,8 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   }, [reduced]);
   // Pressing Play or Pause, by pointer or key, clears the hold: only what comes in afterwards holds.
   const toggle = () => {
+    // The journey's Play replaces the timeline's (#339).
+    if (!state.playing && !reduced && count > 1) time.stopPlay();
     setPointerIn(false);
     setFocusIn(false);
     dispatch({ type: 'toggle', allowed: !reduced });
@@ -317,6 +325,13 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     };
   }, [details]);
 
+  // A dot or a timeline mark. The current step's goes back to its date and view, as "Back to step" does (#339).
+  const pick = useCallback((index: number) => {
+    if (index !== live.current.index) return dispatch({ type: 'go', index });
+    dispatch({ type: 'pause' });
+    latest.current.apply(index, !latest.current.reduced);
+  }, []);
+
   // The controls take focus when the journey opens, so Space and the arrows work at once (design 2).
   useEffect(() => {
     section.current?.focus({ preventScroll: true });
@@ -352,11 +367,11 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
           t: at.t,
           label: t('journey.mark', { n: i + 1, total: count, date: format(at.t, displayPrecision(at.span), lang) }),
           current: i === state.index,
-          onActivate: () => dispatch({ type: 'go', index: i }),
+          onActivate: () => pick(i),
         };
       }),
     );
-  }, [journey, state.index, count, lang, t]);
+  }, [journey, state.index, count, lang, t, pick]);
   useEffect(() => () => clearTimelineMarks('journey'), []);
   // One sentence for each step, once its title is known (or known to be missing).
   const titleKnown = step.note !== null || eventTitle !== null || item.state.failed?.id === step.select || item.state.unresolved === step.select;
@@ -364,8 +379,8 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   useEffect(() => {
     if (!titleKnown || sayings.current.spokenEntry === entry) return;
     sayings.current.spokenEntry = entry;
-    sayings.current.seq += 1;
-    onAnnounce({ applying: false, text: sentence, seq: sayings.current.seq });
+    lastSeq += 1;
+    onAnnounce({ applying: false, text: sentence, seq: lastSeq });
   }, [titleKnown, entry, sentence, onAnnounce]);
   useEffect(() => () => onAnnounce(null), [onAnnounce]);
 
@@ -425,7 +440,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
               aria-label={t('journey.dot', { n: i + 1, total: count })}
               aria-current={i === state.index ? 'step' : undefined}
               data-testid={`journey-dot-${i + 1}`}
-              onClick={() => dispatch({ type: 'go', index: i })}
+              onClick={() => pick(i)}
             />
           </li>
         ))}

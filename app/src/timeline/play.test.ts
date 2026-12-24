@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { startPlay, STEP_MS, type PlayHost } from './play';
+import { playGate, startPlay, STEP_MS, type PlayHost } from './play';
 import { DEFAULT_T, TIMELINE_END, TIMELINE_START } from './scale';
+import { dateEdited } from './url';
 
 /** A fake animation-frame clock: `frame(ms)` runs the pending callback `ms` after the last frame. */
 function fakeFrames(span: number) {
@@ -135,5 +136,46 @@ describe('play (design 2, "Timeline"): 1/12 of the window per second', () => {
     stop();
     f.frame(100);
     expect(f.dates).toHaveLength(1);
+  });
+});
+
+describe('only Play moves the date while it runs (#339)', () => {
+  /** Play wired as the timeline wires it, on the fake clock. */
+  function playing() {
+    const f = fakeFrames(120);
+    const gate = playGate(f.host.setT);
+    const stop = startPlay(1500, { ...f.host, setT: gate.playDate });
+    let stopped = 0;
+    const release = gate.hold(() => {
+      stopped++;
+      stop();
+    });
+    return { f, gate, release, stopped: () => stopped };
+  }
+
+  it('stops Play before another date is set, so no later frame writes over it', () => {
+    const { f, gate, stopped } = playing();
+    f.frame(1000);
+    gate.setDate(1789);
+    f.frame(1000);
+    f.frame(1000);
+    expect(f.dates).toEqual([1510, 1789]);
+    expect(stopped()).toBe(1);
+  });
+
+  it('leaves Play running for its own frames, and stops nothing after the release', () => {
+    const { f, gate, release, stopped } = playing();
+    f.frame(1000);
+    f.frame(1000);
+    expect(f.dates).toEqual([1510, 1520]);
+    release();
+    gate.setDate(1789);
+    expect(stopped()).toBe(0);
+  });
+
+  it('takes an edit of the hash as a new date only when `t` changes', () => {
+    expect(dateEdited('#t=1500&s=20', '#t=1450&s=20')).toBe(true);
+    expect(dateEdited('#t=1500&s=20', '#t=1500&s=200&j=fixture-voyage.2')).toBe(false);
+    expect(dateEdited('#t=1400', '#lang=en')).toBe(true);
   });
 });
