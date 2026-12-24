@@ -2,8 +2,28 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-17 sera · **main:** `c9d168f`
+**Aggiornato:** 2026-12-24 · **main:** `4d95742`
 
+## 24 dicembre: dove siamo
+
+**Su main:**
+- **Vercel** (il vecchio sito di riserva): in pausa, e ora lo dicono anche i documenti (PR #332).
+- **Primo verify su Linux e Node 24** (#327, PR #328). Il verify è il controllo locale completo: lint, tipi, test e build. Su un checkout Linux pulito era rosso per colpa di test e dipendenze, non dell'app. Ora Vitest (test JavaScript) e pytest (test della pipeline dati) passano anche lì.
+- **Contesto WebGL perso** (#329, PR #331). Quando il browser toglie alla mappa la grafica 3D, l'app poteva leggere per un istante una mappa già distrutta e dare un errore in console. Ora la smonta subito. A schermo non cambia nulla.
+- Le prove fatte insieme per #328 e #331: lint, tipi, Vitest 3020, build (JS iniziale 139,8 KB di 450), `timeline.spec` e `headers.spec` desktop e telefono 118 passati e 2 saltati; pytest 2323 su `6ab0338`.
+
+**PR aperte:**
+- **#334** (issue #330): l'app si apre sull'ultima data coperta dai confini, il 31 dicembre 2024, invece che sul 1500.
+- **#337** (issue #336): chi usa un lettore di schermo non sente più una data a ogni passo di Play; sente solo quella finale.
+- **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main. Prima del merge servono, in quest'ordine:
+  1. il verify completo, con i test nel browser;
+  2. il login Cloudflare del proprietario e la scrittura dell'indice per le versioni `2026-12-22` e `2026-12-22b` (senza, il sito risponderebbe 502 su tutti i dati);
+  3. il controllo dell'anteprima;
+  4. l'ok del proprietario al merge.
+
+**Problemi noti:**
+- **#335:** `cosmos.spec.ts:193` (andata e ritorno tra 1500 e 13 miliardi di anni fa) a volte fallisce su Linux perché la scena non compare entro 5 secondi. La causa non è nota.
+- **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. Va eseguito su un PC Windows prima di chiudere una milestone.
 
 ## Notte 22–23 dicembre: richieste del proprietario sul pannello
 
@@ -98,18 +118,22 @@ L'owner ha riordinato le milestone:
 | Ruolo | Chi | Compito |
 |---|---|---|
 | Owner | Christian | Ha delegato al coordinatore tutte le decisioni da owner. Il progetto è dimostrativo. |
-| Coordinatore | Claude Opus (sessione "Coordinamento di Sonnet sul progetto") | Assegna il lavoro, fa audit e merge, prende le decisioni da owner, tiene aggiornata questa pagina, si prende i task troppo complessi. |
-| Implementatore | Claude Sonnet (sessione "Stato dell'implementazione in corso") | Porta un task alla volta fino a una PR pronta e verificata. |
+| Coordinatore | Claude Opus (sessione di coordinamento) | Assegna il lavoro, fa audit e merge, prende le decisioni da owner, tiene aggiornata questa pagina, si prende i task troppo complessi. |
+| Implementatore | Claude Sonnet (sessione di implementazione) | Porta un task alla volta fino a una PR pronta e verificata. |
 
 ## Milestone
 
 | Milestone | Stato |
 |---|---|
-| M1, M2 | Chiuse. Di M2 restano aperte #61 (dati OSM per Milano, licenza) e #128 (flake in polity.spec), fuori dal percorso critico. |
+| M1 Foundations and borders | **Chiusa il 2026-12-10.** |
+| M2 Events and zoom | Milestone ancora aperta su GitHub solo per #61 (dati OSM per Milano, licenza), fuori dal percorso critico. #128 è chiusa. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
-| **M4 Enrichment** | **In corso.** #191 e #190 chiuse. Ora i fix piccoli. |
+| M4 Enrichment | Aperta: restano #158 (modalità confronto) e #119 (anno 0 NOAA). Le altre issue sono chiuse. |
 | M5 Deep time | **Chiusa il 2026-12-19.** **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. **Chiusa #201** (renderer della paleogeografia #230, oltre 1 Ga nessuna terra disegnata #233). **Chiuse #199** (scala geologica, #228), **#202** (fossili PBDB per piano geologico, #234), **#212** (budget sui dati completi tengono, #239). Mergiata #237 (Big Bang 13,797 Ga). **Chiusa #232** (layout mobile del tempo profondo, #236). **#211 parte 1** mergiata (#241: prove di licenza, ICS in CC BY 4.0, test anti-OSM). Mergiate #245 (#210: tetto deploy 95 MB misurato alla build, dati ≤91,3 MB) e #243 (#203a: fossili per piano e slice, 0–538,8 Ma). **Chiuse #198** (vista cosmologica prima di 4,54 Ga, #237 e #238) e **#209 parte 1** (audit WCAG 2.2 AA e correzioni, #248). Mergiate anche #250 (#240 parte 1: misura onesta della prima mappa, oggi 3.191 ms e 2.275 KB, sopra budget), #254 (test perf motore robusto), #251 (test cambio slice paleo), #253 (trattino nel pannello telefono), #242 (#130 parte A: foto Commons nei dati). **Chiuse #203** (livello fossili sulla paleogeografia, #243 e #244) e **#209** (WCAG 2.2 AA, #248, #253, #256). Mergiata #255 (#252 parte 1, schemi paleo e cosmos). **Chiuse #130** (foto Commons nel pannello, #242 e #258) e **#252** (schemi dati profondi, #255 e #259); #40 chiusa won't fix (la regola dava nomi sbagliati). Mergiate #257 (separatore a capo) e #261 (test crediti). **Release dati `data-2026-12-19` pubblicata** (pre-release: foto, fossili, paleo; email di terzi tolte; build 88,9 MB su 95). **Chiuse #249** (data digitata in altra era, #262) e **#211** (licenze, #241 e #264). README aggiornato (#263). **Chiuse #240** (prima mappa da 3,2 s a circa 2,0–2,4 s, dati critici da 2.275 a 1.296 KB, #250 e #260) e **#210** (release e tetto di deploy, #245 e #265; margine eventi+dettagli 9,7 KB). Mergiata #266 (test di build allineato al lock del 12-19). Aperta **#267** (scorrimento 1800–2025 e cambio piano fossili oltre 100 ms sui dati completi). Mergiata #269 (credito visibile sui telefoni nel tempo profondo). Chiusa #267 (era la macchina). **M5 chiusa** (#246). |
-| M6 Public release | **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219), #206 (annunci e movimento ridotto, #227) e #207 (verify offline, #231). In corso il piano di #212 (budget sui dati completi). Il resto parte dopo M5. |
+| M6 Public release | **Chiusa il 2026-12-21.** **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219), #206 (annunci e movimento ridotto, #227) e #207 (verify offline, #231). |
+| M7 Cloudflare migration | **Chiusa il 2026-12-22.** |
+| M8 Flows, journeys, contemporaneity | Aperta: resta #270 (movimenti e flussi). #271 e #272 sono chiuse. |
+| M9 Images and daily life | **Chiusa il 2026-12-22.** |
 
 ## Chiusura di M3: cosa è stato provato
 
