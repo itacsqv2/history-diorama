@@ -19,6 +19,17 @@ async function open(page: Page, hash: string, reducedMotion: 'reduce' | 'no-pref
   await mapIdle(page);
 }
 
+/** Records every text the live region takes from here on, and returns a reader of the sentences, without the empty texts. */
+async function recordSentences(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const region = document.querySelector('[data-testid="view-announce"]')!;
+    const changes: string[] = [];
+    (window as unknown as { __said: string[] }).__said = changes;
+    new MutationObserver(() => changes.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter(Boolean));
+}
+
 /**
  * The date as the page paints it for `ms`: `frames` animation frames ran, and the axis's `aria-valuenow` took `distinct`
  * values among them. Read on each frame, so a slow software renderer gives fewer frames, not fewer dates per frame.
@@ -109,6 +120,24 @@ test('Play announces its final date once, when it stops, not every step', async 
   const said = (await announce(page).textContent()) ?? '';
   expect(said).toContain((await page.getByTestId('timeline-date').textContent())!);
   expect(Number.parseInt(said.slice(5), 10)).toBeGreaterThanOrEqual(Number.parseInt(at ?? '0', 10));
+});
+
+// The page opens on the last date the borders cover, and Play restarts one window earlier: each run ends on the date it began from.
+test('on a link without t, Play says the last date at the end of each run (#330, #336)', async ({ page }) => {
+  test.setTimeout(180_000); // two runs of 12 s, on a machine that may render slowly
+  await open(page, 'lang=en', 'no-preference');
+  await expect(page.getByTestId('timeline-date')).toHaveText('2024');
+  const sentences = await recordSentences(page);
+  const sentence = en['announce.date'].replace('{date}', '2024').replace('{resolution}', en['timeline.res.decades']);
+  const play = page.getByTestId('timeline-play');
+  for (const run of [1, 2]) {
+    await play.click();
+    await expect(play).toHaveAttribute('aria-label', en['timeline.pause']);
+    await expect(play).toHaveAttribute('aria-label', en['timeline.play'], { timeout: 45_000 });
+    await expect.poll(async () => (await sentences()).length, { timeout: 5_000 }).toBe(run);
+    await page.waitForTimeout(1_500);
+    expect(await sentences()).toEqual(Array(run).fill(sentence));
+  }
 });
 
 test.describe('reduced motion', () => {
@@ -204,13 +233,7 @@ test.describe('reduced motion', () => {
   // Both runs are paused before the first step, so they end on the date the page opened on (#336).
   test('each Play run is heard once, also when the date did not change', async ({ page }) => {
     await open(page, 't=1500&s=200&lang=en', 'reduce');
-    await page.evaluate(() => {
-      const region = document.querySelector('[data-testid="view-announce"]')!;
-      const changes: string[] = [];
-      (window as unknown as { __said: string[] }).__said = changes;
-      new MutationObserver(() => changes.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
-    });
-    const sentences = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter(Boolean));
+    const sentences = await recordSentences(page);
     const sentence = en['announce.date'].replace('{date}', '1500').replace('{resolution}', en['timeline.res.decades']);
     const play = page.getByTestId('timeline-play');
     for (const run of [1, 2]) {
