@@ -237,7 +237,8 @@ test.describe('reduced motion', () => {
   test('each Play run is heard once, also when the date did not change', async ({ page }) => {
     await page.clock.install();
     await open(page, 't=1500&s=200&lang=en', 'reduce');
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+    // A minute ahead: `pauseAt` throws when the page has already passed that time.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
     const sentences = await recordSentences(page);
     const sentence = en['announce.date'].replace('{date}', '1500').replace('{resolution}', en['timeline.res.decades']);
     const play = page.getByTestId('timeline-play');

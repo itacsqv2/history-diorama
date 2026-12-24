@@ -178,7 +178,8 @@ test('play moves 1/12 of the window per second', async ({ page }) => {
   await page.waitForFunction(() => (window as unknown as { __map?: { loaded(): boolean } }).__map?.loaded() === true, null, { timeout: 60_000 });
   // The page's clock moves only in `runFor`: on a loaded machine a frame, or the render after it, can take over a second,
   // and a rate read from the real clock then measures the machine (#346).
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  // A minute ahead: `pauseAt` throws when the page has already passed that time.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   await page.getByRole('button', { name: en['timeline.play'] }).click();
   await page.clock.runFor(3_000);
   // 10 years per second for a 120-year window. The last frame can come up to 16 ms before the 3 s are over.
