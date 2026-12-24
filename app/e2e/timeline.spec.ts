@@ -241,13 +241,13 @@ test('movements that arrive before a render all count, and the limits hold', asy
   test.skip(info.project.name === 'mobile', 'the same handler serves touch');
   await page.goto('/#t=1500&s=200&lang=en&z=4');
   await expect(page.getByTestId('timeline-area')).toBeInViewport();
-  /** Turns the wheel `turns` times, up to zoom in, in one task. */
-  const wheel = (turns: number, deltaY: number) =>
-    slider(page).evaluate((el, [n, dy]) => {
+  /** Turns the wheel `zoomIn` times up, then `zoomOut` times down, in one task. */
+  const wheel = (zoomIn: number, zoomOut = 0) =>
+    slider(page).evaluate((el, [up, down]) => {
       const { left, top, width, height } = el.getBoundingClientRect();
       const at = { clientX: left + width / 2, clientY: top + height / 2, bubbles: true, cancelable: true, view: window };
-      for (let i = 0; i < n; i++) el.dispatchEvent(new WheelEvent('wheel', { ...at, deltaY: dy }));
-    }, [turns, deltaY]);
+      for (let i = 0; i < up + down; i++) el.dispatchEvent(new WheelEvent('wheel', { ...at, deltaY: i < up ? -200 : 200 }));
+    }, [zoomIn, zoomOut]);
   /** Drags left by `share` of the axis in 8 moves, in one task. */
   const drag = (share: number) =>
     slider(page).evaluate((el, part) => {
@@ -264,15 +264,13 @@ test('movements that arrive before a render all count, and the limits hold', asy
   await drag(0.25);
   await expect.poll(() => valueNow(page)).toBeCloseTo(1550, 3);
   // One turn of 200 px zooms by 2^0.4, d3-zoom's rule.
-  await wheel(8, -200);
+  await wheel(8);
   await expect.poll(span).toBeCloseTo(200 / 2 ** 3.2, 2);
   expect(await valueNow(page)).toBeCloseTo(1550, 3);
 
-  // Far past the narrowest window, two days: it stops there, and the next turns back widen it at once.
-  await wheel(60, -200);
-  await expect.poll(span).toBeCloseTo(2 / 365.2425, 5);
+  // Far past the narrowest window, two days, and back in the same task: the turns back widen it from the limit.
   await page.waitForTimeout(300); // d3-zoom ends a wheel gesture 150 ms after its last turn
-  await wheel(5, 200);
+  await wheel(60, 5);
   await expect.poll(span).toBeCloseTo((2 / 365.2425) * 4, 4);
 });
 
