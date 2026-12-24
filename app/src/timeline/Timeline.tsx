@@ -123,11 +123,17 @@ function useWidth<T extends HTMLElement>() {
  * years with era bands, and a detail axis with a fixed needle. It changes only the date and
  * the window, through `setT` and `setSpan` (INV-1).
  */
-export function Timeline({ view, setT, setSpan }: TimeControls) {
+export function Timeline({ view, setT, setSpan, onPlaying }: TimeControls & { onPlaying: (playing: boolean) => void }) {
   const { lang, t: msg } = useI18n();
   const { t, span } = view;
   const [playing, setPlaying] = useState(false);
   const reduced = usePrefersReducedMotion();
+  // The announcer holds the date back while Play runs (#336).
+  useEffect(() => {
+    if (!playing) return;
+    onPlaying(true);
+    return () => onPlaying(false);
+  }, [playing, onPlaying]);
   const [editing, setEditing] = useState(false);
   const [axisRef, width] = useWidth<HTMLDivElement>();
   const compact = useCompact();
