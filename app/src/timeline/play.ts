@@ -35,8 +35,11 @@ export function startPlay(start: number, host: PlayHost, stepped = false): () =>
       frame = host.raf(tick);
       return;
     }
-    at += host.span() * PLAY_FRACTION_PER_SECOND * ((stepped ? STEP_MS : now - last) / 1000);
-    last = now;
+    // A frame is stamped when it starts, so the first one can precede `now()` at the press: no time passes
+    // backwards, and `last` does not move back, or the next frame would count the same milliseconds twice.
+    const elapsed = Math.max(0, now - last);
+    at += host.span() * PLAY_FRACTION_PER_SECOND * ((stepped ? STEP_MS : elapsed) / 1000);
+    last = Math.max(last, now);
     at = Math.min(at, DEFAULT_T);
     host.setT(at);
     if (at >= DEFAULT_T) host.onEnd();

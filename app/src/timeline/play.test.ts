@@ -58,6 +58,16 @@ describe('play (design 2, "Timeline"): 1/12 of the window per second', () => {
     expect(f.dates).toEqual([1505, 1510]);
   });
 
+  it('never moves back on a first frame stamped before play was pressed, and counts no time twice', () => {
+    // A frame's timestamp is when the frame started, which can be before `now()` at the press.
+    const f = fakeFrames(120);
+    startPlay(1500, f.host);
+    f.frame(-7);
+    expect(f.dates).toEqual([1500]);
+    f.frame(1007);
+    expect(f.dates.at(-1)).toBeCloseTo(1510, 6);
+  });
+
   it('stops where the borders end and calls onEnd once', () => {
     const f = fakeFrames(120);
     startPlay(DEFAULT_T - 1, f.host);
