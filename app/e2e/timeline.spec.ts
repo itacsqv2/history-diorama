@@ -190,6 +190,29 @@ test('play moves 1/12 of the window per second', async ({ page }) => {
   expect(moved / seconds).toBeLessThan(12);
 });
 
+test('on a link without t, Play starts one window before the opening and stops where the borders end (#330)', async ({ page }) => {
+  await page.goto('/#lang=en');
+  await page.waitForFunction(() => (window as unknown as { __map?: { loaded(): boolean } }).__map?.loaded() === true, null, { timeout: 60_000 });
+  await expect(page.getByTestId('timeline-date')).toHaveText('2024');
+  // Every date the axis takes from here on, so none past the end can slip between two polls.
+  await slider(page).evaluate((el) => {
+    const seen: number[] = [];
+    (window as unknown as { __dates: number[] }).__dates = seen;
+    new MutationObserver(() => seen.push(Number(el.getAttribute('aria-valuenow')))).observe(el, { attributeFilter: ['aria-valuenow'] });
+  });
+  await page.getByRole('button', { name: en['timeline.play'] }).click();
+  await expect.poll(() => valueNow(page)).toBeLessThan(2000);
+  // A run over a whole window takes 12 s, and then the button offers Play again.
+  await expect(page.getByRole('button', { name: en['timeline.play'] })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId('timeline-date')).toHaveText('2024');
+  const end = 2024 + 365 / 366;
+  const dates = await page.evaluate(() => (window as unknown as { __dates: number[] }).__dates);
+  // It starts one window before the end. The first frame may land before that date is painted.
+  expect(Math.min(...dates)).toBeGreaterThanOrEqual(end - 200 - 1e-6);
+  expect(Math.min(...dates)).toBeLessThan(end - 190);
+  expect(Math.max(...dates)).toBeCloseTo(end, 6);
+});
+
 test('dragging the axis moves the date; the wheel changes only the window', async ({ page }, info) => {
   test.skip(info.project.name === 'mobile', 'touch is covered by the mobile test');
   await serveChanges(page);

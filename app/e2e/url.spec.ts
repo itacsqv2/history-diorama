@@ -288,6 +288,26 @@ test('the URL is written with replaceState, at most once per 150 ms, during a co
   expect(await page.evaluate(() => history.length)).toBe(length);
 });
 
+test('a view moved without touching the timeline keeps its date in the link; an old link without t opens on 1500 (#330)', async ({ page }) => {
+  await page.goto('/#lang=en');
+  await mapIdle(page);
+  await page.waitForTimeout(SETTLE_MS);
+  expect(await hashOf(page)).toBe('#lang=en'); // an untouched page leaves the URL alone
+  await jump(page, ITALY.center, ITALY.zoom);
+  await expect.poll(async () => key(await hashOf(page), 't')).toBe('2024.997268');
+  expect(key(await hashOf(page), 's')).toBe('200');
+  await page.reload();
+  await mapIdle(page);
+  await expect(page.getByTestId('timeline-date')).toHaveText('2024');
+  await expect.poll(() => linkAtCamera(page)).toBe(true);
+  // The same link as the app wrote it before #330, pasted over this one, then loaded afresh.
+  await page.evaluate(() => (window.location.hash = '#lang=en&c=10.25,45.25&z=5.6'));
+  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  await page.reload();
+  await mapIdle(page);
+  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+});
+
 test('a URL made by moving around opens on the same view (round trip)', async ({ page, context }) => {
   await page.goto('/#t=1500&lang=en');
   await mapIdle(page);

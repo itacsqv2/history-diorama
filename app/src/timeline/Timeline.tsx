@@ -163,7 +163,7 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const precision = displayPrecision(span);
   const dateText = format(t, precision, lang);
 
-  // Play: the needle advances 1/12 of the window per second and stops at the end of the axis. With reduced
+  // Play: the needle advances 1/12 of the window per second and stops where the borders end (`startPlay`). With reduced
   // motion it steps once per second instead of gliding (#206).
   useEffect(() => {
     if (!playing) return;

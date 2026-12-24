@@ -884,7 +884,10 @@ test.describe('perf, information only (design 3.9)', () => {
     basemap: { path: string; kb: number; transferMs: number }[];
   }
 
-  /** One load of the app against the gzip host, in its own context (an empty HTTP cache). */
+  /**
+   * One load of the app against the gzip host, in its own context (an empty HTTP cache). The budget is defined for
+   * the 1500 view (design 3.9), which is heavier than the opening one, so the link says `t=1500`.
+   */
   async function firstMap(browser: Browser, throttled: boolean, warm: boolean): Promise<FirstMapRun> {
     const base = test.info().config.metadata.gzipUrl as string;
     if (warm) {
@@ -894,7 +897,7 @@ test.describe('perf, information only (design 3.9)', () => {
       try {
         const spare = await priming.newPage();
         await spare.addInitScript(watchFirstMap);
-        await spare.goto(`${base}/#lang=en`);
+        await spare.goto(`${base}/#t=1500&lang=en`);
         await spare.waitForFunction(firstMapSeen, null, { timeout: 60_000 });
       } finally {
         await priming.close();
@@ -928,7 +931,7 @@ test.describe('perf, information only (design 3.9)', () => {
         await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: THROTTLE_BYTES_PER_MS * 1000, uploadThroughput: THROTTLE_BYTES_PER_MS * 1000 });
       }
       await page.addInitScript(watchFirstMap);
-      await page.goto(`${base}/#lang=en`);
+      await page.goto(`${base}/#t=1500&lang=en`);
       await page.waitForFunction(firstMapSeen, null, { timeout: 60_000 });
       const { first, origin } = await page.evaluate(() => ({ first: (window as unknown as { __firstMap: number }).__firstMap, origin: performance.timeOrigin }));
       context.off('requestfinished', onFinished);
