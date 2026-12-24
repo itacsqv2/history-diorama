@@ -211,7 +211,8 @@ for (const [name, url] of [
     const errors = pageErrors(page);
     const blocked = await block(page, url);
     await page.goto('/#t=1450&s=200&lang=en');
-    await expect(notice(page)).toContainText('Some data could not be loaded. No borders are shown.');
+    // The first load: on a cold start the notice was measured up to 7.6 s after the page opened (#356).
+    await expect(notice(page)).toContainText('Some data could not be loaded. No borders are shown.', { timeout: 30_000 });
     await mapIdle(page);
     expect(blocked.count).toBeGreaterThan(0);
     await expectAccessibleNotice(page);
