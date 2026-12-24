@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-24 · **main:** `82bf995`
+**Aggiornato:** 2026-12-24 · **main:** `27a7e39`
 
 ## 24 dicembre: dove siamo
 
@@ -17,22 +17,19 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Lettori di schermo nei percorsi guidati** (#338, PR #340): dopo aver lasciato un percorso e averne aperto uno, i primi passi ora vengono letti.
 - **Chi cambia la data** (#339, PR #341): mentre Play scorre, ogni altro cambio di data ferma Play e la data scelta resta.
 - Prove fatte insieme per #340 e #341 (albero `edecd86`): lint, tipi, Vitest 3058, pytest 2323, build (JS iniziale 140,5 KB di 450). Test nel browser mirati, desktop e telefono: 355 passati, 10 saltati, 3 falliti. Due erano un errore nel test di #338, corretto, poi `guided-journey.spec` 62 passati; il terzo era un test sui tempi a macchina carica, poi 10 su 10.
+- **La suite completa dei test nel browser riparte** (PR #344). Dalla #334 non veniva caricato nessun test, perché un file importava un componente che usa una costante definita solo da Vite; i controlli mirati non l'avevano visto. `npm run e2e:list` ora controlla in pochi secondi che tutti i file si carichino, e il verify lo esegue. Prove: Vitest 3058, pytest 2323, `bands`, `map`, `timeline` e `headers` nel browser 198 passati e 4 saltati.
+- **Vecchia data nei percorsi guidati** (#342, PR #345): il lettore di schermo non ripete più una data non più vera. Prove su `76a75f4`: Vitest 3060, pytest 2323, `guided-journey`, `motion`, `map`, `timeline` e `headers` desktop e telefono 245 passati, 2 saltati, 1 fallito; quello fallito è un test sui tempi a macchina carica, poi 20 su 20 da solo.
 
 **PR aperte:**
-- **#344:** fa ripartire la suite completa dei test nel browser e aggiunge `npm run e2e:list`, che controlla in pochi secondi che tutti i file di test si carichino.
-- **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main. Il test nel browser completo non è ancora partito. L'ordine è:
-  1. #344, #343 e #342 su main;
-  2. main unito dentro #333;
-  3. il test nel browser completo;
-  4. il login Cloudflare del proprietario;
-  5. la scrittura dell'indice per le versioni `2026-12-22` e `2026-12-22b`, prima del deploy (senza, il sito risponderebbe 502 su tutti i dati);
-  6. il controllo dell'anteprima (file, app in un browser vero, tempo di CPU della Function);
-  7. l'ok del proprietario;
-  8. il merge.
+- **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main. Main è già unito dentro la PR e il test nel browser completo è in corso. Restano, in quest'ordine:
+  1. la fine del test nel browser completo;
+  2. il login Cloudflare del proprietario;
+  3. la scrittura dell'indice per le versioni `2026-12-22` e `2026-12-22b`, prima del deploy (senza, il sito risponderebbe 502 su tutti i dati);
+  4. il controllo dell'anteprima (file, app in un browser vero, tempo di CPU della Function);
+  5. l'ok del proprietario;
+  6. il merge.
 
 **Problemi noti:**
-- **La suite completa dei test nel browser non parte su main** dalla PR #334: un file di test importa un componente che ora usa una costante definita solo da Vite, e non viene caricato nessun test. I controlli mirati eseguiti dopo non l'hanno visto. La corregge #344.
-- **#342** (percorsi guidati): il lettore di schermo può ripetere una vecchia data, non più vera. Riprodotto su main; aperta.
 - **#335:** `cosmos.spec.ts:193` (andata e ritorno tra 1500 e 13 miliardi di anni fa) a volte fallisce su Linux perché la scena non compare entro 5 secondi. La causa non è nota.
 - **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. Va eseguito su un PC Windows prima di chiudere una milestone.
 
