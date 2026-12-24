@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import it from '../src/i18n/it.json' with { type: 'json' };
-import { mapIdle, shot } from './map-helpers';
+import { MAP_CLOSED, mapIdle, shot } from './map-helpers';
 
 /**
  * Screen-reader announcements and reduced motion (#206, PRD-PLT-04): the date, resolution and projection are
@@ -269,7 +269,7 @@ test.describe('reduced motion', () => {
     await expect.poll(async () => Number(await axis.getAttribute('aria-valuenow'))).not.toBe(before);
     await page.keyboard.press('+');
     await page.keyboard.press('Home');
-    await expect(page.getByTestId('timeline-date')).not.toHaveText('1500');
+    await expect(page.getByTestId('timeline-date')).not.toHaveText('1500', MAP_CLOSED);
     await page.getByTestId('timeline-play').focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('timeline-play')).toHaveAttribute('aria-label', it['timeline.pause']);

@@ -64,6 +64,12 @@ export async function shownLayer(page: Page, base: string): Promise<string> {
   return `${base}${await shownSuffix(page)}`;
 }
 
+/**
+ * How long the early-universe scene may take to replace an open map. Closing the map calls `loseContext`, which blocks
+ * the page until the queued frames are drawn. Software WebGL draws them on the CPU: 6 to 14 s with six browsers at once (#335).
+ */
+export const MAP_CLOSED = { timeout: 30_000 };
+
 /** Waits until the map exists, has loaded every tile it needs, and has drawn an idle frame. */
 export async function mapIdle(page: Page): Promise<void> {
   await page.waitForFunction(() => !!window.__map, null, { timeout: 60_000 });
