@@ -172,22 +172,19 @@ test('in deep time a narrow window widens, and dragging changes the readout (rev
 });
 
 test('play moves 1/12 of the window per second', async ({ page }) => {
+  await page.clock.install();
   await page.goto('/#lang=en&t=1500&s=120');
   // The map's first load (software WebGL in this project) would compete for the main thread.
   await page.waitForFunction(() => (window as unknown as { __map?: { loaded(): boolean } }).__map?.loaded() === true, null, { timeout: 60_000 });
+  // The page's clock moves only in `runFor`: on a loaded machine a frame, or the render after it, can take over a second,
+  // and a rate read from the real clock then measures the machine (#346).
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   await page.getByRole('button', { name: en['timeline.play'] }).click();
-  // Measure from the first moved frame, over 3 s: with software WebGL (mobile project) the map's
-  // re-filter makes single frames long, and the date only advances on frames.
-  await expect.poll(() => valueNow(page)).toBeGreaterThan(1500);
-  const start = await valueNow(page);
-  const t0 = Date.now();
-  await page.waitForTimeout(3000);
-  const moved = (await valueNow(page)) - start;
-  const seconds = (Date.now() - t0) / 1000;
+  await page.clock.runFor(3_000);
+  // 10 years per second for a 120-year window. The last frame can come up to 16 ms before the 3 s are over.
+  await expect.poll(() => valueNow(page), { timeout: 15_000 }).toBeGreaterThan(1529.5);
+  expect(await valueNow(page)).toBeLessThan(1530.5);
   await page.getByRole('button', { name: en['timeline.pause'] }).click();
-  // 10 years per second for a 120-year window; generous bounds for a loaded test machine.
-  expect(moved / seconds).toBeGreaterThan(7);
-  expect(moved / seconds).toBeLessThan(12);
 });
 
 test('on a link without t, Play starts one window before the opening and stops where the borders end (#330)', async ({ page }) => {
