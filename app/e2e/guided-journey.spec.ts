@@ -78,7 +78,10 @@ test('a journey opened after a date sentence says its steps from the first one (
   await expect(said(page)).toHaveText(/^Date /);
   await page.getByTestId('journey-leave').click();
   await expect(page.getByTestId('journey')).toHaveCount(0);
+  // The writer is throttled: `j` leaves the hash a moment after the card does, and a second `j` would be ignored.
+  await expect.poll(() => hashKey(page, 'j')).toBeNull();
   await edit(page, (h) => `${h}&j=fixture-voyage.1`);
+  await expect(page.getByTestId('journey-step')).toHaveText(`Step 1 of ${STEPS}`);
   await expect(said(page)).toHaveText(new RegExp(`^Step 1 of ${STEPS}: `));
 });
 
