@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-24 · **main:** `829b002`
+**Aggiornato:** 2026-12-24 · **main:** `50d05f4`
 
 ## 24 dicembre: dove siamo
 
@@ -19,14 +19,18 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - Prove fatte insieme per #340 e #341 (albero `edecd86`): lint, tipi, Vitest 3058, pytest 2323, build (JS iniziale 140,5 KB di 450). Test nel browser mirati, desktop e telefono: 355 passati, 10 saltati, 3 falliti. Due erano un errore nel test di #338, corretto, poi `guided-journey.spec` 62 passati; il terzo era un test sui tempi a macchina carica, poi 10 su 10.
 - **La suite completa dei test nel browser riparte** (PR #344). Dalla #334 non veniva caricato nessun test, perché un file importava un componente che usa una costante definita solo da Vite; i controlli mirati non l'avevano visto. `npm run e2e:list` ora controlla in pochi secondi che tutti i file si carichino, e il verify lo esegue. Prove: Vitest 3058, pytest 2323, `bands`, `map`, `timeline` e `headers` nel browser 198 passati e 4 saltati.
 - **Vecchia data nei percorsi guidati** (#342, PR #345): il lettore di schermo non ripete più una data non più vera. Prove su `76a75f4`: Vitest 3060, pytest 2323, `guided-journey`, `motion`, `map`, `timeline` e `headers` desktop e telefono 245 passati, 2 saltati, 1 fallito; quello fallito è un test sui tempi a macchina carica, poi 20 su 20 da solo.
+- **Test che non dipendono più dalla velocità della macchina** (#346, PR #349, merge `0e86024`): cambiano solo i test nel browser, non l'app.
+- **Gesti sulla timeline** (#350, PR #351, merge `50d05f4`): su un dispositivo lento trascinamenti, rotella e pizzico non perdono più i movimenti arrivati prima che la pagina si ridisegni.
 
 **PR aperte:**
-- **#349** (issue #346): quattro test nel browser dipendevano dalla velocità della macchina o aspettavano un risultato superato. Cambiano solo i test, non l'app. Approvata dal coordinatore; prima del merge girano le ultime prove mirate.
-- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Mancano anche la revisione indipendente e le schermate desktop e telefono.
+- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo, che è in corso.
+  - Verify completo su `_______`: _______. Merge: `_______`.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
   - Fatto: su R2 (l'archivio dei dati su Cloudflare) ci sono gli indici per `2026-12-22` e `2026-12-22b` (256 file ciascuno; nessun file di dati cambiato). L'anteprima di `be9a0d3` funziona nel browser a misura desktop e telefono, senza errori.
   - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
-  - Restano: le modifiche di #349 e #348, poi un nuovo verify completo, il controllo di tutti i file sull'anteprima (`--verify`), il tempo di CPU della Function, l'ok del proprietario e il merge.
+  - Controlli sull'anteprima completati: `--verify` su tutti i 14.277 file (rispondono 200 con la dimensione giusta; i 20 scaricati hanno lo sha256 uguale) e tempo di CPU della Function al massimo 2 ms (14 richieste).
+  - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale.
+  - Secondo verify completo su `_______`: _______. Merge: `_______`.
 
 **Problemi noti:**
 - **#335:** `cosmos.spec.ts:193` (andata e ritorno tra 1500 e 13 miliardi di anni fa) a volte fallisce su Linux perché la scena non compare entro 5 secondi. La causa non è nota.
