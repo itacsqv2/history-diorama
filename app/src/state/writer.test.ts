@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { withTimeKeys } from '../timeline/url';
 import { changesOnly, createHashWriter, URL_WRITE_INTERVAL_MS } from './writer';
 
 /** A fake clock and URL: timers run only when the test advances time. */
-function harness(start = '#lang=en') {
+function harness(start = '#lang=en', complete?: (before: string, after: string) => string) {
   let now = 0;
   let hash = start;
   const timers: { at: number; run: () => void }[] = [];
@@ -14,7 +15,7 @@ function harness(start = '#lang=en') {
       writes.push({ at: now, hash: h });
     },
     setTimer: (run, ms) => timers.push({ at: now + ms, run }),
-  });
+  }, URL_WRITE_INTERVAL_MS, complete);
   const advance = (ms: number) => {
     const end = now + ms;
     for (;;) {
@@ -164,5 +165,24 @@ describe('writing a key only when its value changes (review important 1)', () =>
     write('globe');
     write('globe');
     expect(written).toEqual(['globe']);
+  });
+});
+
+describe('a link to a view carries its date (#330)', () => {
+  it('adds t and s in the same write as the first view key, and keeps a later date', () => {
+    const h = harness('#lang=en', withTimeKeys);
+    h.writer.set({ c: '1,2', z: '3' });
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.writes).toEqual([{ at: 150, hash: '#lang=en&c=1,2&z=3&t=2024.997268&s=200' }]);
+    h.writer.set({ t: '1450', c: '3,4' });
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.hash()).toBe('#lang=en&c=3,4&z=3&t=1450&s=200');
+  });
+
+  it('leaves an untouched page alone', () => {
+    const h = harness('#lang=en', withTimeKeys);
+    h.writer.set({ sel: null });
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.writes).toEqual([]);
   });
 });

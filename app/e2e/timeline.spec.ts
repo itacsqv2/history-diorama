@@ -53,10 +53,10 @@ function pageErrors(page: Page): string[] {
 }
 
 for (const lang of ['en', 'it'] as const) {
-  test(`opens at 1500 with a 200-year window, change ticks and an accessible slider (${lang})`, async ({ page }, info) => {
+  test(`at 1500 has a 200-year window, change ticks and an accessible slider (${lang})`, async ({ page }, info) => {
     const c = catalogues[lang];
     await serveChanges(page);
-    await page.goto(`/#lang=${lang}`);
+    await page.goto(`/#t=1500&lang=${lang}`);
 
     await expect(page.getByTestId('timeline-date')).toHaveText('1500');
     await expect(page.getByTestId('timeline-resolution')).toHaveText(c['timeline.res.decades']);
@@ -75,15 +75,31 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByRole('region', { name: c['timeline.label'] })).toBeInViewport();
 
     // Opening does not touch the URL: only the reader's changes are written back.
-    await expect(page).toHaveURL(new RegExp(`#lang=${lang}$`));
+    await expect(page).toHaveURL(new RegExp(`#t=1500&lang=${lang}$`));
     await expectNoSeriousA11yViolations(page);
     await shot(page, info, lang);
   });
 }
 
+for (const lang of ['en', 'it'] as const) {
+  test(`a link without t opens on the last date of the borders, with their archive (${lang})`, async ({ page }, info) => {
+    const archive = page.waitForResponse((r) => r.url().includes('/data/polities/era_1800_2025.pmtiles') && r.ok());
+    await page.goto(`/#lang=${lang}`);
+
+    await expect(page.getByTestId('timeline-date')).toHaveText('2024');
+    await expect(page.getByTestId('timeline-resolution')).toHaveText(catalogues[lang]['timeline.res.decades']);
+    // 31 December 2024 of a leap year, as a decimal year.
+    expect(await valueNow(page)).toBeCloseTo(2024 + 365 / 366, 6);
+    await archive;
+    await expect(page.getByTestId('map-canvas')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`#lang=${lang}$`));
+    await shot(page, info, `opening-${lang}`);
+  });
+}
+
 test('keyboard: arrows step, + and - zoom, space plays (AC-16), and only t and s change (INV-1)', async ({ page }) => {
   await serveChanges(page);
-  await page.goto('/#lang=en&c=9.19,45.46&z=3.5&p=globe');
+  await page.goto('/#lang=en&c=9.19,45.46&z=3.5&p=globe&t=1500');
   const axis = slider(page);
   await axis.focus();
 
@@ -174,10 +190,33 @@ test('play moves 1/12 of the window per second', async ({ page }) => {
   expect(moved / seconds).toBeLessThan(12);
 });
 
+test('on a link without t, Play starts one window before the opening and stops where the borders end (#330)', async ({ page }) => {
+  await page.goto('/#lang=en');
+  await page.waitForFunction(() => (window as unknown as { __map?: { loaded(): boolean } }).__map?.loaded() === true, null, { timeout: 60_000 });
+  await expect(page.getByTestId('timeline-date')).toHaveText('2024');
+  // Every date the axis takes from here on, so none past the end can slip between two polls.
+  await slider(page).evaluate((el) => {
+    const seen: number[] = [];
+    (window as unknown as { __dates: number[] }).__dates = seen;
+    new MutationObserver(() => seen.push(Number(el.getAttribute('aria-valuenow')))).observe(el, { attributeFilter: ['aria-valuenow'] });
+  });
+  await page.getByRole('button', { name: en['timeline.play'] }).click();
+  await expect.poll(() => valueNow(page)).toBeLessThan(2000);
+  // A run over a whole window takes 12 s, and then the button offers Play again.
+  await expect(page.getByRole('button', { name: en['timeline.play'] })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId('timeline-date')).toHaveText('2024');
+  const end = 2024 + 365 / 366;
+  const dates = await page.evaluate(() => (window as unknown as { __dates: number[] }).__dates);
+  // It starts one window before the end. The first frame may land before that date is painted.
+  expect(Math.min(...dates)).toBeGreaterThanOrEqual(end - 200 - 1e-6);
+  expect(Math.min(...dates)).toBeLessThan(end - 190);
+  expect(Math.max(...dates)).toBeCloseTo(end, 6);
+});
+
 test('dragging the axis moves the date; the wheel changes only the window', async ({ page }, info) => {
   test.skip(info.project.name === 'mobile', 'touch is covered by the mobile test');
   await serveChanges(page);
-  await page.goto('/#lang=en&z=4');
+  await page.goto('/#t=1500&lang=en&z=4');
   const box = (await slider(page).boundingBox())!;
   const y = box.y + box.height / 2;
 
@@ -202,7 +241,7 @@ test('dragging the axis moves the date; the wheel changes only the window', asyn
 test('on a phone, touch drag moves the date and pinch changes the window', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'touch input');
   await serveChanges(page);
-  await page.goto('/#lang=it');
+  await page.goto('/#t=1500&lang=it');
   await expect(page.getByTestId('timeline-area')).toBeInViewport();
   const box = (await slider(page).boundingBox())!;
   const y = box.y + box.height / 2;
@@ -254,7 +293,7 @@ test.describe('typed dates in both languages', () => {
   }
 
   test('text that is not a date keeps the field open and says so; Escape cancels', async ({ page }, info) => {
-    await page.goto('/#lang=it');
+    await page.goto('/#t=1500&lang=it');
     await page.getByTestId('timeline-date').click();
     const input = page.getByTestId('timeline-date-input');
     await expect(input).toHaveValue('1500');
@@ -270,7 +309,7 @@ test.describe('typed dates in both languages', () => {
 });
 
 test('the date button is named by the date and described by the typing hint (review M6)', async ({ page }) => {
-  await page.goto('/#lang=it');
+  await page.goto('/#t=1500&lang=it');
   const date = page.getByRole('button', { name: '1500', exact: true });
   await expect(date).toHaveAccessibleDescription(it['timeline.dateHint']);
 });
@@ -308,7 +347,7 @@ test('typing a date in another era opens that era\'s default window; in the same
 });
 
 test('the overview jumps to an era by click and by keyboard', async ({ page }) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   const cenozoic = page.getByRole('button', { name: en['era.cenozoic'] });
   await cenozoic.focus();
   await page.keyboard.press('Enter');
@@ -330,7 +369,7 @@ test('a shared link restores the date and window', async ({ page }) => {
   // Restoring a hand-edited hash without a reload is the view-state task (#15).
   await page.goto('/#t=abc&s=1e9&lang=it');
   await page.reload();
-  await expect(page.getByTestId('timeline-date')).toHaveText('1500');
+  await expect(page.getByTestId('timeline-date')).toHaveText('2024');
   await expect(page.getByTestId('timeline-resolution')).toHaveText(it['timeline.res.decades']);
 });
 
@@ -346,7 +385,7 @@ test.describe('missing or broken changes.json', () => {
       const errors = pageErrors(page);
       await page.route(CHANGES_URL, handler);
       const warned = page.waitForEvent('console', (m) => m.type() === 'warning' && m.text().includes('border-change years unavailable'));
-      await page.goto('/#lang=en');
+      await page.goto('/#t=1500&lang=en');
       await warned;
       await expect(page.getByTestId('timeline-changes').locator('line')).toHaveCount(0);
       await slider(page).focus();
@@ -376,7 +415,7 @@ test('the real fixture build serves changes.json and the axis draws its red tick
 for (const lang of ['en', 'it'] as const) {
   test(`every era band has an accessible name, including the narrow Paleozoic and Mesozoic band (${lang})`, async ({ page }) => {
     const c = catalogues[lang];
-    await page.goto(`/#lang=${lang}`);
+    await page.goto(`/#t=1500&lang=${lang}`);
     const overview = page.getByRole('group', { name: c['timeline.eras'] });
     for (const era of ['cosmos', 'precambrian', 'paleoMesozoic', 'cenozoic', 'prehistory', 'history']) {
       await expect(overview.getByRole('button', { name: c[`era.${era}`], exact: true })).toBeVisible();
@@ -414,7 +453,7 @@ test('no era name sits under the window bracket or the needle (lead decision on 
     });
     expect(crossings, hash).toEqual([]);
   }
-  await page.goto('/#lang=it');
+  await page.goto('/#t=1500&lang=it');
   await page.getByTestId('timeline-overview').screenshot({ path: `test-results/shots/timeline-overview-it-${info.project.name}.png` });
 });
 
@@ -510,7 +549,7 @@ test.describe('density strip (#60)', () => {
       const errors = pageErrors(page);
       await page.route(DENSITY_URL, handler);
       const warned = page.waitForEvent('console', (m) => m.type() === 'warning' && m.text().includes('event density histogram unavailable'));
-      await page.goto('/#lang=en');
+      await page.goto('/#t=1500&lang=en');
       await warned;
       await expect(page.getByTestId('timeline-density').locator('path')).toHaveCount(0);
       // No description for a strip that shows nothing.
