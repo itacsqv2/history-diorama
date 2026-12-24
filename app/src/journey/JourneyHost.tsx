@@ -75,6 +75,12 @@ export default function JourneyHost({ link, time, leave, onAnnounce }: JourneyHo
 const SETTLE_MS = 500;
 const NONE: readonly string[] = [];
 
+/**
+ * The number of the last step sentence. It never restarts while the page lives: the announcer compares it with the number
+ * it had at its last date sentence, so a journey opened after another is still heard (#338).
+ */
+let lastSeq = 0;
+
 /** Set once a step moved the camera with an inset, so leaving the journey gives the map its height back. */
 let padded = false;
 
@@ -152,7 +158,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
 
   // A step is entered once: the app moves to it, and what the announcer says waits for the title.
   const [entry, setEntry] = useState(0);
-  const sayings = useRef({ seq: 0, spokenEntry: -1 });
+  const sayings = useRef({ spokenEntry: -1 });
   const apply = useCallback((index: number, animate: boolean) => {
     const s = journey.steps[index]!;
     const view: CameraView = { center: s.view.center, zoom: s.view.zoom };
@@ -160,7 +166,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
     live.current.pending = null;
     setSettling(true);
     setEntry((n) => n + 1);
-    onAnnounce({ applying: true, text: null, seq: sayings.current.seq });
+    onAnnounce({ applying: true, text: null, seq: lastSeq });
     time.setT(s.t);
     time.setSpan(s.span);
     if (cameraTo(view, animate, clearInset())) {
@@ -364,8 +370,8 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   useEffect(() => {
     if (!titleKnown || sayings.current.spokenEntry === entry) return;
     sayings.current.spokenEntry = entry;
-    sayings.current.seq += 1;
-    onAnnounce({ applying: false, text: sentence, seq: sayings.current.seq });
+    lastSeq += 1;
+    onAnnounce({ applying: false, text: sentence, seq: lastSeq });
   }, [titleKnown, entry, sentence, onAnnounce]);
   useEffect(() => () => onAnnounce(null), [onAnnounce]);
 
