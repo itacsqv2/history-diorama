@@ -14,6 +14,7 @@ import { eraNameShown } from './overview';
 import { usePrefersReducedMotion } from '../state/motion';
 import { startPlay } from './play';
 import {
+  clampView,
   detailScale,
   detailTicks,
   displayPrecision,
@@ -210,8 +211,16 @@ export function Timeline({ view, setT, setSpan, playDate, holdPlay, onPlaying }:
         if (resetting) return;
         const next = event.transform;
         const { view: v, setT: move, setSpan: resize } = live.current;
-        if (next.k !== last.k) resize(v.span * (last.k / next.k));
-        else if (next.x !== last.x) move(v.t - ((next.x - last.x) / Math.max(1, el.clientWidth)) * v.span);
+        // More movements can arrive before the next render, so each one leaves the view it made for the one after it (#350).
+        if (next.k !== last.k) {
+          const to = v.span * (last.k / next.k);
+          resize(to);
+          live.current.view = clampView(v.t, to);
+        } else if (next.x !== last.x) {
+          const to = v.t - ((next.x - last.x) / Math.max(1, el.clientWidth)) * v.span;
+          move(to);
+          live.current.view = clampView(to, v.span);
+        }
         last = next;
       })
       .on('end', () => {
