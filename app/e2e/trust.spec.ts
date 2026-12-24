@@ -240,7 +240,7 @@ test.describe('trust audit: every kind reaches its sources within two interactio
   test('a polity: one click on its area', async ({ page }, info) => {
     const errors = pageErrors(page);
     const act = new Interactions(page, info);
-    await page.goto('/#lang=en');
+    await page.goto('/#t=1500&lang=en');
     await mapIdle(page);
     await jump(page, ITALY.center, ITALY.zoom);
     await politiesAt(page, 1500);

@@ -1,4 +1,4 @@
-import { hashWith, numberValue } from '../state/hash';
+import { hashValue, hashWith, numberValue } from '../state/hash';
 import { clampView, DEFAULT_SPAN, DEFAULT_T } from './scale';
 
 /**
@@ -11,13 +11,27 @@ export interface TimeView {
 }
 
 /**
- * `t` and `s` from the hash. A missing or invalid field falls back to its default on its own;
- * the window is then widened, if needed, to the narrowest allowed at that date.
+ * The opening date until #330. The app then wrote `c`, `z` and `sel` without `t` while the reader had not
+ * touched the timeline, so such a link was made on this date and still opens on it.
+ */
+export const LEGACY_OPENING_T = 1500;
+
+/** The keys that only an old link holds without `t`: it opens on `LEGACY_OPENING_T`. */
+const LEGACY_KEYS = ['c', 'z', 'sel'];
+
+/** The keys that make a link to a view: the first write of one of them also writes `t` and `s`. */
+const VIEW_KEYS = [...LEGACY_KEYS, 'l', 'p'];
+
+/**
+ * `t` and `s` from the hash. A missing or invalid field falls back to its default on its own, except that
+ * an old link without `t` opens on `LEGACY_OPENING_T`; the window is then widened, if needed, to the
+ * narrowest allowed at that date.
  */
 export function timeFromHash(hash: string): TimeView {
   const t = numberValue(hash, 't');
   const span = numberValue(hash, 's');
-  return clampView(t ?? DEFAULT_T, span === null || span <= 0 ? DEFAULT_SPAN : span);
+  const old = hashValue(hash, 't') === null && LEGACY_KEYS.some((key) => hashValue(hash, key) !== null);
+  return clampView(t ?? (old ? LEGACY_OPENING_T : DEFAULT_T), span === null || span <= 0 ? DEFAULT_SPAN : span);
 }
 
 /** Plain decimal text, never exponent notation (the hash parser does not read it). */
@@ -40,4 +54,15 @@ export function encodeTime({ t, span }: TimeView): { t: string; s: string } {
 /** Returns the hash with `t` and `s` set; other segments keep their text and position (`hashWith`). */
 export function hashWithTime(hash: string, view: TimeView): string {
   return hashWith(hash, encodeTime(view));
+}
+
+/**
+ * Completes a write of the URL (`state/writer.ts`): when it changes a view key of a hash without `t`, the
+ * date and window on screen go with it, so the link keeps them. While the hash has no `t` the reader has
+ * not moved the timeline, so those are what the hash before the write reads as.
+ */
+export function withTimeKeys(before: string, after: string): string {
+  if (hashValue(after, 't') !== null) return after;
+  if (!VIEW_KEYS.some((key) => hashValue(before, key) !== hashValue(after, key))) return after;
+  return hashWithTime(after, timeFromHash(before));
 }

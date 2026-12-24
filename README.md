@@ -10,7 +10,7 @@ DIORAMA is a public web application that works like a world atlas with a fourth 
 
 > Italiano: [README.it.md](README.it.md)
 
-It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a map you can travel through, from the Big Bang to the present day.
+It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a map you can travel through, from the Big Bang to the present day. It opens on 31 December 2024, the last day its borders data covers.
 
 ## Guide
 
