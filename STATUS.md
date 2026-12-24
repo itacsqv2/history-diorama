@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-24 · **main:** `27a7e39`
+**Aggiornato:** 2026-12-24 · **main:** `829b002`
 
 ## 24 dicembre: dove siamo
 
@@ -21,13 +21,12 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Vecchia data nei percorsi guidati** (#342, PR #345): il lettore di schermo non ripete più una data non più vera. Prove su `76a75f4`: Vitest 3060, pytest 2323, `guided-journey`, `motion`, `map`, `timeline` e `headers` desktop e telefono 245 passati, 2 saltati, 1 fallito; quello fallito è un test sui tempi a macchina carica, poi 20 su 20 da solo.
 
 **PR aperte:**
-- **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main. Main è già unito dentro la PR e il test nel browser completo è in corso. Restano, in quest'ordine:
-  1. la fine del test nel browser completo;
-  2. il login Cloudflare del proprietario;
-  3. la scrittura dell'indice per le versioni `2026-12-22` e `2026-12-22b`, prima del deploy (senza, il sito risponderebbe 502 su tutti i dati);
-  4. il controllo dell'anteprima (file, app in un browser vero, tempo di CPU della Function);
-  5. l'ok del proprietario;
-  6. il merge.
+- **#349** (issue #346): quattro test nel browser dipendevano dalla velocità della macchina o aspettavano un risultato superato. Cambiano solo i test, non l'app. Approvata dal coordinatore; prima del merge girano le ultime prove mirate.
+- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Mancano anche la revisione indipendente e le schermate desktop e telefono.
+- **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
+  - Fatto: su R2 (l'archivio dei dati su Cloudflare) ci sono gli indici per `2026-12-22` e `2026-12-22b` (256 file ciascuno; nessun file di dati cambiato). L'anteprima di `be9a0d3` funziona nel browser a misura desktop e telefono, senza errori.
+  - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
+  - Restano: le modifiche di #349 e #348, poi un nuovo verify completo, il controllo di tutti i file sull'anteprima (`--verify`), il tempo di CPU della Function, l'ok del proprietario e il merge.
 
 **Problemi noti:**
 - **#335:** `cosmos.spec.ts:193` (andata e ritorno tra 1500 e 13 miliardi di anni fa) a volte fallisce su Linux perché la scena non compare entro 5 secondi. La causa non è nota.
