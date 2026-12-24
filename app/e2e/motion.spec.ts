@@ -180,6 +180,27 @@ test.describe('reduced motion', () => {
     expect(gliding.distinct, 'more dates than a step per second can give').toBeGreaterThanOrEqual(8);
   });
 
+  // Each step comes 1 s after the one before, longer than the announcer's pause, so this needs no slow machine (#336).
+  test('Play says nothing between its steps, and the final date once when a key stops it', async ({ page }) => {
+    await open(page, 't=1500&s=200&lang=en', 'reduce');
+    await page.getByTestId('timeline-play').click();
+    const texts = new Set<string>();
+    const until = Date.now() + 3_500;
+    while (Date.now() < until) {
+      texts.add((await announce(page).textContent()) ?? '');
+      await page.waitForTimeout(100);
+    }
+    expect([...texts]).toEqual(['']);
+    await expect(page.getByTestId('timeline-date')).not.toHaveText('1500'); // it did step
+    // An arrow key stops Play and moves the date: one sentence, for the date where it rests.
+    await page.getByTestId('timeline-axis').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('timeline-play')).toHaveAttribute('aria-label', en['timeline.play']);
+    const date = (await page.getByTestId('timeline-date').textContent())!;
+    const sentence = en['announce.date'].replace('{date}', date).replace('{resolution}', en['timeline.res.decades']);
+    await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000 }).toBe(sentence);
+  });
+
   test('the timeline stays keyboard operable', async ({ page }, info) => {
     await open(page, 't=1500&s=200&lang=it', 'reduce');
     const axis = page.getByTestId('timeline-axis');

@@ -11,8 +11,19 @@ export interface Settled {
   projection: Projection;
 }
 
-/** The pause after the last change before a screen reader hears it, so a drag, a held key or Play says one thing. */
+/** The pause after the last change before a screen reader hears it, so a drag or a held key says one thing. */
 export const ANNOUNCE_MS = 600;
+
+/**
+ * Runs `say` once the view has rested for `ANNOUNCE_MS`, and returns the cancel function for the next change.
+ * While Play runs nothing is scheduled (#336): a slow frame, or the 1 s step with reduced motion, outlasts the
+ * pause. The call with `playing` false, after the last step, says the final date once.
+ */
+export function sayWhenSettled(playing: boolean, say: () => void): (() => void) | undefined {
+  if (playing) return undefined;
+  const timer = setTimeout(say, ANNOUNCE_MS);
+  return () => clearTimeout(timer);
+}
 
 /**
  * The sentence for the change from `before` to `after`, or null when nothing the reader perceives changed.
