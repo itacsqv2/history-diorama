@@ -49,6 +49,76 @@ test('Next and Back move through the path, and the hash follows each step', asyn
   await expect.poll(() => tOf(page)).toBe(STEP_YEARS[0]);
 });
 
+// While Play runs only Play moves the date: every other change stops it, and the new date stays (#339).
+const timelinePlay = (page: Page) => page.getByTestId('timeline-play');
+async function startTimelinePlay(page: Page) {
+  await timelinePlay(page).click();
+  await expect(timelinePlay(page)).toHaveAttribute('aria-label', 'Pause');
+}
+async function stoppedAt(page: Page, year: number) {
+  await expect(timelinePlay(page)).toHaveAttribute('aria-label', 'Play');
+  await expect.poll(() => tOf(page)).toBe(year);
+  await page.waitForTimeout(1_500);
+  expect(await tOf(page)).toBe(year);
+}
+
+for (const [control, testId, year] of [
+  ['Next', 'journey-next', STEP_YEARS[1]],
+  ["the current step's dot", 'journey-dot-1', STEP_YEARS[0]],
+] as const) {
+  test(`${control} stops the timeline Play, and the date is the step's (#339)`, async ({ page }) => {
+    await open(page, `j=${ID}.1&lang=en`);
+    await expect.poll(() => tOf(page)).toBe(STEP_YEARS[0]);
+    await startTimelinePlay(page);
+    await page.getByTestId(testId).click();
+    await stoppedAt(page, year!);
+  });
+}
+
+test("the journey's own Play stops the timeline Play (#339)", async ({ page }) => {
+  await open(page, `j=${ID}.1&lang=en`);
+  await expect.poll(() => tOf(page)).toBe(STEP_YEARS[0]);
+  await startTimelinePlay(page);
+  await page.getByTestId('journey-play').click();
+  await expect(timelinePlay(page)).toHaveAttribute('aria-label', 'Play');
+});
+
+for (const [edited, suffix] of [
+  ['a hand-edited t', ''],
+  ['a link that changes t and opens a journey', `&j=${ID}.2`],
+] as const) {
+  test(`${edited} stops the timeline Play, and the new date stays (#339)`, async ({ page }) => {
+    await page.goto('/#lang=en&t=1400&s=20');
+    await mapIdle(page);
+    await startTimelinePlay(page);
+    // Not `edit`: the new hash is built in the page, on the date Play has written by then.
+    await page.evaluate((add) => {
+      window.location.hash = window.location.hash.replace(/t=[^&]+/, 't=1450') + add;
+    }, suffix);
+    if (suffix) await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
+    await stoppedAt(page, 1450);
+  });
+}
+
+for (const [what, testId] of [
+  ['a search result', 'search-option'],
+  ['a date from the search box', 'search-date'],
+] as const) {
+  test(`${what} stops the timeline Play, and its date stays (#339)`, async ({ page }, info) => {
+    const records = [{ id: 'wd:Q1', k: 0, n: { en: '1556 Shaanxi earthquake' }, f: 1556.06, p: 1 / 365, x: [109.7, 34.5] }];
+    await page.route('**/data/search/0.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ kind: 'SearchEntry', schemaVersion: 1, records }) }),
+    );
+    await page.goto('/#lang=en&t=1400&s=20');
+    await mapIdle(page);
+    await startTimelinePlay(page);
+    if (info.project.name === 'mobile') await page.getByTestId('search-toggle').click();
+    await page.getByTestId('search-input').fill('1556');
+    await page.getByTestId(testId).click();
+    await stoppedAt(page, 1556);
+  });
+}
+
 test('a link to step 3 opens step 3, and a step with no note is captioned by its record', async ({ page }) => {
   await open(page, `j=${ID}.3&lang=en`);
   await expect(step(page)).toHaveText(`Step 3 of ${STEPS}`);
@@ -65,6 +135,24 @@ test('each step is said once, through the announcer, once its title is known', a
   await expect(said(page)).toHaveText(new RegExp(`^Step 3 of ${STEPS}: Mumbai, `));
   await page.waitForTimeout(1200);
   await expect(said(page)).toHaveText(new RegExp(`^Step 3 of ${STEPS}: Mumbai, `));
+});
+
+test('a journey opened after a date sentence says its steps from the first one (#338)', async ({ page }) => {
+  await open(page, `j=${ID}.1&lang=en`);
+  for (let n = 2; n <= 3; n++) {
+    await page.getByTestId('journey-next').click();
+    await expect(said(page)).toHaveText(new RegExp(`^Step ${n} of ${STEPS}: `));
+  }
+  await page.getByTestId('timeline-axis').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(said(page)).toHaveText(/^Date /);
+  await page.getByTestId('journey-leave').click();
+  await expect(page.getByTestId('journey')).toHaveCount(0);
+  // The writer is throttled: `j` leaves the hash a moment after the card does, and a second `j` would be ignored.
+  await expect.poll(() => hashKey(page, 'j')).toBeNull();
+  await edit(page, (h) => `${h}&j=fixture-voyage.1`);
+  await expect(page.getByTestId('journey-step')).toHaveText(`Step 1 of ${STEPS}`);
+  await expect(said(page)).toHaveText(new RegExp(`^Step 1 of ${STEPS}: `));
 });
 
 test('Italian: the controls, the caption and the announcement are in Italian', async ({ page }) => {

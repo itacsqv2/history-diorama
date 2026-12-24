@@ -33,7 +33,7 @@ async function replyAtZoom(page: Page, below3: boolean): Promise<void> {
 for (const projection of ['globe', 'flat'] as const) {
   test(`AC-19: a mid-Atlantic centre below zoom 3 lists Northern America as "here" and only other regions as "meanwhile" (${projection})`, async ({ page }, info) => {
     const errors = pageErrors(page);
-    await page.goto(`/#lang=en&p=${projection}&c=-40,30&z=2`);
+    await page.goto(`/#t=1500&lang=en&p=${projection}&c=-40,30&z=2`);
     await mapIdle(page);
     // The centre is at sea: the grid gives the nearest region, as the pipeline does (#148).
     await expect(page.getByTestId('panel-area')).toHaveText(en['region.northern-america'], { timeout: 30_000 });
@@ -82,7 +82,7 @@ test('a wrapped line of a row\'s meta never starts with the "·" separator (#209
 
 test('the collapsed handle names a long area and keeps its height, clear of the map attribution (#154, D4)', async ({ page }, info) => {
   // Libya at zoom 2: "Asia occidentale e Nord Africa", the longest Italian region name.
-  await page.goto('/#lang=it&p=flat&c=15,25&z=2');
+  await page.goto('/#t=1500&lang=it&p=flat&c=15,25&z=2');
   await mapIdle(page);
   const area = page.getByTestId('panel-area');
   await expect(area).toHaveText(it['region.west-asia-north-africa'], { timeout: 30_000 });
@@ -109,7 +109,7 @@ test('the collapsed handle names a long area and keeps its height, clear of the 
 });
 
 test('crossing zoom 3 switches "here" from the centre\'s region to the view, and back', async ({ page }) => {
-  await page.goto('/#lang=en&p=flat&c=10,48&z=2.9');
+  await page.goto('/#t=1500&lang=en&p=flat&c=10,48&z=2.9');
   await mapIdle(page);
   await openPanel(page);
   await expect(page.getByTestId('list-here-area')).toHaveText(en['region.europe'], { timeout: 30_000 });
@@ -171,7 +171,7 @@ for (const lang of ['en', 'it'] as const) {
       requests++;
       return fail ? route.fulfill({ status: 500, body: 'test failure' }) : route.fallback();
     });
-    await page.goto(`/#lang=${lang}&p=flat&c=10,48&z=2`);
+    await page.goto(`/#t=1500&lang=${lang}&p=flat&c=10,48&z=2`);
     await mapIdle(page);
     // The handle carries the failure mark while the panel is closed (INV-3), and names no area.
     await expect(page.getByTestId('events-mark')).toBeVisible({ timeout: 30_000 });
@@ -208,7 +208,7 @@ for (const lang of ['en', 'it'] as const) {
 
   test(`a failed event chunk marks "Meanwhile" partial and shows one notice (${lang})`, async ({ page }, info) => {
     await page.route('**/data/events/1500-*.json', (route) => route.fulfill({ status: 500, body: 'test failure' }));
-    await page.goto(`/#lang=${lang}&p=flat&c=10,48&z=2`);
+    await page.goto(`/#t=1500&lang=${lang}&p=flat&c=10,48&z=2`);
     await mapIdle(page);
     await openPanel(page);
     await expect(page.getByTestId('events-notice')).toHaveCount(1, { timeout: 30_000 });
@@ -219,7 +219,7 @@ for (const lang of ['en', 'it'] as const) {
   });
 
   test(`the lists pass axe with rows, and a row is reached and picked with the keyboard (${lang})`, async ({ page }, info) => {
-    await page.goto(`/#lang=${lang}&p=globe&c=10,48&z=2.5`);
+    await page.goto(`/#t=1500&lang=${lang}&p=globe&c=10,48&z=2.5`);
     await mapIdle(page);
     await openPanel(page);
     await listsFilled(page);
@@ -238,7 +238,7 @@ for (const lang of ['en', 'it'] as const) {
   });
 
   test(`with events turned off the lists say so and name no area (${lang})`, async ({ page }) => {
-    await page.goto(`/#lang=${lang}&l=-events&c=10,48&z=2`);
+    await page.goto(`/#t=1500&lang=${lang}&l=-events&c=10,48&z=2`);
     await mapIdle(page);
     await expect(page.getByTestId('panel-area')).toHaveCount(0);
     await openPanel(page);

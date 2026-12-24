@@ -10,7 +10,7 @@ DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo c
 
 > English: [README.md](README.md)
 
-**Non** è un'enciclopedia, una dashboard o una raccolta di schede. È una mappa in cui viaggiare, dal Big Bang a oggi.
+**Non** è un'enciclopedia, una dashboard o una raccolta di schede. È una mappa in cui viaggiare, dal Big Bang a oggi. Si apre sul 31 dicembre 2024, l'ultimo giorno coperto dai dati dei confini.
 
 ## Guida
 

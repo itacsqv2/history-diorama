@@ -14,7 +14,7 @@ test('a failed map chunk shows an error with Retry, the app stays usable, and Re
     aborted++;
     return route.abort('failed');
   });
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   const notice = page.getByTestId('map-error');
   await expect(notice).toBeVisible();
   await expect(notice).toContainText(en['map.loadError']);
@@ -58,7 +58,7 @@ test('without WebGL2 a static notice explains the requirement and lists the data
   page.on('request', (r) => {
     if (MAP_CHUNK.test(r.url())) chunk = true;
   });
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   const notice = page.getByTestId('map-nowebgl');
   await expect(notice).toBeVisible();
   await expect(notice.getByRole('heading')).toHaveText(en['map.noWebgl.title']);
@@ -182,7 +182,7 @@ test('label fades are off right after a timeline step and back to 300 ms 400 ms 
 });
 
 test('the legend is opaque, open on wide screens and closed on phones until opened', async ({ page }, info) => {
-  await page.goto('/#lang=it');
+  await page.goto('/#t=1500&lang=it');
   await mapIdle(page);
   const legend = page.getByTestId('map-legend');
   const toggle = page.getByTestId('map-legend-toggle');
@@ -207,7 +207,7 @@ test('a lost WebGL context shows the error notice with Retry, and Retry brings t
     if (msg.type() === 'error' && /TypeError/.test(msg.text())) typeErrors.push(msg.text());
   });
   page.on('pageerror', (e) => typeErrors.push(`${e.name}: ${e.message}`));
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await page.evaluate(() => {
     const map = window.__map as unknown as { getCanvas(): HTMLCanvasElement };
@@ -233,7 +233,7 @@ test('Retry reloads the page when the map chunk fails a second time', async ({ p
     aborted++;
     return route.abort('failed');
   });
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await expect(page.getByTestId('map-error')).toBeVisible();
   const reload = page.waitForEvent('load');
   await page.getByTestId('map-error').getByRole('button', { name: en['map.retry'] }).click();

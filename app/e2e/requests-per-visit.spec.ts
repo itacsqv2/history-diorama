@@ -134,7 +134,7 @@ async function nearestMarker(page: Page): Promise<{ x: number; y: number }> {
 
 const VISITS: Record<string, (page: Page, phone: boolean, quiet: () => Promise<void>) => Promise<void>> = {
   journey: async (page, phone, quiet) => {
-    await page.goto('/#lang=en');
+    await page.goto('/#t=1500&lang=en');
     await quiet();
     await politiesAt(page, 1500);
     await jump(page, EUROPE, 3.2);
@@ -166,7 +166,7 @@ const VISITS: Record<string, (page: Page, phone: boolean, quiet: () => Promise<v
     await quiet();
   },
   phone: async (page, phone, quiet) => {
-    await page.goto('/#lang=en');
+    await page.goto('/#t=1500&lang=en');
     await quiet();
     const axis = page.getByTestId('timeline-axis');
     await axis.focus();
@@ -182,7 +182,7 @@ const VISITS: Record<string, (page: Page, phone: boolean, quiet: () => Promise<v
     await quiet();
   },
   deep: async (page, _phone, quiet) => {
-    await page.goto('/#lang=en');
+    await page.goto('/#t=1500&lang=en');
     await quiet();
     for (const [text, renderer] of [['270 Ma', 'paleogeography'], ['66 Ma', 'paleogeography'], ['540 Ma', 'paleogeography'], ['9 Ga', 'cosmos']] as const) {
       await typeDate(page, text);

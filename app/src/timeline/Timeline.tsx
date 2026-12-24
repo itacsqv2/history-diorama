@@ -123,11 +123,17 @@ function useWidth<T extends HTMLElement>() {
  * years with era bands, and a detail axis with a fixed needle. It changes only the date and
  * the window, through `setT` and `setSpan` (INV-1).
  */
-export function Timeline({ view, setT, setSpan }: TimeControls) {
+export function Timeline({ view, setT, setSpan, playDate, holdPlay, onPlaying }: TimeControls & { onPlaying: (playing: boolean) => void }) {
   const { lang, t: msg } = useI18n();
   const { t, span } = view;
   const [playing, setPlaying] = useState(false);
   const reduced = usePrefersReducedMotion();
+  // The announcer holds the date back while Play runs (#336).
+  useEffect(() => {
+    if (!playing) return;
+    onPlaying(true);
+    return () => onPlaying(false);
+  }, [playing, onPlaying]);
   const [editing, setEditing] = useState(false);
   const [axisRef, width] = useWidth<HTMLDivElement>();
   const compact = useCompact();
@@ -155,23 +161,23 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
   const densityId = useId();
 
   // Latest values for gesture and animation handlers, written after render.
-  const live = useRef({ view, setT, setSpan });
+  const live = useRef({ view, setT, setSpan, playDate });
   useLayoutEffect(() => {
-    live.current = { view, setT, setSpan };
+    live.current = { view, setT, setSpan, playDate };
   });
 
   const precision = displayPrecision(span);
   const dateText = format(t, precision, lang);
 
-  // Play: the needle advances 1/12 of the window per second and stops at the end of the axis. With reduced
+  // Play: the needle advances 1/12 of the window per second and stops where the borders end (`startPlay`). With reduced
   // motion it steps once per second instead of gliding (#206).
   useEffect(() => {
     if (!playing) return;
-    return startPlay(
+    const stop = startPlay(
       live.current.view.t,
       {
         span: () => live.current.view.span,
-        setT: (t) => live.current.setT(t),
+        setT: (t) => live.current.playDate(t),
         onEnd: () => setPlaying(false),
         now: () => performance.now(),
         raf: (cb) => requestAnimationFrame(cb),
@@ -179,7 +185,15 @@ export function Timeline({ view, setT, setSpan }: TimeControls) {
       },
       reduced,
     );
-  }, [playing, reduced]);
+    const release = holdPlay(() => {
+      stop();
+      setPlaying(false);
+    });
+    return () => {
+      release();
+      stop();
+    };
+  }, [playing, reduced, holdPlay]);
 
   // Drag, wheel and pinch through d3-zoom. The needle is fixed, so a zoom changes only the
   // window and a drag only the date; d3's own transform is a delta source, reset after each gesture.
