@@ -63,7 +63,7 @@ function featuresIn(page: Page, source: string): Promise<number> {
 test('a world view draws the preview land first and swaps in the full basemap after the first map', async ({ page }) => {
   const basemap = watchBasemap(page);
   await markFirstMap(page);
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await page.waitForFunction(() => (window as unknown as { __firstMap?: number }).__firstMap !== undefined, null, { timeout: 60_000 });
   const firstMap = await page.evaluate(() => (window as unknown as { __firstMap: number }).__firstMap);
@@ -110,14 +110,14 @@ const FULL_WITHIN_MS = 30_000;
 
 test('with the era index failing, the full basemap still loads', async ({ page }) => {
   await page.route('**/data/polities/index.json', (route) => route.abort());
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await expect.poll(() => featuresIn(page, 'lakes'), { timeout: FULL_WITHIN_MS }).toBeGreaterThan(0);
 });
 
 test('with the polity archive failing, the full basemap still loads', async ({ page }) => {
   await page.route('**/data/polities/era_*.pmtiles', (route) => route.fulfill({ status: 404, body: '' }));
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await mapIdle(page);
   await expect.poll(() => featuresIn(page, 'lakes'), { timeout: FULL_WITHIN_MS }).toBeGreaterThan(0);
 });

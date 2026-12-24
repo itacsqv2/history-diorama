@@ -31,7 +31,7 @@ test('app loads under the CSP with zero violations and the security headers', as
   const violations = await watchCsp(page);
   const workers: string[] = [];
   page.on('worker', (w) => workers.push(w.url()));
-  const response = await page.goto(`${staticUrl()}/#lang=it`);
+  const response = await page.goto(`${staticUrl()}/#t=1500&lang=it`);
   const headers = response!.headers();
   expect(headers['content-security-policy']).toContain("default-src 'self'");
   expect(headers['x-content-type-options']).toBe('nosniff');

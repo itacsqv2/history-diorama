@@ -14,8 +14,8 @@ export interface TimeControls {
 /**
  * The date and window, read from the URL hash on load and again when the reader edits the hash.
  * After either changes, `t` and `s` go back to the hash through the shared writer (at most once per
- * 150 ms, design 3.8). An untouched view leaves the URL alone, so a shared link keeps exactly the keys
- * it was opened with.
+ * 150 ms, design 3.8). An untouched page leaves the URL alone, so a shared link keeps exactly the keys
+ * it was opened with; the first write of another part of the view adds `t` and `s` (`withTimeKeys`).
  */
 export function useTimeView(): TimeControls {
   const [view, setView] = useState(() => timeFromHash(window.location.hash));

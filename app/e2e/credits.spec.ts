@@ -245,7 +245,7 @@ test('a record without known change codes falls back to its legacy English note 
   const [clio, ...rest] = withCitation.records;
   const legacy = { ...clio, changes: ['reprojected'], modified: 'Legacy note in English' };
   await serveSources(page, { ...withCitation, records: [legacy, ...rest] });
-  await page.goto('/#lang=it');
+  await page.goto('/#t=1500&lang=it');
   await page.getByTestId('credits-open').click();
   const entry = page.getByRole('dialog', { name: it['credits.title'] }).getByTestId('credit-src:cliopatria');
   await expect(entry.getByTestId('credit-modified')).toHaveText('Legacy note in English');
@@ -254,7 +254,7 @@ test('a record without known change codes falls back to its legacy English note 
 });
 
 test('the compact attribution line names Cliopatria and opens the credits', async ({ page }, info) => {
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   const line = page.getByTestId('map-attribution');
   await expect(line).toBeVisible();
   await expect(line).toContainText('Cliopatria (CC BY 4.0)');
@@ -269,7 +269,7 @@ test('source text renders as text, never as HTML', async ({ page }) => {
   const markup = '<img src=x data-injected=1> <b>bold</b>';
   const doc = { ...withCitation, records: withCitation.records.map((r) => ({ ...r, attribution: markup, citation: markup })) };
   await serveSources(page, doc);
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   await page.getByTestId('credits-open').click();
   const dialog = page.getByRole('dialog', { name: en['credits.title'] });
   await expect(dialog.getByText(markup, { exact: true }).first()).toBeVisible();
@@ -280,7 +280,7 @@ test('when sources.json cannot load, the fonts stay listed and Retry loads the d
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route(SOURCES_URL, (route) => route.abort());
-  await page.goto('/#lang=it');
+  await page.goto('/#t=1500&lang=it');
   await page.getByTestId('credits-open').click();
   const dialog = page.getByRole('dialog', { name: it['credits.title'] });
 
@@ -300,7 +300,7 @@ test('when sources.json cannot load, the fonts stay listed and Retry loads the d
 
 test('reopening the credits after a failed load starts again from loading', async ({ page }) => {
   await page.route(SOURCES_URL, (route) => route.abort());
-  await page.goto('/#lang=en');
+  await page.goto('/#t=1500&lang=en');
   const opener = page.getByTestId('credits-open');
   await opener.click();
   const dialog = page.getByRole('dialog', { name: en['credits.title'] });
