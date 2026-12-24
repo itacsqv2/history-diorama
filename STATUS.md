@@ -31,10 +31,10 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
   - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
   - Controlli sull'anteprima completati: `--verify` su tutti i 14.277 file (rispondono 200 con la dimensione giusta; i 20 scaricati hanno lo sha256 uguale) e tempo di CPU della Function al massimo 2 ms (14 richieste).
   - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale. Viene dopo #348, con main unito.
+  - Secondo verify completo su `_______`: _______. Merge: `_______`.
 
 **Issue aperte che aspettano il proprietario:**
 - **#354** (issue aperta, `supervised`: aspetta l'approvazione del proprietario): su Cloudflare, chiedendo un file di codice che non esiste si riceve la pagina HTML con risposta 200, che il browser può tenere in cache per un anno. È la causa **probabile, non dimostrata**, di una visita fallita il 24 alle 11:15, pochi secondi dopo la pubblicazione di `f0f424a` (la mappa non si caricava; le 8 visite dalle 11:16 alle 11:18 sono andate bene). Piano proposto nell'issue: aggiungere una pagina 404.
-  - Secondo verify completo su `_______`: _______. Merge: `_______`.
 
 **Problemi noti:**
 - **#335:** `cosmos.spec.ts:193` (andata e ritorno tra 1500 e 13 miliardi di anni fa) a volte fallisce su Linux perché la scena non compare entro 5 secondi. La causa non è nota.
