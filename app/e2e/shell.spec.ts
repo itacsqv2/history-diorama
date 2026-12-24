@@ -106,7 +106,9 @@ test.describe('browser in English (AC-33)', () => {
     await page.evaluate(() => { window.location.hash = '#lang=it'; });
     await expectLanguage(page, 'it');
     await page.evaluate(() => { window.location.hash = '#t=1500&lang=fr'; });
-    await expect(page).toHaveURL(/#t=1500&lang=it$/);
+    // The edit moves the date from the opening one (#330), so the app writes the window too, up to 150 ms later.
+    await expect(page).toHaveURL(/#t=1500&lang=it&s=200$/);
+    // This edit keeps the date and window on screen, so only `lang` goes back.
     await page.evaluate(() => { window.location.hash = '#t=1500'; });
     await expect(page).toHaveURL(/#t=1500&lang=it$/);
     await expectLanguage(page, 'it');

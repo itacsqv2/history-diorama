@@ -130,6 +130,7 @@ async function longAttribution(page: Page): Promise<void> {
 /** The attribution line touches neither the legend nor any map control. */
 async function expectAttributionClear(page: Page): Promise<void> {
   const others = ['[data-testid="map-legend"]', '[data-testid="fullscreen"]', ...['globe', 'flat'].map((p) => `[data-testid="projection-${p}"]`)];
+  // One `boundingBox` read has taken 4.6 s on a loaded machine, so the default 5 s can end before the first answer (#346).
   await expect
     .poll(async () => {
       const line = await page.getByTestId('map-attribution').boundingBox();
@@ -139,7 +140,7 @@ async function expectAttributionClear(page: Page): Promise<void> {
         if (line && b && overlap(line, b)) hits.push(selector);
       }
       return hits;
-    }, { message: 'the attribution line overlaps' })
+    }, { message: 'the attribution line overlaps', timeout: 15_000 })
     .toEqual([]);
 }
 
