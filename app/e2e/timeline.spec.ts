@@ -172,22 +172,20 @@ test('in deep time a narrow window widens, and dragging changes the readout (rev
 });
 
 test('play moves 1/12 of the window per second', async ({ page }) => {
+  await page.clock.install();
   await page.goto('/#lang=en&t=1500&s=120');
   // The map's first load (software WebGL in this project) would compete for the main thread.
   await page.waitForFunction(() => (window as unknown as { __map?: { loaded(): boolean } }).__map?.loaded() === true, null, { timeout: 60_000 });
+  // The page's clock moves only in `runFor`: on a loaded machine a frame, or the render after it, can take over a second,
+  // and a rate read from the real clock then measures the machine (#346).
+  // A minute ahead: `pauseAt` throws when the page has already passed that time.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   await page.getByRole('button', { name: en['timeline.play'] }).click();
-  // Measure from the first moved frame, over 3 s: with software WebGL (mobile project) the map's
-  // re-filter makes single frames long, and the date only advances on frames.
-  await expect.poll(() => valueNow(page)).toBeGreaterThan(1500);
-  const start = await valueNow(page);
-  const t0 = Date.now();
-  await page.waitForTimeout(3000);
-  const moved = (await valueNow(page)) - start;
-  const seconds = (Date.now() - t0) / 1000;
+  await page.clock.runFor(3_000);
+  // 10 years per second for a 120-year window. The last frame can come up to 16 ms before the 3 s are over.
+  await expect.poll(() => valueNow(page), { timeout: 15_000 }).toBeGreaterThan(1529.5);
+  expect(await valueNow(page)).toBeLessThan(1530.5);
   await page.getByRole('button', { name: en['timeline.pause'] }).click();
-  // 10 years per second for a 120-year window; generous bounds for a loaded test machine.
-  expect(moved / seconds).toBeGreaterThan(7);
-  expect(moved / seconds).toBeLessThan(12);
 });
 
 test('on a link without t, Play starts one window before the opening and stops where the borders end (#330)', async ({ page }) => {
@@ -236,6 +234,44 @@ test('dragging the axis moves the date; the wheel changes only the window', asyn
   expect(await valueNow(page)).toBe(before);
   await expect.poll(() => Number(hashView(page).get('s'))).toBeLessThan(50);
   expect(hashView(page).get('z')).toBe('4');
+});
+
+// Events sent in one task reach the timeline before any render, as on a slow device (#350).
+test('movements that arrive before a render all count, and the limits hold', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'the same handler serves touch');
+  await page.goto('/#t=1500&s=200&lang=en&z=4');
+  await expect(page.getByTestId('timeline-area')).toBeInViewport();
+  /** Turns the wheel `zoomIn` times up, then `zoomOut` times down, in one task. */
+  const wheel = (zoomIn: number, zoomOut = 0) =>
+    slider(page).evaluate((el, [up, down]) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      const at = { clientX: left + width / 2, clientY: top + height / 2, bubbles: true, cancelable: true, view: window };
+      for (let i = 0; i < up + down; i++) el.dispatchEvent(new WheelEvent('wheel', { ...at, deltaY: i < up ? -200 : 200 }));
+    }, [zoomIn, zoomOut]);
+  /** Drags left by `share` of the axis in 8 moves, in one task. */
+  const drag = (share: number) =>
+    slider(page).evaluate((el, part) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      const send = (target: EventTarget, type: string, x: number) =>
+        target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: top + height / 2, bubbles: true, cancelable: true, view: window }));
+      const from = left + width / 2;
+      send(el, 'mousedown', from);
+      for (let i = 1; i <= 8; i++) send(window, 'mousemove', from - (width * part * i) / 8);
+      send(window, 'mouseup', from - width * part);
+    }, share);
+  const span = () => Number(hashView(page).get('s'));
+
+  await drag(0.25);
+  await expect.poll(() => valueNow(page)).toBeCloseTo(1550, 3);
+  // One turn of 200 px zooms by 2^0.4, d3-zoom's rule.
+  await wheel(8);
+  await expect.poll(span).toBeCloseTo(200 / 2 ** 3.2, 2);
+  expect(await valueNow(page)).toBeCloseTo(1550, 3);
+
+  // Far past the narrowest window, two days, and back in the same task: the turns back widen it from the limit.
+  await page.waitForTimeout(300); // d3-zoom ends a wheel gesture 150 ms after its last turn
+  await wheel(60, 5);
+  await expect.poll(span).toBeCloseTo((2 / 365.2425) * 4, 4);
 });
 
 test('on a phone, touch drag moves the date and pinch changes the window', async ({ page }, info) => {
