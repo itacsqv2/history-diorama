@@ -18,7 +18,7 @@ Il sito è `https://diorama.chscq.info`, un dominio personalizzato del progetto 
 | R2 Class B (letture, `GetObject`) | 10 milioni al mese | [R2 pricing](https://developers.cloudflare.com/r2/pricing/) |
 | Egress R2 | Gratuito | [R2 pricing](https://developers.cloudflare.com/r2/pricing/) |
 
-Oltre la quota gratuita di R2, la Class B costa 0,36 $ al milione e lo spazio 0,0185 $ per GB-mese ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). Il progetto non ci arriva mai.
+Oltre la quota gratuita di R2, la Class B costa 0,36 $ al milione e lo spazio 0,0185 $ per GB-mese ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). L'uso normale non ci arriva.
 
 La pagina dei limiti dei Workers documenta l'errore 1027 per i Workers. La pagina prezzi di Pages dice che le Pages Functions contano sulla stessa quota Workers Free, ma non ripete l'errore. Il caso Pages va letto come lo stesso comportamento. Il proprietario può confermarlo a sito attivo, in Functions Metrics (vedi "Cosa fa il proprietario").
 
@@ -59,8 +59,8 @@ Come leggere la tabella:
 
 1. Le richieste statiche sono gratuite e illimitate, quindi la shell dell'app non costa mai nulla.
 2. La Function non può superare 100.000 richieste al giorno senza fallire, e una richiesta fallita non viene addebitata nel piano gratuito. Il limite è un tetto, non un contatore.
-3. Ogni richiesta alla Function legge al più un oggetto R2 (un file intero o un intervallo di byte), cioè una operazione Class B. Al tetto sono 100.000 × 31 = 3,1 milioni al mese, sotto i 10 milioni gratuiti.
-4. Le operazioni Class A avvengono solo quando il proprietario carica i dati con `scripts/publish-data-r2.mjs`. I dati `2026-12-22b` hanno 14.277 file, e ogni versione carica tutti i file, quindi un rilascio scrive circa 14.300 oggetti, molto sotto 1 milione.
+3. Una richiesta alla Function che non trova il file nella cache edge fa un'operazione Class B per il file. Ne fa al più altre tre: un file di indice quando non è né in memoria né nella cache (#306), un controllo per l'header `If-Range`, e una lettura dell'archivio intero per scaldare la cache. Una media fino a tre operazioni per richiesta resta gratuita anche al tetto: 100.000 × 31 × 3 = 9,3 milioni al mese, sotto i 10 milioni gratuiti. Tutte e quattro a ogni richiesta per un mese sarebbero 12,4 milioni, circa 0,86 $ oltre la soglia gratuita. Le visite normali non ci arrivano: un file trovato nella cache edge non legge nulla, e un file di indice si legge una volta e poi si conserva.
+4. Le operazioni Class A avvengono solo quando il proprietario carica i dati con `scripts/publish-data-r2.mjs`. I dati `2026-12-22b` hanno 14.277 file, e una versione carica solo i file nuovi e cambiati più 256 file di indice, quindi un rilascio scrive al massimo circa 14.500 oggetti, molto sotto 1 milione.
 5. L'egress di R2 è gratuito, quindi i byte in tabella non costano nulla.
 6. I dati `2026-12-22b` pesano 689 MB. Il 2026-12-22 il bucket contiene `2026-12-22` e `2026-12-22b`, entrambe con manifest ed entrambe controllate con `--verify`, più file residui di `2026-12-19` senza manifest, che una pulizia cancellerà. In tutto sono circa 1,3 GB, contro 10 GB gratuiti e il tetto di 3 GB del proprietario (`STORAGE_CAP` nello script di pubblicazione, che tiene le tre versioni più recenti).
 

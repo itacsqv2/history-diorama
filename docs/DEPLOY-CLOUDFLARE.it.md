@@ -72,14 +72,15 @@ Il controllo Vercel gira solo con `--target vercel`, e lo esegue `scripts/deploy
 
 ## Aggiornare i dati
 
-Un aggiornamento dei dati è una nuova cartella nel bucket più una pull request che punta il sito a quella cartella.
+Un aggiornamento dei dati è una nuova versione nel bucket più una pull request che punta il sito a quella versione. Una versione contiene solo i file nuovi e cambiati e condivide gli altri con le versioni precedenti (#306).
 
 **Come è organizzato il bucket.**
 
 | Chiave | Contenuto |
 |---|---|
-| `v/<versione>/<percorso>` | Una copia completa di `app/public/data`. La Function legge `/data/<percorso>` da `v/<DATA_VERSION>/<percorso>`. |
-| `manifests/<versione>.json` | `{"version", "files": {"<percorso>": {"size", "sha256"}}}` di quella cartella. Si scrive per ultimo: una versione senza manifest è incompleta. |
+| `v/<versione>/<percorso>` | I file nuovi o cambiati in quella versione. Le versioni fino a `2026-12-22b` contengono tutti i file. |
+| `index/<versione>/<00..ff>.json` | `{"<percorso>": "<chiave R2>"}`: quale oggetto contiene ogni percorso. Un hash del percorso sceglie uno dei 256 file (`functions/_lib/dataIndex.ts`). La Function legge `/data/<percorso>` tramite l'indice di `DATA_VERSION`. |
+| `manifests/<versione>.json` | `{"version", "files": {"<percorso>": {"size", "sha256", "key"}}}`, dove `key` è la chiave R2 che contiene i byte. Si scrive dopo i file e l'indice: una versione senza manifest è incompleta. |
 | `manifests/index.json` | `{"versions": [...]}`, le versioni presenti nel bucket. Wrangler non sa elencare gli oggetti di R2, quindi lo script tiene questa lista da sé. |
 
 Il nome di una versione è l'etichetta dello snapshot da cui è costruita: una data come `2026-12-22`, più fino a quattro lettere minuscole o cifre per un secondo snapshot dello stesso giorno (`2026-12-22b`, da `npm run data:refresh -- --suffix b`). I nomi devono ordinarsi nell'ordine di pubblicazione, perché lo script tiene le più recenti in base al nome. `functions/_lib/config.test.ts` controlla la forma in `wrangler.toml`.
@@ -99,17 +100,21 @@ Il 2026-12-22 il sito serve `2026-12-22b` (#314). Il bucket contiene `2026-12-22
 3. Pubblica: lo stesso comando senza `--dry-run`.
 4. Controlla la versione con un'anteprima Pages prima del cambio (vedi "Controllo prima del cambio" più sotto).
 5. Sposta il sito. Lo script stampa questo passo alla fine. Apri una pull request che imposta `DATA_VERSION` in `wrangler.toml`, sia sotto `[env.production.vars]` sia sotto `[env.preview.vars]`. Pages pubblica al merge.
-6. Per tornare indietro, annulla quella pull request (revert). La cartella vecchia resta nel bucket finché è tra le tre più recenti.
+6. Per tornare indietro, annulla quella pull request (revert). I file della versione vecchia restano nel bucket finché è tra le tre più recenti.
 
 **Cosa controlla e fa lo script.**
 
 - Rifiuta una cartella in cui `sources.json` manca, non ha record o contiene `fixture_cut` (le fixture di test).
 - Scrive il manifest: dimensione e sha256 di ogni file.
-- Carica ogni file in `v/<versione>/` con `wrangler r2 bulk put` (i content type sono la stessa tabella della Function): un processo wrangler per lotto di al massimo 500 file dello stesso content type, 20 upload alla volta, un lotto dopo l'altro. Ogni file viene caricato a ogni versione: la Function legge una cartella sola, quindi ogni cartella contiene tutti i file. Lo script limita i PUT a 1.000 ogni 5 minuti. Un lotto che fallisce (anche per un 429) aspetta 5 minuti e riprova, fino a quattro volte. Se continua a fallire, non carica il manifest, esce con 1 e nomina i file del lotto. Rilancia lo stesso comando.
+- Confronta dimensione e sha256 di ogni file con le tre versioni più recenti. Un file che una di loro contiene già è condiviso: la nuova versione indica lo stesso oggetto. `--dry-run` stampa quanti file sono condivisi.
+- Carica gli altri file in `v/<versione>/` con `wrangler r2 bulk put` (i content type sono la stessa tabella della Function): un processo wrangler per lotto di al massimo 500 file dello stesso content type, 20 upload alla volta, un lotto dopo l'altro. Lo script limita i PUT a 1.000 ogni 5 minuti. Un lotto che fallisce (anche per un 429) aspetta 5 minuti e riprova, fino a quattro volte. Se continua a fallire, non carica il manifest, esce con 1 e nomina i file del lotto. Rilancia lo stesso comando.
 - Scrive un file di avanzamento (`diorama-r2-progress-<versione>.json` nella cartella temporanea, o il file indicato con `--progress`) con lo sha256 di ogni file il cui lotto è stato caricato. Una nuova esecuzione per la stessa versione salta quei file: un upload interrotto riprende da dove si era fermato invece di ripartire da zero. Lo script cancella il file dopo aver pubblicato il manifest. Un file con sha256 cambiato viene caricato di nuovo.
-- `--resume <url base>` fa lo stesso quando non c'è il file di avanzamento, per esempio dopo un upload con il vecchio script file per file. Wrangler non sa elencare un bucket, quindi lo script invia un HEAD per ogni file a una preview che serve questa versione (`<url base>/data/<percorso>`). Un file che risponde 200 con la dimensione del manifest conta come caricato e viene saltato. Prima di fidarsi della preview, lo script scarica `sources.json` (o il file più piccolo) e ne confronta lo sha256: se non coincide, rifiuta. Se l'ETag di un file è un MD5 (oggetto a parte singola), deve coincidere con l'MD5 locale; altrimenti conta solo la dimensione. Lo script rifiuta `--resume` se la versione ha già un manifest.
-- Carica `manifests/<versione>.json`, poi `manifests/index.json`.
-- Salta un file se `manifests/<versione>.json` esiste già e ha lo stesso sha256 per quel file. Così una seconda esecuzione per la stessa versione costa poco. Non pubblicare mai contenuto cambiato con un nome di versione già caricato, nemmeno in parte: i controlli di salto (file di avanzamento, `--resume`, manifest esistente) possono tenere un file vecchio. Usa un nuovo nome di versione.
+- Carica i 256 file di indice, poi `manifests/<versione>.json`, poi `manifests/index.json`.
+- Salta un file se `manifests/<versione>.json` esiste già e ha lo stesso sha256 per quel file. Così una seconda esecuzione per la stessa versione costa poco. Lo script rifiuta una versione già pubblicata i cui file sono cambiati: i siti ne tengono l'indice per un giorno e altre versioni ne condividono i file. Usa un nuovo nome di versione.
+
+**Una versione precedente all'indice.** La Function risponde 502 per una versione senza file di indice. `node scripts/publish-data-r2.mjs --version 2026-12-22b --write-index` li scrive a partire dal manifest e aggiunge le chiavi al manifest. Non cambia nessun file di dati. Eseguilo per `2026-12-22` e `2026-12-22b` prima del primo deploy della Function di #306.
+
+**Tornare alla Function precedente.** La Function precedente a #306 legge solo `v/<DATA_VERSION>/`. Può servire `2026-12-22` e `2026-12-22b`, che hanno la cartella completa, ma nessuna versione successiva.
 
 **Controllo prima del cambio.** Pubblicare una versione non cambia nulla online. Per vedere che un sito la serve, punta prima un'anteprima: apri una pull request che imposta `DATA_VERSION` sotto `[env.preview.vars]`, aspetta il deploy di anteprima di Pages, poi lancia:
 
@@ -119,13 +124,13 @@ node scripts/publish-data-r2.mjs --version 2026-12-19 --verify https://<hash>.di
 
 Il controllo legge `manifests/<versione>.json`, invia una HEAD per ogni file a `<base>/data/<percorso>` e richiede stato 200 e la dimensione del manifest in `Content-Length` (chiede nessuna compressione). Poi scarica 20 file, compreso il più grande, e confronta dimensione e sha256. Ritenta ogni richiesta fino a tre volte dopo un errore di rete o una risposta 5xx, ed elenca un file solo dopo l'ultimo tentativo. Elenca ogni problema ed esce con 1 se ce n'è uno. Sposta la produzione solo dopo che passa.
 
-**Velocità e limite dell'account.** Il vecchio script avviava un processo wrangler per file e impiegava circa 12 secondi a file sulla macchina del proprietario (12.231 file, circa 7 ore): il costo era l'avvio del processo, non l'upload. Un'esecuzione bulk parte una volta per lotto (misurato sulla stessa macchina, R2 locale: 600 file in 33 s in un'esecuzione, contro 17 s per ciascuno di 5 file singoli). Ora il limite è l'API Cloudflare: 1.200 richieste ogni 5 minuti per l'intero account, condivise da ogni esecuzione e strumento, e wrangler non ritenta un 429. Lo script resta a 1.000 PUT ogni 5 minuti, così lascia spazio al manifest e ad altri comandi. Non lanciare due pubblicazioni, né un altro strumento bulk, nello stesso momento. `--dry-run` stampa `about N min`, una finestra di 5 minuti ogni 1.000 file: 12.231 file richiedono circa 65 minuti, 2.000 file circa 10 minuti. La pubblicazione reale di `2026-12-22` ha confermato la stima: 12.231 file in circa 65 minuti, nessun lotto fallito.
+**Velocità e limite dell'account.** Il vecchio script avviava un processo wrangler per file e impiegava circa 12 secondi a file sulla macchina del proprietario (12.231 file, circa 7 ore): il costo era l'avvio del processo, non l'upload. Un'esecuzione bulk parte una volta per lotto (misurato sulla stessa macchina, R2 locale: 600 file in 33 s in un'esecuzione, contro 17 s per ciascuno di 5 file singoli). Ora il limite è l'API Cloudflare: 1.200 richieste ogni 5 minuti per l'intero account, condivise da ogni esecuzione e strumento, e wrangler non ritenta un 429. Lo script resta a 1.000 PUT ogni 5 minuti, così lascia spazio al manifest e ad altri comandi. Contano anche i 256 file di indice. Non lanciare due pubblicazioni, né un altro strumento bulk, nello stesso momento. `--dry-run` stampa `about N min`, una finestra di 5 minuti ogni 1.000 file: 12.231 file richiedono circa 65 minuti, 2.000 file circa 15 minuti. La pubblicazione reale di `2026-12-22` ha confermato la stima: 12.231 file in circa 65 minuti, nessun lotto fallito.
 
 **Errori e versione di wrangler.** Lo script esegue il pacchetto `wrangler` installato, fissato a `4.176.1` (la `devDependency` esatta), e rifiuta un'altra versione. Non esegue mai `npx wrangler`: un `npx` senza versione ha scaricato una nuova patch a metà di un caricamento il 2026-12-21 e 35 file sono falliti. Un file che fallisce viene ritentato, poi segnalato per nome. Se anche un solo file fallisce, lo script esce con 1 e non carica il manifest, quindi la versione resta incompleta.
 
-**Il tetto di spazio.** Il bucket può contenere 3 GB (decimali) in tutte le versioni insieme. Prima di caricare, lo script somma i byte che scriverebbe alla dimensione del bucket e si ferma se la somma supera il tetto. Prende la dimensione da `wrangler r2 bucket info`, che è arrotondata e in ritardo di qualche minuto rispetto a un caricamento. Somma anche i manifest delle versioni in `manifests/index.json` e usa il valore maggiore.
+**Il tetto di spazio.** Il bucket può contenere 3 GB (decimali) in tutte le versioni insieme. Prima di caricare, lo script somma i byte che scriverebbe alla dimensione del bucket e si ferma se la somma supera il tetto. Prende la dimensione da `wrangler r2 bucket info`, che è arrotondata e in ritardo di qualche minuto rispetto a un caricamento. Somma anche i manifest delle versioni in `manifests/index.json`, contando una volta sola ogni oggetto condiviso, e usa il valore maggiore.
 
-**Versioni vecchie.** Lo script tiene le tre versioni più recenti. Per le più vecchie stampa i comandi `wrangler r2 object delete`, uno per file, e non li esegue mai. Eseguili quando il sito non legge più quella versione. Una versione senza manifest non si può elencare: lo script lo segnala.
+**Versioni vecchie.** Lo script tiene le tre versioni più recenti. Per le più vecchie stampa i comandi `wrangler r2 object delete` e non li esegue mai. L'elenco contiene solo gli oggetti che nessuna versione tenuta usa, poi i file di indice e il manifest della versione vecchia. Eseguili quando il sito non legge più quella versione, e prima della pubblicazione successiva. `--dry-run` non li stampa. Una versione senza manifest non si può elencare. Lo script dice allora se le versioni tenute usano ancora file nella sua cartella. Se li usano, non cancellare mai quella cartella. Se una versione tenuta non ha il manifest, lo script non elenca nulla, perché quella versione può usare qualsiasi file.
 
 **Controllo dopo il cambio.** Apri il sito e i percorsi `/data/...` che carica (DevTools, Network): rispondono 200 con gli header di `functions/_lib/data.ts`.
 

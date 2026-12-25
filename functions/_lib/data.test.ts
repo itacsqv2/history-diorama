@@ -1,21 +1,23 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  bucketKey,
   cacheControlFor,
   contentTypeFor,
   failedPrecondition,
   handleData,
   ifRangeHolds,
+  INDEX_MEMORY_LIMIT,
   parseRange,
   relativeKey,
   SECURITY_HEADERS,
   type BucketLike,
   type CacheLike,
   type Env,
+  type IndexMemory,
   type R2ObjectLike,
   type R2RangeOption,
 } from './data';
+import { indexFiles, indexKey, shardOf } from './dataIndex';
 
 const ORIGIN = 'https://diorama.example';
 const BYTES = Uint8Array.from({ length: 100 }, (_, i) => i);
@@ -26,6 +28,17 @@ class FakeBucket implements BucketLike {
   /** When set, every call throws it, as R2 does for a key it refuses or a service error. */
   failure: Error | null = null;
   readonly files = new Map<string, Uint8Array>();
+  /** Index files read, kept apart from `calls`. */
+  readonly indexCalls: string[] = [];
+  /** `false`: only index files put in `files` exist. Otherwise a version's index lists what is in its own folder. */
+  autoIndex = true;
+  private index(key: string): Uint8Array | undefined {
+    if (this.files.has(key) || !this.autoIndex) return this.files.get(key);
+    const folder = `v/${key.split('/')[1]}/`;
+    const own = [...this.files.keys()].filter((k) => k.startsWith(folder));
+    const text = indexFiles(key.split('/')[1]!, Object.fromEntries(own.map((k) => [k.slice(folder.length), k]))).find((f) => f.key === key)?.text;
+    return text === undefined ? undefined : new TextEncoder().encode(text);
+  }
   etag(key: string): string {
     return `"etag-${key}"`;
   }
@@ -46,6 +59,12 @@ class FakeBucket implements BucketLike {
     return data ? this.object(key, data, undefined, false) : null;
   }
   async get(key: string, options: { range?: R2RangeOption; onlyIf?: Headers } = {}): Promise<R2ObjectLike | null> {
+    if (key.startsWith('index/')) {
+      this.indexCalls.push(key);
+      if (this.failure) throw this.failure;
+      const text = this.index(key);
+      return text ? this.object(key, text) : null;
+    }
     this.calls.push(`get ${key}${options.range ? ` ${JSON.stringify(options.range)}` : ''}`);
     if (this.failure) throw this.failure;
     const data = this.files.get(key);
@@ -76,15 +95,17 @@ class FakeCache implements CacheLike {
   readonly store = new Map<string, Response>();
   readonly puts: string[] = [];
   readonly asked: Request[] = [];
+  /** URLs of index files put, kept apart from `puts`; their lookups are not in `asked`. */
+  readonly indexPuts: string[] = [];
   async match(request: Request): Promise<Response | undefined> {
-    this.asked.push(request);
+    if (!request.url.includes('/.data-index/')) this.asked.push(request);
     const stored = this.store.get(request.url)?.clone();
     if (!stored) return undefined;
     if (/max-age=0\b/.test(stored.headers.get('Cache-Control') ?? '')) return undefined;
     const etag = stored.headers.get('ETag');
     const ifMatch = request.headers.get('If-Match');
     if (ifMatch !== null && ifMatch !== etag) return new Response(null, { status: 412, headers: stored.headers });
-    if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: stored.headers });
+    if (etag !== null && request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: stored.headers });
     const ifRange = request.headers.get('If-Range');
     const range = ifRange !== null && ifRange !== etag ? null : /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('Range') ?? '');
     if (!range) return stored;
@@ -97,7 +118,7 @@ class FakeCache implements CacheLike {
   }
   async put(request: Request, response: Response): Promise<void> {
     if (response.status === 206) throw new TypeError('Cache API does not support 206');
-    this.puts.push(request.url);
+    (request.url.includes('/.data-index/') ? this.indexPuts : this.puts).push(request.url);
     this.store.set(request.url, new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers }));
   }
 }
@@ -112,9 +133,10 @@ function setup(version = 'test', warmLimit?: number) {
   const cache = new FakeCache();
   const pending: Promise<unknown>[] = [];
   const env: Env = { DATA: bucket, DATA_VERSION: version };
+  const indexMemory: IndexMemory = new Map();
   const call = (path: string, init: RequestInit = {}) =>
-    handleData(new Request(`${ORIGIN}${path}`, init), env, { cache, waitUntil: (p) => void pending.push(p), warmLimit });
-  return { bucket, cache, env, call, settle: () => Promise.all(pending) };
+    handleData(new Request(`${ORIGIN}${path}`, init), env, { cache, waitUntil: (p) => void pending.push(p), warmLimit, indexMemory });
+  return { bucket, cache, env, call, indexMemory, settle: () => Promise.all(pending) };
 }
 
 const bytes = async (r: Response): Promise<number[]> => [...new Uint8Array(await r.arrayBuffer())];
@@ -134,7 +156,7 @@ describe('full reads', () => {
     expect(bucket.calls).toEqual(['get v/test/polities/a.pmtiles']);
   });
 
-  it('reads the key v/<DATA_VERSION>/<path>, so another version is another folder', async () => {
+  it('reads the index of DATA_VERSION, so another version is another set of files', async () => {
     const { call, bucket } = setup('2026-12-19');
     expect((await call('/data/index.json')).status).toBe(200);
     expect(bucket.calls).toEqual(['get v/2026-12-19/index.json']);
@@ -147,9 +169,9 @@ describe('full reads', () => {
     const { call, bucket } = setup();
     const r = await call('/data/nope.json');
     expect(r.status).toBe(404);
-    expect(bucket.calls).toEqual(['get v/test/nope.json']);
+    expect(bucket.calls).toEqual([]);
     expect((await call('/data/')).status).toBe(400);
-    expect(bucket.calls.every((c) => /^(get|head) v\/test\/[^/]/.test(c))).toBe(true);
+    expect(bucket.indexCalls).toEqual([indexKey('test', shardOf('nope.json'))]);
   });
 
   it('sends the content type and cache rule of each kind of file', async () => {
@@ -214,12 +236,17 @@ describe('the video guide', () => {
     expect(cache.puts).toHaveLength(1);
   });
 
-  it('keeps the guide inside its folder and every other path inside the version', () => {
-    expect(bucketKey('guide/a/b.vtt', 'v1')).toBe('guide/a/b.vtt');
-    expect(bucketKey('guide', 'v1')).toBe('v/v1/guide');
-    expect(bucketKey('guides/a.json', 'v1')).toBe('v/v1/guides/a.json');
-    expect(bucketKey('events/guide/a.json', 'v1')).toBe('v/v1/events/guide/a.json');
-    // Traversal out of guide/ never reaches bucketKey: relativeKey refuses it first.
+  it('needs no index for the guide, and reads every other path through it', async () => {
+    const { call, bucket } = setup('v1');
+    bucket.files.set('guide/a/b.vtt', BYTES);
+    expect((await call('/data/guide/a/b.vtt')).status).toBe(200);
+    expect(bucket.indexCalls).toEqual([]);
+    for (const path of ['guide', 'guides/a.json', 'events/guide/a.json']) {
+      bucket.files.set(`v/v1/${path}`, BYTES);
+      expect((await call(`/data/${path}`)).status, path).toBe(200);
+      expect(bucket.calls.at(-1)).toBe(`get v/v1/${path}`);
+    }
+    // Traversal out of guide/ never reaches the bucket: relativeKey refuses it first.
     expect(relativeKey('/data/guide/../v/other/a.json')).toBeNull();
     expect(relativeKey('/data/guide/%2e%2e/manifests/index.json')).toBeNull();
   });
@@ -457,17 +484,19 @@ describe('what the edge may keep', () => {
 
 describe('the cache key', () => {
   it('is built from the raw path, so an encoded dot or an encoded ? never reaches another file', async () => {
-    const { call, cache, bucket, settle } = setup();
+    const { call, cache, bucket, indexMemory, settle } = setup();
     await (await call('/data/index.json')).arrayBuffer();
     await settle();
     cache.asked.length = 0;
     const dots = await call('/data/%252e%252e/data/index.json');
     expect(dots.status).toBe(404);
     expect(dots.headers.get('X-Data-Cache')).toBeNull();
-    expect(bucket.calls.at(-1)).toBe('get v/test/%2e%2e/data/index.json');
+    expect(bucket.calls).toEqual(['get v/test/index.json']);
+    expect(bucket.indexCalls.at(-1)).toBe(indexKey('test', shardOf('%2e%2e/data/index.json')));
     expect(cache.asked.map((r) => r.url)).toEqual([`${ORIGIN}/data/%252e%252e/data/index.json?v=test`]);
 
     bucket.files.set('v/test/index?v=t#.json', new TextEncoder().encode('odd'));
+    indexMemory.clear();
     const odd = await call('/data/index%3Fv%3Dt%23.json');
     expect(odd.status).toBe(200);
     expect(await odd.text()).toBe('odd');
@@ -551,7 +580,7 @@ describe('protection', () => {
     expect(bucket.calls).toEqual([]);
   });
 
-  it('refuses a key outside v/<DATA_VERSION>/', async () => {
+  it('refuses a path that leaves the data folder', async () => {
     const { call, bucket } = setup();
     const bad = [
       '/data/../secret.json',
@@ -681,7 +710,8 @@ describe('cache', () => {
     const a = setup('v1');
     await (await a.call('/data/index.json')).arrayBuffer();
     await a.settle();
-    expect([...a.cache.store.keys()]).toEqual([`${ORIGIN}/data/index.json?v=v1`]);
+    expect(a.cache.puts).toEqual([`${ORIGIN}/data/index.json?v=v1`]);
+    expect(a.cache.indexPuts).toEqual([`${ORIGIN}/.data-${indexKey('v1', shardOf('index.json'))}`]);
     const b = setup('v2');
     b.cache.store.set(`${ORIGIN}/data/index.json?v=v1`, new Response('old'));
     expect(await (await b.call('/data/index.json')).text()).toBe('{"a":1}');
@@ -692,6 +722,156 @@ describe('cache', () => {
     cache.store.set(`${ORIGIN}/data/index.json?v=test`, new Response('cached'));
     expect((await call('/data/index.json', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status).toBe(403);
     expect((await call('/data/../index.json')).status).toBe(400);
+  });
+});
+
+describe('the index of the version (#306)', () => {
+  const text = (value: string) => new TextEncoder().encode(value);
+  /** Version `new`: `a.json` changed, `polities/a.pmtiles` is shared with `old`. */
+  function sharing() {
+    const s = setup('new');
+    s.bucket.files.clear();
+    s.bucket.autoIndex = false;
+    const put = (version: string, keys: Record<string, string>) => {
+      for (const { key, text: body } of indexFiles(version, keys)) s.bucket.files.set(key, text(body));
+    };
+    s.bucket.files.set('v/old/a.json', text('old'));
+    s.bucket.files.set('v/new/a.json', text('new'));
+    s.bucket.files.set('v/old/polities/a.pmtiles', BYTES);
+    s.bucket.files.set('v/old/media/p.webp', BYTES);
+    put('old', { 'a.json': 'v/old/a.json', 'polities/a.pmtiles': 'v/old/polities/a.pmtiles', 'media/p.webp': 'v/old/media/p.webp' });
+    put('new', { 'a.json': 'v/new/a.json', 'polities/a.pmtiles': 'v/old/polities/a.pmtiles', 'media/p.webp': 'v/old/media/p.webp' });
+    return s;
+  }
+
+  it('serves a changed file from the new folder and a shared one from the old folder', async () => {
+    const { call, bucket } = sharing();
+    expect(await (await call('/data/a.json')).text()).toBe('new');
+    expect(await bytes(await call('/data/polities/a.pmtiles'))).toEqual([...BYTES]);
+    expect(bucket.calls).toEqual(['get v/new/a.json', 'get v/old/polities/a.pmtiles']);
+  });
+
+  it('answers HEAD, ranges, If-Range, conditionals and 416 on a shared file, and warms the edge from it', async () => {
+    const { call, cache, settle } = sharing();
+    const path = '/data/polities/a.pmtiles';
+    const etag = '"etag-v/old/polities/a.pmtiles"';
+    expect((await call(path, { method: 'HEAD' })).headers.get('Content-Length')).toBe('100');
+    expect((await call(path, { headers: { 'If-None-Match': etag } })).status).toBe(304);
+    expect((await call(path, { headers: { Range: 'bytes=100-' } })).headers.get('Content-Range')).toBe('bytes */100');
+    expect((await call(path, { headers: { Range: 'bytes=0-1', 'If-Range': '"other"' } })).status).toBe(200);
+    expect(await bytes(await call(path, { headers: { Range: 'bytes=5-6', 'If-Range': etag } }))).toEqual([5, 6]);
+    await settle();
+    expect(cache.store.get(`${ORIGIN}${path}?v=new`)!.headers.get('ETag')).toBe(etag);
+  });
+
+  it('never serves an object that is in the version folder when the index names another, or names none', async () => {
+    const { call, bucket } = sharing();
+    bucket.files.set('v/new/polities/a.pmtiles', text('stale'));
+    bucket.files.set('v/new/leftover.json', text('stale'));
+    expect(await bytes(await call('/data/polities/a.pmtiles'))).toEqual([...BYTES]);
+    expect((await call('/data/leftover.json')).status).toBe(404);
+  });
+
+  it('answers 502, not 404, when the version has no index, and tries again on the next request', async () => {
+    const { call, bucket, env, settle } = sharing();
+    env.DATA_VERSION = 'unpublished';
+    bucket.files.set('v/unpublished/a.json', text('partial upload'));
+    for (const init of [{}, { method: 'HEAD' }, { headers: { Range: 'bytes=0-1', 'If-Range': '"x"' } }]) {
+      const r = await call('/data/a.json', init);
+      expect(r.status, JSON.stringify(init)).toBe(502);
+      expect(r.headers.get('Cache-Control')).toBe('no-store');
+    }
+    await settle();
+    for (const f of indexFiles('unpublished', { 'a.json': 'v/unpublished/a.json' })) bucket.files.set(f.key, text(f.text));
+    expect((await call('/data/a.json')).status).toBe(200);
+  });
+
+  it('answers 502 for a failed or damaged index read and keeps neither', async () => {
+    const { call, bucket, cache, indexMemory, settle } = sharing();
+    bucket.failure = new Error('R2 is down');
+    expect((await call('/data/a.json')).status).toBe(502);
+    bucket.failure = null;
+    const key = indexKey('new', shardOf('a.json'));
+    const good = bucket.files.get(key)!;
+    bucket.files.set(key, text('{"a.json":'));
+    expect((await call('/data/a.json')).status).toBe(502);
+    await settle();
+    expect(cache.indexPuts).toEqual([]);
+    expect(indexMemory.size).toBe(0);
+    bucket.files.set(key, good);
+    expect((await call('/data/a.json')).status).toBe(200);
+  });
+
+  it('replaces an edge copy of an index file that does not parse', async () => {
+    const { call, bucket, cache, settle } = sharing();
+    const id = indexKey('new', shardOf('a.json'));
+    cache.store.set(`${ORIGIN}/.data-${id}`, new Response('<html>', { headers: { 'Cache-Control': 'public, max-age=86400' } }));
+    expect((await call('/data/a.json')).status).toBe(200);
+    await settle();
+    expect(bucket.indexCalls).toEqual([id]);
+    expect(await cache.store.get(`${ORIGIN}/.data-${id}`)!.clone().json()).toMatchObject({ 'a.json': 'v/new/a.json' });
+  });
+
+  it('reads an index file once per isolate, then from the edge cache, and not at all on an edge hit', async () => {
+    const { call, bucket, cache, indexMemory, settle } = sharing();
+    const id = indexKey('new', shardOf('media/p.webp'));
+    await call('/data/media/p.webp');
+    await call('/data/media/p.webp');
+    await settle();
+    expect(bucket.indexCalls).toEqual([id]);
+    expect(cache.indexPuts).toEqual([`${ORIGIN}/.data-${id}`]);
+    indexMemory.clear(); // another isolate in the same place
+    expect((await call('/data/media/p.webp')).status).toBe(200);
+    expect(bucket.indexCalls).toEqual([id]);
+
+    await (await call('/data/a.json')).arrayBuffer();
+    await settle();
+    indexMemory.clear();
+    cache.store.delete(`${ORIGIN}/.data-${indexKey('new', shardOf('a.json'))}`);
+    const before = bucket.indexCalls.length;
+    expect((await call('/data/a.json')).headers.get('X-Data-Cache')).toBe('hit');
+    expect(bucket.indexCalls).toHaveLength(before);
+  });
+
+  it('answers concurrent cold requests correctly, each with its own read', async () => {
+    const { call } = sharing();
+    const answers = await Promise.all(Array.from({ length: 5 }, () => call('/data/media/p.webp')));
+    expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+  });
+
+  it('keeps versions apart after a switch and a rollback', async () => {
+    const { call, env } = sharing();
+    const read = async (version: string) => {
+      env.DATA_VERSION = version;
+      return (await call('/data/a.json')).text();
+    };
+    expect([await read('new'), await read('old'), await read('new')]).toEqual(['new', 'old', 'new']);
+  });
+
+  it('works when the edge cache is down', async () => {
+    const { call, cache, settle } = sharing();
+    cache.match = async () => {
+      throw new Error('cache is down');
+    };
+    cache.put = async () => {
+      throw new Error('cache is down');
+    };
+    expect((await call('/data/media/p.webp')).status).toBe(200);
+    await expect(settle()).resolves.toBeDefined();
+  });
+
+  it('bounds the memory, the oldest index file first', async () => {
+    const { call, indexMemory } = sharing();
+    for (let i = 0; i < INDEX_MEMORY_LIMIT; i++) indexMemory.set(`x/${i}`, {});
+    await call('/data/a.json');
+    expect(indexMemory.size).toBe(INDEX_MEMORY_LIMIT);
+    expect(indexMemory.has('x/0')).toBe(false);
+    expect(indexMemory.has(`new/${shardOf('a.json')}`)).toBe(true);
+  });
+
+  it('does not take an inherited property for a file', async () => {
+    const { call } = sharing();
+    for (const name of ['constructor', '__proto__', 'toString']) expect((await call(`/data/${name}`)).status, name).toBe(404);
   });
 });
 
