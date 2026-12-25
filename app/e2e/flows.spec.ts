@@ -9,8 +9,8 @@ import { mapIdle, pageErrors, shot } from './map-helpers';
  * destination (dot), a tick that runs along each line unless the reader asks for reduced motion, a click that opens the voyage in the
  * panel, and a legend and a panel line that say the line is not the route. The layer is off by default and the file is requested only
  * with it on. On the fixture build the file is the committed snapshot, which holds the Kon-Tiki expedition (Callao to Raroia, April
- * to August 1947) and no other voyage in 1947. The monastic foundations of the same file stay on the map from their founding year on, so
- * the tests of a voyage count voyage features only. Hore Abbey, founded from Mellifont Abbey, is the only foundation of 1272.
+ * to August 1947) and no other voyage in 1947. The monastic foundations of the same file stay on the map for 100 years, so the
+ * tests of a voyage count voyage features only. Hore Abbey, daughter house of Mellifont Abbey, is the only foundation of 1272.
  */
 
 type Geo = { features: { geometry: { type: string; coordinates: unknown }; properties?: Record<string, unknown> }[] };
@@ -277,7 +277,7 @@ const houses = (lang: 'en' | 'it', t = 1272.5) => `t=${t}&s=20&c=-7.2,53.1&z=6.5
 for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   const c = cat as Record<string, string>;
 
-  test(`a monastic foundation is a line of round dots, a click opens it, and legend and panel say "founded from" (${lang})`, async ({ page }, info) => {
+  test(`a monastic foundation is a line of round dots, a click opens it, and legend and panel say it shows no route (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     await open(page, houses(lang));
     const drawn = await line(page, HORE, 'flow-line-foundation');
@@ -293,7 +293,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await shot(page, info, `foundations-line-${lang}`);
     await clickCanvas(page, drawn.x, drawn.y);
     await expect(page.getByTestId('flow-title')).toContainText('Hore Abbey');
-    await expect(page.getByTestId('flow-route')).toHaveText(c['flow.foundation.route']!.replace('{from}', lang === 'it' ? 'Abbazia di Mellifont' : 'Mellifont Abbey'));
+    await expect(page.getByTestId('flow-route')).toHaveText(c['flow.foundation.route']!.replace('{from}', lang === 'it' ? 'Abbazia di Mellifont' : 'Mellifont Abbey').replace('{year}', '1272'));
     await expect(page.getByTestId('flow-when')).toContainText('1272');
     await expect(page.getByTestId('flow-certainty')).toHaveText(c['flow.certainty.reconstruction']!);
     await expect(page.getByTestId('flow-not-route')).toHaveText(c['flow.foundation.notRoute']!);
@@ -304,13 +304,19 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   });
 }
 
-test('foundations add up from their founding year on, and run no tick', async ({ page }, info) => {
+test('foundations are drawn for 100 years from their founding year, and run no tick', async ({ page }, info) => {
   await open(page, houses('en', 1117).replace('s=20', 's=1'));
   await expect.poll(() => linesOf(page, 'foundation')).toBe(0);
   await expect(page.getByTestId('foundation-list')).toHaveCount(0);
-  await open(page, houses('en', 1200).replace('c=-7.2,53.1&z=6.5', 'c=5,48&z=4'));
+  // Hore Abbey is of 1272: there in 1371, gone in 1373.
+  const hore = () => page.evaluate(async (id) => (await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.filter((f) => f.properties?.id === id).length ?? -1, HORE);
+  await open(page, houses('en', 1371));
+  await expect.poll(hore).toBe(3);
+  await open(page, houses('en', 1373));
+  await expect.poll(hore).toBe(0);
+  await open(page, houses('en', 1200).replace('c=-7.2,53.1&z=6.5', 'c=4.5,47.3&z=6'));
   await expect.poll(() => linesOf(page, 'foundation')).toBeGreaterThan(300); // more than 100 houses, in three world copies
-  await shot(page, info, 'foundations-1200');
+  await shot(page, info, 'foundations-burgundy-1200');
   // Nothing travelled along a foundation: with motion allowed there is still no tick.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mapIdle(page);
@@ -326,7 +332,7 @@ test('the foundations are reached by keyboard: the newest are listed, the older 
   }
   const items = page.getByTestId('foundation-list-item');
   await expect(items.first()).toContainText('Hore Abbey');
-  await expect(items.first()).toContainText('1272, from Mellifont Abbey');
+  await expect(items.first()).toContainText('Daughter house of Mellifont Abbey, founded in 1272');
   await axe(page, '[data-testid="foundation-list"]');
   await expect(items.nth(8)).toBeHidden();
   await page.getByTestId('foundation-list-more').focus();

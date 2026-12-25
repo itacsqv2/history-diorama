@@ -981,7 +981,7 @@ const flowPlace = {
  * `certainty` and the `basis` of it, and the `sourceId` and `ref` (a QID) it comes from. A vertex's longitude may pass 180, so
  * `line[-1][0]` may differ from `to.point[0]` by 360 (the same place on another copy of the world); a flow's `from.point` and
  * `to.point` are in [-180, 180].
- * The kind `foundation` is a monastery founded from its mother house: `from` is the mother house, `to` and `names` the daughter.
+ * The kind `foundation` is the founding of a daughter house: `from` is the mother house, `to` and `names` the daughter.
  * Checked in code: a certain segment never has the basis `endpoints` or `model` (`certainty-basis`), every
  * `sourceId` is in `sources` (`file-reference`), unique ids (`duplicate-id`), `t0` before `t1` (`interval-order`),
  * flows in time order (`file-order`), and positions in range (`coordinate-range`: a vertex in [-360, 360] and [-90, 90], an end point in [-180, 180] and [-90, 90]).

@@ -48,16 +48,17 @@ may differ from `to.point[0]` by 360 (the same place on another copy of the worl
 (PR 2); `from.point` and `to.point` stay in [-180, 180].
 
 **Monastic foundations from Wikidata.** A house with a mother house (P612) becomes one flow of kind `foundation`: an arc
-from the mother house to the daughter, `reconstruction` on `endpoints`, from the founding year of the daughter on (`t1`
-null). The line means "founded from". It is not a road travelled, and it is not the spread of a religion. The snapshot
+from the mother house to the daughter, `reconstruction` on `endpoints`, with `t0` the founding year of the daughter and `t1`
+null: the source gives no end, and the app draws the line for 100 years (`FOUNDATION_YEARS`, a display rule). The line means
+"daughter house of X, founded in Y". It is not a road travelled, and it is not the spread of a religion. The snapshot
 (`pipeline.fetch.foundations`) holds only pairs of monasteries, so no Shinto shrine and no person is in it. The selection,
 per daughter house, each one counted once under the first reason that applies:
 
-0. `not-founded-from`: the house is in `foundations-excluded.json`, the reviewed list of houses that joined the mother house
+0. `not-daughter-at-founding`: the house is in `foundations-excluded.json`, the reviewed list of houses that joined the mother house
    after they were founded, or whose date or mother house belongs to another foundation. Wikidata uses P612 for both.
 1. `no-mother`, `ambiguous-mother`: none, or two or more, after the rank rule. We do not choose.
 2. `not-shown-christian`: neither house has a Christian class (abbey, priory, christian monastery), order or religion
-   (`CHRISTIAN`), or one of them has a religion that is not Christian. One of the two is enough: a house founded from a
+   (`CHRISTIAN`), or one of them has a religion that is not Christian. One of the two is enough: the daughter house of a
    Christian house is Christian.
 3. `unreferenced-mother`: the P612 statement has no reference.
 4. `no-date`, `coarse-date` (coarser than a year), `unreferenced-date`, `ambiguous-date` (another date of the same rank that
@@ -112,7 +113,7 @@ MIN_FOUNDATION_KM = 1.0
 #: Orthodox Church, Lutheranism, Anglicanism and the Church of England, Protestantism.
 CHRISTIAN = {"Q166861", "Q276223", "Q131132", "Q220979", "Q339332", "Q29075", "Q131479", "Q913972",
              "Q1841", "Q9592", "Q3333484", "Q198998", "Q75809", "Q6423963", "Q82708", "Q23540"}
-FOUNDATION_DROP_ORDER = ("not-founded-from", "no-mother", "ambiguous-mother", "not-shown-christian", "unreferenced-mother", "no-date", "coarse-date",
+FOUNDATION_DROP_ORDER = ("not-daughter-at-founding", "no-mother", "ambiguous-mother", "not-shown-christian", "unreferenced-mother", "no-date", "coarse-date",
                          "unreferenced-date", "ambiguous-date", "mother-later", "no-coordinate", "no-label", "too-short")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -158,7 +159,7 @@ def read_lock(src: Path = SOURCE_DIR, of=source) -> dict:
 
 def read_excluded(src: Path, items: set[str], name: str = EXCLUDED_FILE) -> dict[str, dict]:
     """`{QID: entry}` of a reviewed list: `excluded.json`, the items whose destination in Wikidata is the return port, or
-    `foundations-excluded.json`, the houses that were not founded from their mother house on that date. Each entry has a
+    `foundations-excluded.json`, the houses that were not daughters of their mother house when founded. Each entry has a
     `qid` of an item in the snapshot, a `name`, a one-line `reason` and an https `evidence` link; a QID is listed once."""
     path = src / name
     doc = read_json(path)
@@ -403,7 +404,7 @@ def foundation(qid: str, pairs: list[dict], facts: dict[str, dict[str, list[dict
                excluded: dict | None = None) -> tuple[dict | None, str | None]:
     """`(flow, None)` for a house whose foundation passes the selection of the module text, else `(None, reason)`."""
     if qid in (excluded or {}):
-        return None, "not-founded-from"
+        return None, "not-daughter-at-founding"
     ranked = [p for p in pairs if p["rank"] != "Deprecated"]
     best = [p for p in ranked if p["rank"] == "Preferred"] or ranked
     mothers = sorted({p["mother"] for p in best})

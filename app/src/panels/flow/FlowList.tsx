@@ -8,9 +8,9 @@ import { nameOf } from './FlowPanel';
 export const LIST_LENGTH = 8;
 
 /**
- * The flows on the map at the date, as buttons (#270): the voyages, then the monasteries founded by the date, newest first. A line
+ * The flows on the map at the date, as buttons (#270): the voyages, then the monasteries founded in the last 100 years, newest first. A line
  * on the map is reached by a click or a tap; this list reaches the same detail from the keyboard and a screen reader (WCAG 2.1.1).
- * A button selects the flow like a click on its line does. The foundations can be nearly 200, so all but the newest are folded.
+ * A button selects the flow like a click on its line does. There can be more than a hundred foundations, so all but the newest are folded.
  */
 export default function FlowList({ flows, selected, onPick }: { flows: Flow[]; selected: string | null; onPick(flow: Flow): void }) {
   const { t, lang } = useI18n();

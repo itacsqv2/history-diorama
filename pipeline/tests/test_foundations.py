@@ -75,7 +75,7 @@ def test_a_foundation_is_a_reconstruction_from_the_mother_house_to_the_daughter_
     ({"coordinates": [place("Q1", 1.0, 54.0), place("Q2", 5.0, 48.0, "Deprecated")]}, "no-coordinate"),
     ({"labels": {"Q1": {"en": "Daughter"}}}, "no-label"),
     ({"coordinates": [place("Q1", 5.0, 48.0), place("Q2", 5.0, 48.008)]}, "too-short"),
-    ({"excluded": {"Q1": {}}}, "not-founded-from"),
+    ({"excluded": {"Q1": {}}}, "not-daughter-at-founding"),
 ])
 def test_a_house_that_fails_a_rule_is_dropped_with_that_reason(change, reason):
     assert outcome(**change) == (None, reason)
@@ -111,7 +111,7 @@ def test_the_published_counts_are_the_ones_the_pr_states(published):
     counts, found = published
     assert (counts["items"], counts["flows"], len(found)) == (772, 193, 193)
     assert counts["dropped"] == {
-        "not-founded-from": 31, "no-mother": 0, "ambiguous-mother": 27, "not-shown-christian": 16, "unreferenced-mother": 296,
+        "not-daughter-at-founding": 31, "no-mother": 0, "ambiguous-mother": 27, "not-shown-christian": 16, "unreferenced-mother": 296,
         "no-date": 12, "coarse-date": 100, "unreferenced-date": 49, "ambiguous-date": 4, "mother-later": 21, "no-coordinate": 5,
         "no-label": 18, "too-short": 0}
     assert counts["items"] == counts["flows"] + sum(counts["dropped"].values())

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import en from '../i18n/en.json';
+import it_ from '../i18n/it.json';
 import {
-  activeAt, activeSegments, flowStale, endData, fitPadding, flowBounds, FLOW_LAYER_ORDER, FLOW_LAYERS, FlowController, flowAt, flowLayers, focusRange, IDLE_FLOWS, lineData, parseFlows, pointAlong, segmentEnd, tickData, TICK_PERIOD_MS, WORLD_COPIES,
+  activeAt, activeSegments, flowStale, endData, fitPadding, flowBounds, FLOW_LAYER_ORDER, FLOW_LAYERS, FlowController, FOUNDATION_YEARS, flowAt, flowLayers, focusRange, IDLE_FLOWS, lineData, parseFlows, pointAlong, segmentEnd, tickData, TICK_PERIOD_MS, WORLD_COPIES,
   type Flow, type FlowDoc, type FlowMap, type FlowSnapshot, type Position,
 } from './flows';
 
@@ -17,7 +19,7 @@ const KON_TIKI = flow('Q66666935', [seg('flow:wd:Q66666935', 1947.25, 1947.667, 
 const COOK = flow('Q2750283', [seg('flow:wd:Q2750283', 1776.5, 1780.8, [[-4, 50], [10, 40]])]);
 const OPEN = flow('Q5', [seg('flow:wd:Q5', 1900, null, [[0, 0], [10, 0]])]);
 const DOC: FlowDoc = { flows: [COOK, KON_TIKI, OPEN] };
-// Fontenay, founded from Clairvaux in 1118, and Hore Abbey, founded from Mellifont in 1272.
+// Fontenay, daughter house of Clairvaux, 1118, and Hore Abbey, of Mellifont, 1272.
 const FONTENAY: Flow = { ...flow('Q464918', [seg('flow:wd:Q464918', 1118, null, [[4.79, 48.15], [4.39, 47.64]])]), kind: 'foundation' };
 const HORE: Flow = { ...flow('Q1628074', [seg('flow:wd:Q1628074', 1272, null, [[-6.47, 53.74], [-7.9, 52.52]])]), kind: 'foundation' };
 const HOUSES: FlowDoc = { flows: [FONTENAY, HORE] };
@@ -62,19 +64,30 @@ describe('which flows are on the map at a date (#270 PR 2)', () => {
 });
 
 describe('monastic foundations (#270)', () => {
-  const drawn = (t: number, span: number) => activeAt(HOUSES, t, span).map((a) => [a.flow.qid, a.recent]);
+  const drawn = (t: number, span: number) => activeAt(HOUSES, t, span).map((a) => a.flow.qid);
 
-  it('stay on the map from the founding year on, and are recent while that year meets the focus window', () => {
+  it('are on the map for 100 years from the founding year, and then go', () => {
     expect(drawn(1117.4, 1)).toEqual([]);
-    expect(drawn(1118.5, 20)).toEqual([['Q464918', true]]);
-    expect(drawn(1150, 200)).toEqual([['Q464918', false]]);
-    expect(drawn(1270, 200)).toEqual([['Q464918', false], ['Q1628074', true]]);
-    expect(drawn(2026, 20)).toEqual([['Q464918', false], ['Q1628074', false]]);
-    expect(flowStale(FONTENAY, true, 1947, 20)).toBe(false);
+    expect(FOUNDATION_YEARS).toBe(100);
+    expect(drawn(1118.5, 20)).toEqual(['Q464918']);
+    expect(drawn(1217.9, 1)).toEqual(['Q464918']);
+    expect(drawn(1218.1, 1)).toEqual([]);
+    expect(drawn(1270, 200)).toEqual(['Q1628074']);
+    expect(drawn(2026, 20)).toEqual([]);
+    expect(flowStale(FONTENAY, true, 1200, 20)).toBe(false);
+    expect(flowStale(FONTENAY, true, 1947, 20)).toBe(true);
     expect(flowStale(FONTENAY, true, 1100, 20)).toBe(true);
   });
 
-  it('are told apart from voyages by round dots, thickness and end marks, not by colour alone', () => {
+  it('have the same number of years in the legend, the list and the panel, in both languages', () => {
+    for (const c of [en, it_] as Record<string, string>[]) {
+      expect(c['legend.foundations']).toMatch(new RegExp(`\\b${FOUNDATION_YEARS} (years|anni)`));
+      expect(c['flow.foundation.list']).toMatch(new RegExp(`\\b${FOUNDATION_YEARS} (years|anni)`));
+      expect(c['flow.foundation.notRoute']).toMatch(new RegExp(`\\b${FOUNDATION_YEARS} (years|anni)`));
+    }
+  });
+
+  it('are told apart from voyages by round dots and end marks, not by colour alone', () => {
     const layers = flowLayers(null);
     const layer = (id: string) => layers.find((l) => l.id === id) as { layout?: Record<string, unknown>; paint: Record<string, unknown>; filter?: unknown };
     const dots = layer(FLOW_LAYERS.foundation);
@@ -87,10 +100,10 @@ describe('monastic foundations (#270)', () => {
     }
   });
 
-  it('carry their kind and whether they are recent on the line, and have no tick', () => {
-    const active = activeAt({ flows: [FONTENAY, HORE, KON_TIKI] }, 1947.4, 20);
+  it('carry their kind on the line, and have no tick', () => {
+    const active = [{ flow: HORE, segments: [...HORE.segments] }, { flow: KON_TIKI, segments: [...KON_TIKI.segments] }];
     const lines = lineData(active).features.filter((f) => f.properties.copy === 0);
-    expect(lines.map((f) => [f.properties.kind, f.properties.recent])).toEqual([['foundation', false], ['foundation', false], ['voyage', true]]);
+    expect(lines.map((f) => f.properties.kind)).toEqual(['foundation', 'voyage']);
     expect(new Set(tickData(active, 0.5).features.map((f) => f.properties.id))).toEqual(new Set(['flow:wd:Q66666935']));
   });
 });
@@ -372,16 +385,15 @@ describe('FlowController', () => {
     expect(frames).toHaveLength(0);
   });
 
-  it('runs no tick when only foundations are on the map, and redraws them when one stops being recent', async () => {
+  it('runs no tick when only foundations are on the map, and takes one off after its 100 years', async () => {
     const { map, c, frames } = setup(false, HOUSES);
     c.setActive(true);
     c.setView(1272.5, 20);
     await settle();
-    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 2 });
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 1 });
     expect(frames).toHaveLength(0);
-    const writes = map.sources.get('flow-lines')!.length;
-    c.setView(1300, 20);
-    expect(map.sources.get('flow-lines')!.length).toBe(writes + 1);
+    c.setView(1373, 20);
+    expect(map.sources.get('flow-lines')!.at(-1)).toMatchObject({ features: [] });
   });
 
   it('marks the selected flow with a filter, also for a flow chosen before the layers exist', async () => {

@@ -2,7 +2,7 @@
 
     python -m pipeline.fetch.foundations     # needs the network; run by hand, never by verify
 
-"Mother house" (P612) links a religious house to the house it was founded from. Wikidata also uses the property for the
+"Mother house" (P612) links a religious house to its mother house: the house it was founded from, or came under. Wikidata also uses the property for the
 head shrine of a Shinto shrine, so the first query keeps a statement only when both items are an instance of
 "monastery" (Q44613) or a subclass. That is also what keeps people out (decision B6): a person is never an instance of a
 monastery, so no label, date or place of a person is ever asked for.

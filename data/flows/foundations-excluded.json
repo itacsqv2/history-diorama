@@ -1,5 +1,5 @@
 {
-  "about": "Houses whose Wikidata mother house and founding date do not make a true \"founded from\" line (issue #270): they joined the mother house later, or the date or the mother house belongs to another foundation. The build drops them as `not-founded-from`. Each entry has a reason and the article it rests on. Reviewed by hand on 2026-12-25; there is no rule that finds them.",
+  "about": "Houses whose Wikidata mother house and founding date do not belong to the same foundation (issue #270): they joined the mother house later, or the date or the mother house belongs to another foundation. The build drops them as `not-daughter-at-founding`. Each entry has a reason and the article it rests on. Reviewed by hand on 2026-12-25; there is no rule that finds them.",
   "excluded": [
     {
       "qid": "Q1524841",
@@ -136,7 +136,7 @@
     {
       "qid": "Q749713",
       "name": "Quarr Abbey",
-      "reason": "The house founded from Savigny is the medieval one of 1131 or 1132; 1912 is the modern Benedictine abbey.",
+      "reason": "The daughter house of Savigny is the medieval one of 1131 or 1132; 1912 is the modern Benedictine abbey.",
       "evidence": "https://de.wikipedia.org/wiki/Quarr_Abbey"
     },
     {

@@ -8,7 +8,7 @@ import { ExternalLink, wikidataItemUrl } from '../links';
 /**
  * The selected flow at the top of the panel (#270 PR 2): its name, "From X to Y", the years, the certainty, a line saying that
  * the drawn line is an arc and not the route, and the Wikidata item it comes from. The strings of the file are React text, never HTML.
- * A monastic foundation says "founded from" and its founding year instead. The panel reads the first segment, which for both kinds is the only one.
+ * A monastic foundation says "Daughter house of X, founded in Y" instead. The panel reads the first segment, which for both kinds is the only one.
  */
 
 /** The name in the reader's language, and whether it is the English one standing in for a missing Italian one. */
@@ -47,7 +47,7 @@ export default function FlowPanel({ flow, onClear }: { flow: Flow; onClear(): vo
         {name.text}
       </p>
       <p data-testid="flow-route">
-        {t(`${words}.route`, { from: from.text, to: to.text })}
+        {t(`${words}.route`, { from: from.text, to: to.text, year: years })}
       </p>
       <dl className="event-facts">
         <dt>{t(`${words}.when`)}</dt>

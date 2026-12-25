@@ -67,12 +67,12 @@ const house = (n = 0): Flow => ({
 
 describe('monastic foundations in the panel (#270)', () => {
   for (const lang of ['en', 'it'] as const) {
-    it(`says founded from, the year and that no journey is recorded in ${lang}`, () => {
+    it(`says daughter house of, the year and that the line shows no route in ${lang}`, () => {
       const c = catalogues[lang] as Record<string, string>;
       const mother = lang === 'it' ? 'abbazia di Clairvaux' : 'Clairvaux Abbey';
       const html = markup(lang, <FlowPanel flow={house()} onClear={() => {}} />);
       expect(html).toContain(c['flow.foundation.heading']);
-      expect(html).toContain(`data-testid="flow-route">${c['flow.foundation.route']!.replace('{from}', mother)}<`);
+      expect(html).toContain(`data-testid="flow-route">${c['flow.foundation.route']!.replace('{from}', mother).replace('{year}', '1118')}<`);
       expect(html).toContain(`<dt>${c['flow.foundation.when']}</dt><dd data-testid="flow-when">1118<`);
       expect(html).toContain(c['flow.foundation.notRoute']!.replaceAll("'", '&#x27;'));
       expect(html).toContain(`>${c['flow.certainty.reconstruction']}<`);
@@ -89,7 +89,7 @@ describe('monastic foundations in the panel (#270)', () => {
     expect(shown!.indexOf('House 10<')).toBeLessThan(shown!.indexOf('House 9<'));
     expect(folded).toContain('Show 3 earlier foundations');
     expect(folded!.match(/data-testid="foundation-list-item"/g)).toHaveLength(3);
-    expect(folded).toContain('Abbey of Fontenay<span class="road-list-km"> 1118, from Clairvaux Abbey<');
+    expect(folded).toContain('Abbey of Fontenay<span class="road-list-km"> Daughter house of Clairvaux Abbey, founded in 1118<');
     expect(html.match(/data-testid="flow-list-item"/g)).toHaveLength(1);
   });
 

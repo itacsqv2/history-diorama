@@ -7,7 +7,7 @@ import { withVisibility } from './shown';
  * The flows layer (#270 PR 2, design 3.5 "Flows"): the voyages of `flows/flows.json` as lines on the map.
  *
  * - A flow is on the map while one of its segments meets the focus window of the timeline, the window the events use
- *   (`span / 20`, centred on `t`). A segment with no end (`t1` null) counts as one year long.
+ *   (`span / 20`, centred on `t`). A voyage with no end (`t1` null) counts as one year long.
  * - Each line is drawn three times, at -360, 0 and +360 degrees of longitude (world copies), so an arc that runs past 180
  *   (the file's longitude is continuous, `pipeline/flows.py`) shows on both sides of the antimeridian, and so does a flow near it.
  * - The style follows the certainty: `certain` solid, `estimate` long dashes, `reconstruction` short dashes. Every flow of
@@ -15,10 +15,9 @@ import { withVisibility } from './shown';
  *   line is not the route (the legend and the panel say so). A hollow ring marks the start and a filled dot the destination,
  *   so the direction reads with motion off. A tick runs along each line from start to destination while the reader
  *   has not asked for reduced motion.
- * - A monastic foundation (kind `foundation`) is a line from the mother house to the house founded from it. It stays on the map
- *   from its founding year on. It is drawn in round dots, not dashes, in its own ink, with smaller end marks and no tick, because
- *   nothing travelled along it. The ones whose founding year meets the focus window are thicker than the older ones, so a century
- *   that founds a hundred houses still shows which are new.
+ * - A monastic foundation (kind `foundation`) is a line from the mother house to its daughter house. It is an event, so it is on the
+ *   map for `FOUNDATION_YEARS` from its founding year and then goes. It is drawn in round dots, not dashes, in its own ink, with
+ *   smaller end marks and no tick, because nothing travelled along it.
  * - The layers sit directly under the place squares and the event halo, above the polity layers (`FlowController.keepOrder`).
  */
 export const FLOWS_URL = `${DATA_ROOT}flows/flows.json`;
@@ -169,12 +168,15 @@ export async function loadFlows(url: string = FLOWS_URL, fetchFn: typeof fetch =
 
 // --- Which flows are on the map ------------------------------------------------------------------------------
 
-/** Whether a flow is a monastic foundation: it stays from its founding year on, and nothing travels along it. */
+/** How long a foundation stays on the map from its founding year. Our display rule, not the source's: the legend, the list and the panel say 100 years. */
+export const FOUNDATION_YEARS = 100;
+
+/** Whether a flow is a monastic foundation: nothing travels along it. */
 export const isFoundation = (flow: Pick<Flow, 'kind'>): boolean => flow.kind === 'foundation';
 
-/** The end of a segment: a segment with no end is one year long. */
-export function segmentEnd(s: Pick<FlowSegment, 't0' | 't1'>): number {
-  return s.t1 ?? s.t0 + 1;
+/** The end of a segment. One with no end is one year long, and `FOUNDATION_YEARS` long for a foundation. */
+export function segmentEnd(s: Pick<FlowSegment, 't0' | 't1'>, kind = 'voyage'): number {
+  return s.t1 ?? s.t0 + (isFoundation({ kind }) ? FOUNDATION_YEARS : 1);
 }
 
 /** The focus window around `t`, as the events: `span / 20` wide. */
@@ -183,10 +185,10 @@ export function focusRange(t: number, span: number): [number, number] {
   return [t - half, t + half];
 }
 
-/** The segments of `flow` that meet `[lo, hi]`, or for a foundation that start before `hi`. The segment is open at its end: it ends where the next day begins. */
+/** The segments of `flow` that meet `[lo, hi]`. The segment is open at its end: it ends where the next day begins. */
 export function activeSegments(flow: Flow, t: number, span: number): FlowSegment[] {
   const [lo, hi] = focusRange(t, span);
-  return flow.segments.filter((s) => s.t0 <= hi && (isFoundation(flow) || segmentEnd(s) > lo));
+  return flow.segments.filter((s) => s.t0 <= hi && segmentEnd(s, flow.kind) > lo);
 }
 
 /** Whether a selected flow must be cleared: its layer is off, or the date no longer shows it (#270 PR 3 review M2). */
@@ -194,13 +196,12 @@ export function flowStale(flow: Flow, on: boolean, t: number, span: number): boo
   return !on || activeSegments(flow, t, span).length === 0;
 }
 
-/** The flows with at least one segment on the map at `t` and `span`, each with its segments. `recent`: one of them meets the focus window. */
-export function activeAt(doc: FlowDoc, t: number, span: number): { flow: Flow; segments: FlowSegment[]; recent: boolean }[] {
-  const out: ReturnType<typeof activeAt> = [];
-  const [lo] = focusRange(t, span);
+/** The flows with at least one segment on the map at `t` and `span`, each with its segments. */
+export function activeAt(doc: FlowDoc, t: number, span: number): { flow: Flow; segments: FlowSegment[] }[] {
+  const out: { flow: Flow; segments: FlowSegment[] }[] = [];
   for (const flow of doc.flows) {
     const segments = activeSegments(flow, t, span);
-    if (segments.length) out.push({ flow, segments, recent: segments.some((s) => segmentEnd(s) > lo) });
+    if (segments.length) out.push({ flow, segments });
   }
   return out;
 }
@@ -211,7 +212,7 @@ type Active = ReturnType<typeof activeAt>;
 
 export interface FlowFeatureCollection {
   type: 'FeatureCollection';
-  features: { type: 'Feature'; properties: Record<string, string | number | boolean>; geometry: { type: 'LineString'; coordinates: number[][] } | { type: 'Point'; coordinates: number[] } }[];
+  features: { type: 'Feature'; properties: Record<string, string | number>; geometry: { type: 'LineString'; coordinates: number[][] } | { type: 'Point'; coordinates: number[] } }[];
 }
 
 /** `line` moved by `offset` degrees of longitude. */
@@ -223,11 +224,11 @@ export function shifted(line: readonly Position[], offset: number): number[][] {
 export function lineData(active: Active): FlowFeatureCollection {
   return {
     type: 'FeatureCollection',
-    features: active.flatMap(({ flow, segments, recent }) =>
+    features: active.flatMap(({ flow, segments }) =>
       segments.flatMap((s) =>
         WORLD_COPIES.map((offset) => ({
           type: 'Feature' as const,
-          properties: { id: flow.id, kind: flow.kind, certainty: s.certainty, recent, copy: offset },
+          properties: { id: flow.id, kind: flow.kind, certainty: s.certainty, copy: offset },
           geometry: { type: 'LineString' as const, coordinates: shifted(s.line, offset) },
         })),
       ),
@@ -304,7 +305,6 @@ export function flowSources(): Record<string, GeoJSONSourceSpecification> {
 const FOUNDATION: ExpressionSpecification = ['==', ['get', 'kind'], 'foundation'];
 const byCertainty = (c: Certainty): FilterSpecification => ['all', ['!', FOUNDATION], ['==', ['get', 'certainty'], c]];
 const WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 1, 1.4, 8, 2.4];
-const recentOr = (recent: number, older: number): ExpressionSpecification => ['case', ['get', 'recent'], recent, older];
 const INK: ExpressionSpecification = ['case', FOUNDATION, FOUNDATION_INK, FLOW_INK];
 const ROUND = { 'line-cap': 'butt', 'line-join': 'round' } as const;
 
@@ -312,8 +312,8 @@ const ROUND = { 'line-cap': 'butt', 'line-join': 'round' } as const;
 export function flowLayers(selected: string | null): LayerSpecification[] {
   const none: FilterSpecification = ['==', ['get', 'id'], selected ?? ''];
   return [
-    // Round dots: a foundation, new ones thicker. The dots have no casing, so a hundred of them do not hide the map.
-    { id: FLOW_LAYERS.foundation, type: 'line', source: FLOW_SOURCE, filter: FOUNDATION, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': FOUNDATION_INK, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, recentOr(2.2, 1.2), 8, recentOr(4, 2.4)], 'line-dasharray': [0, 2] } },
+    // Round dots: a foundation. The dots have no casing, so a hundred of them do not hide the map.
+    { id: FLOW_LAYERS.foundation, type: 'line', source: FLOW_SOURCE, filter: FOUNDATION, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': FOUNDATION_INK, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.8, 8, 3.4], 'line-dasharray': [0, 2] } },
     { id: FLOW_LAYERS.casing, type: 'line', source: FLOW_SOURCE, filter: ['!', FOUNDATION], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': PAPER, 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 3.2, 8, 4.4] } },
     // Solid: a certain route. Long dashes: an estimate. Short dashes: a reconstruction, the line DIORAMA draws between two recorded points.
     { id: FLOW_LAYERS.certain, type: 'line', source: FLOW_SOURCE, filter: byCertainty('certain'), layout: ROUND, paint: { 'line-color': FLOW_INK, 'line-width': WIDTH } },
@@ -465,7 +465,7 @@ export class FlowController {
   private draw(doc: FlowDoc): void {
     this.shown = activeAt(doc, this.t, this.span);
     this.ensureLayers();
-    const key = JSON.stringify(this.shown.map(({ flow, segments, recent }) => [flow.id, recent, segments.map((s) => s.id)]));
+    const key = JSON.stringify(this.shown.map(({ flow, segments }) => [flow.id, segments.map((s) => s.id)]));
     if (key !== this.lastData) {
       this.lastData = key;
       this.setData(FLOW_SOURCE, lineData(this.shown));
