@@ -622,6 +622,13 @@ def test_a_bce_row_ships_on_its_astronomical_year(fixture_rows):
     assert event["interval"] == {"start": -30, "end": -29} and event["precisionYears"] == 1
 
 
+def test_a_misplaced_row_is_dropped_until_noaa_corrects_its_point(fixture_rows):
+    """Row 21, "ITALY:  ROME", has a point at Crete. The entry pins that point, not the row."""
+    rome = {**row(fixture_rows, 7383), "id": 21, "longitude": 25, "latitude": 35}
+    assert noaa_events.normalize([rome]).dropped == [{"id": "noaa-eq:21", "reason": "noaa-misplaced"}]
+    assert noaa_events.normalize([{**rome, "longitude": 12.5, "latitude": 41.9}]).dropped == []
+
+
 @pytest.mark.parametrize("change, reason", [
     ({"publish": False}, "noaa-unpublished"),
     ({"year": None}, "noaa-no-year"),

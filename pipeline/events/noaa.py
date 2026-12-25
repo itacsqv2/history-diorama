@@ -25,7 +25,9 @@ A row is dropped, never repaired, for the first reason that applies (`DROP_REASO
 5. `noaa-impossible-date`: a month or day the calendar does not have.
 6. `noaa-no-coordinate`: a missing, non-numeric or out-of-range latitude or longitude. Nothing is
    geocoded from `locationName`.
-7. `noaa-no-title`: `locationName` is empty after `normalize_text`; the schema needs a title.
+7. `noaa-misplaced`: a row of `MISPLACED`, whose point NOAA puts in another country than its
+   `locationName`. The entry holds the wrong point, so a row that NOAA corrects ships again.
+8. `noaa-no-title`: `locationName` is empty after `normalize_text`; the schema needs a title.
 
 `display_title` (issue #117, design 3.5 stage 1) runs `normalize_text`, turns every run of whitespace into
 one space, trims both ends, then re-cases each word, a maximal run of letters:
@@ -72,8 +74,11 @@ DOMAIN, SUBDOMAIN = "environment", "earthquake"
 
 UNPUBLISHED, NO_YEAR, YEAR_ZERO = "noaa-unpublished", "noaa-no-year", "noaa-year-zero"
 DAY_WITHOUT_MONTH, IMPOSSIBLE_DATE = "noaa-day-without-month", "noaa-impossible-date"
-NO_COORDINATE, NO_TITLE = "noaa-no-coordinate", "noaa-no-title"
-DROP_REASONS = (UNPUBLISHED, NO_YEAR, YEAR_ZERO, DAY_WITHOUT_MONTH, IMPOSSIBLE_DATE, NO_COORDINATE, NO_TITLE)
+NO_COORDINATE, MISPLACED_POINT, NO_TITLE = "noaa-no-coordinate", "noaa-misplaced", "noaa-no-title"
+DROP_REASONS = (UNPUBLISHED, NO_YEAR, YEAR_ZERO, DAY_WITHOUT_MONTH, IMPOSSIBLE_DATE, NO_COORDINATE, MISPLACED_POINT,
+                NO_TITLE)
+# Rows NOAA places at Crete though they name a place in Italy (review of #359): id to that wrong point.
+MISPLACED = {11: (25.5, 35.5), 21: (25.0, 35.0)}  # Lacus Cimini, Rome
 
 
 # What this module does to NOAA's text, as `Source.changes` codes (design 3.4, issue #117).
@@ -265,6 +270,8 @@ def drop_reason(row: dict) -> str | None:
         return reason
     if coordinate(row) is None:
         return NO_COORDINATE
+    if MISPLACED.get(row["id"]) == coordinate(row):
+        return MISPLACED_POINT
     if not normalize_text(str(row.get("locationName") or "")).strip():
         return NO_TITLE
     return None
