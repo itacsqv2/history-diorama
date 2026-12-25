@@ -1,9 +1,10 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '../i18n/I18n';
 import type { Camera } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import { MapBoundary, MapError } from './MapArea';
+import { watchLostFocus } from './lostFocus';
 import { MapView, type MapContent } from './MapView';
 import { useRightDate, type PaneEngine, type PaneInput, type PaneRole } from './panes';
 
@@ -15,7 +16,9 @@ export interface ComparePaneProps extends MapContent {
   role: PaneRole;
   onActive(): void;
   reports: PaneInput;
-  /** The left map's engine; the right map starts once it is there, so the first map never waits for the second. */
+  /** The first map is done (`watchFirstMap`): the right map starts then, so it never competes for the critical data (design 3.9, #240). */
+  start: boolean;
+  /** The left map's engine, which serves this one too. */
   engine: PaneEngine | null;
   camera: RefObject<Camera | null>;
   /** Told whether this map has stopped: the page then has one map until Retry. */
@@ -31,7 +34,7 @@ export interface ComparePaneProps extends MapContent {
  * cannot start or a lost WebGL context, stays here: the left map keeps working. The first failure offers Retry; when the map
  * fails again before it has loaded, only closing is left.
  */
-export function ComparePane({ view, playing, role, onActive, reports, engine, camera, onFailed, onClose, onFocusLost, ...content }: ComparePaneProps) {
+export function ComparePane({ view, playing, role, onActive, reports, start, engine, camera, onFailed, onClose, onFocusLost, ...content }: ComparePaneProps) {
   const { t } = useI18n();
   /** The loaded map, null before it loads and after it fails. */
   const loaded = useRef<MapLibreMap | null>(null);
@@ -57,7 +60,16 @@ export function ComparePane({ view, playing, role, onActive, reports, engine, ca
       if (el?.contains(document.activeElement)) lost.current();
     };
   }, []);
+  const focus = useRef<{ lost(): boolean } | null>(null);
+  useEffect(() => {
+    if (!pane.current) return;
+    const watch = watchLostFocus(pane.current, close.current);
+    focus.current = watch;
+    return watch.stop;
+  }, []);
   const fail = () => {
+    // The map went with the focus in it: the focus moves to the button that stays.
+    if (focus.current?.lost()) close.current?.focus();
     loaded.current = null;
     failures.current += 1;
     setFinal(failures.current >= 2);
@@ -71,7 +83,7 @@ export function ComparePane({ view, playing, role, onActive, reports, engine, ca
   };
   return (
     <div ref={pane} className="map-pane-b" data-testid="map-pane-b">
-      {engine && (
+      {start && engine && (
         <MapBoundary key={attempt} fallback={final ? <MapError text={t('compare.failed')} /> : <MapError onRetry={retry} />} onFail={fail}>
           <MapView {...content} t={shown.t} span={shown.span} title={t('compare.right')} role={role} onActive={onActive} reports={reports} engine={engine} camera={camera} onLoaded={onLoaded} />
         </MapBoundary>

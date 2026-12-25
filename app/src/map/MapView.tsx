@@ -149,6 +149,8 @@ export interface MapViewProps extends MapContent {
   camera: RefObject<Camera | null>;
   /** The left map carries the map controls. */
   controls?: { onProjection(p: Projection): void; compare: CompareToggle | null };
+  /** Told once the first map is done, when what must not count as critical data may load (#240). */
+  onFirstMapDone?(): void;
   /** Given this map once it has loaded. */
   onLoaded?(map: MapLibreMap): void;
 }
@@ -174,7 +176,7 @@ export interface MapViewProps extends MapContent {
  * the map controls, the notes about the date, and the numbers and test handles the page reads. A failure notice is each
  * map's own.
  */
-export function MapView({ t, span, lang, title, role, onActive, reports, engine, onEngine, camera, controls, onLoaded, projection, layers, flow, onFlow, onFlows, road, onRoad }: MapViewProps) {
+export function MapView({ t, span, lang, title, role, onActive, reports, engine, onEngine, camera, controls, onFirstMapDone, onLoaded, projection, layers, flow, onFlow, onFlows, road, onRoad }: MapViewProps) {
   const { lead, active, split } = role;
   const { onReference, onCredit, onDrawn, onRoads } = reports;
   const container = useRef<HTMLDivElement>(null);
@@ -199,6 +201,9 @@ export function MapView({ t, span, lang, title, role, onActive, reports, engine,
   // The first map is done: the full basemap and the neighbour event chunks may load (design 3.9, #240).
   const firstMapDone = useFirstMapDone(map, borders.settled);
   useFullBasemap(map, startsWithPreview(initial.zoom), firstMapDone);
+  useEffect(() => {
+    if (firstMapDone) onFirstMapDone?.();
+  }, [firstMapDone, onFirstMapDone]);
   usePolitySelection(map, t, borders.target, borders.rowFields, role, afterSwapRef);
   useEvents(map as EventMap | null, t, span, lang, layers.events, layers.verified, firstMapDone, lead ? null : engine, onEngine);
   useCentreRegion(map as EventMap | null, engine?.grid ?? null, active);

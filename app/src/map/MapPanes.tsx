@@ -28,6 +28,8 @@ export default function MapPanes({ view, playing, onProjection, compare, onRefer
   const { open, wide, camera, setOpen } = compare;
   const two = open && wide;
   const [engine, setEngine] = useState<PaneEngine | null>(null);
+  const [firstMapDone, setFirstMapDone] = useState(false);
+  const onFirstMapDone = useCallback(() => setFirstMapDone(true), []);
   const [chosen, setChosen] = useState<Pane>('a');
   const [rightFailed, setRightFailed] = useState(false);
   if (!two && (chosen === 'b' || rightFailed)) {
@@ -85,9 +87,9 @@ export default function MapPanes({ view, playing, onProjection, compare, onRefer
   return (
     <>
       <div ref={pane} className="map-pane-a">
-        <MapView {...content} t={view.t} span={view.span} title={t(split ? 'compare.left' : 'map.label')} role={left} onActive={chooseLeft} reports={reports.a} engine={engine} onEngine={setEngine} camera={camera} controls={{ onProjection, compare: toggle }} />
+        <MapView {...content} t={view.t} span={view.span} title={t(split ? 'compare.left' : 'map.label')} role={left} onActive={chooseLeft} reports={reports.a} engine={engine} onEngine={setEngine} onFirstMapDone={onFirstMapDone} camera={camera} controls={{ onProjection, compare: toggle }} />
       </div>
-      {two && <ComparePane {...content} view={view} playing={playing} role={right} onActive={chooseRight} reports={reports.b} engine={engine} camera={camera} onFailed={onFailed} onClose={() => setOpen(false)} onFocusLost={onFocusLost} />}
+      {two && <ComparePane {...content} view={view} playing={playing} role={right} onActive={chooseRight} reports={reports.b} start={firstMapDone} engine={engine} camera={camera} onFailed={onFailed} onClose={() => setOpen(false)} onFocusLost={onFocusLost} />}
       <Notice text={open && !wide && !noteClosed ? t('compare.narrow') : null} retryLabel={t('compare.narrowClose')} onRetry={() => setNoteClosed(true)} focusAfter={focusMap} testId="compare-note" />
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="compare-status">
         {said && t(said)}

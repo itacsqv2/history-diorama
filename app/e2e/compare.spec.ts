@@ -191,6 +191,46 @@ test.describe('two maps', () => {
     sameCamera(await cameraOf(page, '__mapB'), { lng: 9.2, lat: 45.4, zoom: 5 });
   });
 
+  for (const order of ['the hashchange first', 'the writer first'] as const) {
+    test(`removing cmp while a move of the right map is still queued closes the comparison for good (${order})`, async ({ page }) => {
+      await open(page);
+      await page.waitForTimeout(SETTLE_MS);
+      // The move queues a write 150 ms ahead; the edit lands before it. A busy page can run that timer before the event.
+      await page.evaluate((busy) => {
+        (window.__mapB as unknown as Handle).jumpTo({ center: [20, 40], zoom: 4 });
+        window.location.hash = window.location.hash.replace(/&cmp=[^&]*/, '');
+        const until = performance.now() + (busy ? 300 : 0);
+        while (performance.now() < until);
+      }, order === 'the writer first');
+      await expect(page.getByTestId('map-pane-b')).toHaveCount(0);
+      await page.waitForTimeout(SETTLE_MS);
+      expect(await hashKey(page, 'cmp')).toBeNull();
+      // The next edit does not open it again.
+      await page.evaluate(() => (window.location.hash = window.location.hash.replace('t=1500', 't=1510')));
+      await politiesAt(page, 1510);
+      await expect(page.getByTestId('map-pane-b')).toHaveCount(0);
+    });
+  }
+
+  test('a cmp link starts the second map only when the first one is done (#240)', async ({ page }) => {
+    await page.route('**/data/polities/era_*.pmtiles', async (route) => {
+      await new Promise((r) => setTimeout(r, 1_000));
+      await route.continue();
+    });
+    await page.addInitScript(() => {
+      const w = window as unknown as { __firstDone: boolean | null };
+      w.__firstDone = null;
+      new MutationObserver(() => {
+        if (w.__firstDone !== null || !document.querySelector('[data-testid="map-canvas-b"]')) return;
+        const left = window.__map as unknown as { getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] } } | undefined;
+        w.__firstDone = !!left?.getStyle().layers.some((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto('/#t=1500&s=200&lang=en&c=20,30&z=1.5&cmp=9.2,45.4,5');
+    await bothIdle(page);
+    expect(await page.evaluate(() => (window as unknown as { __firstDone: boolean | null }).__firstDone), 'the borders were on the first map when the second one started').toBe(true);
+  });
+
   test('both maps show the date, the projection and the layers, and neither camera moves (INV-1)', async ({ page }) => {
     await open(page, TWO.replace('&l=-events', ''));
     const [a, b] = [await cameraOf(page, '__map'), await cameraOf(page, '__mapB')];
@@ -428,6 +468,7 @@ test.describe('two maps', () => {
     await loseContext(page, '__mapB');
     const notice = page.getByTestId('map-pane-b').getByTestId('map-error');
     await expect(notice).toBeVisible();
+    await expect(page.getByTestId('compare-close'), 'the focus was in the map that went').toBeFocused();
     await expect(page.getByTestId('map-error')).toHaveCount(1);
     sameCamera(await cameraOf(page, '__map'), left);
     await clickCentre(page, '__map');
@@ -436,8 +477,34 @@ test.describe('two maps', () => {
     await idle(page, '__mapB');
     sameCamera(await cameraOf(page, '__mapB'), right);
     // It loaded, so another loss is a first failure again: Retry is offered.
+    await page.getByTestId('timeline-axis').focus();
     await loseContext(page, '__mapB');
     await expect(notice.getByRole('button', { name: en['map.retry'] })).toBeVisible();
+    await expect(page.getByTestId('timeline-axis'), 'a focus elsewhere stays').toBeFocused();
+  });
+
+  test('a guided journey moves the left map only, and its card does not hide the step\'s place', async ({ page }, info) => {
+    await open(page, '#lang=en&t=1500&s=200&c=105,35&z=4&cmp=9.2,45.4,5&j=fixture-voyage.1');
+    await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
+    const right = await cameraOf(page, '__mapB');
+    // The places of steps 1 and 2 in `fixtures/journeys/fixture-voyage.json`.
+    for (const [step, place] of [[1, [12.47, 41.89]], [2, [-69.94, 18.46]]] as const) {
+      if (step > 1) await page.getByTestId('journey-next').click();
+      await expect.poll(async () => (await cameraOf(page, '__map')).lng, { timeout: 30_000 }).toBeCloseTo(place[0], 2);
+      await idle(page, '__map');
+      sameCamera(await cameraOf(page, '__mapB'), right);
+      await shot(page, info, `compare-journey-step-${step}`);
+      const at = await page.evaluate((p) => {
+        const map = window.__map as unknown as Handle & { project(ll: readonly number[]): { x: number; y: number } };
+        const box = map.getCanvas().getBoundingClientRect();
+        const { x, y } = map.project(p);
+        return { x: box.x + x, y: box.y + y, right: box.right };
+      }, place);
+      const card = (await page.getByTestId('journey').boundingBox())!;
+      const covered = at.x >= card.x && at.x <= card.x + card.width && at.y >= card.y && at.y <= card.y + card.height;
+      expect(covered, `step ${step}: the place at ${Math.round(at.x)},${Math.round(at.y)}, the card ${JSON.stringify(card)}`).toBe(false);
+      expect(at.x).toBeLessThan(at.right);
+    }
   });
 
   test('the cosmos has no map and keeps cmp; both maps come back with the date', async ({ page }) => {
