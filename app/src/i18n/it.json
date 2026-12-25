@@ -397,7 +397,7 @@
   "flow.foundation.heading": "Fondazione selezionata",
   "flow.foundation.route": "Casa figlia di {from}, fondata nel {year}",
   "flow.foundation.when": "Fondazione",
-  "flow.foundation.notRoute": "La linea unisce i due luoghi e non mostra un percorso. DIORAMA la disegna per 100 anni dopo la fondazione. Wikidata indica la casa madre e l'anno, e la maggior parte dei suoi riferimenti rimanda a Wikipedia.",
+  "flow.foundation.notRoute": "La linea unisce i due luoghi e non mostra un percorso. DIORAMA la disegna per 100 anni dopo la fondazione. Wikidata indica la casa madre e l'anno, e quasi tutti i suoi riferimenti rimandano a Wikipedia.",
   "flow.foundation.list": "Monasteri fondati negli ultimi 100 anni",
   "flow.foundation.item": "Casa figlia di {from}, fondata nel {year}",
   "flow.foundation.more": "Mostra {count} fondazioni precedenti",

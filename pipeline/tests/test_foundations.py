@@ -75,7 +75,8 @@ def test_a_foundation_is_a_reconstruction_from_the_mother_house_to_the_daughter_
     ({"coordinates": [place("Q1", 1.0, 54.0), place("Q2", 5.0, 48.0, "Deprecated")]}, "no-coordinate"),
     ({"labels": {"Q1": {"en": "Daughter"}}}, "no-label"),
     ({"coordinates": [place("Q1", 5.0, 48.0), place("Q2", 5.0, 48.008)]}, "too-short"),
-    ({"excluded": {"Q1": {}}}, "not-daughter-at-founding"),
+    ({"excluded": {"Q1": {"drop": "womens-house"}}}, "womens-house"),
+    ({"excluded": {"Q1": {"drop": "unsettled"}}}, "unsettled"),
 ])
 def test_a_house_that_fails_a_rule_is_dropped_with_that_reason(change, reason):
     assert outcome(**change) == (None, reason)
@@ -109,9 +110,9 @@ def published(tmp_path_factory):
 
 def test_the_published_counts_are_the_ones_the_pr_states(published):
     counts, found = published
-    assert (counts["items"], counts["flows"], len(found)) == (772, 193, 193)
+    assert (counts["items"], counts["flows"], len(found)) == (772, 139, 139)
     assert counts["dropped"] == {
-        "not-daughter-at-founding": 31, "no-mother": 0, "ambiguous-mother": 27, "not-shown-christian": 16, "unreferenced-mother": 296,
+        "womens-house": 11, "not-daughter-at-founding": 55, "unsettled": 19, "no-mother": 0, "ambiguous-mother": 27, "not-shown-christian": 16, "unreferenced-mother": 296,
         "no-date": 12, "coarse-date": 100, "unreferenced-date": 49, "ambiguous-date": 4, "mother-later": 21, "no-coordinate": 5,
         "no-label": 18, "too-short": 0}
     assert counts["items"] == counts["flows"] + sum(counts["dropped"].values())
@@ -119,7 +120,7 @@ def test_the_published_counts_are_the_ones_the_pr_states(published):
 
 @pytest.mark.parametrize("daughter, mother, year", [
     ("Q464918", "Q647070", 1118),  # Fontenay, from Clairvaux
-    ("Q1628074", "Q966426", 1272),  # Hore Abbey, from Mellifont
+    ("Q935936", "Q561860", 1299),  # Himmelpfort, from Lehnin
     ("Q314084", "Q561860", 1258),  # Chorin, from Lehnin
     ("Q874316", "Q697221", 1988),  # Stiepel, from Heiligenkreuz
 ])
@@ -138,15 +139,39 @@ def test_every_line_has_two_ends_that_differ_and_a_reference_on_the_date_and_the
         assert flow["from"]["point"] != flow["to"]["point"]
 
 
-def test_the_reviewed_list_is_pinned_and_none_of_it_ships(published):
-    daughters = {p["daughter"] for p in flows.read_json(flows.SOURCE_DIR / source.ROWS_FILE)["pairs"]}
-    entries = flows.read_excluded(flows.SOURCE_DIR, daughters, flows.FOUNDATIONS_EXCLUDED_FILE)
-    assert set(entries) == {
-        "Q1524841", "Q1775504", "Q1775483", "Q1775559", "Q1775222", "Q1775889", "Q1775533", "Q1686253", "Q1775734", "Q56294660",
-        "Q16579298", "Q1775612", "Q977602", "Q1696035", "Q1775496", "Q1651391", "Q1526294", "Q839896", "Q2348646", "Q1775455",
-        "Q910027", "Q367323", "Q749713", "Q531466", "Q886386", "Q1776210", "Q206088", "Q1776234",
-        "Q1506827", "Q1776136", "Q1776042"}
-    assert not set(entries) & set(published[1])
+DAUGHTERS = {p["daughter"] for p in flows.read_json(flows.SOURCE_DIR / source.ROWS_FILE)["pairs"]}
+
+
+def test_the_reviewed_lists_are_complete_and_none_of_their_houses_ships(published):
+    counts, found = published
+    dropped = flows.read_reviewed(flows.SOURCE_DIR, DAUGHTERS)
+    assert not set(dropped) & set(found)
+    # Every entry removes a house: none is stale. (The counts are pinned above.)
+    assert len(dropped) == sum(counts["dropped"][r] for r in flows.REVIEW_DROPS)
+    # The independent review of 2026-12-25 found these three.
+    assert [dropped[q]["drop"] for q in ("Q1636185", "Q1775840", "Q1494181")] == ["womens-house", "womens-house", "unsettled"]
+
+
+def test_a_womens_house_ships_only_from_the_kept_list(published):
+    kept = flows.read_excluded(flows.SOURCE_DIR, DAUGHTERS, flows.WOMENS_HOUSES_FILE, "kept")
+    assert set(kept) == {"Q19758177", "Q1776190", "Q334033", "Q56294079"}
+    assert set(kept) <= set(published[1])
+
+
+@pytest.mark.parametrize("excluded, women, kept, message", [
+    ([("Q1", "other")], [], [], "Q1 has drop 'other'"),
+    ([("Q1", None)], [], [], "Q1 has drop None"),
+    ([("Q1", "unsettled")], ["Q1"], [], "Q1 is on two lists"),
+    ([], ["Q1"], ["Q1"], "Q1 is on two lists"),
+])
+def test_the_reviewed_lists_refuse_a_bad_drop_and_a_house_on_two_lists(tmp_path, excluded, women, kept, message):
+    def entry(qid, **more):
+        return {"qid": qid, "name": "A", "reason": "B", "evidence": "https://example.org/", **more}
+    (tmp_path / flows.FOUNDATIONS_EXCLUDED_FILE).write_text(json.dumps({"excluded": [entry(q, drop=d) for q, d in excluded]}), encoding="utf-8")
+    (tmp_path / flows.WOMENS_HOUSES_FILE).write_text(
+        json.dumps({"excluded": [entry(q) for q in women], "kept": [entry(q) for q in kept]}), encoding="utf-8")
+    with pytest.raises(flows.FlowsError, match=message):
+        flows.read_reviewed(tmp_path, {"Q1"})
 
 
 def test_the_build_stops_when_a_foundations_file_differs_from_its_hash(tmp_path):

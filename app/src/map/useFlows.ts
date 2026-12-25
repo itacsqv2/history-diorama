@@ -20,9 +20,9 @@ export interface FlowsState {
 /**
  * The flows layer on the map (#270 PR 2, `flows.ts`). It draws the voyages active at `t` while `on`, marks `selected`, and tells
  * `onPick` which flow a click on a line chose. A click on a line is not given to the polity selection (`flowClaims`), and Escape
- * on the map clears the flow. `onActive` is told the voyages active at the date, for the keyboard list in the panel. The file loads on the first `on`, in the lazy map chunk.
+ * on the map clears the flow. `onActive` is told the voyages active at the date, for the keyboard list in the panel, and whether the file holds a foundation, for the legend. The file loads on the first `on`, in the lazy map chunk.
  */
-export function useFlows(map: MapLibreMap | null, t: number, span: number, on: boolean, selected: string | null, onPick: FlowPick, onActive?: (flows: Flow[]) => void): FlowsState {
+export function useFlows(map: MapLibreMap | null, t: number, span: number, on: boolean, selected: string | null, onPick: FlowPick, onActive?: (flows: Flow[], foundations: boolean) => void): FlowsState {
   const [snapshot, setSnapshot] = useState<FlowSnapshot>(IDLE_FLOWS);
   const controller = useRef<FlowController | null>(null);
   const reduced = usePrefersReducedMotion();
@@ -39,7 +39,7 @@ export function useFlows(map: MapLibreMap | null, t: number, span: number, on: b
 
   useLayoutEffect(() => {
     if (!map) return;
-    const c = new FlowController(map as unknown as FlowMap, { onChange: setSnapshot, onActive: (flows) => active.current?.(flows), reducedMotion: () => reducedNow.current });
+    const c = new FlowController(map as unknown as FlowMap, { onChange: setSnapshot, onActive: (flows, foundations) => active.current?.(flows, foundations), reducedMotion: () => reducedNow.current });
     controller.current = c;
     const hit = map as unknown as FlowHitMap;
     const onClick = (e: { point: { x: number; y: number }; originalEvent?: unknown }) => {

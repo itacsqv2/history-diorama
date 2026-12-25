@@ -10,7 +10,7 @@ import { mapIdle, pageErrors, shot } from './map-helpers';
  * panel, and a legend and a panel line that say the line is not the route. The layer is off by default and the file is requested only
  * with it on. On the fixture build the file is the committed snapshot, which holds the Kon-Tiki expedition (Callao to Raroia, April
  * to August 1947) and no other voyage in 1947. The monastic foundations of the same file stay on the map for 100 years, so the
- * tests of a voyage count voyage features only. Hore Abbey, daughter house of Mellifont Abbey, is the only foundation of 1272.
+ * tests of a voyage count voyage features only. Himmelpfort Abbey, daughter house of Lehnin Abbey, is the only foundation of 1299.
  */
 
 type Geo = { features: { geometry: { type: string; coordinates: unknown }; properties?: Record<string, unknown> }[] };
@@ -271,8 +271,8 @@ test('Escape on the map clears the selected voyage', async ({ page }) => {
   await expect(page.getByTestId('flow-panel')).toHaveCount(0);
 });
 
-const HORE = 'flow:wd:Q1628074';
-const houses = (lang: 'en' | 'it', t = 1272.5) => `t=${t}&s=20&c=-7.2,53.1&z=6.5&l=flows&lang=${lang}`;
+const HIMMELPFORT = 'flow:wd:Q935936';
+const houses = (lang: 'en' | 'it', t = 1299.5) => `t=${t}&s=20&c=12.99,52.75&z=7&l=flows&lang=${lang}`;
 
 for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   const c = cat as Record<string, string>;
@@ -280,7 +280,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   test(`a monastic foundation is a line of round dots, a click opens it, and legend and panel say it shows no route (${lang})`, async ({ page }, info) => {
     const errors = pageErrors(page);
     await open(page, houses(lang));
-    const drawn = await line(page, HORE, 'flow-line-foundation');
+    const drawn = await line(page, HIMMELPFORT, 'flow-line-foundation');
     expect(drawn.copies).toBe(3);
     expect(drawn.dash).toEqual([0, 2]);
     await expect.poll(() => lineAt(page, drawn.x, drawn.y, 'flow-line-foundation')).toBe(true);
@@ -292,12 +292,12 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
     await axe(page, '[data-testid="map-legend"]');
     await shot(page, info, `foundations-line-${lang}`);
     await clickCanvas(page, drawn.x, drawn.y);
-    await expect(page.getByTestId('flow-title')).toContainText('Hore Abbey');
-    await expect(page.getByTestId('flow-route')).toHaveText(c['flow.foundation.route']!.replace('{from}', lang === 'it' ? 'Abbazia di Mellifont' : 'Mellifont Abbey').replace('{year}', '1272'));
-    await expect(page.getByTestId('flow-when')).toContainText('1272');
+    await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
+    await expect(page.getByTestId('flow-route')).toHaveText(c['flow.foundation.route']!.replace('{from}', 'Lehnin Abbey').replace('{year}', '1299'));
+    await expect(page.getByTestId('flow-when')).toContainText('1299');
     await expect(page.getByTestId('flow-certainty')).toHaveText(c['flow.certainty.reconstruction']!);
     await expect(page.getByTestId('flow-not-route')).toHaveText(c['flow.foundation.notRoute']!);
-    await expect(page.getByTestId('flow-source').locator('a')).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q1628074');
+    await expect(page.getByTestId('flow-source').locator('a')).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q935936');
     await axe(page, '[data-testid="flow-panel"]');
     await shot(page, info, `foundations-${lang}`);
     expect(errors).toEqual([]);
@@ -308,19 +308,30 @@ test('foundations are drawn for 100 years from their founding year, and run no t
   await open(page, houses('en', 1117).replace('s=20', 's=1'));
   await expect.poll(() => linesOf(page, 'foundation')).toBe(0);
   await expect(page.getByTestId('foundation-list')).toHaveCount(0);
-  // Hore Abbey is of 1272: there in 1371, gone in 1373.
-  const hore = () => page.evaluate(async (id) => (await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.filter((f) => f.properties?.id === id).length ?? -1, HORE);
-  await open(page, houses('en', 1371));
-  await expect.poll(hore).toBe(3);
-  await open(page, houses('en', 1373));
-  await expect.poll(hore).toBe(0);
-  await open(page, houses('en', 1200).replace('c=-7.2,53.1&z=6.5', 'c=4.5,47.3&z=6'));
-  await expect.poll(() => linesOf(page, 'foundation')).toBeGreaterThan(300); // more than 100 houses, in three world copies
+  // Himmelpfort is of 1299: there in 1398, gone in 1400.
+  const himmelpfort = () => page.evaluate(async (id) => (await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.filter((f) => f.properties?.id === id).length ?? -1, HIMMELPFORT);
+  await open(page, houses('en', 1398));
+  await expect.poll(himmelpfort).toBe(3);
+  await open(page, houses('en', 1400));
+  await expect.poll(himmelpfort).toBe(0);
+  await open(page, houses('en', 1200).replace('c=12.99,52.75&z=7', 'c=4.5,47.3&z=6'));
+  await expect.poll(() => linesOf(page, 'foundation')).toBe(300); // 100 houses, in three world copies
   await shot(page, info, 'foundations-burgundy-1200');
   // Nothing travelled along a foundation: with motion allowed there is still no tick.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mapIdle(page);
   expect(await page.evaluate(async () => (await (window.__map as unknown as MapHandle).getSource('flow-ticks')!.getData()).features.length)).toBe(0);
+});
+
+test('a file with voyages only gives the legend no line about daughter houses', async ({ page }) => {
+  await page.route('**/flows/flows.json', async (route) => {
+    const doc = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...doc, flows: doc.flows.filter((f: { kind: string }) => f.kind === 'voyage') } });
+  });
+  await open(page, view('en'));
+  await expect.poll(() => linesOf(page, 'voyage')).toBeGreaterThan(0);
+  await expect(page.getByTestId('legend-flows')).toHaveCount(1);
+  await expect(page.getByTestId('legend-foundations')).toHaveCount(0);
 });
 
 test('the foundations are reached by keyboard: the newest are listed, the older ones unfold, and Enter opens one', async ({ page }) => {
@@ -331,8 +342,8 @@ test('the foundations are reached by keyboard: the newest are listed, the older 
     await page.keyboard.press('Enter');
   }
   const items = page.getByTestId('foundation-list-item');
-  await expect(items.first()).toContainText('Hore Abbey');
-  await expect(items.first()).toContainText('Daughter house of Mellifont Abbey, founded in 1272');
+  await expect(items.first()).toContainText('Himmelpfort Abbey');
+  await expect(items.first()).toContainText('Daughter house of Lehnin Abbey, founded in 1299');
   await axe(page, '[data-testid="foundation-list"]');
   await expect(items.nth(8)).toBeHidden();
   await page.getByTestId('foundation-list-more').focus();
@@ -342,6 +353,6 @@ test('the foundations are reached by keyboard: the newest are listed, the older 
   await expect(items.nth(8)).toBeFocused();
   await items.first().focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('flow-title')).toContainText('Hore Abbey');
+  await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
   await expect(items.first()).toHaveAttribute('aria-pressed', 'true');
 });

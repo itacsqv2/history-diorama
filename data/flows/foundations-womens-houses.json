@@ -1,0 +1,97 @@
+{
+  "about": "Women's houses among the foundations that pass every other rule (issue #270, reviewed 2026-12-25). For them Wikidata's \"mother house\" often means supervision, so the build drops the house (`womens-house`, list `excluded`) unless its article says that nuns of the named mother house settled it at its foundation (list `kept`). Wikidata's classes do not tell a women's house: the articles do. Each entry has a short paraphrase and the article it rests on.",
+  "excluded": [
+    {
+      "qid": "Q1775199",
+      "name": "Kloster Eppinghoven",
+      "reason": "Founded about 1214 together with Saarn, under one abbess and the abbot of Kamp; not settled from Saarn.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Eppinghoven"
+    },
+    {
+      "qid": "Q1776001",
+      "name": "Kloster Schmerlenbach",
+      "reason": "Founded in 1218 by Gottfried von Kugelnberg; the text names no house that settled it, only the infobox names Wechterswinkel.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Schmerlenbach"
+    },
+    {
+      "qid": "Q19288062",
+      "name": "Onze Lieve Vrouw Kamer",
+      "reason": "Founded in 1223 on land bought from Ter Doest; it entered the order at Ter Doest's wish in 1236.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Onze_Lieve_Vrouw_Kamer"
+    },
+    {
+      "qid": "Q1636185",
+      "name": "Kloster Marienthal",
+      "reason": "Founded in 1228 by the counts of Waldeck; the article brings the nuns from a women's house at Kamp, not from the abbey, and the order admitted the house in 1487.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Marienthal_%28Netze%29"
+    },
+    {
+      "qid": "Q333817",
+      "name": "Argenton Abbey",
+      "reason": "Augustinian nuns from Grandval settled in 1229; the house came under Villers after it joined the order.",
+      "evidence": "https://de.wikipedia.org/wiki/Abtei_Argenton"
+    },
+    {
+      "qid": "Q1775840",
+      "name": "Kloster Rechentshofen",
+      "reason": "Founded about 1240 by Belrein von Eselsberg outside the order, which admitted it later.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Rechentshofen"
+    },
+    {
+      "qid": "Q2736755",
+      "name": "Loosduinen Abbey",
+      "reason": "Founded about 1230 by Matilda of Brabant; it joined the order in 1233 and the abbot of Ter Doest had the supervision.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Loosduinen"
+    },
+    {
+      "qid": "Q369543",
+      "name": "Porta coeli Convent",
+      "reason": "Founded in 1233 by Queen Constance; the nuns from St. Marienthal came in 1901.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Porta_Coeli"
+    },
+    {
+      "qid": "Q1775054",
+      "name": "Abbey of Bonlieu",
+      "reason": "Settled in 1199 by nuns from Bellecombe, not from Mazan.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Bonlieu_%28Loire%29"
+    },
+    {
+      "qid": "Q1552528",
+      "name": "Sanctuary of St. Jadwiga in Trzebnica",
+      "reason": "Settled in 1202 by nuns from St. Theodor in Bamberg; Wikidata's item is the later Carmelite monastery on that site.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Trebnitz"
+    },
+    {
+      "qid": "Q372509",
+      "name": "Mosteiro de Ermelo",
+      "reason": "Founded for Benedictine women; it came under Fiães in the 13th century.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Ermelo"
+    }
+  ],
+  "kept": [
+    {
+      "qid": "Q19758177",
+      "name": "Kloster Heilsbruck",
+      "reason": "Founded in 1232 and filled with nuns from Koenigsbruck.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Heilsbruck"
+    },
+    {
+      "qid": "Q1776190",
+      "name": "Kloster Unterzell",
+      "reason": "Founded about 1230, when the bishop moved the women's convent attached to Oberzell there.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Unterzell"
+    },
+    {
+      "qid": "Q334033",
+      "name": "Mariengarten Abbey",
+      "reason": "The abbess of Lichtenthal bought the house in 1883 and nuns settled it on 1 May, as a refuge from the Kulturkampf.",
+      "evidence": "https://de.wikipedia.org/wiki/Abtei_Mariengarten"
+    },
+    {
+      "qid": "Q56294079",
+      "name": "Monastery of Nuestra Señora de la Paz",
+      "reason": "Founded in 1974, officially 1977, by the Trappist nuns of Alloz.",
+      "evidence": "https://de.wikipedia.org/wiki/Trappistinnenkloster_La_Paz_%28La_Palma-Cartagena%29"
+    }
+  ]
+}

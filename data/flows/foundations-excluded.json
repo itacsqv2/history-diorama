@@ -1,191 +1,523 @@
 {
-  "about": "Houses whose Wikidata mother house and founding date do not belong to the same foundation (issue #270): they joined the mother house later, or the date or the mother house belongs to another foundation. The build drops them as `not-daughter-at-founding`. Each entry has a reason and the article it rests on. Reviewed by hand on 2026-12-25; there is no rule that finds them.",
+  "about": "Houses dropped after their Wikipedia articles were read (issue #270, reviewed 2026-12-25). `not-daughter-at-founding`: the house existed before it joined, or was taken over by, the mother house, or the date or the mother house belongs to another foundation. `unsettled`: the articles say only \"probably\", disagree, or do not exist. Women's houses have their own list, `foundations-womens-houses.json`. Each entry has a reason and the article it rests on. There is no rule that finds them.",
   "excluded": [
     {
       "qid": "Q1524841",
       "name": "Santo Stefano al Corno Abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1099 as a Benedictine house; monks from Cerreto took it over in 1231.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Santo_Stefano_al_Corno"
     },
     {
       "qid": "Q1775504",
       "name": "Abbaye du Pin",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1120 by Géraud de Salles as a Benedictine house; it joined the line of Pontigny in 1141.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Le_Pin"
     },
     {
       "qid": "Q1775483",
       "name": "Convento de São Cristóvão de Lafões",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded about 1123 as a hermitage; it passed to the Cistercians, in the line of Clairvaux, about 1163.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Laf%C3%B5es"
     },
     {
       "qid": "Q1775559",
       "name": "Abbaye Notre-Dame de l'Étoile",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1124 from a hermitage, under Fontgombault; it joined Pontigny in 1145.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_L%E2%80%99%C3%89toile"
     },
     {
       "qid": "Q1775222",
       "name": "Fontaine-les-Blanches monastery",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1125 by Augustinian canons; it joined the congregation of Savigny in 1134.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Fontaine-les-Blanches"
     },
     {
       "qid": "Q1775889",
       "name": "Abbaye de Saint-Benoît-en-Woëvre",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1128 as a Benedictine house; monks from La Crête settled it in 1132.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Saint-Beno%C3%AEt-en-Wo%C3%ABvre"
     },
     {
       "qid": "Q1775533",
       "name": "Abbaye de Lisle-en-Barrois",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1140 for canons regular; monks from Saint-Benoît-en-Woëvre moved in in 1150.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Lisle-en-Barrois"
     },
     {
       "qid": "Q1686253",
       "name": "Kloster Haina",
+      "drop": "not-daughter-at-founding",
       "reason": "The house of the 1140s was not Altenberg's; the foundation from Altenberg is of 1188.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Haina"
     },
     {
       "qid": "Q1775734",
       "name": "Abbaye Sainte-Marie de Jau",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1147 as a Benedictine house; it placed itself under Ardorel in 1162.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Notre-Dame_du_Jau"
     },
     {
       "qid": "Q56294660",
       "name": "Santa Maria di Rifesi Monastery",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1170, probably for Benedictines; Cistercian refugees took it over in 1188.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Santa_Maria_di_Rifesi"
     },
     {
       "qid": "Q16579298",
       "name": "Santo Spirito di Zannone",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1213 by Benedictines from Sant'Angelo in Gaeta; it joined Fossanova in 1246.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Santo_Spirito_di_Zannone"
     },
     {
       "qid": "Q1775612",
       "name": "Kloster Mariengarden",
+      "drop": "not-daughter-at-founding",
       "reason": "Settled in 1245 by Williamites; it passed to the Cistercians, under Kamp, in 1447 or 1448.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Mariengarden"
     },
     {
       "qid": "Q977602",
       "name": "Kloster Grevenbroich",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1297 for Williamites from Paradies near Düren; it became Cistercian, under Kamp, in 1623.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Grevenbroich"
     },
     {
       "qid": "Q1696035",
       "name": "Abbaye de La Chalade",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded about 1120 by monks of Saint-Vanne in Verdun; it joined the Cistercians under Trois-Fontaines in 1127.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_La_Chalade"
     },
     {
       "qid": "Q1775496",
       "name": "Le Breuil-Benoît Abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "Settled in 1137 by monks from Vaux-de-Cernay, not from Savigny, the head of their congregation.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Le_Breuil-Beno%C3%AEt"
     },
     {
       "qid": "Q1651391",
       "name": "Santa Maria del Sagittario abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "The Cistercians from Casamari came in 1202, not in 1152; an older Benedictine house stood there.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Sagittario"
     },
     {
       "qid": "Q1526294",
       "name": "Newry Abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "The article names Mellifont, not Monasteranenagh, as the mother house.",
       "evidence": "https://de.wikipedia.org/wiki/Newry_Abbey"
     },
     {
       "qid": "Q839896",
       "name": "Holy Cross Abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "1169 is the date of a supposed Benedictine house; the foundation from Monasteranenagh is of 1180.",
       "evidence": "https://de.wikipedia.org/wiki/Holy_Cross_Abbey"
     },
     {
       "qid": "Q2348646",
       "name": "Schlierbach Abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1355 for nuns; the monks from Rein came in 1620.",
       "evidence": "https://de.wikipedia.org/wiki/Stift_Schlierbach"
     },
     {
       "qid": "Q1775455",
       "name": "Abbaye de la Charité-lès-Lézines",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1184 for nuns; 1432 is the year the monks took it over.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_La_Charit%C3%A9_%28Burgund%29"
     },
     {
       "qid": "Q910027",
       "name": "Convento di Santa Maria ad Nives di Palazzolo",
+      "drop": "not-daughter-at-founding",
       "reason": "The house came under Tre Fontane in 1237; the article gives no foundation in 1739.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Santa_Maria_di_Palazzolo"
     },
     {
       "qid": "Q367323",
       "name": "Engelszell Abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1293 and settled from Wilhering in 1295; 1925 is the arrival of Trappists from elsewhere.",
       "evidence": "https://de.wikipedia.org/wiki/Stift_Engelszell"
     },
     {
       "qid": "Q749713",
       "name": "Quarr Abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "The daughter house of Savigny is the medieval one of 1131 or 1132; 1912 is the modern Benedictine abbey.",
       "evidence": "https://de.wikipedia.org/wiki/Quarr_Abbey"
     },
     {
       "qid": "Q531466",
       "name": "Waldsassen Abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded about 1133 from Volkenroda; 1147 is not its founding year.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Waldsassen"
     },
     {
       "qid": "Q886386",
       "name": "Gudsberga",
+      "drop": "not-daughter-at-founding",
       "reason": "The text dates the foundation from Alvastra to 1486; only the article's infobox says 1447.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Gudsberga"
     },
     {
       "qid": "Q1776210",
       "name": "Abbaye de Valence",
+      "drop": "unsettled",
       "reason": "The sources do not agree on the mother house: Pontigny or Clairvaux.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Valence"
     },
     {
       "qid": "Q206088",
       "name": "Kloster Saarn",
+      "drop": "not-daughter-at-founding",
       "reason": "The date of about 1200 is archaeological; the house came under the abbot of Kamp in 1216.",
       "evidence": "https://de.wikipedia.org/wiki/Zisterzienserinnenkloster_Saarn"
     },
     {
       "qid": "Q1506827",
       "name": "Monasterio de Santa María de Aciveiro",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1135 as a Benedictine house; 1170 is the year it joined the Cistercians, under Clairvaux.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Acibeiro"
     },
     {
       "qid": "Q1776136",
       "name": "Svaté Pole Monastery",
+      "drop": "unsettled",
       "reason": "The sources do not agree on the mother house: Nepomuk or Hradiště.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Svat%C3%A9_Pole"
     },
     {
       "qid": "Q1776042",
       "name": "Sibculo Abbey",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1403 by members of the Devotio Moderna; it came under Kamp later.",
       "evidence": "https://fr.wikipedia.org/wiki/Abbaye_de_Sibculo"
     },
     {
       "qid": "Q1776234",
       "name": "Cistercian monastery Velehrad",
+      "drop": "not-daughter-at-founding",
       "reason": "Founded in 1205 from Plasy; 1220 is not its founding year.",
       "evidence": "https://de.wikipedia.org/wiki/Kloster_Velehrad"
+    },
+    {
+      "qid": "Q1572876",
+      "name": "Abbaye de Saint-Sulpice",
+      "drop": "not-daughter-at-founding",
+      "reason": "A Cluniac priory of the early 12th century; it joined the Cistercians under Pontigny in 1130.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Saint-Sulpice"
+    },
+    {
+      "qid": "Q1775858",
+      "name": "monastero di Ripalta",
+      "drop": "not-daughter-at-founding",
+      "reason": "A Benedictine house stood there; monks from Casanova took it over in 1201.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Ripalta_di_Puglia"
+    },
+    {
+      "qid": "Q1523424",
+      "name": "San Pantaleone di Monte Faeta",
+      "drop": "not-daughter-at-founding",
+      "reason": "A house of Augustinian canons; the pope gave it to San Galgano in 1233.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_San_Pantaleone_di_Monte_Faeta"
+    },
+    {
+      "qid": "Q4992573",
+      "name": "Sorø Abbey",
+      "drop": "not-daughter-at-founding",
+      "reason": "Founded about 1140 as a Benedictine house; Cistercians from Esrum took it over in 1161.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Sor%C3%B8"
+    },
+    {
+      "qid": "Q1775966",
+      "name": "Madonna dello Sterpeto",
+      "drop": "not-daughter-at-founding",
+      "reason": "A Benedictine house, probably of the 12th century; it joined the Cistercians under Arabona in 1259.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Santa_Maria_dello_Sterpeto"
+    },
+    {
+      "qid": "Q1775970",
+      "name": "Abbazia di Santa Maria di Ponza",
+      "drop": "not-daughter-at-founding",
+      "reason": "It grew from a group of hermits; it joined the Cistercians under Tre Fontane in 1245.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Santa_Maria_di_Ponza"
+    },
+    {
+      "qid": "Q1775646",
+      "name": "Marmosoglio Monastery",
+      "drop": "not-daughter-at-founding",
+      "reason": "The house existed in 1152; monks from Fossanova settled it in 1167.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Marmosoglio"
+    },
+    {
+      "qid": "Q177353",
+      "name": "Monastery of Santa María da Armenteira",
+      "drop": "not-daughter-at-founding",
+      "reason": "Founded in 1149; it joined the Cistercians in 1162.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Armenteira"
+    },
+    {
+      "qid": "Q678355",
+      "name": "Benedictine abbey in Vértesszentkereszt",
+      "drop": "not-daughter-at-founding",
+      "reason": "Benedictines are recorded there in 1146; it became Cistercian under Igriș in 1214.",
+      "evidence": "https://fr.wikipedia.org/wiki/Abbaye_de_V%C3%A9rteskereszt%C3%BAr"
+    },
+    {
+      "qid": "Q696439",
+      "name": "Ter Doest Abbey",
+      "drop": "not-daughter-at-founding",
+      "reason": "A Benedictine abbey on land given in 1106; it joined the Cistercians under Ten Duinen in 1175.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Ter_Doest"
+    },
+    {
+      "qid": "Q1444993",
+      "name": "Abbey of Monthiers-en-Argonne",
+      "drop": "not-daughter-at-founding",
+      "reason": "Founded in 1134 for canons regular; it joined the Cistercians under Trois-Fontaines in 1144.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Monthiers-en-Argonne"
+    },
+    {
+      "qid": "Q1466868",
+      "name": "Monastery of Santa María a Real of Oseira",
+      "drop": "not-daughter-at-founding",
+      "reason": "Four monks founded it in 1137; it joined the Cistercians in 1141.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Oseira"
+    },
+    {
+      "qid": "Q1552890",
+      "name": "abbey of Sauvelade",
+      "drop": "not-daughter-at-founding",
+      "reason": "Founded in 1127 as a Benedictine house; it joined the Cistercians under Gimont in 1287.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Sauvelade"
+    },
+    {
+      "qid": "Q1560105",
+      "name": "Abbey of Saint Vitus and Salvo",
+      "drop": "not-daughter-at-founding",
+      "reason": "An older hospital that the order received in 1255 and turned into an abbey.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Santi_Vito_e_Salvo"
+    },
+    {
+      "qid": "Q1722493",
+      "name": "San Michele alla  Verruca",
+      "drop": "not-daughter-at-founding",
+      "reason": "A Benedictine house first named in 861; it passed to the Cistercians under San Galgano in 1263.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_San_Michele_della_Verruca"
+    },
+    {
+      "qid": "Q1775071",
+      "name": "Abbey of Our Lady of Baudeloo",
+      "drop": "not-daughter-at-founding",
+      "reason": "A Benedictine community of 1197; it became Cistercian in 1215.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Boudelo"
+    },
+    {
+      "qid": "Q1775223",
+      "name": "Abbey of Santa Maria, Follina",
+      "drop": "not-daughter-at-founding",
+      "reason": "Monks from Chiaravalle took over what was probably a Benedictine house, about 1146.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Follina"
+    },
+    {
+      "qid": "Q1775231",
+      "name": "Abbaye de Fontmorigny",
+      "drop": "not-daughter-at-founding",
+      "reason": "A hermitage of about 1100, then a Benedictine abbey; it joined the Cistercians under Clairvaux in 1149.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Fontmorigny"
+    },
+    {
+      "qid": "Q1775512",
+      "name": "Les Châtelliers",
+      "drop": "not-daughter-at-founding",
+      "reason": "Founded in 1118 by Géraud de Salles as a Benedictine house; it joined the Cistercians under Clairvaux in 1163.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Les_Ch%C3%A2telliers"
+    },
+    {
+      "qid": "Q1775668",
+      "name": "Abbaye de Mont-Sainte-Marie",
+      "drop": "not-daughter-at-founding",
+      "reason": "Founded as a hermitage; it was joined to the Cistercians under Clairvaux in 1196.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Mont-Sainte-Marie"
+    },
+    {
+      "qid": "Q1775776",
+      "name": "monastero di Santa Maria del Piave",
+      "drop": "not-daughter-at-founding",
+      "reason": "A hospital of about 1000; the pope put it under Follina in 1229.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Ospedale_del_Piave"
+    },
+    {
+      "qid": "Q1775911",
+      "name": "San Pastore",
+      "drop": "not-daughter-at-founding",
+      "reason": "The monks of San Matteo near Rieti asked to join the Cistercians in 1218; Casanova reformed the house.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_San_Pastore"
+    },
+    {
+      "qid": "Q1775914",
+      "name": "Convento dei cappuccini",
+      "drop": "not-daughter-at-founding",
+      "reason": "Founded in 1212 for canons; the Cistercians who followed in 1214 were under Fossanova, not Clairvaux.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_San_Pietro_della_Canonica"
+    },
+    {
+      "qid": "Q66942767",
+      "name": "Mosteiro de Santa Maria de Seiça",
+      "drop": "not-daughter-at-founding",
+      "reason": "Founded under Afonso Henriques; it passed to the Cistercians under Alcobaça in 1195.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Sei%C3%A7a"
+    },
+    {
+      "qid": "Q267847",
+      "name": "Bonnefontaine Abbey",
+      "drop": "not-daughter-at-founding",
+      "reason": "The first monks came from Signy, not from Igny.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Bonnefontaine"
+    },
+    {
+      "qid": "Q1774995",
+      "name": "Abbaye de Baumgarten (Bernardvillé, France)",
+      "drop": "not-daughter-at-founding",
+      "reason": "Founded in 1125 and settled in 1148 from Beaupré; it was only put under Neubourg.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Baumgarten"
+    },
+    {
+      "qid": "Q1494181",
+      "name": "Garendon Abbey",
+      "drop": "unsettled",
+      "reason": "The article says it was probably a daughter house of Waverley.",
+      "evidence": "https://en.wikipedia.org/wiki/Garendon_Abbey"
+    },
+    {
+      "qid": "Q177952",
+      "name": "Mosteiro de Santa Maria de Salzedas",
+      "drop": "unsettled",
+      "reason": "The article says only that the house became Cistercian, probably in 1159, in the line of Clairvaux.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Salzedas"
+    },
+    {
+      "qid": "Q1775743",
+      "name": "Abbazia di Santa Maria",
+      "drop": "unsettled",
+      "reason": "The date is not attested; one account has an older community that joined Sambucina in 1172.",
+      "evidence": "https://fr.wikipedia.org/wiki/Abbaye_de_Novara_di_Sicilia"
+    },
+    {
+      "qid": "Q1459610",
+      "name": "abbey of Barona",
+      "drop": "unsettled",
+      "reason": "The article says it was probably a daughter house of La Ferté, and the date is disputed.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Barona"
+    },
+    {
+      "qid": "Q1628074",
+      "name": "Hore Abbey",
+      "drop": "unsettled",
+      "reason": "A former Benedictine abbey was given to monks from Mellifont; the articles differ on whether that was a new foundation.",
+      "evidence": "https://en.wikipedia.org/wiki/Hore_Abbey"
+    },
+    {
+      "qid": "Q306146",
+      "name": "Silvacane Abbey",
+      "drop": "unsettled",
+      "reason": "The French article says the monks of Morimond replaced Benedictines; others call it a foundation of 1144.",
+      "evidence": "https://fr.wikipedia.org/wiki/Abbaye_de_Silvacane"
+    },
+    {
+      "qid": "Q766259",
+      "name": "Abbazia di Santa Maria della Sambucina",
+      "drop": "unsettled",
+      "reason": "The foundation of 1160 is not documented; the Italian article follows a Benedictine foundation of 1087.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Sambucina"
+    },
+    {
+      "qid": "Q1113605",
+      "name": "Comber Abbey",
+      "drop": "unsettled",
+      "reason": "Augustinian canons were there before; the article says only that monks seem to have come from Whitland.",
+      "evidence": "https://fr.wikipedia.org/wiki/Abbaye_de_Comber"
+    },
+    {
+      "qid": "Q1341513",
+      "name": "Abbaye d'Aubignac (Saint-Sébastien, Creuse, France)",
+      "drop": "unsettled",
+      "reason": "The French article has an older hermitage put under Dalon, the German one a foundation from Dalon.",
+      "evidence": "https://fr.wikipedia.org/wiki/Abbaye_Notre-Dame_d%27Aubignac"
+    },
+    {
+      "qid": "Q1517333",
+      "name": "Topusko Abbey",
+      "drop": "unsettled",
+      "reason": "The article leaves open whether it came from Clairvaux directly or from Szentgotthárd.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Topusko"
+    },
+    {
+      "qid": "Q1775516",
+      "name": "Abbaye des Pierres",
+      "drop": "unsettled",
+      "reason": "The French article has an older community of hermits joined to Aubepierre in 1149, the German one a foundation.",
+      "evidence": "https://fr.wikipedia.org/wiki/Abbaye_des_Pierres"
+    },
+    {
+      "qid": "Q1775931",
+      "name": "Monastery of Rufinianus",
+      "drop": "unsettled",
+      "reason": "The French article has an older Byzantine house joined by force, the German one a foundation of 1225.",
+      "evidence": "https://fr.wikipedia.org/wiki/Abbaye_de_Rufinianes"
+    },
+    {
+      "qid": "Q1775979",
+      "name": "abbazia di Santa Maria di Spanò",
+      "drop": "unsettled",
+      "reason": "The article says the date and the origin from Novara are only probable.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Santa_Maria_di_Span%C3%B2"
+    },
+    {
+      "qid": "Q1882976",
+      "name": "Macosquin Abbey",
+      "drop": "unsettled",
+      "reason": "The French article has a foundation of 1172 that became Cistercian in 1218, the German one a foundation of 1218.",
+      "evidence": "https://fr.wikipedia.org/wiki/Abbaye_de_Macosquin"
+    },
+    {
+      "qid": "Q2750932",
+      "name": "Abbazia di Sant'Angelo de Frigillo",
+      "drop": "unsettled",
+      "reason": "The Italian article has an older house raised to an abbey in 1202; the date of 1217 is not in the articles.",
+      "evidence": "https://it.wikipedia.org/wiki/Abbazia_di_Sant%27Angelo_de_Frigillo"
+    },
+    {
+      "qid": "Q116732887",
+      "name": "Abbey of San Giorgio Maggiore",
+      "drop": "unsettled",
+      "reason": "The item had no Wikipedia article to check it against.",
+      "evidence": "https://www.wikidata.org/wiki/Q116732887"
+    },
+    {
+      "qid": "Q1126118",
+      "name": "Valbuena Abbey",
+      "drop": "unsettled",
+      "reason": "The Spanish article has a Benedictine foundation of 1143 that monks from Berdoues took over in 1151; others have Berdoues in 1143.",
+      "evidence": "https://es.wikipedia.org/wiki/Monasterio_de_Santa_Mar%C3%ADa_de_Valbuena"
     }
   ]
 }

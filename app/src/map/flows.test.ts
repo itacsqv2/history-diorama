@@ -19,10 +19,10 @@ const KON_TIKI = flow('Q66666935', [seg('flow:wd:Q66666935', 1947.25, 1947.667, 
 const COOK = flow('Q2750283', [seg('flow:wd:Q2750283', 1776.5, 1780.8, [[-4, 50], [10, 40]])]);
 const OPEN = flow('Q5', [seg('flow:wd:Q5', 1900, null, [[0, 0], [10, 0]])]);
 const DOC: FlowDoc = { flows: [COOK, KON_TIKI, OPEN] };
-// Fontenay, daughter house of Clairvaux, 1118, and Hore Abbey, of Mellifont, 1272.
+// Fontenay, daughter house of Clairvaux, 1118, and Himmelpfort, of Lehnin, 1299.
 const FONTENAY: Flow = { ...flow('Q464918', [seg('flow:wd:Q464918', 1118, null, [[4.79, 48.15], [4.39, 47.64]])]), kind: 'foundation' };
-const HORE: Flow = { ...flow('Q1628074', [seg('flow:wd:Q1628074', 1272, null, [[-6.47, 53.74], [-7.9, 52.52]])]), kind: 'foundation' };
-const HOUSES: FlowDoc = { flows: [FONTENAY, HORE] };
+const HIMMELPFORT: Flow = { ...flow('Q935936', [seg('flow:wd:Q935936', 1299, null, [[12.74, 52.32], [13.23, 53.18]])]), kind: 'foundation' };
+const HOUSES: FlowDoc = { flows: [FONTENAY, HIMMELPFORT] };
 
 describe('which flows are on the map at a date (#270 PR 2)', () => {
   it('uses the focus window of the events: span / 20, centred on the date', () => {
@@ -72,7 +72,7 @@ describe('monastic foundations (#270)', () => {
     expect(drawn(1118.5, 20)).toEqual(['Q464918']);
     expect(drawn(1217.9, 1)).toEqual(['Q464918']);
     expect(drawn(1218.1, 1)).toEqual([]);
-    expect(drawn(1270, 200)).toEqual(['Q1628074']);
+    expect(drawn(1296, 200)).toEqual(['Q935936']);
     expect(drawn(2026, 20)).toEqual([]);
     expect(flowStale(FONTENAY, true, 1200, 20)).toBe(false);
     expect(flowStale(FONTENAY, true, 1947, 20)).toBe(true);
@@ -101,7 +101,7 @@ describe('monastic foundations (#270)', () => {
   });
 
   it('carry their kind on the line, and have no tick', () => {
-    const active = [{ flow: HORE, segments: [...HORE.segments] }, { flow: KON_TIKI, segments: [...KON_TIKI.segments] }];
+    const active = [{ flow: HIMMELPFORT, segments: [...HIMMELPFORT.segments] }, { flow: KON_TIKI, segments: [...KON_TIKI.segments] }];
     const lines = lineData(active).features.filter((f) => f.properties.copy === 0);
     expect(lines.map((f) => f.properties.kind)).toEqual(['foundation', 'voyage']);
     expect(new Set(tickData(active, 0.5).features.map((f) => f.properties.id))).toEqual(new Set(['flow:wd:Q66666935']));
@@ -385,14 +385,30 @@ describe('FlowController', () => {
     expect(frames).toHaveLength(0);
   });
 
+  it('tells whether the loaded file holds a foundation, whatever the date, and stops telling so with the layer off', async () => {
+    const tell = async (doc: FlowDoc) => {
+      const told: [number, boolean][] = [];
+      const c = new FlowController(new FakeMap(), { load: async () => doc, onChange: () => {}, onActive: (flows, has) => told.push([flows.length, has]), reducedMotion: () => true });
+      c.setActive(true);
+      c.setView(1947.4, 20);
+      await settle();
+      c.setActive(false);
+      return told;
+    };
+    // A file with voyages only, as every data version before the foundations.
+    expect(await tell(DOC)).toEqual([[1, false], [0, false]]);
+    // No foundation is drawn in 1947: the file holds two all the same.
+    expect(await tell(HOUSES)).toEqual([[0, true], [0, false]]);
+  });
+
   it('runs no tick when only foundations are on the map, and takes one off after its 100 years', async () => {
     const { map, c, frames } = setup(false, HOUSES);
     c.setActive(true);
-    c.setView(1272.5, 20);
+    c.setView(1299.5, 20);
     await settle();
     expect(c.snapshot()).toEqual({ status: 'ready', drawn: 1 });
     expect(frames).toHaveLength(0);
-    c.setView(1373, 20);
+    c.setView(1400, 20);
     expect(map.sources.get('flow-lines')!.at(-1)).toMatchObject({ features: [] });
   });
 

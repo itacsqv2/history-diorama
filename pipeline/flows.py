@@ -54,8 +54,11 @@ null: the source gives no end, and the app draws the line for 100 years (`FOUNDA
 (`pipeline.fetch.foundations`) holds only pairs of monasteries, so no Shinto shrine and no person is in it. The selection,
 per daughter house, each one counted once under the first reason that applies:
 
-0. `not-daughter-at-founding`: the house is in `foundations-excluded.json`, the reviewed list of houses that joined the mother house
-   after they were founded, or whose date or mother house belongs to another foundation. Wikidata uses P612 for both.
+0. The review of the Wikipedia articles, before any rule. `womens-house`: a women's house, for which "mother house" often
+   means supervision, unless its article says that nuns of the named mother house settled it (`foundations-womens-houses.json`
+   lists both). `not-daughter-at-founding`: the house existed before it joined the mother house, or the date or the mother
+   house belongs to another foundation. `unsettled`: the articles say only "probably", disagree, or do not exist. The last two
+   are in `foundations-excluded.json`.
 1. `no-mother`, `ambiguous-mother`: none, or two or more, after the rank rule. We do not choose.
 2. `not-shown-christian`: neither house has a Christian class (abbey, priory, christian monastery), order or religion
    (`CHRISTIAN`), or one of them has a religion that is not Christian. One of the two is enough: the daughter house of a
@@ -106,6 +109,8 @@ DROP_ORDER = ("return-port", "no-start", "coarse-date", "no-endpoint", "ambiguou
               "no-label", "end-before-start", "too-short")
 EXCLUDED_FILE = "excluded.json"
 FOUNDATIONS_EXCLUDED_FILE = "foundations-excluded.json"
+WOMENS_HOUSES_FILE = "foundations-womens-houses.json"
+REVIEW_DROPS = ("womens-house", "not-daughter-at-founding", "unsettled")
 MIN_FOUNDATION_KM = 1.0
 #: The orders (P611) and religions (P140) that show a house is Christian. A value outside the list proves nothing, so a new
 #: one drops a house until it is added here. Orders: Cistercians, Trappists, Benedictines, Carthusians, Premonstratensians,
@@ -113,7 +118,7 @@ MIN_FOUNDATION_KM = 1.0
 #: Orthodox Church, Lutheranism, Anglicanism and the Church of England, Protestantism.
 CHRISTIAN = {"Q166861", "Q276223", "Q131132", "Q220979", "Q339332", "Q29075", "Q131479", "Q913972",
              "Q1841", "Q9592", "Q3333484", "Q198998", "Q75809", "Q6423963", "Q82708", "Q23540"}
-FOUNDATION_DROP_ORDER = ("not-daughter-at-founding", "no-mother", "ambiguous-mother", "not-shown-christian", "unreferenced-mother", "no-date", "coarse-date",
+FOUNDATION_DROP_ORDER = (*REVIEW_DROPS, "no-mother", "ambiguous-mother", "not-shown-christian", "unreferenced-mother", "no-date", "coarse-date",
                          "unreferenced-date", "ambiguous-date", "mother-later", "no-coordinate", "no-label", "too-short")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -157,15 +162,15 @@ def read_lock(src: Path = SOURCE_DIR, of=source) -> dict:
     return lock
 
 
-def read_excluded(src: Path, items: set[str], name: str = EXCLUDED_FILE) -> dict[str, dict]:
-    """`{QID: entry}` of a reviewed list: `excluded.json`, the items whose destination in Wikidata is the return port, or
+def read_excluded(src: Path, items: set[str], name: str = EXCLUDED_FILE, key: str = "excluded") -> dict[str, dict]:
+    """`{QID: entry}` of the list `key` in a reviewed file: `excluded.json`, the items whose destination in Wikidata is the return port, or
     `foundations-excluded.json`, the houses that were not daughters of their mother house when founded. Each entry has a
     `qid` of an item in the snapshot, a `name`, a one-line `reason` and an https `evidence` link; a QID is listed once."""
     path = src / name
     doc = read_json(path)
-    entries = doc.get("excluded") if isinstance(doc, dict) else None
+    entries = doc.get(key) if isinstance(doc, dict) else None
     if not isinstance(entries, list):
-        raise FlowsError(f"{path}: expected {{\"excluded\": [...]}}")
+        raise FlowsError(f"{path}: expected {{\"{key}\": [...]}}")
     found: dict[str, dict] = {}
     for e in entries:
         qid = e.get("qid") if isinstance(e, dict) else None
@@ -182,6 +187,21 @@ def read_excluded(src: Path, items: set[str], name: str = EXCLUDED_FILE) -> dict
             raise FlowsError(f"{path}: {qid} is not an item of the snapshot")
         found[qid] = e
     return found
+
+
+def read_reviewed(src: Path, items: set[str]) -> dict[str, dict]:
+    """`{QID: entry}` of every daughter house the review of the articles drops, each with its `drop` reason: the houses of
+    `foundations-excluded.json`, and the women's houses that `foundations-womens-houses.json` does not keep."""
+    found = read_excluded(src, items, FOUNDATIONS_EXCLUDED_FILE)
+    for qid, e in found.items():
+        if e.get("drop") not in REVIEW_DROPS[1:]:
+            raise FlowsError(f"{src / FOUNDATIONS_EXCLUDED_FILE}: {qid} has drop {e.get('drop')!r}, expected {' or '.join(REVIEW_DROPS[1:])}")
+    women = read_excluded(src, items, WOMENS_HOUSES_FILE)
+    kept = read_excluded(src, items, WOMENS_HOUSES_FILE, "kept")
+    twice = sorted((set(found) & set(women)) | ((set(found) | set(women)) & set(kept)))
+    if twice:
+        raise FlowsError(f"{src / WOMENS_HOUSES_FILE}: {', '.join(twice)} is on two lists")
+    return found | {qid: {**e, "drop": REVIEW_DROPS[0]} for qid, e in women.items()}
 
 
 def read_locks(src: Path = SOURCE_DIR) -> list[dict]:
@@ -404,7 +424,7 @@ def foundation(qid: str, pairs: list[dict], facts: dict[str, dict[str, list[dict
                excluded: dict | None = None) -> tuple[dict | None, str | None]:
     """`(flow, None)` for a house whose foundation passes the selection of the module text, else `(None, reason)`."""
     if qid in (excluded or {}):
-        return None, "not-daughter-at-founding"
+        return None, excluded[qid]["drop"]
     ranked = [p for p in pairs if p["rank"] != "Deprecated"]
     best = [p for p in ranked if p["rank"] == "Preferred"] or ranked
     mothers = sorted({p["mother"] for p in best})
@@ -514,7 +534,7 @@ def publish(out: Path, src: Path = SOURCE_DIR) -> dict:
     houses_doc = read_json(src / houses.ROWS_FILE)
     daughters = {p["daughter"] for p in houses_doc["pairs"]}
     founded, not_founded = select_foundations(houses_doc, read_json(src / houses.LABELS_FILE),
-                                              read_excluded(src, daughters, FOUNDATIONS_EXCLUDED_FILE))
+                                              read_reviewed(src, daughters))
     canonical.write(out / OUTPUT, document(locks, [*voyages, *founded]))
     segments = [s for f in voyages for s in f["segments"]]
     return {"items": len({r["item"] for r in rows}), "flows": len(voyages), "segments": len(segments),

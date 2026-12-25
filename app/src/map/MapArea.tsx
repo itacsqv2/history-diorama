@@ -108,8 +108,9 @@ export const LEGEND_OPEN_QUERY = '(min-width: 761px)';
 /**
  * The legend names only what the map can draw: with borders off (#62) the stipple and the aggregate
  * outline are gone, and with nothing left to name the legend is hidden, keeping its open state.
+ * `foundations`: the loaded flows file holds a foundation; a data version older than #270's foundations has voyages only.
  */
-function Legend({ borders, reference, renderer, fossils, flows, roads }: { borders: boolean; reference: boolean; renderer: RendererId; fossils: boolean; flows: boolean; roads: boolean }) {
+export function Legend({ borders, reference, renderer, fossils, flows, foundations, roads }: { borders: boolean; reference: boolean; renderer: RendererId; fossils: boolean; flows: boolean; foundations: boolean; roads: boolean }) {
   const { t, lang } = useI18n();
   const names = legendFor(renderer, fossils);
   const unrecorded = borders && names.unrecorded;
@@ -154,7 +155,7 @@ function Legend({ borders, reference, renderer, fossils, flows, roads }: { borde
             {t('legend.flows')}
           </p>
         )}
-        {flows && (
+        {flows && foundations && (
           <p data-testid="legend-foundations">
             <span className="legend-swatch legend-foundations" aria-hidden="true" />
             {t('legend.foundations')}
@@ -269,6 +270,11 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   const [load, retry] = useChunk<MapViewProps>(importMapView, webgl);
   const [boundaryKey, setBoundaryKey] = useState(0);
   const [stopped, setStopped] = useState(false);
+  const [foundations, setFoundations] = useState(false);
+  const tellFlows = useCallback((flows: Flow[], has: boolean) => {
+    setFoundations(has);
+    onFlows(flows);
+  }, [onFlows]);
   const retryAll = useCallback(() => {
     setBoundaryKey((k) => k + 1);
     setStopped(false);
@@ -318,10 +324,10 @@ export function MapArea({ view, projection, onProjection, reference, onReference
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} onFlows={onFlows} road={road} onRoad={onRoad} onRoads={onRoads} />
+          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} onFlows={tellFlows} road={road} onRoad={onRoad} onRoads={onRoads} />
         </MapBoundary>
       )}
-      <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} fossils={fossils} flows={layers.flows} roads={layers.roads} />
+      <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} fossils={fossils} flows={layers.flows} foundations={foundations} roads={layers.roads} />
     </>
   );
 }

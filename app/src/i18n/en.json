@@ -397,7 +397,7 @@
   "flow.foundation.heading": "Selected foundation",
   "flow.foundation.route": "Daughter house of {from}, founded in {year}",
   "flow.foundation.when": "Founded",
-  "flow.foundation.notRoute": "The line links the two places and shows no route. DIORAMA draws it for 100 years after the founding. Wikidata names the mother house and the year, and most of its references point to Wikipedia.",
+  "flow.foundation.notRoute": "The line links the two places and shows no route. DIORAMA draws it for 100 years after the founding. Wikidata names the mother house and the year, and almost all of its references point to Wikipedia.",
   "flow.foundation.list": "Monasteries founded in the last 100 years",
   "flow.foundation.item": "Daughter house of {from}, founded in {year}",
   "flow.foundation.more": "Show {count} earlier foundations",

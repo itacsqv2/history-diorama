@@ -133,7 +133,7 @@ export interface MapViewProps {
   /** A click on a voyage line chose this flow, or Escape on the map cleared it. */
   onFlow: FlowPick;
   /** The voyages active at the date, for the list that makes them reachable without a mouse (#270). */
-  onFlows(flows: Flow[]): void;
+  onFlows(flows: Flow[], foundations: boolean): void;
   /** The id of the selected Roman road (#270 PR 3), the click on a road line that selects one, and the longest roads in view for the keyboard list. */
   road: string | null;
   onRoad: RoadPick;

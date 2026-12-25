@@ -358,8 +358,11 @@ export interface FlowDeps {
   load?: () => Promise<FlowDoc>;
   /** Called when the status or the number of flows drawn changes. */
   onChange: (snapshot: FlowSnapshot) => void;
-  /** Called with the flows active at the date (the keyboard list, #270) when they change; an empty list when the layer is off. */
-  onActive?: (flows: Flow[]) => void;
+  /**
+   * Called with the flows active at the date (the keyboard list, #270) when they change; an empty list when the layer is off.
+   * `foundations`: the loaded file holds a foundation, at any date. The legend names them only then.
+   */
+  onActive?: (flows: Flow[], foundations: boolean) => void;
   /** Reduced motion is asked for now: no tick runs. */
   reducedMotion: () => boolean;
   /** One animation frame; defaults to `requestAnimationFrame`. */
@@ -386,13 +389,14 @@ export class FlowController {
   private span = Number.NaN;
   private selected: string | null = null;
   private doc: FlowDoc | null = null;
+  private hasFoundations = false;
   private loading = false;
   private failed = false;
   private onMap = false;
   private shown: Active = [];
   private frameId: number | null = null;
   private last = '';
-  private lastIds = '';
+  private lastIds = 'false|';
   private lastData = '';
   private readonly map: FlowMap;
   private readonly deps: FlowDeps;
@@ -554,6 +558,7 @@ export class FlowController {
       (doc) => {
         this.loading = false;
         this.doc = doc;
+        this.hasFoundations = doc.flows.some(isFoundation);
         this.update();
       },
       (error: unknown) => {
@@ -568,10 +573,11 @@ export class FlowController {
   private emit(): void {
     const s = this.snapshot();
     const flows = s.status === 'ready' ? this.shown.map((a) => a.flow) : [];
-    const ids = flows.map((f) => f.id).join(',');
+    const foundations = s.status === 'ready' && this.hasFoundations;
+    const ids = `${foundations}|${flows.map((f) => f.id).join(',')}`;
     if (ids !== this.lastIds) {
       this.lastIds = ids;
-      this.deps.onActive?.(flows);
+      this.deps.onActive?.(flows, foundations);
     }
     const key = `${s.status}|${s.drawn}`;
     if (key === this.last) return;

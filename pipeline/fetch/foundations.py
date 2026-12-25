@@ -144,8 +144,8 @@ SOURCE = {
     "license": "CC0-1.0",
     "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
     "attribution": ("Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0. The mother house, the "
-                    "founding date and the place of each monastery are Wikidata's; most of the references it gives for them "
-                    "point to Wikipedia. Wikidata holds no journey between the two houses: the line drawn between them is "
+                    "founding date and the place of each monastery are Wikidata's; almost all the references it gives for "
+                    "them point to Wikipedia. Wikidata holds no journey between the two houses: the line drawn between them is "
                     "DIORAMA's, a great-circle arc."),
     "changes": ["great_circle_arc"],
 }

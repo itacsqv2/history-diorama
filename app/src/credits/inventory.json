@@ -339,7 +339,7 @@
       "artifacts": ["flows"],
       "evidence": [
         {
-          "fact": "Wikidata: \"Wikidata requires a CC0 license, which is equivalent to public domain\"; the foundations are monasteries with a referenced mother house (P612) and a referenced founding date (P571)",
+          "fact": "Wikidata: \"Wikidata requires a CC0 license, which is equivalent to public domain\"; the foundations are monasteries with a referenced mother house (P612) and a referenced founding date (P571); almost all of those references point to Wikipedia, and DIORAMA dropped the houses whose Wikipedia articles did not support the link",
           "url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
           "checked": "2026-12-25"
         },
