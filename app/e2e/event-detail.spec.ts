@@ -551,7 +551,7 @@ test('an empty lookup answer after Retry shows nothing, and focus moves to the e
 });
 
 test('with no map chunk, the related events fail at once instead of loading for ever', async ({ page }) => {
-  await page.route(/\/assets\/MapView-[\w-]+\.js$/, (route) => route.abort('failed'));
+  await page.route(/\/assets\/MapPanes-[\w-]+\.js$/, (route) => route.abort('failed'));
   await page.goto(`/#t=1515&s=200&lang=en&sel=${MARIGNANO}`);
   await expect(page.getByTestId('map-error')).toBeVisible();
   const start = Date.now();

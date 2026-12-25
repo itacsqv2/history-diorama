@@ -527,6 +527,123 @@ test.describe('modern reference, recorded (#61)', () => {
   });
 });
 
+/** Opens Europe in both maps of compare mode, and waits for the right one. */
+async function openTwo(page: Page, hash: string): Promise<void> {
+  await open(page, `${hash}&cmp=${EUROPE.join(',')},${ZOOM}`);
+  await rightIdle(page);
+}
+
+const rightIdle = (page: Page) =>
+  page.waitForFunction(() => {
+    const map = (window as unknown as { __mapB?: { loaded(): boolean; areTilesLoaded(): boolean; isStyleLoaded(): boolean } }).__mapB;
+    return !!map && map.loaded() && map.areTilesLoaded() && map.isStyleLoaded();
+  }, null, { timeout: 60_000 });
+
+/**
+ * Presses `keys` one at a time and times each from the press until both maps are idle with the borders the left one
+ * shows. The right map waits for 150 ms of stillness first, and that wait is part of the number.
+ */
+async function twoMapSteps(page: Page, keys: string[], counts: (i: number) => boolean): Promise<number[]> {
+  const samples: number[] = [];
+  await page.getByTestId('timeline-axis').focus();
+  for (const [i, key] of keys.entries()) {
+    if (!counts(i)) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(20);
+      continue;
+    }
+    const ms = page.evaluate(async () => {
+      type M = { loaded(): boolean; areTilesLoaded(): boolean; getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; getFilter(id: string): unknown };
+      const w = window as unknown as { __map: M; __mapB: M };
+      const drawn = (m: M) => {
+        const fill = m.getStyle().layers.find((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+        return fill ? `${fill.id} ${JSON.stringify(m.getFilter(fill.id))}` : '';
+      };
+      const before = drawn(w.__mapB);
+      const start = await new Promise<number>((done) => window.addEventListener('keydown', () => done(performance.now()), { capture: true, once: true }));
+      const frame = () => new Promise<number>(requestAnimationFrame);
+      for (;;) {
+        await frame();
+        const now = performance.now();
+        const right = drawn(w.__mapB);
+        if (right !== before && right === drawn(w.__map) && w.__map.loaded() && w.__map.areTilesLoaded() && w.__mapB.loaded() && w.__mapB.areTilesLoaded()) return now - start;
+        // No border changed in this step: nothing to time.
+        if (now - start > 5_000) return -1;
+      }
+    });
+    await page.waitForTimeout(20); // the listener is in place before the key
+    await page.keyboard.press(key);
+    samples.push(await ms);
+  }
+  return samples.filter((ms) => ms >= 0);
+}
+
+test.describe('compare mode, recorded (#158)', () => {
+  test.beforeEach(({ page: _page }, info) => {
+    test.skip(!FULL, 'recorded on full data only');
+    test.skip(info.project.name !== 'desktop-gpu', 'a phone shows one map');
+  });
+
+  test('two maps: scrub step and era crossing', async ({ page }) => {
+    const years = await changes(page);
+    await openTwo(page, 't=1400&s=50');
+    const steps = Array.from({ length: 200 }, (_, i) => 1401 + i);
+    // An era boundary is a crossing, timed apart below.
+    const scrub = await twoMapSteps(page, steps.map(() => 'ArrowRight'), (i) => years.includes(steps[i]) && steps[i] !== 1500);
+    expect(scrub.length).toBeGreaterThan(0);
+    report('compare: scrub step ms, 1400-1600, two panes', quantiles(scrub));
+
+    await openTwo(page, 't=1499&s=50');
+    await prefetched(page, 1500);
+    await page.waitForTimeout(2_000); // the right map prefetches on its own
+    const cross = await twoMapSteps(page, Array.from({ length: 30 }, (_, i) => (i % 2 === 0 ? 'ArrowRight' : 'ArrowLeft')), () => true);
+    expect(cross.length).toBeGreaterThan(0);
+    report('compare: crossing ms, across 1500, two panes (prefetched)', quantiles(cross));
+  });
+
+  test('two maps: a 3 s drag, release to idle of both', async ({ page }) => {
+    await openTwo(page, 't=1500&s=200');
+    const box = (await page.getByTestId('timeline-axis').boundingBox())!;
+    const px = (120 / 200) * box.width;
+    const [x, y] = [box.x + box.width / 2 + px / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 180; i++) {
+      await page.mouse.move(x - (px * i) / 180, y);
+      await page.waitForTimeout(16);
+    }
+    const settled = page.evaluate(async () => {
+      type M = { loaded(): boolean; areTilesLoaded(): boolean; getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; getFilter(id: string): unknown };
+      const w = window as unknown as { __map: M; __mapB: M };
+      const drawn = (m: M) => {
+        const fill = m.getStyle().layers.find((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+        return fill ? `${fill.id} ${JSON.stringify(m.getFilter(fill.id))}` : '';
+      };
+      const start = await new Promise<number>((done) => window.addEventListener('mouseup', () => done(performance.now()), { capture: true, once: true }));
+      for (;;) {
+        await new Promise(requestAnimationFrame);
+        if (drawn(w.__mapB) === drawn(w.__map) && [w.__map, w.__mapB].every((m) => m.loaded() && m.areTilesLoaded())) return performance.now() - start;
+      }
+    });
+    await page.waitForTimeout(20);
+    await page.mouse.up();
+    report('compare: drag 3 s across 120 years, release to idle of both panes', { ms: Math.round(await settled) });
+  });
+
+  test('two maps: heap and the border archive\'s range reads against one map', async ({ page }) => {
+    const heap = () => page.evaluate(() => Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1e6));
+    let ranges = 0;
+    page.on('request', (r) => {
+      if (/\/data\/polities\/.*\.pmtiles$/.test(r.url())) ranges++;
+    });
+    await open(page, 't=1500&s=200');
+    const one = { heapMB: await heap(), ranges };
+    ranges = 0;
+    await openTwo(page, 't=1500&s=200');
+    report('compare: heap and border range reads, one map and two', { one, two: { heapMB: await heap(), ranges } });
+  });
+});
+
 test.describe('recorded, not budgeted', () => {
   test.beforeEach(() => {
     test.skip(!FULL, 'recorded on full data only');
