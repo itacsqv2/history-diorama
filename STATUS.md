@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-25 · **main:** `baf3783`
+**Aggiornato:** 2026-12-25 · **main:** `7d5971e`
 
 ## 25 dicembre: dove siamo
 
@@ -30,9 +30,9 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Un aggiornamento dei dati carica solo i file nuovi o cambiati** (issue #306, chiusa; PR #333, unita come `4c627b0`). Prima ogni versione era una copia completa di circa 14.300 file. Ora ogni versione ha un indice su R2 (l'archivio dei dati su Cloudflare) che dice dove sta ogni file, e la Function lo legge. Gli indici di `2026-12-22` e `2026-12-22b` ci sono già. Verify completo su `3683a0b`: Vitest 3089, pytest 2323, build 140,5 KB di 450, test nel browser 1251 passati, 0 falliti, 133 saltati, `pages-function` 14 passati. Sul sito: desktop e telefono senza errori e 150 file presi a caso rispondono 200. Per tornare indietro basta annullare la PR: le cartelle delle due versioni sono complete.
 - **Terremoti NOAA avanti Cristo** (issue #119, chiusa; PR #359, unita come `0d85321`): delle 49 righe escluse ne entrano 45. Due non hanno coordinate (31 e 9752) e due hanno coordinate sbagliate, che le mettono a Creta (11 e 21). Arrivano sul sito con la prossima versione dei dati. Verify mirato su `d48108c`: Vitest 3089, pytest 2329, test nel browser 257 passati, 0 falliti, 5 saltati.
 - **Una voce tolta dall'indirizzo non torna più** (issue #364, chiusa; PR #365, unita come `baf3783`). Se il lettore toglieva una voce dall'indirizzo nell'istante in cui l'app lo riscriveva, la voce ricompariva e, per esempio, il filtro "solo verificati" restava acceso. Lo ha trovato il primo verify completo di #363. Riprodotto 4 volte su 198 prima della correzione, 0 su 212 dopo. Verify mirato su `4ba7531`: Vitest 3090, test nel browser 252 passati, 0 falliti, 4 saltati. Durante la pubblicazione il sito ha risposto 200 a tutte le 130 richieste di prova.
+- **Mappa di oggi di Milano, la parte dati** (issue #61, PR #363, unita come `7d5971e` con il via del proprietario). L'aggiornamento dei dati sa ritagliare strade, acque, edifici e nomi di Milano da OpenStreetMap (licenza ODbL 1.0, 4,6 MB, solo la città). Sul sito non si vede ancora: serve una nuova versione dei dati, quindi la issue resta aperta. L'estratto vero è stato guardato nel browser, desktop e telefono. Primo verify completo su `1ad804f`: 2 errori, un elenco in un test (corretto) e il difetto di #364. Secondo, su `fde7dce`, verde: Vitest 3090, pytest 2370, test nel browser 1251 passati, 0 falliti, 133 saltati.
 
-**PR aperte:**
-- **#363** (issue #61, bozza): estratto OpenStreetMap di Milano. Revisione indipendente: approvata. L'estratto vero è stato guardato nel browser, desktop e telefono: strade, edifici, acque e nomi si leggono bene. Primo verify completo su `1ad804f`: 2 errori, un elenco in un test (corretto) e il difetto di #364. Nuovo verify completo su `fde7dce`: _______. Manca il via del proprietario al merge.
+**PR aperte:** nessuna, oltre a quella di questa pagina.
 
 **Decisioni del proprietario del 25 dicembre:**
 - **#61, dati OpenStreetMap per Milano:** il controllo della licenza è fatto. Il proprietario accetta l'attribuzione "© OpenStreetMap contributors" e la pubblicazione dell'estratto con licenza ODbL 1.0, che impone di condividerlo alle stesse condizioni. L'area è il solo comune di Milano. I file in `osm/` non contano nel tetto totale dei dati, ma hanno un loro limite di 5 MB. Caricare i dati in produzione è un passo separato.
