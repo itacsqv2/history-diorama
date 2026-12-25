@@ -615,11 +615,18 @@ def test_uncertainty_is_present_before_1923_and_absent_from_1923(fixture_rows):
     assert "uncertainty" not in late and late["calendarNote"] == "unstated"
 
 
+def test_a_bce_row_ships_on_its_astronomical_year(fixture_rows):
+    """#119: NOAA's -31 is 31 BCE, the year [-30, -29) on the axis. Row 7383 with another date."""
+    changed = {**row(fixture_rows, 7383), "year": -31, "month": None, "day": None}
+    (event,) = noaa_events.normalize([changed]).events
+    assert event["interval"] == {"start": -30, "end": -29} and event["precisionYears"] == 1
+
+
 @pytest.mark.parametrize("change, reason", [
     ({"publish": False}, "noaa-unpublished"),
     ({"year": None}, "noaa-no-year"),
-    ({"year": 0}, "noaa-bce-unverified"),
-    ({"year": -464}, "noaa-bce-unverified"),
+    ({"year": 0}, "noaa-year-zero"),
+    ({"year": -464, "month": None}, "noaa-day-without-month"),
     ({"month": None}, "noaa-day-without-month"),
     ({"month": 2, "day": 30}, "noaa-impossible-date"),
     ({"month": 13}, "noaa-impossible-date"),

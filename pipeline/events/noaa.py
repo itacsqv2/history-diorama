@@ -20,7 +20,7 @@ A row is dropped, never repaired, for the first reason that applies (`DROP_REASO
 
 1. `noaa-unpublished`: `publish` is `false`.
 2. `noaa-no-year`: no integer `year`.
-3. `noaa-bce-unverified`: a year of 0 or less; NOAA's BCE convention is unchecked (decision 7).
+3. `noaa-year-zero`: a year of 0, which NOAA's numbering does not have (-1 is 1 BCE, #119).
 4. `noaa-day-without-month`.
 5. `noaa-impossible-date`: a month or day the calendar does not have.
 6. `noaa-no-coordinate`: a missing, non-numeric or out-of-range latitude or longitude. Nothing is
@@ -70,10 +70,10 @@ FIXTURE_FILE = Path("noaa") / "earthquakes.jsonl.zip"
 PAGE = re.compile(r"earthquakes-p(\d{3})\.json")
 DOMAIN, SUBDOMAIN = "environment", "earthquake"
 
-UNPUBLISHED, NO_YEAR, BCE = "noaa-unpublished", "noaa-no-year", "noaa-bce-unverified"
+UNPUBLISHED, NO_YEAR, YEAR_ZERO = "noaa-unpublished", "noaa-no-year", "noaa-year-zero"
 DAY_WITHOUT_MONTH, IMPOSSIBLE_DATE = "noaa-day-without-month", "noaa-impossible-date"
 NO_COORDINATE, NO_TITLE = "noaa-no-coordinate", "noaa-no-title"
-DROP_REASONS = (UNPUBLISHED, NO_YEAR, BCE, DAY_WITHOUT_MONTH, IMPOSSIBLE_DATE, NO_COORDINATE, NO_TITLE)
+DROP_REASONS = (UNPUBLISHED, NO_YEAR, YEAR_ZERO, DAY_WITHOUT_MONTH, IMPOSSIBLE_DATE, NO_COORDINATE, NO_TITLE)
 
 
 # What this module does to NOAA's text, as `Source.changes` codes (design 3.4, issue #117).
@@ -159,8 +159,8 @@ def source_date(row: dict) -> tuple[calendar.SourceDate | None, str | None]:
     year, month, day = row.get("year"), row.get("month"), row.get("day")
     if type(year) is not int:
         return None, NO_YEAR
-    if year <= 0:
-        return None, BCE
+    if year == 0:
+        return None, YEAR_ZERO
     if month is not None and type(month) is not int or day is not None and type(day) is not int:
         return None, IMPOSSIBLE_DATE
     if day is not None and month is None:

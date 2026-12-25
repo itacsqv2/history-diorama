@@ -211,7 +211,21 @@ def test_noaa_month_and_year_only_dates():
     assert (year.month, year.day, year.precision) == (None, None, 9)
 
 
-@pytest.mark.parametrize("args", [(0,), (-2150,), (1500, None, 3), (1500, 2, 30)])
+@pytest.mark.parametrize("args, astronomical", [
+    ((-1,), 0),            # 1 BCE
+    ((-31, 9, 2), -30),    # Judea, 31 BCE (row 35)
+    ((-480, 9, 29), -479), # Saronic Gulf, 480 BCE (row 9713)
+    ((-2150,), -2149),     # Bab adh-Dhra, the database's first row: "2150 BC to Present"
+])
+def test_noaa_bce_years_are_historical_and_become_astronomical(args, astronomical):
+    """NOAA has no year 0 (#119): -N is N BCE, which is -N + 1 on the axis. Month and day are kept."""
+    date = cal.from_noaa(*args)
+    assert (date.year, date.month, date.day) == (astronomical, *args[1:], *[None] * (3 - len(args)))
+    assert date.uncertainty == cal.year_gap_days(astronomical) / cal.days_in_year(astronomical)
+    assert date.calendar_note == "unstated"
+
+
+@pytest.mark.parametrize("args", [(0,), (-31, 2, 30), (1500, None, 3), (1500, 2, 30)])
 def test_unreadable_noaa_dates_fail(args):
     with pytest.raises(ValueError):
         cal.from_noaa(*args)
