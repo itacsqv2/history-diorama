@@ -175,6 +175,24 @@ export function dedupe(events: Iterable<HistoricalEvent>): HistoricalEvent[] {
   return [...best.values()];
 }
 
+/**
+ * The subject of an event told country by country (#347): the English title without a leading year and without
+ * `in <Place>`, so `2020 COVID-19 pandemic in Serbia` gives `covid-19 pandemic`. Null when the title has no such form,
+ * and for a subject of one word: `War in Darfur` and `War in Abkhazia` are different wars.
+ */
+export function placeSubject(title: string | undefined): string | null {
+  const subject = title && /^(?:\d{4} )?(.+?) in (?:the )?\p{Lu}/u.exec(title)?.[1].toLowerCase();
+  return subject && subject.includes(' ') ? subject : null;
+}
+
+/** The subject number of each event, or -1. An event titled exactly like a subject belongs to it. */
+function subjectNumbers(events: readonly HistoricalEvent[]): Int32Array {
+  const numbers = new Map<string, number>();
+  const subjects = events.map((e) => placeSubject(e.title.en));
+  for (const s of subjects) if (s !== null && !numbers.has(s)) numbers.set(s, numbers.size);
+  return Int32Array.from(events, (e, i) => numbers.get(subjects[i] ?? e.title.en?.toLowerCase() ?? '') ?? -1);
+}
+
 export class SpatiotemporalEngine {
   /** Point events, deduplicated, best rank first. Every typed array below is indexed the same way. */
   private readonly ranked: PointEvent[];
@@ -192,6 +210,8 @@ export class SpatiotemporalEngine {
   /** Position of each event's region in `REGIONS` and of its domain in `DOMAINS`, for the lists. */
   private readonly regionIx: Uint8Array;
   private readonly domainIx: Uint8Array;
+  /** The subject of an event told country by country, or -1 (`placeSubject`), for the world view. */
+  private readonly subject: Int32Array;
   /** 1 when the event passes "verified only" (#156), else 0. */
   private readonly verified: Uint8Array;
   private readonly index: Flatbush | null;
@@ -221,6 +241,7 @@ export class SpatiotemporalEngine {
     this.uz = new Float64Array(n);
     this.regionIx = new Uint8Array(n);
     this.domainIx = new Uint8Array(n);
+    this.subject = subjectNumbers(this.ranked);
     this.verified = new Uint8Array(n);
     this.seen = new Uint32Array(n);
     this.index = n > 0 ? new Flatbush(n) : null;
@@ -398,13 +419,20 @@ export class SpatiotemporalEngine {
    * The world view below `BALANCE_BELOW_ZOOM` (#126). It returns as many markers as the path above,
    * from the same candidates: every disclosed cell's best event in rank order and, only when fewer than
    * `MIN_MARKERS` cells are disclosed (when the fill to 12 runs), the best held event of every free cell
-   * in rank order. With 12 or more disclosed cells no event shows above its `minZoom`. Pass 1 keeps a candidate while its region and its domain are both
+   * in rank order. With 12 or more disclosed candidates no event shows above its `minZoom`. Pass 1 keeps a candidate while its region and its domain are both
    * under their caps; pass 2 fills any slot left with the skipped candidates in the same order, so a view
    * with one region or one domain gives the rank-only result. Every disclosed cell not kept folds into
    * the nearest kept marker, as past the 14-marker limit. Held events join no halo.
+   * A subject told country by country takes at most one candidate: its best in a cell that has none yet (#347). The others leave their cell to the next
+   * event there. So the candidates can be fewer than the disclosed cells: held events then fill up to `MIN_MARKERS`, and
+   * the view holds fewer markers when they run out. A disclosed repeat still counts as hidden.
    */
   private balanced(visible: (i: number) => boolean, across: number, zoom: number): DraftMarker[] {
-    const { minZoom, lon, lat, mercY, ranked, ux, uy, uz } = this;
+    const { minZoom, lon, lat, mercY, ranked, subject, ux, uy, uz } = this;
+    /** Subjects that have their candidate. */
+    const told = new Set<number>();
+    /** Disclosed events that repeat a subject in a cell without a candidate yet. */
+    const repeats: number[] = [];
     /** Pool position of each cell that has a candidate. */
     const cellAt = new Map<number, number>();
     /** Candidates as `ranked` indices, in pool order. */
@@ -420,11 +448,14 @@ export class SpatiotemporalEngine {
       }
       const cell = cellOf(lon[i], mercY[i], across);
       const k = cellAt.get(cell);
-      if (k === undefined) {
+      if (k !== undefined) members[k]++;
+      else if (told.has(subject[i])) repeats.push(i);
+      else {
+        if (subject[i] >= 0) told.add(subject[i]);
         cellAt.set(cell, pool.length);
         pool.push(i);
         members.push(0);
-      } else members[k]++;
+      }
     }
     const disclosed = pool.length;
     // Held events are candidates only where the fill to 12 would show them, so this scan runs only then.
@@ -432,13 +463,14 @@ export class SpatiotemporalEngine {
       for (let i = 0; i < ranked.length; i++) {
         if (minZoom[i] <= zoom || !visible(i)) continue;
         const cell = cellOf(lon[i], mercY[i], across);
-        if (cellAt.has(cell)) continue;
+        if (cellAt.has(cell) || told.has(subject[i])) continue;
+        if (subject[i] >= 0) told.add(subject[i]);
         cellAt.set(cell, pool.length);
         pool.push(i);
         members.push(0);
       }
     }
-    // The count of the path above: the limit when 12 or more cells are disclosed, else the fill to 12.
+    // The count of the path above: the limit with 12 or more disclosed candidates, else the fill to 12. Repeated subjects (#347) are no candidates.
     const n = disclosed >= MIN_MARKERS ? Math.min(MAX_MARKERS, disclosed) : Math.min(MIN_MARKERS, pool.length);
     if (n === 0) return [];
     // Integer arithmetic, so 30% of 10 is exactly 3.
@@ -472,11 +504,9 @@ export class SpatiotemporalEngine {
       const i = pool[k];
       return { event: ranked[i], lon: lon[i], lat: lat[i], hidden: members[k] };
     });
-    // Only disclosed cells fold. The tie rule is the one past the limit: kept markers are scanned in
-    // rank order and only a strictly larger dot product replaces the pick.
-    for (let k = 0; k < disclosed; k++) {
-      if (kept[k]) continue;
-      const i = pool[k];
+    // The tie rule is the one past the limit: kept markers are scanned in rank order and only a strictly
+    // larger dot product replaces the pick.
+    const fold = (i: number, events: number) => {
       let best = 0;
       let bestDot = -Infinity;
       for (let m = 0; m < keep.length; m++) {
@@ -487,8 +517,11 @@ export class SpatiotemporalEngine {
           best = m;
         }
       }
-      markers[best].hidden += 1 + members[k];
-    }
+      markers[best].hidden += events;
+    };
+    // Only disclosed cells fold, and disclosed events that repeat a subject.
+    for (let k = 0; k < disclosed; k++) if (!kept[k]) fold(pool[k], 1 + members[k]);
+    for (const i of repeats) fold(i, 1);
     return markers;
   }
 
