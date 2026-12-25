@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-25 · **main:** `7117a8e`
+**Aggiornato:** 2026-12-25 · **main:** `4c627b0`
 
 ## 25 dicembre: dove siamo
 
@@ -27,16 +27,11 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Il test `cosmos.spec.ts:193` non fallisce più per una chiusura lenta della mappa** (issue #335, chiusa; PR #358, unita come `2cb329a`). Quando la mappa si chiude, MapLibre blocca la pagina finché il browser non ha disegnato tutti i fotogrammi in coda. I test disegnano via software, quindi a macchina carica l'attesa supera i 5 secondi concessi. Misura: con sei browser insieme la scena compare dopo 6,2–14,1 secondi; con uno solo, dopo 0,04–0,3. Ora i test che passano dalla mappa aperta alla scena aspettano fino a 30 secondi. L'app non cambia. Su un dispositivo con una scheda grafica vera l'attesa non è stata misurata. Verify mirato su `a8970b1`: Vitest 3061, pytest 2323, test nel browser desktop e telefono 329 passati, 0 falliti, 21 saltati.
 - **Altri due test nel browser fragili** (issue #361, chiusa; PR #362, unita come `a2eae74`): aspettavano troppo poco su una macchina carica. Li ha trovati il verify completo di #348 su `1be6efd`. L'app non cambia.
 - **Un solo segno per fatto nella vista del mondo** (issue #347, chiusa; PR #348, unita come `7117a8e`). Sotto zoom 3 un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa: prima ne aveva fino a otto. Ingrandendo tornano tutti; le liste non cambiano. Verify completo su `ac579b0`: Vitest 3072, pytest 2323, build 140,5 KB di 450, test nel browser 1251 passati, 0 falliti, 133 saltati, `pages-function` 14 passati. Sul sito: desktop e telefono si aprono senza errori. I verify completi precedenti erano rossi per test fragili e per un difetto già presente su main (#352), corretti in #353, #357, #358 e #362.
+- **Un aggiornamento dei dati carica solo i file nuovi o cambiati** (issue #306, chiusa; PR #333, unita come `4c627b0`). Prima ogni versione era una copia completa di circa 14.300 file. Ora ogni versione ha un indice su R2 (l'archivio dei dati su Cloudflare) che dice dove sta ogni file, e la Function lo legge. Gli indici di `2026-12-22` e `2026-12-22b` ci sono già. Verify completo su `3683a0b`: Vitest 3089, pytest 2323, build 140,5 KB di 450, test nel browser 1251 passati, 0 falliti, 133 saltati, `pages-function` 14 passati. Sul sito: desktop e telefono senza errori e 150 file presi a caso rispondono 200. Per tornare indietro basta annullare la PR: le cartelle delle due versioni sono complete.
 
 **PR aperte:**
-- **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
-  - Fatto: su R2 (l'archivio dei dati su Cloudflare) ci sono gli indici per `2026-12-22` e `2026-12-22b` (256 file ciascuno; nessun file di dati cambiato). L'anteprima di `be9a0d3` funziona nel browser a misura desktop e telefono, senza errori.
-  - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
-  - Controlli sull'anteprima completati: `--verify` su tutti i 14.277 file (rispondono 200 con la dimensione giusta; i 20 scaricati hanno lo sha256 uguale) e tempo di CPU della Function al massimo 2 ms (14 richieste).
-  - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale.
-  - Secondo verify completo su `3683a0b`: _______. Merge: `_______`.
 - **#359** (issue #119): i terremoti NOAA avanti Cristo entrano nei dati. Delle 49 righe ne entrano 45: due non hanno coordinate (31 e 9752) e due hanno coordinate sbagliate, che le mettono a Creta (11 e 21). Revisione indipendente: approvata su `67beb3f`. Manca il verify.
-- **#363** (issue #61, bozza): estratto OpenStreetMap di Milano. Mancano la revisione delle ultime modifiche, il verify completo, la prova nel browser con l'estratto vero e il via del proprietario al merge.
+- **#363** (issue #61, bozza): estratto OpenStreetMap di Milano. Revisione indipendente: approvata. Mancano il verify completo, la prova nel browser con l'estratto vero e il via del proprietario al merge.
 
 **Decisioni del proprietario del 25 dicembre:**
 - **#61, dati OpenStreetMap per Milano:** il controllo della licenza è fatto. Il proprietario accetta l'attribuzione "© OpenStreetMap contributors" e la pubblicazione dell'estratto con licenza ODbL 1.0, che impone di condividerlo alle stesse condizioni. L'area è il solo comune di Milano. I file in `osm/` non contano nel tetto totale dei dati, ma hanno un loro limite di 5 MB. Caricare i dati in produzione è un passo separato.
