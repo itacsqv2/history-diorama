@@ -121,12 +121,17 @@
           "checked": "2026-12-25"
         },
         {
-          "fact": "The daily build 20261225.pmtiles (basemap version 4.15.2) states attribution \"\u00a9 OpenStreetMap\" and description \"Basemap layers derived from OpenStreetMap and Natural Earth\" in its metadata; data:refresh stops when either differs",
+          "fact": "The daily build 20261225.pmtiles (basemap version 4.15.2) states attribution \"\u00a9 OpenStreetMap\" and description \"Basemap layers derived from OpenStreetMap and Natural Earth\" in its metadata; data:refresh stops when the version, the attribution or the description differs. Protomaps writes these strings into its own code, so the check cannot see a new data source added without changing them",
           "url": "https://build.protomaps.com/20261225.pmtiles",
           "checked": "2026-12-25"
         },
         {
           "fact": "LICENSE_DATA.md of protomaps/basemaps (last changed at 64e5544): OpenStreetMap and osmdata.openstreetmap.de are ODbL, Natural Earth is public domain, landcover (Daylight / ESA WorldCover, CC BY 4.0) is a layer the extract does not keep",
+          "url": "https://github.com/protomaps/basemaps/blob/42ffaaa4a85a41bfcb23e43cc0f5b492a5eca123/LICENSE_DATA.md",
+          "checked": "2026-12-25"
+        },
+        {
+          "fact": "Some min_zoom and population_rank values of the places layer come from a list Protomaps derives from Natural Earth (seen on Milano, Q490). Accepted: Natural Earth is public domain",
           "url": "https://github.com/protomaps/basemaps/blob/42ffaaa4a85a41bfcb23e43cc0f5b492a5eca123/LICENSE_DATA.md",
           "checked": "2026-12-25"
         }

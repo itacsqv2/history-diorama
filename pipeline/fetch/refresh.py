@@ -246,7 +246,8 @@ def fetch_osm(raw: Path, work: Path, cache: Path, build: str, retrieved: str, lo
     url = osm.fetch(raw, work, cache, build, log)
     version = (f"Protomaps daily build {build}, zoom {osm.MIN_ZOOM} to {osm.MAX_ZOOM}, "
                f"bbox {','.join(f'{v:g}' for v in osm.BBOX)}")
-    return {**source_entry(OSM_ID, retrieved, [file_entry(raw, osm.PATH, url)], version=version), "url": url}
+    return {**source_entry(OSM_ID, retrieved, [file_entry(raw, osm.PATH, url)], version=version), "url": url,
+            "extract": osm.extract_facts()}
 
 
 def life_in(entries: list[dict]) -> bool:
@@ -282,7 +283,7 @@ def read_carried(path: Path) -> dict:
 
 
 def carry(raw: Path, carried: dict, cache: Path, log=print, *, state: dict | None = None,
-          save=lambda state: None) -> list[dict]:
+          save=lambda state: None, replaced: tuple[str, ...] = (COMMONS_ID,)) -> list[dict]:
     """Extracts the carried archive into `raw` and returns its lock entries unchanged (issue #52, decision 6).
 
     `snapshot.fetch` reuses `cache/<asset>` only when its sha256 matches, else downloads it and checks it;
@@ -291,8 +292,9 @@ def carry(raw: Path, carried: dict, cache: Path, log=print, *, state: dict | Non
     state = {} if state is None else state
     snap = carried["snapshot"]
     if state.get("carried") == snap["sha256"]:
-        # The photo pool is fetched again by this run and replaces the carried one, so its files are not checked.
-        verify_files(raw, [e for e in carried["sources"] if e["id"] != COMMONS_ID])
+        # This run fetches the `replaced` sources again (the photo pool, at times the OpenStreetMap extract), so their
+        # files are not checked.
+        verify_files(raw, [e for e in carried["sources"] if e["id"] not in replaced])
     else:
         log(f"Carried: {snap['id']} (sha256 {snap['sha256']})")
         archive.extract(snapshot.fetch(carried, cache), locked_files(carried), raw)
@@ -375,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
                              "extract, the Commons photos)")
     parser.add_argument("--osm-build", metavar="YYYYMMDD",
                         help="the Protomaps daily build the OpenStreetMap extract is cut from (default: --date). "
-                             "Not used when --carry-from holds the extract already")
+                             "With --carry-from, giving it cuts a carried extract again")
     args = parser.parse_args(argv)
     if args.osm_build and not re.fullmatch(r"\d{8}", args.osm_build):
         parser.error("--osm-build takes YYYYMMDD")
@@ -411,8 +413,16 @@ def main(argv: list[str] | None = None) -> int:
             atomic.replace(part, state_path)
 
         if carried:
-            kept = carry(raw, carried, args.cache, state=state, save=save)
+            # A carried extract is cut again when `--osm-build` asks for a build, or when this code cuts another
+            # area, zoom range or layer set than the entry records (#61).
+            old_osm = next((e for e in carried["sources"] if e["id"] == OSM_ID), None)
+            recut = old_osm is not None and (args.osm_build is not None or old_osm.get("extract") != osm.extract_facts())
+            replaced = (COMMONS_ID, OSM_ID) if recut else (COMMONS_ID,)
+            kept = carry(raw, carried, args.cache, state=state, save=save, replaced=replaced)
             kept = without_stale_plate_models(kept)
+            if recut:
+                print("OpenStreetMap extract: the carried one is replaced")
+                kept = [e for e in kept if e["id"] != OSM_ID]
             # The photos are always fetched again (#130): a carried `src:commons` and its files give way to the new ones.
             # With `--resume` the images of the stopped run stay, and `commons.fetch` reuses the finished ones (#279).
             kept = [e for e in kept if e["id"] != COMMONS_ID]

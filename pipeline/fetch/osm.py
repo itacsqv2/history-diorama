@@ -9,8 +9,15 @@ The tool is a pinned go-pmtiles release (BSD-3-Clause), checked by sha256 and ke
 refresh runs it: `npm run data` and `verify` never do. The extract reads byte ranges of the build once.
 
 The refresh stops, and keeps the old lock, when the platform is not pinned, the tool's sha256 differs, the build's
-metadata names another source than OpenStreetMap (and Natural Earth, public domain), a kept layer is absent, or the
-result is over `MAX_BYTES`.
+metadata version, attribution or description is not the checked one, the cut is not a readable archive, a kept layer
+is absent, or the result is over `MAX_BYTES`.
+
+The metadata check cannot see a new data source by itself. Protomaps writes those three strings into its own code, and
+no tile is inspected for where its values come from. So a build of the checked version that took a new input, without
+changing its strings, would pass. The version pin makes each Protomaps version change ask for a new licence read.
+
+Natural Earth (public domain) is accepted in `places`: Protomaps takes the `min_zoom` and `population_rank` of some
+places from a list derived from it.
 """
 
 import gzip
@@ -58,15 +65,23 @@ MIN_ZOOM = 10
 MAX_ZOOM = 14
 # The source layers `reference.ts` draws. The others (land use, POIs, boundaries, earth, land cover) are dropped.
 LAYERS = ("water", "roads", "buildings", "places")
-# The approval of 2026-12-12 on issue #61. `pipeline.publish.budget` enforces the same figure on the published folder.
-MAX_BYTES = 5_000_000
+# The approval of 2026-12-12 on issue #61 gives 5 MB, which `pipeline.publish.budget.OSM_CAP` enforces on the published
+# folder. The archive gets 10,000 B less, the room for `NOTICE.txt`, so an extract the refresh accepts never fails the build.
+MAX_BYTES = 4_990_000
 
 PATH = "osm/milan.pmtiles"
-# The metadata of the builds this code was checked against (version 4.15.2). Another attribution or description means
-# another source may be in the tiles: stop and check its licence (design 3.4).
+# The metadata of the builds this code was checked against. Another version, attribution or description stops the
+# refresh until someone reads the licences again (design 3.4; the module docstring says what this cannot see).
+BUILD_VERSION = "4.15.2"
 BUILD_ATTRIBUTION = "© OpenStreetMap"
 BUILD_DESCRIPTION = "Basemap layers derived from OpenStreetMap and Natural Earth"
 EXTRACT_TIMEOUT = 600
+
+
+def extract_facts() -> dict:
+    """What this code cuts. The lock entry records it, the notice states it, and a carried refresh cuts again when the
+    carried entry records something else."""
+    return {"bbox": list(BBOX), "minZoom": MIN_ZOOM, "maxZoom": MAX_ZOOM, "layers": list(LAYERS)}
 
 
 def build_url(build: str) -> str:
@@ -168,16 +183,18 @@ def plain_text(markup: str) -> str:
 
 
 def check_metadata(metadata: dict) -> None:
-    """Stops when the build says it holds another source than the one this code was checked against."""
+    """Stops when the build is not of the version, attribution and description this code was checked against."""
     attribution, description = metadata.get("attribution") or "", metadata.get("description") or ""
+    if metadata.get("version") != BUILD_VERSION:
+        raise FetchError(f"the Protomaps build is version {metadata.get('version')!r}, not {BUILD_VERSION}: read the "
+                         "licences of its data again (LICENSE_DATA.md) before changing BUILD_VERSION (issue #61)")
     if plain_text(attribution) != BUILD_ATTRIBUTION or description != BUILD_DESCRIPTION:
         raise FetchError(f"the Protomaps build's sources changed (attribution {attribution!r}, description "
                          f"{description!r}): check the licence of every kept layer before shipping it (issue #61)")
 
 
-def filter_archive(source: Path, dest: Path) -> dict:
-    """Writes `source` to `dest` with the layers of `LAYERS` only. The same input gives the same bytes. Returns
-    `{"tiles", "bytes"}`."""
+def _kept_tiles(source: Path) -> tuple[dict, list[tuple[int, bytes]]]:
+    """The metadata and the filtered tiles of the cut, checked."""
     with open(source, "rb") as fh:
         data = MmapSource(fh)
         reader = Reader(data)
@@ -203,6 +220,18 @@ def filter_archive(source: Path, dest: Path) -> dict:
     absent = [name for name in LAYERS if name not in found]
     if absent:
         raise FetchError(f"{source}: the extract has no {', '.join(absent)} layer; the map draws it")
+    return metadata, tiles
+
+
+def filter_archive(source: Path, dest: Path) -> dict:
+    """Writes `source` to `dest` with the layers of `LAYERS` only. The same input gives the same bytes. Returns
+    `{"tiles", "bytes"}`."""
+    try:
+        metadata, tiles = _kept_tiles(source)
+    except FetchError:
+        raise
+    except Exception as e:  # an empty, cut off or foreign file fails in many ways in the reader, gzip and JSON
+        raise FetchError(f"{source}: not a readable PMTiles archive ({type(e).__name__}: {e})") from e
     metadata["vector_layers"] = [layer for layer in metadata.get("vector_layers", []) if layer.get("id") in LAYERS]
     west, south, east, north = (round(v * 10_000_000) for v in BBOX)
     out_header = {

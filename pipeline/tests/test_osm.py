@@ -11,6 +11,7 @@ import json
 import shutil
 import subprocess
 import tarfile
+from pathlib import Path
 
 import mapbox_vector_tile
 import pytest
@@ -34,7 +35,8 @@ def vector_tile(*names: str) -> bytes:
 
 
 def source_archive(path, *, names=("water", "pois", "roads", "landuse", "buildings", "places"), zoom=12, **metadata):
-    meta = {"attribution": '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap</a>',
+    meta = {"version": osm.BUILD_VERSION,
+            "attribution": '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap</a>',
             "description": osm.BUILD_DESCRIPTION,
             "vector_layers": [{"id": n, "fields": {}} for n in names], **metadata}
     with write(str(path)) as writer:
@@ -158,6 +160,8 @@ def test_a_tile_that_is_not_a_vector_tile_is_refused(tile):
     ({"attribution": "© OpenStreetMap, Overture Maps Foundation"}, "sources changed"),
     ({"description": "Basemap layers derived from OpenStreetMap, Natural Earth and Overture"}, "sources changed"),
     ({"attribution": ""}, "sources changed"),
+    ({"version": "4.16.0"}, "version '4.16.0', not 4.15.2"),
+    ({"version": None}, "version None"),
     ({"names": ("water", "roads", "places")}, "no buildings layer"),
     ({"zoom": 15}, "zoom 15, outside 10 to 14"),
 ])
@@ -165,6 +169,27 @@ def test_an_extract_with_another_source_or_shape_stops_the_refresh(tmp_path, fak
     with pytest.raises(FetchError, match=message):
         fetch(tmp_path, runner_writing([], **archive))
     assert not (tmp_path / "raw" / osm.PATH).exists()
+
+
+def cut_off(data: bytes) -> list[bytes]:
+    return [b"", b"PM", b"not a PMTiles archive" * 10, data[:127], data[:len(data) // 2], data[:-5]]
+
+
+@pytest.mark.parametrize("case", range(6), ids=["empty", "two bytes", "foreign", "header only", "half", "tail"])
+def test_an_empty_cut_off_or_foreign_cut_is_a_refresh_failure_not_a_traceback(tmp_path, fake_tool, case):
+    body = cut_off(source_archive(tmp_path / "whole.pmtiles").read_bytes())[case]
+
+    def run(cmd, check, timeout):
+        Path(cmd[3]).write_bytes(body)
+
+    with pytest.raises(FetchError, match="not a readable PMTiles archive"):
+        fetch(tmp_path, run)
+    assert not (tmp_path / "raw" / osm.PATH).exists()
+
+
+def test_a_tool_that_writes_no_file_is_a_refresh_failure(tmp_path, fake_tool):
+    with pytest.raises(FetchError, match="not a readable PMTiles archive"):
+        fetch(tmp_path, lambda cmd, **kwargs: None)
 
 
 def test_an_extract_over_the_limit_is_removed_and_the_refresh_stops(tmp_path, fake_tool, monkeypatch):
@@ -198,6 +223,8 @@ def test_the_refresh_locks_the_extract_as_an_odbl_source_with_attribution_and_bu
     entry = refresh.fetch_osm(tmp_path, tmp_path / "work", tmp_path / "cache", BUILD, "2026-12-25")
     check_sources([entry], "test", [OSM_ID])
     assert entry["license"] == "ODbL-1.0" and entry["url"] == URL
+    assert entry["extract"] == {"bbox": [9.06, 45.4, 9.28, 45.535], "minZoom": 10, "maxZoom": 14,
+                                "layers": ["water", "roads", "buildings", "places"]}
     assert entry["attribution"].startswith("© OpenStreetMap contributors.")
     assert entry["version"] == "Protomaps daily build 20261225, zoom 10 to 14, bbox 9.06,45.4,9.28,45.535"
     assert entry["files"] == [{"path": osm.PATH, "bytes": 7, "url": URL, "sha256": hashlib.sha256(b"extract").hexdigest()}]
@@ -216,7 +243,8 @@ def locked(raw):
     osm.filter_archive(raw / "source.pmtiles", raw / osm.PATH)
     (raw / "source.pmtiles").unlink()
     file = {"path": osm.PATH, "sha256": sha256_file(raw / osm.PATH), "bytes": (raw / osm.PATH).stat().st_size}
-    return {**refresh.source_entry(OSM_ID, "2026-12-25", [file], version="Protomaps daily build 20261225"), "url": URL}
+    return {**refresh.source_entry(OSM_ID, "2026-12-25", [file], version="Protomaps daily build 20261225"), "url": URL,
+            "extract": osm.extract_facts()}
 
 
 def test_the_build_copies_the_extract_unchanged_with_its_notice_and_credit(tmp_path, stub_tiles):
@@ -232,7 +260,7 @@ def test_the_build_copies_the_extract_unchanged_with_its_notice_and_credit(tmp_p
     assert (out / osm.PATH).read_bytes() == (raw / osm.PATH).read_bytes()
     notice = (out / "osm" / "NOTICE.txt").read_text(encoding="utf-8")
     for line in ("Open Database License (ODbL) 1.0", "https://opendatacommons.org/licenses/odbl/1-0/",
-                 "© OpenStreetMap contributors", "word for word: © OpenStreetMap", f"Source build: {URL}",
+                 "© OpenStreetMap contributors", "as plain text: © OpenStreetMap", "Natural Earth (public domain)", f"Source build: {URL}",
                  "Retrieved: 2026-12-25", "9.06,45.4,9.28,45.535", "Zoom: 10 to 14", entry["files"][0]["sha256"],
                  "/data/osm/milan.pmtiles"):
         assert line in notice, line
@@ -249,8 +277,29 @@ def test_a_lock_without_the_extract_publishes_nothing_and_a_wrong_file_list_fail
         reference.publish(FIXTURES, lock, tmp_path)
 
 
+def test_the_notice_states_the_area_zooms_and_layers_the_lock_records_not_the_constants():
+    entry = {"url": URL, "version": "v", "retrieved": "2026-12-25",
+             "extract": {"bbox": [1, 2, 3, 4], "minZoom": 8, "maxZoom": 12, "layers": ["water", "roads"]}}
+    text = reference.notice_text(entry, {"sha256": "0" * 64, "bytes": 1}, None)
+    assert "Area (west,south,east,north): 1,2,3,4\nZoom: 8 to 12\n" in text and "only the water, roads layers" in text
+    with pytest.raises(reference.ExtractError, match="records no `extract` facts"):
+        reference.notice_text({**entry, "extract": None}, {"sha256": "0" * 64, "bytes": 1}, None)
+
+
+def test_the_largest_extract_the_refresh_accepts_and_its_notice_fit_the_build_cap(tmp_path):
+    entry = {"url": URL, "version": "Protomaps daily build 20261225, " + "x" * 200, "retrieved": "2026-12-25",
+             "extract": osm.extract_facts()}
+    long_url = "https://github.com/itacsqv2/history-diorama/releases/download/" + "x" * 200
+    notice = reference.notice_text(entry, {"sha256": "0" * 64, "bytes": osm.MAX_BYTES}, long_url).encode("utf-8")
+    assert osm.MAX_BYTES + len(notice) <= budget.OSM_CAP
+    (tmp_path / "osm").mkdir()
+    (tmp_path / osm.PATH).write_bytes(b"x" * osm.MAX_BYTES)
+    (tmp_path / reference.NOTICE).write_bytes(notice)
+    budget.check(tmp_path)
+
+
 def test_the_notice_names_the_snapshot_release_when_the_lock_has_one():
-    entry = {"url": URL, "version": "v", "retrieved": "2026-12-25"}
+    entry = {"url": URL, "version": "v", "retrieved": "2026-12-25", "extract": osm.extract_facts()}
     file = {"sha256": "0" * 64, "bytes": 1}
     assert "https://example.org/raw.tar.zst" in reference.notice_text(entry, file, "https://example.org/raw.tar.zst")
     assert "raw data snapshot" not in reference.notice_text(entry, file, None)
@@ -260,7 +309,7 @@ def test_the_folder_is_capped_at_5_mb_inside_the_total_cap(tmp_path):
     (tmp_path / "osm").mkdir()
     (tmp_path / osm.PATH).write_bytes(b"x" * (budget.OSM_CAP - 1))
     (tmp_path / "osm" / "NOTICE.txt").write_bytes(b"x")
-    assert budget.check(tmp_path)["total"] == budget.OSM_CAP == osm.MAX_BYTES == 5_000_000
+    assert budget.check(tmp_path)["total"] == budget.OSM_CAP == 5_000_000
     assert budget.other_bytes(tmp_path) == budget.OSM_CAP
     (tmp_path / "osm" / "NOTICE.txt").write_bytes(b"xx")
     with pytest.raises(budget.BudgetError, match="osm/ is 5,000,001 B"):

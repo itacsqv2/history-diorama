@@ -22,8 +22,12 @@ class ExtractError(Exception):
 
 
 def notice_text(entry: dict, file: dict, snapshot_url: str | None) -> str:
-    """The ODbL notice (sections 4.2, 4.3 and 4.6) that ships beside the extract."""
-    bbox = ",".join(f"{v:g}" for v in osm.BBOX)
+    """The ODbL notice (sections 4.2, 4.3 and 4.6) that ships beside the extract. The area, zooms and layers are the
+    ones the lock entry records for the file it locks, not what the code would cut today."""
+    facts = entry.get("extract")
+    if not facts:
+        raise ExtractError(f"{OSM_ID} records no `extract` facts (area, zooms, layers): cut it again with data:refresh")
+    bbox = ",".join(f"{v:g}" for v in facts["bbox"])
     lines = [
         "Modern reference of DIORAMA: milan.pmtiles",
         "",
@@ -31,7 +35,7 @@ def notice_text(entry: dict, file: dict, snapshot_url: str | None) -> str:
         "https://opendatacommons.org/licenses/odbl/1-0/",
         "",
         "Attribution: © OpenStreetMap contributors (https://www.openstreetmap.org/copyright)",
-        f"Attribution in the source build's metadata, word for word: {osm.BUILD_ATTRIBUTION}",
+        f"Attribution in the source build's metadata, as plain text: {osm.BUILD_ATTRIBUTION}",
         "",
         "This file is a Derivative Database of OpenStreetMap. It is offered under the ODbL 1.0: you may copy, use and",
         "adapt it under that licence.",
@@ -40,8 +44,9 @@ def notice_text(entry: dict, file: dict, snapshot_url: str | None) -> str:
         f"Version: {entry['version']}",
         f"Retrieved: {entry['retrieved']}",
         f"Area (west,south,east,north): {bbox}",
-        f"Zoom: {osm.MIN_ZOOM} to {osm.MAX_ZOOM}",
-        f"Changes: cut to that area and zoom range, and only the {', '.join(osm.LAYERS)} layers kept.",
+        f"Zoom: {facts['minZoom']} to {facts['maxZoom']}",
+        f"Changes: cut to that area and zoom range, and only the {', '.join(facts['layers'])} layers kept.",
+        "Some min_zoom and population_rank values of the places layer come from Natural Earth (public domain).",
         f"sha256 of milan.pmtiles: {file['sha256']}",
         f"Size: {file['bytes']} bytes",
         "",
