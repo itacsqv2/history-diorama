@@ -279,7 +279,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         # The clothing harvest (#280): `data/dress-out/dress/` for a snapshot build, the test shard for fixtures, or `dress_dir`; its Met and Cleveland records are credited.
         # A snapshot build with no harvest fails unless `no_dress` (`--no-dress`) says it goes without on purpose.
         dress_src = dress.locate(event_stage.is_snapshot(raw), dress_dir, no_dress)
-        committed_sources = [*cosmos.source_records(cosmos_lock), *flows.source_records(flows.read_lock()), *dress.source_records(dress_src), *roads.source_records(roads.read_lock())]
+        committed_sources = [*cosmos.source_records(cosmos_lock), *flows.source_records(flows.read_locks()), *dress.source_records(dress_src), *roads.source_records(roads.read_lock())]
         sources_document(sources, extra=committed_sources)
         rows, italian = era.read_rows(find_file(raw, CLIOPATRIA_FILE)), era.italian_labels(raw, lock)
         report = era.publish(raw, lock, tmp, rows, italian)

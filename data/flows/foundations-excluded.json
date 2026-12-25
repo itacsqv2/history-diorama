@@ -1,0 +1,173 @@
+{
+  "about": "Houses whose Wikidata mother house and founding date do not make a true \"founded from\" line (issue #270): they joined the mother house later, or the date or the mother house belongs to another foundation. The build drops them as `not-founded-from`. Each entry has a reason and the article it rests on. Reviewed by hand on 2026-12-25; there is no rule that finds them.",
+  "excluded": [
+    {
+      "qid": "Q1524841",
+      "name": "Santo Stefano al Corno Abbey",
+      "reason": "Founded in 1099 as a Benedictine house; monks from Cerreto took it over in 1231.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Santo_Stefano_al_Corno"
+    },
+    {
+      "qid": "Q1775504",
+      "name": "Abbaye du Pin",
+      "reason": "Founded in 1120 by Géraud de Salles as a Benedictine house; it joined the line of Pontigny in 1141.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Le_Pin"
+    },
+    {
+      "qid": "Q1775483",
+      "name": "Convento de São Cristóvão de Lafões",
+      "reason": "Founded about 1123 as a hermitage; it passed to the Cistercians, in the line of Clairvaux, about 1163.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Laf%C3%B5es"
+    },
+    {
+      "qid": "Q1775559",
+      "name": "Abbaye Notre-Dame de l'Étoile",
+      "reason": "Founded in 1124 from a hermitage, under Fontgombault; it joined Pontigny in 1145.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_L%E2%80%99%C3%89toile"
+    },
+    {
+      "qid": "Q1775222",
+      "name": "Fontaine-les-Blanches monastery",
+      "reason": "Founded in 1125 by Augustinian canons; it joined the congregation of Savigny in 1134.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Fontaine-les-Blanches"
+    },
+    {
+      "qid": "Q1775889",
+      "name": "Abbaye de Saint-Benoît-en-Woëvre",
+      "reason": "Founded in 1128 as a Benedictine house; monks from La Crête settled it in 1132.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Saint-Beno%C3%AEt-en-Wo%C3%ABvre"
+    },
+    {
+      "qid": "Q1775533",
+      "name": "Abbaye de Lisle-en-Barrois",
+      "reason": "Founded in 1140 for canons regular; monks from Saint-Benoît-en-Woëvre moved in in 1150.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Lisle-en-Barrois"
+    },
+    {
+      "qid": "Q1686253",
+      "name": "Kloster Haina",
+      "reason": "The house of the 1140s was not Altenberg's; the foundation from Altenberg is of 1188.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Haina"
+    },
+    {
+      "qid": "Q1775734",
+      "name": "Abbaye Sainte-Marie de Jau",
+      "reason": "Founded in 1147 as a Benedictine house; it placed itself under Ardorel in 1162.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Notre-Dame_du_Jau"
+    },
+    {
+      "qid": "Q56294660",
+      "name": "Santa Maria di Rifesi Monastery",
+      "reason": "Founded in 1170, probably for Benedictines; Cistercian refugees took it over in 1188.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Santa_Maria_di_Rifesi"
+    },
+    {
+      "qid": "Q16579298",
+      "name": "Santo Spirito di Zannone",
+      "reason": "Founded in 1213 by Benedictines from Sant'Angelo in Gaeta; it joined Fossanova in 1246.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Santo_Spirito_di_Zannone"
+    },
+    {
+      "qid": "Q1775612",
+      "name": "Kloster Mariengarden",
+      "reason": "Settled in 1245 by Williamites; it passed to the Cistercians, under Kamp, in 1447 or 1448.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Mariengarden"
+    },
+    {
+      "qid": "Q977602",
+      "name": "Kloster Grevenbroich",
+      "reason": "Founded in 1297 for Williamites from Paradies near Düren; it became Cistercian, under Kamp, in 1623.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Grevenbroich"
+    },
+    {
+      "qid": "Q1696035",
+      "name": "Abbaye de La Chalade",
+      "reason": "Founded about 1120 by monks of Saint-Vanne in Verdun; it joined the Cistercians under Trois-Fontaines in 1127.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_La_Chalade"
+    },
+    {
+      "qid": "Q1775496",
+      "name": "Le Breuil-Benoît Abbey",
+      "reason": "Settled in 1137 by monks from Vaux-de-Cernay, not from Savigny, the head of their congregation.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Le_Breuil-Beno%C3%AEt"
+    },
+    {
+      "qid": "Q1651391",
+      "name": "Santa Maria del Sagittario abbey",
+      "reason": "The Cistercians from Casamari came in 1202, not in 1152; an older Benedictine house stood there.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Sagittario"
+    },
+    {
+      "qid": "Q1526294",
+      "name": "Newry Abbey",
+      "reason": "The article names Mellifont, not Monasteranenagh, as the mother house.",
+      "evidence": "https://de.wikipedia.org/wiki/Newry_Abbey"
+    },
+    {
+      "qid": "Q839896",
+      "name": "Holy Cross Abbey",
+      "reason": "1169 is the date of a supposed Benedictine house; the foundation from Monasteranenagh is of 1180.",
+      "evidence": "https://de.wikipedia.org/wiki/Holy_Cross_Abbey"
+    },
+    {
+      "qid": "Q2348646",
+      "name": "Schlierbach Abbey",
+      "reason": "Founded in 1355 for nuns; the monks from Rein came in 1620.",
+      "evidence": "https://de.wikipedia.org/wiki/Stift_Schlierbach"
+    },
+    {
+      "qid": "Q1775455",
+      "name": "Abbaye de la Charité-lès-Lézines",
+      "reason": "Founded in 1184 for nuns; 1432 is the year the monks took it over.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_La_Charit%C3%A9_%28Burgund%29"
+    },
+    {
+      "qid": "Q910027",
+      "name": "Convento di Santa Maria ad Nives di Palazzolo",
+      "reason": "The house came under Tre Fontane in 1237; the article gives no foundation in 1739.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Santa_Maria_di_Palazzolo"
+    },
+    {
+      "qid": "Q367323",
+      "name": "Engelszell Abbey",
+      "reason": "Founded in 1293 and settled from Wilhering in 1295; 1925 is the arrival of Trappists from elsewhere.",
+      "evidence": "https://de.wikipedia.org/wiki/Stift_Engelszell"
+    },
+    {
+      "qid": "Q749713",
+      "name": "Quarr Abbey",
+      "reason": "The house founded from Savigny is the medieval one of 1131 or 1132; 1912 is the modern Benedictine abbey.",
+      "evidence": "https://de.wikipedia.org/wiki/Quarr_Abbey"
+    },
+    {
+      "qid": "Q531466",
+      "name": "Waldsassen Abbey",
+      "reason": "Founded about 1133 from Volkenroda; 1147 is not its founding year.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Waldsassen"
+    },
+    {
+      "qid": "Q886386",
+      "name": "Gudsberga",
+      "reason": "The text dates the foundation from Alvastra to 1486; only the article's infobox says 1447.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Gudsberga"
+    },
+    {
+      "qid": "Q1776210",
+      "name": "Abbaye de Valence",
+      "reason": "The sources do not agree on the mother house: Pontigny or Clairvaux.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Valence"
+    },
+    {
+      "qid": "Q206088",
+      "name": "Kloster Saarn",
+      "reason": "The date of about 1200 is archaeological; the house came under the abbot of Kamp in 1216.",
+      "evidence": "https://de.wikipedia.org/wiki/Zisterzienserinnenkloster_Saarn"
+    },
+    {
+      "qid": "Q1776234",
+      "name": "Cistercian monastery Velehrad",
+      "reason": "Founded in 1205 from Plasy; 1220 is not its founding year.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Velehrad"
+    }
+  ]
+}

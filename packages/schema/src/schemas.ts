@@ -171,7 +171,7 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `occurrences_binned` marks the fossil occurrence counts (`pipeline/pbdb.py`, `CHANGES`, issue #202).
  * `photo_resized` marks the Commons photo thumbnails (`pipeline/events/photos.py`, `CHANGES`, issue #211).
  * `generalised` marks Natural Earth's coarse land outline for the first frame (`pipeline/build.py`, issue #240).
- * `great_circle_arc` marks the voyage lines of `flows/flows.json`, an arc DIORAMA draws between two recorded points (`pipeline/flows.py`, issue #270).
+ * `great_circle_arc` marks the lines of `flows/flows.json`, voyages and monastic foundations: an arc DIORAMA draws between two recorded points (`pipeline/flows.py`, issue #270).
  * `area_extract` marks the OpenStreetMap extract of Milan: cut to an area and zoom range, some layers kept (`pipeline/fetch/osm.py`, issue #61).
  * `dated_by_span` marks the roads of `roads/roads.json` that have no date in Itiner-e and carry the whole span of the dataset (`pipeline/roads.py`, issue #270).
  * `first_appearance_derived` and `event_date_from_ics` mark `life/first-appearances.json` (`pipeline/life.py`, issue #247).
@@ -981,6 +981,7 @@ const flowPlace = {
  * `certainty` and the `basis` of it, and the `sourceId` and `ref` (a QID) it comes from. A vertex's longitude may pass 180, so
  * `line[-1][0]` may differ from `to.point[0]` by 360 (the same place on another copy of the world); a flow's `from.point` and
  * `to.point` are in [-180, 180].
+ * The kind `foundation` is a monastery founded from its mother house: `from` is the mother house, `to` and `names` the daughter.
  * Checked in code: a certain segment never has the basis `endpoints` or `model` (`certainty-basis`), every
  * `sourceId` is in `sources` (`file-reference`), unique ids (`duplicate-id`), `t0` before `t1` (`interval-order`),
  * flows in time order (`file-order`), and positions in range (`coordinate-range`: a vertex in [-360, 360] and [-90, 90], an end point in [-180, 180] and [-90, 90]).
@@ -1012,7 +1013,7 @@ export const FlowsSchema = record('Flows', {
       required: ['id', 'kind', 'names', 'segments'],
       properties: {
         id: { type: 'string', pattern: '^flow:wd:Q[1-9][0-9]*$' },
-        kind: { enum: ['voyage', 'route', 'migration', 'spread'] },
+        kind: { enum: ['voyage', 'route', 'migration', 'spread', 'foundation'] },
         qid,
         names: flowNames,
         from: flowPlace,

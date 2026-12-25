@@ -334,6 +334,23 @@
       ]
     },
     {
+      "id": "src:wikidata-mother-houses",
+      "status": "shipped",
+      "artifacts": ["flows"],
+      "evidence": [
+        {
+          "fact": "Wikidata: \"Wikidata requires a CC0 license, which is equivalent to public domain\"; the foundations are monasteries with a referenced mother house (P612) and a referenced founding date (P571)",
+          "url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+          "checked": "2026-12-25"
+        },
+        {
+          "fact": "Wikidata holds the link between the two houses, not a journey. The line drawn is a great-circle arc made by DIORAMA, marked as a reconstruction on the basis of endpoints, and it means \"founded from\"",
+          "url": "https://www.wikidata.org/wiki/Property:P612",
+          "checked": "2026-12-25"
+        }
+      ]
+    },
+    {
       "id": "src:itinere",
       "status": "shipped",
       "artifacts": ["roads"],
