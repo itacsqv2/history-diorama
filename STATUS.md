@@ -39,7 +39,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **#119, terremoti NOAA avanti Cristo:** le righe escluse entrano nei dati, tranne le quattro con coordinate assenti o sbagliate (PR #359). Il proprietario ha risposto che l'anno 0 vale 1 a.C., ma nessuna delle 49 righe ha anno 0. La regola corretta riguarda quindi gli anni negativi: `-31` è il 31 a.C. e sul nostro asse diventa `-30` (anno + 1). Un anno 0 resta rifiutato. La prova viene dalle righe, non da una dichiarazione di NCEI, l'ente che pubblica i dati. Il proprietario ha confermato la regola corretta. Le righe arrivano sul sito solo con una versione dati successiva.
 
 **Problemi noti:**
-- **#360:** i secoli con pochi eventi danno loro troppa importanza. Va risolto prima di pubblicare una versione dati con i terremoti avanti Cristo e Milano. Pubblicarla richiede il via del proprietario.
+- **#360:** i secoli con pochi eventi danno loro troppa importanza. Misurato il 25 dicembre sullo snapshot vero: prima dell'1 d.C. 90 eventi su 533 si vedono già allo zoom più lontano, contro 88 su 11.424 fra 1500 e 1999. Il piano è sulla issue: avvicinare al centro i punteggi dei gruppi piccoli (k = 3); i 90 diventano 0, gli 88 diventano 78. **Aspetta l'"Approved" del proprietario.** Va risolto prima di pubblicare una versione dati con i terremoti avanti Cristo e Milano. Pubblicarla richiede il via del proprietario.
 - **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. Va eseguito su un PC Windows prima di chiudere una milestone.
 
 ## Notte 22–23 dicembre: richieste del proprietario sul pannello
