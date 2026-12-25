@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-25 · **main:** `4c627b0`
+**Aggiornato:** 2026-12-25 · **main:** `baf3783`
 
 ## 25 dicembre: dove siamo
 
@@ -28,10 +28,11 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Altri due test nel browser fragili** (issue #361, chiusa; PR #362, unita come `a2eae74`): aspettavano troppo poco su una macchina carica. Li ha trovati il verify completo di #348 su `1be6efd`. L'app non cambia.
 - **Un solo segno per fatto nella vista del mondo** (issue #347, chiusa; PR #348, unita come `7117a8e`). Sotto zoom 3 un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa: prima ne aveva fino a otto. Ingrandendo tornano tutti; le liste non cambiano. Verify completo su `ac579b0`: Vitest 3072, pytest 2323, build 140,5 KB di 450, test nel browser 1251 passati, 0 falliti, 133 saltati, `pages-function` 14 passati. Sul sito: desktop e telefono si aprono senza errori. I verify completi precedenti erano rossi per test fragili e per un difetto già presente su main (#352), corretti in #353, #357, #358 e #362.
 - **Un aggiornamento dei dati carica solo i file nuovi o cambiati** (issue #306, chiusa; PR #333, unita come `4c627b0`). Prima ogni versione era una copia completa di circa 14.300 file. Ora ogni versione ha un indice su R2 (l'archivio dei dati su Cloudflare) che dice dove sta ogni file, e la Function lo legge. Gli indici di `2026-12-22` e `2026-12-22b` ci sono già. Verify completo su `3683a0b`: Vitest 3089, pytest 2323, build 140,5 KB di 450, test nel browser 1251 passati, 0 falliti, 133 saltati, `pages-function` 14 passati. Sul sito: desktop e telefono senza errori e 150 file presi a caso rispondono 200. Per tornare indietro basta annullare la PR: le cartelle delle due versioni sono complete.
+- **Terremoti NOAA avanti Cristo** (issue #119, chiusa; PR #359, unita come `0d85321`): delle 49 righe escluse ne entrano 45. Due non hanno coordinate (31 e 9752) e due hanno coordinate sbagliate, che le mettono a Creta (11 e 21). Arrivano sul sito con la prossima versione dei dati. Verify mirato su `d48108c`: Vitest 3089, pytest 2329, test nel browser 257 passati, 0 falliti, 5 saltati.
+- **Una voce tolta dall'indirizzo non torna più** (issue #364, chiusa; PR #365, unita come `baf3783`). Se il lettore toglieva una voce dall'indirizzo nell'istante in cui l'app lo riscriveva, la voce ricompariva e, per esempio, il filtro "solo verificati" restava acceso. Lo ha trovato il primo verify completo di #363. Riprodotto 4 volte su 198 prima della correzione, 0 su 212 dopo. Verify mirato su `4ba7531`: Vitest 3090, test nel browser 252 passati, 0 falliti, 4 saltati. Durante la pubblicazione il sito ha risposto 200 a tutte le 130 richieste di prova.
 
 **PR aperte:**
-- **#359** (issue #119): i terremoti NOAA avanti Cristo entrano nei dati. Delle 49 righe ne entrano 45: due non hanno coordinate (31 e 9752) e due hanno coordinate sbagliate, che le mettono a Creta (11 e 21). Revisione indipendente: approvata su `67beb3f`. Manca il verify.
-- **#363** (issue #61, bozza): estratto OpenStreetMap di Milano. Revisione indipendente: approvata. Mancano il verify completo, la prova nel browser con l'estratto vero e il via del proprietario al merge.
+- **#363** (issue #61, bozza): estratto OpenStreetMap di Milano. Revisione indipendente: approvata. L'estratto vero è stato guardato nel browser, desktop e telefono: strade, edifici, acque e nomi si leggono bene. Primo verify completo su `1ad804f`: 2 errori, un elenco in un test (corretto) e il difetto di #364. Nuovo verify completo su `fde7dce`: _______. Manca il via del proprietario al merge.
 
 **Decisioni del proprietario del 25 dicembre:**
 - **#61, dati OpenStreetMap per Milano:** il controllo della licenza è fatto. Il proprietario accetta l'attribuzione "© OpenStreetMap contributors" e la pubblicazione dell'estratto con licenza ODbL 1.0, che impone di condividerlo alle stesse condizioni. L'area è il solo comune di Milano. I file in `osm/` non contano nel tetto totale dei dati, ma hanno un loro limite di 5 MB. Caricare i dati in produzione è un passo separato.
