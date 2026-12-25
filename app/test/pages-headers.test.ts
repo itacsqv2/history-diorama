@@ -64,6 +64,12 @@ describe('app/public/_headers', () => {
     }
   });
 
+  it('comes with a 404.html, or Pages answers a missing code file with index.html and status 200 (#354)', () => {
+    const page = readFileSync(join(import.meta.dirname, '..', 'public', '404.html'), 'utf8');
+    expect(page).toContain('<!doctype html>');
+    expect(page).not.toContain('<script');
+  });
+
   it('parses the Pages block syntax: comments, blank lines, and a value that holds colons', () => {
     expect(parseHeaders('# c\n/a\n  X-A: b: c\n\n/b\n  Y: 1\n')).toEqual([
       { pattern: '/a', headers: [['X-A', 'b: c']] },

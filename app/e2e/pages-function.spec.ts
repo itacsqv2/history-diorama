@@ -90,6 +90,15 @@ test.describe('the Function over HTTP', () => {
     expect(page.status()).toBe(200);
     expect(page.headers()['x-data-cache']).toBeUndefined();
   });
+
+  test('a missing static file is 404 and is not kept as a real asset (#354)', async ({ request }) => {
+    for (const path of ['/assets/no-such-chunk-abc123.js', '/no-such-page']) {
+      const missing = await request.get(path);
+      expect(missing.status(), path).toBe(404);
+      expect(missing.headers()['cache-control'] ?? '', path).not.toContain('immutable');
+      expect(await missing.text(), path).not.toContain('id="root"');
+    }
+  });
 });
 
 test('the app draws its map from /data served by the Function', async ({ page }) => {

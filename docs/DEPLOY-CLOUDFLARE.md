@@ -66,6 +66,10 @@ The Vercel check runs only with `--target vercel`. `scripts/deploy-vercel.ps1` r
 
 `vercel.json` stays the reference: `scripts/serve-static.mjs` serves the browser tests with it, and the Function copies its security headers. `app/test/pages-headers.test.ts` fails when `_headers` and `vercel.json` differ outside `/data/`. Change both files in the same PR.
 
+## Missing files
+
+`app/public/404.html` makes Pages answer 404 with `Cache-Control: no-store` for a file that does not exist. Keep it. Without it, Pages sends `index.html` with status 200, and under `/assets/` it adds `immutable`, so a browser can keep HTML in place of a code file for a year and show no map (#354). The app keeps its state in the hash, so it needs no fallback page.
+
 ## Updating the data
 
 A data update is a new folder in the bucket plus a pull request that points the site at it.

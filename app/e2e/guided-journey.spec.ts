@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hashKey } from './lists-helpers';
-import { camera, mapIdle, shot } from './map-helpers';
+import { camera, MAP_CLOSED, mapIdle, shot } from './map-helpers';
 
 /**
  * The guided journey controller (#271, part 2), on the fixture path `fixtures/journeys/fixture-voyage.json`: four steps,
@@ -303,6 +303,26 @@ test('Escape gives focus back to what had it when the journey opened, else to th
   await expect.poll(() => page.evaluate(() => document.querySelector('[data-testid="map-canvas"]')?.contains(document.activeElement) ?? false)).toBe(true);
 });
 
+test('the controls have focus from the moment they show, so a quick Escape is not lost', async ({ page }) => {
+  // Presses Escape on whatever has focus in the same task that adds the controls, before any later effect can run.
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector('[data-testid="journey"]')) return;
+      observer.disconnect();
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      document.documentElement.dataset.quickEscape = 'sent';
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('/#lang=en&t=1496&s=20');
+  await mapIdle(page);
+  await page.getByTestId('credits-open').focus();
+  await edit(page, (h) => `${h}&j=fixture-voyage.2`);
+  await expect(page.locator('html[data-quick-escape="sent"]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.getByTestId('journey')).toHaveCount(0);
+  await expect.poll(() => hashKey(page, 'j')).toBeNull();
+  await expect(page.getByTestId('credits-open')).toBeFocused();
+});
+
 test('editing j by hand goes to that step, also back to one already seen', async ({ page }) => {
   await open(page, `j=${ID}.2&lang=en`);
   await expect.poll(() => tOf(page)).toBe(STEP_YEARS[1]);
@@ -345,7 +365,7 @@ test('the map recreated, through the cosmos and back, is heard again', async ({ 
   await mapIdle(page);
   await expect.poll(() => tOf(page)).toBe(STEP_YEARS[1]);
   await edit(page, (h) => h.replace(/t=[^&]+/, 't=-6000000000').replace(/s=[^&]+/, 's=1000000000'));
-  await expect(page.getByTestId('cosmos')).toBeVisible();
+  await expect(page.getByTestId('cosmos')).toBeVisible(MAP_CLOSED);
   await edit(page, (h) => h.replace(/t=[^&]+/, 't=1496').replace(/s=[^&]+/, 's=20'));
   await expect(page.getByTestId('cosmos')).toHaveCount(0);
   await mapIdle(page);

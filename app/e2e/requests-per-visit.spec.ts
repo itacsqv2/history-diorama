@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { jump, mapIdle, politiesAt, setDate } from './map-helpers';
+import { jump, MAP_CLOSED, mapIdle, politiesAt, setDate } from './map-helpers';
 import { openPanel } from './lists-helpers';
 
 /**
@@ -186,7 +186,7 @@ const VISITS: Record<string, (page: Page, phone: boolean, quiet: () => Promise<v
     await quiet();
     for (const [text, renderer] of [['270 Ma', 'paleogeography'], ['66 Ma', 'paleogeography'], ['540 Ma', 'paleogeography'], ['9 Ga', 'cosmos']] as const) {
       await typeDate(page, text);
-      if (renderer === 'cosmos') await expect(page.getByTestId('cosmos')).toBeVisible();
+      if (renderer === 'cosmos') await expect(page.getByTestId('cosmos')).toBeVisible(MAP_CLOSED);
       else await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-renderer', renderer);
       await quiet();
     }
