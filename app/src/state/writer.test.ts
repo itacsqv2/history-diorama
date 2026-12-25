@@ -3,7 +3,7 @@ import { withTimeKeys } from '../timeline/url';
 import { changesOnly, createHashWriter, URL_WRITE_INTERVAL_MS } from './writer';
 
 /** A fake clock and URL: timers run only when the test advances time. */
-function harness(start = '#lang=en', complete?: (before: string, after: string) => string) {
+function harness(start = '#lang=en', complete?: (before: string, after: string) => string, modes?: string[]) {
   let now = 0;
   let hash = start;
   const timers: { at: number; run: () => void }[] = [];
@@ -15,7 +15,7 @@ function harness(start = '#lang=en', complete?: (before: string, after: string) 
       writes.push({ at: now, hash: h });
     },
     setTimer: (run, ms) => timers.push({ at: now + ms, run }),
-  }, URL_WRITE_INTERVAL_MS, complete);
+  }, URL_WRITE_INTERVAL_MS, complete, modes);
   const advance = (ms: number) => {
     const end = now + ms;
     for (;;) {
@@ -119,6 +119,43 @@ describe('the URL writer (design 3.8: replaceState, at most once per 150 ms)', (
       expect(h.hash(), `eventFirst ${eventFirst}`).toBe('#t=1500');
       expect(h.writes).toEqual([]);
     }
+  });
+
+  it('does not turn a mode on again when the reader removes its key with a change of it queued, whichever runs first (#158)', () => {
+    for (const eventFirst of [true, false]) {
+      const h = harness('#t=1500&c=1,2&cmp=1,2,3', undefined, ['cmp']);
+      h.writer.replaced('#t=1500&c=1,2&cmp=1,2,3', '#t=1500&c=1,2&cmp=1,2,3');
+      h.writer.set({ cmp: '1.5,2,3', c: '3,4' }); // both maps moved
+      h.edit('#t=1500');
+      if (eventFirst) {
+        h.writer.forget('#t=1500');
+        h.writer.set({ cmp: null }); // the view closes the comparison
+      }
+      h.advance(URL_WRITE_INTERVAL_MS);
+      // `c` is no mode: the queued move still lands, as for any edit that leaves it out.
+      expect(h.hash(), `eventFirst ${eventFirst}`).toBe('#t=1500&c=3,4');
+    }
+  });
+
+  it('drops a move queued after the timer saw the removal and before the hashchange did (#158)', () => {
+    const h = harness('#t=1500&cmp=1,2,3', undefined, ['cmp']);
+    h.writer.set({ cmp: '1.5,2,3' });
+    h.edit('#t=1500');
+    h.advance(URL_WRITE_INTERVAL_MS);
+    h.writer.set({ cmp: '1.6,2,3' }); // the right map is still there and moves on
+    h.writer.forget('#t=1500');
+    h.writer.set({ cmp: null });
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.hash()).toBe('#t=1500');
+  });
+
+  it('writes a mode the view has just turned on, though an edit does not hold it yet (#158)', () => {
+    const h = harness('#t=1500', undefined, ['cmp']);
+    h.writer.set({ cmp: '1,2,3' });
+    h.edit('#t=1600');
+    h.writer.forget('#t=1600');
+    h.advance(URL_WRITE_INTERVAL_MS);
+    expect(h.hash()).toBe('#t=1600&cmp=1,2,3');
   });
 
   it('keeps writing after its own writes and after another writer (`lang`)', () => {

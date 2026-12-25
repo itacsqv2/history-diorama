@@ -83,10 +83,12 @@ export function useCompare(): Compare {
   }, [opened]);
   useHashChange((hash, oldHash) => {
     const edit = compareEdit(oldHash, hash, camera.current);
-    if (edit.remove) urlWriter.set({ cmp: null });
     if (edit.open === null) return;
-    if (!edit.open) camera.current = null;
-    else if (edit.move) camera.current = edit.move;
+    if (!edit.open) {
+      camera.current = null;
+      // An invalid `cmp` goes, and so does a move of the right map still queued, which would open it again.
+      urlWriter.set({ cmp: null });
+    } else if (edit.move) camera.current = edit.move;
     setOpenState(edit.open);
   });
   const setOpen = useCallback((next: boolean) => {
