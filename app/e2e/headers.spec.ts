@@ -102,7 +102,7 @@ test('Milan at zoom 11 loads the places archive and draws the SDF square with ze
 });
 
 test('Milan at zoom 13 draws the modern reference with zero violations and still one engine worker (#61)', async ({ page, context }, info) => {
-  // The SYNTHETIC reference archive (not OpenStreetMap data), routed in: no build publishes an extract yet.
+  // The SYNTHETIC reference archive (not OpenStreetMap data), routed in: a fixture build publishes no extract.
   const served = await serveReference(context);
   const violations = await watchCsp(page);
   const workers: string[] = [];

@@ -12,6 +12,7 @@ from pipeline.events import noaa
 from pipeline.fetch.sources import CLIOPATRIA_FILE, FIXTURES, read_geojson
 from pipeline.polities import colour, era
 from pipeline.polities.years import astronomical, validity
+from pipeline.publish import reference
 from pipeline.schema import geo_key, is_geo_id, is_id, normalize_text, validate_document
 from pipeline.tests.test_determinism import decoded
 
@@ -268,10 +269,10 @@ def test_every_polity_change_code_is_in_the_schema():
     cosmic = ("cosmic_time_derived", "image_resized", "object_images_resized")
     from pipeline.events import photos
     assert [c for c in codes if c not in ("fixture_cut", *noaa.CHANGES, *paleo.CHANGES, *pbdb.CHANGES, *photos.CHANGES, *cosmic,
-                                          *build.NATURAL_EARTH_CHANGES, *build.flows.CHANGES, *(c for c in build.roads.CHANGES if c not in era.CHANGES), *life.CHANGES_PBDB, *life.CHANGES_WIKIDATA)] == list(era.CHANGES)
+                                          *build.NATURAL_EARTH_CHANGES, *build.flows.CHANGES, *(c for c in build.roads.CHANGES if c not in era.CHANGES), *life.CHANGES_PBDB, *life.CHANGES_WIKIDATA, *reference.CHANGES)] == list(era.CHANGES)
     assert set(build.NATURAL_EARTH_CHANGES) <= set(codes)
     assert set(noaa.CHANGES) <= set(codes) and set(paleo.CHANGES) <= set(codes) and set(pbdb.CHANGES) <= set(codes)
-    assert set(photos.CHANGES) <= set(codes)
+    assert set(photos.CHANGES) <= set(codes) and set(reference.CHANGES) <= set(codes)
     assert set(cosmic) <= set(codes) and set(build.flows.CHANGES) <= set(codes) and set(build.roads.CHANGES) <= set(codes)
 
 

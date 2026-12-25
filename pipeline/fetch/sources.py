@@ -1,7 +1,8 @@
-"""The eight sources of the snapshot, and the lock that records them (design 3.4, 3.5).
+"""The sources of the snapshot, and the lock that records them (design 3.4, 3.5).
 
 Cliopatria, Natural Earth, Wikidata, the NOAA NCEI earthquakes (issue #52), the two plate models (#200), Macrostrat's
-stage table and the Paleobiology Database's collection list (#202) are fetched. Every lock entry is a `Source` record plus
+stage table and the Paleobiology Database's collection list (#202) are fetched, and two optional ones: the Commons
+photos (#130) and the OpenStreetMap extract of Milan (#61). Every lock entry is a `Source` record plus
 `files[]`, and the build validates it against the shared schema before using any file.
 """
 
@@ -48,7 +49,10 @@ DRESS_IDS = (MET_ID, CLEVELAND_ID)
 # Photos (#130): the Commons thumbnails and their licences. Optional, so a lock written before the source existed
 # (the `data-2026-12-11` snapshot) is still a valid lock and builds with no photos.
 COMMONS_ID = "src:commons"
-OPTIONAL_SOURCES = (COMMONS_ID, *DRESS_IDS)
+# The modern city-scale reference (#61): the Protomaps extract of OpenStreetMap, ODbL 1.0 (`pipeline/fetch/osm.py`).
+# Optional too: the locks up to `data-2026-12-22b` have none, and the fixtures never hold OpenStreetMap data.
+OSM_ID = "src:osm-protomaps"
+OPTIONAL_SOURCES = (COMMONS_ID, OSM_ID, *DRESS_IDS)
 # The fossil occurrence counts (issue #202): the Paleobiology Database collection list (CC0) and Macrostrat's
 # stage boundaries, which say which stage a collection belongs to. Macrostrat sits under `geologic/macrostrat/`
 # in the snapshot, the layout of `fixtures/raw/geologic/` (`pipeline/geologic.py` reads it there).
@@ -85,6 +89,14 @@ SOURCES = {
         "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
         "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
         "version": NATURAL_EARTH_VERSION,
+    },
+    OSM_ID: {
+        "title": "OpenStreetMap streets, water, buildings and place names of the city of Milan (Protomaps extract)",
+        "url": "https://maps.protomaps.com/builds/",  # each lock entry holds the URL of the build it cut
+        "license": "ODbL-1.0",
+        "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+        "attribution": ("© OpenStreetMap contributors. Available under the Open Database License 1.0 (ODbL), "
+                        "https://opendatacommons.org/licenses/odbl/1-0/."),
     },
     COMMONS_ID: {
         "title": "Wikimedia Commons photos of places and events (thumbnails, authors and licences)",
@@ -174,6 +186,7 @@ LICENSE_NAMES = {
     "CC-BY-4.0": "CC BY 4.0",
     "LicenseRef-PublicDomain": "Public domain",
     "CC0-1.0": "CC0 1.0",
+    "ODbL-1.0": "ODbL 1.0",
     "LicenseRef-WikimediaCommons-PerFile": "Per file: see each photo",
 }
 # Named in the notice only when a snapshot holds first-revision timestamps (`wikidata/first-revisions.json`
@@ -321,8 +334,9 @@ def with_citations(entries: list[dict]) -> list[dict]:
 
 def notice_text(entries: list[dict], title: str, intro: str = SNAPSHOT_INTRO) -> str:
     """`LICENSES/ATTRIBUTION.md` inside the archive and the fixtures. Prints each entry's own `citation`."""
-    if intro == SNAPSHOT_INTRO and any(e["id"] == COMMONS_ID for e in entries):
-        intro = intro.replace("eight sources", "nine sources")  # the photo pool is the ninth (#130, #210)
+    if intro == SNAPSHOT_INTRO:  # the photo pool (#130) and the OpenStreetMap extract (#61) are optional
+        optional = sum(e["id"] in (COMMONS_ID, OSM_ID) for e in entries)
+        intro = intro.replace("eight", ("eight", "nine", "ten")[optional])
     lines = [f"# {title}", "", intro, ""]
     for e in sorted(entries, key=lambda e: e["id"]):
         lines += [

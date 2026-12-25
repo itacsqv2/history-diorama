@@ -87,15 +87,15 @@ describe('reference style: layers and zoom range', () => {
   });
 });
 
-describe('referenceVisible: zoom 10 and up, and a view that meets B5 padded by one zoom-10 tile', () => {
+describe('referenceVisible: zoom 10 and up, and a view that meets the extract rectangle padded by one zoom-10 tile', () => {
   it('needs zoom 10', () => {
     expect(referenceVisible(9.99, MILAN)).toBe(false);
     expect(referenceVisible(10, MILAN)).toBe(true);
     expect(referenceVisible(15, MILAN)).toBe(true);
-    expect(referenceVisible(18, MILAN)).toBe(true); // overzoomed above 15
+    expect(referenceVisible(18, MILAN)).toBe(true); // overzoomed above 14
   });
 
-  it('pads B5 by one zoom-10 tile, computed: about 0.35° of longitude and 0.25° of latitude at Milan', () => {
+  it('pads the extract rectangle by one zoom-10 tile, computed: about 0.35° of longitude and 0.25° of latitude at Milan', () => {
     const [west, south, east, north] = REFERENCE_AREA;
     const [pw, ps, pe, pn] = CREDIT_AREA;
     expect(west - pw).toBeCloseTo(360 / 1024, 10);
@@ -120,7 +120,7 @@ describe('referenceVisible: zoom 10 and up, and a view that meets B5 padded by o
     expect(referenceVisible(13, { ...lon, south: north + 0.001, north: north + 0.1 })).toBe(false);
     expect(referenceVisible(13, { ...lon, south: south - 0.1, north: south + 0.001 })).toBe(true);
     expect(referenceVisible(13, { ...lon, south: south - 0.1, north: south - 0.001 })).toBe(false);
-    // Between B5 and the padded edge the extract may still hold tiles: the credit shows.
+    // Between the rectangle and the padded edge the extract may still hold tiles: the credit shows.
     expect(referenceVisible(13, { ...lat, west: REFERENCE_AREA[2] + 0.1, east: REFERENCE_AREA[2] + 0.2 })).toBe(true);
     expect(referenceVisible(13, { west: west - 1, south: south - 1, east: east + 1, north: north + 1 })).toBe(true);
   });

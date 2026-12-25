@@ -59,7 +59,7 @@ from .http import FetchError, sha256_file
 from .refresh import cliopatria_qids
 from .sources import (
     CLIOPATRIA_FILE, COMMONS_ID, FIXTURES, FIXTURES_LOCK, LOCK, LOCK_VERSION, MACROSTRAT_ID, MERDITH_ID, MULLER_ID, NATURAL_EARTH_LAYERS,
-    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, PALEO_IDS, PBDB_ID, SOURCES, LockError, check_sources,
+    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, OSM_ID, PALEO_IDS, PBDB_ID, SOURCES, LockError, check_sources,
     natural_earth_file, notice_text, read_geojson, read_lock, write_json,
 )
 
@@ -468,6 +468,8 @@ def cut(lock: dict, raw: Path, out: Path, n_events: int = event_sample.DEFAULT_E
 
     entries = []
     for e in lock["sources"]:
+        if e["id"] == OSM_ID:
+            continue  # no OpenStreetMap data in the fixtures (#61): `osm/` keeps the synthetic archive
         if e["id"] == COMMONS_ID:
             continue  # the snapshot's 600-photo pool is not a fixture: the three kept photos get their own entry below (#210)
         # Macrostrat's files are the real ones (#197), kept in `geologic/`; the others are cuts.

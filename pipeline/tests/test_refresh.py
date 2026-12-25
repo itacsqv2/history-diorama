@@ -9,11 +9,15 @@ import tarfile
 
 import pytest
 
-from pipeline.fetch import events, noaa, redirect_source, refresh
+from pipeline.fetch import events, noaa, osm, redirect_source, refresh
 from pipeline.fetch.http import FetchError, RequestCap
 from pipeline.fetch.sources import (
     FIXTURES, NATURAL_EARTH_LAYERS, NATURAL_EARTH_LOOKUP_LAYERS, read_fixtures_lock, read_lock,
 )
+from pipeline.tests.test_noaa import carried, carry_run, noaa_server  # noqa: F401  (fixtures)
+
+# The real step, taken before `conftest.py` replaces it for each test.
+FETCH_OSM = refresh.fetch_osm
 
 
 @pytest.fixture
@@ -192,3 +196,109 @@ def test_resume_keeps_the_stored_work_and_the_request_counts(tmp_path, old_lock,
     assert refresh.main(argv) == 0
     assert not (work / "raw" / "marker").exists()
     assert offline_sources["clients"][-1] == {"sparql": 0, "api": 0}
+
+
+# Issue #61: the OpenStreetMap extract. `conftest.py` gives the other tests none; here a local file stands for it.
+
+
+def fake_osm(calls):
+    def fetch(raw, work, cache, build, retrieved, log=print):
+        calls.append(build)
+        (raw / "osm").mkdir(parents=True, exist_ok=True)
+        (raw / "osm" / "milan.pmtiles").write_bytes(b"not OpenStreetMap data")
+        return refresh.source_entry("src:osm-protomaps", retrieved, [refresh.file_entry(raw, "osm/milan.pmtiles")],
+                                    "Protomaps daily build " + build)
+    return fetch
+
+
+def test_the_extract_is_locked_archived_and_carried(tmp_path, old_lock, offline_sources, monkeypatch):
+    calls = []
+    monkeypatch.setattr(refresh, "fetch_osm", fake_osm(calls))
+    assert run(tmp_path, old_lock) == 0
+    assert calls == ["20261231"]  # the build of --date
+    assert "src:osm-protomaps" in {e["id"] for e in read_lock(old_lock)["sources"]}
+    with tarfile.open(tmp_path / "cache" / "refresh-2026-12-31" / "diorama-raw-2026-12-31.tar.zst", "r:zst") as tar:
+        assert "osm/milan.pmtiles" in tar.getnames()
+    # --osm-build names another build.
+    assert refresh.main(["--date", "2026-12-31", "--osm-build", "20261230", "--lock", str(old_lock),
+                         "--cache", str(tmp_path / "cache")]) == 0
+    assert calls[-1] == "20261230"
+
+
+def test_a_failed_extract_keeps_the_old_lock(tmp_path, old_lock, offline_sources, monkeypatch, capsys):
+    before = old_lock.read_bytes()
+
+    def failing(*args, **kwargs):
+        raise FetchError("https://build.protomaps.com/20261231.pmtiles: the extract is over the limit")
+
+    monkeypatch.setattr(refresh, "fetch_osm", failing)
+    assert run(tmp_path, old_lock) == 1
+    assert old_lock.read_bytes() == before
+    assert "data:refresh FAILED: https://build.protomaps.com/20261231.pmtiles" in capsys.readouterr().err
+
+
+def test_a_wrong_osm_build_is_a_usage_error():
+    with pytest.raises(SystemExit):
+        refresh.main(["--osm-build", "2026-12-25"])
+
+
+# The carried refresh and the extract, with the real `fetch_osm`: only the go-pmtiles cut is replaced.
+
+
+@pytest.fixture
+def cuts(monkeypatch):
+    """Each call of the cut writes another body, and records its build."""
+    calls = []
+
+    def cut(raw, work, cache, build, log=print):
+        calls.append(build)
+        (raw / "osm").mkdir(parents=True, exist_ok=True)
+        (raw / osm.PATH).write_bytes(f"cut {len(calls)}, not OpenStreetMap data".encode())
+        return osm.build_url(build)
+
+    monkeypatch.setattr(refresh, "fetch_osm", FETCH_OSM)
+    monkeypatch.setattr(osm, "fetch", cut)
+    return calls
+
+
+def osm_entry(lock_path):
+    return next(e for e in read_lock(lock_path)["sources"] if e["id"] == "src:osm-protomaps")
+
+
+def archived_osm(cache, date):
+    with tarfile.open(cache / f"refresh-{date}" / f"diorama-raw-{date}.tar.zst", "r:zst") as tar:
+        return tar.extractfile(osm.PATH).read()
+
+
+def test_a_carried_refresh_cuts_the_extract_the_carried_lock_lacks_then_keeps_it(tmp_path, carried, noaa_server, cuts):
+    carried_lock, cache = carried
+    first, second = tmp_path / "first.lock.json", tmp_path / "second.lock.json"
+    assert carry_run(tmp_path, carried_lock, cache, first, "2026-12-31") == 0
+    assert cuts == ["20261231"] and osm_entry(first)["extract"] == osm.extract_facts()
+    # The next refresh carries from that lock: the same facts, so the entry and its bytes stay.
+    (cache / "diorama-raw-2026-12-31.tar.zst").write_bytes((cache / "refresh-2026-12-31" / "diorama-raw-2026-12-31.tar.zst").read_bytes())
+    assert carry_run(tmp_path, first, cache, second, "2027-01-02") == 0
+    assert cuts == ["20261231"] and osm_entry(second) == osm_entry(first)
+    assert archived_osm(cache, "2027-01-02") == archived_osm(cache, "2026-12-31")
+
+
+@pytest.mark.parametrize("change", ["build asked", "another area", "another zoom"])
+def test_a_carried_extract_is_cut_again_for_osm_build_or_other_facts(tmp_path, carried, noaa_server, cuts, monkeypatch, change):
+    carried_lock, cache = carried
+    first, second = tmp_path / "first.lock.json", tmp_path / "second.lock.json"
+    assert carry_run(tmp_path, carried_lock, cache, first, "2026-12-31") == 0
+    (cache / "diorama-raw-2026-12-31.tar.zst").write_bytes((cache / "refresh-2026-12-31" / "diorama-raw-2026-12-31.tar.zst").read_bytes())
+    extra = []
+    if change == "build asked":
+        extra = ["--osm-build", "20270101"]
+    elif change == "another area":
+        monkeypatch.setattr(osm, "BBOX", (9.0, 45.0, 9.5, 45.6))
+    else:
+        monkeypatch.setattr(osm, "MAX_ZOOM", 13)
+    assert carry_run(tmp_path, first, cache, second, "2027-01-02", *extra) == 0
+    assert cuts[1:] == ["20270101" if extra else "20270102"]
+    entry = osm_entry(second)
+    assert entry["extract"] == osm.extract_facts() and entry["retrieved"] == "2027-01-02"
+    assert archived_osm(cache, "2027-01-02").startswith(b"cut 2,")
+    # A resumed run does not check the carried extract it replaces.
+    assert carry_run(tmp_path, first, cache, second, "2027-01-02", *extra, "--resume") == 0

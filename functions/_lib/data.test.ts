@@ -190,6 +190,8 @@ describe('full reads', () => {
       expect(r.headers.get('Content-Encoding'), path).toBeNull();
     }
     expect(contentTypeFor('X.PMTILES')).toBe('application/octet-stream');
+    // #61: the ODbL notice holds "©".
+    expect(contentTypeFor('osm/NOTICE.txt')).toBe('text/plain; charset=utf-8');
     expect(cacheControlFor('a/B.JSON')).toBe('public, max-age=300');
   });
 });
