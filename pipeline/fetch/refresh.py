@@ -22,7 +22,9 @@ lock lacks it, the two plate models (#200), the OpenStreetMap extract (#61) and 
 source does not run, so no API request is made, and the carried redirect replies are kept as they are.
 The new snapshot must have another release tag than the carried one: another `--date`, or the same day with
 `--suffix b` (id `diorama-raw-<date>b`). The suffix only names the snapshot; every `retrieved` stays the date.
-A resumed carried refresh does not check the carried photo files, because the same run replaces them.
+A carried OpenStreetMap extract is cut again when its area, zooms or layers differ from `pipeline.fetch.osm`, or when
+`--osm-build` is given. A resumed carried refresh does not check the files the same run replaces: the carried photos and
+an extract cut again. So a resume must repeat `--osm-build`, or the new extract fails the check against the old lock.
 
 Caps (issues #49, #52): 6,000 query-service requests, 15,000 API requests, 100 NOAA requests and a
 1.9 GB archive. Reaching one stops the refresh before the lock is written. Request counts survive
@@ -377,7 +379,7 @@ def main(argv: list[str] | None = None) -> int:
                              "extract, the Commons photos)")
     parser.add_argument("--osm-build", metavar="YYYYMMDD",
                         help="the Protomaps daily build the OpenStreetMap extract is cut from (default: --date). "
-                             "With --carry-from, giving it cuts a carried extract again")
+                             "With --carry-from, giving it cuts a carried extract again; repeat it with --resume")
     args = parser.parse_args(argv)
     if args.osm_build and not re.fullmatch(r"\d{8}", args.osm_build):
         parser.error("--osm-build takes YYYYMMDD")
