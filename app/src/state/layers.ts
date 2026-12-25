@@ -7,7 +7,7 @@ import { changesOnly, urlWriter } from './writer';
  * `layers` part of the view state, kept in the hash as `l`.
  *
  * - `l` lists only the layers that differ from the default: `-<id>` turns a layer off, `<id>` turns on a
- *   layer whose default is off. Every map layer is on by default except `life` (the fossils, #203), `flows` (the voyages, #270) and `roads` (the Roman roads, #270 PR 3), and
+ *   layer whose default is off. Every map layer is on by default except `life` (the fossils, #203), `flows` (the voyages and monastic foundations, #270) and `roads` (the Roman roads, #270 PR 3), and
  *   `verified` is off, so a default view writes no `l`, and a link made before a layer existed still opens with that layer at its default.
  * - An ID this version does not know is ignored, so a link from a later version still opens.
  * - A malformed value (bad syntax, an empty entry, an ID named twice) is invalid as a whole: the page

@@ -109,9 +109,9 @@ def published(tmp_path_factory):
 
 def test_the_published_counts_are_the_ones_the_pr_states(published):
     counts, found = published
-    assert (counts["items"], counts["flows"], len(found)) == (772, 196, 196)
+    assert (counts["items"], counts["flows"], len(found)) == (772, 193, 193)
     assert counts["dropped"] == {
-        "not-founded-from": 28, "no-mother": 0, "ambiguous-mother": 27, "not-shown-christian": 16, "unreferenced-mother": 296,
+        "not-founded-from": 31, "no-mother": 0, "ambiguous-mother": 27, "not-shown-christian": 16, "unreferenced-mother": 296,
         "no-date": 12, "coarse-date": 100, "unreferenced-date": 49, "ambiguous-date": 4, "mother-later": 21, "no-coordinate": 5,
         "no-label": 18, "too-short": 0}
     assert counts["items"] == counts["flows"] + sum(counts["dropped"].values())
@@ -144,7 +144,8 @@ def test_the_reviewed_list_is_pinned_and_none_of_it_ships(published):
     assert set(entries) == {
         "Q1524841", "Q1775504", "Q1775483", "Q1775559", "Q1775222", "Q1775889", "Q1775533", "Q1686253", "Q1775734", "Q56294660",
         "Q16579298", "Q1775612", "Q977602", "Q1696035", "Q1775496", "Q1651391", "Q1526294", "Q839896", "Q2348646", "Q1775455",
-        "Q910027", "Q367323", "Q749713", "Q531466", "Q886386", "Q1776210", "Q206088", "Q1776234"}
+        "Q910027", "Q367323", "Q749713", "Q531466", "Q886386", "Q1776210", "Q206088", "Q1776234",
+        "Q1506827", "Q1776136", "Q1776042"}
     assert not set(entries) & set(published[1])
 
 

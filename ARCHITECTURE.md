@@ -77,7 +77,7 @@ The build writes `app/public/data/`. Each folder has a schema in `packages/schem
 | `regions.json` | Macro-region grid | Natural Earth admin-0 |
 | `media/` | Commons images: 320 px and 960 px WebP, up to 4 per item: up to 3 P18 photos, then one coat of arms and one locator map, person portraits (P18) | Wikimedia Commons |
 | `cosmos/`, `geologic-scale.json`, `paleo/`, `pbdb/`, `life/` | Deep time: cosmology, time scale, 126 paleogeography slices, fossil counts, first appearances and extinctions | Planck 2018, Hubble, Macrostrat, ICS, GPlates models, PBDB, Wikidata |
-| `flows/flows.json` | Voyages | Wikidata expeditions |
+| `flows/flows.json` | Voyages and monastic foundations | Wikidata expeditions and mother houses |
 | `osm/` | The modern reference of Milan, copied unchanged from the snapshot, and its ODbL notice, which the build writes; only in a build whose lock has the extract | OpenStreetMap (ODbL 1.0) via Protomaps |
 | `roads/roads.json` | Roman roads, 14,438 sections | Itiner-e |
 | `journeys/` | Guided journeys and their index | `journeys/*.json` in the repository |
@@ -116,7 +116,7 @@ A data version is an index and a manifest in R2. They name the object of every f
 The app is a Vite build of React and TypeScript in `app/src`. It starts from `main.tsx` and `App.tsx`; `shell/Shell.tsx` lays out the top bar, the map, the timeline and the context panel.
 
 - **View state lives in the URL hash** (`state/hash.ts`, `state/view.ts`, `timeline/url.ts`): date `t`, window `s`, camera, selection `sel`, layers `l`, language `lang`, journey `j=<id>.<step>`. A link restores the view. Panel width and expansion are UI state and never enter the hash.
-- **Map** (`map/`). MapLibre GL with PMTiles, loaded as a lazy chunk. `map/renderers.ts` picks the renderer for the date: cosmological view, schematic sea, paleogeography, prehistory or political borders. Layers in `state/layers.ts`: borders, events, places, reference, life (fossils), flows (voyages) and roads. Life, flows and roads are off by default.
+- **Map** (`map/`). MapLibre GL with PMTiles, loaded as a lazy chunk. `map/renderers.ts` picks the renderer for the date: cosmological view, schematic sea, paleogeography, prehistory or political borders. Layers in `state/layers.ts`: borders, events, places, reference, life (fossils), flows (voyages and monastic foundations) and roads. Life, flows and roads are off by default.
 - **Engine** (`packages/engine`, run in `data/engine.worker.ts`). Answers time and area queries: ranking, the density grid, the 14-marker limit, and the Here and Meanwhile lists. A second worker serves search (`search/search.worker.ts`).
 - **Timeline** (`timeline/`). The detail axis, the density strip, the geologic bar, and `TimelineMarks.tsx`, which draws the marks that an overlay pins on the axis (`data/timelineMarks.ts`). A guided journey pins its step years there.
 - **Context panel** (`panels/`). Event, place, polity, person, voyage and road details; the photo gallery and lightbox (`panels/Photo.tsx`); "How people dressed" (`panels/dress/`); the Here and Meanwhile lists with region bands, pins and arcs (`panels/lists/`). On a desktop the panel is `clamp(380px, 28vw, 440px)` wide and the map narrows beside it (`--panel-w` in `styles.css`). The Expand button widens it to `min(760px, 55vw)` as an overlay; the map keeps its size underneath. The button shows on a phone and on a desktop at least 1000 px wide (`EXPAND_QUERY` in `shell/panelState.ts`). On a phone it raises the bottom sheet to the top bar.

@@ -164,6 +164,24 @@
       "evidence": "https://de.wikipedia.org/wiki/Zisterzienserinnenkloster_Saarn"
     },
     {
+      "qid": "Q1506827",
+      "name": "Monasterio de Santa María de Aciveiro",
+      "reason": "Founded in 1135 as a Benedictine house; 1170 is the year it joined the Cistercians, under Clairvaux.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Acibeiro"
+    },
+    {
+      "qid": "Q1776136",
+      "name": "Svaté Pole Monastery",
+      "reason": "The sources do not agree on the mother house: Nepomuk or Hradiště.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Svat%C3%A9_Pole"
+    },
+    {
+      "qid": "Q1776042",
+      "name": "Sibculo Abbey",
+      "reason": "Founded in 1403 by members of the Devotio Moderna; it came under Kamp later.",
+      "evidence": "https://fr.wikipedia.org/wiki/Abbaye_de_Sibculo"
+    },
+    {
       "qid": "Q1776234",
       "name": "Cistercian monastery Velehrad",
       "reason": "Founded in 1205 from Plasy; 1220 is not its founding year.",
