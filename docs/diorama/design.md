@@ -637,7 +637,7 @@ The product replaces all four with the rules below.
 
 **Relevance (INV-5)** is computed at build time and never uses page views. Each signal is normalised to 0..1 within its domain and century. The score is the weighted mean over the signals present for that item, with the weights renormalised over those signals. The record lists which signals were used.
 
-**Small groups (#360, approved by the owner on 2026-12-25).** Each rank is pulled towards 0.5 as if its group, one domain in one century, held 3 more events of rank 0.5: `(rank × (n − 1) + 1.5) / (n + 2)` for a group of n events. Before this rule an event alone in its group scored 1.0 and showed on the world view only because it had no rivals. A group of one now gives 0.5, and in a group of 500 no rank moves by more than 0.003. Measured on `data-2026-12-22b` with the BCE earthquakes of #119, under the same events cap:
+**Small groups (#360, approved by the owner on 2026-12-25).** Each rank is pulled towards 0.5 as if its group, one domain in one century, held 3 more events of rank 0.5: `(rank × (n − 1) + 1.5) / (n + 2)` for a group of n events. Before this rule an event alone in its group scored 1.0 and showed on the world view only because it had no rivals. A group whose values are all equal ranks 1.0 before the pull, so it gives `(n + 0.5) / (n + 2)`; from 32 equal events on, that alone still reaches `minZoom` 0. A group of one now gives 0.5, and in a group of 500 no rank moves by more than 0.003. Measured on `data-2026-12-22b` with the BCE earthquakes of #119, under the same events cap:
 
 | Published events with `minZoom` 0 | Before | After |
 |---|---|---|

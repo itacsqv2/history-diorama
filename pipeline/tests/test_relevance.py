@@ -219,7 +219,8 @@ def test_the_record_lists_the_signals_used_and_its_score(lookup):
     assert second["relevance"]["signals"] == {"language-breadth": 0.375, "curated-inclusion": 0.625,
                                               "evidence-quality": 0.5}
     assert second["relevance"]["score"] == round((0.20 * 0.375 + 0.25 * 0.625 + 0.10 * 0.5) / 0.55, 4)
-    assert first["minZoom"] == relevance.min_zoom(first["relevance"]["score"]) and second["minZoom"] == relevance.min_zoom(second["relevance"]["score"])
+    assert (first["relevance"]["score"], second["relevance"]["score"]) == (0.5809, 0.5114)
+    assert first["minZoom"] == second["minZoom"] == 5
     assert stats.present == {"language-breadth": 2, "curated-inclusion": 2, "physical-impact": 1, "evidence-quality": 2}
 
 
