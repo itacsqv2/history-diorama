@@ -167,4 +167,4 @@ The 91.3 MB and 35 MB caps come from the time the whole site fit one Vercel uplo
 - `scripts/publish-data-r2.test.ts` covers the publish plan, pacing, resume and verify. `scripts/check-deploy-size.test.ts` covers the size limits.
 - `pipeline/tests/test_determinism.py` proves two builds of the same input give the same bytes.
 - Gap: the real R2 in the EU jurisdiction and the real Pages edge cache are proven only by `--verify` runs against a deployment, not by an automated test.
-- Gap: the paused Vercel deployment holds data 2026-12-19, so it is not a working fallback. `scripts/deploy-vercel.ps1` leaves out `roads/` only, so its 95 MB check counts `media/` and `dress/img/`, and a build of current data does not fit it.
+- Gap: the paused Vercel deployment holds data 2026-12-19, so it is not a working fallback. `scripts/deploy-vercel.ps1` leaves out `roads/` only, so its 95 MB check counts `media/`, `dress/img/` and `osm/`, and a build of current data does not fit it.

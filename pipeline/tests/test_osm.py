@@ -312,6 +312,9 @@ def test_the_folder_is_capped_at_5_mb_and_takes_no_room_from_the_events(tmp_path
     assert budget.OSM_CAP == 5_000_000
     assert budget.check(tmp_path, total_cap=0) == {"events": 0, "total": 0}
     assert budget.other_bytes(tmp_path) == 0
+    line = build.size_line(tmp_path, 0)
+    assert line.startswith("public/data: 0 B in 2 files")
+    assert "osm/ 5,000,000 B of its 5,000,000 B cap, outside the cap" in line
     (tmp_path / "osm" / "NOTICE.txt").write_bytes(b"xx")
     with pytest.raises(budget.BudgetError, match="osm/ is 5,000,001 B"):
         budget.check(tmp_path)
