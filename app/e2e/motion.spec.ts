@@ -285,7 +285,7 @@ test.describe('reduced motion', () => {
     await open(page, 't=1500&s=200&lang=en', 'reduce');
     await page.getByTestId('timeline-axis').focus();
     await page.keyboard.press('ArrowRight');
-    await expect.poll(async () => (await announce(page).textContent()) ?? '').not.toBe('');
+    await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: SETTLES }).not.toBe('');
     const { violations } = await new AxeBuilder({ page }).analyze();
     const serious = violations
       .filter((v) => v.impact === 'serious' || v.impact === 'critical')
