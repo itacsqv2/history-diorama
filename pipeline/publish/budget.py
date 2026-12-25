@@ -102,15 +102,15 @@ JOURNEYS_CAP = 100_000
 # cap and have their own budget, the owner's 200 MB for #280 (39,506,196 B on the same run). `check` fails above either.
 DRESS_PREFIX = "dress/"
 DRESS_IMG_PREFIX = "dress/img/"
-#: Folders that count against neither the events cap nor the total cap; each has a budget of its own.
-OUTSIDE_TOTAL = (MEDIA_PREFIX, ROADS_PREFIX, DRESS_IMG_PREFIX)
 DRESS_JSON_CAP = 1_000_000
 DRESS_IMAGE_CAP = 200_000_000
-# osm/** (#61): the OpenStreetMap extract of Milan and its notice. The approval of 2026-12-12 gives it at most 5 MB inside
-# the total cap, so it counts as files that are not events, and a large build's events cap shrinks by its size. The refresh
-# holds the archive to the same figure (`pipeline.fetch.osm.MAX_BYTES`); the notice's few hundred bytes are in it too.
+# osm/** (#61): the OpenStreetMap extract of Milan and its notice. At most 5 MB (approval of
+# 2026-12-12), outside the events cap and `TOTAL_CAP` like `roads/`, so it trims no events (owner decision of 2026-12-25: the
+# data is served from R2). The refresh holds the archive to the same figure (`pipeline.fetch.osm.MAX_BYTES`); the notice's few hundred bytes are in it too.
 OSM_PREFIX = "osm/"
 OSM_CAP = 5_000_000
+#: Folders that count against neither the events cap nor the total cap; each has a budget of its own.
+OUTSIDE_TOTAL = (MEDIA_PREFIX, ROADS_PREFIX, DRESS_IMG_PREFIX, OSM_PREFIX)
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -141,7 +141,7 @@ def sizes(folder: Path) -> dict[str, int]:
 
 
 def other_bytes(folder: Path) -> int:
-    """Bytes of the files under `folder` that are neither events nor in a folder with its own budget (`media/`, `roads/`, `dress/img/`)."""
+    """Bytes of the files under `folder` that are neither events nor in a folder with its own budget (`OUTSIDE_TOTAL`)."""
     return sum(b for p, b in sizes(folder).items() if not p.startswith((*EVENT_PREFIXES, *OUTSIDE_TOTAL)))
 
 
@@ -152,7 +152,7 @@ def largest(sizes_: dict[str, int], n: int = LARGEST) -> str:
 
 def check(folder: Path, events_cap: int | None = None, total_cap: int | None = None) -> dict[str, int]:
     """Fails when the files under `folder` break a cap. Returns `{"events": bytes, "total": bytes}`; `total` leaves out
-    `media/` (`PHOTO_BUDGET`), `roads/` (`ROADS_CAP`) and `dress/img/` (`DRESS_IMAGE_CAP`)."""
+    `media/` (`PHOTO_BUDGET`), `roads/` (`ROADS_CAP`), `osm/` (`OSM_CAP`) and `dress/img/` (`DRESS_IMAGE_CAP`)."""
     events_cap = EVENTS_CAP if events_cap is None else events_cap
     total_cap = TOTAL_CAP if total_cap is None else total_cap
     s = sizes(folder)

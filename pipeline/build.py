@@ -228,15 +228,15 @@ def size_line(tmp: Path, redirect_count: int) -> str:
     sizes = budget.sizes(tmp)
     media = sum(b for p, b in sizes.items() if p.startswith(budget.MEDIA_PREFIX))
     roads = sum(b for p, b in sizes.items() if p.startswith(budget.ROADS_PREFIX))
-    dress_images = sum(b for p, b in sizes.items() if p.startswith(budget.DRESS_IMG_PREFIX))
-    return (f"public/data: {sum(sizes.values()) - media - roads - dress_images:,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
+    core = sum(b for p, b in sizes.items() if not p.startswith(budget.OUTSIDE_TOTAL))
+    return (f"public/data: {core:,} B in {len(sizes)} files, against the {budget.TOTAL_CAP:,} B cap; "
             f"{budget.PLACES_PATH} {sizes.get(budget.PLACES_PATH, 0):,} B of its {budget.PLACES_RESERVE:,} B reserve; "
             f"{search.FOLDER}/ {sum(b for p, b in sizes.items() if p.startswith(budget.SEARCH_PREFIX)):,} B of its "
             f"{budget.SEARCH_RESERVE:,} B reserve; "
             f"{budget.MEDIA_PREFIX} {media:,} B of its {budget.PHOTO_BUDGET:,} B budget, outside the cap; "
             f"{budget.ROADS_PREFIX} {roads:,} B of its {budget.ROADS_CAP:,} B cap, outside the cap; "
             f"{budget.OSM_PREFIX} {sum(b for p, b in sizes.items() if p.startswith(budget.OSM_PREFIX)):,} B of its "
-            f"{budget.OSM_CAP:,} B cap; "
+            f"{budget.OSM_CAP:,} B cap, outside the cap; "
             f"{redirects.PATH} {sizes.get(redirects.PATH, 0):,} B with {redirect_count:,} redirects; "
             f"{region_grid.PATH} {sizes.get(region_grid.PATH, 0):,} B")
 

@@ -135,10 +135,10 @@ Untrusted text from sources renders as React text through `panels/SourceText.tsx
 | One R2 version | 3 GB, warning above 1 GB | same |
 | R2 bucket, all versions | 3 GB | `STORAGE_CAP` in `scripts/publish-data-r2.mjs` |
 | Versions kept | 3 newest; older ones get printed delete commands, never run | `KEEP_VERSIONS` in the same script |
-| Data outside `media/`, `roads/`, `dress/img/` | 91.3 MB (95 MB deploy cap less the app reserve) | `TOTAL_CAP` in `pipeline/publish/budget.py` |
+| Data outside `media/`, `roads/`, `osm/`, `dress/img/` | 91.3 MB (95 MB deploy cap less the app reserve) | `TOTAL_CAP` in `pipeline/publish/budget.py` |
 | Events plus details | at most 35 MB | `EVENTS_CAP`, same file |
 | `media/` | 1.5 GB | `MEDIA_CAP` in `pipeline/events/photos.py` |
-| `roads/` | 5 MB | `ROADS_CAP` in `pipeline/publish/budget.py` |
+| `roads/`, `osm/` | 5 MB each | `ROADS_CAP`, `OSM_CAP` in `pipeline/publish/budget.py` |
 | `dress/` JSON, `dress/img/` | 1 MB, 200 MB | `DRESS_JSON_CAP`, `DRESS_IMAGE_CAP`, same file |
 | `paleo/`, `pbdb/`, `life/`, `flows/`, `journeys/` | 10.2 MB, 1.5 MB, 150 KB, 150 KB, 100 KB | same file |
 | Markers in one view | 14 | `packages/engine` |
