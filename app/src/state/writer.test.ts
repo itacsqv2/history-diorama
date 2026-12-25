@@ -106,6 +106,21 @@ describe('the URL writer (design 3.8: replaceState, at most once per 150 ms)', (
     expect(run(false)).toBe('#t=1600&p=globe&c=3,4');
   });
 
+  it('does not put back a key the reader added and then removed, whichever runs first, the hashchange or the timer', () => {
+    for (const eventFirst of [true, false]) {
+      const h = harness('#t=1500');
+      h.writer.replaced('#t=1500', '#t=1500');
+      h.edit('#t=1500&l=verified');
+      h.writer.forget('#t=1500&l=verified');
+      h.writer.set({ l: 'verified' }); // the view repeats the value it read
+      h.edit('#t=1500');
+      if (eventFirst) h.writer.forget('#t=1500');
+      h.advance(URL_WRITE_INTERVAL_MS);
+      expect(h.hash(), `eventFirst ${eventFirst}`).toBe('#t=1500');
+      expect(h.writes).toEqual([]);
+    }
+  });
+
   it('keeps writing after its own writes and after another writer (`lang`)', () => {
     const h = harness('#t=1500&lang=en');
     h.writer.set({ t: '1450' });
