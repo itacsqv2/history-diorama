@@ -637,6 +637,18 @@ The product replaces all four with the rules below.
 
 **Relevance (INV-5)** is computed at build time and never uses page views. Each signal is normalised to 0..1 within its domain and century. The score is the weighted mean over the signals present for that item, with the weights renormalised over those signals. The record lists which signals were used.
 
+**Small groups (#360, approved by the owner on 2026-12-25).** Each rank is pulled towards 0.5 as if its group, one domain in one century, held 3 more events of rank 0.5: `(rank × (n − 1) + 1.5) / (n + 2)` for a group of n events. Before this rule an event alone in its group scored 1.0 and showed on the world view only because it had no rivals. A group of one now gives 0.5, and in a group of 500 no rank moves by more than 0.003. Measured on `data-2026-12-22b` with the BCE earthquakes of #119, under the same events cap:
+
+| Published events with `minZoom` 0 | Before | After |
+|---|---|---|
+| Before 1 CE | 90 of 533 | 0 |
+| 1 to 999 | 36 of 553 | 1 |
+| 1000 to 1499 | 23 of 1,670 | 8 |
+| 1500 to 1999 | 88 of 11,424 | 78 |
+| From 2000 | 5 of 1,527 | 3 |
+
+Earthquakes can still be among the best 12 events of a century with little else recorded: 7 of 12 from 300 to 201 BCE.
+
 | Signal | Weight | Build-time source |
 |---|---|---|
 | Language breadth: number of Wikipedia language editions with an article, with English counted like any other | 20% | Wikidata sitelinks (CC0) |
