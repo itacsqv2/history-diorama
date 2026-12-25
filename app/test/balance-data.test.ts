@@ -40,7 +40,7 @@ describe('world view balance on the built data (AC-27, #126)', () => {
     const engine = new SpatiotemporalEngine([...events.values()]);
     const { bbox: [west, south, east, north], span, zoom } = DESKTOP_WORLD;
     const cell = (e: HistoricalEvent) => {
-      const [lon, lat] = (e.geometry as { coordinates: [number, number] }).coordinates;
+      const [lon, lat] = (e.geometry as unknown as { coordinates: [number, number] }).coordinates;
       return cellOf(lon, mercatorY(lat), cellsAcross(zoom));
     };
     const met: number[] = [];
