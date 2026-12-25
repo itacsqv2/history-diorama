@@ -192,6 +192,7 @@ describe('small helpers', () => {
     expect(contentTypeFor('basemap/x.geojson')).toBe('application/geo+json');
     expect(contentTypeFor('media/p.WEBP')).toBe('image/webp');
     expect(contentTypeFor('places.pmtiles')).toBe('application/octet-stream');
+    expect(contentTypeFor('osm/NOTICE.txt')).toBe('text/plain; charset=utf-8'); // #61: it holds "©"
     expect(contentTypeFor('LICENSE')).toBe('application/octet-stream');
   });
 
