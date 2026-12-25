@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { provideCamera, withdrawCamera, type CameraControl } from './camera';
+import { provideCamera, setActiveRightCamera, withdrawCamera, type CameraControl } from './camera';
 import { goTo } from './regionGoTo';
 
 const provided: CameraControl[] = [];
@@ -24,6 +24,16 @@ describe('goTo', () => {
     provideCamera(low.camera);
     goTo([10, 20], 2.4);
     expect(low.to).toHaveBeenCalledWith({ center: [10, 20], zoom: 1.5 }, true);
+  });
+
+  it('moves the right map, at its own zoom, while that is the active one (#158)', () => {
+    const [left, right] = [fake(5), fake(1.5)];
+    provideCamera(left.camera);
+    setActiveRightCamera(right.camera);
+    goTo([10, 20], 2.4);
+    setActiveRightCamera(null);
+    expect(left.to).not.toHaveBeenCalled();
+    expect(right.to).toHaveBeenCalledWith({ center: [10, 20], zoom: 1.5 }, true);
   });
 
   it('waits for the map and runs the last request when it arrives', () => {
