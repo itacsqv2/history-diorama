@@ -110,9 +110,9 @@ def published(tmp_path_factory):
 
 def test_the_published_counts_are_the_ones_the_pr_states(published):
     counts, found = published
-    assert (counts["items"], counts["flows"], len(found)) == (772, 139, 139)
+    assert (counts["items"], counts["flows"], len(found)) == (772, 138, 138)
     assert counts["dropped"] == {
-        "womens-house": 11, "not-daughter-at-founding": 55, "unsettled": 19, "no-mother": 0, "ambiguous-mother": 27, "not-shown-christian": 16, "unreferenced-mother": 296,
+        "womens-house": 11, "not-daughter-at-founding": 55, "unsettled": 20, "no-mother": 0, "ambiguous-mother": 27, "not-shown-christian": 16, "unreferenced-mother": 296,
         "no-date": 12, "coarse-date": 100, "unreferenced-date": 49, "ambiguous-date": 4, "mother-later": 21, "no-coordinate": 5,
         "no-label": 18, "too-short": 0}
     assert counts["items"] == counts["flows"] + sum(counts["dropped"].values())

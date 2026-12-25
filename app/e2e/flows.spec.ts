@@ -315,7 +315,7 @@ test('foundations are drawn for 100 years from their founding year, and run no t
   await open(page, houses('en', 1400));
   await expect.poll(himmelpfort).toBe(0);
   await open(page, houses('en', 1200).replace('c=12.99,52.75&z=7', 'c=4.5,47.3&z=6'));
-  await expect.poll(() => linesOf(page, 'foundation')).toBe(300); // 100 houses, in three world copies
+  await expect.poll(() => linesOf(page, 'foundation')).toBe(297); // 99 houses, in three world copies
   await shot(page, info, 'foundations-burgundy-1200');
   // Nothing travelled along a foundation: with motion allowed there is still no tick.
   await page.emulateMedia({ reducedMotion: 'no-preference' });

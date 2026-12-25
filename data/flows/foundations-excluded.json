@@ -518,6 +518,13 @@
       "drop": "unsettled",
       "reason": "The Spanish article has a Benedictine foundation of 1143 that monks from Berdoues took over in 1151; others have Berdoues in 1143.",
       "evidence": "https://es.wikipedia.org/wiki/Monasterio_de_Santa_Mar%C3%ADa_de_Valbuena"
+    },
+    {
+      "qid": "Q1775370",
+      "name": "Monastery in Klášter Hradiště nad Jizerou",
+      "drop": "unsettled",
+      "reason": "The article gives 1145 or 1177 for the foundation and says it is disputed whether the Cistercians took over an older Benedictine house.",
+      "evidence": "https://de.wikipedia.org/wiki/Kloster_Hradi%C5%A1t%C4%9B"
     }
   ]
 }
