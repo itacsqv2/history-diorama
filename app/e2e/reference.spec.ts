@@ -9,8 +9,8 @@ import { jump, mapIdle, pageErrors, politiesAt, REFERENCE_ROUTE, serveReference 
  *
  * The archive served here is SYNTHETIC (`fixtures/raw/osm/milan.pmtiles`, `python -m pipeline.fetch.synthetic_osm`):
  * invented streets near Milan in the Protomaps schema, not OpenStreetMap data. It is routed in at
- * `/data/osm/milan.pmtiles` because no build publishes it; a build without the extract is the state of main
- * until PR A, and the last tests prove the app handles it silently. The tests read the map through
+ * `/data/osm/milan.pmtiles` because no fixture build publishes it; the last tests prove the app handles a build
+ * without the extract silently. The tests read the map through
  * `window.__map` and `window.__reference` (TESTING.md).
  */
 

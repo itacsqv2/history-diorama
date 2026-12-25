@@ -64,7 +64,8 @@
           "first_appearance_derived",
           "event_date_from_ics",
           "object_images_resized",
-          "dated_by_span"
+          "dated_by_span",
+          "area_extract"
         ]
       },
       "uniqueItems": true,

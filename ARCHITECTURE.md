@@ -55,7 +55,7 @@ Dependencies point down only. `packages/time` depends on nothing. `packages/sche
 
 The pipeline lives in `pipeline/` and runs through `scripts/python.mjs`, which checks the venv, Python 3.14 and every pin before it starts.
 
-1. **Refresh** (`npm run data:refresh`, `pipeline/fetch/refresh.py`). Fetches every source into `data/cache/refresh-<label>/`, packs `diorama-raw-<label>.tar.zst` and writes `data/sources.lock.json` last. It stops before the lock at 6,000 query-service requests, 15,000 API requests or a 1.9 GB archive. `--suffix` (up to 4 lowercase letters or digits) names a second snapshot of the same day (`--suffix b` gives `2026-12-22b`); the suffix names the snapshot only, and every `retrieved` date stays the real date. `--publish` creates the release. Only a person, or an agent with explicit approval, publishes.
+1. **Refresh** (`npm run data:refresh`, `pipeline/fetch/refresh.py`). Fetches every source into `data/cache/refresh-<label>/`, packs `diorama-raw-<label>.tar.zst` and writes `data/sources.lock.json` last. It stops before the lock at 6,000 query-service requests, 15,000 API requests or a 1.9 GB archive. `--suffix` (up to 4 lowercase letters or digits) names a second snapshot of the same day (`--suffix b` gives `2026-12-22b`); the suffix names the snapshot only, and every `retrieved` date stays the real date. `--publish` creates the release. Only a person, or an agent with explicit approval, publishes. The OpenStreetMap extract of Milan comes from a Protomaps daily build through go-pmtiles, a binary pinned by sha256 that only the refresh runs (`pipeline/fetch/osm.py`; `--osm-build` names the build).
 2. **Build** (`npm run data`, `pipeline/build.py --snapshot`). Downloads the release asset, checks its sha256 and every member against the lock, then builds with the network blocked (`pipeline/offline.py`). `npm run data:fixtures` builds the same way from `fixtures/raw/`, and verify runs it.
 3. **Guard.** Before the output folder is swapped in, `pipeline/publish/guard.py` checks the whole temporary folder: the contracts of every file, the decision B6 byte scan, label glyphs, and the size caps in `pipeline/publish/budget.py`. A failure exits 1 and keeps the previous output.
 4. **Probes.** `pipeline/publish/probes.py` runs the engine in Node (`scripts/probe-views.ts`) on 89 fixed views and fails the build if a Meanwhile list breaks the region cap. Node 24 or 25 is therefore a build dependency.
@@ -78,6 +78,7 @@ The build writes `app/public/data/`. Each folder has a schema in `packages/schem
 | `media/` | Commons images: 320 px and 960 px WebP, up to 4 per item: up to 3 P18 photos, then one coat of arms and one locator map, person portraits (P18) | Wikimedia Commons |
 | `cosmos/`, `geologic-scale.json`, `paleo/`, `pbdb/`, `life/` | Deep time: cosmology, time scale, 126 paleogeography slices, fossil counts, first appearances and extinctions | Planck 2018, Hubble, Macrostrat, ICS, GPlates models, PBDB, Wikidata |
 | `flows/flows.json` | Voyages | Wikidata expeditions |
+| `osm/` | The modern reference of Milan, copied unchanged from the snapshot, and its ODbL notice, which the build writes; only in a build whose lock has the extract | OpenStreetMap (ODbL 1.0) via Protomaps |
 | `roads/roads.json` | Roman roads, 14,438 sections | Itiner-e |
 | `journeys/` | Guided journeys and their index | `journeys/*.json` in the repository |
 | `dress/` | "How people dressed": shards per region and era, images in `dress/img/` | The Met and Cleveland Museum of Art open access, CC0 only |
@@ -135,10 +136,10 @@ Untrusted text from sources renders as React text through `panels/SourceText.tsx
 | One R2 version | 3 GB, warning above 1 GB | same |
 | R2 bucket, all versions | 3 GB | `STORAGE_CAP` in `scripts/publish-data-r2.mjs` |
 | Versions kept | 3 newest; older ones get printed delete commands, never run | `KEEP_VERSIONS` in the same script |
-| Data outside `media/`, `roads/`, `dress/img/` | 91.3 MB (95 MB deploy cap less the app reserve) | `TOTAL_CAP` in `pipeline/publish/budget.py` |
+| Data outside `media/`, `roads/`, `osm/`, `dress/img/` | 91.3 MB (95 MB deploy cap less the app reserve) | `TOTAL_CAP` in `pipeline/publish/budget.py` |
 | Events plus details | at most 35 MB | `EVENTS_CAP`, same file |
 | `media/` | 1.5 GB | `MEDIA_CAP` in `pipeline/events/photos.py` |
-| `roads/` | 5 MB | `ROADS_CAP` in `pipeline/publish/budget.py` |
+| `roads/`, `osm/` | 5 MB each | `ROADS_CAP`, `OSM_CAP` in `pipeline/publish/budget.py` |
 | `dress/` JSON, `dress/img/` | 1 MB, 200 MB | `DRESS_JSON_CAP`, `DRESS_IMAGE_CAP`, same file |
 | `paleo/`, `pbdb/`, `life/`, `flows/`, `journeys/` | 10.2 MB, 1.5 MB, 150 KB, 150 KB, 100 KB | same file |
 | Markers in one view | 14 | `packages/engine` |
@@ -167,4 +168,4 @@ The 91.3 MB and 35 MB caps come from the time the whole site fit one Vercel uplo
 - `scripts/publish-data-r2.test.ts` covers the publish plan, pacing, resume and verify. `scripts/check-deploy-size.test.ts` covers the size limits.
 - `pipeline/tests/test_determinism.py` proves two builds of the same input give the same bytes.
 - Gap: the real R2 in the EU jurisdiction and the real Pages edge cache are proven only by `--verify` runs against a deployment, not by an automated test.
-- Gap: the paused Vercel deployment holds data 2026-12-19, so it is not a working fallback. `scripts/deploy-vercel.ps1` leaves out `roads/` only, so its 95 MB check counts `media/` and `dress/img/`, and a build of current data does not fit it.
+- Gap: the paused Vercel deployment holds data 2026-12-19, so it is not a working fallback. `scripts/deploy-vercel.ps1` leaves out `roads/` only, so its 95 MB check counts `media/`, `dress/img/` and `osm/`, and a build of current data does not fit it.

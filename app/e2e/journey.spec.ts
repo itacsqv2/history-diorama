@@ -19,8 +19,7 @@ import { AGG, camera, FILL, grow, jump, LABEL, mapIdle, pageErrors, politiesAt, 
  * `window.__events` and drawn features through `window.__map`, never React state (TESTING.md).
  *
  * Step 4's modern reference is the SYNTHETIC archive `fixtures/raw/osm/milan.pmtiles` (#61), routed in:
- * invented streets, not OpenStreetMap data. No build publishes a real extract until the owner confirms the
- * licence handling. The screenshots of steps 4 to 6 show it, so their names start `SYNTHETIC-fixture-not-OSM_`.
+ * invented streets, not OpenStreetMap data. No fixture build publishes a real extract. The screenshots of steps 4 to 6 show it, so their names start `SYNTHETIC-fixture-not-OSM_`.
  */
 
 /**

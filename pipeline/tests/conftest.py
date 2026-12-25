@@ -29,6 +29,15 @@ def _no_photo_fetch(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_osm_fetch(request, monkeypatch):
+    """The refresh's OpenStreetMap step (#61) downloads a tool and reads a Protomaps build. Tests that run the refresh get
+    none, and the fixtures never hold OpenStreetMap data; `test_osm.py` tests the step itself."""
+    if request.module.__name__.rsplit(".", 1)[-1] != "test_osm":
+        from pipeline.fetch import refresh
+        monkeypatch.setattr(refresh, "fetch_osm", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
 def _offline():
     offline.install()
     yield
