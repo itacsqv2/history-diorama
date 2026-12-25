@@ -77,7 +77,7 @@ The build writes `app/public/data/`. Each folder has a schema in `packages/schem
 | `media/` | Commons images: 320 px and 960 px WebP, up to 4 per item: up to 3 P18 photos, then one coat of arms and one locator map, person portraits (P18) | Wikimedia Commons |
 | `cosmos/`, `geologic-scale.json`, `paleo/`, `pbdb/`, `life/` | Deep time: cosmology, time scale, 126 paleogeography slices, fossil counts, first appearances and extinctions | Planck 2018, Hubble, Macrostrat, ICS, GPlates models, PBDB, Wikidata |
 | `flows/flows.json` | Voyages | Wikidata expeditions |
-| `osm/` | The modern reference of Milan and its ODbL notice, copied unchanged from the snapshot; only in a build whose lock has it | OpenStreetMap (ODbL 1.0) via Protomaps |
+| `osm/` | The modern reference of Milan, copied unchanged from the snapshot, and its ODbL notice, which the build writes; only in a build whose lock has the extract | OpenStreetMap (ODbL 1.0) via Protomaps |
 | `roads/roads.json` | Roman roads, 14,438 sections | Itiner-e |
 | `journeys/` | Guided journeys and their index | `journeys/*.json` in the repository |
 | `dress/` | "How people dressed": shards per region and era, images in `dress/img/` | The Met and Cleveland Museum of Art open access, CC0 only |

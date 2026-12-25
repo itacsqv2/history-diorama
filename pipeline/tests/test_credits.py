@@ -267,7 +267,7 @@ def test_every_artifact_has_published_files(fixture_build):
     inventory = load_inventory()
     found = {a for f in written for a in artifacts_of(f, inventory)}
     # `reference` is the OpenStreetMap extract (#61), which only a snapshot holds: the fixtures carry no OpenStreetMap
-    # data. `test_reference.py` builds it from a lock that has the source.
+    # data. `test_osm.py` builds it from a lock that has the source.
     assert [a["id"] for a in inventory["artifacts"] if a["id"] not in found] == ["reference"]
 
 

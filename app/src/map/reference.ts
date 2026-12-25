@@ -32,9 +32,9 @@ import { withVisibility } from './shown';
 import { LABEL_FONT, polityTileUrl, REFERENCE_BEFORE } from './style';
 
 export const REFERENCE_SOURCE = 'ref';
-/** The extract's path (#61 PR A writes it; absent until then). */
+/** The extract's path (`data:refresh` cuts it, `pipeline/fetch/osm.py`; absent in a build whose lock has none). */
 export const REFERENCE_ARCHIVE = `${DATA_ROOT}osm/milan.pmtiles`;
-/** No reference below this zoom (B5: zoom 10 to 15, overzoomed above 15). */
+/** No reference below this zoom (B5). The extract stops at 14 and is overzoomed above it. */
 export const REFERENCE_MIN_ZOOM = 10;
 /** The highest zoom the extract holds (the archive's header says it). MapLibre overzooms its tiles above it. */
 export const REFERENCE_MAX_ZOOM = 14;
@@ -263,7 +263,7 @@ export class ReferenceLayer {
         this.update();
       },
       () => {
-        // A build without the extract is a normal state (#61 PR A ships it), not an error.
+        // A build without the extract is a normal state, not an error.
         if (this.live) this.state = 'missing';
       },
     );

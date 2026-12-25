@@ -92,7 +92,7 @@ describe('referenceVisible: zoom 10 and up, and a view that meets the extract re
     expect(referenceVisible(9.99, MILAN)).toBe(false);
     expect(referenceVisible(10, MILAN)).toBe(true);
     expect(referenceVisible(15, MILAN)).toBe(true);
-    expect(referenceVisible(18, MILAN)).toBe(true); // overzoomed above 15
+    expect(referenceVisible(18, MILAN)).toBe(true); // overzoomed above 14
   });
 
   it('pads the extract rectangle by one zoom-10 tile, computed: about 0.35° of longitude and 0.25° of latitude at Milan', () => {
