@@ -36,6 +36,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .map-pane-b { position: absolute; inset: 0 0 0 50%; border-left: 1px solid var(--rule); background: var(--sea); }
 .map:has(.map-pane-b) .map-pane-a > .map-canvas { width: 50%; }
 .map:has(.map-pane-b) .map-pane-a > .data-notice { left: 25%; width: min(440px, calc(50% - 32px)); }
+/* Over the right map, and never over the panel or the menus: the order stays inside the map area. */
+.map:has(.map-pane-b) { isolation: isolate; }
 .map:has(.map-pane-b) .map-controls { z-index: 1; }
 .map:has(.map-pane-b) .map-legend { max-width: min(520px, calc(50% - 32px)); }
 .map-canvas[data-active]::after { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--accent); pointer-events: none; }
