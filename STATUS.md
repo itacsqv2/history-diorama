@@ -2,9 +2,9 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-24 · **main:** `65b996c`
+**Aggiornato:** 2026-12-25 · **main:** `2cb329a`
 
-## 24 dicembre: dove siamo
+## 25 dicembre: dove siamo
 
 **Su main:**
 - **Vercel** (il vecchio sito di riserva): in pausa, e ora lo dicono anche i documenti (PR #332).
@@ -24,10 +24,11 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Gesti sulla timeline** (#350, PR #351, merge `50d05f4`): su un dispositivo lento trascinamenti, rotella e pizzico non perdono più i movimenti arrivati prima che la pagina si ridisegni.
 - **Un file che non esiste ora risponde 404** (issue #354, chiusa; PR #355, unita come `65b996c`). Prima Cloudflare mandava la pagina dell'app con risposta 200, che il browser poteva tenere in cache per un anno. Era la causa **probabile, non dimostrata**, della visita fallita il 24 alle 11:15, pochi secondi dopo la pubblicazione di `f0f424a`. Verify mirato su `f964959`: 197 test nel browser passati, 0 falliti; `pages-function` 14 passati. Sul sito: il file mancante risponde 404 con `no-store` e 4 visite, desktop e telefono, si aprono senza errori.
 - **Due test nel browser fragili** (issue #356, chiusa; PR #357, unita come `078bfdc`): fallivano per un avvio lento o per una connessione rimasta ferma. L'app non cambia.
+- **Il test `cosmos.spec.ts:193` non fallisce più per una chiusura lenta della mappa** (issue #335, chiusa; PR #358, unita come `2cb329a`). Quando la mappa si chiude, MapLibre blocca la pagina finché il browser non ha disegnato tutti i fotogrammi in coda. I test disegnano via software, quindi a macchina carica l'attesa supera i 5 secondi concessi. Misura: con sei browser insieme la scena compare dopo 6,2–14,1 secondi; con uno solo, dopo 0,04–0,3. Ora i test che passano dalla mappa aperta alla scena aspettano fino a 30 secondi. L'app non cambia. Su un dispositivo con una scheda grafica vera l'attesa non è stata misurata. Verify mirato su `a8970b1`: Vitest 3061, pytest 2323, test nel browser desktop e telefono 329 passati, 0 falliti, 21 saltati.
 
 **PR aperte:**
-- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Non è ancora unita: ha ricevuto main (head `4590765`, stessa differenza da main già approvata) e il nuovo verify completo è in corso. La documentazione è stata rivista e approvata su `5c4f69a`.
-  - Verify completo su `5c4f69a`: 1 fallito su 1249 (il caso di #353). Verify completo su `0ffa43c`: 1249 passati, 2 falliti (i due test di #356). Nuovo verify completo su `4590765`: _______. Merge: `_______`.
+- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Non è ancora unita: ha ricevuto main con #358 (head `1be6efd`) e il nuovo verify completo è in corso. La documentazione è stata rivista e approvata su `5c4f69a`.
+  - Verify completo su `5c4f69a`: 1 fallito su 1249 (il caso di #353). Verify completo su `0ffa43c`: 1249 passati, 2 falliti (i due test di #356). Verify completo su `4590765`: 1249 passati, 2 falliti (tutti e due #335, corretto da #358), 133 saltati. Nuovo verify completo su `1be6efd`: _______. Merge: `_______`.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
   - Fatto: su R2 (l'archivio dei dati su Cloudflare) ci sono gli indici per `2026-12-22` e `2026-12-22b` (256 file ciascuno; nessun file di dati cambiato). L'anteprima di `be9a0d3` funziona nel browser a misura desktop e telefono, senza errori.
   - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
@@ -35,8 +36,11 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
   - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale. Ordine dei merge: prima #348, poi #333.
   - Secondo verify completo su `_______`: _______. Merge: `_______`.
 
+**Decisioni del proprietario del 25 dicembre:**
+- **#61, dati OpenStreetMap per Milano:** il controllo della licenza è fatto. Il proprietario accetta l'attribuzione "© OpenStreetMap contributors" e la pubblicazione dell'estratto con licenza ODbL 1.0, che impone di condividerlo alle stesse condizioni. La PR dei dati può partire (ramo `feat/osm-milan-data`), con il limite di 5 MB già approvato. Caricare i dati in produzione è un passo separato.
+- **#119, terremoti NOAA avanti Cristo:** le 49 righe escluse entrano nei dati. Il proprietario ha risposto che l'anno 0 vale 1 a.C., ma nessuna delle 49 righe ha anno 0. La regola corretta riguarda quindi gli anni negativi: `-31` è il 31 a.C. e sul nostro asse diventa `-30` (anno + 1). Un anno 0 resta rifiutato. La prova viene dalle righe, non da una dichiarazione di NCEI, l'ente che pubblica i dati. **Il proprietario deve confermare questa regola al momento del merge.** Le righe arrivano sul sito solo con una versione dati successiva.
+
 **Problemi noti:**
-- **#335:** `cosmos.spec.ts:193` (andata e ritorno tra 1500 e 13 miliardi di anni fa) a volte fallisce su Linux perché la scena non compare entro 5 secondi. La causa non è nota.
 - **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. Va eseguito su un PC Windows prima di chiudere una milestone.
 
 ## Notte 22–23 dicembre: richieste del proprietario sul pannello
@@ -140,7 +144,7 @@ L'owner ha riordinato le milestone:
 | Milestone | Stato |
 |---|---|
 | M1 Foundations and borders | **Chiusa il 2026-12-10.** |
-| M2 Events and zoom | Milestone ancora aperta su GitHub solo per #61 (dati OSM per Milano, licenza), fuori dal percorso critico. #128 è chiusa. |
+| M2 Events and zoom | Milestone ancora aperta su GitHub solo per #61 (dati OSM per Milano; licenza accettata il 2026-12-25), fuori dal percorso critico. #128 è chiusa. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
 | M4 Enrichment | Aperta: restano #158 (modalità confronto) e #119 (anno 0 NOAA). Le altre issue sono chiuse. |
 | M5 Deep time | **Chiusa il 2026-12-19.** **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. **Chiusa #201** (renderer della paleogeografia #230, oltre 1 Ga nessuna terra disegnata #233). **Chiuse #199** (scala geologica, #228), **#202** (fossili PBDB per piano geologico, #234), **#212** (budget sui dati completi tengono, #239). Mergiata #237 (Big Bang 13,797 Ga). **Chiusa #232** (layout mobile del tempo profondo, #236). **#211 parte 1** mergiata (#241: prove di licenza, ICS in CC BY 4.0, test anti-OSM). Mergiate #245 (#210: tetto deploy 95 MB misurato alla build, dati ≤91,3 MB) e #243 (#203a: fossili per piano e slice, 0–538,8 Ma). **Chiuse #198** (vista cosmologica prima di 4,54 Ga, #237 e #238) e **#209 parte 1** (audit WCAG 2.2 AA e correzioni, #248). Mergiate anche #250 (#240 parte 1: misura onesta della prima mappa, oggi 3.191 ms e 2.275 KB, sopra budget), #254 (test perf motore robusto), #251 (test cambio slice paleo), #253 (trattino nel pannello telefono), #242 (#130 parte A: foto Commons nei dati). **Chiuse #203** (livello fossili sulla paleogeografia, #243 e #244) e **#209** (WCAG 2.2 AA, #248, #253, #256). Mergiata #255 (#252 parte 1, schemi paleo e cosmos). **Chiuse #130** (foto Commons nel pannello, #242 e #258) e **#252** (schemi dati profondi, #255 e #259); #40 chiusa won't fix (la regola dava nomi sbagliati). Mergiate #257 (separatore a capo) e #261 (test crediti). **Release dati `data-2026-12-19` pubblicata** (pre-release: foto, fossili, paleo; email di terzi tolte; build 88,9 MB su 95). **Chiuse #249** (data digitata in altra era, #262) e **#211** (licenze, #241 e #264). README aggiornato (#263). **Chiuse #240** (prima mappa da 3,2 s a circa 2,0–2,4 s, dati critici da 2.275 a 1.296 KB, #250 e #260) e **#210** (release e tetto di deploy, #245 e #265; margine eventi+dettagli 9,7 KB). Mergiata #266 (test di build allineato al lock del 12-19). Aperta **#267** (scorrimento 1800–2025 e cambio piano fossili oltre 100 ms sui dati completi). Mergiata #269 (credito visibile sui telefoni nel tempo profondo). Chiusa #267 (era la macchina). **M5 chiusa** (#246). |
@@ -233,7 +237,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | Fuori scope per M6 | Pagine SEO per era, analytics, dominio custom. Una riga "nessun tracciamento, nessun cookie" nei crediti | 2026-12-17 |
 | #164 Nota giuliana | Solo per le date al giorno che sono state convertite | 2026-12-17 |
 | #23 Chiavi aperte | `dataset|Name|FromYear|open`; quando la riga ottiene un anno di fine, nuova chiave con redirect | 2026-12-17 |
-| #119 Anno 0 NOAA | Le 49 righe restano escluse: nessuna fonte autorevole lo definisce. Bloccata finché non c'è una citazione | 2026-12-17 |
+| #119 Anno 0 NOAA | **Superata il 2026-12-25** (vedi sotto). Le 49 righe restano escluse: nessuna fonte autorevole lo definisce. Bloccata finché non c'è una citazione | 2026-12-17 |
 | #130 Foto | Nessun hotlinking. Misura fatta: l'80% degli eventi e il 99% dei luoghi hanno una foto, ma 7.698 "eventi" sono fondazioni con la foto dell'entità, quindi esclusi. Ammesse CC0, PD, CC BY/BY-SA (tutte le versioni) con autore. Budget fisso di 2 MB, ~150–200 miniature scelte per importanza, ospitate da noi | 2026-12-17 |
 | #200 Paleogeografia | Tetto dati 92 MB (dati + app ≤ 95 MB). pyGPlates nella build (strumento GPL, non distribuito). 126 slice, semplificazione 0,35° (8,85 MB misurati). A schermo va detto che sono coste attuali spostate dal modello delle placche, non coste antiche | 2026-12-17 |
 | #196 Cosmologia | Planck 2018. Tempi derivati ammessi solo se marcati come tali, con formula e fonti. Immagini solo pubblico dominio, CC0 o CC BY 4.0. Niente immagine Planck CMB (licenza ambigua) | 2026-12-17 |
@@ -244,6 +248,8 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | #201 Renderer della paleogeografia | Slice più vicina alla data. Oltre 1 miliardo di anni una sfera con età e incertezza, **senza nomi dei cratoni**: non esiste una fonte con licenza (D2 corretta). Due PR. Nuovo budget GPU: p50 100 ms, p95 250 ms | 2026-12-18 |
 | #202 Fossili PBDB | Paleocoordinate ricalcolate con lo stesso modello delle coste (pyGPlates), così i fossili stanno sulle coste disegnate. Ogni collezione va allo stadio che copre la maggior parte della sua età. Esagoni di 3°, tetto di 1,5 MB, solo dati | 2026-12-18 |
 | Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
+| #61 Licenza OpenStreetMap | Decisa dal proprietario: attribuzione "© OpenStreetMap contributors" ed estratto pubblicato con ODbL 1.0. Per OSM toglie il blocco della riga sopra | 2026-12-25 |
+| #119 Anni avanti Cristo di NOAA | Decisa dal proprietario: le 49 righe entrano. Regola corretta dal coordinatore, che il proprietario deve confermare al merge: un anno negativo Y diventa Y + 1 sul nostro asse; l'anno 0 resta rifiutato | 2026-12-25 |
 
 ## Cosa resta all'owner
 
