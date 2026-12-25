@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapCredit } from '../credits/mapCredit';
 import { DEFAULT_LAYERS } from '../state/layers';
-import { followsAtOnce, PaneReports, PLAY_FOLLOW_MS, RightDate, STILL_MS } from './panes';
+import { watchFirstMap } from './basemap';
+import { followsAtOnce, PaneReports, PLAY_FOLLOW_MS, RIGHT_START_MS, RightDate, startAnyway, STILL_MS } from './panes';
 import type { Road } from './roads';
 
 const paleo = (fossils: boolean): MapCredit => ({ kind: 'paleo', model: 'M', fossils }) as MapCredit;
@@ -147,5 +148,29 @@ describe('RightDate (#158): when the right map takes the page\'s date', () => {
     date.dispose();
     vi.advanceTimersByTime(STILL_MS * 2);
     expect(drawn).toEqual([]);
+  });
+});
+
+describe('the start of the right map when the left one never settles (#158)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('comes from its own wait: the first-map signal never fires on a map that is never idle', () => {
+    const [done, start] = [vi.fn(), vi.fn()];
+    watchFirstMap({ on: () => {}, off: () => {}, loaded: () => false, getZoom: () => 5 }, () => false, done);
+    startAnyway(start);
+    vi.advanceTimersByTime(RIGHT_START_MS - 1);
+    expect(start).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(start).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(60_000);
+    expect(done).not.toHaveBeenCalled();
+  });
+
+  it('is cancelled when the first map is done, or the comparison closes, before that', () => {
+    const start = vi.fn();
+    startAnyway(start)();
+    vi.advanceTimersByTime(RIGHT_START_MS * 2);
+    expect(start).not.toHaveBeenCalled();
   });
 });

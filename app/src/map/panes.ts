@@ -142,6 +142,25 @@ export class PaneReports {
   }
 }
 
+/**
+ * How long after the left map has loaded the right one starts anyway. The first-map signal needs an idle left map
+ * (`watchFirstMap`), and one with a stalled file, such as a border archive, never gets there.
+ */
+export const RIGHT_START_MS = 10_000;
+
+/** Whether the right map may start: the first map is done, or the left one has been loaded for `RIGHT_START_MS`. */
+export function useRightStart(firstMapDone: boolean, loaded: boolean): boolean {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => (loaded && !firstMapDone ? startAnyway(() => setWaited(true)) : undefined), [loaded, firstMapDone]);
+  return firstMapDone || waited;
+}
+
+/** Runs `start` after `RIGHT_START_MS`, unless the function it returns is called first. */
+export function startAnyway(start: () => void): () => void {
+  const id = setTimeout(start, RIGHT_START_MS);
+  return () => clearTimeout(id);
+}
+
 /** How long the date must be still before the right map follows a scrub by hand (owner decision on #158). */
 export const STILL_MS = 150;
 /** While Play runs the date is never still: the right map follows at most once per this interval. */

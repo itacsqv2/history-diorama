@@ -231,6 +231,20 @@ test.describe('two maps', () => {
     expect(await page.evaluate(() => (window as unknown as { __firstDone: boolean | null }).__firstDone), 'the borders were on the first map when the second one started').toBe(true);
   });
 
+  for (const lang of ['en', 'it'] as const) {
+    test(`the right half says it is loading, and its map starts even when the first map never settles (${lang})`, async ({ page }) => {
+      // The border archives never answer, so the left map is never idle.
+      await page.route('**/data/polities/era_*.pmtiles', () => {});
+      await page.goto(`/#t=1500&s=200&lang=${lang}&c=20,30&z=1.5&cmp=9.2,45.4,5`);
+      const loading = page.getByTestId('map-pane-b').getByTestId('map-loading');
+      await expect(loading).toHaveText(catalogues[lang]['map.loading'], { timeout: 30_000 });
+      await expect(page.getByTestId('compare-close')).toBeVisible();
+      await expect(page.getByTestId('map-canvas-b')).toBeAttached({ timeout: 30_000 });
+      await expect(loading).toHaveCount(0);
+      await page.waitForFunction(() => !!window.__mapB, null, { timeout: 30_000 });
+    });
+  }
+
   test('both maps show the date, the projection and the layers, and neither camera moves (INV-1)', async ({ page }) => {
     await open(page, TWO.replace('&l=-events', ''));
     const [a, b] = [await cameraOf(page, '__map'), await cameraOf(page, '__mapB')];

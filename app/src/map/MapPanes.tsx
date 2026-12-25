@@ -89,7 +89,7 @@ export default function MapPanes({ view, playing, onProjection, compare, onRefer
       <div ref={pane} className="map-pane-a">
         <MapView {...content} t={view.t} span={view.span} title={t(split ? 'compare.left' : 'map.label')} role={left} onActive={chooseLeft} reports={reports.a} engine={engine} onEngine={setEngine} onFirstMapDone={onFirstMapDone} camera={camera} controls={{ onProjection, compare: toggle }} />
       </div>
-      {two && <ComparePane {...content} view={view} playing={playing} role={right} onActive={chooseRight} reports={reports.b} start={firstMapDone} engine={engine} camera={camera} onFailed={onFailed} onClose={() => setOpen(false)} onFocusLost={onFocusLost} />}
+      {two && <ComparePane {...content} view={view} playing={playing} role={right} onActive={chooseRight} reports={reports.b} firstMapDone={firstMapDone} engine={engine} camera={camera} onFailed={onFailed} onClose={() => setOpen(false)} onFocusLost={onFocusLost} />}
       <Notice text={open && !wide && !noteClosed ? t('compare.narrow') : null} retryLabel={t('compare.narrowClose')} onRetry={() => setNoteClosed(true)} focusAfter={focusMap} testId="compare-note" />
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="compare-status">
         {said && t(said)}

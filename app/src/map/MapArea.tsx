@@ -91,6 +91,16 @@ export class MapBoundary extends Component<{ fallback: ReactNode; children: Reac
   }
 }
 
+/** Where a map will be: the whole area until its code has loaded, or the right half until its map may start (#158). */
+export function MapLoading() {
+  const { t } = useI18n();
+  return (
+    <p className="map-loading" role="status" data-testid="map-loading">
+      {t('map.loading')}
+    </p>
+  );
+}
+
 /** `text` replaces the usual message where Retry is not offered: the second map failed again (#158). */
 export function MapError({ text, onRetry }: { text?: string; onRetry?: () => void }) {
   const { t } = useI18n();
@@ -260,7 +270,7 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   /** Whether fossil cells are on screen (#203): the legend names their classes only then. */
   fossils?: boolean;
 } & PaneOutput) {
-  const { lang, t } = useI18n();
+  const { lang } = useI18n();
   const [webgl] = useState(hasWebGL2);
   const [load, retry] = useChunk<MapPanesProps>(importMapPanes, webgl);
   const [boundaryKey, setBoundaryKey] = useState(0);
@@ -307,9 +317,7 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   return (
     <>
       {load.status === 'loading' && (
-        <p className="map-loading" role="status" data-testid="map-loading">
-          {t('map.loading')}
-        </p>
+        <MapLoading />
       )}
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
