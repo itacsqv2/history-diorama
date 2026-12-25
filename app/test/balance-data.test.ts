@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DOMAIN_SHARE_PERCENT, REGION_SHARE_PERCENT, SpatiotemporalEngine, checkChunk, checkChunkIndex } from '@diorama/engine';
+import { DOMAIN_SHARE_PERCENT, MAX_MARKERS, REGION_SHARE_PERCENT, SpatiotemporalEngine, checkChunk, checkChunkIndex } from '@diorama/engine';
 import type { HistoricalEvent } from '@diorama/schema';
 import { describe, expect, it } from 'vitest';
 import { cellOf, cellsAcross, mercatorY } from '../../packages/engine/src/view';
@@ -52,11 +52,7 @@ describe('world view balance on the built data (AC-27, #126)', () => {
       const domainCap = Math.floor((shown.length * DOMAIN_SHARE_PERCENT) / 100);
       const regions = count(shown, 'region');
       const domains = count(shown, 'domain');
-      if (Math.max(...regions.values()) <= regionCap && Math.max(...domains.values()) <= domainCap) {
-        met.push(t);
-        continue;
-      }
-      // Over a cap: every disclosed cell without a marker must hold a best event whose region or domain is full.
+      // The best disclosed event of every cell without a marker. Held events and repeated subjects (#347) are left to engine.test.ts.
       const taken = new Set(shown.map(cell));
       const best = new Map<number, HistoricalEvent>();
       for (const e of [...events.values()].sort(byRank)) {
@@ -67,6 +63,13 @@ describe('world view balance on the built data (AC-27, #126)', () => {
         const c = cell(e);
         if (!taken.has(c) && !best.has(c)) best.set(c, e);
       }
+      // The caps never cost a marker: fewer than 14 means no disclosed cell is left.
+      if (shown.length < MAX_MARKERS && shown.every((e) => e.minZoom <= zoom)) expect(best.size, `cells left out at ${t}`).toBe(0);
+      if (Math.max(...regions.values()) <= regionCap && Math.max(...domains.values()) <= domainCap) {
+        met.push(t);
+        continue;
+      }
+      // Over a cap: each event left out has a full region or domain.
       const left = [...best.values()].filter((e) => (regions.get(e.region) ?? 0) < regionCap && (domains.get(e.domain) ?? 0) < domainCap);
       expect(left.map((e) => e.id), `candidates left out at ${t}`).toEqual([]);
     }
