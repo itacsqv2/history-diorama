@@ -16,7 +16,9 @@ export interface HashWriter {
   set(values: Readonly<Record<string, string | null>>): void;
   /**
    * The reader edited the hash: queued keys that `hash` holds are dropped, so a write still on its way
-   * cannot undo the edit. Each part of the view reads the edit and queues its own value again if needed.
+   * cannot undo the edit. So is a queued key the edit took out, when it only repeats the value the last
+   * known hash had: writing it would put the key back, and the `hashchange` would then see no removal.
+   * Each part of the view reads the edit and queues its own value again if needed.
    */
   forget(hash: string): void;
   /**
@@ -50,9 +52,13 @@ export function createHashWriter(
   // Seeded by the page when it loads (below); a writer that was never seeded reads it at its first change.
   let known: string | null = null;
   const forget = (hash: string) => {
+    const before = known;
     known = hash;
     if (!pending) return;
-    for (const key of Object.keys(pending)) if (hashValue(hash, key) !== null) delete pending[key];
+    for (const key of Object.keys(pending)) {
+      const removed = before !== null && pending[key] !== null && hashValue(before, key) === pending[key];
+      if (hashValue(hash, key) !== null || removed) delete pending[key];
+    }
   };
   const flush = () => {
     const current = env.read();
