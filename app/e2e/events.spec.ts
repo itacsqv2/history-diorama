@@ -492,7 +492,8 @@ test.describe('on the real fixture build (#56 PR 3)', () => {
     const wanted = [...sel.focus, ...sel.long, ...sel.neighbours].map((c) => c.path).sort();
     const far = index.map((c) => c.path).filter((p) => !wanted.includes(p));
     expect(far.length).toBeGreaterThan(0);
-    expect([...new Set(requests.filter(isChunkPath))].sort()).toEqual(wanted);
+    // The neighbour chunks wait for the first map (#240), so on a busy machine their requests follow the settled reply.
+    await expect.poll(() => [...new Set(requests.filter(isChunkPath))].sort(), { timeout: 30_000 }).toEqual(wanted);
     expect(wide.load!.chunks.map((c) => `events/${c.key}.json`).sort()).toEqual(wanted);
     await shot(page, info, 'events-2-wide-window');
   });
