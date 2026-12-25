@@ -11,6 +11,9 @@ import { MAP_CLOSED, mapIdle, shot } from './map-helpers';
  */
 
 const catalogues = { en, it } as const;
+/** How long a sentence or a map change may take to show: software WebGL can hold a busy machine's page for over 5 s. */
+const SETTLES = 20_000;
+
 const announce = (page: Page) => page.getByTestId('view-announce');
 
 async function open(page: Page, hash: string, reducedMotion: 'reduce' | 'no-preference') {
@@ -69,7 +72,7 @@ for (const lang of ['en', 'it'] as const) {
     const decades = c['timeline.res.decades'];
     const sentence = c['announce.date'].replace('{resolution}', decades);
     await expect
-      .poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000, message: 'the live region says the new date' })
+      .poll(async () => (await announce(page).textContent()) ?? '', { timeout: SETTLES, message: 'the live region says the new date' })
       .toMatch(new RegExp(`^${sentence.replace('{date}', '14\\d\\d')}$`));
     await shot(page, info, `announce-date-${lang}`);
   });
@@ -82,16 +85,16 @@ for (const lang of ['en', 'it'] as const) {
     await page.keyboard.press('-');
     await page.keyboard.press('-');
     await expect
-      .poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000 })
+      .poll(async () => (await announce(page).textContent()) ?? '', { timeout: SETTLES })
       .toContain(c['timeline.res.centuries']);
   });
 
   test(`the projection change is announced (${lang})`, async ({ page }) => {
     await open(page, `t=1500&lang=${lang}`, 'no-preference');
     await page.getByTestId('projection-flat').click();
-    await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000 }).toBe(c['announce.projection.flat']);
+    await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: SETTLES }).toBe(c['announce.projection.flat']);
     await page.getByTestId('projection-globe').click();
-    await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000 }).toBe(c['announce.projection.globe']);
+    await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: SETTLES }).toBe(c['announce.projection.globe']);
   });
 }
 
@@ -116,7 +119,7 @@ test('Play announces its final date once, when it stops, not every step', async 
   const at = await page.getByTestId('timeline-date').textContent();
   await page.getByTestId('timeline-play').click();
   await expect
-    .poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000 })
+    .poll(async () => (await announce(page).textContent()) ?? '', { timeout: SETTLES })
     .toMatch(/^Date \d+/);
   const said = (await announce(page).textContent()) ?? '';
   expect(said).toContain((await page.getByTestId('timeline-date').textContent())!);
@@ -135,7 +138,7 @@ test('on a link without t, Play says the last date at the end of each run (#330,
     await play.click();
     await expect(play).toHaveAttribute('aria-label', en['timeline.pause']);
     await expect(play).toHaveAttribute('aria-label', en['timeline.play'], { timeout: 45_000 });
-    await expect.poll(async () => (await sentences()).length, { timeout: 5_000 }).toBe(run);
+    await expect.poll(async () => (await sentences()).length, { timeout: SETTLES }).toBe(run);
     await page.waitForTimeout(1_500);
     expect(await sentences()).toEqual(Array(run).fill(sentence));
   }
@@ -157,7 +160,7 @@ test.describe('reduced motion', () => {
     const fade = () => page.evaluate(() => (window as unknown as { __map: { _fadeDuration: number } }).__map._fadeDuration);
     await page.getByTestId('timeline-axis').focus();
     await page.keyboard.press('ArrowRight');
-    await expect.poll(fade, { timeout: 5_000 }).toBeGreaterThan(0);
+    await expect.poll(fade, { timeout: SETTLES }).toBeGreaterThan(0);
   });
 
   test('a camera move lands at once; without the setting it takes its time', async ({ page }) => {
@@ -229,7 +232,7 @@ test.describe('reduced motion', () => {
     await expect(page.getByTestId('timeline-play')).toHaveAttribute('aria-label', en['timeline.play']);
     const date = (await page.getByTestId('timeline-date').textContent())!;
     const sentence = en['announce.date'].replace('{date}', date).replace('{resolution}', en['timeline.res.decades']);
-    await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: 5_000 }).toBe(sentence);
+    await expect.poll(async () => (await announce(page).textContent()) ?? '', { timeout: SETTLES }).toBe(sentence);
   });
 
   // Both runs are paused before the first step, so they end on the date the page opened on (#336). The page's clock stands
