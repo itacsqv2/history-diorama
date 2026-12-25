@@ -69,6 +69,8 @@ const TYPES = {
   '.webm': 'video/webm',
   '.mp4': 'video/mp4',
   '.vtt': 'text/vtt; charset=utf-8',
+  // `osm/NOTICE.txt` holds "©" (#61).
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 export function contentTypeFor(rel) {

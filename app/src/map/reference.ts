@@ -1,6 +1,6 @@
 /**
  * The modern city-scale reference (#61; design 3.4, 3.6 "City scale"; decision B5): today's streets, water,
- * buildings and place names under the historical borders, for the Milan metropolitan area only.
+ * buildings and place names under the historical borders, for the city of Milan only.
  *
  * - The data is one PMTiles extract, `/data/osm/milan.pmtiles`, in the Protomaps basemap schema. It is an
  *   OpenStreetMap Derivative Database under ODbL 1.0, so it stays its own file and the map credits it while
@@ -14,8 +14,8 @@
  *   (`REFERENCE_SLOT`, `REFERENCE_BEFORE` in `style.ts`). Each layer has `minzoom` 10, so MapLibre requests
  *   no tile below it, and the archive's bounds keep it from requesting tiles outside the extract.
  * - The layer shows, and the attribution credits it, when the zoom is at least 10 and the view meets the
- *   B5 rectangle padded by one zoom-10 tile (`CREDIT_AREA`): `referenceVisible`. The extract keeps whole
- *   tiles, so its data reaches up to one zoom-10 tile past B5, and the credit errs toward showing.
+ *   extract's rectangle padded by one zoom-10 tile (`CREDIT_AREA`): `referenceVisible`. The extract keeps whole
+ *   tiles, so its data reaches up to one zoom-10 tile past the rectangle, and the credit errs toward showing.
  * - The layer does not depend on the date, so scrubbing never touches it. Only the label text follows the
  *   language.
  *
@@ -36,10 +36,13 @@ export const REFERENCE_SOURCE = 'ref';
 export const REFERENCE_ARCHIVE = `${DATA_ROOT}osm/milan.pmtiles`;
 /** No reference below this zoom (B5: zoom 10 to 15, overzoomed above 15). */
 export const REFERENCE_MIN_ZOOM = 10;
-/** The highest zoom the extract holds. MapLibre overzooms its tiles above it. */
-export const REFERENCE_MAX_ZOOM = 15;
-/** The B5 rectangle around the Città metropolitana di Milano, `[west, south, east, north]`. */
-export const REFERENCE_AREA = [8.7, 45.15, 9.56, 45.66] as const;
+/** The highest zoom the extract holds (the archive's header says it). MapLibre overzooms its tiles above it. */
+export const REFERENCE_MAX_ZOOM = 14;
+/**
+ * The rectangle around the city of Milan the extract is cut to, `[west, south, east, north]`: `BBOX` in
+ * `pipeline/fetch/osm.py`, where the 5 MB limit that sets it is explained.
+ */
+export const REFERENCE_AREA = [9.06, 45.4, 9.28, 45.535] as const;
 
 /** The size of one zoom-10 tile in degrees of longitude. */
 const Z10_TILES = 2 ** REFERENCE_MIN_ZOOM;
@@ -56,8 +59,8 @@ function latRow(lat: number): number {
 }
 
 /**
- * B5 padded by one zoom-10 tile on every side, `[west, south, east, north]`: the most the extract's whole
- * tiles can reach past B5 at any zoom from 10 (about 0.35° of longitude and 0.25° of latitude at Milan).
+ * `REFERENCE_AREA` padded by one zoom-10 tile on every side, `[west, south, east, north]`: the most the extract's
+ * whole tiles can reach past it at any zoom from 10 (about 0.35° of longitude and 0.25° of latitude at Milan).
  */
 export const CREDIT_AREA: readonly [number, number, number, number] = (() => {
   const [west, south, east, north] = REFERENCE_AREA;

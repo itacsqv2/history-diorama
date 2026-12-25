@@ -172,8 +172,8 @@ for (const lang of ['en', 'it'] as const) {
       await expect(entry.getByTestId('credit-uses')).toHaveCount(0);
     }
     await expect(signals.getByTestId('credit-signal:P1435').getByRole('link', { name: 'CC0 1.0' })).toBeVisible();
-    // No build ships the OpenStreetMap extract until the owner confirms its licence handling (#61 PR A), so
-    // the credits list no OpenStreetMap source yet; the map credits it only while the reference shows.
+    // The fixtures hold no OpenStreetMap data (#61), so their `sources.json` has no `src:osm-protomaps` and the
+    // credits list no OpenStreetMap source; the map credits it only while the reference shows.
     await expect(dialog.getByTestId('credit-src:osm-protomaps')).toHaveCount(0);
     await expect(dialog).not.toContainText('OpenStreetMap');
     // Source text is never translated and is marked as English (WCAG 3.1.2).

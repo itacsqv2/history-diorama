@@ -511,8 +511,8 @@ test.describe('modern reference, recorded (#61)', () => {
   test('scrub step 1400-1600 at Milan zoom 13 with the modern reference drawn: recorded against 100/250 ms, never enforced', async ({ page, context }) => {
     // Lead condition (b) on #61: one desktop-gpu scrub run at Milan zoom 13 against the scrub budget. On
     // fixtures the reference is the SYNTHETIC archive (not OpenStreetMap data), routed in, so the run only
-    // logs its numbers and whether they fall inside 100/250 ms. Full mode has no extract until PR A.
-    test.skip(FULL, 'no build ships the extract yet (#61 PR A)');
+    // logs its numbers and whether they fall inside 100/250 ms. Full mode is skipped until a snapshot holds the extract.
+    test.skip(FULL, 'no snapshot holds the extract yet (#61)');
     const served = await serveReference(context);
     const samples = await scrubRun(page, 1400, 1600, { center: MILAN_CITY, zoom: 13 });
     expect(samples.length, 'border changes were timed').toBeGreaterThan(0);

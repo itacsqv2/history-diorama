@@ -257,8 +257,8 @@ export async function serveStandins(context: BrowserContext, override?: (path: s
 
 /**
  * The SYNTHETIC reference archive (`python -m pipeline.fetch.synthetic_osm`): invented streets near Milan in
- * the Protomaps schema, not OpenStreetMap data. The build never publishes it: until the owner confirms the
- * licence handling there is no real extract, so `/data/osm/milan.pmtiles` is missing from every build.
+ * the Protomaps schema, not OpenStreetMap data. The build never publishes it, and a fixture build has no real
+ * extract, so `/data/osm/milan.pmtiles` is missing from it.
  */
 export const REFERENCE_FIXTURE = join(import.meta.dirname, '..', '..', 'fixtures', 'raw', 'osm', 'milan.pmtiles');
 export const REFERENCE_ROUTE = '**/data/osm/milan.pmtiles';
