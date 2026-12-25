@@ -84,7 +84,7 @@ Clicking a polity outlines it. The panel shows its name, the years this shape is
   - The active map is the one the reader last pressed or focused. It has a 2 px accent line along its top edge, and its description says "Active map". "Here" and "Meanwhile" follow it, and their area line names it ("On screen, right map"). A row, a search result or a region's band moves the active map only. The guided journey always moves the left map.
   - A click in either map selects for both: the outline and the ring show on both, and only the clicked map moves to keep the point in view.
   - The panel does not expand while two maps are open, because it would cover the right one.
-  - The left map follows every step of a scrub. The right one follows once the date has been still for 150 ms, so it also stands still while Play runs. When the date enters another renderer (3.53), both change at once.
+  - The left map follows every step of a scrub. The right one follows once the date has been still for 150 ms (`STILL_MS`). While Play runs, it follows at most once a second (`PLAY_FOLLOW_MS`), with the newest date, and skips a turn while it is still drawing the last one. When Play stops, it takes the final date at once. When the date enters another renderer (3.53), both change at once.
 
 **Deep time.**
 

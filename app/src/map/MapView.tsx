@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { creditOf } from '../credits/mapCredit';
 import { reportDeepFossils } from '../data/deepTime';
@@ -148,8 +149,8 @@ export interface MapViewProps extends MapContent {
   camera: RefObject<Camera | null>;
   /** The left map carries the map controls. */
   controls?: { onProjection(p: Projection): void; compare: CompareToggle | null };
-  /** Told once this map has loaded. */
-  onLoaded?(): void;
+  /** Given this map once it has loaded. */
+  onLoaded?(map: MapLibreMap): void;
 }
 
 /**
@@ -183,7 +184,7 @@ export function MapView({ t, span, lang, title, role, onActive, reports, engine,
   useCameraUrl(lead ? map : null);
   useCompareCamera(lead ? null : map, camera, active);
   useEffect(() => {
-    if (map) onLoaded?.();
+    if (map) onLoaded?.(map);
   }, [map, onLoaded]);
   useEffect(() => {
     const type = projectionType(projection);

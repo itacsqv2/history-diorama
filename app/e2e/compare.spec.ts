@@ -258,6 +258,41 @@ test.describe('two maps', () => {
     await expect.poll(async () => (await bordersOf(page, '__mapB')) === (await bordersOf(page, '__map'))).toBe(true);
   });
 
+  test('while Play runs the right map follows about once a second, and both rest on the same date when it stops', async ({ page }) => {
+    await open(page, TWO.replace('&l=-events', ''));
+    // Each new date of the right map's event query, with its time: the query follows the date that map draws.
+    await page.evaluate(() => {
+      const w = window as unknown as { __eventsB: { query: { t: number } | null }; __turns: { at: number; t: number }[]; __watch: number };
+      w.__turns = [];
+      let last = w.__eventsB.query?.t;
+      w.__watch = window.setInterval(() => {
+        const t = w.__eventsB.query?.t;
+        if (t === undefined || t === last) return;
+        last = t;
+        w.__turns.push({ at: performance.now(), t });
+      }, 20);
+    });
+    const start = Date.now();
+    await page.getByTestId('timeline-play').click();
+    const turns = () => page.evaluate(() => (window as unknown as { __turns: { at: number; t: number }[] }).__turns);
+    await expect.poll(async () => (await turns()).length, { timeout: 30_000, message: 'the right map moves while Play runs' }).toBeGreaterThanOrEqual(2);
+    const during = await turns();
+    const seconds = (Date.now() - start) / 1000;
+    expect(during.length, 'at most one date a second').toBeLessThanOrEqual(Math.ceil(seconds));
+    for (let i = 1; i < during.length; i++) expect(during[i].t).toBeGreaterThan(during[i - 1].t);
+    await page.getByTestId('timeline-play').click();
+    const final = Number(await page.getByTestId('timeline-axis').getAttribute('aria-valuenow'));
+    await politiesAt(page, Math.floor(final));
+    await expect.poll(async () => (await bordersOf(page, '__mapB')) === (await bordersOf(page, '__map')), { timeout: 30_000 }).toBe(true);
+    await expect
+      .poll(() => page.evaluate(() => {
+        const w = window as unknown as Record<'__events' | '__eventsB', { query: { t: number } | null }>;
+        return w.__events.query !== null && w.__events.query.t === w.__eventsB.query?.t;
+      }))
+      .toBe(true);
+    await page.evaluate(() => window.clearInterval((window as unknown as { __watch: number }).__watch));
+  });
+
   test('panning the right map changes cmp and nothing else', async ({ page }) => {
     await open(page);
     const left = await cameraOf(page, '__map');

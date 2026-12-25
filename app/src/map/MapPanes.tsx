@@ -14,6 +14,8 @@ export interface MapPanesProps extends MapContent, PaneOutput {
   view: TimeView;
   onProjection(p: Projection): void;
   compare: Compare;
+  /** Play runs: the right map then follows at a limited rate (`RightDate`). */
+  playing: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ export interface MapPanesProps extends MapContent, PaneOutput {
  * enough. The left map is always the same component in the same place, so opening and closing the right one never
  * reloads or moves it. The active map is the one the reader last pressed or focused (`panes.ts`).
  */
-export default function MapPanes({ view, onProjection, compare, onReference, onCredit, onDrawn, onRoads, ...content }: MapPanesProps) {
+export default function MapPanes({ view, playing, onProjection, compare, onReference, onCredit, onDrawn, onRoads, ...content }: MapPanesProps) {
   const { t } = useI18n();
   const { open, wide, camera, setOpen } = compare;
   const two = open && wide;
@@ -85,7 +87,7 @@ export default function MapPanes({ view, onProjection, compare, onReference, onC
       <div ref={pane} className="map-pane-a">
         <MapView {...content} t={view.t} span={view.span} title={t(split ? 'compare.left' : 'map.label')} role={left} onActive={chooseLeft} reports={reports.a} engine={engine} onEngine={setEngine} camera={camera} controls={{ onProjection, compare: toggle }} />
       </div>
-      {two && <ComparePane {...content} view={view} role={right} onActive={chooseRight} reports={reports.b} engine={engine} camera={camera} onFailed={onFailed} onClose={() => setOpen(false)} onFocusLost={onFocusLost} />}
+      {two && <ComparePane {...content} view={view} playing={playing} role={right} onActive={chooseRight} reports={reports.b} engine={engine} camera={camera} onFailed={onFailed} onClose={() => setOpen(false)} onFocusLost={onFocusLost} />}
       <Notice text={open && !wide && !noteClosed ? t('compare.narrow') : null} retryLabel={t('compare.narrowClose')} onRetry={() => setNoteClosed(true)} focusAfter={focusMap} testId="compare-note" />
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="compare-status">
         {said && t(said)}

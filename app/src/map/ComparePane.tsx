@@ -1,14 +1,17 @@
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '../i18n/I18n';
 import type { Camera } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import { MapBoundary, MapError } from './MapArea';
 import { MapView, type MapContent } from './MapView';
-import { useStillView, type PaneEngine, type PaneInput, type PaneRole } from './panes';
+import { useRightDate, type PaneEngine, type PaneInput, type PaneRole } from './panes';
 
 export interface ComparePaneProps extends MapContent {
-  /** The page's date and window; the map draws them once they are still (`useStillView`). */
+  /** The page's date and window; the map follows them at its own pace (`useRightDate`). */
   view: TimeView;
+  /** Play runs. */
+  playing: boolean;
   role: PaneRole;
   onActive(): void;
   reports: PaneInput;
@@ -28,16 +31,20 @@ export interface ComparePaneProps extends MapContent {
  * cannot start or a lost WebGL context, stays here: the left map keeps working. The first failure offers Retry; when the map
  * fails again before it has loaded, only closing is left.
  */
-export function ComparePane({ view, role, onActive, reports, engine, camera, onFailed, onClose, onFocusLost, ...content }: ComparePaneProps) {
+export function ComparePane({ view, playing, role, onActive, reports, engine, camera, onFailed, onClose, onFocusLost, ...content }: ComparePaneProps) {
   const { t } = useI18n();
-  const still = useStillView(view);
+  /** The loaded map, null before it loads and after it fails. */
+  const loaded = useRef<MapLibreMap | null>(null);
+  const busy = useCallback(() => loaded.current !== null && !(loaded.current.loaded() && loaded.current.areTilesLoaded()), []);
+  const shown = useRightDate(view, playing, busy);
   const pane = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   /** Failures since the map last loaded. */
   const failures = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [final, setFinal] = useState(false);
-  const onLoaded = useCallback(() => {
+  const onLoaded = useCallback((map: MapLibreMap) => {
+    loaded.current = map;
     failures.current = 0;
   }, []);
   const lost = useRef(onFocusLost);
@@ -51,6 +58,7 @@ export function ComparePane({ view, role, onActive, reports, engine, camera, onF
     };
   }, []);
   const fail = () => {
+    loaded.current = null;
     failures.current += 1;
     setFinal(failures.current >= 2);
     onFailed(true);
@@ -65,7 +73,7 @@ export function ComparePane({ view, role, onActive, reports, engine, camera, onF
     <div ref={pane} className="map-pane-b" data-testid="map-pane-b">
       {engine && (
         <MapBoundary key={attempt} fallback={final ? <MapError text={t('compare.failed')} /> : <MapError onRetry={retry} />} onFail={fail}>
-          <MapView {...content} t={still.t} span={still.span} title={t('compare.right')} role={role} onActive={onActive} reports={reports} engine={engine} camera={camera} onLoaded={onLoaded} />
+          <MapView {...content} t={shown.t} span={shown.span} title={t('compare.right')} role={role} onActive={onActive} reports={reports} engine={engine} camera={camera} onLoaded={onLoaded} />
         </MapBoundary>
       )}
       <button ref={close} type="button" className="compare-close" data-testid="compare-close" onClick={onClose}>

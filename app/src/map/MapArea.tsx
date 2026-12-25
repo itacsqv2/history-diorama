@@ -236,7 +236,7 @@ function useFocusAcrossBoundary(cosmos: boolean): void {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn, flow, onFlow, onFlows, road, onRoad, onRoads, compare, fossils = false }: {
+export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn, flow, onFlow, onFlows, road, onRoad, onRoads, compare, playing, fossils = false }: {
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
@@ -255,6 +255,8 @@ export function MapArea({ view, projection, onProjection, reference, onReference
   onRoad: RoadPick;
   /** Whether two maps are open (#158). */
   compare: Compare;
+  /** Whether Play runs. */
+  playing: boolean;
   /** Whether fossil cells are on screen (#203): the legend names their classes only then. */
   fossils?: boolean;
 } & PaneOutput) {
@@ -312,7 +314,7 @@ export function MapArea({ view, projection, onProjection, reference, onReference
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
-          <load.View view={view} lang={lang} compare={compare} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} onFlows={onFlows} road={road} onRoad={onRoad} onRoads={onRoads} />
+          <load.View view={view} lang={lang} compare={compare} playing={playing} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} onFlows={onFlows} road={road} onRoad={onRoad} onRoads={onRoads} />
         </MapBoundary>
       )}
       <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} fossils={fossils} flows={layers.flows} roads={layers.roads} />

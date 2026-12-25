@@ -270,7 +270,7 @@ export function Shell() {
         <BordersContext value={layers.borders}>
         <div className={expanded ? 'app panel-open panel-expanded' : panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={onRoads} compare={compare} fossils={credit.kind === 'paleo' && credit.fossils} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={onRoads} compare={compare} playing={playing} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
           <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} roads={layers.roads && roadsDrawn && rendererAt(time.view.t) === 'political'} onOpen={() => setCreditsOpen(true)} />
 

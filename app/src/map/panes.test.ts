@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapCredit } from '../credits/mapCredit';
 import { DEFAULT_LAYERS } from '../state/layers';
-import { followsAtOnce, PaneReports } from './panes';
+import { followsAtOnce, PaneReports, PLAY_FOLLOW_MS, RightDate, STILL_MS } from './panes';
 import type { Road } from './roads';
 
 const paleo = (fossils: boolean): MapCredit => ({ kind: 'paleo', model: 'M', fossils }) as MapCredit;
@@ -65,9 +65,87 @@ describe('PaneReports (#158): what the page credits with two maps', () => {
   });
 });
 
-describe('the right map\'s date', () => {
-  it('waits for stillness inside a renderer and follows at once into another', () => {
-    expect(followsAtOnce({ t: 1500, span: 200 }, { t: 1501, span: 200 })).toBe(false);
-    expect(followsAtOnce({ t: 1500, span: 200 }, { t: -10_000_000, span: 200 })).toBe(true);
+describe('RightDate (#158): when the right map takes the page\'s date', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const at = (t: number) => ({ t, span: 200 });
+  function setup() {
+    const drawn: number[] = [];
+    const map = { busy: false };
+    return { drawn, map, date: new RightDate(at(1500), (v) => drawn.push(v.t), () => map.busy) };
+  }
+
+  it('waits for stillness in a scrub by hand: every step starts the wait again', () => {
+    const { drawn, date } = setup();
+    for (let t = 1501; t <= 1520; t++) {
+      date.update(at(t), false);
+      vi.advanceTimersByTime(STILL_MS - 1);
+    }
+    expect(drawn).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(drawn).toEqual([1520]);
+  });
+
+  it('draws nothing when the scrub comes back to the date on screen', () => {
+    const { drawn, date } = setup();
+    date.update(at(1501), false);
+    date.update(at(1500), false);
+    vi.advanceTimersByTime(STILL_MS * 2);
+    expect(drawn).toEqual([]);
+  });
+
+  it('follows Play once per interval with the newest date, and once more when Play stops', () => {
+    const { drawn, date } = setup();
+    // 2.5 intervals in steps of 100 ms, one year a step.
+    for (let i = 0; i < (2.5 * PLAY_FOLLOW_MS) / 100; i++) {
+      date.update(at(1500 + i), true);
+      vi.advanceTimersByTime(100);
+    }
+    expect(drawn).toEqual([1509, 1519]);
+    date.update(at(1525), false);
+    expect(drawn).toEqual([1509, 1519, 1525]);
+    vi.advanceTimersByTime(5 * PLAY_FOLLOW_MS);
+    expect(drawn).toHaveLength(3);
+  });
+
+  it('skips the turn while the map is still drawing, and does not make it up in between', () => {
+    const { drawn, map, date } = setup();
+    date.update(at(1501), true);
+    map.busy = true;
+    vi.advanceTimersByTime(PLAY_FOLLOW_MS);
+    expect(drawn).toEqual([]);
+    map.busy = false;
+    date.update(at(1510), true);
+    vi.advanceTimersByTime(PLAY_FOLLOW_MS - 1);
+    expect(drawn).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(drawn).toEqual([1510]);
+    // The last date is never skipped.
+    map.busy = true;
+    date.update(at(1511), false);
+    expect(drawn).toEqual([1510, 1511]);
+  });
+
+  it('follows at once into another renderer, and the next turn of Play is a whole interval later', () => {
+    const { drawn, date } = setup();
+    expect(followsAtOnce(at(1500), at(1501))).toBe(false);
+    date.update(at(1501), true);
+    vi.advanceTimersByTime(PLAY_FOLLOW_MS - 100);
+    date.update(at(-10_000_000), true);
+    expect(drawn).toEqual([-10_000_000]);
+    date.update(at(-9_999_999), true);
+    vi.advanceTimersByTime(PLAY_FOLLOW_MS - 1);
+    expect(drawn).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(drawn).toEqual([-10_000_000, -9_999_999]);
+  });
+
+  it('draws nothing after dispose', () => {
+    const { drawn, date } = setup();
+    date.update(at(1501), false);
+    date.dispose();
+    vi.advanceTimersByTime(STILL_MS * 2);
+    expect(drawn).toEqual([]);
   });
 });

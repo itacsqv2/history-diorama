@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { RegionLookup } from '@diorama/schema';
 import type { MapCredit } from '../credits/mapCredit';
 import type { EngineClient } from '../data/client';
@@ -142,26 +142,102 @@ export class PaneReports {
   }
 }
 
-/** How long the date must be still before the right map follows it (owner decision on #158). */
+/** How long the date must be still before the right map follows a scrub by hand (owner decision on #158). */
 export const STILL_MS = 150;
+/** While Play runs the date is never still: the right map follows at most once per this interval. */
+export const PLAY_FOLLOW_MS = 1000;
 
 /** The right map follows at once when the date enters another renderer: the notes, the legend and the credit line are the page's. */
 export function followsAtOnce(shown: TimeView, now: TimeView): boolean {
   return rendererAt(shown.t) !== rendererAt(now.t);
 }
 
+const sameView = (a: TimeView, b: TimeView) => a.t === b.t && a.span === b.span;
+
 /**
- * The date and window the right map draws: the page's once they have been still for `STILL_MS`. A scrub or Play then
- * costs one map per step, not two, and the right map catches up when the date rests.
+ * When the right map takes the page's date, so a moving date does not cost two maps per step (#158):
+ * - by hand, once the date has been still for `STILL_MS`;
+ * - while Play runs, once per `PLAY_FOLLOW_MS` with the date of that moment. A turn that finds the map still drawing is
+ *   skipped, never queued;
+ * - when Play stops, at once, so both maps rest on the same date;
+ * - into another renderer, at once (`followsAtOnce`).
  */
-export function useStillView(now: TimeView): TimeView {
+export class RightDate {
+  private shown: TimeView;
+  private latest: TimeView;
+  private playing = false;
+  private still: ReturnType<typeof setTimeout> | null = null;
+  private turns: ReturnType<typeof setInterval> | null = null;
+  private readonly apply: (view: TimeView) => void;
+  private readonly busy: () => boolean;
+
+  /** `apply` draws a date on the right map; `busy` says whether it is still drawing the last one. */
+  constructor(shown: TimeView, apply: (view: TimeView) => void, busy: () => boolean) {
+    this.shown = shown;
+    this.latest = shown;
+    this.apply = apply;
+    this.busy = busy;
+  }
+
+  /** The page's date and window, and whether Play runs. */
+  update(now: TimeView, playing: boolean): void {
+    const stopped = this.playing && !playing;
+    const started = !this.playing && playing;
+    const moved = !sameView(now, this.latest);
+    this.latest = now;
+    this.playing = playing;
+    if (stopped || followsAtOnce(this.shown, now)) {
+      this.dispose();
+      this.show(now);
+      // The next turn is a whole interval away.
+      if (playing) this.startTurns();
+    } else if (started) {
+      this.dispose();
+      this.startTurns();
+    } else if (!playing && moved) {
+      this.dispose();
+      if (!sameView(now, this.shown)) this.still = setTimeout(() => this.show(this.latest), STILL_MS);
+    }
+  }
+
+  /** Stops the timers. A later `update` starts them again. */
+  dispose(): void {
+    if (this.still !== null) clearTimeout(this.still);
+    if (this.turns !== null) clearInterval(this.turns);
+    this.still = null;
+    this.turns = null;
+  }
+
+  private startTurns(): void {
+    this.turns = setInterval(() => {
+      if (!this.busy()) this.show(this.latest);
+    }, PLAY_FOLLOW_MS);
+  }
+
+  private show(view: TimeView): void {
+    if (sameView(view, this.shown)) return;
+    this.shown = view;
+    this.apply(view);
+  }
+}
+
+/** The date and window the right map draws (`RightDate`). `busy` must keep its identity. */
+export function useRightDate(now: TimeView, playing: boolean, busy: () => boolean): TimeView {
   const [shown, setShown] = useState(now);
-  const moved = shown.t !== now.t || shown.span !== now.span;
-  if (moved && followsAtOnce(shown, now)) setShown(now);
+  // In this render, so no frame has the page's notes of one renderer over the right map of another.
+  if (followsAtOnce(shown, now)) setShown(now);
+  const date = useRef<RightDate | null>(null);
+  const first = useRef(now);
   useEffect(() => {
-    if (!moved) return;
-    const id = window.setTimeout(() => setShown(now), STILL_MS);
-    return () => window.clearTimeout(id);
-  }, [moved, now]);
+    const d = new RightDate(first.current, setShown, busy);
+    date.current = d;
+    return () => {
+      d.dispose();
+      date.current = null;
+    };
+  }, [busy]);
+  useEffect(() => {
+    date.current?.update(now, playing);
+  }, [now, playing]);
   return shown;
 }
