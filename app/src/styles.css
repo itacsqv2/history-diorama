@@ -101,6 +101,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .legend-agg { height: 0; border: 0; border-top: 1px dashed rgba(107, 90, 72, 0.33); }
 /* The modern reference's roads (map/reference.ts ROAD, REFERENCE_OPACITY.roads): a thin grey line. */
 .legend-flows { height: 0; border: 0; border-top: 2px dashed #8c3a1c; }
+/* The monastic foundations (map/flows.ts FOUNDATION_INK): round dots, not dashes. */
+.legend-foundations { height: 0; border: 0; border-top: 3px dotted #5a3a78; }
 /* The Roman roads (map/roads.ts ROAD_INK): thinner than a voyage, in blue-green. */
 .legend-roads { height: 0; border: 0; border-top: 2px dashed #1f6671; }
 .legend-reference { height: 0; border: 0; border-top: 2px solid rgba(111, 103, 92, 0.5); }
@@ -491,6 +493,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .event-related-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The voyages active at the date (panels/flow/FlowList.tsx, #270). */
 .flow-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.flow-more { margin-top: 6px; }
+.flow-more summary { padding: 11px 0; line-height: 22px; cursor: pointer; }
+.flow-more summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .flow-list .event-related-button[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .road-list-km { color: var(--ink-soft); font-size: 13px; }
 .flow-list .event-related-button[aria-pressed='true'] .road-list-km { color: inherit; }

@@ -147,7 +147,7 @@ for (const [lang, cat] of [['en', en], ['it', it]] as const) {
   });
 }
 
-test('the menu offers Roman roads under Voyages, off by default, and the toggle writes l=roads and loads the file once', async ({ page }) => {
+test('the menu offers Roman roads under Movements, off by default, and the toggle writes l=roads and loads the file once', async ({ page }) => {
   await open(page, `${ITALY}&lang=en`);
   const requests = requestsTo(page, '/data/roads/roads.json');
   await page.getByTestId('layers-open').click();

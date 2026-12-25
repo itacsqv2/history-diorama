@@ -116,7 +116,7 @@ function Legend({ borders, reference, renderer, fossils, flows, roads }: { borde
   const aggregate = borders && names.aggregate;
   // The paleogeography renderer hides the modern reference, so the legend does not name it either.
   reference &&= !rendererHides(renderer).includes('reference');
-  // Voyages are all of 1399 and later: only the political view can have one on screen.
+  // Foundations start in 1118 and voyages in 1399: only the political view can have one on screen.
   flows &&= renderer === 'political';
   // The Roman roads are of 300 BCE to 300 CE, and the political view covers them too.
   roads &&= renderer === 'political';
@@ -152,6 +152,12 @@ function Legend({ borders, reference, renderer, fossils, flows, roads }: { borde
           <p data-testid="legend-flows">
             <span className="legend-swatch legend-flows" aria-hidden="true" />
             {t('legend.flows')}
+          </p>
+        )}
+        {flows && (
+          <p data-testid="legend-foundations">
+            <span className="legend-swatch legend-foundations" aria-hidden="true" />
+            {t('legend.foundations')}
           </p>
         )}
         {roads && (

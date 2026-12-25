@@ -1,31 +1,56 @@
 import { useId } from 'react';
+import { format } from '@diorama/time';
 import { useI18n } from '../../i18n/I18n';
-import type { Flow } from '../../map/flows';
+import { isFoundation, type Flow } from '../../map/flows';
+import { nameOf } from './FlowPanel';
+
+/** How many foundations the list shows before "Show earlier foundations". */
+export const LIST_LENGTH = 8;
 
 /**
- * The voyages active at the date, as buttons (#270 PR 2). A line on the map is reached by a click or a tap; this list reaches the
- * same detail from the keyboard and a screen reader (WCAG 2.1.1). A button selects the voyage like a click on its line does.
+ * The flows on the map at the date, as buttons (#270): the voyages, then the monasteries founded by the date, newest first. A line
+ * on the map is reached by a click or a tap; this list reaches the same detail from the keyboard and a screen reader (WCAG 2.1.1).
+ * A button selects the flow like a click on its line does. The foundations can be nearly 200, so all but the newest are folded.
  */
 export default function FlowList({ flows, selected, onPick }: { flows: Flow[]; selected: string | null; onPick(flow: Flow): void }) {
   const { t, lang } = useI18n();
-  const headingId = useId();
+  const id = useId();
+  const voyages = flows.filter((f) => !isFoundation(f));
+  // The file is in time order.
+  const foundations = flows.filter(isFoundation).reverse();
+  const button = (f: Flow, testId: string, detail?: string) => (
+    <li key={f.id}>
+      <button type="button" className="event-related-button" aria-pressed={f.id === selected} data-testid={testId} onClick={() => onPick(f)}>
+        {nameOf(f.names, lang).text}
+        {detail && <span className="road-list-km"> {detail}</span>}
+      </button>
+    </li>
+  );
+  const founded = (f: Flow) => button(f, 'foundation-list-item', t('flow.foundation.item', { year: format(f.segments[0]!.t0, 1, lang), from: nameOf(f.from.names, lang).text }));
   return (
-    <section className="panel-section" aria-labelledby={headingId} data-testid="flow-list">
-      <h2 id={headingId} className="event-head">
-        {t('flow.list')}
-      </h2>
-      <ul className="flow-list">
-        {flows.map((f) => {
-          const name = lang === 'it' && f.names.it ? f.names.it : f.names.en;
-          return (
-            <li key={f.id}>
-              <button type="button" className="event-related-button" aria-pressed={f.id === selected} data-testid="flow-list-item" onClick={() => onPick(f)}>
-                {name}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <>
+      {voyages.length > 0 && (
+        <section className="panel-section" aria-labelledby={`${id}-voyages`} data-testid="flow-list">
+          <h2 id={`${id}-voyages`} className="event-head">
+            {t('flow.list')}
+          </h2>
+          <ul className="flow-list">{voyages.map((f) => button(f, 'flow-list-item'))}</ul>
+        </section>
+      )}
+      {foundations.length > 0 && (
+        <section className="panel-section" aria-labelledby={`${id}-foundations`} data-testid="foundation-list">
+          <h2 id={`${id}-foundations`} className="event-head">
+            {t('flow.foundation.list')}
+          </h2>
+          <ul className="flow-list">{foundations.slice(0, LIST_LENGTH).map(founded)}</ul>
+          {foundations.length > LIST_LENGTH && (
+            <details className="flow-more">
+              <summary data-testid="foundation-list-more">{t('flow.foundation.more', { count: String(foundations.length - LIST_LENGTH) })}</summary>
+              <ul className="flow-list">{foundations.slice(LIST_LENGTH).map(founded)}</ul>
+            </details>
+          )}
+        </section>
+      )}
+    </>
   );
 }

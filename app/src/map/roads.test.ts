@@ -256,15 +256,15 @@ describe('the controller', () => {
 
   it('sits under the voyages when they are on the map, and goes back under them when a style change moves it', async () => {
     const { map, c } = setup();
-    map.layers.splice(map.layers.indexOf('place-square'), 0, 'flow-casing', 'flow-line-certain');
+    map.layers.splice(map.layers.indexOf('place-square'), 0, 'flow-line-foundation', 'flow-casing');
     c.setView(100, 20);
     c.setActive(true);
     await settle();
-    expect(map.layers.indexOf('roman-road-line-reconstruction')).toBe(map.layers.indexOf('flow-casing') - 1);
+    expect(map.layers.indexOf('roman-road-line-reconstruction')).toBe(map.layers.indexOf('flow-line-foundation') - 1);
     // A later layer lands between the roads and the voyages: the next style change puts the roads back.
-    map.layers.splice(map.layers.indexOf('flow-casing'), 0, 'late-layer');
+    map.layers.splice(map.layers.indexOf('flow-line-foundation'), 0, 'late-layer');
     map.fire('styledata');
-    expect(map.layers.indexOf('roman-road-line-reconstruction')).toBe(map.layers.indexOf('flow-casing') - 1);
+    expect(map.layers.indexOf('roman-road-line-reconstruction')).toBe(map.layers.indexOf('flow-line-foundation') - 1);
   });
 
   it('reports a failed load once, draws nothing, and tries again on retry', async () => {

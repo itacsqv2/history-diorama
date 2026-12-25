@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Flow } from '../../map/flows';
 import { catalogues, markup } from '../testing';
-import FlowList from './FlowList';
+import FlowList, { LIST_LENGTH } from './FlowList';
 import FlowPanel, { voyageYears } from './FlowPanel';
 
 const KON_TIKI: Flow = {
@@ -55,6 +55,48 @@ describe('the voyage in the panel (#270 PR 2)', () => {
     const html = markup('en', <FlowPanel flow={evil} onClear={() => {}} />);
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;img');
+  });
+});
+
+/** Fontenay, as `flows/flows.json` has it; `n` makes others, one year apart. */
+const house = (n = 0): Flow => ({
+  id: `flow:wd:Q${464918 + n}`, kind: 'foundation', qid: `Q${464918 + n}`, names: n ? { en: `House ${n}` } : { en: 'Abbey of Fontenay', it: 'abbazia di Fontenay' },
+  from: { qid: 'Q647070', names: { en: 'Clairvaux Abbey', it: 'abbazia di Clairvaux' }, point: [4.79, 48.15] }, to: { qid: `Q${464918 + n}`, names: { en: 'Abbey of Fontenay' }, point: [4.39, 47.64] },
+  segments: [{ id: `flow:wd:Q${464918 + n}#1`, line: [[4.79, 48.15], [4.39, 47.64]], t0: 1118 + n, t1: null, certainty: 'reconstruction', basis: 'endpoints', sourceId: 'src:wikidata-mother-houses', ref: `Q${464918 + n}` }],
+});
+
+describe('monastic foundations in the panel (#270)', () => {
+  for (const lang of ['en', 'it'] as const) {
+    it(`says founded from, the year and that no journey is recorded in ${lang}`, () => {
+      const c = catalogues[lang] as Record<string, string>;
+      const mother = lang === 'it' ? 'abbazia di Clairvaux' : 'Clairvaux Abbey';
+      const html = markup(lang, <FlowPanel flow={house()} onClear={() => {}} />);
+      expect(html).toContain(c['flow.foundation.heading']);
+      expect(html).toContain(`data-testid="flow-route">${c['flow.foundation.route']!.replace('{from}', mother)}<`);
+      expect(html).toContain(`<dt>${c['flow.foundation.when']}</dt><dd data-testid="flow-when">1118<`);
+      expect(html).toContain(c['flow.foundation.notRoute']!.replaceAll("'", '&#x27;'));
+      expect(html).toContain(`>${c['flow.certainty.reconstruction']}<`);
+      expect(html).toContain('href="https://www.wikidata.org/wiki/Q464918"');
+      expect(html).not.toContain(c['flow.heading']);
+    });
+  }
+
+  it('lists the newest first, folds the older ones, and keeps voyages in their own list', () => {
+    const flows = [...Array.from({ length: LIST_LENGTH + 3 }, (_, n) => house(n)), KON_TIKI];
+    const html = markup('en', <FlowList flows={flows} selected={null} onPick={() => {}} />);
+    const [shown, folded] = html.slice(html.indexOf('foundation-list')).split('<details');
+    expect(shown!.match(/data-testid="foundation-list-item"/g)).toHaveLength(LIST_LENGTH);
+    expect(shown!.indexOf('House 10<')).toBeLessThan(shown!.indexOf('House 9<'));
+    expect(folded).toContain('Show 3 earlier foundations');
+    expect(folded!.match(/data-testid="foundation-list-item"/g)).toHaveLength(3);
+    expect(folded).toContain('Abbey of Fontenay<span class="road-list-km"> 1118, from Clairvaux Abbey<');
+    expect(html.match(/data-testid="flow-list-item"/g)).toHaveLength(1);
+  });
+
+  it('has no voyage heading when no voyage is at the date, and no fold for a short list', () => {
+    const html = markup('en', <FlowList flows={[house()]} selected={null} onPick={() => {}} />);
+    expect(html).not.toContain('data-testid="flow-list"');
+    expect(html).not.toContain('<details');
   });
 });
 

@@ -1,18 +1,18 @@
 import { useId } from 'react';
 import { format } from '@diorama/time';
 import { useI18n } from '../../i18n/I18n';
-import type { Flow } from '../../map/flows';
+import { isFoundation, type Flow } from '../../map/flows';
 import { calendarKey } from '../event/format';
 import { ExternalLink, wikidataItemUrl } from '../links';
 
 /**
- * The selected voyage at the top of the panel (#270 PR 2): its name, "From X to Y", the years, the certainty, a line saying that
+ * The selected flow at the top of the panel (#270 PR 2): its name, "From X to Y", the years, the certainty, a line saying that
  * the drawn line is an arc and not the route, and the Wikidata item it comes from. The strings of the file are React text, never HTML.
- * A flow has the segments of one voyage; the panel reads the first, which for the Wikidata voyages is the only one.
+ * A monastic foundation says "founded from" and its founding year instead. The panel reads the first segment, which for both kinds is the only one.
  */
 
 /** The name in the reader's language, and whether it is the English one standing in for a missing Italian one. */
-function nameOf(names: { en: string; it?: string }, lang: string): { text: string; fallback: boolean } {
+export function nameOf(names: { en: string; it?: string }, lang: string): { text: string; fallback: boolean } {
   if (lang === 'it' && names.it) return { text: names.it, fallback: false };
   return { text: names.en, fallback: lang !== 'en' };
 }
@@ -30,6 +30,7 @@ export default function FlowPanel({ flow, onClear }: { flow: Flow; onClear(): vo
   const { t, lang } = useI18n();
   const headingId = useId();
   const seg = flow.segments[0]!;
+  const words = isFoundation(flow) ? 'flow.foundation' : 'flow';
   const name = nameOf(flow.names, lang);
   const from = nameOf(flow.from.names, lang);
   const to = nameOf(flow.to.names, lang);
@@ -40,16 +41,16 @@ export default function FlowPanel({ flow, onClear }: { flow: Flow; onClear(): vo
   return (
     <section className="panel-section event" aria-labelledby={headingId} data-testid="flow-panel">
       <h2 id={headingId} className="event-head">
-        {t('flow.heading')}
+        {t(`${words}.heading`)}
       </h2>
       <p className="event-title event-head" data-testid="flow-title" lang={name.fallback ? 'en' : undefined}>
         {name.text}
       </p>
       <p data-testid="flow-route">
-        {t('flow.route', { from: from.text, to: to.text })}
+        {t(`${words}.route`, { from: from.text, to: to.text })}
       </p>
       <dl className="event-facts">
-        <dt>{t('flow.when')}</dt>
+        <dt>{t(`${words}.when`)}</dt>
         <dd data-testid="flow-when">
           {years}
           {note && <span className="event-note" data-testid="flow-calendar">{t(note)}</span>}
@@ -61,7 +62,7 @@ export default function FlowPanel({ flow, onClear }: { flow: Flow; onClear(): vo
       </dl>
       {seg.basis === 'endpoints' && (
         <p className="event-note" data-testid="flow-not-route">
-          {t('flow.notRoute')}
+          {t(`${words}.notRoute`)}
         </p>
       )}
       <p data-testid="flow-source">
@@ -70,7 +71,7 @@ export default function FlowPanel({ flow, onClear }: { flow: Flow; onClear(): vo
         {after}
       </p>
       <div role="status" aria-live="polite" className="visually-hidden" data-testid="flow-announce">
-        {t('flow.announce', { name: name.text })}
+        {t(`${words}.announce`, { name: name.text })}
       </div>
       <button type="button" className="polity-clear" data-testid="flow-clear" onClick={onClear}>
         {t('flow.clear')}
