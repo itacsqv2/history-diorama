@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-25 · **main:** `2cb329a`
+**Aggiornato:** 2026-12-25 · **main:** `7117a8e`
 
 ## 25 dicembre: dove siamo
 
@@ -25,22 +25,25 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Un file che non esiste ora risponde 404** (issue #354, chiusa; PR #355, unita come `65b996c`). Prima Cloudflare mandava la pagina dell'app con risposta 200, che il browser poteva tenere in cache per un anno. Era la causa **probabile, non dimostrata**, della visita fallita il 24 alle 11:15, pochi secondi dopo la pubblicazione di `f0f424a`. Verify mirato su `f964959`: 197 test nel browser passati, 0 falliti; `pages-function` 14 passati. Sul sito: il file mancante risponde 404 con `no-store` e 4 visite, desktop e telefono, si aprono senza errori.
 - **Due test nel browser fragili** (issue #356, chiusa; PR #357, unita come `078bfdc`): fallivano per un avvio lento o per una connessione rimasta ferma. L'app non cambia.
 - **Il test `cosmos.spec.ts:193` non fallisce più per una chiusura lenta della mappa** (issue #335, chiusa; PR #358, unita come `2cb329a`). Quando la mappa si chiude, MapLibre blocca la pagina finché il browser non ha disegnato tutti i fotogrammi in coda. I test disegnano via software, quindi a macchina carica l'attesa supera i 5 secondi concessi. Misura: con sei browser insieme la scena compare dopo 6,2–14,1 secondi; con uno solo, dopo 0,04–0,3. Ora i test che passano dalla mappa aperta alla scena aspettano fino a 30 secondi. L'app non cambia. Su un dispositivo con una scheda grafica vera l'attesa non è stata misurata. Verify mirato su `a8970b1`: Vitest 3061, pytest 2323, test nel browser desktop e telefono 329 passati, 0 falliti, 21 saltati.
+- **Altri due test nel browser fragili** (issue #361, chiusa; PR #362, unita come `a2eae74`): aspettavano troppo poco su una macchina carica. Li ha trovati il verify completo di #348 su `1be6efd`. L'app non cambia.
+- **Un solo segno per fatto nella vista del mondo** (issue #347, chiusa; PR #348, unita come `7117a8e`). Sotto zoom 3 un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa: prima ne aveva fino a otto. Ingrandendo tornano tutti; le liste non cambiano. Verify completo su `ac579b0`: Vitest 3072, pytest 2323, build 140,5 KB di 450, test nel browser 1251 passati, 0 falliti, 133 saltati, `pages-function` 14 passati. Sul sito: desktop e telefono si aprono senza errori. I verify completi precedenti erano rossi per test fragili e per un difetto già presente su main (#352), corretti in #353, #357, #358 e #362.
 
 **PR aperte:**
-- **#348** (issue #347): nella vista del mondo (zoom sotto 3) un fatto raccontato paese per paese, come la pandemia di COVID-19, ha un solo segno sulla mappa. Ingrandendo tornano tutti; le liste non cambiano. Cambia `packages/engine` (il motore che sceglie cosa mostrare), quindi serve il verify completo. Non è ancora unita: ha ricevuto main con #358 (head `1be6efd`) e il nuovo verify completo è in corso. La documentazione è stata rivista e approvata su `5c4f69a`.
-  - Verify completo su `5c4f69a`: 1 fallito su 1249 (il caso di #353). Verify completo su `0ffa43c`: 1249 passati, 2 falliti (i due test di #356). Verify completo su `4590765`: 1249 passati, 2 falliti (tutti e due #335, corretto da #358), 133 saltati. Nuovo verify completo su `1be6efd`: _______. Merge: `_______`.
 - **#333** (issue #306): pubblicazione incrementale dei dati, cioè si caricano solo i file nuovi o cambiati. Il design è approvato dal proprietario. Revisione indipendente: approvata su `e8059f8`; dopo, solo testo e unione di main.
   - Fatto: su R2 (l'archivio dei dati su Cloudflare) ci sono gli indici per `2026-12-22` e `2026-12-22b` (256 file ciascuno; nessun file di dati cambiato). L'anteprima di `be9a0d3` funziona nel browser a misura desktop e telefono, senza errori.
   - Primo verify completo su `be9a0d3`: lint, tipi, Vitest 3077, pytest 2323, build e le 12 prove della Function Cloudflare passati; test nel browser 1243 passati, **5 falliti** su 1248, 130 saltati. Le cause erano nei test (#346, PR #349); i cinque, ripetuti tre volte, 30 passati su 30.
   - Controlli sull'anteprima completati: `--verify` su tutti i 14.277 file (rispondono 200 con la dimensione giusta; i 20 scaricati hanno lo sha256 uguale) e tempo di CPU della Function al massimo 2 ms (14 richieste).
-  - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale. Ordine dei merge: prima #348, poi #333.
-  - Secondo verify completo su `_______`: _______. Merge: `_______`.
+  - Il proprietario ha detto di procedere: il merge avviene dopo un nuovo verify completo verde sul commit finale.
+  - Secondo verify completo su `3683a0b`: _______. Merge: `_______`.
+- **#359** (issue #119): i terremoti NOAA avanti Cristo entrano nei dati. Delle 49 righe ne entrano 45: due non hanno coordinate (31 e 9752) e due hanno coordinate sbagliate, che le mettono a Creta (11 e 21). Revisione indipendente: approvata su `67beb3f`. Manca il verify.
+- **#363** (issue #61, bozza): estratto OpenStreetMap di Milano. Mancano la revisione delle ultime modifiche, il verify completo, la prova nel browser con l'estratto vero e il via del proprietario al merge.
 
 **Decisioni del proprietario del 25 dicembre:**
-- **#61, dati OpenStreetMap per Milano:** il controllo della licenza è fatto. Il proprietario accetta l'attribuzione "© OpenStreetMap contributors" e la pubblicazione dell'estratto con licenza ODbL 1.0, che impone di condividerlo alle stesse condizioni. La PR dei dati può partire (ramo `feat/osm-milan-data`), con il limite di 5 MB già approvato. Caricare i dati in produzione è un passo separato.
-- **#119, terremoti NOAA avanti Cristo:** le 49 righe escluse entrano nei dati. Il proprietario ha risposto che l'anno 0 vale 1 a.C., ma nessuna delle 49 righe ha anno 0. La regola corretta riguarda quindi gli anni negativi: `-31` è il 31 a.C. e sul nostro asse diventa `-30` (anno + 1). Un anno 0 resta rifiutato. La prova viene dalle righe, non da una dichiarazione di NCEI, l'ente che pubblica i dati. **Il proprietario deve confermare questa regola al momento del merge.** Le righe arrivano sul sito solo con una versione dati successiva.
+- **#61, dati OpenStreetMap per Milano:** il controllo della licenza è fatto. Il proprietario accetta l'attribuzione "© OpenStreetMap contributors" e la pubblicazione dell'estratto con licenza ODbL 1.0, che impone di condividerlo alle stesse condizioni. L'area è il solo comune di Milano. I file in `osm/` non contano nel tetto totale dei dati, ma hanno un loro limite di 5 MB. Caricare i dati in produzione è un passo separato.
+- **#119, terremoti NOAA avanti Cristo:** le righe escluse entrano nei dati, tranne le quattro con coordinate assenti o sbagliate (PR #359). Il proprietario ha risposto che l'anno 0 vale 1 a.C., ma nessuna delle 49 righe ha anno 0. La regola corretta riguarda quindi gli anni negativi: `-31` è il 31 a.C. e sul nostro asse diventa `-30` (anno + 1). Un anno 0 resta rifiutato. La prova viene dalle righe, non da una dichiarazione di NCEI, l'ente che pubblica i dati. Il proprietario ha confermato la regola corretta. Le righe arrivano sul sito solo con una versione dati successiva.
 
 **Problemi noti:**
+- **#360:** i secoli con pochi eventi danno loro troppa importanza. Va risolto prima di pubblicare una versione dati con i terremoti avanti Cristo e Milano. Pubblicarla richiede il via del proprietario.
 - **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. Va eseguito su un PC Windows prima di chiudere una milestone.
 
 ## Notte 22–23 dicembre: richieste del proprietario sul pannello
@@ -247,9 +250,9 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | Verify completo per le PR sullo schema | #222, #225 e #226 toccano tutte `packages/schema`. Invece di tre verify completi (ore di coda), ognuna entra con Vitest completo, e2e mirati e pytest dei file toccati. Gira il verify già in coda di #222, poi uno solo su main dopo #222 e #226 | 2026-12-17 |
 | #201 Renderer della paleogeografia | Slice più vicina alla data. Oltre 1 miliardo di anni una sfera con età e incertezza, **senza nomi dei cratoni**: non esiste una fonte con licenza (D2 corretta). Due PR. Nuovo budget GPU: p50 100 ms, p95 250 ms | 2026-12-18 |
 | #202 Fossili PBDB | Paleocoordinate ricalcolate con lo stesso modello delle coste (pyGPlates), così i fossili stanno sulle coste disegnate. Ogni collezione va allo stadio che copre la maggior parte della sua età. Esagoni di 3°, tetto di 1,5 MB, solo dati | 2026-12-18 |
-| Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. | 2026-12-17 |
-| #61 Licenza OpenStreetMap | Decisa dal proprietario: attribuzione "© OpenStreetMap contributors" ed estratto pubblicato con ODbL 1.0. Per OSM toglie il blocco della riga sopra | 2026-12-25 |
-| #119 Anni avanti Cristo di NOAA | Decisa dal proprietario: le 49 righe entrano. Regola corretta dal coordinatore, che il proprietario deve confermare al merge: un anno negativo Y diventa Y + 1 sul nostro asse; l'anno 0 resta rifiutato | 2026-12-25 |
+| Release dati con licenze non verificate (Cliopatria, GVP, OSM/ODbL) | Restano ferme finché ogni licenza non è verificata. Per OSM vale la riga sotto. | 2026-12-17 |
+| #61 Licenza OpenStreetMap | Decisa dal proprietario: attribuzione "© OpenStreetMap contributors" ed estratto pubblicato con ODbL 1.0. Area: solo il comune di Milano. `osm/` è fuori dal tetto totale, con un limite suo di 5 MB. Toglie il blocco della riga sopra | 2026-12-25 |
+| #119 Anni avanti Cristo di NOAA | Decisa dal proprietario: le righe entrano (45 su 49: quattro hanno coordinate assenti o sbagliate). Regola corretta dal coordinatore e confermata dal proprietario: un anno negativo Y diventa Y + 1 sul nostro asse; l'anno 0 resta rifiutato | 2026-12-25 |
 
 ## Cosa resta all'owner
 
