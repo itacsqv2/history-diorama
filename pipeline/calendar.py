@@ -14,6 +14,7 @@ cut-off year. The evidence is in `fixtures/raw/calendar/` and design 3.2.
 - NOAA NCEI significant earthquakes (`from_noaa`): each date is in its source record's calendar,
   which NOAA does not state. Never converted; `calendar_note` is `unstated`, and a date before 1923
   carries that year's Julian-Gregorian gap as `uncertainty`. The year bounds the uncertainty only.
+  The years are historical, with no year 0 (31 BCE is -31): a negative year Y becomes Y + 1 (#119).
 
 `calendar_note` is a stable key (`julian`, `unstated`) for `HistoricalEvent.calendarNote`; the app
 translates it ("Julian in the source").
@@ -195,10 +196,14 @@ def from_entity_json(value: dict) -> SourceDate:
 
 
 def from_noaa(year: int, month: int | None = None, day: int | None = None) -> SourceDate:
-    """A NOAA NCEI earthquake date (`year`, `month`, `day` of the HazEL API), kept as given."""
-    if not isinstance(year, int) or year <= 0:
-        # NOAA's BCE convention (year 0 or not) is unverified; refuse rather than guess.
-        raise ValueError(f"NOAA year {year!r} is not a verified CE year")
+    """A NOAA NCEI earthquake date (`year`, `month`, `day` of the HazEL API), kept as given.
+
+    NOAA writes historical years: -31 is 31 BCE and there is no year 0 (evidence in design 3.2, #119). A
+    negative year Y becomes the astronomical year Y + 1; a year 0 is refused."""
+    if not isinstance(year, int) or year == 0:
+        raise ValueError(f"NOAA year {year!r} is not a year: the source has no year 0")
+    if year < 0:
+        year += 1
     if day is not None and month is None:
         raise ValueError(f"NOAA date {year}-?-{day} has a day without a month")
     _check_kept(year, month, day)
