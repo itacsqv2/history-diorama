@@ -12,7 +12,7 @@ import { changesOnly, urlWriter } from './writer';
  */
 
 /** Calls `apply` with the new hash, and the one before, each time the reader edits it. */
-function useHashChange(apply: (hash: string, oldHash: string) => void): void {
+export function useHashChange(apply: (hash: string, oldHash: string) => void): void {
   const latest = useRef(apply);
   useEffect(() => {
     latest.current = apply;
@@ -44,6 +44,37 @@ export function useProjection(): [Projection, (p: Projection) => void] {
   return [projection, setProjection];
 }
 
+/** `map`'s camera, as the journey and the panel move and read it (`data/camera.ts`). */
+export function cameraControl(map: MapLibreMap): CameraControl {
+  return {
+    to: (view, animate, inset) => {
+      const target = {
+        center: [view.center[0], view.center[1]] as [number, number],
+        zoom: view.zoom,
+        ...(inset ? { padding: { top: inset.top, bottom: inset.bottom, left: 0, right: 0 } } : {}),
+      };
+      if (animate) map.flyTo({ ...target, essential: false });
+      else map.jumpTo(target);
+    },
+    release: (animate) => {
+      const padding = { top: 0, bottom: 0, left: 0, right: 0 };
+      if (animate) map.easeTo({ padding, essential: false });
+      else map.setPadding(padding);
+    },
+    read: () => ({ center: [map.getCenter().lng, map.getCenter().lat], zoom: map.getZoom() }),
+    watch: (listen) => {
+      const start = (e: { originalEvent?: unknown }) => listen({ moving: true, user: e.originalEvent !== undefined });
+      const end = () => listen({ moving: false, user: false });
+      map.on('movestart', start);
+      map.on('moveend', end);
+      return () => {
+        map.off('movestart', start);
+        map.off('moveend', end);
+      };
+    },
+  };
+}
+
 /**
  * `c` and `z` follow every camera move, at most once per 150 ms. A hand-edited centre or zoom moves
  * the map; an invalid one leaves it where it is.
@@ -65,33 +96,7 @@ export function useCameraUrl(map: MapLibreMap | null): void {
   // `originalEvent` is the reader's own.
   useEffect(() => {
     if (!map) return;
-    const camera: CameraControl = {
-      to: (view, animate, inset) => {
-        const target = {
-          center: [view.center[0], view.center[1]] as [number, number],
-          zoom: view.zoom,
-          ...(inset ? { padding: { top: inset.top, bottom: inset.bottom, left: 0, right: 0 } } : {}),
-        };
-        if (animate) map.flyTo({ ...target, essential: false });
-        else map.jumpTo(target);
-      },
-      release: (animate) => {
-        const padding = { top: 0, bottom: 0, left: 0, right: 0 };
-        if (animate) map.easeTo({ padding, essential: false });
-        else map.setPadding(padding);
-      },
-      read: () => ({ center: [map.getCenter().lng, map.getCenter().lat], zoom: map.getZoom() }),
-      watch: (listen) => {
-        const start = (e: { originalEvent?: unknown }) => listen({ moving: true, user: e.originalEvent !== undefined });
-        const end = () => listen({ moving: false, user: false });
-        map.on('movestart', start);
-        map.on('moveend', end);
-        return () => {
-          map.off('movestart', start);
-          map.off('moveend', end);
-        };
-      },
-    };
+    const camera = cameraControl(map);
     provideCamera(camera);
     return () => withdrawCamera(camera);
   }, [map]);
