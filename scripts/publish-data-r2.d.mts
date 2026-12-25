@@ -11,11 +11,12 @@ export const BULK_WINDOW_MINUTES: number;
 export const BATCH_BACKOFF_MS: number;
 export interface Manifest {
   version: string;
-  files: Record<string, { size: number; sha256: string }>;
+  files: Record<string, { size: number; sha256: string; key?: string }>;
 }
 export interface Plan {
   uploads: string[];
   skipped: string[];
+  shared: string[];
   uploadBytes: number;
   projectedBytes: number;
   manifest: Manifest;
@@ -32,10 +33,15 @@ export function refusal(sourcesText: string | null): string | null;
 export function listFiles(root: string): string[];
 export function buildManifest(root: string, version: string): Promise<Manifest>;
 export function manifestBytes(manifest: Manifest): number;
+export function keyOf(manifest: Manifest, rel: string): string;
+export function storedBytes(manifests: (Manifest | null)[]): number;
+export function indexOf(manifest: Manifest): { key: string; text: string }[];
+export function withKeys(manifest: Manifest): Manifest;
 export function parseSize(text: unknown): number | null;
 export function plan(args: {
   local: Manifest;
   remote: Manifest | null;
+  others?: Record<string, Manifest | null>;
   present?: Set<string>;
   bucketBytes: number;
   versions: string[];
@@ -48,24 +54,11 @@ export function createPacer(args?: { limit?: number; windowMs?: number; now?: ()
 export const putBatch: PutMany;
 export function readProgress(file: string, local: Manifest): string[];
 export function addProgress(file: string, local: Manifest, rels: string[]): void;
-export function probePresent(args: {
-  rels: string[];
-  manifest: Manifest;
-  base: string;
-  md5Of?: ((rel: string) => Promise<string>) | null;
-  fetchFn?: typeof fetch;
-  concurrency?: number;
-  attempts?: number;
-  sleep?: (ms: number) => Promise<void>;
-  onProgress?: (done: number, total: number) => void;
-}): Promise<Set<string>>;
-export function proveServes(args: { manifest: Manifest; base: string; fetchFn?: typeof fetch }): Promise<{ ok: boolean; rel: string | null; reason: string | null }>;
 export function estimateMinutes(fileCount: number): number;
 export function batches(rels: string[], size?: number): { contentType: string; rels: string[] }[];
 export function switchSteps(version: string): string[];
 export function publish(args: {
   plan: Plan;
-  local: Manifest;
   root: string;
   versions: string[];
   put: Put;
@@ -78,7 +71,16 @@ export function publish(args: {
   concurrency?: number;
   attempts?: number;
   onProgress?: (done: number, total: number) => void;
-}): Promise<{ ok: boolean; failures: { rel: string; message: string }[] }>;
+}): Promise<{ ok: boolean; failures: { key: string; message: string }[] }>;
+export function writeIndex(manifest: Manifest, args: {
+  put: Put;
+  putMany?: PutMany;
+  pace?: (count: number) => Promise<() => void>;
+  backoffMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  concurrency?: number;
+  attempts?: number;
+}): Promise<{ item: string; error: Error }[]>;
 export const WRANGLER_VERSION: string;
 export function verifyServed(args: {
   manifest: Manifest;

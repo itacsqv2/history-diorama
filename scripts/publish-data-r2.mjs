@@ -2,27 +2,29 @@
 /**
  * Publish a data version to R2 (M7, #276).
  *
- * `app/public/data` from a full build becomes the folder `v/<version>/` of the bucket `diorama-bucket` (EU
- * jurisdiction). The Pages Function (`functions/data/[[path]].ts`) reads `v/<DATA_VERSION>/<path>`, so a new version
- * is a new folder and nothing live changes until `DATA_VERSION` in `wrangler.toml` does.
+ * The new and changed files of `app/public/data` go to the folder `v/<version>/` of the bucket `diorama-bucket` (EU
+ * jurisdiction). The index of the version names the object of every file, and the Pages Function
+ * (`functions/data/[[path]].ts`) reads the index of `DATA_VERSION`, so nothing live changes until that value does.
  *
  * Steps, in order:
  *   1. Refuse a folder that is not a full build (`sources.json` missing, empty, or holding `fixture_cut`).
  *   2. Build the manifest: the size and sha256 of every file.
- *   3. Plan. Read `manifests/<version>.json` if the version is already published: a file with the same sha256 there is
- *      skipped. With `--resume <base url>` or a progress file, a file that an earlier, unfinished run already uploaded is
- *      skipped too. Every other file is uploaded. Check the 3 GB storage cap and pick the versions to retire.
+ *   3. Plan. A file with the same size and sha256 as one of a kept version is shared: the new version names the object that
+ *      is already in the bucket (#306). A file that an earlier, unfinished run uploaded (progress file) is skipped. Every
+ *      other file is uploaded. Check the 3 GB storage cap and pick the versions to retire.
  *   4. Upload the files in batches through `wrangler r2 bulk put` (one process and 20 uploads in flight per batch, one
  *      content type per batch). The batches are paced to at most 1,000 PUTs per 5 minutes, because the Cloudflare API
  *      allows 1,200 requests per 5 minutes for the whole account, across every run. A failed batch, a 429 included, waits
  *      5 minutes and is tried again. Each batch that succeeds goes into a progress file.
- *   5. Upload the manifest, then `manifests/index.json`. A version without a manifest is incomplete.
- *   6. Print the pull request that switches the site, and the commands that delete old versions.
+ *   5. Upload the 256 index files (`index/<version>/`, `functions/_lib/dataIndex.ts`), the manifest, then
+ *      `manifests/index.json`. A version without a manifest is incomplete.
+ *   6. Print the pull request that switches the site, and the commands that delete what no kept version uses.
  *
  * The script never deletes. Agents run it only with `--dry-run`, which prints the plan and writes nothing; the
  * coordinator runs the real publish. See `docs/DEPLOY-CLOUDFLARE.md`.
  *
- * Usage: node scripts/publish-data-r2.mjs --version <name> [--data app/public/data] [--dry-run] [--resume <base url>]
+ * Usage: node scripts/publish-data-r2.mjs --version <name> [--data app/public/data] [--dry-run]
+ *        node scripts/publish-data-r2.mjs --version <name> --write-index [--dry-run]   (a version published before #306)
  *        node scripts/publish-data-r2.mjs --version <name> --verify <base url>   (read only; checks a site that serves it)
  * `DIORAMA_WRANGLER` overrides the path of wrangler's entry file (default: the `wrangler` package of this checkout).
  */
@@ -33,6 +35,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { indexFiles, SHARDS } from '../functions/_lib/dataIndex.ts';
 
 export const BUCKET = 'diorama-bucket';
 export const JURISDICTION = 'eu';
@@ -115,13 +118,6 @@ export function listFiles(root) {
   return out.sort();
 }
 
-function md5File(path) {
-  return new Promise((done, fail) => {
-    const hash = createHash('md5');
-    createReadStream(path).on('data', (chunk) => hash.update(chunk)).on('end', () => done(hash.digest('hex'))).on('error', fail);
-  });
-}
-
 function sha256Of(path) {
   return new Promise((done, fail) => {
     const hash = createHash('sha256');
@@ -143,101 +139,96 @@ export function manifestBytes(manifest) {
   return Object.values(manifest.files).reduce((sum, file) => sum + file.size, 0);
 }
 
+/** The R2 key of a file of a manifest. Manifests from before #306 have no `key`: each file was in its own folder. */
+export function keyOf(manifest, rel) {
+  return manifest.files[rel].key ?? `v/${manifest.version}/${rel}`;
+}
+
+/** Bytes the manifests hold in the bucket, each stored object counted once. Null manifests are skipped. */
+export function storedBytes(manifests) {
+  const sizes = new Map();
+  for (const manifest of manifests) {
+    if (!manifest) continue;
+    for (const rel of Object.keys(manifest.files)) sizes.set(keyOf(manifest, rel), manifest.files[rel].size);
+  }
+  return [...sizes.values()].reduce((sum, size) => sum + size, 0);
+}
+
+/** The newest `count` names; names sort by date. */
+const newest = (versions, count) => [...new Set(versions)].sort().slice(-count);
+
 /**
  * What a publish does. Pure: every fact it needs is an argument.
  *
  * - `local`: the manifest of the folder to publish.
- * - `remote`: `manifests/<version>.json` when the version is already published, else null. A file whose sha256 matches
- *   it is skipped, because the folder of the version already holds it.
- * - `present`: files already in `v/<version>/`, found by `probePresent` (HEAD, size) or the progress file (sha256) for a
- *   run that resumes an upload which stopped before its manifest. They are skipped.
+ * - `remote`: `manifests/<version>.json` when the version is already published, else null. A file with the same size and
+ *   sha256 there keeps its key.
+ *   A published version never changes: sites keep its index for a day and other versions share its objects. So a file
+ *   that is new, changed or missing against this manifest is a problem.
+ * - `others`: the manifests of the other known versions, null for one that has none. A file with the same size and sha256
+ *   in one of the newest `keepVersions` is shared. Older versions are not used: their delete commands were already
+ *   printed, so their objects may be gone.
+ * - `present`: files that an earlier run of this version uploaded (progress file). They are skipped.
  * - `bucketBytes`: bytes now in the whole bucket (every kept version).
  * - `versions`: the versions known to the bucket, from `manifests/index.json`. The new version is added to them.
  *
- * Returns `{ uploads, skipped, uploadBytes, projectedBytes, manifest, keep, retire, problems }`.
- * `manifest` is what goes to the bucket: `local`. `problems` is empty when the publish may go
- * ahead. `retire` is the versions beyond the newest `keepVersions`, oldest first; names sort by date.
+ * Returns `{ uploads, skipped, shared, uploadBytes, projectedBytes, manifest, keep, retire, problems }`. `skipped` counts
+ * the shared files too. `manifest` is what goes to the bucket: `local` plus the `key` of each file. `problems` is empty
+ * when the publish may go ahead. `retire` is the versions beyond the newest `keepVersions`, oldest first.
  */
-export function plan({ local, remote, present = new Set(), bucketBytes, versions, storageCap = STORAGE_CAP, keepVersions = KEEP_VERSIONS }) {
+export function plan({ local, remote, others = {}, present = new Set(), bucketBytes, versions, storageCap = STORAGE_CAP, keepVersions = KEEP_VERSIONS }) {
   const uploads = [];
   const skipped = [];
+  const shared = [];
   const files = {};
+  const problems = [];
   const same = (a, b) => a && a.sha256 === b.sha256 && a.size === b.size;
+  const id = (file) => `${file.size} ${file.sha256}`;
+  const stored = new Map();
+  for (const version of newest(versions.filter((v) => v !== local.version), keepVersions)) {
+    const manifest = others[version];
+    for (const rel of Object.keys(manifest?.files ?? {})) stored.set(id(manifest.files[rel]), keyOf(manifest, rel));
+  }
+  const named = new Set(Object.values(others).flatMap((m) => (m ? Object.keys(m.files).map((rel) => keyOf(m, rel)) : [])));
   for (const [rel, file] of Object.entries(local.files)) {
-    const old = remote?.files?.[rel];
-    files[rel] = { ...file };
-    if (same(old, file) || present.has(rel)) skipped.push(rel);
-    else uploads.push(rel);
+    const own = `v/${local.version}/${rel}`;
+    let key = own;
+    if (same(remote?.files?.[rel], file)) {
+      key = keyOf(remote, rel);
+      skipped.push(rel);
+    } else if (present.has(rel)) skipped.push(rel);
+    else if (stored.has(id(file))) {
+      key = stored.get(id(file));
+      skipped.push(rel);
+      shared.push(rel);
+    } else {
+      uploads.push(rel);
+      if (named.has(own)) problems.push(`${own} is used by another version and its content changed: publish under a new version name`);
+    }
+    files[rel] = { size: file.size, sha256: file.sha256, key };
+  }
+  if (remote) {
+    const changed = [...new Set([...Object.keys(local.files), ...Object.keys(remote.files)])].filter((rel) => !local.files[rel] || !same(remote.files[rel], local.files[rel]));
+    if (changed.length > 0) {
+      problems.push(`${local.version} is already published and ${changed.length} files differ from it (such as ${changed[0]}): publish under a new version name`);
+    }
   }
   const uploadBytes = uploads.reduce((sum, rel) => sum + local.files[rel].size, 0);
   const projectedBytes = bucketBytes + uploadBytes;
   const all = [...new Set([...versions, local.version])].sort();
-  const keep = all.slice(-keepVersions);
+  const keep = newest(all, keepVersions);
   const retire = all.slice(0, Math.max(0, all.length - keepVersions));
-  const problems = [];
   if (projectedBytes > storageCap) {
     problems.push(
       `the bucket would hold ${projectedBytes.toLocaleString('en-US')} B, over the ${storageCap.toLocaleString('en-US')} B cap: delete an old version first`,
     );
   }
-  return { uploads, skipped, uploadBytes, projectedBytes, manifest: { version: local.version, files }, keep, retire, problems };
+  return { uploads, skipped, shared, uploadBytes, projectedBytes, manifest: { version: local.version, files }, keep, retire, problems };
 }
 
-/**
- * Which of `rels` are already in the folder of the version, as a site that serves it shows (`--resume <base url>`): the HEAD
- * of `<base>/data/<path>` answers 200 with the manifest's size in `Content-Length`. Wrangler has no listing command, so
- * this is the only way to ask without a new credential. A single-part R2 object has its MD5 as ETag: when the ETag is an
- * MD5 and `md5Of(rel)` (the MD5 of the local file) is given, it must match too, so a stale object of the same size does not
- * pass. Any other ETag (a multipart object) falls back to the size alone. Any other answer, or a network error after the
- * tries, means "upload it". Call `proveServes` first: this trusts that the site reads the folder of the version.
- */
-export async function probePresent({ rels, manifest, base, md5Of = null, fetchFn = fetch, concurrency = 20, attempts = VERIFY_ATTEMPTS, sleep = sleepFor, onProgress = () => {} }) {
-  const root = base.replace(/\/+$/, '');
-  const url = (rel) => `${root}/data/${rel.split('/').map(encodeURIComponent).join('/')}`;
-  const present = new Set();
-  let done = 0;
-  await inParallel(rels, concurrency, async (rel) => {
-    for (let tries = 1; ; tries++) {
-      try {
-        const response = await fetchFn(url(rel), { method: 'HEAD', headers: { 'Accept-Encoding': 'identity' } });
-        if (response.status === 200 && Number(response.headers.get('content-length')) === manifest.files[rel].size) {
-          const etag = (response.headers.get('etag') ?? '').replace(/^W\//, '').replace(/"/g, '').toLowerCase();
-          if (md5Of && /^[0-9a-f]{32}$/.test(etag)) {
-            if ((await md5Of(rel)) === etag) present.add(rel);
-          } else present.add(rel);
-        }
-        if (response.status < 500 || tries >= attempts) break;
-      } catch {
-        if (tries >= attempts) break;
-      }
-      await sleep(500 * tries);
-    }
-    onProgress(++done, rels.length);
-  });
-  return present;
-}
-
-/**
- * Prove that the site at `base` reads the version of `manifest` before `--resume` trusts it: download one file by GET and
- * compare its sha256 with the manifest. The file is `sources.json` (it holds the records of this build), else the smallest
- * file. Returns `{ ok, rel, reason }`. A 404 counts as a failure too: either the site serves another version or that file
- * is not uploaded yet, and in both cases a HEAD answer cannot be trusted.
- */
-export async function proveServes({ manifest, base, fetchFn = fetch }) {
-  const rels = Object.keys(manifest.files);
-  const rel = 'sources.json' in manifest.files ? 'sources.json' : rels.sort((a, b) => manifest.files[a].size - manifest.files[b].size)[0];
-  if (rel === undefined) return { ok: false, rel: null, reason: 'the manifest has no files' };
-  const root = base.replace(/\/+$/, '');
-  let response;
-  try {
-    response = await fetchFn(`${root}/data/${rel.split('/').map(encodeURIComponent).join('/')}`, { headers: { 'Accept-Encoding': 'identity' } });
-  } catch (error) {
-    return { ok: false, rel, reason: `${rel} could not be read: ${error.message}` };
-  }
-  if (response.status !== 200) return { ok: false, rel, reason: `${rel} answers ${response.status}: the site does not serve this version, or that file is not uploaded yet` };
-  const got = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
-  if (got !== manifest.files[rel].sha256) return { ok: false, rel, reason: `${rel} differs from this version (sha256): the site serves another version` };
-  return { ok: true, rel, reason: null };
+/** The index files of a manifest: `[{ key, text }]`. */
+export function indexOf(manifest) {
+  return indexFiles(manifest.version, Object.fromEntries(Object.keys(manifest.files).map((rel) => [rel, keyOf(manifest, rel)])));
 }
 
 /** A rough time for the uploads at the paced speed. */
@@ -251,19 +242,39 @@ export function indexAfter(versions, version) {
 }
 
 /**
- * The delete commands for versions that fall out of the kept set. `manifests` maps a version to its manifest, or to
- * null when it has none (an incomplete version, which cannot be listed). Printed, never run.
+ * The delete commands for versions that fall out of the kept set: every object that no kept version names, then the index
+ * files and the manifest of each retired version. `manifests` maps every known version, kept ones and the new one
+ * included, to its manifest, or to null when it has none. A retired version without a manifest cannot be listed: its commands
+ * were run already, or it never had one, and its folder may still hold files that kept versions share. A kept
+ * version without one may use any object, so then nothing is listed at all. Printed, never run.
  */
 export function deleteCommands(retire, manifests) {
   const lines = [];
   const del = (key) => `wrangler r2 object delete ${BUCKET}/${key} --jurisdiction ${JURISDICTION} --remote`;
+  const kept = Object.keys(manifests).filter((version) => !retire.includes(version));
+  const unknown = kept.filter((version) => !manifests[version]);
+  if (retire.length > 0 && unknown.length > 0) {
+    return [`# ${unknown.join(', ')} is kept but has no manifest, so the files it uses are not known: delete nothing`];
+  }
+  const inUse = new Set(kept.flatMap((version) => Object.keys(manifests[version].files).map((rel) => keyOf(manifests[version], rel))));
+  const done = new Set(inUse);
   for (const version of retire) {
     const manifest = manifests[version];
     if (!manifest) {
-      lines.push(`# v/${version}/ has no manifest, so its files cannot be listed here: delete them by hand`);
+      const used = [...inUse].filter((key) => key.startsWith(`v/${version}/`)).length;
+      lines.push(
+        used > 0
+          ? `# v/${version}/ has no manifest and holds ${used} files that kept versions use: do NOT delete the folder`
+          : `# v/${version}/ has no manifest, so its files cannot be listed here. No kept version uses the folder`,
+      );
       continue;
     }
-    for (const rel of Object.keys(manifest.files)) lines.push(del(`v/${version}/${rel}`));
+    for (const rel of Object.keys(manifest.files)) {
+      const key = keyOf(manifest, rel);
+      if (!done.has(key)) lines.push(del(key));
+      done.add(key);
+    }
+    for (const { key } of indexOf(manifest)) lines.push(del(key));
     lines.push(del(`manifests/${version}.json`));
   }
   return lines;
@@ -346,52 +357,94 @@ export function batches(rels, size = BATCH_SIZE) {
 
 /**
  * Carry the plan out. The files go first, each batch retried; with `putMany(items, contentType)` (one wrangler bulk run
- * per batch, in series, each paced by `pace` and, after a failure, retried only after `backoffMs`) or, without it, one `put(key, source, contentType)` per file in
- * parallel. If any file still fails, nothing else is written and the result lists the failures: the version has no
- * manifest, so it is not published. Otherwise the manifest of the plan goes up, then the index, one after the other.
+ * per batch, in series, each paced by `pace` and, after a failure, retried only after `backoffMs`) or, without it, one
+ * `put(key, source, contentType)` per file in parallel. Then the index files, the manifest of the plan and
+ * `manifests/index.json`, in that order. If anything fails, nothing after it is written and the result lists the failed
+ * keys: the version has no manifest, so it is not published.
  */
-export async function publish({ plan: thePlan, local, root, versions, put, putMany, sleep = sleepFor, pace = async () => () => {}, backoffMs = BATCH_BACKOFF_MS, onBatch = () => {}, concurrency = CONCURRENCY, attempts = ATTEMPTS, batchSize = BATCH_SIZE, onProgress = () => {} }) {
-  let done = 0;
+export async function publish({ plan: thePlan, root, versions, put, putMany, sleep = sleepFor, pace = async () => () => {}, backoffMs = BATCH_BACKOFF_MS, onBatch = () => {}, concurrency = CONCURRENCY, attempts = ATTEMPTS, batchSize = BATCH_SIZE, onProgress = () => {} }) {
+  const { version } = thePlan.manifest;
   const total = thePlan.uploads.length;
   const at = (rel) => join(root, ...rel.split('/'));
-  let failures;
+  const own = (rel) => `v/${version}/${rel}`;
+  const send = { put, putMany, sleep, pace, backoffMs, concurrency, attempts };
+  const failed = (failures) => ({ ok: false, failures: failures.map(({ item, error }) => ({ key: item, message: String(error?.message ?? error) })) });
+  let done = 0;
   if (putMany) {
-    failures = [];
     for (const { contentType, rels } of batches(thePlan.uploads, batchSize)) {
-      const items = rels.map((rel) => ({ key: `v/${local.version}/${rel}`, path: at(rel) }));
-      let failed = null;
-      for (let attempt = 1; attempt <= attempts; attempt++) {
-        const settle = await pace(items.length);
-        try {
-          await putMany(items, contentType);
-          failed = null;
-          break;
-        } catch (error) {
-          failed = error;
-        } finally {
-          settle();
-        }
-        if (attempt < attempts) await sleep(backoffMs);
-      }
-      if (failed) {
-        for (const rel of rels) failures.push({ item: rel, error: failed });
-        break; // the next batches would meet the same limit: stop and let the owner run it again
-      }
+      const error = await sendBatch(rels.map((rel) => ({ key: own(rel), path: at(rel) })), contentType, send);
+      if (error) return failed(rels.map((rel) => ({ item: own(rel), error }))); // the next batches would meet the same limit: stop and let the owner run it again
       done += rels.length;
       onBatch(rels);
       onProgress(done, total);
     }
   } else {
-    failures = await inParallel(thePlan.uploads, concurrency, async (rel) => {
-      await withRetries(() => put(`v/${local.version}/${rel}`, { path: at(rel) }, contentTypeFor(rel)), attempts, sleep);
+    const failures = await inParallel(thePlan.uploads, concurrency, async (rel) => {
+      await withRetries(() => put(own(rel), { path: at(rel) }, contentTypeFor(rel)), attempts, sleep);
       onProgress(++done, total);
     });
+    if (failures.length > 0) return failed(failures.map(({ item, error }) => ({ item: own(item), error })));
   }
-  if (failures.length > 0) return { ok: false, failures: failures.map(({ item, error }) => ({ rel: item, message: String(error?.message ?? error) })) };
-  const json = 'application/json; charset=utf-8';
-  await withRetries(() => put(`manifests/${local.version}.json`, { text: JSON.stringify(local, null, 1) }, json), attempts, sleep);
-  await withRetries(() => put('manifests/index.json', { text: JSON.stringify(indexAfter(versions, local.version), null, 1) }, json), attempts, sleep);
+  const failures = await writeIndex(thePlan.manifest, send);
+  if (failures.length > 0) return failed(failures);
+  try {
+    await withRetries(() => put('manifests/index.json', { text: JSON.stringify(indexAfter(versions, version), null, 1) }, JSON_TYPE), attempts, sleep);
+  } catch (error) {
+    // An unlisted version is unknown to the next publish, whose delete commands could then name its files.
+    throw new Error(`${version} is published but not listed in manifests/index.json (${error?.message ?? error}): run the same command again before any other publish`);
+  }
   return { ok: true, failures: [] };
+}
+
+const JSON_TYPE = 'application/json; charset=utf-8';
+
+/** One batch through `putMany`, paced and retried as a whole. Resolves to the last error, or null. */
+async function sendBatch(items, contentType, { putMany, sleep, pace, backoffMs, attempts }) {
+  for (let attempt = 1; ; attempt++) {
+    const settle = await pace(items.length);
+    try {
+      await putMany(items, contentType);
+      return null;
+    } catch (error) {
+      if (attempt >= attempts) return error;
+    } finally {
+      settle();
+    }
+    await sleep(backoffMs);
+  }
+}
+
+/**
+ * Write the index files of a manifest, then the manifest itself. Resolves to the failures; the manifest is written only
+ * when there are none. `--write-index` uses it alone, for a version published before #306.
+ */
+export async function writeIndex(manifest, { put, putMany, sleep = sleepFor, pace = async () => () => {}, backoffMs = BATCH_BACKOFF_MS, concurrency = CONCURRENCY, attempts = ATTEMPTS }) {
+  const files = indexOf(manifest);
+  let failures = [];
+  if (putMany) {
+    const temp = mkdtempSync(join(tmpdir(), 'diorama-r2-index-'));
+    try {
+      const items = files.map(({ key, text }, i) => {
+        const path = join(temp, `${i}.json`);
+        writeFileSync(path, text);
+        return { key, path };
+      });
+      const error = await sendBatch(items, JSON_TYPE, { putMany, sleep, pace, backoffMs, attempts });
+      if (error) failures = files.map(({ key }) => ({ item: key, error }));
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  } else {
+    failures = (await inParallel(files, concurrency, ({ key, text }) => withRetries(() => put(key, { text }, JSON_TYPE), attempts, sleep))).map(({ item, error }) => ({ item: item.key, error }));
+  }
+  if (failures.length > 0) return failures;
+  await withRetries(() => put(`manifests/${manifest.version}.json`, { text: JSON.stringify(manifest, null, 1) }, JSON_TYPE), attempts, sleep);
+  return [];
+}
+
+/** A manifest with the `key` of every file written out. */
+export function withKeys(manifest) {
+  return { version: manifest.version, files: Object.fromEntries(Object.entries(manifest.files).map(([rel, { size, sha256 }]) => [rel, { size, sha256, key: keyOf(manifest, rel) }])) };
 }
 
 /** The pull request that switches the site to a published version, as printed lines. */
@@ -608,20 +661,21 @@ export async function putBatch(items, contentType) {
 // ---------------------------------------------------------------- command line
 
 const USAGE = `Usage:
-  node scripts/publish-data-r2.mjs --version <name> [--data <folder>] [--dry-run] [--resume <base url>] [--progress <file>]
-      Upload <folder> (default app/public/data) to v/<name>/ of the bucket. --dry-run prints the plan and writes nothing.
+  node scripts/publish-data-r2.mjs --version <name> [--data <folder>] [--dry-run] [--progress <file>]
+      Publish <folder> (default app/public/data) as the version <name>. Only new and changed files go up, to v/<name>/; the
+      others are shared with the kept versions. --dry-run prints the plan and writes nothing.
       Uploads are paced to ${BULK_REQUESTS_PER_WINDOW} PUTs per ${BULK_WINDOW_MINUTES} minutes (the account limit is shared). A rerun skips the files that an
       earlier run of this version confirmed in its progress file (default: in the temp folder; --progress names another).
-      --resume <base url>: for a version whose upload stopped before its manifest. Asks the site at <base url> (a preview that
-      serves this version) which files are already in v/<name>/ with the right size, and skips them too.
       Never publish changed content under a version name that was already uploaded: use a new name.
   node scripts/publish-data-r2.mjs --version <name> --verify <base url>
-      Read only. Check that the site at <base url> serves v/<name>/ as published (HEAD of every file, sha256 of a sample).
+      Read only. Check that the site at <base url> serves the version as published (HEAD of every file, sha256 of a sample).
+  node scripts/publish-data-r2.mjs --version <name> --write-index [--dry-run]
+      Write index/<name>/ and the keys of manifests/<name>.json for a version published before the index existed (#306).
   --help   Print this text.
 See docs/DEPLOY-CLOUDFLARE.md.`;
 
 function parseArgs(argv) {
-  const out = { data: 'app/public/data', version: undefined, dryRun: false, verify: undefined, resume: undefined, progress: undefined };
+  const out = { data: 'app/public/data', version: undefined, dryRun: false, verify: undefined, writeIndex: false, progress: undefined };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') out.help = true;
@@ -630,7 +684,7 @@ function parseArgs(argv) {
     else if (arg === '--data') out.data = argv[++i];
     else if (arg === '--verify') out.verify = argv[++i];
     else if (arg === '--progress') out.progress = argv[++i];
-    else if (arg === '--resume') out.resume = argv[++i];
+    else if (arg === '--write-index') out.writeIndex = true;
     else throw new Error(`unknown argument ${arg}`);
   }
   if (out.help) return out;
@@ -638,7 +692,6 @@ function parseArgs(argv) {
     throw new Error('--version <name> is required: letters, digits, dot, dash and underscore, 1 to 64 characters, such as 2026-12-19');
   }
   if (out.progress !== undefined && !out.progress) throw new Error('--progress needs a file name');
-  if (out.resume !== undefined && !/^https?:\/\/[^\s/]+/.test(out.resume)) throw new Error('--resume needs a base URL, such as https://<hash>.diorama-7qy.pages.dev');
   if (out.verify !== undefined && !/^https?:\/\/[^\s/]+/.test(out.verify)) throw new Error('--verify needs a base URL, such as https://<hash>.diorama-7qy.pages.dev');
   return out;
 }
@@ -646,7 +699,7 @@ function parseArgs(argv) {
 const n = (value) => value.toLocaleString('en-US');
 
 async function main(argv) {
-  const { data, version, dryRun, verify, help, resume, progress } = parseArgs(argv);
+  const { data, version, dryRun, verify, help, writeIndex: indexOnly, progress } = parseArgs(argv);
   if (help) {
     console.log(USAGE);
     return;
@@ -657,10 +710,24 @@ async function main(argv) {
     const problems = await verifyServed({ manifest, base: verify });
     for (const problem of problems) console.error(`  ${problem}`);
     if (problems.length > 0) {
-      console.error(`STOP: ${problems.length} problems: ${verify} does not serve v/${version}/ as published`);
+      console.error(`STOP: ${problems.length} problems: ${verify} does not serve ${version} as published`);
       process.exit(1);
     }
     console.log(`verified: ${Object.keys(manifest.files).length} files answer 200 with their size at ${verify}/data/, and the sampled files match their sha256`);
+    return;
+  }
+  if (indexOnly) {
+    const manifest = await getJson(`manifests/${version}.json`);
+    if (!manifest) throw new Error(`manifests/${version}.json is not in the bucket: the version is not published`);
+    const files = indexOf(manifest);
+    console.log(`index: ${files.length} files for the ${Object.keys(manifest.files).length} files of ${version}, then its manifest with their keys`);
+    if (dryRun) {
+      console.log('dry run: nothing was uploaded');
+      return;
+    }
+    const failures = await writeIndex(withKeys(manifest), { put: putObject, putMany: putBatch, pace: createPacer() });
+    if (failures.length > 0) throw new Error(`${failures.length} index files failed (${failures[0].error.message}): run the same command again`);
+    console.log(`wrote index/${version}/ and manifests/${version}.json`);
     return;
   }
   const root = resolve(data);
@@ -679,30 +746,13 @@ async function main(argv) {
   const progressFile = progress ? resolve(progress) : join(tmpdir(), `diorama-r2-progress-${version}.json`);
   const present = new Set(readProgress(progressFile, local));
   if (present.size > 0) console.log(`progress: ${present.size} files were confirmed by an earlier run (${progressFile})`);
-  if (resume !== undefined) {
-    if (remote) throw new Error(`--resume is for a version with no manifest, and manifests/${version}.json exists: run the command without it, which skips by sha256`);
-    const proof = await proveServes({ manifest: local, base: resume });
-    if (!proof.ok) throw new Error(`--resume refused: ${proof.reason}. Point it at a preview whose DATA_VERSION is ${version}, or rerun without --resume to use the progress file`);
-    console.log(`resume: ${resume} serves this version (${proof.rel} matches its sha256)`);
-    const probed = await probePresent({
-      rels: Object.keys(local.files),
-      manifest: local,
-      base: resume,
-      md5Of: (rel) => md5File(join(root, ...rel.split('/'))),
-      onProgress: (done, total) => {
-        if (done % 1000 === 0 || done === total) console.log(`resume: asked ${done}/${total}`);
-      },
-    });
-    for (const rel of probed) present.add(rel);
-    console.log(`resume: ${probed.size} files are already in v/${version}/ with the right size at ${resume}`);
-  }
-  const listed = Object.values(others).reduce((sum, m) => sum + (m ? manifestBytes(m) : 0), 0) + (remote ? manifestBytes(remote) : 0);
-  const thePlan = plan({ local, remote, present, bucketBytes: Math.max(bytes, listed), versions });
+  const listed = storedBytes([...Object.values(others), remote]);
+  const thePlan = plan({ local, remote, others, present, bucketBytes: Math.max(bytes, listed), versions });
 
   console.log(`bucket ${BUCKET} (${JURISDICTION}): ${n(Math.max(bytes, listed))} B now (wrangler reports ${n(bytes)}, the manifests add up to ${n(listed)}), known versions: ${versions.join(', ') || 'none recorded'}`);
-  console.log(remote ? `v/${version}/ is already published: ${thePlan.skipped.length} unchanged files skipped` : `v/${version}/ is new`);
-  console.log(`plan: upload ${thePlan.uploads.length} files (${n(thePlan.uploadBytes)} B), skip ${thePlan.skipped.length} already in v/${version}/, then the manifest and the index`);
-  console.log(`time: about ${estimateMinutes(thePlan.uploads.length)} min (at most ${BULK_REQUESTS_PER_WINDOW} PUTs per ${BULK_WINDOW_MINUTES} min, the account limit is shared)`);
+  console.log(remote ? `${version} is already published` : `${version} is new`);
+  console.log(`plan: upload ${thePlan.uploads.length} files (${n(thePlan.uploadBytes)} B) to v/${version}/, share ${thePlan.shared.length} with the kept versions, skip ${thePlan.skipped.length - thePlan.shared.length} already uploaded for this version, then the index files and the manifest`);
+  console.log(`time: about ${estimateMinutes(thePlan.uploads.length + SHARDS)} min (at most ${BULK_REQUESTS_PER_WINDOW} PUTs per ${BULK_WINDOW_MINUTES} min, the account limit is shared)`);
   console.log(`after: ${n(thePlan.projectedBytes)} B of ${n(STORAGE_CAP)} B cap; kept versions: ${thePlan.keep.join(', ')}`);
   for (const rel of thePlan.uploads.slice(0, 5)) console.log(`  put v/${version}/${rel}  ${contentTypeFor(rel)}`);
   if (thePlan.uploads.length > 5) console.log(`  ... and ${thePlan.uploads.length - 5} more`);
@@ -711,14 +761,14 @@ async function main(argv) {
 
   if (dryRun) {
     console.log('dry run: nothing was uploaded');
-    printRetire(thePlan.retire, await oldManifests(thePlan.retire));
+    // No commands before the publish: run early, they could delete files that the new version is about to share.
+    if (thePlan.retire.length > 0) console.log(`the publish will print the delete commands for ${thePlan.retire.join(', ')}`);
     for (const line of switchSteps(version)) console.log(line);
     return;
   }
 
   const result = await publish({
     plan: thePlan,
-    local,
     root,
     versions,
     put: putObject,
@@ -728,19 +778,19 @@ async function main(argv) {
     onProgress: (done, total) => console.log(`uploaded ${done}/${total}`),
   });
   if (!result.ok) {
-    for (const { rel, message } of result.failures) console.error(`FAILED v/${version}/${rel}: ${message}`);
-    console.error(`STOP: ${result.failures.length} files failed, so v/${version}/ has no manifest and is not published. Run the same command again.`);
+    for (const { key, message } of result.failures) console.error(`FAILED ${key}: ${message}`);
+    console.error(`STOP: ${result.failures.length} files failed, so ${version} has no manifest and is not published. Run the same command again.`);
     process.exit(1);
   }
   rmSync(progressFile, { force: true });
-  console.log(`published v/${version}/ and manifests/${version}.json`);
-  printRetire(thePlan.retire, await oldManifests(thePlan.retire));
+  console.log(`published ${version}: v/${version}/, index/${version}/ and manifests/${version}.json`);
+  printRetire(thePlan.retire, { ...others, [version]: thePlan.manifest });
   for (const line of switchSteps(version)) console.log(line);
 }
 
-async function oldManifests(retire) {
+async function oldManifests(versions) {
   const out = {};
-  for (const version of retire) out[version] = await getJson(`manifests/${version}.json`);
+  for (const version of versions) out[version] = await getJson(`manifests/${version}.json`);
   return out;
 }
 

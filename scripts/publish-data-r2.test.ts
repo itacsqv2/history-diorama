@@ -13,21 +13,24 @@ import {
   deleteCommands,
   estimateMinutes,
   indexAfter,
+  indexOf,
   isVersionName,
+  keyOf,
   listFiles,
   manifestBytes,
   parseSize,
   plan,
-  probePresent,
-  proveServes,
   publish,
   putBatch,
   readProgress,
   refusal,
   STORAGE_CAP,
+  storedBytes,
   switchSteps,
   verifyServed,
+  withKeys,
   WRANGLER_VERSION,
+  writeIndex,
   type Manifest,
   type Put,
   type PutMany,
@@ -134,9 +137,10 @@ describe('publish', () => {
       await new Promise((done) => setTimeout(done, key.endsWith('a.json') ? 15 : 1));
       calls.push({ key, type });
     };
-    const result = await publish({ plan: thePlan, local, root: 'x', versions: ['v1'], put, sleep: noSleep });
+    const result = await publish({ plan: thePlan, root: 'x', versions: ['v1'], put, sleep: noSleep });
     expect(result.ok).toBe(true);
     expect(calls.map((c) => c.key).slice(-2)).toEqual(['manifests/v2.json', 'manifests/index.json']);
+    expect(calls.slice(3, -2).map((c) => c.key).sort()).toEqual(indexOf(thePlan.manifest).map((f) => f.key));
     expect(calls.slice(0, 3).map((c) => c.key).sort()).toEqual(['v/v2/a.json', 'v/v2/b.webp', 'v/v2/c.pmtiles']);
     expect(Object.fromEntries(calls.map((c) => [c.key, c.type]))).toMatchObject({
       'v/v2/a.json': 'application/json; charset=utf-8',
@@ -150,8 +154,8 @@ describe('publish', () => {
     const put: Put = async (key, source) => {
       if ('text' in source) texts[key] = source.text;
     };
-    await publish({ plan: thePlan, local, root: 'x', versions: ['v1'], put, sleep: noSleep });
-    expect(JSON.parse(texts['manifests/v2.json'])).toEqual(local);
+    await publish({ plan: thePlan, root: 'x', versions: ['v1'], put, sleep: noSleep });
+    expect(JSON.parse(texts['manifests/v2.json'])).toEqual(withKeys(local));
     expect(JSON.parse(texts['manifests/index.json'])).toEqual({ versions: ['v1', 'v2'] });
   });
 
@@ -160,7 +164,7 @@ describe('publish', () => {
     const put: Put = async (key) => {
       if (key === 'v/v2/b.webp' && ++attempts < 3) throw new Error('network');
     };
-    const result = await publish({ plan: thePlan, local, root: 'x', versions: [], put, sleep: noSleep });
+    const result = await publish({ plan: thePlan, root: 'x', versions: [], put, sleep: noSleep });
     expect(result.ok).toBe(true);
     expect(attempts).toBe(3);
   });
@@ -171,17 +175,17 @@ describe('publish', () => {
       keys.push(key);
       if (key === 'v/v2/b.webp') throw new Error('quota');
     };
-    const result = await publish({ plan: thePlan, local, root: 'x', versions: [], put, sleep: noSleep, attempts: 2 });
+    const result = await publish({ plan: thePlan, root: 'x', versions: [], put, sleep: noSleep, attempts: 2 });
     expect(result.ok).toBe(false);
-    expect(result.failures).toEqual([{ rel: 'b.webp', message: 'quota' }]);
-    expect(keys.filter((k) => k.startsWith('manifests/'))).toEqual([]);
+    expect(result.failures).toEqual([{ key: 'v/v2/b.webp', message: 'quota' }]);
+    expect(keys.filter((k) => !k.startsWith('v/'))).toEqual([]);
   });
 
   it('uploads only the planned files, not the skipped ones', async () => {
     const remote = manifest('v2', { 'a.json': [1, 'a'], 'b.webp': [1, 'b'] });
     const partial = plan({ local, remote, bucketBytes: 0, versions: ['v2'] });
     const keys: string[] = [];
-    await publish({ plan: partial, local, root: 'x', versions: ['v2'], put: async (key) => void keys.push(key), sleep: noSleep });
+    await publish({ plan: partial, root: 'x', versions: ['v2'], put: async (key) => void keys.push(key), sleep: noSleep });
     expect(keys.filter((k) => k.startsWith('v/'))).toEqual(['v/v2/c.pmtiles']);
   });
 });
@@ -215,10 +219,11 @@ describe('small helpers', () => {
 
   it('prints delete commands for retired versions and a warning for one without a manifest', () => {
     const lines = deleteCommands(['v0', 'v1'], { v0: manifest('v0', { 'a.json': [1, 'a'] }), v1: null });
-    expect(lines).toEqual([
+    expect(lines.filter((l) => l.includes('/index/v0/'))).toHaveLength(256);
+    expect(lines.filter((l) => !l.includes('/index/v0/'))).toEqual([
       'wrangler r2 object delete diorama-bucket/v/v0/a.json --jurisdiction eu --remote',
       'wrangler r2 object delete diorama-bucket/manifests/v0.json --jurisdiction eu --remote',
-      '# v/v1/ has no manifest, so its files cannot be listed here: delete them by hand',
+      '# v/v1/ has no manifest, so its files cannot be listed here. No kept version uses the folder',
     ]);
   });
 
@@ -254,14 +259,16 @@ describe('command line', () => {
     expect(run('--version', '../x', '--dry-run').stderr).toMatch(/--version <name> is required/);
   });
 
-  it('documents --resume and --progress in the usage, and no longer --base', () => {
+  it('documents --write-index and --progress in the usage, and no longer --base or --resume', () => {
     const out = run('--help').stdout;
-    expect(out).toMatch(/--resume <base url>/);
+    expect(out).toMatch(/--write-index/);
+    expect(out).not.toMatch(/--resume/);
     expect(out).toMatch(/--progress <file>/);
     expect(out).not.toMatch(/--base|--full/);
   });
 
-  it('refuses --base and --full, which are gone', () => {
+  it('refuses --base, --full and --resume, which are gone', () => {
+    expect(run('--version', 'v2', '--resume', 'https://x', '--dry-run').stderr).toMatch(/unknown argument --resume/);
     expect(run('--version', 'v2', '--base', 'v1', '--dry-run').stderr).toMatch(/unknown argument --base/);
     expect(run('--version', 'v2', '--full', '--dry-run').stderr).toMatch(/unknown argument --full/);
   });
@@ -382,12 +389,13 @@ describe('batched upload', () => {
     const events: string[] = [];
     const putMany: PutMany = async (items, type) => void events.push(`many ${type} ${items.map((i) => i.key).join(',')}`);
     const put: Put = async (key, source) => void events.push(`put ${key} ${'text' in source ? source.text.includes('a.json') : ''}`);
-    const result = await publish({ plan: thePlan, local, root: '/data', versions: ['v1'], put, putMany, sleep: noSleep, batchSize: 3 });
+    const result = await publish({ plan: thePlan, root: '/data', versions: ['v1'], put, putMany, sleep: noSleep, batchSize: 3 });
     expect(result).toEqual({ ok: true, failures: [] });
     expect(events).toEqual([
       'many application/json; charset=utf-8 v/v2/b.json,v/v2/c.json,v/v2/f.json',
       'many application/octet-stream v/v2/e.pmtiles',
       'many image/webp v/v2/d.webp',
+      `many application/json; charset=utf-8 ${indexOf(thePlan.manifest).map((f) => f.key).join(',')}`,
       'put manifests/v2.json true',
       'put manifests/index.json false',
     ]);
@@ -396,7 +404,7 @@ describe('batched upload', () => {
   it('passes the local path of each file to the batch', async () => {
     const thePlan = plan({ local, remote: null, bucketBytes: 0, versions: [] });
     const seen: string[] = [];
-    await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany: async (items) => void seen.push(...items.map((i) => i.path.replaceAll('\\', '/'))), sleep: noSleep });
+    await publish({ plan: thePlan, root: '/data', versions: [], put: async () => {}, putMany: async (items) => void seen.push(...items.filter((i) => i.key.startsWith('v/')).map((i) => i.path.replaceAll('\\', '/'))), sleep: noSleep });
     expect(seen.sort()).toEqual(rels.map((r) => `/data/${r}`).sort());
   });
 
@@ -407,9 +415,9 @@ describe('batched upload', () => {
     const putMany: PutMany = async () => {
       if (++calls === 1) throw new Error('429 rate limited');
     };
-    const result = await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: async (ms) => void sleeps.push(ms), attempts: 3 });
+    const result = await publish({ plan: thePlan, root: '/data', versions: [], put: async () => {}, putMany, sleep: async (ms) => void sleeps.push(ms), attempts: 3 });
     expect(result.ok).toBe(true);
-    expect(calls).toBe(4); // json (retried once), pmtiles, webp
+    expect(calls).toBe(5); // json (retried once), pmtiles, webp, index files
     expect(sleeps).toEqual([300_000]);
     expect(BATCH_BACKOFF_MS).toBe(300_000);
   });
@@ -422,9 +430,9 @@ describe('batched upload', () => {
       types.push(type);
       if (type === 'application/json; charset=utf-8') throw new Error('429');
     };
-    const result = await publish({ plan: thePlan, local, root: '/data', versions: [], put: async (key) => void puts.push(key), putMany, sleep: noSleep, attempts: 2 });
+    const result = await publish({ plan: thePlan, root: '/data', versions: [], put: async (key) => void puts.push(key), putMany, sleep: noSleep, attempts: 2 });
     expect(result.ok).toBe(false);
-    expect(result.failures.map((f) => f.rel)).toEqual(['a.json', 'b.json', 'c.json', 'f.json']);
+    expect(result.failures.map((f) => f.key)).toEqual(['v/v2/a.json', 'v/v2/b.json', 'v/v2/c.json', 'v/v2/f.json']);
     expect(result.failures[0]!.message).toBe('429');
     expect(types).toEqual(['application/json; charset=utf-8', 'application/json; charset=utf-8']); // no later batch was tried
     expect(puts).toEqual([]);
@@ -438,8 +446,8 @@ describe('batched upload', () => {
     const putMany: PutMany = async () => {
       if (++calls === 1) throw new Error('boom');
     };
-    await publish({ plan: thePlan, local, root: '/data', versions: [], put: async () => {}, putMany, sleep: noSleep, pace: async (n) => { paced.push(n); return () => {}; }, onBatch: (r) => void done.push(r) });
-    expect(paced).toEqual([4, 4, 1, 1]);
+    await publish({ plan: thePlan, root: '/data', versions: [], put: async () => {}, putMany, sleep: noSleep, pace: async (n) => { paced.push(n); return () => {}; }, onBatch: (r) => void done.push(r) });
+    expect(paced).toEqual([4, 4, 1, 1, 256]);
     expect(done).toEqual([['a.json', 'b.json', 'c.json', 'f.json'], ['e.pmtiles'], ['d.webp']]);
   });
 
@@ -576,122 +584,143 @@ describe('progress file', () => {
   });
 });
 
-describe('resume an upload that stopped before its manifest', () => {
-  const local = manifest('v2', { 'a.json': [5, 'a'], 'b.json': [5, 'b'], 'c.webp': [5, 'c'], 'd.json': [5, 'd'] });
+describe('sharing unchanged files between versions (#306)', () => {
   const noSleep = async () => {};
-  const answer = (status: number, length: string | null = '5') => async () => ({ status, headers: new Headers(length === null ? {} : { 'content-length': length }) });
+  const v1 = manifest('v1', { 'a.json': [10, 'a'], 'b.json': [20, 'b'], 'c.json': [30, 'c'] });
+  const v2 = manifest('v2', { 'a.json': [10, 'a'], 'b.json': [20, 'x'], 'moved/c.json': [30, 'c'] });
+  const publishPlan = (local: Manifest, others: Record<string, Manifest | null>, keepVersions = 3) =>
+    plan({ local, remote: null, others, bucketBytes: 0, versions: Object.keys(others), keepVersions });
 
-  it('lists the files whose HEAD answers 200 with the manifest size, and no other', async () => {
-    const seen: string[] = [];
-    const byPath: Record<string, () => Promise<unknown>> = {
-      'a.json': answer(200),
-      'b.json': answer(200, '4'), // another size
-      'c.webp': answer(404),
-      'd.json': answer(200, null), // no length
+  it('uploads only changed content and names the object that already holds the rest, moved files included', () => {
+    const result = publishPlan(v2, { v1 });
+    expect(result.uploads).toEqual(['b.json']);
+    expect(result.uploadBytes).toBe(20);
+    expect(result.shared).toEqual(['a.json', 'moved/c.json']);
+    expect(Object.fromEntries(Object.keys(v2.files).map((rel) => [rel, keyOf(result.manifest, rel)]))).toEqual({
+      'a.json': 'v/v1/a.json',
+      'b.json': 'v/v2/b.json',
+      'moved/c.json': 'v/v1/c.json',
+    });
+  });
+
+  it('follows the keys through a chain of versions, so no version depends on another manifest', () => {
+    const second = publishPlan(v2, { v1 }).manifest;
+    const third = publishPlan(manifest('v3', { 'a.json': [10, 'a'], 'b.json': [20, 'x'] }), { v1, v2: second });
+    expect(third.uploads).toEqual([]);
+    expect(keyOf(third.manifest, 'a.json')).toBe('v/v1/a.json');
+    expect(keyOf(third.manifest, 'b.json')).toBe('v/v2/b.json');
+  });
+
+  it('does not share with a version that was already retired: its files may be deleted', () => {
+    const others = { v0: manifest('v0', { 'a.json': [10, 'a'] }), v1: manifest('v1', {}) };
+    expect(publishPlan(v2, others, 1).uploads).toContain('a.json');
+    expect(publishPlan(v2, others, 2).uploads).not.toContain('a.json');
+  });
+
+  it('needs the same size and the same sha256', () => {
+    expect(publishPlan(manifest('v2', { 'a.json': [11, 'a'], 'b.json': [20, 'z'] }), { v1 }).shared).toEqual([]);
+  });
+
+  it('refuses to overwrite an object that another version uses', () => {
+    const second = publishPlan(v2, { v1 }).manifest;
+    const again = plan({ local: manifest('v1', { 'a.json': [10, 'q'] }), remote: v1, others: { v2: second }, bucketBytes: 0, versions: ['v1', 'v2'] });
+    expect(again.problems.join()).toMatch(/v\/v1\/a\.json is used by another version/);
+  });
+
+  it('refuses a changed, added or removed file in a published version', () => {
+    const run = (files: Record<string, [number, string]>) => plan({ local: manifest('v1', files), remote: v1, bucketBytes: 0, versions: ['v1'] }).problems;
+    const all: Record<string, [number, string]> = { 'a.json': [10, 'a'], 'b.json': [20, 'b'], 'c.json': [30, 'c'] };
+    expect(run(all)).toEqual([]);
+    expect(run({ ...all, 'a.json': [10, 'q'] }).join()).toMatch(/already published and 1 files differ .*a\.json/);
+    expect(run({ ...all, 'new.json': [1, 'n'] }).join()).toMatch(/new\.json/);
+    expect(run({ 'a.json': [10, 'a'], 'b.json': [20, 'b'] }).join()).toMatch(/c\.json/);
+  });
+
+  it('never asks to delete the folder of a cleaned-up version that kept versions still use', () => {
+    // The owner publishes A to E and runs the printed commands each time. A's manifest goes away; its shared file stays.
+    const manifests: Record<string, Manifest | null> = {};
+    const stored = new Set<string>();
+    let notes: string[] = [];
+    for (const name of ['A', 'B', 'C', 'D', 'E']) {
+      const local = manifest(name, { 'same.json': [10, 'same'], 'own.json': [20, `own-${name}`] });
+      const result = publishPlan(local, { ...manifests });
+      for (const rel of result.uploads) stored.add(keyOf(result.manifest, rel));
+      manifests[name] = result.manifest;
+      const lines = deleteCommands(result.retire, manifests);
+      notes = lines.filter((line) => line.startsWith('#'));
+      for (const line of lines) {
+        const key = / object delete diorama-bucket\/(\S+)/.exec(line)?.[1];
+        if (key) stored.delete(key);
+        const gone = /^manifests\/(.+)\.json$/.exec(key ?? '')?.[1];
+        if (gone) manifests[gone] = null;
+      }
+      for (const version of result.keep) {
+        for (const rel of Object.keys(manifests[version]!.files)) expect(stored).toContain(keyOf(manifests[version]!, rel));
+      }
+    }
+    expect(notes).toEqual(['# v/A/ has no manifest and holds 1 files that kept versions use: do NOT delete the folder']);
+  });
+
+  it('says that the version is published but not listed when only the last write fails', async () => {
+    const thePlan = publishPlan(manifest('v2', {}), { v1 });
+    const put = async (key: string) => {
+      if (key === 'manifests/index.json') throw new Error('429');
     };
-    const fetchFn = (async (url: string, init: { method?: string; headers?: Record<string, string> }) => {
-      seen.push(`${init.method} ${init.headers?.['Accept-Encoding']} ${url}`);
-      return byPath[new URL(url).pathname.replace('/data/', '')]!();
-    }) as unknown as typeof fetch;
-    const present = await probePresent({ rels: Object.keys(local.files), manifest: local, base: 'https://x.pages.dev/', fetchFn, sleep: noSleep });
-    expect([...present]).toEqual(['a.json']);
-    expect(seen).toContain('HEAD identity https://x.pages.dev/data/a.json');
-    expect(seen).toHaveLength(4);
+    await expect(publish({ plan: thePlan, root: '.', versions: ['v1'], put, sleep: noSleep })).rejects.toThrow(/v2 is published but not listed .*429.*same command again/);
   });
 
-  it('retries a 5xx and a network error, then counts the file as missing', async () => {
-    let calls = 0;
-    const fetchFn = (async () => {
-      calls++;
-      if (calls === 1) throw new Error('reset');
-      if (calls === 2) return { status: 503, headers: new Headers() };
-      return { status: 200, headers: new Headers({ 'content-length': '5' }) };
-    }) as unknown as typeof fetch;
-    expect([...(await probePresent({ rels: ['a.json'], manifest: local, base: 'https://x', fetchFn, sleep: noSleep }))]).toEqual(['a.json']);
-    const down = (async () => {
-      throw new Error('offline');
-    }) as unknown as typeof fetch;
-    expect((await probePresent({ rels: ['a.json'], manifest: local, base: 'https://x', fetchFn: down, sleep: noSleep, attempts: 2 })).size).toBe(0);
+  it('keeps the shared keys when a published version is run again', () => {
+    const second = publishPlan(v2, { v1 }).manifest;
+    const again = plan({ local: v2, remote: second, others: { v1 }, bucketBytes: 0, versions: ['v1', 'v2'] });
+    expect(again.uploads).toEqual([]);
+    expect(again.manifest).toEqual(second);
   });
 
-  it('encodes each path segment and reports progress', async () => {
-    const urls: string[] = [];
-    const progress: number[] = [];
-    const m = manifest('v2', { 'a b/c#d.json': [5, 'a'] });
-    const fetchFn = (async (url: string) => {
-      urls.push(url);
-      return { status: 404, headers: new Headers() };
-    }) as unknown as typeof fetch;
-    await probePresent({ rels: ['a b/c#d.json'], manifest: m, base: 'https://x', fetchFn, sleep: noSleep, onProgress: (d) => void progress.push(d) });
-    expect(urls).toEqual(['https://x/data/a%20b/c%23d.json']);
-    expect(progress).toEqual([1]);
+  it('counts each stored object once', () => {
+    const second = publishPlan(v2, { v1 }).manifest;
+    expect(manifestBytes(v1) + manifestBytes(second)).toBe(120);
+    expect(storedBytes([v1, second, null])).toBe(80);
   });
 
-  it('skips the present files in the plan and uploads the rest', () => {
-    const present = new Set(['a.json', 'c.webp']);
-    const result = plan({ local, remote: null, present, bucketBytes: 0, versions: [] });
-    expect(result.skipped).toEqual(['a.json', 'c.webp']);
-    expect(result.uploads).toEqual(['b.json', 'd.json']);
-    expect(result.manifest.files['a.json']).toEqual({ size: 5, sha256: sha('a') });
-    expect(result.uploadBytes).toBe(10);
+  it('lists for deletion only what no kept version uses', () => {
+    const second = publishPlan(v2, { v1 }).manifest;
+    const files = (lines: string[]) => lines.filter((l) => l.includes('/v/')).map((l) => /diorama-bucket\/(\S+)/.exec(l)![1]);
+    expect(files(deleteCommands(['v1'], { v1, v2: second }))).toEqual(['v/v1/b.json']);
+    // Once v2 goes too, the files it took from v1 go with it, each once.
+    expect(files(deleteCommands(['v2'], { v2: second, v3: manifest('v3', {}) }))).toEqual(['v/v1/a.json', 'v/v2/b.json', 'v/v1/c.json']);
+    expect(files(deleteCommands(['v1', 'v2'], { v1, v2: second, v3: manifest('v3', {}) }))).toHaveLength(4);
   });
 
-  it('accepts a file only when the ETag is the local MD5, and falls back to the size when the ETag is not an MD5', async () => {
-    const md5: Record<string, string> = { 'a.json': 'a'.repeat(32), 'b.json': 'b'.repeat(32), 'c.webp': 'c'.repeat(32), 'd.json': 'd'.repeat(32) };
-    const etags: Record<string, string | null> = {
-      'a.json': `"${'a'.repeat(32)}"`, // same size, same MD5
-      'b.json': `"${'f'.repeat(32)}"`, // same size, stale content
-      'c.webp': '"0123456789abcdef0123456789abcdef-3"', // multipart: size only
-      'd.json': null, // no ETag: size only
+  it('lists nothing when a kept version has no manifest, because it may use any file', () => {
+    expect(deleteCommands(['v1'], { v1, v2: null })).toEqual(['# v2 is kept but has no manifest, so the files it uses are not known: delete nothing']);
+  });
+
+  it('writes no manifest when the index files fail, and names them', async () => {
+    const puts: string[] = [];
+    const putMany: PutMany = async (items) => {
+      if (items[0]!.key.startsWith('index/')) throw new Error('429');
     };
-    const fetchFn = (async (url: string) => {
-      const rel = new URL(url).pathname.replace('/data/', '');
-      return { status: 200, headers: new Headers({ 'content-length': '5', ...(etags[rel] ? { etag: etags[rel]! } : {}) }) };
-    }) as unknown as typeof fetch;
-    const present = await probePresent({ rels: Object.keys(local.files), manifest: local, base: 'https://x', fetchFn, md5Of: async (rel) => md5[rel]!, sleep: noSleep });
-    expect([...present].sort()).toEqual(['a.json', 'c.webp', 'd.json']);
+    const result = await publish({ plan: publishPlan(v2, { v1 }), root: '/data', versions: ['v1'], put: async (key) => void puts.push(key), putMany, sleep: noSleep, attempts: 2 });
+    expect(result.ok).toBe(false);
+    expect(result.failures).toHaveLength(256);
+    expect(result.failures[0]).toEqual({ key: 'index/v2/00.json', message: '429' });
+    expect(puts).toEqual([]);
   });
 
-  it('ignores the ETag when no local MD5 is given', async () => {
-    const fetchFn = (async () => ({ status: 200, headers: new Headers({ 'content-length': '5', etag: `"${'f'.repeat(32)}"` }) })) as unknown as typeof fetch;
-    expect((await probePresent({ rels: ['a.json'], manifest: local, base: 'https://x', fetchFn, sleep: noSleep })).size).toBe(1);
-  });
-
-  describe('proof that the preview serves this version', () => {
-    const body = new TextEncoder().encode('hello');
-    const good = { size: 5, sha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824' };
-    const proof: Manifest = { version: 'v2', files: { 'sources.json': good, 'z.json': { size: 1, sha256: sha('z') } } };
-    const site = (status: number, bytes: Uint8Array = body) =>
-      (async () => ({ status, headers: new Headers(), arrayBuffer: async () => bytes.slice().buffer })) as unknown as typeof fetch;
-
-    it('passes when sources.json matches its sha256', async () => {
-      expect(await proveServes({ manifest: proof, base: 'https://x', fetchFn: site(200) })).toEqual({ ok: true, rel: 'sources.json', reason: null });
+  it('writes the index of a version from before the index, then its manifest with the keys', async () => {
+    const written: Record<string, string> = {};
+    const order: string[] = [];
+    const failures = await writeIndex(withKeys(v1), {
+      put: async (key, source) => { order.push(key); if ('text' in source) written[key] = source.text; },
+      putMany: async (items) => { for (const { key, path } of items) { order.push(key); written[key] = readFileSync(path, 'utf-8'); } },
+      sleep: noSleep,
     });
-
-    it('refuses a preview of another version: sources.json differs', async () => {
-      const result = await proveServes({ manifest: proof, base: 'https://x', fetchFn: site(200, new TextEncoder().encode('older')) });
-      expect(result.ok).toBe(false);
-      expect(result.reason).toMatch(/serves another version/);
-    });
-
-    it('refuses a 404 and a network error', async () => {
-      expect((await proveServes({ manifest: proof, base: 'https://x', fetchFn: site(404) })).reason).toMatch(/answers 404/);
-      const down = (async () => {
-        throw new Error('offline');
-      }) as unknown as typeof fetch;
-      expect((await proveServes({ manifest: proof, base: 'https://x', fetchFn: down })).reason).toMatch(/offline/);
-    });
-
-    it('uses the smallest file when there is no sources.json', async () => {
-      const m: Manifest = { version: 'v2', files: { 'b.json': { size: 9, sha256: sha('b') }, 'a.json': { size: 2, sha256: sha('a') } } };
-      expect((await proveServes({ manifest: m, base: 'https://x', fetchFn: site(200) })).rel).toBe('a.json');
-    });
-  });
-
-  it('needs a URL after --resume', () => {
-    const script = join(import.meta.dirname, 'publish-data-r2.mjs');
-    const out = spawnSync(process.execPath, [script, '--version', 'v2', '--resume', 'nope', '--dry-run'], { encoding: 'utf-8' });
-    expect(out.stderr).toMatch(/--resume needs a base URL/);
+    expect(failures).toEqual([]);
+    expect(order).toHaveLength(257);
+    expect(order.at(-1)).toBe('manifests/v1.json');
+    const index = Object.assign({}, ...order.slice(0, 256).map((key) => JSON.parse(written[key]!)));
+    expect(index).toEqual({ 'a.json': 'v/v1/a.json', 'b.json': 'v/v1/b.json', 'c.json': 'v/v1/c.json' });
+    expect(JSON.parse(written['manifests/v1.json']!).files['a.json']).toEqual({ size: 10, sha256: sha('a'), key: 'v/v1/a.json' });
   });
 });
 
