@@ -285,9 +285,9 @@ declare global {
 
 /**
  * Draws the place squares on a loaded map (#58). `before` is the layer they go under, the event halo.
- * Only the lazy map chunk imports this.
+ * Only the lazy map chunk imports this. `expose` is false for the right map of compare mode (#158): the test handle is the left map's.
  */
-export function usePlaces(map: PlaceMap | null, t: number, lang: Lang, before: string): void {
+export function usePlaces(map: PlaceMap | null, t: number, lang: Lang, before: string, expose = true): void {
   const inputs = useRef<PlaceInputs>({ t, lang });
   useLayoutEffect(() => {
     inputs.current = { t, lang };
@@ -309,13 +309,13 @@ export function usePlaces(map: PlaceMap | null, t: number, lang: Lang, before: s
         return places.failed;
       },
     };
-    Object.defineProperty(window, '__places', { value: state, configurable: true, writable: false });
+    if (expose) Object.defineProperty(window, '__places', { value: state, configurable: true, writable: false });
     return () => {
       if (window.__places === state) Reflect.deleteProperty(window, '__places');
       places.dispose();
       layer.current = null;
     };
-  }, [map, before]);
+  }, [map, before, expose]);
 
   useEffect(() => {
     layer.current?.timeChanged();

@@ -1,17 +1,17 @@
 import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { loadSources } from '../credits/entries';
-import { creditOf, type MapCredit } from '../credits/mapCredit';
+import { creditOf } from '../credits/mapCredit';
 import { useI18n } from '../i18n/I18n';
+import type { Compare } from '../state/compare';
 import type { Layers } from '../state/layers';
 import type { Projection } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import type { CosmosViewProps } from '../cosmos/CosmosView';
-import type { MapViewProps } from './MapView';
+import type { MapPanesProps } from './MapPanes';
 import type { Flow } from './flows';
 import type { FlowPick } from './useFlows';
-import type { Road } from './roads';
+import type { PaneOutput } from './panes';
 import type { RoadPick } from './useRoads';
-import type { ReferenceView } from './reference';
 import { FOSSIL_CLASSES, FOSSIL_FILL_OPACITY, fossilClassLabels } from './fossilClasses';
 import { legendFor, rendererAt, rendererHides, type RendererId } from './renderers';
 
@@ -19,7 +19,7 @@ import { legendFor, rendererAt, rendererHides, type RendererId } from './rendere
 const importCosmosView = () => import('../cosmos/CosmosView');
 
 /** MapLibre and the map code are one lazy chunk, outside the initial JS (design 3.9). */
-const importMapView = () => import('./MapView');
+const importMapPanes = () => import('./MapPanes');
 
 /** True when the browser can create a WebGL2 context, which MapLibre 6 requires (design 3.1). */
 export function hasWebGL2(): boolean {
@@ -74,9 +74,10 @@ function useChunk<P>(importer: () => Promise<{ default: ComponentType<P> }>, wan
 /**
  * Turns an error thrown while rendering the map into the error notice: MapLibre's constructor throwing
  * (for example when no WebGL context can be created), or `MapView` reporting a lost WebGL context.
- * MapLibre's own `error` events (failed tiles) do not reach it; #12 handles those.
+ * MapLibre's own `error` events (failed tiles) do not reach it; #12 handles those. The right map of compare mode has one of
+ * its own (`ComparePane`).
  */
-class MapBoundary extends Component<{ fallback: ReactNode; children: ReactNode; onFail?: () => void }, { failed: boolean }> {
+export class MapBoundary extends Component<{ fallback: ReactNode; children: ReactNode; onFail?: () => void }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
@@ -90,14 +91,17 @@ class MapBoundary extends Component<{ fallback: ReactNode; children: ReactNode; 
   }
 }
 
-function MapError({ onRetry }: { onRetry: () => void }) {
+/** `text` replaces the usual message where Retry is not offered: the second map failed again (#158). */
+export function MapError({ text, onRetry }: { text?: string; onRetry?: () => void }) {
   const { t } = useI18n();
   return (
     <div className="map-notice" role="alert" data-testid="map-error">
-      <p>{t('map.loadError')}</p>
-      <button type="button" onClick={onRetry}>
-        {t('map.retry')}
-      </button>
+      <p>{text ?? t('map.loadError')}</p>
+      {onRetry && (
+        <button type="button" onClick={onRetry}>
+          {t('map.retry')}
+        </button>
+      )}
     </div>
   );
 }
@@ -232,35 +236,31 @@ function useFocusAcrossBoundary(cosmos: boolean): void {
  * while the chunk loads the basemap colour shows, a failed load shows a notice with Retry, and a
  * browser without WebGL2 gets a static page.
  */
-export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn, flow, onFlow, onFlows, road, onRoad, onRoads, fossils = false }: {
+export function MapArea({ view, projection, onProjection, reference, onReference, onCredit, onSources, layers, onDrawn, flow, onFlow, onFlows, road, onRoad, onRoads, compare, fossils = false }: {
   view: TimeView;
   projection: Projection;
   onProjection(p: Projection): void;
   /** Whether the legend names the modern reference (#61): its archive exists and the zoom is at least 10. */
   reference: boolean;
-  onReference(view: ReferenceView): void;
-  /** Told what the map's credit line must name (#201). */
-  onCredit(credit: MapCredit): void;
   /** Opens the credits dialog, from the cosmological view's "Sources" button (#198). */
   onSources(): void;
   /** The layers the reader has on (#62). */
   layers: Layers;
-  /** Told the layers once the map has drawn a frame with them (#62). */
-  onDrawn(layers: Layers): void;
   /** The id of the selected voyage (#270), and the click that selects one. */
   flow: string | null;
   onFlow: FlowPick;
   onFlows(flows: Flow[]): void;
-  /** The id of the selected Roman road (#270 PR 3), the click that selects one, and the longest roads in view. */
+  /** The id of the selected Roman road (#270 PR 3), and the click that selects one. */
   road: string | null;
   onRoad: RoadPick;
-  onRoads(roads: Road[]): void;
+  /** Whether two maps are open (#158). */
+  compare: Compare;
   /** Whether fossil cells are on screen (#203): the legend names their classes only then. */
   fossils?: boolean;
-}) {
+} & PaneOutput) {
   const { lang, t } = useI18n();
   const [webgl] = useState(hasWebGL2);
-  const [load, retry] = useChunk<MapViewProps>(importMapView, webgl);
+  const [load, retry] = useChunk<MapPanesProps>(importMapPanes, webgl);
   const [boundaryKey, setBoundaryKey] = useState(0);
   const [stopped, setStopped] = useState(false);
   const retryAll = useCallback(() => {
@@ -312,7 +312,7 @@ export function MapArea({ view, projection, onProjection, reference, onReference
       {load.status === 'error' && <MapError onRetry={retryAll} />}
       {load.status === 'ready' && (
         <MapBoundary key={boundaryKey} fallback={<MapError onRetry={retryAll} />} onFail={() => setStopped(true)}>
-          <load.View t={view.t} span={view.span} lang={lang} title={t('map.label')} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} onFlows={onFlows} road={road} onRoad={onRoad} onRoads={onRoads} />
+          <load.View view={view} lang={lang} compare={compare} projection={projection} onProjection={onProjection} onReference={onReference} onCredit={onCredit} layers={layers} onDrawn={onDrawn} flow={flow} onFlow={onFlow} onFlows={onFlows} road={road} onRoad={onRoad} onRoads={onRoads} />
         </MapBoundary>
       )}
       <Legend borders={layers.borders} reference={reference} renderer={rendererAt(view.t)} fossils={fossils} flows={layers.flows} roads={layers.roads} />

@@ -7,7 +7,7 @@ import { FOSSIL_PREFIX } from './fossils';
 import { ROAD_PREFIX } from './roads';
 import { PLACE_LAYER_ORDER } from './places';
 import { REFERENCE_PREFIX } from './reference';
-import { setShownLayers, shownLayers } from './shown';
+import { setShownLayers } from './shown';
 import { POLITY_LAYERS } from './style';
 
 /**
@@ -62,17 +62,19 @@ export function applyVisibility(map: VisibilityMap, layers: Layers): void {
  * before the browser paints. Code that adds layers later (an era crossing, the place squares at zoom 11,
  * the modern reference at zoom 10) adds them through `withVisibility` (`shown.ts`); a `styledata` pass catches any
  * other. Once the map has drawn a frame with these layers, `onDrawn` is told: the OpenStreetMap credit
- * waits for it (#62 review L1). The camera and the date are never touched (INV-1).
+ * waits for it (#62 review L1). `lead` is false for the right map of compare mode (#158), whose layers are its own. The camera and the date are never touched (INV-1).
  */
-export function useLayerVisibility(map: VisibilityMap | null, layers: Layers, onDrawn?: (layers: Layers) => void): void {
+export function useLayerVisibility(map: VisibilityMap | null, layers: Layers, onDrawn?: (layers: Layers) => void, lead = true): void {
   const drawn = useRef(onDrawn);
+  const own = useRef(layers);
   useLayoutEffect(() => {
-    setShownLayers(layers);
+    own.current = layers;
+    if (lead) setShownLayers(layers);
     drawn.current = onDrawn;
   });
   useEffect(() => {
     if (!map) return;
-    const apply = () => applyVisibility(map, shownLayers());
+    const apply = () => applyVisibility(map, own.current);
     map.on('styledata', apply);
     return () => {
       map.off('styledata', apply);
