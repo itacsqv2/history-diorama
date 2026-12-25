@@ -2,8 +2,12 @@
  * The /data/* Pages Function (issue #274, M7 step 1): it answers GET and HEAD from the private R2 bucket, so the
  * app keeps asking for `/data/...` on its own origin and the CSP stays `'self'`.
  *
- * - **Key.** `/data/<path>` is read from the key `v/<DATA_VERSION>/<path>`. A new data version is a new prefix in
- *   the bucket and a new value of the variable: no frontend build, and a rollback is the old value. One exception:
+ * - **Key.** The index of the version names the R2 key of `/data/<path>` (#306, `dataIndex.ts`): the file may live in the
+ *   folder of an older version that has the same bytes. The Function never guesses a folder. A path that the index does
+ *   not list is a 404; a missing or unreadable index file is a 502, because the version is not published. An index file
+ *   comes from the memory of the isolate, else from the edge cache, else from R2. Only finished reads are kept: a
+ *   request must not wait for a read that another request started, which Workers may cancel with that request. A new
+ *   data version is a new value of the variable: no frontend build, and a rollback is the old value. One exception:
  *   `/data/guide/<path>` is read from `guide/<path>`, outside every version. The video guide shows the app, not a data
  *   version, so it is uploaded once per recording, never copied into each version, and the app names its folder
  *   (`app/src/guide/guide.ts`).
@@ -25,7 +29,7 @@
  *   ETag through R2 (a 304 costs no body); an `s-maxage` copy would serve a changed file for its lifetime.
  * - **Cache key.** Built from the raw, validated request path, never from the decoded key, so `%252e%252e` or an
  *   encoded `?` cannot reach another file's entry.
- * - **Protection.** Only GET, HEAD and OPTIONS. The bucket is never listed. A key that leaves `v/<DATA_VERSION>/`
+ * - **Protection.** Only GET, HEAD and OPTIONS. The bucket is never listed. A path that leaves the data folder
  *   (`..`, an encoded slash, an empty key, a backslash, a control character) gets 400. A cross-site read gets 403:
  *   `Sec-Fetch-Site: cross-site`, or an `Origin` that is not this page's origin. A key over 1024 bytes (R2's limit)
  *   gets 400, and an R2 error other than a range past the end gets 502 with the headers below. A request with neither header (curl,
@@ -35,6 +39,8 @@
  * The Function's responses do not pass through Pages' `_headers`, so the security headers of `vercel.json` are set
  * here, and `data.test.ts` checks they stay equal to the file.
  */
+
+import { indexKey, shardOf } from './dataIndex.ts';
 
 /** The part of an R2 object this Function reads. */
 export interface R2ObjectLike {
@@ -66,7 +72,7 @@ export interface CacheLike {
 export interface Env {
   /** The private R2 bucket `diorama-bucket`, jurisdiction `eu` (`wrangler.toml`). */
   DATA: BucketLike;
-  /** The data version served: the folder `v/<DATA_VERSION>/` of the bucket. */
+  /** The data version served: its index files are `index/<DATA_VERSION>/` in the bucket. */
   DATA_VERSION: string;
 }
 
@@ -75,7 +81,16 @@ export interface Deps {
   waitUntil: (promise: Promise<unknown>) => void;
   /** Largest object a ranged miss warms into the cache; `WARM_LIMIT_BYTES` unless a test sets another. */
   warmLimit?: number;
+  /** Index files already read; the isolate's own map unless a test sets another. */
+  indexMemory?: IndexMemory;
 }
+
+/** Index files by `<version>/<shard>`. */
+export type IndexMemory = Map<string, Readonly<Record<string, unknown>>>;
+
+/** Two versions' worth of index files, about 3 MB of text at 14,000 files a version. The oldest entry leaves first. */
+export const INDEX_MEMORY_LIMIT = 512;
+const indexMemory: IndexMemory = new Map();
 
 /**
  * The Cache API's maximum object size is 512 MB (Workers limits, "Cache API limits"), and a warm-up reads the whole
@@ -122,6 +137,8 @@ const REVALIDATING_TILES = 'public, max-age=86400, no-transform';
 const SHORT = 'public, max-age=300';
 const REVALIDATE = 'public, max-age=0, must-revalidate';
 const GUIDE_CACHE = 'public, max-age=31536000, immutable';
+/** How long the edge keeps an index file. A published version never changes; the day bounds a mistake. */
+const INDEX_CACHE = 'public, max-age=86400';
 
 function extensionOf(key: string): string {
   const dot = key.lastIndexOf('.');
@@ -142,7 +159,7 @@ export function contentTypeFor(key: string): string {
 }
 
 /**
- * The path below `v/<version>/` for a request path, or null when it is not a plain file path. The raw path is
+ * The path inside the data folder for a request path, or null when it is not a plain file path. The raw path is
  * checked first (an encoded slash or backslash is refused before it can be decoded into a separator), then each
  * decoded segment.
  */
@@ -163,9 +180,38 @@ export function relativeKey(pathname: string): string | null {
   return decoded;
 }
 
-/** The bucket key for a checked relative path: the guide's own folder, or the data version's. */
-export function bucketKey(rel: string, version: string): string {
-  return rel.startsWith(GUIDE) ? rel : `v/${version}/${rel}`;
+/**
+ * The R2 key that holds a checked relative path: the guide's own folder, or what the version's index says. Null when the
+ * index does not list the path. Throws when the index file cannot be read.
+ */
+async function resolveKey(rel: string, env: Env, deps: Deps, origin: string): Promise<string | null> {
+  if (rel.startsWith(GUIDE)) return rel;
+  const memory = deps.indexMemory ?? indexMemory;
+  const shard = shardOf(rel);
+  const id = `${env.DATA_VERSION}/${shard}`;
+  let entries = memory.get(id);
+  if (!entries) {
+    entries = await readIndexFile(indexKey(env.DATA_VERSION, shard), env.DATA, deps, origin);
+    if (memory.size >= INDEX_MEMORY_LIMIT) memory.delete(memory.keys().next().value!);
+    memory.set(id, entries);
+  }
+  const key = Object.hasOwn(entries, rel) ? entries[rel] : null;
+  return typeof key === 'string' ? key : null;
+}
+
+/** An index file from the edge cache, else from R2. Its cache URL is outside `/data/`, so no request path reaches it. */
+async function readIndexFile(key: string, bucket: BucketLike, deps: Deps, origin: string): Promise<Record<string, unknown>> {
+  const url = `${origin}/.data-${key}`;
+  const hit = await deps.cache.match(new Request(url)).catch(() => undefined);
+  const cached = hit && ((await hit.json().catch(() => undefined)) as Record<string, unknown> | undefined);
+  if (cached) return cached; // a copy that does not parse is replaced from R2
+  const object = await bucket.get(key);
+  if (!object?.body) throw new Error(`${key} is not in the bucket: the data version is not published`);
+  const text = await new Response(object.body).text();
+  const entries = JSON.parse(text) as Record<string, unknown>;
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': INDEX_CACHE };
+  deps.waitUntil(deps.cache.put(new Request(url), new Response(text, { headers })).catch(() => undefined));
+  return entries;
 }
 
 /** A backslash or a control character (code 0 to 31, or 127) in a decoded segment. */
@@ -275,15 +321,16 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
   const url = new URL(request.url);
   const rel = relativeKey(url.pathname);
   if (rel === null) return plain(400, 'Bad path.');
-  const key = bucketKey(rel, env.DATA_VERSION);
-  if (new TextEncoder().encode(key).length > MAX_KEY_BYTES) return plain(400, 'Path too long.');
+  if (new TextEncoder().encode(`v/${env.DATA_VERSION}/${rel}`).length > MAX_KEY_BYTES) return plain(400, 'Path too long.');
+  let key: string | null = null; // resolved only when R2 is needed: an edge hit costs no index lookup
   let range = method === 'GET' && request.headers.has('Range') ? parseRange(request.headers.get('Range')!) : 'ignore';
 
   // A Range with an `If-Range` that does not hold is not a range request: the whole object is sent.
   const ifRange = request.headers.get('If-Range');
   if (typeof range === 'object' && ifRange !== null) {
     try {
-      const current = await env.DATA.head(key);
+      key = await resolveKey(rel, env, deps, url.origin);
+      const current = key === null ? null : await env.DATA.head(key);
       if (!current) return plain(404, 'Not found.');
       if (!ifRangeHolds(ifRange, current.httpEtag, current.uploaded)) range = 'ignore';
     } catch {
@@ -305,6 +352,12 @@ export async function handleData(request: Request, env: Env, deps: Deps): Promis
 
   const headers = baseHeaders(rel);
   headers.set(CACHE_HEADER, 'miss');
+  try {
+    key ??= await resolveKey(rel, env, deps, url.origin);
+  } catch {
+    return storeError();
+  }
+  if (key === null) return plain(404, 'Not found.');
   let object: R2ObjectLike | null;
   try {
     if (method === 'HEAD' || range === 'invalid') object = await env.DATA.head(key);

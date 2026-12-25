@@ -12,9 +12,9 @@ binding = "DATA"
 bucket_name = "diorama-bucket"
 jurisdiction = "eu"
 
-# The folder `v/<DATA_VERSION>/` of the bucket that /data/* is read from. Change it to publish a data version or to roll
+# The data version that /data/* is read from: `index/<DATA_VERSION>/` names the object of each path. Change it to publish a data version or to roll
 # back. The top level is the local value, "test": `wrangler pages dev` serves the fixtures that scripts/pages-dev.mjs
-# puts under v/test/. Production and preview never read it (see below).
+# publishes as the version "test". Production and preview never read it (see below).
 [vars]
 DATA_VERSION = "test"
 
