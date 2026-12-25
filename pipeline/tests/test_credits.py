@@ -248,8 +248,8 @@ def test_every_published_data_file_is_in_exactly_one_artifact(fixture_build):
 def test_a_data_file_in_no_artifact_or_in_two_is_reported():
     inventory = load_inventory()
     inventory["artifacts"].append({"id": "twice", "files": ["events/**"]})
-    files = ["sources.json", "regions.json", "osm/milan.pmtiles", "events/index.json"]
-    assert unmapped_data_files(files, inventory) == ["osm/milan.pmtiles", "events/index.json"]
+    files = ["sources.json", "regions.json", "mystery/new.pmtiles", "events/index.json"]
+    assert unmapped_data_files(files, inventory) == ["mystery/new.pmtiles", "events/index.json"]
 
 
 def test_the_review_file_is_in_no_artifact_and_credited_to_no_source():
@@ -266,7 +266,9 @@ def test_every_artifact_has_published_files(fixture_build):
     _, written = fixture_build
     inventory = load_inventory()
     found = {a for f in written for a in artifacts_of(f, inventory)}
-    assert [a["id"] for a in inventory["artifacts"] if a["id"] not in found] == []
+    # `reference` is the OpenStreetMap extract (#61), which only a snapshot holds: the fixtures carry no OpenStreetMap
+    # data. `test_reference.py` builds it from a lock that has the source.
+    assert [a["id"] for a in inventory["artifacts"] if a["id"] not in found] == ["reference"]
 
 
 def test_artifacts_and_the_datasets_feeding_them_agree():
@@ -745,14 +747,18 @@ def test_the_geologic_scale_is_published_and_credited_in_sources_json(fixture_bu
 
 # --- Licence clearance (issue #211) ------------------------------------------------------------------
 
-# The licences a shipped dataset may carry. Anything else, share-alike, non-commercial or ODbL included, needs an
+# The licences a shipped dataset may carry. Anything else, share-alike or non-commercial included, needs an
 # owner decision first: add it here in the commit that records the decision. Fonts are checked on their own (OFL-1.1).
 # The Commons photos (#130) carry one licence each, so the dataset record holds the per-file reference; the licence
 # of every photo is checked on its own below (`photo_problems`), against CC0, public domain, CC BY and CC BY-SA only
 # (owner decision D2 on #211). A share-alike licence is allowed for a photo and for nothing else.
 PHOTO_DATASET_LICENCE = "LicenseRef-WikimediaCommons-PerFile"
 ALLOWED_DATA_LICENCES = {"CC-BY-4.0", "CC0-1.0", "LicenseRef-PublicDomain", "LicenseRef-PublishedFacts", PHOTO_DATASET_LICENCE}
-# What the owner keeps out of the first release (#211, D4): OpenStreetMap and ODbL data (#61) and the Smithsonian
+# The owner accepted ODbL 1.0 for one dataset, the OpenStreetMap extract of Milan (#61, decision of 2026-12-25). It
+# stays its own file: no other source may carry ODbL or name OpenStreetMap.
+ODBL_DATASET = ("src:osm-protomaps", "ODbL-1.0")
+REFERENCE_FILES = ("osm/milan.pmtiles", "osm/NOTICE.txt")
+# What the owner keeps out (#211, D4): any other OpenStreetMap or ODbL data and the Smithsonian
 # Global Volcanism Program. The scan reads the serialized entry, every field. "cosmos", "cosmology" and the like are
 # cut out first, because they hold "osm" without being OpenStreetMap. A planned font entry may name the Protomaps
 # glyph repository; only shipped entries are scanned.
@@ -774,7 +780,9 @@ def is_blocked(text: str) -> bool:
 
 def blocked_sources(entries: list[dict]) -> list[str]:
     """The IDs of the entries that name a blocked source anywhere in their serialized fields."""
-    return sorted(e.get("id", "?") for e in entries if is_blocked(json.dumps(e, ensure_ascii=False)))
+    return sorted(e.get("id", "?") for e in entries
+                  if (e.get("id"), e.get("license", ODBL_DATASET[1])) != ODBL_DATASET
+                  and is_blocked(json.dumps(e, ensure_ascii=False)))
 
 
 def blocked_files(paths: list[str]) -> list[str]:
@@ -786,7 +794,7 @@ def licence_problems(records: list[dict], licences: dict) -> list[str]:
     """What is wrong with the licence of each `sources.json` record: outside the allow-list, no attribution or link."""
     out = []
     for r in records:
-        if r["license"] not in ALLOWED_DATA_LICENCES:
+        if r["license"] not in ALLOWED_DATA_LICENCES and (r["id"], r["license"]) != ODBL_DATASET:
             out.append(f"{r['id']}: licence {r['license']} needs an owner decision")
         elif not (licences[r["license"]]["name"].strip() and licences[r["license"]]["url"].startswith("https://")):
             out.append(f"{r['id']}: licence {r['license']} has no name or https link in the inventory")
@@ -863,7 +871,7 @@ def test_every_shipped_dataset_has_an_allowed_licence_an_attribution_and_links(f
     assert licence_problems(records, inventory["licences"]) == []
     for d in inventory["datasets"]:
         if d["status"] == "shipped" and "license" in d:
-            assert d["license"] in ALLOWED_DATA_LICENCES, d["id"]
+            assert d["license"] in ALLOWED_DATA_LICENCES or (d["id"], d["license"]) == ODBL_DATASET, d["id"]
     for font in inventory["fonts"]:
         assert font["license"] == "OFL-1.1", font["id"]
 
@@ -879,8 +887,8 @@ def test_a_share_alike_or_odbl_record_is_reported_by_the_same_check():
     assert licence_problems([good], licences) == []
 
 
-def test_no_osm_or_other_blocked_source_is_in_any_lock_sources_json_or_the_inventory(fixture_build):
-    """#211, D4: OSM/ODbL data and GVP stay out of the first release. A blocked source in a lock, in `sources.json` or
+def test_no_blocked_source_is_in_any_lock_sources_json_or_the_inventory(fixture_build):
+    """#211, D4: OSM/ODbL data other than the accepted Milan extract (#61), and GVP, stay out. A blocked source in a lock, in `sources.json` or
     in the inventory, or a published file that names one or is a basemap no lock names, fails here until the owner
     decides otherwise."""
     out, written = fixture_build
@@ -890,8 +898,10 @@ def test_no_osm_or_other_blocked_source_is_in_any_lock_sources_json_or_the_inven
     shipped = [e for e in [*inventory["datasets"], *inventory["fonts"]] if e["status"] == "shipped"]
     assert blocked_sources([*shipped, *inventory["signals"]]) == []
     assert blocked_files(written) == []
+    assert [f for f in written if f.startswith("osm/")] == []  # the fixtures' archive is synthetic and never published
     on_disk = [p.relative_to(APP_PUBLIC / "data").as_posix() for p in (APP_PUBLIC / "data").rglob("*") if p.is_file()]
-    assert blocked_files(on_disk) == []
+    # A full build of a snapshot with the extract writes these two; a fixture build writes neither (above).
+    assert blocked_files([f for f in on_disk if f not in REFERENCE_FILES]) == []
 
 
 def test_the_blocked_source_check_catches_every_way_a_source_can_hide_and_passes_cosmos():
@@ -909,6 +919,10 @@ def test_the_blocked_source_check_catches_every_way_a_source_can_hide_and_passes
     assert blocked_files(["osm/milan.pmtiles", "data/OpenStreetMap/x.json", "basemap/osm_land.geojson", "world.pmtiles",
                           "basemap/ref.pmtiles"]) == sorted(
         ["osm/milan.pmtiles", "data/OpenStreetMap/x.json", "basemap/osm_land.geojson", "world.pmtiles", "basemap/ref.pmtiles"])
+    accepted = entry(id="src:osm-protomaps", license="ODbL-1.0", attribution="© OpenStreetMap contributors")
+    assert blocked_sources([accepted]) == []
+    assert blocked_sources([{**accepted, "id": "src:osm-other"}]) == ["src:osm-other"]
+    assert blocked_sources([{**accepted, "license": "CC0-1.0"}]) == ["src:osm-protomaps"]
     assert blocked_files(["places.pmtiles", "polities/era_1000_1100.pmtiles", "cosmos/epochs.json", "cosmos/img/hudf-2004.webp"]) == []
 
 
@@ -966,10 +980,12 @@ def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed
     # photo refresh does not, and a later refresh puts them in it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES
     assert fixtures - set(OPTIONAL_SOURCES) == released - set(OPTIONAL_SOURCES)
-    assert released & set(OPTIONAL_SOURCES) <= fixtures
+    # The OpenStreetMap extract (#61) is the other way round: a release lock may hold it, the fixtures never do.
+    assert ODBL_DATASET[0] not in fixtures
+    assert released & set(OPTIONAL_SOURCES) - {ODBL_DATASET[0]} <= fixtures
     # Macrostrat is in both: the snapshot holds its stage table (#202) and the geologic lock its intervals (#199). The
     # build keeps one record of it, so `ids` below counts it once.
     assert released & committed == {"src:macrostrat-intervals"}
     # The clothing shard (#280) is committed in `fixtures/dress/` with its own two records, in no lock.
     from pipeline.fetch.sources import DRESS_IDS
-    assert ids == released | committed | (fixtures & set(OPTIONAL_SOURCES)) | set(DRESS_IDS)
+    assert ids == (released - {ODBL_DATASET[0]}) | committed | (fixtures & set(OPTIONAL_SOURCES)) | set(DRESS_IDS)

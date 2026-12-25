@@ -54,7 +54,7 @@ from pipeline.fetch import snapshot
 from pipeline.fetch.archive import ArchiveError
 from pipeline.fetch.http import FetchError
 from pipeline.fetch.sources import (
-    CLIOPATRIA_FILE, COMMONS_ID, FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, ROOT, LockError, find_file,
+    CLIOPATRIA_FILE, COMMONS_ID, FIXTURES, FIXTURES_LOCK, LOCK, NATURAL_EARTH_LAYERS, OSM_ID, ROOT, LockError, find_file,
     natural_earth_file, read_fixtures_lock, read_geojson, read_lock, source_record, verify_files, with_citations,
 )
 from pipeline.events import read as event_read
@@ -68,6 +68,7 @@ from pipeline.events.stage import StageError
 from pipeline.events.validate import StageValidationError
 from pipeline.polities import era
 from pipeline.publish import budget, dress, guard, journeys, probes, redirects
+from pipeline.publish import reference
 from pipeline.publish import regions as region_grid
 from pipeline.publish import search
 from pipeline.publish.chunks import ChunkError
@@ -172,7 +173,8 @@ def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str,
     added = {era.SOURCE_ID: list(polity_changes), NATURAL_EARTH_ID: list(NATURAL_EARTH_CHANGES), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
              **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE},
              pbdb.PBDB_ID: [*pbdb.CHANGES, *(life.CHANGES_PBDB if with_life else ())],
-             "src:wikidata": list(life.CHANGES_WIKIDATA if with_life else ()), flows.SOURCE_ID: list(flows.CHANGES), roads.SOURCE_ID: list(roads.CHANGES), COMMONS_ID: list(photo_rules.CHANGES)}
+             "src:wikidata": list(life.CHANGES_WIKIDATA if with_life else ()), flows.SOURCE_ID: list(flows.CHANGES), roads.SOURCE_ID: list(roads.CHANGES), COMMONS_ID: list(photo_rules.CHANGES),
+             OSM_ID: list(reference.CHANGES)}
     records = [with_changes(r, added.get(r["id"], [])) for r in (source_record(e) for e in with_citations(entries))]
     doc = {"schemaVersion": 1, "kind": "Source", "records": sorted([*records, *extra], key=lambda r: r["id"])}
     errors = validate_document(doc)
@@ -233,6 +235,8 @@ def size_line(tmp: Path, redirect_count: int) -> str:
             f"{budget.SEARCH_RESERVE:,} B reserve; "
             f"{budget.MEDIA_PREFIX} {media:,} B of its {budget.PHOTO_BUDGET:,} B budget, outside the cap; "
             f"{budget.ROADS_PREFIX} {roads:,} B of its {budget.ROADS_CAP:,} B cap, outside the cap; "
+            f"{budget.OSM_PREFIX} {sum(b for p, b in sizes.items() if p.startswith(budget.OSM_PREFIX)):,} B of its "
+            f"{budget.OSM_CAP:,} B cap; "
             f"{redirects.PATH} {sizes.get(redirects.PATH, 0):,} B with {redirect_count:,} redirects; "
             f"{region_grid.PATH} {sizes.get(region_grid.PATH, 0):,} B")
 
@@ -293,6 +297,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         flows_report = flows.publish(tmp)  # same: the voyages, from the committed snapshot `data/flows/` (#270)
         roads_report = roads.publish(tmp)  # same: the Roman roads, from the committed snapshot `data/roads/` (#270 PR 3)
         dress_report = dress.publish(tmp, dress_src)  # same: the clothing shards count as not events; its images have their own budget (#280)
+        reference_counts = reference.publish(raw, lock, tmp)  # same: the OpenStreetMap extract, a byte copy (#61)
         events_cap = budget.events_cap(budget.other_bytes(tmp))  # all written but events, places
         publish_report = publish.run(stage_dir, tmp, manifest, events_cap, rows=rows, italian=italian,
                                      photo_pool=publish.photos.read_pool(raw))
@@ -319,6 +324,7 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         print(life.report_line(life_report))
         print(flows.report_line(flows_report))
         print(dress.report_line(dress_report))
+        print(reference.report_line(reference_counts))
         print(search.report_line(search_counts))
         print(cosmos.report_line(cosmos_counts))
         print(journeys.report_line(journey_counts))
@@ -383,7 +389,7 @@ def main(argv: list[str] | None = None) -> int:
     except (ArchiveError, BuildError, FetchError, LockError, OSError, ValueError, era.PolityError, ReadError,
             RuleError, StageError, StageValidationError, budget.BudgetError, ChunkError, guard.GuardError,
             PlacesError, redirects.RedirectError, NoaaError, cosmos.CosmosError, flows.FlowsError, roads.RoadsError, dress.DressError, paleo.PaleoError, pbdb.PbdbError, life.LifeError, search.SearchError, review.ReviewError,
-            probes.ProbeError, journeys.JourneyError) as e:
+            probes.ProbeError, journeys.JourneyError, reference.ExtractError) as e:
         print(f"{label} FAILED: {e}", file=sys.stderr)
         return 1
     print(f"{label}: wrote {len(written)} files to {args.out}")

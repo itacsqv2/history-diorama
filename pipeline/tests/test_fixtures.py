@@ -122,7 +122,8 @@ def test_fixtures_were_cut_from_the_locked_snapshot(flock):
     assert flock["snapshot"]["sha256"] == lock["snapshot"]["sha256"]
     # `src:commons` (#130) is a different set in each lock: the snapshot's 600-photo pool and the fixtures' three photos.
     cut = [e for e in flock["sources"] if e["id"] != "src:commons"]
-    cut_from = [e for e in lock["sources"] if e["id"] != "src:commons"]
+    # `src:osm-protomaps` (#61) is never cut: the fixtures hold no OpenStreetMap data.
+    cut_from = [e for e in lock["sources"] if e["id"] not in ("src:commons", "src:osm-protomaps")]
     for fe, se in zip(sorted(cut, key=lambda e: e["id"]), sorted(cut_from, key=lambda e: e["id"])):
         same = ("id", "title", "url", "license", "attribution", "retrieved", "version")
         assert fe.get("citation") == se.get("citation")

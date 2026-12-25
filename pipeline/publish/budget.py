@@ -106,6 +106,11 @@ DRESS_IMG_PREFIX = "dress/img/"
 OUTSIDE_TOTAL = (MEDIA_PREFIX, ROADS_PREFIX, DRESS_IMG_PREFIX)
 DRESS_JSON_CAP = 1_000_000
 DRESS_IMAGE_CAP = 200_000_000
+# osm/** (#61): the OpenStreetMap extract of Milan and its notice. The approval of 2026-12-12 gives it at most 5 MB inside
+# the total cap, so it counts as files that are not events, and a large build's events cap shrinks by its size. The refresh
+# holds the archive to the same figure (`pipeline.fetch.osm.MAX_BYTES`); the notice's few hundred bytes are in it too.
+OSM_PREFIX = "osm/"
+OSM_CAP = 5_000_000
 EVENT_PREFIXES = ("events/", "details/")
 LARGEST = 5
 
@@ -183,6 +188,9 @@ def check(folder: Path, events_cap: int | None = None, total_cap: int | None = N
     roads = sum(b for p, b in s.items() if p.startswith(ROADS_PREFIX))
     if roads > ROADS_CAP:
         raise BudgetError(f"roads/ is {roads:,} B, over its {ROADS_CAP:,} B cap (budget.ROADS_CAP)")
+    osm = sum(b for p, b in s.items() if p.startswith(OSM_PREFIX))
+    if osm > OSM_CAP:
+        raise BudgetError(f"osm/ is {osm:,} B, over its {OSM_CAP:,} B cap (budget.OSM_CAP)")
     journeys = sum(b for p, b in s.items() if p.startswith(JOURNEYS_PREFIX))
     if journeys > JOURNEYS_CAP:
         raise BudgetError(f"journeys/ is {journeys:,} B, over its {JOURNEYS_CAP:,} B cap (budget.JOURNEYS_CAP)")

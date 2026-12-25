@@ -3,12 +3,13 @@
     npm run data:refresh                 # fetch, build the archive, write the lock, print the release command
     npm run data:refresh -- --resume     # continue a stopped refresh of the same --date
     npm run data:refresh -- --publish    # also create the release, upload, and check the uploaded bytes
+    npm run data:refresh -- --osm-build 20261225    # cut the Milan extract from that Protomaps build (default: --date)
     npm run data:refresh -- --carry-from data/sources.lock.json   # keep that snapshot's files, fetch what it lacks and the Commons photos
 
 Steps: download Cliopatria and Natural Earth, fetch Wikidata for every Cliopatria QID, fetch the
 Wikidata events, places and people (`events`, issue #49), ask which records of the previous lock's
 snapshot Wikidata merged (`redirect_source`, issue #69), fetch the NOAA NCEI earthquakes (`noaa`,
-issue #52), write the attribution notice, pack
+issue #52), cut the OpenStreetMap extract of Milan (`osm`, issue #61), write the attribution notice, pack
 `data/cache/refresh-<date>/diorama-raw-<date>.tar.zst`, then write `data/sources.lock.json` last, so a
 failed step leaves the old lock unchanged. With `--publish` the lock is written only after the uploaded
 asset downloads back with the same sha256.
@@ -17,7 +18,7 @@ With `--carry-from <lock>` (issue #52, decision 6) the refresh takes the Cliopat
 Wikidata files from that lock's archive instead: the archive is downloaded (or reused from `--cache`)
 and checked by its sha256, each member is checked against the lock as it is extracted, and its lock
 entries (the three, or those and NOAA) are kept as they are, with their own `retrieved` dates. NOAA, when the
-lock lacks it, the two plate models (#200) and the Commons photos (#130) are fetched: the redirect
+lock lacks it, the two plate models (#200), the OpenStreetMap extract (#61) and the Commons photos (#130) are fetched: the redirect
 source does not run, so no API request is made, and the carried redirect replies are kept as they are.
 The new snapshot must have another release tag than the carried one: another `--date`, or the same day with
 `--suffix b` (id `diorama-raw-<date>b`). The suffix only names the snapshot; every `retrieved` stays the date.
@@ -40,12 +41,12 @@ from urllib.parse import urlencode
 
 from pipeline import atomic, canonical
 
-from . import archive, commons, events, geologic, life, noaa, paleo, pbdb, redirect_source, regions, snapshot, wikidata
+from . import archive, commons, events, geologic, life, noaa, osm, paleo, pbdb, redirect_source, regions, snapshot, wikidata
 from .http import FetchError, PoliteClient, download, sha256_file
 from .wikidata import cliopatria_qids
 from .sources import (
     CARRIED_SOURCES, CLIOPATRIA_FILE, COMMONS_ID, MACROSTRAT_ID, MERDITH_ID, MULLER_ID, PALEO_IDS, PBDB_ID, CLIOPATRIA_URL, LOCK, LOCK_VERSION, NATURAL_EARTH_BASE, NATURAL_EARTH_LAYERS,
-    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, REPO,
+    NATURAL_EARTH_LOOKUP_LAYERS, NOAA_ID, NOTICE_FILE, OSM_ID, REPO,
     ROOT, SOURCES, LockError, check_sources, locked_files, natural_earth_file, noaa_citation, notice_text,
     read_geojson, read_lock, snapshot_names, verify_files, write_json,
     WIKIPEDIA_REVISIONS_ORIGIN, with_citations,
@@ -239,6 +240,15 @@ def fetch_pbdb(raw: Path, work: Path, retrieved: str, log=print) -> dict:
     return source_entry(PBDB_ID, retrieved, pbdb.fetch(raw, work, log), version=f"data service 1.2, retrieved {retrieved}")
 
 
+def fetch_osm(raw: Path, work: Path, cache: Path, build: str, retrieved: str, log=print) -> dict:
+    """The OpenStreetMap extract of Milan under `raw/osm/` and its lock entry (issue #61): `url` is the Protomaps
+    daily build it was cut from."""
+    url = osm.fetch(raw, work, cache, build, log)
+    version = (f"Protomaps daily build {build}, zoom {osm.MIN_ZOOM} to {osm.MAX_ZOOM}, "
+               f"bbox {','.join(f'{v:g}' for v in osm.BBOX)}")
+    return {**source_entry(OSM_ID, retrieved, [file_entry(raw, osm.PATH, url)], version=version), "url": url}
+
+
 def life_in(entries: list[dict]) -> bool:
     """Whether the entries already list every first-appearance file (#247): a lock from before it lists none."""
     listed = {f["path"] for e in entries for f in e["files"]}
@@ -294,7 +304,7 @@ def carry(raw: Path, carried: dict, cache: Path, log=print, *, state: dict | Non
 def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient, log=print, *,
               state: dict | None = None, save=lambda state: None, resume: bool = False,
               snapshot_date: str | None = None, noaa_client: PoliteClient | None = None,
-              previous_lock: Path | None = None, cache: Path = CACHE) -> list[dict]:
+              previous_lock: Path | None = None, cache: Path = CACHE, osm_build: str | None = None) -> list[dict]:
     """Downloads every source into `raw` and returns the lock entries. `previous_lock` is the lock this
     refresh replaces: the redirect source asks which of its records Wikidata merged (#69)."""
     state = {} if state is None else state
@@ -334,6 +344,8 @@ def fetch_all(raw: Path, retrieved: str, snapshot_id: str, client: PoliteClient,
         *fetch_paleo(raw, raw.parent / "paleo-zips", retrieved, log),
         fetch_macrostrat(raw, retrieved, log),
         fetch_pbdb(raw, raw.parent / "pbdb-download", retrieved, log),
+        *filter(None, [fetch_osm(raw, raw.parent / "osm-download", cache, osm_build or retrieved.replace("-", ""),
+                                 retrieved, log)]),
         *filter(None, [fetch_commons(raw, client, retrieved, log, state=state, save=save)]),
     ]
     return fetch_life(raw, raw.parent, client, entries, log)
@@ -359,8 +371,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="continue a stopped refresh of the same --date, reusing every stored response")
     parser.add_argument("--carry-from", type=Path, metavar="LOCK",
                         help="keep the Cliopatria, Natural Earth and Wikidata files of this lock's archive "
-                             "(checked by its sha256) and fetch what that lock lacks (NOAA, the plate models, the Commons photos)")
+                             "(checked by its sha256) and fetch what that lock lacks (NOAA, the plate models, the OpenStreetMap "
+                             "extract, the Commons photos)")
+    parser.add_argument("--osm-build", metavar="YYYYMMDD",
+                        help="the Protomaps daily build the OpenStreetMap extract is cut from (default: --date). "
+                             "Not used when --carry-from holds the extract already")
     args = parser.parse_args(argv)
+    if args.osm_build and not re.fullmatch(r"\d{8}", args.osm_build):
+        parser.error("--osm-build takes YYYYMMDD")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
         parser.error("--date takes YYYY-MM-DD (use --suffix to name a second snapshot of the same day)")
     if not re.fullmatch(r"[a-z0-9]{0,4}", args.suffix):
@@ -408,6 +426,9 @@ def main(argv: list[str] | None = None) -> int:
                 fresh.append(fetch_macrostrat(raw, args.date))
             if PBDB_ID not in have:
                 fresh.append(fetch_pbdb(raw, work / "pbdb-download", args.date))
+            if OSM_ID not in have:
+                fresh += filter(None, [fetch_osm(raw, work / "osm-download", args.cache,
+                                                 args.osm_build or args.date.replace("-", ""), args.date)])
             # The photo pool comes from the carried items, so a carried refresh still fetches it (#130, #210).
             photos = fetch_commons(raw, client, args.date, state=state, save=save)
             if photos:
@@ -418,7 +439,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             entries = fetch_all(raw, args.date, names["id"], client, state=state, save=save, resume=args.resume,
                                 snapshot_date=args.date, noaa_client=noaa_client, previous_lock=args.lock,
-                                cache=args.cache)
+                                cache=args.cache, osm_build=args.osm_build)
         check_sources(entries, "refresh")
         notice = notice_text(entries, f"Sources in {names['id']}")
         (raw / NOTICE_FILE).parent.mkdir(parents=True, exist_ok=True)

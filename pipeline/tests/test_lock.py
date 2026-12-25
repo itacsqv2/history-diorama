@@ -36,7 +36,10 @@ def test_the_snapshot_fields_name_a_release_asset_of_this_repository(lock):
 def test_only_the_nine_licensed_sources_are_locked(lock):
     # Issues #4, #52, #200, #202 and #130: Cliopatria, Natural Earth, Wikidata, NOAA NCEI, the two plate models, Macrostrat's
     # stage table, the Paleobiology Database and the Commons photos; nothing from Aligned Cliopatria or GVP.
-    assert {e["id"]: e["license"] for e in lock["sources"]} == LICENCES
+    # The OpenStreetMap extract of Milan (#61, ODbL accepted on 2026-12-25) is optional until a snapshot holds it.
+    locked = {e["id"]: e["license"] for e in lock["sources"]}
+    assert locked.pop("src:osm-protomaps", "ODbL-1.0") == "ODbL-1.0"
+    assert locked == LICENCES
     text = json.dumps(lock).lower()
     assert "aligned" not in text and "volcano.si.edu" not in text
 
@@ -142,7 +145,7 @@ def test_the_notice_lists_every_source_with_licence_and_retrieval_date(lock):
     for line in ("Licence: CC BY 4.0 (CC-BY-4.0)", "Licence: Public domain (LicenseRef-PublicDomain)",
                  "Licence: CC0 1.0 (CC0-1.0)", f"sha256: {lock['snapshot']['sha256']}"):
         assert line in notes
-    assert notes.count("Retrieved: ") == 9
+    assert notes.count("Retrieved: ") == len(lock["sources"]) >= 9
 
 
 CITATION = "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9"
@@ -153,13 +156,14 @@ def test_the_release_notes_for_the_current_lock_cite_cliopatria(lock):
     from pipeline.fetch.refresh import release_notes
     assert SOURCES["src:cliopatria"]["citation"] == CITATION
     noaa_entry = next(e for e in lock["sources"] if e["id"] == NOAA_ID)
-    assert {e["id"]: e.get("citation") for e in lock["sources"]} == {
+    sources = [e for e in lock["sources"] if e["id"] != "src:osm-protomaps"]  # #61: optional, no citation
+    assert {e["id"]: e.get("citation") for e in sources} == {
         "src:cliopatria": CITATION, "src:naturalearth": None, "src:wikidata": None,
         NOAA_ID: noaa_citation(noaa_entry["retrieved"]),
         "src:gplates-muller2019": SOURCES["src:gplates-muller2019"]["citation"],
         "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
         "src:macrostrat-intervals": None, "src:pbdb": None, "src:commons": None}
-    notes = release_notes(lock["sources"], lock["snapshot"])
+    notes = release_notes(sources, lock["snapshot"])
     assert notes.count("- Citation: ") == 4
     assert f"- Files: cliopatria/cliopatria.geojson.zip\n- Citation: {CITATION}\n\n## Wikimedia Commons photos" in notes
     # The intro counts the sections: the photo pool makes nine (#210).

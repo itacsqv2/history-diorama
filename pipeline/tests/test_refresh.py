@@ -192,3 +192,47 @@ def test_resume_keeps_the_stored_work_and_the_request_counts(tmp_path, old_lock,
     assert refresh.main(argv) == 0
     assert not (work / "raw" / "marker").exists()
     assert offline_sources["clients"][-1] == {"sparql": 0, "api": 0}
+
+
+# Issue #61: the OpenStreetMap extract. `conftest.py` gives the other tests none; here a local file stands for it.
+
+
+def fake_osm(calls):
+    def fetch(raw, work, cache, build, retrieved, log=print):
+        calls.append(build)
+        (raw / "osm").mkdir(parents=True, exist_ok=True)
+        (raw / "osm" / "milan.pmtiles").write_bytes(b"not OpenStreetMap data")
+        return refresh.source_entry("src:osm-protomaps", retrieved, [refresh.file_entry(raw, "osm/milan.pmtiles")],
+                                    "Protomaps daily build " + build)
+    return fetch
+
+
+def test_the_extract_is_locked_archived_and_carried(tmp_path, old_lock, offline_sources, monkeypatch):
+    calls = []
+    monkeypatch.setattr(refresh, "fetch_osm", fake_osm(calls))
+    assert run(tmp_path, old_lock) == 0
+    assert calls == ["20261231"]  # the build of --date
+    assert "src:osm-protomaps" in {e["id"] for e in read_lock(old_lock)["sources"]}
+    with tarfile.open(tmp_path / "cache" / "refresh-2026-12-31" / "diorama-raw-2026-12-31.tar.zst", "r:zst") as tar:
+        assert "osm/milan.pmtiles" in tar.getnames()
+    # --osm-build names another build.
+    assert refresh.main(["--date", "2026-12-31", "--osm-build", "20261230", "--lock", str(old_lock),
+                         "--cache", str(tmp_path / "cache")]) == 0
+    assert calls[-1] == "20261230"
+
+
+def test_a_failed_extract_keeps_the_old_lock(tmp_path, old_lock, offline_sources, monkeypatch, capsys):
+    before = old_lock.read_bytes()
+
+    def failing(*args, **kwargs):
+        raise FetchError("https://build.protomaps.com/20261231.pmtiles: the extract is over the limit")
+
+    monkeypatch.setattr(refresh, "fetch_osm", failing)
+    assert run(tmp_path, old_lock) == 1
+    assert old_lock.read_bytes() == before
+    assert "data:refresh FAILED: https://build.protomaps.com/20261231.pmtiles" in capsys.readouterr().err
+
+
+def test_a_wrong_osm_build_is_a_usage_error():
+    with pytest.raises(SystemExit):
+        refresh.main(["--osm-build", "2026-12-25"])
