@@ -609,12 +609,7 @@ test.describe('compare mode, recorded (#158)', () => {
     const px = (120 / 200) * box.width;
     const [x, y] = [box.x + box.width / 2 + px / 2, box.y + box.height / 2];
     await page.mouse.move(x, y);
-    await page.mouse.down();
-    for (let i = 1; i <= 180; i++) {
-      await page.mouse.move(x - (px * i) / 180, y);
-      await page.waitForTimeout(16);
-    }
-    // As in `twoMapSteps`: the listener is in place before the release.
+    // As in `twoMapSteps`: the listener is in place before the drag starts, so the count runs from the release itself.
     await page.evaluate(() => {
       type M = { loaded(): boolean; areTilesLoaded(): boolean; getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; getFilter(id: string): unknown };
       const w = window as unknown as { __map: M; __mapB: M; __timed: Promise<number> };
@@ -630,6 +625,11 @@ test.describe('compare mode, recorded (#158)', () => {
         }
       })();
     });
+    await page.mouse.down();
+    for (let i = 1; i <= 180; i++) {
+      await page.mouse.move(x - (px * i) / 180, y);
+      await page.waitForTimeout(16);
+    }
     await page.mouse.up();
     const settled = await page.evaluate(() => (window as unknown as { __timed: Promise<number> }).__timed);
     report('compare: drag 3 s across 120 years, release to idle of both panes', { ms: Math.round(settled) });

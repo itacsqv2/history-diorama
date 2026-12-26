@@ -182,7 +182,7 @@ const followsDate = (source: string) => source.includes('@') || DATED_SOURCES.in
 
 /**
  * Whether `map` is still drawing the last date it was given. It asks for what the date changes and nothing else: the tick of a
- * voyage is new data on every frame, so with one on screen the map as a whole is hardly ever loaded.
+ * voyage is new data at every step, so with one on screen the map as a whole is loaded only between two steps.
  */
 export function stillDrawing(map: DrawingMap): boolean {
   const sources = new Set(map.getLayersOrder().map((id) => map.getLayer(id)?.source));
