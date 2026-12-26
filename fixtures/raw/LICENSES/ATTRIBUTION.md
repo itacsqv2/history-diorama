@@ -1,4 +1,4 @@
-# Test fixtures cut from diorama-raw-2026-12-22b
+# Test fixtures cut from diorama-raw-2026-12-26
 
 These test fixtures are subsets of the snapshot's files, changed as each Modified line says. Each keeps its source's licence.
 

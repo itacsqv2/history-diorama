@@ -140,7 +140,7 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
                        "src:gplates-muller2019": ["plate_reconstructed", "paleo_simplified"],
                        "src:gplates-merdith2021": ["plate_reconstructed", "paleo_simplified"],
                        "src:pbdb": ["occurrences_binned"], "src:macrostrat-intervals": None,
-                       "src:commons": ["photo_resized"]}
+                       "src:commons": ["photo_resized"], "src:osm-protomaps": ["area_extract"]}
     assert "rounded" in changes["src:cliopatria"]
     # Only the Commons photos (#130) carry a free-text change note, the scaling, besides their code.
     notes = {r["id"]: r["modified"] for r in doc["records"] if "modified" in r}
