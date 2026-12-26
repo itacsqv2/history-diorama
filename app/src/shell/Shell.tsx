@@ -356,7 +356,7 @@ export function Shell() {
               <div className="panel-context" data-testid="panel-context">
                 {/* "Meanwhile" leads, then the region bands, then "Here" (owner's request), then the voyages and roads in view. */}
                 {deep ? <DeepTime t={time.view.t} span={time.view.span} life={layers.life} onFossils={() => toggleLayer('life', true)} /> : <><MeanwhileSection eventsOn={layers.events} />{layers.events && <Bands t={time.view.t} span={time.view.span} open={panelOpen} />}<HereSection eventsOn={layers.events} /></>}
-                {layers.flows && activeFlows.length > 0 && <FlowList flows={activeFlows} selected={flow?.id ?? null} onPick={pickFlow} />}
+                {layers.flows && activeFlows.length > 0 && <FlowList flows={activeFlows} t={time.view.t} span={time.view.span} selected={flow?.id ?? null} onPick={pickFlow} />}
                 {layers.roads && activeRoads.length > 0 && <RoadList roads={activeRoads} selected={road?.id ?? null} onPick={pickRoad} />}
               </div>
             </div>

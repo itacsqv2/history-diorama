@@ -6,8 +6,8 @@ import { Legend } from './MapArea';
 describe('the flows in the legend (#270)', () => {
   beforeEach(() => void vi.stubGlobal('window', { ...globalThis.window, matchMedia: () => ({ matches: true }) }));
   afterEach(() => vi.unstubAllGlobals());
-  const legend = (flows: boolean, foundations: boolean) =>
-    markup('en', <Legend borders={false} reference={false} renderer="political" fossils={false} flows={flows} foundations={foundations} roads={false} />);
+  const legend = (flows: boolean, foundations: boolean, trade = false) =>
+    markup('en', <Legend borders={false} reference={false} renderer="political" fossils={false} flows={flows} foundations={foundations} trade={trade} roads={false} />);
 
   it('names the voyages alone when the loaded file holds no foundation', () => {
     const html = legend(true, false);
@@ -20,5 +20,11 @@ describe('the flows in the legend (#270)', () => {
     const off = legend(false, true);
     expect(off).not.toContain('legend-foundations');
     expect(off).not.toContain('legend-flows');
+  });
+
+  it('names the Dutch East India voyages only when the file holds one and the layer is on', () => {
+    expect(legend(true, true, true)).toContain(en['legend.trade']);
+    expect(legend(true, true)).not.toContain('legend-trade');
+    expect(legend(false, true, true)).not.toContain('legend-trade');
   });
 });
