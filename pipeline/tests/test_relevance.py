@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from pipeline import publish
-from pipeline.events import dates, read, region, relevance, report, stage
+from pipeline.events import dates, noaa, read, region, relevance, report, stage
 from pipeline.fetch import regions, sparql
 from pipeline.fetch.sources import FIXTURES
 
@@ -247,7 +247,7 @@ def test_physical_impact_keeps_the_largest_rank_of_its_quantities(lookup):
 def test_an_earthquake_without_deaths_or_magnitude_is_not_on_the_world_view_for_want_of_rivals(lookup, rivals):
     """#360: alone in its century, or among equals, such an event scored 1.0 and had `minZoom` 0."""
     events = [event(f"noaa-eq:{i}", -300 + i, domain="nature") for i in range(1, rivals + 2)]
-    signals = {e["id"]: SimpleNamespace(deaths=None, magnitude=None) for e in events}
+    signals = {e["id"]: noaa.Signals(None, None) for e in events}
     relevance.assign(events, [], read.Stores(items={}, links={}, humans={}, entities={}),
                      SimpleNamespace(items={}), lookup, signals)
     for e in events:
@@ -266,16 +266,26 @@ def test_a_famous_event_alone_in_its_century_keeps_its_place(lookup):
     assert stats.selection["wd:Q900000001"] == 1.0  # the publish step sees it first of its group
 
 
-def test_an_earthquake_without_deaths_or_magnitude_ships_only_where_there_is_room(lookup):
-    """#119: alone in its century it had selection score 1.0 and took the place of a battle."""
-    events = [event("noaa-eq:1", -218, domain="environment"), event("noaa-eq:2", -217, domain="environment"),
-              event("wd:Q900000001", -201), event("wd:Q900000002", -202)]
-    signals = {"noaa-eq:1": SimpleNamespace(deaths=None, magnitude=None), "noaa-eq:2": SimpleNamespace(deaths=None, magnitude=7.0)}
+def test_an_earthquake_without_deaths_or_magnitude_is_chosen_late_unless_noaa_calls_it_severe(lookup):
+    """#119: alone in its century such an earthquake had selection score 1.0 and took the place of a battle."""
+    events = [event("noaa-eq:1", -218, domain="environment"), event("noaa-eq:2", -318, domain="environment"),
+              event("noaa-eq:3", -417, domain="environment"), event("wd:Q900000001", -201), event("wd:Q900000002", -202)]
+    signals = {"noaa-eq:1": noaa.Signals(None, None), "noaa-eq:2": noaa.Signals(None, None, severe=True),
+               "noaa-eq:3": noaa.Signals(None, 7.0)}
     stores = read.Stores(items={}, links={}, humans={}, entities={"Q900000001": sitelinks(60), "Q900000002": sitelinks(2)})
     items = {q: SimpleNamespace(coordinate=None) for q in ("Q900000001", "Q900000002")}
     stats = relevance.assign(events, [], stores, SimpleNamespace(items=items), lookup, signals)
     assert stats.selection["noaa-eq:1"] == 0.0
-    assert min(stats.selection[i] for i in ("noaa-eq:2", "wd:Q900000001", "wd:Q900000002")) > 0
+    assert stats.selection["noaa-eq:2"] == events[1]["relevance"]["score"] < 0.8
+    assert stats.selection["noaa-eq:3"] == stats.selection["wd:Q900000001"] == 1.0
+
+
+@pytest.mark.parametrize("row, severe", [
+    ({}, False), ({"deathsAmountOrder": 2, "damageAmountOrder": 2, "intensity": 8}, False),
+    ({"deathsAmountOrder": 3}, True), ({"damageAmountOrder": 4}, True), ({"intensity": 9}, True), ({"intensity": None}, False),
+])
+def test_noaas_own_classes_say_which_earthquake_is_severe(row, severe):
+    assert noaa.is_severe(row) is severe and noaa.signals(row).severe is severe
 
 
 def test_signals_are_rounded_before_the_score(lookup):

@@ -979,7 +979,7 @@ def test_noaa_signals_are_impact_and_evidence_never_page_views(noaa_stage):
     assert not any("curated-inclusion" in e["relevance"]["signals"] for i, e in events.items() if i.startswith("noaa-eq:"))
     meio = events["wd:Q4549898"]["relevance"]["signals"]
     assert "physical-impact" in meio and "curated-inclusion" in meio  # merged: NOAA is a second curator
-    assert {f for f in noaa_events.Signals.__dataclass_fields__} == {"deaths", "magnitude"}
+    assert {f for f in noaa_events.Signals.__dataclass_fields__} == {"deaths", "magnitude", "severe"}
     assert noaa_events.signals({"deaths": 7, "deathsTotal": 9}) == noaa_events.Signals(9.0, None)
     assert noaa_events.signals({"deaths": 7, "eqMagnitude": 6.1}) == noaa_events.Signals(7.0, 6.1)
 
