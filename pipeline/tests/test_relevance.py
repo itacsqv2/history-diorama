@@ -266,6 +266,18 @@ def test_a_famous_event_alone_in_its_century_keeps_its_place(lookup):
     assert stats.selection["wd:Q900000001"] == 1.0  # the publish step sees it first of its group
 
 
+def test_an_earthquake_without_deaths_or_magnitude_ships_only_where_there_is_room(lookup):
+    """#119: alone in its century it had selection score 1.0 and took the place of a battle."""
+    events = [event("noaa-eq:1", -218, domain="environment"), event("noaa-eq:2", -217, domain="environment"),
+              event("wd:Q900000001", -201), event("wd:Q900000002", -202)]
+    signals = {"noaa-eq:1": SimpleNamespace(deaths=None, magnitude=None), "noaa-eq:2": SimpleNamespace(deaths=None, magnitude=7.0)}
+    stores = read.Stores(items={}, links={}, humans={}, entities={"Q900000001": sitelinks(60), "Q900000002": sitelinks(2)})
+    items = {q: SimpleNamespace(coordinate=None) for q in ("Q900000001", "Q900000002")}
+    stats = relevance.assign(events, [], stores, SimpleNamespace(items=items), lookup, signals)
+    assert stats.selection["noaa-eq:1"] == 0.0
+    assert min(stats.selection[i] for i in ("noaa-eq:2", "wd:Q900000001", "wd:Q900000002")) > 0
+
+
 def test_signals_are_rounded_before_the_score(lookup):
     """Seven events give ranks in sixths. The first ranks 0 on language breadth and 4/6 on curated inclusion.
     Its selection score is 0.4849 from the rounded signals and 0.4848 from the exact ranks."""
