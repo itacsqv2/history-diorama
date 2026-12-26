@@ -654,11 +654,13 @@ The first rule, approved by the owner on 2026-12-25, pulled every rank towards 0
 |---|---|---|---|
 | Before 1 CE | 90 of 533 | 0 | 3 |
 | 1 to 999 | 36 of 553 | 1 | 5 |
-| 1000 to 1499 | 23 of 1,669 | 8 | 14 |
-| 1500 to 1999 | 88 of 11,418 | 78 | 82 |
+| 1000 to 1499 | 23 of 1,670 | 8 | 14 |
+| 1500 to 1999 | 88 of 11,424 | 78 | 82 |
 | From 2000 | 5 of 1,527 | 3 | 5 |
 
-The first rule dropped 114 events that shipped before; this one drops 7, none of them well known, and adds none. The Black Death shows from zoom 1. Of the 105 published earthquakes with neither deaths nor magnitude, 20 had `minZoom` 0 and none has now. From 300 to 201 BCE, earthquakes were 8 of the best 12 events and are now 2.
+The first rule dropped 114 events that shipped before; this one drops 7 and adds none: Raphael's *Disputation of the Holy Sacrament* and the foundings of Zapopan, Nyköping, Sarny, Bornova, Jewell County and Nova Canaã do Norte. The Black Death shows from zoom 1. Of the 105 published earthquakes with neither deaths nor magnitude, 20 had `minZoom` 0 and none has now. From 300 to 201 BCE, earthquakes were 8 of the best 12 events and are now 2.
+
+Known limit: the domain rank compares an old event with modern ones, which have more sitelinks and more curators. A few old events alone in their group so fall far; the Minoan eruption goes from `minZoom` 1 to 7.
 
 | Signal | Weight | Build-time source |
 |---|---|---|

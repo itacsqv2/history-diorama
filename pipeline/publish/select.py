@@ -7,8 +7,9 @@
    only the AC items are protected there.
 3. The other events form groups by macro-region and century (`year // 100` of the start, astronomical
    years). The score is the stage's selection score (`selection.json`, `events.relevance`), not the
-   published `relevance.score` (#360). Dropping K events takes from each group `round(K × n / N)` of its lowest-scored events, where
-   n is the group's unprotected events and N all unprotected events. Ties go by score, then ID.
+   published `relevance.score` (#360). Dropping K events takes from each group `round(K × n / N)` of its
+   lowest-scored events, where n is the group's unprotected events and N all unprotected events. Ties go
+   by score, then ID.
    `smallest_k` finds the smallest K whose kept set fits, by binary search. The search assumes the
    published size shrinks as K grows; a larger K drops a superset, but chunk boundaries move with it, so
    `pipeline.publish.run` also checks that K − 1 does not fit and reports it.
