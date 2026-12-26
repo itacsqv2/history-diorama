@@ -20,7 +20,7 @@ export const LEGACY_OPENING_T = 1500;
 const LEGACY_KEYS = ['c', 'z', 'sel'];
 
 /** The keys that make a link to a view: the first write of one of them also writes `t` and `s`. */
-const VIEW_KEYS = [...LEGACY_KEYS, 'l', 'p'];
+const VIEW_KEYS = [...LEGACY_KEYS, 'l', 'p', 'cmp'];
 
 /**
  * `t` and `s` from the hash. A missing or invalid field falls back to its default on its own, except that

@@ -78,6 +78,16 @@ const VIEWS: View[] = [
   // The phone sheet open at other heights: a landscape phone and a short portrait one.
   { name: 'panel-event-640x360', hash: 't=1500&s=200&lang=en&sel=wd:Q244952%23P571', viewport: { width: 640, height: 360 }, phoneOnly: true, prepare: (page) => openPanel(page) },
   { name: 'panel-event-390x600', hash: 't=1500&s=200&lang=en&sel=wd:Q244952%23P571', viewport: { width: 390, height: 600 }, phoneOnly: true, prepare: (page) => openPanel(page) },
+  // Two maps with the panel open (#158); on the phone, one map and the note.
+  {
+    name: 'compare',
+    hash: 't=1500&s=200&lang=en&c=10,45&z=4&cmp=105,35,4',
+    prepare: async (page, info) => {
+      if (isMobile(info)) return expect(page.getByTestId('compare-note')).toBeVisible();
+      await page.waitForFunction(() => !!(window.__mapB as unknown as { loaded(): boolean } | undefined)?.loaded(), null, { timeout: 60_000 });
+      await openPanel(page);
+    },
+  },
   {
     name: 'layers-menu',
     hash: 't=1500&s=200&lang=en',

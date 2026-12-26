@@ -8,15 +8,16 @@
  * of its own `seq`. The event panel drops the answer of a lookup a newer selection overtook.
  *
  * Compare mode (#158) has two panes, `a` and `b`, on one worker. Each pane numbers its own queries and
- * has its own gate, so a reply for one pane never moves or blocks the other. Only pane `a`'s replies reach
- * `onReply` and feed the panel's load state and lists; compare mode adds a pane-aware callback for pane
- * `b`. `release` closes a pane: the worker forgets its query, and replies already on their way are dropped.
+ * has its own gate, so a reply for one pane never moves or blocks the other. Pane `a`'s replies reach `onReply`;
+ * pane `b`'s reach the callback of `openRight`. The panel's load state is pane `a`'s alone: both maps share the
+ * window and its chunks, and a right map that lags the date would report it partial. The lists follow the map the
+ * reader last used (`showLists`). `release` closes a pane: the worker forgets its query, and replies already on their way are dropped.
  * A reply naming no valid pane is dropped.
  */
 import { cacheLimitBytes } from '@diorama/engine';
 import type { Lang } from '@diorama/time';
 import { reportReply, reportWorkerFailed, withdrawLoad } from './eventLoad';
-import { reportLists, withdrawLists } from './lists';
+import { nameListsPane, reportLists, withdrawLists } from './lists';
 import { LOOKUP_TIMEOUT_MS, LookupTimeoutError, abortError, type LookupOptions } from './lookup';
 import { paneOf, type EventQuery, type FromWorker, type LookupAnswer, type LookupItem, type Pane, type Reply, type ToWorker } from './protocol';
 
@@ -36,7 +37,7 @@ export interface ClientOptions {
   limitBytes: number;
   /** Hold the neighbour chunks back until `releaseNeighbours` (#240). */
   holdNeighbours?: boolean;
-  /** Pane `a`'s applied replies only (#158); pane `b` gets a callback of its own with compare mode. */
+  /** Pane `a`'s applied replies only (#158); pane `b` has its own callback (`openRight`). */
   onReply(reply: Reply): void;
 }
 
@@ -50,6 +51,12 @@ export class EngineClient {
     a: { seq: 0, applied: 0, released: 0 },
     b: { seq: 0, applied: 0, released: 0 },
   };
+  /** Pane `b`'s applied replies go here while its map is open (#158). */
+  private onRight: ((reply: Reply) => void) | null = null;
+  /** The last reply applied of each pane, so the lists can change map without a new query. */
+  private readonly last: Record<Pane, Reply | null> = { a: null, b: null };
+  /** The map the lists follow, and whether they name it: only while two maps are open. */
+  private lists: { pane: Pane; named: boolean } = { pane: 'a', named: false };
   private failed = false;
   private lookupSeq = 0;
   private readonly lookups = new Map<number, { resolve(answer: LookupAnswer): void; reject(error: Error): void }>();
@@ -101,7 +108,29 @@ export class EngineClient {
     if (pane !== 'a' && pane !== 'b') throw new RangeError(`not a pane: ${String(pane)}`);
     const gate = this.gates[pane];
     gate.released = gate.seq;
+    this.last[pane] = null;
+    if (pane === 'b') this.onRight = null;
     this.options.worker.postMessage({ type: 'release', pane });
+  }
+
+  /** The right map of compare mode (#158) is open: its applied replies go to `onReply` until `release('b')`. */
+  openRight(onReply: (reply: Reply) => void): void {
+    this.onRight = onReply;
+  }
+
+  /**
+   * The lists follow `pane` from now on (#158), starting with its last reply; a map that has none yet leaves them
+   * loading, never showing the other map's rows. `named` says two maps are open, so the area line names the map.
+   */
+  showLists(pane: Pane, named: boolean): void {
+    const before = this.lists;
+    if (before.pane === pane && before.named === named) return;
+    this.lists = { pane, named };
+    nameListsPane(named ? pane : null);
+    if (before.pane === pane) return;
+    const reply = this.last[pane];
+    if (reply) reportLists(this, reply);
+    else withdrawLists(this);
   }
 
   /** Sends `query` for `pane` and returns its `seq`, numbered within that pane. */
@@ -181,6 +210,7 @@ export class EngineClient {
   dispose(): void {
     withdrawLoad(this);
     withdrawLists(this);
+    nameListsPane(null);
     this.rejectLookups('the event engine stopped');
     const { worker } = this.options;
     worker.onmessage = null;
@@ -213,10 +243,12 @@ export class EngineClient {
       return;
     }
     gate.applied = message.seq;
-    if (pane !== 'a') return; // compare mode adds pane `b`'s callback
-    this.options.onReply(message);
-    reportReply(this, message); // the panel's load state (#59)
-    reportLists(this, message); // the "here" and "meanwhile" lists (#154)
+    this.last[pane] = message;
+    if (pane === 'a') {
+      this.options.onReply(message);
+      reportReply(this, message); // the panel's load state (#59)
+    } else this.onRight?.(message);
+    if (pane === this.lists.pane) reportLists(this, message); // the "here" and "meanwhile" lists (#154)
   }
 }
 

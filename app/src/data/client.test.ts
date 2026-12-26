@@ -300,7 +300,7 @@ describe('EngineClient (#158): one gate per pane on one worker', () => {
     expect(client.appliedFor('a')).toBe(1);
   });
 
-  it('calls onReply for pane a only, until compare mode adds a callback for pane b', () => {
+  it('calls onReply for pane a only while no right map is open', () => {
     const { worker, client, applied } = setup();
     client.query(QUERY);
     client.query(QUERY, 'b');
@@ -310,7 +310,7 @@ describe('EngineClient (#158): one gate per pane on one worker', () => {
     expect(applied.map((r) => r.seq)).toEqual([1]);
   });
 
-  it('feeds the panel only from pane a: a pane b reply moves neither the load state nor the lists', () => {
+  it('feeds the panel only from pane a until the lists follow pane b: a pane b reply moves neither the load state nor the lists', () => {
     const { worker, client } = setup();
     client.query(QUERY);
     client.query(QUERY, 'b');
@@ -326,6 +326,52 @@ describe('EngineClient (#158): one gate per pane on one worker', () => {
     expect(loadStatus()).not.toBe('failed');
     expect(listsSnapshot()).toBe(lists);
     client.dispose();
+  });
+
+  it('hands pane b\'s replies to the right map while it is open, and to nobody after its release', () => {
+    const { worker, client, applied } = setup();
+    const right: Reply[] = [];
+    client.openRight((r) => right.push(r));
+    client.query(QUERY, 'b');
+    worker.reply(replyB(1));
+    expect([right.length, applied.length]).toEqual([1, 0]);
+    client.release('b');
+    client.query(QUERY, 'b');
+    worker.reply(replyB(2));
+    expect(right).toHaveLength(1);
+  });
+
+  it('showLists moves the lists to the other map with the reply it already has, and names it', () => {
+    const { worker, client } = setup();
+    client.query(QUERY);
+    client.query(QUERY, 'b');
+    worker.reply({ ...reply(1), area: { kind: 'view' } });
+    worker.reply({ ...replyB(1), area: { kind: 'region', region: 'europe' } });
+    expect(listsSnapshot()).toMatchObject({ area: { kind: 'view' }, pane: null });
+    client.showLists('a', true);
+    expect(listsSnapshot()).toMatchObject({ area: { kind: 'view' }, pane: 'a' });
+    client.showLists('b', true);
+    expect(listsSnapshot()).toMatchObject({ area: { kind: 'region', region: 'europe' }, pane: 'b' });
+    // The left map's replies no longer move the lists; the right one's do.
+    client.query(QUERY);
+    worker.reply(reply(2));
+    expect(listsSnapshot().area).toEqual({ kind: 'region', region: 'europe' });
+    client.showLists('a', false);
+    expect(listsSnapshot()).toMatchObject({ area: null, pane: null, replied: true });
+    client.dispose();
+  });
+
+  it('leaves the lists loading, never with the other map\'s rows, while the map they follow has no reply', () => {
+    const { worker, client } = setup();
+    client.query(QUERY);
+    worker.reply({ ...reply(1), area: { kind: 'view' } });
+    client.showLists('b', true);
+    expect(listsSnapshot()).toMatchObject({ replied: false, area: null, pane: 'b' });
+    client.query(QUERY, 'b');
+    worker.reply({ ...replyB(1), area: { kind: 'view' } });
+    expect(listsSnapshot()).toMatchObject({ replied: true, area: { kind: 'view' } });
+    client.dispose();
+    expect(listsSnapshot()).toMatchObject({ replied: false, pane: null });
   });
 
   it('logs a pane b error under pane b and leaves pane a applied', () => {

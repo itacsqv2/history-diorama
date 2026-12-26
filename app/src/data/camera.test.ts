@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cameraTo, provideCamera, readCamera, releaseCamera, subscribeCamera, watchCamera, withdrawCamera, type CameraControl } from './camera';
+import { activeCamera, cameraTo, provideCamera, readCamera, releaseCamera, setActiveRightCamera, subscribeCamera, watchCamera, withdrawCamera, type CameraControl } from './camera';
 
 const make = (lon = 1): CameraControl => ({
   to: vi.fn(),
@@ -34,6 +34,20 @@ describe('the camera the map provides (#271)', () => {
     expect(readCamera()).toEqual({ center: [1, 2], zoom: 3 });
     watchCamera(() => {});
     expect(camera.watch).toHaveBeenCalledOnce();
+  });
+
+  it('gives the right map as the active camera while it is one, and never to the journey (#158)', () => {
+    const [left, right] = [make(1), make(9)];
+    provideCamera(left);
+    cleanup.push(() => withdrawCamera(left), () => setActiveRightCamera(null));
+    expect(activeCamera()).toBe(left);
+    setActiveRightCamera(right);
+    expect(activeCamera()).toBe(right);
+    cameraTo({ center: [5, 6], zoom: 7 }, false);
+    expect([vi.mocked(left.to).mock.calls.length, vi.mocked(right.to).mock.calls.length]).toEqual([1, 0]);
+    expect(readCamera()?.center[0]).toBe(1);
+    setActiveRightCamera(null);
+    expect(activeCamera()).toBe(left);
   });
 
   it('tells the listeners on every provide and withdraw, as when the map is recreated', () => {
