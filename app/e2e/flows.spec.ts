@@ -203,7 +203,7 @@ test('the map is idle again and again while the tick moves (#368)', async ({ pag
 });
 
 // A guard for the first load, not the proof of #368: whether one `idle` slips through before the tick keeps the map busy depends on
-// timing, and in software WebGL one does, so this passed before the fix too. The test above is the one that fails without it.
+// timing, and in this test one does, so it passed before the fix too. The test above is the one that fails without it.
 test('a voyage link with slow borders loads the region grid and the full basemap, and the tick moves (#368)', async ({ page }) => {
   const context = page.context();
   let release = () => {};
