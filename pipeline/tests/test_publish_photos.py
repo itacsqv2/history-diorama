@@ -90,7 +90,7 @@ def test_the_next_image_takes_the_place_of_a_hero_left_out_with_its_own_role_and
     (tmp_path / "commons/thumbs").mkdir(parents=True)
     for name in ("photo", "arms"):
         (tmp_path / f"commons/thumbs/{name}.webp").write_bytes(name.encode())
-    picked = photos.choose({"Q1": item}, [ev("wd:Q1", 0.9)], [])
+    picked = choose({"Q1": item}, [ev("wd:Q1", 0.9)], [])
     fields = photos.attach(picked["chosen"])["wd:Q1"]
     assert fields["photo"]["role"] == "p94" and fields["photo"]["author"] == "Ann" and "photos" not in fields
     photos.write(tmp_path / "out", picked["chosen"], {"wd:Q1"})
@@ -99,7 +99,7 @@ def test_the_next_image_takes_the_place_of_a_hero_left_out_with_its_own_role_and
 
 
 def test_an_item_whose_only_image_is_left_out_has_no_photo_and_the_build_says_so():
-    picked = photos.choose({"Q1": {**entry("Q1"), **NO_NAME}}, [ev("wd:Q1", 0.9)], [])
+    picked = choose({"Q1": {**entry("Q1"), **NO_NAME}}, [ev("wd:Q1", 0.9)], [])
     assert picked["chosen"] == {} and picked["report"]["pool"] == 0
     written = {"files": 0, "bytes": 0, "byKind": {"event": 0, "place": 0, "entity": 0, "person": 0}}
     assert photos.report_line({**picked["report"], "written": written}).splitlines()[1:] == [
