@@ -194,9 +194,21 @@ def time_fields(date: calendar.SourceDate) -> dict:
 @dataclass(frozen=True)
 class Signals:
     """The raw NOAA values the relevance score reads: deaths (`deathsTotal`, else `deaths`) and magnitude.
-    None when the row has no usable value: a missing value is absent, never zero."""
+    None when the row has no usable value: a missing value is absent, never zero.
+    `severe` is for a row with neither: whether NOAA's classes call the earthquake severe (`is_severe`)."""
     deaths: float | None
     magnitude: float | None
+    severe: bool = False
+
+
+# NOAA's classes of deaths and damage run from 1 to 4; 3 is 101 to 1,000 deaths, and "severe" damage. The
+# intensity is on the Modified Mercalli scale; from 9, heavy damage to solid buildings.
+SEVERE_ORDER, SEVERE_INTENSITY = 3, 9
+
+
+def is_severe(row: dict) -> bool:
+    orders = [_number(row.get(k)) or 0 for k in ("deathsAmountOrder", "damageAmountOrder")]
+    return max(orders) >= SEVERE_ORDER or (_number(row.get("intensity")) or 0) >= SEVERE_INTENSITY
 
 
 def signals(row: dict) -> Signals:
@@ -204,7 +216,7 @@ def signals(row: dict) -> Signals:
     if deaths is None:
         deaths = _number(row.get("deaths"))
     magnitude = _number(row.get("eqMagnitude"))
-    return Signals(deaths if deaths is not None and deaths >= 0 else None, magnitude)
+    return Signals(deaths if deaths is not None and deaths >= 0 else None, magnitude, is_severe(row))
 
 
 def earthquake_field(found: Signals) -> tuple[dict, bool]:
