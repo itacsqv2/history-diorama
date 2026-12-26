@@ -360,7 +360,7 @@ test.describe('two maps', () => {
 
   test('with Movements on and a voyage in view, the right map follows Play too: the moving tick does not hold it back', async ({ page }) => {
     // Welwitsch's Iter Angolense, 1853 to 1860, in a 10-year window: on screen for several seconds of Play. The page opens
-    // without motion, because a map with a running tick is never idle (`flows.spec.ts`).
+    // without motion, so that the maps come to rest before the tick starts.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, '#lang=en&t=1854&s=10&l=flows&c=105,35&z=4&cmp=12.7,-12,5');
     const ticks = () => page.evaluate(async () => (await (window.__mapB as unknown as Handle).getSource('flow-ticks')?.getData())?.features?.length ?? 0);
