@@ -628,7 +628,7 @@ test.describe('two maps', () => {
     await expect(page.getByTestId('flow-periods')).toBeVisible();
     await expect(page.getByTestId('polity-name')).toHaveCount(0);
     await shot(page, info, 'compare-trade');
-    await setDate(page, '1615');
+    await setYearUpClose(page, 1615);
     await expect.poll(() => copies(GOA)).toEqual([0, 0]);
     await expect(page.getByTestId('flow-title')).toHaveCount(0);
     const others = await copies(null);

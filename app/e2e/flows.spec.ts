@@ -436,6 +436,8 @@ for (const lang of ['en', 'it'] as const) {
     expect(drawn.dash).toHaveLength(4);
     await expect(page.getByTestId('legend-trade')).toHaveText(c['legend.trade']!);
     await shot(page, info, `trade-line-${lang}`);
+    const handle = page.getByTestId('panel-toggle');
+    if ((await handle.getAttribute('aria-expanded')) === 'false') await handle.click();
     await page.getByTestId('trade-list-item').filter({ hasText: lang === 'en' ? 'Texel to Batavia, calling at the Cape' : 'Da Texel a Batavia, con scalo al Capo' }).click();
     await expect(page.getByTestId('flow-route')).toHaveText(c['flow.trade.route.call']!.replace('{from}', 'Texel').replace('{to}', lang === 'en' ? 'Batavia (Jakarta)' : 'Batavia (Giacarta)').replace('{count}', '2091'));
     await expect(page.getByTestId('flow-scope')).toHaveText(`${c['flow.trade.scope']} ${c['flow.trade.left.out']}`);
