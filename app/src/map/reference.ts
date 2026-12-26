@@ -311,9 +311,10 @@ declare global {
 
 /**
  * Draws the modern reference on a loaded map (#61) and reports whether it shows, for the attribution and
- * the legend. Only the lazy map chunk imports this.
+ * the legend. Only the lazy map chunk imports this. `expose` is false for the right map of compare mode (#158): the test
+ * handle is the left map's.
  */
-export function useReference(map: ReferenceMap | null, lang: Lang, probe: (url: string) => Promise<void>, onChange: (view: ReferenceView) => void): void {
+export function useReference(map: ReferenceMap | null, lang: Lang, probe: (url: string) => Promise<void>, onChange: (view: ReferenceView) => void, expose = true): void {
   const current = useRef({ lang, onChange });
   useLayoutEffect(() => {
     current.current = { lang, onChange };
@@ -339,13 +340,13 @@ export function useReference(map: ReferenceMap | null, lang: Lang, probe: (url: 
         return reference.legend;
       },
     };
-    Object.defineProperty(window, '__reference', { value: state, configurable: true, writable: false });
+    if (expose) Object.defineProperty(window, '__reference', { value: state, configurable: true, writable: false });
     return () => {
       if (window.__reference === state) Reflect.deleteProperty(window, '__reference');
       reference.dispose();
       layer.current = null;
     };
-  }, [map, probe]);
+  }, [map, probe, expose]);
 
   useEffect(() => {
     layer.current?.langChanged();

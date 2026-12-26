@@ -14,6 +14,8 @@ interface Props {
   t: number;
   /** The slice on screen: its age picks the position of each point. */
   sliceAgeMa: number;
+  /** False for the right map of compare mode (#158): the panel's marks follow the left map's points, which are the same. */
+  lead?: boolean;
   /** How many points are drawn, for the card's line and the credit. */
   onDrawn(count: number): void;
 }
@@ -44,7 +46,7 @@ function popupContent(hits: readonly PointHit[], lang: Lang, tr: Translate): HTM
  * stage under the date on the slice on screen, and removes it when it unmounts (the layer switch off, or leaving deep time). The data
  * is the same shared file as the panel and the ticks (`useLife`).
  */
-export default function LifePoints({ map, t, sliceAgeMa, onDrawn }: Props) {
+export default function LifePoints({ map, t, sliceAgeMa, lead = true, onDrawn }: Props) {
   const { lang, t: tr } = useI18n();
   const { life, intervals } = useLife();
   const ageMa = (PRESENT - t) / 1e6;
@@ -73,10 +75,10 @@ export default function LifePoints({ map, t, sliceAgeMa, onDrawn }: Props) {
       popup.current = null;
       l.dispose();
       layer.current = null;
-      setDrawnIds([]);
+      if (lead) setDrawnIds([]);
       onDrawn(0);
     };
-    // `onDrawn` is the parent's state setter: it does not change.
+    // `onDrawn` is the parent's state setter: it does not change. Nor does `lead`: a map keeps its side.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map]);
   useLayoutEffect(() => {
@@ -84,9 +86,9 @@ export default function LifePoints({ map, t, sliceAgeMa, onDrawn }: Props) {
     // Nothing is made until the file is in: a map with no points has no layer.
     if (!life) return;
     layer.current?.set(points);
-    setDrawnIds(points.map((p) => p.id));
+    if (lead) setDrawnIds(points.map((p) => p.id));
     onDrawn(points.length);
-  }, [life, points, onDrawn]);
+  }, [life, points, lead, onDrawn]);
   useEffect(() => {
     popup.current?.remove();
   }, [lang]);

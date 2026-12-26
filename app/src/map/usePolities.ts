@@ -95,6 +95,7 @@ function useChangeYears(): readonly number[] {
  *   told; `retry` asks for the failed pieces again (`failures.ts`, #12).
  * - `afterSwapRef` runs in the same turn as an era swap, before MapLibre draws the swapped archives, so
  *   paint that depends on what is shown (the selection's outline, #65) is right in the swap frame.
+ * - `sampled` is false for the right map of compare mode (#158): `__mapPerf` holds the left map's samples only.
  * - `rowFields` are the fields every polity row shares, from the era index, for the selection's panel (#107).
  */
 /** The archive the date asks for: its era start, and the year its layers are filtered to. */
@@ -109,6 +110,7 @@ export function usePolities(
   span: number,
   lang: Lang,
   afterSwapRef?: RefObject<(() => void) | null>,
+  sampled = true,
 ): { load: BorderLoad; retry: () => void; target: ArchiveYear | null; rowFields: RowFields | null; settled: boolean } {
   const [attempt, setAttempt] = useState(0);
   const loaded = useEraIndex(attempt);
@@ -152,16 +154,18 @@ export function usePolities(
       onVisibleChange: () => fc.quiet(),
       onFilter: () => {
         filteredAt = performance.now();
-        map.once('idle', () => record(filterSamples, performance.now() - filteredAt));
+        if (sampled) map.once('idle', () => record(filterSamples, performance.now() - filteredAt));
       },
       onRetry: reloadArchive,
       onLoad: setCrossingLoad,
       heldTiles: (sourceId) => heldTiles(map, sourceId),
       onSwap: (era, waitMs) => {
         setShownStart(era.start);
-        record(crossSamples, waitMs);
-        const swappedAt = performance.now();
-        map.once('idle', () => record(swapIdleSamples, performance.now() - swappedAt));
+        if (sampled) {
+          record(crossSamples, waitMs);
+          const swappedAt = performance.now();
+          map.once('idle', () => record(swapIdleSamples, performance.now() - swappedAt));
+        }
         afterSwapRef?.current?.();
       },
     });
@@ -181,7 +185,7 @@ export function usePolities(
       setCrossingLoad(LOADED);
       setShownStart(null);
     };
-  }, [map, index, afterSwapRef]);
+  }, [map, index, afterSwapRef, sampled]);
 
   // Date and window: apply when the archives or the filter year they ask for change.
   useEffect(() => {

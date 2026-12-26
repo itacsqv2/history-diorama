@@ -586,14 +586,16 @@ export function flowAt(map: FlowHitMap, point: readonly [number, number], touch:
 
 /**
  * The selection code asks this before it handles a click: a click on a flow line is the flow's, not the polity's under it.
- * Set by `useFlows` while the layer is on the map.
+ * Set by `useFlows` while the layer is on the map, for each map on its own: compare mode has two (#158).
  */
-let claim: ((point: readonly [number, number], touch: boolean) => boolean) | null = null;
+type FlowClaim = (point: readonly [number, number], touch: boolean) => boolean;
+const claims = new WeakMap<object, FlowClaim>();
 
-export function claimFlowClicks(fn: typeof claim): void {
-  claim = fn;
+export function claimFlowClicks(map: object, fn: FlowClaim | null): void {
+  if (fn) claims.set(map, fn);
+  else claims.delete(map);
 }
 
-export function flowClaims(point: readonly [number, number], touch: boolean): boolean {
-  return claim?.(point, touch) ?? false;
+export function flowClaims(map: object, point: readonly [number, number], touch: boolean): boolean {
+  return claims.get(map)?.(point, touch) ?? false;
 }

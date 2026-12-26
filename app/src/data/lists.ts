@@ -14,7 +14,7 @@
 import type { AreaOfInterest } from '@diorama/engine';
 import { HISTORY_START } from '@diorama/time';
 import { reportRegionGap } from './eventLoad';
-import type { Reply, RowOut } from './protocol';
+import type { Pane, Reply, RowOut } from './protocol';
 
 /** The region grid's load: `loading` until the first answer, and again during a Retry. */
 export type GridState = 'loading' | 'loaded' | 'failed';
@@ -37,9 +37,11 @@ export interface ListsView {
    * a null area is no gap in the region grid and must not raise the region notice.
    */
   readonly deep: boolean;
+  /** The map the lists follow while two are open (#158); null with one map, where the area line names none. */
+  readonly pane: Pane | null;
 }
 
-const NOTHING: ListsView = { replied: false, area: null, here: [], meanwhile: [], grid: 'loading', verified: false, deep: false };
+const NOTHING: ListsView = { replied: false, area: null, here: [], meanwhile: [], grid: 'loading', verified: false, deep: false, pane: null };
 
 let view: ListsView = NOTHING;
 let key = '';
@@ -65,7 +67,7 @@ export function reportLists(from: object, reply: Reply): void {
   const nextKey = `${reply.query.lang}|${verified ? 'v' : '-'}|${deep ? 'd' : '-'}|${areaKey(reply.area)}|${ids(reply.here)}|${ids(reply.meanwhile)}`;
   if (view.replied && nextKey === key) return;
   key = nextKey;
-  publish({ replied: true, area: reply.area, here: reply.here, meanwhile: reply.meanwhile, grid: view.grid, verified, deep });
+  publish({ replied: true, area: reply.area, here: reply.here, meanwhile: reply.meanwhile, grid: view.grid, verified, deep, pane: view.pane });
 }
 
 /** The client stopped: the lists say nothing about events it no longer has. */
@@ -73,7 +75,13 @@ export function withdrawLists(from: object): void {
   if (from !== source) return;
   source = null;
   key = '';
-  publish({ ...NOTHING, grid: view.grid });
+  publish({ ...NOTHING, grid: view.grid, pane: view.pane });
+}
+
+/** Compare mode (#158): the lists follow `pane` from now on, or the only map (null). `client.ts` then reports that map's reply. */
+export function nameListsPane(pane: Pane | null): void {
+  if (pane === view.pane) return;
+  publish({ ...view, pane });
 }
 
 /** The map reports the region grid's load (#148): `loading`, `loaded` or `failed`. */
@@ -90,7 +98,7 @@ export function setListsShown(on: boolean): void {
   if (on === shown) return;
   shown = on;
   key = '';
-  publish({ ...NOTHING, grid: view.grid });
+  publish({ ...NOTHING, grid: view.grid, pane: view.pane });
 }
 
 export function listsSnapshot(): ListsView {

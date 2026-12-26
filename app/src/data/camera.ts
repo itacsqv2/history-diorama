@@ -34,6 +34,8 @@ export interface CameraControl {
 }
 
 let current: CameraControl | null = null;
+/** The right map's camera while that map is the active one of compare mode (#158). */
+let activeRight: CameraControl | null = null;
 const listeners = new Set<() => void>();
 
 const changed = () => {
@@ -51,6 +53,19 @@ export function withdrawCamera(camera: CameraControl): void {
   if (current !== camera) return;
   current = null;
   changed();
+}
+
+/** Compare mode (#158): the right map became the active one and gives its camera, or it no longer is (null). */
+export function setActiveRightCamera(camera: CameraControl | null): void {
+  activeRight = camera;
+}
+
+/**
+ * The camera of the map the reader last used: where a tap in the panel goes. The guided journey never asks for it: its
+ * steps, like `c` and `z`, belong to the left map.
+ */
+export function activeCamera(): CameraControl | null {
+  return activeRight ?? current;
 }
 
 /**

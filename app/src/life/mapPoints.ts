@@ -1,5 +1,5 @@
 import type { GeoJSONSource, GeoJSONSourceSpecification, LayerSpecification, SourceSpecification } from 'maplibre-gl';
-import { FIRST_POINTS_BOTTOM, FOSSIL_PREFIX } from '../map/fossils';
+import { FIRST_POINTS_BOTTOM, FIRST_POINTS_SOURCE, FOSSIL_PREFIX } from '../map/fossils';
 import { withVisibility } from '../map/shown';
 import { firstsIn, type Appearance, type Life } from './life';
 
@@ -50,7 +50,7 @@ export function pointGeoJson(points: readonly LifePoint[]): PointCollection {
 }
 
 /** The ids start with the fossil layer's prefix, so the Fossils layer switch shows and hides them (`visibility.ts`). */
-export const POINTS_SOURCE = `${FOSSIL_PREFIX}first-src`;
+export const POINTS_SOURCE = FIRST_POINTS_SOURCE;
 export const POINTS_HALO = FIRST_POINTS_BOTTOM;
 export const POINTS_DOT = `${FOSSIL_PREFIX}first-dot`;
 const POINTS_BEFORE = 'lakes';

@@ -27,6 +27,29 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .map { position: absolute; inset: 0 0 var(--tl-h) 0; background: var(--sea); }
 /* MapLibre makes its container `position: relative`, so the size is set here, not by insets. */
 .map-canvas { width: 100%; height: 100%; }
+/*
+ * Compare mode (#158): two maps side by side with a 1 px rule between them. The left map keeps its place in the page, so
+ * `.map-pane-a` draws no box. The controls stay in the corner of the whole map area, over the right map. The map the reader
+ * last used has an accent line along its top edge, with a paper line under it: accent alone is under 3:1 on most polity
+ * colours. The band between the maps is paper with ink edges, so two maps never read as one: ink is over 4:1 on them all.
+ */
+.map-pane-a { display: contents; }
+.map-pane-b { position: absolute; inset: 0 0 0 calc(50% + 4px); background: var(--sea); }
+.map-pane-b::before { content: ''; position: absolute; inset: 0 auto 0 -8px; box-sizing: border-box; width: 8px; background: var(--paper); border: solid var(--ink); border-width: 0 2px; }
+.map:has(.map-pane-b) .map-pane-a > .map-canvas { width: calc(50% - 4px); }
+.map:has(.map-pane-b) .map-pane-a > .data-notice { left: 25%; width: min(440px, calc(50% - 32px)); }
+/* Over the right map, and never over the panel or the menus: the order stays inside the map area. */
+.map:has(.map-pane-b) { isolation: isolate; }
+.map:has(.map-pane-b) .map-controls { z-index: 1; }
+.map:has(.map-pane-b) .map-legend { max-width: min(520px, calc(50% - 32px)); }
+.map-canvas[data-active]::after { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: var(--accent); border-bottom: 2px solid var(--paper); pointer-events: none; }
+/* Below the panel's handle, which stands in the same corner while the panel is collapsed. */
+.compare-close {
+  position: absolute; top: 124px; right: 16px; min-height: 44px; padding: 0 14px; font-size: 12px;
+  background: var(--paper); border: 1px solid var(--rule);
+}
+.compare-close:hover { border-color: var(--accent); }
+.map-pane-b .data-notice { top: 180px; }
 .map-loading {
   position: absolute; left: 50%; top: 45%; transform: translateX(-50%); margin: 0; padding: 6px 12px;
   font-size: 12px; letter-spacing: 0.08em; color: var(--ink-soft); background: var(--paper-glass); border: 1px solid var(--rule);

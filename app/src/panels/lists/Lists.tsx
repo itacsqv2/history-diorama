@@ -3,7 +3,7 @@ import type { AreaOfInterest } from '@diorama/engine';
 import type { Domain, Region, Verification } from '@diorama/schema';
 import type { LoadStatus } from '../../data/eventLoad';
 import { listsSnapshot, subscribeLists, type ListsView } from '../../data/lists';
-import type { RowOut } from '../../data/protocol';
+import type { Pane, RowOut } from '../../data/protocol';
 import { revealAt } from '../../data/reveal';
 import type { MessageKey } from '../../i18n/catalogue';
 import { useI18n } from '../../i18n/I18n';
@@ -64,11 +64,14 @@ export function listShows(name: ListName, status: LoadStatus, view: ListsView, e
   return 'empty';
 }
 
-/** The line naming the area of a list: the centre's region or "On screen" for "Here"; the rest for "Meanwhile". */
-export function areaText(name: ListName, area: AreaOfInterest | null, t: (key: MessageKey) => string): string | null {
+/**
+ * The line naming the area of a list: the centre's region or "On screen" for "Here"; the rest for "Meanwhile". With two
+ * maps open (#158) it also names the map the lists follow, `pane`.
+ */
+export function areaText(name: ListName, area: AreaOfInterest | null, t: (key: MessageKey, params?: { area: string }) => string, pane: Pane | null = null): string | null {
   if (area === null) return null;
-  if (name === 'here') return area.kind === 'region' ? t(REGION_KEYS[area.region]) : t('lists.area.view');
-  return area.kind === 'region' ? t('lists.area.otherRegions') : t('lists.area.offView');
+  const text = name === 'here' ? (area.kind === 'region' ? t(REGION_KEYS[area.region]) : t('lists.area.view')) : area.kind === 'region' ? t('lists.area.otherRegions') : t('lists.area.offView');
+  return pane === null ? text : t(pane === 'a' ? 'lists.area.left' : 'lists.area.right', { area: text });
 }
 
 export function useLists(): ListsView {
@@ -81,9 +84,9 @@ export function useLists(): ListsView {
  */
 export const HandleArea = memo(function HandleArea({ eventsOn, deep = false }: { eventsOn: boolean; deep?: boolean }) {
   const { t } = useI18n();
-  const { area, verified } = useLists();
+  const { area, verified, pane } = useLists();
   // Before 3400 BCE no area is named, whatever the last reply said (#272).
-  const text = eventsOn && !deep ? areaText('here', area, t) : null;
+  const text = eventsOn && !deep ? areaText('here', area, t, pane) : null;
   if (text === null) return null;
   // With "verified only" on (#156) the handle says so, so a reader with the panel closed knows why the map is sparse.
   return <span className="panel-area" data-testid="panel-area">{verified ? `${text} · ${t('lists.verifiedOnly')}` : text}</span>;
@@ -219,7 +222,7 @@ export const HereSection = memo(function HereSection({ eventsOn }: { eventsOn: b
   const focus = useRowFocus(view.here, heading);
   // After a Retry that closes the events notice, focus goes to the section heading, never to the page (#59).
   const focusHere = useCallback(() => heading.current?.focus(), []);
-  const area = eventsOn ? areaText('here', view.area, t) : null;
+  const area = eventsOn ? areaText('here', view.area, t, view.pane) : null;
   // "Verified only" (#156): a line under the heading, from the reply shown, so it always matches the rows.
   const verified = eventsOn && view.verified;
   return (
@@ -245,7 +248,7 @@ export const MeanwhileSection = memo(function MeanwhileSection({ eventsOn }: { e
   const status = useEventLoad();
   const heading = useRef<HTMLHeadingElement>(null);
   const focus = useRowFocus(view.meanwhile, heading);
-  const area = eventsOn ? areaText('meanwhile', view.area, t) : null;
+  const area = eventsOn ? areaText('meanwhile', view.area, t, view.pane) : null;
   const partial = eventsOn && (status === 'failed' || status === 'partial');
   const verified = eventsOn && view.verified;
   return (

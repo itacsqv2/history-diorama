@@ -3,6 +3,7 @@ import {
   countActive, distanceKm, IDLE_ROADS, inView, loadRoads, longestInView, parseRoads, ROAD_LAYER_ORDER, ROAD_LAYERS, roadActive, roadAt, roadStale, RoadController, roadBounds, roadData, roadId, roadLayers, timeFilter,
   type Road, type RoadDoc, type RoadMap, type RoadSnapshot,
 } from './roads';
+import { claimFlowClicks, flowClaims } from './flows';
 import { claimRoadClicks, roadClaims } from './roadClaims';
 
 /** A file as `pipeline/roads.py` writes it, with three roads: undated (span), dated by the source, and a short one. */
@@ -314,10 +315,23 @@ describe('clicks', () => {
   });
 
   it('lets the selection code ask whether a road line claims a click', () => {
-    expect(roadClaims([1, 1], false)).toBe(false);
-    claimRoadClicks(() => true);
-    expect(roadClaims([1, 1], false)).toBe(true);
-    claimRoadClicks(null);
-    expect(roadClaims([1, 1], false)).toBe(false);
+    const map = {};
+    expect(roadClaims(map, [1, 1], false)).toBe(false);
+    claimRoadClicks(map, () => true);
+    expect(roadClaims(map, [1, 1], false)).toBe(true);
+    claimRoadClicks(map, null);
+    expect(roadClaims(map, [1, 1], false)).toBe(false);
+  });
+
+  it('keeps the claims of two maps apart: closing one leaves the other its own (#158)', () => {
+    const [left, right] = [{}, {}];
+    claimRoadClicks(left, ([x]) => x < 10);
+    claimRoadClicks(right, ([x]) => x > 10);
+    expect([roadClaims(left, [1, 1], false), roadClaims(right, [1, 1], false)]).toEqual([true, false]);
+    claimRoadClicks(right, null);
+    expect([roadClaims(left, [1, 1], false), roadClaims(right, [20, 1], false)]).toEqual([true, false]);
+    claimFlowClicks(left, () => true);
+    expect([flowClaims(left, [1, 1], false), flowClaims(right, [1, 1], false)]).toEqual([true, false]);
+    claimFlowClicks(left, null);
   });
 });
