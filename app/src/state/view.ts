@@ -106,6 +106,8 @@ export const MAX_ENTITY_LENGTH = 200;
  * item is: that package would add about 2 KB to the initial JS (design 3.9).
  */
 const ENTITY = /^[a-z][a-z0-9-]*:[A-Za-z0-9._~%#-]+$/;
+/** The source key and its colon, percent-encoded by another tool: nothing but the separator can be the first `%3A` of an ID. */
+const ENCODED_COLON = /^([a-z][a-z0-9-]*)%3a/i;
 /** A Wikidata item or property event, `wd:Q…` or `wd:Q…#P…`: the only IDs that may hold `#`. */
 const WD_ITEM = /^wd:Q[1-9]\d*(#P[1-9]\d*)?$/;
 
@@ -127,11 +129,12 @@ function itemFromHash(value: string): SelKey | null {
 /**
  * A polity is `sel=<entity>,<year>`, and an aggregate `sel=<entity>,<year>,agg`. Entity IDs never
  * contain `,`, `&` or `=` (`ID_PATTERN`), so the value needs no escaping. A value with one part is an
- * event or a place (`itemFromHash`). Null when the key is missing or malformed.
+ * event or a place (`itemFromHash`). The colon after the source may be written `%3A` (#370). Null when
+ * the key is missing or malformed.
  */
 export function selFromHash(hash: string): SelKey | null {
-  const value = hashValue(hash, 'sel');
-  if (value === null) return null;
+  const value = hashValue(hash, 'sel')?.replace(ENCODED_COLON, '$1:');
+  if (value === undefined) return null;
   const parts = value.split(',');
   if (parts.length === 1) return itemFromHash(value);
   if (parts.length > 3) return null;

@@ -241,6 +241,12 @@ test('an ID not in the data is dropped with a note, and sel is removed (AC-12)',
   await shot(page, info, 'event-unknown');
 });
 
+test('a link that writes the colon of sel as %3A selects the event, and the address gets the colon back (#370)', async ({ page }) => {
+  await page.goto(`/#t=1500&s=200&lang=en&sel=${ENCODED(SMG).replace(':', '%3A')}`);
+  await expect(page.getByTestId('event-title')).toHaveText('Santa Maria delle Grazie');
+  await expect.poll(() => sel(page), { timeout: 5_000 }).toBe(ENCODED(SMG));
+});
+
 test('a failed shard shows the load notice and keeps sel; Retry loads it', async ({ page, context }, info) => {
   let failing = true;
   await context.route(`**/data/details/${shardKey(SMG)}.json`, (route) => (failing ? route.fulfill({ status: 500, body: 'boom' }) : route.fallback()));

@@ -120,6 +120,25 @@ describe('a selected event or place in the URL hash (#57, design 3.8)', () => {
     expect(selFromHash(`#sel=${long}a`)).toBeNull();
   });
 
+  it('reads %3A for the colon after the source, for an item and a polity, and writes it back as : (#370)', () => {
+    for (const colon of ['%3A', '%3a']) {
+      expect(selFromHash(`#sel=wd${colon}Q244952%23P571`)).toEqual({ kind: 'item', id: 'wd:Q244952#P571' });
+      expect(selFromHash(`#sel=wd${colon}Q244952`)).toEqual({ kind: 'item', id: 'wd:Q244952' });
+      expect(selFromHash(`#sel=noaa-eq${colon}644`)).toEqual({ kind: 'item', id: 'noaa-eq:644' });
+      expect(selFromHash(`#sel=wd${colon}Q12544,-50,agg`)).toEqual({ kind: 'polity', e: 'wd:Q12544', agg: true, year: -50 });
+      expect(selFromHash(`#sel=cliopatria${colon}Some%20Name,1200`)).toEqual({ kind: 'polity', e: 'cliopatria:Some%20Name', agg: false, year: 1200 });
+    }
+    expect(encodeSel(selFromHash('#sel=wd%3AQ244952%23P571'))).toEqual({ sel: 'wd:Q244952%23P571' });
+  });
+
+  it('reads only the first colon: a %3A in the local part belongs to the ID, and a bad value stays bad (#370)', () => {
+    expect(selFromHash('#sel=test:a%3Ab')).toEqual({ kind: 'item', id: 'test:a%3Ab' });
+    expect(selFromHash('#sel=test%3Aa%3Ab%23c')).toEqual({ kind: 'item', id: 'test:a%3Ab%23c' });
+    for (const bad of ['wd%3A', 'wd%3AQ0', 'wd%3AP31', 'wd:Q1%3A', 'wd%3A%3AQ1', 'Wd%3AQ1', '%3AQ1', 'wd%253AQ1', 'wd%3AQ1,', 'wd%3AQ1,15.5']) {
+      expect(selFromHash(`#sel=${bad}`), bad).toBeNull();
+    }
+  });
+
   it('writes # as %23 and round-trips every item ID', () => {
     expect(encodeSel({ kind: 'item', id: 'wd:Q244952#P571' })).toEqual({ sel: 'wd:Q244952%23P571' });
     const keys: SelKey[] = [
