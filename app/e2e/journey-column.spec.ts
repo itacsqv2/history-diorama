@@ -62,48 +62,96 @@ test.beforeEach(({ page: _page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the desktop layout; the phone has its own');
 });
 
+/** As long as the longest captions of `journeys/iberia-americas-asia-1494-1521.json`: steps 1 (English) and 4 (Italian). */
+const LONG_NOTE = {
+  en: '1494. Spain and Portugal conclude the Treaty of Tordesillas, a treaty dividing territory between them.',
+  it: "1505. Inizia l'India portoghese, l'insieme dei possedimenti coloniali portoghesi nel subcontinente indiano.",
+};
+
+const COLUMN = { card: '[data-testid="journey"]', notice: LEFT_NOTICE, legend: '[data-testid="map-legend"]', credits: '[data-testid="map-attribution"]', panel: '[data-testid="panel"]' };
+
+/** Opens step 1 with a long caption, off its date so that "Back to step" shows, while every border archive fails until `heal`. */
+async function openFailing(page: Page, lang: 'en' | 'it', extra = ''): Promise<{ heal(): void }> {
+  let failing = true;
+  await page.route('**/data/polities/era_*.pmtiles', (route) => (failing ? route.abort('failed') : route.fallback()));
+  await page.route('**/data/journeys/fixture-voyage.json', async (route) => {
+    const response = await route.fetch();
+    const journey = (await response.json()) as { steps: { note?: unknown }[] };
+    journey.steps[0].note = LONG_NOTE;
+    await route.fulfill({ response, json: journey });
+  });
+  await page.goto(`/#lang=${lang}&t=1500&s=20${extra}&j=fixture-voyage.1`);
+  await expect(page.getByTestId('journey-caption')).toHaveText(LONG_NOTE[lang], { timeout: 15_000 });
+  await expect(page.getByTestId('journey-return')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(LEFT_NOTICE)).toBeVisible({ timeout: 60_000 });
+  return { heal: () => (failing = false) };
+}
+
+/** Which of the card and the notice cover the step's place on the left map. */
+async function coversPlace(page: Page): Promise<string[]> {
+  const at = await page.evaluate((p) => {
+    const map = window.__map as unknown as { project(ll: readonly number[]): { x: number; y: number }; getCanvas(): HTMLCanvasElement };
+    const { left, top } = map.getCanvas().getBoundingClientRect();
+    const { x, y } = map.project(p);
+    return { x: left + x, y: top + y, width: 1, height: 1 };
+  }, PLACE);
+  const drawn = await boxes(page, { card: COLUMN.card, notice: LEFT_NOTICE });
+  return Object.keys(drawn).filter((name) => overlap(drawn[name], at));
+}
+
 for (const lang of ['en', 'it'] as const) {
   for (const maps of ['one map', 'two maps'] as const) {
-    test(`${maps}, ${lang}: the failure notice is wholly visible under the journey card, and Retry works (#371)`, async ({ page }, info) => {
-      let failing = true;
-      await page.route('**/data/polities/era_*.pmtiles', (route) => (failing ? route.abort('failed') : route.fallback()));
-      await page.goto(`/#lang=${lang}${maps === 'two maps' ? '&cmp=9.2,45.4,5' : ''}&j=fixture-voyage.1`);
-      await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
-      await expect(page.locator(LEFT_NOTICE)).toBeVisible({ timeout: 60_000 });
+    test(`${maps}, ${lang}: the failure notice is wholly visible beside or under the tallest journey card, and Retry works (#371)`, async ({ page }, info) => {
+      const { heal } = await openFailing(page, lang, maps === 'two maps' ? '&cmp=9.2,45.4,5' : '');
       if (maps === 'two maps') await expect(page.getByTestId('map-canvas-b')).toBeVisible({ timeout: 60_000 });
-      for (const [width, height] of [[1440, 900], [1024, 768]] as const) {
+      const sizes = [[1440, 900], [1024, 768], ...(maps === 'one map' ? [[1366, 650], [1280, 600]] : [])];
+      for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
         for (const open of [false, true]) {
-          await test.step(`${width} px, panel ${open ? 'open' : 'closed'}`, async () => {
+          await test.step(`${width} x ${height}, panel ${open ? 'open' : 'closed'}`, async () => {
             await setPanel(page, open);
-            const column = { card: '[data-testid="journey"]', notice: LEFT_NOTICE, legend: '[data-testid="map-legend"]', credits: '[data-testid="map-attribution"]', panel: '[data-testid="panel"]' };
-            // The legend stays where there is room for it.
-            const need = ['card', 'notice', 'credits', 'panel', ...(width === 1440 ? ['legend'] : [])];
-            await expect.poll(() => overlaps(page, column, need), { timeout: 15_000 }).toEqual([]);
+            // The legend stays where there is room for it, and makes way elsewhere.
+            const legend = width === 1440;
+            await expect.poll(() => overlaps(page, COLUMN, ['card', 'notice', 'credits', 'panel', ...(legend ? ['legend'] : [])]), { timeout: 15_000 }).toEqual([]);
+            if (!legend) await expect(page.getByTestId('map-legend')).toBeHidden();
             await expect.poll(() => covered(page), { timeout: 15_000 }).toEqual([]);
-            if (width === 1440) {
-              // Neither the card nor the notice covers the step's place.
-              const hidden = async () => {
-                const at = await page.evaluate((p) => {
-                  const map = window.__map as unknown as { project(ll: readonly number[]): { x: number; y: number }; getCanvas(): HTMLCanvasElement };
-                  const { left, top } = map.getCanvas().getBoundingClientRect();
-                  const { x, y } = map.project(p);
-                  return { x: left + x, y: top + y, width: 1, height: 1 };
-                }, PLACE);
-                const drawn = await boxes(page, { card: column.card, notice: LEFT_NOTICE });
-                return Object.keys(drawn).filter((name) => overlap(drawn[name], at));
-              };
-              await expect.poll(hidden, { timeout: 30_000 }).toEqual([]);
-            }
-            await shot(page, info, `journey-notice-${maps.replace(' ', '-')}-${lang}-${width}-panel-${open ? 'open' : 'closed'}`);
+            await shot(page, info, `journey-notice-${maps.replace(' ', '-')}-${lang}-${width}x${height}-panel-${open ? 'open' : 'closed'}`);
           });
         }
       }
-      failing = false;
+      // On the step, neither the card nor the notice covers its place.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.getByTestId('journey-return').click();
+      await expect(page.getByTestId('journey-return')).toHaveCount(0, { timeout: 30_000 });
+      for (const open of [true, false]) {
+        await setPanel(page, open);
+        await expect.poll(() => coversPlace(page), { timeout: 30_000 }).toEqual([]);
+      }
+      heal();
       await page.locator(LEFT_NOTICE).getByTestId('border-notice-retry').click();
       await expect(page.locator(LEFT_NOTICE)).toHaveCount(0, { timeout: 30_000 });
+      await expect(page.getByTestId('map-legend')).toBeVisible();
     });
   }
+
+  test(`${lang}: with the panel expanded the failure notice leaves the map buttons clear (#371)`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openFailing(page, lang);
+    await setPanel(page, true);
+    await page.getByTestId('panel-expand').click();
+    await expect(page.locator('.app.panel-expanded')).toBeVisible();
+    // Without "Back to step", as a journey opens: with it, a window this short has no room beside the buttons.
+    await page.getByTestId('journey-return').click();
+    await expect(page.getByTestId('journey-return')).toHaveCount(0, { timeout: 30_000 });
+    for (const [width, height] of [[1200, 800], [1280, 720], [1440, 900]] as const) {
+      await test.step(`${width} x ${height}`, async () => {
+        await page.setViewportSize({ width, height });
+        await expect.poll(() => overlaps(page, { ...COLUMN, controls: '[data-testid="map-controls"]' }, ['card', 'notice', 'controls', 'panel']), { timeout: 15_000 }).toEqual([]);
+        await expect.poll(() => covered(page), { timeout: 15_000 }).toEqual([]);
+        await shot(page, info, `journey-notice-expanded-${lang}-${width}x${height}`);
+      });
+    }
+  });
 
   test(`${lang}: the journey card and a long legend are clear of each other from 761 to 1024 px, and every line can be reached (#375)`, async ({ page }, info) => {
     await page.setViewportSize({ width: 1024, height: 768 });
@@ -135,3 +183,20 @@ for (const lang of ['en', 'it'] as const) {
     expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
   });
 }
+
+test('a note about the date keeps its place and the fossil legend stays during a journey (#371)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // The Tortonian, 9 million years ago, with the fossils on: a long note and a long legend (as in `life.spec.ts`).
+  await page.goto('/#t=-8998050&s=20000000&c=-100,35&z=3&l=life&lang=en&j=fixture-voyage.1');
+  await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('legend-fossils')).toBeVisible({ timeout: 60_000 });
+  const place = async () => {
+    await setPanel(page, false);
+    return page.getByTestId('paleo-note').boundingBox();
+  };
+  const during = (await place())!;
+  expect(during.y).toBe(92);
+  await page.getByTestId('journey-leave').click();
+  await expect(page.getByTestId('journey')).toHaveCount(0);
+  expect(await place()).toEqual(during);
+});
