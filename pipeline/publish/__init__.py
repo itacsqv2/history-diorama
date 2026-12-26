@@ -49,6 +49,11 @@ def without_entities(events: list[dict], gone: frozenset) -> tuple[list[dict], i
     return out, changed
 
 
+def read_scores(stage: Path) -> dict[str, float]:
+    """`{event ID: selection score}` of the stage (`events.relevance`, #360)."""
+    return json.loads((stage / "selection.json").read_text(encoding="utf-8"))["scores"]
+
+
 def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | None = None,
         rows: list | tuple = (), italian: dict[str, str] | None = None, photo_pool: dict[str, dict] | None = None) -> dict:
     """Publishes the staged records of `stage` into `out`. `rows` are the Cliopatria rows (`era.read_rows`)
@@ -56,6 +61,7 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     (`photos.read_pool`), none when the snapshot has no `src:commons` (#130). Returns the report."""
     events_cap = budget.EVENTS_CAP if events_cap is None else events_cap
     staged = read_records(stage / "events.json")
+    scores = read_scores(stage)
     kept, early = select.split_early(staged)
     guard.check_labels(kept, "events.json")
     ents = entities.records(list(rows), italian or {})
@@ -70,18 +76,18 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     started = time.perf_counter()
     matches = spatial.matches(list(rows), kept)  # once: each detail build keeps its published events (#125)
     spatial_seconds = time.perf_counter() - started
-    picked = photos.choose(photo_pool or {}, kept, places, entities=ents.records, people=people)
+    picked = photos.choose(photo_pool or {}, kept, places, scores, entities=ents.records, people=people)
     details = shards.Details(kept, places, people, ents.records, read_records(stage / "relationships.json"), matches,
                              photos.attach(picked["chosen"]))
 
     def publishable(dropped: set[str], trim: bool) -> tuple[chunks.Chunks, dict[str, bytes]]:
-        result = chunks.build([e for e in kept if e["id"] not in dropped], protected, enc)
+        result = chunks.build([e for e in kept if e["id"] not in dropped], protected, scores, enc)
         return result, {**result.files, **details.files(result.ids, result.members, trim)}
 
     def fits(dropped: set[str], trim: bool) -> bool:
         return budget.events_bytes(publishable(dropped, trim)[1]) <= events_cap
 
-    groups = select.ranked_groups(kept, protected)
+    groups = select.ranked_groups(kept, protected, scores)
     before = budget.events_bytes(publishable(set(), False)[1])
     trim = before > events_cap  # decision 1: shorter descriptions before any event is dropped
     k = select.smallest_k(groups, lambda dropped: fits(dropped, trim))
@@ -101,7 +107,7 @@ def run(stage: Path, out: Path, manifest: dict | None = None, events_cap: int | 
     dropped = sorted((e for e in kept if e["id"] in dropped_ids), key=lambda e: id_key(e["id"]))
     rep = report.build_report(len(staged), early, published, dropped,
                               {"ac": len(protected) - len(floor), "floor": len(floor)},
-                              k, k_minus_one_fits, before, budget.events_bytes(files), result)
+                              k, k_minus_one_fits, before, budget.events_bytes(files), result, scores)
     pub_places, pub_people, _ = details.published(result.ids)
     place_report = place_tiles.publish(out, pub_places)
     photo_report = {**picked["report"], "written": photos.write(out, picked["chosen"], result.ids | {p["id"] for p in pub_places} | {e["id"] for e in ents.records} | set(pub_people))}

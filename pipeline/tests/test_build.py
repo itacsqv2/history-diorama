@@ -110,7 +110,7 @@ def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_buil
     one under test, `conftest._event_stage`), never into the published data. Only the publish step (#53)
     writes published event files, under `events/`."""
     out, written = fixture_build
-    stage_files = ["events.json", "people.json", "places.json", "relationships.json", "report.json"]
+    stage_files = ["events.json", "people.json", "places.json", "relationships.json", "report.json", "selection.json"]
     assert sorted(p.name for p in event_stage.STAGE.iterdir()) == stage_files
     assert not any(w.rsplit("/", 1)[-1] in stage_files for w in written)
     # places.pmtiles is the published places archive (#53 PR 3), not the stage's places.json.

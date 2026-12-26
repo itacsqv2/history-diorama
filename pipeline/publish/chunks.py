@@ -170,12 +170,13 @@ def crowding(enc: Encoded, ids: list[str]) -> str:
             f"{MAX_EVENTS:,} events or {MAX_GZ_BYTES:,} B gzipped")
 
 
-def long_chunk(items: list[dict], enc: Encoded, protected: set[str], key: str) -> tuple[list[str], list[str]]:
+def long_chunk(items: list[dict], enc: Encoded, protected: set[str], scores: dict[str, float],
+               key: str) -> tuple[list[str], list[str]]:
     """`(kept IDs, dropped IDs)` of one era's long-items chunk."""
     ids = [e["id"] for e in items]
     if enc.fits(ids):
         return ids, []
-    groups = select.ranked_groups(items, protected)
+    groups = select.ranked_groups(items, protected, scores)
     k = select.smallest_k(groups, lambda dropped: enc.fits([i for i in ids if i not in dropped]))
     if k is None:
         kept = [i for i in ids if i not in select.drop_ids(groups, sum(map(len, groups.values())))]
@@ -190,9 +191,9 @@ def entry(key: str, interval: tuple[int, int], long: bool, era_: tuple[int, int]
             "path": f"events/{key}.json"}
 
 
-def build(events: list[dict], protected: set[str], enc: Encoded | None = None,
+def build(events: list[dict], protected: set[str], scores: dict[str, float], enc: Encoded | None = None,
           eras: list[tuple[int, int]] | None = None) -> Chunks:
-    """The chunk files, `events/index.json` and `events/density.json` for `events`."""
+    """The chunk files, `events/index.json` and `events/density.json` for `events`. `scores` are the selection scores."""
     eras = eras or era_list()
     enc = enc or Encoded(events)
     files: dict[str, bytes] = {}
@@ -212,7 +213,7 @@ def build(events: list[dict], protected: set[str], enc: Encoded | None = None,
         if not items:
             continue
         key = f"long-{slug(a)}-{slug(b)}"
-        ids, dropped = long_chunk(items, enc, protected, key)
+        ids, dropped = long_chunk(items, enc, protected, scores, key)
         if dropped:
             long_drops[key] = dropped
         written.update(ids)
