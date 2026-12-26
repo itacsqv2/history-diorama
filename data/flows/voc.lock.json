@@ -1,0 +1,129 @@
+{
+  "lockVersion": 1,
+  "origins": {
+    "src:das-voyages": {
+      "doi": "10.34894/RJ7UEA",
+      "files": [
+        {
+          "bytes": 2409826,
+          "id": 615572,
+          "name": "das_voyage.csv",
+          "sha1": "0ef312ad10eb289247ebabf766523d5c8ad008c6",
+          "sha256": "bd30e1004755f33359391eb646149508345f924a1d2862ac1d5ac5f91e022a4c"
+        },
+        {
+          "bytes": 4580,
+          "id": 615575,
+          "name": "das_place.csv",
+          "sha1": "27ec5db662547a667209be5d4719922d65cda115",
+          "sha256": "05e357923507c550ecc3b4465bbfac9cf49ff817c9df45c09ff84806204adcab"
+        },
+        {
+          "bytes": 86518,
+          "id": 615585,
+          "name": "dataset-documentation.pdf",
+          "sha1": "501666f3062d1b18979dd884fa2749486f21d496",
+          "sha256": "783cb6bbcfce680dda2cc59c93416a57353cd2e78fbb0268e33907619ef9504c"
+        }
+      ],
+      "permission": {
+        "file": "dataset-documentation.pdf",
+        "page": 1,
+        "quote": "Note on rights: while the original DAS dataset is licensed under CC BY-NC-SA 4.0, the GLOBALISE project was granted permission by Sebastiaan Derks, head of the Huygens Data & Collections department, to use all Huygens data and make them available under a CC BY 4.0 license."
+      },
+      "rights": "CC-BY-4.0",
+      "version": "1.0"
+    },
+    "src:globalise-places": {
+      "doi": "10.34894/UFFFNO",
+      "files": [
+        {
+          "bytes": 1281398,
+          "id": 615664,
+          "name": "GLOBALISE - Places in the Dutch East India Company Archives (1602-1799).xlsx",
+          "sha1": "443d61b84a300da95534de62db4ab7c87da00185",
+          "sha256": "b0fc884f27bc38da148bef25c3ab9b3c4db139f997eaa6c2dd3fa19ceeb322e9"
+        }
+      ],
+      "rights": "CC-BY-4.0",
+      "version": "3.0"
+    }
+  },
+  "purpose": "Voyages of the Dutch East India Company for the flows file (issue #270): grouped, committed, read offline by the build.",
+  "responses": [
+    {
+      "bytes": 9014,
+      "sha256": "ee8b2202d58f598ccc83e693544c17ff6fe00344e043d4373d1771ea5013a0c7",
+      "url": "https://query.wikidata.org/sparql?query=SELECT+DISTINCT+%3Fhouse+%3Frank+%3Flat+%3Flon+WHERE+%7B%0A++VALUES+%3Fhouse+%7B+wd%3AQ1773+wd%3AQ25804+wd%3AQ26793+wd%3AQ36647+wd%3AQ71724+wd%3AQ72259+wd%3AQ82185+wd%3AQ173699+wd%3AQ204412+wd%3AQ207587+wd%3AQ377277+wd%3AQ623265+wd%3AQ767374+wd%3AQ924091+wd%3AQ2473749+wd%3AQ33444372+wd%3AQ33512335+%7D%0A++%3Fhouse+p%3AP625+%3Fs+.+%3Fs+wikibase%3Arank+%3Frank+%3B+psv%3AP625+%3Fv+.%0A++%3Fv+wikibase%3AgeoGlobe+wd%3AQ2+%3B+wikibase%3AgeoLatitude+%3Flat+%3B+wikibase%3AgeoLongitude+%3Flon+.%0A%7D&format=json"
+    }
+  ],
+  "retrieved": "2026-12-26",
+  "sources": [
+    {
+      "attribution": "Dutch-Asiatic Shipping, enriched dataset 1.0, by Lodewijk Petram (Huygens Institute), after J. R. Bruijn, F. S. Gaastra and I. Schöffer, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). DIORAMA counted the voyages that arrived, by start, destination, dated call at the Cape and decade, and drew the lines: great-circle arcs, not routes sailed.",
+      "changes": [
+        "voyages_grouped",
+        "great_circle_arc"
+      ],
+      "citation": "Petram, Lodewijk, 2026, Dutch-Asiatic Shipping (DAS) – Enriched Dataset, https://doi.org/10.34894/RJ7UEA, DataverseNL, V1. After Bruijn, J. R., Gaastra, F. S., Schöffer, I., Dutch-Asiatic Shipping in the 17th and 18th Centuries, 3 vols, The Hague, 1979-1987.",
+      "files": [
+        {
+          "about": "One row per group of voyages that arrived, in the order of `columns`; `voyages` lists the register's ids. `dropped` counts the others.",
+          "bytes": 76993,
+          "path": "voc.json",
+          "sha256": "1d927f660040cc3a22d03f1c836f156fc05451660ac962f4d8c01da7bdd9c8a9"
+        }
+      ],
+      "id": "src:das-voyages",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "retrieved": "2026-12-26",
+      "title": "Dutch-Asiatic Shipping (DAS) – Enriched Dataset",
+      "url": "https://doi.org/10.34894/RJ7UEA",
+      "version": "1.0 (DataverseNL)"
+    },
+    {
+      "attribution": "GLOBALISE project (Huygens Institute), Places in the Dutch East India Company Archives, version 3.0, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). DIORAMA took the points of the ports of the Dutch-Asiatic Shipping register and rounded them to 0.01 degree.",
+      "changes": [
+        "rounded"
+      ],
+      "citation": "Pham, Thuy Dung; Nijman, Brecht; Land, Ruben; Bellarykar, Nikhil; Tabroni, Roni; Yeh, Chun-ting; Rabecca Mathai, Meenu; van Wissen, Leon; Houwer, Andy; Widmer, Marc; Kuruppath, Manjusha, 2026, GLOBALISE - Places in the Dutch East India Company Archives (1602-1799), https://doi.org/10.34894/UFFFNO, DataverseNL, V3.",
+      "files": [
+        {
+          "about": "The points of the gazetteer entries that voc-places.json matches, as the gazetteer gives them.",
+          "bytes": 2748,
+          "path": "voc-gazetteer.json",
+          "sha256": "e43c696c311bb96e15f743a62ac3b74728e222633a4e9cf7ecd53a112a15f0cd"
+        }
+      ],
+      "id": "src:globalise-places",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "retrieved": "2026-12-26",
+      "title": "GLOBALISE - Places in the Dutch East India Company Archives (1602-1799)",
+      "url": "https://doi.org/10.34894/UFFFNO",
+      "version": "3.0 (DataverseNL)"
+    },
+    {
+      "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0: the points of the harbours of the Dutch-Asiatic Shipping register that the GLOBALISE gazetteer does not have, rounded to 0.01 degree.",
+      "changes": [
+        "rounded"
+      ],
+      "files": [
+        {
+          "about": "The coordinates (P625) of the Wikidata items that voc-places.json names.",
+          "bytes": 1275,
+          "path": "voc-harbours.json",
+          "sha256": "51d8afd1d1353db8e0eebc0997c8d11640e6e3fdf3009c95f92f42793c9caa79"
+        }
+      ],
+      "id": "src:wikidata-harbours",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "retrieved": "2026-12-26",
+      "title": "Wikidata coordinates of European harbours of the Dutch East India Company",
+      "url": "https://www.wikidata.org/wiki/Property:P625",
+      "version": "query service, retrieved 2026-12-26"
+    }
+  ]
+}

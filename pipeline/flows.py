@@ -1,7 +1,7 @@
-"""The flows file: voyages and monastic foundations on the map, `flows/flows.json` (issue #270, design 3.4 and 3.5).
+"""The flows file: voyages, monastic foundations and Dutch East India voyages on the map, `flows/flows.json` (issue #270, design 3.4 and 3.5).
 
 The build reads the committed snapshots in `data/flows/` (`pipeline.fetch.flows` and `pipeline.fetch.foundations` write them
-from Wikidata, CC0), checks each against its lock, and writes one file. Nothing is fetched here.
+from Wikidata, CC0, and `pipeline.fetch.voc` from the Dutch-Asiatic Shipping register, CC BY 4.0), checks each against its lock, and writes one file. Nothing is fetched here.
 
 A flow has one or more segments. Each segment says how sure the drawing is, and why:
 
@@ -70,6 +70,17 @@ per daughter house, each one counted once under the first reason that applies:
 6. `no-coordinate`, `no-label`: the rules of the voyages.
 7. `too-short`: the houses are less than `MIN_FOUNDATION_KM` (1 km) apart.
 
+**Voyages of the Dutch East India Company.** The register's voyages that arrived, grouped (`pipeline.fetch.voc`), become flows of kind
+`trade`: one per direction, start, destination and dated call at the Cape. Its one segment carries `periods`: `[t0, t1, voyages]`
+for each decade of departure with voyages, from the first year of departure to the end of the last year of arrival. The line is
+`reconstruction` on `endpoints`: a great-circle arc from start to destination, or two arcs that meet at the Cape when the register dates a
+call there for every voyage of the group. It is never a route sailed. `ref` is the register's id of the first voyage of the flow. The
+selection counts voyages, each once, under the first reason that applies (`TRADE_DROP_ORDER`), after those of the refresh:
+
+1. `area-endpoint`: a region, a coast, a river, a country or a large island (`voc-places.json`): Ceylon, China, Bengal, Zeeland.
+2. `unmatched-place`: no sure point for the place.
+3. `rare-route`: a flow of fewer than `MIN_VOYAGES` (5) voyages in the two centuries. The file has no room for them all.
+
 The file is at most `budget.FLOWS_CAP` (150,000 B), a page budget: the data lives on R2, but the app loads this file in one
 request. The build fails above it.
 """
@@ -83,7 +94,7 @@ from pipeline import canonical
 from pipeline.events import dates
 from pipeline.fetch import flows as source
 from pipeline.fetch import foundations as houses
-from pipeline.fetch import sparql
+from pipeline.fetch import sparql, voc
 from pipeline.fetch.sources import LockError, source_record, verify_files
 from pipeline.schema import validate_document, validate_file
 from pipeline.time_model import bucket_of, precision_from_wikidata
@@ -120,6 +131,10 @@ CHRISTIAN = {"Q166861", "Q276223", "Q131132", "Q220979", "Q339332", "Q29075", "Q
              "Q1841", "Q9592", "Q3333484", "Q198998", "Q75809", "Q6423963", "Q82708", "Q23540"}
 FOUNDATION_DROP_ORDER = (*REVIEW_DROPS, "no-mother", "ambiguous-mother", "not-shown-christian", "unreferenced-mother", "no-date", "coarse-date",
                          "unreferenced-date", "ambiguous-date", "mother-later", "no-coordinate", "no-label", "too-short")
+#: The Dutch East India voyages: a flow of fewer voyages is left out, and the step of its arcs (`STEP_DEGREES` is for the others).
+MIN_VOYAGES = 5
+TRADE_STEP_DEGREES = 5.0
+TRADE_DROP_ORDER = (*voc.DROP_ORDER, "area-endpoint", "unmatched-place", "rare-route")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -204,8 +219,37 @@ def read_reviewed(src: Path, items: set[str]) -> dict[str, dict]:
     return found | {qid: {**e, "drop": REVIEW_DROPS[0]} for qid, e in women.items()}
 
 
+def read_voc_lock(src: Path = SOURCE_DIR) -> dict:
+    """The checked lock of the Dutch East India voyages: its three sources, each with its licence, its files and their hashes."""
+    path = src / voc.LOCK_FILE
+    if not path.is_file():
+        raise FlowsError(f"{path} is missing: run `python -m {voc.__name__}`")
+    lock = read_json(path)
+    entries = lock.get("sources")
+    wanted = {s["id"]: s["license"] for s in voc.SOURCES}
+    if lock.get("lockVersion") != 1 or not isinstance(entries, list) or [e.get("id") for e in entries] != list(wanted):
+        raise FlowsError(f"{path}: not a flows lock for {', '.join(wanted)}")
+    if lock.get("origins", {}).get(voc.SOURCE_ID, {}).get("permission", {}).get("quote") != voc.PERMISSION:
+        raise FlowsError(f"{path}: the permission to use {voc.SOURCE_ID} under CC BY 4.0 is not quoted")
+    for e in entries:
+        if e.get("license") != wanted[e["id"]]:
+            raise FlowsError(f"{path}: {e['id']} has licence {e.get('license')!r}, the build takes {wanted[e['id']]} only")
+        if not isinstance(e.get("retrieved"), str) or not DATE.match(e["retrieved"]):
+            raise FlowsError(f"{path}: {e['id']} has no retrieved date")
+        if [f.get("path") for f in e.get("files", [])] != voc.FILES[e["id"]]:
+            raise FlowsError(f"{path}: {e['id']} must list {', '.join(voc.FILES[e['id']])}")
+    errors = validate_document({"schemaVersion": 1, "kind": "Source", "records": [source_record(e) for e in entries]})
+    if errors:
+        raise FlowsError(f"{path}: invalid Source record: " + "; ".join(f"{e['path']} {e['message']}" for e in errors))
+    try:
+        verify_files(src, entries)
+    except LockError as e:
+        raise FlowsError(str(e)) from e
+    return lock
+
+
 def read_locks(src: Path = SOURCE_DIR) -> list[dict]:
-    return [read_lock(src), read_lock(src, houses)]
+    return [read_lock(src), read_lock(src, houses), read_voc_lock(src)]
 
 
 def source_records(locks: list[dict]) -> list[dict]:
@@ -222,18 +266,18 @@ def haversine_km(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 2 * EARTH_RADIUS_KM * math.asin(min(1.0, math.sqrt(h)))
 
 
-def vertex_count(arc_degrees: float) -> int:
-    return max(2, min(MAX_VERTICES, math.ceil(arc_degrees / STEP_DEGREES) + 1))
+def vertex_count(arc_degrees: float, step: float = STEP_DEGREES) -> int:
+    return max(2, min(MAX_VERTICES, math.ceil(arc_degrees / step) + 1))
 
 
-def arc(a: tuple[float, float], b: tuple[float, float]) -> list[list[float]]:
+def arc(a: tuple[float, float], b: tuple[float, float], step: float = STEP_DEGREES) -> list[list[float]]:
     """The great circle from `a` to `b` (`(lng, lat)`) as `[lng, lat]` vertices rounded to `POSITION_DIGITS`, with a
     continuous longitude (module text). The ends are the two points themselves, as rounded."""
     (lo1, la1), (lo2, la2) = ((math.radians(x), math.radians(y)) for x, y in (a, b))
     p = (math.cos(la1) * math.cos(lo1), math.cos(la1) * math.sin(lo1), math.sin(la1))
     q = (math.cos(la2) * math.cos(lo2), math.cos(la2) * math.sin(lo2), math.sin(la2))
     omega = math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(p, q)))))
-    n = vertex_count(math.degrees(omega))
+    n = vertex_count(math.degrees(omega), step)
     out: list[list[float]] = []
     previous = None
     for i in range(n):
@@ -498,6 +542,86 @@ def select_foundations(doc: dict, labels: dict, excluded: dict | None = None) ->
     return sorted(flows, key=flow_order), dropped
 
 
+# --- Voyages of the Dutch East India Company ----------------------------------------------------------
+
+def read_places(src: Path) -> dict[str, dict]:
+    """`{register id: entry}` of `voc-places.json`. An entry that is a point has a QID and names, and one that is not says why."""
+    path = src / voc.PLACES_FILE
+    found = {}
+    for e in read_json(path)["places"]:
+        if e["id"] in found:
+            raise FlowsError(f"{path}: {e['id']} is listed twice")
+        if e.get("use") in ("gazetteer", "wikidata"):
+            if not re.fullmatch(r"Q[1-9][0-9]*", e.get("qid", "")) or not (e.get("names") or {}).get("en"):
+                raise FlowsError(f"{path}: {e['id']} is a point without a QID or a name")
+            if e.get("why") and not str(e.get("evidence", "")).startswith("https://"):
+                raise FlowsError(f"{path}: {e['id']} has a reason without an https evidence link")
+        elif e.get("use") not in ("area", "unmatched") or not e.get("why"):
+            raise FlowsError(f"{path}: {e['id']} has use {e.get('use')!r} or no reason")
+        found[e["id"]] = e
+    return found
+
+
+def place_points(places: dict[str, dict], gazetteer: dict, harbours: list[dict]) -> dict[str, tuple[float, float]]:
+    """`{register id: (lng, lat)}` of the places that are points."""
+    out = {}
+    for key, p in places.items():
+        if p["use"] == "gazetteer":
+            out[key] = float(gazetteer[p["match"]]["lon"]), float(gazetteer[p["match"]]["lat"])
+        elif p["use"] == "wikidata":
+            found = {dates.Coordinate(float(r["lon"]), float(r["lat"]), f"{source.WIKIBASE}{r['rank']}Rank", None) for r in harbours if r["qid"] == p["qid"]}
+            kept = dates.select_coordinate(sorted(found, key=dates.Coordinate.key))[0]
+            if kept is None:
+                raise FlowsError(f"{p['qid']} has no coordinate for {key}")
+            out[key] = kept.lon, kept.lat
+    return out
+
+
+def trade_names(start: dict, end: dict, cape: bool) -> dict:
+    """The name of a flow: its two ports by the register's names, without the modern one in brackets."""
+    def short(p: dict, lang: str) -> str:
+        return (p["names"].get(lang) or p["names"]["en"]).split(" (")[0]
+
+    return {"en": f"{short(start, 'en')} to {short(end, 'en')}" + (", calling at the Cape" if cape else ""),
+            "it": f"Da {short(start, 'it')} a {short(end, 'it')}" + (", con scalo al Capo" if cape else "")}
+
+
+def select_trade(doc: dict, places: dict[str, dict], points: dict[str, tuple[float, float]]) -> tuple[list[dict], dict[str, int]]:
+    """The trade flows of `voc.json`, and how many voyages each reason left out, the refresh's reasons first."""
+    if doc["columns"] != voc.COLUMNS:
+        raise FlowsError(f"{voc.GROUPS_FILE} has the columns {doc['columns']}")
+    dropped = dict.fromkeys(TRADE_DROP_ORDER, 0) | doc["dropped"]
+    routes: dict[tuple, list[tuple[int, int, list[int]]]] = {}
+    for direction, start, end, cape, _, first, last, voyages in doc["groups"]:
+        uses = {places[p]["use"] for p in (start, end)}
+        if uses & {"area", "unmatched"}:
+            dropped["area-endpoint" if "area" in uses else "unmatched-place"] += len(voyages)
+        else:
+            routes.setdefault((direction, start, end, cape), []).append((first, last, voyages))
+    flows = []
+    for (direction, start, end, cape), periods in sorted(routes.items()):
+        count = sum(len(v) for _, _, v in periods)
+        if count < MIN_VOYAGES:
+            dropped["rare-route"] += count
+            continue
+        periods.sort()
+        stops = [points[start], points[voc.CAPE], points[end]] if cape else [points[start], points[end]]
+        line = [[round_position(x) for x in stops[0]]]
+        for a, b in zip(stops, stops[1:]):
+            line += arc(a, b, TRADE_STEP_DEGREES)[1:]
+        flow_id = f"flow:das:{direction}:{start[4:]}-{end[4:]}" + (":cape" if cape else "")
+        ends = {k: {"qid": places[p]["qid"], "names": places[p]["names"], "point": [round_position(x) for x in points[p]]}
+                for k, p in (("from", start), ("to", end))}
+        flows.append({
+            "id": flow_id, "kind": "trade", "names": trade_names(places[start], places[end], cape), **ends,
+            "segments": [{"id": f"{flow_id}#1", "line": line, "t0": periods[0][0], "t1": max(p[1] for p in periods) + 1,
+                          "periods": [[first, last + 1, len(v)] for first, last, v in periods],
+                          "certainty": "reconstruction", "basis": "endpoints", "sourceId": voc.SOURCE_ID,
+                          "ref": f"das:{min(periods[0][2])}"}],
+        })
+    return sorted(flows, key=flow_order), dropped
+
+
 def check_segments(flows: list[dict], source_ids: set[str]) -> None:
     """The build's own rules, in plain words (the schema and the two validators check them again): a segment's
     certainty and basis are known; `endpoints` and `model` are never `certain`; its source is in the file's `sources`."""
@@ -514,7 +638,7 @@ def check_segments(flows: list[dict], source_ids: set[str]) -> None:
 
 def document(locks: list[dict], flows: list[dict]) -> dict:
     """`flows/flows.json`. Pure: the same snapshots give the same bytes."""
-    sources = [{"id": e["id"], "licence": "CC0-1.0", "attribution": e["attribution"], "url": e["url"], "retrieved": e["retrieved"]}
+    sources = [{"id": e["id"], "licence": e["license"], "attribution": e["attribution"], "url": e["url"], "retrieved": e["retrieved"]}
                for lock in locks for e in lock["sources"]]
     check_segments(flows, {s["id"] for s in sources})
     doc = {"schemaVersion": 1, "kind": "Flows", "sources": sources, "flows": sorted(flows, key=flow_order)}
@@ -525,8 +649,8 @@ def document(locks: list[dict], flows: list[dict]) -> dict:
 
 
 def publish(out: Path, src: Path = SOURCE_DIR) -> dict:
-    """Writes `flows/flows.json` under `out`. Returns the counts for the report: the voyages', and the foundations' under
-    `foundations`."""
+    """Writes `flows/flows.json` under `out`. Returns the counts for the report: the voyages', the foundations' under
+    `foundations` and the Dutch East India voyages' under `trade`."""
     locks = read_locks(src)
     rows = read_json(src / source.ROWS_FILE)["rows"]
     excluded = read_excluded(src, {r["item"] for r in rows})
@@ -535,11 +659,16 @@ def publish(out: Path, src: Path = SOURCE_DIR) -> dict:
     daughters = {p["daughter"] for p in houses_doc["pairs"]}
     founded, not_founded = select_foundations(houses_doc, read_json(src / houses.LABELS_FILE),
                                               read_reviewed(src, daughters))
-    canonical.write(out / OUTPUT, document(locks, [*voyages, *founded]))
+    voc_doc, places = read_json(src / voc.GROUPS_FILE), read_places(src)
+    points = place_points(places, read_json(src / voc.GAZETTEER_FILE), read_json(src / voc.HARBOURS_FILE))
+    trade, not_drawn = select_trade(voc_doc, places, points)
+    canonical.write(out / OUTPUT, document(locks, [*voyages, *founded, *trade]))
     segments = [s for f in voyages for s in f["segments"]]
     return {"items": len({r["item"] for r in rows}), "flows": len(voyages), "segments": len(segments),
             "before1700": sum(1 for s in segments if s["t0"] < 1700), "dropped": dropped,
             "foundations": {"items": len(daughters), "flows": len(founded), "dropped": not_founded},
+            "trade": {"items": voc_doc["voyages"], "flows": len(trade), "periods": sum(len(f["segments"][0]["periods"]) for f in trade),
+                      "voyages": sum(p[2] for f in trade for p in f["segments"][0]["periods"]), "dropped": not_drawn},
             "bytes": (out / OUTPUT).stat().st_size}
 
 
@@ -547,7 +676,8 @@ def report_line(counts: dict) -> str:
     def drops(dropped: dict[str, int]) -> str:
         return ", ".join(f"{n} {why}" for why, n in dropped.items() if n) or "none"
 
-    founded = counts["foundations"]
+    founded, trade = counts["foundations"], counts["trade"]
     return (f"{OUTPUT}: {counts['flows']} flows of {counts['items']} items, {counts['segments']} segments "
             f"({counts['before1700']} before 1700); dropped {drops(counts['dropped'])}; "
-            f"{founded['flows']} foundations of {founded['items']} houses; dropped {drops(founded['dropped'])}; {counts['bytes']:,} B")
+            f"{founded['flows']} foundations of {founded['items']} houses; dropped {drops(founded['dropped'])}; "
+            f"{trade['voyages']} Dutch East India voyages of {trade['items']} in {trade['flows']} flows; dropped {drops(trade['dropped'])}; {counts['bytes']:,} B")

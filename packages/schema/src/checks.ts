@@ -10,7 +10,7 @@ export type ErrorKind =
   | 'schema' | 'interval-order' | 'coordinate-range' | 'url-not-https'
   | 'licence-missing' | 'forbidden-character' | 'duplicate-id' | 'detail-id-mismatch'
   | 'redirect-self' | 'redirect-chain' | 'region-grid'
-  | 'file-order' | 'file-reference' | 'ring-open' | 'cell-id' | 'count-sum' | 'certainty-basis'
+  | 'file-order' | 'file-reference' | 'ring-open' | 'cell-id' | 'count-sum' | 'certainty-basis' | 'flow-periods'
   | 'journey-cite';
 export type ValidationError = { kind: ErrorKind; path: string; message: string };
 
@@ -508,6 +508,22 @@ function checkRoads(doc: Record<string, unknown>, add: Add): void {
 }
 
 /**
+ * `flow-periods` (#270): a trade segment has `periods` and no other segment has. Each period is `[t0, t1, voyages]` with `t0` before `t1` and at
+ * least one voyage, they are in order of `t0`, and the segment runs from the first `t0` to the latest `t1`.
+ */
+function checkPeriods(f: Record<string, unknown>, s: Record<string, unknown>, path: string, add: Add): void {
+  if ((f.kind === 'trade') !== (s.periods !== undefined)) {
+    add('flow-periods', path, f.kind === 'trade' ? 'a trade segment needs periods' : 'only a trade segment has periods');
+    return;
+  }
+  if (!Array.isArray(s.periods) || !s.periods.length || !s.periods.every((p): p is number[] => Array.isArray(p) && p.length === 3 && p.every(isNumber))) return;
+  const periods = s.periods;
+  const wrong = periods.findIndex((p, k) => !(p[0]! < p[1]!) || p[2]! < 1 || (k > 0 && p[0]! <= periods[k - 1]![0]!));
+  if (wrong >= 0) add('flow-periods', `${path}/periods/${wrong}`, 'a period needs t0 before t1, a voyage, and a later t0 than the one before');
+  else if (s.t0 !== periods[0]![0] || s.t1 !== Math.max(...periods.map((p) => p[1]!))) add('flow-periods', path, 'the segment does not run from its first period to its last');
+}
+
+/**
  * The flows file's rules (#270): unique source, flow and segment ids; each segment's `sourceId` listed in `sources`; `t0`
  * before `t1`; a `certain` segment never on the basis `endpoints` or `model` (a drawn guess is not a fact); positions
  * inside [-360, 360] and [-90, 90] (a longitude may pass 180 so an arc across the antimeridian stays in one piece); and
@@ -538,6 +554,7 @@ function checkFlows(doc: Record<string, unknown>, add: Add): void {
       if (s.certainty === 'certain' && (s.basis === 'endpoints' || s.basis === 'model')) {
         add('certainty-basis', `${path}/certainty`, `a segment on the basis ${s.basis} is never certain`);
       }
+      checkPeriods(f, s, path, add);
       if (typeof s.sourceId === 'string' && !sources.has(s.sourceId)) add('file-reference', `${path}/sourceId`, `${s.sourceId} is not in sources`);
       (Array.isArray(s.line) ? s.line : []).forEach((p: unknown, k) => {
         if (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Number.isFinite(p[0]) && Number.isFinite(p[1])

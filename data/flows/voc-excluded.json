@@ -1,0 +1,35 @@
+{
+  "about": "Homeward voyages with a place and a date of arrival in the register whose notes say that the ship was lost on the way in (issue #270, reviewed 2026-12-26 by reading the notes of every voyage with both that mention a loss, a capture or a fire). They are not drawn as arrived.",
+  "excluded": [
+    {
+      "number": "5098.2",
+      "voyage": 95926,
+      "reason": "Lost while sailing in through the Amelander Gat.",
+      "evidence": "https://resources.huygens.knaw.nl/das/detailVoyage/95926"
+    },
+    {
+      "number": "5212.1",
+      "voyage": 96040,
+      "reason": "Lost off Texel.",
+      "evidence": "https://resources.huygens.knaw.nl/das/detailVoyage/96040"
+    },
+    {
+      "number": "5275.2",
+      "voyage": 96103,
+      "reason": "Wrecked off Texel.",
+      "evidence": "https://resources.huygens.knaw.nl/das/detailVoyage/96103"
+    },
+    {
+      "number": "5498.1",
+      "voyage": 96408,
+      "reason": "Wrecked, with a question mark in the register, at Terschelling.",
+      "evidence": "https://resources.huygens.knaw.nl/das/detailVoyage/96408"
+    },
+    {
+      "number": "7142.1",
+      "voyage": 98035,
+      "reason": "Ran ashore between Callantsoog and Huisduinen the day before the date of arrival.",
+      "evidence": "https://resources.huygens.knaw.nl/das/detailVoyage/98035"
+    }
+  ]
+}
