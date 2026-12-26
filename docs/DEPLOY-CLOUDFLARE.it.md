@@ -89,7 +89,7 @@ Il 2026-12-26 il sito serve `2026-12-26`. Il bucket contiene `2026-12-22`, `2026
 
 **Passi.**
 
-1. Costruisci i dati completi: `npm run data`. La build richiede la raccolta degli abiti in `data/dress-out/dress/` (`python -m pipeline.dress.harvest`); senza, la build fallisce. Per pubblicare senza la sezione sugli abiti, esegui `python -m pipeline.build --snapshot --no-dress`.
+1. Costruisci i dati completi: `npm run data`. La build richiede la raccolta degli abiti in `data/dress-out/dress/` (`python -m pipeline.dress.harvest`); senza, la build fallisce. Una nuova raccolta legge i dati dei musei in quel momento e può scegliere altri oggetti. Se la cartella è andata persa e vuoi la selezione già pubblicata, copia `dress/` dalla versione pubblicata, controlla ogni file con il suo manifest R2 e ricostruisci `data/dress-out/dress/sources.json` dai due record dei musei nel `sources.json` pubblicato (`harvest.source_records`). Tieni una copia della cartella fuori dai worktree. Per pubblicare senza la sezione sugli abiti, esegui `python -m pipeline.build --snapshot --no-dress`.
 2. Controlla il piano, che non scrive nulla:
 
    ```

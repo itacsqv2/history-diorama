@@ -89,7 +89,7 @@ On 2026-12-26 the site serves `2026-12-26`. The bucket holds `2026-12-22`, `2026
 
 **Steps.**
 
-1. Build the full data: `npm run data`. The test fixtures are not enough. The build needs the clothing harvest in `data/dress-out/dress/` (`python -m pipeline.dress.harvest`); without it the build fails. To publish with no clothing section, run `python -m pipeline.build --snapshot --no-dress`.
+1. Build the full data: `npm run data`. The test fixtures are not enough. The build needs the clothing harvest in `data/dress-out/dress/` (`python -m pipeline.dress.harvest`); without it the build fails. A new harvest reads the museums' live data and may select other objects. To keep the published selection when the folder is lost, copy `dress/` from the published version, check every file against its R2 manifest, and rebuild `data/dress-out/dress/sources.json` from the two museum records in the published `sources.json` (`harvest.source_records`). Keep a copy of the folder outside the worktrees. To publish with no clothing section, run `python -m pipeline.build --snapshot --no-dress`.
 2. Check the plan, which writes nothing:
 
    ```
