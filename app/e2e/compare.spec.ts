@@ -150,7 +150,13 @@ test.describe('two maps', () => {
     expect(await hashKey(page, 'cmp')).toBe('10,45,4');
     const [a, b] = [(await canvas(page, '__map').boundingBox())!, (await canvas(page, '__mapB').boundingBox())!];
     expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(2);
-    expect(Math.abs(a.x + a.width - b.x)).toBeLessThanOrEqual(2);
+    // The band between them, paper with ink edges, from the top of the map to the timeline.
+    expect(Math.abs(b.x - (a.x + a.width) - 8)).toBeLessThanOrEqual(1);
+    const band = await page.getByTestId('map-pane-b').evaluate((el) => {
+      const s = getComputedStyle(el, '::before');
+      return { width: s.width, height: parseFloat(s.height), paper: s.backgroundColor, edges: [s.borderLeftWidth, s.borderLeftColor, s.borderRightWidth, s.borderRightColor] };
+    });
+    expect(band).toEqual({ width: '8px', height: a.height, paper: 'rgb(246, 241, 231)', edges: ['2px', 'rgb(43, 38, 33)', '2px', 'rgb(43, 38, 33)'] });
     await expect(canvas(page, '__map')).toHaveAccessibleName(en['compare.left']);
     await expect(canvas(page, '__mapB')).toHaveAccessibleName(en['compare.right']);
     await shot(page, info, 'compare-two-maps');
