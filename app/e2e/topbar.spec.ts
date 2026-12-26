@@ -7,7 +7,8 @@ import it from '../src/i18n/it.json' with { type: 'json' };
  * The top bar and the bottom of the map on phones (#183, PRD-NAV-01). Every top-bar control is fully on
  * screen, at least 44 px each way and clear of the others, at 360, 390 and 430 px in English and Italian,
  * with its accessible name and tab order kept. The compact attribution line never covers the legend or
- * the map controls, also with the longer credit that names NOAA NCEI (#178).
+ * the map controls, also with the longer credit that names NOAA NCEI (#178). The same holds from 761 to 1440 px,
+ * with the panel closed and open (#369).
  */
 
 type Lang = 'en' | 'it';
@@ -169,6 +170,34 @@ for (const lang of ['en', 'it'] as const) {
     await expectAttributionClear(page);
     await axe(page);
     await shot(page, info, `topbar-${lang}`);
+  });
+}
+
+/** Both sides of each width where the desktop top bar changes (1000 and 1200 px), its narrowest, and common sizes between them. */
+const DESKTOP_WIDTHS = [761, 768, 900, 999, 1000, 1024, 1199, 1200, 1280, 1440] as const;
+
+for (const lang of ['en', 'it'] as const) {
+  test(`top bar from 761 to 1440 px in ${lang}: one row, every control on screen and apart, and the attribution clear with the panel closed and open (#369)`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'desktop layout');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await open(page, lang, 't=1500&s=100');
+    await longAttribution(page);
+    for (const panel of ['closed', 'open'] as const) {
+      if (panel === 'open') await page.getByTestId('panel-toggle').click();
+      for (const width of DESKTOP_WIDTHS) {
+        await test.step(`${width} px, panel ${panel}`, async () => {
+          await page.setViewportSize({ width, height: 768 });
+          expect(await expectTopBar(page, lang, false), 'top bar rows').toBe(1);
+          await expectAttributionClear(page);
+          if (width === 768 || width === 1024) await shot(page, info, `topbar-${lang}-${width}-panel-${panel}`);
+        });
+      }
+    }
+    for (const width of [768, 1024]) {
+      await page.setViewportSize({ width, height: 768 });
+      await expectTabOrder(page, false);
+      await axe(page);
+    }
   });
 }
 
