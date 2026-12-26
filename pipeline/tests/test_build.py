@@ -110,7 +110,7 @@ def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_buil
     one under test, `conftest._event_stage`), never into the published data. Only the publish step (#53)
     writes published event files, under `events/`."""
     out, written = fixture_build
-    stage_files = ["events.json", "people.json", "places.json", "relationships.json", "report.json"]
+    stage_files = ["events.json", "people.json", "places.json", "relationships.json", "report.json", "selection.json"]
     assert sorted(p.name for p in event_stage.STAGE.iterdir()) == stage_files
     assert not any(w.rsplit("/", 1)[-1] in stage_files for w in written)
     # places.pmtiles is the published places archive (#53 PR 3), not the stage's places.json.
@@ -140,7 +140,7 @@ def test_the_snapshot_sources_json_credits_the_polity_steps_and_nothing_from_the
                        "src:gplates-muller2019": ["plate_reconstructed", "paleo_simplified"],
                        "src:gplates-merdith2021": ["plate_reconstructed", "paleo_simplified"],
                        "src:pbdb": ["occurrences_binned"], "src:macrostrat-intervals": None,
-                       "src:commons": ["photo_resized"]}
+                       "src:commons": ["photo_resized"], "src:osm-protomaps": ["area_extract"]}
     assert "rounded" in changes["src:cliopatria"]
     # Only the Commons photos (#130) carry a free-text change note, the scaling, besides their code.
     notes = {r["id"]: r["modified"] for r in doc["records"] if "modified" in r}
@@ -171,6 +171,35 @@ def test_noaa_credits_its_recased_titles_after_the_fixture_code():
     cut = [{**e, "changes": ["fixture_cut"]} for e in entries]
     noaa_cut = next(r for r in build.sources_document(cut)["records"] if r["id"] == noaa["id"])
     assert noaa_cut["changes"] == ["fixture_cut", "titles_recased"]
+
+
+@pytest.mark.parametrize(("record_id", "start", "codes"), [
+    ("noaa-eq:1", -2149, ["bce_to_astronomical", "titles_recased"]),
+    ("noaa-eq:1", 0, ["bce_to_astronomical", "titles_recased"]),  # 1 BCE, which NOAA writes -1
+    ("noaa-eq:1", 1, ["titles_recased"]),
+    ("wd:Q1", -2149, ["titles_recased"]),  # Wikidata's date, not NOAA's
+])
+def test_the_build_credits_noaa_with_the_year_conversion_only_for_its_events_before_1_ce(tmp_path, monkeypatch, record_id, start, codes):
+    # #119: the fixtures hold no NOAA row before 1 CE, so the stage is a stand-in; the build stops right after sources.json.
+    class Stop(Exception):
+        pass
+
+    def stage(raw, stage_dir, review_path):
+        canonical.write(stage_dir / "events.json", {"records": [{"id": record_id, "interval": {"start": start, "end": start + 1}}]})
+        return {}, set()
+
+    def stop(tmp):
+        written.append(json.loads((tmp / "sources.json").read_text(encoding="utf-8")))
+        raise Stop
+
+    written = []
+    monkeypatch.setattr(era, "publish", lambda *a, **k: {"changes": []})
+    monkeypatch.setattr(event_stage, "run", stage)
+    monkeypatch.setattr(build.geologic, "publish", stop)
+    with pytest.raises(Stop):
+        build.build(read_fixtures_lock(), FIXTURES, tmp_path / "out", stage_out=tmp_path / "stage")
+    changes = {r["id"]: r.get("changes") for r in written[0]["records"]}
+    assert changes["src:noaa-ncei-earthquakes"] == ["fixture_cut", *codes]
 
 
 def test_an_unknown_change_code_stops_the_build_before_sources_json():

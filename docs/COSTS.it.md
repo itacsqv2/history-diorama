@@ -24,7 +24,7 @@ La pagina dei limiti dei Workers documenta l'errore 1027 per i Workers. La pagin
 
 ## Richieste per visita, misurate
 
-Lo spec `app/e2e/requests-per-visit.spec.ts` conta le richieste il cui percorso inizia per `/data/`, sui dati completi (`npm run data`, `fixture_cut` a 0, 84 MB). La tabella sotto è misurata sui dati del 2026-12-19 e non è stata più rimisurata. I dati `2026-12-22b` aggiungono gallerie, ritratti, viaggi, strade romane, percorsi e abiti, che possono aggiungere richieste a una visita. Rilancia lo spec sui dati attuali prima di contare sui numeri delle visite. È opt-in, quindi la normale esecuzione e2e non cambia:
+Lo spec `app/e2e/requests-per-visit.spec.ts` conta le richieste il cui percorso inizia per `/data/`, sui dati completi (`npm run data`, `fixture_cut` a 0, 84 MB). La tabella sotto è misurata sui dati del 2026-12-19 e non è stata più rimisurata. Le versioni successive aggiungono gallerie, ritratti, viaggi, strade romane, percorsi e abiti, e `2026-12-26` la mappa moderna di Milano, che possono aggiungere richieste a una visita. Rilancia lo spec sui dati attuali prima di contare sui numeri delle visite. È opt-in, quindi la normale esecuzione e2e non cambia:
 
 ```
 npm run data
@@ -60,9 +60,9 @@ Come leggere la tabella:
 1. Le richieste statiche sono gratuite e illimitate, quindi la shell dell'app non costa mai nulla.
 2. La Function non può superare 100.000 richieste al giorno senza fallire, e una richiesta fallita non viene addebitata nel piano gratuito. Il limite è un tetto, non un contatore.
 3. Una richiesta alla Function che non trova il file nella cache edge fa un'operazione Class B per il file. Ne fa al più altre tre: un file di indice quando non è né in memoria né nella cache (#306), un controllo per l'header `If-Range`, e una lettura dell'archivio intero per scaldare la cache. Una media fino a tre operazioni per richiesta resta gratuita anche al tetto: 100.000 × 31 × 3 = 9,3 milioni al mese, sotto i 10 milioni gratuiti. Tutte e quattro a ogni richiesta per un mese sarebbero 12,4 milioni, circa 0,86 $ oltre la soglia gratuita. Le visite normali non ci arrivano: un file trovato nella cache edge non legge nulla, e un file di indice si legge una volta e poi si conserva.
-4. Le operazioni Class A avvengono solo quando il proprietario carica i dati con `scripts/publish-data-r2.mjs`. I dati `2026-12-22b` hanno 14.277 file, e una versione carica solo i file nuovi e cambiati più 256 file di indice, quindi un rilascio scrive al massimo circa 14.500 oggetti, molto sotto 1 milione.
+4. Le operazioni Class A avvengono solo quando il proprietario carica i dati con `scripts/publish-data-r2.mjs`. I dati `2026-12-26` hanno 14.281 file, e una versione carica solo i file nuovi e cambiati più 256 file di indice: questa ha scritto 330 file e l'indice. Un rilascio senza nulla da condividere scrive circa 14.500 oggetti, molto sotto 1 milione.
 5. L'egress di R2 è gratuito, quindi i byte in tabella non costano nulla.
-6. I dati `2026-12-22b` pesano 689 MB. Il 2026-12-22 il bucket contiene `2026-12-22` e `2026-12-22b`, entrambe con manifest ed entrambe controllate con `--verify`, più file residui di `2026-12-19` senza manifest, che una pulizia cancellerà. In tutto sono circa 1,3 GB, contro 10 GB gratuiti e il tetto di 3 GB del proprietario (`STORAGE_CAP` nello script di pubblicazione, che tiene le tre versioni più recenti).
+6. I dati `2026-12-26` pesano 694 MB, di cui 73 MB di file nuovi. Il 2026-12-26 il bucket contiene `2026-12-22`, `2026-12-22b` e `2026-12-26`, tutte con manifest. Contiene anche circa 0,1 GB che nessun manifest nomina: i video della guida (12 MB) e file residui di `2026-12-19`, che una pulizia cancellerà. In tutto sono circa 1,5 GB, contro 10 GB gratuiti e il tetto di 3 GB del proprietario (`STORAGE_CAP` nello script di pubblicazione, che tiene le tre versioni più recenti).
 
 ## Cosa lo romperebbe
 

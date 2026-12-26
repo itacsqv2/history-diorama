@@ -52,7 +52,7 @@ export function LayersMenu({ layers, onToggle, onGuide }: { layers: Layers; onTo
         data-testid="layers-open"
         onClick={() => setOpen((o) => !o)}
       >
-        {/* Three stacked sheets. On phones the icon stands alone and the text stays the button's name (review L7). */}
+        {/* Three stacked sheets. Under 1000 px the icon stands alone and the text stays the button's name (review L7, #369). */}
         <svg className="layers-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
           <path d="M10 2 18 6 10 10 2 6Z M2 10l8 4 8-4 M2 14l8 4 8-4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
         </svg>

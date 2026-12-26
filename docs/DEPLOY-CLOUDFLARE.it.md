@@ -85,11 +85,11 @@ Un aggiornamento dei dati è una nuova versione nel bucket più una pull request
 
 Il nome di una versione è l'etichetta dello snapshot da cui è costruita: una data come `2026-12-22`, più fino a quattro lettere minuscole o cifre per un secondo snapshot dello stesso giorno (`2026-12-22b`, da `npm run data:refresh -- --suffix b`). I nomi devono ordinarsi nell'ordine di pubblicazione, perché lo script tiene le più recenti in base al nome. `functions/_lib/config.test.ts` controlla la forma in `wrangler.toml`.
 
-Il 2026-12-22 il sito serve `2026-12-22b` (#314). Il bucket contiene `2026-12-22` e `2026-12-22b`, entrambe con manifest ed entrambe controllate con `--verify`. Contiene anche file residui di `2026-12-19` senza manifest, che una pulizia cancellerà. In tutto sono circa 1,3 GB sui 3 GB del tetto.
+Il 2026-12-26 il sito serve `2026-12-26`. Il bucket contiene `2026-12-22`, `2026-12-22b` e `2026-12-26`, tutte con manifest. Contiene anche circa 0,1 GB che nessun manifest nomina: i video della guida (12 MB) e file residui di `2026-12-19`, che una pulizia cancellerà. In tutto sono circa 1,5 GB sui 3 GB del tetto. La prossima versione ritirerà `2026-12-22`: lo script tiene le tre più recenti.
 
 **Passi.**
 
-1. Costruisci i dati completi: `npm run data`. La build richiede la raccolta degli abiti in `data/dress-out/dress/` (`python -m pipeline.dress.harvest`); senza, la build fallisce. Per pubblicare senza la sezione sugli abiti, esegui `python -m pipeline.build --snapshot --no-dress`.
+1. Costruisci i dati completi: `npm run data`. La build richiede la raccolta degli abiti in `data/dress-out/dress/` (`python -m pipeline.dress.harvest`); senza, la build fallisce. Una nuova raccolta legge i dati dei musei in quel momento e può scegliere altri oggetti. Se la cartella è andata persa e vuoi la selezione già pubblicata, copia `dress/` dalla versione pubblicata, controlla ogni file con il suo manifest R2 e ricostruisci `data/dress-out/dress/sources.json` dai due record dei musei nel `sources.json` pubblicato (`harvest.source_records`). Tieni una copia della cartella fuori dai worktree. Per pubblicare senza la sezione sugli abiti, esegui `python -m pipeline.build --snapshot --no-dress`.
 2. Controlla il piano, che non scrive nulla:
 
    ```
