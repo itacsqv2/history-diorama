@@ -77,7 +77,7 @@ The build writes `app/public/data/`. Each folder has a schema in `packages/schem
 | `regions.json` | Macro-region grid | Natural Earth admin-0 |
 | `media/` | Commons images: 320 px and 960 px WebP, up to 4 per item: up to 3 P18 photos, then one coat of arms and one locator map, person portraits (P18) | Wikimedia Commons |
 | `cosmos/`, `geologic-scale.json`, `paleo/`, `pbdb/`, `life/` | Deep time: cosmology, time scale, 126 paleogeography slices, fossil counts, first appearances and extinctions | Planck 2018, Hubble, Macrostrat, ICS, GPlates models, PBDB, Wikidata |
-| `flows/flows.json` | Voyages and monastic foundations | Wikidata expeditions and mother houses |
+| `flows/flows.json` | Voyages, monastic foundations and Dutch East India voyages | Wikidata expeditions, mother houses and harbours; Dutch-Asiatic Shipping; GLOBALISE places |
 | `osm/` | The modern reference of Milan, copied unchanged from the snapshot, and its ODbL notice, which the build writes; only in a build whose lock has the extract | OpenStreetMap (ODbL 1.0) via Protomaps |
 | `roads/roads.json` | Roman roads, 14,438 sections | Itiner-e |
 | `journeys/` | Guided journeys and their index | `journeys/*.json` in the repository |
