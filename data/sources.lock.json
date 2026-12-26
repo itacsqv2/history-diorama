@@ -1,19 +1,19 @@
 {
   "lockVersion": 1,
   "snapshot": {
-    "asset": "diorama-raw-2026-12-22b.tar.zst",
-    "bytes": 808802688,
+    "asset": "diorama-raw-2026-12-26.tar.zst",
+    "bytes": 813562377,
     "files": [
       {
-        "bytes": 6912,
+        "bytes": 7430,
         "path": "LICENSES/ATTRIBUTION.md",
-        "sha256": "6d0d1123ba7c10798f66f7bc12df8e65cf74390a7209c2cc976e0904d66fbd58"
+        "sha256": "b3e53249b57a5f1a570b60c825506b4bd4177a978672cc5b9e14dcfb607c1a5b"
       }
     ],
-    "id": "diorama-raw-2026-12-22b",
-    "sha256": "404469de44ad53e1aa815001c87b05a4e71ee3446391e9a571411d016fec8134",
-    "tag": "data-2026-12-22b",
-    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-22b/diorama-raw-2026-12-22b.tar.zst"
+    "id": "diorama-raw-2026-12-26",
+    "sha256": "c0e9694279eab7a97295f67e977c8bcf7f448905e59363e5fedbd78aba519e48",
+    "tag": "data-2026-12-26",
+    "url": "https://github.com/itacsqv2/history-diorama/releases/download/data-2026-12-26/diorama-raw-2026-12-26.tar.zst"
   },
   "sources": [
     {
@@ -846,12 +846,45 @@
       "version": "data service 1.2, retrieved 2026-12-18"
     },
     {
+      "attribution": "© OpenStreetMap contributors. Available under the Open Database License 1.0 (ODbL), https://opendatacommons.org/licenses/odbl/1-0/.",
+      "extract": {
+        "bbox": [
+          9.06,
+          45.4,
+          9.28,
+          45.535
+        ],
+        "layers": [
+          "water",
+          "roads",
+          "buildings",
+          "places"
+        ],
+        "maxZoom": 14,
+        "minZoom": 10
+      },
+      "files": [
+        {
+          "bytes": 4648378,
+          "path": "osm/milan.pmtiles",
+          "sha256": "60401f94316dacc24ff2b5a5497fca338a612cde8d708e0d76d33b440075f13b",
+          "url": "https://build.protomaps.com/20261225.pmtiles"
+        }
+      ],
+      "id": "src:osm-protomaps",
+      "license": "ODbL-1.0",
+      "retrieved": "2026-12-26",
+      "title": "OpenStreetMap streets, water, buildings and place names of the city of Milan (Protomaps extract)",
+      "url": "https://build.protomaps.com/20261225.pmtiles",
+      "version": "Protomaps daily build 20261225, zoom 10 to 14, bbox 9.06,45.4,9.28,45.535"
+    },
+    {
       "attribution": "Photographs from Wikimedia Commons (https://commons.wikimedia.org/), each under its own free licence (CC0, public domain, CC BY or CC BY-SA). Each photo's author, licence and file page are shown next to it. Thumbnails are scaled copies; the pictures are otherwise unchanged.",
       "files": [
         {
-          "bytes": 5232229,
+          "bytes": 5232834,
           "path": "commons/photos.json",
-          "sha256": "e9ec403dff2bca7c2a862dca79061ebf40c7237e8eb570434663ef5f2b874e16"
+          "sha256": "8f1394eb78f2308a5125d88b22eb102986b1b552bf4cab5ee9f23eaa9e04000e"
         },
         {
           "bytes": 34944,
@@ -3034,14 +3067,14 @@
           "sha256": "c5d0dd62ff8c0152713f8a0a2457312a929861b6d2c83bfb376d35e3ad66a568"
         },
         {
-          "bytes": 63740,
+          "bytes": 52712,
           "path": "commons/thumbs/Q1050.960.webp",
-          "sha256": "58a92db4ad20c6297ba95f3408a279ebf5944f3a62144b908a0fca94a902e406"
+          "sha256": "02826dfa3c4c7e4972533207a5fe30a1d0362ff33caf30b9abdd33df5d738be2"
         },
         {
-          "bytes": 23082,
+          "bytes": 20368,
           "path": "commons/thumbs/Q1050.webp",
-          "sha256": "f3d9c4d4667198e1f2a846ff36d173213f370d3271e8d06c7b262e32350b008b"
+          "sha256": "b1f016b62ad4395e4534303f401b26c132788c3fa2fb4fd78ab90c7075370d6a"
         },
         {
           "bytes": 94694,
@@ -4904,23 +4937,13 @@
           "sha256": "2cee47841c91fbbf44ce66d0952a909596ac729b7779b20ebc1a371aee9d39a4"
         },
         {
-          "bytes": 56988,
-          "path": "commons/thumbs/Q1165-2.960.webp",
-          "sha256": "d092e304fc456aec5273ff58464cc54153a0da63f427111d4c8ef4f9ec5ef616"
-        },
-        {
-          "bytes": 18792,
-          "path": "commons/thumbs/Q1165-2.webp",
-          "sha256": "dd4bad01e00d97e53e30083fa09e3bd5dee33db18baa3cda06fd0990301a6119"
-        },
-        {
           "bytes": 40822,
-          "path": "commons/thumbs/Q1165-3.960.webp",
+          "path": "commons/thumbs/Q1165-2.960.webp",
           "sha256": "b0a6531630d7fbbf02efe8f94766191aceabdaebc5c87453357e551192027ce7"
         },
         {
           "bytes": 7288,
-          "path": "commons/thumbs/Q1165-3.webp",
+          "path": "commons/thumbs/Q1165-2.webp",
           "sha256": "67dafc88195b38fffc769e0056b1f78a3b70210652be47c0212ae16d1627f425"
         },
         {
@@ -14754,14 +14777,14 @@
           "sha256": "f9e8a9e3dc1912b692ba1222a52aea07f55baeb2734dd8eae9bcc063e8d86787"
         },
         {
-          "bytes": 88810,
+          "bytes": 88726,
           "path": "commons/thumbs/Q14467-2.960.webp",
-          "sha256": "3808cf3692875668265c56f646c760712e013a696606644686ccee190c506444"
+          "sha256": "7375d78806cbd668fb7ef8c751d95c1626ad517a6f97d718f644acf7618e7d18"
         },
         {
-          "bytes": 25884,
+          "bytes": 25904,
           "path": "commons/thumbs/Q14467-2.webp",
-          "sha256": "ec3fa4300d6fcfd96edba63fc8db56551043d682ed01f04dcf587eedc5425010"
+          "sha256": "c4427d12237f8d24702dd92ba1d182ed860eb0b67852f0a3517739662015614d"
         },
         {
           "bytes": 80886,
@@ -24442,16 +24465,6 @@
           "bytes": 25424,
           "path": "commons/thumbs/Q178038.webp",
           "sha256": "81c9054aa6037e855626535312deb7fd9df555a33faaff1d0742f7262e910109"
-        },
-        {
-          "bytes": 69620,
-          "path": "commons/thumbs/Q178054.960.webp",
-          "sha256": "375b4cb6bafaba1854c438e5b8d2241b2536d89259e00b8907b830f912800309"
-        },
-        {
-          "bytes": 9592,
-          "path": "commons/thumbs/Q178054.webp",
-          "sha256": "24c288b1801c33436b05250c8c4519c77b717869e0422fd805a82050f791d8ba"
         },
         {
           "bytes": 26546,
@@ -45504,14 +45517,14 @@
           "sha256": "afb3823daf8db9965c88a1db9865c4a85bb664126a844361ca5dbdbbb1d3c87a"
         },
         {
-          "bytes": 101610,
+          "bytes": 89458,
           "path": "commons/thumbs/Q34617-1.960.webp",
-          "sha256": "fed03ee250257daa1e2a2221f1369b0c9b54fb48fa84d34e840572b1f08ef957"
+          "sha256": "04904f5d424c40ff09fd04a753ed9d669fe1e097c46d08c2af4263ecfea14019"
         },
         {
-          "bytes": 26934,
+          "bytes": 24080,
           "path": "commons/thumbs/Q34617-1.webp",
-          "sha256": "6c8bd95c42bf7764d7753f2841489d374e9f7e2ee9c19a16b73f2c29499dc496"
+          "sha256": "d55af836240755aaded4a2709e0f31b7ed127523c4610ca9d84cdf15f049e896"
         },
         {
           "bytes": 28318,
@@ -46514,14 +46527,24 @@
           "sha256": "0f75cf10ae89c6cceaba3fef6c814130b5e106d41718b386acfe387c991cdb99"
         },
         {
-          "bytes": 130572,
-          "path": "commons/thumbs/Q35525.960.webp",
-          "sha256": "3f78823db319cba56f37b95e5db0a357d70d70023bd4e599a95267f0ad19cf3c"
+          "bytes": 108874,
+          "path": "commons/thumbs/Q35525-1.960.webp",
+          "sha256": "bbf894cbb41ff78b3c46395549f54d7e0a8e3999dec515fa6e1557d1be07c257"
         },
         {
-          "bytes": 14198,
+          "bytes": 13030,
+          "path": "commons/thumbs/Q35525-1.webp",
+          "sha256": "a3c3a8ab26bf33309bb58b8109e52508c3f368c3bcd18c13b9c297418df19d1e"
+        },
+        {
+          "bytes": 75982,
+          "path": "commons/thumbs/Q35525.960.webp",
+          "sha256": "1492f8cc4f17bc258a5e846cb9f71bc9c41ab4b194d6254e5a593f1dd4ac1f51"
+        },
+        {
+          "bytes": 7688,
           "path": "commons/thumbs/Q35525.webp",
-          "sha256": "f868f9e2e03fd9593734ed8ed42f6f25cd3bcaee5d80ef28bb1c6882e344126e"
+          "sha256": "0e18461c8b0adc9244f2bdd12f83688bd9c32a1e06f44dc276553e28bd2ed886"
         },
         {
           "bytes": 35654,
@@ -65964,6 +65987,26 @@
           "sha256": "2f4b37671fdcf941f60ec148688ad0de13649295f265849cb432dfb98bc5f430"
         },
         {
+          "bytes": 71648,
+          "path": "commons/thumbs/Q57124-1.960.webp",
+          "sha256": "03028214bcf869f96b0406c3f453ddafa322fd9137435e94140895460274b986"
+        },
+        {
+          "bytes": 18154,
+          "path": "commons/thumbs/Q57124-1.webp",
+          "sha256": "87286a8276070485ccb30d606aacc252d507d9841b1408f2b5a086826f6efc53"
+        },
+        {
+          "bytes": 112142,
+          "path": "commons/thumbs/Q57124.960.webp",
+          "sha256": "625d9b75161498478a2b5e29973c3e4db24a8cd1308d565740e55ccf5af1e0c6"
+        },
+        {
+          "bytes": 10644,
+          "path": "commons/thumbs/Q57124.webp",
+          "sha256": "f34345a6b1368f6dcd86b5c8d9d7304f7ea78d0057c631b1e74ed9abd4007128"
+        },
+        {
           "bytes": 22768,
           "path": "commons/thumbs/Q57134.960.webp",
           "sha256": "df5ca67131fd6be1c1520bf46be9e860e143460e8b437cde1682ca8763ebb16f"
@@ -72714,14 +72757,14 @@
           "sha256": "be328918e8ea6a796fef156d323d3a936e2d90d8a43cf3e14c28a22cc7ed5f6b"
         },
         {
-          "bytes": 47988,
+          "bytes": 52562,
           "path": "commons/thumbs/Q77094.960.webp",
-          "sha256": "b7632ae7fc28d3312df23971b5f1ef79bf31e82093693916c66294060e4d673b"
+          "sha256": "0c134eaff9fe122ef3a06ce5c93d2e37a0d66157e51564435c1e2290e4362ee4"
         },
         {
-          "bytes": 4270,
+          "bytes": 3612,
           "path": "commons/thumbs/Q77094.webp",
-          "sha256": "61f055f0f53f7fcca8efe882a7bc6c55e2b0c79382b9d56f5ffe3c3a81e51af5"
+          "sha256": "67b2c64a99d37bd627cdb03bd9ec02743b2b96b86e41f3c9bdadb4591adc2181"
         },
         {
           "bytes": 71096,
@@ -80737,10 +80780,10 @@
       "id": "src:commons",
       "license": "LicenseRef-WikimediaCommons-PerFile",
       "modified": "Each photo is scaled to at most 960 px on the long side, with a 320 px copy, and saved as WebP.",
-      "retrieved": "2026-12-22",
+      "retrieved": "2026-12-26",
       "title": "Wikimedia Commons photos of places and events (thumbnails, authors and licences)",
       "url": "https://commons.wikimedia.org/",
-      "version": "P18, P94 and P242 images (960 and 320 px) of the 12872 best-known items and every polity, and P18 portraits of the best-known persons, snapshot 2026-12-22"
+      "version": "P18, P94 and P242 images (960 and 320 px) of the 12872 best-known items and every polity, and P18 portraits of the best-known persons, snapshot 2026-12-26"
     }
   ]
 }

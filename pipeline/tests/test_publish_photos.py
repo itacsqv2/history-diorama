@@ -11,7 +11,15 @@ from pipeline.events import stage
 from pipeline.fetch.sources import FIXTURES
 from pipeline.publish import budget, guard, photos, shards
 from pipeline.schema import shard_key, validate_document
-from pipeline.tests.test_publish_events import published, run_publish
+from pipeline.tests.test_publish_events import published, run_publish, scores_of
+
+
+def choose(pool: dict, kept: list[dict], places: list[dict], **kw) -> dict:
+    return photos.choose(pool, kept, places, scores_of(kept), **kw)
+
+
+def eligible(kept: list[dict], places: list[dict], *args, **kw) -> dict:
+    return photos.eligible(kept, places, scores_of(kept), *args, **kw)
 
 
 def ev(i: str, score: float, place: str | None = None) -> dict:
@@ -38,14 +46,64 @@ def pool_of(*qs: str, size: int = 1000) -> dict[str, dict]:
 def test_only_places_and_events_with_an_item_of_their_own_are_eligible():
     kept = [ev("wd:Q1", 0.9), ev("wd:Q2#P571", 0.99, "wd:Q3"), ev("wd:Q4#P580", 0.5), ev("wd:Q5#P585", 0.5),
             ev("noaa-eq:1", 0.8), ev("test:e1", 0.8)]
-    got = photos.eligible(kept, [pl("wd:Q3", ["wd:Q2#P571"]), pl("wd:Q9", ["wd:Q404#P571"])])
+    got = eligible(kept, [pl("wd:Q3", ["wd:Q2#P571"]), pl("wd:Q9", ["wd:Q404#P571"])])
     assert [i for _, i in got["event"]] == ["wd:Q1"]
     assert [i for _, i in got["place"]] == ["wd:Q3"]  # Q9 has no event to publish
 
 
 def test_a_place_takes_the_best_score_of_its_events():
     kept = [ev("wd:Q2#P571", 0.2, "wd:Q3"), ev("wd:Q7#P585", 0.8, "wd:Q3")]
-    assert photos.eligible(kept, [pl("wd:Q3", ["wd:Q2#P571", "wd:Q7#P585"])])["place"] == [(0.8, "wd:Q3")]
+    assert eligible(kept, [pl("wd:Q3", ["wd:Q2#P571", "wd:Q7#P585"])])["place"] == [(0.8, "wd:Q3")]
+
+
+# --- the author of a locked snapshot -----------------------------------------------------------------
+
+
+def test_the_build_shows_the_name_inside_a_stored_page_box_and_leaves_the_pool_as_it_is():
+    note = "This image or media was taken or created by Matt H. Wade . This image is protected by copyright ! Please read this first."
+    stored = {**entry("Q1"), "author": note, "more": [{**entry("Q1"), "author": "You may select the license of your choice."}]}
+    assert photos.photo_of(stored)["author"] == "Matt H. Wade"
+    assert photos.image_of("Q1", 1, stored["more"][0])["author"] == "unknown"
+    assert stored["author"] == note
+
+
+NO_NAME = {"author": "You may select the license of your choice.", "license": "CC-BY-2.5"}
+
+
+def image(name: str, role: str, **change) -> dict:
+    out = {**entry("Q1"), "thumb": f"commons/thumbs/{name}.webp", "title": f"{name}.svg", "role": role, "bytes": len(name), **change}
+    del out["qid"], out["dir"]
+    return out
+
+
+def test_an_image_that_cannot_be_credited_is_left_out_and_reported_and_the_others_stay():
+    item = {**entry("Q1"), "more": [image("arms", "p94", **NO_NAME), image("map", "p242")]}
+    pool, left = photos.credited({"Q1": item, "Q2": entry("Q2")})
+    assert [i["title"] for i in photos.images_of(pool["Q1"])] == ["A.jpg", "map.svg"]
+    assert pool["Q2"] == entry("Q2")
+    assert left == [{"qid": "Q1", "title": "arms.svg", "license": "CC-BY-2.5", "hero": False}]
+    assert len(item["more"]) == 2  # the snapshot's entry is not changed
+
+
+def test_the_next_image_takes_the_place_of_a_hero_left_out_with_its_own_role_and_files(tmp_path):
+    item = {**image("photo", "p18", **NO_NAME), "qid": "Q1", "sitelinks": 9, "dir": str(tmp_path), "more": [image("arms", "p94", author="Ann")]}
+    (tmp_path / "commons/thumbs").mkdir(parents=True)
+    for name in ("photo", "arms"):
+        (tmp_path / f"commons/thumbs/{name}.webp").write_bytes(name.encode())
+    picked = choose({"Q1": item}, [ev("wd:Q1", 0.9)], [])
+    fields = photos.attach(picked["chosen"])["wd:Q1"]
+    assert fields["photo"]["role"] == "p94" and fields["photo"]["author"] == "Ann" and "photos" not in fields
+    photos.write(tmp_path / "out", picked["chosen"], {"wd:Q1"})
+    assert [(p.name, p.read_bytes()) for p in (tmp_path / "out/media").iterdir()] == [("Q1.webp", b"arms")]
+    assert picked["report"]["uncredited"] == [{"qid": "Q1", "title": "photo.svg", "license": "CC-BY-2.5", "hero": True}]
+
+
+def test_an_item_whose_only_image_is_left_out_has_no_photo_and_the_build_says_so():
+    picked = choose({"Q1": {**entry("Q1"), **NO_NAME}}, [ev("wd:Q1", 0.9)], [])
+    assert picked["chosen"] == {} and picked["report"]["pool"] == 0
+    written = {"files": 0, "bytes": 0, "byKind": {"event": 0, "place": 0, "entity": 0, "person": 0}}
+    assert photos.report_line({**picked["report"], "written": written}).splitlines()[1:] == [
+        "photos: left out A.jpg of Q1, its first image: CC-BY-2.5 requires the author, and the stored text names none"]
 
 
 # --- which are chosen --------------------------------------------------------------------------------
@@ -60,14 +118,14 @@ def world(n_places: int, n_events: int):
 
 def test_no_pool_chooses_nothing():
     kept, places = world(3, 3)
-    got = photos.choose({}, kept, places)
+    got = choose({}, kept, places)
     assert got["chosen"] == {} and got["report"]["bytes"] == 0
 
 
 def test_the_kinds_share_the_budget_in_proportion_to_their_eligible_records():
     kept, places = world(n_places=30, n_events=10)  # 75% places, 25% events
     pool = pool_of(*[f"Q{1000 + i}" for i in range(30)], *[f"Q{100 + i}" for i in range(10)])
-    got = photos.choose(pool, kept, places, limit=8_000)  # 8 thumbnails of 1 KB
+    got = choose(pool, kept, places, limit=8_000)  # 8 thumbnails of 1 KB
     kinds = [e["kind"] for e in got["chosen"].values()]
     assert (kinds.count("place"), kinds.count("event")) == (6, 2)
     assert got["report"]["bytes"] == 8_000 and got["report"]["chosen"] == {"event": 2, "place": 6, "entity": 0, "person": 0}
@@ -76,28 +134,28 @@ def test_the_kinds_share_the_budget_in_proportion_to_their_eligible_records():
 def test_each_kind_takes_its_best_records_first():
     kept, places = world(n_places=4, n_events=4)
     pool = pool_of(*[f"Q{1000 + i}" for i in range(4)], *[f"Q{100 + i}" for i in range(4)])
-    got = photos.choose(pool, kept, places, limit=4_000)
+    got = choose(pool, kept, places, limit=4_000)
     assert sorted(got["chosen"]) == sorted(["wd:Q100", "wd:Q101", "wd:Q1000", "wd:Q1001"])
 
 
 def test_a_kind_without_photos_gives_its_share_to_the_other():
     kept, places = world(n_places=5, n_events=5)
     pool = pool_of(*[f"Q{1000 + i}" for i in range(5)])  # no event has a photo
-    got = photos.choose(pool, kept, places, limit=4_000)
+    got = choose(pool, kept, places, limit=4_000)
     assert len(got["chosen"]) == 4 and {e["kind"] for e in got["chosen"].values()} == {"place"}
 
 
 def test_a_thumbnail_that_does_not_fit_is_passed_over_for_a_smaller_one():
     kept, places = world(n_places=3, n_events=0)
     pool = {"Q1000": entry("Q1000", 900), "Q1001": entry("Q1001", 5000), "Q1002": entry("Q1002", 400)}
-    got = photos.choose(pool, kept, places, limit=1_500)
+    got = choose(pool, kept, places, limit=1_500)
     assert sorted(got["chosen"]) == ["wd:Q1000", "wd:Q1002"] and got["report"]["bytes"] == 1_300
 
 
 def test_the_choice_never_passes_the_limit_and_is_the_same_on_a_rerun():
     kept, places = world(40, 20)
     pool = {q: entry(q, 700 + 37 * i) for i, q in enumerate([f"Q{1000 + i}" for i in range(40)] + [f"Q{100 + i}" for i in range(20)])}
-    a, b = photos.choose(pool, kept, places, limit=9_999), photos.choose(pool, kept, places, limit=9_999)
+    a, b = choose(pool, kept, places, limit=9_999), choose(pool, kept, places, limit=9_999)
     assert a["report"]["bytes"] <= 9_999 and list(a["chosen"]) == list(b["chosen"])
 
 
@@ -396,7 +454,7 @@ def test_a_missing_large_file_fails_the_guard(multi):
 
 def test_an_entity_is_eligible_ranked_by_the_best_event_that_cites_it():
     kept = [{**ev("wd:Q1", 0.4), "entityIds": ["wd:Q50"]}, {**ev("wd:Q2", 0.9), "entityIds": ["wd:Q50", "wd:Q51"]}]
-    got = photos.eligible(kept, [], [{"id": "wd:Q50"}, {"id": "wd:Q51"}, {"id": "wd:Q52"}])["entity"]
+    got = eligible(kept, [], [{"id": "wd:Q50"}, {"id": "wd:Q51"}, {"id": "wd:Q52"}])["entity"]
     assert got == [(0.9, "wd:Q50"), (0.9, "wd:Q51"), (0.0, "wd:Q52")]
 
 
@@ -430,18 +488,18 @@ def test_the_choice_counts_every_file_of_an_item_against_the_limit():
     kept, places = world(n_places=2, n_events=0)
     big = {**entry("Q1000", 100), "large": {"file": "commons/thumbs/Q1000.960.webp", "width": 960, "height": 600, "bytes": 900, "sha256": "x"}}
     small = entry("Q1001", 300)
-    got = photos.choose({"Q1000": big, "Q1001": small}, kept, places, limit=800)
+    got = choose({"Q1000": big, "Q1001": small}, kept, places, limit=800)
     assert list(got["chosen"]) == ["wd:Q1001"] and got["report"]["bytes"] == 300  # Q1000 takes 1,000 B in all
-    got = photos.choose({"Q1000": big, "Q1001": small}, kept, places, limit=1_300)
+    got = choose({"Q1000": big, "Q1001": small}, kept, places, limit=1_300)
     assert sorted(got["chosen"]) == ["wd:Q1000", "wd:Q1001"] and got["report"]["bytes"] == 1_300
 
 
 def test_the_pool_over_the_media_cap_leaves_the_choice_at_the_cap():
     kept, places = world(n_places=50, n_events=0)
     pool = pool_of(*[f"Q{1000 + i}" for i in range(50)], size=1_000)
-    got = photos.choose(pool, kept, places, limit=budget.PHOTO_BUDGET)
+    got = choose(pool, kept, places, limit=budget.PHOTO_BUDGET)
     assert got["report"]["bytes"] == 50_000 <= budget.PHOTO_BUDGET
-    got = photos.choose(pool, kept, places, limit=20_500)
+    got = choose(pool, kept, places, limit=20_500)
     assert len(got["chosen"]) == 20 and got["report"]["bytes"] <= 20_500
 
 
@@ -474,7 +532,7 @@ def test_the_unknown_author_token_and_restrictions_survive_a_build(stage_dir, tm
 def test_a_person_is_eligible_ranked_by_the_best_kept_event_that_lists_them():
     kept = [{**ev("wd:Q1", 0.4), "personIds": ["wd:Q60"]}, {**ev("wd:Q2", 0.9), "personIds": ["wd:Q60", "wd:Q61"]}]
     people = [{"id": "wd:Q60"}, {"id": "wd:Q61"}, {"id": "wd:Q62"}]
-    got = photos.eligible(kept, [], people=people)["person"]
+    got = eligible(kept, [], people=people)["person"]
     assert got == [(0.9, "wd:Q60"), (0.9, "wd:Q61")]  # Q62 is listed by no kept event, so it is not published
 
 
@@ -482,7 +540,7 @@ def test_the_persons_share_the_budget_like_any_other_kind():
     kept = [{**ev(f"wd:Q{100 + i}", 0.9 - i / 100), "personIds": [f"wd:Q{500 + i}"]} for i in range(4)]
     people = [{"id": f"wd:Q{500 + i}"} for i in range(4)]
     pool = pool_of(*[f"Q{100 + i}" for i in range(4)], *[f"Q{500 + i}" for i in range(4)])
-    got = photos.choose(pool, kept, [], limit=4_000, people=people)
+    got = choose(pool, kept, [], limit=4_000, people=people)
     kinds = sorted(e["kind"] for e in got["chosen"].values())
     assert kinds == ["event", "event", "person", "person"]
     assert got["report"]["eligible"] == {"event": 4, "place": 0, "entity": 0, "person": 4}
@@ -491,7 +549,7 @@ def test_the_persons_share_the_budget_like_any_other_kind():
 
 def test_the_person_with_the_best_event_is_chosen_first():
     kept = [{**ev("wd:Q1", 0.2), "personIds": ["wd:Q60"]}, {**ev("wd:Q2", 0.8), "personIds": ["wd:Q61"]}]
-    got = photos.choose(pool_of("Q60", "Q61"), kept, [], limit=1_000, people=[{"id": "wd:Q60"}, {"id": "wd:Q61"}])
+    got = choose(pool_of("Q60", "Q61"), kept, [], limit=1_000, people=[{"id": "wd:Q60"}, {"id": "wd:Q61"}])
     assert list(got["chosen"]) == ["wd:Q61"]
 
 
