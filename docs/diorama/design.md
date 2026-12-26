@@ -644,17 +644,25 @@ The product replaces all four with the rules below.
 
 **Relevance (INV-5)** is computed at build time and never uses page views. Each signal is normalised to 0..1 within its domain and century. The score is the weighted mean over the signals present for that item, with the weights renormalised over those signals. The record lists which signals were used.
 
-**Small groups (#360, approved by the owner on 2026-12-25).** Each rank is pulled towards 0.5 as if its group, one domain in one century, held 3 more events of rank 0.5: `(rank × (n − 1) + 1.5) / (n + 2)` for a group of n events. Before this rule an event alone in its group scored 1.0 and showed on the world view only because it had no rivals. A group whose values are all equal ranks 1.0 before the pull, so it gives `(n + 0.5) / (n + 2)`; from 32 equal events on, that alone still reaches `minZoom` 0. A group of one now gives 0.5, and in a group of 500 no rank moves by more than 0.003. Measured on `data-2026-12-22b` with the BCE earthquakes of #119, under the same events cap:
+**Small groups (#360).** An event alone in its group, one domain in one century, ranks first only because it has no rivals. So each rank is pulled towards the event's rank among all the events of its domain, every century together, as if the group held 3 more events of that rank: `(rank × (n − 1) + 3 × domain rank) / (n + 2)` for a group of n events. Alone in its group, an event takes its rank in the domain. A group whose values are all equal ranks 1.0 before the pull; values equal in the whole domain rank 0.5 there. In a group of 500 no rank moves by more than 0.006.
 
-| Published events with `minZoom` 0 | Before | After |
-|---|---|---|
-| Before 1 CE | 90 of 533 | 0 |
-| 1 to 999 | 36 of 553 | 1 |
-| 1000 to 1499 | 23 of 1,670 | 8 |
-| 1500 to 1999 | 88 of 11,424 | 78 |
-| From 2000 | 5 of 1,527 | 3 |
+**Selection score.** The pulled score sets `relevance.score` and `minZoom`. It does not choose what ships. The stage also writes `selection.json`, each event's score from the ranks before the pull, and the publish step drops events and picks photos by that score, so an event is not cut for being alone in its century. An earthquake with neither deaths nor magnitude is the exception, because alone in its century it would score 1 on evidence quality only. When NOAA's own classes call it severe (deaths or damage class 3 or 4, or intensity 9 or more), its selection score is the pulled one; otherwise it is 0, and it ships only where there is room. No published file holds this score.
 
-Earthquakes can still be among the best 12 events of a century with little else recorded: 7 of 12 from 300 to 201 BCE.
+The first rule, approved by the owner on 2026-12-25, pulled every rank towards 0.5 and used one score for both. It was merged but never published: the review of the data found that it dropped the Black Death, alone in medicine in the 14th century, Prague and 112 other events. The coordinator replaced it on 2026-12-26 under the owner's delegation. "Before" and "First rule" are measured on `data-2026-12-22b` with the BCE earthquakes of #119, "Now" on `data-2026-12-26`:
+
+| Published events with `minZoom` 0 | Before | First rule | Now |
+|---|---|---|---|
+| Before 1 CE | 90 of 533 | 0 | 3 |
+| 1 to 999 | 36 of 553 | 1 | 5 |
+| 1000 to 1499 | 23 of 1,670 | 8 | 14 |
+| 1500 to 1999 | 88 of 11,424 | 78 | 82 |
+| From 2000 | 5 of 1,527 | 3 | 5 |
+
+The first rule dropped 114 events that shipped before. Against the live version `2026-12-22b`, this one drops 28 and adds 53. The 28 are the foundings of Chaldea and Alexandria Bucephalous and 26 earthquakes with neither deaths nor magnitude, among them Pompeii in 63, Damascus in 749 and Strasbourg in 1290. The 53 are 32 historical events, such as the Battle of Manzikert, the Siege of Jerusalem of 588 BCE and the Year of the Four Emperors, and 21 earthquakes. 11 of the 45 earthquakes before 1 CE that #119 admits ship. With the plain score for every earthquake, those before 1 CE took the place of 15 events, such as the Battle of Zama, the Sicilian Expedition and the Roman–Persian Wars.
+
+The Black Death shows from zoom 1. No earthquake with neither deaths nor magnitude has `minZoom` 0; 20 had it. From 300 to 201 BCE, earthquakes were 8 of the best 12 events and are now 1.
+
+Known limit: the domain rank compares an old event with modern ones, which have more sitelinks and more curators. A few old events alone in their group so fall far; the Minoan eruption goes from `minZoom` 1 to 7.
 
 | Signal | Weight | Build-time source |
 |---|---|---|
@@ -664,7 +672,7 @@ Earthquakes can still be among the best 12 events of a century with little else 
 | Cross-region reach: number of distinct macro-regions among the item's linked participants, places and successors | 15% | Wikidata P710, P276, P17, P1366 |
 | Evidence quality: precision and number of sources | 10% | Pipeline |
 
-**NOAA signals (issue #52).** A Wikidata event merged with a NOAA row gains 1 curated inclusion for NOAA's significant-event status, a second curator. A `noaa-eq:<id>` event has no curated inclusion at all (lead, 2026-12-11): every NOAA row is on NOAA's list, so the value is a constant and ranks nothing within its group. A NOAA event with neither deaths nor magnitude therefore scores from evidence quality alone. Its deaths (`deathsTotal`, else `deaths`, log-scaled) and its magnitude (`eqMagnitude`) are two more physical-impact quantities, each ranked within domain and century like the Wikidata properties; a missing value is absent, never zero. The NOAA source counts toward evidence quality. A `noaa-eq:<id>` event has no sitelinks and no link targets, so language breadth and cross-region reach are also absent for it. The same values also ship as the event's `earthquake` field (#120), read from the same signals, so the panel shows the values the score reads: on a `noaa-eq:<id>` event, and on a Wikidata event merged with a NOAA row. A Wikidata earthquake no NOAA row matches has no field, and the panel shows no line for it. The one exception is a death count with a fraction: the field leaves it out, never rounded, while the score still reads it, and the stage report lists the event in `noaa.fractionalDeaths`. The `data-2026-12-11` build has no such count.
+**NOAA signals (issue #52).** The severity classes (`deathsAmountOrder`, `damageAmountOrder`, `intensity`) are read only for the selection score of a row with neither deaths nor magnitude (above). A Wikidata event merged with a NOAA row gains 1 curated inclusion for NOAA's significant-event status, a second curator. A `noaa-eq:<id>` event has no curated inclusion at all (lead, 2026-12-11): every NOAA row is on NOAA's list, so the value is a constant and ranks nothing within its group. A NOAA event with neither deaths nor magnitude therefore scores from evidence quality alone. Its deaths (`deathsTotal`, else `deaths`, log-scaled) and its magnitude (`eqMagnitude`) are two more physical-impact quantities, each ranked within domain and century like the Wikidata properties; a missing value is absent, never zero. The NOAA source counts toward evidence quality. A `noaa-eq:<id>` event has no sitelinks and no link targets, so language breadth and cross-region reach are also absent for it. The same values also ship as the event's `earthquake` field (#120), read from the same signals, so the panel shows the values the score reads: on a `noaa-eq:<id>` event, and on a Wikidata event merged with a NOAA row. A Wikidata earthquake no NOAA row matches has no field, and the panel shows no line for it. The one exception is a death count with a fraction: the field leaves it out, never rounded, while the score still reads it, and the stage report lists the event in `noaa.fractionalDeaths`. The `data-2026-12-11` build has no such count.
 
 Because sparse Wikidata coverage of non-Western items lowers their raw signals, the report prints the score distribution per macro-region for every century. Balance is enforced at display time, below, not by the score.
 

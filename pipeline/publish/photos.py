@@ -7,7 +7,7 @@ item, up to four, each as a 960 px and a 320 px WebP. A lock with no `src:common
 entity (polity or culture, every one is published), and an event with an item of its own: its ID is a bare `wd:Q…`. A `#P571`, `#P580` or `#P585` record is a point in time of a place or an
 entity, and its picture shows that item, not the event; a NOAA record has no item. Neither gets a photo.
 
-**Which ones** (`choose`). Each kind is ranked by relevance (a place takes the best score of its events, ties by
+**Which ones** (`choose`). Each kind is ranked by the stage's selection score (`events.relevance`; a place takes the best score of its events, ties by
 ID). The kinds share the budget in proportion to their number of eligible records, by taking the next one from the
 kind furthest below its share, and a kind that runs out gives its share to the other. An item whose files (all its
 images, both sizes) do not fit what is left of `budget.PHOTO_BUDGET` (1.5 GB) is skipped for a smaller one behind it. The choice is made on the events
@@ -80,13 +80,13 @@ def photo_of(entry: dict) -> dict:
     return image_of(entry["qid"], 0, entry)
 
 
-def eligible(kept: list[dict], places: list[dict], entities: list[dict] = (),
+def eligible(kept: list[dict], places: list[dict], score: dict[str, float], entities: list[dict] = (),
              people: list[dict] = ()) -> dict[str, list[tuple[float, str]]]:
     """`{"event": [(score, id)], "place": [...], "entity": [...], "person": [...]}` of the records that may have a photo.
 
     A person takes the best score of the kept events that list them in `personIds` (a person no kept event lists is not
     published, so has no photo)."""
-    score = {e["id"]: e["relevance"]["score"] for e in kept}
+    score = {e["id"]: score[e["id"]] for e in kept}
     places_out = []
     for p in places:
         scores = [score[i] for i in p["eventIds"] if i in score]
@@ -96,20 +96,20 @@ def eligible(kept: list[dict], places: list[dict], entities: list[dict] = (),
     by_person: dict[str, float] = {}
     for e in kept:
         for i in e.get("entityIds", ()):
-            cited[i] = max(cited.get(i, 0.0), e["relevance"]["score"])
+            cited[i] = max(cited.get(i, 0.0), score[e["id"]])
         for i in e.get("personIds", ()):
-            by_person[i] = max(by_person.get(i, 0.0), e["relevance"]["score"])
+            by_person[i] = max(by_person.get(i, 0.0), score[e["id"]])
     return {"event": [(score[i], i) for i in score if own_item(i)], "place": places_out,
             "entity": [(cited.get(ent["id"], 0.0), ent["id"]) for ent in entities],
             "person": [(by_person[p["id"]], p["id"]) for p in people if p["id"] in by_person]}
 
 
-def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], limit: int = budget.PHOTO_BUDGET,
+def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], score: dict[str, float], limit: int = budget.PHOTO_BUDGET,
            entities: list[dict] = (), people: list[dict] = ()) -> dict:
     """`{record ID: pool entry}` of the records that get a photo, and the report.
 
     Returns `{"chosen": {...}, "report": {...}}`."""
-    by_kind = eligible(kept, places, entities, people)
+    by_kind = eligible(kept, places, score, entities, people)
     totals = {k: len(v) for k, v in by_kind.items()}
     queues = {k: sorted((x for x in v if x[1].removeprefix("wd:") in pool), key=lambda x: (-x[0], id_key(x[1])))
               for k, v in by_kind.items()}
