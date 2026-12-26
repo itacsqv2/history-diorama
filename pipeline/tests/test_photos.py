@@ -169,6 +169,10 @@ WADE = ("This image or media was taken or created by Matt H. Wade . To see his e
      "Permission ( Reusing this file ) OpenStreetMap data is available under the Open Database License", "OpenStreetMap contributors"),
     ("You may select the license of your choice.", photos.UNKNOWN_AUTHOR),
     (f"Attribution {CSS}", photos.UNKNOWN_AUTHOR),  # a style sheet and no name this module can tell
+    ("sea each photo for its author and license.", photos.UNKNOWN_AUTHOR),  # Q283368, a collage
+    ("{{Creator:Jane Doe}}", "{{Creator:Jane Doe}}"),  # braces that are not a style sheet
+    ("{{User:Foo/Credit}}", "{{User:Foo/Credit}}"),
+    ("Jane Doe {CC: BY}", "Jane Doe {CC: BY}"),
 ])
 def test_the_author_inside_a_page_box_is_shown_and_nothing_is_made_up(stored, shown):
     assert photos.credit(stored) == shown

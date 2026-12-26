@@ -86,8 +86,10 @@ PAGE_TABLE = re.compile(r"Description .+? Creator (?P<who>.+?) Permission \(.*",
 # "This photo was taken by <who> . <how to use it>": a photographer's own note. The space before the full stop ends the link.
 USE_NOTE = re.compile(r"This (?:image or media|photo|picture|illustration) (?:was|has been) (?:taken or created|taken|made) by "
                       r"(?P<who>[^,()]{1,60}?) \. .*\b(?:copyright|licen[cs]e|please)\b.*", re.I | re.S)
-CSS_RULE = re.compile(r"\{[^{}]*:[^{}]*\}")
-NO_NAME = ("you may select the license of your choice.",)  # licence text alone
+# A style rule: a class or an at-rule before the brace. A template left in the text ("{{Creator:Jane Doe}}") is not one.
+CSS_RULE = re.compile(r"(?:^|[\s,}])[.@][\w-][^{}]*\{[^{}]*:[^{}]*\}")
+# Text that names nobody: licence text alone, and a collage that sends the reader to its parts.
+NO_NAME = ("you may select the license of your choice.", "sea each photo for its author and license.")
 
 
 def credit(author: str) -> str:
