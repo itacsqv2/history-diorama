@@ -146,3 +146,70 @@ def test_every_drop_reason_is_one_of_the_documented_ones():
     reasons = {photos.classify(i)["reason"] for i in (None, info(nonfree="true"), info(short=""), info(short="GFDL"),
                                                        info(artist=""), info(artist="(a@b.com)"), info(mime="image/svg+xml"))}
     assert reasons == set(photos.REASONS)
+
+
+# --- authors that are a page box ---------------------------------------------------------------------
+
+CSS = ".mw-parser-output .messagebox{margin:4px 0;width:auto}@media screen{html .messagebox{color:#202122}}"
+CBS = ("Michiel1972 using data from CBS. The copyright holder of this file, Centraal Bureau voor de Statistiek , allows anyone to use it "
+       "for any purpose, provided that the copyright holder is properly attributed. Redistribution, derivative work, commercial use, and "
+       "all other use is permitted. Attribution: Bron: \u00a9 2015, Centraal Bureau voor de Statistiek / Topografische Dienst Kadaster "
+       f"Attribution {CSS} This work is free and may be used by anyone for any purpose.")
+CBS_CREDIT = ("Michiel1972 using data from CBS. Bron: \u00a9 2015, Centraal Bureau voor de Statistiek / Topografische Dienst Kadaster")
+WADE = ("This image or media was taken or created by Matt H. Wade . To see his entire portfolio, click here . @ thatmattwade "
+        "This image is protected by copyright ! If you would like to use it, please read this first.")
+
+
+@pytest.mark.parametrize(("stored", "shown"), [
+    (CBS, CBS_CREDIT),
+    (CBS.replace(CSS + " ", ""), CBS_CREDIT),  # as a new fetch gives it
+    (WADE, "Matt H. Wade"),
+    ("This Photo was taken by Wolfgang Moroder . Feel free to use my photos, but please mention me as the author .", "Wolfgang Moroder"),
+    ("Description Sedan OSM 01.png This map may contain errors. Source OpenStreetMap.org Creator OpenStreetMap contributors "
+     "Permission ( Reusing this file ) OpenStreetMap data is available under the Open Database License", "OpenStreetMap contributors"),
+    ("You may select the license of your choice.", photos.UNKNOWN_AUTHOR),
+    (f"Attribution {CSS}", photos.UNKNOWN_AUTHOR),  # a style sheet and no name this module can tell
+    ("sea each photo for its author and license.", photos.UNKNOWN_AUTHOR),  # Q283368, a collage
+    ("{{Creator:Jane Doe}}", "{{Creator:Jane Doe}}"),  # braces that are not a style sheet
+    ("{{User:Foo/Credit}}", "{{User:Foo/Credit}}"),
+    ("Jane Doe {CC: BY}", "Jane Doe {CC: BY}"),
+])
+def test_the_author_inside_a_page_box_is_shown_and_nothing_is_made_up(stored, shown):
+    assert photos.credit(stored) == shown
+    assert photos.credit(shown) == shown  # a second pass changes nothing
+
+
+@pytest.mark.parametrize("author", [
+    "Jane Doe", "unknown", "Thomas Wolf , www.foto-tw.de", "Picture taken by Marcus Cyron", "\u00a9 Ra Boe / Wikipedia",
+    "This photograph was made by Rowland Scherman at the March on Washington. The negatives are in the custody of the National Archives.",
+    "No machine-readable author provided. Per Palmkvist Knudsen assumed (based on copyright claims).",
+])
+def test_an_ordinary_author_is_left_as_it_is(author):
+    assert photos.credit(author) == author
+
+
+def test_the_fetch_drops_style_sheets_and_page_boxes_too():
+    assert photos.author_text(f"<b>Jane</b> <style data-x='1'>{CSS}</style> Doe") == "Jane Doe"
+    info = {"mime": "image/jpeg", "width": 10, "height": 10,
+            "extmetadata": {"LicenseShortName": {"value": "CC BY 3.0"}, "Artist": {"value": WADE}}}
+    assert photos.classify(info)["author"] == "Matt H. Wade"
+
+
+@pytest.mark.parametrize(("author", "spdx", "left_out"), [
+    ("You may select the license of your choice.", "CC-BY-2.5", True),
+    ("You may select the license of your choice.", "CC-BY-SA-3.0-DE", True),
+    ("You may select the license of your choice.", "CC0-1.0", False),  # no attribution required
+    ("You may select the license of your choice.", photos.SPDX_PD, False),
+    (photos.UNKNOWN_AUTHOR, "CC-BY-2.5", False),  # Commons itself says unknown
+    (WADE, "CC-BY-3.0", False),
+    ("Jane Doe", "CC-BY-3.0", False),
+])
+def test_an_image_whose_licence_requires_a_name_the_text_does_not_hold_is_uncredited(author, spdx, left_out):
+    assert photos.uncredited(author, spdx) is left_out
+
+
+def test_the_fetch_does_not_store_as_unknown_what_the_build_would_leave_out():
+    note = "You may select the license of your choice."
+    assert photos.classify(info(short="CC BY 2.5", artist=note)) == {"ok": False, "reason": "noAuthor"}
+    assert photos.classify(info(short="CC0", artist=note))["author"] == photos.UNKNOWN_AUTHOR
+    assert photos.classify(info(short="CC BY 2.5", artist="Unknown author"))["author"] == photos.UNKNOWN_AUTHOR

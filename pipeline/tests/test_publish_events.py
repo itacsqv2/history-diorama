@@ -50,9 +50,16 @@ def event(n: int, start: float, end: float | None = None, region: str = "europe"
     }
 
 
+def scores_of(events: list[dict]) -> dict[str, float]:
+    """Selection scores equal to the published ones."""
+    return {e["id"]: e["relevance"]["score"] for e in events}
+
+
 def write_stage(folder: Path, events: list[dict], people: list[dict] = (), places: list[dict] = (),
-                relationships: list[dict] = ()) -> Path:
-    """A synthetic stage with the four files the event stage writes."""
+                relationships: list[dict] = (), scores: dict[str, float] | None = None) -> Path:
+    """A synthetic stage with the files the publish step reads."""
+    canonical.write(folder / "selection.json", {"schemaVersion": 1, "kind": "SelectionScores",
+                                                "scores": scores_of(events) if scores is None else scores})
     for name, kind, records in (("events", "HistoricalEvent", events), ("people", "HistoricalPerson", people),
                                 ("places", "HistoricalPlace", places),
                                 ("relationships", "HistoricalRelationship", relationships)):
@@ -127,7 +134,7 @@ def test_events_over_the_cap_drop_by_region_and_century_share(fixture_stage, fix
     # The smallest K: one fewer drop does not fit (the run builds K - 1 with the detail shards).
     assert rep["k"] > 0 and rep["dropped"] > 0 and rep["kMinusOneFits"] is False
     protected = select.protected_ids(fixture_events)
-    groups = select.ranked_groups(fixture_events, protected)
+    groups = select.ranked_groups(fixture_events, protected, publish.read_scores(fixture_stage[0]))
     expected = select.drop_ids(groups, rep["k"])
     kept = ids_in(tmp_path)
     assert {e["id"] for e in fixture_events} - kept == expected
@@ -156,7 +163,7 @@ def test_events_over_the_cap_drop_by_region_and_century_share(fixture_stage, fix
 def test_protected_events_are_kept_under_the_cap(fixture_stage, fixture_events, tmp_path):
     """Amendment: the AC items and the #49 region floor are always kept."""
     protected = select.protected_ids(fixture_events)
-    groups = select.ranked_groups(fixture_events, protected)
+    groups = select.ranked_groups(fixture_events, protected, publish.read_scores(fixture_stage[0]))
     largest = max(groups.values(), key=len)
     floor_item = largest[0]  # the lowest-scored event of the largest group: the first to go
     manifest = {"floor": {"groups": {"x:0": [select.qid_of(floor_item["id"])]}}}
@@ -464,7 +471,7 @@ def test_a_full_long_chunk_drops_its_lowest_items_by_share_and_fails_on_protecte
     assert sum(sum(b["counts"]) for b in density) == 4
     monkeypatch.setattr(chunks, "MAX_EVENTS", 0)
     with pytest.raises(chunks.ChunkError, match="long-1500-1800: its protected long items alone hold 6 events"):
-        chunks.build(events, {e["id"] for e in events})
+        chunks.build(events, {e["id"] for e in events}, scores_of(events))
 
 
 @pytest.mark.parametrize("years, precision, long", [(200, 1, False), (201, 1, True), (10, 99, False), (10, 100, True)])
@@ -478,11 +485,24 @@ def test_the_selection_drops_the_lowest_scores_first_with_literal_ids():
               event(4, 1500, 1501, score=0.1), event(5, 1500, 1501, region="oceania", score=0.2),
               event(6, 1500, 1501, region="oceania", score=0.8), event(7, 1500, 1501, region="oceania", score=0.3),
               event(8, 1500, 1501, region="oceania", score=0.4)]
-    groups = select.ranked_groups(events, {"test:e4"})
+    groups = select.ranked_groups(events, {"test:e4"}, scores_of(events))
     assert [e["id"] for e in groups[("europe", 15)]] == ["test:e2", "test:e3", "test:e1"]
     assert select.drop_ids(groups, 2) == {"test:e2", "test:e5"}  # round(2 x 3/7) = 1, round(2 x 4/7) = 1
     assert select.drop_ids(groups, 4) == {"test:e2", "test:e3", "test:e5", "test:e7"}  # 2 and 2
     assert select.drop_ids(groups, 7) == {"test:e1", "test:e2", "test:e3", "test:e5", "test:e6", "test:e7", "test:e8"}
+
+
+def test_the_publish_step_chooses_by_the_selection_score_not_by_the_published_one(tmp_path):
+    """#360 follow-up: the pull of small groups lowered the published score of the Black Death, the only
+    medicine event of its century, and the cut dropped it. Here e0 has the lowest published score."""
+    events = [event(n, 1500 + n, score=0.1 + n / 10) for n in range(6)]
+    first = {**scores_of(events), "test:e0": 1.0}
+    size = run_publish(write_stage(tmp_path / "a", events), tmp_path / "all")["eventsBytes"]
+    by_published = run_publish(write_stage(tmp_path / "b", events), tmp_path / "by-published", events_cap=size - 1)
+    chosen = run_publish(write_stage(tmp_path / "c", events, scores=first), tmp_path / "chosen", events_cap=size - 1)
+    assert by_published["dropped"] == chosen["dropped"] > 0
+    assert "test:e0" not in ids_in(tmp_path / "by-published") and "test:e0" in ids_in(tmp_path / "chosen")
+    assert "test:e1" not in ids_in(tmp_path / "chosen")
 
 
 def test_chunk_keys_name_negative_years_with_m():

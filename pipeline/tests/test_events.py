@@ -1047,7 +1047,7 @@ def test_two_stage_runs_are_byte_identical(fixture_stage, tmp_path):
     again = tmp_path / "wikidata"
     stage.run(FIXTURES, again)
     names = sorted(p.name for p in out.iterdir())
-    assert names == ["events.json", "people.json", "places.json", "relationships.json", "report.json"]
+    assert names == ["events.json", "people.json", "places.json", "relationships.json", "report.json", "selection.json"]
     for name in names:
         assert (again / name).read_bytes() == (out / name).read_bytes(), name
 
