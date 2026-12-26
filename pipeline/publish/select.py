@@ -6,8 +6,10 @@
    on a snapshot, of a region-floor item (`manifest.floor.groups`). The fixtures have no manifest, so
    only the AC items are protected there.
 3. The other events form groups by macro-region and century (`year // 100` of the start, astronomical
-   years). Dropping K events takes from each group `round(K × n / N)` of its lowest-scored events, where
-   n is the group's unprotected events and N all unprotected events. Ties go by score, then ID.
+   years). The score is the stage's selection score (`selection.json`, `events.relevance`), not the
+   published `relevance.score` (#360). Dropping K events takes from each group `round(K × n / N)` of its
+   lowest-scored events, where n is the group's unprotected events and N all unprotected events. Ties go
+   by score, then ID.
    `smallest_k` finds the smallest K whose kept set fits, by binary search. The search assumes the
    published size shrinks as K grows; a larger K drops a superset, but chunk boundaries move with it, so
    `pipeline.publish.run` also checks that K − 1 does not fit and reports it.
@@ -53,14 +55,14 @@ def protected_ids(events: list[dict], manifest: dict | None = None) -> set[str]:
     return {e["id"] for e in events if qid_of(e["id"]) in qids}
 
 
-def ranked_groups(events: list[dict], protected: set[str]) -> dict[tuple[str, int], list[dict]]:
-    """Unprotected events per group, lowest score first, ties by ID."""
+def ranked_groups(events: list[dict], protected: set[str], scores: dict[str, float]) -> dict[tuple[str, int], list[dict]]:
+    """Unprotected events per group, lowest selection score first, ties by ID."""
     groups: dict[tuple[str, int], list[dict]] = {}
     for e in events:
         if e["id"] not in protected:
             groups.setdefault(group_of(e), []).append(e)
     for members in groups.values():
-        members.sort(key=lambda e: (e["relevance"]["score"], id_key(e["id"])))
+        members.sort(key=lambda e: (scores[e["id"]], id_key(e["id"])))
     return dict(sorted(groups.items()))
 
 

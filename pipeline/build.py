@@ -161,16 +161,18 @@ def with_changes(record: dict, codes: list[str]) -> dict:
 
 
 def sources_document(entries: list[dict], polity_changes: list[str] | tuple[str, ...] = era.CHANGES,
-                     extra: list[dict] = (), with_life: bool = False) -> dict:
+                     extra: list[dict] = (), with_life: bool = False,
+                     noaa_changes: list[str] | tuple[str, ...] = noaa_events.CHANGES) -> dict:
     """`sources.json`: one `Source` record per lock entry. A source's `citation` comes from `SOURCES` when
     the entry has none, because the 2026-12-09 lock predates the field (issue #29). Cliopatria's record
     gains `polity_changes`, the codes of the steps the polity build ran (`era.publish`, issue #34). NOAA's
-    record gains `noaa_events.CHANGES`, the title re-casing every NOAA-only event goes through (#117). The
+    record gains `noaa_changes` (`noaa_events.changes`): the title re-casing every NOAA-only event goes through
+    (#117), and the year conversion when the build has a NOAA event before 1 CE (#119). The
     fixtures lock adds `fixture_cut` to its own entries; the snapshot lock has no `changes`. `extra` holds
     finished `Source` records of the committed snapshots (cosmology #196, flows #270), which have their own locks.
     `with_life` adds the change codes of the first-appearance file (#247) to PBDB and Wikidata: only a snapshot that holds its
     files publishes it."""
-    added = {era.SOURCE_ID: list(polity_changes), NATURAL_EARTH_ID: list(NATURAL_EARTH_CHANGES), noaa_events.NOAA_ID: list(noaa_events.CHANGES),
+    added = {era.SOURCE_ID: list(polity_changes), NATURAL_EARTH_ID: list(NATURAL_EARTH_CHANGES), noaa_events.NOAA_ID: list(noaa_changes),
              **{source_id: list(paleo.CHANGES) for source_id in paleo.MODEL_OF_SOURCE},
              pbdb.PBDB_ID: [*pbdb.CHANGES, *(life.CHANGES_PBDB if with_life else ())],
              "src:wikidata": list(life.CHANGES_WIKIDATA if with_life else ()), flows.SOURCE_ID: list(flows.CHANGES), roads.SOURCE_ID: list(roads.CHANGES), COMMONS_ID: list(photo_rules.CHANGES),
@@ -286,7 +288,8 @@ def build(lock: dict, raw: Path, out: Path, stage_out: Path | None = None, revie
         stage_dir = stage_out or event_stage.STAGE
         events_report, barred = event_stage.run(raw, stage_dir, review_path or review_file(raw))
         manifest = event_read.read_manifest(raw) if event_stage.is_snapshot(raw) else None
-        canonical.write(tmp / "sources.json", sources_document(sources, report["changes"], committed_sources, life.present(raw)))
+        noaa_changes = noaa_events.changes(publish.read_records(stage_dir / "events.json"))
+        canonical.write(tmp / "sources.json", sources_document(sources, report["changes"], committed_sources, life.present(raw), noaa_changes))
         geologic.publish(tmp)
         redirect_counts = redirects.publish(raw, tmp, redirect_targets(raw, stage_dir),
                                             publish.read_records(stage_dir / "events.json"))

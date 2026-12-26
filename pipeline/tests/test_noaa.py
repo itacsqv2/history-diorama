@@ -979,21 +979,21 @@ def test_noaa_signals_are_impact_and_evidence_never_page_views(noaa_stage):
     assert not any("curated-inclusion" in e["relevance"]["signals"] for i, e in events.items() if i.startswith("noaa-eq:"))
     meio = events["wd:Q4549898"]["relevance"]["signals"]
     assert "physical-impact" in meio and "curated-inclusion" in meio  # merged: NOAA is a second curator
-    assert {f for f in noaa_events.Signals.__dataclass_fields__} == {"deaths", "magnitude"}
+    assert {f for f in noaa_events.Signals.__dataclass_fields__} == {"deaths", "magnitude", "severe"}
     assert noaa_events.signals({"deaths": 7, "deathsTotal": 9}) == noaa_events.Signals(9.0, None)
     assert noaa_events.signals({"deaths": 7, "eqMagnitude": 6.1}) == noaa_events.Signals(7.0, 6.1)
 
 
 def test_a_quake_with_known_impact_ranks_above_a_no_data_quake_where_the_data_allows(noaa_stage):
     """Ecuador 1556 (736, M7.6) and Reggio di Calabria 1509 (669, no magnitude or deaths) share the environment
-    x 1500 group, day precision and one source, so their evidence quality is equal (0.5565). 736 adds a
-    physical impact of 0.723 and ranks above. It is not a rule for every pair: a low impact rank (the
+    x 1500 group, day precision and one source, so their evidence quality is equal (0.5577). 736 adds a
+    physical impact of 0.7346 and ranks above. It is not a rule for every pair: a low impact rank (the
     weakest quake of its group) pulls a score below the evidence quality alone, and the fixture has impact
-    quakes scoring 0.1045 next to no-data quakes at 0.5565."""
+    quakes scoring 0.0887 next to no-data quakes at 0.5577."""
     events, _ = noaa_stage
     ecuador, reggio = events["noaa-eq:736"]["relevance"], events["noaa-eq:669"]["relevance"]
-    assert ecuador["signals"]["evidence-quality"] == reggio["signals"]["evidence-quality"] == 0.5565
-    assert ecuador["signals"]["physical-impact"] == 0.723 and ecuador["score"] > reggio["score"]
+    assert ecuador["signals"]["evidence-quality"] == reggio["signals"]["evidence-quality"] == 0.5577
+    assert ecuador["signals"]["physical-impact"] == 0.7346 and ecuador["score"] > reggio["score"]
     noaa_1500 = [e for i, e in events.items() if i.startswith("noaa-eq:") and relevance.century(e) == 1500]
     with_impact = [e["relevance"]["score"] for e in noaa_1500 if "physical-impact" in e["relevance"]["signals"]]
     without = [e["relevance"]["score"] for e in noaa_1500 if "physical-impact" not in e["relevance"]["signals"]]
@@ -1022,8 +1022,8 @@ def test_a_merged_event_has_noaa_as_a_second_curator_and_a_noaa_only_event_has_n
 
     relevance.assign([plain, merged, alone], [], read.Stores(items={}, links={}), stage.dates.Normalized(items, [], []),
                      Regions(), {"wd:Q2": noaa_events.Signals(None, 7.0), "noaa-eq:1": noaa_events.Signals(None, None)})
-    assert plain["relevance"]["signals"]["curated-inclusion"] == 0.375
-    assert merged["relevance"]["signals"]["curated-inclusion"] == 0.625
+    assert plain["relevance"]["signals"]["curated-inclusion"] == 0.0
+    assert merged["relevance"]["signals"]["curated-inclusion"] == 1.0
     assert merged["relevance"]["signals"]["physical-impact"] == 0.5  # the only impact of its group (#360)
     assert merged["relevance"]["signals"]["evidence-quality"] > plain["relevance"]["signals"]["evidence-quality"]
     assert set(alone["relevance"]["signals"]) == {"evidence-quality"}
