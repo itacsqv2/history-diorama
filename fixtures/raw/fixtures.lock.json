@@ -83,9 +83,9 @@
       "citation": "Bennett et al. (2025), Scientific Data 12, 247, https://doi.org/10.1038/s41597-025-04516-9",
       "files": [
         {
-          "bytes": 2226411,
+          "bytes": 2236028,
           "path": "cliopatria/cliopatria.geojson.zip",
-          "sha256": "1f2bfeb7b3e3b3c7b619aa15cef856477a7f25faa3a0f4d43115396e14337df4"
+          "sha256": "afc5f50cb4d4271cf2937bbc6b7304d7d68fcf551818bab17f81a1b185c12348"
         }
       ],
       "id": "src:cliopatria",
@@ -102,24 +102,24 @@
       ],
       "files": [
         {
-          "bytes": 364070,
+          "bytes": 366578,
           "path": "naturalearth/ne_50m_land.geojson.zip",
-          "sha256": "123ef61f5b7e086d7f8dd0991a4d81a42c0268b49309d9d2accba049c47cf65b"
+          "sha256": "09f1e03a0167062ff8328fcedd698ae533d122fd2b8427d510efbe519909b485"
         },
         {
-          "bytes": 181842,
+          "bytes": 182237,
           "path": "naturalearth/ne_50m_lakes.geojson.zip",
-          "sha256": "ed398a5a03db9e6859df973d8806b138625498c780be77c78444df8555b6056f"
+          "sha256": "3df279a6de0519296a22955dbfcf0ab9c942cc217cc8a436e05883f35ceb9bab"
         },
         {
-          "bytes": 182094,
+          "bytes": 183145,
           "path": "naturalearth/ne_50m_rivers_lake_centerlines.geojson.zip",
-          "sha256": "ca56b15ec4dceaf3cbec1bc5441f2315529c242384b6129defd7f3757b1675b5"
+          "sha256": "05d63f8111cf917e4546482e03945049add30936ba766e714888bc6384e59bc4"
         },
         {
-          "bytes": 187678,
+          "bytes": 188060,
           "path": "naturalearth/ne_110m_admin_0_countries.geojson.zip",
-          "sha256": "5ae9c4f497ae625092cee71aec25624df6da754c12c1d38ca2a37b59662054e3"
+          "sha256": "a0c5355288afd2a89890cc2b68fd57533bd4ea73623fb9bf245119786d38f7c9"
         }
       ],
       "id": "src:naturalearth",
@@ -171,34 +171,34 @@
           "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
         },
         {
-          "bytes": 87291,
+          "bytes": 89631,
           "path": "wikidata/events/items.jsonl.zip",
-          "sha256": "6419bbba6c8f5bbbcf4cbd19eed3f90ffeffa25ee981fb28501b5edc8300bd15"
+          "sha256": "c66c192bf012790d9d95acd38bf56be98d454c675379b053abad30b8a829a9f5"
         },
         {
-          "bytes": 280701,
+          "bytes": 285987,
           "path": "wikidata/events/links.jsonl.zip",
-          "sha256": "621f206b7b6320ac0a20e5bf6d680544953207015ab8508af64744f954a3f8e2"
+          "sha256": "5ad6d4f3c515f32825a9f7f7a5b77434aee2d639011746a7c3ec4588b389a31a"
         },
         {
-          "bytes": 17166,
+          "bytes": 17387,
           "path": "wikidata/events/people.jsonl.zip",
-          "sha256": "90ef6d20d1bdd52db308e68112546a9906b3565069fe3ec4017022d537513e48"
+          "sha256": "f3faf7f701f3501e52c21de6662b062b053ea967a714e2bcac404230578df504"
         },
         {
-          "bytes": 42080,
+          "bytes": 43471,
           "path": "wikidata/events/classes.jsonl.zip",
-          "sha256": "23a6e9f763b945db93469f005d6736ec46fd958629b3ffcd68ea2388b1ea6912"
+          "sha256": "3a52925fa485d9f2a02adb3a17b556d48b5f790d4fd9dd43ad488ee972350bf4"
         },
         {
-          "bytes": 3164843,
+          "bytes": 3157715,
           "path": "wikidata/events/entities.jsonl.zip",
-          "sha256": "707d4ffe7ed93027917f878fd27d4a63f32a218eb9e7bbc86fcc6ebf79fa7625"
+          "sha256": "da60bd77ebfd7b03ac1814804f9256631333f4f247fa2d16698c8652614fad8a"
         },
         {
-          "bytes": 15624,
+          "bytes": 16148,
           "path": "wikidata/events/linked-humans.jsonl.zip",
-          "sha256": "e11a87bb7141bcdd7d11e7999dff1b3b05251ba3a203b9bb4eaf82a175c19b6b"
+          "sha256": "f0e0b4b04d700e6c553ac2961db70493024d2108c761159e58aa80c1ab701485"
         },
         {
           "bytes": 3,
@@ -234,9 +234,9 @@
       "citation": "National Geophysical Data Center / World Data Service (NGDC/WDS): NCEI/WDS Global Significant Earthquake Database. NOAA National Centers for Environmental Information. doi:10.7289/V5TD9V7K (accessed 2026-12-11)",
       "files": [
         {
-          "bytes": 10074,
+          "bytes": 10111,
           "path": "noaa/earthquakes.jsonl.zip",
-          "sha256": "6ef48892835f0cbc6383b394a95c1ffd35d22e406f7378647c35da26f52eec4c"
+          "sha256": "763563a89f955baf7734b2a94b6a544d2ce704e0537daa5affbf66d64dd03c13"
         }
       ],
       "id": "src:noaa-ncei-earthquakes",
@@ -259,9 +259,9 @@
           "sha256": "93b0e3272777ad090ca5720c30619412559831dcd8fccbac496cf1bec625dc8f"
         },
         {
-          "bytes": 105577,
+          "bytes": 106471,
           "path": "paleo/muller2019/coastlines.gpmlz",
-          "sha256": "5c05b76eb8d10230b60213b0e609d2192730d1dc8d587d703aae219a68dd8432"
+          "sha256": "8b9fd37009c6a184ff3cb499e1e86dc8c37018cfca53ee1b856d87a146814195"
         },
         {
           "bytes": 10757,
@@ -274,9 +274,9 @@
           "sha256": "0bf0a8497921ebe17664f15bd5b14c997b878fc3132328ef16441db2c23645be"
         },
         {
-          "bytes": 16443,
+          "bytes": 16796,
           "path": "paleo/muller2019/static.gpmlz",
-          "sha256": "52e6134e6e0c1b2a225be0ced069098364a93904c7ef65cf0738777877feaab7"
+          "sha256": "878730b00db64c7f85fbb28c655ca4c72b60f6483f84a03677a6001fa1776367"
         }
       ],
       "id": "src:gplates-muller2019",
@@ -294,9 +294,9 @@
       "citation": "Merdith et al. (2021), Earth-Science Reviews 214, 103477, https://doi.org/10.1016/j.earscirev.2020.103477",
       "files": [
         {
-          "bytes": 169474,
+          "bytes": 174238,
           "path": "paleo/merdith2021/coastlines.gpmlz",
-          "sha256": "851ee2a0e7a5b0c3ae34e7a508f98a294952a3a46af8e2b170d4b5cb1c430057"
+          "sha256": "4ddc565e65a80476c38e665a316f0c101dbf556ba3a01a1619c7909e41eb1b5c"
         },
         {
           "bytes": 18020,
@@ -309,9 +309,9 @@
           "sha256": "874874eaa3db2eeda41925db07351d0aaaf3200c1426c44c1d81761494180bbd"
         },
         {
-          "bytes": 21086,
+          "bytes": 21738,
           "path": "paleo/merdith2021/static.gpmlz",
-          "sha256": "e79f752238890ae8493508952883f95bf77da0e7665d28f96e6c8910140fb728"
+          "sha256": "cd9d8440e63cc98dfae3ee60c6d21950a03c4c6e407672765f0b3df5590e322f"
         }
       ],
       "id": "src:gplates-merdith2021",
@@ -369,9 +369,9 @@
           "sha256": "8bdd11a1e5c80c0248a77bf13be070ac5e756ffa3f9fa961758189ca43b6a347"
         },
         {
-          "bytes": 241,
+          "bytes": 248,
           "path": "pbdb/datainfo.json",
-          "sha256": "2bcc4c38d178bc5a01c205ed64ddfb5b1475aa9bfbc750831b3cbb9f92b3a802"
+          "sha256": "2913dc618fd63a7ffcbc4800f157435f954338918a29da9763235cf8491acce0"
         },
         {
           "bytes": 664,
@@ -379,9 +379,9 @@
           "sha256": "1d09c596a79f4bfd26e793f93ec13ddf64b4322b781bad95121aad4d279f4aaf"
         },
         {
-          "bytes": 913,
+          "bytes": 932,
           "path": "pbdb/taxa-datainfo.json",
-          "sha256": "d0d5b02bd23675d89abdd6bd14604383c375a6f6869430a99d6851fa1a1ccc60"
+          "sha256": "11db3edf76c528e430b7f2b2184e0c0225303e71d37cc6880ad1ed664a151586"
         },
         {
           "bytes": 37515,
