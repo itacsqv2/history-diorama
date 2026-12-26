@@ -12,9 +12,10 @@ same folder) between stages 6 and 7, and writes, with `canonical.write`:
 | `places.json` | `HistoricalPlace` |
 | `people.json` | `HistoricalPerson` |
 | `relationships.json` | `HistoricalRelationship` |
+| `selection.json` | `{event ID: score}`: the score by which the publish step chooses events and photos (`relevance`, #360) |
 | `report.json` | the report (`report.py`) |
 
-Each envelope is `{schemaVersion: 1, kind, records}`, records sorted by ID, so two runs on the same
+Each envelope is `{schemaVersion: 1, kind, records}` (`scores` in `selection.json`), records sorted by ID, so two runs on the same
 input are byte-identical. The folder is written next to its final place and swapped in only when every
 file is valid, so a failed run keeps the previous output. Nothing goes to `app/public/data`.
 
@@ -162,6 +163,7 @@ def build(stores: read.Stores, clio: dict, entity_ids: list[str], region_index: 
     envelopes = {name: {"schemaVersion": 1, "kind": kind, "records": getattr(assembled, name)}
                  for name, kind in KINDS.items()}
     validate.check(envelopes, entity_ids)
+    envelopes["selection"] = {"schemaVersion": 1, "kind": "SelectionScores", "scores": stats.selection}
     rep = report.build_report(assembled, len(stores.items), classifier, stores.class_labels, stats)
     return envelopes, rep | {"noaa": noaa_section, "review": review_counts}
 

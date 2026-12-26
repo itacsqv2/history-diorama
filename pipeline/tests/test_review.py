@@ -454,7 +454,7 @@ def test_the_stage_with_the_shipped_empty_file_writes_the_same_bytes(plain_stage
     out = tmp_path / "wikidata"
     rep, _ = stage.run(FIXTURES, out, review.FIXTURES_PATH)
     assert rep == plain_report and rep["review"] == {"entries": 0, "applied": 0, "stale": 0}
-    for name in ("events.json", "places.json", "people.json", "relationships.json", "report.json"):
+    for name in ("events.json", "places.json", "people.json", "relationships.json", "report.json", "selection.json"):
         assert (out / name).read_bytes() == (folder / name).read_bytes()
 
 
