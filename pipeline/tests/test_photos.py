@@ -189,3 +189,23 @@ def test_the_fetch_drops_style_sheets_and_page_boxes_too():
     info = {"mime": "image/jpeg", "width": 10, "height": 10,
             "extmetadata": {"LicenseShortName": {"value": "CC BY 3.0"}, "Artist": {"value": WADE}}}
     assert photos.classify(info)["author"] == "Matt H. Wade"
+
+
+@pytest.mark.parametrize(("author", "spdx", "left_out"), [
+    ("You may select the license of your choice.", "CC-BY-2.5", True),
+    ("You may select the license of your choice.", "CC-BY-SA-3.0-DE", True),
+    ("You may select the license of your choice.", "CC0-1.0", False),  # no attribution required
+    ("You may select the license of your choice.", photos.SPDX_PD, False),
+    (photos.UNKNOWN_AUTHOR, "CC-BY-2.5", False),  # Commons itself says unknown
+    (WADE, "CC-BY-3.0", False),
+    ("Jane Doe", "CC-BY-3.0", False),
+])
+def test_an_image_whose_licence_requires_a_name_the_text_does_not_hold_is_uncredited(author, spdx, left_out):
+    assert photos.uncredited(author, spdx) is left_out
+
+
+def test_the_fetch_does_not_store_as_unknown_what_the_build_would_leave_out():
+    note = "You may select the license of your choice."
+    assert photos.classify(info(short="CC BY 2.5", artist=note)) == {"ok": False, "reason": "noAuthor"}
+    assert photos.classify(info(short="CC0", artist=note))["author"] == photos.UNKNOWN_AUTHOR
+    assert photos.classify(info(short="CC BY 2.5", artist="Unknown author"))["author"] == photos.UNKNOWN_AUTHOR

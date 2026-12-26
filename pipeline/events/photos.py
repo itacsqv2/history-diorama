@@ -12,7 +12,8 @@ A file is shown only when Commons says it is free and the record carries what a 
   or "anonymous" (case-folded) is kept, because an anonymous public-domain work is a legitimate credit, and is stored as the token
   `unknown` (`UNKNOWN_AUTHOR`), so the app can show it in the reader's language. Some `Artist` fields hold a whole page box: a
   licence note, a table, a style sheet. `credit` keeps the name in it. The fetch applies it, and so does the build
-  (`pipeline.publish.photos.image_of`), because a locked snapshot keeps the text it was fetched with.
+  (`pipeline.publish.photos.image_of`), because a locked snapshot keeps the text it was fetched with. When the text holds no
+  name and the licence requires one (CC BY, CC BY-SA), the image is not used (`uncredited`): the page may well name the author.
 - **Restrictions** (#279). Commons' `Restrictions` field (for example `personality`, `insignia`, `trademarked`) does not drop a
   file. `classify` returns the words, lower-cased and sorted, as `restrictions`, and the image keeps them so the app can show a notice.
 - **Type**: raster only (JPEG, PNG, TIFF, GIF, WebP). A coat of arms (P94) or a locator map (P242) is usually an SVG, and
@@ -99,6 +100,12 @@ def credit(author: str) -> str:
     if CSS_RULE.search(author) or author.casefold() in NO_NAME:
         return UNKNOWN_AUTHOR
     return author
+
+
+def uncredited(author: str, spdx: str) -> bool:
+    """Whether the stored `author` is a text with no name in it, under a licence that requires the name. An author stored as
+    `UNKNOWN_AUTHOR` is not: there Commons itself says that the author is unknown."""
+    return spdx.startswith("CC-BY") and author not in ("", UNKNOWN_AUTHOR) and credit(author) == UNKNOWN_AUTHOR
 
 
 EMAIL = re.compile(r"(?:mailto:)?[^\s<>()\[\]@,;:\"']+@[^\s<>()\[\]@,;:\"']+\.[A-Za-z]{2,}", re.I)
@@ -211,7 +218,10 @@ def classify(info: dict | None, *, allow_svg: bool = False) -> dict:
     found = licence(short, value(meta, "Copyrighted"))
     if found is None:
         return {"ok": False, "reason": "licenceNotAllowed"}
-    author = credit(author_text(value(meta, "Artist")))
+    author = author_text(value(meta, "Artist"))
+    if uncredited(author, found[0]):
+        return {"ok": False, "reason": "noAuthor"}
+    author = credit(author)
     if "@" in author:  # an e-mail address never enters the pool: drop it, keep the name, or drop the photo (#210)
         author = strip_emails(author)
         if not author:

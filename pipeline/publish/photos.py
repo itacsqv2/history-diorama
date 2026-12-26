@@ -76,6 +76,24 @@ def images_of(entry: dict) -> list[dict]:
     return [entry, *entry.get("more", ())]
 
 
+def credited(pool: dict[str, dict]) -> tuple[dict[str, dict], list[dict]]:
+    """The pool without the images the build may not credit (`rules.uncredited`), and the list of those, for the report.
+
+    As at the fetch, the next image of the item takes the place of a hero left out, with its own role, and an item with no
+    other image has no photo."""
+    out, left = {}, []
+    for qid, entry in pool.items():
+        images = images_of(entry)
+        good = [m for m in images if not rules.uncredited(m["author"], m["license"])]
+        left += [{"qid": qid, "title": m["title"], "license": m["license"], "hero": m is entry} for m in images if m not in good]
+        if len(good) == len(images):
+            out[qid] = entry
+        elif good:
+            item = {k: entry[k] for k in ("qid", "sitelinks", "dir") if k in entry}
+            out[qid] = {**{k: v for k, v in good[0].items() if k != "more"}, **item, **({"more": good[1:]} if good[1:] else {})}
+    return out, left
+
+
 def photo_of(entry: dict) -> dict:
     """The `photo` object of the detail record, from a pool entry: its hero."""
     return image_of(entry["qid"], 0, entry)
@@ -112,6 +130,7 @@ def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], limit: i
     Returns `{"chosen": {...}, "report": {...}}`."""
     by_kind = eligible(kept, places, entities, people)
     totals = {k: len(v) for k, v in by_kind.items()}
+    pool, left = credited(pool)
     queues = {k: sorted((x for x in v if x[1].removeprefix("wd:") in pool), key=lambda x: (-x[0], id_key(x[1])))
               for k, v in by_kind.items()}
     share = {k: totals[k] / max(1, sum(totals.values())) for k in totals}
@@ -136,7 +155,7 @@ def choose(pool: dict[str, dict], kept: list[dict], places: list[dict], limit: i
     return {"chosen": chosen, "report": {
         "pool": len(pool), "eligible": totals, "withPhoto": {k: sum(x[1].removeprefix("wd:") in pool for x in v)
                                                               for k, v in by_kind.items()},
-        "chosen": dict(taken), "bytes": spent, "budget": limit}}
+        "chosen": dict(taken), "bytes": spent, "budget": limit, "uncredited": left}}
 
 
 def write(out: Path, chosen: dict[str, dict], published: set[str]) -> dict:
@@ -178,7 +197,9 @@ def attach(chosen: dict[str, dict]) -> dict[str, dict]:
 
 def report_line(rep: dict) -> str:
     c, w, e = rep["chosen"], rep["written"], rep["eligible"]
+    left = "".join(f"\nphotos: left out {i['title']} of {i['qid']}{', its first image' if i['hero'] else ''}: {i['license']} requires "
+                   "the author, and the stored text names none" for i in rep["uncredited"])
     return (f"photos: {sum(w['byKind'].values())} of {rep['pool']} items in the pool published ({w['byKind']['place']} places, "
             f"{w['byKind']['event']} events, {w['byKind']['entity']} entities, {w['byKind']['person']} persons), {w['files']} files, "
             f"{w['bytes']:,} of {rep['budget']:,} B; eligible {e['place']:,} places, {e['event']:,} events, {e['entity']:,} "
-            f"entities and {e['person']:,} persons, chosen {c['place']}, {c['event']}, {c['entity']} and {c['person']} before the cap")
+            f"entities and {e['person']:,} persons, chosen {c['place']}, {c['event']}, {c['entity']} and {c['person']} before the cap{left}")
