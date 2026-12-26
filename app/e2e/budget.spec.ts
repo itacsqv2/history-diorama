@@ -605,6 +605,10 @@ test.describe('compare mode, recorded (#158)', () => {
     await openTwo(page, 't=1500&s=200');
     const box = (await page.getByTestId('timeline-axis').boundingBox())!;
     const px = (120 / 200) * box.width;
+    await page.evaluate(() => {
+      const w = window as unknown as { __released?: number };
+      window.addEventListener('mouseup', () => (w.__released = performance.now()), { capture: true, once: true });
+    });
     const [x, y] = [box.x + box.width / 2 + px / 2, box.y + box.height / 2];
     await page.mouse.move(x, y);
     await page.mouse.down();
@@ -612,6 +616,7 @@ test.describe('compare mode, recorded (#158)', () => {
       await page.mouse.move(x - (px * i) / 180, y);
       await page.waitForTimeout(16);
     }
+    await page.mouse.up();
     const settled = page.evaluate(async () => {
       type M = { loaded(): boolean; areTilesLoaded(): boolean; getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; getFilter(id: string): unknown };
       const w = window as unknown as { __map: M; __mapB: M };
@@ -619,14 +624,12 @@ test.describe('compare mode, recorded (#158)', () => {
         const fill = m.getStyle().layers.find((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
         return fill ? `${fill.id} ${JSON.stringify(m.getFilter(fill.id))}` : '';
       };
-      const start = await new Promise<number>((done) => window.addEventListener('mouseup', () => done(performance.now()), { capture: true, once: true }));
+      const start = (window as unknown as { __released: number }).__released;
       for (;;) {
         await new Promise(requestAnimationFrame);
         if (drawn(w.__mapB) === drawn(w.__map) && [w.__map, w.__mapB].every((m) => m.loaded() && m.areTilesLoaded())) return performance.now() - start;
       }
     });
-    await page.waitForTimeout(20);
-    await page.mouse.up();
     report('compare: drag 3 s across 120 years, release to idle of both panes', { ms: Math.round(await settled) });
   });
 

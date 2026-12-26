@@ -330,8 +330,9 @@ export interface FlowMap {
   moveLayer(id: string, before?: string): unknown;
   getLayersOrder(): string[];
   setFilter(id: string, filter: FilterSpecification | null): unknown;
-  on(type: 'styledata', listener: () => void): unknown;
-  off(type: 'styledata', listener: () => void): unknown;
+  on(type: 'styledata' | 'idle', listener: () => void): unknown;
+  off(type: 'styledata' | 'idle', listener: () => void): unknown;
+  triggerRepaint(): unknown;
 }
 
 /** The layers the flows stay under, from the top: the place squares, else the event halo. */
@@ -373,6 +374,7 @@ export class FlowController {
   private failed = false;
   private onMap = false;
   private shown: Active = [];
+  private ticking = false;
   private frameId: number | null = null;
   private last = '';
   private lastIds = '';
@@ -504,22 +506,37 @@ export class FlowController {
 
   // --- The tick ---
 
+  /*
+   * One step per idle map (#368). A step gives the tick's source new data, and MapLibre fires `idle` only once every source is
+   * loaded: with a step on every frame it would never fire, and the first map, the region grid, the details of a selected polity
+   * and the pruning of old borders all wait for it. So the tick stands still while the map moves or loads anything else.
+   */
+
   private syncTick(): void {
     const want = this.active && this.onMap && this.shown.length > 0 && !this.deps.reducedMotion();
-    if (want && this.frameId === null) this.frameId = (this.deps.frame ?? requestAnimationFrame)(this.step);
-    else if (!want) this.stopTick();
+    if (want && !this.ticking) {
+      this.ticking = true;
+      this.map.on('idle', this.onIdle);
+      this.map.triggerRepaint(); // a map already at rest fires `idle` only after another frame
+    } else if (!want) this.stopTick();
     // With motion off the tick sits at the start, under the ring, and is not drawn apart from it.
     if (!want && this.onMap) this.setData(FLOW_TICK_SOURCE, EMPTY_DATA);
   }
+
+  /** The step waits for the next frame, so the other listeners of this `idle` still find the map loaded. */
+  private readonly onIdle = (): void => {
+    this.frameId ??= (this.deps.frame ?? requestAnimationFrame)(this.step);
+  };
 
   private readonly step = (now: number): void => {
     this.frameId = null;
     if (!this.active || !this.onMap || this.shown.length === 0 || this.deps.reducedMotion()) return;
     this.setData(FLOW_TICK_SOURCE, tickData(this.shown, (now % TICK_PERIOD_MS) / TICK_PERIOD_MS));
-    this.frameId = (this.deps.frame ?? requestAnimationFrame)(this.step);
   };
 
   private stopTick(): void {
+    if (this.ticking) this.map.off('idle', this.onIdle);
+    this.ticking = false;
     if (this.frameId !== null) (this.deps.cancelFrame ?? cancelAnimationFrame)(this.frameId);
     this.frameId = null;
   }
