@@ -596,6 +596,37 @@ test.describe('two maps', () => {
     await expect(page.getByTestId('flow-title')).toHaveCount(0);
   });
 
+  test('Dutch East India voyages are on both maps, with one legend line; a click on the right opens one; both drop it after its last voyage (#270)', async ({ page }, info) => {
+    // With motion allowed the tick would move after every idle (#368), so no map would stay at rest.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Texel to Goa sailed only from 1606 to 1608. The right map is on the middle of its line, where no other flow is near.
+    const GOA = 'flow:das:out:pl065-pl029';
+    await open(page, '#lang=en&t=1607.5&s=20&l=-events,-places,flows&c=20,20&z=2&cmp=48.45,39.27,6');
+    const copies = (id: string | null) =>
+      page.evaluate(async (wanted) => {
+        const out: number[] = [];
+        for (const m of [window.__map, window.__mapB]) {
+          const data = await (m as unknown as Handle).getSource('flow-lines')?.getData();
+          out.push(((data?.features ?? []) as { properties?: { id?: string; kind?: string } }[]).filter((f) => (wanted ? f.properties?.id === wanted : f.properties?.kind === 'trade')).length);
+        }
+        return out;
+      }, id);
+    await expect.poll(() => copies(GOA), { timeout: 30_000 }).toEqual([3, 3]); // three world copies on each map
+    await bothIdle(page);
+    await expect(page.getByTestId('legend-trade')).toHaveCount(1);
+    await clickFlowOnRight(page, GOA);
+    await expect(page.getByTestId('flow-title')).toContainText('Texel to Goa');
+    await expect(page.getByTestId('flow-periods')).toBeVisible();
+    await expect(page.getByTestId('polity-name')).toHaveCount(0);
+    await shot(page, info, 'compare-trade');
+    await setDate(page, '1615');
+    await expect.poll(() => copies(GOA)).toEqual([0, 0]);
+    await expect(page.getByTestId('flow-title')).toHaveCount(0);
+    const others = await copies(null);
+    expect(Math.min(...others)).toBeGreaterThan(0); // other flows of the 1610s are drawn on both
+    await expect(page.getByTestId('legend-trade')).toHaveCount(1);
+  });
+
   test('a foundation picked on the right while the left map has no flows file is cleared when Retry brings the file after its 100 years (#270)', async ({ page }) => {
     // The left map starts first, so the first request is its own: that one fails, and the right map's gets the file.
     let requests = 0;

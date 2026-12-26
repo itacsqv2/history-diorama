@@ -597,6 +597,21 @@ def _check_roads(doc: Mapping, errors: list[dict]) -> None:
                     errors.append(_error("coordinate-range", f"{path}/7/{j}/{k}", f"[{p[0]}, {p[1]}] is outside ±180, ±90"))
 
 
+def _check_periods(f: Mapping, s: Mapping, path: str, errors: list[dict]) -> None:
+    """`flow-periods` (#270), as `checkPeriods` in TypeScript."""
+    trade, periods = f.get("kind") == "trade", s.get("periods")
+    if trade != ("periods" in s):
+        errors.append(_error("flow-periods", path, "a trade segment needs periods" if trade else "only a trade segment has periods"))
+        return
+    if not isinstance(periods, list) or not periods or not all(isinstance(p, list) and len(p) == 3 and all(_finite(x) for x in p) for p in periods):
+        return
+    wrong = next((k for k, p in enumerate(periods) if not p[0] < p[1] or p[2] < 1 or (k > 0 and p[0] <= periods[k - 1][0])), None)
+    if wrong is not None:
+        errors.append(_error("flow-periods", f"{path}/periods/{wrong}", "a period needs t0 before t1, a voyage, and a later t0 than the one before"))
+    elif s.get("t0") != periods[0][0] or s.get("t1") != max(p[1] for p in periods):
+        errors.append(_error("flow-periods", path, "the segment does not run from its first period to its last"))
+
+
 def _check_flows(doc: Mapping, errors: list[dict]) -> None:
     """The flows file's rules (#270), as `checkFlows` in TypeScript."""
     sources: set[str] = set()
@@ -624,6 +639,7 @@ def _check_flows(doc: Mapping, errors: list[dict]) -> None:
                 errors.append(_error("interval-order", path, f"t0 {_plain(s['t0'])} is not before t1 {_plain(s['t1'])}"))
             if s.get("certainty") == "certain" and s.get("basis") in ("endpoints", "model"):
                 errors.append(_error("certainty-basis", f"{path}/certainty", f"a segment on the basis {s['basis']} is never certain"))
+            _check_periods(f, s, path, errors)
             if isinstance(s.get("sourceId"), str) and s["sourceId"] not in sources:
                 errors.append(_error("file-reference", f"{path}/sourceId", f"{s['sourceId']} is not in sources"))
             for k, p in enumerate(s.get("line") if isinstance(s.get("line"), list) else []):

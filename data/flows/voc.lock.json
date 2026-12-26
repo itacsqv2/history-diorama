@@ -1,0 +1,219 @@
+{
+  "lockVersion": 1,
+  "origins": {
+    "src:das-voyages": {
+      "doi": "10.34894/RJ7UEA",
+      "files": [
+        {
+          "bytes": 2409826,
+          "id": 615572,
+          "name": "das_voyage.csv",
+          "sha1": "0ef312ad10eb289247ebabf766523d5c8ad008c6",
+          "sha256": "bd30e1004755f33359391eb646149508345f924a1d2862ac1d5ac5f91e022a4c"
+        },
+        {
+          "bytes": 4580,
+          "id": 615575,
+          "name": "das_place.csv",
+          "sha1": "27ec5db662547a667209be5d4719922d65cda115",
+          "sha256": "05e357923507c550ecc3b4465bbfac9cf49ff817c9df45c09ff84806204adcab"
+        },
+        {
+          "bytes": 86518,
+          "id": 615585,
+          "name": "dataset-documentation.pdf",
+          "sha1": "501666f3062d1b18979dd884fa2749486f21d496",
+          "sha256": "783cb6bbcfce680dda2cc59c93416a57353cd2e78fbb0268e33907619ef9504c"
+        }
+      ],
+      "permission": {
+        "file": "dataset-documentation.pdf",
+        "page": 1,
+        "quote": "Note on rights: while the original DAS dataset is licensed under CC BY-NC-SA 4.0, the GLOBALISE project was granted permission by Sebastiaan Derks, head of the Huygens Data & Collections department, to use all Huygens data and make them available under a CC BY 4.0 license."
+      },
+      "rights": "CC-BY-4.0",
+      "version": "1.0"
+    },
+    "src:globalise-places": {
+      "doi": "10.34894/UFFFNO",
+      "files": [
+        {
+          "bytes": 1281398,
+          "id": 615664,
+          "name": "GLOBALISE - Places in the Dutch East India Company Archives (1602-1799).xlsx",
+          "sha1": "443d61b84a300da95534de62db4ab7c87da00185",
+          "sha256": "b0fc884f27bc38da148bef25c3ab9b3c4db139f997eaa6c2dd3fa19ceeb322e9"
+        }
+      ],
+      "rights": "CC-BY-4.0",
+      "version": "3.0"
+    }
+  },
+  "purpose": "Voyages of the Dutch East India Company for the flows file (issue #270): grouped, committed, read offline by the build.",
+  "responses": [
+    {
+      "bytes": 758,
+      "sha256": "06fd4bca60912f7b0fe1ddf7a6c48f9e61db3519913d6e19b61ae3d5a1f65f0c",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q1773&property=P625&format=json"
+    },
+    {
+      "bytes": 746,
+      "sha256": "2f4b931b2ceb60b84961642ad6e78725f955a2c84d2781aac933d1bb1ace3602",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q25804&property=P625&format=json"
+    },
+    {
+      "bytes": 759,
+      "sha256": "0f113ad994c417a17614a072f6ce91b0f0344b955addc6a784e8b49840122ff1",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q26793&property=P625&format=json"
+    },
+    {
+      "bytes": 757,
+      "sha256": "a3fa514530c70a1ecc3f37944772f4d99709905ba32644c9824431c648de467e",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q36647&property=P625&format=json"
+    },
+    {
+      "bytes": 1071,
+      "sha256": "832e1a835efba5e19e8ed7e0b3c40c3cf941642d4ccc23235b66fc253e4b153e",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q71724&property=P625&format=json"
+    },
+    {
+      "bytes": 762,
+      "sha256": "7b5ed11400732c871b289c86c61fd44b371949467afd8b91a49e8d7cff504b12",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q72259&property=P625&format=json"
+    },
+    {
+      "bytes": 1071,
+      "sha256": "38819c1847c07b93d462fd22029b28c97c5df1a831e6fdb5b4f240b1cf7921f2",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q82185&property=P625&format=json"
+    },
+    {
+      "bytes": 1301,
+      "sha256": "08a89a9a18466d5f2f9f0939e5ca5ab410b92eb6e04b126ed78dc6ae5a2c90a5",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q173699&property=P625&format=json"
+    },
+    {
+      "bytes": 735,
+      "sha256": "a446a4572cfb7d5961843ca05a01c33dea99c3bda16d58cf0ee4cf4366efec88",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q204412&property=P625&format=json"
+    },
+    {
+      "bytes": 1073,
+      "sha256": "0040d4f9e83c68ae6f05787030508992b4865cbd6cd18199a1b46715f25397ec",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q207587&property=P625&format=json"
+    },
+    {
+      "bytes": 768,
+      "sha256": "17d63261753e920e68ac60540b34607b81eccd4283c981633986d8438bf8d014",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q377277&property=P625&format=json"
+    },
+    {
+      "bytes": 1467,
+      "sha256": "01277f3db703be4be24f8e762a7f13b48268c883ac2203c09e63e88147e66e99",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q553907&property=P625&format=json"
+    },
+    {
+      "bytes": 737,
+      "sha256": "07c0cca17ce95eccd4d8015f1835ede0a88c02788c5bad5e964fbbf5e4aad19c",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q623265&property=P625&format=json"
+    },
+    {
+      "bytes": 750,
+      "sha256": "26fafecd77c4d82da9305f760d577994b4f847c5fab47a8d7f411fecc372ba2f",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q767374&property=P625&format=json"
+    },
+    {
+      "bytes": 766,
+      "sha256": "5c3fbc2018c3c4ac0719ca5bd013663b233b8dd7db72a149ec197e742f66b251",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q924091&property=P625&format=json"
+    },
+    {
+      "bytes": 1040,
+      "sha256": "14e6320c0398a0d1c2175581218dcccb59d1a05e040b0dae6086ce98dd9e9be1",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q2473749&property=P625&format=json"
+    },
+    {
+      "bytes": 412,
+      "sha256": "f755392c8807115d73cdad2521a5bbb9d879c950e26e4f349b9195a0c9c10110",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q16534060&property=P625&format=json"
+    },
+    {
+      "bytes": 759,
+      "sha256": "1943b047a0978bdca252ba496b13e711f8d59f94e57317adde2fc1413dc67e99",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q33444372&property=P625&format=json"
+    },
+    {
+      "bytes": 741,
+      "sha256": "a1c55b43c17e740016ce2194b8c5dda74259f140477f688a925ec2eafb0cfeae",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q33512335&property=P625&format=json"
+    }
+  ],
+  "retrieved": "2026-12-26",
+  "sources": [
+    {
+      "attribution": "Dutch-Asiatic Shipping, enriched dataset 1.0, by Lodewijk Petram (Huygens Institute), after J. R. Bruijn, F. S. Gaastra and I. Schöffer, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). DIORAMA counted the voyages that arrived, by start, destination, dated call at the Cape and decade, and drew the lines: great-circle arcs, not routes sailed.",
+      "changes": [
+        "voyages_grouped",
+        "great_circle_arc"
+      ],
+      "citation": "Petram, Lodewijk, 2026, Dutch-Asiatic Shipping (DAS) – Enriched Dataset, https://doi.org/10.34894/RJ7UEA, DataverseNL, V1. After Bruijn, J. R., Gaastra, F. S., Schöffer, I., Dutch-Asiatic Shipping in the 17th and 18th Centuries, 3 vols, The Hague, 1979-1987.",
+      "files": [
+        {
+          "about": "One row per group of voyages that arrived, in the order of `columns`; `voyages` lists the register's ids. `dropped` counts the others.",
+          "bytes": 77053,
+          "path": "voc.json",
+          "sha256": "2fd10aea06478d286f21b02c6d7303ba1330340e712ffd6d6c6f6ea7a9bf14df"
+        }
+      ],
+      "id": "src:das-voyages",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "retrieved": "2026-12-26",
+      "title": "Dutch-Asiatic Shipping (DAS) – Enriched Dataset",
+      "url": "https://doi.org/10.34894/RJ7UEA",
+      "version": "1.0 (DataverseNL)"
+    },
+    {
+      "attribution": "GLOBALISE project (Huygens Institute), Places in the Dutch East India Company Archives, version 3.0, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). DIORAMA took the points of the ports of the Dutch-Asiatic Shipping register and rounded them to 0.01 degree.",
+      "changes": [
+        "rounded"
+      ],
+      "citation": "Pham, Thuy Dung; Nijman, Brecht; Land, Ruben; Bellarykar, Nikhil; Tabroni, Roni; Yeh, Chun-ting; Rabecca Mathai, Meenu; van Wissen, Leon; Houwer, Andy; Widmer, Marc; Kuruppath, Manjusha, 2026, GLOBALISE - Places in the Dutch East India Company Archives (1602-1799), https://doi.org/10.34894/UFFFNO, DataverseNL, V3.",
+      "files": [
+        {
+          "about": "The points of the gazetteer entries that voc-places.json matches, as the gazetteer gives them.",
+          "bytes": 2668,
+          "path": "voc-gazetteer.json",
+          "sha256": "3eada17866c05777d04b6ace9543c620fc66d4294cb91f83c512b38bfa4b726c"
+        }
+      ],
+      "id": "src:globalise-places",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "retrieved": "2026-12-26",
+      "title": "GLOBALISE - Places in the Dutch East India Company Archives (1602-1799)",
+      "url": "https://doi.org/10.34894/UFFFNO",
+      "version": "3.0 (DataverseNL)"
+    },
+    {
+      "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0: the points of the places of the Dutch-Asiatic Shipping register that the GLOBALISE gazetteer does not have or has in another town, rounded to 0.01 degree.",
+      "changes": [
+        "rounded"
+      ],
+      "files": [
+        {
+          "about": "The coordinates (P625) of the Wikidata items that voc-places.json names.",
+          "bytes": 1498,
+          "path": "voc-harbours.json",
+          "sha256": "4a7ce66c121d87611b702df43893fbdb5378889a0445d562e05cfdb6d29544a8"
+        }
+      ],
+      "id": "src:wikidata-harbours",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "retrieved": "2026-12-26",
+      "title": "Wikidata coordinates of places of the Dutch-Asiatic Shipping register",
+      "url": "https://www.wikidata.org/wiki/Property:P625",
+      "version": "Wikidata API, retrieved 2026-12-26"
+    }
+  ]
+}

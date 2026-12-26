@@ -1,0 +1,86 @@
+{
+  "name": "Flows",
+  "expect": [
+    "flow-periods"
+  ],
+  "document": {
+    "schemaVersion": 1,
+    "kind": "Flows",
+    "sources": [
+      {
+        "id": "test:flows",
+        "licence": "CC0-1.0",
+        "attribution": "Synthetic fixture (fixture)",
+        "url": "https://example.org/flows",
+        "retrieved": "2026-12-21"
+      }
+    ],
+    "flows": [
+      {
+        "id": "flow:das:out:pl001-pl002:cape",
+        "kind": "trade",
+        "names": {
+          "en": "Port A to Port B (fixture)",
+          "it": "Da Porto A a Porto B (fixture)"
+        },
+        "from": {
+          "qid": "Q1009",
+          "names": {
+            "en": "Port A (fixture)"
+          },
+          "point": [
+            4.0,
+            53.0
+          ]
+        },
+        "to": {
+          "qid": "Q2009",
+          "names": {
+            "en": "Port B (fixture)"
+          },
+          "point": [
+            106.0,
+            -6.0
+          ]
+        },
+        "segments": [
+          {
+            "id": "flow:das:out:pl001-pl002:cape#1",
+            "line": [
+              [
+                4.0,
+                53.0
+              ],
+              [
+                18.0,
+                -34.0
+              ],
+              [
+                106.0,
+                -6.0
+              ]
+            ],
+            "t0": 1801,
+            "t1": 1822,
+            "periods": [
+              [
+                1801,
+                1801,
+                4
+              ],
+              [
+                1810,
+                1822,
+                12
+              ]
+            ],
+            "certainty": "reconstruction",
+            "basis": "endpoints",
+            "sourceId": "test:flows",
+            "ref": "das:101"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -126,6 +126,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .legend-flows { height: 0; border: 0; border-top: 2px dashed #8c3a1c; }
 /* The monastic foundations (map/flows.ts FOUNDATION_INK): round dots, not dashes. */
 .legend-foundations { height: 0; border: 0; border-top: 3px dotted #5a3a78; }
+/* The Dutch East India voyages (map/flows.ts TRADE_INK): dashes and dots in a pale band. */
+.legend-trade { height: 8px; border: 0; background: repeating-linear-gradient(90deg, #1d4f7c 0 8px, transparent 8px 11px, #1d4f7c 11px 13px, transparent 13px 16px) 0 50% / 100% 2px no-repeat, rgba(29, 79, 124, 0.28); }
 /* The Roman roads (map/roads.ts ROAD_INK): thinner than a voyage, in blue-green. */
 .legend-roads { height: 0; border: 0; border-top: 2px dashed #1f6671; }
 .legend-reference { height: 0; border: 0; border-top: 2px solid rgba(111, 103, 92, 0.5); }
@@ -514,6 +516,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .event-related-button { display: block; width: 100%; min-height: 44px; padding: 6px 10px; text-align: start; font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--rule); cursor: pointer; overflow-wrap: anywhere; }
 .event-related-button:hover { border-color: var(--accent); }
 .event-related-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The decades of a trade flow (panels/flow/FlowPanel.tsx, #270). */
+.trade-periods { margin: 0 0 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.trade-periods caption { padding-bottom: 4px; text-align: start; color: var(--ink-soft); }
+.trade-periods th, .trade-periods td { padding: 2px 16px 2px 0; font-weight: 400; text-align: start; }
+.trade-periods td { padding-right: 0; text-align: end; }
 /* The voyages active at the date (panels/flow/FlowList.tsx, #270). */
 .flow-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .flow-more { margin-top: 6px; }

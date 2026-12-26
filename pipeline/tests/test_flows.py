@@ -378,7 +378,7 @@ def test_the_reviewed_list_is_pinned_and_each_entry_has_a_reason_and_evidence():
 @pytest.mark.parametrize("qid", ["Q2750283", "Q119129", "Q3751621", "Q130639025", "Q125260395", "Q134053232"])
 def test_the_return_port_voyages_named_by_the_review_do_not_ship(published, qid):
     _, _, doc = published
-    assert qid not in {f["qid"] for f in doc["flows"]}
+    assert qid not in {f.get("qid") for f in doc["flows"]}
 
 
 @pytest.mark.parametrize("qid", ["Q40285", "Q5078"])  # New Guinea and South Sulawesi
@@ -438,15 +438,19 @@ def test_the_published_counts_are_the_ones_the_pr_states(published):
 def test_every_published_segment_states_certainty_basis_and_a_listed_source(published):
     _, _, doc = published
     listed = {s["id"] for s in doc["sources"]}
-    assert listed == {"src:wikidata-expeditions", "src:wikidata-mother-houses"} and {s["licence"] for s in doc["sources"]} == {"CC0-1.0"}
+    # The two sources of the ports' points are listed too: no segment cites them, the points of the trade flows come from them.
+    assert {s["id"]: s["licence"] for s in doc["sources"]} == {
+        "src:wikidata-expeditions": "CC0-1.0", "src:wikidata-mother-houses": "CC0-1.0", "src:das-voyages": "CC-BY-4.0",
+        "src:globalise-places": "CC-BY-4.0", "src:wikidata-harbours": "CC0-1.0"}
     for f in doc["flows"]:
         for s in f["segments"]:
             assert (s["certainty"], s["basis"]) == ("reconstruction", "endpoints")
-            assert s["sourceId"] == {"voyage": "src:wikidata-expeditions", "foundation": "src:wikidata-mother-houses"}[f["kind"]]
-            assert s["ref"] == f["qid"]
+            assert s["sourceId"] == {"voyage": "src:wikidata-expeditions", "foundation": "src:wikidata-mother-houses", "trade": "src:das-voyages"}[f["kind"]]
+            assert s["sourceId"] in listed
+            assert s["ref"].startswith("das:") if f["kind"] == "trade" else s["ref"] == f["qid"]
             assert 2 <= len(s["line"]) <= flows.MAX_VERTICES
             assert s["t1"] is None or s["t1"] > s["t0"]
-            assert flows.haversine_km(tuple(f["from"]["point"]), tuple(f["to"]["point"])) >= {"voyage": flows.MIN_KM, "foundation": flows.MIN_FOUNDATION_KM}[f["kind"]]
+            assert flows.haversine_km(tuple(f["from"]["point"]), tuple(f["to"]["point"])) >= {"voyage": flows.MIN_KM, "foundation": flows.MIN_FOUNDATION_KM, "trade": flows.MIN_KM}[f["kind"]]
 
 
 def test_the_file_is_valid_ordered_and_under_its_page_budget(published):

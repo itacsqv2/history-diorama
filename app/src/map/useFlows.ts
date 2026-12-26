@@ -21,7 +21,7 @@ export interface FlowsState {
 /**
  * The flows layer on the map (#270 PR 2, `flows.ts`). It draws the voyages active at `t` while `on`, marks `selected`, and tells
  * `onPick` which flow a click on a line chose. A click on a line is not given to the polity selection (`flowClaims`), and Escape
- * on the map clears the flow. `onFlows` is told the voyages active at the date, for the keyboard list in the panel, and whether the file holds a foundation, for the legend. The file loads on the first `on`, in the lazy map chunk.
+ * on the map clears the flow. `onFlows` is told the voyages active at the date, for the keyboard list in the panel, and whether the file holds a foundation and a trade flow, for the legend. The file loads on the first `on`, in the lazy map chunk.
  *
  * In compare mode (#158) both maps draw, pick and report the flows (`PaneReports` merges the reports). The left one
  * clears a flow the date has left behind, or the right one while only it has the file (`clearsFlow`); only the active one is framed on a selected flow.
@@ -45,7 +45,7 @@ export function useFlows(map: MapLibreMap | null, t: number, span: number, on: b
 
   useLayoutEffect(() => {
     if (!map) return;
-    const c = new FlowController(map as unknown as FlowMap, { onChange: setSnapshot, onActive: (flows, foundations) => active.current?.(flows, foundations), reducedMotion: () => reducedNow.current });
+    const c = new FlowController(map as unknown as FlowMap, { onChange: setSnapshot, onActive: (flows, foundations, trade) => active.current?.(flows, foundations, trade), reducedMotion: () => reducedNow.current });
     controller.current = c;
     const hit = map as unknown as FlowHitMap;
     const onClick = (e: { point: { x: number; y: number }; originalEvent?: unknown }) => {

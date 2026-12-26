@@ -179,7 +179,7 @@ def cited_sources(folder: Path, files: list[str], own: list[str] | None = None) 
         elif path.suffix in {".json", ".geojson"}:
             doc = json.loads(path.read_text(encoding="utf-8"))
             _source_ids(doc, found)
-            if isinstance(doc, dict) and doc.get("kind") == "Roads":  # the roads file lists its source as `sources[].id` (#270 PR 3)
+            if isinstance(doc, dict) and doc.get("kind") in ("Roads", "Flows"):  # both list their sources as `sources[].id` (#270); a trade flow takes its points from two that no segment cites
                 found |= {s["id"] for s in doc["sources"]}
             if isinstance(doc, dict) and doc.get("type") == "FeatureCollection":
                 found |= {id_source(ft["properties"]["id"]) for ft in doc["features"]
@@ -639,25 +639,35 @@ def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(f
     assert uncredited(cited, inventory) == []
 
 
-def test_the_flows_file_cites_its_two_wikidata_sources_which_the_inventory_credits_for_it(fixture_build):
-    """Issue #270: every segment of `flows/flows.json` cites `src:wikidata-expeditions` or `src:wikidata-mother-houses`, both CC0. The
-    inventory credits both for the `flows` artifact and `sources.json` says what DIORAMA changed: the arc."""
+def test_the_flows_file_cites_its_sources_which_the_inventory_credits_for_it(fixture_build):
+    """Issue #270: `flows/flows.json` lists five sources: Wikidata for the voyages, the foundations and some harbours (CC0), the
+    Dutch-Asiatic Shipping register and the GLOBALISE gazetteer (CC BY 4.0). The inventory credits each for the `flows` artifact and
+    `sources.json` says what DIORAMA changed."""
     out, written = fixture_build
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     assert "flows" in {a["id"] for a in inventory["artifacts"]}
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
-    both = {"src:wikidata-expeditions", "src:wikidata-mother-houses"}
-    for source_id in both:
+    listed = {"src:wikidata-expeditions": ("CC0-1.0", ["great_circle_arc"]), "src:wikidata-mother-houses": ("CC0-1.0", ["great_circle_arc"]),
+              "src:das-voyages": ("CC-BY-4.0", ["voyages_grouped", "great_circle_arc"]), "src:globalise-places": ("CC-BY-4.0", ["rounded"]),
+              "src:wikidata-harbours": ("CC0-1.0", ["rounded"])}
+    for source_id, (licence, changes) in listed.items():
         assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["flows"]
         assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
-        assert sources[source_id]["license"] == "CC0-1.0"
-        assert sources[source_id]["changes"] == ["great_circle_arc"]
+        assert sources[source_id]["license"] == licence
+        assert sources[source_id]["changes"] == changes
     files = [f for f in written if f.startswith("flows/")]
     assert files == ["flows/flows.json"]
     cited = cited_sources(out, files)
-    assert cited["flows/flows.json"] == both
+    assert cited["flows/flows.json"] == set(listed)
     assert uncredited(cited, inventory) == []
+    # The two sources of the ports' points are cited by no segment. The file's own list must still ask for their credit.
+    doc = json.loads((out / "flows" / "flows.json").read_text(encoding="utf-8"))
+    points = {"src:globalise-places", "src:wikidata-harbours"}
+    assert {s["sourceId"] for f in doc["flows"] for s in f["segments"]} == set(listed) - points
+    for source_id in points:
+        without = {**inventory, "datasets": [d for d in inventory["datasets"] if d["id"] != source_id]}
+        assert [line.split(" ")[0] for line in uncredited(cited, without)] == [source_id]
 
 
 def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture_build):
