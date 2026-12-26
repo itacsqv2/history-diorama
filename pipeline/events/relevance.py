@@ -38,16 +38,26 @@ scores from evidence quality alone.
 **Normalisation.** Each raw value becomes a percentile rank within its group, the events of one domain
 and one century (the century of `interval.start`): ties take their average rank r (from 1), scaled to
 (r − 1)/(n − 1); a group of one, or a group whose values are all equal, gives 1.0. The rank is then pulled
-towards 0.5 as if the group held `NEUTRAL_EVENTS` more events of rank 0.5, so an event of a sparse century
-does not score high only because it has few rivals (#360, approved by the owner on 2026-12-25): a group of
-one gives 0.5, and in a group of 500 no rank moves by more than 0.003. Only events where the signal is
-present join its group. Physical impact ranks log10(1 + value) of each quantity separately and
-keeps the largest rank; the ranks equal those of the raw values, since the logarithm keeps the order.
+towards the event's rank among all the events of its domain, every century together, as if the group held
+`DOMAIN_EVENTS` more events of that rank (#360). An event of a sparse century so does not score high only
+because it has few rivals, and a famous one keeps its place: alone in its group it takes its rank in the
+domain. Values that are equal in the whole domain rank 0.5 there. In a group of 500 no rank moves by more
+than 0.006. Only events where the signal is present join its group. Physical impact ranks log10(1 + value)
+of each quantity separately and keeps the largest rank; the ranks equal those of the raw values, since the
+logarithm keeps the order.
 Evidence quality is the mean of the precision rank and the source-count rank.
 
 **Score.** The weighted mean of the present signals, weights renormalised over them. Signals and the
 score are rounded to `DIGITS` decimals, the score from the rounded signals. `minZoom` is
 round((1 − score) × 11), half up, within 0..11.
+
+**Selection score.** `Stats.selection` holds each event's score from the ranks before the pull. The publish
+step uses it to choose which events and photos ship, inside a region and a century (`publish.select`), where
+a small group is no advantage. The pull there would drop events for being alone in their century: with it
+the Black Death left the site. No published file holds this score.
+An earthquake with neither deaths nor magnitude has evidence quality only; alone in its century it would score
+1 and take the place of the Battle of Zama. When NOAA's classes call it severe (`noaa.is_severe`), its
+selection score is the pulled one; otherwise it is 0, and it ships only where there is room.
 """
 
 import math
@@ -64,7 +74,7 @@ WEIGHTS = {"language-breadth": 0.20, "curated-inclusion": 0.25, "physical-impact
            "cross-region-reach": 0.15, "evidence-quality": 0.10}
 DIGITS = 4
 MAX_ZOOM = 11
-NEUTRAL_EVENTS = 3  # neutral events added to every group before ranking (#360)
+DOMAIN_EVENTS = 3  # events of the rank in the whole domain added to every group (#360)
 
 # Sitelink keys that end in `wiki` but are not a Wikipedia language edition.
 NON_WIKIPEDIA_SITES = frozenset({
@@ -85,9 +95,11 @@ LOCATION = "P276"
 
 @dataclass
 class Stats:
-    """What the report needs: how often each signal is present, and the ignored area units by unit QID."""
+    """What the report needs: how often each signal is present, and the ignored area units by unit QID. And `selection`:
+    each event's score before the pull, by which the publish step chooses."""
     present: Counter = field(default_factory=Counter)
     unknown_area_units: Counter = field(default_factory=Counter)
+    selection: dict[str, float] = field(default_factory=dict)
 
 
 def _prop(row: dict) -> str:
@@ -170,16 +182,11 @@ def reach(qid: str, own: str, rows: list[dict], humans: dict[str, bool], kept: d
     return len(found - {own}) if found else None
 
 
-def _towards_middle(rank: float, n: int) -> float:
-    return (rank * (n - 1) + NEUTRAL_EVENTS * 0.5) / (n - 1 + NEUTRAL_EVENTS)
-
-
-def percentile_ranks(values: list[float]) -> list[float]:
-    """(r − 1)/(n − 1) of each value's average rank r, or 1.0 for a group of one or of equal values, pulled
-    towards 0.5 by `NEUTRAL_EVENTS` neutral events."""
+def percentile_ranks(values: list[float], flat: float = 1.0) -> list[float]:
+    """(r − 1)/(n − 1) of each value's average rank r, or `flat` for a group of one or of equal values."""
     n = len(values)
     if n < 2 or len(set(values)) == 1:
-        return [_towards_middle(1.0, n)] * n
+        return [flat] * n
     order = sorted(range(n), key=values.__getitem__)
     out = [0.0] * n
     i = 0
@@ -189,21 +196,36 @@ def percentile_ranks(values: list[float]) -> list[float]:
             j += 1
         rank = (i + j) / 2 + 1
         for k in order[i:j + 1]:
-            out[k] = _towards_middle((rank - 1) / (n - 1), n)
+            out[k] = (rank - 1) / (n - 1)
         i = j + 1
     return out
 
 
-def normalise(raw: dict[str, tuple[tuple, float]]) -> dict[str, float]:
-    """`{event ID: (group, value)}` to `{event ID: rank within its group}`."""
-    groups: dict[tuple, list[str]] = {}
+def _ranks_by(raw: dict[str, tuple[tuple, float]], key, flat: float) -> dict[str, tuple[float, int]]:
+    """`{event ID: (rank, size of its group)}`, the groups being the events with the same `key(group)`."""
+    groups: dict[object, list[str]] = {}
     for event_id, (group, _) in raw.items():
-        groups.setdefault(group, []).append(event_id)
+        groups.setdefault(key(group), []).append(event_id)
     out = {}
     for ids in groups.values():
-        for event_id, rank in zip(ids, percentile_ranks([raw[i][1] for i in ids])):
-            out[event_id] = rank
+        for event_id, rank in zip(ids, percentile_ranks([raw[i][1] for i in ids], flat)):
+            out[event_id] = (rank, len(ids))
     return out
+
+
+@dataclass
+class Ranks:
+    """One raw signal's ranks by event ID: `plain` within the group, `pulled` towards the rank in the domain."""
+    plain: dict[str, float]
+    pulled: dict[str, float]
+
+
+def normalise(raw: dict[str, tuple[tuple, float]]) -> Ranks:
+    """`{event ID: ((domain, century), value)}` to its ranks."""
+    in_group, in_domain = _ranks_by(raw, lambda g: g, 1.0), _ranks_by(raw, lambda g: g[0], 0.5)
+    pulled = {i: (rank * (n - 1) + DOMAIN_EVENTS * in_domain[i][0]) / (n - 1 + DOMAIN_EVENTS)
+              for i, (rank, n) in in_group.items()}
+    return Ranks({i: rank for i, (rank, _) in in_group.items()}, pulled)
 
 
 def score(signals: dict[str, float]) -> float:
@@ -251,19 +273,26 @@ def assign(events: list[dict], places: list[dict], stores: Stores, normalized: d
             reached[e["id"]] = (group, n)
     ranks = {"language-breadth": normalise(breadth), "curated-inclusion": normalise(curated),
              "cross-region-reach": normalise(reached)}
-    impact_ranks = {p: normalise(raw) for p, raw in impact.items()}
+    impact_ranks = [normalise(raw) for raw in impact.values()]
     precision_ranks, source_ranks = normalise(precision), normalise(sources)
-    for e in events:
-        i = e["id"]
-        signals = {s: ranks[s][i] for s in ("language-breadth", "curated-inclusion", "cross-region-reach")
-                   if i in ranks[s]}
-        found = [r[i] for r in impact_ranks.values() if i in r]
+
+    def signals_of(i: str, which: str) -> dict[str, float]:
+        """The event's signals from its `plain` or its `pulled` ranks, rounded."""
+        signals = {s: r[i] for s, both in ranks.items() if i in (r := getattr(both, which))}
+        found = [r[i] for both in impact_ranks if i in (r := getattr(both, which))]
         if found:
             signals["physical-impact"] = max(found)
-        signals["evidence-quality"] = (precision_ranks[i] + source_ranks[i]) / 2
-        signals = {s: round(signals[s], DIGITS) for s in WEIGHTS if s in signals}
+        signals["evidence-quality"] = (getattr(precision_ranks, which)[i] + getattr(source_ranks, which)[i]) / 2
+        return {s: round(signals[s], DIGITS) for s in WEIGHTS if s in signals}
+
+    for e in events:
+        signals = signals_of(e["id"], "pulled")
         stats.present.update(signals.keys())
         value = score(signals)
         e["relevance"] = {"score": value, "signals": signals}
         e["minZoom"] = min_zoom(value)
+        if set(signals) == {"evidence-quality"}:  # a NOAA earthquake with neither deaths nor magnitude
+            stats.selection[e["id"]] = value if noaa[e["id"]].severe else 0.0
+        else:
+            stats.selection[e["id"]] = score(signals_of(e["id"], "plain"))
     return stats
