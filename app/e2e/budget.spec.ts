@@ -552,28 +552,30 @@ async function twoMapSteps(page: Page, keys: string[], counts: (i: number) => bo
       await page.waitForTimeout(20);
       continue;
     }
-    const ms = page.evaluate(async () => {
+    // The page starts the measurement, and its listener is in place when this call returns: only then comes the key.
+    await page.evaluate(() => {
       type M = { loaded(): boolean; areTilesLoaded(): boolean; getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; getFilter(id: string): unknown };
-      const w = window as unknown as { __map: M; __mapB: M };
+      const w = window as unknown as { __map: M; __mapB: M; __timed: Promise<number> };
       const drawn = (m: M) => {
         const fill = m.getStyle().layers.find((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
         return fill ? `${fill.id} ${JSON.stringify(m.getFilter(fill.id))}` : '';
       };
-      const before = drawn(w.__mapB);
-      const start = await new Promise<number>((done) => window.addEventListener('keydown', () => done(performance.now()), { capture: true, once: true }));
-      const frame = () => new Promise<number>(requestAnimationFrame);
-      for (;;) {
-        await frame();
-        const now = performance.now();
-        const right = drawn(w.__mapB);
-        if (right !== before && right === drawn(w.__map) && w.__map.loaded() && w.__map.areTilesLoaded() && w.__mapB.loaded() && w.__mapB.areTilesLoaded()) return now - start;
-        // No border changed in this step: nothing to time.
-        if (now - start > 5_000) return -1;
-      }
+      w.__timed = (async () => {
+        const before = drawn(w.__mapB);
+        const start = await new Promise<number>((done) => window.addEventListener('keydown', () => done(performance.now()), { capture: true, once: true }));
+        const frame = () => new Promise<number>(requestAnimationFrame);
+        for (;;) {
+          await frame();
+          const now = performance.now();
+          const right = drawn(w.__mapB);
+          if (right !== before && right === drawn(w.__map) && w.__map.loaded() && w.__map.areTilesLoaded() && w.__mapB.loaded() && w.__mapB.areTilesLoaded()) return now - start;
+          // No border changed in this step: nothing to time.
+          if (now - start > 5_000) return -1;
+        }
+      })();
     });
-    await page.waitForTimeout(20); // the listener is in place before the key
     await page.keyboard.press(key);
-    samples.push(await ms);
+    samples.push(await page.evaluate(() => (window as unknown as { __timed: Promise<number> }).__timed));
   }
   return samples.filter((ms) => ms >= 0);
 }
@@ -605,32 +607,32 @@ test.describe('compare mode, recorded (#158)', () => {
     await openTwo(page, 't=1500&s=200');
     const box = (await page.getByTestId('timeline-axis').boundingBox())!;
     const px = (120 / 200) * box.width;
-    await page.evaluate(() => {
-      const w = window as unknown as { __released?: number };
-      window.addEventListener('mouseup', () => (w.__released = performance.now()), { capture: true, once: true });
-    });
     const [x, y] = [box.x + box.width / 2 + px / 2, box.y + box.height / 2];
     await page.mouse.move(x, y);
+    // As in `twoMapSteps`: the listener is in place before the drag starts, so the count runs from the release itself.
+    await page.evaluate(() => {
+      type M = { loaded(): boolean; areTilesLoaded(): boolean; getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; getFilter(id: string): unknown };
+      const w = window as unknown as { __map: M; __mapB: M; __timed: Promise<number> };
+      const drawn = (m: M) => {
+        const fill = m.getStyle().layers.find((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
+        return fill ? `${fill.id} ${JSON.stringify(m.getFilter(fill.id))}` : '';
+      };
+      w.__timed = (async () => {
+        const start = await new Promise<number>((done) => window.addEventListener('mouseup', () => done(performance.now()), { capture: true, once: true }));
+        for (;;) {
+          await new Promise(requestAnimationFrame);
+          if (drawn(w.__mapB) === drawn(w.__map) && [w.__map, w.__mapB].every((m) => m.loaded() && m.areTilesLoaded())) return performance.now() - start;
+        }
+      })();
+    });
     await page.mouse.down();
     for (let i = 1; i <= 180; i++) {
       await page.mouse.move(x - (px * i) / 180, y);
       await page.waitForTimeout(16);
     }
     await page.mouse.up();
-    const settled = page.evaluate(async () => {
-      type M = { loaded(): boolean; areTilesLoaded(): boolean; getStyle(): { layers: { id: string; paint?: Record<string, unknown> }[] }; getFilter(id: string): unknown };
-      const w = window as unknown as { __map: M; __mapB: M };
-      const drawn = (m: M) => {
-        const fill = m.getStyle().layers.find((l) => l.id.startsWith('polity-fill@') && l.paint?.['fill-opacity'] === 1);
-        return fill ? `${fill.id} ${JSON.stringify(m.getFilter(fill.id))}` : '';
-      };
-      const start = (window as unknown as { __released: number }).__released;
-      for (;;) {
-        await new Promise(requestAnimationFrame);
-        if (drawn(w.__mapB) === drawn(w.__map) && [w.__map, w.__mapB].every((m) => m.loaded() && m.areTilesLoaded())) return performance.now() - start;
-      }
-    });
-    report('compare: drag 3 s across 120 years, release to idle of both panes', { ms: Math.round(await settled) });
+    const settled = await page.evaluate(() => (window as unknown as { __timed: Promise<number> }).__timed);
+    report('compare: drag 3 s across 120 years, release to idle of both panes', { ms: Math.round(settled) });
   });
 
   test('two maps: heap and the border archive\'s range reads against one map', async ({ page }) => {
