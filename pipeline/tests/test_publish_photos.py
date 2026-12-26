@@ -48,6 +48,17 @@ def test_a_place_takes_the_best_score_of_its_events():
     assert photos.eligible(kept, [pl("wd:Q3", ["wd:Q2#P571", "wd:Q7#P585"])])["place"] == [(0.8, "wd:Q3")]
 
 
+# --- the author of a locked snapshot -----------------------------------------------------------------
+
+
+def test_the_build_shows_the_name_inside_a_stored_page_box_and_leaves_the_pool_as_it_is():
+    note = "This image or media was taken or created by Matt H. Wade . This image is protected by copyright ! Please read this first."
+    stored = {**entry("Q1"), "author": note, "more": [{**entry("Q1"), "author": "You may select the license of your choice."}]}
+    assert photos.photo_of(stored)["author"] == "Matt H. Wade"
+    assert photos.image_of("Q1", 1, stored["more"][0])["author"] == "unknown"
+    assert stored["author"] == note
+
+
 # --- which are chosen --------------------------------------------------------------------------------
 
 

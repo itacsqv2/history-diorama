@@ -58,7 +58,8 @@ def own_item(record_id: str) -> bool:
 def image_of(qid: str, index: int, image: dict) -> dict:
     """The `photo` object of one image of a pool entry: the hero is index 0."""
     out = {"file": f"{FOLDER}/{rules.file_name(qid, index, False)}", "width": image["width"], "height": image["height"],
-           "author": image["author"], "license": image["license"], "licenseName": image["licenseName"],
+           "author": rules.credit(image["author"]),  # a snapshot keeps the text it was fetched with
+           "license": image["license"], "licenseName": image["licenseName"],
            "licenseUrl": image["licenseUrl"], "page": image["page"], "title": image["title"]}
     if "large" in image:
         out["large"] = {"file": f"{FOLDER}/{rules.file_name(qid, index, True)}", "width": image["large"]["width"],

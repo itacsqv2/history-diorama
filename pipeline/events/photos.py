@@ -10,7 +10,9 @@ A file is shown only when Commons says it is free and the record carries what a 
   entities are decoded first and then the tags go (`author_text`), white space collapses, and `normalize_text` removes control and
   bidirectional characters. A file whose author is empty after that is dropped. An author that reads "unknown", "unknown author"
   or "anonymous" (case-folded) is kept, because an anonymous public-domain work is a legitimate credit, and is stored as the token
-  `unknown` (`UNKNOWN_AUTHOR`), so the app can show it in the reader's language.
+  `unknown` (`UNKNOWN_AUTHOR`), so the app can show it in the reader's language. Some `Artist` fields hold a whole page box: a
+  licence note, a table, a style sheet. `credit` keeps the name in it. The fetch applies it, and so does the build
+  (`pipeline.publish.photos.image_of`), because a locked snapshot keeps the text it was fetched with.
 - **Restrictions** (#279). Commons' `Restrictions` field (for example `personality`, `insignia`, `trademarked`) does not drop a
   file. `classify` returns the words, lower-cased and sorted, as `restrictions`, and the image keeps them so the app can show a notice.
 - **Type**: raster only (JPEG, PNG, TIFF, GIF, WebP). A coat of arms (P94) or a locator map (P242) is usually an SVG, and
@@ -66,10 +68,37 @@ def value(meta: dict, key: str) -> str:
     return str(entry.get("value", "")).strip() if isinstance(entry, dict) else ""
 
 
+STYLE = re.compile(r"<style\b.*?</style\s*>", re.I | re.S)
+
+
 def author_text(artist: str) -> str:
-    """Plain text of Commons' `Artist` HTML."""
-    text = re.sub(r"<[^>]*>", " ", html.unescape(artist))
+    """Plain text of Commons' `Artist` HTML, without the text of its style sheets."""
+    text = re.sub(r"<[^>]*>", " ", STYLE.sub(" ", html.unescape(artist)))
     return re.sub(r"\s+", " ", normalize_text(text)).strip()
+
+
+# Page boxes that stand where the author should be, each with the name it holds.
+# "<who>. The copyright holder of this file, ... Attribution: <the line the holder asks for> Attribution ..." ({{Attribution}})
+HOLDER_BOX = re.compile(r"(?P<who>[^.]+)\. The copyright holder of this file, .+? Attribution: (?P<line>.+?) Attribution\b.*", re.S)
+# "Description ... Creator <who> Permission ( Reusing this file ) ..." (the table of an OpenStreetMap map)
+PAGE_TABLE = re.compile(r"Description .+? Creator (?P<who>.+?) Permission \(.*", re.S)
+# "This photo was taken by <who> . <how to use it>": a photographer's own note. The space before the full stop ends the link.
+USE_NOTE = re.compile(r"This (?:image or media|photo|picture|illustration) (?:was|has been) (?:taken or created|taken|made) by "
+                      r"(?P<who>[^,()]{1,60}?) \. .*\b(?:copyright|licen[cs]e|please)\b.*", re.I | re.S)
+CSS_RULE = re.compile(r"\{[^{}]*:[^{}]*\}")
+NO_NAME = ("you may select the license of your choice.",)  # licence text alone
+
+
+def credit(author: str) -> str:
+    """The author to show for the plain text `author`: the name inside a page box, else the text as it is. Text that is a
+    style sheet or licence text and holds no name this module can tell gives `UNKNOWN_AUTHOR`; no name is ever made up."""
+    if m := HOLDER_BOX.fullmatch(author):
+        author = f"{m['who']}. {m['line']}"
+    elif m := PAGE_TABLE.fullmatch(author) or USE_NOTE.fullmatch(author):
+        author = m["who"]
+    if CSS_RULE.search(author) or author.casefold() in NO_NAME:
+        return UNKNOWN_AUTHOR
+    return author
 
 
 EMAIL = re.compile(r"(?:mailto:)?[^\s<>()\[\]@,;:\"']+@[^\s<>()\[\]@,;:\"']+\.[A-Za-z]{2,}", re.I)
@@ -182,7 +211,7 @@ def classify(info: dict | None, *, allow_svg: bool = False) -> dict:
     found = licence(short, value(meta, "Copyrighted"))
     if found is None:
         return {"ok": False, "reason": "licenceNotAllowed"}
-    author = author_text(value(meta, "Artist"))
+    author = credit(author_text(value(meta, "Artist")))
     if "@" in author:  # an e-mail address never enters the pool: drop it, keep the name, or drop the photo (#210)
         author = strip_emails(author)
         if not author:

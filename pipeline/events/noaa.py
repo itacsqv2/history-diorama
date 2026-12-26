@@ -83,6 +83,8 @@ MISPLACED = {11: (25.5, 35.5), 21: (25.0, 35.0)}  # Lacus Cimini, Rome
 
 # What this module does to NOAA's text, as `Source.changes` codes (design 3.4, issue #117).
 CHANGES = ("titles_recased",)
+# The step only a row before 1 CE goes through: NOAA's -31 is 31 BCE, the astronomical year -30 (`calendar.from_noaa`, #119).
+BCE_CHANGE = "bce_to_astronomical"
 
 COMPASS = frozenset("N S E W NE NW SE SW NNE NNW ENE ESE SSE SSW WNW WSW".split())
 # Country acronyms NOAA uses that stay upper case, like a compass abbreviation (review of #133).
@@ -102,6 +104,12 @@ class NoaaError(Exception):
 
 def event_id(row_id: int) -> str:
     return local_id(SOURCE_KEY, str(row_id))
+
+
+def changes(events: list[dict]) -> list[str]:
+    """The codes to credit NOAA with for the staged `events`: `BCE_CHANGE` only when one of NOAA's own is before 1 CE."""
+    early = any(e["id"].startswith(f"{SOURCE_KEY}:") and e["interval"]["start"] < 1 for e in events)
+    return [*([BCE_CHANGE] if early else []), *CHANGES]
 
 
 def id_number(record_id: str) -> int:

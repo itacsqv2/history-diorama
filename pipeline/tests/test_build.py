@@ -173,6 +173,35 @@ def test_noaa_credits_its_recased_titles_after_the_fixture_code():
     assert noaa_cut["changes"] == ["fixture_cut", "titles_recased"]
 
 
+@pytest.mark.parametrize(("record_id", "start", "codes"), [
+    ("noaa-eq:1", -2149, ["bce_to_astronomical", "titles_recased"]),
+    ("noaa-eq:1", 0, ["bce_to_astronomical", "titles_recased"]),  # 1 BCE, which NOAA writes -1
+    ("noaa-eq:1", 1, ["titles_recased"]),
+    ("wd:Q1", -2149, ["titles_recased"]),  # Wikidata's date, not NOAA's
+])
+def test_the_build_credits_noaa_with_the_year_conversion_only_for_its_events_before_1_ce(tmp_path, monkeypatch, record_id, start, codes):
+    # #119: the fixtures hold no NOAA row before 1 CE, so the stage is a stand-in; the build stops right after sources.json.
+    class Stop(Exception):
+        pass
+
+    def stage(raw, stage_dir, review_path):
+        canonical.write(stage_dir / "events.json", {"records": [{"id": record_id, "interval": {"start": start, "end": start + 1}}]})
+        return {}, set()
+
+    def stop(tmp):
+        written.append(json.loads((tmp / "sources.json").read_text(encoding="utf-8")))
+        raise Stop
+
+    written = []
+    monkeypatch.setattr(era, "publish", lambda *a, **k: {"changes": []})
+    monkeypatch.setattr(event_stage, "run", stage)
+    monkeypatch.setattr(build.geologic, "publish", stop)
+    with pytest.raises(Stop):
+        build.build(read_fixtures_lock(), FIXTURES, tmp_path / "out", stage_out=tmp_path / "stage")
+    changes = {r["id"]: r.get("changes") for r in written[0]["records"]}
+    assert changes["src:noaa-ncei-earthquakes"] == ["fixture_cut", *codes]
+
+
 def test_an_unknown_change_code_stops_the_build_before_sources_json():
     with pytest.raises(build.BuildError, match="schema"):
         build.sources_document(read_lock(LOCK)["sources"], ["reprojected"])
