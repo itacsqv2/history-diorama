@@ -4,8 +4,8 @@ import { LANGS } from '../state/lang';
 /**
  * Two buttons in the top bar. Each language name is written in that language and
  * carries its own `lang` (WCAG 3.1.2), so "Italiano" is read as Italian on an English page.
- * On phones each button shows its language code ("EN", "IT") and keeps the name as its accessible
- * name (#183), so the top bar fits a 360 px screen.
+ * Under 1000 px each button shows its language code ("EN", "IT") and keeps the name as its accessible
+ * name, so the top bar fits a 360 px phone (#183) and a narrow window (#369).
  */
 export function LanguageSwitch() {
   const { lang, t, setLang } = useI18n();
