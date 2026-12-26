@@ -130,7 +130,10 @@ async function longAttribution(page: Page): Promise<void> {
 
 /** The attribution line, the legend and the map controls are clear of each other. Compare shows from 1024 px only (#158). */
 async function expectAttributionClear(page: Page): Promise<void> {
-  const buttons = ['fullscreen', 'projection-globe', 'projection-flat', 'compare-toggle'];
+  const buttons = ['fullscreen', 'projection-globe', 'projection-flat'];
+  for (const id of ['map-attribution', 'map-legend', ...buttons]) await expect(page.getByTestId(id), `${id} is drawn`).toBeVisible();
+  // Only Compare may be absent, and only below 1024 px.
+  if (page.viewportSize()!.width >= 1024) await expect(page.getByTestId('compare-toggle')).toBeVisible();
   // One `boundingBox` read has taken 4.6 s on a loaded machine, so the default 5 s can end before the first answer (#346).
   await expect
     .poll(async () => {
@@ -138,7 +141,7 @@ async function expectAttributionClear(page: Page): Promise<void> {
       const [line, legend] = [await drawn('map-attribution'), await drawn('map-legend')];
       const hits: string[] = [];
       if (line && legend && overlap(line, legend)) hits.push('attribution and legend');
-      for (const id of buttons) {
+      for (const id of [...buttons, 'compare-toggle']) {
         const b = await drawn(id);
         if (line && b && overlap(line, b)) hits.push(`attribution and ${id}`);
         if (legend && b && overlap(legend, b)) hits.push(`legend and ${id}`);
@@ -207,12 +210,12 @@ for (const lang of ['en', 'it'] as const) {
 }
 
 for (const lang of ['en', 'it'] as const) {
-  test(`the wordmark leaves the journey card clear at 1280 and 1366 px in ${lang} (#369)`, async ({ page }, info) => {
+  test(`the wordmark leaves the journey card clear at 1280, 1366 and 1440 px in ${lang} (#369)`, async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'desktop layout');
     await page.setViewportSize({ width: 1280, height: 768 });
     await open(page, lang, 'j=fixture-voyage.1');
     await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
-    for (const width of [1280, 1366]) {
+    for (const width of [1280, 1366, 1440]) {
       await page.setViewportSize({ width, height: 768 });
       expect(overlap(await box(page, '.wordmark'), await box(page, '[data-testid="journey"]')), `the wordmark and the journey card overlap at ${width} px`).toBe(false);
       await shot(page, info, `topbar-journey-${lang}-${width}`);
