@@ -146,6 +146,7 @@
   "credits.change.first_appearance_derived": "Gli intervalli di prima comparsa restano quelli pubblicati dalla Paleobiology Database. Ogni gruppo va al piano geologico che ne contiene la maggior parte, e il suo ritrovamento più antico è spostato dalla posizione attuale a quella della sua placca, con i modelli di placche di Müller et al. (2019) e Merdith et al. (2021).",
   "credits.change.event_date_from_ics": "Gli eventi di estinzione sono collocati sul limite della tavola ICS che dista meno di 0,8 milioni di anni dalla loro data su Wikidata. La data di Wikidata non viene mostrata.",
   "credits.change.great_circle_arc": "Le linee dei viaggi e delle fondazioni monastiche sono archi di cerchio massimo tracciati da DIORAMA tra due punti che Wikidata registra. Wikidata non ha un percorso, quindi ogni linea è una ricostruzione.",
+  "credits.change.points_rounded": "I punti dei luoghi sono arrotondati a 0,01 gradi (circa 1 km).",
   "credits.change.dated_by_span": "Le strade senza data in Itiner-e sono disegnate dagli anni di costruzione che la fonte indica (Cons_per_e) quando DIORAMA riesce a leggerli, altrimenti per tutto l'arco del dataset, circa 300 a.C.-300 d.C. Non è una data di costruzione.",
   "credits.change.area_extract": "Ritagliato sulla città di Milano e sugli zoom da 10 a 14; tenuti solo acque, strade, edifici e nomi dei luoghi, ciascuno invariato.",
   "credits.change.image_resized": "Immagine ridotta a 1024 pixel al massimo e salvata in WebP. Nient'altro è stato cambiato.",

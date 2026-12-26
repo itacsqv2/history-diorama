@@ -61,6 +61,7 @@
           "photo_resized",
           "generalised",
           "great_circle_arc",
+          "points_rounded",
           "first_appearance_derived",
           "event_date_from_ics",
           "object_images_resized",

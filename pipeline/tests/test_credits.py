@@ -641,23 +641,32 @@ def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(f
 
 def test_the_flows_file_cites_its_two_wikidata_sources_which_the_inventory_credits_for_it(fixture_build):
     """Issue #270: every segment of `flows/flows.json` cites `src:wikidata-expeditions` or `src:wikidata-mother-houses`, both CC0. The
-    inventory credits both for the `flows` artifact and `sources.json` says what DIORAMA changed: the arc."""
+    inventory credits both for the `flows` artifact and `sources.json` says what DIORAMA changed: the arc, and the rounded places of the houses."""
     out, written = fixture_build
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     assert "flows" in {a["id"] for a in inventory["artifacts"]}
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     both = {"src:wikidata-expeditions", "src:wikidata-mother-houses"}
+    changes = {"src:wikidata-expeditions": ["great_circle_arc"], "src:wikidata-mother-houses": ["great_circle_arc", "points_rounded"]}
     for source_id in both:
         assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["flows"]
         assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
         assert sources[source_id]["license"] == "CC0-1.0"
-        assert sources[source_id]["changes"] == ["great_circle_arc"]
+        assert sources[source_id]["changes"] == changes[source_id]
     files = [f for f in written if f.startswith("flows/")]
     assert files == ["flows/flows.json"]
     cited = cited_sources(out, files)
     assert cited["flows/flows.json"] == both
     assert uncredited(cited, inventory) == []
+
+
+@pytest.mark.parametrize("lang,number", [("en", "0.01 degree"), ("it", "0,01 gradi")])
+def test_the_credits_state_the_precision_the_flows_are_rounded_to(lang, number):
+    """Issue #270: `points_rounded` has a text of its own, because `rounded` speaks of the borders' label points (4 decimals)."""
+    catalogue = json.loads((ROOT / "app" / "src" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+    assert flows.POSITION_DIGITS == 2
+    assert number in catalogue["credits.change.points_rounded"]
 
 
 def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture_build):

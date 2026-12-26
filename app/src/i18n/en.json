@@ -146,6 +146,7 @@
   "credits.change.first_appearance_derived": "First-appearance ranges are kept as the Paleobiology Database publishes them. Each group goes to the geologic stage that holds most of its range, and its oldest occurrence is moved from today's position to where its plate stood, with the plate models of Müller et al. (2019) and Merdith et al. (2021).",
   "credits.change.event_date_from_ics": "Extinction events are placed on the boundary of the ICS chart that lies within 0.8 million years of their Wikidata date. The Wikidata date itself is not shown.",
   "credits.change.great_circle_arc": "The lines of voyages and monastic foundations are great-circle arcs drawn by DIORAMA between two points that Wikidata records. Wikidata holds no route, so each line is a reconstruction.",
+  "credits.change.points_rounded": "The points of the places are rounded to 0.01 degree (about 1 km).",
   "credits.change.dated_by_span": "Roads with no date in Itiner-e are drawn from the construction years the source names (Cons_per_e) when DIORAMA can read them, and otherwise for the whole span of the dataset, about 300 BCE to 300 CE. This is not a build date.",
   "credits.change.area_extract": "Cut to the city of Milan and to zoom 10 to 14; only the water, roads, buildings and place names are kept, each unchanged.",
   "credits.change.image_resized": "Image scaled down to 1024 pixels at most and saved as WebP. Nothing else was changed.",
