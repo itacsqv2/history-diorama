@@ -113,8 +113,8 @@ describe('Dutch East India voyages in the panel (#270)', () => {
       const c = catalogues[lang] as Record<string, string>;
       const html = markup(lang, <FlowPanel flow={texel()} onClear={() => {}} />);
       expect(html).toContain(c['flow.trade.heading']);
-      expect(html).toContain(c['flow.trade.route']!.replace('{from}', 'Texel').replace('{to}', 'Batavia').replace('{count}', '16'));
-      expect(html).toContain(plain(c['flow.trade.scope']!));
+      expect(html).toContain(c['flow.trade.route.call']!.replace('{from}', 'Texel').replace('{to}', 'Batavia').replace('{count}', '16'));
+      expect(html).toContain(`${plain(c['flow.trade.scope']!)} ${plain(c['flow.trade.left.out']!)}`);
       expect(html.match(/<th scope="row">[^<]*<\/th><td>\d+<\/td>/g)).toHaveLength(2);
       expect(html).toMatch(/<th scope="row">1661[^<]*1670<\/th><td>12<\/td>/);
       expect(html).toContain(plain(c['flow.trade.notRoute.call']!));
@@ -123,23 +123,47 @@ describe('Dutch East India voyages in the panel (#270)', () => {
     });
   }
 
-  it('says for the way home that the register has a gap from 1670 to 1689', () => {
+  it('names the regions left out, with China on the way home', () => {
+    const c = catalogues.en as Record<string, string>;
+    const home = markup('en', <FlowPanel flow={texel('flow:das:home:pl002-pl001')} onClear={() => {}} />);
+    expect(home).toContain(c['flow.trade.left.home']);
+    for (const region of ['Ceylon', 'China', 'Bengal']) expect(c['flow.trade.left.home']).toContain(region);
+  });
+
+  it('says that the register has a gap only for the way home, in the years the text names', () => {
     const gap = catalogues.en['flow.trade.gap' as keyof typeof catalogues.en];
-    expect(markup('en', <FlowPanel flow={texel('flow:das:home:pl002-pl001')} onClear={() => {}} />)).toContain(gap);
-    expect(markup('en', <FlowPanel flow={texel()} onClear={() => {}} />)).not.toContain(gap);
+    const shown = (id: string, t0: number) => {
+      const f = texel(id);
+      return markup('en', <FlowPanel flow={{ ...f, segments: [{ ...f.segments[0]!, t0, t1: t0 + 5, periods: [[t0, t0 + 5, 6]] }] }} onClear={() => {}} />).includes(gap);
+    };
+    const home = 'flow:das:home:pl002-pl001';
+    expect([1599, 1600, 1609, 1610, 1669, 1670, 1689, 1690].filter((y) => shown(home, y))).toEqual([1600, 1609, 1670, 1689]);
+    expect(shown('flow:das:out:pl001-pl002', 1675)).toBe(false);
+    for (const y of ['1600', '1609', '1670', '1689']) expect(gap).toContain(y);
   });
 
   it('says why the line passes the Cape, or not', () => {
     expect(capeOf({ id: 'flow:das:out:pl001-pl002:cape' })).toBe('call');
     expect(capeOf({ id: 'flow:das:out:pl001-pl002' })).toBe('none');
     expect(capeOf({ id: 'flow:das:out:pl001-pl066' })).toBe('ends');
-    expect(markup('en', <FlowPanel flow={texel('flow:das:out:pl001-pl002')} onClear={() => {}} />)).toContain('dates no call at the Cape');
+    expect(markup('en', <FlowPanel flow={texel('flow:das:out:pl001-pl002')} onClear={() => {}} />)).toContain('columns for the Cape have no date');
   });
 
-  it('writes a reference that is not a voyage number as text, with no link', () => {
+  it('gives the number as part of a pair of ports when the Cape splits it, and as the whole when it does not', () => {
+    const route = (id: string) => /data-testid="flow-route">([^<]*)</.exec(markup('en', <FlowPanel flow={texel(id)} onClear={() => {}} />))![1];
+    expect(route('flow:das:out:pl001-pl002:cape')).toContain('with a dated call at the Cape');
+    expect(route('flow:das:out:pl001-pl002')).toContain('with no dated call at the Cape');
+    expect(route('flow:das:out:pl001-pl066')).toBe('From Texel to Batavia. The register counts 16 voyages that arrived.');
+  });
+
+  it('links a voyage number, and writes any other reference as text', () => {
     const f = texel();
-    const html = markup('en', <FlowPanel flow={{ ...f, segments: [{ ...f.segments[0]!, ref: 'das:1/../x' }] }} onClear={() => {}} />);
-    expect(html).not.toContain('detailVoyage');
+    const source = (ref: string) => markup('en', <FlowPanel flow={{ ...f, segments: [{ ...f.segments[0]!, ref }] }} onClear={() => {}} />);
+    expect(source('das:7')).toContain('href="https://resources.huygens.knaw.nl/das/detailVoyage/7"');
+    for (const ref of ['das:1/../x', 'das:0', 'das:1?x=1', 'Q1']) {
+      expect(source(ref)).not.toContain('detailVoyage');
+      expect(source(ref)).toContain(ref);
+    }
   });
 
   it('lists the routes of the decade at the date, the busiest first, and folds the others', () => {

@@ -556,6 +556,8 @@ def read_places(src: Path) -> dict[str, dict]:
                 raise FlowsError(f"{path}: {e['id']} is a point without a QID or a name")
             if e.get("why") and not str(e.get("evidence", "")).startswith("https://"):
                 raise FlowsError(f"{path}: {e['id']} has a reason without an https evidence link")
+            if ("pointQid" in e or "point" in e) and not e.get("why"):
+                raise FlowsError(f"{path}: {e['id']} takes its point from elsewhere without a reason")
         elif e.get("use") not in ("area", "unmatched") or not e.get("why"):
             raise FlowsError(f"{path}: {e['id']} has use {e.get('use')!r} or no reason")
         found[e["id"]] = e
@@ -569,21 +571,27 @@ def place_points(places: dict[str, dict], gazetteer: dict, harbours: list[dict])
         if p["use"] == "gazetteer":
             out[key] = float(gazetteer[p["match"]]["lon"]), float(gazetteer[p["match"]]["lat"])
         elif p["use"] == "wikidata":
-            found = {dates.Coordinate(float(r["lon"]), float(r["lat"]), f"{source.WIKIBASE}{r['rank']}Rank", None) for r in harbours if r["qid"] == p["qid"]}
-            kept = dates.select_coordinate(sorted(found, key=dates.Coordinate.key))[0]
-            if kept is None:
-                raise FlowsError(f"{p['qid']} has no coordinate for {key}")
-            out[key] = kept.lon, kept.lat
+            item, point = voc.point_item(p), p.get("point")
+            found = {(r["lat"], r["lon"]) for r in harbours if r["qid"] == item}
+            if point:
+                found &= {(point["lat"], point["lon"])}
+            # Two points are never settled by a rule: the second one of Old Goa is another town, 7 km away. The review chooses.
+            if len(found) != 1:
+                raise FlowsError(f"{item} has {len(found)} coordinates for {key}, the review must name one as `point`")
+            ((lat, lon),) = found
+            out[key] = float(lon), float(lat)
     return out
 
 
 def trade_names(start: dict, end: dict, cape: bool) -> dict:
-    """The name of a flow: its two ports by the register's names, without the modern one in brackets."""
+    """The name of a flow: its two ports by the register's names, without the modern one in brackets, and whether a call at the Cape is
+    dated. Both flows of a pair say so: neither holds all the voyages between the two ports."""
     def short(p: dict, lang: str) -> str:
         return (p["names"].get(lang) or p["names"]["en"]).split(" (")[0]
 
-    return {"en": f"{short(start, 'en')} to {short(end, 'en')}" + (", calling at the Cape" if cape else ""),
-            "it": f"Da {short(start, 'it')} a {short(end, 'it')}" + (", con scalo al Capo" if cape else "")}
+    call = {"en": "", "it": ""} if voc.CAPE in (start["id"], end["id"]) else {
+        "en": ", calling at the Cape" if cape else ", no dated call at the Cape", "it": ", con scalo al Capo" if cape else ", senza scalo datato al Capo"}
+    return {"en": f"{short(start, 'en')} to {short(end, 'en')}{call['en']}", "it": f"Da {short(start, 'it')} a {short(end, 'it')}{call['it']}"}
 
 
 def select_trade(doc: dict, places: dict[str, dict], points: dict[str, tuple[float, float]]) -> tuple[list[dict], dict[str, int]]:

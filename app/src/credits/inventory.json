@@ -361,7 +361,7 @@
       "artifacts": ["flows"],
       "evidence": [
         {
-          "fact": "The DataverseNL record, version 3.0, gives the licence CC BY 4.0 and no other terms; DIORAMA takes the points of 34 ports from it",
+          "fact": "The DataverseNL record, version 3.0, gives the licence CC BY 4.0 and no other terms; DIORAMA takes the points of 33 ports from it",
           "url": "https://doi.org/10.34894/UFFFNO",
           "checked": "2026-12-26"
         }
@@ -373,7 +373,7 @@
       "artifacts": ["flows"],
       "evidence": [
         {
-          "fact": "Wikidata: \"Wikidata requires a CC0 license, which is equivalent to public domain\"; DIORAMA takes the points of 18 harbours that the GLOBALISE gazetteer does not have from it",
+          "fact": "Wikidata: \"Wikidata requires a CC0 license, which is equivalent to public domain\"; DIORAMA takes from it the points of 20 places of the register that the GLOBALISE gazetteer does not have, or has in the wrong town (Goa), on 19 items",
           "url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
           "checked": "2026-12-26"
         }

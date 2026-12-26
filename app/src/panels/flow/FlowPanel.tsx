@@ -27,6 +27,9 @@ export function voyageYears(t0: number, t1: number | null, lang: 'en' | 'it', ra
   return lastYear > Math.floor(t0) ? range(first, format(lastYear, 1, lang)) : first;
 }
 
+/** The years of departure in which the register lacks the arrival of many homeward ships; `flow.trade.gap` names them. */
+const GAPS = [[1600, 1609], [1670, 1689]] as const;
+
 /** The register's id of the Cape, in a trade flow's id. */
 const CAPE = 'pl066';
 
@@ -42,6 +45,8 @@ export default function FlowPanel({ flow, onClear }: { flow: Flow; onClear(): vo
   const seg = flow.segments[0]!;
   const trade = isTrade(flow);
   const words = isFoundation(flow) ? 'flow.foundation' : trade ? 'flow.trade' : 'flow';
+  const route = trade ? (`flow.trade.route.${capeOf(flow)}` as const) : isFoundation(flow) ? 'flow.foundation.route' : 'flow.route';
+  const home = flow.id.startsWith('flow:das:home:');
   const notRoute = trade ? (`flow.trade.notRoute.${capeOf(flow)}` as const) : isFoundation(flow) ? 'flow.foundation.notRoute' : 'flow.notRoute';
   const name = nameOf(flow.names, lang);
   const from = nameOf(flow.from.names, lang);
@@ -63,9 +68,13 @@ export default function FlowPanel({ flow, onClear }: { flow: Flow; onClear(): vo
         {name.text}
       </p>
       <p data-testid="flow-route">
-        {t(`${words}.route`, { from: from.text, to: to.text, year: years, count: String(count) })}
+        {t(route, { from: from.text, to: to.text, year: years, count: String(count) })}
       </p>
-      {trade && <p data-testid="flow-scope">{t('flow.trade.scope')}</p>}
+      {trade && (
+        <p data-testid="flow-scope">
+          {t('flow.trade.scope')} {t(home ? 'flow.trade.left.home' : 'flow.trade.left.out')}
+        </p>
+      )}
       <dl className="event-facts">
         <dt>{t(`${words}.when`)}</dt>
         <dd data-testid="flow-when">
@@ -90,7 +99,7 @@ export default function FlowPanel({ flow, onClear }: { flow: Flow; onClear(): vo
           </tbody>
         </table>
       )}
-      {trade && flow.id.startsWith('flow:das:home:') && <p data-testid="flow-gap">{t('flow.trade.gap')}</p>}
+      {home && periods.some(([t0]) => GAPS.some(([a, b]) => t0 >= a && t0 <= b)) && <p data-testid="flow-gap">{t('flow.trade.gap')}</p>}
       {seg.basis === 'endpoints' && (
         <p className="event-note" data-testid="flow-not-route">
           {t(notRoute)}

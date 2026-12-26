@@ -52,9 +52,99 @@
   "purpose": "Voyages of the Dutch East India Company for the flows file (issue #270): grouped, committed, read offline by the build.",
   "responses": [
     {
-      "bytes": 9014,
-      "sha256": "ee8b2202d58f598ccc83e693544c17ff6fe00344e043d4373d1771ea5013a0c7",
-      "url": "https://query.wikidata.org/sparql?query=SELECT+DISTINCT+%3Fhouse+%3Frank+%3Flat+%3Flon+WHERE+%7B%0A++VALUES+%3Fhouse+%7B+wd%3AQ1773+wd%3AQ25804+wd%3AQ26793+wd%3AQ36647+wd%3AQ71724+wd%3AQ72259+wd%3AQ82185+wd%3AQ173699+wd%3AQ204412+wd%3AQ207587+wd%3AQ377277+wd%3AQ623265+wd%3AQ767374+wd%3AQ924091+wd%3AQ2473749+wd%3AQ33444372+wd%3AQ33512335+%7D%0A++%3Fhouse+p%3AP625+%3Fs+.+%3Fs+wikibase%3Arank+%3Frank+%3B+psv%3AP625+%3Fv+.%0A++%3Fv+wikibase%3AgeoGlobe+wd%3AQ2+%3B+wikibase%3AgeoLatitude+%3Flat+%3B+wikibase%3AgeoLongitude+%3Flon+.%0A%7D&format=json"
+      "bytes": 758,
+      "sha256": "06fd4bca60912f7b0fe1ddf7a6c48f9e61db3519913d6e19b61ae3d5a1f65f0c",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q1773&property=P625&format=json"
+    },
+    {
+      "bytes": 746,
+      "sha256": "2f4b931b2ceb60b84961642ad6e78725f955a2c84d2781aac933d1bb1ace3602",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q25804&property=P625&format=json"
+    },
+    {
+      "bytes": 759,
+      "sha256": "0f113ad994c417a17614a072f6ce91b0f0344b955addc6a784e8b49840122ff1",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q26793&property=P625&format=json"
+    },
+    {
+      "bytes": 757,
+      "sha256": "a3fa514530c70a1ecc3f37944772f4d99709905ba32644c9824431c648de467e",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q36647&property=P625&format=json"
+    },
+    {
+      "bytes": 1071,
+      "sha256": "832e1a835efba5e19e8ed7e0b3c40c3cf941642d4ccc23235b66fc253e4b153e",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q71724&property=P625&format=json"
+    },
+    {
+      "bytes": 762,
+      "sha256": "7b5ed11400732c871b289c86c61fd44b371949467afd8b91a49e8d7cff504b12",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q72259&property=P625&format=json"
+    },
+    {
+      "bytes": 1071,
+      "sha256": "38819c1847c07b93d462fd22029b28c97c5df1a831e6fdb5b4f240b1cf7921f2",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q82185&property=P625&format=json"
+    },
+    {
+      "bytes": 1301,
+      "sha256": "08a89a9a18466d5f2f9f0939e5ca5ab410b92eb6e04b126ed78dc6ae5a2c90a5",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q173699&property=P625&format=json"
+    },
+    {
+      "bytes": 735,
+      "sha256": "a446a4572cfb7d5961843ca05a01c33dea99c3bda16d58cf0ee4cf4366efec88",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q204412&property=P625&format=json"
+    },
+    {
+      "bytes": 1073,
+      "sha256": "0040d4f9e83c68ae6f05787030508992b4865cbd6cd18199a1b46715f25397ec",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q207587&property=P625&format=json"
+    },
+    {
+      "bytes": 768,
+      "sha256": "17d63261753e920e68ac60540b34607b81eccd4283c981633986d8438bf8d014",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q377277&property=P625&format=json"
+    },
+    {
+      "bytes": 1467,
+      "sha256": "01277f3db703be4be24f8e762a7f13b48268c883ac2203c09e63e88147e66e99",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q553907&property=P625&format=json"
+    },
+    {
+      "bytes": 737,
+      "sha256": "07c0cca17ce95eccd4d8015f1835ede0a88c02788c5bad5e964fbbf5e4aad19c",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q623265&property=P625&format=json"
+    },
+    {
+      "bytes": 750,
+      "sha256": "26fafecd77c4d82da9305f760d577994b4f847c5fab47a8d7f411fecc372ba2f",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q767374&property=P625&format=json"
+    },
+    {
+      "bytes": 766,
+      "sha256": "5c3fbc2018c3c4ac0719ca5bd013663b233b8dd7db72a149ec197e742f66b251",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q924091&property=P625&format=json"
+    },
+    {
+      "bytes": 1040,
+      "sha256": "14e6320c0398a0d1c2175581218dcccb59d1a05e040b0dae6086ce98dd9e9be1",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q2473749&property=P625&format=json"
+    },
+    {
+      "bytes": 412,
+      "sha256": "f755392c8807115d73cdad2521a5bbb9d879c950e26e4f349b9195a0c9c10110",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q16534060&property=P625&format=json"
+    },
+    {
+      "bytes": 759,
+      "sha256": "1943b047a0978bdca252ba496b13e711f8d59f94e57317adde2fc1413dc67e99",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q33444372&property=P625&format=json"
+    },
+    {
+      "bytes": 741,
+      "sha256": "a1c55b43c17e740016ce2194b8c5dda74259f140477f688a925ec2eafb0cfeae",
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q33512335&property=P625&format=json"
     }
   ],
   "retrieved": "2026-12-26",
@@ -91,9 +181,9 @@
       "files": [
         {
           "about": "The points of the gazetteer entries that voc-places.json matches, as the gazetteer gives them.",
-          "bytes": 2748,
+          "bytes": 2668,
           "path": "voc-gazetteer.json",
-          "sha256": "e43c696c311bb96e15f743a62ac3b74728e222633a4e9cf7ecd53a112a15f0cd"
+          "sha256": "3eada17866c05777d04b6ace9543c620fc66d4294cb91f83c512b38bfa4b726c"
         }
       ],
       "id": "src:globalise-places",
@@ -105,25 +195,25 @@
       "version": "3.0 (DataverseNL)"
     },
     {
-      "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0: the points of the harbours of the Dutch-Asiatic Shipping register that the GLOBALISE gazetteer does not have, rounded to 0.01 degree.",
+      "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0: the points of the places of the Dutch-Asiatic Shipping register that the GLOBALISE gazetteer does not have or has in another town, rounded to 0.01 degree.",
       "changes": [
         "rounded"
       ],
       "files": [
         {
           "about": "The coordinates (P625) of the Wikidata items that voc-places.json names.",
-          "bytes": 1275,
+          "bytes": 1498,
           "path": "voc-harbours.json",
-          "sha256": "51d8afd1d1353db8e0eebc0997c8d11640e6e3fdf3009c95f92f42793c9caa79"
+          "sha256": "4a7ce66c121d87611b702df43893fbdb5378889a0445d562e05cfdb6d29544a8"
         }
       ],
       "id": "src:wikidata-harbours",
       "license": "CC0-1.0",
       "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
       "retrieved": "2026-12-26",
-      "title": "Wikidata coordinates of European harbours of the Dutch East India Company",
+      "title": "Wikidata coordinates of places of the Dutch-Asiatic Shipping register",
       "url": "https://www.wikidata.org/wiki/Property:P625",
-      "version": "query service, retrieved 2026-12-26"
+      "version": "Wikidata API, retrieved 2026-12-26"
     }
   ]
 }

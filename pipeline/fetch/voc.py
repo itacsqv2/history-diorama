@@ -29,13 +29,14 @@ left out, and each is counted once, under the first reason that applies:
 **The Cape.** `cape` is true when the register gives a date of arrival at or departure from the Cape (it counts a call at False Bay as
 one). False means only that no call is dated. It is false when the Cape is itself the start or the destination.
 
-**The decade.** `PERIOD_YEARS` is 10, measured on the 6,087 voyages the map draws. With 5 years, 44% of the groups hold fewer than five
-voyages and 15% of the voyages end in a later period than they start in; with 10 years, 38% and 7%. With 25 years the groups are fuller (26%), but
+**The decade.** `PERIOD_YEARS` is 10, measured on the 6,135 voyages the map draws. With 5 years, 45% of the groups hold fewer than five
+voyages and 15% of the voyages end in a later period than they start in; with 10 years, 40% and 7%. With 25 years the groups are fuller (27%), but
 the outward voyages of 1700 to 1724 are one number, 688, although they rose from 238 in the first decade to 327 in the third. Ten years
 keeps that rise, and is a period a reader knows.
 """
 
 import csv
+import hashlib
 import io
 import json
 import re
@@ -43,13 +44,13 @@ import sys
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlencode
 from xml.etree import ElementTree
 
 from pipeline import canonical
 
 from . import sparql
-from .flows import DIR, get
-from .foundations import coordinates_query, shorten
+from .flows import DIR
 from .http import FetchError, PoliteClient, download, sha256_file
 from .sources import ROOT, write_json
 
@@ -67,6 +68,7 @@ HARBOURS_ID = "src:wikidata-harbours"
 FILES = {SOURCE_ID: [GROUPS_FILE], GAZETTEER_ID: [GAZETTEER_FILE], HARBOURS_ID: [HARBOURS_FILE]}
 
 DATAVERSE = "https://dataverse.nl/api"
+WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 VOYAGE_URL = "https://resources.huygens.knaw.nl/das/detailVoyage/"
 LICENCE_NAME = "CC-BY-4.0"
 #: The records: DOI, version, and the files the refresh pins as `(id, name, bytes, SHA-1 as the record gives it, SHA-256)`.
@@ -220,6 +222,27 @@ def gazetteer_points(places: list[dict], overview: list[dict], labels: list[dict
     return dict(sorted(out.items()))
 
 
+def point_item(place: dict) -> str:
+    """The Wikidata item that gives the point of a `wikidata` place: its own, or `pointQid` when its own has no coordinate."""
+    return place.get("pointQid", place["qid"])
+
+
+def item_points(client: PoliteClient, qid: str, responses: list[dict]) -> list[dict]:
+    """The coordinates (P625) of one Wikidata item on Earth as rows of `voc-harbours.json`, deprecated ones left out. Each item is read by
+    its id from the Wikidata API, not from the query service, which limits generic clients hard and is not needed for known items."""
+    params = {"action": "wbgetclaims", "entity": qid, "property": "P625", "format": "json"}
+    body, doc = client.get_json(WIKIDATA_API, params)
+    responses.append({"url": f"{WIKIDATA_API}?{urlencode(params)}", "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
+    found = []
+    for claim in (doc.get("claims") or {}).get("P625") or []:
+        value = (claim["mainsnak"].get("datavalue") or {}).get("value")
+        if value and claim["rank"] != "deprecated" and value["globe"].endswith("/Q2"):
+            found.append({"qid": qid, "lat": str(value["latitude"]), "lon": str(value["longitude"]), "rank": claim["rank"].capitalize()})
+    if not found:
+        raise FetchError(f"Wikidata has no coordinate for {qid}")
+    return sorted(found, key=lambda r: sorted(r.items()))
+
+
 def check_record(meta: dict, doi: str, version: tuple[int, int], files: list[tuple]) -> None:
     """The licence, the version and the files of a DataverseNL record. Raises `FetchError` on any difference from what is pinned."""
     latest = (meta.get("data") or {}).get("latestVersion") or {}
@@ -265,12 +288,12 @@ SOURCES = [
     },
     {
         "id": HARBOURS_ID,
-        "title": "Wikidata coordinates of European harbours of the Dutch East India Company",
+        "title": "Wikidata coordinates of places of the Dutch-Asiatic Shipping register",
         "url": "https://www.wikidata.org/wiki/Property:P625",
         "license": "CC0-1.0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "attribution": ("Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0: the points of the harbours of the "
-                        "Dutch-Asiatic Shipping register that the GLOBALISE gazetteer does not have, rounded to 0.01 degree."),
+        "attribution": ("Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0: the points of the places of the "
+                        "Dutch-Asiatic Shipping register that the GLOBALISE gazetteer does not have or has in another town, rounded to 0.01 degree."),
         "changes": ["rounded"],
     },
 ]
@@ -309,15 +332,13 @@ def fetch(dest: Path, retrieved: str, raw_dir: Path = RAW_DIR, client: PoliteCli
     groups, dropped = group(rows, set(lost))
     book = data[RECORDS[GAZETTEER_ID][2][0][1]]
     points = gazetteer_points(places, read_sheet(book, "Sheet2 Places – Overview"), read_sheet(book, "Sheet4 Places – Labels Detail"))
-    wanted = sparql.sorted_qids({p["qid"] for p in places if p["use"] == "wikidata"})
+    wanted = sparql.sorted_qids({point_item(p) for p in places if p["use"] == "wikidata"})
     responses: list[dict] = []
-    harbours = sorted((shorten(r) for r in get(client, coordinates_query(wanted), responses)), key=lambda r: (sparql.qid_key(r["house"]), sorted(r.items())))
-    if {r["house"] for r in harbours} != set(wanted):
-        raise FetchError(f"Wikidata has no coordinate for {', '.join(sorted(set(wanted) - {r['house'] for r in harbours}))}")
+    harbours = [row for qid in wanted for row in item_points(client, qid, responses)]
 
     canonical.write(dest / GROUPS_FILE, {"voyages": len(rows), "dropped": dropped, "columns": COLUMNS, "groups": groups})
     canonical.write(dest / GAZETTEER_FILE, points)
-    canonical.write(dest / HARBOURS_FILE, [{"qid": r["house"], "lat": r["lat"], "lon": r["lon"], "rank": r["rank"]} for r in harbours])
+    canonical.write(dest / HARBOURS_FILE, harbours)
     about = {
         GROUPS_FILE: "One row per group of voyages that arrived, in the order of `columns`; `voyages` lists the register's ids. `dropped` counts the others.",
         GAZETTEER_FILE: "The points of the gazetteer entries that voc-places.json matches, as the gazetteer gives them.",
@@ -326,7 +347,7 @@ def fetch(dest: Path, retrieved: str, raw_dir: Path = RAW_DIR, client: PoliteCli
     entries = []
     for s in SOURCES:
         files = [{"about": about[f], "path": f, "sha256": sha256_file(dest / f), "bytes": (dest / f).stat().st_size} for f in FILES[s["id"]]]
-        version = f"{origins[s['id']]['version']} (DataverseNL)" if s["id"] in origins else f"query service, retrieved {retrieved}"
+        version = f"{origins[s['id']]['version']} (DataverseNL)" if s["id"] in origins else f"Wikidata API, retrieved {retrieved}"
         entries.append({**s, "retrieved": retrieved, "version": version, "files": files})
     lock = {
         "lockVersion": 1,

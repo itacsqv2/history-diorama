@@ -661,6 +661,13 @@ def test_the_flows_file_cites_its_sources_which_the_inventory_credits_for_it(fix
     cited = cited_sources(out, files)
     assert cited["flows/flows.json"] == set(listed)
     assert uncredited(cited, inventory) == []
+    # The two sources of the ports' points are cited by no segment. The file's own list must still ask for their credit.
+    doc = json.loads((out / "flows" / "flows.json").read_text(encoding="utf-8"))
+    points = {"src:globalise-places", "src:wikidata-harbours"}
+    assert {s["sourceId"] for f in doc["flows"] for s in f["segments"]} == set(listed) - points
+    for source_id in points:
+        without = {**inventory, "datasets": [d for d in inventory["datasets"] if d["id"] != source_id]}
+        assert [line.split(" ")[0] for line in uncredited(cited, without)] == [source_id]
 
 
 def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture_build):

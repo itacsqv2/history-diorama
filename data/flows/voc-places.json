@@ -1,5 +1,5 @@
 {
-  "about": "Every place of the Dutch-Asiatic Shipping register (`das_place.csv`), reviewed on 2026-12-26 for the voyages file (issue #270). `use` says what the map does with it. `gazetteer`: a point, taken from the GLOBALISE entry `match`, whose labels hold the register's name exactly unless `why` says how they were matched. `wikidata`: a point the gazetteer does not have, taken from the item `qid`, with the evidence. `area`: a region, a coast, a river, a country or a large island: its middle is not a port, so a voyage to or from it is not drawn. `unmatched`: no point that is sure. An island of up to about 2,000 square kilometres counts as a place. `names` is the register's name, with the modern one in brackets when it differs.",
+  "about": "Every place of the Dutch-Asiatic Shipping register (`das_place.csv`), reviewed on 2026-12-26 for the voyages file (issue #270). `use` says what the map does with it. `gazetteer`: a point, taken from the GLOBALISE entry `match`, whose labels hold the register's name exactly unless `why` says how they were matched. `wikidata`: a point the gazetteer does not have, taken from the item `qid`, with the evidence; from the item `pointQid` when the place's own item has no coordinate, and at `point` when the item has more than one. `area`: a region, a coast, a river, a country or a large island: its middle is not a port, so a voyage to or from it is not drawn. `unmatched`: no point that is sure. An island of up to about 2,000 square kilometres counts as a place. `names` is the register's name, with the modern one in brackets when it differs.",
   "places": [
     {
       "id": "DAS_pl001",
@@ -248,9 +248,14 @@
     {
       "id": "DAS_pl029",
       "name": "Goa",
-      "use": "gazetteer",
-      "match": "GLOB_827",
+      "use": "wikidata",
       "qid": "Q553907",
+      "point": {
+        "lat": "15.50238",
+        "lon": "73.911746"
+      },
+      "why": "The Portuguese city, now Old Goa. The gazetteer's entry (GLOB_827) and the second coordinate of this item lie at Goa Velha, a village 7 km to the south.",
+      "evidence": "https://en.wikipedia.org/wiki/Old_Goa",
       "names": {
         "en": "Goa"
       }
@@ -338,8 +343,15 @@
     {
       "id": "DAS_pl038",
       "name": "Maas",
-      "use": "area",
-      "why": "A river. Several ports lie on it."
+      "use": "wikidata",
+      "qid": "Q2673257",
+      "pointQid": "Q16534060",
+      "why": "The mouth of the Maas, from which ships of Delft and Rotterdam sailed: the Brielse Gat, the original mouth of the Nieuwe Maas until the Nieuwe Waterweg opened in 1872. Its item has no coordinate, so the point is the Brielse Gatdam, the dam that closed the Gat in 1966. The lake that was the Gat (Oostvoornse Meer, Q2046539) is 1.3 km away. Not Q2267920 (Maasmond), which is the Rhine delta and the approach to the Nieuwe Waterweg.",
+      "evidence": "https://nl.wikipedia.org/wiki/Brielse_Gat",
+      "names": {
+        "en": "Maas (river mouth)",
+        "it": "Maas (foce)"
+      }
     },
     {
       "id": "DAS_pl039",

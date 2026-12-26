@@ -371,8 +371,8 @@ for (const lang of ['en', 'it'] as const) {
     await expect(page.getByTestId('legend-trade')).toHaveText(c['legend.trade']!);
     await shot(page, info, `trade-line-${lang}`);
     await page.getByTestId('trade-list-item').filter({ hasText: lang === 'en' ? 'Texel to Batavia, calling at the Cape' : 'Da Texel a Batavia, con scalo al Capo' }).click();
-    await expect(page.getByTestId('flow-route')).toHaveText(c['flow.trade.route']!.replace('{from}', 'Texel').replace('{to}', lang === 'en' ? 'Batavia (Jakarta)' : 'Batavia (Giacarta)').replace('{count}', '2091'));
-    await expect(page.getByTestId('flow-scope')).toHaveText(c['flow.trade.scope']!);
+    await expect(page.getByTestId('flow-route')).toHaveText(c['flow.trade.route.call']!.replace('{from}', 'Texel').replace('{to}', lang === 'en' ? 'Batavia (Jakarta)' : 'Batavia (Giacarta)').replace('{count}', '2091'));
+    await expect(page.getByTestId('flow-scope')).toHaveText(`${c['flow.trade.scope']} ${c['flow.trade.left.out']}`);
     await expect(page.getByTestId('flow-not-route')).toHaveText(c['flow.trade.notRoute.call']!);
     expect(await page.getByTestId('flow-periods').locator('tr').count()).toBeGreaterThan(10);
     await axe(page, '[data-testid="flow-periods"]');
@@ -397,12 +397,19 @@ test('a click on the band of a Dutch East India flow opens it', async ({ page })
   await expect(page.getByTestId('flow-periods')).toBeVisible();
 });
 
-test('Dutch East India voyages are drawn only in the decades that have them', async ({ page }) => {
-  await open(page, ships('en', 1580));
-  await expect.poll(() => linesOf(page, 'trade')).toBe(0);
-  await expect(page.getByTestId('trade-list')).toHaveCount(0);
-  await open(page, ships('en', 1725.5));
-  await expect.poll(() => linesOf(page, 'trade')).toBeGreaterThan(0);
-  await open(page, ships('en', 1800));
-  await expect.poll(() => linesOf(page, 'trade')).toBe(0);
+test('a Dutch East India flow leaves the map in a decade without voyages, and comes back', async ({ page }) => {
+  // Vlie to Batavia by the Cape: voyages ran from 1660 to 1665 and again from 1688. Its segment covers the years between.
+  const VLIE = 'flow:das:out:pl071-pl007:cape';
+  const drawn = () => page.evaluate(async (id) => (await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.filter((f) => f.properties?.id === id).length ?? -1, VLIE);
+  await open(page, ships('en', 1663.5));
+  await expect.poll(drawn).toBe(3);
+  await page.evaluate(() => {
+    window.location.hash = window.location.hash.replace('t=1663.5', 't=1677.5');
+  });
+  await expect.poll(drawn).toBe(0);
+  expect(await linesOf(page, 'trade')).toBeGreaterThan(0); // the other flows of the 1670s are drawn
+  await page.evaluate(() => {
+    window.location.hash = window.location.hash.replace('t=1677.5', 't=1690.5');
+  });
+  await expect.poll(drawn).toBe(3);
 });

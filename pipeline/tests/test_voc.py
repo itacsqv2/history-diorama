@@ -128,6 +128,26 @@ def test_a_refused_licence_stops_the_refresh_before_any_download_or_write(tmp_pa
     assert list(tmp_path.iterdir()) == []
 
 
+def test_the_points_of_an_item_are_read_by_its_id_and_a_missing_one_stops_the_refresh():
+    def claim(lat, rank="normal", globe="Q2"):
+        return {"rank": rank, "mainsnak": {"datavalue": {"value": {"latitude": lat, "longitude": 4.5, "globe": f"http://www.wikidata.org/entity/{globe}"}}}}
+
+    class Client:
+        def __init__(self, claims):
+            self.claims = claims
+
+        def get_json(self, url, params):
+            assert params["entity"] == "Q1" and params["property"] == "P625"
+            return b"{}", {"claims": {"P625": self.claims} if self.claims else {}}
+    responses = []
+    rows = voc.item_points(Client([claim(52), claim(51.5, "preferred"), claim(1, "deprecated"), claim(2, globe="Q111"), {"rank": "normal", "mainsnak": {}}]), "Q1", responses)
+    assert rows == [{"qid": "Q1", "lat": "51.5", "lon": "4.5", "rank": "Preferred"}, {"qid": "Q1", "lat": "52", "lon": "4.5", "rank": "Normal"}]
+    assert responses[0]["url"].startswith("https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=Q1") and len(responses[0]["sha256"]) == 64
+    for claims in ([], [claim(1, "deprecated")]):
+        with pytest.raises(FetchError, match="no coordinate for Q1"):
+            voc.item_points(Client(claims), "Q1", [])
+
+
 def test_the_register_must_hold_every_voyage_once_with_a_direction_and_a_listed_place(monkeypatch):
     monkeypatch.setattr(voc, "VOYAGES", 2)
     listed = {"DAS_pl001", "DAS_pl002"}
@@ -156,7 +176,7 @@ def test_a_flow_is_a_reconstruction_with_one_period_per_decade():
     (flow,), dropped = select((*route, 1660, 1661, 1669, [9, 8]), (*route, 1650, 1652, 1661, [3, 1, 2]))
     assert sum(dropped.values()) == 0
     assert (flow["id"], flow["kind"]) == ("flow:das:out:pl001-pl002", "trade") and "qid" not in flow
-    assert flow["names"] == {"en": "Texel to Batavia", "it": "Da Texel a Batavia"}
+    assert flow["names"] == {"en": "Texel to Batavia, no dated call at the Cape", "it": "Da Texel a Batavia, senza scalo datato al Capo"}
     (seg,) = flow["segments"]
     assert seg["periods"] == [[1652, 1662, 3], [1661, 1670, 2]] and (seg["t0"], seg["t1"]) == (1652, 1670)
     assert (seg["certainty"], seg["basis"], seg["ref"]) == ("reconstruction", "endpoints", "das:1")
@@ -168,7 +188,8 @@ def test_the_line_passes_the_cape_only_when_the_call_is_dated():
     for dated in (True, False):
         (flow,), _ = select(("out", "DAS_pl001", "DAS_pl002", dated, 1650, 1650, 1651, [1, 2, 3, 4, 5]))
         assert (cape in flow["segments"][0]["line"]) is dated is flow["id"].endswith(":cape")
-        assert ("Cape" in flow["names"]["en"]) is ("Capo" in flow["names"]["it"]) is dated
+        assert ("calling at the Cape" in flow["names"]["en"]) is ("con scalo al Capo" in flow["names"]["it"]) is dated
+        assert ("no dated call" in flow["names"]["en"]) is ("senza scalo datato" in flow["names"]["it"]) is not dated
 
 
 def test_areas_unmatched_places_and_rare_routes_are_left_out_and_counted_by_voyage():
@@ -176,6 +197,17 @@ def test_areas_unmatched_places_and_rare_routes_are_left_out_and_counted_by_voya
                             ("home", "DAS_pl003", "DAS_pl004", False, 1650, 1650, 1651, [4]), ("out", "DAS_pl001", "DAS_pl002", False, 1650, 1650, 1651, [5, 6, 7, 8]))
     assert found == []
     assert {k: v for k, v in dropped.items() if v} == {"area-endpoint": 3, "unmatched-place": 1, "rare-route": 4}
+
+
+def test_a_place_can_take_the_point_of_another_item_or_one_of_two_points():
+    def points(rows, **place):
+        return flows.place_points({"DAS_pl001": {"id": "DAS_pl001", "use": "wikidata", "qid": "Q1", **place}}, {}, rows)
+    two = [{"qid": "Q1", "lat": "15.5", "lon": "73.9", "rank": "Normal"}, {"qid": "Q1", "lat": "15.4", "lon": "73.8", "rank": "Normal"}]
+    assert points(two, point={"lat": "15.5", "lon": "73.9"}) == {"DAS_pl001": (73.9, 15.5)}
+    assert points([{**two[0], "qid": "Q9"}], pointQid="Q9") == {"DAS_pl001": (73.9, 15.5)}
+    for rows, place in [(two, {}), (two, {"point": {"lat": "1", "lon": "1"}}), ([{**two[0], "qid": "Q9"}], {})]:
+        with pytest.raises(flows.FlowsError, match="the review must name one"):
+            points(rows, **place)
 
 
 # --- The snapshot --------------------------------------------------------------------------------------
@@ -216,7 +248,7 @@ def test_a_changed_licence_permission_or_file_stops_the_build(snap):
 def test_each_reviewed_place_is_a_point_with_a_name_or_says_why_it_is_not_one(snap):
     places = flows.read_places(snap)
     uses = [p["use"] for p in places.values()]
-    assert {u: uses.count(u) for u in sorted(set(uses))} == {"area": 18, "gazetteer": 34, "unmatched": 4, "wikidata": 18}
+    assert {u: uses.count(u) for u in sorted(set(uses))} == {"area": 17, "gazetteer": 33, "unmatched": 4, "wikidata": 20}
     path = snap / voc.PLACES_FILE
     good = json.loads(path.read_text(encoding="utf-8"))
     at = {u: next(i for i, p in enumerate(good["places"]) if p["use"] == u) for u in ("area", "wikidata")}
@@ -240,12 +272,25 @@ def published(tmp_path_factory):
 
 def test_the_published_counts_are_the_ones_the_pr_states(published):
     counts, found, doc = published
-    assert (counts["items"], counts["flows"], counts["periods"], counts["voyages"]) == (8189, 44, 257, 6087) and len(found) == 44
+    assert (counts["items"], counts["flows"], counts["periods"], counts["voyages"]) == (8189, 47, 268, 6135) and len(found) == 47
     assert counts["dropped"] == {
         "lost-at-arrival": 5, "no-departure-date": 6, "no-departure-place": 24, "no-arrival-date": 443, "no-arrival-place": 183, "dates-disagree": 34,
-        "area-endpoint": 1261, "unmatched-place": 6, "rare-route": 140}
+        "area-endpoint": 1199, "unmatched-place": 7, "rare-route": 153}
     assert counts["items"] == counts["voyages"] + sum(counts["dropped"].values())
     assert validate_file("Flows", doc) == []
+
+
+def test_the_maas_and_goa_are_drawn_at_the_reviewed_points(published):
+    _, found, _ = published
+    assert found["flow:das:out:pl038-pl007:cape"]["from"]["point"] == [4.05, 51.92]  # the old mouth, not the Nieuwe Waterweg
+    assert found["flow:das:out:pl065-pl029"]["to"]["point"] == [73.91, 15.5]  # Old Goa, not Goa Velha
+
+
+def test_two_flows_of_one_pair_of_ports_never_share_a_name(published):
+    _, found, _ = published
+    twins = [f for k, f in found.items() if f"{k}:cape" in found]
+    assert len(twins) == 12 and all("no dated call" in f["names"]["en"] and "senza scalo datato" in f["names"]["it"] for f in twins)
+    assert len({f["names"]["en"] for f in found.values()}) == len({f["names"]["it"] for f in found.values()}) == len(found)
 
 
 def test_the_busiest_route_is_texel_to_batavia_by_the_cape(published):
