@@ -133,7 +133,7 @@ DIORAMA uses real, licensed datasets and never invents borders, coordinates, eve
 
 Cliopatria is described in Bennett et al. (2025), *Scientific Data* 12, 247, <https://doi.org/10.1038/s41597-025-04516-9>.
 
-Raw data is published as a versioned, checksummed snapshot (a GitHub release tagged `data-<version>`, where the version is a date with an optional suffix for a second snapshot of the same day, such as `data-2026-12-22b`). The build downloads it, verifies the checksum and then runs **offline**, so the same inputs always give the same outputs. The site serves one published data version from R2, named by `DATA_VERSION` in `wrangler.toml`. Other sources (OpenHistoricalMap, Historical Basemaps, CShapes and others) were evaluated for licence, coverage and quality; the findings are in [`docs/research/`](docs/research/). Sources whose terms do not allow redistribution, or are not yet verified, are not shipped.
+Raw data is published as a versioned, checksummed snapshot (a GitHub release tagged `data-<version>`, where the version is a date with an optional suffix for a second snapshot of the same day, such as `data-2026-12-22b`; the newest is `data-2026-12-26`). The build downloads it, verifies the checksum and then runs **offline**, so the same inputs always give the same outputs. The site serves one published data version from R2, named by `DATA_VERSION` in `wrangler.toml`. Other sources (OpenHistoricalMap, Historical Basemaps, CShapes and others) were evaluated for licence, coverage and quality; the findings are in [`docs/research/`](docs/research/). Sources whose terms do not allow redistribution, or are not yet verified, are not shipped.
 
 ## How it is built
 
