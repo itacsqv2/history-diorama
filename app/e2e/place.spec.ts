@@ -813,6 +813,8 @@ for (const lang of ['en', 'it'] as const) {
     await expectPlace(page, CATHEDRAL, lang);
     await expect(page.getByTestId('place-stack-count')).toHaveText(line(2));
     await expect(next).toBeFocused(); // focus stays on the button, so Enter again moves on
+    // A busy machine may not have drawn a frame yet.
+    await page.waitForFunction(() => (window as unknown as { __frames: number }).__frames > 0);
     const sampled = await page.evaluate(() => {
       const w = window as unknown as { __offNext: number; __frames: number; __sampling: boolean };
       w.__sampling = false;
