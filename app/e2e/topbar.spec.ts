@@ -201,6 +201,29 @@ for (const lang of ['en', 'it'] as const) {
   });
 }
 
+for (const lang of ['en', 'it'] as const) {
+  test(`top bar over two maps at 1024 px in ${lang}: on screen and apart, clear of Close comparison, and the attribution clear of Compare (#158, #369)`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'desktop layout');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await open(page, lang, 't=1500&s=100&c=105,35&z=4&cmp=9.2,45.4,5');
+    await expect(page.getByTestId('map-canvas-b')).toBeVisible({ timeout: 60_000 });
+    await longAttribution(page);
+    for (const panel of ['closed', 'open'] as const) {
+      if (panel === 'open') await page.getByTestId('panel-toggle').click();
+      expect(await expectTopBar(page, lang, false), 'top bar rows').toBe(1);
+      await expectAttributionClear(page);
+      const close = await box(page, '[data-testid="compare-close"]');
+      const compare = await box(page, '[data-testid="compare-toggle"]');
+      expect(overlap(await box(page, '[data-testid="map-attribution"]'), compare), 'the attribution line and Compare overlap').toBe(false);
+      for (const c of controls(catalogues[lang], false)) expect(overlap(await box(page, c.selector), close), `${c.id} and Close comparison overlap`).toBe(false);
+      // The band between the maps runs unbroken from the top of the map to the timeline, 8 px wide.
+      const [left, right] = [await box(page, '[data-testid="map-canvas"]'), await box(page, '[data-testid="map-canvas-b"]')];
+      expect(Math.round(right.x - left.x - left.width), 'the band between the maps').toBe(8);
+      await shot(page, info, `topbar-two-maps-${lang}-1024-panel-${panel}`);
+    }
+  });
+}
+
 for (const width of [360, 390] as const) {
   test(`phone border notice at ${width} px sits 8 px below the top bar, on one row or two`, async ({ page }, info) => {
     test.skip(info.project.name !== 'mobile', 'phone layout');
