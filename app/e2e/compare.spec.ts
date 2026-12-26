@@ -102,6 +102,15 @@ const loseContext = (page: Page, which: Which) =>
 /** Himmelpfort Abbey, daughter house of Lehnin Abbey, is of 1299 (`flows.spec.ts`). */
 const HIMMELPFORT = 'flow:wd:Q935936';
 
+/** `setDate` for the 20-year view, where the date names its month: a typed year reads "January 1398". */
+async function setYearUpClose(page: Page, year: number): Promise<void> {
+  await page.getByTestId('timeline-date').click();
+  const input = page.getByTestId('timeline-date-input');
+  await input.fill(String(year));
+  await input.press('Enter');
+  await expect(page.getByTestId('timeline-date')).toHaveText(`January ${year}`);
+}
+
 /** Clicks the middle of a flow's line on the right map. */
 async function clickFlowOnRight(page: Page, flow: string): Promise<void> {
   const at = await page.evaluate(async (id) => {
@@ -588,10 +597,10 @@ test.describe('two maps', () => {
     await page.waitForTimeout(SETTLE_MS);
     sameCamera(await cameraOf(page, '__map'), left);
     await shot(page, info, 'compare-foundations');
-    await setDate(page, '1398');
+    await setYearUpClose(page, 1398);
     await expect.poll(copies).toEqual([3, 3]);
     await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
-    await setDate(page, '1400');
+    await setYearUpClose(page, 1400);
     await expect.poll(copies).toEqual([0, 0]);
     await expect(page.getByTestId('flow-title')).toHaveCount(0);
   });
@@ -612,7 +621,7 @@ test.describe('two maps', () => {
     await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
     await page.getByTestId('compare-close').click();
     await expect(page.getByTestId('map-pane-b')).toHaveCount(0);
-    await setDate(page, '1400');
+    await setYearUpClose(page, 1400);
     // No map has the file now, so nothing can tell that the foundation is past its years.
     await page.waitForTimeout(SETTLE_MS);
     await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
