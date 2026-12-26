@@ -5,6 +5,8 @@ import type { EngineClient } from '../data/client';
 import type { Pane } from '../data/protocol';
 import { sameLayers, type Layers } from '../state/layers';
 import type { TimeView } from '../timeline/url';
+import { EVENT_SOURCE } from './events';
+import { FLOW_SOURCE } from './flows';
 import type { ReferenceView } from './reference';
 import { rendererAt } from './renderers';
 import type { Road } from './roads';
@@ -151,14 +153,37 @@ export const RIGHT_START_MS = 10_000;
 /** Whether the right map may start: the first map is done, or the left one has been loaded for `RIGHT_START_MS`. */
 export function useRightStart(firstMapDone: boolean, loaded: boolean): boolean {
   const [waited, setWaited] = useState(false);
-  useEffect(() => (loaded && !firstMapDone ? startAnyway(() => setWaited(true)) : undefined), [loaded, firstMapDone]);
+  useEffect(() => startAnyway(firstMapDone, loaded, () => setWaited(true)), [firstMapDone, loaded]);
   return firstMapDone || waited;
 }
 
-/** Runs `start` after `RIGHT_START_MS`, unless the function it returns is called first. */
-export function startAnyway(start: () => void): () => void {
+/** Calls `start` after `RIGHT_START_MS` when the left map has loaded and the first map is not done. The function it returns cancels the wait. */
+export function startAnyway(firstMapDone: boolean, loaded: boolean, start: () => void): (() => void) | undefined {
+  if (firstMapDone || !loaded) return undefined;
   const id = setTimeout(start, RIGHT_START_MS);
   return () => clearTimeout(id);
+}
+
+/** What `stillDrawing` reads of a map. */
+export interface DrawingMap {
+  getLayersOrder(): string[];
+  getLayer(id: string): { source?: string } | undefined;
+  isSourceLoaded(id: string): boolean;
+}
+
+/**
+ * Whether a source follows the date: the archives and slices, whose IDs carry their date after an `@` (borders, polity names,
+ * paleogeography, fossils), the events and the flow lines.
+ */
+const followsDate = (source: string) => source.includes('@') || source === EVENT_SOURCE || source === FLOW_SOURCE;
+
+/**
+ * Whether `map` is still drawing the last date it was given. It asks for what the date changes and nothing else: the tick of a
+ * voyage is new data on every frame, so with one on screen the map as a whole is hardly ever loaded.
+ */
+export function stillDrawing(map: DrawingMap): boolean {
+  const sources = new Set(map.getLayersOrder().map((id) => map.getLayer(id)?.source));
+  return [...sources].some((s) => s !== undefined && followsDate(s) && !map.isSourceLoaded(s));
 }
 
 /** How long the date must be still before the right map follows a scrub by hand (owner decision on #158). */

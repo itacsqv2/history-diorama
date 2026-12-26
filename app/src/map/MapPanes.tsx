@@ -8,7 +8,7 @@ import type { Projection } from '../state/view';
 import type { TimeView } from '../timeline/url';
 import { ComparePane } from './ComparePane';
 import { MapView, type MapContent } from './MapView';
-import { PaneReports, type PaneEngine, type PaneOutput, type PaneRole } from './panes';
+import { PaneReports, useRightStart, type PaneEngine, type PaneOutput, type PaneRole } from './panes';
 
 export interface MapPanesProps extends MapContent, PaneOutput {
   view: TimeView;
@@ -30,6 +30,8 @@ export default function MapPanes({ view, playing, onProjection, compare, onRefer
   const [engine, setEngine] = useState<PaneEngine | null>(null);
   const [firstMapDone, setFirstMapDone] = useState(false);
   const onFirstMapDone = useCallback(() => setFirstMapDone(true), []);
+  // Counted from the left map's load, so closing and opening again does not start the wait over.
+  const start = useRightStart(firstMapDone, engine !== null);
   const [chosen, setChosen] = useState<Pane>('a');
   const [rightFailed, setRightFailed] = useState(false);
   if (!two && (chosen === 'b' || rightFailed)) {
@@ -89,7 +91,7 @@ export default function MapPanes({ view, playing, onProjection, compare, onRefer
       <div ref={pane} className="map-pane-a">
         <MapView {...content} t={view.t} span={view.span} title={t(split ? 'compare.left' : 'map.label')} role={left} onActive={chooseLeft} reports={reports.a} engine={engine} onEngine={setEngine} onFirstMapDone={onFirstMapDone} camera={camera} controls={{ onProjection, compare: toggle }} />
       </div>
-      {two && <ComparePane {...content} view={view} playing={playing} role={right} onActive={chooseRight} reports={reports.b} firstMapDone={firstMapDone} engine={engine} camera={camera} onFailed={onFailed} onClose={() => setOpen(false)} onFocusLost={onFocusLost} />}
+      {two && <ComparePane {...content} view={view} playing={playing} role={right} onActive={chooseRight} reports={reports.b} start={start} engine={engine} camera={camera} onFailed={onFailed} onClose={() => setOpen(false)} onFocusLost={onFocusLost} />}
       <Notice text={open && !wide && !noteClosed ? t('compare.narrow') : null} retryLabel={t('compare.narrowClose')} onRetry={() => setNoteClosed(true)} focusAfter={focusMap} testId="compare-note" />
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="compare-status">
         {said && t(said)}

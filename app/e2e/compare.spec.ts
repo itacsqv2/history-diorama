@@ -99,6 +99,23 @@ const loseContext = (page: Page, which: Which) =>
     (window as unknown as Record<string, Handle>)[w].getCanvas().getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
   }, which);
 
+/** Records each new date of the right map's event query, with its time: the query follows the date that map draws. */
+async function watchTurns(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __eventsB: { query: { t: number } | null }; __turns: { at: number; t: number }[]; __watch: number };
+    w.__turns = [];
+    let last = w.__eventsB.query?.t;
+    w.__watch = window.setInterval(() => {
+      const t = w.__eventsB.query?.t;
+      if (t === undefined || t === last) return;
+      last = t;
+      w.__turns.push({ at: performance.now(), t });
+    }, 20);
+  });
+}
+
+const turnsOf = (page: Page) => page.evaluate(() => (window as unknown as { __turns: { at: number; t: number }[] }).__turns);
+
 async function noSeriousAxe(page: Page): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
@@ -314,23 +331,11 @@ test.describe('two maps', () => {
 
   test('while Play runs the right map follows about once a second, and both rest on the same date when it stops', async ({ page }) => {
     await open(page, TWO.replace('&l=-events', ''));
-    // Each new date of the right map's event query, with its time: the query follows the date that map draws.
-    await page.evaluate(() => {
-      const w = window as unknown as { __eventsB: { query: { t: number } | null }; __turns: { at: number; t: number }[]; __watch: number };
-      w.__turns = [];
-      let last = w.__eventsB.query?.t;
-      w.__watch = window.setInterval(() => {
-        const t = w.__eventsB.query?.t;
-        if (t === undefined || t === last) return;
-        last = t;
-        w.__turns.push({ at: performance.now(), t });
-      }, 20);
-    });
+    await watchTurns(page);
     const start = Date.now();
     await page.getByTestId('timeline-play').click();
-    const turns = () => page.evaluate(() => (window as unknown as { __turns: { at: number; t: number }[] }).__turns);
-    await expect.poll(async () => (await turns()).length, { timeout: 30_000, message: 'the right map moves while Play runs' }).toBeGreaterThanOrEqual(2);
-    const during = await turns();
+    await expect.poll(async () => (await turnsOf(page)).length, { timeout: 30_000, message: 'the right map moves while Play runs' }).toBeGreaterThanOrEqual(2);
+    const during = await turnsOf(page);
     const seconds = (Date.now() - start) / 1000;
     expect(during.length, 'at most one date a second').toBeLessThanOrEqual(Math.ceil(seconds));
     for (let i = 1; i < during.length; i++) expect(during[i].t).toBeGreaterThan(during[i - 1].t);
@@ -344,6 +349,23 @@ test.describe('two maps', () => {
         return w.__events.query !== null && w.__events.query.t === w.__eventsB.query?.t;
       }))
       .toBe(true);
+    await page.evaluate(() => window.clearInterval((window as unknown as { __watch: number }).__watch));
+  });
+
+  test('with Movements on and a voyage in view, the right map follows Play too: the moving tick does not hold it back', async ({ page }) => {
+    // Welwitsch's Iter Angolense, 1853 to 1860, in a 10-year window: on screen for several seconds of Play. The page opens
+    // without motion, because a map with a running tick is never idle (`flows.spec.ts`).
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, '#lang=en&t=1854&s=10&l=flows&c=105,35&z=4&cmp=12.7,-12,5');
+    const ticks = () => page.evaluate(async () => (await (window.__mapB as unknown as Handle).getSource('flow-ticks')?.getData())?.features?.length ?? 0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(ticks, { timeout: 30_000, message: 'the tick runs on the right map' }).toBeGreaterThan(0);
+    await watchTurns(page);
+    await page.getByTestId('timeline-play').click();
+    await expect.poll(async () => (await turnsOf(page)).length, { timeout: 30_000, message: 'the right map moves while the tick runs' }).toBeGreaterThanOrEqual(2);
+    const turns = await turnsOf(page);
+    expect(turns[1].t, 'the voyage was still on screen').toBeLessThan(1861);
+    await page.getByTestId('timeline-play').click();
     await page.evaluate(() => window.clearInterval((window as unknown as { __watch: number }).__watch));
   });
 

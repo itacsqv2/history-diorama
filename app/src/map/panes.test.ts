@@ -2,8 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapCredit } from '../credits/mapCredit';
 import { DEFAULT_LAYERS } from '../state/layers';
 import { watchFirstMap } from './basemap';
-import { followsAtOnce, PaneReports, PLAY_FOLLOW_MS, RIGHT_START_MS, RightDate, startAnyway, STILL_MS } from './panes';
+import { EVENT_SOURCE } from './events';
+import { FLOW_SOURCE, FLOW_TICK_SOURCE } from './flows';
+import { fossilIds } from './fossils';
+import { sliceIds, type Slice } from './paleo';
+import { followsAtOnce, PaneReports, PLAY_FOLLOW_MS, RIGHT_START_MS, RightDate, startAnyway, STILL_MS, stillDrawing } from './panes';
 import type { Road } from './roads';
+import { polityIds } from './style';
 
 const paleo = (fossils: boolean): MapCredit => ({ kind: 'paleo', model: 'M', fossils }) as MapCredit;
 const roads = (id: string) => [{ id }] as unknown as Road[];
@@ -155,22 +160,59 @@ describe('the start of the right map when the left one never settles (#158)', ()
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('comes from its own wait: the first-map signal never fires on a map that is never idle', () => {
+  it('comes from its own wait, because the first-map signal needs an idle map', () => {
     const [done, start] = [vi.fn(), vi.fn()];
-    watchFirstMap({ on: () => {}, off: () => {}, loaded: () => false, getZoom: () => 5 }, () => false, done);
-    startAnyway(start);
+    let idle = () => {};
+    const map = { on: (_: string, fn: () => void) => void (idle = fn), off: () => {}, loaded: () => false, getZoom: () => 5 };
+    const gate = watchFirstMap(map, () => true, done);
+    startAnyway(false, true, start);
     vi.advanceTimersByTime(RIGHT_START_MS - 1);
+    gate.check();
     expect(start).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(start).toHaveBeenCalledOnce();
-    vi.advanceTimersByTime(60_000);
     expect(done).not.toHaveBeenCalled();
+    // The same gate does release once the map is idle.
+    map.loaded = () => true;
+    idle();
+    expect(done).toHaveBeenCalledOnce();
   });
 
-  it('is cancelled when the first map is done, or the comparison closes, before that', () => {
+  it('waits for nothing before the left map has loaded or once the first map is done, and is cancelled in between', () => {
     const start = vi.fn();
-    startAnyway(start)();
+    expect(startAnyway(false, false, start)).toBeUndefined();
+    expect(startAnyway(true, true, start)).toBeUndefined();
+    startAnyway(false, true, start)?.(); // the first map is done, or the page's map goes, during the wait
     vi.advanceTimersByTime(RIGHT_START_MS * 2);
     expect(start).not.toHaveBeenCalled();
+  });
+});
+
+describe('stillDrawing (#158): what holds a turn of Play back', () => {
+  /** One layer per source, each loaded unless named in `loading`. */
+  const map = (loading: string[]) => {
+    const sources = ['land', 'polities@1500', 'polity-labels@1500', 'paleo@m@200', 'fossil-src@s@200', EVENT_SOURCE, FLOW_SOURCE, FLOW_TICK_SOURCE, 'selected-item'];
+    return {
+      getLayersOrder: () => ['background', ...sources.map((s) => `layer-${s}`)],
+      getLayer: (id: string) => (id === 'background' ? {} : { source: id.slice('layer-'.length) }),
+      isSourceLoaded: (id: string) => !loading.includes(id),
+    };
+  };
+
+  it('is held up by what the date changes', () => {
+    expect(stillDrawing(map([]))).toBe(false);
+    for (const s of ['polities@1500', 'polity-labels@1500', 'paleo@m@200', 'fossil-src@s@200', EVENT_SOURCE, FLOW_SOURCE]) expect(stillDrawing(map([s])), s).toBe(true);
+  });
+
+  it('is not held up by the moving tick of a voyage, or by what the date does not change', () => {
+    expect(stillDrawing(map([FLOW_TICK_SOURCE, 'selected-item', 'land']))).toBe(false);
+  });
+
+  it('knows the real sources: the borders and names of an archive follow the date, the tick does not', () => {
+    const ids = polityIds(1500);
+    for (const s of [ids.source, ids.labels]) expect(s).toContain('@');
+    expect(sliceIds({ ageMa: 200 } as Slice).source).toContain('@');
+    expect(fossilIds('s@200').source).toContain('@');
+    expect(FLOW_TICK_SOURCE).not.toContain('@');
   });
 });

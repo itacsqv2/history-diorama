@@ -6,7 +6,7 @@ import type { TimeView } from '../timeline/url';
 import { MapBoundary, MapError, MapLoading } from './MapArea';
 import { watchLostFocus } from './lostFocus';
 import { MapView, type MapContent } from './MapView';
-import { useRightDate, useRightStart, type PaneEngine, type PaneInput, type PaneRole } from './panes';
+import { stillDrawing, useRightDate, type PaneEngine, type PaneInput, type PaneRole } from './panes';
 
 export interface ComparePaneProps extends MapContent {
   /** The page's date and window; the map follows them at its own pace (`useRightDate`). */
@@ -16,8 +16,8 @@ export interface ComparePaneProps extends MapContent {
   role: PaneRole;
   onActive(): void;
   reports: PaneInput;
-  /** The first map is done (`watchFirstMap`): the right map starts then, so it never competes for the critical data (design 3.9, #240). */
-  firstMapDone: boolean;
+  /** The right map may start (`useRightStart`): the first map is done, so this one never competes for the critical data (design 3.9, #240). */
+  start: boolean;
   /** The left map's engine, which serves this one too. */
   engine: PaneEngine | null;
   camera: RefObject<Camera | null>;
@@ -34,13 +34,12 @@ export interface ComparePaneProps extends MapContent {
  * cannot start or a lost WebGL context, stays here: the left map keeps working. The first failure offers Retry; when the map
  * fails again before it has loaded, only closing is left.
  */
-export function ComparePane({ view, playing, role, onActive, reports, firstMapDone, engine, camera, onFailed, onClose, onFocusLost, ...content }: ComparePaneProps) {
+export function ComparePane({ view, playing, role, onActive, reports, start, engine, camera, onFailed, onClose, onFocusLost, ...content }: ComparePaneProps) {
   const { t } = useI18n();
   /** The loaded map, null before it loads and after it fails. */
   const loaded = useRef<MapLibreMap | null>(null);
-  const busy = useCallback(() => loaded.current !== null && !(loaded.current.loaded() && loaded.current.areTilesLoaded()), []);
+  const busy = useCallback(() => loaded.current !== null && stillDrawing(loaded.current), []);
   const shown = useRightDate(view, playing, busy);
-  const start = useRightStart(firstMapDone, engine !== null);
   const pane = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   /** Failures since the map last loaded. */
