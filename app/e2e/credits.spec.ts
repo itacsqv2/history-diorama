@@ -28,7 +28,8 @@ const DATASETS = ['The Cleveland Museum of Art, Open Access: textiles, lace, jew
   'Paleobiology Database, collections of fossil occurrences',
   'Planck 2018 results. VI. Cosmological parameters (Table 2)',
   'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items',
-  'Wikidata expeditions with a recorded start and destination'];
+  'Wikidata expeditions with a recorded start and destination',
+  'Wikidata monasteries with a recorded mother house'];
 /** NCEI's requested citation (design 3.2), dated with the snapshot's retrieval date (#52). */
 const NOAA_CITATION = new RegExp('^National Geophysical Data Center / World Data Service \\(NGDC/WDS\\): NCEI/WDS Global '
   + 'Significant Earthquake Database\\. NOAA National Centers for Environmental Information\\. doi:10\\.7289/V5TD9V7K '
