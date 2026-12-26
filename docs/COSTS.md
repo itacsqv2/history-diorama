@@ -24,7 +24,7 @@ The Workers limits page documents error 1027 for Workers. The Pages pricing page
 
 ## Requests per visit, measured
 
-The spec `app/e2e/requests-per-visit.spec.ts` counts the requests whose URL path starts with `/data/`, on the full data (`npm run data`, `fixture_cut` count 0, 84 MB). The table below was measured on data 2026-12-19 and has not been re-measured since. Data `2026-12-22b` adds galleries, portraits, voyages, Roman roads, journeys and clothing, which can add requests to a visit. Re-run the spec on the current data before relying on the visit counts. It is opt-in, so the normal e2e run is unchanged:
+The spec `app/e2e/requests-per-visit.spec.ts` counts the requests whose URL path starts with `/data/`, on the full data (`npm run data`, `fixture_cut` count 0, 84 MB). The table below was measured on data 2026-12-19 and has not been re-measured since. Later versions add galleries, portraits, voyages, Roman roads, journeys and clothing, and `2026-12-26` the modern reference of Milan, which can add requests to a visit. Re-run the spec on the current data before relying on the visit counts. It is opt-in, so the normal e2e run is unchanged:
 
 ```
 npm run data
@@ -60,9 +60,9 @@ Reading the table:
 1. Static requests are free and unlimited, so the app shell never costs anything.
 2. The Function cannot exceed 100,000 requests a day without failing, and a failed request is not billed on the free plan. The limit is a cap, not a meter.
 3. A Function request that misses the edge cache makes one Class B operation for the file. It makes up to three more: one index file when neither the memory nor the edge has it (#306), one check for an `If-Range` header, and one read of the whole archive to warm the edge. An average of up to three operations a request stays free even at the cap: 100,000 × 31 × 3 = 9.3 million a month, under the 10 million free. All four on every request of a month would be 12.4 million, about $0.86 over the free tier. Normal visits do not get there: a hit in the edge cache reads nothing, and an index file is read once and then kept.
-4. Class A operations happen only when the owner uploads data with `scripts/publish-data-r2.mjs`. Data `2026-12-22b` has 14,277 files, and a version uploads only new and changed files plus 256 index files, so a release writes at most about 14,500 objects, far under 1 million.
+4. Class A operations happen only when the owner uploads data with `scripts/publish-data-r2.mjs`. Data `2026-12-26` has 14,281 files, and a version uploads only new and changed files plus 256 index files: this one wrote 330 files and the index. A release with nothing to share writes about 14,500 objects, far under 1 million.
 5. R2 egress is free, so the bytes in the table cost nothing.
-6. Data `2026-12-22b` is 689 MB. On 2026-12-22 the bucket holds `2026-12-22` and `2026-12-22b`, both with manifests and both checked with `--verify`, plus leftover `2026-12-19` files with no manifest, which a cleanup will delete. In total that is about 1.3 GB, against 10 GB free and the owner's 3 GB cap (`STORAGE_CAP` in the publish script, which keeps the three newest versions).
+6. Data `2026-12-26` is 694 MB, of which 73 MB are new files. On 2026-12-26 the bucket holds `2026-12-22`, `2026-12-22b` and `2026-12-26`, all with manifests. It also holds about 0.1 GB that no manifest names: the guide videos (12 MB) and leftover `2026-12-19` files, which a cleanup will delete. In total that is about 1.5 GB, against 10 GB free and the owner's 3 GB cap (`STORAGE_CAP` in the publish script, which keeps the three newest versions).
 
 ## What would break it
 
