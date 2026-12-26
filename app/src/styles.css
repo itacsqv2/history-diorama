@@ -935,14 +935,14 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
 /*
  * Where the notice stands under the card and the window is small, the card's title and badges make way too, with the button that
  * folds them. From 1200 px, one map has room beside the card: the notice stands there and the card stays whole. Two maps and
- * the expanded panel leave no such room.
+ * the expanded panel leave no such room. A focused fold button stays, or the card would lose the keyboard.
  */
 @media (min-width: 761px) and (max-width: 1199px) {
-  .app:has(.journey):has(:is(.map, .map-pane-a) > .data-notice:not(.era-note)) :is(.journey-details, .journey-fold) { display: none; }
+  .app:has(.journey):has(:is(.map, .map-pane-a) > .data-notice:not(.era-note)) :is(.journey-details, .journey-fold:not(:focus)) { display: none; }
 }
 @media (min-width: 1200px) and (max-height: 899px) {
   .app:not(.panel-expanded):has(.journey) .map:not(:has(.map-pane-b)) > .map-pane-a > .data-notice:not(.era-note) { top: 92px; left: 352px; }
-  .app:is(.panel-expanded, :has(.map-pane-b)):has(.journey):has(:is(.map, .map-pane-a) > .data-notice:not(.era-note)) :is(.journey-details, .journey-fold) { display: none; }
+  .app:is(.panel-expanded, :has(.map-pane-b)):has(.journey):has(:is(.map, .map-pane-a) > .data-notice:not(.era-note)) :is(.journey-details, .journey-fold:not(:focus)) { display: none; }
 }
 @media (max-width: 760px) {
   /* Under the top bar, so the card never covers the bottom sheet's buttons, and compact so the map shows between them. */
