@@ -235,6 +235,31 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .credits-software a:hover { color: var(--accent); }
 
 /*
+ * The top bar between a phone and 1200 px (#369): one row, every control inside the screen. The tagline goes, the gaps and
+ * the buttons tighten, and the search field takes what is left. Under 1000 px the languages show their codes and Layers its
+ * icon, as on a phone; their names stay their accessible names. Every control keeps its 44 px.
+ */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .topbar { gap: 8px; }
+  .wordmark { flex: none; min-height: 44px; }
+  .wordmark p { display: none; }
+  .lang-switch button, .topbar-button { padding: 0 10px; }
+  .search { flex: 0 1 280px; min-width: 0; }
+  .search-field input { width: 100%; text-overflow: ellipsis; }
+}
+@media (min-width: 761px) and (max-width: 999px) {
+  .topbar { gap: 4px; }
+  .wordmark { padding: 11px 10px; }
+  .wordmark h1 { font-size: 20px; letter-spacing: 0.16em; }
+  .lang-switch { gap: 4px; }
+  .lang-switch button, .topbar-button { padding: 0 8px; font-size: 11px; letter-spacing: 0.04em; }
+  .lang-switch button { min-width: 44px; }
+  .lang-code { display: inline; }
+  .layers:not(.journeys) > .topbar-button { width: 44px; padding: 0; justify-content: center; }
+  .layers:not(.journeys) .layers-text, .lang-name { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+}
+
+/*
  * The video guide (guide/): a button in the top bar (an entry in the layers menu on phones), the dialog, and the
  * first-visit hint under the top bar on the left. The hint makes way for anything that needs that corner: a data notice,
  * a journey card, the cosmos scene and the phone's open search. The panel and the menus paint over it.
@@ -297,8 +322,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @media (min-width: 761px) {
   .panel:not(.open) { width: auto; }
   .app.panel-open .map { right: calc(var(--panel-w) + 32px); }
-  /* The attribution line (Credits in it) wraps before the panel, so the panel never covers it. */
-  .app.panel-open .map-attribution { max-width: calc(100% - var(--panel-w) - 64px); }
+  /*
+   * The attribution line (Credits in it) wraps before the map controls, and so before the panel (#369). --controls-room is
+   * the controls' column (at most 150 px) and a 12 px gap; "Esci da schermo intero" takes two rows.
+   */
+  .app { --controls-room: 162px; }
+  .map-controls { max-width: 150px; }
+  .map-attribution { max-width: calc(100% - 32px - var(--controls-room)); }
+  .app.panel-open .map-attribution { max-width: calc(100% - var(--panel-w) - 64px - var(--controls-room)); }
 }
 @media (min-width: 1200px) {
   /*
@@ -308,10 +339,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .app.panel-expanded { --panel-over: calc(var(--panel-xw) - var(--panel-w)); }
   /*
    * The map controls stay at the bottom, left of the overlay, and the legend and the attribution line wrap before them:
-   * --controls-room is the controls' column (at most 150 px, "Schermo intero") and a 12 px gap. Lifting the controls
-   * instead would take them under the journey card or the top bar on a short window.
+   * lifting the controls instead would take them under the journey card or the top bar on a short window.
    */
-  .app.panel-expanded { --controls-room: 162px; }
   .app.panel-expanded .map-controls { right: calc(var(--panel-over) + 16px); }
   .app.panel-expanded .map-attribution { max-width: calc(100% - var(--panel-xw) - 64px - var(--controls-room)); }
   .app.panel-expanded .map-legend { max-width: min(520px, calc(100% - var(--panel-over) - 32px - var(--controls-room))); }
