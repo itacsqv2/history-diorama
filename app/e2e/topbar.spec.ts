@@ -7,7 +7,8 @@ import it from '../src/i18n/it.json' with { type: 'json' };
  * The top bar and the bottom of the map on phones (#183, PRD-NAV-01). Every top-bar control is fully on
  * screen, at least 44 px each way and clear of the others, at 360, 390 and 430 px in English and Italian,
  * with its accessible name and tab order kept. The compact attribution line never covers the legend or
- * the map controls, also with the longer credit that names NOAA NCEI (#178).
+ * the map controls, also with the longer credit that names NOAA NCEI (#178). The same holds from 761 to 1440 px,
+ * with the panel closed and open (#369).
  */
 
 type Lang = 'en' | 'it';
@@ -127,20 +128,26 @@ async function longAttribution(page: Page): Promise<void> {
   }, NOAA);
 }
 
-/** The attribution line touches neither the legend nor any map control. */
+/** The attribution line, the legend and the map controls are clear of each other. Compare shows from 1024 px only (#158). */
 async function expectAttributionClear(page: Page): Promise<void> {
-  const others = ['[data-testid="map-legend"]', '[data-testid="fullscreen"]', ...['globe', 'flat'].map((p) => `[data-testid="projection-${p}"]`)];
+  const buttons = ['fullscreen', 'projection-globe', 'projection-flat'];
+  for (const id of ['map-attribution', 'map-legend', ...buttons]) await expect(page.getByTestId(id), `${id} is drawn`).toBeVisible();
+  // Only Compare may be absent, and only below 1024 px.
+  if (page.viewportSize()!.width >= 1024) await expect(page.getByTestId('compare-toggle')).toBeVisible();
   // One `boundingBox` read has taken 4.6 s on a loaded machine, so the default 5 s can end before the first answer (#346).
   await expect
     .poll(async () => {
-      const line = await page.getByTestId('map-attribution').boundingBox();
+      const drawn = async (id: string) => ((await page.getByTestId(id).count()) > 0 ? page.getByTestId(id).boundingBox() : null);
+      const [line, legend] = [await drawn('map-attribution'), await drawn('map-legend')];
       const hits: string[] = [];
-      for (const selector of others) {
-        const b = await page.locator(selector).boundingBox();
-        if (line && b && overlap(line, b)) hits.push(selector);
+      if (line && legend && overlap(line, legend)) hits.push('attribution and legend');
+      for (const id of [...buttons, 'compare-toggle']) {
+        const b = await drawn(id);
+        if (line && b && overlap(line, b)) hits.push(`attribution and ${id}`);
+        if (legend && b && overlap(legend, b)) hits.push(`legend and ${id}`);
       }
       return hits;
-    }, { message: 'the attribution line overlaps', timeout: 15_000 })
+    }, { message: 'the attribution line, the legend or a map control overlap', timeout: 15_000 })
     .toEqual([]);
 }
 
@@ -169,6 +176,73 @@ for (const lang of ['en', 'it'] as const) {
     await expectAttributionClear(page);
     await axe(page);
     await shot(page, info, `topbar-${lang}`);
+  });
+}
+
+/** Both sides of each width where the desktop top bar changes (1000, 1200 and 1440 px), its narrowest, and common sizes between them. */
+const DESKTOP_WIDTHS = [761, 768, 900, 999, 1000, 1024, 1199, 1200, 1280, 1366, 1439, 1440] as const;
+
+for (const lang of ['en', 'it'] as const) {
+  test(`top bar from 761 to 1440 px in ${lang}: one row, every control on screen and apart, and the attribution and a long legend clear with the panel closed and open (#369)`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'desktop layout');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    // The voyages add a long line to the legend.
+    await open(page, lang, 't=1500&s=100&l=flows');
+    await expect(page.getByTestId('legend-flows')).toBeVisible();
+    await longAttribution(page);
+    for (const panel of ['closed', 'open'] as const) {
+      if (panel === 'open') await page.getByTestId('panel-toggle').click();
+      for (const width of DESKTOP_WIDTHS) {
+        await test.step(`${width} px, panel ${panel}`, async () => {
+          await page.setViewportSize({ width, height: 768 });
+          expect(await expectTopBar(page, lang, false), 'top bar rows').toBe(1);
+          await expectAttributionClear(page);
+          if (width === 768 || width === 1024) await shot(page, info, `topbar-${lang}-${width}-panel-${panel}`);
+        });
+      }
+    }
+    for (const width of [768, 1024]) {
+      await page.setViewportSize({ width, height: 768 });
+      await expectTabOrder(page, false);
+      await axe(page);
+    }
+  });
+}
+
+for (const lang of ['en', 'it'] as const) {
+  test(`the wordmark leaves the journey card clear at 1280, 1366 and 1440 px in ${lang} (#369)`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'desktop layout');
+    await page.setViewportSize({ width: 1280, height: 768 });
+    await open(page, lang, 'j=fixture-voyage.1');
+    await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
+    for (const width of [1280, 1366, 1440]) {
+      await page.setViewportSize({ width, height: 768 });
+      expect(overlap(await box(page, '.wordmark'), await box(page, '[data-testid="journey"]')), `the wordmark and the journey card overlap at ${width} px`).toBe(false);
+      await shot(page, info, `topbar-journey-${lang}-${width}`);
+    }
+  });
+}
+
+for (const lang of ['en', 'it'] as const) {
+  test(`top bar over two maps at 1024 px in ${lang}: on screen and apart, clear of Close comparison, and the attribution clear of Compare (#158, #369)`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'desktop layout');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await open(page, lang, 't=1500&s=100&l=flows&c=105,35&z=4&cmp=9.2,45.4,5');
+    await expect(page.getByTestId('legend-flows')).toBeVisible();
+    await expect(page.getByTestId('map-canvas-b')).toBeVisible({ timeout: 60_000 });
+    await longAttribution(page);
+    for (const panel of ['closed', 'open'] as const) {
+      if (panel === 'open') await page.getByTestId('panel-toggle').click();
+      expect(await expectTopBar(page, lang, false), 'top bar rows').toBe(1);
+      await expectAttributionClear(page);
+      const close = await box(page, '[data-testid="compare-close"]');
+      await expect(page.getByTestId('compare-toggle')).toBeVisible();
+      for (const c of controls(catalogues[lang], false)) expect(overlap(await box(page, c.selector), close), `${c.id} and Close comparison overlap`).toBe(false);
+      // The band between the maps runs unbroken from the top of the map to the timeline, 8 px wide.
+      const [left, right] = [await box(page, '[data-testid="map-canvas"]'), await box(page, '[data-testid="map-canvas-b"]')];
+      expect(Math.round(right.x - left.x - left.width), 'the band between the maps').toBe(8);
+      await shot(page, info, `topbar-two-maps-${lang}-1024-panel-${panel}`);
+    }
   });
 }
 
