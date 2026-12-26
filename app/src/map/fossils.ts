@@ -21,6 +21,8 @@ export const FOSSIL_BEFORE = 'lakes';
 export const FOSSIL_PREFIX = 'fossil-';
 /** The lowest layer of the first-fossil points (#247, loaded lazily): every cell set goes under it, so a set added later never covers a point. */
 export const FIRST_POINTS_BOTTOM = `${FOSSIL_PREFIX}first-halo`;
+/** The source of those points. It is named here so the map chunk can ask for it without loading the life code. */
+export const FIRST_POINTS_SOURCE = `${FOSSIL_PREFIX}first-src`;
 
 export type Cell = readonly [q: number, r: number, n: number];
 

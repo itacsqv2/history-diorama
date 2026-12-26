@@ -6,10 +6,12 @@ import type { Pane } from '../data/protocol';
 import { sameLayers, type Layers } from '../state/layers';
 import type { TimeView } from '../timeline/url';
 import { EVENT_SOURCE } from './events';
-import { FLOW_SOURCE } from './flows';
+import { FLOW_END_SOURCE, FLOW_SOURCE } from './flows';
+import { FIRST_POINTS_SOURCE } from './fossils';
+import { PLACE_SOURCE } from './places';
 import type { ReferenceView } from './reference';
 import { rendererAt } from './renderers';
-import type { Road } from './roads';
+import { ROAD_SOURCE, type Road } from './roads';
 
 /**
  * What the two maps of compare mode share (#158, design 3.8). Pane `a` is the left map and the only one outside compare
@@ -172,10 +174,11 @@ export interface DrawingMap {
 }
 
 /**
- * Whether a source follows the date: the archives and slices, whose IDs carry their date after an `@` (borders, polity names,
- * paleogeography, fossils), the events and the flow lines.
+ * The sources that follow the date under a fixed ID. The archives and slices (borders, polity names, paleogeography, fossils)
+ * carry their date in the ID instead, after an `@`.
  */
-const followsDate = (source: string) => source.includes('@') || source === EVENT_SOURCE || source === FLOW_SOURCE;
+const DATED_SOURCES: readonly string[] = [EVENT_SOURCE, PLACE_SOURCE, ROAD_SOURCE, FLOW_SOURCE, FLOW_END_SOURCE, FIRST_POINTS_SOURCE];
+const followsDate = (source: string) => source.includes('@') || DATED_SOURCES.includes(source);
 
 /**
  * Whether `map` is still drawing the last date it was given. It asks for what the date changes and nothing else: the tick of a
@@ -190,6 +193,8 @@ export function stillDrawing(map: DrawingMap): boolean {
 export const STILL_MS = 150;
 /** While Play runs the date is never still: the right map follows at most once per this interval. */
 export const PLAY_FOLLOW_MS = 1000;
+/** Turns of Play skipped in a row before the right map follows anyway: a source that never loads must not hold it for the whole run. */
+export const MAX_SKIPPED_TURNS = 3;
 
 /** The right map follows at once when the date enters another renderer: the notes, the legend and the credit line are the page's. */
 export function followsAtOnce(shown: TimeView, now: TimeView): boolean {
@@ -202,7 +207,7 @@ const sameView = (a: TimeView, b: TimeView) => a.t === b.t && a.span === b.span;
  * When the right map takes the page's date, so a moving date does not cost two maps per step (#158):
  * - by hand, once the date has been still for `STILL_MS`;
  * - while Play runs, once per `PLAY_FOLLOW_MS` with the date of that moment. A turn that finds the map still drawing is
- *   skipped, never queued;
+ *   skipped, never queued, but no more than `MAX_SKIPPED_TURNS` in a row;
  * - when Play stops, at once, so both maps rest on the same date;
  * - into another renderer, at once (`followsAtOnce`).
  */
@@ -253,8 +258,14 @@ export class RightDate {
   }
 
   private startTurns(): void {
+    let skipped = 0;
     this.turns = setInterval(() => {
-      if (!this.busy()) this.show(this.latest);
+      if (skipped < MAX_SKIPPED_TURNS && this.busy()) {
+        skipped++;
+        return;
+      }
+      skipped = 0;
+      this.show(this.latest);
     }, PLAY_FOLLOW_MS);
   }
 

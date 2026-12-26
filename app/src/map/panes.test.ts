@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapCredit } from '../credits/mapCredit';
+import { POINTS_SOURCE } from '../life/mapPoints';
 import { DEFAULT_LAYERS } from '../state/layers';
 import { watchFirstMap } from './basemap';
 import { EVENT_SOURCE } from './events';
-import { FLOW_SOURCE, FLOW_TICK_SOURCE } from './flows';
+import { FLOW_END_SOURCE, FLOW_SOURCE, FLOW_TICK_SOURCE } from './flows';
 import { fossilIds } from './fossils';
 import { sliceIds, type Slice } from './paleo';
-import { followsAtOnce, PaneReports, PLAY_FOLLOW_MS, RIGHT_START_MS, RightDate, startAnyway, STILL_MS, stillDrawing } from './panes';
-import type { Road } from './roads';
+import { PLACE_SOURCE } from './places';
+import { followsAtOnce, MAX_SKIPPED_TURNS, PaneReports, PLAY_FOLLOW_MS, RIGHT_START_MS, RightDate, startAnyway, STILL_MS, stillDrawing } from './panes';
+import { ROAD_SOURCE, type Road } from './roads';
 import { polityIds } from './style';
 
 const paleo = (fossils: boolean): MapCredit => ({ kind: 'paleo', model: 'M', fossils }) as MapCredit;
@@ -133,6 +135,21 @@ describe('RightDate (#158): when the right map takes the page\'s date', () => {
     expect(drawn).toEqual([1510, 1511]);
   });
 
+  it('follows anyway after MAX_SKIPPED_TURNS in a row, then counts again: a source that never loads does not hold Play', () => {
+    const { drawn, map, date } = setup();
+    map.busy = true;
+    date.update(at(1501), true);
+    vi.advanceTimersByTime(MAX_SKIPPED_TURNS * PLAY_FOLLOW_MS);
+    expect(drawn).toEqual([]);
+    vi.advanceTimersByTime(PLAY_FOLLOW_MS);
+    expect(drawn).toEqual([1501]);
+    date.update(at(1502), true);
+    vi.advanceTimersByTime(MAX_SKIPPED_TURNS * PLAY_FOLLOW_MS);
+    expect(drawn).toEqual([1501]);
+    vi.advanceTimersByTime(PLAY_FOLLOW_MS);
+    expect(drawn).toEqual([1501, 1502]);
+  });
+
   it('follows at once into another renderer, and the next turn of Play is a whole interval later', () => {
     const { drawn, date } = setup();
     expect(followsAtOnce(at(1500), at(1501))).toBe(false);
@@ -189,9 +206,10 @@ describe('the start of the right map when the left one never settles (#158)', ()
 });
 
 describe('stillDrawing (#158): what holds a turn of Play back', () => {
+  const dated = ['polities@1500', 'polity-labels@1500', 'paleo@m@200', 'fossil-src@s@200', EVENT_SOURCE, PLACE_SOURCE, ROAD_SOURCE, FLOW_SOURCE, FLOW_END_SOURCE, POINTS_SOURCE];
   /** One layer per source, each loaded unless named in `loading`. */
   const map = (loading: string[]) => {
-    const sources = ['land', 'polities@1500', 'polity-labels@1500', 'paleo@m@200', 'fossil-src@s@200', EVENT_SOURCE, FLOW_SOURCE, FLOW_TICK_SOURCE, 'selected-item'];
+    const sources = ['land', ...dated, FLOW_TICK_SOURCE, 'selected-item'];
     return {
       getLayersOrder: () => ['background', ...sources.map((s) => `layer-${s}`)],
       getLayer: (id: string) => (id === 'background' ? {} : { source: id.slice('layer-'.length) }),
@@ -201,7 +219,7 @@ describe('stillDrawing (#158): what holds a turn of Play back', () => {
 
   it('is held up by what the date changes', () => {
     expect(stillDrawing(map([]))).toBe(false);
-    for (const s of ['polities@1500', 'polity-labels@1500', 'paleo@m@200', 'fossil-src@s@200', EVENT_SOURCE, FLOW_SOURCE]) expect(stillDrawing(map([s])), s).toBe(true);
+    for (const s of dated) expect(stillDrawing(map([s])), s).toBe(true);
   });
 
   it('is not held up by the moving tick of a voyage, or by what the date does not change', () => {
