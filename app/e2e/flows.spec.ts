@@ -398,7 +398,7 @@ test('a click on the band of a Dutch East India flow opens it', async ({ page })
 });
 
 test('a Dutch East India flow leaves the map in a decade without voyages, and comes back', async ({ page }) => {
-  // Vlie to Batavia by the Cape: voyages ran from 1660 to 1665 and again from 1688. Its segment covers the years between.
+  // Vlie to Batavia by the Cape: ships were at sea from 1654 to 1665, and one more from 1688 to 1689. Its segment covers the years between.
   const VLIE = 'flow:das:out:pl071-pl007:cape';
   const drawn = () => page.evaluate(async (id) => (await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.filter((f) => f.properties?.id === id).length ?? -1, VLIE);
   await open(page, ships('en', 1663.5));
@@ -409,7 +409,7 @@ test('a Dutch East India flow leaves the map in a decade without voyages, and co
   await expect.poll(drawn).toBe(0);
   expect(await linesOf(page, 'trade')).toBeGreaterThan(0); // the other flows of the 1670s are drawn
   await page.evaluate(() => {
-    window.location.hash = window.location.hash.replace('t=1677.5', 't=1690.5');
+    window.location.hash = window.location.hash.replace('t=1677.5', 't=1689.5');
   });
   await expect.poll(drawn).toBe(3);
 });

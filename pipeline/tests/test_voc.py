@@ -28,7 +28,7 @@ def row(number=1, **changes):
 
 @pytest.mark.parametrize(("text", "read"), [
     ("1601", ("1601", "1601")), ("1601-02", ("1601-02", "1601-02")), ("1601-02-03", ("1601-02-03", "1601-02-03")), ("1601-02?", ("1601-02", "1601-02")),
-    ("1601~", ("1601", "1601")), ("[1614-01-05,1614-02-05]", ("1614-01-05", "1614-02-05")), ("1604/1605", ("1604", "1605")),
+    ("1601~", ("1601", "1601")), ("[1614-01-05,1614-02-05]", ("1614-01-05", "1614-02-05")), ("1604/1605", ("1604", "1605")), ("1632/33", ("1632", "1633")), ("1699/00", ("1699", "1700")), ("1632/12", None),
     ("[..1627-07-06]", ("1627-07-06", "1627-07-06")), ("1700-43", None), ("1700-02-40", None), ("spring 1700", None), ("", None)])
 def test_a_date_of_the_register_is_read_or_refused(text, read):
     assert voc.read_date(text) == read
@@ -272,9 +272,9 @@ def published(tmp_path_factory):
 
 def test_the_published_counts_are_the_ones_the_pr_states(published):
     counts, found, doc = published
-    assert (counts["items"], counts["flows"], counts["periods"], counts["voyages"]) == (8189, 47, 268, 6135) and len(found) == 47
+    assert (counts["items"], counts["flows"], counts["periods"], counts["voyages"]) == (8189, 47, 269, 6136) and len(found) == 47
     assert counts["dropped"] == {
-        "lost-at-arrival": 5, "no-departure-date": 6, "no-departure-place": 24, "no-arrival-date": 443, "no-arrival-place": 183, "dates-disagree": 34,
+        "lost-at-arrival": 5, "no-departure-date": 6, "no-departure-place": 24, "no-arrival-date": 443, "no-arrival-place": 183, "dates-disagree": 33,
         "area-endpoint": 1199, "unmatched-place": 7, "rare-route": 153}
     assert counts["items"] == counts["voyages"] + sum(counts["dropped"].values())
     assert validate_file("Flows", doc) == []

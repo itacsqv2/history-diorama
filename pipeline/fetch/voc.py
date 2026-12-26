@@ -29,8 +29,8 @@ left out, and each is counted once, under the first reason that applies:
 **The Cape.** `cape` is true when the register gives a date of arrival at or departure from the Cape (it counts a call at False Bay as
 one). False means only that no call is dated. It is false when the Cape is itself the start or the destination.
 
-**The decade.** `PERIOD_YEARS` is 10, measured on the 6,135 voyages the map draws. With 5 years, 45% of the groups hold fewer than five
-voyages and 15% of the voyages end in a later period than they start in; with 10 years, 40% and 7%. With 25 years the groups are fuller (27%), but
+**The decade.** `PERIOD_YEARS` is 10, measured on the 6,136 voyages the map draws. With 5 years, 45% of the groups hold fewer than five
+voyages and 15% of the voyages end in a later period than they start in; with 10 years, 40% and 7%. With 25 years the groups are fuller (28%), but
 the outward voyages of 1700 to 1724 are one number, 688, although they rose from 238 in the first decade to 327 in the third. Ten years
 keeps that rise, and is a period a reader knows.
 """
@@ -99,6 +99,7 @@ VOYAGE_FIELDS = ("voyId", "voyNumberDAS", "heenreis", "terugreis", "voyDeparture
 _DAY = r"[0-9]{4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12][0-9]|3[01]))?)?"
 _ONE = re.compile(rf"({_DAY})[?~]?")
 _RANGE = re.compile(rf"\[?({_DAY})[,/]({_DAY})\]?")
+_TWO_YEARS = re.compile(r"([0-9]{4})/([0-9]{2})")
 _BEFORE = re.compile(rf"\[\.\.({_DAY})\]")
 
 
@@ -106,11 +107,13 @@ _BEFORE = re.compile(rf"\[\.\.({_DAY})\]")
 
 def read_date(value: str) -> tuple[str, str] | None:
     """`(earliest, latest)` of a date of the register: `1601`, `1601-02`, `1601-02-03`, with `?` or `~` for doubt, a range
-    (`[1614-01-05,1614-02-05]`, `1604/1605`) or `[..1627-07-06]`, on or before. None for anything else, such as a month 43."""
+    (`[1614-01-05,1614-02-05]`, `1604/1605`, or `1632/33` for two years in a row) or `[..1627-07-06]`, on or before. None for anything else, such as a month 43."""
     if m := _ONE.fullmatch(value) or _BEFORE.fullmatch(value):
         return m[1], m[1]
     if m := _RANGE.fullmatch(value):
         return m[1], m[2]
+    if (m := _TWO_YEARS.fullmatch(value)) and (int(m[1]) + 1) % 100 == int(m[2]):
+        return m[1], str(int(m[1]) + 1)
     return None
 
 

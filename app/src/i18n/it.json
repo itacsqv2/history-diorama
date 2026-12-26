@@ -413,7 +413,7 @@
   "flow.trade.left.home": "Non sono contate nemmeno le navi partite da una regione o dirette a una regione, non a un porto preciso, come Ceylon, la Cina o il Bengala, e quelle su tratte con meno di cinque viaggi. Quindi questi numeri non mostrano come crebbe o calò il commercio nel suo insieme.",
   "flow.trade.when": "Quando",
   "flow.trade.periods": "Viaggi per decennio di partenza, dalla prima partenza all'ultimo arrivo",
-  "flow.trade.gap": "Il registro non dà la data o il porto di arrivo per 27 delle 72 navi partite per il ritorno tra il 1600 e il 1609, e per circa metà di quelle partite tra il 1670 e il 1689. I numeri bassi di quegli anni non indicano un calo del commercio.",
+  "flow.trade.gap": "Il registro non dà la data o il porto di arrivo per 28 delle 72 navi partite per il ritorno tra il 1600 e il 1609, e per circa metà di quelle partite tra il 1670 e il 1689. I numeri bassi di quegli anni non indicano un calo del commercio.",
   "flow.trade.notRoute.call": "DIORAMA traccia due archi che si incontrano al Capo, perché per ciascuno di questi viaggi il registro data uno scalo al Capo o in una baia vicina. Nessuna rotta è registrata: la linea non è il percorso seguito.",
   "flow.trade.notRoute.none": "La linea è un arco che DIORAMA traccia tra i due porti. Le colonne del registro per il Capo non hanno date per questi viaggi. Alcuni possono esserci passati o avervi fatto scalo, e per pochi lo dicono le note. Nessuna rotta è registrata: la linea non è il percorso seguito.",
   "flow.trade.notRoute.ends": "La linea è un arco che DIORAMA traccia tra i due porti. Nessuna rotta è registrata: non è il percorso seguito.",

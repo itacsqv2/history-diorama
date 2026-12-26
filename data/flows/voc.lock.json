@@ -159,9 +159,9 @@
       "files": [
         {
           "about": "One row per group of voyages that arrived, in the order of `columns`; `voyages` lists the register's ids. `dropped` counts the others.",
-          "bytes": 76993,
+          "bytes": 77053,
           "path": "voc.json",
-          "sha256": "1d927f660040cc3a22d03f1c836f156fc05451660ac962f4d8c01da7bdd9c8a9"
+          "sha256": "2fd10aea06478d286f21b02c6d7303ba1330340e712ffd6d6c6f6ea7a9bf14df"
         }
       ],
       "id": "src:das-voyages",

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { FLOW_LAYER_ORDER } from './flows';
 import {
   countActive, distanceKm, IDLE_ROADS, inView, loadRoads, longestInView, parseRoads, ROAD_LAYER_ORDER, ROAD_LAYERS, roadActive, roadAt, roadStale, RoadController, roadBounds, roadData, roadId, roadLayers, timeFilter,
   type Road, type RoadDoc, type RoadMap, type RoadSnapshot,
@@ -256,15 +257,16 @@ describe('the controller', () => {
 
   it('sits under the voyages when they are on the map, and goes back under them when a style change moves it', async () => {
     const { map, c } = setup();
-    map.layers.splice(map.layers.indexOf('place-square'), 0, 'flow-line-foundation', 'flow-casing');
+    const lowest = FLOW_LAYER_ORDER[0]!;
+    map.layers.splice(map.layers.indexOf('place-square'), 0, ...FLOW_LAYER_ORDER);
     c.setView(100, 20);
     c.setActive(true);
     await settle();
-    expect(map.layers.indexOf('roman-road-line-reconstruction')).toBe(map.layers.indexOf('flow-line-foundation') - 1);
+    expect(map.layers.indexOf('roman-road-line-reconstruction')).toBe(map.layers.indexOf(lowest) - 1);
     // A later layer lands between the roads and the voyages: the next style change puts the roads back.
-    map.layers.splice(map.layers.indexOf('flow-line-foundation'), 0, 'late-layer');
+    map.layers.splice(map.layers.indexOf(lowest), 0, 'late-layer');
     map.fire('styledata');
-    expect(map.layers.indexOf('roman-road-line-reconstruction')).toBe(map.layers.indexOf('flow-line-foundation') - 1);
+    expect(map.layers.indexOf('roman-road-line-reconstruction')).toBe(map.layers.indexOf(lowest) - 1);
   });
 
   it('reports a failed load once, draws nothing, and tries again on retry', async () => {
