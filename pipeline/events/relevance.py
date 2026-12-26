@@ -55,6 +55,9 @@ round((1 − score) × 11), half up, within 0..11.
 step uses it to choose which events and photos ship, inside a region and a century (`publish.select`), where
 a small group is no advantage. The pull there would drop events for being alone in their century: with it
 the Black Death left the site. No published file holds this score.
+An earthquake with neither deaths nor magnitude has nothing that says how much it mattered, only evidence
+quality. Its selection score is 0, so it ships only where there is room: alone in its century it scored 1,
+and took the place of the Battle of Zama.
 """
 
 import math
@@ -288,5 +291,5 @@ def assign(events: list[dict], places: list[dict], stores: Stores, normalized: d
         value = score(signals)
         e["relevance"] = {"score": value, "signals": signals}
         e["minZoom"] = min_zoom(value)
-        stats.selection[e["id"]] = score(signals_of(e["id"], "plain"))
+        stats.selection[e["id"]] = 0.0 if set(signals) == {"evidence-quality"} else score(signals_of(e["id"], "plain"))
     return stats
