@@ -14,13 +14,14 @@ def by(events: list[dict], key) -> dict:
 
 
 def build_report(staged: int, early: list[dict], kept: list[dict], dropped: list[dict], protected: dict[str, int],
-                 k: int, k_minus_one_fits: bool, bytes_before: int, bytes_after: int, chunks_) -> dict:
+                 k: int, k_minus_one_fits: bool, bytes_before: int, bytes_after: int, chunks_,
+                 scores: dict[str, float]) -> dict:
     """`kept` is what the chunks hold; `dropped` is what the K search dropped. An event dropped from every
     full long-items chunk it belongs to is in neither, and is counted in `droppedFromLongChunks`."""
     min_score: dict[str, float] = {}
     for e in kept:
         g = "{}:{}".format(*select.group_of(e))
-        min_score[g] = min(min_score.get(g, 1.0), e["relevance"]["score"])
+        min_score[g] = min(min_score.get(g, 1.0), scores[e["id"]])
     return {
         "staged": staged,
         "beforeFirstYear": len(early),
@@ -64,7 +65,7 @@ def summary_lines(rep: dict) -> list[str]:
         f"  dropped by century: {counts(rep['droppedByCentury'])}",
         f"  Italian titles (published): {rep['italianTitles']['withIt']:,} of {rep['italianTitles']['events']:,} "
         f"({rep['italianTitles']['share']:.1%})",
-        f"  minimum kept score per region:century group: "
+        f"  minimum kept selection score per region:century group: "
         f"{counts({g: f'{v:.4f}' for g, v in rep['minKeptScore'].items()})}",
         *stage_report.region_century_lines(rep["byRegionCentury"]),
         *detail_lines(rep),

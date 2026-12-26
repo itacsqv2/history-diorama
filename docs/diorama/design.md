@@ -644,17 +644,23 @@ The product replaces all four with the rules below.
 
 **Relevance (INV-5)** is computed at build time and never uses page views. Each signal is normalised to 0..1 within its domain and century. The score is the weighted mean over the signals present for that item, with the weights renormalised over those signals. The record lists which signals were used.
 
-**Small groups (#360, approved by the owner on 2026-12-25).** Each rank is pulled towards 0.5 as if its group, one domain in one century, held 3 more events of rank 0.5: `(rank × (n − 1) + 1.5) / (n + 2)` for a group of n events. Before this rule an event alone in its group scored 1.0 and showed on the world view only because it had no rivals. A group whose values are all equal ranks 1.0 before the pull, so it gives `(n + 0.5) / (n + 2)`; from 32 equal events on, that alone still reaches `minZoom` 0. A group of one now gives 0.5, and in a group of 500 no rank moves by more than 0.003. Measured on `data-2026-12-22b` with the BCE earthquakes of #119, under the same events cap:
+**Small groups (#360).** An event alone in its group, one domain in one century, ranks first only because it has no rivals. So each rank is pulled towards the event's rank among all the events of its domain, every century together, as if the group held 3 more events of that rank: `(rank × (n − 1) + 3 × domain rank) / (n + 2)` for a group of n events. Alone in its group, an event takes its rank in the domain. A group whose values are all equal ranks 1.0 before the pull; values equal in the whole domain rank 0.5 there. In a group of 500 no rank moves by more than 0.006.
 
-| Published events with `minZoom` 0 | Before | After |
-|---|---|---|
-| Before 1 CE | 90 of 533 | 0 |
-| 1 to 999 | 36 of 553 | 1 |
-| 1000 to 1499 | 23 of 1,670 | 8 |
-| 1500 to 1999 | 88 of 11,424 | 78 |
-| From 2000 | 5 of 1,527 | 3 |
+**Selection score.** The pulled score sets `relevance.score` and `minZoom`. It does not choose what ships. The stage also writes `selection.json`, each event's score from the ranks before the pull, and the publish step drops events and picks photos by that score. Selection already compares events within one region and one century, so a small group is no advantage there. No published file holds this score.
 
-Earthquakes can still be among the best 12 events of a century with little else recorded: 7 of 12 from 300 to 201 BCE.
+The first rule, approved by the owner on 2026-12-25, pulled every rank towards 0.5 and used one score for both. It was merged but never published: the review of the data found that it dropped the Black Death, alone in medicine in the 14th century, Prague and 112 other events. The coordinator replaced it on 2026-12-26 under the owner's delegation. Measured on `data-2026-12-22b` with the BCE earthquakes of #119, under the same events cap:
+
+| Published events with `minZoom` 0 | Before | First rule | Now |
+|---|---|---|---|
+| Before 1 CE | 90 of 533 | 0 | 3 |
+| 1 to 999 | 36 of 553 | 1 | 5 |
+| 1000 to 1499 | 23 of 1,670 | 8 | 14 |
+| 1500 to 1999 | 88 of 11,424 | 78 | 82 |
+| From 2000 | 5 of 1,527 | 3 | 5 |
+
+The first rule dropped 114 events that shipped before; this one drops 7 and adds none: Raphael's *Disputation of the Holy Sacrament* and the foundings of Zapopan, Nyköping, Sarny, Bornova, Jewell County and Nova Canaã do Norte. The Black Death shows from zoom 1. Of the 105 published earthquakes with neither deaths nor magnitude, 20 had `minZoom` 0 and none has now. From 300 to 201 BCE, earthquakes were 8 of the best 12 events and are now 2.
+
+Known limit: the domain rank compares an old event with modern ones, which have more sitelinks and more curators. A few old events alone in their group so fall far; the Minoan eruption goes from `minZoom` 1 to 7.
 
 | Signal | Weight | Build-time source |
 |---|---|---|
