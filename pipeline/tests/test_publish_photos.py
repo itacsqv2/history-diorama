@@ -56,6 +56,56 @@ def test_a_place_takes_the_best_score_of_its_events():
     assert eligible(kept, [pl("wd:Q3", ["wd:Q2#P571", "wd:Q7#P585"])])["place"] == [(0.8, "wd:Q3")]
 
 
+# --- the author of a locked snapshot -----------------------------------------------------------------
+
+
+def test_the_build_shows_the_name_inside_a_stored_page_box_and_leaves_the_pool_as_it_is():
+    note = "This image or media was taken or created by Matt H. Wade . This image is protected by copyright ! Please read this first."
+    stored = {**entry("Q1"), "author": note, "more": [{**entry("Q1"), "author": "You may select the license of your choice."}]}
+    assert photos.photo_of(stored)["author"] == "Matt H. Wade"
+    assert photos.image_of("Q1", 1, stored["more"][0])["author"] == "unknown"
+    assert stored["author"] == note
+
+
+NO_NAME = {"author": "You may select the license of your choice.", "license": "CC-BY-2.5"}
+
+
+def image(name: str, role: str, **change) -> dict:
+    out = {**entry("Q1"), "thumb": f"commons/thumbs/{name}.webp", "title": f"{name}.svg", "role": role, "bytes": len(name), **change}
+    del out["qid"], out["dir"]
+    return out
+
+
+def test_an_image_that_cannot_be_credited_is_left_out_and_reported_and_the_others_stay():
+    item = {**entry("Q1"), "more": [image("arms", "p94", **NO_NAME), image("map", "p242")]}
+    pool, left = photos.credited({"Q1": item, "Q2": entry("Q2")})
+    assert [i["title"] for i in photos.images_of(pool["Q1"])] == ["A.jpg", "map.svg"]
+    assert pool["Q2"] == entry("Q2")
+    assert left == [{"qid": "Q1", "title": "arms.svg", "license": "CC-BY-2.5", "hero": False}]
+    assert len(item["more"]) == 2  # the snapshot's entry is not changed
+
+
+def test_the_next_image_takes_the_place_of_a_hero_left_out_with_its_own_role_and_files(tmp_path):
+    item = {**image("photo", "p18", **NO_NAME), "qid": "Q1", "sitelinks": 9, "dir": str(tmp_path), "more": [image("arms", "p94", author="Ann")]}
+    (tmp_path / "commons/thumbs").mkdir(parents=True)
+    for name in ("photo", "arms"):
+        (tmp_path / f"commons/thumbs/{name}.webp").write_bytes(name.encode())
+    picked = choose({"Q1": item}, [ev("wd:Q1", 0.9)], [])
+    fields = photos.attach(picked["chosen"])["wd:Q1"]
+    assert fields["photo"]["role"] == "p94" and fields["photo"]["author"] == "Ann" and "photos" not in fields
+    photos.write(tmp_path / "out", picked["chosen"], {"wd:Q1"})
+    assert [(p.name, p.read_bytes()) for p in (tmp_path / "out/media").iterdir()] == [("Q1.webp", b"arms")]
+    assert picked["report"]["uncredited"] == [{"qid": "Q1", "title": "photo.svg", "license": "CC-BY-2.5", "hero": True}]
+
+
+def test_an_item_whose_only_image_is_left_out_has_no_photo_and_the_build_says_so():
+    picked = choose({"Q1": {**entry("Q1"), **NO_NAME}}, [ev("wd:Q1", 0.9)], [])
+    assert picked["chosen"] == {} and picked["report"]["pool"] == 0
+    written = {"files": 0, "bytes": 0, "byKind": {"event": 0, "place": 0, "entity": 0, "person": 0}}
+    assert photos.report_line({**picked["report"], "written": written}).splitlines()[1:] == [
+        "photos: left out A.jpg of Q1, its first image: CC-BY-2.5 requires the author, and the stored text names none"]
+
+
 # --- which are chosen --------------------------------------------------------------------------------
 
 
