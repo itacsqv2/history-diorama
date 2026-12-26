@@ -420,7 +420,7 @@ test.describe('two maps', () => {
   });
 
   test('a link\'s event has its ring on both maps, and moves neither (AC-12)', async ({ page }) => {
-    await open(page, `${TWO.replace('&l=-events', '')}&sel=${encodeURIComponent(EVENT)}`);
+    await open(page, `${TWO.replace('&l=-events', '')}&sel=${EVENT.replace('#', '%23')}`);
     await expect(page.getByTestId('event-title')).toBeVisible();
     const rings = () =>
       page.evaluate(async () => {
@@ -520,7 +520,8 @@ test.describe('two maps', () => {
   });
 
   test('a guided journey moves the left map only, and its card does not hide the step\'s place', async ({ page }, info) => {
-    await open(page, '#lang=en&t=1500&s=200&c=105,35&z=4&cmp=9.2,45.4,5&j=fixture-voyage.1');
+    // Without a date of its own the link goes to the step (`ownViewAtOpen`).
+    await open(page, '#lang=en&cmp=9.2,45.4,5&j=fixture-voyage.1');
     await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
     const right = await cameraOf(page, '__mapB');
     // The places of steps 1 and 2 in `fixtures/journeys/fixture-voyage.json`.
