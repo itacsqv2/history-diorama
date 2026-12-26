@@ -147,7 +147,7 @@ SOURCE = {
                     "founding date and the place of each monastery are Wikidata's; almost all the references it gives for "
                     "them point to Wikipedia. Wikidata holds no journey between the two houses: the line drawn between them is "
                     "DIORAMA's, a great-circle arc."),
-    "changes": ["great_circle_arc"],
+    "changes": ["great_circle_arc", "points_rounded"],
 }
 
 

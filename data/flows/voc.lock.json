@@ -175,7 +175,7 @@
     {
       "attribution": "GLOBALISE project (Huygens Institute), Places in the Dutch East India Company Archives, version 3.0, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). DIORAMA took the points of the ports of the Dutch-Asiatic Shipping register and rounded them to 0.01 degree.",
       "changes": [
-        "rounded"
+        "points_rounded"
       ],
       "citation": "Pham, Thuy Dung; Nijman, Brecht; Land, Ruben; Bellarykar, Nikhil; Tabroni, Roni; Yeh, Chun-ting; Rabecca Mathai, Meenu; van Wissen, Leon; Houwer, Andy; Widmer, Marc; Kuruppath, Manjusha, 2026, GLOBALISE - Places in the Dutch East India Company Archives (1602-1799), https://doi.org/10.34894/UFFFNO, DataverseNL, V3.",
       "files": [
@@ -197,7 +197,7 @@
     {
       "attribution": "Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0: the points of the places of the Dutch-Asiatic Shipping register that the GLOBALISE gazetteer does not have or has in another town, rounded to 0.01 degree.",
       "changes": [
-        "rounded"
+        "points_rounded"
       ],
       "files": [
         {

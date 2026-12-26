@@ -648,9 +648,9 @@ def test_the_flows_file_cites_its_sources_which_the_inventory_credits_for_it(fix
     datasets = {d["id"]: d for d in inventory["datasets"]}
     assert "flows" in {a["id"] for a in inventory["artifacts"]}
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
-    listed = {"src:wikidata-expeditions": ("CC0-1.0", ["great_circle_arc"]), "src:wikidata-mother-houses": ("CC0-1.0", ["great_circle_arc"]),
-              "src:das-voyages": ("CC-BY-4.0", ["voyages_grouped", "great_circle_arc"]), "src:globalise-places": ("CC-BY-4.0", ["rounded"]),
-              "src:wikidata-harbours": ("CC0-1.0", ["rounded"])}
+    listed = {"src:wikidata-expeditions": ("CC0-1.0", ["great_circle_arc"]), "src:wikidata-mother-houses": ("CC0-1.0", ["great_circle_arc", "points_rounded"]),
+              "src:das-voyages": ("CC-BY-4.0", ["voyages_grouped", "great_circle_arc"]), "src:globalise-places": ("CC-BY-4.0", ["points_rounded"]),
+              "src:wikidata-harbours": ("CC0-1.0", ["points_rounded"])}
     for source_id, (licence, changes) in listed.items():
         assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["flows"]
         assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
@@ -668,6 +668,14 @@ def test_the_flows_file_cites_its_sources_which_the_inventory_credits_for_it(fix
     for source_id in points:
         without = {**inventory, "datasets": [d for d in inventory["datasets"] if d["id"] != source_id]}
         assert [line.split(" ")[0] for line in uncredited(cited, without)] == [source_id]
+
+
+@pytest.mark.parametrize("lang,number", [("en", "0.01 degree"), ("it", "0,01 gradi")])
+def test_the_credits_state_the_precision_the_flows_are_rounded_to(lang, number):
+    """Issue #270: `points_rounded` has a text of its own, because `rounded` speaks of the borders' label points (4 decimals)."""
+    catalogue = json.loads((ROOT / "app" / "src" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+    assert flows.POSITION_DIGITS == 2
+    assert number in catalogue["credits.change.points_rounded"]
 
 
 def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture_build):

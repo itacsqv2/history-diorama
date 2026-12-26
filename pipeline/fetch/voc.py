@@ -287,7 +287,7 @@ SOURCES = [
         "citation": ("Pham, Thuy Dung; Nijman, Brecht; Land, Ruben; Bellarykar, Nikhil; Tabroni, Roni; Yeh, Chun-ting; Rabecca Mathai, Meenu; van Wissen, "
                      "Leon; Houwer, Andy; Widmer, Marc; Kuruppath, Manjusha, 2026, GLOBALISE - Places in the Dutch East India Company Archives "
                      "(1602-1799), https://doi.org/10.34894/UFFFNO, DataverseNL, V3."),
-        "changes": ["rounded"],
+        "changes": ["points_rounded"],
     },
     {
         "id": HARBOURS_ID,
@@ -297,7 +297,7 @@ SOURCES = [
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
         "attribution": ("Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0: the points of the places of the "
                         "Dutch-Asiatic Shipping register that the GLOBALISE gazetteer does not have or has in another town, rounded to 0.01 degree."),
-        "changes": ["rounded"],
+        "changes": ["points_rounded"],
     },
 ]
 
