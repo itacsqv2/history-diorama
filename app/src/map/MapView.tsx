@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { creditOf, type MapCredit } from '../credits/mapCredit';
+import { creditOf } from '../credits/mapCredit';
 import { reportDeepFossils } from '../data/deepTime';
 import { useI18n } from '../i18n/I18n';
 import { LazyChunk } from '../life/LazyChunk';
@@ -8,19 +9,20 @@ import { Notice } from '../shell/Notice';
 import type { Lang } from '../state/lang';
 import type { Layers } from '../state/layers';
 import { useCameraUrl } from '../state/useView';
-import { mapFromHash, type Projection } from '../state/view';
-import { EVENT_LAYERS, useEvents, type EventMap } from './events';
+import { mapFromHash, type Camera, type Projection } from '../state/view';
+import { rightStart, useCompareCamera } from './compareCamera';
+import type { PaneEngine, PaneInput, PaneRole } from './panes';
+import { EVENT_LAYERS, useCentreRegion, useEvents, type EventMap } from './events';
 import { borderNotice } from './failures';
-import { MapControls } from './MapControls';
+import { MapControls, type CompareToggle } from './MapControls';
 import { usePlaces, type PlaceMap } from './places';
-import { useReference, type ReferenceView } from './reference';
+import { useReference } from './reference';
 import { startsWithPreview, useFirstMapDone, useFullBasemap } from './basemap';
 import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './useMapInstance';
 import { rendererAt, rendererHides } from './renderers';
 import { classOf, FOSSIL_CLASSES } from './fossilClasses';
 import { usePaleo } from './usePaleo';
 import type { Flow } from './flows';
-import type { Road } from './roads';
 import { useFlows, type FlowPick } from './useFlows';
 import { useRoads, type RoadPick } from './useRoads';
 import { useModernLand } from './modernLand';
@@ -110,38 +112,51 @@ function PaleoNote({
   );
 }
 
-export interface MapViewProps {
-  /** The timeline date (astronomical decimal year). */
-  t: number;
-  /** The timeline window in years. */
-  span: number;
+/** What both maps of compare mode show alike (#158): everything but the camera. */
+export interface MapContent {
   lang: Lang;
-  /** The map's accessible name in the active language. */
-  title: string;
   projection: Projection;
-  onProjection(p: Projection): void;
-  /** Told whether the modern reference shows and whether the legend names it (#61). */
-  onReference(view: ReferenceView): void;
-  /** Told what the credit line must name: the data the map draws at this date (#201). */
-  onCredit(credit: MapCredit): void;
   /** The layers the reader has on (#62). */
   layers: Layers;
-  /** Told the layers once the map has drawn a frame with them, so the credit never leaves early (#62). */
-  onDrawn(layers: Layers): void;
   /** The id of the selected voyage (#270), or null. */
   flow: string | null;
   /** A click on a voyage line chose this flow, or Escape on the map cleared it. */
   onFlow: FlowPick;
   /** The voyages active at the date, for the list that makes them reachable without a mouse (#270). */
   onFlows(flows: Flow[]): void;
-  /** The id of the selected Roman road (#270 PR 3), the click on a road line that selects one, and the longest roads in view for the keyboard list. */
+  /** The id of the selected Roman road (#270 PR 3), and the click on a road line that selects one. */
   road: string | null;
   onRoad: RoadPick;
-  onRoads(roads: Road[]): void;
+}
+
+export interface MapViewProps extends MapContent {
+  /** The date the map draws (astronomical decimal year). */
+  t: number;
+  /** The timeline window in years. */
+  span: number;
+  /** The map's accessible name in the active language. */
+  title: string;
+  role: PaneRole;
+  /** The reader pressed or focused this map. */
+  onActive(): void;
+  /** Where the map reports what the page's credit line, legend and lists must say. */
+  reports: PaneInput;
+  /** The left map's engine and region grid, once its map has loaded. */
+  engine: PaneEngine | null;
+  /** The left map hands its engine over, or takes it back (null). */
+  onEngine?(engine: PaneEngine | null): void;
+  /** The right map's camera while compare mode is open (`state/compare.ts`). */
+  camera: RefObject<Camera | null>;
+  /** The left map carries the map controls. */
+  controls?: { onProjection(p: Projection): void; compare: CompareToggle | null };
+  /** Told once the first map is done, when what must not count as critical data may load (#240). */
+  onFirstMapDone?(): void;
+  /** Given this map once it has loaded. */
+  onLoaded?(map: MapLibreMap): void;
 }
 
 /**
- * The MapLibre map, loaded in its own chunk by `MapArea` (design 3.9, "Initial JS"). Each map feature
+ * One MapLibre map, in the map chunk (design 3.9, "Initial JS"). `MapPanes` mounts one, or two in compare mode (#158). Each map feature
  * is one hook on the loaded map. `usePolities` draws the polities and crosses era boundaries (#11,
  * `crossing.ts`) and reports borders that failed to load, which the notice tells the reader about with
  * Retry (#12, `failures.ts`); `usePolitySelection` selects a polity and outlines it (#13, `selection.ts`).
@@ -156,13 +171,23 @@ export interface MapViewProps {
  * `useRoads` does the same for the Roman roads of `roads/roads.json`, under the voyages (#270 PR 3, `roads.ts`).
  * `useLayerVisibility` hides the layers the reader turned off, and `useEvents` stops querying while events
  * are off (#62, `visibility.ts`).
+ *
+ * `role` says which map this is (`panes.ts`). What the page needs once, the left map does: the engine worker, `c` and `z`,
+ * the map controls, the notes about the date, and the numbers and test handles the page reads. A failure notice is each
+ * map's own.
  */
-export default function MapView({ t, span, lang, title, projection, onProjection, onReference, onCredit, layers, onDrawn, flow, onFlow, onFlows, road, onRoad, onRoads }: MapViewProps) {
+export function MapView({ t, span, lang, title, role, onActive, reports, engine, onEngine, camera, controls, onFirstMapDone, onLoaded, projection, layers, flow, onFlow, onFlows, road, onRoad }: MapViewProps) {
+  const { lead, active, split } = role;
+  const { onReference, onCredit, onDrawn, onRoads } = reports;
   const container = useRef<HTMLDivElement>(null);
-  const [initial] = useState(() => ({ ...mapFromHash(window.location.hash), projection }));
-  const map = useMapInstance(container, title, initial);
+  const [initial] = useState(() => (lead ? { ...mapFromHash(window.location.hash), projection } : rightStart(camera.current, window.location.hash, projection)));
+  const map = useMapInstance(container, title, initial, lead ? '__map' : '__mapB');
   useCanvasTitle(map, title);
-  useCameraUrl(map);
+  useCameraUrl(lead ? map : null);
+  useCompareCamera(lead ? null : map, camera, active);
+  useEffect(() => {
+    if (map) onLoaded?.(map);
+  }, [map, onLoaded]);
   useEffect(() => {
     const type = projectionType(projection);
     if (map && map.getProjection()?.type !== type) map.setProjection({ type });
@@ -172,23 +197,27 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   // The era registry picks the renderer (renderers.ts). The cosmological renderer has no map, so
   // `MapArea` never mounts this view for it (#198).
   const renderer = rendererAt(t);
-  const borders = usePolities(map, t, span, lang, afterSwapRef);
+  const borders = usePolities(map, t, span, lang, afterSwapRef, lead);
   // The first map is done: the full basemap and the neighbour event chunks may load (design 3.9, #240).
   const firstMapDone = useFirstMapDone(map, borders.settled);
   useFullBasemap(map, startsWithPreview(initial.zoom), firstMapDone);
-  usePolitySelection(map, t, borders.target, borders.rowFields, afterSwapRef);
-  useEvents(map as EventMap | null, t, span, lang, layers.events, layers.verified, firstMapDone);
-  usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo);
+  useEffect(() => {
+    if (firstMapDone) onFirstMapDone?.();
+  }, [firstMapDone, onFirstMapDone]);
+  usePolitySelection(map, t, borders.target, borders.rowFields, role, afterSwapRef);
+  useEvents(map as EventMap | null, t, span, lang, layers.events, layers.verified, firstMapDone, lead ? null : engine, onEngine);
+  useCentreRegion(map as EventMap | null, engine?.grid ?? null, active);
+  usePlaces(map as PlaceMap | null, t, lang, EVENT_LAYERS.halo, lead);
   useItemRing(map);
-  useReference(map, lang, openArchive, onReference);
+  useReference(map, lang, openArchive, onReference, lead);
   // A renderer can hide layers the reader left on: deep time has no borders, place squares or modern reference.
   const hidden = rendererHides(renderer);
   const shown = useMemo(() => hidden.reduce((l, id) => ({ ...l, [id]: false }), layers), [layers, hidden]);
-  useLayerVisibility(map, shown, onDrawn);
+  useLayerVisibility(map, shown, onDrawn, lead);
   const paleo = usePaleo(map, t, renderer === 'paleogeography', shown.life);
   useModernLand(map, renderer);
-  const flows = useFlows(map, t, span, shown.flows, flow, onFlow, onFlows);
-  const roads = useRoads(map, t, span, shown.roads, road, onRoad, onRoads);
+  const flows = useFlows(map, t, span, shown.flows, flow, onFlow, role, onFlows);
+  const roads = useRoads(map, t, span, shown.roads, road, onRoad, role, onRoads);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
   // The Paleobiology Database is credited only while its cells are on screen (#203).
   const [pointsDrawn, setPointsDrawn] = useState(0);
@@ -200,6 +229,7 @@ export default function MapView({ t, span, lang, title, projection, onProjection
   // The panel shows the numbers of the stage the map draws (#272), and nothing while no fossil cells are drawn.
   const drawn = paleo.fossils.drawn;
   useEffect(() => {
+    if (!lead) return;
     if (renderer !== 'paleogeography' || !drawn) {
       reportDeepFossils(null);
       return;
@@ -207,23 +237,31 @@ export default function MapView({ t, span, lang, title, projection, onProjection
     const classes = FOSSIL_CLASSES.map(() => 0);
     for (const [, , n] of drawn.set.cells) classes[classOf(n)]!++;
     reportDeepFossils({ stage: { name: drawn.stage.name, bAge: drawn.stage.bAge, tAge: drawn.stage.tAge }, occurrences: drawn.set.occurrences, cells: drawn.set.cells.length, classes });
-  }, [renderer, drawn]);
-  useEffect(() => () => reportDeepFossils(null), []);
+  }, [lead, renderer, drawn]);
+  useEffect(() => (lead ? () => reportDeepFossils(null) : undefined), [lead]);
   // The border notice and its hatch row speak of borders on screen: none while they are hidden (#62 review L3).
   const notice = shown.borders ? borderNotice(borders.load, t, lang, tr) : null;
   const focusMap = useCallback(() => map?.getCanvas().focus(), [map]);
 
   return (
     <>
-      <div ref={container} className="map-canvas" data-testid="map-canvas" data-renderer={renderer} />
-      <MapControls projection={projection} onProjection={onProjection} />
-      {renderer === 'prehistory' && (
+      <div
+        ref={container}
+        className="map-canvas"
+        data-testid={lead ? 'map-canvas' : 'map-canvas-b'}
+        data-renderer={renderer}
+        data-active={split && active ? '' : undefined}
+        onPointerDownCapture={onActive}
+        onFocusCapture={onActive}
+      />
+      {controls && <MapControls projection={projection} onProjection={controls.onProjection} compare={controls.compare} />}
+      {lead && renderer === 'prehistory' && (
         <div className="data-notice era-note" role="status" data-testid="era-note">
           <p>{tr('map.prehistory.note')}</p>
         </div>
       )}
-      {renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
-      {renderer === 'paleogeography' && paleo.shown && paleo.index && (
+      {lead && renderer === 'schematic' && <PaleoNote testId="deep-note" lines={deepLines(t, span, lang, tr)} />}
+      {lead && renderer === 'paleogeography' && paleo.shown && paleo.index && (
         <PaleoNote sliceKey={`${paleo.shown.model}@${paleo.shown.ageMa}`} lines={paleoLines(paleo.shown, paleo.index, t, span, lang, tr)} fossils={[...fossilLines(paleo.fossils, lang, tr), ...(pointsDrawn > 0 ? [{ text: tr('map.life.points', { n: pointsDrawn }), stage: null }] : [])]} more={tr('map.paleo.more')} less={tr('map.paleo.less')} />
       )}
       <Notice
@@ -233,11 +271,11 @@ export default function MapView({ t, span, lang, title, projection, onProjection
         focusAfter={focusMap}
         testId="paleo-notice"
       />
-      {renderer === 'paleogeography' && <LazyChunk load={loadLifeNotice} props={{ focusAfter: focusMap }} fallback={() => null} />}
+      {lead && renderer === 'paleogeography' && <LazyChunk load={loadLifeNotice} props={{ focusAfter: focusMap }} fallback={() => null} />}
       {map && renderer === 'paleogeography' && shown.life && paleo.shown && (
         <LazyChunk
           load={loadLifePoints}
-          props={{ map, t, sliceAgeMa: paleo.shown.ageMa, onDrawn: setPointsDrawn }}
+          props={{ map, t, sliceAgeMa: paleo.shown.ageMa, lead, onDrawn: setPointsDrawn }}
           fallback={(retry) => <Notice text={tr('map.life.points.failed')} retryLabel={tr('map.retry')} onRetry={retry} focusAfter={focusMap} testId="life-points-notice" />}
         />
       )}

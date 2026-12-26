@@ -3,6 +3,7 @@ import { createPropertyExpression, latest } from '@maplibre/maplibre-gl-style-sp
 import {
   astronomical,
   backLeftRow,
+  rowLeft,
   borderKind,
   detailFrom,
   emphasise,
@@ -988,6 +989,8 @@ describe('Back to a polity (#58 PR 3): the map follows only a Back selection who
 
   it('never acts on a plain selection (no reopen), a selection without a detail, or none', () => {
     expect(backLeftRow(wallachia, null, 1530)).toBe(false);
+    // In compare mode the right map can pick a row the page's date has left, with no Back (#158).
+    expect([rowLeft(wallachia, 1530), rowLeft(wallachia, 1500), rowLeft(null, 1500)]).toEqual([true, false, false]);
     expect(backLeftRow({ ...wallachia, detail: null }, reopen, 1530)).toBe(false);
     expect(backLeftRow(null, reopen, 1530)).toBe(false);
   });

@@ -3,6 +3,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { usePrefersReducedMotion } from '../state/motion';
 import { EVENT_LAYERS } from './events';
 import { fitPadding } from './flows';
+import type { PaneRole } from './panes';
 import { PLACE_LAYER_ORDER } from './places';
 import { claimRoadClicks } from './roadClaims';
 import { IDLE_ROADS, RoadController, roadAt, roadBounds, roadStale, type Road, type RoadHitMap, type RoadMap, type RoadSnapshot } from './roads';
@@ -24,19 +25,24 @@ export interface RoadsState {
  * `onPick` which road a click on a line chose. A click on a line is not given to the polity selection (`roadClaims`), and Escape
  * on the map clears the road. `onActive` is told the longest roads in view at the date, for the keyboard list in the panel. The file
  * loads on the first `on`, in the lazy map chunk.
+ *
+ * In compare mode (#158) both maps draw and pick the roads and report the ones in view. The left one (`role.lead`) clears a
+ * road the date has left behind; only the active one is framed on a selected road.
  */
-export function useRoads(map: MapLibreMap | null, t: number, span: number, on: boolean, selected: string | null, onPick: RoadPick, onActive?: (roads: Road[]) => void): RoadsState {
+export function useRoads(map: MapLibreMap | null, t: number, span: number, on: boolean, selected: string | null, onPick: RoadPick, role: PaneRole, onActive?: (roads: Road[]) => void): RoadsState {
   const [snapshot, setSnapshot] = useState<RoadSnapshot>(IDLE_ROADS);
   const controller = useRef<RoadController | null>(null);
   const pick = useRef(onPick);
   const chosen = useRef(selected);
   const active = useRef(onActive);
+  const roleNow = useRef(role);
   const reduced = usePrefersReducedMotion();
   const reducedNow = useRef(reduced);
   useLayoutEffect(() => {
     pick.current = onPick;
     chosen.current = selected;
     active.current = onActive;
+    roleNow.current = role;
     reducedNow.current = reduced;
   });
 
@@ -56,9 +62,9 @@ export function useRoads(map: MapLibreMap | null, t: number, span: number, on: b
     const canvas = map.getCanvas();
     map.on('click', onClick);
     canvas.addEventListener('keydown', onKey);
-    claimRoadClicks((point, touch) => roadAt(hit, point, touch, ABOVE) !== null);
+    claimRoadClicks(map, (point, touch) => roadAt(hit, point, touch, ABOVE) !== null);
     return () => {
-      claimRoadClicks(null);
+      claimRoadClicks(map, null);
       map.off('click', onClick);
       canvas.removeEventListener('keydown', onKey);
       c.dispose();
@@ -78,7 +84,7 @@ export function useRoads(map: MapLibreMap | null, t: number, span: number, on: b
   // A road whose layer is turned off, or that the date has left behind, is no longer selected: the panel never names a road the
   // map does not draw.
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || !roleNow.current.lead) return;
     const road = controller.current?.road(selected);
     // Before the data is in there is no road to compare: only the layer being off clears the selection then.
     if (road ? roadStale(road, on, t, span) : !on) pick.current(null);
@@ -86,7 +92,7 @@ export function useRoads(map: MapLibreMap | null, t: number, span: number, on: b
   // A selected road is framed in the clear map, as a voyage is (`useFlows`): after two frames the sheet is open and the map has
   // resized to it. Reduced motion jumps.
   useEffect(() => {
-    if (!map || !selected) return;
+    if (!map || !selected || !roleNow.current.active) return;
     const road = controller.current?.road(selected);
     if (!road) return;
     let frame = requestAnimationFrame(() => {

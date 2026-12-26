@@ -85,7 +85,7 @@ describe('links without a date (#330)', () => {
 
   const date = encodeTime({ t: DEFAULT_T, span: DEFAULT_SPAN });
 
-  it.each(['c=10,45', 'z=4', 'sel=a', 'l=-events', 'p=flat'])('adds the date on screen to the first write of %s', (segment) => {
+  it.each(['c=10,45', 'z=4', 'sel=a', 'l=-events', 'p=flat', 'cmp=10,45,4'])('adds the date on screen to the first write of %s', (segment) => {
     expect(withTimeKeys('#lang=en', `#lang=en&${segment}`)).toBe(`#lang=en&${segment}&t=${date.t}&s=${date.s}`);
   });
 

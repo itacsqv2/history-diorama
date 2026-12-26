@@ -59,15 +59,18 @@ declare global {
   interface Window {
     /** Read-only handle for browser tests (TESTING.md): queries and camera moves only. */
     readonly __map?: maplibregl.Map;
+    /** The same handle for the right map of compare mode (#158). */
+    readonly __mapB?: maplibregl.Map;
   }
 }
 
 /**
  * Creates the map once in `container`, on the view a link asks for (`initial`; a missing centre or zoom
  * gives the world view), and removes it on unmount. It returns the map only after the style has loaded, so every hook that receives it can add sources, layers and filters at once. Map
- * events, sources and layers belong to those hooks (`usePolities`, and later #11, #12, #13, #15).
+ * events, sources and layers belong to those hooks (`usePolities`, and later #11, #12, #13, #15). `handle` names the
+ * browser tests' handle on it; it must not change while the map lives.
  */
-export function useMapInstance(container: RefObject<HTMLDivElement | null>, title: string, initial: MapHashView): maplibregl.Map | null {
+export function useMapInstance(container: RefObject<HTMLDivElement | null>, title: string, initial: MapHashView, handle: '__map' | '__mapB' = '__map'): maplibregl.Map | null {
   const [loaded, setLoaded] = useState<maplibregl.Map | null>(null);
   const [lost, setLost] = useState(false);
   if (lost) throw new Error('DIORAMA: the WebGL context was lost');
@@ -98,16 +101,16 @@ export function useMapInstance(container: RefObject<HTMLDivElement | null>, titl
     map.on('webglcontextlost', () => live && contextLost(map, () => setLost(true)));
     map.once('load', () => {
       if (!live) return;
-      Object.defineProperty(window, '__map', { value: map, configurable: true, writable: false });
+      Object.defineProperty(window, handle, { value: map, configurable: true, writable: false });
       setLoaded(map);
     });
     return () => {
       live = false;
-      if (window.__map === map) Reflect.deleteProperty(window, '__map');
+      if (window[handle] === map) Reflect.deleteProperty(window, handle);
       map.remove();
       setLoaded(null);
     };
-  }, [container]);
+  }, [container, handle]);
 
   return loaded;
 }
