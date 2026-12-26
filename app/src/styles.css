@@ -871,7 +871,7 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   background: var(--paper-glass); backdrop-filter: blur(8px); border: 1px solid var(--rule);
 }
 .journey:focus, .journey-caption:focus { outline: none; }
-.journey-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.journey-head { min-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .journey-step { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft); }
 .journey-fold {
   min-height: 24px; padding: 0 4px; border: 0; background: none; color: var(--ink-soft); font-size: 12px; text-decoration: underline; cursor: pointer;
@@ -928,17 +928,21 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
   .app.panel-expanded:has(.journey) .map > .map-pane-a > .data-notice:not(.era-note) { width: min(320px, calc(100% - var(--panel-over) - 32px - var(--controls-room))); }
   .app:has(.journey) .map-legend { max-height: max(44px, calc(100% - var(--journey-b, 332px) - 18px - var(--attribution-h, 30px))); overflow-y: auto; }
 }
-/*
- * A small window has no room for the whole card, the notice and the legend: the legend and the card's title and badges make way
- * until the notice goes. The button that folds them has nothing to do then; it stays while it has the focus.
- */
+/* A small window has no room for the card, the failure notice and the legend: the legend makes way until the notice goes. */
 @media (min-width: 761px) and (max-width: 1199px), (min-width: 761px) and (max-height: 899px) {
-  .app:has(.journey):has(:is(.map, .map-pane-a) > .data-notice:not(.era-note)) :is(.map-legend, .journey-details) { display: none; }
-  .app:has(.journey):has(:is(.map, .map-pane-a) > .data-notice:not(.era-note)) .journey-fold:not(:focus) { visibility: hidden; }
+  .app:has(.journey):has(:is(.map, .map-pane-a) > .data-notice:not(.era-note)) .map-legend { display: none; }
 }
-/* A short window has no room under the card at all, but one map is wide enough beside it. */
-@media (min-width: 1200px) and (max-height: 799px) {
+/*
+ * Where the notice stands under the card and the window is small, the card's title and badges make way too, with the button that
+ * folds them. From 1200 px, one map has room beside the card: the notice stands there and the card stays whole. Two maps and
+ * the expanded panel leave no such room.
+ */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .app:has(.journey):has(:is(.map, .map-pane-a) > .data-notice:not(.era-note)) :is(.journey-details, .journey-fold) { display: none; }
+}
+@media (min-width: 1200px) and (max-height: 899px) {
   .app:not(.panel-expanded):has(.journey) .map:not(:has(.map-pane-b)) > .map-pane-a > .data-notice:not(.era-note) { top: 92px; left: 352px; }
+  .app:is(.panel-expanded, :has(.map-pane-b)):has(.journey):has(:is(.map, .map-pane-a) > .data-notice:not(.era-note)) :is(.journey-details, .journey-fold) { display: none; }
 }
 @media (max-width: 760px) {
   /* Under the top bar, so the card never covers the bottom sheet's buttons, and compact so the map shows between them. */

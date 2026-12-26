@@ -99,12 +99,18 @@ async function coversPlace(page: Page): Promise<string[]> {
   return Object.keys(drawn).filter((name) => overlap(drawn[name], at));
 }
 
+/** The card's title and its fold button show together, or make way together, so the button never names a state that is not on screen. */
+async function expectWholeCard(page: Page, whole: boolean): Promise<void> {
+  await expect(page.getByTestId('journey').locator('.journey-title')).toBeVisible({ visible: whole });
+  await expect(page.getByTestId('journey-details')).toBeVisible({ visible: whole });
+}
+
 for (const lang of ['en', 'it'] as const) {
   for (const maps of ['one map', 'two maps'] as const) {
     test(`${maps}, ${lang}: the failure notice is wholly visible beside or under the tallest journey card, and Retry works (#371)`, async ({ page }, info) => {
       const { heal } = await openFailing(page, lang, maps === 'two maps' ? '&cmp=9.2,45.4,5' : '');
       if (maps === 'two maps') await expect(page.getByTestId('map-canvas-b')).toBeVisible({ timeout: 60_000 });
-      const sizes = [[1440, 900], [1024, 768], ...(maps === 'one map' ? [[1366, 650], [1280, 600]] : [])];
+      const sizes = [[1440, 900], [1024, 768], ...(maps === 'one map' ? [[1366, 768], [1366, 650], [1280, 600]] : [])];
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
         for (const open of [false, true]) {
@@ -115,6 +121,7 @@ for (const lang of ['en', 'it'] as const) {
             await expect.poll(() => overlaps(page, COLUMN, ['card', 'notice', 'credits', 'panel', ...(legend ? ['legend'] : [])]), { timeout: 15_000 }).toEqual([]);
             if (!legend) await expect(page.getByTestId('map-legend')).toBeHidden();
             await expect.poll(() => covered(page), { timeout: 15_000 }).toEqual([]);
+            await expectWholeCard(page, width >= 1200);
             await shot(page, info, `journey-notice-${maps.replace(' ', '-')}-${lang}-${width}x${height}-panel-${open ? 'open' : 'closed'}`);
           });
         }
@@ -127,6 +134,14 @@ for (const lang of ['en', 'it'] as const) {
         await setPanel(page, open);
         await expect.poll(() => coversPlace(page), { timeout: 30_000 }).toEqual([]);
       }
+      // The badges show on the step. A notice beside the card leaves them; two maps in a short window have no room for both.
+      for (const [width, height] of [[1366, 768], [1366, 650], [1280, 600]]) {
+        await page.setViewportSize({ width, height });
+        await expect(page.locator(LEFT_NOTICE)).toBeVisible();
+        await expectWholeCard(page, maps === 'one map');
+        await expect(page.getByTestId('journey-badges')).toBeVisible({ visible: maps === 'one map' });
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
       heal();
       await page.locator(LEFT_NOTICE).getByTestId('border-notice-retry').click();
       await expect(page.locator(LEFT_NOTICE)).toHaveCount(0, { timeout: 30_000 });
@@ -148,6 +163,7 @@ for (const lang of ['en', 'it'] as const) {
         await page.setViewportSize({ width, height });
         await expect.poll(() => overlaps(page, { ...COLUMN, controls: '[data-testid="map-controls"]' }, ['card', 'notice', 'controls', 'panel']), { timeout: 15_000 }).toEqual([]);
         await expect.poll(() => covered(page), { timeout: 15_000 }).toEqual([]);
+        await expectWholeCard(page, height >= 900);
         await shot(page, info, `journey-notice-expanded-${lang}-${width}x${height}`);
       });
     }
@@ -157,7 +173,7 @@ for (const lang of ['en', 'it'] as const) {
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.goto(`/#lang=${lang}&l=flows,roads&j=fixture-voyage.2`);
     await expect(page.getByTestId('journey')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('legend-roads')).toBeAttached({ timeout: 60_000 });
+    for (const id of ['legend-flows', 'legend-roads']) await expect(page.getByTestId(id)).toBeAttached({ timeout: 60_000 });
     await expect(page.getByTestId('journey')).toHaveAttribute('data-details', 'true');
     await expect(page.getByTestId('journey-badges').locator('li')).toHaveCount(3);
     await setPanel(page, true);
