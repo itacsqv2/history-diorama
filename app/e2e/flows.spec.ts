@@ -179,7 +179,32 @@ test('the tick runs along the line, and reduced motion stops it while the ring a
 const tickPosition = (page: Page) =>
   page.evaluate(async () => JSON.stringify((await (window.__map as unknown as MapHandle).getSource('flow-ticks')?.getData())?.features[0]?.geometry.coordinates ?? null));
 
-test('with a voyage on screen and slow borders, the first map still ends: the region grid and the full basemap load, and the tick moves (#368)', async ({ page }) => {
+test('the map is idle again and again while the tick moves (#368)', async ({ page }) => {
+  await openMoving(page, view('en'));
+  const start = await tickPosition(page);
+  await expect.poll(() => tickPosition(page), { timeout: 30_000, message: 'the tick moves' }).not.toBe(start);
+  const seen = await page.evaluate(async () => {
+    const map = window.__map as unknown as MapHandle & { on(type: 'idle', fn: () => void): void; off(type: 'idle', fn: () => void): void };
+    let idles = 0;
+    const count = () => void (idles += 1);
+    const places = new Set<string>();
+    map.on('idle', count);
+    const end = performance.now() + 5000;
+    while (performance.now() < end) {
+      places.add(JSON.stringify((await map.getSource('flow-ticks')!.getData()).features[0]?.geometry.coordinates ?? null));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    map.off('idle', count);
+    return { idles, places: places.size };
+  });
+  // Both in the same five seconds: a tick that has stopped leaves the map idle but stays in one place.
+  expect(seen.places, 'places the tick was seen at').toBeGreaterThanOrEqual(5);
+  expect(seen.idles, 'times the map was idle').toBeGreaterThanOrEqual(5);
+});
+
+// A guard for the first load, not the proof of #368: whether one `idle` slips through before the tick keeps the map busy depends on
+// timing, and in software WebGL one does, so this passed before the fix too. The test above is the one that fails without it.
+test('a voyage link with slow borders loads the region grid and the full basemap, and the tick moves (#368)', async ({ page }) => {
   const context = page.context();
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
