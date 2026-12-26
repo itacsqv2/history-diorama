@@ -204,6 +204,8 @@ for (const lang of ['en', 'it'] as const) {
     for (const width of [768, 1024]) {
       await page.setViewportSize({ width, height: 768 });
       await expectTabOrder(page, false);
+      // The panel changes its width in 180 ms and covers part of the guide hint until it ends.
+      await page.getByTestId('panel').evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
       await axe(page);
     }
   });
