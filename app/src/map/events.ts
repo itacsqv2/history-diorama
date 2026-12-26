@@ -25,6 +25,7 @@ import { regionAt, type RegionLookup } from '@diorama/schema';
 import type { Interval } from '@diorama/time';
 import type { Lang } from '../state/lang';
 import { startEngine, type EngineClient } from '../data/client';
+import type { PaneEngine } from './panes';
 import { reportCentreRegion } from '../data/dress';
 import { provideRegionRetry } from '../data/eventLoad';
 import { reportRegionGrid } from '../data/lists';
@@ -298,6 +299,8 @@ declare global {
      * Handle for browser tests (TESTING.md): sends a query to the engine worker, as the map does, and
      * reads the last reply the page accepted. The map draws it once the event source has no load in flight.
      */
+    /** The same state for the right map of compare mode (#158), without the engine's own counters. */
+    readonly __eventsB?: { readonly query: EventQuery | null; readonly markers: readonly MarkerOut[]; readonly draws: number };
     readonly __engine?: {
       query(query: EventQuery): number;
       readonly sent: number;
@@ -327,6 +330,10 @@ export interface EventLayerOptions {
   wait?: (fn: () => void, ms: number) => () => void;
   /** False when the layer starts with events turned off (#62): it then sends no first query. */
   enabled?: boolean;
+  /** The region grid when it has already loaded, so the first query carries the centre's region. */
+  grid?: RegionLookup | null;
+  /** False for the right map of compare mode (#158): `__eventsPerf` holds the left map's samples only. */
+  sampled?: boolean;
 }
 
 /**
@@ -366,6 +373,7 @@ export class EventLayer {
   private disposed = false;
   /** False while the reader has turned events off (#62): no query goes out and no reply is drawn. */
   private enabled = true;
+  private readonly sampled: boolean;
   /** The macro-region grid (#148), once loaded: below zoom 3 each query carries the centre's region. */
   private grid: RegionLookup | null = null;
   last: Reply | null = null;
@@ -378,6 +386,8 @@ export class EventLayer {
     this.frame = options.frame ?? nextFrame;
     this.wait = options.wait ?? afterMs;
     this.enabled = options.enabled ?? true;
+    this.grid = options.grid ?? null;
+    this.sampled = options.sampled ?? true;
     const throttle = options.throttle ?? ((apply: () => void) => throttleLatest<void>(apply));
     map.addSource(EVENT_SOURCE, eventSource());
     for (const layer of eventLayers()) map.addLayer(withVisibility(layer, 'events'));
@@ -434,7 +444,7 @@ export class EventLayer {
 
   /** The region grid loaded (#154): the lists get the centre's region from the next query, sent now. */
   setRegionGrid(grid: RegionLookup): void {
-    if (this.disposed) return;
+    if (this.disposed || grid === this.grid) return;
     this.grid = grid;
     this.send();
   }
@@ -493,6 +503,10 @@ export class EventLayer {
     this.key = drawnKey(reply.markers);
     this.draws += 1;
     const now = performance.now();
+    if (!this.sampled) {
+      this.sentAt.delete(reply.seq);
+      return;
+    }
     record(drawWait, now - pending.since);
     // The first draw of a query only: a load that settles later draws again under the same seq.
     const sent = this.sentAt.get(reply.seq);
@@ -574,8 +588,11 @@ export class EventLayer {
 /**
  * `firstMapDone` turns true once the first map is done (`useFirstMapDone`): the worker then loads the neighbour chunks,
  * which it held back until now so they never count as critical data (design 3.9, #240).
+ *
+ * In compare mode (#158) the left map owns the worker and hands it over with `onEngine`; the right map gets it as `right` and
+ * asks its own pane's queries of it. The left map passes no `right`.
  */
-export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang, on = true, verified = false, firstMapDone = true): void {
+export function useEvents(map: EventMap | null, t: number, span: number, lang: Lang, on = true, verified = false, firstMapDone = true, right: PaneEngine | null = null, onEngine?: (engine: PaneEngine | null) => void): void {
   const inputs = useRef<EventInputs>({ t, span, lang, verified });
   const enabled = useRef(on);
   const released = useRef(firstMapDone);
@@ -589,9 +606,17 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     if (firstMapDone) neighbours.current?.releaseNeighbours();
   }, [firstMapDone]);
   const layer = useRef<EventLayer | null>(null);
+  const tell = useRef(onEngine);
+  const rightClient = right?.client ?? null;
+  const rightGrid = right?.grid ?? null;
+  const firstGrid = useRef(rightGrid);
+  useLayoutEffect(() => {
+    tell.current = onEngine;
+    firstGrid.current = rightGrid;
+  });
 
   useEffect(() => {
-    if (!map) return;
+    if (!map || rightClient) return;
     if (!window.__eventsPerf) Object.defineProperty(window, '__eventsPerf', { value: { queryToDrawn, drawnToIdle, drawWait }, configurable: true, writable: false });
     let events: EventLayer | null = null;
     // The neighbour chunks wait for the first map, so they never count as critical data (design 3.9, #240).
@@ -642,22 +667,14 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     // The region grid (#148, #154) loads after the first idle, so it is never critical data. A failed load
     // is reported; Retry on the panel loads it again (`provideRegionRetry`).
     let stopped = false;
-    // The region under the centre, for the clothing section (#280). It is its own reporter, not part of the query path, so it runs
-    // whether events are on or off, and it reports where a move ends, never along a fly-over.
-    let grid: RegionLookup | null = null;
-    const reportRegion = () => {
-      const { center } = readCamera(map);
-      reportCentreRegion(grid ? regionAt(grid, center.lng, clampLat(center.lat)) : null);
-    };
-    map.on('moveend', reportRegion);
+    tell.current?.({ client, grid: null });
     const loadGrid = () => {
       reportRegionGrid('loading');
       loadRegionGrid().then(
         (loaded) => {
           if (stopped) return;
-          grid = loaded;
           reportRegionGrid('loaded');
-          reportRegion();
+          tell.current?.({ client, grid: loaded });
           ev.setRegionGrid(loaded);
         },
         (error: unknown) => {
@@ -671,8 +688,7 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
     provideRegionRetry(loadGrid);
     return () => {
       stopped = true;
-      map.off('moveend', reportRegion);
-      reportCentreRegion(null);
+      tell.current?.(null);
       neighbours.current = null;
       map.off('idle', loadGrid);
       provideRegionRetry(null);
@@ -683,7 +699,44 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
       client.dispose();
       layer.current = null;
     };
-  }, [map]);
+  }, [map, rightClient]);
+
+  // The right map of compare mode: the same markers for its own camera, from the left map's engine.
+  useEffect(() => {
+    if (!map || !rightClient) return;
+    let events: EventLayer | null = null;
+    rightClient.openRight((reply) => events?.apply(reply));
+    const client: QueryClient = {
+      query: (q) => rightClient.query(q, 'b'),
+      get workerFailed() {
+        return rightClient.workerFailed;
+      },
+    };
+    const ev = new EventLayer(map, client, () => inputs.current, { enabled: enabled.current, grid: firstGrid.current, sampled: false });
+    events = ev;
+    layer.current = ev;
+    const state = {
+      get query() {
+        return ev.last?.query ?? null;
+      },
+      get markers() {
+        return ev.last?.markers ?? [];
+      },
+      get draws() {
+        return ev.draws;
+      },
+    };
+    Object.defineProperty(window, '__eventsB', { value: state, configurable: true, writable: false });
+    return () => {
+      if (window.__eventsB === state) Reflect.deleteProperty(window, '__eventsB');
+      ev.dispose();
+      rightClient.release('b');
+      layer.current = null;
+    };
+  }, [map, rightClient]);
+  useEffect(() => {
+    if (rightGrid) layer.current?.setRegionGrid(rightGrid);
+  }, [rightGrid]);
 
   useEffect(() => {
     layer.current?.timeChanged();
@@ -701,4 +754,24 @@ export function useEvents(map: EventMap | null, t: number, span: number, lang: L
   useEffect(() => {
     layer.current?.setEnabled(on);
   }, [on]);
+}
+
+/**
+ * The region under the centre of the active map, for the clothing section (#280). It is its own reporter, not part of the
+ * query path, so it runs whether events are on or off, and it reports where a move ends, never along a fly-over.
+ */
+export function useCentreRegion(map: EventMap | null, grid: RegionLookup | null, active: boolean): void {
+  useEffect(() => {
+    if (!map || !active) return;
+    const report = () => {
+      const { center } = readCamera(map);
+      reportCentreRegion(grid ? regionAt(grid, center.lng, clampLat(center.lat)) : null);
+    };
+    report();
+    map.on('moveend', report);
+    return () => {
+      map.off('moveend', report);
+      reportCentreRegion(null);
+    };
+  }, [map, grid, active]);
 }

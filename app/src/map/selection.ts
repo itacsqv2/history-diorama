@@ -9,8 +9,9 @@ import { useItemStore, type ItemState, type ItemVia } from '../panels/event/stor
 import { useCited } from '../data/cited';
 import { loadRedirects, type RedirectMap } from '../data/redirects';
 import { providePolityProbe, withdrawPolityProbe, type PolityHere, type PolityProbe } from '../data/polityAt';
-import { provideReveal, withdrawReveal, type Reveal } from '../data/reveal';
+import { provideReveal, revealAt, withdrawReveal, type Reveal } from '../data/reveal';
 import { EVENT_LAYERS } from './events';
+import type { PaneRole } from './panes';
 import { flowClaims } from './flows';
 import { roadClaims } from './roadClaims';
 import { hitAt, ItemRing, ringPoint, type DotHit, type PixelBox, type RingMap, type SquareHit } from './items';
@@ -74,7 +75,15 @@ export function parseRowKey(rk: unknown): { from: number; to: number } | null {
  * row whose years still hold `t`, is left alone.
  */
 export function backLeftRow(selected: Selected | null, reopen: Reopen | null, t: number): boolean {
-  if (!reopen || !selected?.detail) return false;
+  return reopen !== null && rowLeft(selected, t);
+}
+
+/**
+ * True when the date `t` is outside the years of the selected row. In compare mode (#158) the right map can pick a row of
+ * the date it still shows, a moment after the page's date has moved on: the selection then follows the page's date.
+ */
+export function rowLeft(selected: Selected | null, t: number): boolean {
+  if (!selected?.detail) return false;
   const year = Math.floor(t);
   return year < selected.detail.years.start || year > selected.detail.years.last;
 }
@@ -737,11 +746,14 @@ export function usePolitySelection(
   t: number,
   target: ArchiveYear | null,
   shared: RowFields | null,
+  role: PaneRole,
   afterSwapRef?: RefObject<(() => void) | null>,
 ): void {
+  const { lead, active, split, seq } = role;
   const store = usePolityStore();
   const items = useItemStore();
-  const hint = useI18n().t('polity.keys');
+  const { t: tr } = useI18n();
+  const hint = split && active ? `${tr('compare.active')} ${tr('polity.keys')}` : tr('polity.keys');
   const latest = useRef({ store, items, t, target, shared });
   useLayoutEffect(() => {
     latest.current = { store, items, t, target, shared };
@@ -758,6 +770,8 @@ export function usePolitySelection(
   /** Follows the selection to its row at the drawn year now; set while the map is live. */
   const followNow = useRef<(() => void) | null>(null);
   const selRow = sel?.rowId ?? null;
+  /** What this map gives the panel while it is the active one: set while the map is live. */
+  const offered = useRef<{ reveal: Reveal; probe: PolityProbe; focus: () => void } | null>(null);
 
   // Keyboard selection is discoverable: the canvas names its keys (WAI-ARIA `aria-keyshortcuts`).
   useEffect(() => {
@@ -770,7 +784,7 @@ export function usePolitySelection(
   useEffect(() => {
     if (!map) return;
     const canvas = map.getCanvas();
-    let seq = 0; // the latest request; an older answer is dropped
+    let stopped = false; // an answer still on its way when this map goes is dropped
     let lastShown = '';
     const sigOf = (s: Shown | null) => (s ? `${s.suffix}:${s.year}` : '-');
 
@@ -816,14 +830,13 @@ export function usePolitySelection(
       const { items: it } = latest.current;
       if (it.state.selected?.id === id && !it.state.pending) camera.committed();
     };
-    provideReveal(revealRow);
 
     const selectAt = (point: [number, number], via: Via, touch: boolean) => {
       const { items: it } = latest.current;
       const hit = hitAt(point, touch, (box) => dotsIn(map, box), (box) => squaresIn(map, box), cycleFrom(it.state));
       if (hit.kind === 'event' || hit.kind === 'place') {
         const marker = hit.kind === 'event' ? hit.dot : hit.square;
-        seq++; // a polity answer still on its way is dropped
+        seq.current++; // a polity answer still on its way is dropped
         // Already selected with nothing else loading: nothing to do. Picked again while another item
         // loads: the store keeps it and drops that load. A place sharing its point is never picked
         // again here: the stack moves on to the next one (#123).
@@ -845,14 +858,14 @@ export function usePolitySelection(
       if (map.getZoom() >= AGG_MAX_ZOOM) aggHits = aggHits.filter((f) => current?.agg && f.properties.e === current.e);
       const props = pickPolity(aggHits, map.queryRenderedFeatures(point, { layers: [shown.fill] }), current);
       if (!props) {
-        seq++;
+        seq.current++;
         s.clear();
         return;
       }
-      const id = ++seq;
+      const id = ++seq.current;
       const at = map.unproject(point);
       const finish = (rows: LabelRow[]) => {
-        if (id !== seq) return;
+        if (id !== seq.current || stopped) return;
         const detail = detailFrom(props, rows, latest.current.shared);
         if (!detail) return;
         lastShown = sigOf(shown);
@@ -871,14 +884,14 @@ export function usePolitySelection(
     const restore = (shown: Shown, pending: PendingSelection) => {
       // The link's camera wins (AC-12); a search pick (#155) asks for the reveal instead.
       if (!pending.reveal) camera.cancel();
-      const id = ++seq;
+      const id = ++seq.current;
       const redirects = loadRedirects().catch((error: unknown): RedirectMap => {
         console.warn('DIORAMA: the redirect map could not be loaded; the polity is tried as written.', error);
         return {};
       });
       Promise.all([labelRows(map, shown.labels), redirects]).then(
         ([rows, redirectMap]) => {
-          if (id !== seq) return;
+          if (id !== seq.current || stopped) return;
           const { store: now, t: date, target } = latest.current;
           if (now.state.pending !== pending) return;
           // The date moved on while the label points loaded: wait for its archive (`follow`).
@@ -891,7 +904,8 @@ export function usePolitySelection(
           // A search pick (#155, D5): reveal the selected row at its label point (else the index's point)
           // once the panel has opened, and focus the name, as a panel selection does (D9).
           const at = pending.reveal ? (row.x ?? pending.reveal.x ?? null) : null;
-          if (at) camera.hold({ lng: at[0], lat: at[1] } as LngLat);
+          // The active map reveals it: in compare mode (#158) that can be the right one. No event has the empty ID.
+          if (at) revealAt(at, '');
           // A search pick with no point to reveal: no older reveal may move the camera either.
           else if (pending.reveal) camera.cancel();
           now.select({ e: found.e, agg: pending.agg, rowId: row.id, name: { n: row.n, nIt: row.nIt }, detail }, pending.reveal ? 'keyboard' : 'pointer');
@@ -911,14 +925,14 @@ export function usePolitySelection(
       }
       const current = s.state.selected;
       if (!current) return;
-      const id = ++seq;
+      const id = ++seq.current;
       if (!shown) {
         s.gone(Math.floor(latest.current.t));
         return;
       }
       labelRows(map, shown.labels).then(
         (rows) => {
-          if (id !== seq) return;
+          if (id !== seq.current || stopped) return;
           const { store: now, t: date } = latest.current;
           const row = rowAt(rows, current.e, current.agg, shown.year, current.rowId);
           if (!row) {
@@ -951,7 +965,7 @@ export function usePolitySelection(
       labelRows(map, shown.labels).then(
         (rows) => {
           const { store: now, shared } = latest.current;
-          if (now.state.selected !== current || sigOf(shownArchive(map)) !== sigOf(shown)) return;
+          if (stopped || now.state.selected !== current || sigOf(shownArchive(map)) !== sigOf(shown)) return;
           const row = rows.find((r) => r.id === current.rowId);
           const detail = row ? tileDetail(map, shown, row, rows, shared) : null;
           if (detail) now.update({ ...current, detail });
@@ -963,9 +977,9 @@ export function usePolitySelection(
     const onClick = (e: { point: { x: number; y: number }; originalEvent?: unknown }) => {
       camera.drop();
       // A click on a voyage line is the flow's (`useFlows`), unless an event dot or a place square is in reach.
-      if (flowClaims([e.point.x, e.point.y], isTouch(e.originalEvent))) return;
+      if (flowClaims(map, [e.point.x, e.point.y], isTouch(e.originalEvent))) return;
       // The same for a Roman road line (`useRoads`): a voyage, an event dot or a place square in reach wins over it.
-      if (roadClaims([e.point.x, e.point.y], isTouch(e.originalEvent))) return;
+      if (roadClaims(map, [e.point.x, e.point.y], isTouch(e.originalEvent))) return;
       selectAt([e.point.x, e.point.y], 'pointer', isTouch(e.originalEvent));
     };
     const onKey = (e: KeyboardEvent) => {
@@ -979,7 +993,7 @@ export function usePolitySelection(
         const item = hasItem(it.state);
         if (!s.state.selected && !item) return;
         e.preventDefault();
-        seq++;
+        seq.current++;
         if (s.state.selected) s.clear();
         if (item) it.clear();
       }
@@ -1011,48 +1025,62 @@ export function usePolitySelection(
         return () => map.off('idle', listener);
       },
     };
-    providePolityProbe(probe);
+    offered.current = { reveal: revealRow, probe, focus: () => canvas.focus() };
 
-    const focusMap = latest.current.store.focusMap;
-    focusMap.current = () => canvas.focus();
     const reveal = itemReveal(camera);
     committedNow.current = reveal.committed;
     restoreNow.current = (p) => {
       // A link names the selection now: the link's camera wins (AC-12). A search pick reveals it (#155).
       if (!p.reveal) camera.cancel();
+      if (!lead) return; // the left map resolves it (#158)
       const shown = shownArchive(map);
       // Until the archive the date asks for is on screen, `follow` restores it when that one appears.
       if (shown && showsTarget(shown, latest.current.target)) restore(shown, p);
     };
-    followNow.current = () => follow(shownArchive(map));
+    followNow.current = lead ? () => follow(shownArchive(map)) : null;
     map.on('click', onClick);
-    map.on('render', onRender);
+    // One map follows the date, the left one (#158): two would clear and update the one selection twice.
+    if (lead) map.on('render', onRender);
     map.on('idle', onIdle);
     canvas.addEventListener('keydown', onKey);
     return () => {
-      seq++; // an answer still on its way belongs to this map and is dropped
+      stopped = true;
       camera.cancel();
       map.off('click', onClick);
       map.off('render', onRender);
       map.off('idle', onIdle);
       canvas.removeEventListener('keydown', onKey);
-      withdrawPolityProbe(probe);
-      withdrawReveal(revealRow);
-      focusMap.current = null;
+      offered.current = null;
       restoreNow.current = null;
       committedNow.current = null;
       followNow.current = null;
     };
-  }, [map]);
+  }, [map, lead, seq]);
+
+  // The panel's rows, its place view and its way back to the map use the map the reader last used (#158).
+  useEffect(() => {
+    const offer = offered.current;
+    if (!map || !active || !offer) return;
+    const focusMap = latest.current.store.focusMap;
+    provideReveal(offer.reveal);
+    providePolityProbe(offer.probe);
+    focusMap.current = offer.focus;
+    return () => {
+      withdrawPolityProbe(offer.probe);
+      withdrawReveal(offer.reveal);
+      if (focusMap.current === offer.focus) focusMap.current = null;
+    };
+  }, [map, active]);
 
   // Back to a polity (#58 PR 3) selects the row saved when its related list opened an item. If the date
   // has left that row, the map follows it to the row at the drawn year, or clears it with the "no
   // recorded shape" note, as it does when the date moves. Only a Back selection, which carries `reopen`:
-  // every other selection is the row the map drew, and keeps its behaviour.
+  // every other selection is the row the map drew, and keeps its behaviour. With two maps (#158) the right one can pick a
+  // row the page's date has left (`rowLeft`), which is followed the same way.
   useEffect(() => {
     const { store: s, t: now } = latest.current;
-    if (map && backLeftRow(s.state.selected, s.state.reopen, now)) followNow.current?.();
-  }, [map, keyE, keyAgg, selRow]);
+    if (map && (backLeftRow(s.state.selected, s.state.reopen, now) || (split && rowLeft(s.state.selected, now)))) followNow.current?.();
+  }, [map, split, keyE, keyAgg, selRow]);
 
   // A click, tap or Enter selected a polity: keep it in view once the panel has opened (#65). After
   // every commit, not only one that changes the selection: a selection cleared before React rendered

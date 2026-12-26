@@ -226,6 +226,8 @@ class FakeMap implements FlowMap {
   sources = new Map<string, unknown[]>();
   filters = new Map<string, unknown>();
   styledata = new Set<() => void>();
+  idles = new Set<() => void>();
+  repaints = 0;
   addSource(id: string) { this.sources.set(id, []); }
   getSource(id: string) { return this.sources.has(id) ? { setData: (d: unknown) => this.sources.get(id)!.push(d) } : undefined; }
   removeSource(id: string) { this.sources.delete(id); }
@@ -235,8 +237,11 @@ class FakeMap implements FlowMap {
   moveLayer(id: string, before?: string) { this.layers = this.layers.filter((l) => l !== id); this.layers.splice(before ? this.layers.indexOf(before) : this.layers.length, 0, id); }
   getLayersOrder() { return [...this.layers]; }
   setFilter(id: string, f: unknown) { this.filters.set(id, f); }
-  on(_: 'styledata', fn: () => void) { this.styledata.add(fn); }
-  off(_: 'styledata', fn: () => void) { this.styledata.delete(fn); }
+  on(type: 'styledata' | 'idle', fn: () => void) { (type === 'idle' ? this.idles : this.styledata).add(fn); }
+  off(type: 'styledata' | 'idle', fn: () => void) { (type === 'idle' ? this.idles : this.styledata).delete(fn); }
+  triggerRepaint() { this.repaints += 1; }
+  /** The map has drawn everything it was given. */
+  rest() { for (const f of [...this.idles]) f(); }
   restyle() { for (const f of [...this.styledata]) f(); }
 }
 
@@ -244,13 +249,13 @@ function setup(reduced = false, doc: FlowDoc = DOC) {
   const map = new FakeMap();
   const load = vi.fn(() => Promise.resolve(doc));
   const seen: FlowSnapshot[] = [];
-  const actives: string[][] = [];
+  const actives: (string[] | null)[] = [];
   const frames: ((now: number) => void)[] = [];
   const state = { reduced };
   const c = new FlowController(map, {
     load,
     onChange: (s) => seen.push(s),
-    onActive: (flows) => actives.push(flows.map((f) => f.id)),
+    onActive: (flows) => actives.push(flows && flows.map((f) => f.id)),
     reducedMotion: () => state.reduced,
     frame: (fn) => frames.push(fn),
     cancelFrame: () => frames.pop(),
@@ -286,7 +291,7 @@ describe('FlowController', () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
-  it('tells the list the voyages active at the date, an empty list when the date has none or the layer is off', async () => {
+  it('tells the list the voyages active at the date, an empty list when the date has none, and none at all with the layer off', async () => {
     const { c, actives } = setup(true);
     c.setActive(true);
     c.setView(1947.4, 20);
@@ -299,7 +304,7 @@ describe('FlowController', () => {
     expect(actives.at(-1)).toEqual([]);
     c.setView(1947.4, 20);
     c.setActive(false);
-    expect(actives.at(-1)).toEqual([]);
+    expect(actives.at(-1)).toBeNull();
   });
 
   it('follows the date without touching the layers, and redraws only when the set of flows changes', async () => {
@@ -339,12 +344,35 @@ describe('FlowController', () => {
     c.setActive(true);
     c.setView(1947.4, 20);
     await settle();
+    map.rest();
     expect(frames).toHaveLength(1);
     c.setActive(false);
     expect(map.layers.filter((l) => l.startsWith('flow-'))).toEqual([]);
     expect(map.sources.size).toBe(0);
     expect(frames).toHaveLength(0);
     expect(map.styledata.size).toBe(0);
+    expect(map.idles.size).toBe(0);
+  });
+
+  it('takes each step of the tick only after the map has been idle, so what waits for idle gets its turn (#368)', async () => {
+    const { map, c, frames } = setup(false);
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    // Drawn at the start of the line, but the map is still loading: nothing moves.
+    expect(tickSets(map)).toHaveLength(1);
+    expect(frames).toHaveLength(0);
+    map.rest();
+    // The step waits for the next frame: another idle listener may still ask the map whether it is loaded.
+    expect(tickSets(map)).toHaveLength(1);
+    expect(frames).toHaveLength(1);
+    map.rest();
+    expect(frames).toHaveLength(1); // idle twice before the frame: one step
+    frames.shift()!(TICK_PERIOD_MS / 2);
+    expect(tickSets(map)).toHaveLength(2);
+    expect(frames).toHaveLength(0); // the next step waits for idle again
+    map.rest();
+    expect(frames).toHaveLength(1);
   });
 
   it('runs the tick only while reduced motion is off', async () => {
@@ -352,43 +380,51 @@ describe('FlowController', () => {
     off.c.setActive(true);
     off.c.setView(1947.4, 20);
     await settle();
+    off.map.rest();
     expect(off.frames).toHaveLength(1);
-    // A frame moves the tick along the line and asks for the next one.
+    // A frame moves the tick along the line, and the next idle asks for the next one.
     off.frames.shift()!(TICK_PERIOD_MS / 2);
+    off.map.rest();
     expect(off.frames).toHaveLength(1);
     expect(tickSets(off.map).at(-1)).toMatchObject({ features: expect.arrayContaining([expect.objectContaining({ geometry: expect.objectContaining({ type: 'Point' }) })]) });
     // The reader asks for reduced motion: the loop ends and the tick is cleared.
     off.state.reduced = true;
     off.c.motionChanged();
     expect(off.frames).toHaveLength(0);
+    expect(off.map.idles.size).toBe(0);
     expect(tickSets(off.map).at(-1)).toMatchObject({ features: [] });
 
     const on = setup(true);
     on.c.setActive(true);
     on.c.setView(1947.4, 20);
     await settle();
+    on.map.rest();
     expect(on.frames).toHaveLength(0);
     expect(tickSets(on.map).at(-1)).toMatchObject({ features: [] });
     // The destination dot and the start ring are still drawn: the direction reads without motion.
     expect(on.map.sources.get('flow-ends')!.at(-1)).toMatchObject({ features: expect.arrayContaining([expect.objectContaining({ properties: expect.objectContaining({ end: 'end' }) })]) });
-    // Motion allowed again: the loop starts.
+    // Motion allowed again: the loop starts. The map may be at rest already, so it is asked for a frame, which ends in an idle.
+    expect(on.map.repaints).toBe(0);
     on.state.reduced = false;
     on.c.motionChanged();
+    expect(on.map.repaints).toBe(1);
+    on.map.rest();
     expect(on.frames).toHaveLength(1);
   });
 
   it('does not run the tick when no flow is on the map', async () => {
-    const { c, frames } = setup(false);
+    const { map, c, frames } = setup(false);
     c.setActive(true);
     c.setView(1500, 20);
     await settle();
+    map.rest();
     expect(frames).toHaveLength(0);
   });
 
   it('tells whether the loaded file holds a foundation, whatever the date, and stops telling so with the layer off', async () => {
     const tell = async (doc: FlowDoc) => {
-      const told: [number, boolean][] = [];
-      const c = new FlowController(new FakeMap(), { load: async () => doc, onChange: () => {}, onActive: (flows, has) => told.push([flows.length, has]), reducedMotion: () => true });
+      const told: [number | null, boolean][] = [];
+      const c = new FlowController(new FakeMap(), { load: async () => doc, onChange: () => {}, onActive: (flows, has) => told.push([flows && flows.length, has]), reducedMotion: () => true });
       c.setActive(true);
       c.setView(1947.4, 20);
       await settle();
@@ -396,9 +432,9 @@ describe('FlowController', () => {
       return told;
     };
     // A file with voyages only, as every data version before the foundations.
-    expect(await tell(DOC)).toEqual([[1, false], [0, false]]);
+    expect(await tell(DOC)).toEqual([[1, false], [null, false]]);
     // No foundation is drawn in 1947: the file holds two all the same.
-    expect(await tell(HOUSES)).toEqual([[0, true], [0, false]]);
+    expect(await tell(HOUSES)).toEqual([[0, true], [null, false]]);
   });
 
   it('runs no tick when only foundations are on the map, and takes one off after its 100 years', async () => {
@@ -407,9 +443,38 @@ describe('FlowController', () => {
     c.setView(1299.5, 20);
     await settle();
     expect(c.snapshot()).toEqual({ status: 'ready', drawn: 1 });
+    // A tick would wait for idle (#368), so the map must have been at rest before no frame means no tick.
+    map.rest();
     expect(frames).toHaveLength(0);
+    expect(map.idles.size).toBe(0);
+    expect(map.repaints).toBe(0);
     c.setView(1400, 20);
     expect(map.sources.get('flow-lines')!.at(-1)).toMatchObject({ features: [] });
+  });
+
+  it('moves the tick of a voyage one step per idle beside a foundation, and stops when only the foundation is left', async () => {
+    const [house] = HOUSES.flows;
+    const founded = { ...house, segments: house.segments.map((s) => ({ ...s, t0: 1940 })) };
+    const { map, c, frames } = setup(false, { ...DOC, flows: [...DOC.flows, founded] });
+    const ticked = () => new Set((tickSets(map).at(-1) as { features: { properties: { id: string } }[] }).features.map((f) => f.properties.id));
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 2 });
+    map.rest();
+    expect(frames).toHaveLength(1);
+    frames.shift()!(TICK_PERIOD_MS / 2);
+    expect(frames).toHaveLength(0); // the next step waits for idle
+    expect(ticked().size).toBe(1);
+    expect(ticked()).not.toContain(founded.id);
+    map.rest();
+    expect(frames).toHaveLength(1);
+    // The voyage has ended, the foundation has not.
+    c.setView(1960, 20);
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 1 });
+    expect(frames).toHaveLength(0);
+    expect(map.idles.size).toBe(0);
+    expect(tickSets(map).at(-1)).toMatchObject({ features: [] });
   });
 
   it('marks the selected flow with a filter, also for a flow chosen before the layers exist', async () => {

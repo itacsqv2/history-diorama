@@ -3,6 +3,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { usePrefersReducedMotion } from '../state/motion';
 import { EVENT_LAYERS } from './events';
 import { claimFlowClicks, FlowController, fitPadding, flowAt, flowBounds, flowStale, IDLE_FLOWS, type Flow, type FlowHitMap, type FlowMap, type FlowSnapshot } from './flows';
+import type { PaneInput, PaneRole } from './panes';
 import { PLACE_LAYER_ORDER } from './places';
 import { coveredBelow, isTouch } from './selection';
 
@@ -20,9 +21,12 @@ export interface FlowsState {
 /**
  * The flows layer on the map (#270 PR 2, `flows.ts`). It draws the voyages active at `t` while `on`, marks `selected`, and tells
  * `onPick` which flow a click on a line chose. A click on a line is not given to the polity selection (`flowClaims`), and Escape
- * on the map clears the flow. `onActive` is told the voyages active at the date, for the keyboard list in the panel, and whether the file holds a foundation, for the legend. The file loads on the first `on`, in the lazy map chunk.
+ * on the map clears the flow. `onFlows` is told the voyages active at the date, for the keyboard list in the panel, and whether the file holds a foundation, for the legend. The file loads on the first `on`, in the lazy map chunk.
+ *
+ * In compare mode (#158) both maps draw, pick and report the flows (`PaneReports` merges the reports). The left one
+ * clears a flow the date has left behind, or the right one while only it has the file (`clearsFlow`); only the active one is framed on a selected flow.
  */
-export function useFlows(map: MapLibreMap | null, t: number, span: number, on: boolean, selected: string | null, onPick: FlowPick, onActive?: (flows: Flow[], foundations: boolean) => void): FlowsState {
+export function useFlows(map: MapLibreMap | null, t: number, span: number, on: boolean, selected: string | null, onPick: FlowPick, role: PaneRole, { onFlows: onActive, clearsFlow }: PaneInput): FlowsState {
   const [snapshot, setSnapshot] = useState<FlowSnapshot>(IDLE_FLOWS);
   const controller = useRef<FlowController | null>(null);
   const reduced = usePrefersReducedMotion();
@@ -30,11 +34,13 @@ export function useFlows(map: MapLibreMap | null, t: number, span: number, on: b
   const pick = useRef(onPick);
   const chosen = useRef(selected);
   const active = useRef(onActive);
+  const roleNow = useRef(role);
   useLayoutEffect(() => {
     reducedNow.current = reduced;
     pick.current = onPick;
     chosen.current = selected;
     active.current = onActive;
+    roleNow.current = role;
   });
 
   useLayoutEffect(() => {
@@ -53,9 +59,9 @@ export function useFlows(map: MapLibreMap | null, t: number, span: number, on: b
     const canvas = map.getCanvas();
     map.on('click', onClick);
     canvas.addEventListener('keydown', onKey);
-    claimFlowClicks((point, touch) => flowAt(hit, point, touch, ABOVE) !== null);
+    claimFlowClicks(map, (point, touch) => flowAt(hit, point, touch, ABOVE) !== null);
     return () => {
-      claimFlowClicks(null);
+      claimFlowClicks(map, null);
       map.off('click', onClick);
       canvas.removeEventListener('keydown', onKey);
       c.dispose();
@@ -74,15 +80,16 @@ export function useFlows(map: MapLibreMap | null, t: number, span: number, on: b
   }, [map, on, selected]);
   // A voyage whose layer is turned off, or that the date has left behind, is no longer selected (#270 PR 3 review M2).
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || !clearsFlow()) return;
     const flow = controller.current?.flow(selected);
-    // Before the data is in there is no flow to compare: only the layer being off clears the selection then.
+    // Before the data is in there is no flow to compare: only the layer being off clears the selection then. The status is a
+    // dependency, so a file that arrives late, or after Retry, clears a flow the date left behind in the meantime.
     if (flow ? flowStale(flow, on, t, span) : !on) pick.current(null);
-  }, [map, on, t, span, selected]);
+  }, [map, on, t, span, selected, clearsFlow, snapshot.status]);
   // A selected voyage is framed in the clear map: under the top bar and above the phone sheet. Two frames after the selection the
   // sheet is open and the map has resized to it (the same wait as the reveal of an event, `revealCamera`). Reduced motion jumps.
   useEffect(() => {
-    if (!map || !selected) return;
+    if (!map || !selected || !roleNow.current.active) return;
     const flow = controller.current?.flow(selected);
     if (!flow) return;
     let frame = requestAnimationFrame(() => {

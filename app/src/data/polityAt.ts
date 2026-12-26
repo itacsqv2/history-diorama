@@ -44,6 +44,26 @@ export function polityAt(point: readonly [number, number]): Promise<PolityHere> 
   return current ? current.polityAt(point) : Promise.resolve(OFF);
 }
 
+interface Answer {
+  key: string;
+  value: PolityHere;
+}
+
+/** The same line to show: the same kind and, for a polity, the same row, with its details there or not. */
+function sameAnswer(a: PolityHere, b: PolityHere): boolean {
+  if (a.kind !== 'polity' || b.kind !== 'polity') return a.kind === b.kind;
+  const [x, y] = [a.selected, b.selected];
+  return x.e === y.e && x.agg === y.agg && x.rowId === y.rowId && x.name.n === y.name.n && x.name.nIt === y.name.nIt && (x.detail === null) === (y.detail === null);
+}
+
+/**
+ * `next`, or `last` itself when nothing changed, so React draws nothing. The map asks at every `idle`, which comes several times
+ * a second while the tick of a voyage moves (#368).
+ */
+export function keepAnswer(last: Answer | null, next: Answer): Answer {
+  return last?.key === next.key && sameAnswer(last.value, next.value) ? last : next;
+}
+
 /**
  * The polity under `point`, asked again each time the map settles: undefined until the first answer.
  * An answer for an older point, or an older map state, is dropped.
@@ -51,7 +71,7 @@ export function polityAt(point: readonly [number, number]): Promise<PolityHere> 
 export function usePolityAt(point: readonly [number, number] | null): PolityHere | undefined {
   const lon = point?.[0];
   const lat = point?.[1];
-  const [answer, setAnswer] = useState<{ key: string; value: PolityHere } | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
   const key = `${lon},${lat}`;
   useEffect(() => {
     if (lon === undefined || lat === undefined) return;
@@ -60,8 +80,8 @@ export function usePolityAt(point: readonly [number, number] | null): PolityHere
     const ask = () => {
       const n = ++asked;
       polityAt([lon, lat]).then(
-        (value) => n === asked && setAnswer({ key, value }),
-        () => n === asked && setAnswer({ key, value: OFF }),
+        (value) => n === asked && setAnswer((last) => keepAnswer(last, { key, value })),
+        () => n === asked && setAnswer((last) => keepAnswer(last, { key, value: OFF })),
       );
     };
     const watch = () => {

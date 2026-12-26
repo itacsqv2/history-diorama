@@ -12,7 +12,7 @@ import { MeanwhileJump } from './MeanwhileJump';
  * the map's move and focus are proven in the browser (`app/e2e/lists.spec.ts`).
  */
 
-const view = (extra: Partial<ListsView> = {}): ListsView => ({ replied: true, area: { kind: 'region', region: 'europe' }, here: [], meanwhile: [], grid: 'loaded', verified: false, deep: false, ...extra });
+const view = (extra: Partial<ListsView> = {}): ListsView => ({ replied: true, area: { kind: 'region', region: 'europe' }, here: [], meanwhile: [], grid: 'loaded', verified: false, deep: false, pane: null, ...extra });
 const row = (id: string, extra: Partial<RowOut> = {}): RowOut => ({
   id, lon: 9, lat: 45, title: `Title ${id}`, titleLang: 'en', fallback: false, interval: { start: 1498 }, precisionYears: 1,
   region: 'europe', domain: 'art', verification: 'reviewed', ...extra,
@@ -45,10 +45,13 @@ describe('listShows: what a list says besides its rows', () => {
 describe('areaText: the area line', () => {
   for (const lang of ['en', 'it'] as const) {
     const c = catalogues[lang];
-    const t = (k: keyof typeof c) => c[k];
+    const t = (k: keyof typeof c, vars?: { area: string }) => c[k].replace('{area}', vars?.area ?? '{area}');
     it(`names the region below zoom 3 and the screen from zoom 3 (${lang})`, () => {
       expect(areaText('here', { kind: 'region', region: 'northern-america' }, t)).toBe(c['region.northern-america']);
       expect(areaText('meanwhile', { kind: 'region', region: 'northern-america' }, t)).toBe(c['lists.area.otherRegions']);
+      // With two maps (#158) the line names the one the lists follow.
+      expect(areaText('here', { kind: 'view' }, t, 'b')).toBe(c['lists.area.right'].replace('{area}', c['lists.area.view']));
+      expect(areaText('here', { kind: 'view' }, t, 'a')).toBe(c['lists.area.left'].replace('{area}', c['lists.area.view']));
       expect(areaText('here', { kind: 'view' }, t)).toBe(c['lists.area.view']);
       expect(areaText('meanwhile', { kind: 'view' }, t)).toBe(c['lists.area.offView']);
       expect(areaText('here', null, t)).toBeNull();

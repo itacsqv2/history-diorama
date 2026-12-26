@@ -23,6 +23,7 @@ import { Bands } from '../panels/lists/Bands';
 import { ItemContext, useItemState } from '../panels/event/store';
 import { PolityDetails, SelectionAnnouncer } from '../panels/polity/PolityPanel';
 import { PolityContext, usePolityState } from '../panels/polity/store';
+import { useCompare } from '../state/compare';
 import { BordersContext, referenceCredited, useLayers, type Layers } from '../state/layers';
 import { useProjection, useSelectionUrl } from '../state/useView';
 import { selFromHash, type SelKey } from '../state/view';
@@ -81,6 +82,13 @@ export function Shell() {
   // The selected Roman road and the longest roads in view (#270 PR 3), the same way. Not in the hash.
   const [road, setRoad] = useState<Road | null>(null);
   const [activeRoads, setActiveRoads] = useState<Road[]>([]);
+  const [roadsDrawn, setRoadsDrawn] = useState(false);
+  const onRoads = useCallback((roads: Road[], onScreen: boolean) => {
+    setActiveRoads(roads);
+    setRoadsDrawn(onScreen);
+  }, []);
+  // Two maps side by side (#158), while the link has `cmp` and the window is wide enough.
+  const compare = useCompare();
   const [linkSel] = useState(() => selFromHash(window.location.hash));
   const time = useTimeView();
   // The map unmounts in the cosmos (`MapView` is replaced there), so the stale check of the road and voyage hooks never runs there:
@@ -105,7 +113,8 @@ export function Shell() {
   }
   const keepPeek = () => inJourney && window.matchMedia('(max-width: 760px)').matches;
   // Not during a phone journey either: the journey card would cover the head of the raised sheet.
-  const expandAllowed = panelOpen && canExpand && !keepPeek();
+  // Nor over two maps (#158): the expanded panel would cover the right one. It widens again when the comparison closes.
+  const expandAllowed = panelOpen && canExpand && !keepPeek() && !(compare.open && compare.wide && !inCosmos);
   const expanded = panel.expanded && expandAllowed;
   // Escape with the focus on the page itself (a click on the panel's text puts it there) narrows the expanded panel too,
   // unless a top bar menu is open: that Escape closes the menu (`useDismiss`), so one Escape does one thing. Escape on the
@@ -261,9 +270,9 @@ export function Shell() {
         <BordersContext value={layers.borders}>
         <div className={expanded ? 'app panel-open panel-expanded' : panelOpen ? 'app panel-open' : 'app'}>
           <main className="map" aria-label={t('map.label')} data-testid="map-area">
-            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={setActiveRoads} fossils={credit.kind === 'paleo' && credit.fossils} />
+            <MapArea view={time.view} projection={projection} onProjection={setProjection} reference={layers.reference && reference.legend} onReference={setReference} onCredit={onCredit} onSources={() => setCreditsOpen(true)} layers={layers} onDrawn={setDrawn} flow={flow?.id ?? null} onFlow={pickFlow} onFlows={setActiveFlows} road={road?.id ?? null} onRoad={pickRoad} onRoads={onRoads} compare={compare} playing={playing} fossils={credit.kind === 'paleo' && credit.fossils} />
           </main>
-          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} roads={layers.roads && activeRoads.length > 0 && rendererAt(time.view.t) === 'political'} onOpen={() => setCreditsOpen(true)} />
+          <MapAttribution reference={referenceCredited(layers, drawn, reference.shown) && !rendererHides(rendererAt(time.view.t)).includes('reference')} credit={credit} roads={layers.roads && roadsDrawn && rendererAt(time.view.t) === 'political'} onOpen={() => setCreditsOpen(true)} />
 
           <header ref={topbar} className={searchExpanded ? 'topbar search-expanded' : 'topbar'}>
             <div className="wordmark" inert={searchExpanded}>

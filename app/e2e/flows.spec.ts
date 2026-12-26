@@ -27,10 +27,7 @@ type MapHandle = {
 const KON_TIKI = 'flow:wd:Q66666935';
 const view = (lang: 'en' | 'it', layers = 'flows') => `t=1947.4&s=20&c=-110,-14&z=3&l=${layers}&lang=${lang}`;
 
-/**
- * Opens the page. A running tick repaints the map every frame, so it is never idle while a voyage is on screen: the tests that need an
- * idle map ask for reduced motion first, and the one that watches the tick waits for the layers instead (`openMoving`).
- */
+/** Opens the page with reduced motion, so the map comes to rest. The tests that watch the tick use `openMoving`. */
 async function open(page: Page, hash: string): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('about:blank');
@@ -184,6 +181,75 @@ test('the tick runs along the line, and reduced motion stops it while the ring a
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(() => ticks(page)).toBe(3);
+});
+
+const tickPosition = (page: Page) =>
+  page.evaluate(async () => JSON.stringify((await (window.__map as unknown as MapHandle).getSource('flow-ticks')?.getData())?.features[0]?.geometry.coordinates ?? null));
+
+test('the map is idle again and again while the tick moves (#368)', async ({ page }) => {
+  await openMoving(page, view('en'));
+  const start = await tickPosition(page);
+  await expect.poll(() => tickPosition(page), { timeout: 30_000, message: 'the tick moves' }).not.toBe(start);
+  const seen = await page.evaluate(async () => {
+    const map = window.__map as unknown as MapHandle & { on(type: 'idle', fn: () => void): void; off(type: 'idle', fn: () => void): void };
+    let idles = 0;
+    const count = () => void (idles += 1);
+    const places = new Set<string>();
+    map.on('idle', count);
+    const end = performance.now() + 5000;
+    while (performance.now() < end) {
+      places.add(JSON.stringify((await map.getSource('flow-ticks')!.getData()).features[0]?.geometry.coordinates ?? null));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    map.off('idle', count);
+    return { idles, places: places.size };
+  });
+  // Both in the same five seconds: a tick that has stopped leaves the map idle but stays in one place.
+  expect(seen.places, 'places the tick was seen at').toBeGreaterThanOrEqual(5);
+  expect(seen.idles, 'times the map was idle').toBeGreaterThanOrEqual(5);
+});
+
+// A guard for the first load, not the proof of #368: whether one `idle` slips through before the tick keeps the map busy depends on
+// timing, and in this test one does, so it passed before the fix too. The test above is the one that fails without it.
+test('a voyage link with slow borders loads the region grid and the full basemap, and the tick moves (#368)', async ({ page }) => {
+  const context = page.context();
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const grid = requestsTo(page, '/data/regions.json');
+  // The map cannot rest before the voyage is drawn: the land waits for the era index, so the borders are asked for as soon as
+  // the map is up, and the borders wait for `release`.
+  const index = page.waitForResponse('**/data/polities/index.json').then((r) => r.finished());
+  await context.route('**/data/basemap/land.lo.geojson', async (route) => {
+    await index;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  await context.route('**/data/polities/era_1800_2025.pmtiles', async (route) => {
+    await released;
+    await route.continue();
+  });
+  await openMoving(page, 't=1947.4&s=20&l=flows&z=2&lang=en');
+  await expect.poll(() => tickPosition(page)).not.toBe('null');
+  await page.waitForTimeout(1000); // the tick has had time to run
+  expect(grid, 'the map was not idle before the borders came').toEqual([]);
+  release();
+  await expect.poll(() => grid.length, { timeout: 20_000, message: 'the region grid is asked for' }).toBe(1);
+  await expect
+    .poll(() => page.evaluate(async () => (await (window.__map as unknown as MapHandle).getSource('lakes')!.getData()).features.length), { timeout: 20_000, message: 'the full basemap replaces the preview' })
+    .toBeGreaterThan(0);
+  const before = await tickPosition(page);
+  await expect.poll(() => tickPosition(page), { message: 'the tick moves' }).not.toBe(before);
+});
+
+test('a polity selected off screen gets its details when it comes into view while a tick moves (#368)', async ({ page }) => {
+  // The Itza of 1654 are chosen by link from a view of Asia; the Guadalajara expedition (New Mexico to Texas) is the voyage of that year.
+  await openMoving(page, 't=1654.4&s=10&c=100,40&z=4&l=flows&lang=en&sel=wd:Q606377,1654');
+  await expect(page.getByTestId('polity-pending')).toBeAttached({ timeout: 30_000 });
+  const before = await tickPosition(page);
+  await expect.poll(() => tickPosition(page), { message: 'the tick moves' }).not.toBe(before);
+  await page.evaluate(() => (window.__map as unknown as { jumpTo(o: unknown): void }).jumpTo({ center: [-95, 22], zoom: 4 }));
+  await expect(page.getByTestId('polity-years')).toBeAttached({ timeout: 20_000 });
+  await expect(page.getByTestId('polity-pending')).toHaveCount(0);
 });
 
 test('the voyage is reached by keyboard alone: the list names it, Enter opens it, and the focus stays on its button', async ({ page }) => {

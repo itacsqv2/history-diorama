@@ -40,19 +40,28 @@ def lookup() -> region.Regions:
 
 @pytest.mark.parametrize("values, expected", [
     ([], []),
-    ([5.0], [1.0]),
-    ([2.0, 2.0, 2.0], [1.0, 1.0, 1.0]),
-    ([3.0, 1.0, 2.0], [1.0, 0.0, 0.5]),
-    ([1.0, 1.0, 2.0], [0.25, 0.25, 1.0]),
-    ([0.0, 4.0, 4.0, 9.0], [0.0, 0.5, 0.5, 1.0]),
+    ([5.0], [0.5]),
+    ([1.0, 2.0], [0.375, 0.625]),
+    ([2.0, 2.0, 2.0], [0.7, 0.7, 0.7]),
+    ([3.0, 1.0, 2.0], [0.7, 0.3, 0.5]),
+    ([1.0, 1.0, 2.0], [0.4, 0.4, 0.7]),
+    ([0.0, 4.0, 4.0, 9.0], [0.25, 0.5, 0.5, 0.75]),
 ])
-def test_percentile_rank_averages_ties_and_gives_one_to_a_flat_group(values, expected):
-    assert relevance.percentile_ranks(values) == expected
+def test_percentile_rank_averages_ties_and_pulls_a_small_group_towards_the_middle(values, expected):
+    """#360: as if the group held three more events of rank 0.5. A flat group ranks 1.0 before the pull."""
+    assert relevance.percentile_ranks(values) == pytest.approx(expected)
+
+
+def test_a_large_group_keeps_its_ranks():
+    """#360: in a group of 500 no rank moves by more than 0.003, and the order stays."""
+    ranks = relevance.percentile_ranks([float(i) for i in range(500)])
+    assert ranks == sorted(ranks) and len(set(ranks)) == 500
+    assert max(abs(r - i / 499) for i, r in enumerate(ranks)) <= 0.003
 
 
 def test_each_group_is_normalised_on_its_own():
     raw = {"a": (("war", 1400), 1.0), "b": (("war", 1400), 9.0), "c": (("war", 1500), 0.0)}
-    assert relevance.normalise(raw) == {"a": 0.0, "b": 1.0, "c": 1.0}
+    assert relevance.normalise(raw) == {"a": 0.375, "b": 0.625, "c": 0.5}
 
 
 def test_the_score_renormalises_the_weights_over_the_present_signals():
@@ -194,7 +203,7 @@ def test_a_multi_century_event_is_normalised_in_the_century_of_its_start(lookup)
     events[0]["interval"]["end"] = 1510
     assign(events, {"Q900000001": sitelinks(5), "Q900000002": sitelinks(9), "Q900000003": sitelinks(1)}, lookup_=lookup)
     breadth = {e["id"]: e["relevance"]["signals"]["language-breadth"] for e in events}
-    assert breadth == {"wd:Q900000001": 0.0, "wd:Q900000002": 1.0, "wd:Q900000003": 1.0}
+    assert breadth == {"wd:Q900000001": 0.375, "wd:Q900000002": 0.625, "wd:Q900000003": 0.5}
 
 
 def test_the_record_lists_the_signals_used_and_its_score(lookup):
@@ -205,12 +214,13 @@ def test_the_record_lists_the_signals_used_and_its_score(lookup):
     stats = assign(events, {"Q900000001": sitelinks(3), "Q900000002": sitelinks(1)}, links, lookup)
     first, second = events
     assert first["region"] == "europe" and second["region"] == "west-asia-north-africa"
-    assert first["relevance"]["signals"] == {"language-breadth": 1.0, "curated-inclusion": 1.0,
-                                             "physical-impact": 1.0, "evidence-quality": 1.0}
-    assert second["relevance"]["signals"] == {"language-breadth": 0.0, "curated-inclusion": 1.0,
+    assert first["relevance"]["signals"] == {"language-breadth": 0.625, "curated-inclusion": 0.625,
+                                             "physical-impact": 0.5, "evidence-quality": 0.625}
+    assert second["relevance"]["signals"] == {"language-breadth": 0.375, "curated-inclusion": 0.625,
                                               "evidence-quality": 0.5}
-    assert second["relevance"]["score"] == round((0.25 * 1.0 + 0.10 * 0.5) / 0.55, 4)
-    assert first["minZoom"] == 0 and second["minZoom"] == relevance.min_zoom(second["relevance"]["score"])
+    assert second["relevance"]["score"] == round((0.20 * 0.375 + 0.25 * 0.625 + 0.10 * 0.5) / 0.55, 4)
+    assert (first["relevance"]["score"], second["relevance"]["score"]) == (0.5809, 0.5114)
+    assert first["minZoom"] == second["minZoom"] == 5
     assert stats.present == {"language-breadth": 2, "curated-inclusion": 2, "physical-impact": 1, "evidence-quality": 2}
 
 
@@ -221,23 +231,35 @@ def test_physical_impact_keeps_the_largest_rank_of_its_quantities(lookup):
              "Q900000002": [quantity("P1082", "1000")], "Q900000003": [quantity("P1120", "10")]}
     assign(events, {}, links, lookup)
     impact = {e["id"]: e["relevance"]["signals"]["physical-impact"] for e in events}
-    # P1120 ranks Q1 1.0 and Q3 0.0; P1082 ranks Q1 0.0 and Q2 1.0.
-    assert impact == {"wd:Q900000001": 1.0, "wd:Q900000002": 1.0, "wd:Q900000003": 0.0}
+    # P1120 ranks Q1 0.625 and Q3 0.375; P1082 ranks Q1 0.375 and Q2 0.625.
+    assert impact == {"wd:Q900000001": 0.625, "wd:Q900000002": 0.625, "wd:Q900000003": 0.375}
+
+
+@pytest.mark.parametrize("rivals", [0, 1, 4])
+def test_an_earthquake_without_deaths_or_magnitude_is_not_on_the_world_view_for_want_of_rivals(lookup, rivals):
+    """#360: alone in its century, or among equals, such an event scored 1.0 and had `minZoom` 0."""
+    events = [event(f"noaa-eq:{i}", -300 + i, domain="nature") for i in range(1, rivals + 2)]
+    signals = {e["id"]: SimpleNamespace(deaths=None, magnitude=None) for e in events}
+    relevance.assign(events, [], read.Stores(items={}, links={}, humans={}, entities={}),
+                     SimpleNamespace(items={}), lookup, signals)
+    for e in events:
+        assert set(e["relevance"]["signals"]) == {"evidence-quality"}
+        assert e["relevance"]["score"] < 0.8 and e["minZoom"] >= 2
 
 
 def test_signals_are_rounded_before_the_score(lookup):
-    """Seven events give ranks in sixths. The first ranks 0 on language breadth and 4/6 on curated
-    inclusion: the score from the rounded signals is 0.4849, from the exact ranks 0.4848."""
-    events = [event(f"wd:Q90000000{i}", 1500) for i in range(7)]
-    curated = [4, 0, 1, 2, 3, 5, 6]
-    works = [f"Q9000001{j:02d}" for j in range(6)]
-    links = {f"Q90000000{i}": [row("P1343", w) for w in works[:n]] for i, n in enumerate(curated)}
-    entities = {f"Q90000000{i}": sitelinks(i) for i in range(7)}
+    """Five events. The first ranks 2.5/7 on both language breadth and curated inclusion, and all share
+    5.5/7 on evidence: the score from the rounded signals is 0.435, from the exact ranks 0.4351."""
+    events = [event(f"wd:Q90000000{i}", 1500) for i in range(5)]
+    counts = [1, 0, 2, 3, 4]
+    works = [f"Q9000001{j:02d}" for j in range(4)]
+    links = {f"Q90000000{i}": [row("P1343", w) for w in works[:n]] for i, n in enumerate(counts)}
+    entities = {f"Q90000000{i}": sitelinks(n) for i, n in enumerate(counts)}
     assign(events, entities, links, lookup, humans=dict.fromkeys(works, False))
     first = events[0]["relevance"]
-    assert first["signals"] == {"language-breadth": 0.0, "curated-inclusion": 0.6667, "evidence-quality": 1.0}
-    assert first["score"] == 0.4849
-    assert round((0.25 * 4 / 6 + 0.10) / 0.55, 4) == 0.4848
+    assert first["signals"] == {"language-breadth": 0.3571, "curated-inclusion": 0.3571, "evidence-quality": 0.7857}
+    assert first["score"] == 0.435
+    assert round((0.45 * 2.5 / 7 + 0.10 * 5.5 / 7) / 0.55, 4) == 0.4351
     for e in events:
         r = e["relevance"]
         assert all(round(v, 4) == v for v in r["signals"].values()) and r["score"] == relevance.score(r["signals"])

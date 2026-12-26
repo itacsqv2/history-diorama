@@ -5,7 +5,7 @@ import { AGG, FILL, jump, mapIdle, pageErrors, politiesAt, rendered, renderedKey
 
 /** Issue #10: the map's loading, failure and limit states, and how the filter follows the date. */
 
-const MAP_CHUNK = /\/assets\/MapView-[\w-]+\.js$/;
+const MAP_CHUNK = /\/assets\/MapPanes-[\w-]+\.js$/;
 
 test('a failed map chunk shows an error with Retry, the app stays usable, and Retry loads the map', async ({ page }, info) => {
   const errors = pageErrors(page);
@@ -43,7 +43,7 @@ test('MapLibre is not in the initial JS: index.html names only the app entry (de
   expect(urls[0]).toMatch(/\/assets\/index-[\w-]+\.js$/);
   const entry = await (await page.request.get(urls[0])).text();
   expect(entry).not.toContain('maplibregl');
-  expect(entry).toMatch(/MapView-[\w-]+\.js/); // reached only through the dynamic import
+  expect(entry).toMatch(/MapPanes-[\w-]+\.js/); // reached only through the dynamic import
 });
 
 test('without WebGL2 a static notice explains the requirement and lists the datasets', async ({ page }, info) => {

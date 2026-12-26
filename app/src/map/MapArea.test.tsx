@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../i18n/en.json';
-import { markup } from '../panels/testing';
-import { Legend } from './MapArea';
+import { catalogues, markup } from '../panels/testing';
+import { Legend, MapLoading } from './MapArea';
+
+describe('MapLoading: where a map will be (#158)', () => {
+  it.each(['en', 'it'] as const)('says so in a status (%s)', (lang) => {
+    const html = markup(lang, <MapLoading />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain(catalogues[lang]['map.loading']);
+  });
+});
 
 describe('the flows in the legend (#270)', () => {
   beforeEach(() => void vi.stubGlobal('window', { ...globalThis.window, matchMedia: () => ({ matches: true }) }));

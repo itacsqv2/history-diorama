@@ -311,6 +311,9 @@ describe('EventLayer (#56): the source, the layers and the queries', () => {
     expect(h.queries).toHaveLength(2);
     // The fake camera is at zoom 3.2: from zoom 3 the engine uses the view, so no region is sent.
     expect(h.queries[1].region).toBeNull();
+    // The right map of compare mode (#158) can start with the grid: the same grid again asks nothing more.
+    h.layer.setRegionGrid(grid);
+    expect(h.queries).toHaveLength(2);
   });
 
   it('adds the source and its layers last, the title under the halo, and sends the first query at once', () => {

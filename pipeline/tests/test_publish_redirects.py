@@ -16,7 +16,7 @@ from pipeline.events import read, region, stage
 from pipeline.events import noaa as noaa_events
 from pipeline.fetch.sources import FIXTURES, NOAA_ID, read_fixtures_lock
 from pipeline.publish import budget
-from pipeline.publish import guard, redirects
+from pipeline.publish import guard, journeys, redirects
 from pipeline.tests.test_publish_events import ids_in, outputs, write_eras
 
 MEIO = "wd:Q4549898"  # AC-26: the 1498 Meio earthquake, which NOAA 7383 merges into
@@ -200,6 +200,9 @@ def test_the_build_prunes_after_the_selection_so_only_redirects_json_differs(tmp
     bytes in every file except `redirects.json`, whose pruned map is a strict subset. The guard is replaced too in
     the second build, because it fails a build that kept a redirect to an unpublished record."""
     monkeypatch.setattr(budget, "events_cap", lambda other_bytes: 1_000_000)
+    # A cap this small may drop an event the fixture journey cites, which fails the build: publish no journey here.
+    (tmp_path / "journeys").mkdir()
+    monkeypatch.setattr(journeys, "journeys_dir", lambda snapshot: tmp_path / "journeys")
     # The fixtures' three NOAA merges point at protected events the cap keeps, so add a pair to every staged
     # Wikidata event: the cap drops some of those targets, and the pruned build must lose exactly their pairs.
     real_pairs = redirects.noaa_pairs

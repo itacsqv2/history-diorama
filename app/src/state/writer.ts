@@ -18,6 +18,7 @@ export interface HashWriter {
    * The reader edited the hash: queued keys that `hash` holds are dropped, so a write still on its way
    * cannot undo the edit. So is a queued key the edit took out, when it only repeats the value the last
    * known hash had: writing it would put the key back, and the `hashchange` would then see no removal.
+   * A queued `modes` key the edit took out is dropped whatever its value.
    * Each part of the view reads the edit and queues its own value again if needed.
    */
   forget(hash: string): void;
@@ -42,11 +43,15 @@ export interface HashWriter {
  * would have made it.
  *
  * `complete` may add keys to a write, from the hash before it and the hash about to be written.
+ *
+ * `modes` are the keys whose presence is itself a state of the view, as `cmp` is (#158). Removing one by hand turns the mode
+ * off, so a change of its value still on its way must not turn it on again.
  */
 export function createHashWriter(
   env: HashEnv,
   interval = URL_WRITE_INTERVAL_MS,
   complete: (before: string, after: string) => string = (_, after) => after,
+  modes: readonly string[] = [],
 ): HashWriter {
   let pending: Record<string, string | null> | null = null;
   // Seeded by the page when it loads (below); a writer that was never seeded reads it at its first change.
@@ -56,7 +61,8 @@ export function createHashWriter(
     known = hash;
     if (!pending) return;
     for (const key of Object.keys(pending)) {
-      const removed = before !== null && pending[key] !== null && hashValue(before, key) === pending[key];
+      const had = before === null ? null : hashValue(before, key);
+      const removed = had !== null && (had === pending[key] || modes.includes(key));
       if (hashValue(hash, key) !== null || removed) delete pending[key];
     }
   };
@@ -112,6 +118,7 @@ export const urlWriter: HashWriter = createHashWriter(
   },
   URL_WRITE_INTERVAL_MS,
   withTimeKeys,
+  ['cmp'],
 );
 
 // Registered when the module loads, before any component's `hashchange` listener, so the queue is

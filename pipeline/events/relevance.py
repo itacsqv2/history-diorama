@@ -37,8 +37,11 @@ scores from evidence quality alone.
 
 **Normalisation.** Each raw value becomes a percentile rank within its group, the events of one domain
 and one century (the century of `interval.start`): ties take their average rank r (from 1), scaled to
-(r − 1)/(n − 1); a group of one, or a group whose values are all equal, gives 1.0. Only events where the
-signal is present join its group. Physical impact ranks log10(1 + value) of each quantity separately and
+(r − 1)/(n − 1); a group of one, or a group whose values are all equal, gives 1.0. The rank is then pulled
+towards 0.5 as if the group held `NEUTRAL_EVENTS` more events of rank 0.5, so an event of a sparse century
+does not score high only because it has few rivals (#360, approved by the owner on 2026-12-25): a group of
+one gives 0.5, and in a group of 500 no rank moves by more than 0.003. Only events where the signal is
+present join its group. Physical impact ranks log10(1 + value) of each quantity separately and
 keeps the largest rank; the ranks equal those of the raw values, since the logarithm keeps the order.
 Evidence quality is the mean of the precision rank and the source-count rank.
 
@@ -61,6 +64,7 @@ WEIGHTS = {"language-breadth": 0.20, "curated-inclusion": 0.25, "physical-impact
            "cross-region-reach": 0.15, "evidence-quality": 0.10}
 DIGITS = 4
 MAX_ZOOM = 11
+NEUTRAL_EVENTS = 3  # neutral events added to every group before ranking (#360)
 
 # Sitelink keys that end in `wiki` but are not a Wikipedia language edition.
 NON_WIKIPEDIA_SITES = frozenset({
@@ -166,11 +170,16 @@ def reach(qid: str, own: str, rows: list[dict], humans: dict[str, bool], kept: d
     return len(found - {own}) if found else None
 
 
+def _towards_middle(rank: float, n: int) -> float:
+    return (rank * (n - 1) + NEUTRAL_EVENTS * 0.5) / (n - 1 + NEUTRAL_EVENTS)
+
+
 def percentile_ranks(values: list[float]) -> list[float]:
-    """(r − 1)/(n − 1) of each value's average rank r; 1.0 for a group of one or of equal values."""
+    """(r − 1)/(n − 1) of each value's average rank r, or 1.0 for a group of one or of equal values, pulled
+    towards 0.5 by `NEUTRAL_EVENTS` neutral events."""
     n = len(values)
     if n < 2 or len(set(values)) == 1:
-        return [1.0] * n
+        return [_towards_middle(1.0, n)] * n
     order = sorted(range(n), key=values.__getitem__)
     out = [0.0] * n
     i = 0
@@ -180,7 +189,7 @@ def percentile_ranks(values: list[float]) -> list[float]:
             j += 1
         rank = (i + j) / 2 + 1
         for k in order[i:j + 1]:
-            out[k] = (rank - 1) / (n - 1)
+            out[k] = _towards_middle((rank - 1) / (n - 1), n)
         i = j + 1
     return out
 

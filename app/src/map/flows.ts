@@ -347,8 +347,9 @@ export interface FlowMap {
   moveLayer(id: string, before?: string): unknown;
   getLayersOrder(): string[];
   setFilter(id: string, filter: FilterSpecification | null): unknown;
-  on(type: 'styledata', listener: () => void): unknown;
-  off(type: 'styledata', listener: () => void): unknown;
+  on(type: 'styledata' | 'idle', listener: () => void): unknown;
+  off(type: 'styledata' | 'idle', listener: () => void): unknown;
+  triggerRepaint(): unknown;
 }
 
 /** The layers the flows stay under, from the top: the place squares, else the event halo. */
@@ -359,10 +360,11 @@ export interface FlowDeps {
   /** Called when the status or the number of flows drawn changes. */
   onChange: (snapshot: FlowSnapshot) => void;
   /**
-   * Called with the flows active at the date (the keyboard list, #270) when they change; an empty list when the layer is off.
+   * Called with the flows active at the date (the keyboard list, #270) when they change: an empty list when the date has none, null while
+   * the layer is off or its file is not loaded.
    * `foundations`: the loaded file holds a foundation, at any date. The legend names them only then.
    */
-  onActive?: (flows: Flow[], foundations: boolean) => void;
+  onActive?: (flows: Flow[] | null, foundations: boolean) => void;
   /** Reduced motion is asked for now: no tick runs. */
   reducedMotion: () => boolean;
   /** One animation frame; defaults to `requestAnimationFrame`. */
@@ -394,9 +396,10 @@ export class FlowController {
   private failed = false;
   private onMap = false;
   private shown: Active = [];
+  private ticking = false;
   private frameId: number | null = null;
   private last = '';
-  private lastIds = 'false|';
+  private lastIds = '';
   private lastData = '';
   private readonly map: FlowMap;
   private readonly deps: FlowDeps;
@@ -530,22 +533,37 @@ export class FlowController {
     return this.shown.some(({ flow }) => !isFoundation(flow));
   }
 
+  /*
+   * One step per idle map (#368). A step gives the tick's source new data, and MapLibre fires `idle` only once every source is
+   * loaded: with a step on every frame it would never fire, and the first map, the region grid, the details of a selected polity
+   * and the pruning of old borders all wait for it. So the tick stands still while the map moves or loads anything else.
+   */
+
   private syncTick(): void {
     const want = this.active && this.onMap && this.travels() && !this.deps.reducedMotion();
-    if (want && this.frameId === null) this.frameId = (this.deps.frame ?? requestAnimationFrame)(this.step);
-    else if (!want) this.stopTick();
+    if (want && !this.ticking) {
+      this.ticking = true;
+      this.map.on('idle', this.onIdle);
+      this.map.triggerRepaint(); // a map already at rest fires `idle` only after another frame
+    } else if (!want) this.stopTick();
     // With motion off the tick sits at the start, under the ring, and is not drawn apart from it.
     if (!want && this.onMap) this.setData(FLOW_TICK_SOURCE, EMPTY_DATA);
   }
+
+  /** The step waits for the next frame, so the other listeners of this `idle` still find the map loaded. */
+  private readonly onIdle = (): void => {
+    this.frameId ??= (this.deps.frame ?? requestAnimationFrame)(this.step);
+  };
 
   private readonly step = (now: number): void => {
     this.frameId = null;
     if (!this.active || !this.onMap || !this.travels() || this.deps.reducedMotion()) return;
     this.setData(FLOW_TICK_SOURCE, tickData(this.shown, (now % TICK_PERIOD_MS) / TICK_PERIOD_MS));
-    this.frameId = (this.deps.frame ?? requestAnimationFrame)(this.step);
   };
 
   private stopTick(): void {
+    if (this.ticking) this.map.off('idle', this.onIdle);
+    this.ticking = false;
     if (this.frameId !== null) (this.deps.cancelFrame ?? cancelAnimationFrame)(this.frameId);
     this.frameId = null;
   }
@@ -572,9 +590,9 @@ export class FlowController {
 
   private emit(): void {
     const s = this.snapshot();
-    const flows = s.status === 'ready' ? this.shown.map((a) => a.flow) : [];
+    const flows = s.status === 'ready' ? this.shown.map((a) => a.flow) : null;
     const foundations = s.status === 'ready' && this.hasFoundations;
-    const ids = `${foundations}|${flows.map((f) => f.id).join(',')}`;
+    const ids = flows ? `${foundations}|${flows.map((f) => f.id).join(',')}` : '';
     if (ids !== this.lastIds) {
       this.lastIds = ids;
       this.deps.onActive?.(flows, foundations);
@@ -614,14 +632,16 @@ export function flowAt(map: FlowHitMap, point: readonly [number, number], touch:
 
 /**
  * The selection code asks this before it handles a click: a click on a flow line is the flow's, not the polity's under it.
- * Set by `useFlows` while the layer is on the map.
+ * Set by `useFlows` while the layer is on the map, for each map on its own: compare mode has two (#158).
  */
-let claim: ((point: readonly [number, number], touch: boolean) => boolean) | null = null;
+type FlowClaim = (point: readonly [number, number], touch: boolean) => boolean;
+const claims = new WeakMap<object, FlowClaim>();
 
-export function claimFlowClicks(fn: typeof claim): void {
-  claim = fn;
+export function claimFlowClicks(map: object, fn: FlowClaim | null): void {
+  if (fn) claims.set(map, fn);
+  else claims.delete(map);
 }
 
-export function flowClaims(point: readonly [number, number], touch: boolean): boolean {
-  return claim?.(point, touch) ?? false;
+export function flowClaims(map: object, point: readonly [number, number], touch: boolean): boolean {
+  return claims.get(map)?.(point, touch) ?? false;
 }
