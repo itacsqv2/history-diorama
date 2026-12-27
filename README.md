@@ -2,9 +2,9 @@
 
 **Explore the world through time.**
 
-[![A 12-second loop from the video guide: the timeline moves and the borders of Europe change with the year](docs/media/guide-preview.webp)](https://diorama.chscq.info/?guide#lang=en)
+[![A short loop from the video guide: borders changing with the year, a photo, the region bands, Roman roads, Dutch East India voyages, two maps side by side and fossils](docs/media/guide-preview.webp)](https://diorama.chscq.info/?guide#lang=en)
 
-*Click the loop to watch the full 1:28 guide on the live site. [Guide](#guide) lists what it shows.*
+*Click the loop to watch the full 3:54 guide on the live site. [Guide](#guide) lists what it shows.*
 
 DIORAMA is a public web application that works like a world atlas with a fourth dimension: time. A full-screen map is the main interface and a timeline is always within reach. Move the date and the borders, cities and events on the map change with it. Zoom the map and the detail of what you see changes. Zoom the timeline and the granularity of events changes. The two zooms are independent: moving one never moves the other. This paragraph describes the finished product; the Status section says what exists today.
 
@@ -14,7 +14,7 @@ It is **not** an encyclopedia, a dashboard, or a set of article cards. It is a m
 
 ## Guide
 
-A 1:28 video without sound shows how to move around DIORAMA. Open it from **Guide** in the top bar (on a phone, from the Layers menu), or follow a link:
+A 3:54 video without sound shows every main feature of DIORAMA, recorded on the live site on 28 December 2026 (data version `2026-12-26b`). Open it from **Guide** in the top bar (on a phone, from the Layers menu), or follow a link:
 
 - [Watch with English captions](https://diorama.chscq.info/?guide#lang=en)
 - [Guarda con i sottotitoli in italiano](https://diorama.chscq.info/?guide#lang=it)
@@ -22,11 +22,18 @@ A 1:28 video without sound shows how to move around DIORAMA. Open it from **Guid
 The interface in the video is Italian; the English captions give each control's English name. What it shows:
 
 1. The timeline: drag it to change the year, use the wheel to narrow or widen the period, and press Play.
-2. The map: zoom and pan, and the borders changing with the year.
-3. An event: click it on the map; the panel shows its date, place, photo and sources.
-4. The panel: Expand and Collapse, and "Meanwhile", what was happening elsewhere.
-5. A guided journey from the Journeys menu, two steps.
-6. Search, the Layers menu and "How people dressed".
+2. The map: zoom and pan, borders that change with the year, a date typed by hand, a territory with its source and related events, globe or flat map.
+3. An event: click it on the map for its date, place and sources; its images open large, with author and licence.
+4. The "Here and meanwhile" panel: Expand, what was happening elsewhere, and the ten region bands.
+5. Search, and a person's view with a portrait and events.
+6. The city scale: places in Rome, and today's streets under the borders in Milan.
+7. The layers: Roman roads, monastic foundations and the voyages of the Dutch East India Company.
+8. Compare: two places side by side in the same year.
+9. A guided journey from the Journeys menu, three steps.
+10. "How people dressed": museum clothing for the place and time.
+11. Deep time: the Big Bang, the continents 150 million years ago, and the fossils at the end of the Cretaceous.
+
+It ends on the credits, the two languages and the address, which keeps the exact view.
 
 `npm run guide:record` records it again from the live site and writes the files the coordinator uploads to R2 ([docs/DEPLOY-CLOUDFLARE.md](docs/DEPLOY-CLOUDFLARE.md#the-video-guide)).
 
@@ -38,18 +45,18 @@ DIORAMA is under active development. It is public at <https://diorama.chscq.info
 |---|---|---|
 | M0 Discovery | Product spec, design, data research, licence review, feasibility spike | Done and approved |
 | M1 Foundations and borders | Time model, data schema, locked data snapshots, timeline, historical borders on a map, credits, shareable URL, Italian and English | Done |
-| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | Done: events, places, polity detail, the timeline density strip, a Retry for events that fail to load, and layer toggles work |
+| M2 Events and semantic zoom | Geolocated events, ranking, clustering, progressive detail | Done (closed 2026-12-27): events, places, polity detail, the timeline density strip, a Retry for events that fail to load, and layer toggles work |
 | M3 Meanwhile, around the world | Contemporary events elsewhere, balanced across regions and domains, search, a trust view | Done: the Here and Meanwhile panels, search, the person view, a verified-only filter and complete attributions work |
-| M4 Enrichment | More datasets, entity pages, sources and media with licences, side-by-side comparison of two dates | Mostly done: photos of events and places with their licences, Julian-calendar notes on dates and stable keys for open-ended rows work. Compare mode (#158) shows two areas at one date, side by side; comparing two dates is not built, and the GPU and memory cost of the second map is not measured yet |
+| M4 Enrichment | More datasets, entity pages, sources and media with licences, side-by-side comparison of two dates | Done (closed 2026-12-27): photos of events and places with their licences, Julian-calendar notes on dates and stable keys for open-ended rows work. Compare mode (#158) shows two areas at one date, side by side; comparing two dates is not built, and the GPU and memory cost of the second map is not measured yet |
 | M5 Deep time | Cosmology, geology, paleogeography, evolution | Done (closed 2026-12-19): the cosmological view, the geologic time scale, the paleogeography slices and the fossil layer |
 | M6 Public release | Accessibility, security, performance, SEO, deployment | Done (closed 2026-12-21): reduced motion, screen-reader announcements, the WCAG 2.2 AA audit, SEO metadata, the offline build proof, performance budgets, licence clearance, security headers and the real-phone check |
 | M7 Cloudflare migration | Pages, the data in R2, the custom domain | Done (closed 2026-12-22): the site is <https://diorama.chscq.info> |
-| M8 Flows, journeys, contemporaneity | Movements on the map, guided journeys, what happened at the same time | In progress: voyages, monastic foundations, Dutch East India voyages, Roman roads, guided journeys, region bands with pins and arcs, and first known fossils work. Migrations, other trade and diffusion are open (#270, #247 part b) |
+| M8 Flows, journeys, contemporaneity | Movements on the map, guided journeys, what happened at the same time | Done (closed 2026-12-27): voyages, monastic foundations, Dutch East India voyages, Roman roads, guided journeys, region bands with pins and arcs, and first known fossils work. Migrations, other trade routes and the spread of cultures are not built |
 | M9 Images and daily life | Image galleries, portraits, clothing | Done (closed 2026-12-22): galleries with a lightbox, portraits of persons, "How people dressed" |
 
 What exists today: the always-visible timeline; historical borders on a globe or flat map that change with the selected date; a credits view with every source and licence; a shareable URL that restores the date and the view; English and Italian; the shared time model and data schema; a reproducible, offline build of the full data from locked snapshots; and a deployment on Cloudflare Pages with the data in a private R2 bucket. Deep time, images, movements and journeys have their own sections below.
 
-Events are the work of M2: 15,705 events from Wikidata and the NOAA significant earthquake database are ranked by relevance and drawn on the map, a few at world zoom and more as you zoom in, never more than 14 in a view. The ones hidden by that limit are counted in a halo around the nearest event. Select an event for its description, dates, precision and sources, and a link that restores it. A strip under the timeline shows how many events fall in each period; darker shades mark more relevant events. When some event data cannot be loaded, the page says so and offers Retry. From zoom 11 the map shows places (more than 11,000) as hollow squares; select one for its history. When several places share one point, the place view says how many there are, and another click or tap on the point, or "Next place here", opens the next one. Select a polity to see the events and places related to it: first the events the data links to it, then the events located inside its borders in those years.
+Events are the work of M2: 15,705 events from Wikidata and the NOAA significant earthquake database are ranked by relevance and drawn on the map, a few at world zoom and more as you zoom in, never more than 14 in a view. The ones hidden by that limit are counted in a halo around the nearest event. Select an event for its description, dates, precision and sources, and a link that restores it. A strip under the timeline shows how many events fall in each period; darker shades mark more relevant events. When some event data cannot be loaded, the page says so and offers Retry. From zoom 11 the map shows places (more than 10,000) as hollow squares; select one for its history. When several places share one point, the place view says how many there are, and another click or tap on the point, or "Next place here", opens the next one. Select a polity to see the events and places related to it: first the events the data links to it, then the events located inside its borders in those years.
 
 The Layers menu turns borders, events, places, the modern reference (where available), fossils, movements and Roman roads on and off, and the URL keeps the choice. Fossils, movements and roads are off by default. The modern reference draws today's streets and water under the borders from zoom 10, for the city of Milan only. It is an OpenStreetMap extract under ODbL 1.0, published since the data version `2026-12-26`. The browser tests use a synthetic archive of invented streets.
 
