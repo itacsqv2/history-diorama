@@ -324,9 +324,10 @@ for (const lang of ['en', 'it'] as const) {
   }
 }
 
-/** Voyages and roads give the legend its longest text. It starts closed on a phone. */
+/** Movements and roads give the legend its longest text. It starts closed on a phone. */
 async function openLongLegend(page: Page): Promise<void> {
-  await expect(page.getByTestId('legend-roads')).toBeAttached({ timeout: 60_000 });
+  // The lines of the foundations and of the Dutch voyages come last, when the movements have loaded.
+  for (const id of ['legend-flows', 'legend-foundations', 'legend-trade', 'legend-roads']) await expect(page.getByTestId(id)).toBeAttached({ timeout: 60_000 });
   const legend = page.getByTestId('map-legend');
   if (!(await legend.evaluate((el) => (el as HTMLDetailsElement).open))) await page.getByTestId('map-legend-toggle').click();
   await expect(legend).toHaveAttribute('open', '');
