@@ -172,6 +172,7 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `photo_resized` marks the Commons photo thumbnails (`pipeline/events/photos.py`, `CHANGES`, issue #211).
  * `generalised` marks Natural Earth's coarse land outline for the first frame (`pipeline/build.py`, issue #240).
  * `great_circle_arc` marks the lines of `flows/flows.json`, voyages and monastic foundations: an arc DIORAMA draws between two recorded points (`pipeline/flows.py`, issue #270).
+ * `voyages_grouped` marks the Dutch East India voyages of `flows/flows.json`, counted by port pair and decade (`pipeline/fetch/voc.py`, issue #270).
  * `points_rounded` marks the places of `flows/flows.json` rounded to 0.01 degree; `rounded` is the finer rounding of the borders' label points (`pipeline/flows.py`, issue #270).
  * `area_extract` marks the OpenStreetMap extract of Milan: cut to an area and zoom range, some layers kept (`pipeline/fetch/osm.py`, issue #61).
  * `dated_by_span` marks the roads of `roads/roads.json` that have no date in Itiner-e and carry the whole span of the dataset (`pipeline/roads.py`, issue #270).
@@ -185,7 +186,7 @@ export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized', 'generalised', 'great_circle_arc', 'points_rounded', 'first_appearance_derived', 'event_date_from_ics', 'object_images_resized', 'dated_by_span', 'area_extract',
+  'photo_resized', 'generalised', 'great_circle_arc', 'voyages_grouped', 'points_rounded', 'first_appearance_derived', 'event_date_from_ics', 'object_images_resized', 'dated_by_span', 'area_extract',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated
@@ -959,6 +960,8 @@ export const DressShardSchema = record('DressShard', {
 
 /** A certainty a drawn segment can have, and the reason for it (#270). `certain` with `endpoints` or `model` is refused in code (`certainty-basis`). */
 export const FLOW_CERTAINTIES = ['certain', 'estimate', 'reconstruction'] as const;
+/** The id of a flow: its Wikidata item, or a trade flow's direction, two places of the register and dated call at the Cape. */
+const FLOW_ID = '(flow:wd:Q[1-9][0-9]*|flow:das:(out|home):pl[0-9]{3}-pl[0-9]{3}(:cape)?)';
 export const FLOW_BASES = ['source', 'endpoints', 'model'] as const;
 const qid = { type: 'string', pattern: '^Q[1-9][0-9]*$' } as const;
 const position = { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }], minItems: 2, maxItems: 2 } as const;
@@ -979,10 +982,13 @@ const flowPlace = {
  * `flows/flows.json` (#270): movements on the map, drawn as lines whose certainty is stated. A flow has segments; a
  * segment has a line (at most 64 vertices, `[longitude, latitude]` at 0.01 degree, with a continuous longitude, so
  * an arc across the antimeridian passes 180), the years it is drawn over (`t1` null: from `t0` on, whole), its
- * `certainty` and the `basis` of it, and the `sourceId` and `ref` (a QID) it comes from. A vertex's longitude may pass 180, so
+ * `certainty` and the `basis` of it, and the `sourceId` and `ref` it comes from. A vertex's longitude may pass 180, so
  * `line[-1][0]` may differ from `to.point[0]` by 360 (the same place on another copy of the world); a flow's `from.point` and
  * `to.point` are in [-180, 180].
  * The kind `foundation` is the founding of a daughter house: `from` is the mother house, `to` and `names` the daughter.
+ * The kind `trade` is a group of voyages of the Dutch East India Company between two ports. It has no `qid`. Its segment has `periods`,
+ * the voyages that left in each decade; no other kind has them (`flow-periods`: present, in order, each with a voyage, and the first `t0`
+ * and the last `t1` are those of the segment).
  * Checked in code: a certain segment never has the basis `endpoints` or `model` (`certainty-basis`), every
  * `sourceId` is in `sources` (`file-reference`), unique ids (`duplicate-id`), `t0` before `t1` (`interval-order`),
  * flows in time order (`file-order`), and positions in range (`coordinate-range`: a vertex in [-360, 360] and [-90, 90], an end point in [-180, 180] and [-90, 90]).
@@ -1013,8 +1019,8 @@ export const FlowsSchema = record('Flows', {
       additionalProperties: false,
       required: ['id', 'kind', 'names', 'segments'],
       properties: {
-        id: { type: 'string', pattern: '^flow:wd:Q[1-9][0-9]*$' },
-        kind: { enum: ['voyage', 'route', 'migration', 'spread', 'foundation'] },
+        id: { type: 'string', pattern: `^${FLOW_ID}$` },
+        kind: { enum: ['voyage', 'route', 'migration', 'spread', 'foundation', 'trade'] },
         qid,
         names: flowNames,
         from: flowPlace,
@@ -1027,14 +1033,21 @@ export const FlowsSchema = record('Flows', {
             additionalProperties: false,
             required: ['id', 'line', 't0', 't1', 'certainty', 'basis', 'sourceId', 'ref'],
             properties: {
-              id: { type: 'string', pattern: '^flow:wd:Q[1-9][0-9]*#[1-9][0-9]*$' },
+              id: { type: 'string', pattern: `^${FLOW_ID}#[1-9][0-9]*$` },
               line: { type: 'array', minItems: 2, maxItems: 64, items: position },
               t0: { type: 'number' },
               t1: { type: ['number', 'null'] },
               certainty: { enum: FLOW_CERTAINTIES },
               basis: { enum: FLOW_BASES },
               sourceId: id,
-              ref: qid,
+              /** The item in the source: a QID, or `das:` and the register's id of the first voyage of a trade flow. */
+              ref: { type: 'string', pattern: '^(Q[1-9][0-9]*|das:[1-9][0-9]*)$' },
+              /** A trade flow only: `[t0, t1, voyages]`, the voyages that left in each decade that has any. */
+              periods: {
+                type: 'array',
+                minItems: 1,
+                items: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'integer' } },
+              },
               /** `julian` when a date of the segment is a Julian date, converted to Gregorian by the source, as on an event (design 3.2). */
               calendarNote: { const: 'julian' },
             },

@@ -18,6 +18,9 @@ import { withVisibility } from './shown';
  * - A monastic foundation (kind `foundation`) is a line from the mother house to its daughter house. It is an event, so it is on the
  *   map for `FOUNDATION_YEARS` from its founding year and then goes. It is drawn in round dots, not dashes, in its own ink, with
  *   smaller end marks and no tick, because nothing travelled along it.
+ * - A Dutch East India flow (kind `trade`) is a group of voyages between two ports. It is on the map in the decades in which its `periods` count
+ *   voyages. It is drawn as a pale band, wider the more voyages the decade has, with a line of dashes and dots in it. The band
+ *   keeps to the right of the line, seen from the start, so the outward and the homeward band of two ports lie side by side.
  * - The layers sit directly under the place squares and the event halo, above the polity layers (`FlowController.keepOrder`).
  */
 export const FLOWS_URL = `${DATA_ROOT}flows/flows.json`;
@@ -52,6 +55,8 @@ export const FLOW_SOURCE = 'flow-lines';
 export const FLOW_END_SOURCE = 'flow-ends';
 export const FLOW_TICK_SOURCE = 'flow-ticks';
 export const FLOW_LAYERS = {
+  tradeBand: 'flow-trade-band',
+  trade: 'flow-line-trade',
   casing: 'flow-casing',
   foundation: 'flow-line-foundation',
   certain: 'flow-line-certain',
@@ -63,6 +68,8 @@ export const FLOW_LAYERS = {
 } as const;
 /** The drawing order, bottom first. */
 export const FLOW_LAYER_ORDER: readonly string[] = [
+  FLOW_LAYERS.tradeBand,
+  FLOW_LAYERS.trade,
   FLOW_LAYERS.foundation,
   FLOW_LAYERS.casing,
   FLOW_LAYERS.certain,
@@ -73,10 +80,11 @@ export const FLOW_LAYER_ORDER: readonly string[] = [
   FLOW_LAYERS.tick,
 ];
 /** The layers a click can hit. */
-export const FLOW_HIT_LAYERS: readonly string[] = [FLOW_LAYERS.certain, FLOW_LAYERS.estimate, FLOW_LAYERS.reconstruction, FLOW_LAYERS.foundation];
+export const FLOW_HIT_LAYERS: readonly string[] = [FLOW_LAYERS.certain, FLOW_LAYERS.estimate, FLOW_LAYERS.reconstruction, FLOW_LAYERS.foundation, FLOW_LAYERS.trade, FLOW_LAYERS.tradeBand];
 
 export const FLOW_INK = '#8c3a1c';
 export const FOUNDATION_INK = '#5a3a78';
+export const TRADE_INK = '#1d4f7c';
 const PAPER = '#fbf8f1';
 /** The longitude offsets of the world copies. */
 export const WORLD_COPIES = [-360, 0, 360] as const;
@@ -88,6 +96,9 @@ export const FLOW_REACH_PX = { mouse: 7, touch: 14 } as const;
 export type Certainty = 'certain' | 'estimate' | 'reconstruction';
 export type Position = readonly [lng: number, lat: number];
 
+/** The voyages of a trade flow that left in one decade: from the first year of departure to the end of the last year of arrival. */
+export type TradePeriod = readonly [t0: number, t1: number, voyages: number];
+
 export interface FlowSegment {
   id: string;
   line: readonly Position[];
@@ -98,6 +109,8 @@ export interface FlowSegment {
   sourceId: string;
   ref: string;
   calendarNote?: 'julian';
+  /** A trade flow only. */
+  periods?: readonly TradePeriod[];
 }
 
 export interface FlowPlace {
@@ -109,7 +122,8 @@ export interface FlowPlace {
 export interface Flow {
   id: string;
   kind: string;
-  qid: string;
+  /** The Wikidata item of a voyage or a foundation. A trade flow has none. */
+  qid?: string;
   names: { en: string; it?: string };
   from: FlowPlace;
   to: FlowPlace;
@@ -127,6 +141,8 @@ const isPosition = (v: unknown): v is Position => Array.isArray(v) && v.length =
 const isNames = (v: unknown): v is Flow['names'] => isObject(v) && isText(v.en) && (v.it === undefined || isText(v.it));
 const isPlace = (v: unknown): v is FlowPlace => isObject(v) && isText(v.qid) && isNames(v.names) && isPosition(v.point);
 
+const isPeriod = (v: unknown): v is TradePeriod => Array.isArray(v) && v.length === 3 && v.every(isNumber) && v[0] < v[1] && v[2] >= 1;
+
 function isSegment(v: unknown): v is FlowSegment {
   return (
     isObject(v) &&
@@ -140,7 +156,8 @@ function isSegment(v: unknown): v is FlowSegment {
     (v.basis === 'source' || v.basis === 'endpoints' || v.basis === 'model') &&
     isText(v.sourceId) &&
     typeof v.ref === 'string' &&
-    (v.calendarNote === undefined || v.calendarNote === 'julian')
+    (v.calendarNote === undefined || v.calendarNote === 'julian') &&
+    (v.periods === undefined || (Array.isArray(v.periods) && v.periods.length > 0 && v.periods.every(isPeriod)))
   );
 }
 
@@ -152,7 +169,7 @@ function isSegment(v: unknown): v is FlowSegment {
 export function parseFlows(doc: unknown): FlowDoc | null {
   if (!isObject(doc) || doc.schemaVersion !== 1 || doc.kind !== 'Flows' || !Array.isArray(doc.flows)) return null;
   for (const f of doc.flows as unknown[]) {
-    if (!isObject(f) || !isText(f.id) || !isText(f.kind) || !isText(f.qid) || !isNames(f.names) || !isPlace(f.from) || !isPlace(f.to)) return null;
+    if (!isObject(f) || !isText(f.id) || !isText(f.kind) || !(f.qid === undefined || isText(f.qid)) || !isNames(f.names) || !isPlace(f.from) || !isPlace(f.to)) return null;
     if (!Array.isArray(f.segments) || f.segments.length === 0 || !f.segments.every(isSegment)) return null;
   }
   return { flows: doc.flows as unknown as Flow[] };
@@ -174,6 +191,9 @@ export const FOUNDATION_YEARS = 100;
 /** Whether a flow is a monastic foundation: nothing travels along it. */
 export const isFoundation = (flow: Pick<Flow, 'kind'>): boolean => flow.kind === 'foundation';
 
+/** Whether a flow is a group of voyages of the Dutch East India Company. */
+export const isTrade = (flow: Pick<Flow, 'kind'>): boolean => flow.kind === 'trade';
+
 /** The end of a segment. One with no end is one year long, and `FOUNDATION_YEARS` long for a foundation. */
 export function segmentEnd(s: Pick<FlowSegment, 't0' | 't1'>, kind = 'voyage'): number {
   return s.t1 ?? s.t0 + (isFoundation({ kind }) ? FOUNDATION_YEARS : 1);
@@ -185,10 +205,25 @@ export function focusRange(t: number, span: number): [number, number] {
   return [t - half, t + half];
 }
 
-/** The segments of `flow` that meet `[lo, hi]`. The segment is open at its end: it ends where the next day begins. */
+/** The segments of `flow` that meet `[lo, hi]`. The segment is open at its end: it ends where the next day begins. One with periods must have one there. */
 export function activeSegments(flow: Flow, t: number, span: number): FlowSegment[] {
   const [lo, hi] = focusRange(t, span);
-  return flow.segments.filter((s) => s.t0 <= hi && segmentEnd(s, flow.kind) > lo);
+  return flow.segments.filter((s) => s.t0 <= hi && segmentEnd(s, flow.kind) > lo && (!s.periods || activePeriods(s, t, span).length > 0));
+}
+
+/** The periods of a trade segment that meet the focus window. Two can: ships that left at the end of a decade arrived in the next. */
+export function activePeriods(s: Pick<FlowSegment, 'periods'>, t: number, span: number): TradePeriod[] {
+  const [lo, hi] = focusRange(t, span);
+  return (s.periods ?? []).filter(([t0, t1]) => t0 <= hi && t1 > lo);
+}
+
+/** The least voyages of the middle and the wide band. A legend of three widths reads; an exact scale would not. */
+export const TRADE_BANDS = [10, 50] as const;
+
+/** How wide the band of a trade segment is, 0 to 2, from the fullest decade in the window; 0 for a segment without periods. */
+export function bandOf(s: Pick<FlowSegment, 'periods'>, t: number, span: number): number {
+  const most = Math.max(0, ...activePeriods(s, t, span).map((p) => p[2]));
+  return TRADE_BANDS.filter((least) => most >= least).length;
 }
 
 /** Whether a selected flow must be cleared: its layer is off, or the date no longer shows it (#270 PR 3 review M2). */
@@ -197,11 +232,11 @@ export function flowStale(flow: Flow, on: boolean, t: number, span: number): boo
 }
 
 /** The flows with at least one segment on the map at `t` and `span`, each with its segments. */
-export function activeAt(doc: FlowDoc, t: number, span: number): { flow: Flow; segments: FlowSegment[] }[] {
-  const out: { flow: Flow; segments: FlowSegment[] }[] = [];
+export function activeAt(doc: FlowDoc, t: number, span: number): { flow: Flow; segments: FlowSegment[]; band: number }[] {
+  const out: { flow: Flow; segments: FlowSegment[]; band: number }[] = [];
   for (const flow of doc.flows) {
     const segments = activeSegments(flow, t, span);
-    if (segments.length) out.push({ flow, segments });
+    if (segments.length) out.push({ flow, segments, band: Math.max(...segments.map((s) => bandOf(s, t, span))) });
   }
   return out;
 }
@@ -224,11 +259,11 @@ export function shifted(line: readonly Position[], offset: number): number[][] {
 export function lineData(active: Active): FlowFeatureCollection {
   return {
     type: 'FeatureCollection',
-    features: active.flatMap(({ flow, segments }) =>
+    features: active.flatMap(({ flow, segments, band }) =>
       segments.flatMap((s) =>
         WORLD_COPIES.map((offset) => ({
           type: 'Feature' as const,
-          properties: { id: flow.id, kind: flow.kind, certainty: s.certainty, copy: offset },
+          properties: { id: flow.id, kind: flow.kind, certainty: s.certainty, copy: offset, ...(isTrade(flow) ? { band } : {}) },
           geometry: { type: 'LineString' as const, coordinates: shifted(s.line, offset) },
         })),
       ),
@@ -286,7 +321,7 @@ export function tickData(active: Active, phase: number): FlowFeatureCollection {
     if (isFoundation(flow)) continue;
     for (const s of segments) {
       const [lng, lat] = pointAlong(s.line, phase);
-      for (const offset of WORLD_COPIES) features.push({ type: 'Feature', properties: { id: flow.id }, geometry: { type: 'Point', coordinates: [lng + offset, lat] } });
+      for (const offset of WORLD_COPIES) features.push({ type: 'Feature', properties: { id: flow.id, kind: flow.kind }, geometry: { type: 'Point', coordinates: [lng + offset, lat] } });
     }
   }
   return { type: 'FeatureCollection', features };
@@ -303,36 +338,45 @@ export function flowSources(): Record<string, GeoJSONSourceSpecification> {
 }
 
 const FOUNDATION: ExpressionSpecification = ['==', ['get', 'kind'], 'foundation'];
-const byCertainty = (c: Certainty): FilterSpecification => ['all', ['!', FOUNDATION], ['==', ['get', 'certainty'], c]];
+const TRADE: ExpressionSpecification = ['==', ['get', 'kind'], 'trade'];
+const VOYAGE: ExpressionSpecification = ['all', ['!', FOUNDATION], ['!', TRADE]];
+const byCertainty = (c: Certainty): FilterSpecification => ['all', VOYAGE, ['==', ['get', 'certainty'], c]];
 const WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 1, 1.4, 8, 2.4];
-const INK: ExpressionSpecification = ['case', FOUNDATION, FOUNDATION_INK, FLOW_INK];
+const INK: ExpressionSpecification = ['case', FOUNDATION, FOUNDATION_INK, TRADE, TRADE_INK, FLOW_INK];
+/** The width of a trade band, and how far (px) it lies to the right of the line: half its width and a gap, so two directions never overlap. */
+const BAND_WIDTH: ExpressionSpecification = ['match', ['get', 'band'], 2, 9, 1, 6, 3];
+const BAND_OFFSET: ExpressionSpecification = ['match', ['get', 'band'], 2, 5.5, 1, 4, 2.5];
 const ROUND = { 'line-cap': 'butt', 'line-join': 'round' } as const;
 
 /** The style layers, bottom first (`FLOW_LAYER_ORDER`). `selected` is the id of the selected flow, or null. */
 export function flowLayers(selected: string | null): LayerSpecification[] {
   const none: FilterSpecification = ['==', ['get', 'id'], selected ?? ''];
   return [
+    // A pale band with dashes and dots in it: a group of trading voyages. The width counts them.
+    { id: FLOW_LAYERS.tradeBand, type: 'line', source: FLOW_SOURCE, filter: TRADE, layout: ROUND, paint: { 'line-color': TRADE_INK, 'line-opacity': 0.28, 'line-width': BAND_WIDTH, 'line-offset': BAND_OFFSET } },
+    { id: FLOW_LAYERS.trade, type: 'line', source: FLOW_SOURCE, filter: TRADE, layout: ROUND, paint: { 'line-color': TRADE_INK, 'line-width': 1.4, 'line-offset': BAND_OFFSET, 'line-dasharray': [6, 2.5, 1.2, 2.5] } },
     // Round dots: a foundation. The dots have no casing, so a hundred of them do not hide the map.
     { id: FLOW_LAYERS.foundation, type: 'line', source: FLOW_SOURCE, filter: FOUNDATION, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': FOUNDATION_INK, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.8, 8, 3.4], 'line-dasharray': [0, 2] } },
-    { id: FLOW_LAYERS.casing, type: 'line', source: FLOW_SOURCE, filter: ['!', FOUNDATION], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': PAPER, 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 3.2, 8, 4.4] } },
+    { id: FLOW_LAYERS.casing, type: 'line', source: FLOW_SOURCE, filter: VOYAGE, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': PAPER, 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 3.2, 8, 4.4] } },
     // Solid: a certain route. Long dashes: an estimate. Short dashes: a reconstruction, the line DIORAMA draws between two recorded points.
     { id: FLOW_LAYERS.certain, type: 'line', source: FLOW_SOURCE, filter: byCertainty('certain'), layout: ROUND, paint: { 'line-color': FLOW_INK, 'line-width': WIDTH } },
     { id: FLOW_LAYERS.estimate, type: 'line', source: FLOW_SOURCE, filter: byCertainty('estimate'), layout: ROUND, paint: { 'line-color': FLOW_INK, 'line-width': WIDTH, 'line-dasharray': [4, 2] } },
     { id: FLOW_LAYERS.reconstruction, type: 'line', source: FLOW_SOURCE, filter: byCertainty('reconstruction'), layout: ROUND, paint: { 'line-color': FLOW_INK, 'line-width': WIDTH, 'line-dasharray': [1.5, 2] } },
-    { id: FLOW_LAYERS.selected, type: 'line', source: FLOW_SOURCE, filter: none, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': INK, 'line-opacity': 0.35, 'line-width': 9 } },
+    { id: FLOW_LAYERS.selected, type: 'line', source: FLOW_SOURCE, filter: none, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': INK, 'line-opacity': 0.35, 'line-width': ['case', TRADE, 13, 9], 'line-offset': ['case', TRADE, BAND_OFFSET, 0] } },
     {
       id: FLOW_LAYERS.ends,
       type: 'circle',
       source: FLOW_END_SOURCE,
-      // A ring at the start, a filled dot at the destination: the direction without motion.
+      // A ring at the start, a filled dot at the destination: the direction without motion. Both ends of a trade flow are small dots,
+      // because a port is the start of one flow and the destination of another.
       paint: {
-        'circle-radius': ['case', FOUNDATION, ['case', ['==', ['get', 'end'], 'start'], 3, 2], ['==', ['get', 'end'], 'start'], 4, 3.2],
-        'circle-color': ['case', ['==', ['get', 'end'], 'start'], PAPER, INK],
+        'circle-radius': ['case', TRADE, 2.6, FOUNDATION, ['case', ['==', ['get', 'end'], 'start'], 3, 2], ['==', ['get', 'end'], 'start'], 4, 3.2],
+        'circle-color': ['case', ['all', ['!', TRADE], ['==', ['get', 'end'], 'start']], PAPER, INK],
         'circle-stroke-color': INK,
         'circle-stroke-width': ['case', FOUNDATION, 1, 1.6],
       },
     },
-    { id: FLOW_LAYERS.tick, type: 'circle', source: FLOW_TICK_SOURCE, paint: { 'circle-radius': 3.6, 'circle-color': PAPER, 'circle-stroke-color': FLOW_INK, 'circle-stroke-width': 2 } },
+    { id: FLOW_LAYERS.tick, type: 'circle', source: FLOW_TICK_SOURCE, paint: { 'circle-radius': 3.6, 'circle-color': PAPER, 'circle-stroke-color': INK, 'circle-stroke-width': 2 } },
   ];
 }
 
@@ -362,9 +406,9 @@ export interface FlowDeps {
   /**
    * Called with the flows active at the date (the keyboard list, #270) when they change: an empty list when the date has none, null while
    * the layer is off or its file is not loaded.
-   * `foundations`: the loaded file holds a foundation, at any date. The legend names them only then.
+   * `foundations` and `trade`: the loaded file holds a foundation, or a Dutch East India flow, at any date. The legend names each only then.
    */
-  onActive?: (flows: Flow[] | null, foundations: boolean) => void;
+  onActive?: (flows: Flow[] | null, foundations: boolean, trade: boolean) => void;
   /** Reduced motion is asked for now: no tick runs. */
   reducedMotion: () => boolean;
   /** One animation frame; defaults to `requestAnimationFrame`. */
@@ -392,6 +436,7 @@ export class FlowController {
   private selected: string | null = null;
   private doc: FlowDoc | null = null;
   private hasFoundations = false;
+  private hasTrade = false;
   private loading = false;
   private failed = false;
   private onMap = false;
@@ -472,7 +517,7 @@ export class FlowController {
   private draw(doc: FlowDoc): void {
     this.shown = activeAt(doc, this.t, this.span);
     this.ensureLayers();
-    const key = JSON.stringify(this.shown.map(({ flow, segments }) => [flow.id, segments.map((s) => s.id)]));
+    const key = JSON.stringify(this.shown.map(({ flow, segments, band }) => [flow.id, band, segments.map((s) => s.id)]));
     if (key !== this.lastData) {
       this.lastData = key;
       this.setData(FLOW_SOURCE, lineData(this.shown));
@@ -577,6 +622,7 @@ export class FlowController {
         this.loading = false;
         this.doc = doc;
         this.hasFoundations = doc.flows.some(isFoundation);
+        this.hasTrade = doc.flows.some(isTrade);
         this.update();
       },
       (error: unknown) => {
@@ -592,10 +638,11 @@ export class FlowController {
     const s = this.snapshot();
     const flows = s.status === 'ready' ? this.shown.map((a) => a.flow) : null;
     const foundations = s.status === 'ready' && this.hasFoundations;
-    const ids = flows ? `${foundations}|${flows.map((f) => f.id).join(',')}` : '';
+    const trade = s.status === 'ready' && this.hasTrade;
+    const ids = flows ? `${foundations}|${trade}|${flows.map((f) => f.id).join(',')}` : '';
     if (ids !== this.lastIds) {
       this.lastIds = ids;
-      this.deps.onActive?.(flows, foundations);
+      this.deps.onActive?.(flows, foundations, trade);
     }
     const key = `${s.status}|${s.drawn}`;
     if (key === this.last) return;

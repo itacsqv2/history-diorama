@@ -16,6 +16,8 @@ const CITATION = 'Bennett et al. (2025), Scientific Data 12, 247, https://doi.or
 const DATASETS = ['The Cleveland Museum of Art, Open Access: textiles, lace, jewellery and portraits',
   'Cliopatria, Seshat Global History Databank',
   'Wikimedia Commons photos of places and events (thumbnails, authors and licences)',
+  'Dutch-Asiatic Shipping (DAS) – Enriched Dataset',
+  'GLOBALISE - Places in the Dutch East India Company Archives (1602-1799)',
   'GPlates plate model of Merdith et al. (2021), global coastlines and rotations',
   'GPlates plate model of Müller et al. (2019), global coastlines and rotations',
   'ICS International Chronostratigraphic Chart',
@@ -29,6 +31,7 @@ const DATASETS = ['The Cleveland Museum of Art, Open Access: textiles, lace, jew
   'Planck 2018 results. VI. Cosmological parameters (Table 2)',
   'Wikidata events, places and people, and labels and sitelinks of the Cliopatria items',
   'Wikidata expeditions with a recorded start and destination',
+  'Wikidata coordinates of places of the Dutch-Asiatic Shipping register',
   'Wikidata monasteries with a recorded mother house'];
 /** NCEI's requested citation (design 3.2), dated with the snapshot's retrieval date (#52). */
 const NOAA_CITATION = new RegExp('^National Geophysical Data Center / World Data Service \\(NGDC/WDS\\): NCEI/WDS Global '

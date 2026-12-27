@@ -22,6 +22,8 @@ const open = async (page: Page, hash: string) => {
 
 const step = (page: Page) => page.getByTestId('journey-step');
 const said = (page: Page) => page.getByTestId('view-announce');
+/** The date sentence comes 600 ms after the key, but a flight of the map drawn without a GPU can hold the page for seconds. */
+const saysDate = (page: Page) => expect(said(page)).toHaveText(/^Date /, { timeout: 15_000 });
 const tOf = async (page: Page) => Number((await hashKey(page, 't'))?.replace(/\..*$/, ''));
 /** Edits the hash as the reader does in the address bar: one `hashchange`. */
 const edit = (page: Page, change: (hash: string) => string) =>
@@ -145,7 +147,7 @@ test('a journey opened after a date sentence says its steps from the first one (
   }
   await page.getByTestId('timeline-axis').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(said(page)).toHaveText(/^Date /);
+  await saysDate(page);
   await page.getByTestId('journey-leave').click();
   await expect(page.getByTestId('journey')).toHaveCount(0);
   // The writer is throttled: `j` leaves the hash a moment after the card does, and a second `j` would be ignored.
@@ -167,7 +169,7 @@ test('an old date sentence does not come back during the journey or after leavin
   });
   await page.getByTestId('timeline-axis').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(said(page)).toHaveText(/^Date /);
+  await saysDate(page);
   // Step 3 has no note, so the region waits for the event's title before it says the step.
   for (let n = 2; n <= 3; n++) {
     await page.getByTestId('journey-next').click();

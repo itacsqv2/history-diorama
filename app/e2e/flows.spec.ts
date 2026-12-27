@@ -44,7 +44,7 @@ async function openMoving(page: Page, hash: string): Promise<void> {
 }
 
 /** How many line features of one kind the map holds, world copies included; -1 before the source is there. */
-const linesOf = (page: Page, kind: 'voyage' | 'foundation') =>
+const linesOf = (page: Page, kind: 'voyage' | 'foundation' | 'trade') =>
   page.evaluate(async (k) => (await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.filter((f) => f.properties?.kind === k).length ?? -1, kind);
 
 function requestsTo(page: Page, part: string): string[] {
@@ -421,4 +421,63 @@ test('the foundations are reached by keyboard: the newest are listed, the older 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
   await expect(items.first()).toHaveAttribute('aria-pressed', 'true');
+});
+
+/** Texel to Batavia with a dated call at the Cape: the busiest flow of the Dutch East India Company, in the 1720s. */
+const TEXEL_BATAVIA = 'flow:das:out:pl065-pl007:cape';
+const ships = (lang: 'en' | 'it', t = 1725.5) => `t=${t}&s=20&c=30,0&z=2&l=flows&lang=${lang}`;
+
+for (const lang of ['en', 'it'] as const) {
+  test(`Dutch East India voyages are a band with dashes and dots, a click opens one, and the panel gives the voyages by decade (${lang})`, async ({ page }, info) => {
+    const c = (lang === 'en' ? en : it) as Record<string, string>;
+    await open(page, ships(lang));
+    const drawn = await line(page, TEXEL_BATAVIA, 'flow-line-trade');
+    expect(drawn.copies).toBe(3);
+    expect(drawn.dash).toHaveLength(4);
+    await expect(page.getByTestId('legend-trade')).toHaveText(c['legend.trade']!);
+    await shot(page, info, `trade-line-${lang}`);
+    const handle = page.getByTestId('panel-toggle');
+    if ((await handle.getAttribute('aria-expanded')) === 'false') await handle.click();
+    await page.getByTestId('trade-list-item').filter({ hasText: lang === 'en' ? 'Texel to Batavia, calling at the Cape' : 'Da Texel a Batavia, con scalo al Capo' }).click();
+    await expect(page.getByTestId('flow-route')).toHaveText(c['flow.trade.route.call']!.replace('{from}', 'Texel').replace('{to}', lang === 'en' ? 'Batavia (Jakarta)' : 'Batavia (Giacarta)').replace('{count}', '2091'));
+    await expect(page.getByTestId('flow-scope')).toHaveText(`${c['flow.trade.scope']} ${c['flow.trade.left.out']}`);
+    await expect(page.getByTestId('flow-not-route')).toHaveText(c['flow.trade.notRoute.call']!);
+    expect(await page.getByTestId('flow-periods').locator('tr').count()).toBeGreaterThan(10);
+    await axe(page, '[data-testid="flow-periods"]');
+    await shot(page, info, `trade-${lang}`);
+  });
+}
+
+test('a click on the band of a Dutch East India flow opens it', async ({ page }) => {
+  await open(page, ships('en'));
+  // The band lies beside the line, so the point is asked of the map, not computed from the line.
+  const at = await page.evaluate(() => {
+    const map = window.__map as unknown as MapHandle;
+    const { width, height } = document.querySelector('canvas.maplibregl-canvas')!.getBoundingClientRect();
+    for (let y = height * 0.3; y < height * 0.7; y += 3) for (let x = width * 0.3; x < width * 0.7; x += 3) {
+      const layers = (map.queryRenderedFeatures([x, y], undefined) as unknown as { layer: { id: string } }[]).map((f) => f.layer.id);
+      if (layers.includes('flow-trade-band') && !layers.some((l) => /^(event|place)/.test(l))) return { x, y };
+    }
+    return null;
+  });
+  expect(at).not.toBeNull();
+  await page.locator('canvas.maplibregl-canvas').click({ position: at! });
+  await expect(page.getByTestId('flow-periods')).toBeVisible();
+});
+
+test('a Dutch East India flow leaves the map in a decade without voyages, and comes back', async ({ page }) => {
+  // Vlie to Batavia by the Cape: ships were at sea from 1654 to 1665, and one more from 1688 to 1689. Its segment covers the years between.
+  const VLIE = 'flow:das:out:pl071-pl007:cape';
+  const drawn = () => page.evaluate(async (id) => (await (window.__map as unknown as MapHandle).getSource('flow-lines')?.getData())?.features.filter((f) => f.properties?.id === id).length ?? -1, VLIE);
+  await open(page, ships('en', 1663.5));
+  await expect.poll(drawn).toBe(3);
+  await page.evaluate(() => {
+    window.location.hash = window.location.hash.replace('t=1663.5', 't=1677.5');
+  });
+  await expect.poll(drawn).toBe(0);
+  expect(await linesOf(page, 'trade')).toBeGreaterThan(0); // the other flows of the 1670s are drawn
+  await page.evaluate(() => {
+    window.location.hash = window.location.hash.replace('t=1677.5', 't=1689.5');
+  });
+  await expect.poll(drawn).toBe(3);
 });
