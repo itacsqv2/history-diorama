@@ -1,0 +1,698 @@
+{
+  "about": "Every place of the Dutch-Asiatic Shipping register (`das_place.csv`), reviewed on 2026-12-26 for the voyages file (issue #270). `use` says what the map does with it. `gazetteer`: a point, taken from the GLOBALISE entry `match`, whose labels hold the register's name exactly unless `why` says how they were matched. `wikidata`: a point the gazetteer does not have, taken from the item `qid`, with the evidence; from the item `pointQid` when the place's own item has no coordinate, and at `point` when the item has more than one. `area`: a region, a coast, a river, a country or a large island: its middle is not a port, so a voyage to or from it is not drawn. `unmatched`: no point that is sure. An island of up to about 2,000 square kilometres counts as a place. `names` is the register's name, with the modern one in brackets when it differs.",
+  "places": [
+    {
+      "id": "DAS_pl001",
+      "name": "Amboina",
+      "use": "gazetteer",
+      "match": "GLOB_129",
+      "qid": "Q219608",
+      "names": {
+        "en": "Amboina (Ambon)"
+      }
+    },
+    {
+      "id": "DAS_pl002",
+      "name": "Amelander Gat",
+      "use": "unmatched",
+      "why": "No entry in the gazetteer, and the register gives it the standard name Westgat, which Wikidata has for two other channels."
+    },
+    {
+      "id": "DAS_pl003",
+      "name": "Amsterdam",
+      "use": "gazetteer",
+      "match": "GLOB2_937",
+      "qid": "Q727",
+      "names": {
+        "en": "Amsterdam"
+      }
+    },
+    {
+      "id": "DAS_pl004",
+      "name": "Atjeh",
+      "use": "gazetteer",
+      "match": "GLOB_512",
+      "qid": "Q5779",
+      "names": {
+        "en": "Atjeh (Banda Aceh)"
+      }
+    },
+    {
+      "id": "DAS_pl005",
+      "name": "Bali",
+      "use": "area",
+      "why": "An island of 5,800 square kilometres: its middle is not a port."
+    },
+    {
+      "id": "DAS_pl006",
+      "name": "Bantam",
+      "use": "gazetteer",
+      "match": "GLOB2_899",
+      "qid": "Q2086056",
+      "names": {
+        "en": "Bantam (Banten)"
+      }
+    },
+    {
+      "id": "DAS_pl007",
+      "name": "Batavia",
+      "use": "gazetteer",
+      "match": "GLOB2_894",
+      "qid": "Q3630",
+      "names": {
+        "en": "Batavia (Jakarta)",
+        "it": "Batavia (Giacarta)"
+      }
+    },
+    {
+      "id": "DAS_pl008",
+      "name": "Bathicaloa",
+      "use": "gazetteer",
+      "match": "GLOB_793_HUM_1",
+      "qid": "Q810963",
+      "why": "The register writes Bathicaloa; its own standard name for the place is Batticaloa.",
+      "evidence": "https://doi.org/10.34894/RJ7UEA",
+      "names": {
+        "en": "Bathicaloa (Batticaloa)"
+      }
+    },
+    {
+      "id": "DAS_pl009",
+      "name": "Bengal",
+      "use": "area",
+      "why": "A region."
+    },
+    {
+      "id": "DAS_pl010",
+      "name": "Bergen",
+      "use": "wikidata",
+      "qid": "Q26793",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q26793",
+      "names": {
+        "en": "Bergen"
+      }
+    },
+    {
+      "id": "DAS_pl011",
+      "name": "Bergen (Norway)",
+      "use": "wikidata",
+      "qid": "Q26793",
+      "why": "The register adds the country.",
+      "evidence": "https://www.wikidata.org/wiki/Q26793",
+      "names": {
+        "en": "Bergen"
+      }
+    },
+    {
+      "id": "DAS_pl012",
+      "name": "Cadiz",
+      "use": "gazetteer",
+      "match": "GLOB_222",
+      "qid": "Q15682",
+      "names": {
+        "en": "Cádiz",
+        "it": "Cadice"
+      }
+    },
+    {
+      "id": "DAS_pl013",
+      "name": "Cambodia",
+      "use": "area",
+      "why": "A region."
+    },
+    {
+      "id": "DAS_pl014",
+      "name": "Ceylon",
+      "use": "area",
+      "why": "An island of 65,600 square kilometres: its middle is not a port."
+    },
+    {
+      "id": "DAS_pl015",
+      "name": "Ceylon?",
+      "use": "area",
+      "why": "An island of 65,600 square kilometres, and the register is not sure."
+    },
+    {
+      "id": "DAS_pl016",
+      "name": "China",
+      "use": "area",
+      "why": "A country. The gazetteer puts it at Beijing; the ships called on the south coast."
+    },
+    {
+      "id": "DAS_pl017",
+      "name": "Cochin",
+      "use": "gazetteer",
+      "match": "GLOB_299",
+      "qid": "Q1800",
+      "names": {
+        "en": "Cochin (Kochi)"
+      }
+    },
+    {
+      "id": "DAS_pl018",
+      "name": "Colombo",
+      "use": "gazetteer",
+      "match": "GLOB_806",
+      "qid": "Q35381",
+      "names": {
+        "en": "Colombo"
+      }
+    },
+    {
+      "id": "DAS_pl019",
+      "name": "Cork",
+      "use": "wikidata",
+      "qid": "Q36647",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q36647",
+      "names": {
+        "en": "Cork"
+      }
+    },
+    {
+      "id": "DAS_pl020",
+      "name": "Coromandel",
+      "use": "area",
+      "why": "A coast."
+    },
+    {
+      "id": "DAS_pl021",
+      "name": "Djaratan",
+      "use": "unmatched",
+      "why": "The gazetteer marks the point as uncertain: it borrows the one of Gresik."
+    },
+    {
+      "id": "DAS_pl022",
+      "name": "Eems",
+      "use": "area",
+      "why": "A river and its estuary."
+    },
+    {
+      "id": "DAS_pl023",
+      "name": "Elbe",
+      "use": "area",
+      "why": "A river."
+    },
+    {
+      "id": "DAS_pl024",
+      "name": "Engano",
+      "use": "gazetteer",
+      "match": "GLOB2_1724",
+      "qid": "Q1342338",
+      "names": {
+        "en": "Engano (Enggano)"
+      }
+    },
+    {
+      "id": "DAS_pl025",
+      "name": "Enkhuizen",
+      "use": "gazetteer",
+      "match": "GLOB2_1166",
+      "qid": "Q9918",
+      "names": {
+        "en": "Enkhuizen"
+      }
+    },
+    {
+      "id": "DAS_pl026",
+      "name": "Gale",
+      "use": "gazetteer",
+      "match": "GLOB_51_HUM_1",
+      "qid": "Q319366",
+      "names": {
+        "en": "Gale (Galle)"
+      }
+    },
+    {
+      "id": "DAS_pl027",
+      "name": "Gamron",
+      "use": "gazetteer",
+      "match": "GLOB_158",
+      "qid": "Q154814",
+      "names": {
+        "en": "Gamron (Bandar Abbas)"
+      }
+    },
+    {
+      "id": "DAS_pl028",
+      "name": "Glückstadt",
+      "use": "wikidata",
+      "qid": "Q377277",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q377277",
+      "names": {
+        "en": "Glückstadt"
+      }
+    },
+    {
+      "id": "DAS_pl029",
+      "name": "Goa",
+      "use": "wikidata",
+      "qid": "Q553907",
+      "point": {
+        "lat": "15.50238",
+        "lon": "73.911746"
+      },
+      "why": "The Portuguese city, now Old Goa. The gazetteer's entry (GLOB_827) and the second coordinate of this item lie at Goa Velha, a village 7 km to the south.",
+      "evidence": "https://en.wikipedia.org/wiki/Old_Goa",
+      "names": {
+        "en": "Goa"
+      }
+    },
+    {
+      "id": "DAS_pl030",
+      "name": "Goeree",
+      "use": "wikidata",
+      "qid": "Q924091",
+      "why": "Goedereede, a town on the former island of Goeree, is called Goeree in its own dialect. The ships lay in the roads off the island.",
+      "evidence": "https://nl.wikipedia.org/wiki/Goedereede",
+      "names": {
+        "en": "Goeree"
+      }
+    },
+    {
+      "id": "DAS_pl031",
+      "name": "Grevelingen",
+      "use": "unmatched",
+      "why": "No entry in the gazetteer. It may be the Grevelingen water in Zeeland or the port of Gravelines."
+    },
+    {
+      "id": "DAS_pl032",
+      "name": "Hellevoetsluis",
+      "use": "wikidata",
+      "qid": "Q33444372",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q33444372",
+      "names": {
+        "en": "Hellevoetsluis"
+      }
+    },
+    {
+      "id": "DAS_pl033",
+      "name": "Jacatra",
+      "use": "gazetteer",
+      "match": "GLOB2_894",
+      "qid": "Q3630",
+      "why": "Jacatra is the town the Company renamed Batavia; the register gives both the standard name Jakarta.",
+      "evidence": "https://doi.org/10.34894/RJ7UEA",
+      "names": {
+        "en": "Jacatra (Jakarta)",
+        "it": "Jacatra (Giacarta)"
+      }
+    },
+    {
+      "id": "DAS_pl034",
+      "name": "Johore",
+      "use": "area",
+      "why": "A kingdom."
+    },
+    {
+      "id": "DAS_pl035",
+      "name": "La Rochelle",
+      "use": "wikidata",
+      "qid": "Q82185",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q82185",
+      "names": {
+        "en": "La Rochelle"
+      }
+    },
+    {
+      "id": "DAS_pl036",
+      "name": "Lisbon",
+      "use": "gazetteer",
+      "match": "GLOB2_1082",
+      "qid": "Q597",
+      "names": {
+        "en": "Lisbon",
+        "it": "Lisbona"
+      }
+    },
+    {
+      "id": "DAS_pl037",
+      "name": "Lorient",
+      "use": "wikidata",
+      "qid": "Q71724",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q71724",
+      "names": {
+        "en": "Lorient"
+      }
+    },
+    {
+      "id": "DAS_pl038",
+      "name": "Maas",
+      "use": "wikidata",
+      "qid": "Q2673257",
+      "pointQid": "Q16534060",
+      "why": "The mouth of the Maas, from which ships of Delft and Rotterdam sailed: the Brielse Gat, the original mouth of the Nieuwe Maas until the Nieuwe Waterweg opened in 1872. Its item has no coordinate, so the point is the Brielse Gatdam, the dam that closed the Gat in 1966. The lake that was the Gat (Oostvoornse Meer, Q2046539) is 1.3 km away. Not Q2267920 (Maasmond), which is the Rhine delta and the approach to the Nieuwe Waterweg.",
+      "evidence": "https://nl.wikipedia.org/wiki/Brielse_Gat",
+      "names": {
+        "en": "Maas (river mouth)",
+        "it": "Maas (foce)"
+      }
+    },
+    {
+      "id": "DAS_pl039",
+      "name": "Macassar",
+      "use": "gazetteer",
+      "match": "GLOB_189",
+      "qid": "Q14634",
+      "names": {
+        "en": "Macassar (Makassar)"
+      }
+    },
+    {
+      "id": "DAS_pl040",
+      "name": "Madagascar",
+      "use": "area",
+      "why": "An island of 587,000 square kilometres."
+    },
+    {
+      "id": "DAS_pl041",
+      "name": "Malabar",
+      "use": "area",
+      "why": "A coast."
+    },
+    {
+      "id": "DAS_pl042",
+      "name": "Masulipatnam",
+      "use": "gazetteer",
+      "match": "GLOB_352",
+      "qid": "Q845662",
+      "names": {
+        "en": "Masulipatnam (Machilipatnam)"
+      }
+    },
+    {
+      "id": "DAS_pl043",
+      "name": "Mauritius",
+      "use": "gazetteer",
+      "match": "GLOB_536",
+      "qid": "Q2656389",
+      "names": {
+        "en": "Mauritius"
+      }
+    },
+    {
+      "id": "DAS_pl044",
+      "name": "Middelburg",
+      "use": "gazetteer",
+      "match": "GLOB2_1912",
+      "qid": "Q52101",
+      "names": {
+        "en": "Middelburg"
+      }
+    },
+    {
+      "id": "DAS_pl045",
+      "name": "Mocha",
+      "use": "gazetteer",
+      "match": "GLOB_74",
+      "qid": "Q339258",
+      "names": {
+        "en": "Mocha"
+      }
+    },
+    {
+      "id": "DAS_pl046",
+      "name": "Negapatnam",
+      "use": "gazetteer",
+      "match": "GLOB_636",
+      "qid": "Q695585",
+      "names": {
+        "en": "Negapatnam (Nagapattinam)"
+      }
+    },
+    {
+      "id": "DAS_pl047",
+      "name": "Negombo",
+      "use": "gazetteer",
+      "match": "GLOB_373_HUM_1",
+      "qid": "Q668616",
+      "names": {
+        "en": "Negombo"
+      }
+    },
+    {
+      "id": "DAS_pl048",
+      "name": "Norway",
+      "use": "area",
+      "why": "A country."
+    },
+    {
+      "id": "DAS_pl049",
+      "name": "Ooster Eems",
+      "use": "area",
+      "why": "A river and its estuary."
+    },
+    {
+      "id": "DAS_pl050",
+      "name": "Patria",
+      "use": "area",
+      "why": "\"Patria\", the Netherlands: a country."
+    },
+    {
+      "id": "DAS_pl051",
+      "name": "Persia",
+      "use": "area",
+      "why": "A country."
+    },
+    {
+      "id": "DAS_pl052",
+      "name": "Plymouth",
+      "use": "gazetteer",
+      "match": "GLOB2_1743",
+      "qid": "Q43382",
+      "names": {
+        "en": "Plymouth"
+      }
+    },
+    {
+      "id": "DAS_pl053",
+      "name": "Pondicherry",
+      "use": "gazetteer",
+      "match": "GLOB_656",
+      "qid": "Q639421",
+      "names": {
+        "en": "Pondicherry (Puducherry)"
+      }
+    },
+    {
+      "id": "DAS_pl054",
+      "name": "Portsmouth",
+      "use": "wikidata",
+      "qid": "Q72259",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q72259",
+      "names": {
+        "en": "Portsmouth"
+      }
+    },
+    {
+      "id": "DAS_pl055",
+      "name": "Pulicat",
+      "use": "gazetteer",
+      "match": "GLOB_82",
+      "qid": "Q2117793",
+      "names": {
+        "en": "Pulicat"
+      }
+    },
+    {
+      "id": "DAS_pl056",
+      "name": "Rammekens",
+      "use": "wikidata",
+      "qid": "Q623265",
+      "why": "Rammekens is the fort and roadstead on the Scheldt that the register gives the standard name Fort Rammekens.",
+      "evidence": "https://nl.wikipedia.org/wiki/Fort_Rammekens",
+      "names": {
+        "en": "Rammekens"
+      }
+    },
+    {
+      "id": "DAS_pl057",
+      "name": "Riga",
+      "use": "wikidata",
+      "qid": "Q1773",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q1773",
+      "names": {
+        "en": "Riga"
+      }
+    },
+    {
+      "id": "DAS_pl058",
+      "name": "Rochefort",
+      "use": "wikidata",
+      "qid": "Q207587",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q207587",
+      "names": {
+        "en": "Rochefort"
+      }
+    },
+    {
+      "id": "DAS_pl059",
+      "name": "Rotterdam",
+      "use": "gazetteer",
+      "match": "GLOB2_1085",
+      "qid": "Q34370",
+      "names": {
+        "en": "Rotterdam"
+      }
+    },
+    {
+      "id": "DAS_pl060",
+      "name": "Setubal",
+      "use": "wikidata",
+      "qid": "Q173699",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q173699",
+      "names": {
+        "en": "Setúbal"
+      }
+    },
+    {
+      "id": "DAS_pl061",
+      "name": "Surat",
+      "use": "gazetteer",
+      "match": "GLOB_437",
+      "qid": "Q4629",
+      "names": {
+        "en": "Surat"
+      }
+    },
+    {
+      "id": "DAS_pl062",
+      "name": "Tegenapatnam",
+      "use": "unmatched",
+      "why": "The gazetteer marks the point as uncertain: it borrows the one of Fort St. David."
+    },
+    {
+      "id": "DAS_pl063",
+      "name": "Ternate",
+      "use": "gazetteer",
+      "match": "GLOB2_900_GEO_1",
+      "qid": "Q333483",
+      "names": {
+        "en": "Ternate"
+      }
+    },
+    {
+      "id": "DAS_pl064",
+      "name": "Terschelling",
+      "use": "wikidata",
+      "qid": "Q204412",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q204412",
+      "names": {
+        "en": "Terschelling"
+      }
+    },
+    {
+      "id": "DAS_pl065",
+      "name": "Texel",
+      "use": "gazetteer",
+      "match": "GLOB2_1239",
+      "qid": "Q47009672",
+      "names": {
+        "en": "Texel"
+      }
+    },
+    {
+      "id": "DAS_pl066",
+      "name": "The Cape",
+      "use": "gazetteer",
+      "match": "GLOB_479",
+      "qid": "Q5465",
+      "why": "The register gives The Cape the standard name Cape of Good Hope. The gazetteer puts that entry at Table Bay, where Cape Town now is.",
+      "evidence": "https://doi.org/10.34894/RJ7UEA",
+      "names": {
+        "en": "Cape Town (the Cape)",
+        "it": "Città del Capo (il Capo)"
+      }
+    },
+    {
+      "id": "DAS_pl067",
+      "name": "Tidore",
+      "use": "gazetteer",
+      "match": "GLOB2_1549",
+      "qid": "Q12506955",
+      "names": {
+        "en": "Tidore"
+      }
+    },
+    {
+      "id": "DAS_pl068",
+      "name": "Trondheim",
+      "use": "wikidata",
+      "qid": "Q25804",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q25804",
+      "names": {
+        "en": "Trondheim"
+      }
+    },
+    {
+      "id": "DAS_pl069",
+      "name": "Tuticorin",
+      "use": "gazetteer",
+      "match": "GLOB_442",
+      "qid": "Q41562",
+      "names": {
+        "en": "Tuticorin (Thoothukudi)"
+      }
+    },
+    {
+      "id": "DAS_pl070",
+      "name": "Veere",
+      "use": "gazetteer",
+      "match": "GLOB2_1856",
+      "qid": "Q3184100",
+      "names": {
+        "en": "Veere"
+      }
+    },
+    {
+      "id": "DAS_pl071",
+      "name": "Vlie",
+      "use": "wikidata",
+      "qid": "Q767374",
+      "why": "The channel between Vlieland and Terschelling, the way out of the Zuiderzee.",
+      "evidence": "https://www.wikidata.org/wiki/Q767374",
+      "names": {
+        "en": "Vlie"
+      }
+    },
+    {
+      "id": "DAS_pl072",
+      "name": "Vlissingen",
+      "use": "wikidata",
+      "qid": "Q33512335",
+      "why": "Not in the gazetteer; the Wikidata item of the same name.",
+      "evidence": "https://www.wikidata.org/wiki/Q33512335",
+      "names": {
+        "en": "Vlissingen"
+      }
+    },
+    {
+      "id": "DAS_pl073",
+      "name": "Wielingen",
+      "use": "wikidata",
+      "qid": "Q2473749",
+      "why": "The channel at the mouth of the Scheldt.",
+      "evidence": "https://www.wikidata.org/wiki/Q2473749",
+      "names": {
+        "en": "Wielingen"
+      }
+    },
+    {
+      "id": "DAS_pl074",
+      "name": "Zeeland",
+      "use": "area",
+      "why": "A province of islands and several ports."
+    }
+  ]
+}

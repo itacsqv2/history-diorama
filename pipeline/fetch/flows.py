@@ -41,6 +41,7 @@ LOCK_FILE = "flows.lock.json"
 ROWS_FILE = "expeditions.json"
 LABELS_FILE = "labels.json"
 AREAS_FILE = "areas.json"
+FILES = (ROWS_FILE, LABELS_FILE, AREAS_FILE)
 SOURCE_ID = "src:wikidata-expeditions"
 EXPEDITION = "Q2401485"
 LABEL_LANGUAGES = ("en", "it", "mul")
@@ -205,7 +206,7 @@ SOURCE = {
     "attribution": ("Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0. The dates, the "
                     "start point and the destination of each voyage are Wikidata's. Wikidata holds no route between "
                     "the two points: the line drawn between them is DIORAMA's, a great-circle arc."),
-    "changes": ["great_circle_arc"],
+    "changes": ["great_circle_arc", "points_rounded"],
 }
 
 

@@ -27,6 +27,11 @@ export function wikidataItemUrl(qid: string): string | null {
   return /^Q[1-9]\d*$/.test(qid) ? `https://www.wikidata.org/wiki/${qid}` : null;
 }
 
+/** The page of a voyage in the Dutch-Asiatic Shipping register, from a flow's `ref` (`das:` and the register's id); null for anything else. */
+export function dasVoyageUrl(ref: string): string | null {
+  return /^das:[1-9]\d*$/.test(ref) ? `https://resources.huygens.knaw.nl/das/detailVoyage/${ref.slice(4)}` : null;
+}
+
 /** `sources.json`, once per page; a failed load is tried again by the next panel that asks. */
 let sources: Promise<SourceRecord[]> | null = null;
 function sourcesOnce(): Promise<SourceRecord[]> {

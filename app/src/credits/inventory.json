@@ -334,6 +334,69 @@
       ]
     },
     {
+      "id": "src:das-voyages",
+      "status": "shipped",
+      "artifacts": ["flows"],
+      "evidence": [
+        {
+          "fact": "The DataverseNL record, version 1.0, gives the licence CC BY 4.0 and no other terms",
+          "url": "https://doi.org/10.34894/RJ7UEA",
+          "checked": "2026-12-26"
+        },
+        {
+          "fact": "dataset-documentation.pdf, page 1: \"while the original DAS dataset is licensed under CC BY-NC-SA 4.0, the GLOBALISE project was granted permission by Sebastiaan Derks, head of the Huygens Data & Collections department, to use all Huygens data and make them available under a CC BY 4.0 license\"",
+          "url": "https://doi.org/10.34894/RJ7UEA",
+          "checked": "2026-12-26"
+        },
+        {
+          "fact": "The register holds no route. DIORAMA counts the voyages that arrived and draws great-circle arcs, marked as a reconstruction on the basis of endpoints, never as certain",
+          "url": "https://resources.huygens.knaw.nl/das",
+          "checked": "2026-12-26"
+        }
+      ]
+    },
+    {
+      "id": "src:globalise-places",
+      "status": "shipped",
+      "artifacts": ["flows"],
+      "evidence": [
+        {
+          "fact": "The DataverseNL record, version 3.0, gives the licence CC BY 4.0 and no other terms; DIORAMA takes the points of 33 ports from it",
+          "url": "https://doi.org/10.34894/UFFFNO",
+          "checked": "2026-12-26"
+        }
+      ]
+    },
+    {
+      "id": "src:wikidata-harbours",
+      "status": "shipped",
+      "artifacts": ["flows"],
+      "evidence": [
+        {
+          "fact": "Wikidata: \"Wikidata requires a CC0 license, which is equivalent to public domain\"; DIORAMA takes from it the points of 20 places of the register that the GLOBALISE gazetteer does not have, or has in the wrong town (Goa), on 19 items",
+          "url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+          "checked": "2026-12-26"
+        }
+      ]
+    },
+    {
+      "id": "src:wikidata-mother-houses",
+      "status": "shipped",
+      "artifacts": ["flows"],
+      "evidence": [
+        {
+          "fact": "Wikidata: \"Wikidata requires a CC0 license, which is equivalent to public domain\"; the foundations are monasteries with a referenced mother house (P612) and a referenced founding date (P571); almost all of those references point to Wikipedia, and DIORAMA dropped the houses whose Wikipedia articles did not support the link",
+          "url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+          "checked": "2026-12-25"
+        },
+        {
+          "fact": "Wikidata holds the link between the two houses, not a journey. The line drawn is a great-circle arc made by DIORAMA, marked as a reconstruction on the basis of endpoints, and it means \"daughter house of\"",
+          "url": "https://www.wikidata.org/wiki/Property:P612",
+          "checked": "2026-12-25"
+        }
+      ]
+    },
+    {
       "id": "src:itinere",
       "status": "shipped",
       "artifacts": ["roads"],

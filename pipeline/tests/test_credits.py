@@ -31,6 +31,7 @@ import pytest
 import mapbox_vector_tile
 
 from pipeline import cosmos, flows, roads
+from pipeline.fetch import roads as roads_fetch
 from pipeline.fetch.sources import FIXTURES, LOCK, NOAA_ID, ROOT
 from pipeline.publish import guard
 
@@ -53,8 +54,8 @@ LICENCE_FILE = re.compile(r"^(licen[sc]e|copying)(\.|-|$)", re.IGNORECASE)
 ID_SOURCES = {"wd": "src:wikidata", "geo": "src:cliopatria", "cliopatria": "src:cliopatria", "noaa-eq": NOAA_ID}
 
 
-def flows_lock() -> dict:
-    return json.loads((flows.SOURCE_DIR / flows.LOCK_FILE).read_text(encoding="utf-8"))
+def flows_sources() -> list[dict]:
+    return [s for lock in flows.read_locks() for s in lock["sources"]]
 
 
 def roads_lock() -> dict:
@@ -179,7 +180,7 @@ def cited_sources(folder: Path, files: list[str], own: list[str] | None = None) 
         elif path.suffix in {".json", ".geojson"}:
             doc = json.loads(path.read_text(encoding="utf-8"))
             _source_ids(doc, found)
-            if isinstance(doc, dict) and doc.get("kind") == "Roads":  # the roads file lists its source as `sources[].id` (#270 PR 3)
+            if isinstance(doc, dict) and doc.get("kind") in ("Roads", "Flows"):  # both list their sources as `sources[].id` (#270); a trade flow takes its points from two that no segment cites
                 found |= {s["id"] for s in doc["sources"]}
             if isinstance(doc, dict) and doc.get("type") == "FeatureCollection":
                 found |= {id_source(ft["properties"]["id"]) for ft in doc["features"]
@@ -413,7 +414,7 @@ def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     # An optional source (photos, #130) may be missing from a lock written before it; the inventory still ships it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES
     expected = sorted({*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
-                       *(s["id"] for s in cosmos_lock()["sources"]), *(s["id"] for s in flows_lock()["sources"]),
+                       *(s["id"] for s in cosmos_lock()["sources"]), *(s["id"] for s in flows_sources()),
                        *(s["id"] for s in roads_lock()["sources"])})
     assert [s for s in shipped if s not in OPTIONAL_SOURCES] == [s for s in expected if s not in OPTIONAL_SOURCES]
     assert [s for s in shipped if s in OPTIONAL_SOURCES and s in expected] == [s for s in expected if s in OPTIONAL_SOURCES]
@@ -639,23 +640,68 @@ def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(f
     assert uncredited(cited, inventory) == []
 
 
-def test_the_flows_file_cites_wikidata_expeditions_which_the_inventory_credits_for_it(fixture_build):
-    """Issue #270: `flows/flows.json` cites its one source, `src:wikidata-expeditions` (CC0), on every segment. The
-    inventory credits that source for the `flows` artifact and `sources.json` says what DIORAMA changed: the arc."""
+def test_the_flows_file_cites_its_sources_which_the_inventory_credits_for_it(fixture_build):
+    """Issue #270: `flows/flows.json` lists five sources: Wikidata for the voyages, the foundations and some harbours (CC0), the
+    Dutch-Asiatic Shipping register and the GLOBALISE gazetteer (CC BY 4.0). The inventory credits each for the `flows` artifact and
+    `sources.json` says what DIORAMA changed."""
     out, written = fixture_build
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     assert "flows" in {a["id"] for a in inventory["artifacts"]}
-    assert datasets["src:wikidata-expeditions"]["status"] == "shipped" and datasets["src:wikidata-expeditions"]["artifacts"] == ["flows"]
-    assert datasets["src:wikidata-expeditions"]["evidence"], "a shipped source says where its licence was checked"
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
-    assert sources["src:wikidata-expeditions"]["license"] == "CC0-1.0"
-    assert sources["src:wikidata-expeditions"]["changes"] == ["great_circle_arc"]
+    listed = {"src:wikidata-expeditions": ("CC0-1.0", ["great_circle_arc", "points_rounded"]), "src:wikidata-mother-houses": ("CC0-1.0", ["great_circle_arc", "points_rounded"]),
+              "src:das-voyages": ("CC-BY-4.0", ["voyages_grouped", "great_circle_arc"]), "src:globalise-places": ("CC-BY-4.0", ["points_rounded"]),
+              "src:wikidata-harbours": ("CC0-1.0", ["points_rounded"])}
+    for source_id, (licence, changes) in listed.items():
+        assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["flows"]
+        assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
+        assert sources[source_id]["license"] == licence
+        assert sources[source_id]["changes"] == changes
     files = [f for f in written if f.startswith("flows/")]
     assert files == ["flows/flows.json"]
     cited = cited_sources(out, files)
-    assert cited["flows/flows.json"] == {"src:wikidata-expeditions"}
+    assert cited["flows/flows.json"] == set(listed)
     assert uncredited(cited, inventory) == []
+    # The two sources of the ports' points are cited by no segment. The file's own list must still ask for their credit.
+    doc = json.loads((out / "flows" / "flows.json").read_text(encoding="utf-8"))
+    points = {"src:globalise-places", "src:wikidata-harbours"}
+    assert {s["sourceId"] for f in doc["flows"] for s in f["segments"]} == set(listed) - points
+    for source_id in points:
+        without = {**inventory, "datasets": [d for d in inventory["datasets"] if d["id"] != source_id]}
+        assert [line.split(" ")[0] for line in uncredited(cited, without)] == [source_id]
+
+
+def decimals(value) -> int:
+    """The most decimals of any number in nested lists of coordinates."""
+    if isinstance(value, list):
+        return max(map(decimals, value))
+    return len(repr(float(value)).partition(".")[2].rstrip("0"))
+
+
+def test_the_credits_state_the_precision_of_the_published_coordinates(fixture_build):
+    """Issues #270 and #378: `points_rounded` and `lines_rounded` name the precision of the pipeline's own constant, and the published
+    coordinates have it. `rounded` speaks of the borders' label points."""
+    out, _ = fixture_build
+    flows_doc, roads_doc = (json.loads((out / f / f"{f}.json").read_text(encoding="utf-8")) for f in ("flows", "roads"))
+    points = [f[end]["point"] for f in flows_doc["flows"] for end in ("from", "to")]
+    lines = [road[roads_doc["columns"].index("lines")] for road in roads_doc["roads"]]
+    for code, digits, published in (("points_rounded", flows.POSITION_DIGITS, points), ("lines_rounded", roads_fetch.POSITION_DIGITS, lines)):
+        assert decimals(published) == digits, code
+        degrees = f"{10 ** -digits:.{digits}f}"
+        metres = float(f"{111_195 * 10 ** -digits:.2g}")  # one degree of a great circle on a sphere of 6,371 km
+        size = f"{metres / 1000:.0f} km" if metres >= 1000 else f"{metres:.0f} m"
+        for lang, words in (("en", f"{degrees} degree (about {size})"), ("it", f"{degrees.replace('.', ',')} gradi (circa {size})")):
+            catalogue = json.loads((ROOT / "app" / "src" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+            assert words in catalogue[f"credits.change.{code}"], (code, lang)
+
+
+def test_the_credits_state_the_tolerance_the_roads_are_simplified_to():
+    """Issue #378: `lines_simplified` names the tolerance of the pipeline's constant, with which the committed roads were reduced.
+    `simplified` speaks of the borders' tiles."""
+    assert roads.read_lock()["origin"]["simplifyMetres"] == roads_fetch.SIMPLIFY_METRES
+    for lang, words in (("en", "at most {} m."), ("it", "massimo di {} m.")):
+        catalogue = json.loads((ROOT / "app" / "src" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+        assert words.format(f"{roads_fetch.SIMPLIFY_METRES:.0f}") in catalogue["credits.change.lines_simplified"], lang
 
 
 def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture_build):
@@ -670,7 +716,7 @@ def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture
     assert datasets["src:itinere"]["evidence"], "a shipped source says where its licence was checked"
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     assert sources["src:itinere"]["license"] == "CC-BY-4.0" and "10.1038/s41597-025-06140-z" in sources["src:itinere"]["citation"]
-    assert sources["src:itinere"]["changes"] == ["bce_to_astronomical", "rounded", "simplified", "dated_by_span"]
+    assert sources["src:itinere"]["changes"] == ["bce_to_astronomical", "lines_rounded", "lines_simplified", "dated_by_span"]
     files = [f for f in written if f.startswith("roads/")]
     assert files == ["roads/roads.json"]
     doc = json.loads((out / "roads" / "roads.json").read_text(encoding="utf-8"))
@@ -975,7 +1021,7 @@ def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed
     ids = {r["id"] for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     released = {s["id"] for s in json.loads(LOCK.read_text(encoding="utf-8"))["sources"]}
     fixtures = {s["id"] for s in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
-    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"], *flows_lock()["sources"], *roads_lock()["sources"]]}
+    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"], *flows_sources(), *roads_lock()["sources"]]}
     # The photos (#130) are an optional source: the fixtures lock holds them, a release lock written before the first
     # photo refresh does not, and a later refresh puts them in it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES

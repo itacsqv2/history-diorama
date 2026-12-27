@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from pipeline import build, canonical, cosmos
+from pipeline import build, canonical, cosmos, flows
 from pipeline.events import stage as event_stage
 from pipeline.fetch import geologic as geologic_fetch
 from pipeline.fetch import roads as roads_fetch
@@ -65,9 +65,9 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert validate_document(sources) == []
     # The geologic sources come from their own lock (#199), the plate models from the fixtures lock (#200).
     assert [r["id"] for r in sources["records"]] == [
-        "src:cleveland-open-access", "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004", "src:itinere",
+        "src:cleveland-open-access", "src:cliopatria", "src:commons", "src:das-voyages", "src:globalise-places", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004", "src:itinere",
         "src:macrostrat-intervals", "src:met-open-access", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
-        "src:wikidata", "src:wikidata-expeditions"]
+        "src:wikidata", "src:wikidata-expeditions", "src:wikidata-harbours", "src:wikidata-mother-houses"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])
@@ -95,6 +95,7 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
                      "src:macrostrat-intervals": None, "src:pbdb": None}
     records = json.loads((fixture_build[0] / "sources.json").read_text(encoding="utf-8"))["records"]
     citations = {r["id"]: r["citation"] for r in records if "citation" in r}
+    voc_citations = {s["id"]: s.get("citation") for lock in flows.read_locks() for s in lock["sources"]}
     # The cosmology snapshot (#196) has its own lock; its Planck record carries the paper's citation.
     assert citations == {"src:cliopatria": SOURCES["src:cliopatria"]["citation"], "src:noaa-ncei-earthquakes": noaa_cited,
                          "src:gplates-merdith2021": SOURCES["src:gplates-merdith2021"]["citation"],
@@ -102,7 +103,9 @@ def test_sources_json_cites_cliopatria_and_noaa_and_no_other_source(fixture_buil
                          "src:planck-2018-vi": next(r["citation"] for r in cosmos.source_records(cosmos.read_lock())
                                                     if r["id"] == "src:planck-2018-vi"),
                          "src:ics-chart": geologic_fetch.SOURCES["src:ics-chart"]["citation"],
-                         "src:itinere": roads_fetch.SOURCE["citation"]}  # #270 PR 3
+                         "src:itinere": roads_fetch.SOURCE["citation"],  # #270 PR 3
+                         # The Dutch East India voyages (#270): the register and the gazetteer.
+                         **{i: voc_citations[i] for i in ("src:das-voyages", "src:globalise-places")}}
 
 
 def test_the_build_writes_the_event_stage_beside_the_published_data(fixture_build):

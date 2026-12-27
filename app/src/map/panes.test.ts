@@ -4,7 +4,7 @@ import { POINTS_SOURCE } from '../life/mapPoints';
 import { DEFAULT_LAYERS } from '../state/layers';
 import { watchFirstMap } from './basemap';
 import { EVENT_SOURCE } from './events';
-import { FLOW_END_SOURCE, FLOW_SOURCE, FLOW_TICK_SOURCE } from './flows';
+import { FLOW_END_SOURCE, FLOW_SOURCE, FLOW_TICK_SOURCE, type Flow } from './flows';
 import { fossilIds } from './fossils';
 import { sliceIds, type Slice } from './paleo';
 import { PLACE_SOURCE } from './places';
@@ -14,7 +14,7 @@ import { polityIds } from './style';
 
 const paleo = (fossils: boolean): MapCredit => ({ kind: 'paleo', model: 'M', fossils }) as MapCredit;
 const roads = (id: string) => [{ id }] as unknown as Road[];
-const out = { onReference: vi.fn(), onCredit: vi.fn(), onDrawn: vi.fn(), onRoads: vi.fn() };
+const out = { onReference: vi.fn(), onCredit: vi.fn(), onDrawn: vi.fn(), onFlows: vi.fn(), onRoads: vi.fn() };
 
 describe('PaneReports (#158): what the page credits with two maps', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -58,6 +58,43 @@ describe('PaneReports (#158): what the page credits with two maps', () => {
     r.a.onDrawn(DEFAULT_LAYERS);
     r.focus('a', false);
     expect(out.onDrawn).toHaveBeenLastCalledWith(DEFAULT_LAYERS);
+  });
+
+  it('lists the flows of the page\'s date, and names the daughter houses when either map\'s file holds one (#270)', () => {
+    const flows = (id: string) => [{ id }] as unknown as Flow[];
+    const r = new PaneReports(out);
+    r.a.onFlows(flows('1'), true, false);
+    expect(out.onFlows.mock.calls).toEqual([[flows('1'), true, false]]);
+    r.focus('b', true);
+    // Both have the file, and no flow is of the left map's date.
+    r.a.onFlows([], false, false);
+    r.b.onFlows(flows('2'), true, false);
+    expect(out.onFlows).toHaveBeenLastCalledWith([], true, false);
+    expect([r.a.clearsFlow(), r.b.clearsFlow()]).toEqual([true, false]);
+    // The left map has no file: the right one's flows are listed, and it clears the ones its date leaves behind.
+    r.a.onFlows(null, false, false);
+    expect(out.onFlows).toHaveBeenLastCalledWith(flows('2'), true, false);
+    expect([r.a.clearsFlow(), r.b.clearsFlow()]).toEqual([true, true]);
+    // The left map's retry brings it back.
+    r.a.onFlows(flows('3'), true, false);
+    expect(out.onFlows).toHaveBeenLastCalledWith(flows('3'), true, false);
+    expect(r.b.clearsFlow()).toBe(false);
+    r.a.onFlows(null, false, false);
+    r.focus('a', false);
+    expect(out.onFlows).toHaveBeenLastCalledWith([], false, false);
+  });
+
+  it('names the Dutch East India voyages when either map\'s file holds one, and stops when the right map closes (#270)', () => {
+    const r = new PaneReports(out);
+    r.a.onFlows([], false, true);
+    expect(out.onFlows).toHaveBeenLastCalledWith([], false, true);
+    r.focus('a', true);
+    // The left map has no file, the right one has: the legend keeps its line.
+    r.a.onFlows(null, false, false);
+    r.b.onFlows([], false, true);
+    expect(out.onFlows).toHaveBeenLastCalledWith([], false, true);
+    r.focus('a', false);
+    expect(out.onFlows).toHaveBeenLastCalledWith([], false, false);
   });
 
   it('lists the roads of the active map, and says a road is drawn when either map draws one', () => {
