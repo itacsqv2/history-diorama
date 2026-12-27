@@ -2,9 +2,9 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-25 · **main:** `7d5971e`
+**Aggiornato:** 2026-12-27 · **main:** `dabc341`
 
-## 25 dicembre: dove siamo
+## 27 dicembre: dove siamo
 
 **Su main:**
 - **Vercel** (il vecchio sito di riserva): in pausa, e ora lo dicono anche i documenti (PR #332).
@@ -30,16 +30,34 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Un aggiornamento dei dati carica solo i file nuovi o cambiati** (issue #306, chiusa; PR #333, unita come `4c627b0`). Prima ogni versione era una copia completa di circa 14.300 file. Ora ogni versione ha un indice su R2 (l'archivio dei dati su Cloudflare) che dice dove sta ogni file, e la Function (il piccolo programma su Cloudflare che risponde alle richieste di dati) lo legge. Gli indici di `2026-12-22` e `2026-12-22b` ci sono già. Verify completo su `3683a0b`: Vitest 3089, pytest 2323, build 140,5 KB di 450, test nel browser 1251 passati, 0 falliti, 133 saltati, `pages-function` 14 passati. Sul sito: desktop e telefono senza errori e 150 file presi a caso rispondono 200. Per tornare indietro basta annullare la PR: le cartelle delle due versioni sono complete.
 - **Terremoti NOAA avanti Cristo** (issue #119, chiusa; PR #359, unita come `0d85321`): delle 49 righe escluse ne sono ammesse 45. Le altre quattro restano fuori: due non hanno coordinate (31 e 9752) e due hanno coordinate sbagliate, che le mettono a Creta (11 e 21). Il tetto di spazio ne lascia sul sito 11, dalla versione dei dati `2026-12-26`. Verify mirato su `d48108c`: Vitest 3089, pytest 2329, test nel browser 257 passati, 0 falliti, 5 saltati.
 - **Una voce tolta dall'indirizzo non torna più** (issue #364, chiusa; PR #365, unita come `baf3783`). Se il lettore toglieva una voce dall'indirizzo nell'istante in cui l'app lo riscriveva, la voce ricompariva e, per esempio, il filtro "solo verificati" restava acceso. Lo ha trovato il primo verify completo di #363. Riprodotto 4 volte su 198 prima della correzione, 0 su 212 dopo. Resta un caso raro: uno strato acceso o spento dal menu e tolto a mano dall'indirizzo entro 150 ms può tornare. Verify mirato su `4ba7531`: Vitest 3090, test nel browser 252 passati, 0 falliti, 4 saltati. Durante la pubblicazione il sito ha risposto 200 a tutte le 130 richieste di prova.
-- **Mappa di oggi di Milano, la parte dati** (issue #61, PR #363, unita come `7d5971e` con il via del proprietario). L'aggiornamento dei dati sa ritagliare strade, acque, edifici e nomi di Milano da OpenStreetMap (licenza ODbL 1.0, 4,6 MB, solo la città). Sul sito non si vede ancora: serve una nuova versione dei dati, quindi la issue resta aperta. L'estratto vero è stato guardato nel browser, desktop e telefono. Primo verify completo su `1ad804f`: 2 errori, un elenco in un test (corretto) e il difetto di #364. Secondo, su `fde7dce`, verde: Vitest 3090, pytest 2370, test nel browser 1251 passati, 0 falliti, 133 saltati.
+- **Mappa di oggi di Milano, la parte dati** (issue #61, PR #363, unita come `7d5971e` con il via del proprietario). L'aggiornamento dei dati sa ritagliare strade, acque, edifici e nomi di Milano da OpenStreetMap (licenza ODbL 1.0, 4,6 MB, solo la città). È sul sito dalla versione dei dati `2026-12-26`; la issue è chiusa. L'estratto vero è stato guardato nel browser, desktop e telefono. Primo verify completo su `1ad804f`: 2 errori, un elenco in un test (corretto) e il difetto di #364. Secondo, su `fde7dce`, verde: Vitest 3090, pytest 2370, test nel browser 1251 passati, 0 falliti, 133 saltati.
+- **Secoli con pochi eventi** (issue #360, chiusa; PR #367, unita il 26 come `12ae184`). Un evento non arriva più nella vista del mondo solo perché nel suo secolo non ha concorrenti. Verify completo su `d60117e`: Vitest 3090, pytest 2375, test nel browser 1251 passati, 0 falliti, 133 saltati, `pages-function` 14 passati. La regola aveva però un difetto, corretto in #374.
+- **Modalità confronto** (issue #158, chiusa; PR #372, unita il 26 come `b5d6870`). Da 1024 px di larghezza il pulsante "Compare" apre due mappe affiancate, alla stessa data e con camere separate. Verify mirato su `c15808b`: Vitest 3138, pytest 2375, test nel browser 188 passati, 28 saltati, 0 falliti. I tempi sono misurati su Linux con scheda grafica vera; mancano quelli `desktop-gpu` su Windows e la memoria grafica.
+- **Il segno in movimento sui viaggi non blocca più il caricamento** (issue #368, chiusa; PR #373, unita il 26 come `3e38234`). Con i viaggi accesi la mappa poteva non risultare mai caricata: restavano la terra senza laghi e fiumi, o un'entità selezionata senza dettagli. Verify mirato su `8c70ef3`: Vitest 3141, pytest 2375, test nel browser 303 passati, 0 falliti, 29 saltati.
+- **Gli eventi dei secoli poveri restano sul sito** (#360, PR #374, unita il 26 come `df83da6`). La regola di #367 ne avrebbe tolti circa 114, fra cui la Peste Nera e Praga; nessuna versione dati pubblicata l'ha avuta. Ora cambia solo lo zoom da cui si vedono. Verify mirato su `4c3ca3f`: Vitest 3141, pytest 2383, test nel browser 320 passati, 0 falliti, 12 saltati.
+- **Crediti delle foto e dei terremoti** (#130, #119, PR #377, unita il 26 come `7dd0c58`). I crediti mostrano un nome invece di una pagina di testo, e dichiarano la conversione degli anni di NOAA. Verify mirato su `10edc1b`: Vitest 3141, pytest 2418, test nel browser 226 passati, 0 falliti, 4 saltati.
+- **Il sito serve la versione dati `2026-12-26`** (PR #379, unita il 26 come `971a8f6`): la mappa di oggi di Milano (#61, chiusa), 11 terremoti avanti Cristo e la classifica corretta. Rispetto a prima escono 30 eventi e ne entrano 40; nessuna persona e nessuna entità esce. Verify mirato su `f5fe0c2`: Vitest 3141, pytest 2418, test nel browser 266 passati, 0 falliti, 12 saltati.
+- **La barra in alto non perde più pulsanti** (issue #369, chiusa; PR #376, unita il 26 come `ef3d043`): da 761 px in su stanno tutti sullo schermo. Verify mirato su `308904f`: Vitest 3141, pytest 2418, test nel browser 357 passati, 0 falliti, 73 saltati.
+- **Fondazioni monastiche** (#270, PR #380, unita il 27 come `1e33326`): 138 linee dalla casa madre alla casa figlia. Verify completo su `ebee5d9`: Vitest 3155, pytest 2466, test nel browser 1302 passati, 0 falliti, 172 saltati.
+- **Viaggi della Compagnia olandese delle Indie Orientali, VOC** (PR #381, unita il 27 come `ecc9d5f`; **#270 chiusa**): 6.136 viaggi in 47 flussi. Verify completo su `853ee12`: Vitest 3181, pytest 2520, test nel browser 1311 passati, 0 falliti, 173 saltati. Fondazioni e VOC sono sul sito dalla versione dati `2026-12-26b`.
+- **Precisione nei crediti** (#378, chiusa; PR #383, unita il 27 come `43773b2`): i crediti dicono la precisione vera delle strade romane e dei viaggi. Verify completo su `1f5d2bf`: Vitest 3181, pytest 2520, test nel browser 1311 passati, 0 falliti, 173 saltati, `pages-function` 14 passati.
+- **Il sito serve la versione dati `2026-12-26b`** (PR #384, unita il 27 come `b06bde7`): fondazioni, viaggi VOC e crediti di #383. Usa lo stesso snapshot di `2026-12-26`: due file nuovi, 0,16 MB. Verify mirato su `5b796f3`: Vitest 3181, pytest 2520, test nel browser 212 passati, 0 falliti, 4 saltati. Sull'anteprima, 24 richieste su 14.281 non hanno avuto risposta per un errore di rete; quei 24 file, riscaricati, sono identici agli originali. Sul sito: quattro viste, desktop e telefono, senza errori.
+- **Link con i due punti scritti `%3A`** (#370, chiusa; PR #385, unita il 27 come `cb9796e`): non perdono più la selezione. Verify mirato su `acbda8a`: Vitest 3183, pytest 2520, test nel browser 301 passati, 0 falliti, 5 saltati.
+- **Scheda del percorso guidato** (#371 e #375, chiuse; PR #386, unita il 27 come `22b575b`): non copre più l'avviso di errore della mappa né la legenda. In una finestra bassa con due mappe, sotto circa 660 px, l'avviso può ancora finire sotto la riga dei crediti. Verify mirato su `e9c86aa`: Vitest 3181, pytest 2520, test nel browser 490 passati, 0 falliti, 96 saltati.
+- **Legenda lunga** (#382, chiusa; PR #387, unita il 27 come `dabc341`): il pulsante resta in vista mentre le righe scorrono, e su un telefono basso in orizzontale la legenda aspetta che il lettore chiuda l'invito alla guida. Verify completo su `dba348c`: Vitest 3183, pytest 2520, test nel browser 1326 passati, 0 falliti, 184 saltati, `pages-function` 14 passati.
 
-**PR aperte:** nessuna, oltre a quella di questa pagina.
+**In corso:** nulla.
+
+**Issue aperte:** nessuna.
+
+**Da fare per chiudere le milestone M2, M4 e M8 su GitHub:** le prove `desktop-gpu` su un PC Windows (vedi i problemi noti). Il verify completo richiesto da `TESTING.md` è verde su `dba348c`, che ha gli stessi file di main `dabc341`.
 
 **Decisioni del proprietario del 25 dicembre:**
-- **#61, dati OpenStreetMap per Milano:** il controllo della licenza è fatto. Il proprietario accetta l'attribuzione "© OpenStreetMap contributors" e la pubblicazione dell'estratto con licenza ODbL 1.0, che impone di condividerlo alle stesse condizioni. L'area è il solo comune di Milano. I file in `osm/` non contano nel tetto totale dei dati, ma hanno un loro limite di 5 MB. Caricare i dati in produzione è un passo separato.
-- **#119, terremoti NOAA avanti Cristo:** le righe escluse entrano nei dati, tranne le quattro con coordinate assenti o sbagliate (PR #359). Il proprietario ha risposto che l'anno 0 vale 1 a.C., ma nessuna delle 49 righe ha anno 0. La regola nuova riguarda quindi gli anni negativi: `-31` è il 31 a.C. e sul nostro asse diventa `-30` (anno + 1). Un anno 0 resta rifiutato. La prova viene dalle righe, non da una dichiarazione di NCEI, l'ente che pubblica i dati. Il proprietario ha confermato la regola nuova. Le righe arrivano sul sito solo con una versione dati successiva.
+- **#61, dati OpenStreetMap per Milano:** il controllo della licenza è fatto. Il proprietario accetta l'attribuzione "© OpenStreetMap contributors" e la pubblicazione dell'estratto con licenza ODbL 1.0, che impone di condividerlo alle stesse condizioni. L'area è il solo comune di Milano. I file in `osm/` non contano nel tetto totale dei dati, ma hanno un loro limite di 5 MB. I dati sono sul sito dalla versione `2026-12-26`.
+- **#119, terremoti NOAA avanti Cristo:** le righe escluse entrano nei dati, tranne le quattro con coordinate assenti o sbagliate (PR #359). Il proprietario ha risposto che l'anno 0 vale 1 a.C., ma nessuna delle 49 righe ha anno 0. La regola nuova riguarda quindi gli anni negativi: `-31` è il 31 a.C. e sul nostro asse diventa `-30` (anno + 1). Un anno 0 resta rifiutato. La prova viene dalle righe, non da una dichiarazione di NCEI, l'ente che pubblica i dati. Il proprietario ha confermato la regola nuova. Undici righe sono sul sito dalla versione dati `2026-12-26`; le altre restano fuori per il tetto degli eventi.
 
 **Problemi noti:**
-- **#360:** i secoli con pochi eventi danno loro troppa importanza. Misurato il 25 dicembre sullo snapshot vero: prima dell'1 d.C. 90 eventi su 533 si vedono già allo zoom più lontano, contro 88 su 11.424 fra 1500 e 1999. Il piano è sulla issue: avvicinare al centro i punteggi dei gruppi piccoli, come se ogni gruppo avesse 3 eventi neutri in più; i 90 diventano 0, gli 88 diventano 78. **Aspetta l'"Approved" del proprietario.** Va risolto prima di pubblicare una versione dati con i terremoti avanti Cristo e Milano. Pubblicarla richiede il via del proprietario.
+- **Classifica degli eventi (#360):** un evento antico solo nel suo gruppo può scendere molto di zoom (l'eruzione minoica passa dallo zoom 1 al 7).
 - **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. Va eseguito su un PC Windows prima di chiudere una milestone.
 
 ## Notte 22–23 dicembre: richieste del proprietario sul pannello
@@ -53,7 +71,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - Verify completo su main 19b6287: lint, tipi, Vitest 3003, pytest 2322, build ok; Playwright 1620 passati, 3 falliti (telefono, fonti della persona sotto la piega: regressione di #319). **#324** la corregge: fonti della persona subito sotto il nome, come per eventi e luoghi.
 - **#326** (issue #325): in un percorso la foto di un evento restava sotto le tappe successive (due elementi con la stessa chiave React); corretto.
 - **#323** video guida (1:28, sottotitoli IT/EN) dal pulsante Guida, avviso alla prima visita, anteprima nel README; file su R2 in `guide/2026-12-23/`. Approvata dal proprietario dopo la visione.
-- In corso: nulla. Prossimo verify completo su main da fare (#323 non ha avuto l'e2e completo).
+- In corso: nulla. Allora restava da fare un verify completo su main (#323 non aveva avuto l'e2e completo); da allora ne sono passati diversi, l'ultimo sul commit di #381.
 - Vercel: il proprietario ha messo in pausa il sito di riserva il 2026-12-23.
 
 ## Priorità dal 2026-12-21
@@ -65,7 +83,7 @@ L'owner ha riordinato le milestone:
 
 **Cloudflare:**
 - **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
-- **R2:** bucket privato `diorama-bucket` (giurisdizione EU). I dati 12-19 sono sotto `v/2026-12-19/`, con il manifest in `manifests/`.
+- **R2:** bucket privato `diorama-bucket` (giurisdizione EU). Al 27 dicembre tiene le versioni `2026-12-22b`, `2026-12-26` e `2026-12-26b`, con i manifest. `2026-12-22` è ritirata, ma i suoi file ci sono ancora; restano anche i video della guida e file residui di `2026-12-19` da pulire (`docs/DEPLOY-CLOUDFLARE.it.md`).
 - **Vercel:** in pausa dal 2026-12-23 (503 `DEPLOYMENT_PAUSED`); si riattiva in Vercel, in Settings, General.
 - **Regola:** mai `npm ci` nel checkout principale mentre gli agenti lavorano: i worktree linkano i suoi `node_modules`. Usare `npm install`.
 - **Regola:** solo il coordinatore scrive sull'account Cloudflare. Gli agenti lavorano in locale o in sola lettura.
@@ -86,13 +104,13 @@ L'owner ha riordinato le milestone:
 - PR #311 mergiata: fixture ritagliate dallo snapshot 12-22, main di nuovo verde su test_fixtures e test_snapshot.
 - PR #313 mergiata: refresh con `--suffix` nello stesso giorno, date `retrieved` sempre vere.
 - **Il sito serve 2026-12-22b** (PR #314, sera del 22): ritratti, abiti, strade romane, collegamenti tra regioni. 14.277 file, 689 MB; `--verify` 14.277 su 14.277; release `data-2026-12-22b`. Su R2 restano 2026-12-22 e 2026-12-22b (1,3 GB di 3).
-- Debito: 12-19 non ha manifest; si pulisce a mano. Versioni incrementali: #306 (supervised).
+- Debito: 12-19 non ha manifest; si pulisce a mano. Versioni incrementali: #306, fatta il 25 (PR #333).
 
 **M8 (aggiornato 2026-12-22, 09:20):**
 - #271: mergiate #284 (schema e primo percorso) e #292 (controller). **#300 mergiata.** **#315 mergiata** (#298, anni dei passi sulla timeline, +0,30 KB). **#271 chiusa.**
-- #270: mergiate #286 (23 viaggi) e #294 (livello sulla mappa, lista da tastiera, inquadratura). **#302 mergiata** (strade romane da Itiner-e, datazione dalla costruzione; fuori dal tetto totale come media). Restano migrazioni, commerci, diffusione.
+- #270: mergiate #286 (23 viaggi) e #294 (livello sulla mappa, lista da tastiera, inquadratura). **#302 mergiata** (strade romane da Itiner-e, datazione dalla costruzione; fuori dal tetto totale come media). Restano migrazioni, commerci, diffusione. Il piano del 25 per finirla: fondazioni monastiche (diffusione) e viaggi della VOC (commerci), vedi sopra. **Entrambi uniti (#380, #381) e #270 chiusa il 27**; le migrazioni restano fuori.
 - #272: mergiate #289 (tempo profondo) e #293 (fasce per regione, chiuse su telefono). **#308 mergiata, #272 chiusa.**
-- #247: mergiate #290 (dati) e #297 (prime apparizioni nel pannello del tempo profondo, estinzioni sulla timeline). Mergiata #303 (spazio nel titolo). **#312 mergiata**: parte (a) completa. La parte (b), migrazioni, aspetta la scelta della fonte.
+- #247: mergiate #290 (dati) e #297 (prime apparizioni nel pannello del tempo profondo, estinzioni sulla timeline). Mergiata #303 (spazio nel titolo). **#312 mergiata**: parte (a) completa. La parte (b), migrazioni, non ha una fonte aperta con rotte datate: **#247 chiusa il 2026-12-25** come non pianificata, da riaprire se la fonte compare.
 
 **M9:**
 - #279: mergiate #287 (dati foto) e #296 (galleria e lightbox).
@@ -114,7 +132,7 @@ L'owner ha riordinato le milestone:
 
 #267 chiusa senza codice: i budget sforati erano colpa della macchina carica.
 
-**Da fare, in ordine:**
+**Da fare, in ordine** (elenco del 19, superato: i tre design sono stati approvati, #271, #272 e #247 sono chiuse):
 1. **M6 chiusa il 2026-12-21:** l'owner ha provato il sito pubblico sul telefono (#214).
 2. **M7 (owner):** rispondere alle domande dei tre design. Il coordinatore le ha riassunte con una raccomandazione per ciascuna; "ok a tutto" le approva tutte.
    - **#270 Movimenti e flussi** ([design](https://github.com/itacsqv2/history-diorama/issues/270#issuecomment-7872538827)). Le fonti aperte sono poche. Prima le spedizioni Wikidata (CC0, 153 viaggi, archi dritti, quasi tutti dopo il 1800). Le strade romane Itiner-e (CC BY 4.0, circa 3 MB) vengono dopo, se l'owner accetta il peso. Esclusi OWTRAD e Seshat (NC).
@@ -128,7 +146,7 @@ L'owner ha riordinato le milestone:
 
 **Note:**
 - Il 2026-12-19 la pulizia dei worktree ha svuotato `node_modules/@diorama` nel checkout principale. Il coordinatore lo ha ripristinato con `npm ci`. Lo script di deploy ora controlla che ci sia.
-- Worktree rimasti: main e `hd-wt-verify`.
+- Il 19 restavano solo i worktree main e `hd-wt-verify`. Oggi ce n'è uno per ogni lavoro (`git worktree list`).
 
 ## Chi fa cosa
 
@@ -143,13 +161,13 @@ L'owner ha riordinato le milestone:
 | Milestone | Stato |
 |---|---|
 | M1 Foundations and borders | **Chiusa il 2026-12-10.** |
-| M2 Events and zoom | Milestone ancora aperta su GitHub solo per #61 (dati OSM per Milano; licenza accettata il 2026-12-25), fuori dal percorso critico. #128 è chiusa. |
+| M2 Events and zoom | Tutte le issue sono chiuse (l'ultima, #61, il 2026-12-26). Su GitHub la milestone è ancora aperta. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
-| M4 Enrichment | Aperta: resta #158 (modalità confronto). Le altre issue sono chiuse. |
+| M4 Enrichment | Tutte le issue sono chiuse (l'ultima, #158, il 2026-12-26). Su GitHub la milestone è ancora aperta. |
 | M5 Deep time | **Chiusa il 2026-12-19.** **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. **Chiusa #201** (renderer della paleogeografia #230, oltre 1 Ga nessuna terra disegnata #233). **Chiuse #199** (scala geologica, #228), **#202** (fossili PBDB per piano geologico, #234), **#212** (budget sui dati completi tengono, #239). Mergiata #237 (Big Bang 13,797 Ga). **Chiusa #232** (layout mobile del tempo profondo, #236). **#211 parte 1** mergiata (#241: prove di licenza, ICS in CC BY 4.0, test anti-OSM). Mergiate #245 (#210: tetto deploy 95 MB misurato alla build, dati ≤91,3 MB) e #243 (#203a: fossili per piano e slice, 0–538,8 Ma). **Chiuse #198** (vista cosmologica prima di 4,54 Ga, #237 e #238) e **#209 parte 1** (audit WCAG 2.2 AA e correzioni, #248). Mergiate anche #250 (#240 parte 1: misura onesta della prima mappa, oggi 3.191 ms e 2.275 KB, sopra budget), #254 (test perf motore robusto), #251 (test cambio slice paleo), #253 (trattino nel pannello telefono), #242 (#130 parte A: foto Commons nei dati). **Chiuse #203** (livello fossili sulla paleogeografia, #243 e #244) e **#209** (WCAG 2.2 AA, #248, #253, #256). Mergiata #255 (#252 parte 1, schemi paleo e cosmos). **Chiuse #130** (foto Commons nel pannello, #242 e #258) e **#252** (schemi dati profondi, #255 e #259); #40 chiusa won't fix (la regola dava nomi sbagliati). Mergiate #257 (separatore a capo) e #261 (test crediti). **Release dati `data-2026-12-19` pubblicata** (pre-release: foto, fossili, paleo; email di terzi tolte; build 88,9 MB su 95). **Chiuse #249** (data digitata in altra era, #262) e **#211** (licenze, #241 e #264). README aggiornato (#263). **Chiuse #240** (prima mappa da 3,2 s a circa 2,0–2,4 s, dati critici da 2.275 a 1.296 KB, #250 e #260) e **#210** (release e tetto di deploy, #245 e #265; margine eventi+dettagli 9,7 KB). Mergiata #266 (test di build allineato al lock del 12-19). Aperta **#267** (scorrimento 1800–2025 e cambio piano fossili oltre 100 ms sui dati completi). Mergiata #269 (credito visibile sui telefoni nel tempo profondo). Chiusa #267 (era la macchina). **M5 chiusa** (#246). |
 | M6 Public release | **Chiusa il 2026-12-21.** **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219), #206 (annunci e movimento ridotto, #227) e #207 (verify offline, #231). |
 | M7 Cloudflare migration | **Chiusa il 2026-12-22.** |
-| M8 Flows, journeys, contemporaneity | Aperta: resta #270 (movimenti e flussi). #271 e #272 sono chiuse. |
+| M8 Flows, journeys, contemporaneity | Tutte le issue sono chiuse: #271, #272 e #270 (il 2026-12-27). Su GitHub la milestone è ancora aperta. |
 | M9 Images and daily life | **Chiusa il 2026-12-22.** |
 
 ## Chiusura di M3: cosa è stato provato
@@ -212,7 +230,7 @@ Un job pesante alla volta. Prima le prestazioni, perché sbloccano la modalità 
 | 3 | #181, #161, #167, #40, #39 Fix piccoli (interfaccia, test, dati) | auto | **Chiuse** #181 (#215) e #128; #161 (#217); #39 (#222) |
 | — | #185 Controlli sovrapposti alla top bar su telefono in orizzontale | auto | **Chiusa** (#194): un blocco CSS, test con bounding box |
 | — | #174 "event near America" per il terremoto Meiō | auto | **Chiusa, non nostra:** è la descrizione inglese su Wikidata. La correzione si fa lì (azione pubblica, a scelta dell'owner) |
-| 4 | #158 Modalità confronto (due mappe) | supervised | Solo se #191 libera margine GPU |
+| 4 | #158 Modalità confronto (due mappe) | supervised | **Chiusa il 2026-12-26** (PR #372) |
 | 5 | #164, #119, #23, #130 Calendario giuliano, anno 0 NOAA, chiavi stabili, foto | supervised | **Chiuse** #164, #23, #130 e #119 (PR #359) |
 
 ## Decisioni da owner
@@ -252,9 +270,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 
 ## Cosa resta all'owner
 
-- **#360:** un commento sulla issue che inizia con "Approved", per la regola sui secoli con pochi eventi.
-- Dopo #360, il via alla nuova versione dei dati: terremoti avanti Cristo e mappa di Milano.
-- Il test su un telefono vero: serve una persona fisica.
+- Facoltativo: riprovare su un telefono vero le novità recenti. La prova del sito pubblico è fatta dal 2026-12-21 (#214).
 - Facoltativo: correggere su Wikidata la descrizione inglese di wd:Q4549898 (oggi "event near America" per un terremoto in Giappone).
 
 ### Verifica completa su main (2026-12-18)
@@ -273,12 +289,14 @@ I 3 errori erano tutti `offline.spec`, uno per profilo. Il test fissava la lista
 
 - 2026-12-17: #193 aveva lasciato 3 test pytest rossi su main (`test_publish_places.py`), perché la sua prova non faceva girare quel file. Li ha trovati l'agente di #197 nel pytest completo; il coordinatore li ha corretti in #221. Lezione: una PR che cambia un conteggio del report fa girare tutti i test che lo leggono.
 
-- Spazio dati quasi esaurito: 74.4 MB su un tetto di 80, con 577 KB sotto la soglia di avviso di 75. Va deciso prima della prossima release dati.
+- Spazio dati: il tetto di `public/data` è 91,3 MB e gli eventi hanno al massimo 35 MB (`pipeline/publish/budget.py`). Il vecchio dato "74,4 MB su 80" non vale più.
 - Il limite fixture dello scorrimento ora è 141.4 ms: protegge dalle regressioni grosse, non dal target di 100. Il target lo controlla solo la verifica sui dati veri a fine milestone.
 - Il picco di memoria dello step probe-views sui dati veri non è misurato. Il processo Python principale arriva a 3.4 GB.
 - I titoli dei segnali (P1343, P1435) appaiono solo in inglese nell'interfaccia italiana.
 
 ## Percorso critico fino al rilascio
+
+Storico: M5 è chiusa dal 2026-12-19 e M6 dal 2026-12-21.
 
 1. M5: #195 registro delle ere → #200 pipeline della paleogeografia (dentro c'è la decisione sul tetto) → #201 renderer → #202 e #203 fossili PBDB → #205 chiusura M5.
 2. M6: #210 dimensione dei dati e release → #212 budget sui dati veri e #213 header sul preview → #214 test su telefono vero e deploy pubblico (solo con l'approvazione dell'owner).
