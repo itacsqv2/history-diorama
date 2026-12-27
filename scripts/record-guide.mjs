@@ -32,7 +32,7 @@ const root = resolve(import.meta.dirname, '..');
 /** The real GPU: Direct3D 11 on Windows, Vulkan on Linux, the browser's own choice elsewhere. */
 const GPU_ARGS = { win32: ['--use-angle=d3d11'], linux: ['--use-angle=vulkan', '--enable-features=Vulkan'] }[process.platform] ?? [];
 const SIZE = { width: 1440, height: 900 };
-/** Target size of `guide.webm`: about 23 MB for about four minutes. */
+/** Target size of `guide.webm`: about 24 MB for about four minutes. */
 const VIDEO_KBPS = 800;
 /** The README loop: clips of the trimmed video, each from a mark plus `after` seconds, `seconds` long. */
 const PREVIEW = {

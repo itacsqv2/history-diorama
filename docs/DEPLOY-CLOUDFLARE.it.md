@@ -85,7 +85,7 @@ Un aggiornamento dei dati è una nuova versione nel bucket più una pull request
 
 Il nome di una versione è l'etichetta dello snapshot da cui è costruita: una data come `2026-12-22`, più fino a quattro lettere minuscole o cifre per un secondo snapshot dello stesso giorno (`2026-12-22b`, da `npm run data:refresh -- --suffix b`). I nomi devono ordinarsi nell'ordine di pubblicazione, perché lo script tiene le più recenti in base al nome. `functions/_lib/config.test.ts` controlla la forma in `wrangler.toml`. Quando cambiano solo gli input versionati nel repository (`data/flows/`, `data/roads/`, `data/cosmos/`, `journeys/`), non c'è un nuovo snapshot: la versione riusa il lock e prende la lettera successiva (`2026-12-26b` dopo `2026-12-26`).
 
-Il 2026-12-27 il sito serve `2026-12-26b`. Il bucket tiene `2026-12-22b`, `2026-12-26` e `2026-12-26b`, tutte con manifest. `2026-12-22` è ritirata. Il bucket contiene anche file che nessun manifest nomina, come i video della guida (12 MB, circa 35 MB con quello del 2026-12-28) e file residui di `2026-12-19`, che una pulizia cancellerà. In tutto sono circa 1,5 GB sui 3 GB del tetto. La prossima versione ritirerà `2026-12-22b`: lo script tiene le tre più recenti.
+Il 2026-12-27 il sito serve `2026-12-26b`. Il bucket tiene `2026-12-22b`, `2026-12-26` e `2026-12-26b`, tutte con manifest. `2026-12-22` è ritirata. Il bucket contiene anche file che nessun manifest nomina, come i video della guida (12 MB, circa 36 MB con quello del 2026-12-28) e file residui di `2026-12-19`, che una pulizia cancellerà. In tutto sono circa 1,5 GB sui 3 GB del tetto. La prossima versione ritirerà `2026-12-22b`: lo script tiene le tre più recenti.
 
 **Passi.**
 
@@ -165,4 +165,4 @@ La Function ricava il content type dall'estensione, quindi quello salvato con l'
 4. Controlla dall'anteprima Pages della pull request: `curl -sI https://<hash>.diorama-7qy.pages.dev/data/guide/$V/guide.webm` risponde 200, `video/webm` e la dimensione del file, e il dialogo riproduce il video con i sottotitoli.
 5. Fai il merge. La vecchia cartella resta finché nessun commit pubblicato la nomina; poi `wrangler r2 object delete` toglie le sue quattro chiavi.
 
-La guida aggiunge circa 23 MB al bucket per ogni registrazione, fuori dai manifest delle versioni. Il controllo del limite di spazio di `publish-data-r2.mjs` legge la dimensione del bucket, quindi li conta.
+La guida aggiunge circa 24 MB al bucket per ogni registrazione, fuori dai manifest delle versioni. Il controllo del limite di spazio di `publish-data-r2.mjs` legge la dimensione del bucket, quindi li conta.
