@@ -103,7 +103,7 @@ The bucket has no public URL. The binding is its only reader, so every read is a
 
 ### Data versions
 
-A data version is an index and a manifest in R2. They name the object of every file, which may be in the folder of an older version when the bytes are the same (#306). The version name is the snapshot label, a date with an optional suffix (`2026-12-22b`). Names must sort in publish order.
+A data version is an index and a manifest in R2. They name the object of every file, which may be in the folder of an older version when the bytes are the same (#306). The version name is the snapshot label, a date with an optional suffix (`2026-12-22b`). When only the committed inputs change (`data/flows/`, `data/roads/`, `data/cosmos/`, `journeys/`), a version reuses the lock and takes the next letter (`2026-12-26b` after `2026-12-26`). Names must sort in publish order.
 
 1. `node scripts/publish-data-r2.mjs --version <v>` refuses fixture data, compares size and sha256 with the kept versions, and uploads only new and changed files with `wrangler r2 bulk put` in batches of 500, at most 1,000 PUTs per 5 minutes. A failed batch waits 5 minutes and is tried again, up to 4 tries in all. A progress file lets a rerun skip what went up. The 256 index files follow, and the manifest goes up last, so a version without one is incomplete.
 2. `--verify <url>` checks a serving site: a HEAD for every file against the manifest size, then size and sha256 of 20 downloads.

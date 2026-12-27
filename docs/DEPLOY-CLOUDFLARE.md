@@ -83,9 +83,9 @@ A data update is a new version in the bucket plus a pull request that points the
 | `manifests/<version>.json` | `{"version", "files": {"<path>": {"size", "sha256", "key"}}}`, where `key` is the R2 key that holds the bytes. Written after the files and the index: a version without a manifest is incomplete. |
 | `manifests/index.json` | `{"versions": [...]}`, the versions the bucket holds. R2 has no listing command in wrangler, so the script keeps this list itself. |
 
-A version name is the label of the snapshot it was built from: a date such as `2026-12-22`, plus up to four lowercase letters or digits for a second snapshot of the same day (`2026-12-22b`, from `npm run data:refresh -- --suffix b`). Names must sort in publish order, because the script keeps the newest by name. `functions/_lib/config.test.ts` checks the shape in `wrangler.toml`.
+A version name is the label of the snapshot it was built from: a date such as `2026-12-22`, plus up to four lowercase letters or digits for a second snapshot of the same day (`2026-12-22b`, from `npm run data:refresh -- --suffix b`). Names must sort in publish order, because the script keeps the newest by name. `functions/_lib/config.test.ts` checks the shape in `wrangler.toml`. When only the committed inputs change (`data/flows/`, `data/roads/`, `data/cosmos/`, `journeys/`), there is no new snapshot: the version reuses the lock and takes the next letter (`2026-12-26b` after `2026-12-26`).
 
-On 2026-12-26 the site serves `2026-12-26`. The bucket holds `2026-12-22`, `2026-12-22b` and `2026-12-26`, all with manifests. It also holds about 0.1 GB that no manifest names: the guide videos (12 MB) and leftover `2026-12-19` files, which a cleanup will delete. In total that is about 1.5 GB of the 3 GB cap. The next version retires `2026-12-22`: the script keeps the three newest.
+On 2026-12-27 the site serves `2026-12-26b`. The bucket keeps `2026-12-22b`, `2026-12-26` and `2026-12-26b`, all with manifests. `2026-12-22` is retired. The bucket also holds files that no manifest names, such as the guide videos (12 MB) and leftover `2026-12-19` files, which a cleanup will delete. In total that is about 1.5 GB of the 3 GB cap. The next version retires `2026-12-22b`: the script keeps the three newest.
 
 **Steps.**
 
@@ -114,7 +114,7 @@ On 2026-12-26 the site serves `2026-12-26`. The bucket holds `2026-12-22`, `2026
 
 **A version from before the index.** The Function answers 502 for a version that has no index files. `node scripts/publish-data-r2.mjs --version 2026-12-22b --write-index` writes them from the manifest, and adds the keys to the manifest. It changes no data file. Run it for `2026-12-22` and `2026-12-22b` before the first deploy of the Function from #306.
 
-**Rolling back the Function.** The Function from before #306 reads only `v/<DATA_VERSION>/`. It can serve `2026-12-22` and `2026-12-22b`, whose folders are complete, but no later version.
+**Rolling back the Function.** The Function from before #306 reads only `v/<DATA_VERSION>/`. Of the kept versions it can serve only `2026-12-22b`, whose folder is complete, and no later one.
 
 **Check before the switch.** Publishing a version changes nothing live. To see that a site can serve it, point a preview at it first: open a pull request that sets `DATA_VERSION` under `[env.preview.vars]`, wait for the Pages preview deployment, then run:
 
