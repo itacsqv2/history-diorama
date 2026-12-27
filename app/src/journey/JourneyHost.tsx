@@ -8,6 +8,7 @@ import { useI18n } from '../i18n/I18n';
 import { itemLabel, useItemStore } from '../panels/event/store';
 import type { StepAnnouncement } from '../shell/announce';
 import { Notice } from '../shell/Notice';
+import { useHeightVar } from '../shell/useHeightVar';
 import type { OpenJourney } from '../shell/JourneySlot';
 import { encodeJourney } from '../state/journeyKey';
 import { usePrefersReducedMotion } from '../state/motion';
@@ -143,7 +144,8 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   const [state, dispatch] = useReducer(reduceJourney, undefined, () => initialJourney(count, link.n - 1));
   const step = journey.steps[state.index]!;
 
-  const section = useRef<HTMLElement>(null);
+  // The card publishes its bottom edge, so the map's notice and the legend stay below it on a desktop (styles.css; #371, #375).
+  const section = useHeightVar<HTMLElement>('--journey-b', 'bottom');
   const playButton = useRef<HTMLButtonElement>(null);
   const caption = useRef<HTMLParagraphElement>(null);
 
@@ -336,7 +338,7 @@ function JourneyView({ journey, link, time, leave, onAnnounce }: ViewProps) {
   // later one, a key pressed as the controls show went to what had focus before, and was lost (#352).
   useLayoutEffect(() => {
     section.current?.focus({ preventScroll: true });
-  }, []);
+  }, [section]);
 
   const selected = item.state.pending || item.state.failed ? null : (item.state.selected?.id ?? null);
   const shown = anchor && anchor.index === state.index ? { ...step, view: anchor.camera } : step;
