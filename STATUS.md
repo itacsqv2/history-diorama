@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-27 · **main:** `dabc341`
+**Aggiornato:** 2026-12-27 · **main:** `1fe85c6`
 
 ## 27 dicembre: dove siamo
 
@@ -50,7 +50,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 **Issue aperte:** nessuna.
 
-**Da fare per chiudere le milestone M2, M4 e M8 su GitHub:** le prove `desktop-gpu` su un PC Windows (vedi i problemi noti). Il verify completo richiesto da `TESTING.md` è verde su `dba348c`, che ha gli stessi file di main `dabc341`.
+**Milestone M2, M4 e M8:** chiuse il 2026-12-27 con una deroga del proprietario. `TESTING.md` chiede le prove `desktop-gpu` su Windows prima della chiusura, e non sono state eseguite. Il proprietario ha provato il sito a mano su un PC Windows e non ha visto problemi, ma i tempi non sono stati misurati. Il verify completo è verde su `dba348c`, che ha gli stessi file di main `dabc341`.
 
 **Decisioni del proprietario del 25 dicembre:**
 - **#61, dati OpenStreetMap per Milano:** il controllo della licenza è fatto. Il proprietario accetta l'attribuzione "© OpenStreetMap contributors" e la pubblicazione dell'estratto con licenza ODbL 1.0, che impone di condividerlo alle stesse condizioni. L'area è il solo comune di Milano. I file in `osm/` non contano nel tetto totale dei dati, ma hanno un loro limite di 5 MB. I dati sono sul sito dalla versione `2026-12-26`.
@@ -58,7 +58,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 **Problemi noti:**
 - **Classifica degli eventi (#360):** un evento antico solo nel suo gruppo può scendere molto di zoom (l'eruzione minoica passa dallo zoom 1 al 7).
-- **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. Va eseguito su un PC Windows prima di chiudere una milestone.
+- **`desktop-gpu`** (i test con la scheda grafica vera, dove si controllano i budget di prestazioni) qui non è girato: richiede Windows. M2, M4 e M8 sono state chiuse senza, per deroga del proprietario. Resta da eseguire alla prima occasione su un PC Windows: se un budget non tiene, si apre una issue.
 
 ## Notte 22–23 dicembre: richieste del proprietario sul pannello
 
@@ -161,13 +161,13 @@ L'owner ha riordinato le milestone:
 | Milestone | Stato |
 |---|---|
 | M1 Foundations and borders | **Chiusa il 2026-12-10.** |
-| M2 Events and zoom | Tutte le issue sono chiuse (l'ultima, #61, il 2026-12-26). Su GitHub la milestone è ancora aperta. |
+| M2 Events and zoom | Tutte le issue sono chiuse (l'ultima, #61, il 2026-12-26). **Chiusa il 2026-12-27**, con deroga sulle prove `desktop-gpu`. |
 | M3 Meanwhile, search, trust | **Chiusa il 2026-12-17** (PR #188, `b05ac5c`). Due criteri non pieni, dichiarati: vedi sotto. |
-| M4 Enrichment | Tutte le issue sono chiuse (l'ultima, #158, il 2026-12-26). Su GitHub la milestone è ancora aperta. |
+| M4 Enrichment | Tutte le issue sono chiuse (l'ultima, #158, il 2026-12-26). **Chiusa il 2026-12-27**, con deroga sulle prove `desktop-gpu`. |
 | M5 Deep time | **Chiusa il 2026-12-19.** **Pianificata** il 2026-12-17: 11 issue (#195–#205). Chiusa #195 (registro delle ere, #218). Chiusa #197 (scala geologica, #220; i dati arrivano con la prossima release). Chiuse #204 (preistoria, #224) e #196 (tabella cosmologica, #226) e **#200 (paleogeografia, #229: 126 slice, 8,9 MB; release dati `data-2026-12-17`)**. **Chiusa #201** (renderer della paleogeografia #230, oltre 1 Ga nessuna terra disegnata #233). **Chiuse #199** (scala geologica, #228), **#202** (fossili PBDB per piano geologico, #234), **#212** (budget sui dati completi tengono, #239). Mergiata #237 (Big Bang 13,797 Ga). **Chiusa #232** (layout mobile del tempo profondo, #236). **#211 parte 1** mergiata (#241: prove di licenza, ICS in CC BY 4.0, test anti-OSM). Mergiate #245 (#210: tetto deploy 95 MB misurato alla build, dati ≤91,3 MB) e #243 (#203a: fossili per piano e slice, 0–538,8 Ma). **Chiuse #198** (vista cosmologica prima di 4,54 Ga, #237 e #238) e **#209 parte 1** (audit WCAG 2.2 AA e correzioni, #248). Mergiate anche #250 (#240 parte 1: misura onesta della prima mappa, oggi 3.191 ms e 2.275 KB, sopra budget), #254 (test perf motore robusto), #251 (test cambio slice paleo), #253 (trattino nel pannello telefono), #242 (#130 parte A: foto Commons nei dati). **Chiuse #203** (livello fossili sulla paleogeografia, #243 e #244) e **#209** (WCAG 2.2 AA, #248, #253, #256). Mergiata #255 (#252 parte 1, schemi paleo e cosmos). **Chiuse #130** (foto Commons nel pannello, #242 e #258) e **#252** (schemi dati profondi, #255 e #259); #40 chiusa won't fix (la regola dava nomi sbagliati). Mergiate #257 (separatore a capo) e #261 (test crediti). **Release dati `data-2026-12-19` pubblicata** (pre-release: foto, fossili, paleo; email di terzi tolte; build 88,9 MB su 95). **Chiuse #249** (data digitata in altra era, #262) e **#211** (licenze, #241 e #264). README aggiornato (#263). **Chiuse #240** (prima mappa da 3,2 s a circa 2,0–2,4 s, dati critici da 2.275 a 1.296 KB, #250 e #260) e **#210** (release e tetto di deploy, #245 e #265; margine eventi+dettagli 9,7 KB). Mergiata #266 (test di build allineato al lock del 12-19). Aperta **#267** (scorrimento 1800–2025 e cambio piano fossili oltre 100 ms sui dati completi). Mergiata #269 (credito visibile sui telefoni nel tempo profondo). Chiusa #267 (era la macchina). **M5 chiusa** (#246). |
 | M6 Public release | **Chiusa il 2026-12-21.** **Pianificata** il 2026-12-17: 9 issue (#206–#214), più #40 rinviata. Chiuse #208 (SEO, #219), #206 (annunci e movimento ridotto, #227) e #207 (verify offline, #231). |
 | M7 Cloudflare migration | **Chiusa il 2026-12-22.** |
-| M8 Flows, journeys, contemporaneity | Tutte le issue sono chiuse: #271, #272 e #270 (il 2026-12-27). Su GitHub la milestone è ancora aperta. |
+| M8 Flows, journeys, contemporaneity | Tutte le issue sono chiuse: #271, #272 e #270 (il 2026-12-27). **Chiusa il 2026-12-27**, con deroga sulle prove `desktop-gpu`. |
 | M9 Images and daily life | **Chiusa il 2026-12-22.** |
 
 ## Chiusura di M3: cosa è stato provato
@@ -246,6 +246,7 @@ Il coordinatore le prende con la delega dell'owner. Ognuna ha un commento sulla 
 | Modalità confronto (#158) | Spostata in M4: due mappe non stanno nei limiti GPU attuali. | 2026-12-17 |
 | #161 (etichetta del report italianTitles) | Spostata in M4: non blocca la chiusura. | 2026-12-17 |
 | Chiusura M3 con AC-14 fallito e AC-21 parziale | Deroga concessa. I due problemi sono le prime issue di M4 (#191, #190). | 2026-12-17 |
+| Chiusura di M2, M4 e M8 senza le prove `desktop-gpu` | Deroga concessa dal proprietario in persona, dopo una prova a mano del sito su Windows. | 2026-12-27 |
 | Ribaselinatura fixture (#192) | Approvata: lo stesso codice misura +20 ms oggi. Il target sui dati veri (100 ms) non cambia. Da ora ogni confronto parte da un "anchor run". | 2026-12-17 |
 | Spazio dati per il deep time (M5) | File separati, caricati solo quando servono. Tetto totale da 80 ad al massimo 95 MB, sotto i 100 MB di Vercel Hobby | 2026-12-17 |
 | Oltre 1 miliardo di anni | Globo schematico con cratoni e testo di incertezza. Nessun modello con licenza non verificata | 2026-12-17 |
