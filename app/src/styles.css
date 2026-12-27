@@ -103,8 +103,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
  * phones; opaque paper, so map labels never show through it.
  */
 .map-legend {
-  position: absolute; left: 16px; bottom: calc(8px + var(--attribution-h, 30px) + 2px); margin: 0; padding: 4px 10px 6px;
+  --legend-bottom: calc(8px + var(--attribution-h, 30px) + 2px);
+  position: absolute; left: 16px; bottom: var(--legend-bottom); margin: 0; padding: 4px 10px 6px;
   font-size: 11px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
+  /* A long legend scrolls inside: it ends 8 px below the top bar, and below the guide hint while that shows (46 px and a gap of 8). */
+  max-height: max(44px, calc(100% - var(--topbar-h, 52px) - 8px - var(--legend-hint, 0px) - var(--legend-bottom)));
+  overflow-y: auto; overscroll-behavior: contain;
   /* Long lines (voyages, roads) wrap at the screen's edge on a phone; from 761 px they wrap before the map controls (below). */
   max-width: min(520px, calc(100% - 32px));
 }
@@ -112,6 +116,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   cursor: pointer; min-height: 24px; display: flex; align-items: center; gap: 6px;
   font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
 }
+.app:has(.guide-hint) .map-legend { --legend-hint: 54px; }
 .map-legend summary:hover { color: var(--accent); }
 .map-legend > div { display: grid; gap: 4px; padding-top: 2px; }
 .map-legend p { margin: 0; display: flex; align-items: center; gap: 8px; }
@@ -758,7 +763,7 @@ button.tl-geo-band:hover { filter: brightness(0.95); }
    * --attribution-h: a longer credit wraps to more rows and lifts them (#183). The line's bottom is 56 px above
    * the map's (the handle's 44 px and two 6 px gaps).
    */
-  .map-legend { left: 8px; bottom: calc(56px + var(--attribution-h, 30px) + 4px); padding: 2px 8px 4px; font-size: 10px; }
+  .map-legend { --legend-bottom: calc(56px + var(--attribution-h, 30px) + 4px); left: 8px; padding: 2px 8px 4px; font-size: 10px; }
   .map-legend summary { min-height: 36px; }
   /* 8 px below the top bar, one row or two; Shell publishes its bottom edge as --topbar-h (#183). */
   .data-notice { top: calc(var(--topbar-h, 52px) + 8px); width: calc(100% - 16px); }
