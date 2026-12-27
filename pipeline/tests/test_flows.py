@@ -324,7 +324,7 @@ def test_the_committed_snapshot_passes_its_lock():
     lock = flows.read_lock()
     entry = lock["sources"][0]
     assert entry["id"] == "src:wikidata-expeditions" and entry["license"] == "CC0-1.0"
-    assert entry["changes"] == ["great_circle_arc"]
+    assert entry["changes"] == ["great_circle_arc", "points_rounded"]
 
 
 def test_the_build_stops_when_the_licence_is_not_cc0(snap):

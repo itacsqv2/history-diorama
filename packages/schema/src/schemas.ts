@@ -174,6 +174,7 @@ export const RELATIONSHIP_TYPES = ['located-at', 'created-by', 'participant', 's
  * `great_circle_arc` marks the lines of `flows/flows.json`, voyages and monastic foundations: an arc DIORAMA draws between two recorded points (`pipeline/flows.py`, issue #270).
  * `voyages_grouped` marks the Dutch East India voyages of `flows/flows.json`, counted by port pair and decade (`pipeline/fetch/voc.py`, issue #270).
  * `points_rounded` marks the places of `flows/flows.json` rounded to 0.01 degree; `rounded` is the finer rounding of the borders' label points (`pipeline/flows.py`, issue #270).
+ * `lines_rounded` and `lines_simplified` mark the lines of `roads/roads.json`: rounded to 0.001 degree, simplified by at most 200 m (`pipeline/fetch/roads.py`, issue #378).
  * `area_extract` marks the OpenStreetMap extract of Milan: cut to an area and zoom range, some layers kept (`pipeline/fetch/osm.py`, issue #61).
  * `dated_by_span` marks the roads of `roads/roads.json` that have no date in Itiner-e and carry the whole span of the dataset (`pipeline/roads.py`, issue #270).
  * `first_appearance_derived` and `event_date_from_ics` mark `life/first-appearances.json` (`pipeline/life.py`, issue #247).
@@ -186,7 +187,7 @@ export const SOURCE_CHANGES = [
   'bce_to_astronomical', 'make_valid', 'duplicate_aggregates_dropped', 'aggregates_dissolved', 'label_points', 'rounded',
   'clipped_to_eras', 'tiled', 'simplified',
   'titles_recased', 'plate_reconstructed', 'paleo_simplified', 'occurrences_binned', 'fixture_cut', 'cosmic_time_derived', 'image_resized',
-  'photo_resized', 'generalised', 'great_circle_arc', 'voyages_grouped', 'points_rounded', 'first_appearance_derived', 'event_date_from_ics', 'object_images_resized', 'dated_by_span', 'area_extract',
+  'photo_resized', 'generalised', 'great_circle_arc', 'voyages_grouped', 'points_rounded', 'lines_rounded', 'lines_simplified', 'first_appearance_derived', 'event_date_from_ics', 'object_images_resized', 'dated_by_span', 'area_extract',
 ] as const;
 /**
  * Cliopatria's dataset key in `provenance.dataset`. Its rows are `approximate` (D1) unless a curated

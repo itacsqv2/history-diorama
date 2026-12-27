@@ -148,6 +148,8 @@
   "credits.change.great_circle_arc": "The lines of voyages and monastic foundations are great-circle arcs drawn by DIORAMA between the points that the source records. The source holds no route, so each line is a reconstruction.",
   "credits.change.voyages_grouped": "DIORAMA counts the voyages of the register that arrived, by start, destination, dated call at the Cape and decade of departure. Voyages to or from a region or a country, and groups of fewer than five voyages in all, are left out.",
   "credits.change.points_rounded": "The points of the places are rounded to 0.01 degree (about 1 km).",
+  "credits.change.lines_rounded": "The lines of the roads are rounded to 0.001 degree (about 110 m).",
+  "credits.change.lines_simplified": "The lines of the roads are simplified by at most 200 m.",
   "credits.change.dated_by_span": "Roads with no date in Itiner-e are drawn from the construction years the source names (Cons_per_e) when DIORAMA can read them, and otherwise for the whole span of the dataset, about 300 BCE to 300 CE. This is not a build date.",
   "credits.change.area_extract": "Cut to the city of Milan and to zoom 10 to 14; only the water, roads, buildings and place names are kept, each unchanged.",
   "credits.change.image_resized": "Image scaled down to 1024 pixels at most and saved as WebP. Nothing else was changed.",

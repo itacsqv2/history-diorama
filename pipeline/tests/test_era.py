@@ -252,10 +252,10 @@ def test_sources_credit_exactly_the_steps_the_polity_build_ran(out, fixture_repo
                        "src:gplates-merdith2021": ["fixture_cut", "plate_reconstructed", "paleo_simplified"],
                        # The cosmology snapshot (#196) is real data with its own codes, not a fixture cut.
                        "src:planck-2018-vi": ["cosmic_time_derived"], "src:img-hudf-2004": ["image_resized"],
-                       "src:wikidata-expeditions": ["great_circle_arc"],  # the flows snapshot (#270): real data too
+                       "src:wikidata-expeditions": ["great_circle_arc", "points_rounded"],  # the flows snapshot (#270): real data too
                        "src:wikidata-mother-houses": ["great_circle_arc", "points_rounded"],
                        "src:das-voyages": ["voyages_grouped", "great_circle_arc"], "src:globalise-places": ["points_rounded"], "src:wikidata-harbours": ["points_rounded"],
-                       "src:itinere": ["bce_to_astronomical", "rounded", "simplified", "dated_by_span"],  # the roads snapshot (#270 PR 3)
+                       "src:itinere": ["bce_to_astronomical", "lines_rounded", "lines_simplified", "dated_by_span"],  # the roads snapshot (#270 PR 3)
                        "src:ics-chart": None, "src:macrostrat-intervals": None,
                        "src:pbdb": ["fixture_cut", "occurrences_binned", "first_appearance_derived"],
                        # The clothing test shard of `fixtures/dress/` (#280), a fixture cut of the two museums' records.

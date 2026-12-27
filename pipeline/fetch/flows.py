@@ -206,7 +206,7 @@ SOURCE = {
     "attribution": ("Wikidata (https://www.wikidata.org/), dedicated to the public domain under CC0 1.0. The dates, the "
                     "start point and the destination of each voyage are Wikidata's. Wikidata holds no route between "
                     "the two points: the line drawn between them is DIORAMA's, a great-circle arc."),
-    "changes": ["great_circle_arc"],
+    "changes": ["great_circle_arc", "points_rounded"],
 }
 
 

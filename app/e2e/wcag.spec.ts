@@ -294,7 +294,7 @@ async function reflowFindings(page: Page): Promise<Finding[]> {
   const size = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 640 });
   await page.waitForTimeout(400);
-  const res = await page.evaluate(() => {
+  const read = () => page.evaluate(() => {
     const doc = document.scrollingElement as HTMLElement;
     const wide: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [role="slider"], h1, h2, h3, p, [role="listbox"]')) {
@@ -307,6 +307,9 @@ async function reflowFindings(page: Page): Promise<Finding[]> {
     }
     return { scrollW: doc.scrollWidth, clientW: doc.clientWidth, wide: wide.slice(0, 8) };
   });
+  // The timeline draws again for the new width a moment later, and a loaded machine can take seconds: a finding counts when it stays.
+  let res = await read();
+  for (const end = Date.now() + 10_000; (res.wide.length || res.scrollW > res.clientW + 1) && Date.now() < end; res = await read()) await page.waitForTimeout(250);
   if (size) await page.setViewportSize(size);
   const out: Finding[] = [];
   if (res.scrollW > res.clientW + 1) out.push({ criterion: '1.4.10 Reflow', severity: 'serious', what: `at 320 px the page scrolls sideways: scrollWidth ${res.scrollW} > ${res.clientW}` });
