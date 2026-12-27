@@ -317,7 +317,70 @@ for (const lang of ['en', 'it'] as const) {
       for (let i = 0; i < ids.length; i++) {
         for (let j = i + 1; j < ids.length; j++) expect(overlap(mapControls[ids[i]], mapControls[ids[j]]), `${ids[i]} and ${ids[j]} overlap`).toBe(false);
       }
+      // Under 761 px the legend shows once the hint is closed (#382).
+      if (phone) await page.getByTestId('guide-hint-dismiss').click();
       await expectAttributionClear(page);
     });
   }
 }
+
+/** Voyages and roads give the legend its longest text. It starts closed on a phone. */
+async function openLongLegend(page: Page): Promise<void> {
+  await expect(page.getByTestId('legend-roads')).toBeAttached({ timeout: 60_000 });
+  const legend = page.getByTestId('map-legend');
+  if (!(await legend.evaluate((el) => (el as HTMLDetailsElement).open))) await page.getByTestId('map-legend-toggle').click();
+  await expect(legend).toHaveAttribute('open', '');
+}
+
+test('phone in landscape: the legend gives way to the guide hint, then shows its button and a line (#382)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'phone layout');
+  await page.setViewportSize({ width: 667, height: 375 });
+  await open(page, 'en');
+  await expect(page.getByTestId('guide-hint')).toBeVisible();
+  await expect(page.getByTestId('map-legend')).toBeHidden();
+  await shot(page, info, 'legend-landscape-hint');
+  await page.getByTestId('guide-hint-dismiss').click();
+  await page.getByTestId('map-legend-toggle').click();
+  // The first line is wholly inside the legend, under the button.
+  await expect
+    .poll(() =>
+      page.getByTestId('map-legend').evaluate((el) => {
+        const [box, button, line] = [el, el.querySelector('summary')!, el.querySelector('p')!].map((e) => e.getBoundingClientRect());
+        return line.top >= button.bottom - 1 && line.bottom <= box.bottom + 1;
+      }),
+    )
+    .toBe(true);
+  await shot(page, info, 'legend-landscape-open');
+});
+
+test('the legend leaves room for the guide hint only while the hint shows (#382)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'the search field hides the hint on a phone');
+  await page.setViewportSize({ width: 390, height: 490 });
+  await open(page, 'en', 't=1500&s=100&l=flows,roads');
+  await openLongLegend(page);
+  await expectLegendBelowTopBar(page);
+  await page.getByTestId('search-toggle').click();
+  await expect(page.getByTestId('guide-hint')).toBeHidden();
+  // The legend is longer than its room, so it takes the hint's place, up to 8 px below the top bar.
+  await expect
+    .poll(async () => Math.round((await box(page, '[data-testid="map-legend"]')).y - (await box(page, 'header.topbar')).y - (await box(page, 'header.topbar')).height), { timeout: 15_000 })
+    .toBe(8);
+});
+
+test('the button of a long legend stays in view while the legend scrolls, and closes it (#382)', async ({ page }, info) => {
+  await page.setViewportSize(info.project.name === 'mobile' ? { width: 390, height: 490 } : { width: 1024, height: 420 });
+  await open(page, 'en', 't=1500&s=100&l=flows,roads');
+  await openLongLegend(page);
+  const legend = page.getByTestId('map-legend');
+  expect(await legend.evaluate((el) => (el.scrollTop = el.scrollHeight) && el.scrollTop), 'the legend scrolls').toBeGreaterThan(20);
+  // The point is the button's own: no line of the legend is drawn over it.
+  const free = await legend.evaluate((el) => {
+    const button = el.querySelector('summary')!;
+    const [box, r] = [el.getBoundingClientRect(), button.getBoundingClientRect()];
+    return r.top >= box.top && r.bottom <= box.bottom && button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  });
+  expect(free).toBe(true);
+  await shot(page, info, 'legend-scrolled');
+  await page.getByTestId('map-legend-toggle').click();
+  await expect(legend).not.toHaveAttribute('open', '');
+});

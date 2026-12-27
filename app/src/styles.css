@@ -113,10 +113,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   max-width: min(520px, calc(100% - 32px));
 }
 .map-legend summary {
+  /* The button stays at the top while a long legend scrolls under it (#382). */
+  position: sticky; top: 0; background: var(--paper);
   cursor: pointer; min-height: 24px; display: flex; align-items: center; gap: 6px;
   font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
 }
-.app:has(.guide-hint) .map-legend { --legend-hint: 54px; }
 .map-legend summary:hover { color: var(--accent); }
 .map-legend > div { display: grid; gap: 4px; padding-top: 2px; }
 .map-legend p { margin: 0; display: flex; align-items: center; gap: 8px; }
@@ -312,7 +313,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .guide-hint-close::before { content: '\00d7'; content: '\00d7' / ''; }
 .guide-hint-close:hover { color: var(--accent); }
 .guide-hint:focus-within { z-index: 7; } /* 2.4.11: a focused hint rises over the panel and the menus. */
-.app:has(.data-notice, .journey, .cosmos) .guide-hint, .topbar.search-expanded .guide-hint { display: none; }
+.app:has(.data-notice, .journey, .cosmos, .search-expanded) .guide-hint { display: none; }
+/* The same list: the legend leaves room for the hint only while the hint shows (#382). */
+.app:has(.guide-hint):not(:has(.data-notice, .journey, .cosmos, .search-expanded)) .map-legend { --legend-hint: 54px; }
+@media (max-width: 760px) and (max-height: 480px) {
+  /* A phone in landscape has no room for both: the legend comes when the reader has used or closed the hint. */
+  .app:has(.guide-hint):not(:has(.data-notice, .journey, .cosmos, .search-expanded)) .map-legend { display: none; }
+}
 @media (max-width: 760px) { .guide-open { display: none; } }
 
 /*
