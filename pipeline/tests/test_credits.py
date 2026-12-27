@@ -699,7 +699,7 @@ def test_the_credits_state_the_tolerance_the_roads_are_simplified_to():
     """Issue #378: `lines_simplified` names the tolerance of the pipeline's constant, with which the committed roads were reduced.
     `simplified` speaks of the borders' tiles."""
     assert roads.read_lock()["origin"]["simplifyMetres"] == roads_fetch.SIMPLIFY_METRES
-    for lang, words in (("en", "at most {} m,"), ("it", "massimo di {} m,")):
+    for lang, words in (("en", "at most {} m."), ("it", "massimo di {} m.")):
         catalogue = json.loads((ROOT / "app" / "src" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         assert words.format(f"{roads_fetch.SIMPLIFY_METRES:.0f}") in catalogue["credits.change.lines_simplified"], lang
 

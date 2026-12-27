@@ -292,7 +292,7 @@ Every CC BY source that DIORAMA alters (repaired geometry, simplification, clipp
 | `simplified` | Simplified by 4 grid units below zoom 7 | `era.write_tiles` |
 | `points_rounded` | Places of the movements rounded to 0.01 degree (#270) | `flows.round_position` |
 | `lines_rounded` | Road lines rounded to 0.001 degree (#378) | `pipeline/fetch/roads.py`, `reduce_lines` |
-| `lines_simplified` | Road lines simplified by at most 200 m, the same at every zoom (#378) | `pipeline/fetch/roads.py`, `reduce_lines` |
+| `lines_simplified` | Road lines simplified by at most 200 m (#378) | `pipeline/fetch/roads.py`, `reduce_lines` |
 | `titles_recased` | NOAA place names re-cased and their whitespace runs collapsed in event titles; no letter changed (3.5, stage 1) | `pipeline/events/noaa.py`, `CHANGES` |
 | `fixture_cut` | A test fixture cut from the snapshot (3.5). Only the fixtures lock writes it | `pipeline/fetch/cut_fixtures.py` |
 
