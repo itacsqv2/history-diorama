@@ -122,6 +122,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
 }
 .map-legend summary:hover { color: var(--accent); }
+/* Drawn inside: the legend scrolls, so it would clip the top of a ring outside the button. */
+.map-legend summary:focus-visible { outline-offset: -2px; }
 .map-legend > div { display: grid; gap: 4px; padding-top: 2px; }
 .map-legend p { margin: 0; display: flex; align-items: center; gap: 8px; }
 .legend-swatch { flex: none; width: 18px; height: 12px; border: 1px solid var(--rule); }
