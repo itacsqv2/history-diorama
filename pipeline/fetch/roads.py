@@ -187,7 +187,7 @@ SOURCE = {
                     "to 300 CE."),
     "citation": ("de Soto, P., Pažout, A., Brughmans, T., Vahlstrup, P. B., Auir, Á., Bongers, T., Christoffersen, J. E. B., Crépy, M., Johansen, M. H., Lewis, J., Manière, L., Massa, M. R., Møller, L. M. H., Redon, B., Renda, G., Şahin, H., Sobotková, A., Spatzek, A. L., Verhagen, P., Weissova, B.. Itiner-e: A high-resolution dataset of roads of the Roman Empire. "
                  f"Scientific Data 12, 1731 (2025). https://doi.org/{PAPER_DOI}"),
-    "changes": ["bce_to_astronomical", "rounded", "simplified", "dated_by_span"],
+    "changes": ["bce_to_astronomical", "lines_rounded", "simplified", "dated_by_span"],
 }
 
 
