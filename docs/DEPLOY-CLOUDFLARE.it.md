@@ -83,9 +83,9 @@ Un aggiornamento dei dati è una nuova versione nel bucket più una pull request
 | `manifests/<versione>.json` | `{"version", "files": {"<percorso>": {"size", "sha256", "key"}}}`, dove `key` è la chiave R2 che contiene i byte. Si scrive dopo i file e l'indice: una versione senza manifest è incompleta. |
 | `manifests/index.json` | `{"versions": [...]}`, le versioni presenti nel bucket. Wrangler non sa elencare gli oggetti di R2, quindi lo script tiene questa lista da sé. |
 
-Il nome di una versione è l'etichetta dello snapshot da cui è costruita: una data come `2026-12-22`, più fino a quattro lettere minuscole o cifre per un secondo snapshot dello stesso giorno (`2026-12-22b`, da `npm run data:refresh -- --suffix b`). I nomi devono ordinarsi nell'ordine di pubblicazione, perché lo script tiene le più recenti in base al nome. `functions/_lib/config.test.ts` controlla la forma in `wrangler.toml`.
+Il nome di una versione è l'etichetta dello snapshot da cui è costruita: una data come `2026-12-22`, più fino a quattro lettere minuscole o cifre per un secondo snapshot dello stesso giorno (`2026-12-22b`, da `npm run data:refresh -- --suffix b`). I nomi devono ordinarsi nell'ordine di pubblicazione, perché lo script tiene le più recenti in base al nome. `functions/_lib/config.test.ts` controlla la forma in `wrangler.toml`. Quando cambiano solo gli input versionati nel repository (`data/flows/`, `data/roads/`, `data/cosmos/`, `journeys/`), non c'è un nuovo snapshot: la versione riusa il lock e prende la lettera successiva (`2026-12-26b` dopo `2026-12-26`).
 
-Il 2026-12-26 il sito serve `2026-12-26`. Il bucket contiene `2026-12-22`, `2026-12-22b` e `2026-12-26`, tutte con manifest. Contiene anche circa 0,1 GB che nessun manifest nomina: i video della guida (12 MB) e file residui di `2026-12-19`, che una pulizia cancellerà. In tutto sono circa 1,5 GB sui 3 GB del tetto. La prossima versione ritirerà `2026-12-22`: lo script tiene le tre più recenti.
+Il 2026-12-27 il sito serve `2026-12-26b`. Il bucket tiene `2026-12-22b`, `2026-12-26` e `2026-12-26b`, tutte con manifest. `2026-12-22` è ritirata. Il bucket contiene anche file che nessun manifest nomina, come i video della guida (12 MB) e file residui di `2026-12-19`, che una pulizia cancellerà. In tutto sono circa 1,5 GB sui 3 GB del tetto. La prossima versione ritirerà `2026-12-22b`: lo script tiene le tre più recenti.
 
 **Passi.**
 
@@ -114,7 +114,7 @@ Il 2026-12-26 il sito serve `2026-12-26`. Il bucket contiene `2026-12-22`, `2026
 
 **Una versione precedente all'indice.** La Function risponde 502 per una versione senza file di indice. `node scripts/publish-data-r2.mjs --version 2026-12-22b --write-index` li scrive a partire dal manifest e aggiunge le chiavi al manifest. Non cambia nessun file di dati. Eseguilo per `2026-12-22` e `2026-12-22b` prima del primo deploy della Function di #306.
 
-**Tornare alla Function precedente.** La Function precedente a #306 legge solo `v/<DATA_VERSION>/`. Può servire `2026-12-22` e `2026-12-22b`, che hanno la cartella completa, ma nessuna versione successiva.
+**Tornare alla Function precedente.** La Function precedente a #306 legge solo `v/<DATA_VERSION>/`. Delle versioni tenute può servire solo `2026-12-22b`, che ha la cartella completa, e nessuna successiva.
 
 **Controllo prima del cambio.** Pubblicare una versione non cambia nulla online. Per vedere che un sito la serve, punta prima un'anteprima: apri una pull request che imposta `DATA_VERSION` sotto `[env.preview.vars]`, aspetta il deploy di anteprima di Pages, poi lancia:
 
