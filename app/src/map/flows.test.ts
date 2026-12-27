@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import en from '../i18n/en.json';
+import it_ from '../i18n/it.json';
 import {
-  activeAt, activeSegments, flowStale, endData, fitPadding, flowBounds, FLOW_LAYER_ORDER, FLOW_LAYERS, FlowController, flowAt, flowLayers, focusRange, IDLE_FLOWS, lineData, parseFlows, pointAlong, segmentEnd, tickData, TICK_PERIOD_MS, WORLD_COPIES,
+  activeAt, activePeriods, activeSegments, bandOf, flowStale, endData, fitPadding, flowBounds, FLOW_LAYER_ORDER, FLOW_LAYERS, FlowController, FOUNDATION_YEARS, flowAt, flowLayers, focusRange, IDLE_FLOWS, lineData, parseFlows, pointAlong, segmentEnd, tickData, TICK_PERIOD_MS, TRADE_BANDS, WORLD_COPIES,
   type Flow, type FlowDoc, type FlowMap, type FlowSnapshot, type Position,
 } from './flows';
 
@@ -17,6 +19,16 @@ const KON_TIKI = flow('Q66666935', [seg('flow:wd:Q66666935', 1947.25, 1947.667, 
 const COOK = flow('Q2750283', [seg('flow:wd:Q2750283', 1776.5, 1780.8, [[-4, 50], [10, 40]])]);
 const OPEN = flow('Q5', [seg('flow:wd:Q5', 1900, null, [[0, 0], [10, 0]])]);
 const DOC: FlowDoc = { flows: [COOK, KON_TIKI, OPEN] };
+// Fontenay, daughter house of Clairvaux, 1118, and Himmelpfort, of Lehnin, 1299.
+const FONTENAY: Flow = { ...flow('Q464918', [seg('flow:wd:Q464918', 1118, null, [[4.79, 48.15], [4.39, 47.64]])]), kind: 'foundation' };
+const HIMMELPFORT: Flow = { ...flow('Q935936', [seg('flow:wd:Q935936', 1299, null, [[12.74, 52.32], [13.23, 53.18]])]), kind: 'foundation' };
+const HOUSES: FlowDoc = { flows: [FONTENAY, HIMMELPFORT] };
+// Dutch East India voyages: 4 left in the 1650s, 12 in the 1660s, none in the 1670s, 60 in the 1680s.
+const TEXEL: Flow = (() => {
+  const { qid: _, ...f } = flow('Q1', [seg('flow:das:out:pl001-pl002', 1652, 1691, [[4.8, 53], [106.8, -6.1]])]);
+  return { ...f, id: 'flow:das:out:pl001-pl002', kind: 'trade', segments: [{ ...f.segments[0]!, ref: 'das:1', periods: [[1652, 1661, 4], [1660, 1671, 12], [1680, 1691, 60]] }] };
+})();
+const SHIPS: FlowDoc = { flows: [TEXEL] };
 
 describe('which flows are on the map at a date (#270 PR 2)', () => {
   it('uses the focus window of the events: span / 20, centred on the date', () => {
@@ -54,6 +66,132 @@ describe('which flows are on the map at a date (#270 PR 2)', () => {
     expect(activeAt(DOC, -3000, 200)).toEqual([]);
     expect(activeAt(DOC, 2024, 200)).toEqual([]);
     expect(activeAt({ flows: [] }, 1947, 200)).toEqual([]);
+  });
+});
+
+describe('monastic foundations (#270)', () => {
+  const drawn = (t: number, span: number) => activeAt(HOUSES, t, span).map((a) => a.flow.qid);
+
+  it('are on the map for 100 years from the founding year, and then go', () => {
+    expect(drawn(1117.4, 1)).toEqual([]);
+    expect(FOUNDATION_YEARS).toBe(100);
+    expect(drawn(1118.5, 20)).toEqual(['Q464918']);
+    expect(drawn(1217.9, 1)).toEqual(['Q464918']);
+    expect(drawn(1218.1, 1)).toEqual([]);
+    expect(drawn(1296, 200)).toEqual(['Q935936']);
+    expect(drawn(2026, 20)).toEqual([]);
+    expect(flowStale(FONTENAY, true, 1200, 20)).toBe(false);
+    expect(flowStale(FONTENAY, true, 1947, 20)).toBe(true);
+    expect(flowStale(FONTENAY, true, 1100, 20)).toBe(true);
+  });
+
+  it('have the same number of years in the legend, the list and the panel, in both languages', () => {
+    for (const c of [en, it_] as Record<string, string>[]) {
+      expect(c['legend.foundations']).toMatch(new RegExp(`\\b${FOUNDATION_YEARS} (years|anni)`));
+      expect(c['flow.foundation.list']).toMatch(new RegExp(`\\b${FOUNDATION_YEARS} (years|anni)`));
+      expect(c['flow.foundation.notRoute']).toMatch(new RegExp(`\\b${FOUNDATION_YEARS} (years|anni)`));
+    }
+  });
+
+  it('are told apart from voyages by round dots and end marks, not by colour alone', () => {
+    const layers = flowLayers(null);
+    const layer = (id: string) => layers.find((l) => l.id === id) as { layout?: Record<string, unknown>; paint: Record<string, unknown>; filter?: unknown };
+    const dots = layer(FLOW_LAYERS.foundation);
+    expect(dots.layout!['line-cap']).toBe('round');
+    expect(dots.paint['line-dasharray']).toEqual([0, 2]);
+    expect(dots.filter).toEqual(['==', ['get', 'kind'], 'foundation']);
+    // No voyage layer draws a foundation: it would put dashes over the dots.
+    for (const id of [FLOW_LAYERS.casing, FLOW_LAYERS.certain, FLOW_LAYERS.estimate, FLOW_LAYERS.reconstruction]) {
+      expect(JSON.stringify(layer(id).filter)).toContain('["!",["==",["get","kind"],"foundation"]]');
+    }
+  });
+
+  it('carry their kind on the line, and have no tick', () => {
+    const active = [{ flow: HIMMELPFORT, segments: [...HIMMELPFORT.segments], band: 0 }, { flow: KON_TIKI, segments: [...KON_TIKI.segments], band: 0 }];
+    const lines = lineData(active).features.filter((f) => f.properties.copy === 0);
+    expect(lines.map((f) => f.properties.kind)).toEqual(['foundation', 'voyage']);
+    expect(new Set(tickData(active, 0.5).features.map((f) => f.properties.id))).toEqual(new Set(['flow:wd:Q66666935']));
+  });
+});
+
+describe('Dutch East India voyages (#270)', () => {
+  const s = TEXEL.segments[0]!;
+
+  it('are on the map only in the decades that count voyages', () => {
+    const drawn = (t: number, span = 1) => activeAt(SHIPS, t, span).length;
+    expect(drawn(1651.5)).toBe(0);
+    expect(drawn(1652.5)).toBe(1);
+    // No ship of the 1670s: the flow goes, although its segment runs from 1652 to 1691.
+    expect(drawn(1675)).toBe(0);
+    expect(flowStale(TEXEL, true, 1675, 1)).toBe(true);
+    expect(drawn(1685)).toBe(1);
+    expect(drawn(1691.5)).toBe(0);
+    // A wider window reaches the next decade with ships.
+    expect(drawn(1675, 240)).toBe(1);
+  });
+
+  it('have a band of three widths, by the fullest decade in the window', () => {
+    expect(TRADE_BANDS).toEqual([10, 50]);
+    expect([1655, 1665, 1685].map((t) => bandOf(s, t, 1))).toEqual([0, 1, 2]);
+    // 1660 to 1661 is in two periods: the last ships of the 1650s were still at sea.
+    expect(activePeriods(s, 1660.5, 1)).toHaveLength(2);
+    expect(bandOf(s, 1660.5, 1)).toBe(1);
+    expect(bandOf(KON_TIKI.segments[0]!, 1947.4, 20)).toBe(0);
+  });
+
+  it('say in the legend the numbers the widths use, in both languages', () => {
+    for (const c of [en, it_] as Record<string, string>[]) for (const n of [TRADE_BANDS[0], TRADE_BANDS[1] - 1, TRADE_BANDS[1]]) expect(c['legend.trade']).toMatch(new RegExp(`\\b${n}\\b`));
+  });
+
+  it('are told apart from the other kinds by a band with dashes and dots, not by colour alone', () => {
+    const layers = flowLayers(null);
+    const layer = (id: string) => layers.find((l) => l.id === id) as { paint: Record<string, unknown>; filter?: unknown };
+    const only = ['==', ['get', 'kind'], 'trade'];
+    expect(layer(FLOW_LAYERS.tradeBand).filter).toEqual(only);
+    expect(layer(FLOW_LAYERS.trade).filter).toEqual(only);
+    expect(layer(FLOW_LAYERS.trade).paint['line-dasharray']).toHaveLength(4);
+    // Both lie to the right of the line, so the way out and the way home do not cover each other.
+    expect(layer(FLOW_LAYERS.trade).paint['line-offset']).toEqual(layer(FLOW_LAYERS.tradeBand).paint['line-offset']);
+    for (const id of [FLOW_LAYERS.casing, FLOW_LAYERS.certain, FLOW_LAYERS.estimate, FLOW_LAYERS.reconstruction]) {
+      expect(JSON.stringify(layer(id).filter)).toContain('["!",["==",["get","kind"],"trade"]]');
+    }
+  });
+
+  it('carry their width on the line and their kind on the tick', () => {
+    const active = activeAt(SHIPS, 1685, 1);
+    expect(lineData(active).features[0]!.properties).toMatchObject({ kind: 'trade', band: 2 });
+    expect(tickData(active, 0.5).features[0]!.properties).toEqual({ id: TEXEL.id, kind: 'trade' });
+    expect(lineData(activeAt(DOC, 1947.4, 20)).features[0]!.properties).not.toHaveProperty('band');
+  });
+
+  it('are read without a Wikidata item, and refused with a period that is not one', () => {
+    const file = (f: unknown) => ({ schemaVersion: 1, kind: 'Flows', sources: [], flows: [f] });
+    expect(parseFlows(file(TEXEL))).not.toBeNull();
+    for (const periods of [[], [[1652, 1661]], [[1661, 1652, 4]], [[1652, 1661, 0]], [[1652, 1661, 'x']], 'x']) {
+      expect(parseFlows(file({ ...TEXEL, segments: [{ ...s, periods }] }))).toBeNull();
+    }
+  });
+
+  it('are drawn again when only the width changes', async () => {
+    const { map, c } = setup(true, SHIPS);
+    c.setActive(true);
+    c.setView(1655, 1);
+    await settle();
+    const before = map.sources.get('flow-lines')!.length;
+    c.setView(1656, 1);
+    expect(map.sources.get('flow-lines')).toHaveLength(before);
+    c.setView(1665, 1);
+    expect(map.sources.get('flow-lines')!.at(-1)).toMatchObject({ features: [{ properties: { band: 1 } }, {}, {}] });
+  });
+
+  it('are told to the legend when the file holds one, whatever the date', async () => {
+    const told: boolean[] = [];
+    const c = new FlowController(new FakeMap(), { load: async () => SHIPS, onChange: () => {}, onActive: (_f, _h, trade) => told.push(trade), reducedMotion: () => true });
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    c.setActive(false);
+    expect(told).toEqual([true, false]);
   });
 });
 
@@ -194,17 +332,17 @@ class FakeMap implements FlowMap {
   restyle() { for (const f of [...this.styledata]) f(); }
 }
 
-function setup(reduced = false) {
+function setup(reduced = false, doc: FlowDoc = DOC) {
   const map = new FakeMap();
-  const load = vi.fn(() => Promise.resolve(DOC));
+  const load = vi.fn(() => Promise.resolve(doc));
   const seen: FlowSnapshot[] = [];
-  const actives: string[][] = [];
+  const actives: (string[] | null)[] = [];
   const frames: ((now: number) => void)[] = [];
   const state = { reduced };
   const c = new FlowController(map, {
     load,
     onChange: (s) => seen.push(s),
-    onActive: (flows) => actives.push(flows.map((f) => f.id)),
+    onActive: (flows) => actives.push(flows && flows.map((f) => f.id)),
     reducedMotion: () => state.reduced,
     frame: (fn) => frames.push(fn),
     cancelFrame: () => frames.pop(),
@@ -240,7 +378,7 @@ describe('FlowController', () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
-  it('tells the list the voyages active at the date, an empty list when the date has none or the layer is off', async () => {
+  it('tells the list the voyages active at the date, an empty list when the date has none, and none at all with the layer off', async () => {
     const { c, actives } = setup(true);
     c.setActive(true);
     c.setView(1947.4, 20);
@@ -253,7 +391,7 @@ describe('FlowController', () => {
     expect(actives.at(-1)).toEqual([]);
     c.setView(1947.4, 20);
     c.setActive(false);
-    expect(actives.at(-1)).toEqual([]);
+    expect(actives.at(-1)).toBeNull();
   });
 
   it('follows the date without touching the layers, and redraws only when the set of flows changes', async () => {
@@ -367,6 +505,76 @@ describe('FlowController', () => {
     c.setView(1500, 20);
     await settle();
     map.rest();
+    expect(frames).toHaveLength(0);
+  });
+
+  it('tells whether the loaded file holds a foundation, whatever the date, and stops telling so with the layer off', async () => {
+    const tell = async (doc: FlowDoc) => {
+      const told: [number | null, boolean][] = [];
+      const c = new FlowController(new FakeMap(), { load: async () => doc, onChange: () => {}, onActive: (flows, has) => told.push([flows && flows.length, has]), reducedMotion: () => true });
+      c.setActive(true);
+      c.setView(1947.4, 20);
+      await settle();
+      c.setActive(false);
+      return told;
+    };
+    // A file with voyages only, as every data version before the foundations.
+    expect(await tell(DOC)).toEqual([[1, false], [null, false]]);
+    // No foundation is drawn in 1947: the file holds two all the same.
+    expect(await tell(HOUSES)).toEqual([[0, true], [null, false]]);
+  });
+
+  it('runs no tick when only foundations are on the map, and takes one off after its 100 years', async () => {
+    const { map, c, frames } = setup(false, HOUSES);
+    c.setActive(true);
+    c.setView(1299.5, 20);
+    await settle();
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 1 });
+    // A tick would wait for idle (#368), so the map must have been at rest before no frame means no tick.
+    map.rest();
+    expect(frames).toHaveLength(0);
+    expect(map.idles.size).toBe(0);
+    expect(map.repaints).toBe(0);
+    c.setView(1400, 20);
+    expect(map.sources.get('flow-lines')!.at(-1)).toMatchObject({ features: [] });
+  });
+
+  it('moves the tick of a voyage one step per idle beside a foundation, and stops when only the foundation is left', async () => {
+    const [house] = HOUSES.flows;
+    const founded = { ...house, segments: house.segments.map((s) => ({ ...s, t0: 1940 })) };
+    const { map, c, frames } = setup(false, { ...DOC, flows: [...DOC.flows, founded] });
+    const ticked = () => new Set((tickSets(map).at(-1) as { features: { properties: { id: string } }[] }).features.map((f) => f.properties.id));
+    c.setActive(true);
+    c.setView(1947.4, 20);
+    await settle();
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 2 });
+    map.rest();
+    expect(frames).toHaveLength(1);
+    frames.shift()!(TICK_PERIOD_MS / 2);
+    expect(frames).toHaveLength(0); // the next step waits for idle
+    expect(ticked().size).toBe(1);
+    expect(ticked()).not.toContain(founded.id);
+    map.rest();
+    expect(frames).toHaveLength(1);
+    // The voyage has ended, the foundation has not.
+    c.setView(1960, 20);
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 1 });
+    expect(frames).toHaveLength(0);
+    expect(map.idles.size).toBe(0);
+    expect(tickSets(map).at(-1)).toMatchObject({ features: [] });
+  });
+
+  it('moves the tick of a Dutch East India flow one step per idle', async () => {
+    const { map, c, frames } = setup(false, { ...DOC, flows: [TEXEL] });
+    c.setActive(true);
+    c.setView(TEXEL.segments[0]!.t0 + 1, 20);
+    await settle();
+    expect(c.snapshot()).toEqual({ status: 'ready', drawn: 1 });
+    expect(frames).toHaveLength(0);
+    map.rest();
+    expect(frames).toHaveLength(1);
+    frames.shift()!(TICK_PERIOD_MS / 2);
+    expect(tickSets(map).at(-1)).toMatchObject({ features: expect.arrayContaining([expect.objectContaining({ properties: { id: TEXEL.id, kind: 'trade' } })]) });
     expect(frames).toHaveLength(0);
   });
 

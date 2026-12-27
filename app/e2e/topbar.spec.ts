@@ -151,6 +151,18 @@ async function expectAttributionClear(page: Page): Promise<void> {
     .toEqual([]);
 }
 
+/** A long legend ends below the top bar and the guide hint, so its own button stays free. It scrolls inside when it is longer. */
+async function expectLegendBelowTopBar(page: Page): Promise<void> {
+  const hint = page.getByTestId('guide-hint');
+  await expect(hint).toBeVisible();
+  await expect
+    .poll(async () => (await box(page, '[data-testid="map-legend"]')).y - ((await hint.boundingBox())!.y + (await hint.boundingBox())!.height), {
+      message: 'the gap between the guide hint and the legend',
+      timeout: 15_000,
+    })
+    .toBeGreaterThanOrEqual(7);
+}
+
 for (const lang of ['en', 'it'] as const) {
   for (const width of WIDTHS) {
     test(`phone top bar at ${width} px in ${lang}: every control on screen, 44 px, apart, named and in order`, async ({ page }, info) => {
@@ -197,6 +209,7 @@ for (const lang of ['en', 'it'] as const) {
           await page.setViewportSize({ width, height: 768 });
           expect(await expectTopBar(page, lang, false), 'top bar rows').toBe(1);
           await expectAttributionClear(page);
+          await expectLegendBelowTopBar(page);
           if (width === 768 || width === 1024) await shot(page, info, `topbar-${lang}-${width}-panel-${panel}`);
         });
       }
@@ -204,6 +217,8 @@ for (const lang of ['en', 'it'] as const) {
     for (const width of [768, 1024]) {
       await page.setViewportSize({ width, height: 768 });
       await expectTabOrder(page, false);
+      // The panel changes its width in 180 ms and covers part of the guide hint until it ends.
+      await page.getByTestId('panel').evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
       await axe(page);
     }
   });

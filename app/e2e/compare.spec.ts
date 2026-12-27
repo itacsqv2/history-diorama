@@ -99,6 +99,32 @@ const loseContext = (page: Page, which: Which) =>
     (window as unknown as Record<string, Handle>)[w].getCanvas().getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
   }, which);
 
+/** Himmelpfort Abbey, daughter house of Lehnin Abbey, is of 1299 (`flows.spec.ts`). */
+const HIMMELPFORT = 'flow:wd:Q935936';
+
+/** `setDate` for the 20-year view, where the date names its month: a typed year reads "January 1398". */
+async function setYearUpClose(page: Page, year: number): Promise<void> {
+  await page.getByTestId('timeline-date').click();
+  const input = page.getByTestId('timeline-date-input');
+  await input.fill(String(year));
+  await input.press('Enter');
+  await expect(page.getByTestId('timeline-date')).toHaveText(`January ${year}`);
+}
+
+/** Clicks the middle of a flow's line on the right map. */
+async function clickFlowOnRight(page: Page, flow: string): Promise<void> {
+  const at = await page.evaluate(async (id) => {
+    const map = window.__mapB as unknown as Handle & { project(ll: number[]): { x: number; y: number } };
+    const features = (await map.getSource('flow-lines')!.getData()).features as { properties: { id: string; copy: number }; geometry: { coordinates: number[][] } }[];
+    const line = features.find((f) => f.properties.id === id && f.properties.copy === 0)!.geometry.coordinates;
+    const [a, b] = [line[Math.ceil(line.length / 2) - 1]!, line[Math.floor(line.length / 2)]!];
+    const { x, y } = map.project([(a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2]);
+    const box = map.getCanvas().getBoundingClientRect();
+    return { x: box.x + x, y: box.y + y };
+  }, flow);
+  await page.mouse.click(at.x, at.y);
+}
+
 /** Records each new date of the right map's event query, with its time: the query follows the date that map draws. */
 async function watchTurns(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -154,9 +180,9 @@ test.describe('two maps', () => {
     expect(Math.abs(b.x - (a.x + a.width) - 8)).toBeLessThanOrEqual(1);
     const band = await page.getByTestId('map-pane-b').evaluate((el) => {
       const s = getComputedStyle(el, '::before');
-      return { width: s.width, height: parseFloat(s.height), paper: s.backgroundColor, edges: [s.borderLeftWidth, s.borderLeftColor, s.borderRightWidth, s.borderRightColor] };
+      return { left: s.left, width: s.width, height: parseFloat(s.height), paper: s.backgroundColor, edges: [s.borderLeftWidth, s.borderLeftColor, s.borderRightWidth, s.borderRightColor] };
     });
-    expect(band).toEqual({ width: '8px', height: a.height, paper: 'rgb(246, 241, 231)', edges: ['2px', 'rgb(43, 38, 33)', '2px', 'rgb(43, 38, 33)'] });
+    expect(band).toEqual({ left: '-8px', width: '8px', height: a.height, paper: 'rgb(246, 241, 231)', edges: ['2px', 'rgb(43, 38, 33)', '2px', 'rgb(43, 38, 33)'] });
     await expect(canvas(page, '__map')).toHaveAccessibleName(en['compare.left']);
     await expect(canvas(page, '__mapB')).toHaveAccessibleName(en['compare.right']);
     await shot(page, info, 'compare-two-maps');
@@ -548,6 +574,92 @@ test.describe('two maps', () => {
       expect(covered, `step ${step}: the place at ${Math.round(at.x)},${Math.round(at.y)}, the card ${JSON.stringify(card)}`).toBe(false);
       expect(at.x).toBeLessThan(at.right);
     }
+  });
+
+  test('monastic foundations are on both maps, with one legend line; a click on the right opens one; both drop it after its 100 years (#270)', async ({ page }, info) => {
+    await open(page, '#lang=en&t=1299.5&s=20&l=-events,flows&c=4.5,47.3&z=6&cmp=12.99,52.75,7');
+    const copies = () =>
+      page.evaluate(async (id) => {
+        const out: number[] = [];
+        for (const m of [window.__map, window.__mapB]) {
+          const data = await (m as unknown as Handle).getSource('flow-lines')?.getData();
+          out.push(((data?.features ?? []) as { properties?: { id?: string } }[]).filter((f) => f.properties?.id === id).length);
+        }
+        return out;
+      }, HIMMELPFORT);
+    await expect.poll(copies, { timeout: 30_000 }).toEqual([3, 3]); // three world copies on each map
+    await bothIdle(page);
+    await expect(page.getByTestId('legend-foundations')).toHaveCount(1);
+    const left = await cameraOf(page, '__map');
+    await clickFlowOnRight(page, HIMMELPFORT);
+    await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
+    await expect(page.getByTestId('polity-name')).toHaveCount(0);
+    await page.waitForTimeout(SETTLE_MS);
+    sameCamera(await cameraOf(page, '__map'), left);
+    await shot(page, info, 'compare-foundations');
+    await setYearUpClose(page, 1398);
+    await expect.poll(copies).toEqual([3, 3]);
+    await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
+    await setYearUpClose(page, 1400);
+    await expect.poll(copies).toEqual([0, 0]);
+    await expect(page.getByTestId('flow-title')).toHaveCount(0);
+  });
+
+  test('Dutch East India voyages are on both maps, with one legend line; a click on the right opens one; both drop it after its last voyage (#270)', async ({ page }, info) => {
+    // With motion allowed the tick would move after every idle (#368), so no map would stay at rest.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Texel to Goa sailed only from 1606 to 1608. The right map is on the middle of its line, where no other flow is near.
+    const GOA = 'flow:das:out:pl065-pl029';
+    await open(page, '#lang=en&t=1607.5&s=20&l=-events,-places,flows&c=20,20&z=2&cmp=48.45,39.27,6');
+    const copies = (id: string | null) =>
+      page.evaluate(async (wanted) => {
+        const out: number[] = [];
+        for (const m of [window.__map, window.__mapB]) {
+          const data = await (m as unknown as Handle).getSource('flow-lines')?.getData();
+          out.push(((data?.features ?? []) as { properties?: { id?: string; kind?: string } }[]).filter((f) => (wanted ? f.properties?.id === wanted : f.properties?.kind === 'trade')).length);
+        }
+        return out;
+      }, id);
+    await expect.poll(() => copies(GOA), { timeout: 30_000 }).toEqual([3, 3]); // three world copies on each map
+    await bothIdle(page);
+    await expect(page.getByTestId('legend-trade')).toHaveCount(1);
+    await clickFlowOnRight(page, GOA);
+    await expect(page.getByTestId('flow-title')).toContainText('Texel to Goa');
+    await expect(page.getByTestId('flow-periods')).toBeVisible();
+    await expect(page.getByTestId('polity-name')).toHaveCount(0);
+    await shot(page, info, 'compare-trade');
+    await setYearUpClose(page, 1615);
+    await expect.poll(() => copies(GOA)).toEqual([0, 0]);
+    await expect(page.getByTestId('flow-title')).toHaveCount(0);
+    const others = await copies(null);
+    expect(Math.min(...others)).toBeGreaterThan(0); // other flows of the 1610s are drawn on both
+    await expect(page.getByTestId('legend-trade')).toHaveCount(1);
+  });
+
+  test('a foundation picked on the right while the left map has no flows file is cleared when Retry brings the file after its 100 years (#270)', async ({ page }) => {
+    // The left map starts first, so the first request is its own: that one fails, and the right map's gets the file.
+    let requests = 0;
+    await page.route('**/flows/flows.json', (route) => (++requests === 1 ? route.fulfill({ status: 503, body: '' }) : route.continue()));
+    await open(page, '#lang=en&t=1299.5&s=20&l=-events,flows&c=4.5,47.3&z=6&cmp=12.99,52.75,7');
+    const lines = (which: Which) =>
+      page.evaluate(async (w) => (await (window as unknown as Record<string, Handle>)[w].getSource('flow-lines')?.getData())?.features?.length ?? 0, which);
+    await expect.poll(() => lines('__mapB'), { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(await lines('__map'), 'the left map has no flows').toBe(0);
+    const retry = page.getByTestId('flow-notice-retry');
+    await expect(retry).toHaveCount(1);
+    await bothIdle(page);
+    await clickFlowOnRight(page, HIMMELPFORT);
+    await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
+    await page.getByTestId('compare-close').click();
+    await expect(page.getByTestId('map-pane-b')).toHaveCount(0);
+    await setYearUpClose(page, 1400);
+    // No map has the file now, so nothing can tell that the foundation is past its years.
+    await page.waitForTimeout(SETTLE_MS);
+    await expect(page.getByTestId('flow-title')).toContainText('Himmelpfort Abbey');
+    await retry.click();
+    await expect(page.getByTestId('flow-title')).toHaveCount(0);
+    await expect(retry).toHaveCount(0);
+    expect(requests).toBe(3);
   });
 
   test('the cosmos has no map and keeps cmp; both maps come back with the date', async ({ page }) => {

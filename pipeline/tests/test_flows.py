@@ -324,7 +324,7 @@ def test_the_committed_snapshot_passes_its_lock():
     lock = flows.read_lock()
     entry = lock["sources"][0]
     assert entry["id"] == "src:wikidata-expeditions" and entry["license"] == "CC0-1.0"
-    assert entry["changes"] == ["great_circle_arc"]
+    assert entry["changes"] == ["great_circle_arc", "points_rounded"]
 
 
 def test_the_build_stops_when_the_licence_is_not_cc0(snap):
@@ -378,7 +378,7 @@ def test_the_reviewed_list_is_pinned_and_each_entry_has_a_reason_and_evidence():
 @pytest.mark.parametrize("qid", ["Q2750283", "Q119129", "Q3751621", "Q130639025", "Q125260395", "Q134053232"])
 def test_the_return_port_voyages_named_by_the_review_do_not_ship(published, qid):
     _, _, doc = published
-    assert qid not in {f["qid"] for f in doc["flows"]}
+    assert qid not in {f.get("qid") for f in doc["flows"]}
 
 
 @pytest.mark.parametrize("qid", ["Q40285", "Q5078"])  # New Guinea and South Sulawesi
@@ -431,21 +431,26 @@ def test_the_published_counts_are_the_ones_the_pr_states(published):
     assert counts["dropped"] == {"return-port": 26, "no-start": 0, "coarse-date": 0, "no-endpoint": 0, "ambiguous-endpoint": 5,
                                  "area-endpoint": 31, "no-coordinate": 13, "no-label": 0, "end-before-start": 1, "too-short": 67}
     assert counts["items"] == counts["flows"] + sum(counts["dropped"].values())
-    assert len(doc["flows"]) == counts["flows"]
+    assert len([f for f in doc["flows"] if f["kind"] == "voyage"]) == counts["flows"]
     assert "23 flows of 166 items" in flows.report_line(counts) and "2 before 1700" in flows.report_line(counts)
 
 
 def test_every_published_segment_states_certainty_basis_and_a_listed_source(published):
     _, _, doc = published
     listed = {s["id"] for s in doc["sources"]}
-    assert listed == {"src:wikidata-expeditions"} and doc["sources"][0]["licence"] == "CC0-1.0"
+    # The two sources of the ports' points are listed too: no segment cites them, the points of the trade flows come from them.
+    assert {s["id"]: s["licence"] for s in doc["sources"]} == {
+        "src:wikidata-expeditions": "CC0-1.0", "src:wikidata-mother-houses": "CC0-1.0", "src:das-voyages": "CC-BY-4.0",
+        "src:globalise-places": "CC-BY-4.0", "src:wikidata-harbours": "CC0-1.0"}
     for f in doc["flows"]:
         for s in f["segments"]:
             assert (s["certainty"], s["basis"]) == ("reconstruction", "endpoints")
-            assert s["sourceId"] in listed and s["ref"] == f["qid"]
+            assert s["sourceId"] == {"voyage": "src:wikidata-expeditions", "foundation": "src:wikidata-mother-houses", "trade": "src:das-voyages"}[f["kind"]]
+            assert s["sourceId"] in listed
+            assert s["ref"].startswith("das:") if f["kind"] == "trade" else s["ref"] == f["qid"]
             assert 2 <= len(s["line"]) <= flows.MAX_VERTICES
             assert s["t1"] is None or s["t1"] > s["t0"]
-            assert flows.haversine_km(tuple(f["from"]["point"]), tuple(f["to"]["point"])) >= flows.MIN_KM
+            assert flows.haversine_km(tuple(f["from"]["point"]), tuple(f["to"]["point"])) >= {"voyage": flows.MIN_KM, "foundation": flows.MIN_FOUNDATION_KM, "trade": flows.MIN_KM}[f["kind"]]
 
 
 def test_the_file_is_valid_ordered_and_under_its_page_budget(published):

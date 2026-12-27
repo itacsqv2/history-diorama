@@ -72,14 +72,16 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^flow:wd:Q[1-9][0-9]*$"
+            "pattern": "^(flow:wd:Q[1-9][0-9]*|flow:das:(out|home):pl[0-9]{3}-pl[0-9]{3}(:cape)?)$"
           },
           "kind": {
             "enum": [
               "voyage",
               "route",
               "migration",
-              "spread"
+              "spread",
+              "foundation",
+              "trade"
             ]
           },
           "qid": {
@@ -212,7 +214,7 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "pattern": "^flow:wd:Q[1-9][0-9]*#[1-9][0-9]*$"
+                  "pattern": "^(flow:wd:Q[1-9][0-9]*|flow:das:(out|home):pl[0-9]{3}-pl[0-9]{3}(:cape)?)#[1-9][0-9]*$"
                 },
                 "line": {
                   "type": "array",
@@ -261,7 +263,19 @@
                 },
                 "ref": {
                   "type": "string",
-                  "pattern": "^Q[1-9][0-9]*$"
+                  "pattern": "^(Q[1-9][0-9]*|das:[1-9][0-9]*)$"
+                },
+                "periods": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
                 },
                 "calendarNote": {
                   "const": "julian"
