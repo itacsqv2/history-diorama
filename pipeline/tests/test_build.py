@@ -67,7 +67,7 @@ def test_the_fixture_build_writes_the_basemap_and_valid_sources(fixture_build):
     assert [r["id"] for r in sources["records"]] == [
         "src:cleveland-open-access", "src:cliopatria", "src:commons", "src:gplates-merdith2021", "src:gplates-muller2019", "src:ics-chart", "src:img-hudf-2004", "src:itinere",
         "src:macrostrat-intervals", "src:met-open-access", "src:naturalearth", "src:noaa-ncei-earthquakes", "src:pbdb", "src:planck-2018-vi",
-        "src:wikidata", "src:wikidata-expeditions"]
+        "src:wikidata", "src:wikidata-expeditions", "src:wikidata-mother-houses"]
     land = json.loads((out / "basemap" / "land.geojson").read_text(encoding="utf-8"))
     assert len(land["features"]) > 1000
     assert all(set(f["properties"]) <= set(build.BASEMAP_PROPERTIES) for f in land["features"])

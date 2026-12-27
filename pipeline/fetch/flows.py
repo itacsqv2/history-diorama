@@ -41,6 +41,7 @@ LOCK_FILE = "flows.lock.json"
 ROWS_FILE = "expeditions.json"
 LABELS_FILE = "labels.json"
 AREAS_FILE = "areas.json"
+FILES = (ROWS_FILE, LABELS_FILE, AREAS_FILE)
 SOURCE_ID = "src:wikidata-expeditions"
 EXPEDITION = "Q2401485"
 LABEL_LANGUAGES = ("en", "it", "mul")

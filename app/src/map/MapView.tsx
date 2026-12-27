@@ -22,7 +22,6 @@ import { openArchive, projectionType, useCanvasTitle, useMapInstance } from './u
 import { rendererAt, rendererHides } from './renderers';
 import { classOf, FOSSIL_CLASSES } from './fossilClasses';
 import { usePaleo } from './usePaleo';
-import type { Flow } from './flows';
 import { useFlows, type FlowPick } from './useFlows';
 import { useRoads, type RoadPick } from './useRoads';
 import { useModernLand } from './modernLand';
@@ -122,8 +121,6 @@ export interface MapContent {
   flow: string | null;
   /** A click on a voyage line chose this flow, or Escape on the map cleared it. */
   onFlow: FlowPick;
-  /** The voyages active at the date, for the list that makes them reachable without a mouse (#270). */
-  onFlows(flows: Flow[]): void;
   /** The id of the selected Roman road (#270 PR 3), and the click on a road line that selects one. */
   road: string | null;
   onRoad: RoadPick;
@@ -176,7 +173,7 @@ export interface MapViewProps extends MapContent {
  * the map controls, the notes about the date, and the numbers and test handles the page reads. A failure notice is each
  * map's own.
  */
-export function MapView({ t, span, lang, title, role, onActive, reports, engine, onEngine, camera, controls, onFirstMapDone, onLoaded, projection, layers, flow, onFlow, onFlows, road, onRoad }: MapViewProps) {
+export function MapView({ t, span, lang, title, role, onActive, reports, engine, onEngine, camera, controls, onFirstMapDone, onLoaded, projection, layers, flow, onFlow, road, onRoad }: MapViewProps) {
   const { lead, active, split } = role;
   const { onReference, onCredit, onDrawn, onRoads } = reports;
   const container = useRef<HTMLDivElement>(null);
@@ -216,7 +213,7 @@ export function MapView({ t, span, lang, title, role, onActive, reports, engine,
   useLayerVisibility(map, shown, onDrawn, lead);
   const paleo = usePaleo(map, t, renderer === 'paleogeography', shown.life);
   useModernLand(map, renderer);
-  const flows = useFlows(map, t, span, shown.flows, flow, onFlow, role, onFlows);
+  const flows = useFlows(map, t, span, shown.flows, flow, onFlow, role, reports);
   const roads = useRoads(map, t, span, shown.roads, road, onRoad, role, onRoads);
   const shownModel = renderer === 'paleogeography' && paleo.shown && paleo.index ? (paleo.index.models.get(paleo.shown.model)?.name ?? null) : null;
   // The Paleobiology Database is credited only while its cells are on screen (#203).

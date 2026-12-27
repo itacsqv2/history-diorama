@@ -6,7 +6,7 @@ import type { Pane } from '../data/protocol';
 import { sameLayers, type Layers } from '../state/layers';
 import type { TimeView } from '../timeline/url';
 import { EVENT_SOURCE } from './events';
-import { FLOW_END_SOURCE, FLOW_SOURCE } from './flows';
+import { FLOW_END_SOURCE, FLOW_SOURCE, type Flow } from './flows';
 import { FIRST_POINTS_SOURCE } from './fossils';
 import { PLACE_SOURCE } from './places';
 import type { ReferenceView } from './reference';
@@ -43,6 +43,8 @@ export interface PaneOutput {
   onReference(view: ReferenceView): void;
   onCredit(credit: MapCredit): void;
   onDrawn(layers: Layers): void;
+  /** The voyages and foundations active at the date, for the keyboard list (#270), and whether the file holds a foundation, for the legend. */
+  onFlows(flows: Flow[], foundations: boolean): void;
   /** The roads in view for the keyboard list, and whether either map draws one, which the credit line needs. */
   onRoads(roads: Road[], drawn: boolean): void;
 }
@@ -52,6 +54,10 @@ export interface PaneInput {
   onReference(view: ReferenceView): void;
   onCredit(credit: MapCredit): void;
   onDrawn(layers: Layers): void;
+  /** `flows` is null while this map has no flows file. */
+  onFlows(flows: Flow[] | null, foundations: boolean): void;
+  /** Whether this map clears a selected flow that the date has left behind: the left one, or the right one while only it has the file. */
+  clearsFlow(): boolean;
   onRoads(roads: Road[]): void;
 }
 
@@ -59,6 +65,7 @@ interface Reported {
   reference?: ReferenceView;
   credit?: MapCredit;
   drawn?: Layers;
+  flows?: { active: Flow[] | null; foundations: boolean };
   roads?: Road[];
 }
 
@@ -90,10 +97,11 @@ export class PaneReports {
     this.active = active;
     this.split = split;
     if (closed) {
-      const { reference, credit } = this.of.b;
+      const { reference, credit, flows } = this.of.b;
       this.of.b = {};
       if (reference) this.reference();
       if (credit) this.credit();
+      if (flows) this.flows();
       // Also when the right map never drew: the left one's report may be waiting for it.
       this.drawn();
     }
@@ -114,6 +122,11 @@ export class PaneReports {
         this.of[pane].drawn = layers;
         this.drawn();
       },
+      onFlows: (active, foundations) => {
+        this.of[pane].flows = { active, foundations };
+        this.flows();
+      },
+      clearsFlow: () => pane === 'a' || !this.of.a.flows?.active,
       onRoads: (roads) => {
         this.of[pane].roads = roads;
         this.roads();
@@ -138,6 +151,12 @@ export class PaneReports {
     const a = this.of.a.drawn;
     const b = this.of.b.drawn;
     if (a && (!this.split || (b && sameLayers(a, b)))) this.out.onDrawn(a);
+  }
+
+  private flows(): void {
+    const { a, b } = this.of;
+    // The list is of the page's date, so it is the left map's: the right one can lag (`RightDate`), and lists only while the left has no file.
+    this.out.onFlows(a.flows?.active ?? b.flows?.active ?? [], !!a.flows?.foundations || !!b.flows?.foundations);
   }
 
   private roads(): void {

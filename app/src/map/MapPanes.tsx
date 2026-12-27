@@ -23,7 +23,7 @@ export interface MapPanesProps extends MapContent, PaneOutput {
  * enough. The left map is always the same component in the same place, so opening and closing the right one never
  * reloads or moves it. The active map is the one the reader last pressed or focused (`panes.ts`).
  */
-export default function MapPanes({ view, playing, onProjection, compare, onReference, onCredit, onDrawn, onRoads, ...content }: MapPanesProps) {
+export default function MapPanes({ view, playing, onProjection, compare, onReference, onCredit, onDrawn, onFlows, onRoads, ...content }: MapPanesProps) {
   const { t } = useI18n();
   const { open, wide, camera, setOpen } = compare;
   const two = open && wide;
@@ -52,9 +52,9 @@ export default function MapPanes({ view, playing, onProjection, compare, onRefer
     if (failed) setChosen('a');
   }, []);
 
-  const [reports] = useState(() => new PaneReports({ onReference, onCredit, onDrawn, onRoads }));
+  const [reports] = useState(() => new PaneReports({ onReference, onCredit, onDrawn, onFlows, onRoads }));
   useLayoutEffect(() => {
-    reports.to({ onReference, onCredit, onDrawn, onRoads });
+    reports.to({ onReference, onCredit, onDrawn, onFlows, onRoads });
   });
   useEffect(() => reports.focus(active, split), [reports, active, split]);
   const client = engine?.client ?? null;

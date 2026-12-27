@@ -431,21 +431,22 @@ def test_the_published_counts_are_the_ones_the_pr_states(published):
     assert counts["dropped"] == {"return-port": 26, "no-start": 0, "coarse-date": 0, "no-endpoint": 0, "ambiguous-endpoint": 5,
                                  "area-endpoint": 31, "no-coordinate": 13, "no-label": 0, "end-before-start": 1, "too-short": 67}
     assert counts["items"] == counts["flows"] + sum(counts["dropped"].values())
-    assert len(doc["flows"]) == counts["flows"]
+    assert len([f for f in doc["flows"] if f["kind"] == "voyage"]) == counts["flows"]
     assert "23 flows of 166 items" in flows.report_line(counts) and "2 before 1700" in flows.report_line(counts)
 
 
 def test_every_published_segment_states_certainty_basis_and_a_listed_source(published):
     _, _, doc = published
     listed = {s["id"] for s in doc["sources"]}
-    assert listed == {"src:wikidata-expeditions"} and doc["sources"][0]["licence"] == "CC0-1.0"
+    assert listed == {"src:wikidata-expeditions", "src:wikidata-mother-houses"} and {s["licence"] for s in doc["sources"]} == {"CC0-1.0"}
     for f in doc["flows"]:
         for s in f["segments"]:
             assert (s["certainty"], s["basis"]) == ("reconstruction", "endpoints")
-            assert s["sourceId"] in listed and s["ref"] == f["qid"]
+            assert s["sourceId"] == {"voyage": "src:wikidata-expeditions", "foundation": "src:wikidata-mother-houses"}[f["kind"]]
+            assert s["ref"] == f["qid"]
             assert 2 <= len(s["line"]) <= flows.MAX_VERTICES
             assert s["t1"] is None or s["t1"] > s["t0"]
-            assert flows.haversine_km(tuple(f["from"]["point"]), tuple(f["to"]["point"])) >= flows.MIN_KM
+            assert flows.haversine_km(tuple(f["from"]["point"]), tuple(f["to"]["point"])) >= {"voyage": flows.MIN_KM, "foundation": flows.MIN_FOUNDATION_KM}[f["kind"]]
 
 
 def test_the_file_is_valid_ordered_and_under_its_page_budget(published):

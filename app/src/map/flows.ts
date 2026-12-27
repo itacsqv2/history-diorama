@@ -7,7 +7,7 @@ import { withVisibility } from './shown';
  * The flows layer (#270 PR 2, design 3.5 "Flows"): the voyages of `flows/flows.json` as lines on the map.
  *
  * - A flow is on the map while one of its segments meets the focus window of the timeline, the window the events use
- *   (`span / 20`, centred on `t`). A segment with no end (`t1` null) counts as one year long.
+ *   (`span / 20`, centred on `t`). A voyage with no end (`t1` null) counts as one year long.
  * - Each line is drawn three times, at -360, 0 and +360 degrees of longitude (world copies), so an arc that runs past 180
  *   (the file's longitude is continuous, `pipeline/flows.py`) shows on both sides of the antimeridian, and so does a flow near it.
  * - The style follows the certainty: `certain` solid, `estimate` long dashes, `reconstruction` short dashes. Every flow of
@@ -15,6 +15,9 @@ import { withVisibility } from './shown';
  *   line is not the route (the legend and the panel say so). A hollow ring marks the start and a filled dot the destination,
  *   so the direction reads with motion off. A tick runs along each line from start to destination while the reader
  *   has not asked for reduced motion.
+ * - A monastic foundation (kind `foundation`) is a line from the mother house to its daughter house. It is an event, so it is on the
+ *   map for `FOUNDATION_YEARS` from its founding year and then goes. It is drawn in round dots, not dashes, in its own ink, with
+ *   smaller end marks and no tick, because nothing travelled along it.
  * - The layers sit directly under the place squares and the event halo, above the polity layers (`FlowController.keepOrder`).
  */
 export const FLOWS_URL = `${DATA_ROOT}flows/flows.json`;
@@ -50,6 +53,7 @@ export const FLOW_END_SOURCE = 'flow-ends';
 export const FLOW_TICK_SOURCE = 'flow-ticks';
 export const FLOW_LAYERS = {
   casing: 'flow-casing',
+  foundation: 'flow-line-foundation',
   certain: 'flow-line-certain',
   estimate: 'flow-line-estimate',
   reconstruction: 'flow-line-reconstruction',
@@ -59,6 +63,7 @@ export const FLOW_LAYERS = {
 } as const;
 /** The drawing order, bottom first. */
 export const FLOW_LAYER_ORDER: readonly string[] = [
+  FLOW_LAYERS.foundation,
   FLOW_LAYERS.casing,
   FLOW_LAYERS.certain,
   FLOW_LAYERS.estimate,
@@ -68,9 +73,10 @@ export const FLOW_LAYER_ORDER: readonly string[] = [
   FLOW_LAYERS.tick,
 ];
 /** The layers a click can hit. */
-export const FLOW_HIT_LAYERS: readonly string[] = [FLOW_LAYERS.certain, FLOW_LAYERS.estimate, FLOW_LAYERS.reconstruction];
+export const FLOW_HIT_LAYERS: readonly string[] = [FLOW_LAYERS.certain, FLOW_LAYERS.estimate, FLOW_LAYERS.reconstruction, FLOW_LAYERS.foundation];
 
 export const FLOW_INK = '#8c3a1c';
+export const FOUNDATION_INK = '#5a3a78';
 const PAPER = '#fbf8f1';
 /** The longitude offsets of the world copies. */
 export const WORLD_COPIES = [-360, 0, 360] as const;
@@ -162,9 +168,15 @@ export async function loadFlows(url: string = FLOWS_URL, fetchFn: typeof fetch =
 
 // --- Which flows are on the map ------------------------------------------------------------------------------
 
-/** The end of a segment: a segment with no end is one year long. */
-export function segmentEnd(s: Pick<FlowSegment, 't0' | 't1'>): number {
-  return s.t1 ?? s.t0 + 1;
+/** How long a foundation stays on the map from its founding year. Our display rule, not the source's: the legend, the list and the panel say 100 years. */
+export const FOUNDATION_YEARS = 100;
+
+/** Whether a flow is a monastic foundation: nothing travels along it. */
+export const isFoundation = (flow: Pick<Flow, 'kind'>): boolean => flow.kind === 'foundation';
+
+/** The end of a segment. One with no end is one year long, and `FOUNDATION_YEARS` long for a foundation. */
+export function segmentEnd(s: Pick<FlowSegment, 't0' | 't1'>, kind = 'voyage'): number {
+  return s.t1 ?? s.t0 + (isFoundation({ kind }) ? FOUNDATION_YEARS : 1);
 }
 
 /** The focus window around `t`, as the events: `span / 20` wide. */
@@ -176,10 +188,10 @@ export function focusRange(t: number, span: number): [number, number] {
 /** The segments of `flow` that meet `[lo, hi]`. The segment is open at its end: it ends where the next day begins. */
 export function activeSegments(flow: Flow, t: number, span: number): FlowSegment[] {
   const [lo, hi] = focusRange(t, span);
-  return flow.segments.filter((s) => s.t0 <= hi && segmentEnd(s) > lo);
+  return flow.segments.filter((s) => s.t0 <= hi && segmentEnd(s, flow.kind) > lo);
 }
 
-/** Whether a selected flow must be cleared: its layer is off, or none of its segments meets the date's window (#270 PR 3 review M2). */
+/** Whether a selected flow must be cleared: its layer is off, or the date no longer shows it (#270 PR 3 review M2). */
 export function flowStale(flow: Flow, on: boolean, t: number, span: number): boolean {
   return !on || activeSegments(flow, t, span).length === 0;
 }
@@ -216,7 +228,7 @@ export function lineData(active: Active): FlowFeatureCollection {
       segments.flatMap((s) =>
         WORLD_COPIES.map((offset) => ({
           type: 'Feature' as const,
-          properties: { id: flow.id, certainty: s.certainty, copy: offset },
+          properties: { id: flow.id, kind: flow.kind, certainty: s.certainty, copy: offset },
           geometry: { type: 'LineString' as const, coordinates: shifted(s.line, offset) },
         })),
       ),
@@ -235,8 +247,8 @@ export function endData(active: Active): FlowFeatureCollection {
       const first = s.line[0]!;
       const last = s.line[s.line.length - 1]!;
       for (const offset of WORLD_COPIES) {
-        features.push({ type: 'Feature', properties: { id: flow.id, end: 'start' }, geometry: { type: 'Point', coordinates: [first[0] + offset, first[1]] } });
-        features.push({ type: 'Feature', properties: { id: flow.id, end: 'end' }, geometry: { type: 'Point', coordinates: [last[0] + offset, last[1]] } });
+        features.push({ type: 'Feature', properties: { id: flow.id, kind: flow.kind, end: 'start' }, geometry: { type: 'Point', coordinates: [first[0] + offset, first[1]] } });
+        features.push({ type: 'Feature', properties: { id: flow.id, kind: flow.kind, end: 'end' }, geometry: { type: 'Point', coordinates: [last[0] + offset, last[1]] } });
       }
     }
   }
@@ -267,10 +279,11 @@ export function pointAlong(line: readonly Position[], f: number): Position {
   return line[line.length - 1]!;
 }
 
-/** The tick of every segment at `phase` (0 to 1) of its run, in every world copy. */
+/** The tick of every voyage segment at `phase` (0 to 1) of its run, in every world copy. A foundation has none. */
 export function tickData(active: Active, phase: number): FlowFeatureCollection {
   const features: FlowFeatureCollection['features'] = [];
   for (const { flow, segments } of active) {
+    if (isFoundation(flow)) continue;
     for (const s of segments) {
       const [lng, lat] = pointAlong(s.line, phase);
       for (const offset of WORLD_COPIES) features.push({ type: 'Feature', properties: { id: flow.id }, geometry: { type: 'Point', coordinates: [lng + offset, lat] } });
@@ -289,30 +302,34 @@ export function flowSources(): Record<string, GeoJSONSourceSpecification> {
   return { [FLOW_SOURCE]: geojson(), [FLOW_END_SOURCE]: geojson(), [FLOW_TICK_SOURCE]: geojson() };
 }
 
-const byCertainty = (c: Certainty): FilterSpecification => ['==', ['get', 'certainty'], c];
+const FOUNDATION: ExpressionSpecification = ['==', ['get', 'kind'], 'foundation'];
+const byCertainty = (c: Certainty): FilterSpecification => ['all', ['!', FOUNDATION], ['==', ['get', 'certainty'], c]];
 const WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 1, 1.4, 8, 2.4];
+const INK: ExpressionSpecification = ['case', FOUNDATION, FOUNDATION_INK, FLOW_INK];
 const ROUND = { 'line-cap': 'butt', 'line-join': 'round' } as const;
 
 /** The style layers, bottom first (`FLOW_LAYER_ORDER`). `selected` is the id of the selected flow, or null. */
 export function flowLayers(selected: string | null): LayerSpecification[] {
   const none: FilterSpecification = ['==', ['get', 'id'], selected ?? ''];
   return [
-    { id: FLOW_LAYERS.casing, type: 'line', source: FLOW_SOURCE, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': PAPER, 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 3.2, 8, 4.4] } },
+    // Round dots: a foundation. The dots have no casing, so a hundred of them do not hide the map.
+    { id: FLOW_LAYERS.foundation, type: 'line', source: FLOW_SOURCE, filter: FOUNDATION, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': FOUNDATION_INK, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.8, 8, 3.4], 'line-dasharray': [0, 2] } },
+    { id: FLOW_LAYERS.casing, type: 'line', source: FLOW_SOURCE, filter: ['!', FOUNDATION], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': PAPER, 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 3.2, 8, 4.4] } },
     // Solid: a certain route. Long dashes: an estimate. Short dashes: a reconstruction, the line DIORAMA draws between two recorded points.
     { id: FLOW_LAYERS.certain, type: 'line', source: FLOW_SOURCE, filter: byCertainty('certain'), layout: ROUND, paint: { 'line-color': FLOW_INK, 'line-width': WIDTH } },
     { id: FLOW_LAYERS.estimate, type: 'line', source: FLOW_SOURCE, filter: byCertainty('estimate'), layout: ROUND, paint: { 'line-color': FLOW_INK, 'line-width': WIDTH, 'line-dasharray': [4, 2] } },
     { id: FLOW_LAYERS.reconstruction, type: 'line', source: FLOW_SOURCE, filter: byCertainty('reconstruction'), layout: ROUND, paint: { 'line-color': FLOW_INK, 'line-width': WIDTH, 'line-dasharray': [1.5, 2] } },
-    { id: FLOW_LAYERS.selected, type: 'line', source: FLOW_SOURCE, filter: none, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': FLOW_INK, 'line-opacity': 0.35, 'line-width': 9 } },
+    { id: FLOW_LAYERS.selected, type: 'line', source: FLOW_SOURCE, filter: none, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': INK, 'line-opacity': 0.35, 'line-width': 9 } },
     {
       id: FLOW_LAYERS.ends,
       type: 'circle',
       source: FLOW_END_SOURCE,
       // A ring at the start, a filled dot at the destination: the direction without motion.
       paint: {
-        'circle-radius': ['case', ['==', ['get', 'end'], 'start'], 4, 3.2],
-        'circle-color': ['case', ['==', ['get', 'end'], 'start'], PAPER, FLOW_INK],
-        'circle-stroke-color': FLOW_INK,
-        'circle-stroke-width': 1.6,
+        'circle-radius': ['case', FOUNDATION, ['case', ['==', ['get', 'end'], 'start'], 3, 2], ['==', ['get', 'end'], 'start'], 4, 3.2],
+        'circle-color': ['case', ['==', ['get', 'end'], 'start'], PAPER, INK],
+        'circle-stroke-color': INK,
+        'circle-stroke-width': ['case', FOUNDATION, 1, 1.6],
       },
     },
     { id: FLOW_LAYERS.tick, type: 'circle', source: FLOW_TICK_SOURCE, paint: { 'circle-radius': 3.6, 'circle-color': PAPER, 'circle-stroke-color': FLOW_INK, 'circle-stroke-width': 2 } },
@@ -342,8 +359,12 @@ export interface FlowDeps {
   load?: () => Promise<FlowDoc>;
   /** Called when the status or the number of flows drawn changes. */
   onChange: (snapshot: FlowSnapshot) => void;
-  /** Called with the flows active at the date (the keyboard list, #270) when they change; an empty list when the layer is off. */
-  onActive?: (flows: Flow[]) => void;
+  /**
+   * Called with the flows active at the date (the keyboard list, #270) when they change: an empty list when the date has none, null while
+   * the layer is off or its file is not loaded.
+   * `foundations`: the loaded file holds a foundation, at any date. The legend names them only then.
+   */
+  onActive?: (flows: Flow[] | null, foundations: boolean) => void;
   /** Reduced motion is asked for now: no tick runs. */
   reducedMotion: () => boolean;
   /** One animation frame; defaults to `requestAnimationFrame`. */
@@ -370,6 +391,7 @@ export class FlowController {
   private span = Number.NaN;
   private selected: string | null = null;
   private doc: FlowDoc | null = null;
+  private hasFoundations = false;
   private loading = false;
   private failed = false;
   private onMap = false;
@@ -506,6 +528,11 @@ export class FlowController {
 
   // --- The tick ---
 
+  /** Whether a voyage is on the map. Foundations alone run no tick, so the map can be idle. */
+  private travels(): boolean {
+    return this.shown.some(({ flow }) => !isFoundation(flow));
+  }
+
   /*
    * One step per idle map (#368). A step gives the tick's source new data, and MapLibre fires `idle` only once every source is
    * loaded: with a step on every frame it would never fire, and the first map, the region grid, the details of a selected polity
@@ -513,7 +540,7 @@ export class FlowController {
    */
 
   private syncTick(): void {
-    const want = this.active && this.onMap && this.shown.length > 0 && !this.deps.reducedMotion();
+    const want = this.active && this.onMap && this.travels() && !this.deps.reducedMotion();
     if (want && !this.ticking) {
       this.ticking = true;
       this.map.on('idle', this.onIdle);
@@ -530,7 +557,7 @@ export class FlowController {
 
   private readonly step = (now: number): void => {
     this.frameId = null;
-    if (!this.active || !this.onMap || this.shown.length === 0 || this.deps.reducedMotion()) return;
+    if (!this.active || !this.onMap || !this.travels() || this.deps.reducedMotion()) return;
     this.setData(FLOW_TICK_SOURCE, tickData(this.shown, (now % TICK_PERIOD_MS) / TICK_PERIOD_MS));
   };
 
@@ -549,6 +576,7 @@ export class FlowController {
       (doc) => {
         this.loading = false;
         this.doc = doc;
+        this.hasFoundations = doc.flows.some(isFoundation);
         this.update();
       },
       (error: unknown) => {
@@ -562,11 +590,12 @@ export class FlowController {
 
   private emit(): void {
     const s = this.snapshot();
-    const flows = s.status === 'ready' ? this.shown.map((a) => a.flow) : [];
-    const ids = flows.map((f) => f.id).join(',');
+    const flows = s.status === 'ready' ? this.shown.map((a) => a.flow) : null;
+    const foundations = s.status === 'ready' && this.hasFoundations;
+    const ids = flows ? `${foundations}|${flows.map((f) => f.id).join(',')}` : '';
     if (ids !== this.lastIds) {
       this.lastIds = ids;
-      this.deps.onActive?.(flows);
+      this.deps.onActive?.(flows, foundations);
     }
     const key = `${s.status}|${s.drawn}`;
     if (key === this.last) return;

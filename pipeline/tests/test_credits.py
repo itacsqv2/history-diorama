@@ -53,8 +53,8 @@ LICENCE_FILE = re.compile(r"^(licen[sc]e|copying)(\.|-|$)", re.IGNORECASE)
 ID_SOURCES = {"wd": "src:wikidata", "geo": "src:cliopatria", "cliopatria": "src:cliopatria", "noaa-eq": NOAA_ID}
 
 
-def flows_lock() -> dict:
-    return json.loads((flows.SOURCE_DIR / flows.LOCK_FILE).read_text(encoding="utf-8"))
+def flows_sources() -> list[dict]:
+    return [s for lock in flows.read_locks() for s in lock["sources"]]
 
 
 def roads_lock() -> dict:
@@ -413,7 +413,7 @@ def test_shipped_datasets_are_exactly_the_lock_sources(lock_path):
     # An optional source (photos, #130) may be missing from a lock written before it; the inventory still ships it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES
     expected = sorted({*(s["id"] for s in lock["sources"]), *(s["id"] for s in geologic),
-                       *(s["id"] for s in cosmos_lock()["sources"]), *(s["id"] for s in flows_lock()["sources"]),
+                       *(s["id"] for s in cosmos_lock()["sources"]), *(s["id"] for s in flows_sources()),
                        *(s["id"] for s in roads_lock()["sources"])})
     assert [s for s in shipped if s not in OPTIONAL_SOURCES] == [s for s in expected if s not in OPTIONAL_SOURCES]
     assert [s for s in shipped if s in OPTIONAL_SOURCES and s in expected] == [s for s in expected if s in OPTIONAL_SOURCES]
@@ -639,23 +639,34 @@ def test_the_fossil_counts_credit_pbdb_cc0_macrostrat_and_the_two_plate_models(f
     assert uncredited(cited, inventory) == []
 
 
-def test_the_flows_file_cites_wikidata_expeditions_which_the_inventory_credits_for_it(fixture_build):
-    """Issue #270: `flows/flows.json` cites its one source, `src:wikidata-expeditions` (CC0), on every segment. The
-    inventory credits that source for the `flows` artifact and `sources.json` says what DIORAMA changed: the arc."""
+def test_the_flows_file_cites_its_two_wikidata_sources_which_the_inventory_credits_for_it(fixture_build):
+    """Issue #270: every segment of `flows/flows.json` cites `src:wikidata-expeditions` or `src:wikidata-mother-houses`, both CC0. The
+    inventory credits both for the `flows` artifact and `sources.json` says what DIORAMA changed: the arc, and the rounded places of the houses."""
     out, written = fixture_build
     inventory = load_inventory()
     datasets = {d["id"]: d for d in inventory["datasets"]}
     assert "flows" in {a["id"] for a in inventory["artifacts"]}
-    assert datasets["src:wikidata-expeditions"]["status"] == "shipped" and datasets["src:wikidata-expeditions"]["artifacts"] == ["flows"]
-    assert datasets["src:wikidata-expeditions"]["evidence"], "a shipped source says where its licence was checked"
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
-    assert sources["src:wikidata-expeditions"]["license"] == "CC0-1.0"
-    assert sources["src:wikidata-expeditions"]["changes"] == ["great_circle_arc"]
+    both = {"src:wikidata-expeditions", "src:wikidata-mother-houses"}
+    changes = {"src:wikidata-expeditions": ["great_circle_arc"], "src:wikidata-mother-houses": ["great_circle_arc", "points_rounded"]}
+    for source_id in both:
+        assert datasets[source_id]["status"] == "shipped" and datasets[source_id]["artifacts"] == ["flows"]
+        assert datasets[source_id]["evidence"], "a shipped source says where its licence was checked"
+        assert sources[source_id]["license"] == "CC0-1.0"
+        assert sources[source_id]["changes"] == changes[source_id]
     files = [f for f in written if f.startswith("flows/")]
     assert files == ["flows/flows.json"]
     cited = cited_sources(out, files)
-    assert cited["flows/flows.json"] == {"src:wikidata-expeditions"}
+    assert cited["flows/flows.json"] == both
     assert uncredited(cited, inventory) == []
+
+
+@pytest.mark.parametrize("lang,number", [("en", "0.01 degree"), ("it", "0,01 gradi")])
+def test_the_credits_state_the_precision_the_flows_are_rounded_to(lang, number):
+    """Issue #270: `points_rounded` has a text of its own, because `rounded` speaks of the borders' label points (4 decimals)."""
+    catalogue = json.loads((ROOT / "app" / "src" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+    assert flows.POSITION_DIGITS == 2
+    assert number in catalogue["credits.change.points_rounded"]
 
 
 def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture_build):
@@ -975,7 +986,7 @@ def test_every_source_in_sources_json_is_in_the_release_lock_or_a_lock_committed
     ids = {r["id"] for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     released = {s["id"] for s in json.loads(LOCK.read_text(encoding="utf-8"))["sources"]}
     fixtures = {s["id"] for s in json.loads((FIXTURES / "fixtures.lock.json").read_text(encoding="utf-8"))["sources"]}
-    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"], *flows_lock()["sources"], *roads_lock()["sources"]]}
+    committed = {s["id"] for s in [*json.loads(GEOLOGIC_LOCK.read_text(encoding="utf-8"))["sources"], *cosmos_lock()["sources"], *flows_sources(), *roads_lock()["sources"]]}
     # The photos (#130) are an optional source: the fixtures lock holds them, a release lock written before the first
     # photo refresh does not, and a later refresh puts them in it.
     from pipeline.fetch.sources import OPTIONAL_SOURCES

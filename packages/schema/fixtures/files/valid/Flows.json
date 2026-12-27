@@ -209,6 +209,60 @@
             "ref": "Q3"
           }
         ]
+      },
+      {
+        "id": "flow:wd:Q4",
+        "kind": "foundation",
+        "qid": "Q4",
+        "names": {
+          "en": "House 4 (fixture)"
+        },
+        "from": {
+          "qid": "Q1004",
+          "names": {
+            "en": "Start (fixture)",
+            "it": "Start (fixture it)"
+          },
+          "point": [
+            10.0,
+            40.0
+          ]
+        },
+        "to": {
+          "qid": "Q4",
+          "names": {
+            "en": "House 4 (fixture)"
+          },
+          "point": [
+            15.0,
+            42.0
+          ]
+        },
+        "segments": [
+          {
+            "id": "flow:wd:Q4#1",
+            "line": [
+              [
+                10.0,
+                40.0
+              ],
+              [
+                12.5,
+                41.2
+              ],
+              [
+                15.0,
+                42.0
+              ]
+            ],
+            "t0": 1750.0,
+            "t1": null,
+            "certainty": "reconstruction",
+            "basis": "endpoints",
+            "sourceId": "test:flows",
+            "ref": "Q4"
+          }
+        ]
       }
     ]
   }
