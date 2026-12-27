@@ -6,7 +6,7 @@
  *
  * - **Base.** The live site by default (`https://diorama.chscq.info`), read-only: a local build carries only the test
  *   fixtures, and the guide must show real borders, events, photos and journeys. `--base http://localhost:4173` records a
- *   local build instead. The script only loads pages and clicks; it never writes anywhere but `--out`.
+ *   local build instead. The script only loads pages and clicks; it writes only to `--out` and `docs/media/`.
  * - **Recording.** Chromium on the real GPU (ANGLE on D3D11 on Windows, on Vulkan on Linux), 1440×900, Italian interface,
  *   with a visible cursor highlight and eased, human-paced moves. The scenario runs twice in one persistent profile: the
  *   first run fills the HTTP cache and is thrown away, so the recorded run shows no tile or photo still loading.
@@ -42,9 +42,9 @@ const PREVIEW = {
     { from: 'borders', after: 0.8, seconds: 3.5 },
     { from: 'gallery', after: 1.5, seconds: 1.5 },
     { from: 'bands', after: 1, seconds: 2 },
-    { from: 'roads', after: 4.5, seconds: 2 },
+    { from: 'roads', after: 6, seconds: 2 },
     { from: 'trade', after: 4, seconds: 2 },
-    { from: 'compare', after: 5.5, seconds: 2.5 },
+    { from: 'compare', after: 7, seconds: 2.5 },
     { from: 'fossils', after: 5, seconds: 2 },
   ],
 };
@@ -66,7 +66,7 @@ export const CUES = [
   { id: 'flat', it: 'Globo o Mappa piana: scegli tu la proiezione.', en: 'Globe (Globo) or flat map (Mappa piana): you choose the projection.' },
   { id: 'event', it: '3 · Clicca un evento sulla mappa: data, luogo e fonti.', en: '3 · Click an event on the map: its date, place and sources.' },
   { id: 'gallery', it: 'Le immagini si aprono in grande, con autore e licenza.', en: 'Images open large, with their author and licence.' },
-  { id: 'expand', it: '4 · «Qui e nel frattempo»: Espandi allarga il pannello.', en: '4 · “Here and meanwhile” (Qui e nel frattempo): Expand (Espandi) widens the panel.' },
+  { id: 'expand', it: '4 · Espandi allarga il pannello «Qui e nel frattempo».', en: '4 · Expand (Espandi) widens the “Here and meanwhile” panel.' },
   { id: 'meanwhile', it: '«Nel frattempo» dice cosa accadeva altrove nel mondo.', en: '“Meanwhile” (Nel frattempo) tells what was happening elsewhere.' },
   { id: 'bands', it: 'Dieci fasce, una per regione: quanti eventi, quali, e come si collegano.', en: 'Ten bands, one per region: how many events, which ones, and how they link.' },
   { id: 'search', it: '5 · Cerca un luogo, un evento, una persona o una data.', en: '5 · Search for a place, an event, a person or a date.' },
@@ -285,15 +285,45 @@ async function tidy(page) {
   });
 }
 
-/** Cuts to another view: tidies up, then opens it through the address, as a shared link does. */
+/** Covers the page with the sea's colour, or uncovers it. A manual popover, so it also covers an open dialog. */
+async function curtain(page, on) {
+  await page.evaluate((show) => {
+    let sheet = document.getElementById('guide-curtain');
+    if (!sheet) {
+      sheet = document.createElement('div');
+      sheet.id = 'guide-curtain';
+      sheet.setAttribute('popover', 'manual');
+      sheet.setAttribute('aria-hidden', 'true');
+      Object.assign(sheet.style, {
+        position: 'fixed', inset: '0', width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', margin: '0', padding: '0',
+        border: '0', background: '#c8d4d6', opacity: '0', transition: 'opacity 220ms ease-in-out', pointerEvents: 'none',
+      });
+      document.body.appendChild(sheet);
+    }
+    if (show) sheet.showPopover();
+    // Read a layout value first, so the change of opacity is a transition and not a jump.
+    void sheet.offsetWidth;
+    sheet.style.opacity = show ? '1' : '0';
+  }, on);
+  await page.waitForTimeout(260);
+  if (!on) await page.evaluate(() => document.getElementById('guide-curtain')?.hidePopover());
+}
+
+/**
+ * Cuts to another view behind a short fade: tidies up, then opens it through the address, as a shared link does. Without the
+ * fade the new date shows for a moment over the old borders.
+ */
 async function view(page, hash, ms = 900) {
+  await curtain(page, true);
   await tidy(page);
   await page.evaluate((h) => {
     const lang = /[#&]lang=(\w+)/.exec(window.location.hash)?.[1];
     window.location.hash = lang && !/(^|&)lang=/.test(h) ? `${h}&lang=${lang}` : h;
   }, hash);
   await page.getByTestId('timeline-axis').waitFor({ state: 'visible', timeout: 30_000 });
-  await settle(page, ms);
+  await settle(page, 500);
+  await curtain(page, false);
+  await page.waitForTimeout(ms / 2);
 }
 
 /** The screen point of a longitude and latitude on the (left) map. */
@@ -345,17 +375,17 @@ async function toggleLayer(page, p, id) {
 }
 
 /**
- * The chapters, in order. `hash` is the view each one opens on. `run` gets the page, the pacer and `mark`, which starts the
- * caption of that ID. A chapter closes the menus, the dialogs and the panel it opened.
+ * The chapters, in order. `hash` is the view each one opens on. `cue` is its first caption, which starts
+ * with the cut to that view. `run` gets the page, the pacer and `mark`, which starts the caption of that ID. A chapter closes the menus, the dialogs and the panel it opened.
  */
 export const CHAPTERS = [
   {
     id: 'time',
+    cue: 'intro',
     hash: 't=1500&s=200&c=14,32&z=1.7',
     async run(page, p, mark) {
-      mark('intro');
       await p.moveTo(720, 380);
-      await p.wait(2600);
+      await p.wait(4000);
       const axis = await p.centre(page.getByTestId('timeline-axis'));
       mark('drag');
       await p.drag(axis.x, axis.y, axis.x - 260, axis.y, 2200);
@@ -376,10 +406,10 @@ export const CHAPTERS = [
   },
   {
     id: 'map',
+    cue: 'zoom-map',
     hash: 't=1500&s=200&c=14,32&z=1.7',
     async run(page, p, mark) {
       const europe = await pointAt(page, 12, 47);
-      mark('zoom-map');
       await p.wheel(europe.x, europe.y, -240, 9, 180);
       await settle(page, 300);
       await p.drag(760, 420, 660, 440, 1300);
@@ -411,6 +441,7 @@ export const CHAPTERS = [
   },
   {
     id: 'event',
+    cue: 'event',
     hash: 't=1580&s=200&c=12,47&z=4',
     async run(page, p, mark) {
       const canvas = await page.evaluate(() => window.__map.getCanvas().getBoundingClientRect().toJSON());
@@ -423,7 +454,6 @@ export const CHAPTERS = [
       if (candidates.length === 0) throw new Error('no event with a photo and sources on screen for the chapter "event"');
       const pick = candidates[0];
       console.log(`event: ${pick.id} ${pick.title}`);
-      mark('event');
       await p.moveTo(pick.x - 80, pick.y - 50);
       await p.wait(200);
       await p.click(pick.x, pick.y);
@@ -447,7 +477,7 @@ export const CHAPTERS = [
       await setPanel(page, p, true);
       await p.wait(700);
       await p.clickOn(page.getByTestId('panel-expand'));
-      await p.wait(1500);
+      await p.wait(2200);
       mark('meanwhile');
       const elsewhere = page.getByTestId('list-meanwhile');
       await scrollTo(page, p, elsewhere);
@@ -466,9 +496,9 @@ export const CHAPTERS = [
   },
   {
     id: 'search',
+    cue: 'search',
     hash: 't=1500&s=200&c=11,44&z=4.6',
     async run(page, p, mark) {
-      mark('search');
       await p.clickOn(page.getByTestId('search-input'));
       await page.keyboard.type('Leonardo da Vinci', { delay: 90 });
       const option = page.getByRole('option').first();
@@ -489,10 +519,10 @@ export const CHAPTERS = [
   },
   {
     id: 'city',
-    hash: 't=1805&s=200&c=11,44&z=5',
+    cue: 'places',
+    hash: 't=100&s=200&c=12.482,41.893&z=11.6',
     async run(page, p, mark) {
-      mark('places');
-      await view(page, 't=100&s=200&c=12.482,41.893&z=11.6', 1200);
+      await p.wait(900);
       const place = await pointAt(page, 12.4764, 41.9061); // Ara Pacis
       await p.click(place.x, place.y);
       await page.getByTestId('place-type').waitFor({ state: 'visible', timeout: 30_000 });
@@ -506,9 +536,9 @@ export const CHAPTERS = [
   },
   {
     id: 'layers',
+    cue: 'roads',
     hash: 't=120&s=200&c=16,42&z=5.2',
     async run(page, p, mark) {
-      mark('roads');
       await toggleLayer(page, p, 'roads');
       await settle(page, 700);
       await p.wheel(720, 420, -200, 3, 220);
@@ -532,9 +562,9 @@ export const CHAPTERS = [
   },
   {
     id: 'compare',
+    cue: 'compare',
     hash: 't=1500&s=400&c=12,46&z=4',
     async run(page, p, mark) {
-      mark('compare');
       await p.clickOn(page.getByTestId('compare-toggle'));
       await page.getByTestId('map-canvas-b').waitFor({ state: 'visible', timeout: 30_000 });
       await settle(page, 700);
@@ -551,9 +581,9 @@ export const CHAPTERS = [
   },
   {
     id: 'journey',
+    cue: 'journeys',
     hash: 't=1500&s=200&c=0,35&z=2.4',
     async run(page, p, mark) {
-      mark('journeys');
       await p.clickOn(page.getByTestId('journeys-open'));
       const row = page.locator('[data-testid^="journey-open-"]').first();
       await row.waitFor({ state: 'visible', timeout: 30_000 });
@@ -575,15 +605,15 @@ export const CHAPTERS = [
   },
   {
     id: 'dress',
-    hash: 't=1750&s=200&c=5,47&z=4',
+    cue: 'dress',
+    hash: 't=1750&s=200&c=-1,50&z=4.6',
     async run(page, p, mark) {
-      mark('dress');
       await setPanel(page, p, true);
       const dress = page.getByTestId('panel-dress');
       await scrollTo(page, p, dress);
-      await p.hover(page.getByTestId('dress-open').nth(3));
+      await p.hover(page.getByTestId('dress-open').nth(0));
       await p.wait(500);
-      await p.clickOn(page.getByTestId('dress-open').nth(3));
+      await p.clickOn(page.getByTestId('dress-open').nth(0));
       await page.getByTestId('dress-lightbox').waitFor({ state: 'visible', timeout: 30_000 });
       await p.wait(1600);
       await p.clickOn(page.getByTestId('dress-next'));
@@ -594,9 +624,9 @@ export const CHAPTERS = [
   },
   {
     id: 'deep',
+    cue: 'cosmos',
     hash: 't=1750&s=200&c=10,20&z=1.6',
     async run(page, p, mark) {
-      mark('cosmos');
       await typeDate(page, p, '13,7 miliardi di anni fa');
       await page.getByTestId('cosmos').waitFor({ state: 'visible', timeout: 30_000 });
       await p.wait(500);
@@ -622,9 +652,9 @@ export const CHAPTERS = [
   },
   {
     id: 'end',
+    cue: 'credits',
     hash: 't=2024.99&s=100&c=12,30&z=2&p=globe',
     async run(page, p, mark) {
-      mark('credits');
       await p.clickOn(page.getByTestId('credits-open'));
       await page.getByTestId('credits').waitFor({ state: 'visible', timeout: 30_000 });
       await p.wait(700);
@@ -639,7 +669,7 @@ export const CHAPTERS = [
       await p.wait(500);
       mark('end');
       await p.moveTo(720, 420);
-      await p.wait(4200);
+      await p.wait(5400);
     },
   },
 ];
@@ -658,6 +688,8 @@ export async function scenario(page, base, lang, mark, chapters = CHAPTERS) {
   await page.mouse.move(SIZE.width / 2, SIZE.height / 2);
   mark('start');
   for (const [i, chapter] of chapters.entries()) {
+    // The caption changes with the cut, not after the new view has settled.
+    mark(chapter.cue);
     if (i > 0) await view(page, `${chapter.hash}&lang=${lang}`);
     try {
       await chapter.run(page, p, mark);

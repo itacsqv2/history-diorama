@@ -46,7 +46,7 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 - **Scheda del percorso guidato** (#371 e #375, chiuse; PR #386, unita il 27 come `22b575b`): non copre più l'avviso di errore della mappa né la legenda. In una finestra bassa con due mappe, sotto circa 660 px, l'avviso può ancora finire sotto la riga dei crediti. Verify mirato su `e9c86aa`: Vitest 3181, pytest 2520, test nel browser 490 passati, 0 falliti, 96 saltati.
 - **Legenda lunga** (#382, chiusa; PR #387, unita il 27 come `dabc341`): il pulsante resta in vista mentre le righe scorrono, e su un telefono basso in orizzontale la legenda aspetta che il lettore chiuda l'invito alla guida. Verify completo su `dba348c`: Vitest 3183, pytest 2520, test nel browser 1326 passati, 0 falliti, 184 saltati, `pages-function` 14 passati.
 
-**In corso:** la nuova guida video, 3:54, registrata il 28 dicembre sul sito con i dati `2026-12-26b`. Mostra tutte le funzioni principali; i README sono aggiornati nella stessa PR. Prima di unirla, i quattro file vanno caricati su R2 in `guide/2026-12-28/` (passi in `docs/DEPLOY-CLOUDFLARE.it.md`).
+**In corso:** la nuova guida video, 4:07, registrata il 28 dicembre sul sito con i dati `2026-12-26b`. Mostra tutte le funzioni principali; i README sono aggiornati nella stessa PR. Prima di unirla, i quattro file vanno caricati su R2 in `guide/2026-12-28/` (passi in `docs/DEPLOY-CLOUDFLARE.it.md`).
 
 **Issue aperte:** #390. In alcune tessere dei confini, a zoom basso, mancano grandi imperi: per esempio l'Impero romano nel 120 e l'Impero ottomano nel 1580 appaiono tagliati da una linea dritta. Serve una nuova versione dei dati.
 

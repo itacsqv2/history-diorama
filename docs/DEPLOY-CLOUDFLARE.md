@@ -85,7 +85,7 @@ A data update is a new version in the bucket plus a pull request that points the
 
 A version name is the label of the snapshot it was built from: a date such as `2026-12-22`, plus up to four lowercase letters or digits for a second snapshot of the same day (`2026-12-22b`, from `npm run data:refresh -- --suffix b`). Names must sort in publish order, because the script keeps the newest by name. `functions/_lib/config.test.ts` checks the shape in `wrangler.toml`. When only the committed inputs change (`data/flows/`, `data/roads/`, `data/cosmos/`, `journeys/`), there is no new snapshot: the version reuses the lock and takes the next letter (`2026-12-26b` after `2026-12-26`).
 
-On 2026-12-27 the site serves `2026-12-26b`. The bucket keeps `2026-12-22b`, `2026-12-26` and `2026-12-26b`, all with manifests. `2026-12-22` is retired. The bucket also holds files that no manifest names, such as the guide videos (12 MB) and leftover `2026-12-19` files, which a cleanup will delete. In total that is about 1.5 GB of the 3 GB cap. The next version retires `2026-12-22b`: the script keeps the three newest.
+On 2026-12-27 the site serves `2026-12-26b`. The bucket keeps `2026-12-22b`, `2026-12-26` and `2026-12-26b`, all with manifests. `2026-12-22` is retired. The bucket also holds files that no manifest names, such as the guide videos (12 MB, about 35 MB with the one of 2026-12-28) and leftover `2026-12-19` files, which a cleanup will delete. In total that is about 1.5 GB of the 3 GB cap. The next version retires `2026-12-22b`: the script keeps the three newest.
 
 **Steps.**
 

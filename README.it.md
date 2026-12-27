@@ -4,7 +4,7 @@
 
 [![Un breve ciclo dalla guida video: i confini che cambiano con l'anno, una foto, le fasce per regione, le strade romane, i viaggi della Compagnia olandese delle Indie orientali, due mappe affiancate e i fossili](docs/media/guide-preview.webp)](https://diorama.chscq.info/?guide#lang=it)
 
-*Clicca il ciclo per guardare la guida completa di 3:54 sul sito. La sezione [Guida](#guida) dice cosa mostra.*
+*Clicca il ciclo per guardare la guida completa di 4:07 sul sito. La sezione [Guida](#guida) dice cosa mostra.*
 
 DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo con una quarta dimensione: il tempo. Una mappa a tutto schermo è l'interfaccia principale e una timeline è sempre a portata di mano. Sposta la data e confini, città ed eventi sulla mappa cambiano di conseguenza. Fai zoom sulla mappa e cambia il dettaglio di ciò che vedi. Fai zoom sulla timeline e cambia la granularità degli eventi. I due zoom sono indipendenti: muoverne uno non sposta mai l'altro. Questo paragrafo descrive il prodotto finito; la sezione Stato dice cosa esiste oggi.
 
@@ -14,7 +14,7 @@ DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo c
 
 ## Guida
 
-Un video di 3:54, senza audio, mostra tutte le funzioni principali di DIORAMA. È registrato sul sito il 28 dicembre 2026 (versione dei dati `2026-12-26b`). Aprilo da **Guida** nella barra in alto (sul telefono, dal menu Livelli), oppure da un link:
+Un video di 4:07, senza audio, mostra tutte le funzioni principali di DIORAMA. È registrato sul sito il 28 dicembre 2026 (versione dei dati `2026-12-26b`). Aprilo da **Guida** nella barra in alto (sul telefono, dal menu Livelli), oppure da un link:
 
 - [Guarda con i sottotitoli in italiano](https://diorama.chscq.info/?guide#lang=it)
 - [Watch with English captions](https://diorama.chscq.info/?guide#lang=en)
