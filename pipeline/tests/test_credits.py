@@ -695,6 +695,15 @@ def test_the_credits_state_the_precision_of_the_published_coordinates(fixture_bu
             assert words in catalogue[f"credits.change.{code}"], (code, lang)
 
 
+def test_the_credits_state_the_tolerance_the_roads_are_simplified_to():
+    """Issue #378: `lines_simplified` names the tolerance of the pipeline's constant, with which the committed roads were reduced.
+    `simplified` speaks of the borders' tiles."""
+    assert roads.read_lock()["origin"]["simplifyMetres"] == roads_fetch.SIMPLIFY_METRES
+    for lang, words in (("en", "at most {} m,"), ("it", "massimo di {} m,")):
+        catalogue = json.loads((ROOT / "app" / "src" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+        assert words.format(f"{roads_fetch.SIMPLIFY_METRES:.0f}") in catalogue["credits.change.lines_simplified"], lang
+
+
 def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture_build):
     """Issue #270 PR 3: `roads/roads.json` lists its one source, `src:itinere` (CC BY 4.0, which asks for attribution). The
     inventory credits that source for the `roads` artifact with where the licence was checked, and `sources.json` says
@@ -707,7 +716,7 @@ def test_the_roads_file_cites_itinere_which_the_inventory_credits_for_it(fixture
     assert datasets["src:itinere"]["evidence"], "a shipped source says where its licence was checked"
     sources = {r["id"]: r for r in json.loads((out / "sources.json").read_text(encoding="utf-8"))["records"]}
     assert sources["src:itinere"]["license"] == "CC-BY-4.0" and "10.1038/s41597-025-06140-z" in sources["src:itinere"]["citation"]
-    assert sources["src:itinere"]["changes"] == ["bce_to_astronomical", "lines_rounded", "simplified", "dated_by_span"]
+    assert sources["src:itinere"]["changes"] == ["bce_to_astronomical", "lines_rounded", "lines_simplified", "dated_by_span"]
     files = [f for f in written if f.startswith("roads/")]
     assert files == ["roads/roads.json"]
     doc = json.loads((out / "roads" / "roads.json").read_text(encoding="utf-8"))

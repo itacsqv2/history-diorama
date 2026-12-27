@@ -154,7 +154,7 @@ def test_the_committed_snapshot_passes_its_lock():
     lock = roads.read_lock()
     entry = lock["sources"][0]
     assert entry["id"] == "src:itinere" and entry["license"] == "CC-BY-4.0"
-    assert entry["changes"] == ["bce_to_astronomical", "lines_rounded", "simplified", "dated_by_span"]
+    assert entry["changes"] == ["bce_to_astronomical", "lines_rounded", "lines_simplified", "dated_by_span"]
     origin = lock["origin"]
     assert origin["doi"] == "10.5281/zenodo.17122148" and origin["version"] == "1.3" and origin["rights"] == source.RIGHTS_URI
     assert origin["md5"] == source.FILE_MD5 and origin["sha256"] == source.FILE_SHA256 and origin["bytes"] == source.FILE_BYTES

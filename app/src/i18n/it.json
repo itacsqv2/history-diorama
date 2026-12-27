@@ -149,6 +149,7 @@
   "credits.change.voyages_grouped": "DIORAMA conta i viaggi del registro arrivati a destinazione, per partenza, destinazione, scalo datato al Capo e decennio di partenza. Restano fuori i viaggi da o verso una regione o un Paese e i gruppi con meno di cinque viaggi in tutto.",
   "credits.change.points_rounded": "I punti dei luoghi sono arrotondati a 0,01 gradi (circa 1 km).",
   "credits.change.lines_rounded": "Le linee delle strade sono arrotondate a 0,001 gradi (circa 110 m).",
+  "credits.change.lines_simplified": "Le linee delle strade sono semplificate con uno scarto massimo di 200 m, uguale a ogni zoom.",
   "credits.change.dated_by_span": "Le strade senza data in Itiner-e sono disegnate dagli anni di costruzione che la fonte indica (Cons_per_e) quando DIORAMA riesce a leggerli, altrimenti per tutto l'arco del dataset, circa 300 a.C.-300 d.C. Non è una data di costruzione.",
   "credits.change.area_extract": "Ritagliato sulla città di Milano e sugli zoom da 10 a 14; tenuti solo acque, strade, edifici e nomi dei luoghi, ciascuno invariato.",
   "credits.change.image_resized": "Immagine ridotta a 1024 pixel al massimo e salvata in WebP. Nient'altro è stato cambiato.",
