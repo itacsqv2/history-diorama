@@ -343,7 +343,8 @@ def tile_rows(data: bytes) -> Counter:
 def check_tiles(path: Path, shapes: np.ndarray, keys: list[tuple], names: list[str]) -> None:
     """Fails when a compressed tile exceeds TILE_LIMIT, a margin far below the cap where GDAL drops features, or when
     a row that covers more than MISSING_SHARE of a tile is not in it (#390). `shapes` are the rows' shapes in Web
-    Mercator, `keys` their tile properties (`tile_rows`), `names` what an error calls them."""
+    Mercator, `keys` their tile properties (`tile_rows`), `names` what an error calls them. RELATION rows have no `i`,
+    so some share a key: a lost one goes unseen in a tile where a smaller piece of a row with the same key is written."""
     written = {}
     with open(path, "rb") as fh:
         for (z, x, y), data in all_tiles(MmapSource(fh)):
@@ -369,8 +370,9 @@ def check_tiles(path: Path, shapes: np.ndarray, keys: list[tuple], names: list[s
         absent = [k for k, n in expected.items() if written.get(k[:3], Counter())[k[3]] < n]
         if absent:
             _, tx, ty, key = absent[0]
+            rows_of_key = " or ".join(n for n, k in zip(names, keys) if k == key)
             raise PolityError(f"{path.name}: {len(absent)} rows are missing from zoom {z} tiles they cover, "
-                              f"the first is {names[keys.index(key)]} in tile {z}/{tx}/{ty}")
+                              f"the first is {rows_of_key} in tile {z}/{tx}/{ty}")
 
 
 def label_feature(row: Row, point, f: int, t: int, italian: dict[str, str]) -> dict:
