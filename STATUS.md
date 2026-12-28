@@ -2,7 +2,7 @@
 
 Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogni merge stanno nelle PR e nei commenti delle issue.
 
-**Aggiornato:** 2026-12-28 · **main:** `b8e256f`
+**Aggiornato:** 2026-12-28 · **main:** `ed2f9d8`
 
 ## 27 dicembre: dove siamo
 
@@ -48,9 +48,9 @@ Pagina viva. Il coordinatore la aggiorna a ogni cambio di stato. Le prove di ogn
 
 **Fatto il 28 dicembre:** la nuova guida video, 4:07, mostra tutte le funzioni principali ed è sul sito, con i README aggiornati (PR #391, `b8e256f`).
 
-**In corso:** #390, i grandi imperi tagliati a zoom basso. La correzione è nella pipeline; il sito la mostra solo con una nuova versione dei dati, che va pubblicata e poi scelta in `wrangler.toml`.
+**Grandi imperi interi anche a zoom basso** (#390, chiusa; PR #392, unita il 28 come `ed2f9d8`): nei dati precedenti 104 forme di confine (contate era per era) mancavano da 103 tessere, 702 casi. Si incrociavano una volta proiettate in Mercatore e GDAL le lasciava fuori senza avvisare. Ora la build le ripara e si ferma se una tessera è incompleta. Il sito serve la versione dati `2026-12-26c`, costruita dallo stesso snapshot: cinque file nuovi, 23,7 MB. Verify mirato su `cd0e136`: Vitest 3183, pytest 2523, test nel browser 196 passati, 0 falliti, 4 saltati.
 
-**Issue aperte:** #390. Nei dati `2026-12-26b`, 104 forme di confine (contate era per era) mancano da 103 tessere (702 casi, tutti gli zoom da 1 a 7): per esempio l'Impero romano nel 120 e l'Impero ottomano nel 1580 appaiono tagliati da una linea dritta. Causa: le forme si incrociano una volta proiettate in Mercatore e GDAL le lascia fuori senza avvisare.
+**Issue aperte:** nessuna.
 
 **Milestone M2, M4 e M8:** chiuse il 2026-12-27 con una deroga del proprietario. `TESTING.md` chiede le prove `desktop-gpu` su Windows prima della chiusura, e non sono state eseguite. Il proprietario ha provato il sito a mano su un PC Windows e non ha visto problemi, ma i tempi non sono stati misurati. Il verify completo è verde su `dba348c`, che ha gli stessi file di main `dabc341`.
 
@@ -85,7 +85,7 @@ L'owner ha riordinato le milestone:
 
 **Cloudflare:**
 - **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
-- **R2:** bucket privato `diorama-bucket` (giurisdizione EU). Al 27 dicembre tiene le versioni `2026-12-22b`, `2026-12-26` e `2026-12-26b`, con i manifest. `2026-12-22` è ritirata, ma i suoi file ci sono ancora; restano anche i video della guida e file residui di `2026-12-19` da pulire (`docs/DEPLOY-CLOUDFLARE.it.md`).
+- **R2:** bucket privato `diorama-bucket` (giurisdizione EU). Al 28 dicembre tiene le versioni `2026-12-26`, `2026-12-26b` e `2026-12-26c`, con i manifest. `2026-12-22` e `2026-12-22b` sono ritirate, ma i loro file ci sono ancora; restano anche i video della guida e file residui di `2026-12-19` da pulire (`docs/DEPLOY-CLOUDFLARE.it.md`).
 - **Vercel:** in pausa dal 2026-12-23 (503 `DEPLOYMENT_PAUSED`); si riattiva in Vercel, in Settings, General.
 - **Regola:** mai `npm ci` nel checkout principale mentre gli agenti lavorano: i worktree linkano i suoi `node_modules`. Usare `npm install`.
 - **Regola:** solo il coordinatore scrive sull'account Cloudflare. Gli agenti lavorano in locale o in sola lettura.
