@@ -78,14 +78,14 @@ A data update is a new version in the bucket plus a pull request that points the
 
 | Key | Holds |
 |---|---|
-| `v/<version>/<path>` | The files that were new or changed in that version. Versions up to `2026-12-22b` hold every file. |
+| `v/<version>/<path>` | The files that were new or changed in that version. The folder `v/2026-12-22b/` belongs to a retired version, but later versions still read files in it: never delete the folder. |
 | `index/<version>/<00..ff>.json` | `{"<path>": "<R2 key>"}`: which object holds each path. A hash of the path picks one of the 256 files (`functions/_lib/dataIndex.ts`). The Function reads `/data/<path>` through the index of `DATA_VERSION`. |
 | `manifests/<version>.json` | `{"version", "files": {"<path>": {"size", "sha256", "key"}}}`, where `key` is the R2 key that holds the bytes. Written after the files and the index: a version without a manifest is incomplete. |
-| `manifests/index.json` | `{"versions": [...]}`, the versions the bucket holds. R2 has no listing command in wrangler, so the script keeps this list itself. |
+| `manifests/index.json` | `{"versions": [...]}`, every version published with a manifest, retired ones included. R2 has no listing command in wrangler, so the script keeps this list itself. |
 
 A version name is the label of the snapshot it was built from: a date such as `2026-12-22`, plus up to four lowercase letters or digits for a second snapshot of the same day (`2026-12-22b`, from `npm run data:refresh -- --suffix b`). Names must sort in publish order, because the script keeps the newest by name. `functions/_lib/config.test.ts` checks the shape in `wrangler.toml`. When only the committed inputs (`data/flows/`, `data/roads/`, `data/cosmos/`, `journeys/`) or the pipeline code change, there is no new snapshot: the version reuses the lock and takes the next letter (`2026-12-26b` after `2026-12-26`).
 
-On 2026-12-28 the site serves `2026-12-26c`. The bucket keeps `2026-12-26`, `2026-12-26b` and `2026-12-26c`, all with manifests. `2026-12-22` and `2026-12-22b` are retired; their files are still there. The bucket also holds files that no manifest names, such as the guide videos (about 36 MB) and leftover `2026-12-19` files, which a cleanup will delete. In total that is about 1.5 GB of the 3 GB cap. The next version retires `2026-12-26`: the script keeps the three newest.
+On 2026-12-28 the site serves `2026-12-26c`. The bucket keeps `2026-12-26`, `2026-12-26b` and `2026-12-26c`, all with manifests. `2026-12-22` and `2026-12-22b` are retired: on that day a cleanup deleted 13,133 objects: the 12,619 data files that only they used (688 MB), their 512 index files and their 2 manifests. `manifests/index.json` still lists them, which is harmless: the script expects retired versions without a manifest. The bucket also holds files that no manifest names, such as the guide videos (about 36 MB) and leftover `2026-12-19` files, which a later cleanup can delete. In total that is about 0.85 GB of the 3 GB cap. The next version retires `2026-12-26`: the script keeps the three newest.
 
 **Steps.**
 
@@ -112,9 +112,9 @@ On 2026-12-28 the site serves `2026-12-26c`. The bucket keeps `2026-12-26`, `202
 - It uploads the 256 index files, then `manifests/<version>.json`, then `manifests/index.json`.
 - It skips a file when `manifests/<version>.json` already exists and has the same sha256 for it. That makes a second run for the same version cheap. The script refuses a published version whose files changed: sites keep its index for a day, and other versions share its files. Use a new version name.
 
-**A version from before the index.** The Function answers 502 for a version that has no index files. `node scripts/publish-data-r2.mjs --version 2026-12-22b --write-index` writes them from the manifest, and adds the keys to the manifest. It changes no data file. Run it for `2026-12-22` and `2026-12-22b` before the first deploy of the Function from #306.
+**A version from before the index.** The Function answers 502 for a version that has no index files. `node scripts/publish-data-r2.mjs --version <version> --write-index` writes them from the manifest, and adds the keys to the manifest. It changes no data file. Every version now in the bucket has its index.
 
-**Rolling back the Function.** The Function from before #306 reads only `v/<DATA_VERSION>/`. Of the kept versions it can serve only `2026-12-22b`, whose folder is complete, and no later one.
+**Rolling back the Function.** The Function from before #306 reads only `v/<DATA_VERSION>/`. No version in the bucket has a complete folder since the cleanup of 2026-12-28, so that Function can no longer serve the data. To go back to it, first publish the full data under a new version name with the script from before #306 (`git show 4c627b0^:scripts/publish-data-r2.mjs`): the current script shares files and cannot write a full copy. Do not run the delete commands that the old script prints: they include files that other versions use.
 
 **Check before the switch.** Publishing a version changes nothing live. To see that a site can serve it, point a preview at it first: open a pull request that sets `DATA_VERSION` under `[env.preview.vars]`, wait for the Pages preview deployment, then run:
 
