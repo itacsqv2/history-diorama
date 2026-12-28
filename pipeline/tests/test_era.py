@@ -427,6 +427,37 @@ def test_a_tile_over_the_margin_below_the_size_cap_fails_the_build(tmp_path, mon
         era.write_tiles(tmp_path / "x.pmtiles", [(r, r.f, r.t) for r in rows])
 
 
+def notched() -> shapely.Polygon:
+    """Valid in degrees. Its notch ends just above the long edge from (0, 40) to (40, 60). In Mercator that edge runs
+    north of the notch's tip, so the shape crosses itself, as 106 Cliopatria rows do (#390)."""
+    return shapely.Polygon([(0, 40), (40, 60), (21, 70), (20, 50.01), (19, 70)])
+
+
+def test_a_shape_that_crosses_itself_only_in_mercator_is_in_every_tile_it_covers(tmp_path):
+    row = agg_row("Notched Empire", parts=(notched(),))
+    assert row.geometry.is_valid and not shapely.transform(row.geometry, era.mercator).is_valid
+    era.write_tiles(tmp_path / "x.pmtiles", [(row, row.f, row.t)])  # `check_tiles` runs inside
+    tiles = decoded(tmp_path / "x.pmtiles")
+    # The whole shape fits only in 0/0/0. The other tiles hold a part of it, so GDAL has to clip.
+    assert {(0, 0, 0), (2, 2, 1), (5, 16, 10), (5, 18, 9)} <= tiles.keys()
+
+
+def test_a_shape_that_is_valid_in_mercator_is_projected_and_not_changed():
+    row = agg_row("Square", parts=(box(0, 0, 90, 45),))
+    x, y = shapely.get_coordinates(era.projected([row])[0]).max(axis=0) / era.EARTH_RADIUS
+    assert (x, y) == pytest.approx((1.5707963, 0.8813736))  # π/2 and ln(1 + √2)
+
+
+def test_a_row_missing_from_a_tile_it_covers_fails_the_build(tmp_path, monkeypatch):
+    whole, lost = agg_row("Whole", parts=(box(0, 0, 20, 20),)), agg_row("Lost", entity="wd:Q2", parts=(box(0, 0, 30, 30),))
+    write = era.write
+    # GDAL gets an empty shape for the second row, as if it had left the row out.
+    monkeypatch.setattr(era, "write", lambda path, shapes, *args, **kwargs: write(
+        path, [shapes[0], shapely.to_wkb(shapely.MultiPolygon())], *args, **kwargs))
+    with pytest.raises(era.PolityError, match=r"1 rows are missing from zoom 0 tiles they cover, the first is Lost.* in tile 0/0/0"):
+        era.write_tiles(tmp_path / "x.pmtiles", [(r, r.f, r.t) for r in (whole, lost)])
+
+
 def test_a_row_that_fails_to_convert_is_named(tmp_path):
     rows = [{"Name": "Duchy of Test", "FromYear": 1400, "ToYear": 1450, "Wikidata": "not-a-qid"}]
     with pytest.raises(era.PolityError, match=r"Duchy of Test 1400\.\.1450: ValueError: not a QID"):
