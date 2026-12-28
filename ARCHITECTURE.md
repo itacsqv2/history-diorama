@@ -25,7 +25,7 @@ The product is described in [`PRODUCT.md`](PRODUCT.md). The design history and t
                      index/<DATA_VERSION>/<00..ff>.json  which object holds each path
                      v/<version>/<path>          the files that were new or changed in that version
                      manifests/<version>.json    size, sha256 and key of every file
-                     manifests/index.json        versions the bucket holds
+                     manifests/index.json        every published version, retired ones included
                      guide/<GUIDE_VERSION>/<file> the video guide, outside every version
 
  owner's machine (not part of the runtime)
