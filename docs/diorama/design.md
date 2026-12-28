@@ -283,7 +283,7 @@ Every CC BY source that DIORAMA alters (repaired geometry, simplification, clipp
 | Code | Step | Where |
 |---|---|---|
 | `bce_to_astronomical` | Years converted from the source's signed years (1 BCE = -1) to astronomical years (1 BCE = 0) | `pipeline/polities/years.py`; for NOAA, `pipeline/events/noaa.py`, `changes` |
-| `make_valid` | Invalid geometries repaired with GEOS `make_valid`, polygonal parts only | `era.polygonal` |
+| `make_valid` | Invalid geometries repaired with GEOS `make_valid`, polygonal parts only | `era.polygonal`; again in Web Mercator for shapes that cross themselves once projected, `era.projected` (#390) |
 | `duplicate_aggregates_dropped` | An aggregate row with the same entity, validity and shape as a non-aggregate row is not published (3.6). Recorded only when a row was dropped | `era.settle_aggregates` |
 | `aggregates_dissolved` | Parts of an aggregate row that share a border merged into one shape (3.6). Recorded only when a shape changed | `era.settle_aggregates` |
 | `label_points` | One label point per POLITY row, from its largest part | `era.label_points` |

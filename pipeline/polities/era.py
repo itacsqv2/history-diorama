@@ -25,12 +25,15 @@ to that polity.
 """
 
 import dataclasses
+import gzip
 import json
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import shapely
+from mapbox_vector_tile.Mapbox import vector_tile_pb2
 from pmtiles.reader import MmapSource, all_tiles
 from pyogrio.raw import write
 from shapely.geometry import shape
@@ -61,6 +64,10 @@ MINZOOM, MAXZOOM = 0, 7
 # than that vanish at low zoom, as they would on screen; their label points stay (design 3.6).
 TILE_OPTIONS = {"MAX_SIZE": "5000000", "SIMPLIFICATION": "4", "SIMPLIFICATION_MAX_ZOOM": "0"}
 TILE_LIMIT = 1_000_000
+# `check_tiles` fails the build when a row that covers more than this share of a tile is absent from it (#390).
+# A smaller piece may vanish in the simplification.
+MISSING_SHARE = 1e-3
+EARTH_RADIUS = 6378137.0  # metres, the sphere of Web Mercator (EPSG:3857)
 LABEL_DIGITS = 4
 # Label points sit at the centre of the largest inscribed circle of the row's largest part, found to 0.01°.
 LABEL_TOLERANCE = 0.01
@@ -74,7 +81,8 @@ ROW_FIELDS = {"status": STATUS, "ds": DATASET, "v": CLIOPATRIA_VERSION}
 # order it does it. `publish` records each code when it runs the step and returns them in its report,
 # and `sources.json` carries the recorded codes, so a step that did not run is never credited.
 # - bce_to_astronomical: signed years (1 BCE = -1) to astronomical years (1 BCE = 0), `years.validity`.
-# - make_valid: invalid geometries repaired with GEOS make_valid, polygonal parts only, `polygonal`.
+# - make_valid: invalid geometries repaired with GEOS make_valid, polygonal parts only, `polygonal`. It runs on the
+#   source shapes (`read_rows`) and again on the shapes that cross themselves once projected, `projected`.
 # - duplicate_aggregates_dropped: an aggregate row with the same entity, validity and shape as a non-aggregate
 #   row is not published, `settle_aggregates` (#39). Recorded only when a row was dropped.
 # - aggregates_dissolved: parts of an aggregate row that share a border are merged into one shape, so the dashed
@@ -279,11 +287,28 @@ def label_order(rows) -> list[Row]:
     return sorted((r for r in rows if not r.relation), key=lambda r: (-r.area, r.id))
 
 
+def mercator(degrees: np.ndarray) -> np.ndarray:
+    """Longitude and latitude to Web Mercator metres, as GDAL projects them for the tiles."""
+    lon, lat = np.radians(degrees[:, 0]), np.radians(degrees[:, 1])
+    return np.column_stack([EARTH_RADIUS * lon, EARTH_RADIUS * np.log(np.tan(np.pi / 4 + lat / 2))])
+
+
+def projected(rows: list[Row]) -> np.ndarray:
+    """The rows' shapes in Web Mercator, valid there. A shape that is valid in degrees can cross itself once
+    projected. GDAL cannot clip such a shape to a tile and leaves it out without a warning (#390)."""
+    shapes = shapely.transform(np.array([r.geometry for r in rows], dtype=object), mercator)
+    for i in np.flatnonzero(~shapely.is_valid(shapes)):
+        shapes[i] = polygonal(shapes[i])
+        if shapes[i] is None:
+            raise PolityError(f"{rows[i].row_key}: no polygon is left in Web Mercator")
+    return shapes
+
+
 def write_tiles(path: Path, copies: list[tuple[Row, int, int]]) -> None:
     """One era archive from all of that era's row copies. GDAL names the layer `polities` and orders features
     its own way (design 3.5). A RELATION row's feature has no `e` key (`entity_of`) and no `i` key."""
     position = {r.id: i for i, r in enumerate(label_order(r for r, _, _ in copies))}
-    geometries = shapely.to_wkb(np.array([r.geometry for r, _, _ in copies], dtype=object))
+    shapes = projected([r for r, _, _ in copies])
     columns = {
         "i": [position.get(r.id, 0) for r, _, _ in copies], "e": [entity_of(r) for r, _, _ in copies],
         "f": [f for _, f, _ in copies], "t": [t for _, _, t in copies], "agg": [r.agg for r, _, _ in copies],
@@ -294,19 +319,60 @@ def write_tiles(path: Path, copies: list[tuple[Row, int, int]]) -> None:
     no_position = np.array([r.id not in position for r, _, _ in copies], dtype=bool)
     masks = [no_position if k == "i" else None for k in TILE_FIELDS]
     path.parent.mkdir(parents=True, exist_ok=True)
-    write(str(path), geometries, fields, list(TILE_FIELDS), field_mask=masks, layer=LAYER, driver="PMTiles",
-          geometry_type="MultiPolygon", crs="EPSG:4326", encoding="UTF-8",
+    write(str(path), shapely.to_wkb(shapes), fields, list(TILE_FIELDS), field_mask=masks, layer=LAYER, driver="PMTiles",
+          geometry_type="MultiPolygon", crs="EPSG:3857", encoding="UTF-8",
           dataset_options={"MINZOOM": str(MINZOOM), "MAXZOOM": str(MAXZOOM), "NAME": LAYER, **TILE_OPTIONS})
-    check_tiles(path)
+    keys = [tuple((k, int(v) if k != "e" else v) for k, v in zip(TILE_FIELDS, values) if v is not None)
+            for values in zip([position.get(r.id) for r, _, _ in copies], *(columns[k] for k in TILE_FIELDS[1:]))]
+    check_tiles(path, shapes, keys, [r.row_key for r, _, _ in copies])
 
 
-def check_tiles(path: Path) -> None:
-    """Fails when any compressed tile exceeds TILE_LIMIT, a margin far below the cap where GDAL drops features."""
+def tile_rows(data: bytes) -> Counter:
+    """How many features of one tile carry each set of properties, as `((name, value), ...)` in TILE_FIELDS order."""
+    tile = vector_tile_pb2.tile()
+    tile.ParseFromString(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data)
+    rows = Counter()
+    for layer in tile.layers:
+        values = [getattr(v, v.ListFields()[0][0].name) for v in layer.values]
+        for feature in layer.features:
+            props = {layer.keys[k]: values[v] for k, v in zip(feature.tags[::2], feature.tags[1::2])}
+            rows[tuple((k, props[k]) for k in TILE_FIELDS if k in props)] += 1
+    return rows
+
+
+def check_tiles(path: Path, shapes: np.ndarray, keys: list[tuple], names: list[str]) -> None:
+    """Fails when a compressed tile exceeds TILE_LIMIT, a margin far below the cap where GDAL drops features, or when
+    a row that covers more than MISSING_SHARE of a tile is not in it (#390). `shapes` are the rows' shapes in Web
+    Mercator, `keys` their tile properties (`tile_rows`), `names` what an error calls them. RELATION rows have no `i`,
+    so some share a key: a lost one goes unseen in a tile where a smaller piece of a row with the same key is written."""
+    written = {}
     with open(path, "rb") as fh:
         for (z, x, y), data in all_tiles(MmapSource(fh)):
             if len(data) > TILE_LIMIT:
                 raise PolityError(f"{path.name}: tile {z}/{x}/{y} has {len(data):,} bytes, over the {TILE_LIMIT:,}-byte "
                                   f"margin below the {int(TILE_OPTIONS['MAX_SIZE']):,}-byte cap at which GDAL drops features")
+            written[z, x, y] = tile_rows(data)
+    half = np.pi * EARTH_RADIUS
+    # Each step clips the pieces of one zoom to the four tiles below, so no step cuts a whole shape again.
+    rows, pieces, x, y = np.arange(len(shapes)), shapes, np.zeros(len(shapes), int), np.zeros(len(shapes), int)
+    for z in range(MAXZOOM + 1):
+        side = 2 * half / 2 ** z
+        if z:
+            rows, pieces = np.repeat(rows, 4), np.repeat(pieces, 4)
+            x = np.repeat(x * 2, 4) + np.tile([0, 1, 0, 1], len(x))
+            y = np.repeat(y * 2, 4) + np.tile([0, 0, 1, 1], len(y))
+        west, north = x * side - half, half - y * side
+        pieces = shapely.intersection(pieces, shapely.box(west, north - side, west + side, north))
+        keep = ~shapely.is_empty(pieces)
+        rows, pieces, x, y = rows[keep], pieces[keep], x[keep], y[keep]
+        large = shapely.area(pieces) > MISSING_SHARE * side ** 2
+        expected = Counter((z, int(tx), int(ty), keys[i]) for i, tx, ty in zip(rows[large], x[large], y[large]))
+        absent = [k for k, n in expected.items() if written.get(k[:3], Counter())[k[3]] < n]
+        if absent:
+            _, tx, ty, key = absent[0]
+            rows_of_key = " or ".join(n for n, k in zip(names, keys) if k == key)
+            raise PolityError(f"{path.name}: {len(absent)} rows are missing from zoom {z} tiles they cover, "
+                              f"the first is {rows_of_key} in tile {z}/{tx}/{ty}")
 
 
 def label_feature(row: Row, point, f: int, t: int, italian: dict[str, str]) -> dict:
