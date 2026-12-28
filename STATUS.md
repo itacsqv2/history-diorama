@@ -85,7 +85,7 @@ L'owner ha riordinato le milestone:
 
 **Cloudflare:**
 - **Pages:** progetto `diorama` collegato a GitHub. Pubblica a ogni push su main: https://diorama-7qy.pages.dev/ (`diorama.pages.dev` è di un altro progetto)
-- **R2:** bucket privato `diorama-bucket` (giurisdizione EU). Al 28 dicembre tiene le versioni `2026-12-26`, `2026-12-26b` e `2026-12-26c`, con i manifest. `2026-12-22` e `2026-12-22b` sono ritirate e il 28 i file usati solo da loro sono stati cancellati (13.133 oggetti con indici e manifest, 688 MB di dati): il bucket è a circa 0,85 GB su 3. Restano i video della guida e file residui di `2026-12-19` da pulire (`docs/DEPLOY-CLOUDFLARE.it.md`).
+- **R2:** bucket privato `diorama-bucket` (giurisdizione EU). Al 28 dicembre tiene le versioni `2026-12-26`, `2026-12-26b` e `2026-12-26c`, con i manifest. `2026-12-22` e `2026-12-22b` sono ritirate e il 28 i file usati solo da loro sono stati cancellati (13.133 oggetti con indici e manifest, 688 MB di dati; PR #394): il bucket è a 846 MB su 3 GB, e i 14.281 file del sito, ricontrollati dopo, sono identici alla build. Restano i video della guida e file residui di `2026-12-19` da pulire (`docs/DEPLOY-CLOUDFLARE.it.md`).
 - **Vercel:** in pausa dal 2026-12-23 (503 `DEPLOYMENT_PAUSED`); si riattiva in Vercel, in Settings, General.
 - **Regola:** mai `npm ci` nel checkout principale mentre gli agenti lavorano: i worktree linkano i suoi `node_modules`. Usare `npm install`.
 - **Regola:** solo il coordinatore scrive sull'account Cloudflare. Gli agenti lavorano in locale o in sola lettura.
