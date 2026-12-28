@@ -375,8 +375,9 @@ async function toggleLayer(page, p, id) {
 }
 
 /**
- * The chapters, in order. `hash` is the view each one opens on. `cue` is its first caption, which starts
- * with the cut to that view. `run` gets the page, the pacer and `mark`, which starts the caption of that ID. A chapter closes the menus, the dialogs and the panel it opened.
+ * The chapters, in order. `hash` is the view each one opens on, and `cue` its first caption, which starts with the cut to
+ * that view. `run` gets the page, the pacer and `mark`, which starts the caption of an ID. A chapter closes the menus, the
+ * dialogs and the panel it opened.
  */
 export const CHAPTERS = [
   {
@@ -564,7 +565,7 @@ export const CHAPTERS = [
     id: 'compare',
     cue: 'compare',
     hash: 't=1500&s=400&c=12,46&z=4',
-    async run(page, p, mark) {
+    async run(page, p) {
       await p.clickOn(page.getByTestId('compare-toggle'));
       await page.getByTestId('map-canvas-b').waitFor({ state: 'visible', timeout: 30_000 });
       await settle(page, 700);
@@ -607,7 +608,7 @@ export const CHAPTERS = [
     id: 'dress',
     cue: 'dress',
     hash: 't=1750&s=200&c=-1,50&z=4.6',
-    async run(page, p, mark) {
+    async run(page, p) {
       await setPanel(page, p, true);
       const dress = page.getByTestId('panel-dress');
       await scrollTo(page, p, dress);
